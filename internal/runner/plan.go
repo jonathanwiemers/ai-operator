@@ -88,13 +88,18 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 	turnCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	guard, by, stop := &chatTurnState{}, make(chan int64, 1), make(chan struct{})
-	go p.watchInterrupt(ctx, msg.ID, stop, func(id int64) {
-		if by <- id; guard.interrupt() {
-			cancel()
-		}
-	})
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		p.watchInterrupt(ctx, msg.ID, stop, func(id int64) {
+			if by <- id; guard.interrupt() {
+				cancel()
+			}
+		})
+	}()
 	out, sha, call, errStr := p.ask(turnCtx, &st, plan, project.Spec.WithDefaults(), msg, left)
 	close(stop)
+	<-watched // the watcher reads p's fields: it must not outlive the turn
 	if err := p.saveState(st); err != nil {
 		p.Log.Error(err, "saving the plan state")
 	}
