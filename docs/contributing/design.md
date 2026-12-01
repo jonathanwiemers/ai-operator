@@ -4673,6 +4673,12 @@ it there, with `--keyboard-inset`, see [web-ui.md](web-ui.md#composer)).
   switch is never allowlisted. `web/e2e/toggles.spec.ts` checks every
   switch's shape at 375 px: a track as large as at 1280 px, the thumb at
   the end of its state, a 44 px row, and a label that flips it.
+  Dialog and sheet headers (`UModal`, `USlideover`) leave room for the
+  44 px close button: a last phone rule of `style.css` gives the header's
+  `[data-slot=wrapper]` (title and description) an end padding of 52 px
+  when the header holds a `[data-slot=close]`. `toggles.spec.ts` checks at
+  375 px that the close button overlaps neither title nor description and
+  that the description wraps and shows its full text.
 
 **Nuxt UI tokens.** Nuxt UI reads its theme from `--ui-*` variables, which
 its colour plugin would inject as an inline `<style>` that the CSP refuses.

@@ -19,8 +19,11 @@ type Opts = {
   history?: boolean
   // The drafts of plan-wait (its fixture has none).
   drafts?: PlanDraftView[]
+  // Web Push is available and this device may subscribe.
+  push?: boolean
 }
 
+const pushKey = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4'
 const phone = { width: 375, height: 812 }
 const desktop = { width: 1280, height: 812 }
 
@@ -46,6 +49,7 @@ async function openAt(page: Page, baseURL: string | undefined, path: string, wid
     const req = r.request()
     const url = new URL(req.url())
     const p = url.pathname.slice('/api/v1'.length)
+    if (p === '/push' && opts.push) return r.fulfill({ status: 200, json: { available: true, publicKey: pushKey } })
     if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     if (req.method() === 'POST' && p.endsWith('/warm')) return r.fulfill({ status: 204 })
     if (p === '/features') return r.fulfill({ status: 200, json: { features: [...features.features, { name: 'plans' }] } })
@@ -236,5 +240,80 @@ test('plan Create all switches keep their shape@375', async ({ page, baseURL }, 
   const { checked } = await expectSwitches(page, dialog)
   expect(checked, 'Spec and Autopilot').toBe(2)
   await shot(page, testInfo, 'plan-create-all@375')
+  expect(problems).toEqual([])
+})
+
+// Dialog and sheet headers: the ✕ is a 44 px button in the header's top right
+// corner, and the title and description wrap before it (style.css, the phone
+// rule for [data-slot=header]).
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+async function expectHeaderClear(page: Page, testInfo: TestInfo, dialog: Locator, name: string, opts: { wraps?: boolean } = {}) {
+  const header = dialog.locator("[data-slot='header']").first()
+  await expect(header).toBeVisible()
+  const close = header.locator("[data-slot='close']")
+  const closeBox = await box(close)
+  expect(closeBox.width, `${name}: close button width`).toBeGreaterThanOrEqual(44)
+  expect(closeBox.height, `${name}: close button height`).toBeGreaterThanOrEqual(44)
+  for (const slot of ['title', 'description']) {
+    const el = header.locator(`[data-slot=${slot}]`)
+    if ((await el.count()) === 0) continue
+    const b = await el.boundingBox()
+    // A description that is screen-reader-only (1 px) has no text to see.
+    if (!b || (slot === 'description' && b.width <= 2)) continue
+    expect(overlaps(closeBox, b), `${name}: close button ${JSON.stringify(closeBox)} overlaps the ${slot} ${JSON.stringify(b)}`).toBe(false)
+    if (slot !== 'description') continue
+    const m = await el.evaluate((e) => {
+      const s = getComputedStyle(e)
+      return {
+        scrollWidth: e.scrollWidth,
+        clientWidth: e.clientWidth,
+        scrollHeight: e.scrollHeight,
+        clientHeight: e.clientHeight,
+        clipped: s.overflow !== 'visible' || s.webkitLineClamp !== 'none',
+        lines: Math.round(e.getBoundingClientRect().height / parseFloat(s.lineHeight)),
+      }
+    })
+    expect(m.scrollWidth, `${name}: description fits its width`).toBeLessThanOrEqual(m.clientWidth)
+    if (m.clipped) expect(m.scrollHeight, `${name}: description text is fully visible`).toBeLessThanOrEqual(m.clientHeight)
+    if (opts.wraps) expect(m.lines, `${name}: description wraps`).toBeGreaterThan(1)
+  }
+  await shot(page, testInfo, `header-${name}@375`)
+}
+
+test('Notifications dialog header clears the close button@375', async ({ page, baseURL }, testInfo) => {
+  // The push state: a stub subscription and an available push, so the longer
+  // description shows.
+  await page.addInitScript(() => {
+    PushManager.prototype.getSubscription = async () => null
+  })
+  const problems = await phoneAt375(page, baseURL, '/', { push: true })
+  const dialog = await openNotifications(page)
+  // The switches inside the body carry data-slot=description too: scope to the header.
+  await expect(dialog.locator("[data-slot='header'] [data-slot=description]")).toContainText('also while the Desk is closed')
+  await expectHeaderClear(page, testInfo, dialog, 'notifications', { wraps: true })
+  expect(problems).toEqual([])
+})
+
+// The Search dialog has no header: it fills UModal's content slot with a
+// command palette whose own ✕ sits in the search field, so the rule does not
+// apply to it.
+
+test('Metrics filter sheet header clears the close button@375', async ({ page, baseURL }, testInfo) => {
+  const problems = await phoneAt375(page, baseURL, '/metrics')
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Filters' })
+  await expect(dialog).toBeVisible()
+  await dialog.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
+  await expectHeaderClear(page, testInfo, dialog, 'metrics-filters')
+  expect(problems).toEqual([])
+})
+
+test('plan Create dialog header clears the close button@375', async ({ page, baseURL }, testInfo) => {
+  const problems = await phoneAt375(page, baseURL, `${planPath}?tab=draft`, { drafts })
+  await page.locator('[data-plan-draft]').getByRole('button', { name: 'Create milestone' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Create milestone' })
+  await expect(dialog.getByRole('switch', { name: 'Autopilot' })).toBeVisible()
+  await expectHeaderClear(page, testInfo, dialog, 'plan-create')
   expect(problems).toEqual([])
 })

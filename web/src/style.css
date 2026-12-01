@@ -434,6 +434,14 @@
     [data-slot='root']:has(> * > [role='switch']) {
       min-height: 44px !important;
     }
+
+    /* A dialog or sheet header with a close button: the title and
+       description end before the 44 px close button (44 + 8 px gap), which
+       Nuxt UI places absolutely in the top right corner
+       (docs/contributing/design.md, "Hit areas"). */
+    [data-slot='header']:has(> [data-slot='close']) > [data-slot='wrapper'] {
+      padding-inline-end: 52px;
+    }
   }
 }
 
