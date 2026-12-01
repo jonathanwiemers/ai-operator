@@ -76,12 +76,9 @@ const expandAll = ref(false)
     <section aria-label="Stream" data-cockpit-stream>
       <UDashboardToolbar class="mt-3" :ui="searchToolbarUi" data-tab-toolbar>
         <template #left>
-          <!-- On phones the switch is a 44 px target (style.css, "Hit areas"):
-               its container grows to it, so it stays in its toolbar row. -->
           <USwitch
             v-model="expandAll"
             label="Expand all"
-            :ui="{ root: 'items-center tablet:items-start', container: 'min-h-11 tablet:min-h-0' }"
             data-cockpit-expand
           />
         </template>

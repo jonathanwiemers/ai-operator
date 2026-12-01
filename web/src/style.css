@@ -356,7 +356,8 @@
      are untouched. */
   [data-slot],
   [data-slot]::before,
-  [data-slot]::after {
+  [data-slot]::after,
+  fieldset {
     margin: 0;
     padding: 0;
     border: 0 solid;
@@ -386,6 +387,14 @@
     vertical-align: middle;
   }
 
+  /* The browser draws a fieldset with a border, margin, padding (reset
+     with data-slot above) and a min-content minimum width (min-inline-size,
+     the min-width of the Desk's horizontal text). A view's fieldset starts
+     bare; a utility such as border-t adds back a divider. */
+  fieldset {
+    min-width: 0;
+  }
+
   /* iOS zooms the page when a control under 16px gets the focus. On phones
      every input is 16px: important in a layer beats every normal rule, the
      composers' and views' scoped sizes and Nuxt UI's text utilities too. */
@@ -400,20 +409,30 @@
        button at least 44 px wide (docs/contributing/design.md, "Phones"). min-height
        beats a smaller height whatever the cascade, so the scoped heights of
        34 px and less give way; !important keeps a rule or utility that sets
-       min-height from undoing it. Checkboxes and radios (UCheckbox and
-       URadioGroup render them as buttons) keep their size; the label
-       around them is the hit area. A link styled as a button (UButton with
-       to or href) is an <a>: it sets min-h-11 itself. */
-    button:not([role='checkbox'], [role='radio']),
-    [role='button'],
-    select,
-    input:not([type='checkbox'], [type='radio'], [type='hidden']) {
-      min-height: 44px !important;
-    }
-
-    button:not([role='checkbox'], [role='radio']),
+       min-height from undoing it. Checkboxes, radios and switches (UCheckbox,
+       URadioGroup and USwitch render them as buttons) keep their size; the
+       label beside them is the hit area. A link styled as a button (UButton
+       with to or href) is an <a>: it sets min-h-11 itself. */
+    button:not([role='checkbox'], [role='radio'], [role='switch']),
     [role='button'] {
       min-width: 44px !important;
+    }
+
+    /* A switch's row (USwitch's root, whose container holds the track,
+       next to the label) is its 44 px hit area, with the track and the
+       label centred on it; min-height is in the rule below. !important
+       beats Nuxt UI's items-start utility and a view's :ui. The selector
+       is short for the initial bundle's budget (web/bundle-budget.json). */
+    [data-slot='root']:has(> * > [role='switch']) {
+      align-items: center !important;
+    }
+
+    button:not([role='checkbox'], [role='radio'], [role='switch']),
+    [role='button'],
+    select,
+    input:not([type='checkbox'], [type='radio'], [type='hidden']),
+    [data-slot='root']:has(> * > [role='switch']) {
+      min-height: 44px !important;
     }
   }
 }

@@ -685,7 +685,8 @@ handling is off), and components that use `useHead` (`UBanner`, `UKbd`, and
 the ones that show shortcuts with `UKbd`) are not used. Tailwind's
 preflight is not imported, so a view's own elements
 keep the browser's defaults; elements Nuxt UI renders (they carry
-`data-slot`) get a small reset in `style.css`.
+`data-slot`) get a small reset in `style.css`, and so does every
+`fieldset` (no border, margin or padding).
 
 **Class names.** Tailwind generates a utility for every word in `web/src`
 (and in Nuxt UI's sources) that names one. A view's own class with a
@@ -1154,7 +1155,13 @@ useBackClose(open) // <USlideover v-model:open="open">
   topmost layer only (Reka's dismissable layers).
 
 A sheet sets `z-40` on its `overlay` and `content` (`ui` prop): Nuxt UI
-sets no z-index, and the sticky mobile bar and the fixed bottom bar have 10. The e2e cases
+sets no z-index, and the sticky mobile bar and the fixed bottom bar have 10.
+The Notifications dialog has `z-50`: on phones it opens from the account
+menu inside the rail sheet, which stays open under it. Teleported layers of
+equal z-index stack in the order they first mounted, so with `z-40` the rail
+sheet's overlay covered the dialog whenever it had opened before the sheet
+(from the Inbox, or before the window narrowed). `toggles.spec.ts` opens it
+in that order and taps its switches' labels. The e2e cases
 `rail sheet …` cover each way to close, that the router did not navigate
 and the API was not asked again, and a link inside the sheet followed by
 back; `rail-sheet@375.png` shows the open sheet. The cases `context sheet …`

@@ -9,6 +9,12 @@
 // main switch subscribes this device, also for while the Desk is closed;
 // on iOS outside the Home Screen app a hint replaces it; with push off on
 // the Desk a line says why, and notifications stay in the tab.
+//
+// z-50, one above the sheets' z-40: on a phone it opens from the account
+// menu inside the rail sheet, which stays open under it. Both are teleported
+// and mount on first open, so with equal z-index the one mounted later wins:
+// the rail sheet, when the Inbox opened this dialog first, and its overlay
+// would take every tap meant for the dialog.
 import { computed, ref, toRef, watch } from 'vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import USwitch from '@nuxt/ui/components/Switch.vue'
@@ -119,9 +125,7 @@ const rows = computed(() =>
 // A disabled switch dims its toggle only: its label and the line that says
 // why keep their contrast. The line is the switch's accessible description.
 function switchUi(disabled: boolean) {
-  return disabled
-    ? { root: 'opacity-100', container: 'max-tablet:min-h-11 opacity-75' }
-    : { container: 'max-tablet:min-h-11' }
+  return disabled ? { root: 'opacity-100', container: 'opacity-75' } : undefined
 }
 </script>
 
@@ -130,7 +134,7 @@ function switchUi(disabled: boolean) {
     v-model:open="open"
     title="Notifications"
     :description="push ? 'What raises a notification on this device, also while the Desk is closed.' : 'What raises a notification while a Desk tab is open.'"
-    :ui="{ overlay: 'z-40', content: 'z-40' }"
+    :ui="{ overlay: 'z-50', content: 'z-50' }"
   >
     <template #body>
       <div class="flex flex-col gap-4 text-sm" data-notify-settings :data-push-state="pushed.state">
@@ -153,7 +157,7 @@ function switchUi(disabled: boolean) {
           <template v-if="mainLine" #description><span id="notify-main-line">{{ mainLine }}</span></template>
         </USwitch>
         <p v-if="pushed.state === 'unavailable' && pushed.info?.reason" class="m-0 text-(--text-2)" data-notify-push-reason>{{ pushed.info.reason }}</p>
-        <fieldset class="m-0 flex flex-col gap-3 border-t border-(--border) p-0 pt-4">
+        <fieldset class="flex flex-col gap-3 border-t border-(--border) pt-4">
           <legend class="sr-only">Categories</legend>
           <USwitch
             v-for="c in rows"

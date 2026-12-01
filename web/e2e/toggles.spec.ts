@@ -1,0 +1,240 @@
+// Toggles on a phone (milestone "Desk: on/off switches and pill switches
+// that look right on phones"). At 375 px every on/off switch (USwitch) keeps
+// the track it has at 1280 px, its thumb sits at the end of its state, its
+// row is the 44 px hit area and its label flips it (style.css, the phone
+// rules of the base layer). The Notifications dialog's categories have a
+// divider above them and no box, at every width. Run with npm run e2e
+// (built UI, Chromium). Not part of the journey set: phone regression checks.
+import { join } from 'node:path'
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { answer, now } from './fixtures'
+import { features } from './fixtures/session'
+import type { PlanDraftView } from '../src/generated/views'
+
+type Box = { x: number; y: number; width: number; height: number }
+
+type Opts = {
+  // The Notifications dialog's answer about the history database: false
+  // disables the event categories.
+  history?: boolean
+  // The drafts of plan-wait (its fixture has none).
+  drafts?: PlanDraftView[]
+}
+
+const phone = { width: 375, height: 812 }
+const desktop = { width: 1280, height: 812 }
+
+// openAt opens path at a width with the fixtures and returns the problems
+// it saw: page errors and API paths without a fixture. Notification
+// permission is granted, so the main notifications switch is usable.
+async function openAt(page: Page, baseURL: string | undefined, path: string, width: number, opts: Opts = {}): Promise<string[]> {
+  const problems: string[] = []
+  const origin = new URL(baseURL ?? '').origin
+  await page.addInitScript(() => {
+    const w = window as unknown as { Notification?: { permission: string; requestPermission: () => Promise<string> } }
+    if (!w.Notification) w.Notification = class {} as unknown as typeof w.Notification
+    Object.defineProperty(w.Notification, 'permission', { configurable: true, get: () => 'granted' })
+    w.Notification!.requestPermission = async () => 'granted'
+  })
+  await page.setViewportSize({ ...phone, width })
+  // The thumb moves at once, so it is measured where it ends.
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(now)
+  page.on('pageerror', (err) => problems.push(err.message))
+  await page.route((url) => url.protocol !== 'data:' && url.protocol !== 'blob:' && url.origin !== origin, (r) => r.abort('blockedbyclient'))
+  await page.route('**/api/v1/**', async (r) => {
+    const req = r.request()
+    const url = new URL(req.url())
+    const p = url.pathname.slice('/api/v1'.length)
+    if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
+    if (req.method() === 'POST' && p.endsWith('/warm')) return r.fulfill({ status: 204 })
+    if (p === '/features') return r.fulfill({ status: 200, json: { features: [...features.features, { name: 'plans' }] } })
+    if (p.endsWith('/estimate')) return r.fulfill({ status: 200, json: { notEnoughHistory: true } })
+    if (p === '/stream' && opts.history !== undefined && url.searchParams.get('kinds') === 'autopilot' && url.searchParams.get('limit') === '1') {
+      return r.fulfill({ status: 200, json: { events: [], history: opts.history } })
+    }
+    let body = req.method() === 'GET' ? answer(p, url.searchParams) : undefined
+    if (opts.drafts && p === planPath) body = { ...(body as object), drafts: opts.drafts }
+    if (body === undefined) {
+      problems.push(`${req.method()} ${url.pathname}`)
+      return r.fulfill({ status: 404, json: { error: 'no fixture' } })
+    }
+    if (typeof body === 'string') return r.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body })
+    return r.fulfill({ status: 200, json: body })
+  })
+  await page.goto(path)
+  return problems
+}
+
+// phoneAt375 opens path on a phone, 375 × 812.
+const phoneAt375 = (page: Page, baseURL: string | undefined, path: string, opts: Opts = {}) => openAt(page, baseURL, path, phone.width, opts)
+
+// box is a locator's bounding box; it fails when the element is not rendered.
+async function box(locator: Locator): Promise<Box> {
+  const b = await locator.boundingBox()
+  expect(b, 'rendered').not.toBeNull()
+  return b!
+}
+
+// shot attaches a screenshot of the page, as the hit-area check does.
+async function shot(page: Page, testInfo: TestInfo, name: string) {
+  const path = join(testInfo.project.outputDir, '..', 'screenshots', `toggles-${name}.png`)
+  await page.screenshot({ path, fullPage: true })
+  await testInfo.attach(name, { path, contentType: 'image/png' })
+}
+
+// switchName is a switch's label text (its <label for>) or aria-label.
+const switchName = (sw: Locator) =>
+  sw.evaluate((e) => {
+    const forLabel = e.id ? document.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.textContent : ''
+    return (forLabel || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ')
+  })
+
+// trackSizes measures every visible switch in scope at the given width, by
+// name, and restores the phone width.
+async function trackSizes(page: Page, scope: Locator, width: number): Promise<Map<string, Box>> {
+  await page.setViewportSize({ ...phone, width })
+  const sizes = new Map<string, Box>()
+  for (const sw of await scope.locator('[role=switch]:visible').all()) sizes.set(await switchName(sw), await box(sw))
+  await page.setViewportSize(phone)
+  return sizes
+}
+
+// expectSwitchShape asserts that a switch looks like one: a track wider than
+// tall and as large as at 1280 px, its thumb inside at the end of its state,
+// and a row of at least 44 px.
+async function expectSwitchShape(sw: Locator, name: string, wide: Box | undefined) {
+  const track = await box(sw)
+  const thumb = await box(sw.locator("[data-slot='thumb']"))
+  const row = await box(sw.locator("xpath=ancestor::*[@data-slot='root'][1]"))
+  const on = (await sw.getAttribute('aria-checked')) === 'true'
+  const what = `${name} (${on ? 'on' : 'off'}): track ${track.width}×${track.height}, thumb at ${thumb.x - track.x}`
+  expect(track.width, `${what}: wider than tall`).toBeGreaterThan(track.height)
+  expect(wide, `${name} measured at 1280 px`).toBeDefined()
+  expect(Math.abs(track.width - wide!.width), `${what}: width as at 1280 px (${wide!.width})`).toBeLessThanOrEqual(1)
+  expect(Math.abs(track.height - wide!.height), `${what}: height as at 1280 px (${wide!.height})`).toBeLessThanOrEqual(1)
+  expect(thumb.y, `${what}: thumb inside the track`).toBeGreaterThanOrEqual(track.y - 0.5)
+  expect(thumb.y + thumb.height, `${what}: thumb inside the track`).toBeLessThanOrEqual(track.y + track.height + 0.5)
+  expect(thumb.x, `${what}: thumb inside the track`).toBeGreaterThanOrEqual(track.x - 0.5)
+  expect(thumb.x + thumb.width, `${what}: thumb inside the track`).toBeLessThanOrEqual(track.x + track.width + 0.5)
+  if (on) expect(track.x + track.width - (thumb.x + thumb.width), `${what}: thumb at the right end`).toBeLessThanOrEqual(4)
+  else expect(thumb.x - track.x, `${what}: thumb at the left end`).toBeLessThanOrEqual(4)
+  expect(row.height, `${what}: row at least 44 px`).toBeGreaterThanOrEqual(44)
+}
+
+// expectSwitches checks every visible switch in scope at 375 px against its
+// size at 1280 px: its shape, then (unless disabled) its shape again after
+// its label is tapped and flipped it. It returns how many were disabled.
+// wide, when given, are the sizes at 1280 px measured beforehand: a dialog
+// opened from the phone's rail sheet must not see the width change (the
+// sheet closes and its back-close would close the dialog as well).
+async function expectSwitches(page: Page, scope: Locator, wide?: Map<string, Box>): Promise<{ checked: number; disabled: number }> {
+  wide ??= await trackSizes(page, scope, desktop.width)
+  const switches = await scope.locator('[role=switch]:visible').all()
+  let disabled = 0
+  for (const sw of switches) {
+    const name = await switchName(sw)
+    expect(name, 'a switch has a label').not.toBe('')
+    await expectSwitchShape(sw, name, wide.get(name))
+    if (await sw.isDisabled()) {
+      disabled++
+      continue
+    }
+    const before = await sw.getAttribute('aria-checked')
+    const id = await sw.getAttribute('id')
+    await page.locator(`label[for="${id}"]`).click()
+    await expect(sw, `${name}: tapping its label flips it`).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true')
+    await expectSwitchShape(sw, name, wide.get(name))
+  }
+  return { checked: switches.length, disabled }
+}
+
+// The Notifications dialog, from the account menu. On a phone the account
+// button is in the rail sheet, which the bottom bar's Projects opens.
+async function openNotifications(page: Page): Promise<Locator> {
+  if (page.viewportSize()!.width < 760) {
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Projects' }).click()
+    const sheet = page.getByRole('dialog')
+    await sheet.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
+    await sheet.locator('[data-account-button]').scrollIntoViewIfNeeded()
+  }
+  await page.locator('[data-account-button]:visible').click()
+  await page.getByRole('menuitem', { name: 'Notifications' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Notifications' })
+  await expect(dialog.locator('[data-notify-category]').first()).toBeVisible()
+  return dialog
+}
+
+const planPath = '/projects/team-a/tools-foo/plans/plan-wait'
+const drafts: PlanDraftView[] = [
+  { key: 1, title: 'Export', revision: 1, draft: '# Export\n\nCSV export of the Metrics page.' },
+  { key: 2, title: 'Import', revision: 1, draft: '# Import\n\nCSV import of the Metrics page.' },
+]
+
+test('Cockpit Expand all keeps its switch shape@375', async ({ page, baseURL }, testInfo) => {
+  const problems = await phoneAt375(page, baseURL, '/projects/team-a/shop/milestones/14?tab=cockpit')
+  await expect(page.locator('main').getByText('Split across captures').first()).toBeVisible()
+  const toolbar = page.locator('[data-cockpit-stream] [data-tab-toolbar]')
+  const { checked } = await expectSwitches(page, toolbar)
+  expect(checked, 'Expand all').toBe(1)
+  await shot(page, testInfo, 'cockpit-expand-all@375')
+  expect(problems).toEqual([])
+})
+
+test('Notifications switches keep their shape, also a disabled one@375', async ({ page, baseURL }, testInfo) => {
+  const problems = await openAt(page, baseURL, '/', desktop.width, { history: false })
+  // The sizes at 1280 px first, then the dialog again on the phone, opened
+  // through the rail sheet without a width change while it is open.
+  // The dialog mounts before the sheet first does, so the label taps below
+  // also prove it stacks above the sheet's overlay (NotifySettings.vue, z-50).
+  const atDesktop = await openNotifications(page)
+  await expect(atDesktop.locator('[role=switch]:disabled').first()).toBeVisible()
+  const wide = await trackSizes(page, atDesktop, desktop.width)
+  await page.keyboard.press('Escape')
+  await expect(atDesktop).toBeHidden()
+  await page.setViewportSize(phone)
+  const dialog = await openNotifications(page)
+  await expect(dialog.locator('[role=switch]:disabled').first()).toBeVisible()
+  const { checked, disabled } = await expectSwitches(page, dialog, wide)
+  expect(checked, 'main and category switches').toBeGreaterThan(5)
+  expect(disabled, 'categories that need the history database').toBeGreaterThan(0)
+  await shot(page, testInfo, 'notifications@375')
+  expect(problems).toEqual([])
+})
+
+for (const width of [phone.width, desktop.width]) {
+  test(`Notifications categories have a divider and no box@${width}`, async ({ page, baseURL }) => {
+    const problems = await openAt(page, baseURL, '/', width)
+    const dialog = await openNotifications(page)
+    const fieldset = dialog.locator('fieldset')
+    await expect(fieldset.locator('legend')).toHaveText('Categories')
+    const borders = await fieldset.evaluate((e) => {
+      const s = getComputedStyle(e)
+      return { top: s.borderTopWidth, right: s.borderRightWidth, bottom: s.borderBottomWidth, left: s.borderLeftWidth }
+    })
+    expect(borders).toEqual({ top: '1px', right: '0px', bottom: '0px', left: '0px' })
+    expect(problems).toEqual([])
+  })
+}
+
+test('plan Create milestone switches keep their shape@375', async ({ page, baseURL }, testInfo) => {
+  const problems = await phoneAt375(page, baseURL, `${planPath}?tab=draft`, { drafts })
+  await page.locator('[data-plan-draft]').getByRole('button', { name: 'Create milestone' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Create milestone' })
+  await expect(dialog.getByRole('switch', { name: 'Autopilot' })).toBeVisible()
+  const { checked } = await expectSwitches(page, dialog)
+  expect(checked, 'Spec and Autopilot').toBe(2)
+  await shot(page, testInfo, 'plan-create@375')
+  expect(problems).toEqual([])
+})
+
+test('plan Create all switches keep their shape@375', async ({ page, baseURL }, testInfo) => {
+  const problems = await phoneAt375(page, baseURL, `${planPath}?tab=draft`, { drafts })
+  await page.locator('[data-create-all]').click()
+  const dialog = page.getByRole('dialog', { name: 'Create all milestones' })
+  await expect(dialog.getByRole('switch', { name: 'Autopilot' })).toBeVisible()
+  const { checked } = await expectSwitches(page, dialog)
+  expect(checked, 'Spec and Autopilot').toBe(2)
+  await shot(page, testInfo, 'plan-create-all@375')
+  expect(problems).toEqual([])
+})

@@ -4590,7 +4590,9 @@ Tailwind's preflight (its element reset) is not imported: it would restyle
 the lists, paragraphs, headings and buttons of every view not yet on the
 kit. Elements Nuxt UI renders carry `data-slot`; the base layer gives them
 what preflight would (no margin, padding or border, links and form controls
-inheriting colour and font, block icons), after the element rules. `html`
+inheriting colour and font, block icons), after the element rules. Every
+`fieldset` loses the browser's border, margin, padding and min-content
+width too; a utility such as `border-t` adds back a divider. `html`
 keeps the browser's 16 px, so `rem` (Tailwind's spacing, Nuxt UI's sizes)
 is 16 px; `body` sets the Desk's 14 px text. Scoped CSS uses `px`, not `rem`.
 
@@ -4648,11 +4650,15 @@ it there, with `--keyboard-inset`, see [web-ui.md](web-ui.md#composer)).
   of their own. Do not set an input's size with `!important` elsewhere.
 - *Hit areas.* Every control a thumb taps is at least 44 px high on a
   phone. The same base-layer rule gives `button`,
-  `[role=button]`, `select` and every `input` but checkboxes and radios
-  `min-height: 44px !important`, and buttons `min-width: 44px !important`.
-  Checkboxes and radios keep their size, the native ones and the buttons
-  `UCheckbox` and `URadioGroup` render (`role=checkbox|radio`); their
-  label or item is the hit area.
+  `[role=button]`, `select` and every `input` but checkboxes, radios and
+  switches `min-height: 44px !important`, and buttons `min-width: 44px !important`.
+  Checkboxes, radios and switches keep their size, the native ones and the
+  buttons `UCheckbox`, `URadioGroup` and `USwitch` render
+  (`role=checkbox|radio|switch`); their label, item or row is the hit area. For a
+  switch, the next rule of `style.css` gives every `USwitch` root
+  (`[data-slot=root]` around a `role=switch` track) `min-height: 44px`
+  with its track and label centred, so no call site sets a phone height.
+  A switch grown to 44 px would draw its round track as a circle.
   `min-height` wins over a smaller `height` whatever the cascade, so the
   scoped 26 to 34 px heights (the rail's *Sign out*,
   the stream search, the composers' buttons, the pause card's select) need
@@ -4663,7 +4669,10 @@ it there, with `--keyboard-inset`, see [web-ui.md](web-ui.md#composer)).
   e2e check `<route> hit areas of at least 44 px@375` counts the visible
   `button`, `[role=button]` and `input` elements under 44 px on the
   overview, the Inbox and the task page; an exception goes into its
-  `hitAllowlist` with a reason.
+  `hitAllowlist` with a reason. It measures a switch by its row, and a
+  switch is never allowlisted. `web/e2e/toggles.spec.ts` checks every
+  switch's shape at 375 px: a track as large as at 1280 px, the thumb at
+  the end of its state, a 44 px row, and a label that flips it.
 
 **Nuxt UI tokens.** Nuxt UI reads its theme from `--ui-*` variables, which
 its colour plugin would inject as an inline `<style>` that the CSP refuses.

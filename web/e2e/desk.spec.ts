@@ -1423,7 +1423,8 @@ test.describe('touch', () => {
 // layer): every visible button, button-styled link, role=button and input of
 // these pages is at least 44 px high at 375 px. Not counted: what cannot be
 // tapped (hidden from assistive technology, transparent, or a disabled
-// checkbox of a markdown task list). Exceptions are listed in hitAllowlist.
+// checkbox of a markdown task list). A switch is measured by its row.
+// Exceptions are listed in hitAllowlist; a switch never is.
 const hitRoutes = ['overview', 'overview-dark', 'inbox', 'metrics', 'metrics-filtered', 'researches', 'research-new', 'task', 'task-logs', 'task-calls', 'stream-milestone-retrospective', 'stream-milestone-metrics', 'research', 'research-report', 'research-run']
 
 // "<route> <element as reported>" → why it may stay under 44 px.
@@ -1466,6 +1467,18 @@ for (const name of hitRoutes) {
         if (r.height >= 44) continue
         const classes = [...e.classList].map((c) => '.' + c).join('')
         const role = e.getAttribute('role')
+        // A switch keeps its size: its row (USwitch's root, with the label
+        // that flips it) is the hit area. No allowlist for switches.
+        if (role === 'switch') {
+          const row = e.closest<HTMLElement>("[data-slot='root']")
+          const rowHeight = row?.getBoundingClientRect().height ?? 0
+          if (rowHeight >= 44) continue
+          const labelledBy = (e.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+          const forLabel = e.id ? (document.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.textContent ?? '') : ''
+          const name = (labelledBy || forLabel || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 40)
+          small.push(`switch "${name}" row ${Math.round(rowHeight)}px`)
+          continue
+        }
         const boxed = role === 'checkbox' || role === 'radio'
         // A role checkbox or radio is named by its aria-label only, as its label sits beside it.
         const label = (boxed ? (e.getAttribute('aria-label') ?? '') : (e.getAttribute('aria-label') ?? e.getAttribute('placeholder') ?? e.textContent ?? '')).trim().replace(/\s+/g, ' ').slice(0, 40)
@@ -1479,7 +1492,7 @@ for (const name of hitRoutes) {
     await testInfo.attach('screenshot', { path: shot, contentType: 'image/png' })
 
     expect(found.counted, 'controls on the page').toBeGreaterThan(0)
-    const unexplained = found.small.filter((s) => !(`${name} ${s.replace(/ \d+px$/, '')}` in hitAllowlist))
+    const unexplained = found.small.filter((s) => s.startsWith('switch ') || !(`${name} ${s.replace(/ \d+px$/, '')}` in hitAllowlist))
     expect(unexplained, 'controls under 44 px high (fix them, or add them to hitAllowlist with a reason)').toEqual([])
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   })
