@@ -48,13 +48,25 @@ export function signInAgain(): boolean {
     return false // Without storage there is no loop guard: no automatic sign-in.
   }
   navigating = true
+  runBeforeSignIn()
+  window.location.assign(loginURL())
+  return true
+}
+
+// runBeforeSignIn runs every registered hook; one that throws does not stop
+// the others or the navigation after them.
+function runBeforeSignIn(): void {
   for (const fn of hooks) {
     try {
       fn()
     } catch {
-      // A lost draft must not stop the login.
+      // A lost draft must not stop the login or the reload.
     }
   }
-  window.location.assign(loginURL())
-  return true
+}
+
+// reloadDesk keeps the drafts like a sign-in does, then loads the page again.
+export function reloadDesk(): void {
+  runBeforeSignIn()
+  window.location.reload()
 }

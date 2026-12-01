@@ -16,6 +16,7 @@ import { hasFeature, session } from '../api'
 import { logout, pushRoutes } from '../client'
 import { aboutLine } from '../about'
 import { accountItems, initials } from '../accountMenu'
+import { reloadDesk } from '../signInAgain'
 import { themeInjectionKey, type Theme } from '../colorScheme'
 import { absTime, loginLasts, resetLabel, windowLabel } from '../format'
 import { live, useNow } from '../live'
@@ -77,6 +78,7 @@ const account = computed(() =>
     setTheme,
     openNotifications: openNotifyDialog,
     signOut: () => void signOut(),
+    reload: reloadDesk,
   }),
 )
 const username = computed(() => session.me?.username ?? '')

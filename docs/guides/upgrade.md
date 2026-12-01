@@ -26,6 +26,9 @@ in the same step. If you set `crds.install: false`, nothing upgrades them
 for you: render them from the new chart with `helm template` and apply them
 before you upgrade the operator.
 
+Open Desks notice the new version within 5 minutes and offer a reload in a
+banner; see [the account menu](desk.md#the-account-menu).
+
 Before you upgrade, read [Removed in this release](#removed-in-this-release)
 for every release between yours and the new one, and delete what it lists.
 

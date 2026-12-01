@@ -422,6 +422,12 @@ build, so the CI `web` job enforces it. It prints
   dependencies (`Badge`, `Progress`, `RelTime`, `milestoneRows`) and new
   hashes. The cap rose to 144.1 kB and the raise was reported on its merge
   request.
+- 2026-11-28, the new-version offer (R2 of the milestone "Desk: a reload
+  offer when a new version is running"): 144.443 kB, the cap rose to 144.5
+  kB. The offer is lazy; the cost is the `UBanner` theme classes in the
+  global stylesheet and the preload map. That is 0.2 kB more than the
+  milestone's decision 6 allows (0.3 kB); see
+  [the spec](../specs/desk-reload-new-version.spec.md).
 - The cap only drops. A change that breaks it is reported, not answered by
   raising it.
 
@@ -3334,6 +3340,26 @@ and the Desk converts it.
 Not converted: code spans and fenced code, times without a date, other zone
 names, ISO text such as `2026-11-21T14:05:00Z`, cron schedule words and
 chart buckets (they are in UTC on purpose).
+
+### New version
+
+The server writes its version into `index.html` as it serves it
+(`withDeskVersion` in `internal/ui/server.go`, once, HTML-escaped), in
+`<meta name="desk-version" content="">`; a build without a version serves
+the meta empty. `deskVersion.ts` reads it once (`loadedVersion`) and
+`versionOffer(loaded, about, dismissed)` returns the server's version when
+both are set and differ, newer or older, and the user did not close that
+one (localStorage `desk-version-dismissed`). Page and meta come from the
+same pod, so a rolling update gives no false offer.
+
+`NewVersionBanner.vue` holds the whole offer and is lazy: it compares the
+meta with `session.about` (the 5 minute poll in `App.vue`), asks `/about`
+again when the tab turns visible (at most every 30 s), announces once and
+shows a `UBanner` at the top of `main`: right of the rail from 760 px,
+below the mobile bar on phones. **Reload** and the account menu's
+**Reload Desk** call `reloadDesk()` (`signInAgain.ts`): it runs the
+`onBeforeSignIn` hooks, so `keepThroughSignIn` composers keep their text,
+then `location.reload()`. The Desk never reloads by itself.
 
 ### Security
 

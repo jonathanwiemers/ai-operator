@@ -6,7 +6,7 @@ import type { Me } from './generated/views'
 // "Navigation"), built here so node can test them. Groups, divided by a
 // line: who is signed in (slot 'who'), Appearance with Light / Dark / Auto
 // (slot 'theme'), Notifications (the dialog), the Desk version (slot
-// 'about'), and Sign out with OIDC.
+// 'about') with Reload Desk, and Sign out with OIDC.
 
 export interface AccountInput {
   me: Pick<Me, 'username' | 'roles' | 'authMode'> | null
@@ -19,6 +19,8 @@ export interface AccountInput {
   // Opens the Notifications dialog (notify.ts, openNotifyDialog).
   openNotifications: () => void
   signOut: () => void
+  // Loads the page again (signInAgain.ts, reloadDesk).
+  reload: () => void
 }
 
 // AccountItem: a menu item plus the fields RailNav's slots render; the
@@ -74,11 +76,14 @@ export function accountItems(input: AccountInput): AccountItem[][] {
   ]
   const notifications: AccountItem = { label: 'Notifications', icon: 'i-lucide-bell', onSelect: () => input.openNotifications() }
   const groups: AccountItem[][] = [[who], appearance, [notifications]]
+  const version: AccountItem[] = []
   const a = input.about
   if (a) {
     const link = a.href ? { to: a.href, target: '_blank' } : {}
-    groups.push([{ slot: 'about', label: a.text, description: a.note ?? undefined, ...link }])
+    version.push({ slot: 'about', label: a.text, description: a.note ?? undefined, ...link })
   }
+  version.push({ label: 'Reload Desk', icon: 'i-lucide-refresh-cw', onSelect: () => input.reload() })
+  groups.push(version)
   if (oidc) groups.push([{ label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => input.signOut() }])
   return groups
 }

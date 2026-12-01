@@ -22,7 +22,7 @@ export function aboutLine(a: About): { text: string; href: string; note: string 
   let note: string | null = null
   if (r && compareVersions(r.version, a.version) > 0) {
     if (r.state === 'Waiting' || r.state === 'Running') note = `Update to ${r.version} rolling out`
-    else if (r.state === 'Released') note = `${r.version} is out — reload`
+    else if (r.state === 'Released') note = `${r.version} released, not running here yet`
   }
   return { text: `ai-operator ${a.version}`, href, note }
 }

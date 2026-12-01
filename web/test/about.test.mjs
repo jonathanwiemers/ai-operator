@@ -25,7 +25,7 @@ test('link: release url, calendar fallback, dev, no releasesURL', () => {
 test('notes', () => {
   assert.equal(aboutLine(rel('2026.11.10', 'Waiting')).note, 'Update to 2026.11.10 rolling out')
   assert.equal(aboutLine(rel('2026.11.10', 'Running')).note, 'Update to 2026.11.10 rolling out')
-  assert.equal(aboutLine(rel('2026.11.10', 'Released')).note, '2026.11.10 is out — reload')
+  assert.equal(aboutLine(rel('2026.11.10', 'Released')).note, '2026.11.10 released, not running here yet')
   assert.equal(aboutLine(rel('2026.11.10', 'Failed')).note, null)
   assert.equal(aboutLine(rel('2026.11.9', 'Released')).note, null)
   assert.equal(aboutLine(rel('2026.11.8', 'Released')).note, null)

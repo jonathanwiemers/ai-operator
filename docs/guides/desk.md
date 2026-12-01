@@ -3,21 +3,18 @@
 The [Desk](../concepts/glossary.md#desk) is the web UI where you steer ai-operator. You see
 what needs you, follow every [milestone](../concepts/glossary.md#milestone) and
 [task](../concepts/glossary.md#task), and act on them: answer prompts, talk to the
-[pilot](../concepts/glossary.md#pilot), tell a running agent something, resume a pause. This page shows
-how you get in, who sees what, and what each view shows. What you do in them is in
-[Steer from the Desk](steer-from-the-desk.md). To turn the Desk on, follow
+[pilot](../concepts/glossary.md#pilot), tell a running agent something, resume a pause. This page
+shows how you get in, who sees what, and what each view shows. What you do is in
+[Steer from the Desk](steer-from-the-desk.md); to turn the Desk on, see
 [Turn on the Desk](../getting-started/turn-on-the-desk.md).
 
 ## Log in
 
-Open the Desk's address and sign in at your identity provider. The Desk
-opens on *Overview*. Your user name is on the [account menu](#the-account-menu)'s
-button at the bottom of the rail; open it to see the roles the Desk got from your provider.
-
-Your login renews itself while you use it, and your roles are read again
-each time. A role you lose at the provider is gone in the Desk within
-minutes. If the login ends while a page is open, the Desk signs you in again
-by itself and puts back text you had not sent yet.
+Open the Desk's address and sign in at your identity provider. The Desk opens
+on *Overview*; the [account menu](#the-account-menu) shows your roles. Your login
+renews itself while you use it, and your roles are read again each time: a
+role you lose is gone within minutes. If the login ends while a page is open,
+the Desk signs you in again and puts back text you had not sent yet.
 
 ## Who sees what
 
@@ -134,14 +131,17 @@ their own. Scheduled researches are managed with `kubectl`.
 ### The account menu
 
 The button with your name and the live dot at the bottom of the rail opens
-it, also with the rail collapsed (then it shows your initials). On a phone,
-tap *Projects* in the bottom bar first. It has your login, roles and how long
-the login lasts; **Appearance** (*Light*, *Dark* or *Auto*, which follows your
-system; this browser remembers it); the operator's version, with a note when
-an update is rolling out or out; and **Sign out**. On a test cluster you can
-run the Desk [without login](../getting-started/turn-on-the-desk.md#without-login):
-everyone who can port-forward to it sees every project, and the menu says
-*No login (auth off)*, without *Sign out*.
+it (on a phone, tap *Projects* in the bottom bar first). It has your login,
+roles and how long the login lasts; **Appearance** (*Light*, *Dark* or
+*Auto*); **Notifications**; the operator's version, with a note when an update
+is rolling out or *2026.11.6 released, not running here yet*; **Reload Desk**,
+which loads the page again (a Desk on the home screen has no reload button);
+and **Sign out** (not shown without login).
+
+When the cluster runs another version than your open page, a banner says
+*Desk 2026.11.5 is running* with **Reload**, within 5 minutes, or seconds after
+you bring the Desk back. Reload keeps text you did not send; Close hides the
+banner until the cluster runs yet another version.
 
 ## Inbox
 

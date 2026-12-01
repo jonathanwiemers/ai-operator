@@ -43,3 +43,38 @@ func TestAppServiceWorkerAndManifest(t *testing.T) {
 		t.Errorf("other files keep their headers: %v", logo)
 	}
 }
+
+// TestAppServesVersionMeta: index.html, whichever path asks for it, carries
+// the server's version escaped; other files are untouched.
+func TestAppServesVersionMeta(t *testing.T) {
+	const idx = `<head><meta name="desk-version" content="" /></head>`
+	s := &Server{static: fstest.MapFS{
+		"index.html":    {Data: []byte(idx)},
+		"sw.js":         {Data: []byte("sw")},
+		"assets/a-1.js": {Data: []byte(`<meta name="desk-version" content="" />`)},
+	}, version: `2026.11.5"<`}
+	get := func(path string) (string, http.Header) {
+		rec := httptest.NewRecorder()
+		s.app(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Body.String(), rec.Header()
+	}
+	want := `<meta name="desk-version" content="2026.11.5&#34;&lt;" />`
+	for _, p := range []string{"/", "/index.html", "/projects/x"} {
+		b, h := get(p)
+		if !strings.Contains(b, want) || h.Get("Cache-Control") != "no-cache" {
+			t.Errorf("GET %s: %q %v", p, b, h)
+		}
+	}
+	if b, _ := get("/sw.js"); b != "sw" {
+		t.Errorf("sw.js changed: %q", b)
+	}
+	if b, _ := get("/assets/a-1.js"); strings.Contains(b, "2026") {
+		t.Errorf("asset changed: %q", b)
+	}
+	s2 := &Server{static: fstest.MapFS{"index.html": {Data: []byte(idx)}}}
+	rec := httptest.NewRecorder()
+	s2.app(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Body.String() != idx {
+		t.Errorf("empty version changed the page: %q", rec.Body.String())
+	}
+}

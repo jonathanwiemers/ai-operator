@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"io/fs"
 	"net"
 	"net/http"
@@ -36,7 +37,11 @@ type Server struct {
 	// static is the built app (index.html, assets/), nil if it was not
 	// built into the binary.
 	static fs.FS
-	log    logr.Logger
+	// index is index.html with the version in it, built on the first request.
+	index     []byte
+	indexErr  error
+	indexOnce sync.Once
+	log       logr.Logger
 
 	// streams counts the open event streams per user.
 	streamsMu sync.Mutex
@@ -360,7 +365,15 @@ func (s *Server) app(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	b, err := fs.ReadFile(s.static, "index.html")
+	s.indexOnce.Do(func() {
+		b, err := fs.ReadFile(s.static, "index.html")
+		if err != nil {
+			s.indexErr = err
+			return
+		}
+		s.index = withDeskVersion(b, s.version)
+	})
+	b, err := s.index, s.indexErr
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			s.log.Error(err, "cannot read index.html")
@@ -371,6 +384,20 @@ func (s *Server) app(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(b)
+}
+
+// deskVersionMeta is the empty meta tag of web/index.html that carries the
+// server's version to the page.
+const deskVersionMeta = `<meta name="desk-version" content="" />`
+
+// withDeskVersion sets the content of the desk-version meta to version,
+// HTML-escaped. Without a version, or without the tag, html is returned as is.
+func withDeskVersion(html []byte, version string) []byte {
+	if version == "" {
+		return html
+	}
+	tag := `<meta name="desk-version" content="` + stdhtml.EscapeString(version) + `" />`
+	return []byte(strings.Replace(string(html), deskVersionMeta, tag, 1))
 }
 
 // localHostOnly refuses requests for other host names. Without login the UI

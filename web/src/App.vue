@@ -29,6 +29,7 @@ const UDashboardSidebarCollapse = defineAsyncComponent(() => import('@nuxt/ui/co
 const UButton = defineAsyncComponent(() => import('@nuxt/ui/components/Button.vue'))
 const UTooltip = defineAsyncComponent(() => import('@nuxt/ui/components/Tooltip.vue'))
 const UBreadcrumb = defineAsyncComponent(() => import('@nuxt/ui/components/Breadcrumb.vue'))
+const NewVersionBanner = defineAsyncComponent(() => import('./components/NewVersionBanner.vue'))
 const RailNav = defineAsyncComponent(() => import('./components/RailNav.vue'))
 const SearchPalette = defineAsyncComponent(() => import('./components/SearchPalette.vue'))
 const BottomTabBar = defineAsyncComponent(() => import('./ui/BottomTabBar.vue'))
@@ -394,6 +395,8 @@ watch(notifyActive, (on) => {
       <!-- The page; last in the group, so Nuxt UI draws no border after it.
            Each view fills the pane's height (flex: 1), the crumb bar keeps its own. -->
       <UDashboardPanel id="page" :ui="{ root: 'min-h-0' }">
+        <!-- Outside the scroll container: mounting it must not shift scrolled content. -->
+        <NewVersionBanner v-if="session.about" />
         <main
           id="main"
           tabindex="-1"
