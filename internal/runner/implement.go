@@ -641,11 +641,11 @@ func (run *implementRun) conflictCall(ctx context.Context) (role aiv1.RoleSpec, 
 		return aiv1.RoleSpec{}, Invocation{}, "", false, false
 	}
 	if run.companion != nil {
-		if role.Engine != aiv1.EngineClaude {
+		if !role.Engine.ClaudeCLI() {
 			run.r.log().Info("conflict role ignored: the companion needs claude", "engine", role.Engine, "model", role.Model)
 			return aiv1.RoleSpec{}, Invocation{}, "", false, false
 		}
-		if role.Fallback != nil && role.Fallback.Engine != aiv1.EngineClaude {
+		if role.Fallback != nil && !role.Fallback.Engine.ClaudeCLI() {
 			role.Fallback = nil
 		}
 	}

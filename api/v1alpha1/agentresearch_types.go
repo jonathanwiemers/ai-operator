@@ -371,7 +371,7 @@ func (s AgentProjectSpec) ResolveResearchAgent(a ResearchAgent) (ResearchAgent, 
 		if !ValidEffort(a.Effort) {
 			return ResearchAgent{}, fmt.Errorf("the effort %q is no effort level (%s)", a.Effort, strings.Join(Efforts, ", "))
 		}
-		if o.Engine != EngineClaude {
+		if !o.Engine.ClaudeCLI() {
 			return ResearchAgent{}, fmt.Errorf("the %s engine has no effort setting", o.Engine)
 		}
 	}

@@ -417,8 +417,9 @@ export interface AgentsSpec {
   /**
    * CredentialsSecretName names a secret whose keys are exposed to the agent
    * CLIs as environment variables. Use whichever the engines need:
-   *   CLAUDE_CODE_OAUTH_TOKEN  Claude subscription (Pro/Max), from `claude setup-token`
-   *   ANTHROPIC_API_KEY        Claude API billing instead of a subscription
+   *   CLAUDE_CODE_OAUTH_TOKEN  claude roles: Claude subscription (Pro/Max), from `claude setup-token`
+   *   ANTHROPIC_API_KEY        claude-api roles: Claude API billing
+   * Each Claude run gets only its engine's credential.
    *   CURSOR_API_KEY           cursor-agent (Cursor subscription)
    */
   credentialsSecretName: string;
@@ -641,17 +642,24 @@ export const CommandsFromOwners = "owners";
 export type CommandsFrom = typeof CommandsFromMembers | typeof CommandsFromOwners;
 /**
  * Engine is the coding agent CLI that runs a role.
- * +kubebuilder:validation:Enum=claude;cursor
+ * +kubebuilder:validation:Enum=claude;claude-api;cursor
  */
 /**
- * EngineClaude runs the Claude Code CLI (`claude -p`).
+ * EngineClaude runs the Claude Code CLI (`claude -p`) on the subscription
+ * (CLAUDE_CODE_OAUTH_TOKEN).
  */
 export const EngineClaude = "claude";
+/**
+ * EngineClaudeAPI runs the same Claude Code CLI on the API key
+ * (ANTHROPIC_API_KEY). Usage limits, fallbacks and spend count it apart
+ * from EngineClaude.
+ */
+export const EngineClaudeAPI = "claude-api";
 /**
  * EngineCursor runs the Cursor CLI (`cursor-agent -p`).
  */
 export const EngineCursor = "cursor";
-export type Engine = typeof EngineClaude | typeof EngineCursor;
+export type Engine = typeof EngineClaude | typeof EngineClaudeAPI | typeof EngineCursor;
 /**
  * RoleSpec configures a single agent role.
  */

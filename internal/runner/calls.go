@@ -34,7 +34,7 @@ func agentCall(engine aiv1.Engine, inv Invocation, res *Result, start, end time.
 	if res == nil {
 		return c
 	}
-	if engine == aiv1.EngineClaude || res.CostReported {
+	if engine.ClaudeCLI() || res.CostReported {
 		// Cursor reports a cost only in an ACP usage_update in USD; without
 		// one the cost stays unknown, for the operator to estimate from
 		// tokens.
@@ -60,7 +60,7 @@ func agentCall(engine aiv1.Engine, inv Invocation, res *Result, start, end time.
 			CacheReadTokens: m.CacheReadTokens, CacheWriteTokens: m.CacheWriteTokens, CostUSD: aiv1.FormatCost(m.CostUSD)})
 	}
 	c.ContextSeries, c.SubagentTurns = u.ContextSeries, u.SubagentTurns
-	if engine == aiv1.EngineClaude {
+	if engine.ClaudeCLI() {
 		c.ToolResults = u.ToolResults
 		// The base context is the size of a new session's first turn: a
 		// resumed call's (or a later turn of an open session, which the

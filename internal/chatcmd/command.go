@@ -259,8 +259,8 @@ func (c *Command) parseUse() error {
 		}
 		return nil
 	}
-	if c.Engine != string(aiv1.EngineClaude) && c.Engine != string(aiv1.EngineCursor) {
-		return fmt.Errorf("use needs engine claude or cursor")
+	if e := aiv1.Engine(c.Engine); !e.ClaudeCLI() && e != aiv1.EngineCursor {
+		return fmt.Errorf("use needs engine claude, claude-api or cursor")
 	}
 	if c.Model == "" {
 		return fmt.Errorf("use needs a model")

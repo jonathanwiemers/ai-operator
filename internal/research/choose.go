@@ -58,7 +58,7 @@ func Choose(project *aiv1.AgentProject, candidates []aiv1.ResearchAgent, maxPerc
 		}
 		if b.note == "" {
 			a := aiv1.ResearchAgent{Engine: o.Engine, Model: o.Model}
-			if o.Engine == aiv1.EngineClaude {
+			if o.Engine.ClaudeCLI() {
 				a.Effort, _ = spec.CapEffort(cand.Effort)
 			}
 			c = Choice{Agent: &a, Reason: "chosen: " + string(a.Engine) + "/" + a.Model}
@@ -137,11 +137,11 @@ func ParseCandidates(s string) ([]aiv1.ResearchAgent, error) {
 		switch {
 		case !ok || model == "":
 			return nil, fmt.Errorf("%q: want engine/model[@effort]", item)
-		case a.Engine != aiv1.EngineClaude && a.Engine != aiv1.EngineCursor:
+		case !a.Engine.ClaudeCLI() && a.Engine != aiv1.EngineCursor:
 			return nil, fmt.Errorf("%q: unknown engine %q", item, engine)
 		case effort != "" && !aiv1.ValidEffort(effort):
 			return nil, fmt.Errorf("%q: the effort %q is no effort level (%s)", item, effort, strings.Join(aiv1.Efforts, ", "))
-		case effort != "" && a.Engine != aiv1.EngineClaude:
+		case effort != "" && !a.Engine.ClaudeCLI():
 			return nil, fmt.Errorf("%q: the %s engine has no effort setting", item, engine)
 		}
 		out = append(out, a)

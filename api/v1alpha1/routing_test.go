@@ -197,3 +197,49 @@ func TestConflictFallbackErrors(t *testing.T) {
 		t.Fatalf("expected the conflict role's fallback on its own engine, got %v", errs)
 	}
 }
+
+func TestEngineClaudeCLI(t *testing.T) {
+	for e, want := range map[Engine]bool{EngineClaude: true, EngineClaudeAPI: true, EngineCursor: false, "": false, "claude-pro": false} {
+		if got := e.ClaudeCLI(); got != want {
+			t.Errorf("%q.ClaudeCLI() = %v, want %v", e, got, want)
+		}
+	}
+}
+
+// claude-api allows the claude models, under its own engine.
+func TestFindModelClaudeAPI(t *testing.T) {
+	s := routingSpec()
+	o, ok := s.FindModel(EngineClaudeAPI, "sonnet")
+	if !ok || o.Engine != EngineClaudeAPI || o.Model != "claude-sonnet-5-5" || o.Alias != "sonnet" {
+		t.Errorf("FindModel(claude-api, sonnet) = %+v, %v", o, ok)
+	}
+	if _, ok := s.FindModel(EngineClaudeAPI, "auto"); ok {
+		t.Error("claude-api allows no cursor model")
+	}
+	if o, _ := s.FindModel(EngineClaude, "sonnet"); o.Engine != EngineClaude {
+		t.Errorf("claude keeps its engine: %+v", o)
+	}
+	// A model listed for claude-api itself wins over the shared one.
+	s.Agents.Models = append(s.Agents.Models, ModelOption{Engine: EngineClaudeAPI, Model: "claude-sonnet-5-5", Alias: "api-sonnet"})
+	if o, ok := s.FindModel(EngineClaudeAPI, "claude-sonnet-5-5"); !ok || o.Alias != "api-sonnet" {
+		t.Errorf("own option: %+v, %v", o, ok)
+	}
+	// The fallback keeps its effort on claude-api, as on claude.
+	fb, err := s.FallbackRole(RoleSpec{Engine: EngineCursor, Model: "auto", Fallback: &RoleFallback{Engine: EngineClaudeAPI, Model: "sonnet", Effort: "high"}})
+	if err != nil || fb.Engine != EngineClaudeAPI || fb.Model != "claude-sonnet-5-5" || fb.Effort != "high" {
+		t.Errorf("FallbackRole = %+v, %v", fb, err)
+	}
+}
+
+func TestClaudeAPIRoleDefaults(t *testing.T) {
+	var s AgentProjectSpec
+	s.Agents.Review.Engine = EngineClaudeAPI
+	s = s.WithDefaults()
+	if r := s.Agents.Review.RoleSpec; r.Model != DefaultLightModel || r.Effort != DefaultReviewEffort {
+		t.Errorf("review on claude-api: %s, effort %s", r.Model, r.Effort)
+	}
+	p := AgentProfile{RoleSpec: RoleSpec{Engine: EngineClaudeAPI, Model: "claude-sonnet-5-5", Effort: "high"}}
+	if got := p.Setting(); got != "claude-api, claude-sonnet-5-5, effort high" {
+		t.Errorf("Setting() = %q", got)
+	}
+}

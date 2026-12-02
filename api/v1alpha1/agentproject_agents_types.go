@@ -28,8 +28,9 @@ type AgentsSpec struct {
 
 	// CredentialsSecretName names a secret whose keys are exposed to the agent
 	// CLIs as environment variables. Use whichever the engines need:
-	//   CLAUDE_CODE_OAUTH_TOKEN  Claude subscription (Pro/Max), from `claude setup-token`
-	//   ANTHROPIC_API_KEY        Claude API billing instead of a subscription
+	//   CLAUDE_CODE_OAUTH_TOKEN  claude roles: Claude subscription (Pro/Max), from `claude setup-token`
+	//   ANTHROPIC_API_KEY        claude-api roles: Claude API billing
+	// Each Claude run gets only its engine's credential.
 	//   CURSOR_API_KEY           cursor-agent (Cursor subscription)
 	CredentialsSecretName string `json:"credentialsSecretName"`
 
@@ -227,15 +228,25 @@ const (
 )
 
 // Engine is the coding agent CLI that runs a role.
-// +kubebuilder:validation:Enum=claude;cursor
+// +kubebuilder:validation:Enum=claude;claude-api;cursor
 type Engine string
 
 const (
-	// EngineClaude runs the Claude Code CLI (`claude -p`).
+	// EngineClaude runs the Claude Code CLI (`claude -p`) on the subscription
+	// (CLAUDE_CODE_OAUTH_TOKEN).
 	EngineClaude Engine = "claude"
+	// EngineClaudeAPI runs the same Claude Code CLI on the API key
+	// (ANTHROPIC_API_KEY). Usage limits, fallbacks and spend count it apart
+	// from EngineClaude.
+	EngineClaudeAPI Engine = "claude-api"
 	// EngineCursor runs the Cursor CLI (`cursor-agent -p`).
 	EngineCursor Engine = "cursor"
 )
+
+// ClaudeCLI reports whether the engine runs the Claude Code CLI: claude and
+// claude-api. Checks about the CLI (stream-json, effort, --add-dir, sessions)
+// use it; checks about the credential (usage limits) keep the exact engine.
+func (e Engine) ClaudeCLI() bool { return e == EngineClaude || e == EngineClaudeAPI }
 
 // RoleSpec configures a single agent role.
 type RoleSpec struct {

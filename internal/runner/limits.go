@@ -59,6 +59,10 @@ var limitPatterns = regexp.MustCompile(`(?i)(usage limit|limit reached|hit your 
 // reported as failed, in case an error is mistaken for a usage limit.
 const MaxDeferrals = 20
 
+// ownReset matches the reset of a UsageLimitError's own message, which
+// crosses the agent server as text: "<engine> usage limit until <RFC3339>:".
+var ownReset = regexp.MustCompile(`usage limit until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ):`)
+
 // resetEpoch matches the reset time Claude Code appends as "|<unix seconds>".
 var resetEpoch = regexp.MustCompile(`\|(\d{10})\b`)
 
@@ -87,7 +91,9 @@ func classifyLimit(engine aiv1.Engine, err error, res *Result) error {
 		return err
 	}
 	lim := &UsageLimitError{Engine: engine, Message: strings.TrimSpace(tail(text, 300))}
-	if m := resetEpoch.FindStringSubmatch(text); m != nil {
+	if m := ownReset.FindStringSubmatch(text); m != nil {
+		lim.ResetAt, _ = time.Parse(time.RFC3339, m[1])
+	} else if m := resetEpoch.FindStringSubmatch(text); m != nil {
 		if sec, perr := strconv.ParseInt(m[1], 10, 64); perr == nil {
 			lim.ResetAt = time.Unix(sec, 0)
 		}

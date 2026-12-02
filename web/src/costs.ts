@@ -31,7 +31,7 @@ export const costKinds = [
   'research',
   'plan',
 ] as const
-export const costEngines = ['claude', 'cursor'] as const
+export const costEngines = ['claude', 'claude-api', 'cursor'] as const
 
 export const rangeLabels: Record<CostRange, string> = {
   '7d': 'Last 7 days',

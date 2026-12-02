@@ -82,7 +82,7 @@ const (
 
 func knownEngine(s string) bool {
 	e := aiv1.Engine(strings.ToLower(s))
-	return e == aiv1.EngineClaude || e == aiv1.EngineCursor
+	return e.ClaudeCLI() || e == aiv1.EngineCursor
 }
 
 // IsRoutingOnly reports whether a comment is nothing but a routing command.
@@ -212,7 +212,7 @@ func Apply(spec aiv1.AgentProjectSpec, targets []aiv1.CrossRepoTarget, labels []
 		switch role, _, _ := spec.IssueRole(after(labels, ch)); {
 		case *effort == "":
 			ch.Lines = append(ch.Lines, "The effort is back to the profile's.")
-		case role.Engine != aiv1.EngineClaude:
+		case !role.Engine.ClaudeCLI():
 			ch.Lines = append(ch.Lines, fmt.Sprintf("The effort `%s` is set, but the implementer runs on %s, which has no effort setting, so it only counts once it runs on claude.", *effort, role.Engine))
 		default:
 			ch.Lines = append(ch.Lines, fmt.Sprintf("The implementer works with effort `%s` from the next run on.", *effort))

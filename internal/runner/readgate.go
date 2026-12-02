@@ -80,7 +80,7 @@ func (r *Runner) withReadGate(role aiv1.RoleSpec, inv Invocation) Invocation {
 	if role.ReadGate == nil {
 		return inv
 	}
-	if role.Engine != aiv1.EngineClaude {
+	if !role.Engine.ClaudeCLI() {
 		if r.run.warnOnce("readgate/" + inv.Role + "/" + string(role.Engine)) {
 			r.log().Info(fmt.Sprintf("read gate is claude only; ignored for role %s on %s", inv.Role, role.Engine))
 		}

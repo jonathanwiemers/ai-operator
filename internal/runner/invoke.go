@@ -51,7 +51,7 @@ func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocatio
 	inv.LogPrompt = r.logPrompts
 	inv.CountLines = implementerKind(inv.Kind)
 	// A running claude implementer call can take a message (LocalAgent.Message).
-	inv.StreamInput = role.Engine == aiv1.EngineClaude && implementerKind(inv.Kind)
+	inv.StreamInput = role.Engine.ClaudeCLI() && implementerKind(inv.Kind)
 	if len(r.changedPins) > 0 && r.run != nil {
 		inv.PerRunToolchains = toolchainsRunName(r.run.id)
 	}
@@ -196,7 +196,7 @@ func (r *Runner) withSubagents(role aiv1.RoleSpec, inv Invocation) Invocation {
 	if len(role.Subagents) == 0 {
 		return inv
 	}
-	if role.Engine != aiv1.EngineClaude {
+	if !role.Engine.ClaudeCLI() {
 		if r.run.warnOnce("subagents/" + inv.Role + "/" + string(role.Engine)) {
 			r.log().Info(fmt.Sprintf("subagents are claude only; ignored for role %s on %s", inv.Role, role.Engine))
 		}

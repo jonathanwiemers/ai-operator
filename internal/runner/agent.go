@@ -235,7 +235,7 @@ func statusSink(ctx context.Context) func(string) {
 func (a *LocalAgent) prepareInvocation(ctx context.Context, engine aiv1.Engine, inv *Invocation) error {
 	inv.AddDirs = nil
 	if inv.Companion != "" {
-		if engine != aiv1.EngineClaude {
+		if !engine.ClaudeCLI() {
 			return fmt.Errorf("engine %q cannot work on the companion checkout %q: only claude can (--add-dir)", engine, inv.Companion)
 		}
 		w, err := a.tree(inv.Companion)
@@ -254,7 +254,7 @@ func (a *LocalAgent) prepareInvocation(ctx context.Context, engine aiv1.Engine, 
 	}
 	// The role's cap on Bash output (bashMaxOutputChars), claude only:
 	// per call, since all roles of a task share the pod.
-	if engine == aiv1.EngineClaude && inv.BashMaxOutputChars > 0 {
+	if engine.ClaudeCLI() && inv.BashMaxOutputChars > 0 {
 		env = append(env, fmt.Sprintf("BASH_MAX_OUTPUT_LENGTH=%d", inv.BashMaxOutputChars))
 	}
 	// Last, so the chart setting wins over the project's instructions.

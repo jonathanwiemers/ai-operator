@@ -107,7 +107,7 @@ async function submit() {
       agent: m && {
         engine: m.engine,
         model: m.model,
-        ...(m.engine === 'claude' && effort.value !== defaultEffort ? { effort: effort.value } : {}),
+        ...((m.engine === 'claude' || m.engine === 'claude-api') && effort.value !== defaultEffort ? { effort: effort.value } : {}),
       },
     })
     await router.push(researchRoute(created.namespace, created.name))
@@ -222,7 +222,7 @@ const selectProps = {
         <UFormField label="Agent" name="agent" :error="errors.agent" :ui="fieldUI" class="min-w-0">
           <USelect v-model="agent" :items="agentItems" v-bind="selectProps" />
         </UFormField>
-        <UFormField v-if="model?.engine === 'claude'" label="Effort" name="effort" :ui="fieldUI" class="min-w-0">
+        <UFormField v-if="model?.engine === 'claude' || model?.engine === 'claude-api'" label="Effort" name="effort" :ui="fieldUI" class="min-w-0">
           <USelect v-model="effort" :items="effortItems" v-bind="selectProps" />
         </UFormField>
       </div>

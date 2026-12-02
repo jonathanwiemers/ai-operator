@@ -128,7 +128,7 @@ func tierView(spec *aiv1.AgentProjectSpec, pi *aiv1.PlannedIssue) *TierView {
 	t := &TierView{Profile: pi.Profile, Why: pi.ProfileWhy}
 	if p, ok := spec.Profile(pi.Profile); ok {
 		t.Engine, t.Model = string(p.Engine), p.Model
-		if p.Engine == aiv1.EngineClaude {
+		if p.Engine.ClaudeCLI() {
 			t.Effort = p.Effort
 		}
 	}

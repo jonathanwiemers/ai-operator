@@ -243,6 +243,7 @@ spec:
                       description: Engine is the coding agent CLI that runs a role.
                       enum:
                       - claude
+                      - claude-api
                       - cursor
                       type: string
                     fallbackFrom:
@@ -250,6 +251,7 @@ spec:
                         in for.
                       enum:
                       - claude
+                      - claude-api
                       - cursor
                       type: string
                     inputTokens:

@@ -77,8 +77,9 @@ spec:
                     description: |-
                       CredentialsSecretName names a secret whose keys are exposed to the agent
                       CLIs as environment variables. Use whichever the engines need:
-                        CLAUDE_CODE_OAUTH_TOKEN  Claude subscription (Pro/Max), from `claude setup-token`
-                        ANTHROPIC_API_KEY        Claude API billing instead of a subscription
+                        CLAUDE_CODE_OAUTH_TOKEN  claude roles: Claude subscription (Pro/Max), from `claude setup-token`
+                        ANTHROPIC_API_KEY        claude-api roles: Claude API billing
+                      Each Claude run gets only its engine's credential.
                         CURSOR_API_KEY           cursor-agent (Cursor subscription)
                     type: string
                   describe:
@@ -130,6 +131,7 @@ spec:
                           implement with claude and review with cursor.
                         enum:
                         - claude
+                        - claude-api
                         - cursor
                         type: string
                       fallback:
@@ -152,6 +154,7 @@ spec:
                               a role.
                             enum:
                             - claude
+                            - claude-api
                             - cursor
                             type: string
                           model:
@@ -503,6 +506,7 @@ spec:
                               implement with claude and review with cursor.
                             enum:
                             - claude
+                            - claude-api
                             - cursor
                             type: string
                           fallback:
@@ -525,6 +529,7 @@ spec:
                                   a role.
                                 enum:
                                 - claude
+                                - claude-api
                                 - cursor
                                 type: string
                               model:
@@ -653,6 +658,7 @@ spec:
                           implement with claude and review with cursor.
                         enum:
                         - claude
+                        - claude-api
                         - cursor
                         type: string
                       experiment:
@@ -742,6 +748,7 @@ spec:
                               a role.
                             enum:
                             - claude
+                            - claude-api
                             - cursor
                             type: string
                           model:
@@ -929,6 +936,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         model:
@@ -990,6 +998,7 @@ spec:
                           implement with claude and review with cursor.
                         enum:
                         - claude
+                        - claude-api
                         - cursor
                         type: string
                       fallback:
@@ -1012,6 +1021,7 @@ spec:
                               a role.
                             enum:
                             - claude
+                            - claude-api
                             - cursor
                             type: string
                           model:
@@ -1161,6 +1171,7 @@ spec:
                             implement with claude and review with cursor.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         fallback:
@@ -1183,6 +1194,7 @@ spec:
                                 a role.
                               enum:
                               - claude
+                              - claude-api
                               - cursor
                               type: string
                             model:
@@ -1401,6 +1413,7 @@ spec:
                           implement with claude and review with cursor.
                         enum:
                         - claude
+                        - claude-api
                         - cursor
                         type: string
                       fallback:
@@ -1423,6 +1436,7 @@ spec:
                               a role.
                             enum:
                             - claude
+                            - claude-api
                             - cursor
                             type: string
                           model:
@@ -1696,6 +1710,7 @@ spec:
                           implement with claude and review with cursor.
                         enum:
                         - claude
+                        - claude-api
                         - cursor
                         type: string
                       fallback:
@@ -1718,6 +1733,7 @@ spec:
                               a role.
                             enum:
                             - claude
+                            - claude-api
                             - cursor
                             type: string
                           model:
@@ -2465,6 +2481,7 @@ spec:
                                 a role.
                               enum:
                               - claude
+                              - claude-api
                               - cursor
                               type: string
                             model:
@@ -2498,6 +2515,7 @@ spec:
                                 a role.
                               enum:
                               - claude
+                              - claude-api
                               - cursor
                               type: string
                             model:
@@ -3184,6 +3202,7 @@ spec:
                       description: Engine is the coding agent CLI that runs a role.
                       enum:
                       - claude
+                      - claude-api
                       - cursor
                       type: string
                     observedAt:
@@ -3579,6 +3598,7 @@ spec:
                       description: Engine is the coding agent CLI that runs a role.
                       enum:
                       - claude
+                      - claude-api
                       - cursor
                       type: string
                     message:

@@ -246,12 +246,47 @@ type Event struct {
 }
 
 // ClaudeCLI runs the Claude Code CLI. Authentication comes from the
-// environment: CLAUDE_CODE_OAUTH_TOKEN (subscription) or ANTHROPIC_API_KEY.
+// environment: CLAUDE_CODE_OAUTH_TOKEN for engine claude (subscription),
+// ANTHROPIC_API_KEY for claude-api.
 type ClaudeCLI struct {
 	// Binary defaults to "claude".
 	Binary string
+	// Engine is claude (the default) or claude-api: it picks the one Claude
+	// credential the process gets (claudeEnv).
+	Engine aiv1.Engine
 	// Env of the process; callers strip credentials the model should not see.
 	Env []string
+}
+
+// missingKeyRetry is how long a claude-api call without ANTHROPIC_API_KEY
+// counts as limited: a key added later is picked up after it.
+const missingKeyRetry = time.Hour
+
+// env is the process environment with only the engine's Claude credential:
+// claude drops ANTHROPIC_API_KEY (the CLI would prefer it over the
+// subscription), claude-api drops CLAUDE_CODE_OAUTH_TOKEN. A claude-api
+// call without a key fails as a usage limit, so the role's fallback runs.
+func (c *ClaudeCLI) env(inv Invocation) ([]string, error) {
+	drop, need := "ANTHROPIC_API_KEY", ""
+	if c.Engine == aiv1.EngineClaudeAPI {
+		drop, need = "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"
+	}
+	var env []string
+	found := false
+	for _, kv := range append(slices.Clip(c.Env), inv.Env...) {
+		k, v, _ := strings.Cut(kv, "=")
+		if k == drop {
+			continue
+		}
+		if k == need {
+			found = v != ""
+		}
+		env = append(env, kv)
+	}
+	if need != "" && !found {
+		return nil, &UsageLimitError{Engine: c.Engine, ResetAt: time.Now().Add(missingKeyRetry), Message: need + " is not set"}
+	}
+	return env, nil
 }
 
 // schedulingTools are denied to claude: they keep the CLI alive after the answer.
@@ -312,7 +347,11 @@ func (c *ClaudeCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
 	if err := checkEngineArgs(inv); err != nil {
 		return nil, err
 	}
-	res, err := runCLI(ctx, orDefault(c.Binary, "claude"), c.Args(inv), inv.Dir, append(slices.Clip(c.Env), inv.Env...), inv.Prompt, true, inv.StreamInput)
+	env, err := c.env(inv)
+	if err != nil {
+		return nil, err
+	}
+	res, err := runCLI(ctx, orDefault(c.Binary, "claude"), c.Args(inv), inv.Dir, env, inv.Prompt, true, inv.StreamInput)
 	if res != nil {
 		sinceLastResult(res)
 	}
@@ -982,7 +1021,8 @@ func (r *Result) Decode(v any) error {
 // GITLAB_TOKEN and GITLAB_COMPANION_TOKEN, Kubernetes service discovery)
 // from the environment of the agent CLIs and the workspace's git.
 // Engine credentials (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY,
-// CURSOR_API_KEY) stay, the CLIs need them.
+// CURSOR_API_KEY) stay, the CLIs need them; ClaudeCLI then keeps only its
+// engine's Claude credential (ClaudeCLI.env).
 func scrubEnv(env []string) []string {
 	var out []string
 	for _, kv := range env {

@@ -65,7 +65,7 @@ export function chatWaiting(input: ChatWaitingInput): ChatWaiting | null {
 export type ChatCommand =
   | { cmd: 'retry' }
   | { cmd: 'review' }
-  | { cmd: 'use'; engine: 'claude' | 'cursor'; model: string; effort?: string }
+  | { cmd: 'use'; engine: 'claude' | 'claude-api' | 'cursor'; model: string; effort?: string }
   | { cmd: 'use'; default: true }
   | { cmd: 'effort'; effort: string }
   | { cmd: 'pause' }
@@ -329,7 +329,7 @@ export function chatPostBody(kind: ChatKind, text: string): string {
 
 // modelCommand is the Model… form's command, or why it cannot be sent. An
 // effort of "" or "default" leaves the effort out.
-export function modelCommand(engine: 'claude' | 'cursor', model: string, effort: string): ChatCommand | string {
+export function modelCommand(engine: 'claude' | 'claude-api' | 'cursor', model: string, effort: string): ChatCommand | string {
   const m = model.trim()
   if (!m) return 'Model needs a name.'
   if (effort && effort !== 'default') return { cmd: 'use', engine, model: m, effort }

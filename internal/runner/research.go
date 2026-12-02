@@ -155,7 +155,7 @@ func researchInvocation(req ResearchRequest) Invocation {
 		Role:         "research",
 		Kind:         aiv1.CallKindResearch,
 	}
-	if req.Engine == aiv1.EngineClaude {
+	if req.Engine.ClaudeCLI() {
 		inv.AllowedTools = []string{"WebSearch", "WebFetch"}
 		inv.DisallowedTools = []string{"Bash", "Edit", "Write", "NotebookEdit"}
 		// Other engines fold a schema into the prompt, which already has it.

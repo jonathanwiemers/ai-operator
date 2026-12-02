@@ -956,3 +956,19 @@ func TestQueuePilotRoundSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineEnum(t *testing.T) {
+	crd := loadCRD(t, "agentprojects")
+	for engine, ok := range map[string]bool{"claude": true, "claude-api": true, "cursor": true, "claude-pro": false} {
+		obj := readSample(t, "agentproject.yaml", func(s string) string { return s })
+		agents, _ := spec(obj)["agents"].(map[string]any)
+		agents["review"] = map[string]any{"engine": engine, "model": "claude-sonnet-5-5"}
+		_, errs := crd.admit(obj)
+		if got := len(errs) == 0; got != ok {
+			t.Errorf("engine %s: admitted %v, want %v (%v)", engine, got, ok, errs)
+		}
+		if !ok && !strings.Contains(strings.Join(errs, "\n"), "spec.agents.review.engine") {
+			t.Errorf("engine %s: errors %v, want one on spec.agents.review.engine", engine, errs)
+		}
+	}
+}

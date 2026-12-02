@@ -4443,6 +4443,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         fallbackFrom:
@@ -4450,6 +4451,7 @@ spec:
                             stood in for.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         inputTokens:
@@ -4778,6 +4780,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         observedAt:
@@ -5069,6 +5072,7 @@ spec:
                           description: Engine is the limited engine (kind usageLimit).
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         kind:
@@ -5203,6 +5207,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         message:

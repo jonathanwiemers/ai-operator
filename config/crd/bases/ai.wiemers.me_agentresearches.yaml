@@ -84,6 +84,7 @@ spec:
                     description: Engine is the coding agent CLI that runs a role.
                     enum:
                     - claude
+                    - claude-api
                     - cursor
                     type: string
                   model:
@@ -239,6 +240,7 @@ spec:
                 description: LastEngine and LastModel ran the last run.
                 enum:
                 - claude
+                - claude-api
                 - cursor
                 type: string
               lastModel:
@@ -337,6 +339,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         fallbackFrom:
@@ -344,6 +347,7 @@ spec:
                             stood in for.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         inputTokens:
@@ -506,6 +510,7 @@ spec:
                     description: Engine is the coding agent CLI that runs a role.
                     enum:
                     - claude
+                    - claude-api
                     - cursor
                     type: string
                   engineUsage:
@@ -522,6 +527,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         observedAt:
@@ -613,6 +619,7 @@ spec:
                             role.
                           enum:
                           - claude
+                          - claude-api
                           - cursor
                           type: string
                         message:
@@ -645,6 +652,7 @@ spec:
                     description: Engine is the coding agent CLI that runs a role.
                     enum:
                     - claude
+                    - claude-api
                     - cursor
                     type: string
                   until:

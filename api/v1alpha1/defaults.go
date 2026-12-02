@@ -163,7 +163,7 @@ func (r RoleSpec) withDefaultModel(model string) RoleSpec {
 	if r.Engine == "" {
 		r.Engine = EngineClaude
 	}
-	if r.Model == "" && r.Engine == EngineClaude {
+	if r.Model == "" && r.Engine.ClaudeCLI() {
 		r.Model = model
 	}
 	return r
@@ -173,7 +173,7 @@ func (r RoleSpec) withDefaultModel(model string) RoleSpec {
 // engines have no effort setting. RoleSpec.WithDefaults leaves the effort
 // alone, so the conflict role and research keep theirs.
 func (r RoleSpec) withDefaultEffort(effort string) RoleSpec {
-	if r.Effort == "" && r.Engine == EngineClaude {
+	if r.Effort == "" && r.Engine.ClaudeCLI() {
 		r.Effort = effort
 	}
 	return r
@@ -366,13 +366,18 @@ func (s AgentProjectSpec) Profile(name string) (AgentProfile, bool) {
 }
 
 // Setting describes a profile's engine, model and effort: "<model>, effort
-// <effort>" on claude, which has efforts, else "<engine>, <model>".
+// <effort>" on claude, which has efforts ("claude-api, <model>, effort
+// <effort>" on claude-api), else "<engine>, <model>".
 func (p AgentProfile) Setting() string {
-	if p.Engine == EngineClaude || p.Engine == "" {
-		if p.Effort == "" {
-			return p.Model
+	if p.Engine.ClaudeCLI() || p.Engine == "" {
+		s := p.Model
+		if p.Effort != "" {
+			s = fmt.Sprintf("%s, effort %s", p.Model, p.Effort)
 		}
-		return fmt.Sprintf("%s, effort %s", p.Model, p.Effort)
+		if p.Engine == EngineClaudeAPI {
+			s = fmt.Sprintf("%s, %s", p.Engine, s)
+		}
+		return s
 	}
 	if p.Model == "" {
 		return string(p.Engine)

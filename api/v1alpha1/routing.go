@@ -58,12 +58,24 @@ func (s AgentProjectSpec) AllowedModels() []ModelOption {
 }
 
 // FindModel returns the allowed model of an engine by its model name or
-// alias.
+// alias. claude-api allows the claude models too: they are returned with
+// engine claude-api, after the models listed for claude-api itself.
 func (s AgentProjectSpec) FindModel(engine Engine, name string) (ModelOption, bool) {
+	var shared *ModelOption
 	for _, o := range s.AllowedModels() {
-		if o.Engine == engine && (strings.EqualFold(o.Model, name) || o.Alias != "" && strings.EqualFold(o.Alias, name)) {
-			return o, true
+		if !strings.EqualFold(o.Model, name) && (o.Alias == "" || !strings.EqualFold(o.Alias, name)) {
+			continue
 		}
+		switch {
+		case o.Engine == engine:
+			return o, true
+		case engine == EngineClaudeAPI && o.Engine == EngineClaude && shared == nil:
+			o.Engine = EngineClaudeAPI
+			shared = &o
+		}
+	}
+	if shared != nil {
+		return *shared, true
 	}
 	return ModelOption{}, false
 }
@@ -84,7 +96,7 @@ func (s AgentProjectSpec) FallbackRole(role RoleSpec) (RoleSpec, error) {
 		return RoleSpec{}, fmt.Errorf("the fallback %s/%s is not an allowed model", fb.Engine, fb.Model)
 	}
 	role.Engine, role.Model, role.Effort, role.Fallback = o.Engine, o.Model, "", nil
-	if o.Engine == EngineClaude {
+	if o.Engine.ClaudeCLI() {
 		role.Effort = fb.Effort
 	}
 	return role, nil
@@ -161,7 +173,7 @@ func (s AgentProjectSpec) IssueRole(labels []string) (role RoleSpec, profile str
 		switch capped, lowered := s.CapEffort(v); {
 		case !ValidEffort(v):
 			notes = append(notes, fmt.Sprintf("The label `%s%s` is no effort level (%s), so it is ignored.", s.Workflow.EffortLabelPrefix, v, strings.Join(Efforts, ", ")))
-		case role.Engine != EngineClaude:
+		case !role.Engine.ClaudeCLI():
 			notes = append(notes, fmt.Sprintf("The effort `%s` is ignored: the %s engine has no effort setting.", v, role.Engine))
 		default:
 			if lowered {
@@ -231,20 +243,20 @@ const (
 // move the run back to cursor.
 func (s AgentProjectSpec) CompanionRole(role RoleSpec) (_ RoleSpec, via string, _ error) {
 	claudeOnly := func(r RoleSpec) RoleSpec {
-		if r.Fallback != nil && r.Fallback.Engine != EngineClaude {
+		if r.Fallback != nil && !r.Fallback.Engine.ClaudeCLI() {
 			r.Fallback = nil
 		}
 		return r
 	}
-	if role.Engine == EngineClaude {
+	if role.Engine.ClaudeCLI() {
 		return claudeOnly(role), CompanionRoleOwn, nil
 	}
-	if role.Fallback != nil && role.Fallback.Engine == EngineClaude {
+	if role.Fallback != nil && role.Fallback.Engine.ClaudeCLI() {
 		if fb, err := s.FallbackRole(role); err == nil {
 			return fb, CompanionRoleFallback, nil
 		}
 	}
-	if impl := s.Agents.Implement.RoleSpec; impl.Engine == EngineClaude {
+	if impl := s.Agents.Implement.RoleSpec; impl.Engine.ClaudeCLI() {
 		return claudeOnly(impl), CompanionRoleImplement, nil
 	}
 	return RoleSpec{}, "", fmt.Errorf("the implementer runs on `%s/%s`, which cannot work on a second checkout, and neither its fallback nor agents.implement is a claude engine",

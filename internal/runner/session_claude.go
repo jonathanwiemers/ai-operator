@@ -65,9 +65,13 @@ func (c *ClaudeCLI) Start(_ context.Context, inv Invocation) (*ClaudeSession, er
 	if err := checkEngineArgs(inv); err != nil {
 		return nil, err
 	}
+	env, err := c.env(inv)
+	if err != nil {
+		return nil, err
+	}
 	bin := orDefault(c.Binary, "claude")
 	cmd := exec.Command(bin, append(slices.Clip(c.Args(inv)), "--input-format", "stream-json")...) // #nosec G204 G702 -- the binary is "claude" (only tests set Binary); model, effort, session ID and tools are checked first (checkEngineArgs, R12 of the lean-codebase spec)
-	cmd.Dir, cmd.Env = inv.Dir, append(slices.Clip(c.Env), inv.Env...)
+	cmd.Dir, cmd.Env = inv.Dir, env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

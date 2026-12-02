@@ -150,7 +150,8 @@ func localAgent() *runner.LocalAgent {
 	env := runner.DefaultEnv()
 	engines := map[aiv1.Engine]runner.Engine{}
 	if _, err := exec.LookPath("claude"); err == nil {
-		engines[aiv1.EngineClaude] = &runner.ClaudeCLI{Env: env}
+		engines[aiv1.EngineClaude] = &runner.ClaudeCLI{Engine: aiv1.EngineClaude, Env: env}
+		engines[aiv1.EngineClaudeAPI] = &runner.ClaudeCLI{Engine: aiv1.EngineClaudeAPI, Env: env}
 	}
 	if _, err := exec.LookPath("cursor-agent"); err == nil {
 		engines[aiv1.EngineCursor] = &runner.CursorCLI{Env: env}

@@ -206,7 +206,7 @@ func (r *Runner) withStepGate(role aiv1.RoleSpec, inv Invocation) Invocation {
 	if inv.StepGateMaxLines <= 0 {
 		return inv
 	}
-	if role.Engine != aiv1.EngineClaude {
+	if !role.Engine.ClaudeCLI() {
 		if r.run.warnOnce("stepgate/" + inv.Role + "/" + string(role.Engine)) {
 			r.log().Info(fmt.Sprintf("step-size gate is claude only; ignored for role %s on %s", inv.Role, role.Engine))
 		}
