@@ -106,6 +106,7 @@ async function open(
   width: number,
   stream = oldestFirst,
   live?: Live,
+  hold?: (path: string) => Promise<void> | undefined,
 ): Promise<Opened> {
   events = [...stream].reverse()
   const origin = new URL(baseURL ?? '').origin
@@ -142,6 +143,7 @@ async function open(
       const body = capturesTranscript.map((e) => `event: entry\ndata: ${JSON.stringify(e)}\n\n`).join('')
       return r.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` })
     }
+    await hold?.(p)
     let body = answer(p, url.searchParams)
     if (live && p === '/projects/team-a/shop/milestones/14') {
       const m = body as MilestoneView
@@ -315,9 +317,19 @@ for (const width of [375, 1280]) {
     projectEvents = [projectRelease]
     await page.emulateMedia({ reducedMotion: 'reduce' })
     try {
-      const { problems } = await open(page, baseURL, `/?open=${encodeURIComponent(JSON.stringify({ event: projectRelease }))}`, width)
+      // The pinned cards above the stream arrive after the card was shown
+      // (the views of their milestones are held until then): the card
+      // stays in view as they push it down.
+      let release!: () => void
+      const held = new Promise<void>((r) => (release = r))
+      const hold = (p: string) => (/^\/projects\/team-a\/shop\/milestones\/\d+$/.test(p) ? held : undefined)
+      const openURL = `/?open=${encodeURIComponent(JSON.stringify({ event: projectRelease }))}`
+      const { problems } = await open(page, baseURL, openURL, width, oldestFirst, undefined, hold)
       await expect(page).toHaveURL(new RegExp(`/projects/team-a/shop\\?tab=cockpit#event-${projectRelease.id}$`))
       const card = page.locator(`main #event-${projectRelease.id}`)
+      await expect(card).toBeFocused()
+      release()
+      await expect(page.locator('main [data-pinned-milestone="14"] [data-problem]').first()).toBeVisible()
       await expect(card).toBeInViewport()
       await expect(card).toBeFocused()
       await expect(card).toHaveClass(/event-highlight/)

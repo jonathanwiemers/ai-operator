@@ -108,15 +108,18 @@ watch(
 const highlightMs = 2000
 let followedEvent = ''
 let highlight: ReturnType<typeof setTimeout> | undefined
+let stopKeeping: (() => void) | undefined // keepInView
 watch(
   () => [route.hash, props.thread.items] as const,
   ([hash, items]) => {
     const id = /^#event-(\d+)$/.exec(hash)?.[1]
     if (!id) {
       followedEvent = ''
+      stopKeeping?.()
       return
     }
     if (followedEvent === hash) return
+    stopKeeping?.()
     const place = eventPlace(items, Number(id))
     if (!place) return
     followedEvent = hash
@@ -140,8 +143,37 @@ function showEvent(anchor: string, frames: number) {
   document.querySelector('.event-highlight')?.classList.remove('event-highlight')
   card.classList.add('event-highlight')
   highlight = setTimeout(() => card.classList.remove('event-highlight'), highlightMs)
+  keepInView(card)
 }
-onBeforeUnmount(() => clearTimeout(highlight))
+
+// keepInView scrolls the card back into view whenever the Cockpit around it
+// changes size, until the user scrolls, taps or types: the pinned cards
+// above the stream load on their own and may arrive after the card was
+// shown, pushing it out of view (on the ?open= landing of a phone).
+const userInput = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+function keepInView(card: HTMLElement) {
+  stopKeeping?.()
+  const cockpit = card.closest('[data-cockpit]')
+  if (!cockpit) return
+  let first = true
+  const observer = new ResizeObserver(() => {
+    // The first call reports the size observe() starts from.
+    if (first) first = false
+    else if (card.isConnected) card.scrollIntoView({ block: 'center' })
+  })
+  observer.observe(cockpit)
+  const stop = () => {
+    observer.disconnect()
+    for (const t of userInput) window.removeEventListener(t, stop, true)
+    stopKeeping = undefined
+  }
+  for (const t of userInput) window.addEventListener(t, stop, { capture: true, passive: true })
+  stopKeeping = stop
+}
+onBeforeUnmount(() => {
+  clearTimeout(highlight)
+  stopKeeping?.()
+})
 </script>
 
 <template>
