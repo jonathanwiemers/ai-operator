@@ -575,3 +575,62 @@ test.describe('note thread', () => {
     })
   }
 })
+
+// R2 of "Desk: one scroll": the Logs tab has no scroll box of its own; a long
+// log shows its last 200 lines and Show earlier lines adds 200 above.
+test.describe('task logs window', () => {
+  for (const { width, height } of [widths[0]!, widths[2]!]) {
+    test(`a long log shows the last 200 lines, the page scrolls@${width}`, async ({ page, baseURL }) => {
+      const route = routes.find((r) => r.name === 'task-logs')!
+      const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+      await page.setViewportSize({ width, height })
+      await page.clock.setFixedTime(now)
+      await watch(page, new URL(baseURL ?? '').origin, problems)
+      await mockAPI(page, route, problems)
+      await page.goto(route.path)
+      await route.ready(page)
+      await page.getByRole('tab', { name: 'agent' }).click()
+
+      const pre = page.locator('main [data-task-logs]')
+      await expect(pre).toContainText('agent line 450')
+      await expect(pre).not.toContainText('agent line 250\n')
+      const more = page.getByRole('button', { name: /^Show earlier lines/ })
+      await expect(more).toContainText('(250)')
+      expect(await pre.evaluate((e) => e.scrollHeight === e.clientHeight), 'the log has no scroll box').toBe(true)
+
+      // The lines in view stay where they were: a line's top is the same
+      // before and after the click.
+      const line = (): Promise<number> => pre.evaluate((e) => {
+        const r = document.createRange()
+        const t = e.firstChild as Text
+        const at = t.data.indexOf('agent line 300\n')
+        r.setStart(t, at)
+        r.setEnd(t, at + 14)
+        return r.getBoundingClientRect().top
+      })
+      // Scroll the button into view first: click would otherwise scroll the
+      // page itself after the measurement.
+      await more.scrollIntoViewIfNeeded()
+      const top = await line()
+      await more.click()
+      await expect(more).toContainText('(50)')
+      await expect(pre).toContainText('agent line 51\n')
+      expect(await pre.evaluate((e) => e.scrollHeight === e.clientHeight)).toBe(true)
+      await expect.poll(async () => Math.abs((await line()) - top)).toBeLessThan(2)
+
+      // The wheel scrolls the page: the scroller around the log, never the log.
+      await page.mouse.move(width / 2, height / 2)
+      const at = () => pre.evaluate((e) => {
+        let p = e.parentElement
+        while (p && !(['auto', 'scroll'].includes(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight)) p = p.parentElement
+        return (p ?? document.scrollingElement)!.scrollTop
+      })
+      const y = await at()
+      await page.mouse.wheel(0, -300)
+      await expect.poll(at).not.toBe(y)
+      await more.click()
+      await expect(more).toHaveCount(0)
+      expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+    })
+  }
+})

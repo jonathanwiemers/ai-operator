@@ -3,20 +3,31 @@ import { errorMessage } from '../format'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
 import UTabs from '@nuxt/ui/components/Tabs.vue'
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError, followTaskLogs, getTaskLogs, LoginRequiredError } from '../client'
-import { appendLog } from '../logTail'
+import { growAbove } from '../keepInView'
+import { appendLog, lineWindow, windowStep } from '../logTail'
 import { pillTabsUi, toolbarUi } from '../pageHeader'
 
 // TaskLogs is the task page's Logs tab (run watchdog R8): the last 500
-// lines of the task pod's runner or agent container log, scrolled to the
-// end, with Reload, Follow and Download. Only the task's owners see the tab.
+// lines of the task pod's runner or agent container log (the last 200 show,
+// Show earlier lines adds 200; the page scrolls, nothing in it does), with Reload, Follow and Download. Only the task's owners see the tab.
 const props = defineProps<{ namespace: string; name: string; task: string }>()
 const containers = ['runner', 'agent'] as const
 const container = ref<(typeof containers)[number]>('runner')
 const text = ref('')
 const note = ref('')
 const pre = ref<HTMLPreElement>()
+// shown is how many of the last lines show; Show earlier lines raises it.
+const shown = ref(windowStep)
+// The final newline ends the last line; it does not start another one.
+const lines = computed(() => (text.value.endsWith('\n') ? text.value.slice(0, -1) : text.value).split('\n'))
+const win = computed(() => lineWindow(lines.value.length, shown.value))
+const visible = computed(() => (win.value.earlier ? lines.value.slice(win.value.from).join('\n') + (text.value.endsWith('\n') ? '\n' : '') : text.value))
+
+// showEarlier adds a step of lines above and keeps the lines in view where
+// they are: the page scrolls by the height the new lines took.
+const showEarlier = () => growAbove(pre.value, () => (shown.value += windowStep))
 const follow = ref(false)
 let seq = 0
 // reading aborts the followed request; set while one runs.
@@ -40,8 +51,6 @@ async function load() {
     const t = await getTaskLogs(props.namespace, props.name, props.task, container.value)
     if (mine !== seq) return
     ;[text.value, note.value] = [t, t ? '' : 'The log is empty.']
-    await nextTick()
-    pre.value?.scrollTo(0, pre.value.scrollHeight)
   } catch (e) {
     if (mine !== seq || e instanceof LoginRequiredError) return
     text.value = ''
@@ -50,7 +59,7 @@ async function load() {
 }
 
 // startFollow reads the last 500 lines and what comes after, keeps the last
-// 2000 and the end in view unless the user scrolled up. When the stream
+// 2000; new lines are appended and the page does not move. When the stream
 // ends (the container stopped or the session is due for renewal; the
 // client cannot tell which) or fails, follow turns off with a note. The
 // shown snapshot stays until the first chunk replaces it.
@@ -67,10 +76,11 @@ async function startFollow() {
       // A chunk read before an abort belongs to a superseded stream.
       if (reading !== ctrl) return
       if (r.done) break
-      const el = pre.value
-      const atEnd = fresh || !el || el.scrollHeight - el.scrollTop - el.clientHeight < 8
+      // Appended lines raise shown, so the first shown line stays and the
+      // reader is not moved.
+      const from = fresh ? 0 : win.value.from
       ;[text.value, note.value] = [appendLog(fresh ? '' : text.value, dec.decode(r.value, { stream: true })), '']
-      if (atEnd) nextTick(() => pre.value?.scrollTo(0, pre.value.scrollHeight))
+      if (!fresh) shown.value = Math.max(shown.value, lines.value.length - from)
     }
     note.value = 'Follow ended: the container stopped or the session was renewed. Press Follow to go on.'
   } catch (e) {
@@ -81,7 +91,7 @@ async function startFollow() {
 }
 
 // A switch clears the other container's log at once.
-watch(container, () => (text.value = ''))
+watch(container, () => ((text.value = ''), (shown.value = windowStep)))
 watch(() => [props.namespace, props.name, props.task, container.value], () => (follow.value ? startFollow() : load()), { immediate: true })
 // Turning follow off keeps the shown text, or loads the snapshot when no
 // line came yet. A stream that ended turned it off itself (reading unset).
@@ -134,11 +144,16 @@ function download() {
       </template>
     </UDashboardToolbar>
     <div v-if="note" class="card empty">{{ note }}</div>
-    <pre
-      v-if="text"
-      ref="pre"
-      data-task-logs
-      class="card m-0 max-h-[70vh] overflow-y-auto p-3 font-mono text-xs break-words whitespace-pre-wrap"
-    >{{ text }}</pre>
+    <UButton
+      v-if="win.earlier"
+      color="neutral"
+      variant="outline"
+      size="sm"
+      class="self-start"
+      data-show-earlier
+      :label="`Show earlier lines (${win.earlier})`"
+      @click="showEarlier"
+    />
+    <pre v-if="text" ref="pre" data-task-logs class="card m-0 p-3 font-mono text-xs break-words whitespace-pre-wrap">{{ visible }}</pre>
   </section>
 </template>

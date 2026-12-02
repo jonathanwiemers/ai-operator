@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { transcriptURL } from '../client'
 import Badge from './Badge.vue'
 import TranscriptLine from './TranscriptLine.vue'
 import { plural, tokenCount } from '../format'
 import { foldName, foldTranscript } from '../transcriptFold'
 import { isRenewalEnd } from '../reconnect'
+import { growAbove } from '../keepInView'
+import { lineWindow, windowStep } from '../logTail'
 import type { TranscriptEntry } from '../types'
 
 // LiveTranscript follows the task's pod: the runner's steps and the agent's
@@ -22,7 +24,10 @@ const maxEntries = 3000
 const entries = ref<TranscriptEntry[]>([])
 const state = ref<'idle' | 'live' | 'ended' | 'error'>('idle')
 const endReason = ref('')
-const follow = ref(true)
+// shown is how many of the last rows show; Show earlier lines raises it. The
+// page scrolls, nothing in the transcript does: new entries are appended
+// and the reader is not moved.
+const shown = ref(windowStep)
 const list = ref<HTMLElement | null>(null)
 let source: EventSource | null = null
 
@@ -34,6 +39,7 @@ function close() {
 function open() {
   close()
   entries.value = []
+  shown.value = windowStep
   endReason.value = ''
   if (!props.pod) {
     state.value = 'idle'
@@ -44,9 +50,11 @@ function open() {
   state.value = 'live'
   es.addEventListener('entry', (ev) => {
     const e = JSON.parse((ev as MessageEvent).data) as TranscriptEntry
+    // A new row raises shown, so the first shown row stays put.
+    const from = win.value.from
     entries.value.push(e)
+    shown.value = Math.max(shown.value, rows.value.length - from)
     if (entries.value.length > maxEntries) entries.value.splice(0, entries.value.length - maxEntries)
-    if (follow.value) void nextTick(() => list.value?.scrollTo({ top: list.value.scrollHeight }))
   })
   es.addEventListener('end', (ev) => {
     const d = JSON.parse((ev as MessageEvent).data) as { reason?: string }
@@ -70,14 +78,16 @@ function open() {
 watch(() => `${props.pod ?? ''}#${props.run ?? ''}`, open, { immediate: true })
 onUnmounted(close)
 
-function onScroll() {
-  const el = list.value
-  if (el) follow.value = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-}
 
 const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 // rows fold each subagent's lines under the tool line that started it.
 const rows = computed(() => foldTranscript(entries.value))
+const win = computed(() => lineWindow(rows.value.length, shown.value))
+const visibleRows = computed(() => rows.value.slice(win.value.from).map((row, k) => ({ row, at: win.value.from + k })))
+
+// showEarlier adds a step of rows above and keeps the rows in view where
+// they are: the page scrolls by the height the new rows took.
+const showEarlier = () => growAbove(list.value, () => (shown.value += windowStep))
 const runs = computed(() => new Set(entries.value.map((e) => e.run).filter(Boolean)).size)
 const endText = computed(() => {
   switch (endReason.value) {
@@ -102,11 +112,14 @@ const endText = computed(() => {
       <span class="spacer" />
       <UButton v-if="state !== 'live' && pod" color="neutral" variant="outline" size="xs" label="Reconnect" @click="open" />
     </div>
-    <div ref="list" class="entries" @scroll="onScroll">
+    <div ref="list" class="entries">
       <div v-if="!entries.length" class="empty">
         {{ state === 'live' ? 'Waiting for the run…' : state === 'error' ? 'The transcript could not be loaded.' : endText }}
       </div>
-      <template v-for="(r, i) in rows" :key="r.kind === 'fold' ? `fold-${r.tool.toolUseID}` : i">
+      <div v-if="win.earlier" class="more">
+        <UButton color="neutral" variant="outline" size="xs" data-show-earlier :label="`Show earlier lines (${win.earlier})`" @click="showEarlier" />
+      </div>
+      <template v-for="{ row: r, at } in visibleRows" :key="r.kind === 'fold' ? `fold-${r.tool.toolUseID}` : at">
         <TranscriptLine v-if="r.kind === 'entry'" :e="r.entry" />
         <details v-else class="fold">
           <summary class="entry">
@@ -143,10 +156,12 @@ const endText = computed(() => {
 }
 
 .entries {
-  max-height: 560px;
-  overflow-y: auto;
   padding: 8px 0;
   font-size: 13px;
+}
+
+.more {
+  padding: 0 14px 6px;
 }
 
 .entry {

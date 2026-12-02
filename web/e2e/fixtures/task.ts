@@ -362,6 +362,8 @@ export function answerSearch(q: URLSearchParams): SearchResponse {
 // GET .../tasks/shop-281-implement/logs?container=: the container's log as text.
 export function refundsLogs(q: URLSearchParams): string {
   const c = q.get('container') ?? 'runner'
+  // The agent's log is long: the Logs tab shows its last 200 lines.
+  if (c === 'agent') return Array.from({ length: 450 }, (_, i) => `agent line ${i + 1}`).join('\n') + '\n'
   return `2026-11-12T18:51:54Z ${c}: step started 18 push\n2026-11-12T18:51:57Z ${c}: wrote the bundle\n`
 }
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import Markdown from './Markdown.vue'
 import Badge from './Badge.vue'
-import { computed } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import { computed, ref } from 'vue'
 import { ownerMessages } from '../transcriptFold'
 import type { TranscriptEntry } from '../types'
 
@@ -10,6 +11,12 @@ import type { TranscriptEntry } from '../types'
 // shows each with its owner, without the runner's closing line.
 const props = defineProps<{ e: TranscriptEntry }>()
 const owners = computed(() => (props.e.kind === 'user' ? ownerMessages(props.e.text) : []))
+
+// A long prompt is clamped to a few lines, with Show more, instead of a box.
+const more = ref(false)
+const clampLines = 12
+const long = (t?: string) => (t ?? '').split('\n').length > clampLines
+const clamped = (t?: string) => (more.value || !long(t) ? (t ?? '') : (t ?? '').split('\n').slice(0, clampLines).join('\n') + '\n…')
 
 const stepTone = (s?: string) => (s === 'done' ? 'success' : s === 'failed' ? 'danger' : s === 'deferred' ? 'warning' : 'progress')
 const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
@@ -66,9 +73,19 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
         <span class="mono faint">{{ e.engine }}/{{ e.model || 'default' }}</span>
       </summary>
       <p v-if="e.system" class="prompt-label">System prompt</p>
-      <pre v-if="e.system">{{ e.system }}</pre>
+      <pre v-if="e.system">{{ clamped(e.system) }}</pre>
       <p class="prompt-label">Prompt</p>
-      <pre>{{ e.prompt }}</pre>
+      <pre>{{ clamped(e.prompt) }}</pre>
+      <UButton
+        v-if="long(e.system) || long(e.prompt)"
+        color="neutral"
+        variant="outline"
+        size="xs"
+        class="mt-2"
+        :label="more ? 'Show less' : 'Show more'"
+        :aria-expanded="more"
+        @click="more = !more"
+      />
     </details>
   </div>
 </template>
@@ -158,8 +175,6 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 }
 
 .prompt pre {
-  max-height: 360px;
-  overflow: auto;
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
