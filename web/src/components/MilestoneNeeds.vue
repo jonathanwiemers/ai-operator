@@ -88,9 +88,21 @@ watch(
     if (!el) return
     scrolled = props.problem
     el.scrollIntoView({ block: 'nearest' })
+    revealQuestion(120)
   },
   { immediate: true },
 )
+
+// revealQuestion: beside the list (1024 px and up), the thread's open
+// question comes into view too once it has loaded; DeskChat shows it under
+// the text box, which can leave it below the screen. It waits up to frames
+// animation frames.
+function revealQuestion(frames: number) {
+  if (!window.matchMedia('(min-width: 1024px)').matches) return
+  const card = document.querySelector('[data-problem-thread] [data-prompt]')
+  if (card) card.scrollIntoView({ block: 'nearest' })
+  else if (frames > 0) requestAnimationFrame(() => revealQuestion(frames - 1))
+}
 
 const now = useNow()
 const pauses = computed(() => pausesSummary(props.milestone.pauses, now.value))

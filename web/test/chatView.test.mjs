@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  anchoredTop,
-  atBottom,
-  chatChange,
+  chatEntries,
   chatMessages,
   eventMessage,
   eventMessages,
   eventRole,
   firstSentence,
+  keepOffset,
   localMessage,
   replyAnnouncement,
+  stateLine,
   stripPrefix,
   streamMessages,
 } from '../src/chatView.ts'
@@ -73,27 +73,8 @@ test('localMessage is a user message on its way', () => {
   assert.equal(m.id, 'local:a')
 })
 
-test('chatChange tells prepend from append', () => {
-  assert.equal(chatChange(['b', 'c'], ['b', 'c']), 'none')
-  assert.equal(chatChange(['b', 'c'], ['a', 'b', 'c']), 'prepend')
-  assert.equal(chatChange(['b', 'c'], ['b', 'c', 'd']), 'append')
-  assert.equal(chatChange([], ['a']), 'replace')
-  assert.equal(chatChange(['b', 'c'], ['x', 'y']), 'replace')
-  // A local message replaced by the recorded one is not an append.
-  assert.equal(chatChange(['b', 'local:1'], ['b', 'chat.user:9']), 'replace')
-})
 
-test('atBottom follows only a reader at the end', () => {
-  assert.equal(atBottom(500, 500, 1000), true)
-  assert.equal(atBottom(460, 500, 1000), true)
-  assert.equal(atBottom(400, 500, 1000), false)
-})
 
-test('anchoredTop keeps the same message in view after Load older', () => {
-  // 300 px from the top before, 800 px of older messages added above.
-  assert.equal(anchoredTop({ top: 300, height: 1000 }, 1800), 1100)
-  assert.equal(anchoredTop({ top: 0, height: 1000 }, 900), 0)
-})
 
 test('chatMessages keeps the order and maps roles: owner right, agent left, rest system', () => {
   const m = chatMessages([
@@ -176,4 +157,80 @@ test('firstSentence cuts at the first sentence, and a long one at about 140 char
   const long = firstSentence(`${'word '.repeat(60)}end.`)
   assert.ok(long.length <= 141, long)
   assert.ok(long.endsWith('word…'), long)
+})
+
+test('keepOffset scrolls by as much as the entry moved', () => {
+  // The entry the reader is on was 120 px below the view's top, now 520.
+  assert.equal(keepOffset(120, 520), 400)
+  assert.equal(keepOffset(-30, -30), 0)
+})
+
+const at = (min) => `2026-11-20T10:${String(min).padStart(2, '0')}:00Z`
+const chat = (id, role, min, extra = {}) => ({ id, role: role === 'assistant' ? 'agent' : role, kind: 'message', body: `m${id}`, at: at(min), ...extra })
+
+test('chatEntries pairs an answer with the message its replyTo names, newest pair first', () => {
+  const m = chatMessages([chat(1, 'user', 0), chat(2, 'user', 1), chat(3, 'assistant', 2, { replyTo: 1 }), chat(4, 'assistant', 3, { replyTo: 2 })])
+  const e = chatEntries(m)
+  assert.deepEqual(
+    e.map((x) => [x.key, x.answers.map((a) => a.id)]),
+    [
+      ['chat:2', ['chat:4']],
+      ['chat:1', ['chat:3']],
+    ],
+  )
+})
+
+test('chatEntries: a fresh answer lifts its pair to the top', () => {
+  const m = chatMessages([chat(1, 'user', 0), chat(2, 'user', 1), chat(3, 'assistant', 5, { replyTo: 1 })])
+  assert.deepEqual(
+    chatEntries(m).map((x) => x.key),
+    ['chat:1', 'chat:2'],
+  )
+})
+
+test('chatEntries pairs by adjacency without replyTo; system lines and cards stand alone', () => {
+  const m = chatMessages([chat(1, 'assistant', 0), chat(2, 'user', 1), chat(3, 'system', 2), chat(4, 'assistant', 3), chat(5, 'assistant', 4, { replyTo: 99 })])
+  assert.deepEqual(
+    chatEntries(m).map((x) => [x.key, x.answers.map((a) => a.id)]),
+    [
+      ['chat:5', []],
+      ['chat:2', ['chat:4']],
+      ['chat:3', []],
+      ['chat:1', []],
+    ],
+  )
+  const cards = streamMessages([{ kind: 'event', event: ev(2, 'chat.agent') }, { kind: 'event', event: ev(1, 'chat.user') }])
+  assert.equal(chatEntries(cards).length, 2)
+})
+
+test('chatEntries pairs stream events by data.replyTo, and eventMessage carries the state', () => {
+  const asked = ev(1, 'chat.user', { data: { body: 'why?', state: 'delivered' } })
+  const other = ev(2, 'chat.user', { data: { body: 'and?' } })
+  const reply = ev(3, 'chat.agent', { data: { body: 'because', replyTo: 1 } })
+  const e = chatEntries(eventMessages([reply, other, asked]))
+  assert.deepEqual(
+    e.map((x) => [x.key, x.answers.map((a) => a.id)]),
+    [
+      ['chat.user:1', ['chat.agent:3']],
+      ['chat.user:2', []],
+    ],
+  )
+  assert.equal(e[0].message.metadata.state, 'delivered')
+  assert.equal(eventMessage(ev(4, 'ci', { data: { state: 'failed' } })).metadata.state, undefined)
+})
+
+test('stateLine names each state, with the time since sending until answered', () => {
+  const now = Date.parse('2026-11-20T10:01:05Z')
+  const m = (metadata) => msg('chat:1', 'user', 'go', { at: '2026-11-20T10:00:00Z', ...metadata })
+  assert.equal(stateLine(m({ send: 'sending' }), false, now), 'Sending…')
+  assert.equal(stateLine(m({ send: 'failed', error: 'offline' }), false, now), 'Not sent: offline')
+  assert.equal(stateLine(m({ send: 'failed' }), false, now), 'Not sent')
+  assert.equal(stateLine(m({ send: 'sent' }), false, now), 'Sent · 1:05')
+  assert.equal(stateLine(m({ state: 'queued' }), false, now), 'Sent · 1:05')
+  assert.equal(stateLine(m({ state: 'delivered' }), false, now, 'Planner'), 'Planner picked it up · 1:05')
+  assert.equal(stateLine(m({ state: 'delivered' }), false, now), 'Pilot picked it up · 1:05')
+  assert.equal(stateLine(m({ state: 'answered' }), false, now), 'Answered')
+  assert.equal(stateLine(m({ state: 'delivered' }), true, now), 'Answered')
+  assert.equal(stateLine(m({ state: 'queued' }), false, Date.parse('2026-11-20T09:59:00Z')), 'Sent · 0:00', 'a clock behind does not go negative')
+  assert.equal(stateLine(m({ state: 'failed' }), false, now), 'Failed')
 })

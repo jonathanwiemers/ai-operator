@@ -391,7 +391,7 @@ const refAttrs = computed(() =>
   margin-top: 10px;
   padding: 0 14px 14px;
 }
-/* On a phone DeskChat keeps its bottom (and this composer) on screen. */
+/* On a phone the chat composer sits flush on top of DeskChat. */
 @media (max-width: 759.98px) {
   .composer.chat {
     margin-top: 0;

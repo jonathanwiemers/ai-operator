@@ -1,10 +1,11 @@
 import type { RouteLocationRaw } from 'vue-router'
 import { dayLabel, sameLocalDay, type StreamItem } from './stream.ts'
-import type { ChatMessage, StreamEvent } from './types'
+import type { ChatMessage, ChatState, StreamEvent } from './types'
 
 // The pure part of DeskChat (web/src/ui/DeskChat.vue): Desk events and chat
-// turns as Nuxt UI chat messages, the problem prefix, and the scroll rules
-// (follow new messages only at the bottom, keep the anchor on Load older).
+// turns as Nuxt UI chat messages, the problem prefix, the entries newest
+// first (an owner message with its answers), the state line and the scroll
+// anchor rule.
 
 // DeskChatRole: user = an owner, assistant = the pilot or an agent,
 // system = an operator event (shown compact).
@@ -21,6 +22,9 @@ interface DeskChatMeta {
   kind?: string
   send?: DeskChatSend
   error?: string
+  // state: the server's state of an owner's message (queued, delivered,
+  // answered), for the state line (stateLine).
+  state?: ChatState
   // event: the stream event the message came from (the caller's slots
   // render it).
   event?: StreamEvent
@@ -81,7 +85,13 @@ export function eventMessage(e: StreamEvent, prefix?: string): DeskChatMessage {
     id: `${e.kind}:${e.id}`,
     role,
     parts: [{ type: 'text', text: text || e.kind }],
-    metadata: { at: e.at, author: e.actor, kind: e.kind, event: e },
+    metadata: {
+      at: e.at,
+      author: e.actor,
+      kind: e.kind,
+      event: e,
+      state: e.kind === 'chat.user' && e.data?.state ? (e.data.state as ChatState) : undefined,
+    },
   }
 }
 
@@ -100,7 +110,7 @@ export function chatMessages(chronological: ChatMessage[]): DeskChatMessage[] {
     id: `chat:${m.id}`,
     role: m.role === 'user' ? 'user' : m.role === 'agent' ? 'assistant' : 'system',
     parts: [{ type: 'text', text: m.body ?? '' }],
-    metadata: { at: m.at, kind: m.kind, chat: m },
+    metadata: { at: m.at, kind: m.kind, chat: m, state: m.state },
   }))
 }
 
@@ -168,28 +178,92 @@ export function replyAnnouncement(prev: ChatSnapshot, next: ChatSnapshot, replie
   return author ? `${author} replied: ${s}` : `Reply: ${s}`
 }
 
-// ChatChange is how a message list changed: older messages came in before
-// the first (prepend), new ones after the last (append), or something else.
-export type ChatChange = 'none' | 'prepend' | 'append' | 'replace'
-
-export function chatChange(before: string[], after: string[]): ChatChange {
-  if (before.length === after.length && before.every((id, i) => id === after[i])) return 'none'
-  const head = before[0]
-  if (head === undefined) return 'replace'
-  const first = after.indexOf(head)
-  if (first > 0 && after[after.length - 1] === before[before.length - 1]) return 'prepend'
-  if (first === 0 && after.length > before.length && after[before.length - 1] === before[before.length - 1]) return 'append'
-  return 'replace'
+// ChatEntry is one entry of a chat read newest first: an owner message with
+// the answers to it (oldest first under it), or a single message (an answer
+// without its message, an operator line, a card). at is the time of its
+// newest part, by which entries sort.
+export interface ChatEntry {
+  key: string
+  message: DeskChatMessage
+  answers: DeskChatMessage[]
+  at: number
 }
 
-// atBottom: the reader sees the last message (within slack pixels), so new
-// messages scroll into view; scrolled up, they do not.
-export function atBottom(top: number, client: number, height: number, slack = 48): boolean {
-  return height - (top + client) <= slack
+// serverId is the chat id of a message, which an answer's replyTo names.
+function serverId(m: DeskChatMessage): number | undefined {
+  if (m.metadata.chat) return m.metadata.chat.id
+  const e = m.metadata.event
+  return e?.kind === 'chat.user' ? e.id : undefined
 }
 
-// anchoredTop is the scroll position that keeps the same message in view
-// after older messages were added above it.
-export function anchoredTop(before: { top: number; height: number }, height: number): number {
-  return Math.max(0, height - (before.height - before.top))
+function replyTo(m: DeskChatMessage): number | undefined {
+  const r = m.metadata.chat?.replyTo || m.metadata.event?.data?.replyTo
+  return typeof r === 'number' && r > 0 ? r : undefined
+}
+
+function timeOf(m: DeskChatMessage): number {
+  const t = Date.parse(m.metadata.at ?? '')
+  return Number.isNaN(t) ? 0 : t
+}
+
+// chatEntries turns messages, oldest first, into entries newest first
+// (Decision 7 of the "Desk: one scroll" milestone): an answer goes under the
+// owner message its replyTo names, without one under the nearest earlier
+// owner message; an answer to a message that is not loaded, an operator
+// line and a card stand alone. A pair sorts by its newest part, so a fresh
+// answer lifts it to the top.
+export function chatEntries(messages: DeskChatMessage[]): ChatEntry[] {
+  const out: ChatEntry[] = []
+  const byId = new Map<number, ChatEntry>()
+  let last: ChatEntry | undefined
+  for (const m of messages) {
+    if (m.role === 'assistant' && !m.metadata.card) {
+      const r = replyTo(m)
+      const owner = r === undefined ? last : byId.get(r)
+      if (owner) {
+        owner.answers.push(m)
+        owner.at = Math.max(owner.at, timeOf(m))
+        continue
+      }
+    }
+    const entry: ChatEntry = { key: m.id, message: m, answers: [], at: timeOf(m) }
+    out.push(entry)
+    if (m.role !== 'user') continue
+    last = entry
+    const id = serverId(m)
+    if (id !== undefined) byId.set(id, entry)
+  }
+  // Newest first; of the same time, the later one first.
+  return out
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => b.e.at - a.e.at || b.i - a.i)
+    .map((x) => x.e)
+}
+
+// elapsed is the time from at to now as m:ss.
+function elapsed(at: string | undefined, now: number): string {
+  const t = Date.parse(at ?? '')
+  const s = Number.isNaN(t) ? 0 : Math.max(0, Math.floor((now - t) / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+// stateLine is the line under an owner message (Decision 7): on its way,
+// not sent, sent, picked up by the replier, answered; with the time since
+// sending while it is not answered. answered: the pair has an answer.
+export function stateLine(m: DeskChatMessage, answered: boolean, now: number, replier = 'Pilot'): string {
+  const { send, state, error, at } = m.metadata
+  if (send === 'sending') return 'Sending…'
+  if (send === 'failed') return error ? `Not sent: ${error}` : 'Not sent'
+  if (answered || state === 'answered') return 'Answered'
+  if (state === 'failed') return 'Failed'
+  if (state === 'deferred') return `Deferred · ${elapsed(at, now)}`
+  if (state === 'delivered') return `${replier} picked it up · ${elapsed(at, now)}`
+  return `Sent · ${elapsed(at, now)}`
+}
+
+// keepOffset is how far to scroll the page so the entry the reader is on
+// stays in place after entries were inserted above it: its top (relative to
+// the viewport) after the change minus before.
+export function keepOffset(before: number, after: number): number {
+  return after - before
 }

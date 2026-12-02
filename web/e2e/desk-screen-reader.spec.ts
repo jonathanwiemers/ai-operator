@@ -191,8 +191,8 @@ test.describe('screen reader flows', () => {
       expect(posts).toEqual([{ body: JSON.stringify({ cmd: 'answer', prompt: refundsPrompt.id, option: 'split' }), clientKey: expect.any(String), kind: 'command' }])
       await expect(page.locator('[data-problem-thread] [role=log]')).toMatchAriaSnapshot(`
         - article:
-          - text: sent
           - paragraph: Split across captures
+        - paragraph: /Sent · \\d+:\\d\\d/
       `)
       // The status line is its own live region: the announcer stays quiet.
       expect(await said(page), 'announcements').toEqual([])

@@ -589,7 +589,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | `useKeyboardInset` | `web/src/ui/useKeyboardInset.ts` | Lifts the [composer](#composer) above the phone keyboard; Nuxt UI has no such helper. |
 | Charts | `web/src/ui/charts/` | [Charts](#charts) draw with Chart.js; Nuxt UI has no chart component. |
 | BottomTabBar | `web/src/ui/BottomTabBar.vue` | The phone's [bottom bar](#navigation); Nuxt UI has no bottom tab bar. |
-| [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Wraps `UChatMessages` and `UChatPrompt`; they lack *Load older* with a kept scroll anchor and compact operator events. |
+| [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a message and its answers paired, a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -1237,10 +1237,12 @@ page keeps the sidebar at its side and has no strip.
 
 ### DeskChat
 
-Every conversation of the Desk has one layout: the history above, oldest
-first, and the text box at the bottom. `web/src/ui/DeskChat.vue` wraps
-`UChatMessages` and `UChatPrompt` from Nuxt UI; the pure part is
-`web/src/chatView.ts` (tested in `web/test/chatView.test.mjs`).
+Every conversation of the Desk has one layout, read from the top: the text
+box first and not pinned, then the newest entry, older ones going down,
+and *Show older* at the bottom. It has no scroll of its own: the page
+scrolls. `web/src/ui/DeskChat.vue` renders `UChatPrompt` and one
+`UChatMessage` per message; the pure part is `web/src/chatView.ts`
+(tested in `web/test/chatView.test.mjs`).
 
 - **Messages.** `DeskChatMessage` is Nuxt UI's message shape (a local type,
   no `ai` package): `user` is an owner (right), `assistant` the pilot or an
@@ -1248,18 +1250,27 @@ first, and the text box at the bottom. `web/src/ui/DeskChat.vue` wraps
   `eventMessages` turns a stream page (newest first) into messages oldest
   first; a chat body loses its composer prefix (`stripPrefix`, e.g.
   `problem: #42`). `chatMessages` turns a plan chat (`ChatMessage`, oldest
-  first) into messages that keep the original in `metadata.chat`;
-  replies follow their parent in time order, never nested.
+  first) into messages that keep the original in `metadata.chat`.
+  Callers pass messages oldest first.
+- **Entries.** `chatEntries` builds the entries newest first: an owner
+  message with the answers to it under it (by `replyTo`, without one the
+  nearest earlier owner message), or a single message (an operator line, a
+  card). A pair sorts by its newest part, so a fresh answer lifts it to the
+  top. Under every owner message, `stateLine` says `Sending…`, `Not sent:
+  …`, `Sent · m:ss`, `<replier> picked it up · m:ss` or `Answered`; the
+  time ticks each second while it waits.
 - **Cards.** `streamMessages` turns the stream's items (`groupThreads`,
   newest first) into full-width `card` messages oldest first, with
   `metadata.day` on a day's first card; the caller renders the
   `EventCard` in the `content` slot. The issue stream
   (`IssueStream.vue`) reads this way.
-- **Scrolling.** New messages scroll into view only when the reader is at
-  the bottom (`atBottom`, 48 px slack) or the last message is the owner's
-  own, still sending. *Load older* (`older` prop, `older` event) adds
-  messages above and keeps the one in view where it was (`anchoredTop`).
-  `UChatMessages` adds the jump-to-bottom button.
+- **Paging and new entries.** It shows the newest 20 entries
+  (`web/src/listWindow.ts`, `PAGE_SIZE`, `windowed`); *Show older* shows
+  20 more of what is loaded, then emits `older` when the `older` prop says
+  the server has more. New entries go in on top. When the reader has
+  scrolled below the first entry, `web/src/ui/useNewOnTop.ts` scrolls the
+  page by as much as the entry they read moved (`keepOffset`), so the page
+  stays put, and an "N new" button scrolls back to the text box.
 - **Sending.** The caller owns the draft (`v-model`), the API call and the
   messages. `localMessage` shows the owner's message at once with
   *sending*; the caller sets `sent` or `failed` from the answer and drops it
@@ -1271,14 +1282,13 @@ first, and the text box at the bottom. `web/src/ui/DeskChat.vue` wraps
 - **Slots.** `content` replaces a message's body (an event card, or
   `ChatTurn.vue` for a plan chat message: author, time, state
   badge and reason, a command's label, the plan's answers), `bar` holds
-  controls above the text box (a prompt's options, the pause cards),
+  controls under the text box (a prompt's options, the pause cards),
   `prompt` replaces the text box (the [composer](#composer) with targets
   and commands). `noPrompt` leaves it out.
 - **Where.** The problem thread, the plan chat (`PlanChat.vue`) and the
   issue stream; the Cockpit has its own stream ([Cockpit](#cockpit)) and
-  uses no `DeskChat` there.
-  Each sits in a box of bounded height (`min(72dvh, …)`) so the text box
-  stays at its bottom.
+  uses no `DeskChat` there. The problem thread still sits in a sticky pane
+  until R4 of the "Desk: one scroll" milestone removes it.
 
 ### Timeline
 
@@ -1395,19 +1405,13 @@ sessionStorage until a 2xx, and the text survives a sign-in.
   are in `src/chatState.ts`; `useChatSend` keeps the draft and its
   `clientKey` in session storage until a 2xx.
 
-Where it sits: at the bottom of its `DeskChat`, below the history, or at
-the top of the Cockpit, where it scrolls with the page. On a phone `DeskChat` keeps its text box
-sticky at the bottom of the screen, inside the chat: above the bottom bar,
-and while typing above the keyboard. Not while the bar shows something (a
-question's or a pause's card can be taller than the screen, and the text
-box would cover its buttons): CSS `:empty` on the bar decides. Chrome on Android resizes the page for the keyboard
+Where it sits: on top of its `DeskChat`, above the newest message, or at
+the top of the Cockpit; neither is pinned, both scroll with the page.
+Chrome on Android resizes the page for the keyboard
 (`interactive-widget=resizes-content`); iOS Safari does not, so
 `web/src/ui/useKeyboardInset.ts` sets `--keyboard-inset` on `<html>` from
 `visualViewport` (the height the keyboard covers, 0 without one) while a
-composer is mounted, and the composer's `bottom` is the larger of it and
-the bottom bar with its inset. For sticky to follow the screen, the
-content pane (`main`) is `overflow: visible` on phones: it grows with the
-page and never scrolled. Send and Interrupt keep the focus in the text on a
+composer is mounted. Send and Interrupt keep the focus in the text on a
 press (`mousedown.prevent`), so the keyboard stays up and the bottom bar
 does not come back and move the composer under the finger.
 
@@ -2136,7 +2140,7 @@ problem.
 - **Thread.** `web/src/components/ProblemThread.vue` beside the list from
   1024 px, below it on smaller screens: the heading (a link to the issue)
   with the status, the cause, `ProblemFacts`, then a
-  [DeskChat](#deskchat) of `GET …/problems/{problem}` (`getProblem`, *Load
+  [DeskChat](#deskchat) of `GET …/problems/{problem}` (`getProblem`, *Show
   older* through its `older` cursor). The `bar` holds one thing: the
   newest open question's `PromptCard`, else the `PauseCard` of the pause
   or hold that belongs to the problem (`needsOpen`), never both. The text
