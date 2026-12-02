@@ -11,6 +11,7 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	openapispec "k8s.io/kube-openapi/pkg/validation/spec"
 	"k8s.io/kube-openapi/pkg/validation/strfmt"
@@ -441,6 +442,26 @@ func TestPilotStuckAfterAdmitted(t *testing.T) {
 	}
 	if got := (PilotSpec{}).StuckAfterOf(); got != 30*time.Minute {
 		t.Errorf("Go fallback %v", got)
+	}
+}
+
+// pilot.escalateAfter defaults to 2h; an explicit 0 (or less) switches it
+// off, unset falls back to the default in Go too.
+func TestPilotEscalateAfter(t *testing.T) {
+	crd := loadCRD(t, "agentprojects")
+	base := readSample(t, "agentproject.yaml", func(s string) string { return s })
+	spec(base)["pilot"] = map[string]any{}
+	obj, errs := crd.admit(base)
+	if got := spec(obj)["pilot"].(map[string]any)["escalateAfter"]; len(errs) > 0 || got != "2h" {
+		t.Fatalf("the default applies: %v %v", errs, got)
+	}
+	for _, c := range []struct {
+		in   *metav1.Duration
+		want time.Duration
+	}{{nil, 2 * time.Hour}, {&metav1.Duration{}, 0}, {&metav1.Duration{Duration: -time.Hour}, 0}, {&metav1.Duration{Duration: 3 * time.Hour}, 3 * time.Hour}} {
+		if got := (PilotSpec{EscalateAfter: c.in}).EscalateAfterOf(); got != c.want {
+			t.Errorf("EscalateAfterOf(%v) = %v, want %v", c.in, got, c.want)
+		}
 	}
 }
 

@@ -2457,6 +2457,14 @@ spec:
                     - managed
                     - propose
                     type: string
+                  escalateAfter:
+                    default: 2h
+                    description: |-
+                      EscalateAfter: a milestone paused stuck for this long, whose held
+                      issues have no pilot interventions left on their heads (or that has
+                      no pilot), gets one comment on its tracking issue that mentions the
+                      owners, once per pause and heads. 0 switches it off.
+                    type: string
                   maxBudgetUSD:
                     default: "20"
                     description: |-

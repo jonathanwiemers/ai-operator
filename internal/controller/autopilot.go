@@ -107,6 +107,9 @@ func (a *autopilot) sync(ctx context.Context) error {
 			}
 		}
 	}
+	if err := a.escalate(ctx); err != nil {
+		return err
+	}
 	// Every poll, also while paused: the queue does not wait for releases.
 	if err := a.companionReleases(ctx); err != nil {
 		return err

@@ -155,6 +155,7 @@ func (a *autopilot) lift(by aiv1.PauseResolver, via aiv1.PauseResumeVia) {
 	a.ap.PausedFor, a.ap.ResumeWhenReady = 0, false
 	a.ap.PausedAt, a.ap.ResumedBy, a.ap.ResumedVia = nil, by, via
 	a.ap.PauseRunBy, a.ap.PauseRunHead = "", ""
+	a.ap.Escalation = nil
 }
 
 // resumed says on the tracking issue that autopilot continues, why, who

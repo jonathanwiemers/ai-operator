@@ -54,6 +54,7 @@ const (
 	DefaultPilotBudgetUSD       = "20"
 	DefaultPilotInterventions   = 2
 	DefaultPilotStuckAfter      = 30 * time.Minute
+	DefaultPilotEscalateAfter   = 2 * time.Hour
 	DefaultWebhookFallback      = 10 * time.Minute
 	DefaultWebhookSilence       = 30 * time.Minute
 	DefaultReleaseMinInterval   = 15 * time.Minute

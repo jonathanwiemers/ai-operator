@@ -2215,6 +2215,15 @@ export interface PilotSpec {
    * +optional
    */
   stuckAfter?: string;
+  /**
+   * EscalateAfter: a milestone paused stuck for this long, whose held
+   * issues have no pilot interventions left on their heads (or that has
+   * no pilot), gets one comment on its tracking issue that mentions the
+   * owners, once per pause and heads. 0 switches it off.
+   * +kubebuilder:default="2h"
+   * +optional
+   */
+  escalateAfter?: string;
 }
 /**
  * PilotAutonomy is how far the pilot acts without an owner's "yes".
@@ -3650,6 +3659,12 @@ export interface AutopilotStatus {
    */
   pausedAt?: string;
   /**
+   * Escalation is the owners' escalation of the current stuck pause
+   * (pilot.escalateAfter), once it was sent; cleared when the pause ends.
+   * +optional
+   */
+  escalation?: AutopilotEscalation;
+  /**
    * ResumedBy is who ended the last pause; cleared by the next pause.
    * +optional
    */
@@ -3709,6 +3724,30 @@ export interface AutopilotStatus {
    * +optional
    */
   round?: LooseRound;
+}
+/**
+ * AutopilotEscalation is the comment that told the owners about a stuck
+ * pause the pilot cannot move any more.
+ */
+export interface AutopilotEscalation {
+  /**
+   * At is when it was sent.
+   */
+  at: string;
+  /**
+   * PausedAt is the start of the stuck pause it was sent for.
+   */
+  pausedAt: string;
+  /**
+   * Heads is a hash of the held issues and their pushed heads then: a new
+   * head re-arms it.
+   */
+  heads: string;
+  /**
+   * NoteURL is the comment on the tracking issue.
+   * +optional
+   */
+  noteURL?: string;
 }
 /**
  * LooseRound is a round of the loose issues queue's pilot. It ends after

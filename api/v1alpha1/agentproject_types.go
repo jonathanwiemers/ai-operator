@@ -727,6 +727,23 @@ type PilotSpec struct {
 	// +kubebuilder:default="30m"
 	// +optional
 	StuckAfter *metav1.Duration `json:"stuckAfter,omitempty"`
+
+	// EscalateAfter: a milestone paused stuck for this long, whose held
+	// issues have no pilot interventions left on their heads (or that has
+	// no pilot), gets one comment on its tracking issue that mentions the
+	// owners, once per pause and heads. 0 switches it off.
+	// +kubebuilder:default="2h"
+	// +optional
+	EscalateAfter *metav1.Duration `json:"escalateAfter,omitempty"`
+}
+
+// EscalateAfterOf is EscalateAfter, DefaultPilotEscalateAfter when unset;
+// 0 (off) when set to 0 or less.
+func (p PilotSpec) EscalateAfterOf() time.Duration {
+	if p.EscalateAfter == nil {
+		return DefaultPilotEscalateAfter
+	}
+	return max(p.EscalateAfter.Duration, 0)
 }
 
 // StuckAfterOf is StuckAfter, DefaultPilotStuckAfter when unset or not

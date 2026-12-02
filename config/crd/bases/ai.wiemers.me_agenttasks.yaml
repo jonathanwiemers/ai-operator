@@ -1257,6 +1257,33 @@ spec:
                     items:
                       type: string
                     type: array
+                  escalation:
+                    description: |-
+                      Escalation is the owners' escalation of the current stuck pause
+                      (pilot.escalateAfter), once it was sent; cleared when the pause ends.
+                    properties:
+                      at:
+                        description: At is when it was sent.
+                        format: date-time
+                        type: string
+                      heads:
+                        description: |-
+                          Heads is a hash of the held issues and their pushed heads then: a new
+                          head re-arms it.
+                        type: string
+                      noteURL:
+                        description: NoteURL is the comment on the tracking issue.
+                        type: string
+                      pausedAt:
+                        description: PausedAt is the start of the stuck pause it was
+                          sent for.
+                        format: date-time
+                        type: string
+                    required:
+                    - at
+                    - heads
+                    - pausedAt
+                    type: object
                   frozenAt:
                     description: |-
                       FrozenAt is, on the loose issues queue only, when its freeze began:

@@ -329,6 +329,11 @@ type AutopilotStatus struct {
 	// +optional
 	PausedAt *metav1.Time `json:"pausedAt,omitempty"`
 
+	// Escalation is the owners' escalation of the current stuck pause
+	// (pilot.escalateAfter), once it was sent; cleared when the pause ends.
+	// +optional
+	Escalation *AutopilotEscalation `json:"escalation,omitempty"`
+
 	// ResumedBy is who ended the last pause; cleared by the next pause.
 	// +optional
 	ResumedBy PauseResolver `json:"resumedBy,omitempty"`
@@ -379,6 +384,21 @@ type AutopilotStatus struct {
 	// uses it.
 	// +optional
 	Round *LooseRound `json:"round,omitempty"`
+}
+
+// AutopilotEscalation is the comment that told the owners about a stuck
+// pause the pilot cannot move any more.
+type AutopilotEscalation struct {
+	// At is when it was sent.
+	At metav1.Time `json:"at"`
+	// PausedAt is the start of the stuck pause it was sent for.
+	PausedAt metav1.Time `json:"pausedAt"`
+	// Heads is a hash of the held issues and their pushed heads then: a new
+	// head re-arms it.
+	Heads string `json:"heads"`
+	// NoteURL is the comment on the tracking issue.
+	// +optional
+	NoteURL string `json:"noteURL,omitempty"`
 }
 
 // LooseRound is a round of the loose issues queue's pilot. It ends after

@@ -102,17 +102,29 @@ func (a *autopilot) mention(e aiv1.NotifyEvent) string {
 }
 
 func (a *autopilot) comment(ctx context.Context, body string) error {
-	if a.ap.TrackingIssueIID == 0 {
-		return nil
+	_, err := a.commentURL(ctx, body)
+	return err
+}
+
+// commentURL is comment that also returns the new note's URL, "" when there
+// was no tracking issue to comment on.
+func (a *autopilot) commentURL(ctx context.Context, body string) (string, error) {
+	iid := a.ap.TrackingIssueIID
+	if iid == 0 {
+		return "", nil
 	}
-	_, err := a.gl.CreateIssueNote(ctx, a.spec.GitLab.Project, a.ap.TrackingIssueIID, "🤖 "+body)
+	n, err := a.gl.CreateIssueNote(ctx, a.spec.GitLab.Project, iid, "🤖 "+body)
 	if a.trackingGone(err) {
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return fmt.Errorf("commenting on the tracking issue #%d: %w", a.ap.TrackingIssueIID, err)
+		return "", fmt.Errorf("commenting on the tracking issue #%d: %w", iid, err)
 	}
-	return nil
+	url := fmt.Sprintf("%s/%s/-/issues/%d", strings.TrimRight(a.spec.GitLab.URL, "/"), a.spec.GitLab.Project, iid)
+	if n != nil && n.ID != 0 {
+		url += fmt.Sprintf("#note_%d", n.ID)
+	}
+	return url, nil
 }
 
 // trackingGone reports whether err says the tracking issue no longer exists.
