@@ -15,10 +15,11 @@ var takeUsage = fmt.Sprintf("take needs 1 to %d issues, e.g. #350 #421", MaxTake
 
 // Queue reports whether the command is a verb of the loose issues queue for
 // its Queue task: take and drop, and the steering words it shares with a
-// milestone's tracking issue. rebase and mergebase are the queue's only.
+// milestone's tracking issue. rebase and mergebase are the queue's only;
+// retryjobs is also a milestone's.
 func (c Command) Queue() bool {
 	switch c.Cmd {
-	case "take", "drop", "pause", "resume", "merge", "rebase", "mergebase":
+	case "take", "drop", "pause", "resume", "merge", "rebase", "mergebase", "retryjobs":
 		return true
 	}
 	return false

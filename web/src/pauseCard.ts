@@ -8,6 +8,7 @@ export type PauseActionID =
   | 'merge'
   | 'skip'
   | 'resume'
+  | 'retryJobs'
   | 'openChat'
   | 'openPipeline'
   | 'openMR'
@@ -37,6 +38,7 @@ const merge: PauseAction = {
 }
 const skip: PauseAction = { id: 'skip', label: 'Skip', target: 'spec' }
 const resume: PauseAction = { id: 'resume', label: 'Resume', target: 'spec' }
+const retryJobs: PauseAction = { id: 'retryJobs', label: 'Retry failed jobs', target: 'spec' }
 const openChat: PauseAction = { id: 'openChat', label: 'Open chat', target: 'link' }
 const openPipeline: PauseAction = { id: 'openPipeline', label: 'Open pipeline', target: 'link' }
 const openMR: PauseAction = { id: 'openMR', label: 'Open MR', target: 'link' }
@@ -103,8 +105,8 @@ export function pauseActions(
 }
 
 // The Desk command each remedy command word sends (chatState's ChatCommand);
-// other words (rebase, mergeBase, retryJobs, unskip, startAnyway) are text.
-const remedyActions: Record<string, PauseAction> = { resume, skip, merge, retry, review }
+// other words (rebase, mergeBase, unskip, startAnyway) are text.
+const remedyActions: Record<string, PauseAction> = { resume, skip, merge, retry, review, retryJobs }
 
 // Button labels of remedies whose command word says less than the exit:
 // retryRelease sends resume.
@@ -277,6 +279,8 @@ export function pauseCommand(action: PauseAction, ctx: PauseContext): ChatComman
       return ctx.hold && issue ? { cmd: 'resume', issue } : { cmd: 'resume' }
     case 'skip':
       return issue ? { cmd: 'skip', issue } : null
+    case 'retryJobs':
+      return issue ? { cmd: 'retryjobs', issue } : null
     case 'merge':
       return issue && head ? { cmd: 'merge', issue, sha: head } : null
     default:

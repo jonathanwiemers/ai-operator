@@ -16,7 +16,7 @@ import (
 func TestMilestoneViewHolds(t *testing.T) {
 	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
 	since := metav1.NewTime(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
-	red := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "job `lint` failed", Since: since}
+	red := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "job `lint` failed", Since: since, ResumeRemedy: "retryJobs"}
 	errs := &aiv1.ItemHold{Kind: aiv1.PauseReviewErrors, Reason: "1 reviewers failed on #3", Since: since}
 	st := lanesSpec(aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemActive},
 		aiv1.AutopilotItem{IID: 2, State: aiv1.AutopilotItemActive, Hold: red},
@@ -29,7 +29,8 @@ func TestMilestoneViewHolds(t *testing.T) {
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "3a0e000", ReviewErrorKinds: reviewErrors}}}
 	v := milestoneView(p, []aiv1.AgentTask{st, impl}, &st, nil, time.Now())
 	h := v.Autopilot.Holds
-	if len(h) != 2 || h[0].IID != 2 || h[0].Title != "Two" || h[0].Kind != aiv1.PauseCIRed || h[0].Reason != red.Reason || !h[0].Since.Equal(&since) || h[0].Head != "" ||
+	if len(h) != 2 || h[0].IID != 2 || h[0].Title != "Two" || h[0].Kind != aiv1.PauseCIRed || h[0].Reason != red.Reason || !h[0].Since.Equal(&since) || h[0].Head != "" || h[0].ResumeRemedy != "retryJobs" ||
+		h[1].ResumeRemedy != "" ||
 		h[1].IID != 3 || h[1].Kind != aiv1.PauseReviewErrors || h[1].Head != "3a0e000" || !slices.Equal(h[1].ReviewErrors, reviewErrors) {
 		t.Errorf("holds = %+v", h)
 	}

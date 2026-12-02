@@ -25,6 +25,7 @@ import {
 import type { MilestoneView } from '../types'
 import Truncated from '../ui/Truncated.vue'
 import { useCommandSend } from '../useCommandSend'
+import { resumeAriaLabel, resumeLabel } from '../resumeLabel'
 import Badge from './Badge.vue'
 import CommandStatus from './CommandStatus.vue'
 import CompanionChip from './CompanionChip.vue'
@@ -221,8 +222,8 @@ const laneHead = 'm-0 mb-1 px-1.5 text-xs font-semibold tracking-normal text-(--
             size="xs"
             class="min-h-11 justify-center tablet:min-h-0"
             :disabled="!!sending"
-            :label="sending === `#${q.iid}` ? '…' : 'Resume'"
-            :aria-label="`Resume #${q.iid}`"
+            :label="sending === `#${q.iid}` ? '…' : resumeLabel(q.hold.resumeRemedy)"
+            :aria-label="resumeAriaLabel(q.hold.resumeRemedy, q.iid)"
             @click="resume(q.iid)"
           />
         </div>

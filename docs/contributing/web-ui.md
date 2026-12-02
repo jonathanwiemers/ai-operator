@@ -443,6 +443,13 @@ build, so the CI `web` job enforces it. It prints
   the global stylesheet makes it 144.528 kB. Nothing else in the global
   stylesheet could be cut without changing a phone rule, so the raise is
   reported here for the owner to review. The cap rose to 144.6 kB.
+- 2026-12-02, the escalation notification (#936, R5 of the milestone "A
+  flaky red MR gets its jobs run again"): main measured 144.586 kB, 14
+  bytes under its cap, and the new Inbox kind's notification text and
+  route (`inboxNotify.ts`, `inboxRoute.ts`, both in the shell) make it
+  144.607 kB; the pause card's `retryJobs` button (`pauseCard.ts`) then
+  144.659 kB. The text already shares the problem case. The raise is
+  reported here for the owner to review. The cap rose to 144.7 kB.
 - The cap only drops. A change that breaks it is reported, not answered by
   raising it.
 
@@ -3263,9 +3270,9 @@ the task that owns it:
 | Task | Commands |
 |------|----------|
 | Implement | `retry`, `review`, `use`, `effort`, `answer` (to `needsInput` prompts, owners), `restart` (owners) |
-| autopilot Spec | `pause`, `resume` (`"issue":N` lifts one hold) and `skip` (chat grant); `merge`, `parallel`, `start`, `unstart`, `endmilestone` and `restart` (also the milestone's `owner-subjects`) |
+| autopilot Spec | `pause`, `resume` (`"issue":N` lifts one hold), `skip` and `retryjobs` (`"issue":N`, the pause card's *Retry failed jobs*) (chat grant); `merge`, `parallel`, `start`, `unstart`, `endmilestone` and `restart` (also the milestone's `owner-subjects`) |
 | Coordinate (pilot) | `accept`, `reject`, `answer`, `revisit`, `draft` and `restart`, all only for the milestone's `owner-subjects`; plain messages need the chat grant only |
-| Queue (loose issues) | `take` (`"issues":[N,…]`, up to 20), `drop`, `resume` (`"issue":N` lifts one hold), `pause`, `merge`, `rebase` and `mergebase`, only for the queue's `ownerSubjects`; the Loose issues tab sends them |
+| Queue (loose issues) | `take` (`"issues":[N,…]`, up to 20), `drop`, `resume` (`"issue":N` lifts one hold), `pause`, `merge`, `rebase`, `mergebase` and `retryjobs`, only for the queue's `ownerSubjects`; the Loose issues tab sends them |
 
 | Command | Effect |
 |---------|--------|

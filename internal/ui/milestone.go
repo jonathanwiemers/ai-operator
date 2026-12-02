@@ -385,6 +385,9 @@ type HoldView struct {
 	Head         string             `json:"head,omitempty"`
 	ReviewErrors []aiv1.ReviewError `json:"reviewErrors,omitempty"`
 	Exits        []ExitView         `json:"exits,omitempty"`
+	// ResumeRemedy is what Resume on this hold starts (aiv1.ItemHold
+	// ResumeRemedy): "rebase", "retryJobs" or empty.
+	ResumeRemedy string `json:"resumeRemedy,omitempty"`
 }
 
 // QueueItem is an issue in the autopilot's queue, in queue order.
@@ -687,7 +690,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 				a.Running++
 			}
 			if h := it.Hold; h != nil && it.State == aiv1.AutopilotItemActive {
-				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since}
+				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since, ResumeRemedy: h.ResumeRemedy}
 				if t := issueTask(tasks, it.IID); t != nil {
 					hv.Head, hv.ReviewErrors = t.Status.Run.PushedSHA, t.Status.Run.ReviewErrorKinds
 				}

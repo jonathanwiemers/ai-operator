@@ -216,7 +216,7 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 		}
 		word, arg := cmd.Cmd, ""
 		switch word {
-		case "skip":
+		case "skip", "retryjobs":
 			arg = fmt.Sprintf("#%d", cmd.Issue)
 		case "resume":
 			if cmd.Issue != 0 {

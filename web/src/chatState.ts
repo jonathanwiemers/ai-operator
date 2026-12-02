@@ -78,6 +78,7 @@ export type ChatCommand =
   | { cmd: 'restart' }
   | { cmd: 'endmilestone' }
   | { cmd: 'skip'; issue: number }
+  | { cmd: 'retryjobs'; issue: number }
   | { cmd: 'merge'; issue: number; sha: string }
   | { cmd: 'accept'; proposal: number }
   | { cmd: 'reject'; proposal: number }

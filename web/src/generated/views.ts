@@ -1184,6 +1184,11 @@ export interface HoldView {
   head?: string;
   reviewErrors?: aiv1.ReviewError[];
   exits?: ExitView[];
+  /**
+   * ResumeRemedy is what Resume on this hold starts (aiv1.ItemHold
+   * ResumeRemedy): "rebase", "retryJobs" or empty.
+   */
+  resumeRemedy?: string;
 }
 /**
  * QueueItem is an issue in the autopilot's queue, in queue order.
@@ -2342,7 +2347,7 @@ export interface HistoryResponse {
 export interface InboxItem {
   namespace: string;
   project: string;
-  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan';
+  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation';
   task?: string;
   /**
    * Plan is the ready plan's name (kind plan).

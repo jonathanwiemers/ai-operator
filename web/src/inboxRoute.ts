@@ -73,7 +73,9 @@ export function inboxRoute(item: InboxItem): InboxRoute {
     if (item.milestoneIID) return problemThread(base, item.milestoneIID, item.issueIID)
     if (item.task) return { name: 'task', params: { ...base, task: item.task }, hash: promptHash }
   }
-  if (item.milestoneIID && (item.kind === 'pause' || item.kind === 'problem')) return problemThread(base, item.milestoneIID, item.issueIID)
+  // An escalation opens the stuck pause's own thread (issue-0), where its
+  // held issues and their ways out are; the row also links the comment.
+  if (item.milestoneIID && (item.kind === 'pause' || item.kind === 'problem' || item.kind === 'escalation')) return problemThread(base, item.milestoneIID, item.issueIID)
   if (item.milestoneIID && item.kind === 'proposal') return cockpit(base, item.milestoneIID, promptHash ?? pinnedAnchor)
   // A ready companion opens its home task (release, home MR, owners); the
   // Inbox row also links the companion MR itself.

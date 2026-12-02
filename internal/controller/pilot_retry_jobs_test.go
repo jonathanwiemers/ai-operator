@@ -127,3 +127,17 @@ func TestCIRedExitLinesRetryJobs(t *testing.T) {
 		t.Errorf("lacks %q:\n%s", want, got)
 	}
 }
+
+// The Desk's retryJobs button sends {"cmd":"retryJobs","issue":1} to the
+// spec task: it retries the red head pipeline and ends the hold, as the
+// tracking issue's word does.
+func TestRetryJobsDeskCommand(t *testing.T) {
+	e := heldRed(t)
+	pid := e.onMainHead(1, true)
+	e.sendCommand(specTaskName, 501, "jonathan@example.com", `{"cmd":"retryJobs","issue":1}`)
+	e.reconcile()
+	e.wantJobsRetried("the Desk's retryJobs", pid)
+	if e.autopilot().Items[0].Hold != nil {
+		t.Fatalf("the hold ends: %+v", e.autopilot().Items[0].Hold)
+	}
+}

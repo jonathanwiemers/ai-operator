@@ -518,7 +518,7 @@ func (t *HistoryTotals) add(d store.Day) {
 type InboxItem struct {
 	Namespace string `json:"namespace"`
 	Project   string `json:"project"`
-	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan'"`
+	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation'"`
 	Task      string `json:"task,omitempty"`
 	// Plan is the ready plan's name (kind plan).
 	Plan         string `json:"plan,omitempty"`
@@ -648,6 +648,9 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 		// they stand for its assessment prompts, pause and holds.
 		problems := problemItems(base, t, tasks, now)
 		items = append(items, problems...)
+		if it, ok := escalationItem(base, t); ok {
+			items = append(items, it)
+		}
 		needsInputPrompt := false
 		for _, pr := range t.Status.Prompts {
 			if pr.State.Closed() || (problems != nil && pr.Source.Kind == aiv1.PromptAssessment) {
@@ -764,6 +767,13 @@ func inboxKey(it InboxItem) string {
 	case "budgetWarning":
 		// The reason names the budget: a raised one crossed again is new.
 		parts = append(parts, num(it.MilestoneIID), num(it.IssueIID), it.Reason)
+	case "escalation":
+		// A new escalation of the same pause is sent at a new time.
+		at := ""
+		if it.At != nil {
+			at = strconv.FormatInt(it.At.Unix(), 10)
+		}
+		parts = append(parts, num(it.MilestoneIID), at)
 	case "problem":
 		kind := string(it.PauseKind)
 		if kind == "" {
@@ -778,7 +788,7 @@ func inboxKey(it InboxItem) string {
 // (pilotError).
 func notifyCategory(it InboxItem) string {
 	switch it.Kind {
-	case "problem", "pause":
+	case "problem", "pause", "escalation":
 		return "problem"
 	case "prompt":
 		return "question"

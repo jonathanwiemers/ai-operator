@@ -37,6 +37,7 @@ import LocalText from './LocalText.vue'
 import Markdown from './Markdown.vue'
 import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
+import { resumeLabel } from '../resumeLabel'
 
 // PauseCard shows why a milestone's autopilot paused and the actions that
 // fix it (spec desk-pause-card, section 3). Commands go through the Desk
@@ -165,7 +166,12 @@ const remedies = computed(() =>
     href: r.link ? remedyLinks.value[r.link] : undefined,
   })),
 )
-const all = computed(() => pauseActions(kind.value, issue.value || undefined, exits.value, !!props.hold))
+// A hold's Resume says what the operator starts with it (resumeRemedy).
+const all = computed(() =>
+  pauseActions(kind.value, issue.value || undefined, exits.value, !!props.hold).map((a) =>
+    a.id === 'resume' && props.hold ? { ...a, label: resumeLabel(props.hold.resumeRemedy) } : a,
+  ),
+)
 const shown = computed(() => all.value.map(usable).filter((s): s is Shown => !!s))
 const mergeAction = computed(
   () => [...shown.value, ...remedies.value.map((r) => r.shown)].find((s) => s?.action.confirm)?.action,
@@ -191,7 +197,7 @@ let seq = 0
 const confirmHead = ref('')
 
 function label(a: PauseAction, cmd: ChatCommand): string {
-  return (cmd.cmd === 'skip' || cmd.cmd === 'resume') && cmd.issue ? `${a.label} #${cmd.issue}` : a.label
+  return (cmd.cmd === 'skip' || cmd.cmd === 'resume' || cmd.cmd === 'retryjobs') && cmd.issue ? `${a.label} #${cmd.issue}` : a.label
 }
 
 async function send(a: PauseAction, cmd: ChatCommand) {

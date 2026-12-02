@@ -141,7 +141,7 @@ func TestExitViewsAllowed(t *testing.T) {
 		{aiv1.PauseReviewErrors, none, nil},
 		{aiv1.PauseReviewErrors, chat, []string{"retry", "skip", "review"}},
 		{aiv1.PauseReviewErrors, owner, []string{"retry", "skip", "review", "mergeAnyway"}},
-		{aiv1.PauseCIRed, owner, []string{"retry", "skip"}},
+		{aiv1.PauseCIRed, owner, []string{"retry", "skip", "retryJobs"}},
 		{aiv1.PauseStuck, owner, []string{"skip", "resume"}},
 		{aiv1.PauseCycle, chat, []string{"skip", "resume"}},
 		{aiv1.PauseNeedsInput, chat, []string{"retry", "skip"}},

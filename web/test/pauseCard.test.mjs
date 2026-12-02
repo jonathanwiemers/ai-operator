@@ -292,6 +292,7 @@ function exitsOf(kind, { chat = true, merge = false } = {}) {
   const mergeAnyway = cmd('mergeAnyway', 'merge', 'spec', chat && merge)
   const rebase = cmd('rebase', 'rebase', 'spec', false)
   const mergeBase = cmd('mergeBase', 'mergeBase', 'spec', false)
+  const retryJobs = cmd('retryJobs', 'retryJobs', 'spec', chat)
   const resume = cmd('resume', 'resume', 'spec', chat)
   const skip = cmd('skip', 'skip', 'spec', chat)
   return {
@@ -312,7 +313,7 @@ function exitsOf(kind, { chat = true, merge = false } = {}) {
     findings: runExits(chat, mergeAnyway),
     reviewErrors: runExits(chat, review, mergeAnyway),
     notReviewed: runExits(chat, review, mergeAnyway),
-    ciRed: [auto('mainGreenRebase', 'met', 'main is green at ffe0123'), ...runExits(chat, rebase, mergeBase)],
+    ciRed: [auto('mainGreenRebase', 'met', 'main is green at ffe0123'), ...runExits(chat, retryJobs, rebase, mergeBase)],
     ciCanceled: runExits(chat),
     mergeRequest: [
       auto('mergedByHand', 'unknown'),
@@ -410,7 +411,7 @@ test('wayOut: remedies that are not allowed, or not Desk commands, give no butto
     assert.deepEqual(buttons(wayOut(exitsOf(kind, { chat: false }))), [], kind)
   }
   const ci = wayOut(exitsOf('ciRed', { merge: true }))
-  assert.deepEqual(buttons(ci), ['retry', 'skip'])
+  assert.deepEqual(buttons(ci), ['retry', 'skip', 'retryJobs'])
   const rebase = ci.remedies.find((r) => r.id === 'rebase')
   assert.equal(rebase.kind, 'command')
   assert.equal(rebase.command, 'rebase')
@@ -472,7 +473,7 @@ test('pauseActions without exits: the kind buttons of an older operator', () => 
 })
 
 test('wayOutLine: the first automatic exit with its status and the remedy count', () => {
-  assert.equal(wayOutLine(exitsOf('ciRed')), 'Way out: MainGreenRebase holds — lifts on the next poll · 4 remedies')
+  assert.equal(wayOutLine(exitsOf('ciRed')), 'Way out: MainGreenRebase holds — lifts on the next poll · 5 remedies')
   assert.equal(wayOutLine(exitsOf('budget')), 'Way out: BudgetRaised holds — in progress')
   assert.equal(wayOutLine(exitsOf('owner')), 'Way out: 1 remedy')
   assert.equal(wayOutLine(exitsOf('config', { chat: false })), 'Way out: MergedByHand holds — not known · 2 remedies')
@@ -592,4 +593,13 @@ test('agentCommand: names the issue as the tracking issue does', () => {
   assert.equal(agentCommand('endMilestone', { issue: 7, hold: true }), '/agent endMilestone')
   assert.equal(agentCommand('toString', { issue: 7 }), '/agent toString')
   assert.equal(agentCommand('skip'), '/agent skip')
+})
+
+test('wayOut: the retryJobs exit is a button that sends retryjobs #N', () => {
+  const r = wayOut(exitsOf('ciRed')).remedies.find((x) => x.id === 'retryJobs')
+  assert.equal(r.kind, 'button')
+  assert.deepEqual([r.action.id, r.action.label, r.action.target], ['retryJobs', 'Retry failed jobs', 'spec'])
+  assert.deepEqual(pauseCommand(r.action, { issue: 912, hold: true }), { cmd: 'retryjobs', issue: 912 })
+  assert.equal(pauseCommand(r.action, {}), null)
+  assert.equal(deskCommand('retryJobs'), true)
 })

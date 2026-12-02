@@ -260,3 +260,22 @@ test('a ready plan notifies once with its category on, never with it off', () =>
   const next = plan({ key: 'team/shop/plan/shop-plan-x7k2/m-5' })
   assert.deepEqual(newNotifications(seenKeys(items), [next], all), [next])
 })
+
+test('an escalation notifies once as a problem, a new one again', () => {
+  const escalation = (at) => ({
+    namespace: 'team',
+    project: 'shop',
+    kind: 'escalation',
+    task: 'shop-spec-m3',
+    milestoneIID: 3,
+    title: 'Checkout',
+    reason: 'No pilot interventions left: #912 ciRed',
+    key: `team/shop/escalation/3/${at}`,
+    notify: 'problem',
+  })
+  assert.deepEqual(notificationText(escalation(1)), { title: 'Milestone stuck · Checkout', body: 'No pilot interventions left: #912 ciRed' })
+  const load = loader()
+  assert.deepEqual(load([escalation(1)]), ['team/shop/escalation/3/1'])
+  assert.deepEqual(load([escalation(1)]), [])
+  assert.deepEqual(load([escalation(2)]), ['team/shop/escalation/3/2'])
+})
