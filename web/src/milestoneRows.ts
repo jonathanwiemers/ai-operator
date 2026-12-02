@@ -119,6 +119,14 @@ export function milestoneColumns(o: { showProject?: boolean; lead?: boolean; tra
 // renders its own row groups through MilestoneList's default slot uses it.
 export const rowGroupClass = 'm-0 list-none p-0 desktop:col-span-full desktop:grid desktop:grid-cols-subgrid'
 
+// stackGroupClass is a row group's class in a MilestoneList with stack.
+export const stackGroupClass = 'm-0 list-none p-0'
+
+// QUEUE_TABLE_PX is the width from which the project queue's table (lead
+// and trail columns, the queue's longer badges) fits its columns; below it
+// the table stacks (beside the context panel on a desktop).
+export const QUEUE_TABLE_PX = 800
+
 // milestoneRowKey identifies a row across projects.
 export function milestoneRowKey(r: Pick<MilestoneRow, 'namespace' | 'project' | 'iid'>): string {
   return `${r.namespace}/${r.project}/${r.iid}`

@@ -8,7 +8,7 @@ import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import UTabs from '@nuxt/ui/components/Tabs.vue'
 import { hasFeature } from '../api'
-import { getInbox, getMilestone, getProject, getProjectHistory, LoginRequiredError, NotFoundError } from '../client'
+import { getInbox, getMilestone, getMilestones, getProject, getProjectHistory, LoginRequiredError, NotFoundError } from '../client'
 import { setCrumbNames } from '../crumbNames'
 import ContextLayout from '../components/ContextLayout.vue'
 import CostChip from '../components/CostChip.vue'
@@ -220,6 +220,18 @@ function setMilestonesView(v: string | number) {
   const { view: _, ...rest } = route.query
   void router.replace({ query: v === 'issues' ? { ...rest, view: 'issues' } : rest })
 }
+// The Queue view's open milestones (D923-P2), loaded once here: the In
+// progress table joins them with the queue. queueProject is a computed, so
+// another query change (a panel) does not load them again.
+const queueProject = computed(() =>
+  props.namespace && props.name && !milestoneIID.value && tab.value === 'milestones' && milestonesView.value === 'queue'
+    ? `${props.namespace}/${props.name}`
+    : '',
+)
+const openMilestones = useResource(() => {
+  const p = queueProject.value
+  return p ? () => getMilestones({ state: 'open', project: p }) : null
+}, ['project', 'task'])
 function openContext(e: MouseEvent) {
   panelOpener.value = e.currentTarget as HTMLElement
   contextOpen.value = true
@@ -532,15 +544,18 @@ watch(
           <div v-else class="empty">Loading…</div>
         </template>
         <div v-else-if="namespace && name" class="milestones">
+          <!-- D6: the In progress table, the queue on top, then Recently done. -->
           <ProjectQueue
             v-if="project"
-            class="mb-3"
             :namespace="namespace"
             :name="name"
             :queue="project.queue ?? []"
             :commands="project.queueCommands"
+            :open="openMilestones.data.value?.milestones ?? []"
+            :loading="openMilestones.loading.value && !openMilestones.data.value && !openMilestones.error.value"
+            :load-error="openMilestones.error.value"
           />
-          <MilestoneSections :namespace="namespace" :name="name" />
+          <MilestoneSections :namespace="namespace" :name="name" done-only />
         </div>
       </div>
       <div v-else-if="tab === 'history' && !milestoneIID && namespace && name" class="scroll board">

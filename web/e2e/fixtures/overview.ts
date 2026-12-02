@@ -93,6 +93,21 @@ export const openMilestones: MilestoneList = {
       needsYou: true,
       stored: false,
     },
+    // Planned without a queue place: the shop's In progress table lists it
+    // after the queued rows, without a number.
+    {
+      ...cost('0.00', 0),
+      namespace: 'team-a',
+      project: 'shop',
+      iid: 16,
+      title: 'Gift cards',
+      webURL: 'https://gitlab.example.com/team-a/shop/-/milestones/16',
+      state: 'planned',
+      progress: { merged: 0, total: 2, open: 2 },
+      followUpsOpen: 0,
+      needsYou: false,
+      stored: false,
+    },
     {
       ...cost('0.00', 0),
       namespace: 'team-b',

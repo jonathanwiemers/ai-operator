@@ -19,8 +19,11 @@ import type { MilestoneRow } from '../types'
 // state, the state cell's content instead of the badge; trail, a cell after
 // Lines (the trail column); below, a full-width line under the row. Below
 // desktop width lead sits first in the wrapping row and trail at its end.
-// Extra attributes (data-queue-entry) land on the li.
-const props = defineProps<{ row: MilestoneRow; showProject?: boolean }>()
+// Extra attributes (data-queue-entry) land on the li. stack: the row stacks
+// at every width (its list is too narrow for the columns).
+const props = defineProps<{ row: MilestoneRow; showProject?: boolean; stack?: boolean }>()
+// dk drops a desktop class while the row stacks.
+const dk = (c: string) => (props.stack ? '' : c)
 
 const leftovers = computed(() => leftoversLabel(props.row))
 const to = computed(() => ({
@@ -41,7 +44,8 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
        list's column gap (a subgrid's own gap moves its lines off the heads');
        below it title and state on one line, the figures wrapping below. -->
   <li
-    class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border) px-3.5 py-[9px] text-[13px] first:border-t-0 desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:gap-x-2"
+    class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border) px-3.5 py-[9px] text-[13px] first:border-t-0"
+    :class="dk('desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:gap-x-2')"
   >
     <RouterLink v-if="showProject" class="min-w-0 basis-full truncate text-xs font-semibold text-(--text-3)" :to="project">
       {{ row.project }}
@@ -59,24 +63,24 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
         <span v-if="row.needsYou" class="text-xs whitespace-nowrap text-(--tone-warning-fg)">needs you</span>
       </slot>
     </span>
-    <span class="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5 desktop:contents">
+    <span class="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5" :class="dk('desktop:contents')">
       <span class="flex flex-[1_1_10rem] items-center gap-2">
         <UProgress v-bind="progressUI" :model-value="bar.value" :max="bar.max" :get-value-label="() => bar.label" />
         <span class="min-w-9 text-right whitespace-nowrap text-(--text-2) tabular-nums">{{ row.progress.merged }}/{{ row.progress.total }}</span>
       </span>
       <span :class="num" :title="`${row.progress.open} open issues`">
-        <span class="text-(--text-3) desktop:hidden">open </span>{{ row.progress.open }}
+        <span class="text-(--text-3)" :class="dk('desktop:hidden')">open </span>{{ row.progress.open }}
       </span>
       <span :class="num" :title="costTooltip(row)">{{ rowCost(row) }}</span>
       <span :class="num" :title="`${row.tokens} tokens`">
-        <span class="text-(--text-3) desktop:hidden">tok </span>{{ rowTokens(row) }}
+        <span class="text-(--text-3)" :class="dk('desktop:hidden')">tok </span>{{ rowTokens(row) }}
       </span>
       <span :class="num" :title="totalsTooltip(row.mergedLines)" data-merged>
-        <span class="text-(--text-3) desktop:hidden">merged </span>{{ totalsLabel(row.mergedLines) }}
-        <small v-if="measured" class="text-[11px] text-(--text-3) desktop:block desktop:whitespace-normal">{{ measured }}</small>
+        <span class="text-(--text-3)" :class="dk('desktop:hidden')">merged </span>{{ totalsLabel(row.mergedLines) }}
+        <small v-if="measured" class="text-[11px] text-(--text-3)" :class="dk('desktop:block desktop:whitespace-normal')">{{ measured }}</small>
       </span>
     </span>
-    <span v-if="$slots.trail" class="ms-auto flex shrink-0 items-center gap-1.5"><slot name="trail" /></span>
-    <div v-if="$slots.below" class="min-w-0 basis-full desktop:col-span-full"><slot name="below" /></div>
+    <span v-if="$slots.trail" class="ms-auto flex shrink-0 items-center gap-1.5" :class="dk('desktop:ms-0')"><slot name="trail" /></span>
+    <div v-if="$slots.below" class="min-w-0 basis-full" :class="dk('desktop:col-span-full')"><slot name="below" /></div>
   </li>
 </template>

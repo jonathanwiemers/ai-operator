@@ -1494,10 +1494,20 @@ milestone lists on the overview (*In progress*, *Recently done*, with a
 - `MilestoneList`'s default slot replaces its one `ul`: the caller renders
   one or more row groups, each a `ul` with `rowGroupClass` and its own
   `aria-label`, in the same grid under the same heads.
+- A project's *In progress* is `ProjectQueue`'s table (see
+  [Project Queue and Finishing](#project-queue-and-finishing)), which uses
+  all of the above; the overview's lists and History use none.
+  With its lead and trail columns the table needs about 800 px
+  (`QUEUE_TABLE_PX`), more than the content column beside the context
+  panel has. Below that `ProjectQueue` measures its section (a
+  `ResizeObserver`) and sets `stack` on `MilestoneList` and its rows: no
+  heads, the rows stacked as on a tablet. Columns that did not fit were
+  clipped by the card, and focusing a clipped menu button scrolled it
+  sideways. `stack` drops the desktop classes, so it adds no CSS.
 
 The e2e cases `milestone rows …` at 375, 768 and 1280 px check on the
-overview and the project page that each row's cells start where the heads
-do, and that on a phone a row stacks inside its width
+overview and the project page's Queue group that each row's cells start
+where the heads do, and that on a phone a row stacks inside its width
 (`milestone-rows-<page>@<width>.png`).
 
 ### Page header
@@ -1521,9 +1531,11 @@ history's day cells in the project sidebar keep scoped CSS (`.cells` in
   `Cockpit.vue` over the project's stream, `ProjectPinned.vue` pinning each
   milestone's `MilestoneNeeds` that has open needs (the views of the
   milestones the Inbox names and of those whose autopilot is not done);
-  no composer and no live lines: what runs is in the Now & next sidebar. *Milestones* holds `ProjectQueue`,
-  `ProjectFinishing` and `MilestoneSections`, or `ProjectBoards` with
-  `?view=board` (a `UTabs` switch in its toolbar).
+  no composer and no live lines: what runs is in the Now & next sidebar. *Milestones* has a
+  `UTabs` switch in its toolbar: *Queue* holds `ProjectQueue` (the *In
+  progress* table) and `MilestoneSections` with `doneOnly`, *Issues*
+  (`?view=issues`) holds `ProjectBoards`. *History* holds
+  `ProjectFinishing` and the done milestones.
 - Stream rows (`stream/EventCard.vue`) break long URLs, branches and SHAs
   anywhere, so a row never widens the stream.
 
@@ -1648,9 +1660,21 @@ and 1280 px check the panel's one column and the Inbox tile's height
 
 ### Project Queue and Finishing
 
-On a project's *Milestones* tab (`web/src/views/Stream.vue`), above
-`MilestoneSections`, `ProjectQueue.vue` and `ProjectFinishing.vue` read
-`project.queue` / `queueCommands` and `project.finishing` (see
+On a project's *Milestones* tab, Queue view (`web/src/views/Stream.vue`),
+`ProjectQueue.vue` is the *In progress* table above `MilestoneSections`
+(*Recently done* only). It reads `project.queue` / `queueCommands` and the
+project's open milestones, which `Stream.vue` loads once (`useResource`
+on `project` and `task`). `queueTable` (`web/src/queueTable.ts`) joins
+them by iid, after a move's pending order: the queued rows, then the open
+rows without a queue place in `sortInProgress` order. A queue entry
+without an open row gets a placeholder row (title, state, done of total,
+cost and tokens; no lines). One `MilestoneList` with a `lead` (and, with
+`queueCommands`, a `trail`) column holds two row groups: `Queue`, each
+row with the handle and number (`lead`), the queue badge and *Moving…*
+(`state`), *Pause* / *Resume* and the menu (`trail`) and a paused row's
+reason (`below`); and `Not queued`, without any of them. With neither,
+a `UEmpty` says *No milestone is in work.* `ProjectFinishing.vue` (on
+History) reads `project.finishing` (see
 [Queue and Finishing](#queue-and-finishing)). Labels and button commands
 live in `projectQueue.ts` and `finishing.ts`; *Close issue* calls
 `closeHoldingIssue`. `needsEstimate` in `projectQueue.ts` marks
@@ -1666,7 +1690,10 @@ up* and *Move down* (`menuMoves`). The handle is pointer only and
 phones. Both end in `request(from, to)`, and `moveCommand` turns the new
 index into the command: index 0 `{"cmd":"move","to":"top"}`, the last
 `{"to":"bottom"}`, up `{"before": <iid at the new index>}`, down
-`{"after": …}`.
+`{"after": …}`. The drag binds to the `Queue` group's `ul` only, so its
+indexes are queue indexes and a drop never lands among the `Not queued`
+rows. Below 760 px the handle, the buttons and the menu trigger are 44 px
+tap targets.
 
 - **Pending and rollback.** A sent move sets `pending` (the new iid
   order): the rows show it with a *Moving…* badge and the menu is locked
@@ -1690,7 +1717,9 @@ index into the command: index 0 `{"cmd":"move","to":"top"}`, the last
 
 The e2e cases in `web/e2e/project-queue.spec.ts` drag and use the menu on
 a three-milestone fixture, cancel and confirm a move above the running
-milestone, and run the axe check.
+milestone, check the table's order (numbered queued rows, then the
+unnumbered planned one), a queued row's figures and that a `Not queued`
+row takes no drop, at 390 and 1280 px, and run the axe check.
 
 ### Plans
 

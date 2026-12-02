@@ -1,29 +1,47 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue'
 import UDropdownMenu, { type DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue'
+import UAlert from '@nuxt/ui/components/Alert.vue'
+import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, defineAsyncComponent, effectScope, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { chatPostError } from '../api'
+import { alertColor } from '../badgeTone'
 import type { ChatCommand } from '../chatState'
 import { getTaskChat, postTaskChat } from '../client'
 import type { QueueEntry } from '../generated/views'
 import { live } from '../live'
+import { milestoneRowKey, QUEUE_TABLE_PX, rowGroupClass, stackGroupClass } from '../milestoneRows'
 import { commandAnswer, type CommandAnswer } from '../pauseCard'
 import { confirmText, inOrder, menuMoves, moveCommand, moved, queueActions, queueStateLabel, queueTone, reports } from '../projectQueue'
+import { queueTable } from '../queueTable'
+import type { MilestoneRow } from '../types'
 import { useDraggable } from 'vue-draggable-plus'
 import { useBackClose } from '../ui/useBackClose'
 import Badge from './Badge.vue'
-import CostChip from './CostChip.vue'
 import LocalText from './LocalText.vue'
 import Markdown from './Markdown.vue'
+import MilestoneList from './MilestoneList.vue'
+import MilestoneRowItem from './MilestoneRow.vue'
 import Truncated from '../ui/Truncated.vue'
 const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'))
 
-// ProjectQueue: a project's open autopilot milestones in run order with
-// Pause / Resume, a drag handle and a row menu of moves (docs/contributing/web-ui.md,
-// "Queue and Finishing"). Titles are text. Stream reloads the project on live
-// updates; the answer loads here.
-const props = defineProps<{ namespace: string; name: string; queue: QueueEntry[]; commands: boolean }>()
+// ProjectQueue: a project's In progress table (docs/contributing/web-ui.md,
+// "Queue and Finishing"). One MilestoneList holds two row groups: the queue,
+// the open autopilot milestones in run order, numbered, with Pause / Resume,
+// a drag handle and a row menu of moves; then the open milestones without a
+// queue place. Stream loads those (open; loading and loadError are that
+// load's) and reloads the project on live updates. Titles are text; the
+// answer loads here.
+const props = defineProps<{
+  namespace: string
+  name: string
+  queue: QueueEntry[]
+  commands: boolean
+  open: MilestoneRow[]
+  loading?: boolean
+  loadError?: string | null
+}>()
 
 const sending = ref('')
 const error = ref('')
@@ -42,6 +60,9 @@ watch(
     if (p && (reports(q, p.order) || !q.some((e) => e.iid === p.iid))) pending.value = null
   },
 )
+// table: both row groups; the queued rows follow rows (the pending order),
+// so a row's index is its queue index.
+const table = computed(() => queueTable(props.queue, props.open, props.namespace, props.name, pending.value?.order))
 const awaitingMove = computed(() => !!pending.value && sent.value?.move === pending.value.iid && answer.value.state === 'pending')
 const moveLocked = computed(() => !!sending.value || !!pending.value)
 
@@ -140,6 +161,26 @@ async function move(from: number, to: number) {
 
 // The moved row keeps the keyboard focus on its menu button.
 const section = ref<HTMLElement | null>(null)
+
+// stack: the section is too narrow for the table's columns, so the rows
+// stack at every width. Columns that did not fit would be clipped by the
+// card, and focusing a clipped menu button would scroll the card sideways.
+const stack = ref(false)
+let fit: ResizeObserver | null = null
+watch(
+  section,
+  (el) => {
+    fit?.disconnect()
+    fit = null
+    if (!el) return
+    const measure = () => (stack.value = el.clientWidth < QUEUE_TABLE_PX)
+    measure()
+    fit = new ResizeObserver(measure)
+    fit.observe(el)
+  },
+  { flush: 'post', immediate: true },
+)
+onBeforeUnmount(() => fit?.disconnect())
 function focusRow(iid: number) {
   void nextTick(() => section.value?.querySelector<HTMLElement>(`[data-queue-menu="${iid}"]`)?.focus())
 }
@@ -151,7 +192,8 @@ function menuItems(i: number): DropdownMenuItem[] {
 // Dragging (Decision 11): vue-draggable-plus is in this component's chunk,
 // which Stream loads lazily (D662-P4), and starts only when commands are on.
 // Vue owns the rows, so a drop puts the dragged row back and the new order
-// renders from `rows`.
+// renders from `rows`. It binds to the Queue group only: a drop never lands
+// among the rows without a queue place, and its indexes are queue indexes.
 const list = ref<HTMLElement | null>(null)
 let drag: { stop: () => void } | null = null
 function stopDrag() {
@@ -168,6 +210,9 @@ watch(
     const d = scope.run(() =>
       useDraggable(el, {
         handle: '[data-queue-handle]',
+        // The rows are a subgrid from desktop width, which SortableJS would
+        // take for a horizontal list: they stack.
+        direction: 'vertical',
         animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150,
         // The same pointer drag in every browser, its ghost outside the
         // rows Vue renders.
@@ -188,51 +233,75 @@ onBeforeUnmount(stopDrag)
 </script>
 
 <template>
-  <section v-if="queue.length" ref="section" class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 text-[13px]" aria-labelledby="project-queue">
-    <h2 id="project-queue" class="m-0 min-w-0 text-sm font-semibold">Queue</h2>
-    <ol ref="list" class="m-0 grid min-w-0 list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-0">
-      <li v-for="(e, i) in rows" :key="e.iid" class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1.5 py-1 hover:bg-(--surface-2)" :data-queue-entry="e.iid">
-        <!-- Pointer only; keyboard and screen reader use the row menu. -->
-        <span v-if="commands" class="flex shrink-0 cursor-grab touch-none text-(--text-3)" aria-hidden="true" data-queue-handle>
-          <UIcon name="i-lucide-grip-vertical" class="size-4" />
-        </span>
-        <span class="w-5 shrink-0 text-right tabular-nums text-(--text-3)">{{ i + 1 }}</span>
-        <RouterLink :to="{ name: 'stream-milestone', params: { namespace, name, iid: String(e.iid) } }" class="row-link min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
-          <span class="font-mono text-xs">%{{ e.iid }}</span> {{ e.title }}
-        </RouterLink>
-        <Badge :tone="queueTone(e)">{{ queueStateLabel(e) }}</Badge>
-        <Badge v-if="pending?.iid === e.iid" tone="progress" data-queue-pending>Moving…</Badge>
-        <span class="text-xs text-(--text-3) tabular-nums">{{ e.done }}/{{ e.total }} issues</span>
-        <CostChip :cost="e" small />
-        <span v-if="commands" class="ml-auto flex flex-wrap gap-1">
-          <UButton
-            v-for="a in queueActions(e)"
-            :key="a.id"
-            color="neutral"
-            variant="outline"
-            size="xs"
-            :disabled="!!sending || awaitingMove"
-            :label="sending === `${e.iid}${a.id}` ? '…' : a.label"
-            @click="send(e, a.cmd, `${e.iid}${a.id}`)"
-          />
-          <UDropdownMenu v-if="rows.length > 1" :items="menuItems(i)" :content="{ align: 'end' }" :ui="{ content: 'z-40', item: 'min-h-11 tablet:min-h-0' }">
-            <UButton color="neutral" variant="outline" size="xs" icon="i-lucide-ellipsis" :aria-label="`Move %${e.iid}`" :data-queue-menu="e.iid" />
-          </UDropdownMenu>
-        </span>
-        <!-- Why it paused: untrusted markdown, two lines that open on tap;
-             refs and code tokens wrap anywhere. -->
-        <Truncated
-          v-if="e.state === 'paused' && e.pausedReason"
-          class="min-w-0 basis-full ps-7 text-xs text-(--text-2) [overflow-wrap:anywhere] [&_code]:whitespace-normal"
-          :lines="2"
-          data-queue-reason
-        >
-          <Markdown mode="inline" :text="e.pausedReason" />
-        </Truncated>
-      </li>
-    </ol>
-    <div v-if="error" class="[overflow-wrap:anywhere] text-(--text-3)" role="alert">{{ error }}</div>
-    <div v-else-if="sent" class="[overflow-wrap:anywhere] text-(--text-3)" role="status">
+  <section ref="section" class="section" aria-labelledby="project-queue">
+    <h2 id="project-queue" class="text-[15px]">In progress</h2>
+    <UAlert v-if="loadError" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="loadError" />
+    <!-- Until the open milestones first load, no placeholder rows. -->
+    <p v-if="loading" class="muted">Loading…</p>
+    <UEmpty v-else-if="!loadError && !table.queued.length && !table.rest.length" icon="i-lucide-flag" title="No milestone is in work." size="sm" />
+    <MilestoneList v-else-if="table.queued.length || table.rest.length" lead :trail="commands" :stack="stack">
+      <ul v-if="table.queued.length" ref="list" :class="stack ? stackGroupClass : rowGroupClass" aria-label="Queue">
+        <MilestoneRowItem v-for="({ entry: e, row }, i) in table.queued" :key="e.iid" :row="row" :stack="stack" :data-queue-entry="e.iid">
+          <template #lead>
+            <!-- Pointer only; keyboard and screen reader use the row menu. -->
+            <span
+              v-if="commands"
+              class="flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-(--text-3) tablet:min-h-0 tablet:min-w-0"
+              aria-hidden="true"
+              data-queue-handle
+            >
+              <UIcon name="i-lucide-grip-vertical" class="size-4" />
+            </span>
+            <span class="w-5 text-right tabular-nums text-(--text-3)" data-queue-number>{{ i + 1 }}</span>
+          </template>
+          <template #state>
+            <Badge :tone="queueTone(e)">{{ queueStateLabel(e) }}</Badge>
+            <Badge v-if="pending?.iid === e.iid" tone="progress" data-queue-pending>Moving…</Badge>
+          </template>
+          <template v-if="commands" #trail>
+            <UButton
+              v-for="a in queueActions(e)"
+              :key="a.id"
+              class="min-h-11 tablet:min-h-0"
+              color="neutral"
+              variant="outline"
+              size="xs"
+              :disabled="!!sending || awaitingMove"
+              :label="sending === `${e.iid}${a.id}` ? '…' : a.label"
+              @click="send(e, a.cmd, `${e.iid}${a.id}`)"
+            />
+            <UDropdownMenu v-if="rows.length > 1" :items="menuItems(i)" :content="{ align: 'end' }" :ui="{ content: 'z-40', item: 'min-h-11 tablet:min-h-0' }">
+              <UButton
+                class="min-h-11 min-w-11 justify-center tablet:min-h-0 tablet:min-w-0"
+                color="neutral"
+                variant="outline"
+                size="xs"
+                icon="i-lucide-ellipsis"
+                :aria-label="`Move %${e.iid}`"
+                :data-queue-menu="e.iid"
+              />
+            </UDropdownMenu>
+          </template>
+          <!-- Why it paused: untrusted markdown, two lines that open on tap;
+               refs and code tokens wrap anywhere. -->
+          <template v-if="e.state === 'paused' && e.pausedReason" #below>
+            <Truncated class="min-w-0 text-xs text-(--text-2) [overflow-wrap:anywhere] [&_code]:whitespace-normal" :lines="2" data-queue-reason>
+              <Markdown mode="inline" :text="e.pausedReason" />
+            </Truncated>
+          </template>
+        </MilestoneRowItem>
+      </ul>
+      <!-- The open milestones without a queue place: no number, handle or
+           actions, outside the draggable group. The empty lead keeps the
+           row's cells in the grid's columns. -->
+      <ul v-if="table.rest.length" :class="stack ? stackGroupClass : rowGroupClass" aria-label="Not queued">
+        <MilestoneRowItem v-for="r in table.rest" :key="milestoneRowKey(r)" :row="r" :stack="stack">
+          <template #lead />
+        </MilestoneRowItem>
+      </ul>
+    </MilestoneList>
+    <div v-if="error" class="mt-2 text-[13px] [overflow-wrap:anywhere] text-(--text-3)" role="alert">{{ error }}</div>
+    <div v-else-if="sent" class="mt-2 text-[13px] [overflow-wrap:anywhere] text-(--text-3)" role="status">
       <LocalText v-if="answer.state === 'failed'" :text="answer.reason" />
       <template v-else>{{ answer.state === 'pending' ? 'Sent…' : answer.redacted ? 'Done.' : answer.text }}</template>
     </div>

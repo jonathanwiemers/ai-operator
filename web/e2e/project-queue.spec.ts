@@ -1,7 +1,9 @@
 // The project queue's drag handle, row menu and confirmation (ProjectQueue.vue,
 // #662): a move sends the `move` command to the milestone's spec task, the row
 // stays pending until the queue reports the order, goes back on a refusal, and
-// a move above the running milestone asks first.
+// a move above the running milestone asks first. The queue is the top row group
+// of the project's In progress table; the open milestones without a queue
+// place follow it, with no number, handle or actions, and take no drop.
 // Run with npm run e2e (built UI, Chromium).
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -9,7 +11,7 @@ import { journeyAt } from './journey'
 import { answer, now } from './fixtures'
 import { cost } from './fixtures/clock'
 import { shopDetail } from './fixtures/stream'
-import type { QueueEntry } from '../src/generated/views'
+import type { MilestoneRow, QueueEntry } from '../src/generated/views'
 
 const projectPath = '/projects/team-a/shop'
 const chatRE = /^\/projects\/team-a\/shop\/tasks\/(shop-m\d+-spec)\/chat$/
@@ -24,10 +26,32 @@ const entry = (iid: number, state: QueueEntry['state']): QueueEntry => ({
   total: 3,
 })
 
+// openRow is entry iid's open milestone row: 1 of 3 merged, $4.20, lines.
+const openRow = (iid: number, state: MilestoneRow['state'] = 'waiting'): MilestoneRow => ({
+  ...cost('4.20', 12_000),
+  namespace: 'team-a',
+  project: 'shop',
+  iid,
+  title: `Milestone ${iid}`,
+  webURL: '',
+  state,
+  progress: { merged: 1, total: 3, open: 2 },
+  followUpsOpen: 0,
+  mergedLines: {
+    lines: { production: { added: 120, deleted: 30 }, tests: { added: 0, deleted: 0 }, docs: { added: 0, deleted: 0 }, generated: { added: 0, deleted: 0 } },
+    merged: 1,
+    measured: 1,
+  },
+  needsYou: false,
+  stored: false,
+})
+
 // Server is what the fake API answers: the queue, the spec tasks' command
 // posts and the operator's reply to them.
 interface Server {
   queue: QueueEntry[]
+  // open: the open milestones; without it the shared fixtures answer.
+  open?: MilestoneRow[]
   commands: boolean
   reply: string
   posts: { task: string; body: string }[]
@@ -80,7 +104,12 @@ async function open(page: Page, baseURL: string | undefined, server: Server, wid
       server.problems.push(`${req.method()} ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })
     }
-    const body = p === projectPath ? { ...shopDetail, queue: server.queue, queueCommands: server.commands } : answer(p, url.searchParams)
+    const body =
+      p === projectPath
+        ? { ...shopDetail, queue: server.queue, queueCommands: server.commands }
+        : p === '/milestones' && url.searchParams.get('state') === 'open' && server.open
+          ? { milestones: server.open, history: true }
+          : answer(p, url.searchParams)
     if (body === undefined) {
       server.problems.push(`GET ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })
@@ -94,13 +123,15 @@ async function open(page: Page, baseURL: string | undefined, server: Server, wid
 }
 
 const queue = (page: Page) => page.locator('section[aria-labelledby="project-queue"]')
+const notQueued = (page: Page) => queue(page).locator('ul[aria-label="Not queued"]')
 const row = (page: Page, iid: number) => queue(page).locator(`[data-queue-entry="${iid}"]`)
 const order = (page: Page) => queue(page).locator('[data-queue-entry]').evaluateAll((rows) => rows.map((r) => Number(r.getAttribute('data-queue-entry'))))
 const sync = (page: Page) => page.evaluate(() => (window as unknown as { __change: () => void }).__change())
 
-// drag takes iid's handle to the row onto (SortableJS's pointer fallback
-// checks where the pointer is every 50 ms) and drops it once the rows show
-// the order want.
+// drag takes iid's handle to the row onto and drops it once the rows show
+// the order want. SortableJS's pointer fallback checks where the pointer is
+// every 50 ms, so the pointer pauses on its way, as a hand does, and passes
+// each row between.
 async function drag(page: Page, iid: number, onto: number, want: number[]) {
   const from = (await row(page, iid).locator('[data-queue-handle]').boundingBox())!
   const to = (await row(page, onto).boundingBox())!
@@ -108,13 +139,17 @@ async function drag(page: Page, iid: number, onto: number, want: number[]) {
   const y = from.y + from.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
-  for (let k = 1; k <= 8; k++) await page.mouse.move(x, y + ((to.y + to.height / 2 - y) * k) / 8)
+  for (let k = 1; k <= 16; k++) {
+    await page.mouse.move(x, y + ((to.y + to.height / 2 - y) * k) / 16)
+    await page.waitForTimeout(60)
+  }
   await expect.poll(() => order(page)).toEqual(want)
   await page.mouse.up()
 }
 
 const three = (first: QueueEntry['state'] = 'waiting'): Server => ({
   queue: [entry(5, first), entry(6, 'waiting'), entry(7, 'waiting')],
+  open: [openRow(5, first === 'running' ? 'running' : 'waiting'), openRow(6), openRow(7), openRow(8, 'planned')],
   commands: true,
   reply: '',
   posts: [],
@@ -141,7 +176,7 @@ test('dragging %7 above %6 sends move before %6 and stays pending until the sync
   expect(server.problems).toEqual([])
 })
 
-for (const width of [375, 1280]) {
+for (const width of [390, 1280]) {
   test(`the row menu moves %7 up by keyboard and keeps the focus on it@${width}`, journeyAt(width), async ({ page, baseURL }) => {
     const server = three()
     await open(page, baseURL, server, width)
@@ -233,5 +268,75 @@ test('without queue commands there is no handle and no menu', async ({ page, bas
   await open(page, baseURL, server)
   await expect(queue(page).locator('[data-queue-handle]')).toHaveCount(0)
   await expect(queue(page).getByRole('button')).toHaveCount(0)
+  expect(server.problems).toEqual([])
+})
+
+for (const width of [390, 1280]) {
+  test(`the table reads #1 running, #2 and #3 queued, then the planned one without a number@${width}`, async ({ page, baseURL }) => {
+    // The shop fixture: %12 running, %14 paused, %15 waiting (no open row,
+    // a placeholder), and %16 planned without a queue place.
+    const server: Server = { queue: shopDetail.queue ?? [], commands: true, reply: '', posts: [], problems: [] }
+    await open(page, baseURL, server, width)
+    const rows = await queue(page)
+      .locator('ul[aria-label] > li')
+      .evaluateAll((lis) =>
+        lis.map((li) => [li.querySelector('[data-queue-number]')?.textContent ?? '', li.querySelector('a.row-link')?.getAttribute('href')?.split('/').pop()]),
+      )
+    expect(rows).toEqual([
+      ['1', '12'],
+      ['2', '14'],
+      ['3', '15'],
+      ['', '16'],
+    ])
+    await expect(row(page, 12)).toContainText('Running')
+    await expect(notQueued(page).locator('[data-queue-handle], [data-queue-number], button')).toHaveCount(0)
+    // The placeholder of %15 shows 0 of 4 and dashes for its lines.
+    await expect(row(page, 15).locator('[data-merged]')).toContainText('—')
+    expect(server.problems).toEqual([])
+  })
+
+  test(`a queued row shows its figures, its controls are 44 px tap targets on a phone@${width}`, async ({ page, baseURL }) => {
+    const server = three('running')
+    await open(page, baseURL, server, width)
+    const r = row(page, 6)
+    await expect(r).toContainText('1/3')
+    await expect(r).toContainText('$4.20')
+    await expect(r.locator('[data-merged]')).toContainText('+120')
+    await expect(r.locator('[title="2 open issues"]')).toContainText('2')
+    const targets = [r.locator('[data-queue-handle]'), r.getByRole('button', { name: 'Move %6' }), r.getByRole('button', { name: 'Pause' })]
+    for (const t of targets) {
+      const box = (await t.boundingBox())!
+      if (width < 760) expect(box.height).toBeGreaterThanOrEqual(44)
+    }
+    const { violations } = await new AxeBuilder({ page })
+      .include('section[aria-labelledby="project-queue"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .disableRules(['color-contrast'])
+      .analyze()
+    expect(violations.map((v) => v.id)).toEqual([])
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    expect(server.problems).toEqual([])
+  })
+}
+
+test('a row without a queue place has no handle and takes no drop', async ({ page, baseURL }) => {
+  const server = three()
+  await open(page, baseURL, server)
+  await expect(notQueued(page).locator('li')).toHaveCount(1)
+  await expect(notQueued(page).locator('[data-queue-handle]')).toHaveCount(0)
+  // Drag %6 onto %8: the Not queued group keeps its one row, the queue its three.
+  const from = (await row(page, 6).locator('[data-queue-handle]').boundingBox())!
+  const to = (await notQueued(page).locator('li').boundingBox())!
+  const x = from.x + from.width / 2
+  const y = from.y + from.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  for (let k = 1; k <= 8; k++) await page.mouse.move(x, y + ((to.y + to.height / 2 - y) * k) / 8)
+  await page.mouse.up()
+  await expect(notQueued(page).locator('li')).toHaveCount(1)
+  await expect(notQueued(page).locator('[data-queue-entry]')).toHaveCount(0)
+  await expect(queue(page).locator('ul[aria-label="Queue"] > [data-queue-entry]')).toHaveCount(3)
+  for (const post of server.posts) expect(post.body).not.toContain('8')
   expect(server.problems).toEqual([])
 })

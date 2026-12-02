@@ -16,7 +16,7 @@ import { answerStream, milestones, refundsIssue, shopDetail, shopHistory } from 
 import { answerSearch, gitlabStatus, pilotChat, refunds, refundsChat, refundsLogs, refundsResponse, refundsThread } from './task'
 import { looseIssues } from './loose'
 import { answerTimeline } from './timeline'
-import type { MilestoneView } from '../../src/types'
+import type { MilestoneList, MilestoneView } from '../../src/types'
 
 export { now } from './clock'
 export { listProblems, problemThread, type ProblemsOpts } from './problems'
@@ -25,6 +25,11 @@ export { listProblems, problemThread, type ProblemsOpts } from './problems'
 type Fixture = unknown | ((query: URLSearchParams) => unknown)
 
 const shopPath = '/projects/team-a/shop'
+
+// byProject: GET /milestones?project=ns/name answers that project's rows only.
+const byProject = (l: MilestoneList, project: string | null): MilestoneList =>
+  project ? { ...l, milestones: l.milestones.filter((m) => `${m.namespace}/${m.project}` === project) } : l
+
 const refundsPath = `${shopPath}/tasks/${refunds.name}`
 
 export const api: Record<string, Fixture> = {
@@ -38,7 +43,7 @@ export const api: Record<string, Fixture> = {
   '/inbox': inbox,
   '/researches': researches,
   '/overview': overview,
-  '/milestones': (q: URLSearchParams) => (q.get('state') === 'done' ? doneMilestones : openMilestones),
+  '/milestones': (q: URLSearchParams) => byProject(q.get('state') === 'done' ? doneMilestones : openMilestones, q.get('project')),
   '/stream': answerStream,
   '/spend': answerSpend,
   '/costs': costs,

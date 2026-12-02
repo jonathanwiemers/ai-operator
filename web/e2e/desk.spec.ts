@@ -1086,8 +1086,15 @@ test.describe('Cockpit, Milestones and Timeline tabs', () => {
     const views = page.locator('main [data-milestones-view-switch]').getByRole('tab')
     await expect(views).toHaveText(['Queue', 'Issues'])
     await expect(views.nth(0)).toHaveAttribute('aria-selected', 'true')
-    await expect(page.locator('main [data-queue-entry]').first()).toBeVisible()
-    await expect(page.locator('main ul[aria-label="In progress"]')).toBeVisible()
+    // One In progress table holds the queue (D8): numbered queued rows, then
+    // the open milestone without a queue place; no separate queue section.
+    const table = page.locator('main section[aria-labelledby="project-queue"]')
+    await expect(table.getByRole('heading', { name: 'In progress' })).toBeVisible()
+    await expect(table.locator('ul[aria-label="Queue"] [data-queue-number]')).toHaveText(['1', '2', '3'])
+    await expect(table.locator('ul[aria-label="Not queued"] li')).toHaveCount(1)
+    await expect(page.locator('main').getByRole('heading', { name: 'In progress' })).toHaveCount(1)
+    await expect(page.locator('main').getByRole('heading', { name: 'Queue', exact: true })).toHaveCount(0)
+    await expect(page.locator('main ul[aria-label="In progress"]')).toHaveCount(0)
     // Finishing is on History now (D7).
     await expect(page.locator('main section[aria-labelledby="project-finishing"]')).toHaveCount(0)
     await expect(page.locator('main [data-cockpit]')).toHaveCount(0)
@@ -3543,14 +3550,15 @@ test.describe('note thread', () => {
 test.describe('milestone rows', () => {
   const pages = [
     // Across projects: the Overview's Recently done, below its project cards.
-    { name: 'overview', project: true, list: 'Recently done' },
-    { name: 'stream-project-dark', project: false, list: 'In progress' },
+    { name: 'overview', list: 'Recently done', columns: 8 },
+    // A project's In progress table: the queued rows add a lead (handle and
+    // number) and a trail (actions) column, so it also stacks while its
+    // section is narrower than QUEUE_TABLE_PX (beside the context panel).
+    { name: 'stream-project-dark', list: 'Queue', columns: 9, section: 'section[aria-labelledby="project-queue"]' },
   ]
-  for (const { name, project, list: label } of pages) {
-    for (const size of edgeWidths) {
-      const stacked = size.width < 1180
-
-      test(`${name} ${stacked ? 'rows stack' : 'rows follow the heads'}@${size.width}`, async ({ page, baseURL }, testInfo) => {
+  for (const { name, list: label, columns, section } of pages) {
+    for (const size of section ? [...edgeWidths, { width: 1600, height: 900 }] : edgeWidths) {
+      test(`${name} rows stack or follow the heads@${size.width}`, async ({ page, baseURL }, testInfo) => {
         const route = routes.find((r) => r.name === name)!
         const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
         await page.setViewportSize(size)
@@ -3562,24 +3570,35 @@ test.describe('milestone rows', () => {
 
         const list = page.locator(`main ul[aria-label="${label}"]`)
         await expect(list.locator('li').first()).toBeVisible()
+        const narrow = section ? await page.locator(`main ${section}`).evaluate((e) => e.clientWidth < 800) : false
+        const stacked = size.width < 1180 || narrow
+        if (section && size.width >= 1600) expect(stacked, 'the queue table has its columns on a wide screen').toBe(false)
         const heads = list.locator('xpath=preceding-sibling::*[@data-heads]')
-        const layout = await list.evaluate((ul, project) => {
+        const layout = await list.evaluate((ul, columns) => {
           const left = (e: Element) => Math.round(e.getBoundingClientRect().left)
           // A row's cells, the figures' wrapper (display: contents from
           // tablet width) unfolded.
+          // A paused queue row's reason is a full-width line under it, not a cell.
           const cells = (li: Element) =>
-            [...li.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? [...c.children] : [c]))
-          const head = ul.previousElementSibling!
+            [...li.children]
+              .filter((c) => !c.querySelector('[data-queue-reason]'))
+              .flatMap((c) => (getComputedStyle(c).display === 'contents' ? [...c.children] : [c]))
+          // A stacked list renders no heads.
+          const head = ul.parentElement!.querySelector(':scope > [data-heads]')
           // A head whose text is wider than its column runs into the next.
-          const heads = [...head.children]
+          const heads = head ? [...head.children] : []
           return {
             headsApart: heads.every((h) => h.scrollWidth <= h.clientWidth),
-            titleWidth: Math.round(heads[project ? 1 : 0]?.getBoundingClientRect().width ?? 0),
-            heads: [...head.children].map(left),
+            // The title's head follows the project's or the lead's (8 or more columns).
+            titleWidth: Math.round(heads[columns > 7 ? 1 : 0]?.getBoundingClientRect().width ?? 0),
+            heads: heads.map(left),
             rows: [...ul.children].map((li) => cells(li).map(left)),
             stacked: [...ul.children].map((li) => {
               const box = (e: Element) => e.getBoundingClientRect()
-              const [title, state, figures] = [...li.children].slice(-3).map(box)
+              // Title, state and figures, after a lead and before a trail.
+              const kids = [...li.children]
+              const t = kids.findIndex((c) => c.querySelector('a.row-link'))
+              const [title, state, figures] = kids.slice(t, t + 3).map(box)
               return {
                 titleStateOneLine: Math.abs(title!.top + title!.height / 2 - (state!.top + state!.height / 2)) < 12,
                 figuresBelow: figures!.top >= title!.bottom - 1,
@@ -3587,14 +3606,14 @@ test.describe('milestone rows', () => {
               }
             }),
           }
-        }, project)
+        }, columns)
 
         if (stacked) {
           await expect(heads).toBeHidden()
           for (const s of layout.stacked) expect(s).toEqual({ titleStateOneLine: true, figuresBelow: true, inside: true })
         } else {
           await expect(heads).toBeVisible()
-          expect(layout.heads).toHaveLength(project ? 8 : 7)
+          expect(layout.heads).toHaveLength(columns)
           expect(layout.headsApart, 'the column heads do not overlap').toBe(true)
           expect(layout.titleWidth, 'the milestone column keeps room for its title').toBeGreaterThanOrEqual(110)
           for (const row of layout.rows) expect(row).toEqual(layout.heads)
