@@ -3346,7 +3346,7 @@ counted interventions; more tools are later steps of
   records `managed`, which never raises a `propose` project. Nothing from
   the milestone or the model reaches it. When it manages, `postProposals`
   first takes the valid actions of the counted tools (`retry`, `reReview`,
-  `instruct` without owner text, `openIssue`, `fixFlaky`, `retryPipeline`, `rebase`, `mergeBase`,
+  `instruct` without owner text, `openIssue`, `fixFlaky`, `retryPipeline`, `retryJobs`, `rebase`, `mergeBase`,
   `restartRun` while its task is `Stalled=True`) out of the runs' proposals
   whose state still holds (a stale one is posted whole and expires like any
   proposal), while their issue has interventions left: `status.pilot.interventions`

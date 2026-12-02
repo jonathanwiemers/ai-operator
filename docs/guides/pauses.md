@@ -65,14 +65,9 @@ next to the issue's questions and the pilot's actions.
 
 ## While it is paused
 
-Runs that were already asked for still finish, and your `/agent` comments
-still reach the agent. Nothing new starts and nothing is merged. A run of the
-paused issue gets the reason in its prompt, so `/agent investigate the root
-and fix it` on that issue knows what "it" is.
+Runs that were already asked for still finish, and your `/agent` comments still reach the agent. Nothing new starts and nothing is merged. A run of the paused issue gets the reason in its prompt, so `/agent investigate the root and fix it` on that issue knows what "it" is.
 
-Autopilot checks a pause over an issue on every poll. When the reason is
-gone but the issue fails the [merge gate](autopilot.md#the-merge-gate) for
-another reason, you get a new comment with the new reason.
+Autopilot checks a pause over an issue on every poll. When the reason is gone but the issue fails the [merge gate](autopilot.md#the-merge-gate) for another reason, you get a new comment with the new reason.
 
 The pilot looks at every pause but your own `/agent pause`. When it
 [manages](pilot.md#when-it-acts-on-its-own) the milestone, it may retry,
@@ -170,6 +165,8 @@ your answer. You can also:
   the others;
 - `/agent resume`: autopilot looks for an issue that can start again.
 
+When the pilot cannot move any held issue, the owners hear about it: see [A red merge request and a stuck milestone](stuck-ci-holds.md#when-the-milestone-stays-stuck).
+
 #### `needsInput`
 
 An issue is in `agent::needs-input`. The reason names the cause:
@@ -252,10 +249,13 @@ If the failing jobs also fail on the default branch, and that branch is green ag
 merge request is not based on, autopilot rebases the merge request once and says so ("`main` is green
 at …: rebasing !34"). The new pipeline decides. The pilot may rebase or retry on its own.
 
+What resume, a rebase and `retryJobs` do on a red hold: [A red merge request and a stuck milestone](stuck-ci-holds.md).
+
 - `/agent retryJobs #N`: the red pipeline's failed jobs run again (a flaky job) and the pause ends.
 - `/agent rebase #N`: GitLab rebases the merge request onto the default
   branch and the pause ends. The review holds if the change is the same; the
   new pipeline decides.
+  On a merge request already on the default branch, the failed jobs run again instead.
 - `/agent mergeBase #N`: the agent merges the default branch into the merge
   request and the pause ends. The new head is reviewed and checked by CI.
 - `/agent retry` on the issue, or `/agent skip #N`.

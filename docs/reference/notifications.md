@@ -32,7 +32,7 @@ The order is the order of the Notifications dialog.
 
 | Category | Default | What notifies | Title |
 |----------|---------|---------------|-------|
-| *Problems* | on | A [problem](../concepts/glossary.md#problem-thread) Inbox item: a stuck issue, a [hold](../concepts/glossary.md#hold), or a paused milestone. One per milestone, issue and pause kind. | `#712 stuck · <issue>`, `#712 held · <issue>`, `Milestone paused · <milestone>` |
+| *Problems* | on | A [problem](../concepts/glossary.md#problem-thread) Inbox item: a stuck issue, a [hold](../concepts/glossary.md#hold), a paused milestone, or a milestone stuck past [`pilot.escalateAfter`](agentproject.md#specpilot) with no pilot interventions left. One per milestone, issue and pause kind. | `#712 stuck · <issue>`, `#712 held · <issue>`, `Milestone paused · <milestone>`, `Milestone stuck · <milestone>` |
 | *Questions* | on | A [prompt](../concepts/glossary.md#prompt) of an agent or the pilot, and a task that needs your input. | `Question Q3 · <project>`, `#712 needs input` |
 | *Proposals* | on | A pilot proposal that waits for your answer. | `Proposal P4 · <project>` |
 | *Companions ready* | on | A [companion](../concepts/glossary.md#companion-repository) merge request ready for you to merge. | `Companion ready to merge · <project>` |

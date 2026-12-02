@@ -20,7 +20,7 @@ get [your first milestone](getting-started/first-milestone.md) planned.
 [owners](guides/owners-and-pings.md),
 [iterate and finish](guides/iterate-and-finish.md), run it
 [on autopilot](guides/autopilot.md), handle
-[pauses](guides/pauses.md), work with [the pilot](guides/pilot.md),
+[pauses](guides/pauses.md), [red merge requests and stuck milestones](guides/stuck-ci-holds.md), work with [the pilot](guides/pilot.md),
 know what happens [when runs go wrong](guides/when-runs-go-wrong.md), use
 [the Desk](guides/desk.md) and [steer from it](guides/steer-from-the-desk.md),
 turn on [notifications and install the Desk](guides/notifications.md),

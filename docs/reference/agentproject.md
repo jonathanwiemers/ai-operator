@@ -267,6 +267,7 @@ Its model is `agents.pilot` (see [Roles](agents-and-models.md#roles)).
 | `maxBudgetUSD` | What the pilot may spend per milestone, as a decimal string. On the loose issues queue it caps each round: a new round starts with a fresh budget. When it is used up, the pilot says so and assessments only report what happened. Cursor reports no cost, so on cursor it never runs out. | `"20"` |
 | `autonomy` | `managed`: the pilot retries, re-reviews, instructs, opens issues, fixes flaky tests, retries pipelines and rebases on its own, within limits. `propose`: every action waits for an owner's `yes`. A set value applies to every milestone. | `managed` on autopilot, `propose` otherwise |
 | `maxInterventionsPerIssue` | The pilot's own actions per issue and head when it manages, at least 1. Past it, it proposes and pings the owners. | `2` |
+| `escalateAfter` | A stuck milestone with no pilot interventions left tells the owners after this long: one tracking issue comment and a Desk notification. `0` switches it off. | `2h` |
 | `stuckAfter` | An autopilot pause that has not changed for this long is stuck: the pilot assesses it once and gives the owners options as a prompt. It never resumes the milestone on its own. | `30m` |
 
 An owner's `/pilot stop` lowers a milestone to `propose`; `/pilot go` returns it to the configured value.
@@ -388,10 +389,7 @@ Status, read only: one entry per credit of
 | `resetsAt` | The next reset day, 00:00 UTC. |
 | `observedAt` | When the spend was read. |
 
-When `spentUSD` reaches `usd`, `status.usageLimits` gets a limit of the
-engine until `resetsAt`, with the message "API credit used up ($100.40 of
-$100)". Without the research database, or when the read fails, no entry
-and no limit are written.
+When `spentUSD` reaches `usd`, `status.usageLimits` gets a limit of the engine until `resetsAt`, with the message "API credit used up ($100.40 of $100)". Without the research database, or when the read fails, no entry and no limit are written.
 
 ## Next
 

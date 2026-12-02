@@ -26,6 +26,8 @@ In the order you need them for a milestone:
    issue.
 7. [When autopilot pauses](pauses.md): pauses and holds, how they end, and
    each kind with its ways out.
+   A held red merge request and a stuck milestone have their own page,
+   [A red merge request and a stuck milestone](stuck-ci-holds.md).
 8. [The pilot](pilot.md): ask it, let it act within limits, change the
    spec through it, and the retrospective.
 9. [When runs go wrong](when-runs-go-wrong.md): cut-off runs, usage limits,

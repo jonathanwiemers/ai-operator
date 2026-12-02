@@ -145,7 +145,12 @@ these on its own, from an assessment or from your message:
   toolchains, run again) plus its hint;
 - ask the reviewers to check the head again;
 - rebase the merge request, or have the agent merge the default branch into
-  it;
+  it. A merge request already on the default branch's head runs its failed
+  jobs again instead when its hold is `ciRed`; otherwise the rebase is
+  refused with that reason and not counted;
+- run the failed jobs of a held merge request's red head pipeline again
+  (`retryJobs`, or `/agent retryJobs #N`), for a job the pilot judges flaky
+  once the CI loop's own retry is used up. The hold ends while they run;
 - restart a run that hangs, if it still hangs and was interrupted fewer than
   3 times;
 - retry the failed jobs of the red default branch, or hand a flaky test's
@@ -376,7 +381,7 @@ The [loose issues queue](loose-issues.md#the-queues-pilot) has a pilot of
 its own, which works in [rounds](../concepts/glossary.md#round). It uses
 the tools above, without the milestone ones:
 
-- **Allowed:** retry, reReview, instruct, retryPipeline, rebase, mergeBase,
+- **Allowed:** retry, reReview, instruct, retryPipeline, retryJobs, rebase, mergeBase,
   fixFlaky (into the queue), openIssue (not taken into the queue), markDone
   for a pending issue, setTier, pause and resume. A skip drops the issue.
 - **Refused, with the reason:** revisit, setRule, forgetRule, editSpec,
