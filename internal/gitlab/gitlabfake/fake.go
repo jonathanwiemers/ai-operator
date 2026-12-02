@@ -102,6 +102,9 @@ type Fake struct {
 	// NoMRPipelines refuses them like a project without such pipelines.
 	MRPipelines   []int64
 	NoMRPipelines bool
+	// ListMRPipelines also adds each started merge request pipeline to
+	// Pipelines, for the head's pipeline list.
+	ListMRPipelines bool
 	// MRPipelineError, if set, is what CreateMergeRequestPipeline returns.
 	MRPipelineError error
 	// BranchPipelines records the branches a pipeline was started for;

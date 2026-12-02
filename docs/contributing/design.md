@@ -1800,6 +1800,21 @@ sequenceDiagram
   {namespace, project, kind}` (`full`, `light`, `skipped`) and
   `ai_operator_webhook_deliveries_total{event, result}` (`accepted`,
   `heartbeat`, `set`, `refused`; unknown event headers count as `other`).
+* **Marking ready starts CI** (`ci.pipelineOnReady`,
+  [spec](../specs/ready-starts-ci.spec.md)). GitLab starts no pipeline when a
+  draft is only marked ready, and projects may skip pipelines for drafts.
+  The receiver records a merge request event whose `changes.draft` goes
+  `true` → `false` (IID and user, `Deliveries.RecordReady`, in memory) and
+  wakes the project. The next full sync takes them after the issue phases
+  and before the autopilot phase: it skips the bot's own changes (the runner
+  and the gate start CI themselves), closed or draft merge requests and
+  checkpoint heads, lists the head's pipelines (a `skipped` one does not
+  count) and only then starts a merge request pipeline. Reconciles of one
+  project never overlap, so the gate's `readyForCI`, which also checks the
+  head's pipelines now, cannot start a second one.
+  `ai_operator_ready_pipelines_total{namespace, project, result}` counts
+  `started`, `exists`, `bot`, `checkpoint`, `not_ready`, `off`, `refused` and
+  `failed`.
 
 **Settings behind `spec.webhook`** (user side in
 [`spec.webhook`](../reference/agentproject.md#specwebhook)). A delivery
@@ -4358,7 +4373,9 @@ injection, so a research run's pod holds less than a task's:
 and probes. A delivery is a wake-up call, never data: it counts only with
 the project's secret token (constant-time compare), its body is capped at
 1 MiB and never logged, and all it can cause is a sync from the API (see
-[GitLab webhooks](#gitlab-webhooks)).
+[GitLab webhooks](#gitlab-webhooks)). A draft to ready event also names a
+merge request: the sync reads it again and starts a merge request pipeline
+only for an open, ready merge request whose head has none.
 
 **Who may command.** By default anyone who can comment on an issue gives
 `/agent` commands, as in GitLab itself; `workflow.commandsFrom: owners`

@@ -273,6 +273,36 @@ func TestNoteOnAnIssueIsRecorded(t *testing.T) {
 	}
 }
 
+func TestMergeRequestMarkedReadyIsRecorded(t *testing.T) {
+	mrEvent := func(action, state, changes string) string {
+		return `{"object_kind":"merge_request","user":{"id":42},"project":{"path_with_namespace":"group/app"},` +
+			`"object_attributes":{"iid":7,"action":"` + action + `","state":"` + state + `"},"changes":{` + changes + `}}`
+	}
+	ready := `"draft":{"previous":true,"current":false}`
+	cases := []struct {
+		name, body string
+		want       bool
+	}{
+		{"draft to ready", mrEvent("update", "opened", ready), true},
+		{"ready to draft", mrEvent("update", "opened", `"draft":{"previous":false,"current":true}`), false},
+		{"title change only", mrEvent("update", "opened", `"title":{"previous":"a","current":"b"}`), false},
+		{"closed", mrEvent("update", "closed", ready), false},
+		{"other action", mrEvent("open", "opened", ready), false},
+		{"odd draft field", mrEvent("update", "opened", `"draft":"no"`), false},
+		{"note", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"iid":7,"action":"update","state":"opened"},"changes":{` + ready + `}}`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := standard(t)
+			e.expect(t, e.deliver(http.MethodPost, c.body, goodToken), http.StatusAccepted, app)
+			got := e.deliveries.TakeReady(app)
+			if want := []ReadyMR{{IID: 7, UserID: 42}}; c.want != slices.Equal(got, want) || !c.want && len(got) != 0 {
+				t.Errorf("ready merge requests = %v, want recorded: %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestRefusedNoteIsNotRecorded(t *testing.T) {
 	e := standard(t)
 	body := `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"},"issue":{"iid":7}}`

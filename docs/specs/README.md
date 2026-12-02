@@ -30,6 +30,7 @@ git history does; otherwise "no milestone".
 14. [Project sets: per-project settings inside the set](project-set-entries.spec.md) — Entries in `spec.projects` merged onto the template, named projects never dormant, adoption of an annotated AgentProject. Milestone: Project sets: per-project settings inside the set, no Kustomize patches.
 15. [Four implementer tiers, and an explicit model and effort for every agent](four-implementer-tiers.spec.md) — Role efforts, the default tiers `fast`, `balanced`, `strong` and `deep`, one planner pick with a reason, the Desk badge and the pilot's `setTier`. Milestone: Four implementer tiers, and an explicit model and effort for every agent.
 16. [Agent commits carry the bot's GitLab identity](git-identity.spec.md) — Name and email from the token's GitLab user, resolved on every poll into `status.botGitName` and `status.botGitEmail`, handed to the runner and agent containers as env vars, with one runner default. Milestone: Agent commits carry the bot's GitLab identity.
+17. [Marking a merge request ready starts CI](ready-starts-ci.spec.md) — A draft → ready webhook event starts a merge request pipeline for a head without one (`ci.pipelineOnReady`), once per head, never for the bot's own changes or checkpoints. Milestone: no milestone.
 
 ## Autopilot and the pilot
 

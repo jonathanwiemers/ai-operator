@@ -1985,6 +1985,13 @@ spec:
                       within this time, the project is assumed to have no CI for it and the
                       issue goes to review.
                     type: string
+                  pipelineOnReady:
+                    default: true
+                    description: |-
+                      PipelineOnReady starts a merge request pipeline when someone marks a
+                      merge request of the project ready and its head has no pipeline yet:
+                      GitLab starts none for that change. Off while Disabled.
+                    type: boolean
                   retryFailedJobs:
                     default: true
                     description: |-

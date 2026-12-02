@@ -1,7 +1,8 @@
 // Package webhook receives the deliveries of GitLab project hooks. A delivery
 // is only a wake-up call: it names the project to sync now, and counts only
 // with the project's secret token. Beyond the project, only a note event's
-// issue IID is used (Deliveries.RecordNote).
+// issue IID (Deliveries.RecordNote) and a merge request's draft to ready
+// change (Deliveries.RecordReady) are used.
 package webhook
 
 import (
@@ -129,6 +130,7 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	path := payload.Project.PathWithNamespace
 	noteIID := noteIssue(body)
+	ready, isReady := readyMR(body)
 	log = log.WithValues("project", textutil.Truncate(path, 256))
 
 	var woken []string
@@ -146,6 +148,9 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 			if noteIID > 0 {
 				r.Deliveries.RecordNote(name, noteIID)
+			}
+			if isReady {
+				r.Deliveries.RecordReady(name, ready)
 			}
 		}
 		r.Wake(name)
@@ -252,6 +257,37 @@ func noteIssue(body []byte) int64 {
 		return 0
 	}
 	return max(ev.Issue.IID, 0)
+}
+
+// readyMR returns the merge request of a merge request event that marked an
+// open merge request ready (changes.draft from true to false), and false for
+// any other event.
+func readyMR(body []byte) (ReadyMR, bool) {
+	var ev struct {
+		ObjectKind string `json:"object_kind"`
+		User       struct {
+			ID int64 `json:"id"`
+		} `json:"user"`
+		ObjectAttributes struct {
+			IID    int64  `json:"iid"`
+			Action string `json:"action"`
+			State  string `json:"state"`
+		} `json:"object_attributes"`
+		Changes struct {
+			Draft *struct {
+				Previous bool `json:"previous"`
+				Current  bool `json:"current"`
+			} `json:"draft"`
+		} `json:"changes"`
+	}
+	if json.Unmarshal(body, &ev) != nil || ev.ObjectKind != "merge_request" {
+		return ReadyMR{}, false
+	}
+	a, d := ev.ObjectAttributes, ev.Changes.Draft
+	if a.Action != "update" || a.State != "opened" || a.IID <= 0 || d == nil || !d.Previous || d.Current {
+		return ReadyMR{}, false
+	}
+	return ReadyMR{IID: a.IID, UserID: ev.User.ID}, true
 }
 
 // tokenMatches compares the token with the webhook secret ref in namespace

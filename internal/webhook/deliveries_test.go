@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -147,5 +148,34 @@ func TestDeliveriesHeartbeatIsTheFirstDeliveryWithinTheWindow(t *testing.T) {
 	d.Record(app)
 	if got, _ := d.LastEvent(app); !got.Equal(clk.Now()) {
 		t.Fatalf("LastEvent(app) = %v", got)
+	}
+}
+
+func TestDeliveriesTakeReadyOncePerMergeRequest(t *testing.T) {
+	d := NewDeliveries(clocktesting.NewFakeClock(time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)))
+	other := types.NamespacedName{Namespace: "team", Name: "other"}
+	d.RecordReady(app, ReadyMR{IID: 7, UserID: 1})
+	d.RecordReady(app, ReadyMR{IID: 8, UserID: 1})
+	d.RecordReady(app, ReadyMR{IID: 7, UserID: 2}) // marked ready again
+	d.RecordReady(other, ReadyMR{IID: 9})
+	if got, want := d.TakeReady(app), []ReadyMR{{IID: 8, UserID: 1}, {IID: 7, UserID: 2}}; !slices.Equal(got, want) {
+		t.Errorf("TakeReady(app) = %v, want %v", got, want)
+	}
+	if got := d.TakeReady(app); len(got) != 0 {
+		t.Errorf("a second TakeReady(app) = %v, want none", got)
+	}
+	if got := d.TakeReady(other); !slices.Equal(got, []ReadyMR{{IID: 9}}) {
+		t.Errorf("TakeReady(other) = %v, want its own", got)
+	}
+}
+
+func TestDeliveriesKeepTheNewestReady(t *testing.T) {
+	d := NewDeliveries(clocktesting.NewFakeClock(time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)))
+	for iid := int64(1); iid <= MaxReady+1; iid++ {
+		d.RecordReady(app, ReadyMR{IID: iid})
+	}
+	got := d.TakeReady(app)
+	if len(got) != MaxReady || got[0].IID != 2 || got[len(got)-1].IID != MaxReady+1 {
+		t.Errorf("kept %d, first %d, want the newest %d", len(got), got[0].IID, MaxReady)
 	}
 }

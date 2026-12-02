@@ -56,13 +56,9 @@ func (r *Runner) startPipeline(ctx context.Context, gl gitlab.API, glProject str
 		return
 	}
 	// Merge request pipelines also run for pushes with ci.skip: one may be
-	// running for the head already. A skipped one does not count.
-	if ps, err := gl.ListPipelines(ctx, glProject, gitlab.ListPipelinesOptions{SHA: head, Limit: 5}); err == nil {
-		for _, p := range ps {
-			if p.Status != "skipped" {
-				return
-			}
-		}
+	// running for the head already.
+	if has, err := gitlab.HeadHasPipeline(ctx, gl, glProject, head); err == nil && has {
+		return
 	}
 	s := r.step(ctx, "start pipeline", "mr", mr.IID)
 	err := gl.CreateMergeRequestPipeline(ctx, glProject, mr.IID)

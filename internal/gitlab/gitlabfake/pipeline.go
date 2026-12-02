@@ -81,6 +81,10 @@ func (f *Fake) CreateMergeRequestPipeline(_ context.Context, _ string, iid int64
 		return &gitlab.Error{StatusCode: 400, Method: "POST", Path: "pipelines", Body: `{"message":{"base":["No stages / jobs for this pipeline."]}}`}
 	}
 	f.MRPipelines = append(f.MRPipelines, iid)
+	if f.ListMRPipelines {
+		id := f.id()
+		f.Pipelines = append(f.Pipelines, gitlab.Pipeline{ID: id, SHA: f.MRs[iid].SHA, Ref: fmt.Sprintf("refs/merge-requests/%d/head", iid), Status: "created"})
+	}
 	return nil
 }
 

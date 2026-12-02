@@ -524,6 +524,10 @@ func (c CISpec) WithDefaults() CISpec {
 		t := true
 		c.RetryFailedJobs = &t
 	}
+	if c.PipelineOnReady == nil {
+		t := true
+		c.PipelineOnReady = &t
+	}
 	if c.NoPipelineTimeout.Duration == 0 {
 		c.NoPipelineTimeout = metav1.Duration{Duration: DefaultNoPipelineTimeout}
 	}

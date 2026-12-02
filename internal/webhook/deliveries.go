@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -23,7 +24,19 @@ type Deliveries struct {
 	event   map[types.NamespacedName]time.Time
 	expect  map[types.NamespacedName]time.Time
 	notes   map[types.NamespacedName]map[int64]time.Time
+	ready   map[types.NamespacedName][]ReadyMR
 }
+
+// ReadyMR is a merge request a delivery reported marked ready (draft to
+// ready), and the GitLab user who did it.
+type ReadyMR struct {
+	IID    int64
+	UserID int64
+}
+
+// MaxReady is how many ready merge requests are kept per AgentProject until
+// its next sync takes them; more are dropped, oldest first.
+const MaxReady = 100
 
 // HeartbeatWindow is how long after ExpectHeartbeat the next delivery is
 // taken for the heartbeat.
@@ -36,7 +49,8 @@ const MaxNotes = 100
 // NewDeliveries returns an empty record that takes the time from clk.
 func NewDeliveries(clk clock.PassiveClock) *Deliveries {
 	return &Deliveries{Clock: clk, started: clk.Now(), last: map[types.NamespacedName]time.Time{}, event: map[types.NamespacedName]time.Time{},
-		expect: map[types.NamespacedName]time.Time{}, notes: map[types.NamespacedName]map[int64]time.Time{}}
+		expect: map[types.NamespacedName]time.Time{}, notes: map[types.NamespacedName]map[int64]time.Time{},
+		ready: map[types.NamespacedName][]ReadyMR{}}
 }
 
 // Record notes a valid delivery that tells of a change for the AgentProject
@@ -125,4 +139,27 @@ func (d *Deliveries) NoteAt(n types.NamespacedName, issueIID int64) (time.Time, 
 	defer d.mu.Unlock()
 	t, ok := d.notes[n][issueIID]
 	return t, ok
+}
+
+// RecordReady notes that the merge request of m was marked ready in the
+// AgentProject n's project. A later record of the same merge request
+// replaces the earlier one.
+func (d *Deliveries) RecordReady(n types.NamespacedName, m ReadyMR) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rs := slices.DeleteFunc(d.ready[n], func(r ReadyMR) bool { return r.IID == m.IID })
+	if len(rs) >= MaxReady {
+		rs = rs[len(rs)-MaxReady+1:]
+	}
+	d.ready[n] = append(rs, m)
+}
+
+// TakeReady returns the merge requests recorded ready for the AgentProject
+// n, oldest first, and forgets them.
+func (d *Deliveries) TakeReady(n types.NamespacedName) []ReadyMR {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rs := d.ready[n]
+	delete(d.ready, n)
+	return rs
 }

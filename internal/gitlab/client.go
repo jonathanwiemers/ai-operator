@@ -875,6 +875,22 @@ func (c *Client) CreateMergeRequestPipeline(ctx context.Context, project string,
 	return err
 }
 
+// HeadHasPipeline reports whether a pipeline ran or runs for sha. Merge
+// request pipelines also run for pushes with ci.skip; a skipped one does not
+// count.
+func HeadHasPipeline(ctx context.Context, gl API, project, sha string) (bool, error) {
+	ps, err := gl.ListPipelines(ctx, project, ListPipelinesOptions{SHA: sha, Limit: 5})
+	if err != nil {
+		return false, err
+	}
+	for _, p := range ps {
+		if p.Status != "skipped" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // CreatePipeline runs a pipeline for the head of a branch.
 // With variables they are set as environment variables of the pipeline.
 func (c *Client) CreatePipeline(ctx context.Context, project, ref string, vars ...PipelineVariable) (*Pipeline, error) {

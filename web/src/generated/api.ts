@@ -1983,6 +1983,14 @@ export interface CISpec {
    */
   retryFailedJobs?: boolean;
   /**
+   * PipelineOnReady starts a merge request pipeline when someone marks a
+   * merge request of the project ready and its head has no pipeline yet:
+   * GitLab starts none for that change. Off while Disabled.
+   * +kubebuilder:default=true
+   * +optional
+   */
+  pipelineOnReady?: boolean;
+  /**
    * NoPipelineTimeout: if no pipeline shows up for the pushed commit
    * within this time, the project is assumed to have no CI for it and the
    * issue goes to review.

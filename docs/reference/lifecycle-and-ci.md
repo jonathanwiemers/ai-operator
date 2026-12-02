@@ -17,6 +17,7 @@ spec:
   ci:
     maxFixRounds: 2
     retryFailedJobs: true
+    pipelineOnReady: true
   checkpoint:
     maxFileBytes: 5242880
   mainHealth:
@@ -72,6 +73,7 @@ agent gets the failed jobs' logs and fixes them. See
 | `disabled` | Move issues to review right after the push, without waiting for CI. | `false` |
 | `maxFixRounds` | CI fix runs per push before the issue goes to needs-input. | `2` |
 | `retryFailedJobs` | Retry the failed jobs once before the agent is involved. | `true` |
+| `pipelineOnReady` | When someone marks a merge request of the project ready and its head has no pipeline yet, start a merge request pipeline. GitLab starts none for that change, and many projects run none for drafts. Needs [webhooks](agentproject.md#specwebhook). Off while `disabled` is set. | `true` |
 | `noPipelineTimeout` | No pipeline for the pushed commit within this time means "no CI". | `10m` |
 | `infraFailures` | Tell runner failures from code failures, see [Runner failures](#runner-failures). | see below |
 

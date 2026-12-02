@@ -448,6 +448,7 @@ func (r *AgentProjectReconciler) sync(ctx context.Context, project *aiv1.AgentPr
 		return err
 	}
 	issuePhases{poll}.run(ctx)
+	poll.readyPipelines(ctx)
 	// One failing step does not hold up the others or the cleanup: its
 	// error is collected in poll.errs.
 	mainHealthPhase{poll}.run(ctx)

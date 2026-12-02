@@ -825,7 +825,11 @@ func (a *autopilot) readyForCI(ctx context.Context, it *aiv1.AutopilotItem, mr *
 	// Also for an MR that was ready already: a draft after this is a human
 	// holding it.
 	it.MarkedReady = true
-	if err := a.gl.CreateMergeRequestPipeline(ctx, glProject, mr.IID); err != nil {
+	// The head may have one already, such as the one started when a human
+	// marked the MR ready (readyPipelines).
+	if has, err := gitlab.HeadHasPipeline(ctx, a.gl, glProject, mr.SHA); err == nil && has {
+		a.log.Info("the merge request's head has a pipeline already", "mr", mr.IID, "sha", mr.SHA)
+	} else if err := a.gl.CreateMergeRequestPipeline(ctx, glProject, mr.IID); err != nil {
 		if code := gitlab.StatusCode(err); code >= 400 && code < 500 {
 			// No merge request pipelines in this project (or no CI at all):
 			// nothing to wait for; the gate goes on with the ready MR.

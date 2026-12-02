@@ -1237,6 +1237,11 @@ func (in *CISpec) DeepCopyInto(out *CISpec) {
 		*out = new(bool)
 		**out = **in
 	}
+	if in.PipelineOnReady != nil {
+		in, out := &in.PipelineOnReady, &out.PipelineOnReady
+		*out = new(bool)
+		**out = **in
+	}
 	out.NoPipelineTimeout = in.NoPipelineTimeout
 	if in.InfraFailures != nil {
 		in, out := &in.InfraFailures, &out.InfraFailures
