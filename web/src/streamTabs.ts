@@ -5,8 +5,10 @@
 import { pinnedAnchor } from './inboxRoute.ts'
 
 // Project pages: Milestones (the default, D1 of "Desk: Milestones and
-// Issues first": queue, Finishing, the milestone sections, the Board as a
-// view) | Cockpit (the stream across the project's milestones) | Loose
+// Issues first": the queue and the milestone sections, or the Issues view,
+// ?view=issues, D2 of "Desk: a project's Milestones tab") | History
+// (Finishing, then the done milestones, D4) | Cockpit (the stream across
+// the project's milestones) | Loose
 // issues (with spec.looseIssues: the loose issues queue and the issues
 // without a milestone, R8 of "Loose issues") | Decisions | Metrics, and
 // Plans with the plans feature. Milestone pages: Issues (the default, D1)
@@ -27,7 +29,7 @@ import { pinnedAnchor } from './inboxRoute.ts'
 // task's Details went into its Overview (?tab=details). A project's and a
 // milestone's removed tabs open where their content moved (projectAlias,
 // milestoneAlias).
-export type ProjectTab = 'cockpit' | 'milestones' | 'loose' | 'decisions' | 'metrics' | 'plans'
+export type ProjectTab = 'cockpit' | 'milestones' | 'history' | 'loose' | 'decisions' | 'metrics' | 'plans'
 export type MilestoneTab = 'cockpit' | 'issues' | 'timeline' | 'decisions' | 'metrics' | 'retrospective'
 export type DashboardTab = 'projects' | 'timeline' | 'cockpit'
 export type TaskTab = 'overview' | 'live' | 'logs' | 'calls'
@@ -58,12 +60,14 @@ export interface Tab<T extends string> {
 }
 
 // projectTabsFor are a project page's tabs: Milestones first and the
-// default, then the Cockpit, Loose issues after it only with the loose
+// default, then History (Finishing and the done milestones, D4 of "Desk: a
+// project's Milestones tab"), the Cockpit, Loose issues only with the loose
 // issues queue (ProjectDetail.looseIssues), Plans only with the plans
 // feature, so ?tab=loose or ?tab=plans without them opens Milestones.
 export function projectTabsFor(plans: boolean, loose = false): Tab<ProjectTab>[] {
   const tabs: Tab<ProjectTab>[] = [
     { id: 'milestones', label: 'Milestones' },
+    { id: 'history', label: 'History' },
     { id: 'cockpit', label: 'Cockpit' },
     ...(loose ? [{ id: 'loose' as const, label: 'Loose issues' }] : []),
     { id: 'decisions', label: 'Decisions' },
@@ -136,11 +140,12 @@ const milestoneTabAliases: TabAliases = {
 
 // projectTabAliases are where a project's removed tabs went (R15 of "Desk:
 // the Cockpit"): Activity (once Stream) into the Cockpit, the Board into
-// the Milestones tab's view switch.
+// the Milestones tab's Issues view (?view=issues, D5 of "Desk: a project's
+// Milestones tab").
 const projectTabAliases: TabAliases = {
   activity: { tab: 'cockpit' },
   stream: { tab: 'cockpit' },
-  board: { tab: 'milestones', view: 'board' },
+  board: { tab: 'milestones', view: 'issues' },
 }
 
 // dashboardTabAliases are where the dashboard's removed tabs went (R16 of
@@ -214,8 +219,8 @@ export function projectTabFromRoute(v: QueryValue, tabs: readonly Tab<string>[])
 }
 
 // projectAlias is the query of an old project link (?tab=activity, stream,
-// board; ?panel=decisions) at the place its content moved to, null when it
-// needs no change; Stream.vue replaces the URL with it on load. Given the
+// board; ?panel=decisions; ?view=board, boardViewQuery) at the place its
+// content moved to, null when it needs no change; Stream.vue replaces the URL with it on load. Given the
 // link's hash, a link to a Cockpit card without ?tab= gets ?tab=cockpit
 // (cockpitQuery). The old ?panel=queue goes (nowPanelQuery), as on a milestone: Stream.vue opens
 // the Now & next sidebar for it (R9 of "Desk: the Cockpit newest first by
@@ -223,7 +228,18 @@ export function projectTabFromRoute(v: QueryValue, tabs: readonly Tab<string>[])
 export function projectAlias<V>(query: Record<string, V>, hash = ''): Record<string, V | string> | null {
   const dropped = nowPanelQuery(query)
   const base = dropped ?? query
-  return panelAliasQuery(base) ?? aliasQuery(base, projectTabAliases) ?? cockpitQuery(base, hash) ?? dropped
+  const moved = panelAliasQuery(base) ?? aliasQuery(base, projectTabAliases) ?? cockpitQuery(base, hash) ?? dropped
+  return boardViewQuery(moved ?? base) ?? moved
+}
+
+// boardViewQuery is a project query with the Milestones tab's old Board
+// view (?view=board, with any ?tab= or none) as the Issues view
+// (?view=issues, D5 of "Desk: a project's Milestones tab"), null without
+// it. The other parameters stay; the caller keeps the hash. A milestone's
+// ?view=board keeps its meaning: milestoneAlias does not call this.
+function boardViewQuery<V>(query: Record<string, V | string>): Record<string, V | string> | null {
+  const view: unknown = Array.isArray(query.view) ? query.view[0] : query.view
+  return view === 'board' ? { ...query, view: 'issues' } : null
 }
 
 // panelAliasQuery is the query of an old link to the panel's Decisions view

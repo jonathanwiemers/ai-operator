@@ -110,7 +110,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
 
       <template v-if="c.finishing || c.planned" #footer>
         <div class="flex flex-wrap gap-x-4 text-[13px]" data-card-footer>
-          <UButton v-if="c.finishing" v-bind="link" :to="projectTo(c)" :label="`${c.finishing} finishing`" />
+          <UButton v-if="c.finishing" v-bind="link" :to="projectTo(c, 'history')" :label="`${c.finishing} finishing`" />
           <UButton v-if="c.planned" v-bind="link" :to="projectTo(c)" :label="`${c.planned} planned without autopilot`" />
         </div>
       </template>

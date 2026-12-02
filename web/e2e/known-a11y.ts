@@ -38,6 +38,7 @@ export const knownA11y: Record<string, string> = {
   'stream-project-board@1180': `${R6} R6: color-contrast`,
   'stream-project-board@1180-dark': `${R6} R6: color-contrast`,
   'stream-project-metrics@1180-dark': `${R6} R6: color-contrast`,
+  'stream-project-history@1180-dark': `${R6} R6: color-contrast`,
   'stream-project-dark@375': `${R6} R6: color-contrast`,
   'stream-project-dark@1180': `${R6} R6: color-contrast`,
   'stream-milestone-issues@375': `${R6} R6: color-contrast, target-size`,

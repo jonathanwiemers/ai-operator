@@ -325,7 +325,7 @@ test('plan Create dialog header clears the close button@375', async ({ page, bas
 const pillRoutes: [string, string][] = [
   ['inbox', '/inbox'],
   ['overview-timeline', '/?tab=timeline'],
-  ['stream-project-board', '/projects/team-a/shop?tab=milestones&view=board'],
+  ['stream-project-board', '/projects/team-a/shop?view=issues'],
   ['stream-milestone-lanes', '/projects/team-a/shop/milestones/14?tab=issues&view=lanes'],
   ['stream-project-decisions', '/projects/team-a/shop?tab=decisions'],
   ['stream-project-metrics', '/projects/team-a/shop?tab=metrics'],

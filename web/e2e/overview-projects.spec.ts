@@ -108,10 +108,12 @@ for (const width of [1280, 390]) {
     await expect(card.locator('[data-card-more]')).toHaveText('1 more')
     await expect(card.locator('[data-card-more]')).toHaveAttribute('href', '/projects/team-a/shop')
 
-    // Footer: the finishing and planned counts, into the Milestones tab.
+    // Footer: the finishing count into the History tab (D7 of "Desk: a
+    // project's Milestones tab"), the planned one into the Milestones tab.
     const footer = card.locator('[data-card-footer]').getByRole('link')
     await expect(footer).toHaveText(['2 finishing', '1 planned without autopilot'])
-    for (const l of await footer.all()) await expect(l).toHaveAttribute('href', '/projects/team-a/shop')
+    await expect(footer.nth(0)).toHaveAttribute('href', '/projects/team-a/shop?tab=history')
+    await expect(footer.nth(1)).toHaveAttribute('href', '/projects/team-a/shop')
 
     // Idle: finishing-only and empty projects, each a link.
     const idle = page.locator('main [data-projects-idle]')

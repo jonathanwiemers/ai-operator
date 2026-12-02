@@ -85,7 +85,7 @@ function rowTo(p: OverviewProjectNow) {
           <RouterLink :to="project(p)" class="wrap-anywhere" @click="emit('follow')">{{ p.project }}</RouterLink>
           <RouterLink
             v-if="finishingLabel(p.finishing)"
-            :to="project(p)"
+            :to="{ ...project(p), query: { tab: 'history' } }"
             class="inline-flex h-[22px] shrink-0 items-center rounded-full bg-(--tone-muted-bg) px-2 text-xs font-semibold whitespace-nowrap text-(--tone-muted-fg) hover:no-underline"
             data-overview-finishing
             @click="emit('follow')"

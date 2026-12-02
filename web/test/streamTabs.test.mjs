@@ -254,11 +254,16 @@ test('planPaneTab: the wide right pane shows Decisions only for ?tab=decisions, 
   assert.equal(planPaneTab('decisions'), 'decisions')
 })
 
-test('project tabs: Milestones · Cockpit · Decisions · Metrics, Loose issues with the queue, Plans with the plans feature', () => {
-  assert.deepEqual(projectTabsFor(false).map((t) => t.label), ['Milestones', 'Cockpit', 'Decisions', 'Metrics'])
-  assert.deepEqual(projectTabsFor(true).map((t) => t.label), ['Milestones', 'Cockpit', 'Decisions', 'Metrics', 'Plans'])
-  assert.deepEqual(projectTabsFor(true).map((t) => t.id), ['milestones', 'cockpit', 'decisions', 'metrics', 'plans'])
-  assert.deepEqual(projectTabsFor(true, true).map((t) => t.id), ['milestones', 'cockpit', 'loose', 'decisions', 'metrics', 'plans'])
+test('project tabs: Milestones · History · Cockpit · Decisions · Metrics, Loose issues with the queue, Plans with the plans feature', () => {
+  assert.deepEqual(projectTabsFor(false).map((t) => t.label), ['Milestones', 'History', 'Cockpit', 'Decisions', 'Metrics'])
+  assert.deepEqual(projectTabsFor(true).map((t) => t.label), ['Milestones', 'History', 'Cockpit', 'Decisions', 'Metrics', 'Plans'])
+  assert.deepEqual(projectTabsFor(false, true).map((t) => t.label), ['Milestones', 'History', 'Cockpit', 'Loose issues', 'Decisions', 'Metrics'])
+  assert.deepEqual(projectTabsFor(true).map((t) => t.id), ['milestones', 'history', 'cockpit', 'decisions', 'metrics', 'plans'])
+  assert.deepEqual(projectTabsFor(true, true).map((t) => t.id), ['milestones', 'history', 'cockpit', 'loose', 'decisions', 'metrics', 'plans'])
+  for (const [plans, loose] of [[false, false], [true, true]]) {
+    assert.equal(tabFromQuery('history', projectTabsFor(plans, loose)), 'history')
+    assert.deepEqual(tabQuery({}, 'history', projectTabsFor(plans, loose)), { tab: 'history' })
+  }
   assert.equal(tabFromQuery('decisions', projectTabsFor(false)), 'decisions')
   assert.equal(tabFromQuery('plans', projectTabsFor(true)), 'plans')
   assert.deepEqual(tabQuery({}, 'plans', projectTabsFor(true)), { tab: 'plans' })
@@ -291,8 +296,24 @@ test('projectTabFromRoute: removed tabs open where their content moved (R15)', (
 
 test('projectAlias: every removed tab rewrites to its new place, other parameters stay', () => {
   for (const old of ['activity', 'stream']) assert.deepEqual(projectAlias({ tab: old, q: 'x' }), { q: 'x', tab: 'cockpit' }, old)
-  assert.deepEqual(projectAlias({ tab: 'board' }), { tab: 'milestones', view: 'board' })
+  assert.deepEqual(projectAlias({ tab: 'board' }), { tab: 'milestones', view: 'issues' })
   assert.deepEqual(projectAlias({ tab: ['activity', 'board'] }), { tab: 'cockpit' })
+})
+
+// The Milestones tab's old Board view is its Issues view (D5 of "Desk: a
+// project's Milestones tab"); a milestone's ?view=board keeps its meaning.
+test('projectAlias: ?view=board and ?tab=board end at ?view=issues, the Queue and History need no change', () => {
+  assert.deepEqual(projectAlias({ view: 'board', q: 'x' }), { view: 'issues', q: 'x' })
+  assert.deepEqual(projectAlias({ tab: 'milestones', view: 'board' }), { tab: 'milestones', view: 'issues' })
+  assert.deepEqual(projectAlias({ tab: 'board', view: 'board', q: 'x' }), { q: 'x', tab: 'milestones', view: 'issues' })
+  assert.deepEqual(projectAlias({ view: ['board', 'x'] }), { view: 'issues' })
+  assert.deepEqual(projectAlias({ view: 'board', panel: 'queue' }), { view: 'issues' }, 'with the old panel dropped')
+  assert.deepEqual(projectAlias({ view: 'board' }, '#issue-4'), { view: 'issues', tab: 'cockpit' }, 'a Cockpit card still gets its tab')
+  assert.equal(projectAlias({ view: 'issues' }), null)
+  assert.equal(projectAlias({ tab: 'history' }), null)
+  assert.equal(projectAlias({ tab: 'milestones', view: 'issues', q: 'x' }), null)
+  assert.equal(milestoneAlias({ tab: 'issues', view: 'board' }), null)
+  assert.equal(milestoneAlias({ view: 'board' }), null)
 })
 
 // The panel's old Decisions view is the Decisions tab again (R6 of "Desk:
@@ -318,12 +339,12 @@ test('?panel=decisions opens the Decisions tab, other parameters stay', () => {
 test('projectAlias: ?panel=queue goes, other parameters stay', () => {
   assert.deepEqual(projectAlias({ panel: 'queue' }), {})
   assert.deepEqual(projectAlias({ panel: 'queue', tab: 'metrics' }), { tab: 'metrics' })
-  assert.deepEqual(projectAlias({ panel: 'queue', tab: 'board' }), { tab: 'milestones', view: 'board' })
+  assert.deepEqual(projectAlias({ panel: 'queue', tab: 'board' }), { tab: 'milestones', view: 'issues' })
 })
 
 test('projectAlias: current links need no change', () => {
   assert.equal(projectAlias({}), null)
-  assert.equal(projectAlias({ tab: 'milestones', view: 'board' }), null)
+  assert.equal(projectAlias({ tab: 'milestones', view: 'issues' }), null)
   assert.equal(projectAlias({ tab: 'metrics', q: 'x' }), null)
   assert.equal(projectAlias({ tab: 'pilot' }), null)
   assert.equal(projectAlias({ pilot: '1' }), null)

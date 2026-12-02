@@ -7,9 +7,9 @@ import { answerToast, filterIssues, itemActions, itemReason, itemState, ownersNo
 import { projectTabFromRoute, projectTabsFor } from '../src/streamTabs.ts'
 
 test('projectTabsFor: Loose issues after the Cockpit only with the flag', () => {
-  assert.deepEqual(projectTabsFor(false).map((t) => t.id), ['milestones', 'cockpit', 'decisions', 'metrics'])
-  assert.deepEqual(projectTabsFor(false, true).map((t) => t.id), ['milestones', 'cockpit', 'loose', 'decisions', 'metrics'])
-  assert.deepEqual(projectTabsFor(true, true).map((t) => t.label), ['Milestones', 'Cockpit', 'Loose issues', 'Decisions', 'Metrics', 'Plans'])
+  assert.deepEqual(projectTabsFor(false).map((t) => t.id), ['milestones', 'history', 'cockpit', 'decisions', 'metrics'])
+  assert.deepEqual(projectTabsFor(false, true).map((t) => t.id), ['milestones', 'history', 'cockpit', 'loose', 'decisions', 'metrics'])
+  assert.deepEqual(projectTabsFor(true, true).map((t) => t.label), ['Milestones', 'History', 'Cockpit', 'Loose issues', 'Decisions', 'Metrics', 'Plans'])
   assert.equal(projectTabFromRoute('loose', projectTabsFor(false, true)), 'loose')
   assert.equal(projectTabFromRoute('loose', projectTabsFor(true, false)), 'milestones')
 })

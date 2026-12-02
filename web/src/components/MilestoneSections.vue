@@ -15,7 +15,9 @@ import { sortInProgress } from '../milestoneRows'
 // milestones need the research database: without it the section says so.
 // Both reload on project and task changes. doneOnly leaves out In progress
 // and its fetch (the Overview's Projects tab, whose cards say what is in work).
-const props = defineProps<{ namespace?: string; name?: string; doneOnly?: boolean }>()
+// limit fetches that many done milestones and drops Show all, title replaces
+// the heading Recently done (a project's History tab: Done, up to 200).
+const props = defineProps<{ namespace?: string; name?: string; doneOnly?: boolean; limit?: number; title?: string }>()
 
 const RECENT = 10
 const ALL = 200
@@ -32,14 +34,15 @@ const open = useResource(() => {
   return () => getMilestones({ state: 'open', project: p })
 }, ['project', 'task'])
 const done = useResource(() => {
-  const opts = { state: 'done' as const, limit: showAll.value ? ALL : RECENT, project: project.value }
+  const opts = { state: 'done' as const, limit: props.limit ?? (showAll.value ? ALL : RECENT), project: project.value }
   return () => getMilestones(opts)
 }, ['project', 'task'])
 
 const inProgress = computed(() => sortInProgress(open.data.value?.milestones ?? []))
 const doneRows = computed(() => done.data.value?.milestones ?? [])
 const history = computed(() => !!done.data.value?.history)
-const more = computed(() => !showAll.value && doneRows.value.length >= RECENT)
+const more = computed(() => props.limit == null && !showAll.value && doneRows.value.length >= RECENT)
+const doneTitle = computed(() => props.title ?? 'Recently done')
 </script>
 
 <template>
@@ -51,13 +54,13 @@ const more = computed(() => !showAll.value && doneRows.value.length >= RECENT)
     <MilestoneList v-else-if="inProgress.length" :rows="inProgress" :show-project="!perProject" label="In progress" />
   </section>
   <section class="section">
-    <h2 class="text-[15px]">Recently done</h2>
+    <h2 class="text-[15px]">{{ doneTitle }}</h2>
     <UAlert v-if="done.error.value" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="done.error.value" />
     <p v-if="done.loading.value && !done.data.value" class="muted">Loading…</p>
     <p v-else-if="done.data.value && !history" class="muted">Done milestones need the research database.</p>
     <UEmpty v-else-if="done.data.value && !doneRows.length" icon="i-lucide-flag" title="No milestone is done yet." size="sm" />
     <template v-else-if="doneRows.length">
-      <MilestoneList :rows="doneRows" :show-project="!perProject" label="Recently done" />
+      <MilestoneList :rows="doneRows" :show-project="!perProject" :label="doneTitle" />
       <div v-if="more" class="mt-2.5 text-center">
         <UButton color="neutral" variant="outline" label="Show all" @click="showAll = true" />
       </div>

@@ -103,7 +103,7 @@ for (const width of [375, 1280]) {
     await open(page, baseURL, s, width)
     // The tab sits right after the Cockpit.
     const tabs = page.locator('main').getByRole('navigation', { name: 'View' }).getByRole('link')
-    await expect(tabs).toHaveText(['Milestones', 'Cockpit', 'Loose issues', 'Decisions', 'Metrics'])
+    await expect(tabs).toHaveText(['Milestones', 'History', 'Cockpit', 'Loose issues', 'Decisions', 'Metrics'])
 
     await expect(takeButton(page)).toHaveText('Hand to autopilot (0)')
     await expect(takeButton(page)).toBeDisabled()

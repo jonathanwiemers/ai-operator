@@ -124,9 +124,13 @@ const tab = computed((): string => {
 // tabTo: a tab's link; from a problem's thread it leads back to the
 // milestone's route.
 // ?live= (a Now & next row's Live transcript) belongs to the Cockpit: a
-// link to another tab drops it, or the D6 rewrite would send it back.
+// link to another tab drops it, or the D6 rewrite would send it back. On a
+// project, ?view= (the Milestones tab's Issues view) belongs to Milestones:
+// a link to another tab drops it, so Milestones reopens on its Queue.
 function tabTo(id: string) {
-  const query = tabQuery(id === 'cockpit' ? route.query : liveless(route.query), id, tabs.value)
+  const base = id === 'cockpit' ? route.query : liveless(route.query)
+  const { view: _view, ...viewless } = base
+  const query = tabQuery(milestoneIID.value || id === 'milestones' ? base : viewless, id, tabs.value)
   if (!props.problem) return { query }
   return { name: 'stream-milestone' as const, params: { namespace: props.namespace, name: props.name, iid: props.iid }, query }
 }
@@ -204,16 +208,17 @@ function jumpDay(day: string) {
   if (tab.value !== 'cockpit') void router.push({ query: tabQuery(route.query, 'cockpit', tabs.value) })
 }
 
-// The Milestones tab's views (R15): the milestone lists, or the Board
-// (?view=board, also the old ?tab=board).
+// The Milestones tab's views (D2 of "Desk: a project's Milestones tab"):
+// Queue, the default without ?view=, or Issues, the Board (?view=issues;
+// projectAlias rewrites the old ?view=board and ?tab=board to it).
 const milestonesViews = [
-  { value: 'list', label: 'Milestones' },
-  { value: 'board', label: 'Board' },
+  { value: 'queue', label: 'Queue' },
+  { value: 'issues', label: 'Issues' },
 ]
-const milestonesView = computed(() => (route.query.view === 'board' ? 'board' : 'list'))
+const milestonesView = computed(() => (route.query.view === 'issues' ? 'issues' : 'queue'))
 function setMilestonesView(v: string | number) {
   const { view: _, ...rest } = route.query
-  void router.replace({ query: v === 'board' ? { ...rest, view: 'board' } : rest })
+  void router.replace({ query: v === 'issues' ? { ...rest, view: 'issues' } : rest })
 }
 function openContext(e: MouseEvent) {
   panelOpener.value = e.currentTarget as HTMLElement
@@ -372,7 +377,8 @@ const links = computed(() => {
 // An old link to a removed milestone tab (?tab=activity, needs, pilot,
 // board) or to the pilot drawer (?pilot=1) opens where its content moved
 // (milestoneAlias, R12 and R14), and so does an old link to a removed
-// project tab (?tab=activity, board; projectAlias, R15) or to the panel's
+// project tab (?tab=activity, board; projectAlias, R15) or view
+// (?view=board, now ?view=issues) or to the panel's
 // old Decisions view (?panel=decisions, the Decisions tab), and a link to
 // a Cockpit card or thread without ?tab= (#prompt-Q<n>, #issue-<iid>,
 // #pinned, ?live=1: D6) gets ?tab=cockpit: the URL is replaced on load,
@@ -498,8 +504,10 @@ watch(
         <RouteTabs :tabs="tabs" :active="tab" :to="tabTo" :badges="tabBadges" />
       </div>
 
-      <!-- A project's milestones (R9), in the dashboard's lists, or its
-           Board (?view=board, R15), picked in the tab's toolbar. -->
+      <!-- A project's milestones (R9): the Queue view (the queue and the
+           dashboard's lists), or the Issues view, its Board (?view=issues,
+           D2 of "Desk: a project's Milestones tab"), picked in the tab's
+           toolbar. -->
       <!-- A touch swipe on the content opens the next or previous tab. -->
       <SwipeTabs :tabs="tabs" :active="tab" :to="tabTo">
       <div v-if="tab === 'milestones'" class="scroll board">
@@ -518,7 +526,7 @@ watch(
             />
           </template>
         </UDashboardToolbar>
-        <template v-if="milestonesView === 'board'">
+        <template v-if="milestonesView === 'issues'">
           <ProjectBoards v-if="namespace && name && project" :namespace="namespace" :name="name" :project="project" />
           <UAlert v-else-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
           <div v-else class="empty">Loading…</div>
@@ -532,9 +540,15 @@ watch(
             :queue="project.queue ?? []"
             :commands="project.queueCommands"
           />
-          <ProjectFinishing v-if="project" class="mb-3" :namespace="namespace" :name="name" :finishing="project.finishing ?? []" :gitlab="project.gitlab.url" />
           <MilestoneSections :namespace="namespace" :name="name" />
         </div>
+      </div>
+      <div v-else-if="tab === 'history' && !milestoneIID && namespace && name" class="scroll board">
+        <!-- History (D4, D11 of "Desk: a project's Milestones tab"): the
+             finishing milestones with Close issue, then every done one,
+             newest first, up to the API's cap. -->
+        <ProjectFinishing v-if="project" class="mb-3" :namespace="namespace" :name="name" :finishing="project.finishing ?? []" :gitlab="project.gitlab.url" />
+        <MilestoneSections :namespace="namespace" :name="name" done-only :limit="200" title="Done" />
       </div>
       <div v-else-if="tab === 'loose' && !milestoneIID && namespace && name" class="scroll board">
         <!-- The loose issues queue and the issues without a milestone (R8

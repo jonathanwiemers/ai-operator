@@ -97,9 +97,9 @@ async function axe(page: Page, include: string) {
 }
 
 async function expectCockpit(page: Page) {
-  // Milestones · Cockpit · Decisions · Metrics (Plans follows with the plans feature).
-  for (const [n, label] of ['Milestones', 'Cockpit', 'Decisions', 'Metrics'].entries()) await expect(tabs(page).nth(n)).toHaveText(label)
-  await expect(tabs(page).nth(1)).toHaveAttribute('aria-current', 'page')
+  // Milestones · History · Cockpit · Decisions · Metrics (Plans follows with the plans feature).
+  for (const [n, label] of ['Milestones', 'History', 'Cockpit', 'Decisions', 'Metrics'].entries()) await expect(tabs(page).nth(n)).toHaveText(label)
+  await expect(tabs(page).nth(2)).toHaveAttribute('aria-current', 'page')
 
   // Both milestones' pinned cards, each under its milestone's name, in the
   // project's order, with a link to its Cockpit.
@@ -243,7 +243,7 @@ for (const old of ['activity', 'stream']) {
   test(`?tab=${old} opens the Cockpit@1280`, async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, `${projectPath}?tab=${old}`, 1280)
     await expect(page).toHaveURL(new RegExp(`${projectPath}\\?tab=cockpit$`))
-    await expect(tabs(page).nth(1)).toHaveAttribute('aria-current', 'page')
+    await expect(tabs(page).nth(2)).toHaveAttribute('aria-current', 'page')
     await expect(page.locator('main [data-cockpit]')).toBeVisible()
     expect(problems).toEqual([])
   })
@@ -260,29 +260,41 @@ test('?panel=decisions opens the Decisions tab, keeping the milestone@1280', asy
   expect(problems).toEqual([])
 })
 
-// Board: the Milestones tab's Board view; the switch goes back to the lists.
-test('?tab=board opens the Board view of Milestones@1280', async ({ page, baseURL }) => {
-  const problems = await open(page, baseURL, `${projectPath}?tab=board`, 1280)
-  await expect(page).toHaveURL(new RegExp(`${projectPath}\\?tab=milestones&view=board$`))
-  const views = page.locator('main [data-milestones-view-switch]')
-  await expect(views.getByRole('tab', { name: 'Board', exact: true })).toHaveAttribute('aria-selected', 'true')
-  // One board per milestone (%14, %12) and one for the issues without a milestone.
-  await expect(page.locator('main [data-board-milestone]')).toHaveCount(3)
-  await views.getByRole('tab', { name: 'Milestones', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`${projectPath}\\?tab=milestones$`))
-  await expect(page.locator('main [data-board-milestone]')).toHaveCount(0)
-  expect(problems).toEqual([])
-})
+// The Milestones tab's Issues view, the Board (D2, D5 of "Desk: a
+// project's Milestones tab"): the old ?tab=board and ?view=board links end
+// at ?view=issues with the hash kept; the switch goes back to the Queue.
+for (const [old, ends] of [
+  ['?tab=board#x', '\\?tab=milestones&view=issues#x$'],
+  ['?view=board', '\\?view=issues$'],
+] as const) {
+  test(`${old} opens the Issues view of Milestones@1280`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, `${projectPath}${old}`, 1280)
+    await expect(page).toHaveURL(new RegExp(`${projectPath}${ends}`))
+    const views = page.locator('main [data-milestones-view-switch]')
+    await expect(views.getByRole('tab')).toHaveText(['Queue', 'Issues'])
+    await expect(views.getByRole('tab', { name: 'Issues', exact: true })).toHaveAttribute('aria-selected', 'true')
+    // One board per milestone (%14, %12) and one for the issues without a milestone.
+    await expect(page.locator('main [data-board-milestone]')).toHaveCount(3)
+    // ?view= belongs to Milestones: the other tabs' links drop it.
+    await expect(tabs(page).filter({ hasText: 'History' })).toHaveAttribute('href', `${projectPath}?tab=history`)
+    await views.getByRole('tab', { name: 'Queue', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${projectPath}(\\?tab=milestones)?(#x)?$`))
+    await expect(views.getByRole('tab', { name: 'Queue', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('main [data-board-milestone]')).toHaveCount(0)
+    expect(problems).toEqual([])
+  })
+}
 
 // D1 of "Desk: Milestones and Issues first": a project opens on Milestones
-// without ?tab=; the Cockpit is the second tab and says ?tab=cockpit.
-test('a project opens on Milestones, its Cockpit is the second tab@1280', async ({ page, baseURL }) => {
+// without ?tab=; the Cockpit says ?tab=cockpit, the third tab since History
+// (D4 of "Desk: a project's Milestones tab").
+test('a project opens on Milestones, its Cockpit is the third tab@1280', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, projectPath, 1280)
   await expect(page).toHaveURL(new RegExp(`${projectPath}$`))
   await expect(tabs(page).first()).toHaveText('Milestones')
   await expect(tabs(page).first()).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('main [data-cockpit]')).toHaveCount(0)
-  await tabs(page).nth(1).click()
+  await tabs(page).nth(2).click()
   await expect(page).toHaveURL(new RegExp(`${projectPath}\\?tab=cockpit$`))
   await expect(page.locator('main [data-cockpit]')).toBeVisible()
   await tabs(page).first().click()

@@ -61,8 +61,11 @@ const projectReady = {
   board: 'Guest checkout: confirmation mail',
   metrics: 'Cache-read share',
 }
-// projectMilestonesReady: the project's Milestones tab has loaded.
-const projectMilestonesReady = (page: Page) => expect(page.locator('main [data-finishing-entry]').first()).toBeVisible()
+// projectMilestonesReady: the project's Milestones tab has loaded its queue.
+const projectMilestonesReady = (page: Page) => expect(page.locator('main [data-queue-entry]').first()).toBeVisible()
+// projectHistoryReady: the project's History tab (?tab=history) has loaded
+// Finishing.
+const projectHistoryReady = (page: Page) => expect(page.locator('main [data-finishing-entry]').first()).toBeVisible()
 // projectCockpitReady: the project's Cockpit tab (?tab=cockpit) has its
 // pinned cards (%14's) and its stream's groups.
 async function projectCockpitReady(page: Page) {
@@ -161,10 +164,11 @@ const routes: Route[] = [
     path: '/projects/team-a/shop?tab=cockpit',
     ready: projectCockpitReady,
   },
-  // The Milestones tab's Board view (the old Board tab).
+  // The Milestones tab's Issues view, the Board (the old Board tab and
+  // ?view=board, D5 of "Desk: a project's Milestones tab").
   {
     name: 'stream-project-board',
-    path: '/projects/team-a/shop?tab=milestones&view=board',
+    path: '/projects/team-a/shop?view=issues',
     ready: (page) => expect(page.locator('main').getByText(projectReady.board).first()).toBeVisible(),
   },
   {
@@ -172,7 +176,13 @@ const routes: Route[] = [
     path: '/projects/team-a/shop?tab=metrics',
     ready: (page) => expect(page.locator('main').getByText(projectReady.metrics).first()).toBeVisible(),
   },
-  // The project page's Milestones tab (Queue and Finishing), in the dark tokens.
+  // The project's History tab: Finishing, then the done milestones (D4).
+  {
+    name: 'stream-project-history',
+    path: '/projects/team-a/shop?tab=history',
+    ready: projectHistoryReady,
+  },
+  // The project page's Milestones tab (its Queue view), in the dark tokens.
   {
     name: 'stream-project-dark',
     path: '/projects/team-a/shop?tab=milestones',
@@ -618,7 +628,7 @@ async function freshSignInMarker(page: Page): Promise<void> {
 // A 401 signs in again by itself, once, back to the same route; a recent
 // attempt or a failed login shows the sign-in page instead.
 test.describe('sign in again', () => {
-  const path = '/projects/team-a/shop?tab=milestones&view=board'
+  const path = '/projects/team-a/shop?view=issues'
 
   // open loads the page with /me answering 401 and a stand-in for the
   // provider at /oauth2/login; logins counts the visits there.
@@ -1071,12 +1081,17 @@ test.describe('Cockpit, Milestones and Timeline tabs', () => {
     const problems = await open(page, baseURL, '/projects/team-a/shop')
     await projectMilestonesReady(page)
     const tabs = page.locator('main').getByRole('navigation', { name: 'View' }).getByRole('link')
-    await expect(tabs).toHaveText(['Milestones', 'Cockpit', 'Decisions', 'Metrics'])
+    await expect(tabs).toHaveText(['Milestones', 'History', 'Cockpit', 'Decisions', 'Metrics'])
     await expect(tabs.nth(0)).toHaveAttribute('aria-current', 'page')
+    const views = page.locator('main [data-milestones-view-switch]').getByRole('tab')
+    await expect(views).toHaveText(['Queue', 'Issues'])
+    await expect(views.nth(0)).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('main [data-queue-entry]').first()).toBeVisible()
     await expect(page.locator('main ul[aria-label="In progress"]')).toBeVisible()
+    // Finishing is on History now (D7).
+    await expect(page.locator('main section[aria-labelledby="project-finishing"]')).toHaveCount(0)
     await expect(page.locator('main [data-cockpit]')).toHaveCount(0)
-    await tabs.nth(1).click()
+    await tabs.nth(2).click()
     await expect(page).toHaveURL(/\/projects\/team-a\/shop\?tab=cockpit$/)
     await projectCockpitReady(page)
     await expect(page.getByRole('searchbox', { name: 'Search the Cockpit' })).toBeVisible()
@@ -1231,11 +1246,12 @@ for (const { width, height, phone } of [
   }
 }
 
-// The project page's Finishing section (ProjectFinishing.vue, R7): a done
+// The project page's Finishing section (ProjectFinishing.vue, R7), on the
+// History tab (D4, D11 of "Desk: a project's Milestones tab"): a done
 // milestone with what holds it, the open issue linking to GitLab and the
-// follow-ups as plain text, below Queue and inside the pane.
+// follow-ups as plain text, above the done milestones and inside the pane.
 test('stream-project finishing holds@375', async ({ page, baseURL }, testInfo) => {
-  const route = routes.find((r) => r.name === 'stream-project-dark')!
+  const route = routes.find((r) => r.name === 'stream-project-history')!
   const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
   await page.setViewportSize({ width: 375, height: 812 })
   await page.clock.setFixedTime(now)
@@ -1251,8 +1267,14 @@ test('stream-project finishing holds@375', async ({ page, baseURL }, testInfo) =
   await expect(section.getByText('Follow-ups to settle')).toBeVisible()
   await expect(section.getByRole('link', { name: 'Follow-ups to settle' })).toHaveCount(0)
   await expect(section.getByRole('link', { name: 'team-a/payments-sdk!44' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/payments-sdk/-/merge_requests/44')
-  const queue = (await page.getByRole('heading', { name: 'Queue' }).boundingBox())!
-  expect((await section.boundingBox())!.y, 'Finishing sits below Queue').toBeGreaterThan(queue.y)
+  await expect(section.getByRole('button', { name: /Close issue/ }).first()).toBeVisible()
+  const done = page.locator('main').getByRole('heading', { name: 'Done', exact: true })
+  await expect(done).toBeVisible()
+  await expect(page.locator('main').getByRole('heading', { name: 'Recently done' })).toHaveCount(0)
+  await expect(page.locator('main').getByRole('button', { name: 'Show all' })).toHaveCount(0)
+  const s = (await section.boundingBox())!
+  expect((await done.boundingBox())!.y, 'Finishing sits above the done list').toBeGreaterThan(s.y + s.height - 1)
+  await expect(page.locator('main [data-queue-entry]')).toHaveCount(0)
   expect(await section.evaluate((s) => s.scrollWidth <= s.clientWidth), 'no sideways scroll').toBe(true)
   await section.screenshot({ path: join(testInfo.project.outputDir, '..', 'screenshots', 'project-finishing@375.png') })
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
@@ -3608,10 +3630,11 @@ test.describe('overview cards', () => {
       else await expect(page.locator('main [data-now-strip]')).toHaveCount(0)
       const cards = page.locator('[data-overview-panel] [data-overview-project]')
       await expect(cards).toHaveCount(new Set(overview.working.map((w) => w.project)).size)
-      // R7 Decision 6: "N finishing" on a project with held-open done milestones.
+      // R7 Decision 6: "N finishing" on a project with held-open done milestones,
+      // into its History tab, where Finishing is (D7 of "Desk: a project's Milestones tab").
       const finishing = cards.first().locator('[data-overview-finishing]')
       await expect(finishing).toHaveText('2 finishing')
-      await expect(finishing).toHaveAttribute('href', '/projects/team-a/shop')
+      await expect(finishing).toHaveAttribute('href', '/projects/team-a/shop?tab=history')
       await expect(cards.nth(1).locator('[data-overview-finishing]')).toHaveCount(0)
       const wrap = await finishing.evaluate((e) => {
         const s = getComputedStyle(e)

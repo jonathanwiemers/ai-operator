@@ -127,10 +127,12 @@ async function keeps(page: Page, url: RegExp, label: string) {
 
 const projectPath = '/projects/team-a/shop'
 const milestonePath = '/projects/team-a/shop/milestones/14'
-// A project opens on Milestones, a milestone on Issues; the Cockpit is the
-// second tab of both (D1 of "Desk: Milestones and Issues first").
+// A project opens on Milestones, a milestone on Issues (D1 of "Desk:
+// Milestones and Issues first"); History follows a project's Milestones,
+// then the Cockpit (D4 of "Desk: a project's Milestones tab").
 const projectCockpitPath = `${projectPath}?tab=cockpit`
 const milestonesURL = /\/projects\/team-a\/shop$/
+const historyURL = /\/projects\/team-a\/shop\?tab=history$/
 const cockpitURL = /\/projects\/team-a\/shop\?tab=cockpit$/
 const taskPath = '/projects/team-a/shop/tasks/shop-281-implement'
 
@@ -142,11 +144,28 @@ for (const [width, height] of [[390, 844], [1024, 768]] as const) {
       await open(page, baseURL, projectPath)
       await expect(activeTab(page)).toHaveText(tabLabel('Milestones'))
       await swipe(page, await at(page, 0.8), await at(page, 0.2))
+      await expect(page).toHaveURL(historyURL)
+      await expect(activeTab(page)).toHaveText(tabLabel('History'))
+      await expect(page.locator('main [data-finishing-entry]').first()).toBeVisible()
+      await expect.poll(() => track(page).evaluate((e) => e.style.transform)).toBe('')
+      await page.goBack()
+      await expect(page).toHaveURL(milestonesURL)
+      await expect(activeTab(page)).toHaveText(tabLabel('Milestones'))
+    })
+
+    test('on a project, a left swipe on History opens the Cockpit, a right swipe Milestones', async ({ page, baseURL }) => {
+      await open(page, baseURL, `${projectPath}?tab=history`)
+      await expect(activeTab(page)).toHaveText(tabLabel('History'))
+      await expect(page.locator('main [data-finishing-entry]').first()).toBeVisible()
+      await swipe(page, await at(page, 0.8), await at(page, 0.2))
       await expect(page).toHaveURL(cockpitURL)
       await expect(activeTab(page)).toHaveText(tabLabel('Cockpit'))
       await expect(page.locator('main [data-cockpit]')).toBeVisible()
-      await expect.poll(() => track(page).evaluate((e) => e.style.transform)).toBe('')
       await page.goBack()
+      await expect(page).toHaveURL(historyURL)
+      await expect(activeTab(page)).toHaveText(tabLabel('History'))
+      await expect.poll(() => track(page).evaluate((e) => e.style.transform)).toBe('')
+      await swipe(page, await at(page, 0.2), await at(page, 0.8))
       await expect(page).toHaveURL(milestonesURL)
       await expect(activeTab(page)).toHaveText(tabLabel('Milestones'))
     })
@@ -155,9 +174,9 @@ for (const [width, height] of [[390, 844], [1024, 768]] as const) {
       await open(page, baseURL, projectPath)
       const cdp = await hold(page, await at(page, 0.8), await at(page, 0.45))
       const placeholder = page.locator('[data-swipe-panel]')
-      await expect(placeholder).toHaveText('Cockpit')
+      await expect(placeholder).toHaveText('History')
       await expect(placeholder).toHaveAttribute('aria-hidden', 'true')
-      await expect(page.locator('main [data-cockpit]')).toHaveCount(0)
+      await expect(page.locator('main [data-finishing-entry]')).toHaveCount(0)
       await lift(cdp)
     })
 
