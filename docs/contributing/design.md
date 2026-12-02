@@ -4787,7 +4787,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/ratelimit` | the per-user sliding-window limiter in front of the Desk's comments, chats and task and plan creations |
 | `cmd/ui`, `web/` | web UI binary; the Vue app (`web/src`), embedded from `web/dist/app`. `web/src/client.ts` is the only API caller, `web/src/ui` holds the kit's own components, `components/Markdown.vue` is the one markdown wrapper, `web/e2e` the Playwright checks and `web/test` the unit and conventions checks (see [web-ui.md](web-ui.md#ui-kit)) |
 | `charts/ai-operator` | Helm chart (CRDs and operator RBAC are copied in by `make manifests`) |
-| `.gitlab-ci.yml`, `mise.toml`, `mise.lock` | the GitLab pipeline (MRs and `main`); the Go, Node and Helm pins the agent installs and CI will run on |
+| `.gitlab-ci.yml`, `mise.toml`, `mise.lock` | the GitLab pipeline (ready MRs and `main`; Draft MRs get none, label `ci:draft` opts one in); the Go, Node and Helm pins the agent installs and CI will run on |
 | `.github/workflows` | CI on the GitHub mirror and calendar-versioned releases (`YEAR.MONTH.N`), see [releasing.md](releasing.md) |
 
 ## Roadmap

@@ -139,8 +139,9 @@ pipeline does not run them again. Tag only commits of `main` whose pipeline
 passed (the operator tags `main`'s green head). A push to `main` (a merge)
 runs the checks only. The job runs in the resource group
 `release`, so releases never build in parallel, and is not interruptible: a
-newer pipeline cancels only interruptible jobs (`workflow:auto_cancel`), so
-it never cancels a release, running or queued. It:
+newer pipeline cancels only interruptible jobs (`on_new_commit: interruptible`
+of the devops/ci `workflow` component), so it never cancels a release,
+running or queued. It:
 
 1. takes the version from the tag (`CI_COMMIT_TAG`)
 2. builds and pushes the images (amd64 only; the cluster has no arm64 agents)

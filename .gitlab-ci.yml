@@ -5,6 +5,20 @@
 # the install section to the GitLab release (docs/contributing/releasing.md).
 
 include:
+  # The only workflow: Draft MRs get no pipeline (label `ci:draft` opts one in);
+  # GitLab starts none on "Mark as ready" (the operator starts one, a human
+  # pushes or clicks "Run pipeline"). Tag pipelines build releases: the
+  # operator (or a human) creates the tag. on_new_commit: interruptible = a
+  # newer pipeline cancels only interruptible jobs; with conservative it also
+  # cancelled a release still waiting for its resource group, and a following
+  # docs- or CI-only merge then released nothing. No MR fail-fast: one CI-fix
+  # round sees every failure. nightly-full (03:00 Europe/Berlin,
+  # FORCE_CI_ALL=true: every job, race detector, full browser checks) is never
+  # cancelled by a merge at night, or main health never sees it.
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/workflow@v0.6.0
+    inputs:
+      mr_on_job_failure: none
+      on_new_commit: interruptible
   - project: jo.wiemers/devops/ci
     ref: v0.2.55
     file: ci-templates/build.yml
@@ -13,25 +27,6 @@ include:
   - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise@v0.5.8
     inputs:
       platforms: linux/amd64,linux/arm64
-
-# Tag pipelines build releases: the operator (or a human) creates the tag.
-# A newer pipeline cancels only interruptible jobs. With the default
-# (conservative) it also cancelled a release still waiting for its resource
-# group, and a following docs- or CI-only merge then released nothing.
-workflow:
-  auto_cancel:
-    on_new_commit: interruptible
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
-    # nightly-full (03:00 Europe/Berlin, FORCE_CI_ALL=true): every job, with
-    # the race detector and the full browser-check set. A merge at night must
-    # not cancel it (auto_cancel: none), or main health never sees it.
-    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      auto_cancel:
-        on_new_commit: none
 
 stages: [check, release]
 
