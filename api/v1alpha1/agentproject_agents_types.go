@@ -154,6 +154,16 @@ type AgentsSpec struct {
 	// +optional
 	FallbackAtPercent *int32 `json:"fallbackAtPercent,omitempty"`
 
+	// Credits are prepaid monthly amounts of an engine's credential, e.g. the
+	// API credit of a Claude plan on ANTHROPIC_API_KEY. The operator counts
+	// the engine's spend since the last reset day, across all projects, and
+	// usage-limits the engine until the next reset day once it reaches usd.
+	// At most one entry per engine.
+	// +listType=map
+	// +listMapKey=engine
+	// +optional
+	Credits []EngineCreditSpec `json:"credits,omitempty"`
+
 	// Chat turns Desk live chat on for this project's tasks. The operator
 	// hands queued chat_messages rows to the tasks; without it those rows
 	// are marked failed. Needs the research database.
@@ -501,3 +511,21 @@ const (
 	StepSessionResume StepSessionMode = "resume"
 	StepSessionFresh  StepSessionMode = "fresh"
 )
+
+// EngineCreditSpec is a prepaid amount an engine's credential gets every
+// month.
+type EngineCreditSpec struct {
+	// Engine whose spend the credit pays, e.g. claude-api.
+	Engine Engine `json:"engine"`
+
+	// USD is the credit per month, as a decimal string above 0, e.g. "100".
+	// +kubebuilder:validation:Pattern=`^([0-9]*[1-9][0-9]*(\.[0-9]+)?|[0-9]+\.[0-9]*[1-9][0-9]*)$`
+	USD string `json:"usd"`
+
+	// ResetDay is the day of the month the credit renews, at 00:00 UTC.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=28
+	// +kubebuilder:default=1
+	// +optional
+	ResetDay int32 `json:"resetDay,omitempty"`
+}

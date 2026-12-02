@@ -82,6 +82,46 @@ spec:
                       Each Claude run gets only its engine's credential.
                         CURSOR_API_KEY           cursor-agent (Cursor subscription)
                     type: string
+                  credits:
+                    description: |-
+                      Credits are prepaid monthly amounts of an engine's credential, e.g. the
+                      API credit of a Claude plan on ANTHROPIC_API_KEY. The operator counts
+                      the engine's spend since the last reset day, across all projects, and
+                      usage-limits the engine until the next reset day once it reaches usd.
+                      At most one entry per engine.
+                    items:
+                      description: |-
+                        EngineCreditSpec is a prepaid amount an engine's credential gets every
+                        month.
+                      properties:
+                        engine:
+                          description: Engine whose spend the credit pays, e.g. claude-api.
+                          enum:
+                          - claude
+                          - claude-api
+                          - cursor
+                          type: string
+                        resetDay:
+                          default: 1
+                          description: ResetDay is the day of the month the credit
+                            renews, at 00:00 UTC.
+                          format: int32
+                          maximum: 28
+                          minimum: 1
+                          type: integer
+                        usd:
+                          description: USD is the credit per month, as a decimal string
+                            above 0, e.g. "100".
+                          pattern: ^([0-9]*[1-9][0-9]*(\.[0-9]+)?|[0-9]+\.[0-9]*[1-9][0-9]*)$
+                          type: string
+                      required:
+                      - engine
+                      - usd
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - engine
+                    x-kubernetes-list-type: map
                   describe:
                     description: |-
                       Describe configures the agent that writes the merge request
@@ -3186,6 +3226,46 @@ spec:
                   - reason
                   - status
                   - type
+                  type: object
+                type: array
+              engineCredits:
+                description: |-
+                  EngineCredits is the state of each credit of agents.credits: what the
+                  engine spent since the last reset day and when the credit resets.
+                items:
+                  description: |-
+                    EngineCredit is a credit's state: how much the engine spent of it since
+                    the last reset day.
+                  properties:
+                    engine:
+                      description: Engine is the coding agent CLI that runs a role.
+                      enum:
+                      - claude
+                      - claude-api
+                      - cursor
+                      type: string
+                    observedAt:
+                      description: ObservedAt is when the spend was read.
+                      format: date-time
+                      type: string
+                    resetsAt:
+                      description: ResetsAt is the next reset day, 00:00 UTC.
+                      format: date-time
+                      type: string
+                    spentUSD:
+                      description: |-
+                        SpentUSD is the engine's spend since the last reset day, across all
+                        projects. It may exceed USD: a running call finishes.
+                      type: string
+                    usd:
+                      description: USD is the credit per month, as configured.
+                      type: string
+                  required:
+                  - engine
+                  - observedAt
+                  - resetsAt
+                  - spentUSD
+                  - usd
                   type: object
                 type: array
               engineUsage:

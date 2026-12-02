@@ -21,6 +21,11 @@ func (f *spendByIssue) Spend(_ context.Context, sc store.SpendScope) (store.Spen
 	return store.Spend{Totals: store.SpendTotals{CostUSD: store.USD(f.usd[sc.IssueIID])}}, nil
 }
 
+func (f *spendByIssue) SpendTotals(ctx context.Context, sc store.SpendScope) (store.SpendTotals, error) {
+	sp, err := f.Spend(ctx, sc)
+	return sp.Totals, err
+}
+
 // pollUntil reconciles up to n times until done holds; it fails with what
 // if it never does.
 func (e *projectEnv) pollUntil(n int, what string, done func() bool) {

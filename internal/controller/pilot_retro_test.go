@@ -304,6 +304,11 @@ func (f *fakeSpend) Spend(_ context.Context, sc store.SpendScope) (store.Spend, 
 	return f.spend, f.err
 }
 
+func (f *fakeSpend) SpendTotals(_ context.Context, sc store.SpendScope) (store.SpendTotals, error) {
+	f.scopes = append(f.scopes, sc)
+	return f.spend.Totals, f.err
+}
+
 func TestRetrospectiveRequestCarriesTheSpend(t *testing.T) {
 	e := newPilotEnv(t)
 	known := func(usd float64, tokens int64) store.SpendTotals {

@@ -553,6 +553,13 @@ func (ph cleanupPhase) run(ctx context.Context) error {
 	// The runners read the limits from the project status, so a limit one
 	// run hit makes the others wait or fall back instead of hitting it again.
 	project.Status.UsageLimits = aiv1.ProjectUsageLimits(tasks.Items, researches, project.Name, r.now())
+	// A credit used up limits its engine like a usage limit, recomputed on
+	// every sync: a call already running finishes.
+	credits, creditLimits := r.engineCredits(ctx, spec.Agents.Credits)
+	project.Status.EngineCredits = credits
+	for _, l := range creditLimits {
+		project.Status.UsageLimits = aiv1.MergeUsageLimit(project.Status.UsageLimits, l)
+	}
 	ph.recordGitLabRateLimit(tasks.Items)
 	return nil
 }

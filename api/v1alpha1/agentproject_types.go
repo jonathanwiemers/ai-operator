@@ -808,6 +808,11 @@ type AgentProjectStatus struct {
 	// +optional
 	EngineUsage []EngineUsage `json:"engineUsage,omitempty"`
 
+	// EngineCredits is the state of each credit of agents.credits: what the
+	// engine spent since the last reset day and when the credit resets.
+	// +optional
+	EngineCredits []EngineCredit `json:"engineCredits,omitempty"`
+
 	// MainHealth is the health of the default branch.
 	// +optional
 	MainHealth *MainHealthStatus `json:"mainHealth,omitempty"`
@@ -941,4 +946,19 @@ type AgentProjectList struct {
 
 func init() {
 	SchemeBuilder.Register(&AgentProject{}, &AgentProjectList{})
+}
+
+// EngineCredit is a credit's state: how much the engine spent of it since
+// the last reset day.
+type EngineCredit struct {
+	Engine Engine `json:"engine"`
+	// USD is the credit per month, as configured.
+	USD string `json:"usd"`
+	// SpentUSD is the engine's spend since the last reset day, across all
+	// projects. It may exceed USD: a running call finishes.
+	SpentUSD string `json:"spentUSD"`
+	// ResetsAt is the next reset day, 00:00 UTC.
+	ResetsAt metav1.Time `json:"resetsAt"`
+	// ObservedAt is when the spend was read.
+	ObservedAt metav1.Time `json:"observedAt"`
 }

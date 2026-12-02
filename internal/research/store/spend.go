@@ -19,11 +19,18 @@ import (
 // field. The most specific field decides the children: a project's are its
 // milestones, a milestone's its issues, an issue's its runs, a task's or
 // run's its calls. Run needs Task.
+//
+// Engine and Since narrow the calls to one engine and to those at or after
+// Since; with Engine, legacy runs (which have no engine) are left out. Only
+// with one of them set, an empty Namespace and Project mean all of them.
+// Spend does not take Engine (SpendTotals does).
 type SpendScope struct {
 	Namespace, Project     string
 	MilestoneIID, IssueIID int64
 	Task                   string
 	Run                    int64
+	Engine                 string
+	Since                  time.Time
 }
 
 // ModelSplit is one model's share of a child. Main is true for the calls'
@@ -150,7 +157,7 @@ func spendWith(where string) string {
 	), legacy AS (
 		SELECT * FROM (
 			SELECT namespace, project, milestone_iid, issue_iid, task, at,
-				(data->>'runCount')::bigint AS run, (data->>'costUSD')::numeric AS cost_usd
+				(data->>'runCount')::bigint AS run, (data->>'costUSD')::numeric AS cost_usd, '' AS engine
 			FROM history_events WHERE kind = 'run.finished' AND data ? 'costUSD' AND expires_at > now()
 		) e WHERE ` + where + ` AND NOT EXISTS (
 			SELECT 1 FROM agent_calls a WHERE a.namespace = e.namespace AND a.project = e.project
@@ -158,7 +165,7 @@ func spendWith(where string) string {
 	), cpevents AS (
 		SELECT * FROM (
 			SELECT namespace, project, milestone_iid, issue_iid, task, at,
-				coalesce((data->>'run')::bigint, 0) AS run, coalesce(data->>'reason', '') AS reason, coalesce(data->>'sha', '') AS sha
+				coalesce((data->>'run')::bigint, 0) AS run, coalesce(data->>'reason', '') AS reason, coalesce(data->>'sha', '') AS sha, '' AS engine
 			FROM history_events WHERE kind = 'checkpoint' AND expires_at > now()
 		) e WHERE ` + where + ` AND NOT EXISTS (
 			SELECT 1 FROM agent_calls a WHERE a.namespace = e.namespace AND a.project = e.project
@@ -264,13 +271,20 @@ func (sc SpendScope) level() spendLevel {
 }
 
 // where is the scope's condition on the columns namespace, project,
-// milestone_iid, issue_iid, task and run, its values appended to args.
+// milestone_iid, issue_iid, task, run, engine and at, its values appended
+// to args. An empty namespace and project match all of them.
 func (sc SpendScope) where(args *[]any) string {
 	arg := func(v any) string {
 		*args = append(*args, v)
 		return "$" + strconv.Itoa(len(*args))
 	}
-	w := "namespace = " + arg(sc.Namespace) + " AND project = " + arg(sc.Project)
+	w := "true"
+	if sc.Namespace != "" {
+		w += " AND namespace = " + arg(sc.Namespace)
+	}
+	if sc.Project != "" {
+		w += " AND project = " + arg(sc.Project)
+	}
 	if sc.MilestoneIID != 0 {
 		w += " AND milestone_iid = " + arg(sc.MilestoneIID)
 	}
@@ -283,14 +297,20 @@ func (sc SpendScope) where(args *[]any) string {
 	if sc.Run != 0 {
 		w += " AND run = " + arg(sc.Run)
 	}
+	if sc.Engine != "" {
+		w += " AND engine = " + arg(sc.Engine)
+	}
+	if !sc.Since.IsZero() {
+		w += " AND at >= " + arg(sc.Since)
+	}
 	return w
 }
 
 // spendQuery checks sc and returns the common table expressions of its
 // spend queries and their arguments.
 func spendQuery(sc SpendScope) (string, []any, error) {
-	if sc.Namespace == "" || sc.Project == "" {
-		return "", nil, errors.New("spend: namespace and project are required")
+	if (sc.Namespace == "" || sc.Project == "") && sc.Engine == "" && sc.Since.IsZero() {
+		return "", nil, errors.New("spend: namespace and project are required without an engine or since")
 	}
 	if sc.Run != 0 && sc.Task == "" {
 		return "", nil, errors.New("spend: a run needs its task")
@@ -374,6 +394,10 @@ func (s *Store) SpendChildTotals(ctx context.Context, sc SpendScope) (map[string
 // level with their model split, and its breakdowns by kind, role and model.
 // Expired calls and events are left out.
 func (s *Store) Spend(ctx context.Context, sc SpendScope) (Spend, error) {
+	if sc.Engine != "" {
+		// The merged-lines and checkpoint queries read events, which have no engine.
+		return Spend{}, errors.New("spend: an engine scope is for SpendTotals only")
+	}
 	with, args, err := spendQuery(sc)
 	if err != nil {
 		return Spend{}, err

@@ -564,6 +564,17 @@ export interface AgentsSpec {
    */
   fallbackAtPercent?: number /* int32 */;
   /**
+   * Credits are prepaid monthly amounts of an engine's credential, e.g. the
+   * API credit of a Claude plan on ANTHROPIC_API_KEY. The operator counts
+   * the engine's spend since the last reset day, across all projects, and
+   * usage-limits the engine until the next reset day once it reaches usd.
+   * At most one entry per engine.
+   * +listType=map
+   * +listMapKey=engine
+   * +optional
+   */
+  credits?: EngineCreditSpec[];
+  /**
    * Chat turns Desk live chat on for this project's tasks. The operator
    * hands queued chat_messages rows to the tasks; without it those rows
    * are marked failed. Needs the research database.
@@ -933,6 +944,29 @@ export interface ConflictRoleSpec extends RoleSpec {
 export type StepSessionMode = string;
 export const StepSessionResume: StepSessionMode = "resume";
 export const StepSessionFresh: StepSessionMode = "fresh";
+/**
+ * EngineCreditSpec is a prepaid amount an engine's credential gets every
+ * month.
+ */
+export interface EngineCreditSpec {
+  /**
+   * Engine whose spend the credit pays, e.g. claude-api.
+   */
+  engine: Engine;
+  /**
+   * USD is the credit per month, as a decimal string above 0, e.g. "100".
+   * +kubebuilder:validation:Pattern=`^([0-9]*[1-9][0-9]*(\.[0-9]+)?|[0-9]+\.[0-9]*[1-9][0-9]*)$`
+   */
+  usd: string;
+  /**
+   * ResetDay is the day of the month the credit renews, at 00:00 UTC.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=28
+   * +kubebuilder:default=1
+   * +optional
+   */
+  resetDay?: number /* int32 */;
+}
 
 //////////
 // source: agentproject_health_types.go
@@ -2264,6 +2298,12 @@ export interface AgentProjectStatus {
    */
   engineUsage?: EngineUsage[];
   /**
+   * EngineCredits is the state of each credit of agents.credits: what the
+   * engine spent since the last reset day and when the credit resets.
+   * +optional
+   */
+  engineCredits?: EngineCredit[];
+  /**
    * MainHealth is the health of the default branch.
    * +optional
    */
@@ -2412,6 +2452,30 @@ export interface AgentProject extends metav1.TypeMeta {
 export interface AgentProjectList extends metav1.TypeMeta {
   metadata?: ListMeta;
   items: AgentProject[];
+}
+/**
+ * EngineCredit is a credit's state: how much the engine spent of it since
+ * the last reset day.
+ */
+export interface EngineCredit {
+  engine: Engine;
+  /**
+   * USD is the credit per month, as configured.
+   */
+  usd: string;
+  /**
+   * SpentUSD is the engine's spend since the last reset day, across all
+   * projects. It may exceed USD: a running call finishes.
+   */
+  spentUSD: string;
+  /**
+   * ResetsAt is the next reset day, 00:00 UTC.
+   */
+  resetsAt: string;
+  /**
+   * ObservedAt is when the spend was read.
+   */
+  observedAt: string;
 }
 
 //////////

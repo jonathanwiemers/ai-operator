@@ -14,6 +14,7 @@ import (
 // SpendSource reads spend from the history database (agent_calls).
 type SpendSource interface {
 	Spend(ctx context.Context, sc store.SpendScope) (store.Spend, error)
+	SpendTotals(ctx context.Context, sc store.SpendScope) (store.SpendTotals, error)
 }
 
 // maxSpendDrivers is how many issues, kinds and models a SpendSummary

@@ -207,6 +207,16 @@ func (d *Database) Spend(ctx context.Context, sc store.SpendScope) (store.Spend,
 	return s.Spend(ctx, sc)
 }
 
+// SpendTotals reads what a scope cost in total, see store.Store.SpendTotals.
+// It fails before Ready.
+func (d *Database) SpendTotals(ctx context.Context, sc store.SpendScope) (store.SpendTotals, error) {
+	s := d.Store()
+	if s == nil {
+		return store.SpendTotals{}, errors.New("research database is not ready")
+	}
+	return s.SpendTotals(ctx, sc)
+}
+
 // FollowUpsOf reads a stored milestone's follow-ups, see
 // store.Store.FollowUpsOf. It fails before Ready.
 func (d *Database) FollowUpsOf(ctx context.Context, p store.ProjectKey, iid int64) (store.MilestoneFollowUps, error) {
