@@ -696,11 +696,12 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 		if g.stranded {
 			return a.stranded(ctx, it, is, task, g)
 		}
-		if it.RebasedFrom == "" || g.kind != aiv1.PauseCIRed || task.Status.CI.State != aiv1.CIStateBaseFailing {
+		if it.RebasedFrom == "" || g.kind != aiv1.PauseCIRed {
 			return a.failGate(ctx, it, is, task, g)
 		}
-		// The red CI is the old head's (healBaseFailing): rebased hands the
-		// new head to CI.
+		// The red CI is the old head's (healBaseFailing, or a rebase an
+		// owner, the pilot or a resume asked for): rebased hands the new
+		// head to CI.
 	}
 	run := task.Status.Run
 

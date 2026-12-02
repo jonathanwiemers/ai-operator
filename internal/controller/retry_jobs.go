@@ -127,6 +127,65 @@ func (a *autopilot) rebaseRemedy(ctx context.Context, it *aiv1.AutopilotItem, mr
 	return remedy, refused, base, nil
 }
 
+// ciRedRemedy decides what a resume of the active issue it, held or paused
+// for red CI, starts on its MR mr: a rebase when mr is behind the default
+// branch's head, else a retry of the failed jobs, once per head and pipeline
+// (JobsRetry). Neither without a red head pipeline of the pushed head, while
+// a run is pending or a rebase is in progress: "" then.
+func (a *autopilot) ciRedRemedy(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask) (string, error) {
+	if task == nil || task.RunPending() || it.RebasedFrom != "" || mr.State != "opened" || !redHead(task, mr) {
+		return "", nil
+	}
+	head, err := a.defaultHead(ctx)
+	switch {
+	case err != nil:
+		return "", err
+	case head == "" || mr.DiffRefs == nil || mr.DiffRefs.BaseSHA != head:
+		return remedyRebase, nil
+	}
+	if r := it.JobsRetry; r != nil && r.Head == mr.SHA && r.PipelineID == task.Status.CI.PipelineID {
+		return "", nil
+	}
+	return remedyRetryJobs, nil
+}
+
+// resumeCIRed runs the remedy of an owner's or the pilot's resume (by) of
+// the active issue it, held or paused for red CI (ciRedRemedy): the remedy
+// ends the hold or pause and says so. It returns what it started for the
+// answer, "" when nothing applies and the resume lifts the hold as before.
+func (a *autopilot) resumeCIRed(ctx context.Context, it *aiv1.AutopilotItem, by string) (string, error) {
+	task := a.tasks[it.IID]
+	if it.State != aiv1.AutopilotItemActive || it.MergeRequestIID == 0 || task == nil || !ciRedFor(a.ap, it) {
+		return "", nil
+	}
+	mr, err := a.gl.GetMergeRequest(ctx, a.spec.GitLab.Project, it.MergeRequestIID)
+	switch {
+	case gitlab.IsNotFound(err):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("getting merge request !%d: %w", it.MergeRequestIID, err)
+	}
+	remedy, err := a.ciRedRemedy(ctx, it, mr, task)
+	if err != nil {
+		return "", err
+	}
+	switch remedy {
+	case remedyRebase:
+		base, err := a.base(ctx)
+		if err != nil {
+			return "", err
+		}
+		a.log.Info("a resume rebases the held merge request", "issue", it.IID, "mr", mr.IID, "by", by)
+		return fmt.Sprintf("rebasing !%d", mr.IID), a.rebaseActive(ctx, it, mr, task, fmt.Sprintf("rebasing !%d onto `%s`", mr.IID, base), byCommand(by), func() {})
+	case remedyRetryJobs:
+		a.log.Info("a resume runs the failed jobs again", "issue", it.IID, "mr", mr.IID, "by", by)
+		return "its failed jobs run again", a.remedyActive(ctx, it, remedyRetryJobs, fmt.Sprintf("the failed jobs of !%d run again", mr.IID), byCommand(by), func() error {
+			return a.retryJobs(ctx, it, mr, task)
+		})
+	}
+	return "", nil
+}
+
 // retryJobs runs the failed jobs of the red head pipeline of the active
 // issue's MR again, records that on the item, and hands the pipeline back to
 // the CI loop like after its own retry: CI pending (the gate waits for it,

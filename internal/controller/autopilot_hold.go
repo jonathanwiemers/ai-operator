@@ -171,8 +171,14 @@ func (a *autopilot) resumed(ctx context.Context, res resumption, why string) err
 // resumeAll is `resume` without an issue, by someone: it lifts the
 // milestone's pause and every hold, with one comment. The gate checks each
 // issue again on the next poll and holds it again if the problem is still
-// there.
+// there. An issue held or paused for red CI gets its remedy first
+// (resumeCIRed), which ends its hold or the pause with a line of its own.
 func (a *autopilot) resumeAll(ctx context.Context, by string) error {
+	for i := range a.ap.Items {
+		if _, err := a.resumeCIRed(ctx, &a.ap.Items[i], by); err != nil {
+			return err
+		}
+	}
 	var held []int64
 	for i := range a.ap.Items {
 		if it := &a.ap.Items[i]; it.State == aiv1.AutopilotItemActive && it.Hold != nil {

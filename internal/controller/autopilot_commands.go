@@ -271,6 +271,11 @@ func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer s
 			if it == nil {
 				return fmt.Sprintf("`resume #N` needs a held issue, e.g. `%s resume #12`.", a.spec.Workflow.CommandPrefix), false, nil
 			}
+			// On red CI, a rebase or a retry of the failed jobs ends the
+			// hold; else it is lifted as is.
+			if did, err := a.resumeCIRed(ctx, it, by); err != nil || did != "" {
+				return fmt.Sprintf("#%d goes on: %s.", iid, did), err == nil, err
+			}
 			if err := a.unhold(ctx, it, byCommand(by), "resumed"); err != nil {
 				return "", false, err
 			}

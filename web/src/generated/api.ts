@@ -4028,6 +4028,16 @@ export interface ItemHold {
    * +optional
    */
   runHead?: string;
+  /**
+   * ResumeRemedy is what a resume of a ciRed hold starts, for the Desk:
+   * "rebase" when the MR is behind the default branch, "retryJobs" when
+   * its head pipeline is red and its failed jobs did not run again for
+   * this head and pipeline yet, empty when a resume only lifts the hold.
+   * Refreshed every poll.
+   * +optional
+   * +kubebuilder:validation:Enum=rebase;retryJobs
+   */
+  resumeRemedy?: string;
 }
 /**
  * DecisionSyncStatus is the watermark of the decision copy.

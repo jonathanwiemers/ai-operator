@@ -155,6 +155,13 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 			// The gate would judge the head before the rebase: no run took
 			// the new one over yet.
 			return nil
+		case err == nil && it.Hold != nil && it.Hold.Kind == aiv1.PauseCIRed:
+			// What the Desk's "go on" starts (resumeCIRed).
+			remedy, err := a.ciRedRemedy(ctx, it, mr, task)
+			if err != nil {
+				a.log.Info("could not tell what a resume of the held issue does", "issue", it.IID, "error", err.Error())
+			}
+			it.Hold.ResumeRemedy = remedy
 		}
 	}
 	if p.kind == aiv1.PauseCompanion && task != nil {

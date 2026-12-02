@@ -112,7 +112,9 @@ func TestLooseRebaseAndMergeBase(t *testing.T) {
 	}
 	e.say(tracking, bob, "/agent rebase #350")
 	e.reconcile()
-	if !slices.Equal(e.gl.Rebased, []int64{mr}) || e.looseItem(350).RebasedFrom != "sha-350" {
+	// The rebase ends the hold; the gate does not hold it again on the old
+	// head's red CI, so the rebased head goes on in the same poll.
+	if it := e.looseItem(350); !slices.Equal(e.gl.Rebased, []int64{mr}) || it.Rebases != 1 || it.Hold != nil {
 		t.Fatalf("the owner's rebase: rebased %v, %+v", e.gl.Rebased, e.looseItem(350))
 	}
 	if strings.Contains(strings.Join(botComments(e, tracking), "\n"), "is not on the loose issues queue") {
