@@ -816,6 +816,12 @@ once an owner answers yes. The actions:
   the job was flaky at least twice, and only one pilot hands it over;
 - retryPipeline, pipeline N: the failed jobs of the red default-branch
   pipeline (mainHealth.pipelineID, state red) run again; no other pipeline;
+- retryJobs, issue N: the failed jobs of the head pipeline of an active
+  queue item's merge request run again, and a ciRed pause or hold about the
+  issue ends; only when that pipeline is red (status.ci) on the pushed head.
+  Use it for a held MR that is red only on a job you judge flaky, when its
+  own retry (status.ci.retried) is used up. A rebase of an MR already on the
+  default branch's head becomes this retry;
 - rebase, issue N: GitLab rebases the merge request of an active queue
   item onto the default branch; the review holds if the change is unchanged,
   and a pause or hold about the issue ends; e.g. for an MR red only on jobs that
@@ -910,8 +916,8 @@ const actionSchema = `{
             "additionalProperties": false,
             "required": ["tool"],
             "properties": {
-              "tool": {"type": "string", "enum": ["retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"]},
-              "issue": {"type": "integer", "description": "retry, reReview, instruct, restartRun, skip, unskip, startAnyway, markDone, setTier: the issue of the milestone; rebase, mergeBase: an active queue item; fixFlaky: the flaky issue."},
+              "tool": {"type": "string", "enum": ["retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"]},
+              "issue": {"type": "integer", "description": "retry, reReview, instruct, restartRun, skip, unskip, startAnyway, markDone, setTier: the issue of the milestone; rebase, mergeBase, retryJobs: an active queue item; fixFlaky: the flaky issue."},
               "decision": {"type": "string", "description": "revisit: the decision's ID, e.g. D12-3."},
               "kind": {"type": "string", "enum": ["ci-fix", "install-toolchains", "rerun", "switch", "pilot", "prompt"], "description": "instruct: the instruction; setRule: the kind of rule."},
               "note": {"type": "string", "description": "instruct: a short hint from what you saw; openIssue: the issue's body; revisit: the change asked for; markDone: why the issue is done (e.g. which issue replaces it); setRule: the rule, one line (a switch: setting=value)."},

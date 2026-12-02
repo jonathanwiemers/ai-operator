@@ -33,7 +33,7 @@ const MaxAutopilotItemDecisions = 20
 // validates and executes it once an owner accepts the proposal.
 type PilotAction struct {
 	// Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
-	// rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
+	// retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
 	// revisit, setRule, forgetRule, editSpec or setTier; the owner-only
 	// raiseBudget and endMilestone come only in options the operator builds
 	// (budget prompts), never from the model. unskip, startAnyway and

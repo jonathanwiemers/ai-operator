@@ -4899,7 +4899,7 @@ export const MaxAutopilotItemDecisions = 20;
 export interface PilotAction {
   /**
    * Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
-   * rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
+   * retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
    * revisit, setRule, forgetRule, editSpec or setTier; the owner-only
    * raiseBudget and endMilestone come only in options the operator builds
    * (budget prompts), never from the model. unskip, startAnyway and
@@ -7222,7 +7222,7 @@ export interface PauseExit {
   when?: string;
   /**
    * Command is the /agent word of a remedy (resume, skip, unskip,
-   * startAnyway, merge, rebase, mergeBase, retry, review); after a label or
+   * startAnyway, merge, rebase, mergeBase, retryJobs, retry, review); after a label or
    * a GitLab action it is the command that follows, on the tracking issue.
    */
   command?: string;

@@ -103,7 +103,7 @@ export function pauseActions(
 }
 
 // The Desk command each remedy command word sends (chatState's ChatCommand);
-// other words (rebase, mergeBase, unskip, startAnyway) are text.
+// other words (rebase, mergeBase, retryJobs, unskip, startAnyway) are text.
 const remedyActions: Record<string, PauseAction> = { resume, skip, merge, retry, review }
 
 // Button labels of remedies whose command word says less than the exit:
@@ -375,6 +375,7 @@ export function agentCommand(word: string | undefined, ctx: PauseContext = {}): 
     startAnyway: issue,
     rebase: issue,
     mergeBase: issue,
+    retryJobs: issue,
     merge: issue && head ? `${issue} ${head}` : '',
     resume: ctx.hold ? issue : '',
   }

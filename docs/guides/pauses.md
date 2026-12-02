@@ -252,6 +252,7 @@ If the failing jobs also fail on the default branch, and that branch is green ag
 merge request is not based on, autopilot rebases the merge request once and says so ("`main` is green
 at …: rebasing !34"). The new pipeline decides. The pilot may rebase or retry on its own.
 
+- `/agent retryJobs #N`: the red pipeline's failed jobs run again (a flaky job) and the pause ends.
 - `/agent rebase #N`: GitLab rebases the merge request onto the default
   branch and the pause ends. The review holds if the change is the same; the
   new pipeline decides.

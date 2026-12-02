@@ -184,7 +184,7 @@ func (a *autopilot) looseCommand(ctx context.Context, word string, args []string
 		return reply, false, err
 	case "drop":
 		return a.drop(ctx, args, by)
-	case "pause", "resume", "merge", "rebase", "mergebase":
+	case "pause", "resume", "merge", "rebase", "mergebase", "retryjobs":
 		// As on a milestone's tracking issue: the issue, and merge's sha.
 		args = append(args, "", "")
 		arg := args[0]

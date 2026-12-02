@@ -251,7 +251,7 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 }
 
 // command applies one command of the tracking issue: pause, resume,
-// skip, rebase, mergeBase, merge, release or no-release arg, by someone. It returns the answer and whether the command was
+// skip, rebase, mergeBase, retryJobs, merge, release or no-release arg, by someone. It returns the answer and whether the command was
 // applied; the tracking issue gets only the answers of commands that were
 // not (usage, unknown), the Desk gets every answer.
 func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer string, applied bool, err error) {
@@ -314,9 +314,10 @@ func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer s
 		return a.ownerRelease(ctx, arg, by)
 	case "no-release":
 		return a.ownerNoRelease(ctx, arg, by)
-	case "rebase", "mergeBase", "mergebase":
+	case "rebase", "mergeBase", "mergebase", "retryJobs", "retryjobs":
 		// The tracking issue's words are lower case, the pilot's tools not.
-		return a.mrCommand(ctx, strings.Replace(word, "mergebase", "mergeBase", 1), arg, by)
+		word = strings.NewReplacer("mergebase", "mergeBase", "retryjobs", "retryJobs").Replace(word)
+		return a.mrCommand(ctx, word, arg, by)
 	default:
 		return a.unknownCommand(), false, nil
 	}
@@ -398,6 +399,6 @@ func (a *autopilot) unknownCommand() string {
 	if h, _ := a.startHint(); h != "" {
 		start = "`" + h + "`, "
 	}
-	return fmt.Sprintf("This tracking issue only understands %[4]s`%[1]s pause`, `%[1]s resume [#N]`, `%[1]s skip #N`, `%[1]s unskip #N`, `%[1]s startAnyway #N`, `%[1]s rebase #N`, `%[1]s mergeBase #N`, `%[1]s merge #N`, `%[1]s release [reason]`, `%[1]s no-release #N [reason]`, `%[1]s parallel N` (owners), `%[1]s move top|bottom|before %%N|after %%N` (owners), `%[1]s endMilestone` and `%[1]s revisit <id> …`. "+
+	return fmt.Sprintf("This tracking issue only understands %[4]s`%[1]s pause`, `%[1]s resume [#N]`, `%[1]s skip #N`, `%[1]s unskip #N`, `%[1]s startAnyway #N`, `%[1]s rebase #N`, `%[1]s mergeBase #N`, `%[1]s retryJobs #N`, `%[1]s merge #N`, `%[1]s release [reason]`, `%[1]s no-release #N [reason]`, `%[1]s parallel N` (owners), `%[1]s move top|bottom|before %%N|after %%N` (owners), `%[1]s endMilestone` and `%[1]s revisit <id> …`. "+
 		"Did you mean `%[3]s …`? The milestone's pilot answers here. To instruct the agent, comment `%[1]s …` on %[2]s.", prefix, where, a.spec.Workflow.PilotPrefix, start)
 }

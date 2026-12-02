@@ -57,6 +57,18 @@ func TestPauseExits(t *testing.T) {
 	}
 }
 
+// A ciRed hold or pause can run the MR's failed jobs again, as an owner's
+// command on the tracking issue.
+func TestPauseExitsCIRedRetryJobs(t *testing.T) {
+	i := slices.IndexFunc(PauseExits(PauseCIRed), func(e PauseExit) bool { return e.ID == "retryJobs" })
+	if i < 0 {
+		t.Fatal("ciRed has no retryJobs exit")
+	}
+	if e := PauseExits(PauseCIRed)[i]; e.Command != "retryJobs" || e.Target != ExitTargetSpec {
+		t.Errorf("retryJobs is a command on the tracking issue: %+v", e)
+	}
+}
+
 // Every PauseKind is classified as an item or a milestone kind: a new kind
 // fails here until it is put in one of the lists.
 func TestPauseKindsClassified(t *testing.T) {

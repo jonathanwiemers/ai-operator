@@ -17,7 +17,7 @@ type PauseExit struct {
 	// first (for a GitLab action: the action).
 	When string `json:"when,omitempty"`
 	// Command is the /agent word of a remedy (resume, skip, unskip,
-	// startAnyway, merge, rebase, mergeBase, retry, review); after a label or
+	// startAnyway, merge, rebase, mergeBase, retryJobs, retry, review); after a label or
 	// a GitLab action it is the command that follows, on the tracking issue.
 	Command string `json:"command,omitempty"`
 	// Target is where a remedy's command or label goes: spec (the tracking
@@ -110,6 +110,8 @@ var (
 		Does: "GitLab rebases the issue's merge request onto the default branch and the pause ends; the review holds if the change is unchanged, the new pipeline decides"}
 	exitMergeBase = PauseExit{ID: "mergeBase", Command: "mergeBase", Target: ExitTargetSpec,
 		Does: "the agent merges the default branch into the issue's merge request and the pause ends; the new head is reviewed and checked by CI like any push"}
+	exitRetryJobs = PauseExit{ID: "retryJobs", Command: "retryJobs", Target: ExitTargetSpec,
+		Does: "the failed jobs of the issue's merge request run again and the pause ends; the retried pipeline decides"}
 )
 
 // pauseRunExits are the exits of a pause over the active issue's run, review
@@ -152,7 +154,7 @@ var pauseExits = map[PauseKind][]PauseExit{
 	PauseCIRed: append([]PauseExit{
 		{ID: "mainGreenRebase", Auto: true, When: "the failing jobs also fail on the default branch, and it is green again at a commit the MR is not based on",
 			Does: "autopilot rebases the merge request once, and the new pipeline decides"},
-	}, pauseRunExits(exitRebase, exitMergeBase)...),
+	}, pauseRunExits(exitRetryJobs, exitRebase, exitMergeBase)...),
 	PauseCICanceled: pauseRunExits(),
 	PauseMergeRequest: {
 		exitMergedByHand,

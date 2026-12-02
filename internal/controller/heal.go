@@ -124,10 +124,11 @@ func (a *autopilot) remedyActive(ctx context.Context, it *aiv1.AutopilotItem, re
 	return a.comment(ctx, line)
 }
 
-// mrCommand applies "rebase #N" and "mergeBase #N" (by an owner on the
-// tracking issue, or the pilot's tools): GitLab rebases the active issue's
-// MR (rebaseActive), or the agent merges the default branch into it
-// (mergeBase). Anything else, or a head either cannot help, is answered.
+// mrCommand applies "rebase #N", "mergeBase #N" and "retryJobs #N" (by an
+// owner on the tracking issue, or the pilot's tools): GitLab rebases the
+// active issue's MR (rebaseActive), the agent merges the default branch into
+// it (mergeBase), or the failed jobs of its red head pipeline run again
+// (retryJobs). Anything else, or a head none can help, is answered.
 func (a *autopilot) mrCommand(ctx context.Context, word, arg, by string) (string, bool, error) {
 	prefix := a.spec.Workflow.CommandPrefix
 	iid, _ := strconv.ParseInt(strings.TrimPrefix(arg, "#"), 10, 64)
@@ -156,9 +157,17 @@ func (a *autopilot) mrCommand(ctx context.Context, word, arg, by string) (string
 	switch {
 	case mr.State != "opened":
 		return refuse("!%d is %s", mr.IID, mr.State)
-	case word == "rebase" && mr.SHA != task.Status.Run.PushedSHA:
-		// A rebase would carry someone's push past the review.
+	case word != "mergeBase" && mr.SHA != task.Status.Run.PushedSHA:
+		// A rebase would carry someone's push past the review, a retry
+		// would check another head.
 		return refuse("the head of !%d (%s) is not the commit the agent pushed (%s)", mr.IID, short(mr.SHA), short(task.Status.Run.PushedSHA))
+	case word == "retryJobs" && !redHead(task, mr):
+		return refuse("the pipeline of !%d is not red", mr.IID)
+	case word == "retryJobs":
+		a.log.Info("autopilot runs the failed jobs again on request", "issue", it.IID, "mr", mr.IID, "by", by)
+		return fmt.Sprintf("Retrying the failed jobs of !%d.", mr.IID), true, a.remedyActive(ctx, it, remedyRetryJobs, fmt.Sprintf("%s asked to run the failed jobs of !%d again", by, mr.IID), byCommand(by), func() error {
+			return a.retryJobs(ctx, it, mr, task)
+		})
 	case word == "mergeBase" && !*a.spec.Workflow.ResolveConflicts:
 		return refuse("the agent does not merge the default branch here (`workflow.resolveConflicts` is off)")
 	case word == "mergeBase" && task.Spec.Source.MergeBaseFor == mr.SHA:

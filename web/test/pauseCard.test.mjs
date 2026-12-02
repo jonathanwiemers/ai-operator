@@ -586,6 +586,7 @@ test('agentCommand: names the issue as the tracking issue does', () => {
   assert.equal(agentCommand('resume', { hold: true }), '/agent resume')
   assert.equal(agentCommand('skip', { issue: 7, hold: true }), '/agent skip #7')
   assert.equal(agentCommand('rebase', { issue: 7 }), '/agent rebase #7')
+  assert.equal(agentCommand('retryJobs', { issue: 7, hold: true }), '/agent retryJobs #7')
   assert.equal(agentCommand('merge', { issue: 7, head: 'abcdef0123456789' }), '/agent merge #7 abcdef0')
   assert.equal(agentCommand('merge', { issue: 7 }), '/agent merge')
   assert.equal(agentCommand('endMilestone', { issue: 7, hold: true }), '/agent endMilestone')

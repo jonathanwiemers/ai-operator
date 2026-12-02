@@ -107,7 +107,7 @@ func (a *autopilot) exitLines(kind aiv1.PauseKind, iid int64, held bool) string 
 			head = short(t.Status.Run.PushedSHA)
 		}
 	}
-	args := map[string]string{"skip": " " + ref, "unskip": " " + ref, "startAnyway": " " + ref, "rebase": " " + ref, "mergeBase": " " + ref, "merge": " " + ref + " " + head}
+	args := map[string]string{"skip": " " + ref, "unskip": " " + ref, "startAnyway": " " + ref, "rebase": " " + ref, "mergeBase": " " + ref, "retryJobs": " " + ref, "merge": " " + ref + " " + head}
 	if held && iid != 0 {
 		args["resume"] = " " + ref
 	}

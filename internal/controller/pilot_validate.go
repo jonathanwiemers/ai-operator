@@ -64,6 +64,8 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 		return nil
 	case a.Tool == "rebase" || a.Tool == "mergeBase":
 		return activeMR(ap, a.IssueIID)
+	case a.Tool == "retryJobs":
+		return validRetryJobs(ap, tasks[a.IssueIID], a.IssueIID)
 	case a.Tool == "unskip" || a.Tool == "startAnyway" || a.Tool == "markDone":
 		return validWayOut(a, st)
 	case a.Tool == "setTier":
@@ -164,6 +166,36 @@ func activeMR(ap *aiv1.AutopilotStatus, iid int64) error {
 		return fmt.Errorf("#%d is not the active issue of the queue", iid)
 	case ap.Items[i].MergeRequestIID == 0:
 		return fmt.Errorf("#%d has no merge request yet", iid)
+	}
+	return nil
+}
+
+// validRetryJobs refuses retryJobs on issue iid unless it is the active issue
+// of the queue (ap) with a merge request, not the main-red fix, and its task
+// t's CI ended red on a pipeline of the pushed head. The tracking issue's
+// command checks the MR's head again when it runs (mrCommand).
+func validRetryJobs(ap *aiv1.AutopilotStatus, t *aiv1.AgentTask, iid int64) error {
+	if ap.MainRedFix != nil && ap.MainRedFix.IID == iid {
+		return fmt.Errorf("#%d is the fix of the red default branch, not an issue of the queue", iid)
+	}
+	if err := activeMR(ap, iid); err != nil {
+		return err
+	}
+	var ci *aiv1.CIStatus
+	if t != nil {
+		ci = t.Status.CI
+	}
+	switch {
+	case t == nil || t.Status.Run.PushedSHA == "":
+		return fmt.Errorf("#%d has no pushed merge request", iid)
+	case ci == nil || ci.PipelineID == 0:
+		return fmt.Errorf("#%d has no pipeline yet", iid)
+	case ci.SHA != t.Status.Run.PushedSHA:
+		return fmt.Errorf("#%d's pipeline %d is not on the pushed head", iid, ci.PipelineID)
+	case ci.State == aiv1.CIStateSuccess:
+		return fmt.Errorf("#%d's pipeline %d is green", iid, ci.PipelineID)
+	case ci.State != aiv1.CIStateFailed && ci.State != aiv1.CIStateBaseFailing:
+		return fmt.Errorf("#%d's pipeline %d is not red (%s)", iid, ci.PipelineID, strings.ToLower(string(ci.State)))
 	}
 	return nil
 }

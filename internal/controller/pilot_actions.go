@@ -32,7 +32,7 @@ import (
 
 // pilotTools are the tools the pilot may propose; merging, closing and
 // pushing are none of them.
-var pilotTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"}
+var pilotTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"}
 
 // ownerTools are the operator's own options of budget prompts: an owner
 // chooses them, the model never proposes them (checkAction).
@@ -47,7 +47,7 @@ var answerTools = []string{"unskip", "startAnyway", "markDone"}
 var chatTools = append(slices.Clone(countedTools), "skip", "pause", "resume")
 
 // queueTools go through the tracking issue's commands.
-var queueTools = []string{"rebase", "mergeBase", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone"}
+var queueTools = []string{"rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone"}
 
 // proposalTTL is how long a proposal can be accepted.
 const proposalTTL = 24 * time.Hour
@@ -769,7 +769,7 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 		}
 		_, err := gl.RetryPipeline(ctx, spec.GitLab.Project, a.PipelineID)
 		return "", err
-	case "rebase", "mergeBase", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone":
+	case "rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone":
 		return "", r.queueCommand(ctx, st, aiv1.PilotCommand{Action: a, Owner: by, OnIssue: tracking})
 	case "markDone":
 		return "", markDone(ctx, gl, spec, st, how, a)
@@ -1023,6 +1023,8 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		s = fmt.Sprintf("**rebase** #%d: GitLab rebases its MR onto the default branch; the review holds if the change is unchanged", a.IssueIID)
 	case "mergeBase":
 		s = fmt.Sprintf("**mergeBase** #%d: the agent merges the default branch into its MR", a.IssueIID)
+	case "retryJobs":
+		s = fmt.Sprintf("**retryJobs** #%d: the failed jobs of its MR's red head pipeline run again", a.IssueIID)
 	case "skip":
 		s = fmt.Sprintf("**skip** #%d: autopilot leaves it out", a.IssueIID)
 	case "unskip":
