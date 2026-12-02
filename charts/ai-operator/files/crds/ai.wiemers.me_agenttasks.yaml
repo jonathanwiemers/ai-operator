@@ -1409,6 +1409,30 @@ spec:
                         iid:
                           format: int64
                           type: integer
+                        jobsRetry:
+                          description: |-
+                            JobsRetry is the last time an owner or the pilot had the failed jobs
+                            of the MR's red head pipeline run again; a rebase asked for an MR
+                            already on the default branch's head turns into that retry.
+                          properties:
+                            at:
+                              description: At is when the retry was asked for.
+                              format: date-time
+                              type: string
+                            head:
+                              description: Head is the MR's head commit the pipeline
+                                ran for.
+                              type: string
+                            pipelineID:
+                              description: PipelineID is the pipeline whose failed
+                                jobs run again.
+                              format: int64
+                              type: integer
+                          required:
+                          - at
+                          - head
+                          - pipelineID
+                          type: object
                         leftAt:
                           description: |-
                             LeftAt is when the issue left the queue. Set on the loose issues queue
@@ -1749,6 +1773,30 @@ spec:
                       iid:
                         format: int64
                         type: integer
+                      jobsRetry:
+                        description: |-
+                          JobsRetry is the last time an owner or the pilot had the failed jobs
+                          of the MR's red head pipeline run again; a rebase asked for an MR
+                          already on the default branch's head turns into that retry.
+                        properties:
+                          at:
+                            description: At is when the retry was asked for.
+                            format: date-time
+                            type: string
+                          head:
+                            description: Head is the MR's head commit the pipeline
+                              ran for.
+                            type: string
+                          pipelineID:
+                            description: PipelineID is the pipeline whose failed jobs
+                              run again.
+                            format: int64
+                            type: integer
+                        required:
+                        - at
+                        - head
+                        - pipelineID
+                        type: object
                       leftAt:
                         description: |-
                           LeftAt is when the issue left the queue. Set on the loose issues queue

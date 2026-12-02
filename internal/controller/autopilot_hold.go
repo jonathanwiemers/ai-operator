@@ -284,6 +284,9 @@ func (a *autopilot) stateHash() string {
 		if h := it.Hold; h != nil {
 			fmt.Fprintf(&b, " hold %s %q", h.Kind, h.Reason)
 		}
+		if r := it.JobsRetry; r != nil {
+			fmt.Fprintf(&b, " retry %s %d", r.Head, r.PipelineID)
+		}
 		if t := a.tasks[it.IID]; t != nil {
 			fmt.Fprintf(&b, " %s", t.Status.Run.PushedSHA)
 			if ci := t.Status.CI; ci != nil {

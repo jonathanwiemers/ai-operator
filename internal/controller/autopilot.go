@@ -203,8 +203,10 @@ type autopilot struct {
 	// pilotTask is the milestone's Coordinate task, if there is one.
 	pilotTask *aiv1.AgentTask
 	log       logr.Logger
-	// proj is read once per poll, when needed.
+	// proj is read once per poll, when needed; so is head, the default
+	// branch's head commit (defaultHead).
 	proj *gitlab.Project
+	head *string
 	// lane: this milestone drives the main-red issue, mainRed while red.
 	lane bool
 	// ahead are the older autopilot milestones of the project still open

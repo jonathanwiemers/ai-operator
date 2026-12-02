@@ -535,6 +535,12 @@ type AutopilotItem struct {
 	// +optional
 	HealedOn string `json:"healedOn,omitempty"`
 
+	// JobsRetry is the last time an owner or the pilot had the failed jobs
+	// of the MR's red head pipeline run again; a rebase asked for an MR
+	// already on the default branch's head turns into that retry.
+	// +optional
+	JobsRetry *ItemJobsRetry `json:"jobsRetry,omitempty"`
+
 	// MarkedReady is set once the operator marked the draft MR ready, or
 	// found it ready, to run CI. A draft again after that is a human holding
 	// it, or a run that left problems.
@@ -583,6 +589,16 @@ type AutopilotItem struct {
 	// the other issues go on.
 	// +optional
 	Hold *ItemHold `json:"hold,omitempty"`
+}
+
+// ItemJobsRetry records a retry of the failed jobs of an issue's MR.
+type ItemJobsRetry struct {
+	// Head is the MR's head commit the pipeline ran for.
+	Head string `json:"head"`
+	// PipelineID is the pipeline whose failed jobs run again.
+	PipelineID int64 `json:"pipelineID"`
+	// At is when the retry was asked for.
+	At metav1.Time `json:"at"`
 }
 
 // ItemHold is a hold on one issue of an autopilot milestone, the per-issue

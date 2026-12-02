@@ -3910,6 +3910,13 @@ export interface AutopilotItem {
    */
   healedOn?: string;
   /**
+   * JobsRetry is the last time an owner or the pilot had the failed jobs
+   * of the MR's red head pipeline run again; a rebase asked for an MR
+   * already on the default branch's head turns into that retry.
+   * +optional
+   */
+  jobsRetry?: ItemJobsRetry;
+  /**
    * MarkedReady is set once the operator marked the draft MR ready, or
    * found it ready, to run CI. A draft again after that is a human holding
    * it, or a run that left problems.
@@ -3968,6 +3975,23 @@ export interface AutopilotItem {
    * +optional
    */
   hold?: ItemHold;
+}
+/**
+ * ItemJobsRetry records a retry of the failed jobs of an issue's MR.
+ */
+export interface ItemJobsRetry {
+  /**
+   * Head is the MR's head commit the pipeline ran for.
+   */
+  head: string;
+  /**
+   * PipelineID is the pipeline whose failed jobs run again.
+   */
+  pipelineID: number /* int64 */;
+  /**
+   * At is when the retry was asked for.
+   */
+  at: string;
 }
 /**
  * ItemHold is a hold on one issue of an autopilot milestone, the per-issue

@@ -59,10 +59,29 @@ func (a *autopilot) healItem(ctx context.Context, it *aiv1.AutopilotItem) error 
 // mergeBase hands it to the agent) and says so on the tracking issue with
 // why; a pause it ends was resolved as res says (see resumeLine). The rebase goes first: if it fails,
 // nothing is said and the next poll tries again. Once it was requested,
-// requested runs (which records it).
+// requested runs (which records it). An MR already on the default branch's
+// head cannot be rebased: its failed jobs run again instead, or nothing
+// happens (rebaseRemedy).
 func (a *autopilot) rebaseActive(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask, why string, res resumption, requested func()) error {
+	remedy, refused, base, err := a.rebaseRemedy(ctx, it, mr, task)
+	switch {
+	case err != nil:
+		return err
+	case refused != "":
+		a.log.Info("autopilot does not rebase the active merge request", "issue", it.IID, "mr", mr.IID, "why", refused)
+		return nil
+	case remedy == remedyRetryJobs:
+		// A rebase exit of the ciRed hold or pause, so it ends.
+		return a.remedyActive(ctx, it, remedyRebase, fmt.Sprintf("!%d is already on `%s`: its failed jobs run again instead", mr.IID, base), res, func() error {
+			if err := a.retryJobs(ctx, it, mr, task); err != nil {
+				return err
+			}
+			requested()
+			return nil
+		})
+	}
 	a.log.Info("autopilot rebases the active merge request", "issue", it.IID, "mr", mr.IID, "why", why)
-	return a.remedyActive(ctx, it, "rebase", why, res, func() error {
+	return a.remedyActive(ctx, it, remedyRebase, why, res, func() error {
 		if err := a.rebase(ctx, it, mr, task); err != nil {
 			return err
 		}
@@ -145,6 +164,15 @@ func (a *autopilot) mrCommand(ctx context.Context, word, arg, by string) (string
 	case word == "mergeBase" && task.Spec.Source.MergeBaseFor == mr.SHA:
 		return refuse("the agent merged `%s` into this head of !%d before", base, mr.IID)
 	case word == "rebase":
+		remedy, refused, _, err := a.rebaseRemedy(ctx, it, mr, task)
+		switch {
+		case err != nil:
+			return "", false, err
+		case refused != "":
+			return refused + ".", false, nil
+		case remedy == remedyRetryJobs:
+			return fmt.Sprintf("!%d is already on `%s`: its failed jobs run again instead.", mr.IID, base), true, a.rebaseActive(ctx, it, mr, task, "", byCommand(by), func() {})
+		}
 		return fmt.Sprintf("Rebasing !%d.", mr.IID), true, a.rebaseActive(ctx, it, mr, task, fmt.Sprintf("%s asked to rebase !%d onto `%s`", by, mr.IID, base), byCommand(by), func() {})
 	}
 	a.log.Info("autopilot asks the agent to merge the default branch", "issue", it.IID, "mr", mr.IID, "by", by)

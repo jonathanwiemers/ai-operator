@@ -84,7 +84,9 @@ func (a *autopilot) rebased(ctx context.Context, it *aiv1.AutopilotItem, mr *git
 	case mr.MergeError != "":
 		return unrebased(fmt.Sprintf("the rebase of !%d failed: %s", mr.IID, mr.MergeError))
 	case mr.SHA == it.RebasedFrom && mr.DetailedMergeStatus == "mergeable":
-		// Nothing to rebase after all; the gate runs again.
+		// Nothing to rebase after all; the gate runs again. Rare: rebaseActive
+		// does not rebase an MR on the default branch's head.
+		a.log.Info("autopilot rebase changed nothing, the gate runs again", "mr", mr.IID, "sha", mr.SHA)
 		it.RebasedFrom, it.RebasedDiff, it.RebasedAt = "", "", nil
 		return nil
 	case mr.SHA == it.RebasedFrom && mr.DetailedMergeStatus == "conflict":

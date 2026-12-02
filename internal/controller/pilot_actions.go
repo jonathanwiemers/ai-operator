@@ -615,6 +615,9 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 				_, errs[i][j] = checkFlaky(ctx, gl, spec, project.Status.BotUserID, project.Status.MainHealth, a.IssueIID, flakyMilestone(spec, st), p.AcceptedBy != "")
 			} else if errs[i][j] == nil && a.Tool == "retryPipeline" {
 				errs[i][j] = checkRetryPipeline(project.Status.MainHealth, a.PipelineID)
+			} else if errs[i][j] == nil && a.Tool == "rebase" {
+				// Refused before it runs, so the intervention is refunded.
+				errs[i][j] = checkRebaseRemedy(ctx, gl, spec, st, tasks[a.IssueIID], a.IssueIID)
 			}
 			if errs[i][j] == nil && p.AcceptedBy == "" && a.Tool == "editSpec" {
 				errs[i][j] = errors.New("a spec edit needs an owner's yes")
