@@ -8,7 +8,8 @@ GitLab with `/agent move`.
 
 ## The queue
 
-A project page's *Milestones* tab starts with the queue. It lists the project's
+A project page's *Milestones* tab (*Queue*) shows the queue at the top of its
+*In progress* table, numbered #1, #2 and so on. It lists the project's
 open autopilot milestones in their [run order](../concepts/glossary.md#run-order),
 first at the top:
 
@@ -24,7 +25,7 @@ states are *Running*, *Holding for %N* (planned, waits for the first),
 
 Only the first milestone starts new issues. When it is done, it leaves the
 queue and the next one goes on. A new autopilot milestone joins at the
-bottom.
+bottom. The open milestones without a queue place follow, without a number.
 
 ## Move a milestone
 

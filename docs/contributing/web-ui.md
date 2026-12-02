@@ -1527,7 +1527,7 @@ history's day cells in the project sidebar keep scoped CSS (`.cells` in
   title comes from the project's milestone list (`%<iid>` without it),
   never *Loading…*.
 - The [RouteTabs](#routetabs) row follows; the header block holds nothing
-  else. A project's default tab is Milestones, its Cockpit the second (D1 of "Desk: Milestones and Issues first", R15 of the Cockpit spec):
+  else. A project's default tab is Milestones, then History, then the Cockpit (D1 of "Desk: Milestones and Issues first", R15 of the Cockpit spec):
   `Cockpit.vue` over the project's stream, `ProjectPinned.vue` pinning each
   milestone's `MilestoneNeeds` that has open needs (the views of the
   milestones the Inbox names and of those whose autopilot is not done);
@@ -2134,7 +2134,7 @@ phone, checks the button height and the sideways scroll, and asserts the
 
 ### Board
 
-The Board of a project (`web/src/components/ProjectBoards.vue`, the *Board* view of the Milestones tab, `?tab=milestones&view=board`, since R15) and of
+The Board of a project (`web/src/components/ProjectBoards.vue`, the *Issues* view of the Milestones tab, `?tab=milestones&view=issues`; the old `?view=board` is an alias) and of
 a milestone (`web/src/components/Board.vue`, the *Board* view of the
 Issues tab, `?tab=issues&view=board`, since R14 of the Cockpit spec), and its cards
 (`web/src/components/TaskCard.vue`), are Tailwind utilities and Nuxt UI
@@ -2658,12 +2658,16 @@ a path (decision 13 of the header and tabs milestone).
   cost is a dash when unknown, never $0. A user with research alone starts
   at `/research`.
 - **Project** (`/projects/<namespace>/<name>`, `projectTabsFor`):
-  *Cockpit* (default, the [project Cockpit](#cockpit)) *| Milestones |
-  Decisions | Metrics*, plus *Plans* with the feature `plans` (`?tab=plans` without it
-  opens *Cockpit*). *Milestones* has a *Milestones | Board* view switch
-  (`?view=board`, `ProjectBoards.vue`). The removed tabs
-  (`projectTabAliases`, R15): `activity` and `stream` → *Cockpit*;
-  `board` → `?tab=milestones&view=board`. An old `?panel=decisions` →
+  *Milestones* (default) *| History | Cockpit* (the [project Cockpit](#cockpit))
+  *| Decisions | Metrics*, plus *Loose issues* and *Plans* with their
+  features (`?tab=plans` without it opens *Milestones*). *Milestones* has a
+  *Queue | Issues* view switch (`?view=issues`, `ProjectBoards.vue`; Queue
+  has no `?view=`). *History* (`?tab=history`) holds `ProjectFinishing`,
+  then the done milestones, up to 200. The removed tabs
+  (`projectTabAliases`): `activity` and `stream` → *Cockpit*;
+  `board` → `{ tab: 'milestones', view: 'issues' }`; `projectAlias` also
+  rewrites `?view=board` to `?view=issues`, keeping the other parameters
+  and the hash. A milestone's `?view=board` keeps its meaning. An old `?panel=decisions` →
   `?tab=decisions` (`panelAliasQuery`).
 - **Milestone** (`…/milestones/<iid>`, `milestoneTabsFor`): *Cockpit*
   (default, see [Cockpit](#cockpit)) *| Issues | Decisions | Metrics*, then
@@ -2803,7 +2807,7 @@ inside it keeps it open; a link inside it closes it), focus returns to
 needs the full width: a milestone's Issues tab (the table's fixed columns).
 The e2e `context sheet …` cases check the project's closed sheet below
 1180 px (each way to close it, its fit), the column at 1180 px and that the
-Cockpit, Milestones and Board beside it do not scroll sideways;
+Cockpit, Milestones and Issues beside it do not scroll sideways;
 `project-cockpit.spec.ts` checks the sidebar's groups and links, History's
 day jump, the rail, the strip and the old links.
 
@@ -3007,6 +3011,12 @@ operator, like `/agent move`; see
 [Project Queue and Finishing](#project-queue-and-finishing)), and *Pause* /
 *Resume* send `{"cmd":"pause"}` / `{"cmd":"resume"}`. *Run next* and
 *Clear mark* are gone with the run-next marks.
+
+On the Desk the queue is the *In progress* table of a project's
+*Milestones* tab (Queue view), and Finishing is on its *History* tab. The
+Queue view's summary line comes from `milestonesSummary`
+(`web/src/milestoneRows.ts`): running, queued (the other queue entries),
+finishing and planned counts, zeros left out.
 
 Finishing lists done autopilot milestones whose Spec task still exists,
 oldest first, with what holds the close (`closeMilestone`): *Re-planning*,

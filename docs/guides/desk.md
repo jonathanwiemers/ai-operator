@@ -207,11 +207,10 @@ and leftovers. Old `?tab=overview` links open *Projects*; `activity` and `stream
 
 ## A project
 
-A project page has the tabs *Milestones | Cockpit | Decisions | Metrics*, and *Plans* with Desk chat. It opens on *Milestones*:
+A project page has the tabs *Milestones | History | Cockpit | Decisions | Metrics*, and *Plans* with Desk chat. It opens on *Milestones*:
 
-- **Milestones**: the project's [run-order queue](milestone-order-and-timeline.md#the-queue),
-  which owners drag into order, the [milestones that are finishing](steer-from-the-desk.md#the-queue-and-finishing),
-  and its milestones in progress and recently done. The switch on top shows the *Board* instead: one board per milestone, plus the issues without one (`?view=board`).
+- **Milestones**: a *Queue | Issues* switch. *Queue* starts with a summary line ("1 running · 3 queued · 1 finishing · 2 planned"). Then comes the *In progress* table: the [run-order queue](milestone-order-and-timeline.md#the-queue) first, numbered, which owners drag into order, then the other open milestones. *Recently done* shows the newest 5, with *All in History*. *Issues* shows one board per milestone, plus the issues without one (`?view=issues`).
+- **History**: the [milestones that are finishing](steer-from-the-desk.md#the-queue-and-finishing), with *Close issue*, then every done milestone, newest first, up to 200.
 - **Cockpit**: the stream of all the project's milestones. On top are the pinned cards of every milestone that waits for you, each under the milestone's name: its problems, proposals and questions, answered there.
   *Talk to the pilot* opens that milestone's Cockpit, which has the message box; the project page has none.
   Below come a line per running issue that links to its milestone, a search, and one thread per milestone and issue, the newest activity on top, with runs, CI and reviews folded into groups (open one, or *Expand all*).
@@ -225,7 +224,7 @@ The **Now & next** sidebar on the right shows what runs in all the project's mil
 At the bottom, *History* (closed until you open it) shows the active milestone's companions and the last 30 days. Pick a day to page the Cockpit back to it; *Back to now* returns.
 You can collapse the sidebar to a rail with the counts, as on a milestone. Below 1180 px the Now strip under the header opens it from the right; Escape closes it.
 
-Old links open where their content is now: `?tab=activity` and `stream` open *Cockpit*, `?panel=queue` opens the sidebar, `?panel=decisions` the *Decisions* tab (the milestone you picked stays), and `?tab=board` the *Board* of *Milestones* (`?tab=milestones&view=board`).
+Old links open where their content is now: `?tab=activity` and `stream` open *Cockpit*, `?panel=queue` opens the sidebar, `?panel=decisions` the *Decisions* tab (the milestone you picked stays), and `?tab=board` and `?view=board` open *Issues* on *Milestones* (`?view=issues`).
 
 ## A milestone
 

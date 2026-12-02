@@ -316,8 +316,8 @@ Each kind and its ways out are in [When autopilot pauses](pauses.md).
 
 ## The queue and finishing
 
-A project's *Milestones* tab lists its open autopilot milestones in the order
-they run: *Running*, *Holding for %N* (planned, waits for the first),
+A project's *Milestones* tab (*Queue*) lists its open autopilot milestones in
+the *In progress* table, queue first, in the order they run: *Running*, *Holding for %N* (planned, waits for the first),
 *Waiting to plan*, *Paused* or *Budget*, each with its issues done and its
 spend. With the `chat` grant each row has:
 
@@ -326,7 +326,7 @@ spend. With the `chat` grant each row has:
   [Order milestones and read the timeline](milestone-order-and-timeline.md#move-a-milestone).
 - *Pause* and *Resume*, as on the pause card.
 
-Below, *Finishing* lists done milestones still open in GitLab, oldest first,
+On the project's *History* tab, *Finishing* lists done milestones still open in GitLab, oldest first,
 with what holds each: a re-plan, the retrospective being written, follow-ups
 to settle, open issues, or companions not landed. *Close issue* closes an
 open issue in your name with a note, for owners with the `steer` grant and
