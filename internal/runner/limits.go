@@ -22,6 +22,8 @@ type UsageLimitError struct {
 	// Soft marks a usage window over agents.fallbackAtPercent: it only
 	// routes to a fallback, it is never recorded or deferred.
 	Soft bool
+	// Credit marks an empty API credit ("credit balance is too low").
+	Credit bool
 	// Model is the limited role's model. FallbackEngine and FallbackModel
 	// name its fallback when that is limited as well, until FallbackUntil:
 	// then no agent of the role has usage left.
@@ -50,10 +52,16 @@ func AsUsageLimit(err error) (*UsageLimitError, bool) {
 // "5-hour limit reached", "rate_limit_error", "429 Too Many Requests",
 // "overloaded_error", "You've hit your usage limit", "You've hit your
 // session limit · resets 3pm", "You've hit your 5-hour limit · resets 4pm".
+// "Your credit balance is too low to access the Anthropic API. Please go to
+// Plans & Billing to upgrade or purchase credits." and Claude Code's "Credit
+// balance too low · Add funds: https://console.anthropic.com/settings/billing".
 // Bare status codes are deliberately not matched: API limit errors carry
 // rate_limit_error / overloaded_error anyway, and a stray "429" elsewhere
 // must not turn a real failure into an endless deferral.
-var limitPatterns = regexp.MustCompile(`(?i)(usage limit|limit reached|hit your (?:[\w-]+ )?limit|rate[ _-]?limit|too many requests|overloaded|quota exceeded|exceeded your .*quota)`)
+var limitPatterns = regexp.MustCompile(`(?i)(usage limit|limit reached|hit your (?:[\w-]+ )?limit|rate[ _-]?limit|too many requests|overloaded|quota exceeded|exceeded your .*quota|credit balance (?:is )?too low)`)
+
+// creditPattern marks a limit that is an empty API credit.
+var creditPattern = regexp.MustCompile(`(?i)credit balance (?:is )?too low`)
 
 // MaxDeferrals bounds how often one run request is deferred before it is
 // reported as failed, in case an error is mistaken for a usage limit.
@@ -90,7 +98,7 @@ func classifyLimit(engine aiv1.Engine, err error, res *Result) error {
 	if match == "" {
 		return err
 	}
-	lim := &UsageLimitError{Engine: engine, Message: strings.TrimSpace(tail(text, 300))}
+	lim := &UsageLimitError{Engine: engine, Message: strings.TrimSpace(tail(text, 300)), Credit: creditPattern.MatchString(text)}
 	if m := ownReset.FindStringSubmatch(text); m != nil {
 		lim.ResetAt, _ = time.Parse(time.RFC3339, m[1])
 	} else if m := resetEpoch.FindStringSubmatch(text); m != nil {

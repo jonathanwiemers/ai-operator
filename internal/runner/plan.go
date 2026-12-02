@@ -296,7 +296,8 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 			st.setSession("plan", role.Engine, res.SessionID)
 		}
 	}
-	err = classifyLimit(role.Engine, err, res)
+	p.projectSpec = spec
+	err = p.classifyLimit(role.Engine, err, res)
 	if lim, ok := AsUsageLimit(err); ok {
 		return out, sha, call, shortUsageLimit(lim)
 	}

@@ -154,3 +154,85 @@ func TestAgentCallClaudeAPI(t *testing.T) {
 		t.Errorf("claude-api call %+v differs from the claude one %+v", c, want)
 	}
 }
+
+func TestClassifyCreditBalanceLimit(t *testing.T) {
+	for _, msg := range []string{
+		"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+		"Credit balance too low · Add funds: https://console.anthropic.com/settings/billing",
+	} {
+		lim, ok := AsUsageLimit(classifyLimit(aiv1.EngineClaudeAPI, remoteErr(msg), nil))
+		if !ok || lim.Engine != aiv1.EngineClaudeAPI || !lim.Credit || !lim.ResetAt.IsZero() {
+			t.Errorf("%q: %+v, want a credit limit of claude-api without a reset", msg, lim)
+		}
+	}
+	if lim, _ := AsUsageLimit(classifyLimit(aiv1.EngineClaude, remoteErr("429 Too Many Requests"), nil)); lim == nil || lim.Credit {
+		t.Errorf("a rate limit is not a credit limit: %+v", lim)
+	}
+}
+
+// A credit limit resets on the next credit reset day when the project has a
+// credit for the engine, and backs off otherwise.
+func TestCreditLimitReset(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	msg := remoteErr("Credit balance too low · Add funds")
+	for name, tc := range map[string]struct {
+		credits []aiv1.EngineCreditSpec
+		want    time.Time
+	}{
+		"credit":    {[]aiv1.EngineCreditSpec{{Engine: aiv1.EngineClaudeAPI, USD: "100", ResetDay: 1}}, time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
+		"reset day": {[]aiv1.EngineCreditSpec{{Engine: aiv1.EngineClaudeAPI, USD: "100", ResetDay: 15}}, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)},
+		"other":     {[]aiv1.EngineCreditSpec{{Engine: aiv1.EngineClaude, USD: "100", ResetDay: 1}}, time.Time{}},
+		"none":      {nil, time.Time{}},
+	} {
+		r := &Runner{Now: func() time.Time { return now }}
+		r.projectSpec.Agents.Credits = tc.credits
+		lim, ok := AsUsageLimit(r.classifyLimit(aiv1.EngineClaudeAPI, msg, nil))
+		if !ok || !lim.ResetAt.Equal(tc.want) {
+			t.Errorf("%s: %+v, want reset %v", name, lim, tc.want)
+		}
+	}
+}
+
+// creditEngine answers every call with the API's empty-credit message.
+type creditEngine struct{}
+
+func (creditEngine) Run(context.Context, Invocation) (*Result, error) {
+	return nil, remoteErr("Your credit balance is too low to access the Anthropic API.")
+}
+
+// A reviewer on claude-api runs on its cursor fallback when the API says the
+// credit is used up.
+func TestCreditBalanceReviewRunsOnTheFallback(t *testing.T) {
+	rec := &recordedEngine{next: &scriptedEngine{}}
+	e := newLimitEnv(t, rec)
+	tmp := e.tmp
+	e.r.Agent = serveAgent(t, &AgentServer{Agent: &LocalAgent{
+		Workspace:  &Workspace{Dir: filepath.Join(tmp, "agent", "repo"), AuthorName: "AI Operator", AuthorEmail: "ai@example.com"},
+		Workspaces: filepath.Join(tmp, "agent"),
+		Engines: map[aiv1.Engine]Engine{aiv1.EngineClaude: rec, aiv1.EngineCursor: rec,
+			aiv1.EngineClaudeAPI: creditEngine{}},
+		Exchange: e.r.Exchange,
+	}})
+	ctx := context.Background()
+	var project aiv1.AgentProject
+	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop"}, &project); err != nil {
+		t.Fatal(err)
+	}
+	project.Spec.Agents.Review.RoleSpec = aiv1.RoleSpec{Engine: aiv1.EngineClaudeAPI, Model: "claude-sonnet-5-5", Effort: "medium",
+		Fallback: &aiv1.RoleFallback{Engine: aiv1.EngineCursor, Model: "auto"}}
+	project.Spec.Agents.Models = append(aiv1.DefaultModels(), aiv1.ModelOption{Engine: aiv1.EngineCursor, Model: "auto"})
+	if err := e.k8s.Update(ctx, &project); err != nil {
+		t.Fatal(err)
+	}
+	if !e.step() {
+		t.Fatal("the run must not be deferred: the reviewers have a fallback")
+	}
+	for _, reviewer := range []string{"bugbot", "security"} {
+		if models := rec.models(reviewer); len(models) == 0 || models[len(models)-1] != "auto" {
+			t.Errorf("%s must review on cursor/auto, ran %v", reviewer, models)
+		}
+	}
+	if l := e.task().Status.Run.UsageLimits; len(l) != 1 || l[0].Engine != aiv1.EngineClaudeAPI {
+		t.Fatalf("the task must publish claude-api's limit, got %+v", l)
+	}
+}

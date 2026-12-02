@@ -181,6 +181,19 @@ func (r *Runner) nearLimit(ctx context.Context, role aiv1.RoleSpec) *UsageLimitE
 		Message: fmt.Sprintf("%s window is at %d %% (fallbackAtPercent: %d)", w.Name, w.Percent, *at)}
 }
 
+// classifyLimit is classifyLimit with the project's credits: an empty API
+// credit lasts until the engine's next credit reset day. Without a credit for
+// the engine the reset stays zero and the usual backoff applies.
+func (r *Runner) classifyLimit(engine aiv1.Engine, err error, res *Result) error {
+	err = classifyLimit(engine, err, res)
+	if lim, ok := AsUsageLimit(err); ok && lim.Credit {
+		if credit, ok := r.projectSpec.Agents.Credit(lim.Engine); ok {
+			_, lim.ResetAt = aiv1.CreditPeriod(int(credit.ResetDay), r.now())
+		}
+	}
+	return err
+}
+
 // resetOrBackoff is a limit's reset time, or lifecycle.usageLimitBackoff from
 // now when the engine named none.
 func (r *Runner) resetOrBackoff(reset time.Time) time.Time {

@@ -76,7 +76,7 @@ func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocatio
 			lost := r.agentLost(ctx, err, start)
 			cpReason := ""
 			if lost == nil {
-				err = classifyLimit(role.Engine, err, res)
+				err = r.classifyLimit(role.Engine, err, res)
 				// The agent is up: save the work of an implementer call cut off.
 				cpReason = r.cutReason(ctx, inv, res, err)
 				// A checkpoint saves nothing of a merge in progress but

@@ -253,7 +253,7 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 			r.Log.Error(err, "saving the chat session")
 		}
 	}
-	err = classifyLimit(role.Engine, err, res)
+	err = r.classifyLimit(role.Engine, err, res)
 
 	text := ""
 	var call *aiv1.AgentCall
