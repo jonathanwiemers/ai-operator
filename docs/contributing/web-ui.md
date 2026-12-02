@@ -228,7 +228,9 @@ How it works:
   people carries markdown (bold, lists, links). A path without a fixture answers 404 and fails the
   check, naming the path. `/api/v1/events` answers an empty event stream.
   The browser's clock is fixed at 2026-11-10 12:00 UTC.
-- **Checks.** For each route and width (`web/e2e/desk.spec.ts`):
+- **Checks.** For each route and width (`web/e2e/desk-routes.spec.ts`; the
+  shared routes and helpers are in `web/e2e/desk.ts`, and each other
+  `desk-*.spec.ts` file checks one area):
   - the page and the content pane (`main` in `App.vue`) do not scroll
     sideways (`scrollWidth` equals `clientWidth`)
   - no CSP violation (`securitypolicyviolation` events and CSP console
@@ -621,7 +623,7 @@ different depths (`TaskBody` on the Task page and inside the issue page's
 *Task* section), it picks the element by level and keeps the look with the
 `.h3` class of `style.css`. Markdown headings render as bold paragraphs;
 only research reports pass a `headingLevel` (`h3`, clamped at `h6`). The
-route loop in `desk.spec.ts` reads the outline from the accessibility tree:
+route loop in `desk-routes.spec.ts` reads the outline from the accessibility tree:
 one `h1`, and no heading more than one level below the one before it.
 
 ### Building blocks
@@ -2063,7 +2065,7 @@ problem links, the live lines and axe; color-contrast is left to R6 (#641),
 as on the cards it reuses. `web/e2e/cockpit-composer.spec.ts` checks the
 order from the composer to *Load older*, *Show earlier*, a sent message as
 the latest exchange, the composer per grant, no pilot, a stored milestone,
-the old pilot links, the phone placement and axe; `desk.spec.ts` flow 3 sends a message and hears
+the old pilot links, the phone placement and axe; `desk-screen-reader.spec.ts` flow 3 sends a message and hears
 the answer. `project-cockpit.spec.ts` and `overview-cockpit.spec.ts` check
 the two wider Cockpits, `milestone-panel.spec.ts` the panel and
 `inbox-handled.spec.ts` an Inbox link to its card.

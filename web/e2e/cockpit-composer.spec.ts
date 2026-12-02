@@ -7,7 +7,7 @@
 // pinned cards, the threads, newest on top, and Load older last. A sent
 // message shows as the latest exchange with its answer. The composer is not
 // sticky. The old pilot drawer links (?pilot=1, ?tab=pilot) open the
-// Cockpit and lose their parameters. Hearing the answer is desk.spec.ts's
+// Cockpit and lose their parameters. Hearing the answer is desk-screen-reader.spec.ts's
 // flow 3. Run with npm run e2e (built UI, Chromium).
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'

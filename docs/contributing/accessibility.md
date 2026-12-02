@@ -17,7 +17,7 @@ than VoiceOver are out of scope.
 
 ## The axe gate
 
-`web/e2e/desk.spec.ts` runs axe (`@axe-core/playwright`) inside the route
+`web/e2e/desk-routes.spec.ts` runs axe (`@axe-core/playwright`) inside the route
 loop, so every route in `routes` is checked without a second list:
 
 - at 375 px and at the route's widest size (1280 px, or 1180 px for the
@@ -161,7 +161,7 @@ says an open item's status when it changes, not on the first load.
 ## VoiceOver checklist
 
 An agent cannot run VoiceOver, so each flow is an e2e test driven by
-keyboard only (`test.describe('screen reader flows')` in `desk.spec.ts`,
+keyboard only (`test.describe('screen reader flows')` in `desk-screen-reader.spec.ts`,
 at 1280 and 375 px, Chromium). At each step the test checks the focused
 element's role and name, the ARIA snapshot of the region and what the
 announcer says. Each flow starts with Tab to "Skip to content" and Enter.

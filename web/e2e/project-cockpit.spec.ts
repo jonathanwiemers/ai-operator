@@ -251,7 +251,7 @@ for (const old of ['activity', 'stream']) {
 
 // The old link to the panel's Decisions view opens the Decisions tab (R6 of
 // "Desk: the Cockpit newest first by issue"), keeping ?milestone=; the
-// tab's milestone select is in desk.spec.ts ("milestone decisions").
+// tab's milestone select is in desk-decisions.spec.ts ("milestone decisions").
 test('?panel=decisions opens the Decisions tab, keeping the milestone@1280', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, `${projectPath}?milestone=14&panel=decisions`, 1280)
   await expect(page).toHaveURL(new RegExp(`${projectPath}\\?milestone=14&tab=decisions$`))

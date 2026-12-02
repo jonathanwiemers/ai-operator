@@ -1,0 +1,697 @@
+// Browser checks of the Desk (docs/contributing/web-ui.md, "Checks"): costs, Metrics and Spend:
+// filters, charts, legends and tables.
+// Shared routes and helpers are in e2e/desk.ts.
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { now } from './fixtures'
+import { widths, routes, type Problems, mockAPI, watch } from './desk'
+
+// The Costs page (views/Metrics.vue, R7): the rail links to it, the filters
+// come from the URL, and a changed filter replaces the query and refetches
+// in the browser's time zone, without a reload.
+test('costs filters live in the URL, no reload@1280', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  const requests: URLSearchParams[] = []
+  page.on('request', (req) => {
+    const u = new URL(req.url())
+    if (u.pathname === '/api/v1/costs') requests.push(u.searchParams)
+  })
+  await page.setViewportSize(widths[2]!)
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.goto(route.path)
+  await route.ready(page)
+  await expect(page.locator('[data-rail-metrics]').first()).toHaveAttribute('aria-current', 'page')
+  expect(Object.fromEntries(requests[0]!)).toMatchObject({ range: '30d', group: 'project', project: 'team-a/shop' })
+  expect(requests[0]!.get('tz')).toBeTruthy()
+
+  await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true))
+  await page.locator('[data-filter=group]').click()
+  await page.getByRole('option', { name: 'kind', exact: true }).click()
+  await expect(page).toHaveURL(/\/metrics\?group=kind&project=team-a(%2F|\/)shop$/)
+  await expect.poll(() => requests.at(-1)?.get('group')).toBe('kind')
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), 'no reload').toBe(true)
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// The Metrics filters (decision 8, #630): below 760 px the grouping and the
+// value filters sit in a sheet from the bottom behind "Filters (n)"; a pick
+// replaces the query, and Back closes the sheet. From 760 px they are inline.
+test('metrics filters in a sheet on a phone@375', async ({ page, baseURL }, testInfo) => {
+  const route = routes.find((r) => r.name === 'metrics')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  const requests: URLSearchParams[] = []
+  page.on('request', (req) => {
+    const u = new URL(req.url())
+    if (u.pathname === '/api/v1/costs') requests.push(u.searchParams)
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.goto('/metrics?range=30d')
+  await route.ready(page)
+
+  // The range stays beside the header actions; the value filters are hidden.
+  await expect(page.locator('[data-filter=range]')).toBeVisible()
+  for (const f of ['group', 'project', 'kind', 'engine']) await expect(page.locator(`[data-filter=${f}]`)).toHaveCount(0)
+  const open = page.locator('[data-filters-open]')
+  await expect(open).toHaveText('Filters')
+
+  await open.click()
+  const sheet = page.getByRole('dialog', { name: 'Filters' })
+  await expect(sheet).toBeVisible()
+  await sheet.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)))
+  await sheet.locator('[data-filter=project]').click()
+  await page.getByRole('option', { name: 'team-a/shop', exact: true }).click()
+  await expect(page).toHaveURL(/\/metrics\?project=team-a(%2F|\/)shop$/)
+  await expect.poll(() => requests.at(-1)?.get('project')).toBe('team-a/shop')
+  await expect(sheet.locator('[data-filter=project]')).toContainText('team-a/shop')
+  const shot = join(testInfo.project.outputDir, '..', 'screenshots', 'metrics-filters-sheet@375.png')
+  await page.screenshot({ path: shot })
+  await testInfo.attach('screenshot', { path: shot, contentType: 'image/png' })
+
+  // Back closes the sheet and keeps the filter.
+  await page.goBack()
+  await expect(sheet).toBeHidden()
+  await expect(page).toHaveURL(/\/metrics\?project=team-a(%2F|\/)shop$/)
+  await expect(open).toHaveText('Filters (1)')
+  problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+test('metrics filters inline from 760 px@1180', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics-filtered')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  await page.setViewportSize({ width: 1180, height: 800 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.goto(route.path)
+  await route.ready(page)
+
+  await expect(page.locator('[data-filters-open]')).toHaveCount(0)
+  const tops = new Set<number>()
+  for (const f of ['group', 'project', 'kind', 'engine']) {
+    const box = (await page.locator(`[data-filter=${f}]`).boundingBox())!
+    tops.add(Math.round(box.y))
+  }
+  expect(tops.size, 'the filters sit in one row').toBe(1)
+  await expect(page.locator('[data-filter=kind]')).toContainText('implement')
+  // The menus search: typing narrows the engines.
+  await page.locator('[data-filter=engine]').click()
+  await page.getByPlaceholder('Search…').fill('curs')
+  await expect(page.getByRole('option')).toHaveText(['cursor'])
+  await page.getByRole('option', { name: 'cursor' }).click()
+  await expect(page).toHaveURL(/engine=cursor/)
+  // A custom range shows the dates, each named by its label.
+  await page.getByRole('combobox', { name: 'Range' }).click()
+  await page.getByRole('option', { name: 'Custom' }).click()
+  await expect(page.getByRole('textbox', { name: 'From' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'To' })).toBeVisible()
+  problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// The old /costs URL redirects to /metrics with the same filters, and a project
+// stream links to its per-project view.
+test('costs redirects to metrics with the same filters@1280', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  const requests: URLSearchParams[] = []
+  page.on('request', (req) => {
+    const u = new URL(req.url())
+    if (u.pathname === '/api/v1/costs') requests.push(u.searchParams)
+  })
+  await page.setViewportSize(widths[2]!)
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.goto('/costs?range=7d&project=team-a/shop')
+  await route.ready(page)
+  await expect(page).toHaveURL(/\/metrics\?range=7d&project=team-a(%2F|\/)shop$/)
+  expect(Object.fromEntries(requests[0]!)).toMatchObject({ range: '7d', project: 'team-a/shop' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Metrics' })).toBeVisible()
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Spend over time (views/Metrics.vue, R9; e2e/fixtures/costs.ts): the canvas's
+// summary, the legend's totals and the table view's figures agree, and the
+// bars take the token colours of the scheme, re-read when it changes.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`costs Spend over time legend, table and colours@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const chart = page.locator('[data-chart=spend]')
+    await expect(chart.locator('canvas')).toHaveAttribute(
+      'aria-label',
+      /^Known cost per day by project, .+: \$114\.68 known in total\. Largest: team-a\/shop, \$105\.00\./,
+    )
+    const legend = chart.locator('[data-chart-legend] li')
+    await expect(legend).toHaveText([/team-a\/shop\s*\$105\.00/, /rather-long-name\.example\s*\$8\.00/, /research\/payments-news\s*\$1\.68/])
+
+    // The table is in the accessibility tree before the toggle shows it.
+    const table = chart.getByRole('table')
+    await expect(table).toBeAttached()
+    await expect(chart.locator('[data-chart-table] > [role=group]')).toHaveClass(/\bsr-only\b/)
+    await expect(table.getByRole('row')).toHaveCount(31)
+    await chart.getByRole('button', { name: 'Show as table' }).click()
+    await expect(table).toBeVisible()
+    const first = table.getByRole('row').nth(1)
+    for (const text of ['$1.50', '$0.80', '$0', '$2.30', '+ 1 unknown call']) await expect(first).toContainText(text)
+
+    // The opaque colours drawn on the canvas.
+    const drawn = () =>
+      page.evaluate(() => {
+        const c = document.querySelector<HTMLCanvasElement>('[data-chart=spend] canvas')!
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+        const seen = new Set<string>()
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) seen.add(`rgb(${d[i]}, ${d[i + 1]}, ${d[i + 2]})`)
+        return [...seen]
+      })
+    const swatch = () => legend.first().locator('i').evaluate((e) => getComputedStyle(e).backgroundColor)
+    const light = await swatch()
+    expect(await drawn(), 'light bars').toContain(light)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+    const dark = await swatch()
+    expect(dark).not.toBe(light)
+    await expect.poll(drawn, { message: 'dark bars' }).toContain(dark)
+    expect(await drawn(), 'no light bar left').not.toContain(light)
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// This month (views/Metrics.vue, R10; e2e/fixtures/costs.ts's month): month to
+// date against the same days of last month, the dashed line named in the
+// legend and the table, and both lines drawn.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`costs This month legend and table@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const chart = page.locator('[data-chart=month]')
+    await expect(chart.locator('canvas')).toHaveAttribute(
+      'aria-label',
+      'This month to day 10: $42.00 known; the same days of last month, 1 to 10: $31.00 known (+35%). The dashed line is last month. The table view lists every day.',
+    )
+    const legend = chart.locator('[data-chart-legend] li')
+    await expect(legend).toHaveText([
+      /This month \(Nov 2026\)\s*\$42\.00\s*to date, day 10, \+35%/,
+      /Last month \(Oct 2026\), dashed\s*\$31\.00\s*the same days, 1 to 10/,
+    ])
+    await expect(legend.nth(1).locator('i')).toHaveClass(/border-dashed/)
+
+    const table = chart.getByRole('table')
+    await chart.getByRole('button', { name: 'Show as table' }).click()
+    await expect(table).toBeVisible()
+    const head = table.getByRole('row').first()
+    for (const text of ['Day', 'This month (Nov 2026)', 'Last month (Oct 2026), dashed']) await expect(head).toContainText(text)
+    await expect(table.getByRole('row')).toHaveCount(32)
+    const day10 = table.getByRole('row').nth(10)
+    for (const text of ['10', '$42.00', '$31.00']) await expect(day10).toContainText(text)
+    // After today this month has no point, last month goes on.
+    const day31 = table.getByRole('row').nth(31)
+    for (const text of ['31', '–', '$96.10']) await expect(day31).toContainText(text)
+
+    // Both lines are drawn, each in its legend's colour: the solid one in
+    // --chart-1, the dashed one in --chart-other (antialiased, so near).
+    const solid = await legend.nth(0).locator('i').evaluate((e) => getComputedStyle(e).backgroundColor)
+    const dashed = await legend.nth(1).locator('i').evaluate((e) => getComputedStyle(e).borderTopColor)
+    const near = (color: string) =>
+      page.evaluate((color) => {
+        const want = (color.match(/\d+/g) ?? []).slice(0, 3).map(Number)
+        const c = document.querySelector<HTMLCanvasElement>('[data-chart=month] canvas')!
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3]! < 250) continue
+          if (want.every((v, k) => Math.abs(d[i + k]! - v) <= 12)) return true
+        }
+        return false
+      }, color)
+    expect(await near(solid), 'solid line').toBe(true)
+    expect(await near(dashed), 'dashed line').toBe(true)
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Where it goes (components/WhereItGoes.vue, R11): bars by project, kind,
+// model or engine; project, kind and engine rows are filter links, model rows
+// are not.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`costs Where it goes rows are filter links@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const chart = page.locator('[data-chart=where]')
+    await expect(chart.locator('canvas')).toHaveAttribute('aria-label', /^Known cost by project: \$133\.85 in total/)
+    const legend = chart.locator('[data-chart-legend] li')
+    await expect(legend).toHaveCount(2)
+    await expect(legend.first().getByRole('link')).toHaveAttribute('href', /^\/metrics\?project=team-a(%2F|\/)shop$/)
+
+    await chart.locator('[data-where-dimension]').getByRole('tab', { name: 'model', exact: true }).click()
+    await expect(chart.locator('[data-chart-legend] li')).toHaveCount(2)
+    await expect(chart.locator('[data-chart-legend] a')).toHaveCount(0)
+
+    await chart.locator('[data-where-dimension]').getByRole('tab', { name: 'engine', exact: true }).click()
+    await chart.locator('[data-chart-legend] a', { hasText: 'cursor' }).click()
+    await expect(page).toHaveURL(/\/metrics\?.*engine=cursor$/)
+    // On a phone the filters sit behind Filters (n): project and engine.
+    if (width < 760) await expect(page.locator('[data-filters-open]')).toHaveText('Filters (2)')
+    else await expect(page.locator('[data-filter=engine]')).toContainText('cursor')
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Tokens (views/Metrics.vue, R12): four token types and the cache-read share in
+// the legend and the table; the mixed-basis note appears once and the
+// unmetered calls are named.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`costs Tokens legend, notes and table@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const chart = page.locator('[data-chart=tokens]')
+    await expect(chart.locator('canvas')).toHaveAttribute('aria-label', /^Metered tokens per bucket, .+cache-read share \d+(\.\d)?%/)
+    await expect(chart.locator('[data-chart-legend] li')).toHaveText([/Input/, /Output/, /Cache read/, /Cache write/, /Cache-read share\s*\d+(\.\d)?%/])
+    await expect(page.locator('[data-costs-basis]')).toHaveCount(1)
+    await expect(chart.locator('[data-costs-basis]')).toContainText('on the old token basis')
+    await expect(chart.locator('[data-costs-unmetered]')).toContainText('3 calls not metered')
+    await chart.getByRole('button', { name: 'Show as table' }).click()
+    await expect(chart.getByRole('table')).toBeVisible()
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Pauses (components/MetricsPauses.vue, R15; e2e/fixtures/metrics.ts): the
+// milestone's scenario on team-a/shop, with no sideways scrolling on a phone;
+// a longest-pause row opens the milestone's Pilot tab. With kind and range
+// 90d the section names the filter and the truncation.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`metrics Pauses tiles, tables and longest@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const section = page.locator('[data-metrics-pauses]')
+    await section.scrollIntoViewIfNeeded()
+    await expect(section.locator('[data-tile=count] dd')).toHaveText('3')
+    await expect(section.locator('[data-tile=open] dd')).toHaveText('1')
+    await expect(section.locator('[data-chart=pauses] canvas[role=img]')).toBeVisible()
+    await expect(section.locator('[data-chart=paused-hours] canvas[role=img]')).toBeVisible()
+    await expect(section.locator('[data-chart=pauses] [data-chart-legend] li').first()).toHaveText(/CI is red\s*2/)
+    const kind = section.locator('[data-pauses-table=kind] tbody tr').filter({ hasText: 'CI is red' })
+    await expect(kind).toContainText('2')
+    await expect(kind).toContainText('2h 30m')
+    // Each cell carries its column label too (DataList's phone cards).
+    const resolver = section.locator('[data-pauses-table=resolver] tbody tr')
+    await expect(resolver).toHaveCount(1)
+    await expect(resolver).toHaveText(/owner.*2$/)
+    // The project filter is set: no per-project table.
+    await expect(section.locator('[data-pauses-table=project]')).toHaveCount(0)
+    await expect(section.locator('[data-metrics-filter-note], [data-pauses-truncated]')).toHaveCount(0)
+    await section.locator('[data-chart=pauses]').getByRole('button', { name: 'Show as table' }).click()
+    await expect(section.locator('[data-chart=pauses]').getByRole('table')).toBeVisible()
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+    const budget = section.locator('[data-pauses-table=longest] tbody tr').first()
+    await expect(budget).toContainText('The budget is used')
+    await expect(budget).toContainText('open')
+    await budget.locator('[data-long-pause]').click()
+    // The pause link is the server's old ?tab=pilot: the Cockpit, with the
+    // composer to the pilot at its bottom.
+    await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/14\?tab=cockpit$/)
+    await expect(page.locator('main [data-cockpit-composer]')).toBeVisible()
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+test('metrics Pauses notes and per project without a project filter@375', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics-filtered')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.goto(route.path)
+  await route.ready(page)
+
+  const section = page.locator('[data-metrics-pauses]')
+  await expect(section.locator('[data-metrics-filter-note]')).toHaveText('Kind and engine filter cost and tokens only')
+  await expect(section.locator('[data-pauses-truncated]')).toContainText('only the newest 20000 pause events')
+  await expect(section.locator('[data-tile=count] dd')).toHaveText('4')
+  await expect(section.locator('[data-pauses-table=project] tbody tr')).toHaveCount(2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+  problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Code and Flow (components/MetricsCode.vue and MetricsFlow.vue, R14;
+// e2e/fixtures/metrics.ts): one project's tiles and charts with no sideways
+// scrolling on a phone, and no per-project table with the project filter.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`metrics Code and Flow tiles and charts@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    // The sections in order: Tokens, Code, Flow, Pauses.
+    await expect(page.locator('main h2')).toContainText(['Tokens', 'Code', 'Flow', 'Pauses'])
+    const code = page.locator('[data-metrics-code]')
+    await code.scrollIntoViewIfNeeded()
+    await expect(code.locator('[data-tile=written] dd').first()).toHaveText('+1200/−300')
+    await expect(code.locator('[data-tile=production] dd')).toHaveText('+240/−30')
+    await expect(code.locator('[data-tile=tests] dd')).toHaveText('+360/−0')
+    await expect(code.locator('[data-tile=per100] dd').first()).toHaveText('$4.32')
+    await expect(code.locator('[data-chart=code] canvas[role=img]')).toBeVisible()
+    await expect(code.locator('[data-code-table=project]')).toHaveCount(0)
+    await code.locator('[data-chart=code]').getByRole('button', { name: 'Show as table' }).click()
+    await expect(code.locator('[data-chart=code]').getByRole('table')).toBeVisible()
+
+    const flow = page.locator('[data-metrics-flow]')
+    await flow.scrollIntoViewIfNeeded()
+    await expect(flow.locator('[data-tile=wall] dd')).toHaveText('3h 20m')
+    await expect(flow.locator('[data-tile=agent] dd')).toHaveText('52m')
+    await expect(flow.locator('[data-tile=review] dd')).toHaveText('1.5')
+    await expect(flow.locator('[data-tile=fix] dd')).toHaveText('0.5')
+    await expect(flow.locator('[data-chart=flow] canvas[role=img]')).toBeVisible()
+    await expect(page.locator('[data-metrics-code], [data-metrics-flow]').locator('[data-metrics-filter-note]')).toHaveCount(0)
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Without a project filter the Code table lists each project; the partial
+// count reads ≥ on the merged lines and ≤ on the cost per 100. Kind review
+// leaves Code, Flow and Pauses with the filter note.
+test('metrics Code per project and the filter note with kind=review@375', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics-filtered')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.goto('/metrics?range=30d&kind=review')
+  await route.ready(page)
+
+  const code = page.locator('[data-metrics-code]')
+  await expect(code.locator('[data-tile=production] dd')).toHaveText('≥ +252/−33')
+  await expect(code.locator('[data-tile=per100] dd').first()).toHaveText('≤ $4.61')
+  await expect(code.locator('[data-tile=per100]')).toContainText('7 of 8 measured · 6 of 46 calls on the old token basis')
+  const rows = code.locator('[data-code-table=project] tbody tr')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('team-a/shop')
+  await expect(rows.first()).toContainText('+240/−30')
+  await expect(rows.first()).toContainText('$4.32')
+  await expect(rows.nth(1)).toContainText('≥ +12/−3')
+  await expect(rows.nth(1)).toContainText('≤ $9.80')
+  for (const s of ['[data-metrics-code]', '[data-metrics-flow]', '[data-metrics-pauses]']) {
+    await expect(page.locator(`${s} [data-metrics-filter-note]`)).toHaveText('Kind and engine filter cost and tokens only')
+  }
+  await expect(page.locator('[data-metrics-flow] [data-tile=fix] dd')).toHaveText('0.7')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+  problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Most expensive (views/Metrics.vue, R13): three lists whose rows open the
+// Spend drill-down; a row with only unknown calls is marked, not $0.00.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`costs Most expensive rows open the drill-down@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const top = page.locator('[data-costs-top]')
+    await expect(top.locator('[data-top=milestone]').getByRole('link').first()).toHaveAttribute('href', /\/projects\/team-a\/shop\/milestones\/14\?tab=metrics$/)
+    await expect(top.locator('[data-top=issue]').getByRole('link').first()).toHaveAttribute('href', /\/milestones\/14\?.*spendIssue=281/)
+    await expect(top.locator('[data-top=run]').getByRole('link').nth(1)).toHaveAttribute('href', /\/projects\/team-a\/shop\?.*spendTask=research\/payments-news&spendRun=1/)
+    await expect(top.locator('[data-top=issue]')).toContainText('not metered')
+    await expect(top.locator('[data-top=issue]')).not.toContainText('$0.00')
+    await expect(top.locator('[data-top-unknown]').first()).toContainText('calls without cost')
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Cost per merged line and Context (views/Metrics.vue, #539): an arm table per
+// project, titled with the experiment it still runs, then by model, effort and
+// step session; rows below 5 merged issues are greyed out with the hint. On a
+// phone the rows are cards with labelled figures.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`costs metrics and context@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const tables = page.locator('[data-costs-metrics] [data-metrics-table]')
+    await expect(tables.locator('h3')).toHaveText([
+      'Arms: team-b/a-project-with-a-rather-long-name.example',
+      'Arms of cost-levers: team-a/shop',
+      'By model',
+      'By effort',
+      'By step session',
+    ])
+    const shop = tables.nth(1)
+    await expect(shop.locator('tbody tr')).toHaveCount(4)
+    await expect(shop.locator('[data-low]')).toHaveText(['medium', 'sonnet'])
+    await expect(shop.locator('tbody tr').nth(2)).toContainText('fewer than 5 merged issues: too few to compare')
+    await expect(shop.locator('tbody tr').first()).toContainText('$3.37 · 7 issues')
+    // No merged lines: no cost per line.
+    await expect(shop.locator('tbody tr').nth(3)).toContainText('— · 3 issues')
+    // Labelled figures in the phone's cards, a table from the tablet up.
+    if (width < 760) await expect(shop.locator('[data-label]').first()).toBeVisible()
+    else await expect(shop.locator('[data-label]').first()).toBeHidden()
+
+    const ctx = page.locator('[data-costs-context] [data-context-project]')
+    await expect(ctx.first().locator('[data-context-base] tbody tr')).toHaveCount(2)
+    await expect(ctx.first().locator('[data-context-tools] tbody tr')).toHaveCount(5)
+    await expect(ctx.first().locator('[data-context-tools] tbody tr').first()).toContainText('~2M')
+    await expect(ctx.nth(1)).toContainText('No tool results in this range.')
+
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// The Spend tab (SpendPanel.vue, ModelBar.vue, R12), utilities only: the
+// comparison tables keep their columns at every width and scroll inside
+// their own container on a phone, never the page or the content pane. The
+// figures are the fixture's (e2e/fixtures/spend.ts). On a phone the
+// drill-down links (crumbs, the bar unit, a row's level) are 44 px high.
+test.describe('spend', () => {
+  async function sideways(page: Page) {
+    return page.evaluate(() => {
+      const doc = document.scrollingElement ?? document.documentElement
+      const main = document.querySelector('main')!
+      return { page: doc.scrollWidth - doc.clientWidth, pane: main.scrollWidth - main.clientWidth }
+    })
+  }
+
+  // overflow: how far each comparison table's container scrolls sideways,
+  // by its data-spend name.
+  async function overflow(page: Page) {
+    return page.locator('main [data-spend]').evaluateAll((els) =>
+      Object.fromEntries(els.map((e) => [e.getAttribute('data-spend'), e.scrollWidth - e.clientWidth])),
+    )
+  }
+
+  const pages = [
+    {
+      name: 'stream-project-metrics',
+      total: '$48.20',
+      // Sorted by the API, as the fixture lists them.
+      costs: ['$9.85', '$21.10', '$17.30'],
+      lines: { written: '+5820/−1460', merged: '+1610/−390', per100: '$2.41' },
+    },
+    {
+      name: 'stream-milestone-metrics',
+      total: '$9.85',
+      costs: ['$2.30', '$4.13', '$3.42'],
+      // Partial: merged lines are a lower bound, the cost per 100 an upper one.
+      lines: { written: '+1240/−310', merged: '≥ +212/−38', measured: '2 of 3 measured', per100: '≤ $3.02' },
+    },
+  ]
+
+  for (const size of widths) {
+    const phone = size.width < 760
+    const shot = (outputDir: string, name: string) => join(outputDir, '..', 'screenshots', `${name}@${size.width}.png`)
+
+    for (const p of pages) {
+      test(`${p.name} tables scroll in their container@${size.width}`, async ({ page, baseURL }, testInfo) => {
+        const route = routes.find((r) => r.name === p.name)!
+        const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+        await page.setViewportSize(size)
+        await page.clock.setFixedTime(now)
+        await watch(page, new URL(baseURL ?? '').origin, problems)
+        await mockAPI(page, route, problems)
+        await page.goto(route.path)
+        await route.ready(page)
+        const main = page.locator('main')
+
+        // Figures unchanged.
+        await expect(main.locator('[data-spend-totals] strong')).toHaveText(p.total)
+        const rows = main.locator('[data-spend="children"] tbody tr')
+        await expect(rows).toHaveCount(p.costs.length)
+        for (const [i, c] of p.costs.entries()) await expect(rows.nth(i)).toContainText(c)
+        await expect(main.locator('[data-spend="model"] tbody tr').first()).toContainText('$19.40')
+        // The lines next to the cost (R17), and the written lines of the
+        // implementer kinds in By kind.
+        const lines = main.locator('[data-spend-lines]')
+        await expect(lines.locator('[data-lines=written]')).toHaveText(p.lines.written)
+        await expect(lines.locator('[data-lines=merged]')).toHaveText(p.lines.merged)
+        const measured = 'measured' in p.lines ? p.lines.measured : undefined
+        if (measured) await expect(lines.locator('[data-stat-tile]').filter({ has: page.locator('[data-lines=merged]') })).toContainText(measured)
+        await expect(lines.locator('[data-lines=per100]')).toHaveText(p.lines.per100)
+        const kinds = main.locator('[data-spend="kind"]')
+        await expect(kinds.locator('thead')).toContainText('Lines')
+        await expect(kinds.locator('tbody tr').filter({ hasText: 'implement' })).toContainText('+1240/−310')
+        await expect(kinds.locator('tbody tr').filter({ hasText: 'review' })).toContainText('—')
+
+        expect(await sideways(page), 'sideways scroll in px').toEqual({ page: 0, pane: 0 })
+        // Tables keep their heads at every width: they do not stack.
+        expect(await main.locator('[data-spend] thead').evaluateAll((hs) => hs.every((h) => getComputedStyle(h).display !== 'none'))).toBe(true)
+        if (phone) {
+          const scrolls = await overflow(page)
+          expect(scrolls.children, 'the children table scrolls in its container').toBeGreaterThan(0)
+          expect(scrolls['kind-model'], 'the kind and model table scrolls in its container').toBeGreaterThan(0)
+          const heights = await main.evaluate((m) =>
+            [...m.querySelectorAll('[data-spend-crumbs] a, [data-spend-unit] [role=tab], [data-spend="children"] tbody a')].map((a) => ({
+              text: a.textContent!.trim().slice(0, 30),
+              height: Math.round(a.getBoundingClientRect().height),
+            })),
+          )
+          expect(heights.length).toBeGreaterThan(2)
+          expect(heights.filter((h) => h.height < 44), 'drill-down links under 44 px').toEqual([])
+        }
+        const tab = shot(testInfo.project.outputDir, p.name)
+        await page.screenshot({ path: tab, fullPage: true })
+        await testInfo.attach('screenshot', { path: tab, contentType: 'image/png' })
+        expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+      })
+    }
+
+    // A run's calls, the widest table (eleven columns).
+    test(`stream-milestone-metrics calls of a run@${size.width}`, async ({ page, baseURL }, testInfo) => {
+      const route = routes.find((r) => r.name === 'stream-milestone-metrics')!
+      const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+      await page.setViewportSize(size)
+      await page.clock.setFixedTime(now)
+      await watch(page, new URL(baseURL ?? '').origin, problems)
+      await mockAPI(page, route, problems)
+      await page.goto(`${route.path}&spendIssue=281&spendTask=shop-281-implement&spendRun=2`)
+      const main = page.locator('main')
+      const rows = main.locator('[data-spend="children"] tbody tr')
+      await expect(rows).toHaveCount(1)
+      await expect(rows.first()).toContainText('claude/claude-opus-5-5')
+      await expect(rows.first()).toContainText('$1.32')
+      await expect(main.locator('[data-spend-totals] strong')).toHaveText('$1.32')
+      expect(await sideways(page), 'sideways scroll in px').toEqual({ page: 0, pane: 0 })
+      if (phone) expect((await overflow(page)).children, 'the calls table scrolls in its container').toBeGreaterThan(0)
+      const tab = shot(testInfo.project.outputDir, 'stream-milestone-metrics-calls')
+      await page.screenshot({ path: tab, fullPage: true })
+      await testInfo.attach('screenshot', { path: tab, contentType: 'image/png' })
+      expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+    })
+
+    // ?tab=spend, the old name, opens the Metrics tab, and the drill-down
+    // still walks milestone, issue, run and call, its links on ?tab=metrics.
+    test(`stream-milestone ?tab=spend opens Metrics, drill-down unchanged@${size.width}`, async ({ page, baseURL }) => {
+      const route = routes.find((r) => r.name === 'stream-milestone-metrics')!
+      const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+      await page.setViewportSize(size)
+      await page.clock.setFixedTime(now)
+      await watch(page, new URL(baseURL ?? '').origin, problems)
+      await mockAPI(page, route, problems)
+      await page.goto('/projects/team-a/shop/milestones/14?tab=spend')
+      const main = page.locator('main')
+      const strip = main.getByRole('navigation', { name: 'View' })
+      await expect(strip.getByRole('link', { name: 'Metrics' })).toHaveAttribute('aria-current', 'page')
+      await expect(strip.getByRole('link', { name: 'Spend' })).toHaveCount(0)
+      await expect(main.locator('[data-spend-totals] strong')).toHaveText('$9.85')
+      await expect(main.locator('[data-spend-lines] [data-lines=per100]')).toHaveText('≤ $3.02')
+
+      // Milestone → issue: the issue's link is on ?tab=metrics.
+      const issue = main.locator('[data-spend="children"] tbody a').filter({ hasText: 'Support refunds through the payment provider' })
+      await expect(issue).toHaveAttribute('href', /\/milestones\/14\?tab=metrics&spendIssue=281$/)
+      await issue.click()
+      await expect(page).toHaveURL(/\/milestones\/14\?tab=metrics&spendIssue=281$/)
+      await expect(main.locator('[data-spend-crumbs]')).toContainText('#281')
+
+      // A run's calls, opened from an old link, and back up by the crumbs.
+      await page.goto('/projects/team-a/shop/milestones/14?tab=spend&spendIssue=281&spendTask=shop-281-implement&spendRun=2')
+      await expect(main.locator('[data-spend-totals] strong')).toHaveText('$1.32')
+      await expect(main.locator('[data-spend="children"] tbody tr')).toHaveCount(1)
+      // A run has no merged lines, only the written ones.
+      await expect(main.locator('[data-spend-lines] [data-lines=merged]')).toHaveCount(0)
+      const crumbs = main.locator('[data-spend-crumbs] a')
+      await crumbs.nth(1).click()
+      await expect(page).toHaveURL(/\/milestones\/14\?tab=metrics$/)
+      await expect(main.locator('[data-spend-totals] strong')).toHaveText('$9.85')
+      expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+    })
+  }
+})

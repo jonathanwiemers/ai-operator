@@ -2,7 +2,7 @@ import { assertKnownKeys } from './knownKeys.ts'
 
 // The accessibility checks that fail today, as "<route>@<width>" (light, or
 // the route's own scheme) and "<route>@<width>-dark" (the dark pass), see
-// desk.spec.ts. Each value names, per requirement of the milestone spec
+// desk-routes.spec.ts. Each value names, per requirement of the milestone spec
 // (docs/specs/desk-accessible.spec.md), the issue that fixes it and the axe
 // rule ids it fixes: "<issue> R<n>: <rule id>, ...; <issue> R<m>: ...".
 // The listed rules must be exactly the ones axe finds: a new rule fails the

@@ -33,7 +33,7 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
   })
 }
 
-// The research news flash prompt is block markdown with a list (desk.spec.ts).
+// The research news flash prompt is block markdown with a list (desk-task.spec.ts).
 test('markdown lists keep their markers', async ({ page, baseURL }) => {
   await open(page, baseURL, '/research/research/payments-news', 1280, 800)
   const list = page.locator('main [data-research-head] .md ul, main [data-research-head] .md ol').first()
