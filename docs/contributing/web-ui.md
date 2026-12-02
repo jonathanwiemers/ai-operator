@@ -2359,7 +2359,7 @@ the [Metrics page](#metrics-page) filtered to the project.
 ### Metrics page
 
 The user side is [The Metrics page](../guides/budgets-and-spend.md#the-metrics-page)
-and [Lines of code](../guides/budgets-and-spend.md#lines-of-code).
+and [Lines of code](../guides/lines-of-code.md).
 
 *Metrics* (`/metrics`, `web/src/views/Metrics.vue`, its own chunk; it was
 the Costs page at `/costs`) shows what agents cost across every project you

@@ -1184,7 +1184,7 @@ totals stay the calls'.
 
 ### Merged lines
 
-User side: [Lines of code](../guides/budgets-and-spend.md#lines-of-code);
+User side: [Lines of code](../guides/lines-of-code.md);
 the fields and events: [Status and history events](../reference/status-and-history.md).
 
 *Written* lines are `agent_calls.lines_added`/`lines_deleted`, summed into

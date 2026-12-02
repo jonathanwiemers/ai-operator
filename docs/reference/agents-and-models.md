@@ -71,6 +71,7 @@ The pod and the settings that apply to every role:
 | `models` | The models an issue may switch to, see [Per-issue model and effort](#per-issue-model-and-effort). | opus, sonnet and haiku |
 | `maxEffort` | The highest effort an issue may ask for; higher values are lowered. A role's own `effort` is not capped. | `high` |
 | `fallbackAtPercent` | 1 to 100: switch a role to its [fallback](#fallback-engine) once a usage window of its engine is this full, e.g. `90`. | – |
+| `credits` | A monthly [API credit](../concepts/glossary.md#api-credit) per engine, see [API credit](#api-credit). | – |
 
 When `resources` sets a memory limit or CPUs, the implementer is told them
 and asked to stay within them: few test workers, one heavy command at a
@@ -94,7 +95,7 @@ Every role and profile has these fields:
 
 | Field | Engines | Meaning | Default |
 |-------|---------|---------|---------|
-| `engine` | – | `claude` or `cursor`. | `claude` |
+| `engine` | – | `claude`, `claude-api` or `cursor`. | `claude` |
 | `model` | both | e.g. `claude-opus-5-5`, or `auto` on cursor. | see above; cursor picks its own |
 | `effort` | claude | `low`, `medium`, `high`, `xhigh` or `max`. | the role's, see above; a cursor role gets none; the conflict role follows the implementer |
 | `maxBudgetUSD` | claude | Spend cap per call, e.g. `"5"`. | – |
@@ -115,10 +116,10 @@ Every role and profile has these fields:
 | `retryAfter` | How long [autopilot](../guides/pauses.md#when-it-pauses) waits before it asks for one more review of a head whose reviewers all failed that way. | `15m` |
 | `reviewerSettings` | Per reviewer, by `name`: `maxInlineDiff`, the largest diff in characters pasted into its prompt. A larger diff is only referenced and read through git. `0` never pastes it. | `150000` |
 
-A lower `maxInlineDiff` saves input tokens on big changes, but the reviewer
-then reads files itself and may look less closely. To tune it, compare the
-*Review rounds* in the Desk's [Metrics tab](../guides/budgets-and-spend.md#the-metrics-tab): if a lower cap
-raises the cost per call or brings more rounds, go back up.
+A lower `maxInlineDiff` saves input tokens, but the reviewer then reads
+files itself. Compare the *Review rounds* in the
+[Metrics tab](../guides/budgets-and-spend.md#the-metrics-tab); go back up if
+the cost per call or the rounds rise.
 
 `implement` and every profile also have:
 
@@ -127,17 +128,15 @@ raises the cost per call or brings more rounds, go back up.
 | `stepSession` | How a run that works in steps goes on after each step: `resume` continues the same session, `fresh` starts a new one. Set on `implement`, it applies to the profiles too. | `resume` |
 | `maxStepLines` | The step-size gate: once the uncommitted change passes this many lines, the agent is told to finish the step. At least 1. A profile without one takes `implement`'s. | off |
 
-With `resume`, the agent remembers everything it read and did, but each
-step carries the whole session, so steps get more expensive as the run
-goes on. With `fresh`, each step after the first gets the issue, the
-summaries of the steps before, the agent's notes and new comments. It costs
-about as much as the first step, but forgets what was not in the notes or
-the code. The *Implementer steps: resumed vs fresh* table in the Metrics tab
-compares the two.
+With `resume`, the agent remembers everything, but each step carries the
+whole session and costs more as the run goes on. With `fresh`, each step
+after the first gets the issue, the earlier steps' summaries, the agent's
+notes and new comments: it costs about as much as the first step, but
+forgets what is in neither notes nor code. The *Implementer steps: resumed
+vs fresh* table in the Metrics tab compares the two.
 
 The step-size gate is claude only; a cursor role just gets the sentence
-"Keep a step under N changed lines where you can." Smaller steps mean more
-commits, and a cut-off call loses less (see
+"Keep a step under N changed lines where you can." (see
 [`spec.checkpoint`](lifecycle-and-ci.md#speccheckpoint)).
 
 ### Conflict role
@@ -161,52 +160,11 @@ has:
 | `freshSession` | Start a new session from the issue, the agent's notes and the conflicting files, and keep the implementer's session for later. `false` resumes the implementer's session on the conflict role's model, if the engine is the same. | `true` |
 
 A fresh call on a lighter model is cheaper for a mostly mechanical merge.
-With a companion repository only a claude conflict role is used.
 
 ### Experiment
 
-`implement.experiment` tries settings of the implementer side by side.
-Each issue gets one arm, and every agent call of the issue records it:
-
-```yaml
-agents:
-  implement:
-    experiment:
-      name: cost-levers
-      arms:
-        - name: baseline
-        - name: fresh
-          stepSession: fresh
-        - name: medium
-          effort: medium
-        - name: sonnet
-          profile: balanced
-```
-
-| Field | Meaning | Default |
-|-------|---------|---------|
-| `name` | The experiment's name, lowercase letters, digits and `-`, at most 40 characters. A new name starts a new experiment. | – |
-| `arms` | 2 to 4 arms with unique names. | – |
-| `arms[].stepSession` | Replaces `implement.stepSession` for the arm's issues. | the project's |
-| `arms[].effort` | Replaces the profile's effort. Not above `maxEffort`. | the profile's |
-| `arms[].profile` | Replaces the profile the planner chose. Must be one of the project's profiles. | the planner's |
-
-At most one arm may set nothing: the baseline. An issue gets its arm when
-its first implement run starts, from a stable hash of the project, the
-experiment's name and the issue number, and keeps it for every later run:
-fix, CI, conflict and review calls count for it too.
-
-Labels win over the arm. An issue with a model label, or a profile or
-effort label that a human or an `/agent` command set, gets no arm. The
-planner's own profile label does not count. A label set after the
-arm was assigned wins for that one setting; the issue keeps its arm.
-
-The condition `ExperimentValid` on the AgentProject is `True` for a valid
-experiment and `False`, naming the problems, for an invalid one: then no
-issue gets an arm. Without an experiment the condition is absent. Rename
-the experiment or drop an arm, and the issues already assigned to it run
-without arm overrides and record no arm. How to run an experiment and read
-its results is in [Cost levers](../guides/cost-levers.md).
+`implement.experiment` tries settings of the implementer side by side, one
+arm per issue: see [Experiment](experiment.md).
 
 ## Subagents
 
@@ -233,10 +191,8 @@ role's context. Give a writer only work that follows an existing file.
 
 On cursor, a role runs without its subagents, and the run log says so.
 
-To see whether they pay off, compare runs in the Metrics tab: subagent models
-show up as their own, and the *With vs without subagents* table gives the
-cost per call of the calls in which a subagent ran against those without.
-A lower cost *with* means delegation pays.
+The *With vs without subagents* table in the Metrics tab shows whether
+delegation pays: a lower cost per call *with* means it does.
 
 ## Read gate
 
@@ -342,10 +298,9 @@ makes a run wait.
 
 A cursor role with a fallback also switches while the Cursor account is in
 the slow pool: past the plan's usage Cursor delays every request by seconds
-without an error. The runner asks Cursor's dashboard API with the
-`CURSOR_API_KEY` of the credentials secret, at most every 10 minutes, and
-treats an unreadable answer as "not slow". This works without
-`fallbackAtPercent` and, like the threshold, never makes a run wait.
+without an error. The runner asks Cursor's dashboard API at most every 10
+minutes and treats an unreadable answer as "not slow". This never makes a
+run wait.
 
 The fallback must be on another engine and name an allowed model, by name
 or alias. `effort` is claude only. The role's other fields stay. Model and
@@ -362,18 +317,56 @@ waits.
 
 ## Engines
 
-| | `claude` | `cursor` |
-|-|----------|----------|
-| Structured answers | built in | from the prompt |
-| Tool restrictions | yes | none; read-only roles get their changes reset |
-| Resumes sessions | yes | yes |
-| Reports cost | yes (notional with a subscription) | no |
-| Live transcript | thinking, messages, tool calls | messages, tool calls |
-| Subagents, read gate, step-size gate | yes | no |
-| Effort | yes | no |
+| | `claude` | `claude-api` | `cursor` |
+|-|----------|--------------|----------|
+| Credential | `CLAUDE_CODE_OAUTH_TOKEN` only | `ANTHROPIC_API_KEY` only | `CURSOR_API_KEY` |
+| Structured answers | built in | built in | from the prompt |
+| Tool restrictions | yes | yes | none; read-only roles get their changes reset |
+| Resumes sessions | yes | yes | yes |
+| Reports cost | yes (notional with a subscription) | yes | no |
+| Live transcript | thinking, messages, tool calls | same | messages, tool calls |
+| Subagents, read gate, step-size gate | yes | yes | no |
+| Effort | yes | yes | no |
+
+`claude-api` is the Claude Code CLI billed to an Anthropic API key, with
+the same models and efforts as `claude`. Each run gets exactly one Claude
+credential, also when both are in `credentialsSecretName`. A `claude-api`
+call without `ANTHROPIC_API_KEY` counts as a one-hour usage limit of
+`claude-api` ("ANTHROPIC_API_KEY is not set"), so the role's
+[fallback](#fallback-engine) takes over.
 
 Sessions are kept per role and engine. Switching an issue to a profile on
-another engine starts a new session with the full context.
+another engine, from `claude` to `claude-api` too, starts a new session with
+the full context.
+
+## API credit
+
+```yaml
+agents:
+  credits:
+    - engine: claude-api
+      usd: "100"
+      resetDay: 1
+```
+
+`credits` holds the monthly [API credit](../concepts/glossary.md#api-credit)
+of an engine, one entry per engine. The operator adds up what the engine's
+calls cost since the last reset day and writes it to
+[`status.engineCredits`](agentproject.md#statusenginecredits). When the
+spend reaches `usd`, the engine counts as at its usage limit until the next
+reset day: roles with a [fallback](#fallback-engine) run on it, the others
+wait.
+
+| Field | Meaning | Default |
+|-------|---------|---------|
+| `engine` | The engine the credit pays for. | – |
+| `usd` | The credit per month, a decimal string above 0. | – |
+| `resetDay` | Day of the month the credit renews at 00:00 UTC, 1 to 28. | `1` |
+
+The answer "credit balance is too low" is a usage limit too: with a credit
+for the engine it lasts until the next reset day, else the usual backoff
+applies. A complete setup is in
+[Use a monthly API credit](../guides/budgets-and-spend.md#use-a-monthly-api-credit).
 
 ## Language
 ```yaml

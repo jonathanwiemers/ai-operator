@@ -7,7 +7,7 @@ task's owner messages and their deliveries, the project's
 `milestoneOrder`, the [GitLab rate limit](#gitlab-rate-limit) with its
 status fields and metrics, and the history events in the research
 database that the Desk's figures come from. How the Desk shows them is in
-[Lines of code](../guides/budgets-and-spend.md#lines-of-code).
+[Lines of code](../guides/lines-of-code.md).
 
 ## Example
 
@@ -50,7 +50,7 @@ The `merged` history event of the same merge:
 ## `mergedLines`
 
 The lines one merge request merged, split into the four categories of
-[Lines of code](../guides/budgets-and-spend.md#lines-of-code). The operator
+[Lines of code](../guides/lines-of-code.md). The operator
 counts them once, from the merge request's diff in GitLab, when the merge
 request becomes merged.
 
@@ -346,7 +346,7 @@ event yet, so the pause figures count milestone pauses only.
 
 ## Next
 
-- [Lines of code](../guides/budgets-and-spend.md#lines-of-code): written
+- [Lines of code](../guides/lines-of-code.md): written
   and merged lines in the Desk.
 - [Desk API](desk-api.md#activity-and-spend): the endpoints that sum these
   events, such as `GET /api/v1/metrics/code`.

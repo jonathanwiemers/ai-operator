@@ -21,7 +21,7 @@ page need the research database (see
   time, with the code, the flow and the pauses. See
   [The Metrics page](#the-metrics-page).
 - **Lines** in a milestone's *Issues* table, the milestone rows and a
-  task's runs. See [Lines of code](#lines-of-code).
+  task's runs. See [Lines of code](lines-of-code.md).
 - **The Inbox** shows a budget prompt and an issue at 80 % of its budget.
 
 Unknown is never $0: a cost the Desk does not know shows *n/a*, and calls
@@ -171,6 +171,59 @@ $20.00 spent") with a [browser notification](notifications.md). It opens the iss
 the chat's `budget <usd>` raises it. It leaves the Inbox when the issue
 merges or is skipped, its budget is raised, or the budget pause takes over.
 
+## Use a monthly API credit
+
+A plan can include a monthly [API credit](../concepts/glossary.md#api-credit),
+for example $100 of Claude API credit. Roles on the engine `claude-api`
+spend it through `ANTHROPIC_API_KEY`; the operator counts that spend and
+moves the roles to their fallback when the credit is used up. This example
+runs the reviewers on `claude-api` with Cursor as the fallback.
+
+First add the key to the credentials secret, next to the other
+credentials:
+
+```sh
+kubectl -n agents create secret generic agent-credentials \
+  --from-literal=CLAUDE_CODE_OAUTH_TOKEN=... \
+  --from-literal=CURSOR_API_KEY=... \
+  --from-literal=ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Then name the engine on the reviewer and give `agents.credits` the amount:
+
+```yaml
+spec:
+  agents:
+    credentialsSecretName: agent-credentials
+    review:
+      engine: claude-api
+      model: claude-sonnet-5-5
+      effort: medium
+      fallback: {engine: cursor, model: auto}
+    credits:
+      - engine: claude-api
+        usd: "100"
+        resetDay: 1
+```
+
+Roles on `claude` keep using the subscription, also with both credentials
+in the pod. The fields are in
+[API credit](../reference/agents-and-models.md#api-credit). What to know:
+
+- **The count only sees the operator's own spend**, across all projects of
+  the install, since the last reset day. Calls you make with the same key
+  elsewhere are not counted.
+- **"Credit balance is too low" also triggers the fallback.** When the API
+  answers so, `claude-api` counts as limited until the next reset day, so
+  spend outside the operator does not fail a run.
+- **`resetDay` must match the credit's expiry** on the Console's Billing
+  page. The operator cannot read the real balance.
+- **The cap is soft.** A running call finishes, so the spend can end a few
+  dollars over `usd`. The meter then shows "$0 left".
+- **The nav shows the meter**: "claude-api credit · $63 left · resets Dec 1"
+  below the usage bars, from
+  [`status.engineCredits`](../reference/agentproject.md#statusenginecredits).
+
 ## Without the database
 
 Budgets need the research database. Without it, or while the spend cannot
@@ -189,7 +242,7 @@ the Metrics page for the project.
   calls (and subagent calls), checkpoints, duration and the cache-read share.
 - **Lines** next to the totals: the written lines, and for a project,
   milestone or issue the merged production lines and the cost per 100
-  merged production lines (see [Lines of code](#lines-of-code)). An issue's
+  merged production lines (see [Lines of code](lines-of-code.md)). An issue's
   runs and calls have written lines only.
 - **Drill-down:** a project's milestones, a milestone's issues (and its own
   planning, pilot and retrospective calls), an issue's runs, a run's calls.
@@ -271,7 +324,7 @@ cache-read share, and the calls of unknown cost. Below them:
 - **Code:** the written lines and the merged production lines per bucket
   side by side, tiles for the written lines, the merged lines of each
   category and the cost per 100 merged production lines, and without a
-  project filter the same per project. See [Lines of code](#lines-of-code).
+  project filter the same per project. See [Lines of code](lines-of-code.md).
 - **Flow:** the issues merged in the range per bucket, the median wall
   time (first run to merge), the median agent time (the sum of the issue's
   call times), and the review and fix calls per merged issue.
@@ -320,62 +373,8 @@ section reads at most the newest 20000 pause events; above that it says
 
 ## Lines of code
 
-The Desk counts two kinds of lines next to the cost. Both show as
-`+added/−deleted`, for example `+40/−5`, and neither replaces the other.
-
-- **[Written lines](../concepts/glossary.md#written-lines)** measure effort:
-  the lines of every step commit the implementer calls left, rewrites and
-  fix rounds included. Every file counts, tests and docs too.
-- **[Merged lines](../concepts/glossary.md#merged-lines)** measure the
-  outcome: the final diff of the issue's merge requests, counted once from
-  GitLab when each one merges on an autopilot milestone. They are split
-  into four categories.
-
-A file's category comes from its new path, or the old path of a deleted
-file. The first match wins:
-
-| Category | Paths |
-|---|---|
-| generated | `zz_generated*`, the web UI's generated types, the CRD and RBAC manifests, `charts/*/files/**`, protobuf Go code, `go.sum`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` |
-| tests | Go test files, `**/test/**`, `**/tests/**`, `**/testdata/**`, `*.test.*`, TypeScript spec files |
-| docs | `docs/**`, `*.md` |
-| production | everything else |
-
-So a Go test file under `docs/` is tests, and a Markdown file among the
-generated web types is generated. The same list applies to every
-repository, companions included, and you cannot change it. The exact
-patterns are in [Merged lines](../contributing/design.md#merged-lines).
-
-**Companions count to the home issue.** The merged lines of an issue's
-[companion](../concepts/glossary.md#companion-repository) merge requests add
-to the issue's merged lines, and per project they count under the home
-project. A companion that merges later does not move the issue's merge
-time. In a milestone's *Issues* table, *Merged* shows the production lines;
-its tooltip lists the four categories and each companion's share, for
-example `group/infra +12/−3`.
-
-**Cost per 100 merged production lines.** The cost of all calls of the
-issues merged in the scope or range, calls before the range included,
-divided by their merged production lines (added plus deleted, companions
-included), times 100. Only measured issues count, on both sides: an issue
-without merged lines adds neither cost nor lines, and the figure says
-which share was measured, for example "2 of 3 measured". It carries the
-same notes as the cost (unmetered calls, old token basis).
-
-**What the signs mean.**
-
-- `—`: not measured. The issue merged before the Desk counted merged
-  lines, or GitLab's diff could not be read at merge. For the cost per 100
-  lines: the cost is unknown or there are no production lines.
-- `≥ +A/−D`: a partial count. GitLab sent some file's diff without its
-  content (collapsed or too large); those lines are not guessed, so the
-  real count is higher.
-- `≤ $1.20`: a cost per 100 lines over a partial count, so the real figure
-  is lower.
-
-There is no backfill: merged lines start with the first merge after the
-release that added them, and older issues show `—`. Written lines exist
-for every call the research database still keeps.
+The Desk shows the lines the agents wrote and merged next to the cost, see
+[Lines of code](lines-of-code.md).
 
 ## Ask the database
 
@@ -391,6 +390,7 @@ call that followed it. How to run it is in
 
 - [When autopilot pauses](pauses.md#budget): the `budget` pause and its
   ways out.
+- [Lines of code](lines-of-code.md): written and merged lines next to the cost.
 - [`spec.budget`](../reference/agentproject.md#specbudget): the per-issue
   fields.
 - [Agents and models](../reference/agents-and-models.md): the levers the

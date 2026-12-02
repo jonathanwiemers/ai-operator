@@ -15,9 +15,9 @@ here once, and the guides link to them. The Helm chart values are in the
 3. **[AgentProject](agentproject.md)**: a complete example, then the GitLab,
    milestone, autopilot, house rules, workflow and release, notify, pilot,
    budget, webhook and cross-repo fields, each with its default.
-4. **[Agents and models](agents-and-models.md)**: `spec.agents`, the roles,
+4. **[Agents and models](agents-and-models.md)** and its [experiment](experiment.md): `spec.agents`, the roles,
    subagents, the read gate, model and effort per issue, profiles,
-   fallbacks and engines.
+   fallbacks, engines and the API credit.
 5. **[Lifecycle and CI](lifecycle-and-ci.md)**: pods and workspaces,
    retries, CI feedback, checkpoints and the default branch's health.
 6. **[Agent image](agent-image.md)**: what the agents run in, how to extend

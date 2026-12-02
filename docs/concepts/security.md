@@ -40,6 +40,12 @@ a Cursor key) are the one secret in the agent container. Treat them as
 exposed to the model: use credentials that only work for the model
 provider, and set a spending limit there.
 
+Each run gets exactly one Claude credential: a `claude` run never sees
+`ANTHROPIC_API_KEY`, and a `claude-api` run never sees
+`CLAUDE_CODE_OAUTH_TOKEN`, also when both are in the secret. A key used for
+`claude-api` is covered by its [API credit](glossary.md#api-credit) only as
+far as the operator counts it; set a limit in the Console too.
+
 ## Commits move as git bundles
 
 Git can run commands from a repository's own settings: hooks, filters and a

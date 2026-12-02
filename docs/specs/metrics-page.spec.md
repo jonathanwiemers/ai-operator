@@ -5,7 +5,7 @@ request built one or more requirements; the docs issue (R18) added this
 copy at the end of the milestone (planner decision D610-P1). Narrowed
 requirements and the planner's departures from the text below are in the
 [Steering log](#steering-log). Where this spec and the docs disagree, the
-docs win: [Lines of code](../guides/budgets-and-spend.md#lines-of-code),
+docs win: [Lines of code](../guides/lines-of-code.md),
 [The Metrics page](../guides/budgets-and-spend.md#the-metrics-page) and
 [Merged lines](../contributing/design.md#merged-lines).
 

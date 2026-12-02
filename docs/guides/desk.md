@@ -254,7 +254,7 @@ its own address; `#prompt-Q3` or `#problem-280` links open it.
 The milestone's state, progress and cost, then one row per issue: its
 title, state, merge request, wall time (first run to merge), agent time,
 time paused, cost, tokens, and written and merged lines (see [Lines of
-code](budgets-and-spend.md#lines-of-code)). An issue that shipped shows its version. A planned issue shows its
+code](lines-of-code.md)). An issue that shipped shows its version. A planned issue shows its
 [tier](../concepts/glossary.md#tier) as a badge such as `balanced · Sonnet · high`; hover it for the planner's reason.
 Between the issues sit the releases, at the point they were decided:
 *Release after #N*, *Releasing…* with its pipeline, or the version with a
@@ -305,7 +305,7 @@ with their state. Owners turn leftovers into a follow-up milestone here, see
 ### Metrics
 
 *Metrics* is the milestone's cost and
-[lines](budgets-and-spend.md#lines-of-code); `?tab=spend` still opens it.
+[lines](lines-of-code.md); `?tab=spend` still opens it.
 
 ### Done milestones
 

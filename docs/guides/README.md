@@ -42,7 +42,7 @@ In the order you need them for a milestone:
     Overview timelines.
 14. [Read and revisit decisions](decisions.md): the Decisions tabs, search,
     the card, the chain of revisits and what Revisit does.
-15. [Budgets and spend](budgets-and-spend.md): what counts as spend, budgets
+15. [Budgets and spend](budgets-and-spend.md): what counts as spend, a monthly API credit, budgets
     for a milestone and its issues, and the Metrics tab and Metrics page.
 16. [Cost levers](cost-levers.md): try fresh step sessions, a lower effort
     and a cheaper profile side by side in an experiment, and read the arm
@@ -64,6 +64,8 @@ In the order you need them for a milestone:
     logs in a plan message, and where the files live.
 24. [Loose issues](loose-issues.md): a queue that runs and merges the issues
     you pick without a milestone, what holds them and how flaky fixes join.
+25. [Lines of code](lines-of-code.md): the written and merged lines next to the
+    cost.
 
 ## Next
 

@@ -26,7 +26,8 @@ know what happens [when runs go wrong](guides/when-runs-go-wrong.md), use
 turn on [notifications and install the Desk](guides/notifications.md),
 [order milestones and read the timeline](guides/milestone-order-and-timeline.md),
 [read and revisit decisions](guides/decisions.md) there,
-watch [budgets and spend](guides/budgets-and-spend.md), try
+watch [budgets and spend](guides/budgets-and-spend.md) and
+[lines of code](guides/lines-of-code.md), try
 [cost levers](guides/cost-levers.md), ship
 [releases](guides/releases.md), make
 [cross-repo changes](guides/cross-repo-changes.md),

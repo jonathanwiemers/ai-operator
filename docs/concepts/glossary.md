@@ -15,6 +15,12 @@ The Kubernetes resource you write once per GitLab project: which project,
 which tokens, which models, how many runs at a time. Its fields are in the
 [AgentProject reference](../reference/agentproject.md).
 
+### API credit
+
+A prepaid amount an [engine](#engine)'s credential gets each month, such as
+the $100 of Claude API credit of a plan. See
+[Use a monthly API credit](../guides/budgets-and-spend.md#use-a-monthly-api-credit).
+
 ### Arm
 
 One variant of an [experiment](#experiment): a name and the implementer
@@ -72,9 +78,8 @@ milestone with the spec marker, no ready issue and no task. It has no
 
 ### Engine
 
-The coding agent CLI a role runs on: Claude Code (`claude`) or Cursor
-(`cursor`). Each role and [profile](#profile) names an engine and a model;
-see [Roles](roles.md).
+The coding agent CLI a role runs on: Claude Code on a subscription (`claude`)
+or an API key (`claude-api`), or Cursor (`cursor`). See [Roles](roles.md).
 
 ### Experiment
 
@@ -111,10 +116,8 @@ the Desk or with `/agent take #N`, and the operator merges them through the
 
 ### Marker line
 
-A line in a milestone description that starts with `/agent` and tells the
-operator what to do with it: `/agent spec`, `/agent autopilot`,
-`/agent owners @you`, `/agent owner-subjects`, `/agent parallel <n>`,
-`/agent budget <usd>` and a few more. See
+A line in a milestone description that starts with `/agent`, such as
+`/agent spec` or `/agent budget <usd>`. See
 [Write a milestone](../guides/write-a-milestone.md#marker-lines) and
 [Commands](../reference/commands.md#in-the-milestone-description).
 
@@ -127,31 +130,31 @@ model never decides to merge. See
 
 ### Merged lines
 
-The lines an issue's merge requests merged, its
-[companions'](#companion-repository) included, counted once from GitLab at
-each merge and split into production, tests, docs and generated files. They
-measure the outcome; [written lines](#written-lines) measure the effort. See
-[Lines of code](../guides/budgets-and-spend.md#lines-of-code).
+The lines an issue's merge requests merged, its [companions'](#companion-repository)
+included, split into production, tests, docs and generated files. They
+measure the outcome; [written lines](#written-lines) the effort. See
+[Lines of code](../guides/lines-of-code.md).
 
 ### Milestone
 
-A GitLab milestone whose description holds a [spec](#spec). It is the unit
-the operator plans, runs on [autopilot](#autopilot) and releases. See
+A GitLab milestone whose description holds a [spec](#spec): the unit the
+operator plans, runs on [autopilot](#autopilot) and releases. See
 [How it works](how-it-works.md).
 
 ### Owner
 
 A person the operator mentions and asks about a milestone, named with
-`/agent owners @you` (GitLab users) and `/agent owner-subjects` (Desk logins).
-Only owners answer [prompts](#prompt): in the Desk the owner-subjects, in
-GitLab the owners. With `workflow.commandsFrom: owners` only the owners give
-commands. See [Security](security.md#who-may-command).
+`/agent owners @you` (GitLab users) and `/agent owner-subjects` (Desk
+logins). Only owners answer [prompts](#prompt) and, with
+`workflow.commandsFrom: owners`, give commands. See
+[Security](security.md#who-may-command).
 
 ### Needs you
 
-What waits for a milestone's owners, pinned on top of its Cockpit in the [Desk](#desk) (once a tab of its own): the
-open and resolved [problems](#problem-thread), each with its thread, and
-the pilot's proposals. See [The Desk](../guides/desk.md#the-pinned-cards).
+What waits for a milestone's owners, pinned on top of its Cockpit in the
+[Desk](#desk): the open and resolved [problems](#problem-thread), each with
+its thread, and the pilot's proposals. See
+[The Desk](../guides/desk.md#the-pinned-cards).
 
 ### Now & next
 
@@ -388,7 +391,7 @@ existing file, for a role. See [Roles](roles.md#scout-and-writer).
 
 ### Written lines
 
-The lines the [implementer](#implementer) calls wrote: every step commit, rewrites and fix rounds included, every file counted. They measure the effort; [merged lines](#merged-lines) measure the outcome. See [Lines of code](../guides/budgets-and-spend.md#lines-of-code).
+The lines the [implementer](#implementer) calls wrote: every step commit, rewrites and fix rounds included, every file counted. They measure the effort; [merged lines](#merged-lines) measure the outcome. See [Lines of code](../guides/lines-of-code.md).
 
 ## Next
 

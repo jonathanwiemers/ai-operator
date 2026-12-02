@@ -113,7 +113,7 @@ kubectl -n agents get agentproject shop \
 `ExperimentValid` is `True` for a valid experiment. When it is `False`, its
 message names the problems, and no issue gets an arm until you fix them.
 The fields and rules are in
-[Experiment](../reference/agents-and-models.md#experiment).
+[Experiment](../reference/experiment.md).
 
 ## How issues get their arm
 
@@ -160,7 +160,7 @@ my-group/shop*:
   arm's merged issues for every 100 lines their implement calls wrote. It
   counts all calls of an issue, reviews and CI rounds included. The Code
   section of the same page has the cost per 100 merged production lines,
-  see [Lines of code](budgets-and-spend.md#lines-of-code).
+  see [Lines of code](lines-of-code.md).
 - **Merged issues** is how many issues of the arm were merged. The issue
   count next to the figure says how much it rests on.
 - Below the arm tables, *By model*, *By effort* and *By step session*
@@ -233,7 +233,7 @@ no arm.
 
 - [Budgets and spend](budgets-and-spend.md#the-metrics-page): the rest of
   the Metrics page, lines of code, and budgets.
-- [Experiment](../reference/agents-and-models.md#experiment): every field
+- [Experiment](../reference/experiment.md): every field
   and rule of an experiment.
 - [Profiles](../reference/agents-and-models.md#profiles): how the planner
   picks a tier.

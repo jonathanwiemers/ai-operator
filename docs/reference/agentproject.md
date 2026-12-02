@@ -152,16 +152,6 @@ milestone's own Constraints win over these.
 How the operator talks to GitLab: its labels, its commands, where it takes
 instructions and how it commits.
 
-```yaml
-spec:
-  workflow:
-    readyLabel: "ai::ready"     # rename a label
-    commandsFrom: owners
-    inputs: [desk]              # take instructions in the Desk only
-    stepCommits: true
-    conventionalCommits: true
-```
-
 Labels and prefixes (see [Labels](labels.md) for what each label means):
 
 | Field | Default |
@@ -294,20 +284,12 @@ research database. The operator checks them between calls: a running call is
 never killed, but the run makes no further call once its budget is used up.
 See [Budgets and spend](../guides/budgets-and-spend.md).
 
-```yaml
-spec:
-  budget:
-    perIssueUSD: "20"
-    perIssueAlertUSD: "15"
-```
-
 | Field | Meaning | Default |
 |-------|---------|---------|
 | `perIssueUSD` | Budget of every open issue of an autopilot milestone, e.g. `"20"`. When an issue's calls cost that much, autopilot pauses. `/agent budget <usd>` on the issue overrides it. `0` means none. | none |
 | `perIssueAlertUSD` | Spend at which autopilot posts one heads-up on the tracking issue, without pausing. A new value arms it again. `0` means none. | none |
 
-The same heads-up also comes at 80 % of an issue's own budget. A
-milestone's budget in all is its description line `/agent budget <usd>`.
+The same heads-up also comes at 80 % of an issue's own budget. A milestone's budget in all is its description line `/agent budget <usd>`.
 
 ## `spec.webhook`
 
@@ -392,6 +374,24 @@ path segment and `**` across segments, like the `include` of an
 | `status.gitLab.rateLimit` | Status, read only: the bot token's GitLab usage this minute and `limitedUntil` while runs wait for it, see [GitLab rate limit](status-and-history.md#gitlab-rate-limit). | – |
 | `suspend` | Stop polling and starting runs. | `false` |
 | `research` | Settings for research runs of this project: `writerSecret` (the database login) and `candidates`, see [`spec.research`](agentresearch.md#specresearch-on-agentproject). | – |
+
+### `status.engineCredits`
+
+Status, read only: one entry per credit of
+[`agents.credits`](agents-and-models.md#api-credit), written on every sync.
+
+| Field | Meaning |
+|-------|---------|
+| `engine` | The engine of the [API credit](../concepts/glossary.md#api-credit). |
+| `usd` | The credit per month, as configured. |
+| `spentUSD` | What the engine's calls cost since the last reset day, across all projects. It may exceed `usd`: a running call finishes. |
+| `resetsAt` | The next reset day, 00:00 UTC. |
+| `observedAt` | When the spend was read. |
+
+When `spentUSD` reaches `usd`, `status.usageLimits` gets a limit of the
+engine until `resetsAt`, with the message "API credit used up ($100.40 of
+$100)". Without the research database, or when the read fails, no entry
+and no limit are written.
 
 ## Next
 
