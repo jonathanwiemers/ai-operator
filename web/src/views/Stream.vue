@@ -47,7 +47,7 @@ import type {
   MilestoneView,
   ProjectDetail,
 } from '../types'
-import { milestoneStatus } from '../milestoneRows'
+import { milestoneStatus, milestonesSummary } from '../milestoneRows'
 import { alertColor, toneText } from '../badgeTone'
 import { pageHeaderUi, pillTabsUi } from '../pageHeader'
 import { headerCost, keepCost, totalsCost } from '../headerCost'
@@ -232,6 +232,11 @@ const openMilestones = useResource(() => {
   const p = queueProject.value
   return p ? () => getMilestones({ state: 'open', project: p }) : null
 }, ['project', 'task'])
+// The summary line: counts of what the page already loaded (D10).
+const summary = computed(() =>
+  milestonesSummary(project.value?.queue ?? [], project.value?.finishing?.length ?? 0, openMilestones.data.value?.milestones ?? []),
+)
+const historyTo = computed(() => ({ query: tabQuery(route.query, 'history', tabs.value) }))
 function openContext(e: MouseEvent) {
   panelOpener.value = e.currentTarget as HTMLElement
   contextOpen.value = true
@@ -544,7 +549,15 @@ watch(
           <div v-else class="empty">Loading…</div>
         </template>
         <div v-else-if="namespace && name" class="milestones">
-          <!-- D6: the In progress table, the queue on top, then Recently done. -->
+          <!-- D6: the summary line, the In progress table (the queue on
+               top), then Recently done: the newest 5, All in History. -->
+          <p v-if="summary.length" class="muted mb-3 text-[13px]" data-milestones-summary>
+            <template v-for="(p, i) in summary" :key="p.key">
+              <span v-if="i > 0" aria-hidden="true"> · </span>
+              <UButton v-if="p.key === 'finishing'" color="neutral" variant="link" class="min-h-11 px-0 text-[13px] tablet:min-h-0" :to="historyTo" :label="p.label" />
+              <template v-else>{{ p.label }}</template>
+            </template>
+          </p>
           <ProjectQueue
             v-if="project"
             :namespace="namespace"
@@ -555,7 +568,7 @@ watch(
             :loading="openMilestones.loading.value && !openMilestones.data.value && !openMilestones.error.value"
             :load-error="openMilestones.error.value"
           />
-          <MilestoneSections :namespace="namespace" :name="name" done-only />
+          <MilestoneSections :namespace="namespace" :name="name" done-only :limit="5" :more-to="historyTo" />
         </div>
       </div>
       <div v-else-if="tab === 'history' && !milestoneIID && namespace && name" class="scroll board">

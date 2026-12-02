@@ -9,6 +9,7 @@ import {
   milestoneColumns,
   milestoneRowKey,
   milestoneStatus,
+  milestonesSummary,
   panelIssueState,
   progressBar,
   progressPct,
@@ -150,4 +151,21 @@ test('milestoneColumns: lead and trail add an auto column around the title and f
   assert.equal(cols({ showProject: true, lead: true }), `${project} auto ${core}`)
   assert.equal(cols({ showProject: true, trail: true }), `${project} ${core} auto`)
   assert.equal(cols({ showProject: true, lead: true, trail: true }), `${project} auto ${core} auto`)
+})
+
+test('milestonesSummary: each count in order, zero counts left out, an empty project', () => {
+  const q = (state) => ({ state })
+  const parts = milestonesSummary(
+    [q('running'), q('holding'), q('waiting'), q('paused'), q('budget')],
+    2,
+    [{ state: 'planned' }, { state: 'planned' }, { state: 'running' }],
+  )
+  assert.deepEqual(
+    parts.map((p) => p.label),
+    ['1 running', '4 queued', '2 finishing', '2 planned'],
+  )
+  assert.deepEqual(parts.map((p) => p.key), ['running', 'queued', 'finishing', 'planned'])
+  assert.deepEqual(milestonesSummary([q('paused')], 0, []).map((p) => p.label), ['1 queued'])
+  assert.deepEqual(milestonesSummary([], 0, [{ state: 'running' }]), [])
+  assert.deepEqual(milestonesSummary([], 0, []), [])
 })

@@ -52,6 +52,8 @@ interface Server {
   queue: QueueEntry[]
   // open: the open milestones; without it the shared fixtures answer.
   open?: MilestoneRow[]
+  // done: the done milestones, newest first; the fake API honours limit.
+  done?: MilestoneRow[]
   commands: boolean
   reply: string
   posts: { task: string; body: string }[]
@@ -107,7 +109,9 @@ async function open(page: Page, baseURL: string | undefined, server: Server, wid
     const body =
       p === projectPath
         ? { ...shopDetail, queue: server.queue, queueCommands: server.commands }
-        : p === '/milestones' && url.searchParams.get('state') === 'open' && server.open
+        : p === '/milestones' && url.searchParams.get('state') === 'done' && server.done
+          ? { milestones: server.done.slice(0, Number(url.searchParams.get('limit') ?? 200)), history: true }
+          : p === '/milestones' && url.searchParams.get('state') === 'open' && server.open
           ? { milestones: server.open, history: true }
           : answer(p, url.searchParams)
     if (body === undefined) {
@@ -338,5 +342,42 @@ test('a row without a queue place has no handle and takes no drop', async ({ pag
   await expect(notQueued(page).locator('[data-queue-entry]')).toHaveCount(0)
   await expect(queue(page).locator('ul[aria-label="Queue"] > [data-queue-entry]')).toHaveCount(3)
   for (const post of server.posts) expect(post.body).not.toContain('8')
+  expect(server.problems).toEqual([])
+})
+
+// The summary line and Recently done on the Queue view (R4 of "Desk: a
+// project's Milestones tab").
+const doneRows = (n: number) => Array.from({ length: n }, (_, i) => openRow(100 + i, 'done'))
+const recent = (page: Page) => page.locator('main section').filter({ has: page.getByRole('heading', { name: 'Recently done' }) })
+
+test('the summary line counts running, queued, finishing and planned; finishing opens History@1280', journeyAt(1280), async ({ page, baseURL }) => {
+  const server = { ...three('running'), done: doneRows(2) }
+  await open(page, baseURL, server)
+  const line = page.locator('main [data-milestones-summary]')
+  const finishing = shopDetail.finishing?.length ?? 0
+  await expect(line).toHaveText(`1 running · 2 queued · ${finishing} finishing · 1 planned`)
+  // Above the In progress table.
+  const lineY = (await line.boundingBox())!.y
+  expect(lineY).toBeLessThan((await queue(page).boundingBox())!.y)
+  await line.getByRole('link', { name: `${finishing} finishing` }).click()
+  await expect(page).toHaveURL(/\/projects\/team-a\/shop\?tab=history$/)
+  expect(server.problems).toEqual([])
+})
+
+test('Recently done shows 5 rows and All in History with 6 or more done@1280', journeyAt(1280), async ({ page, baseURL }) => {
+  const server = { ...three(), done: doneRows(7) }
+  await open(page, baseURL, server)
+  await expect(recent(page).locator('li')).toHaveCount(5)
+  await expect(recent(page).getByRole('button', { name: 'Show all' })).toHaveCount(0)
+  await recent(page).getByRole('link', { name: 'All in History' }).click()
+  await expect(page).toHaveURL(/\/projects\/team-a\/shop\?tab=history$/)
+  expect(server.problems).toEqual([])
+})
+
+test('Recently done has no All in History link with 5 or fewer done@1280', async ({ page, baseURL }) => {
+  const server = { ...three(), done: doneRows(5) }
+  await open(page, baseURL, server)
+  await expect(recent(page).locator('li')).toHaveCount(5)
+  await expect(recent(page).getByRole('link', { name: 'All in History' })).toHaveCount(0)
   expect(server.problems).toEqual([])
 })

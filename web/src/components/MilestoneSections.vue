@@ -4,6 +4,7 @@ import { alertColor } from '../badgeTone'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { computed, ref } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import MilestoneList from './MilestoneList.vue'
 import { getMilestones } from '../client'
 import { useResource } from '../live'
@@ -17,7 +18,10 @@ import { sortInProgress } from '../milestoneRows'
 // and its fetch (the Overview's Projects tab, whose cards say what is in work).
 // limit fetches that many done milestones and drops Show all, title replaces
 // the heading Recently done (a project's History tab: Done, up to 200).
-const props = defineProps<{ namespace?: string; name?: string; doneOnly?: boolean; limit?: number; title?: string }>()
+// With limit and moreTo (the Queue view: the newest 5) it fetches one row
+// more, shows limit rows, and links All in History to moreTo when it got
+// the extra one; there is no Show all.
+const props = defineProps<{ namespace?: string; name?: string; doneOnly?: boolean; limit?: number; title?: string; moreTo?: RouteLocationRaw }>()
 
 const RECENT = 10
 const ALL = 200
@@ -34,12 +38,15 @@ const open = useResource(() => {
   return () => getMilestones({ state: 'open', project: p })
 }, ['project', 'task'])
 const done = useResource(() => {
-  const opts = { state: 'done' as const, limit: props.limit ?? (showAll.value ? ALL : RECENT), project: project.value }
+  const opts = { state: 'done' as const, limit: props.limit != null ? props.limit + (props.moreTo ? 1 : 0) : showAll.value ? ALL : RECENT, project: project.value }
   return () => getMilestones(opts)
 }, ['project', 'task'])
 
 const inProgress = computed(() => sortInProgress(open.data.value?.milestones ?? []))
-const doneRows = computed(() => done.data.value?.milestones ?? [])
+const allDone = computed(() => done.data.value?.milestones ?? [])
+const capped = computed(() => props.limit != null && !!props.moreTo)
+const doneRows = computed(() => (capped.value ? allDone.value.slice(0, props.limit) : allDone.value))
+const moreInHistory = computed(() => capped.value && allDone.value.length > (props.limit ?? 0))
 const history = computed(() => !!done.data.value?.history)
 const more = computed(() => props.limit == null && !showAll.value && doneRows.value.length >= RECENT)
 const doneTitle = computed(() => props.title ?? 'Recently done')
@@ -61,7 +68,10 @@ const doneTitle = computed(() => props.title ?? 'Recently done')
     <UEmpty v-else-if="done.data.value && !doneRows.length" icon="i-lucide-flag" title="No milestone is done yet." size="sm" />
     <template v-else-if="doneRows.length">
       <MilestoneList :rows="doneRows" :show-project="!perProject" :label="doneTitle" />
-      <div v-if="more" class="mt-2.5 text-center">
+      <div v-if="moreInHistory && moreTo" class="mt-2.5 text-center">
+        <UButton color="neutral" variant="outline" label="All in History" :to="moreTo" />
+      </div>
+      <div v-else-if="more" class="mt-2.5 text-center">
         <UButton color="neutral" variant="outline" label="Show all" @click="showAll = true" />
       </div>
     </template>

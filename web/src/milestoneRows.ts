@@ -1,4 +1,5 @@
 import { cost, durationShort, plural, tokenCount, type Tone } from './format.ts'
+import type { QueueEntry } from './generated/views'
 import type { MilestoneIssueRow, MilestoneProgress, MilestoneRow, MilestoneState, QueueItem, TierView } from './types'
 
 // The dashboard's and the project page's milestone rows (decision 5).
@@ -210,4 +211,30 @@ export function issueTime(
 // The model is its ID, cursor's auto "cursor auto", as in the Spend tab.
 export function tierLabel(t: TierView): string {
   return [t.profile, t.model === 'auto' ? 'cursor auto' : (t.model ?? ''), t.effort ?? ''].filter(Boolean).join(' · ')
+}
+
+// SummaryPart is one count of the Queue view's summary line.
+export interface SummaryPart {
+  key: 'running' | 'queued' | 'finishing' | 'planned'
+  count: number
+  label: string
+}
+
+// milestonesSummary gives the parts of the Queue view's summary line in the
+// order running, queued (the other queue entries), finishing and planned
+// (open milestones that are planned). Counts of zero are left out, so an
+// empty project gives an empty list.
+export function milestonesSummary(
+  queue: readonly Pick<QueueEntry, 'state'>[],
+  finishing: number,
+  open: readonly Pick<MilestoneRow, 'state'>[],
+): SummaryPart[] {
+  const running = queue.filter((q) => q.state === 'running').length
+  const parts: SummaryPart[] = [
+    { key: 'running', count: running, label: '' },
+    { key: 'queued', count: queue.length - running, label: '' },
+    { key: 'finishing', count: finishing, label: '' },
+    { key: 'planned', count: open.filter((m) => m.state === 'planned').length, label: '' },
+  ]
+  return parts.filter((p) => p.count > 0).map((p) => ({ ...p, label: `${p.count} ${p.key}` }))
 }
