@@ -557,6 +557,161 @@ function cockpitConversation(chat: StreamEvent[]): CockpitExchange[] {
   return out.sort(newestFirst)
 }
 
+// Who acted in a Cockpit step. A Record over StreamKind fails the type
+// check on a new kind.
+export type StepActor = 'you' | 'pilot' | 'operator' | 'agent' | 'ci'
+
+export const streamActor: Record<StreamKind, StepActor> = {
+  'chat.user': 'you',
+  note: 'you',
+  'prompt.answered': 'you',
+  'pilot.acted': 'pilot',
+  'pilot.writeFailed': 'pilot',
+  'chat.agent': 'pilot',
+  proposal: 'pilot',
+  'decision.recorded': 'pilot',
+  autopilot: 'operator',
+  'autopilot.paused': 'operator',
+  'autopilot.resumed': 'operator',
+  'hold.set': 'operator',
+  'hold.cleared': 'operator',
+  'problem.opened': 'operator',
+  'problem.resolved': 'operator',
+  needs: 'operator',
+  'prompt.posted': 'operator',
+  'prompt.closed': 'operator',
+  'release.decided': 'operator',
+  'release.started': 'operator',
+  'release.ended': 'operator',
+  'milestone.started': 'operator',
+  retrospective: 'operator',
+  'item.skipped': 'operator',
+  'run.started': 'agent',
+  'run.finished': 'agent',
+  push: 'agent',
+  checkpoint: 'agent',
+  ci: 'ci',
+  'ci.started': 'ci',
+  review: 'ci',
+  merged: 'ci',
+  closed: 'ci',
+}
+
+// One step of the Cockpit feed. at is the time of its newest part.
+export type CockpitStep = {
+  key: string
+  at: string
+  actor: StepActor
+  namespace: string
+  project: string
+  milestoneIID?: number
+  issueIID?: number
+} & (
+  | { type: 'event'; event: StreamEvent }
+  | { type: 'message'; message: StreamEvent; answers: StreamEvent[] }
+  | { type: 'group'; events: StreamEvent[]; summary: string }
+  | { type: 'notes'; notes: StreamEvent[] }
+)
+
+const stepPlace = (e: StreamEvent) => ({
+  namespace: e.namespace,
+  project: e.project,
+  ...(e.milestoneIID != null && { milestoneIID: e.milestoneIID }),
+  ...(e.issueIID != null && { issueIID: e.issueIID }),
+})
+
+// cockpitFeed turns a stream (newest first, all loaded pages) into the
+// Cockpit's one feed of steps, newest first; ties keep the stream order.
+// An owner message (chat.user) and the pilot's answers to it (replyTo) are
+// one step at its newest part. Folded kinds of one (project, milestone,
+// issue) join one group until a step of their own of the same key breaks it;
+// steps of other keys in between do not. With scope 'all' only
+// allScopeShown kinds (and chat) are steps of their own, the rest folds per
+// project. issue keeps only the steps of that issue. Pure.
+export function cockpitFeed(events: StreamEvent[], opts: { scope?: CockpitScope; issue?: number } = {}): CockpitStep[] {
+  const scope = opts.scope ?? 'milestone'
+  const stream = events.filter((e) => !isMirroredPrompt(e))
+  const index = new Map(stream.map((e, i) => [e, i]))
+  const pos = (e: StreamEvent) => index.get(e)!
+  const isChat = (k: StreamKind) => k === 'chat.user' || k === 'chat.agent'
+  const shown = (k: StreamKind) =>
+    isChat(k) || (scope === 'all' ? allScopeShown.includes(k) : cockpitClass[k] !== 'folded')
+  const foldKey = (e: StreamEvent) =>
+    scope === 'all'
+      ? `${e.namespace}/${e.project}`
+      : `${e.namespace}/${e.project}/${e.milestoneIID ?? ''}/${e.issueIID ?? ''}`
+
+  // pos is the stream index of the step's newest part, for ties.
+  const steps: { step: CockpitStep; pos: number }[] = []
+  const messages = new Map<number, { step: CockpitStep & { type: 'message' }; pos: number }>()
+  for (const e of stream) {
+    if (e.kind !== 'chat.user') continue
+    const s = { step: { type: 'message' as const, key: streamEventKey(e), at: e.at, actor: 'you' as const, ...stepPlace(e), message: e, answers: [] }, pos: pos(e) }
+    messages.set(e.id, s)
+    steps.push(s)
+  }
+
+  const open = new Map<string, { step: CockpitStep & { type: 'group' }; pos: number }>()
+  const fold = (e: StreamEvent) => {
+    const key = foldKey(e)
+    const g = open.get(key)
+    if (g) {
+      g.step.events.push(e)
+      g.step.at = e.at
+      g.pos = pos(e)
+      return
+    }
+    const place = scope === 'all' ? { namespace: e.namespace, project: e.project } : stepPlace(e)
+    const s = { step: { type: 'group' as const, key: `group:${key}/${streamEventKey(e)}`, at: e.at, actor: 'agent' as const, ...place, events: [e], summary: '' }, pos: pos(e) }
+    open.set(key, s)
+    steps.push(s)
+  }
+
+  // Oldest first, so groups and answers grow in time order.
+  for (const item of groupThreads(stream).reverse()) {
+    if (item.kind === 'thread') {
+      if (scope === 'all') {
+        item.notes.forEach(fold)
+        continue
+      }
+      const first = item.notes[0]!
+      open.delete(foldKey(first))
+      steps.push({
+        step: { type: 'notes', key: item.key, at: item.at, actor: 'you', ...stepPlace(first), notes: item.notes },
+        pos: Math.min(...item.notes.map(pos)),
+      })
+      continue
+    }
+    const e = item.event
+    if (!shown(e.kind)) {
+      fold(e)
+      continue
+    }
+    open.delete(foldKey(e))
+    if (e.kind === 'chat.user') continue
+    const m = e.kind === 'chat.agent' && e.data.replyTo != null ? messages.get(e.data.replyTo) : undefined
+    if (m) {
+      m.step.answers.push(e)
+      if (Date.parse(e.at) >= Date.parse(m.step.at)) {
+        m.step.at = e.at
+        m.pos = pos(e)
+      }
+      continue
+    }
+    steps.push({ step: { type: 'event', key: streamEventKey(e), at: e.at, actor: streamActor[e.kind], ...stepPlace(e), event: e }, pos: pos(e) })
+  }
+
+  for (const { step } of steps) {
+    if (step.type !== 'group') continue
+    step.summary = groupSummary(step.events, scope === 'all' ? step.project : undefined)
+    if (step.events.some((e) => e.kind === 'ci' || e.kind === 'ci.started' || e.kind === 'review')) step.actor = 'ci'
+  }
+  return steps
+    .sort((a, b) => Date.parse(b.step.at) - Date.parse(a.step.at) || a.pos - b.pos)
+    .map((s) => s.step)
+    .filter((s) => opts.issue == null || s.issueIID === opts.issue)
+}
+
 // groupSummary is a folded group's line, "#712 · 3 runs, 2 CI rounds,
 // review clean": runs count run.started, CI rounds ci (not ci.started); the review is the
 // last one's verdict. Parts with zero are left out. The prefix is the
