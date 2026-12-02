@@ -13,6 +13,13 @@ import type { MilestoneRow } from '../types'
 // open leftovers. The
 // project column is left out on a project's own list. The columns are
 // MilestoneList's.
+//
+// Optional slots, each rendered only when given (a row without them keeps
+// its DOM): lead, a cell before the title (MilestoneList's lead column);
+// state, the state cell's content instead of the badge; trail, a cell after
+// Lines (the trail column); below, a full-width line under the row. Below
+// desktop width lead sits first in the wrapping row and trail at its end.
+// Extra attributes (data-queue-entry) land on the li.
 const props = defineProps<{ row: MilestoneRow; showProject?: boolean }>()
 
 const leftovers = computed(() => leftoversLabel(props.row))
@@ -39,15 +46,18 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
     <RouterLink v-if="showProject" class="min-w-0 basis-full truncate text-xs font-semibold text-(--text-3)" :to="project">
       {{ row.project }}
     </RouterLink>
+    <span v-if="$slots.lead" class="flex shrink-0 items-center gap-1.5"><slot name="lead" /></span>
     <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-2 font-semibold [overflow-wrap:anywhere]">
       <RouterLink class="row-link" :to="to">{{ row.title || `%${row.iid}` }}</RouterLink>
       <span v-if="leftovers" class="text-xs font-medium whitespace-nowrap text-(--tone-warning-fg)">{{ leftovers }}</span>
     </span>
     <span class="flex shrink-0 flex-wrap items-center gap-x-1.5">
-      <Badge :tone="stateTone(row.state)" :title="row.needsYou ? 'Needs you: see the Inbox' : undefined">
-        {{ row.state }}
-      </Badge>
-      <span v-if="row.needsYou" class="text-xs whitespace-nowrap text-(--tone-warning-fg)">needs you</span>
+      <slot name="state">
+        <Badge :tone="stateTone(row.state)" :title="row.needsYou ? 'Needs you: see the Inbox' : undefined">
+          {{ row.state }}
+        </Badge>
+        <span v-if="row.needsYou" class="text-xs whitespace-nowrap text-(--tone-warning-fg)">needs you</span>
+      </slot>
     </span>
     <span class="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5 desktop:contents">
       <span class="flex flex-[1_1_10rem] items-center gap-2">
@@ -66,5 +76,7 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
         <small v-if="measured" class="text-[11px] text-(--text-3) desktop:block desktop:whitespace-normal">{{ measured }}</small>
       </span>
     </span>
+    <span v-if="$slots.trail" class="ms-auto flex shrink-0 items-center gap-1.5"><slot name="trail" /></span>
+    <div v-if="$slots.below" class="min-w-0 basis-full desktop:col-span-full"><slot name="below" /></div>
   </li>
 </template>

@@ -1474,7 +1474,19 @@ milestone lists on the overview (*In progress*, *Recently done*, with a
 - *Lines* is the milestone's merged production lines (`web/src/lines.ts`),
   with "M of N measured" below while some merged issues have none.
 - Both are Tailwind utilities, no scoped `<style>`. The rows' data comes
-  from `src/milestoneRows.ts` as before.
+  from `src/milestoneRows.ts` as before. `milestoneColumns` there builds
+  the column template, which the list sets as its `--mc` variable
+  (`desktop:grid-cols-(--mc)`).
+- Optional slots, for the project queue's rows: `MilestoneRow` has `lead`
+  (a cell before the title), `state` (replaces the state badge), `trail` (a
+  cell after *Lines*) and `below` (a full-width line under the row). Each
+  cell is rendered only when its slot is given, so a row without slots
+  keeps its DOM. `MilestoneList`'s `lead` and `trail` props add the matching
+  `auto` column with an empty head. Below 1180 px `lead` sits first in the
+  wrapping row, `trail` at its end and `below` on a line of its own.
+- `MilestoneList`'s default slot replaces its one `ul`: the caller renders
+  one or more row groups, each a `ul` with `rowGroupClass` and its own
+  `aria-label`, in the same grid under the same heads.
 
 The e2e cases `milestone rows …` at 375, 768 and 1280 px check on the
 overview and the project page that each row's cells start where the heads

@@ -6,6 +6,7 @@ import {
   issueStateTone,
   issueTime,
   leftoversLabel,
+  milestoneColumns,
   milestoneRowKey,
   milestoneStatus,
   panelIssueState,
@@ -135,3 +136,18 @@ test('panelIssueState: the row state first, then the queue lane of an open issue
   assert.equal(panelIssueState('planned'), 'next')
 })
 
+
+test('milestoneColumns: lead and trail add an auto column around the title and figures', () => {
+  const core = 'minmax(8rem,1fr) auto minmax(4.5rem,160px) auto auto auto auto'
+  const cols = (o) => milestoneColumns(o)['--mc']
+  assert.equal(cols({}), core)
+  assert.equal(cols({ lead: true }), `auto ${core}`)
+  assert.equal(cols({ trail: true }), `${core} auto`)
+  assert.equal(cols({ lead: true, trail: true }), `auto ${core} auto`)
+  // The project column stays first, before the lead column.
+  const project = 'minmax(5rem,134px)'
+  assert.equal(cols({ showProject: true }), `${project} ${core}`)
+  assert.equal(cols({ showProject: true, lead: true }), `${project} auto ${core}`)
+  assert.equal(cols({ showProject: true, trail: true }), `${project} ${core} auto`)
+  assert.equal(cols({ showProject: true, lead: true, trail: true }), `${project} auto ${core} auto`)
+})
