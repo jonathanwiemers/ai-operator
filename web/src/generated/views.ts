@@ -2596,6 +2596,7 @@ export interface ProjectSummary extends Cost {
   lastSyncTime?: string;
   usageLimits?: aiv1.UsageLimit[];
   engineUsage?: aiv1.EngineUsage[];
+  engineCredits?: aiv1.EngineCredit[];
   conditions?: aiv1.Condition[];
   tasks: number /* int */;
   stages: { [key in Stage]?: number };

@@ -22,6 +22,7 @@ import { absTime, loginLasts, resetLabel, windowLabel } from '../format'
 import { live, useNow } from '../live'
 import { notify, openNotifyDialog } from '../notify'
 import { openSets, railItems, railNewPlan } from '../railItems'
+import { creditMeters } from '../railMeters'
 import type { EngineUsage, ProjectSummary, ResearchSummary } from '../types'
 import type { ProjectSetSummary } from '../generated/views'
 import UAvatar from '@nuxt/ui/components/Avatar.vue'
@@ -137,6 +138,7 @@ const engineMeters = computed(() => {
     })),
   )
 })
+const creditRows = computed(() => creditMeters(props.projects, now.value))
 </script>
 
 <template>
@@ -205,7 +207,7 @@ const engineMeters = computed(() => {
     </UNavigationMenu>
 
 
-    <div v-if="!collapsed && engineMeters.length" class="rail-foot grid gap-1.5 border-t border-(--border) px-3.5 py-2.5 text-xs text-(--text-2)">
+    <div v-if="!collapsed && (engineMeters.length || creditRows.length)" class="rail-foot grid gap-1.5 border-t border-(--border) px-3.5 py-2.5 text-xs text-(--text-2)">
       <div v-for="m in engineMeters" :key="m.key" data-usage-meter class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-[11.5px] whitespace-nowrap">
         <span>{{ m.label }}</span>
         <UProgress :model-value="Math.min(100, m.percent)" size="xs" :color="m.percent >= 80 ? 'warning' : 'info'" :aria-label="m.label" />
@@ -213,6 +215,13 @@ const engineMeters = computed(() => {
         <!-- When the window resets, under the bar; muted once past (the
              EngineUsage.vue rule). -->
         <span v-if="m.reset" data-usage-reset class="col-span-2 col-start-2 text-[11px]" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
+      </div>
+      <!-- One row per engine credit: the amount left where the usage rows show the percent. -->
+      <div v-for="m in creditRows" :key="m.key" data-credit-meter class="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 text-[11.5px] whitespace-nowrap">
+        <span class="min-w-0 truncate">{{ m.label }}</span>
+        <span>{{ m.left }}</span>
+        <UProgress :model-value="m.percent" size="xs" :color="m.percent >= 80 ? 'warning' : 'info'" :aria-label="m.label" class="col-span-2" />
+        <span v-if="m.reset" class="col-span-2 text-[11px]" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
       </div>
     </div>
 

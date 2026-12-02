@@ -111,6 +111,7 @@ type ProjectSummary struct {
 	LastSyncTime      *metav1.Time        `json:"lastSyncTime,omitempty"`
 	UsageLimits       []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
 	EngineUsage       []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
+	EngineCredits     []aiv1.EngineCredit `json:"engineCredits,omitempty"`
 	Conditions        []metav1.Condition  `json:"conditions,omitempty"`
 	Tasks             int                 `json:"tasks"`
 	Stages            map[Stage]int       `json:"stages" tstype:"{ [key in Stage]?: number }"`
@@ -319,6 +320,7 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		LastSyncTime:       p.Status.LastSyncTime,
 		UsageLimits:        p.Status.UsageLimits,
 		EngineUsage:        p.Status.EngineUsage,
+		EngineCredits:      p.Status.EngineCredits,
 		Conditions:         p.Status.Conditions,
 		Tasks:              len(tasks),
 		Stages:             map[Stage]int{},

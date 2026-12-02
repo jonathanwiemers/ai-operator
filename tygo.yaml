@@ -152,6 +152,7 @@ packages:
       aiv1.BlockReason: aiv1.BlockReason
       aiv1.GitLabProjectStatus: aiv1.GitLabProjectStatus
       aiv1.Engine: aiv1.Engine
+      aiv1.EngineCredit: aiv1.EngineCredit
       aiv1.EngineUsage: aiv1.EngineUsage
       aiv1.IssueRef: aiv1.IssueRef
       aiv1.ItemHold: aiv1.ItemHold
