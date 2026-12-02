@@ -47,7 +47,7 @@ const moreTo = computed(() => (nn.value.nextOf ? { ...milestoneTo(nn.value.nextO
 </script>
 
 <template>
-  <aside class="ppanel" :class="{ column: !sheet }" aria-label="Now & next" data-project-panel>
+  <aside class="ppanel" :class="{ column: !sheet }" data-scroll="panel" aria-label="Now & next" data-project-panel>
     <h2 v-if="!sheet">Now &amp; next</h2>
     <div v-if="!project" class="faint">Loading…</div>
     <NowNext
@@ -87,7 +87,7 @@ const moreTo = computed(() => (nn.value.nextOf ? { ...milestoneTo(nn.value.nextO
   padding: 16px;
   background: var(--surface);
 }
-.ppanel.column {
+.ppanel.column[data-scroll='panel'] {
   overflow-y: auto;
   border-left: 1px solid var(--border);
 }

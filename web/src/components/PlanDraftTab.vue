@@ -31,6 +31,10 @@ const emit = defineEmits<{ view: [PlanView]; create: [{ key: number; title: stri
 const key = props.draft.key
 const editor = ref(readDraftEdit(props.namespace, props.plan, key) ?? takeAgent(props.draft))
 const [mode, conflict, error] = [ref(editor.value.dirty ? 'edit' : 'preview'), ref<DiffLine[] | null>(null), ref('')]
+// The conflict diff shows its first lines, then "Show more".
+const CONFLICT_PAGE = 40
+const conflictLimit = ref(CONFLICT_PAGE)
+const shownConflict = computed(() => (conflict.value ?? []).slice(0, conflictLimit.value))
 watch(editor, (s) => {
   writeDraftEdit(props.namespace, props.plan, key, s)
   emit('edited')
@@ -38,7 +42,7 @@ watch(editor, (s) => {
 watch(() => props.draft, (d) => {
   const r = onServerDraft(editor.value, d)
   if (r.action === 'replace') [editor.value, conflict.value] = [takeAgent(d), null]
-  else if (r.action === 'conflict') conflict.value = r.diff
+  else if (r.action === 'conflict') [conflict.value, conflictLimit.value] = [r.diff, CONFLICT_PAGE]
 }, { immediate: true })
 const resolve = (agent: boolean) => {
   editor.value = agent ? takeAgent(props.draft) : keepMine(editor.value, props.draft)
@@ -109,7 +113,8 @@ function remove() {
       title="The agent has a newer draft">
       <template #description>
         (+ the agent's lines, − yours)
-        <pre class="my-2 max-h-80 overflow-auto text-xs"><div v-for="(l, i) in conflict" :key="i" :class="{ 'bg-(--tone-success-bg)': l.kind === 'add', 'bg-(--tone-danger-bg)': l.kind === 'del' }">{{ { add: '+', del: '−', same: ' ' }[l.kind] }} {{ l.text }}</div></pre>
+        <pre class="my-2 overflow-x-auto text-xs"><div v-for="(l, i) in shownConflict" :key="i" :class="{ 'bg-(--tone-success-bg)': l.kind === 'add', 'bg-(--tone-danger-bg)': l.kind === 'del' }">{{ { add: '+', del: '−', same: ' ' }[l.kind] }} {{ l.text }}</div></pre>
+        <UButton v-if="conflict.length > conflictLimit" size="sm" color="neutral" variant="link" label="Show more" data-conflict-more @click="conflictLimit += CONFLICT_PAGE" />
       </template>
       <template #actions>
         <UButton size="sm" label="Use agent's draft" @click="resolve(true)" />

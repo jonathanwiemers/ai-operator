@@ -172,6 +172,7 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
       :collapsed="collapsed"
       tooltip
       :items="items"
+      data-scroll="rail"
       :class="['min-h-0 flex-1 gap-0 overflow-y-auto pb-3', collapsed ? 'px-2 pt-1' : 'px-2']"
       :ui="{
         separator: 'hidden',

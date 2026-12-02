@@ -352,7 +352,7 @@ const refAttrs = computed(() =>
           <div :id="`${refId}-label`" class="px-2 pt-1.5 pb-0.5 text-[11px] tracking-[0.05em] text-(--text-3) uppercase">
             Milestones and drafts
           </div>
-          <div v-if="refOpen" :id="refId" role="listbox" :aria-labelledby="`${refId}-label`" class="max-h-[264px] overflow-y-auto">
+          <div v-if="refOpen" :id="refId" role="listbox" data-scroll="listbox" :aria-labelledby="`${refId}-label`" class="max-h-[264px] overflow-y-auto">
             <div
               v-for="(r, i) in refOptions"
               :id="`${refId}-${i}`"

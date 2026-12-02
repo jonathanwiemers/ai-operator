@@ -145,6 +145,17 @@ const replacedTo = computed(() =>
 )
 
 const small = 'text-[13px]'
+
+// A long context is clamped to six lines; the button opens it in place.
+const contextEl = ref<HTMLElement | null>(null)
+const contextOpen = ref(false)
+const contextClipped = ref(false)
+function measureContext(): void {
+  const e = contextEl.value
+  if (e && !contextOpen.value) contextClipped.value = e.scrollHeight > e.clientHeight
+}
+onMounted(measureContext)
+watch(() => [props.prompt.context, open.value], () => nextTick(measureContext), { flush: 'post' })
 const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
 </script>
 
@@ -195,12 +206,20 @@ const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
         <span class="text-(--text-3)"><RelTime :time="prompt.postedAt" /></span>
       </div>
       <Markdown class="font-semibold wrap-anywhere" :text="prompt.question" />
-      <Markdown
-        v-if="prompt.context && open"
-        class="max-h-[220px] overflow-y-auto rounded-(--radius-sm) bg-(--surface-2) px-2 py-1.5"
-        :class="small"
-        :text="prompt.context"
-      />
+      <div v-if="prompt.context && open" class="rounded-(--radius-sm) bg-(--surface-2) px-2 py-1.5">
+        <div ref="contextEl" :class="{ 'line-clamp-6': !contextOpen }" data-prompt-context>
+          <Markdown :class="small" :text="prompt.context" />
+        </div>
+        <UButton
+          v-if="(contextClipped || contextOpen) && !settling"
+          variant="link"
+          size="xs"
+          class="px-0"
+          :aria-expanded="contextOpen"
+          :label="contextOpen ? 'Show less' : 'Show more'"
+          @click="contextOpen = !contextOpen"
+        />
+      </div>
 
       <template v-if="open && settling">
         <p ref="statusLine" role="status" tabindex="-1" class="font-[650] wrap-anywhere focus:outline-none">✓ {{ picked }} · {{ settled ? 'sent' : 'sending…' }}</p>

@@ -1,0 +1,85 @@
+# Desk: one scroll, newest first, and a Cockpit that reads like a chat of steps
+
+Status: the milestone's spec, run by autopilot. The milestone description in
+GitLab holds the full text, with its background and file references; this
+file keeps the goal, the decisions, the requirements, the constraints and
+the acceptance, and the [Steering log](#steering-log). It builds on
+[Desk: the Cockpit newest first by issue](desk-cockpit-now-and-next.spec.md)
+and replaces its Decisions 2 and 3. The rules are in
+[Web UI development](../contributing/web-ui.md#scrolling-and-order).
+
+## Goal
+
+1. On every Desk page and subpage, the page body is the only thing that
+   scrolls up and down. No card, pane, chat or log inside it has its own
+   vertical scroll.
+2. Every chat follows the same rules: the text box at the top and not
+   pinned, the newest message under it, older ones going down, *Show older*
+   at the bottom.
+3. Every list that grows over time shows its newest 20 entries first and
+   loads more with *Show older*.
+4. A milestone's Cockpit is one feed of steps, newest first. Each step is
+   one line: who acted, a short summary, the issue and the time. A message
+   you send shows its state under it, and the pilot's answer appears under
+   it without a reload.
+5. A *Where it stands* card under the text box says what the milestone is
+   doing and what it waits for, with the remedy buttons of the top need.
+6. `CLAUDE.md` and `docs/contributing/web-ui.md` state these rules, and
+   `npm test` fails on a new inner scroll area.
+
+## Decisions
+
+1. **One vertical scroller per page.** The page body scrolls; the page header
+   and the tab row may stay above it. Exceptions: menus, list boxes, the
+   search palette, the nav rail, slide-over sheets, dialogs and a text box
+   growing with its text. Sideways scroll of wide tables and the Timeline
+   stays. Long content is cut with *Show more* or *Show older*.
+2. **One chat order everywhere.** `DeskChat` turns around: text box first,
+   not sticky, newest message under it, *Show older* at the bottom.
+3. **Logs keep time order.** `TaskLogs` and `LiveTranscript` stay oldest
+   first, show the last 200 lines and *Show earlier lines* above them.
+4. **Page size 20.** New entries that arrive while you read go in at the top;
+   scrolled down, the page does not move and a "N new" button appears.
+5. **The Cockpit is one feed by time**, replacing the issue threads.
+6. **A step is one line, closed by default**; expanding shows the event card.
+7. **Your message and its answer stay together**, with a state line.
+8. **Where it stands.** One card under the text box replaces `MilestoneNeeds`.
+9. **Which pages get the feed.** The milestone, project and Overview Cockpits.
+10. **The rules are written down and checked** by the `raw-scroll` check.
+
+## Requirements
+
+- **R1** The `raw-scroll` check with its allow-list, first as a report; no
+  inner scroll in `Conversation`, `PromptCard`, `ChartTable` and
+  `PlanDraftTab`.
+- **R2** `TaskLogs` and `LiveTranscript` without their own scroll.
+- **R3** `DeskChat` newest first. **R4** The plan, issue, problem and task
+  pages without fixed-height chat boxes or sticky panes.
+- **R5** Growing lists with 20 entries and *Show older*.
+- **R6** `cockpitFeed(events)` in `stream.ts`. **R7** `CockpitStep.vue`.
+- **R8** `WhereItStands.vue`. **R9** The project and Overview Cockpits on
+  the feed.
+- **R10** `CLAUDE.md`, the web-ui section and the user pages.
+
+## Constraints
+
+- Under 300 production lines per merge request.
+- Nuxt UI components wherever one fits; the `raw-control` and axe checks stay
+  green.
+- No new dependencies, routes or API changes. Old URLs keep working.
+
+## Acceptance
+
+1. At 1280 px and 390 px the mouse wheel anywhere scrolls the page, never a
+   box inside it.
+2. The plan, problem and issue pages show the text box at the top, the
+   newest message under it, 20 messages and *Show older*.
+3. The project Decisions tab shows 20 cards and *Show older*.
+4. A running milestone's Cockpit shows one line per step.
+5. A sent message shows "Sent", then the answer under it.
+6. A paused milestone's *Where it stands* card has the remedy buttons.
+7. Adding `max-h-60 overflow-y-auto` to a card makes the `raw-scroll` check
+   point at the web-ui section.
+
+## Steering log
+

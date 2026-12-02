@@ -67,6 +67,7 @@ function rowTo(p: OverviewProjectNow) {
     class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 bg-(--surface) p-4"
     :class="!sheet && 'overflow-y-auto border-l border-(--border)'"
     aria-label="Now & next"
+    data-scroll="panel"
     data-overview-panel
   >
     <h2 v-if="!sheet" class="m-0 text-[15px]">Now &amp; next</h2>

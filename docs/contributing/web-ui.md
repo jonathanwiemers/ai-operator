@@ -163,6 +163,9 @@ kubectl -n research-dev patch agentresearch q-… --subresource=status --type=me
 
 ## Checks
 
+The `raw-scroll` check of `npm test` is described in
+[Scrolling and order](#scrolling-and-order).
+
 Playwright checks the built Desk in Chromium (`web/e2e`). It runs every
 route at 375×812, 768×1024 and 1280×800 px.
 
@@ -322,6 +325,40 @@ checks do and renames the fixtures' user and long test project to `sam`
 and `storefront`, so the docs show plausible names. Everything is invented:
 no real projects, users or tokens. Re-run it after a visible Desk change and
 commit the WebP files that changed. `cwebp` is present in agent pods.
+
+## Scrolling and order
+
+Every Desk page has **one vertical scroller, the page body**. The page header
+and the tab row may stay above it. Nothing inside the page body gets its own
+vertical scroll: no card, pane, chat or log with `overflow-y-auto`,
+`overflow-auto` or a height cap. Long content is cut with *Show more* or
+*Show older*, never put in a box. Sideways scroll (`overflow-x-auto`) of wide
+tables and the Timeline is fine. Chats and growing lists read from the top:
+the text box first and not pinned, newest first, 20 entries, *Show older* at
+the bottom; logs stay oldest first (see
+[desk-chat-feed.spec.md](../specs/desk-chat-feed.spec.md)).
+
+The allow-list is by element. Put `data-scroll="<kind>"` on the tag that
+scrolls, or select it in scoped CSS with `[data-scroll=…]`:
+
+| Kind | What it is |
+|---|---|
+| `page` | The page scrollers: `App.vue`'s `<main>`, the Overview tab bodies, the Stream tab bodies |
+| `menu` | A dropdown or context menu |
+| `listbox` | A list box, such as the Composer's reference list |
+| `palette` | The search palette |
+| `rail` | The app's nav rail |
+| `sheet` | A slide-over sheet |
+| `dialog` | A dialog |
+| `panel` | The page's context column (*Now & next*), a sheet below 1180 px |
+| `textbox` | A text box growing with its text |
+
+The `raw-scroll` check of `npm test` lists every other vertical scroll
+(`overflow-y-auto`, `overflow-y-scroll`, `overflow-auto`, `overflow-scroll`,
+with variants, and the same CSS declarations). It is **report only** for now:
+each hit prints as `file:line raw-scroll (see docs/contributing/web-ui.md#scrolling-and-order)`
+and the test passes. It becomes enforced when the last inner scroll is gone
+(the chat, log and Needs you pane).
 
 ## Bundle budget
 
@@ -3530,7 +3567,10 @@ table at its top; the matchers are in `web/test/conventions.mjs`:
   colour alone). **Enforced.** Give the badge visible text, or a `label`,
   which Badge renders visually hidden next to the dot.
 
-All rules are enforced: any hit fails `npm test`. A rule with
+- `raw-scroll`: a vertical scroll outside the allow-list of
+  [Scrolling and order](#scrolling-and-order). **Report only** for now.
+
+An enforced rule fails `npm test` on any hit. A rule with
 `enforce: false` in its `RULES` entry prints each hit as `file:line rule` (a
 test diagnostic and a `console.warn`) with a count, and passes. Comments are
 ignored.

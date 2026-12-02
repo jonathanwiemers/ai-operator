@@ -89,6 +89,7 @@ git history does; otherwise "no milestone".
 35. [Desk: a notification click opens the event it is about](notification-deep-links.spec.md) — A click confirms or navigates (reply port, 1000 ms fallback), an event opens its own card in the Cockpit (`#event-<id>`), and the sign-in keeps the URL fragment. Milestone: Desk: a notification click opens the event it is about.
 36. [Desk: a reload offer when a new version is running, and a Reload menu item](desk-reload-new-version.spec.md) — The server writes its version into index.html; a lazy banner offers Reload when it differs from /about; Reload Desk in the account menu; unsent composer text survives. Milestone: Desk: a reload offer when a new version is running, and a Reload menu item.
 37. [Desk: a project's Milestones tab with one queue table, Issues, and a History tab](desk-project-milestones-overview.spec.md) — Queue | Issues on Milestones, one *In progress* table that holds the queue, a summary line, *Recently done* with *All in History*, a History tab with Finishing, and `?view=issues` aliases. Milestone: Desk: a project's Milestones tab with one queue table, Issues, and a History tab.
+38. [Desk: one scroll, newest first, and a Cockpit that reads like a chat of steps](desk-chat-feed.spec.md) — One vertical scroller per page, the `raw-scroll` check, chats and growing lists newest first with 20 entries and *Show older*, and the Cockpit as one feed of steps with a *Where it stands* card. Milestone: Desk: one scroll, newest first, and a Cockpit that reads like a chat of steps.
 
 ## Research
 

@@ -12,6 +12,7 @@ import {
   positiveTabindex,
   rawControls,
   rawColours,
+  rawScrolls,
   silentDots,
   stripComments,
   strayBreakpoints,
@@ -35,7 +36,12 @@ const RULES = [
   { name: 'ad-hoc-live-region', enforce: true, find: liveRegions, skip: ['App.vue'] },
   // Not by colour alone (Decision 8): a Badge dot has slot text or a label.
   { name: 'silent-dot', enforce: true, find: silentDots, skip: [] },
+  // One vertical scroller, the page body (docs/contributing/web-ui.md,
+  // "Scrolling and order"). Report only until the inner scrolls are gone.
+  { name: 'raw-scroll', enforce: false, find: rawScrolls, skip: [] },
 ]
+
+const HINTS = { 'raw-scroll': ' (see docs/contributing/web-ui.md#scrolling-and-order)' }
 
 function files(dir) {
   const out = []
@@ -59,9 +65,11 @@ function hitsOf(rule) {
       if (ext === 'ts') continue
     } else if (rule.name === 'raw-control') {
       if (ext !== 'vue') continue
+    } else if (rule.name === 'raw-scroll') {
+      if (ext === 'ts') continue
     } else if (ext === 'css') continue
     const src = stripComments(readFileSync(f, 'utf8'), ext)
-    for (const line of rule.find(src)) hits.push(`${rel}:${line} ${rule.name}`)
+    for (const line of rule.find(src)) hits.push(`${rel}:${line} ${rule.name}${HINTS[rule.name] ?? ''}`)
   }
   return hits
 }
@@ -165,4 +173,21 @@ test('matchers: breakpoints', () => {
     '@media (prefers-reduced-motion: reduce) {}',
   ].join('\n')
   assert.deepEqual(strayBreakpoints(css), [3, 4, 5, 7])
+})
+
+test('matchers: raw scrolls', () => {
+  const tpl = (body) => `<template>\n${body}\n</template>`
+  assert.deepEqual(rawScrolls(tpl('<div class="max-h-60 overflow-y-auto">')), [2])
+  assert.deepEqual(rawScrolls(tpl('<div class="overflow-scroll"/>\n<p class="min-[1024px]:overflow-y-auto"/>\n<p class="overflow-auto"/>')), [2, 3, 4])
+  assert.deepEqual(rawScrolls(tpl('<div class="overflow-x-auto overflow-hidden overflow-clip overflow-visible">')), [])
+  assert.deepEqual(rawScrolls(tpl('<div data-scroll="menu" class="max-h-60 overflow-y-auto">')), [])
+  assert.deepEqual(rawScrolls(tpl('<div\n  class="a overflow-y-auto"\n  data-scroll="rail"\n>')), [])
+  assert.deepEqual(rawScrolls(tpl('<div data-scroll="nope" class="overflow-y-auto">')), [2])
+  assert.deepEqual(rawScrolls('.x { overflow-y: auto }'), [1])
+  assert.deepEqual(rawScrolls('.x {\n  overflow: scroll;\n}'), [2])
+  assert.deepEqual(rawScrolls('.x { overflow-x: auto; overflow: hidden }'), [])
+  assert.deepEqual(rawScrolls("[data-scroll='panel'] { overflow-y: auto }"), [])
+  assert.deepEqual(rawScrolls('.a { color: red }\n.b[data-scroll=page] {\n  overflow-y: auto;\n}\n.c { overflow-y: auto }'), [5])
+  assert.deepEqual(rawScrolls("<style>\n.x :deep([class*='overflow-y-auto']) { touch-action: pan-y }\n</style>"), [])
+  assert.deepEqual(rawScrolls(stripComments('<!-- overflow-y-auto -->\n/* overflow: auto */', 'vue')), [])
 })

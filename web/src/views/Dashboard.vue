@@ -125,7 +125,7 @@ function followPanel() {
              scroller; the Timeline scrolls sideways, so swipes there do
              nothing. -->
         <SwipeTabs :tabs="dashboardTabs" :active="tab" :to="tabTo">
-          <div v-if="tab === 'projects'" class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 tablet:px-7">
+          <div v-if="tab === 'projects'" data-scroll="page" class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 tablet:px-7">
             <section class="section" aria-labelledby="overview-projects-head">
               <h2 id="overview-projects-head" class="sr-only">Projects</h2>
               <UAlert v-if="cardsError" :color="alertColor('danger')" variant="subtle" :description="cardsError" data-project-cards-error />
@@ -136,7 +136,7 @@ function followPanel() {
             <MilestoneSections done-only />
           </div>
 
-          <div v-else-if="tab === 'timeline'" class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 tablet:px-7">
+          <div v-else-if="tab === 'timeline'" data-scroll="page" class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 tablet:px-7">
             <section class="section" aria-labelledby="overview-timeline-head">
               <h2 id="overview-timeline-head" class="text-[15px]">Timeline</h2>
               <!-- The load error shows here too: below 1180 px the panel's copy is in a closed sheet. -->
@@ -153,7 +153,7 @@ function followPanel() {
             </section>
           </div>
 
-          <div v-else class="min-h-0 flex-1 overflow-y-auto px-4 pt-[18px] pb-10 tablet:px-7">
+          <div v-else data-scroll="page" class="min-h-0 flex-1 overflow-y-auto px-4 pt-[18px] pb-10 tablet:px-7">
             <Cockpit :scope="{}">
               <template #pinned>
                 <UAlert v-if="inbox.error.value" :color="alertColor('danger')" variant="subtle" :description="inbox.error.value" />

@@ -399,6 +399,7 @@ watch(notifyActive, (on) => {
         <NewVersionBanner v-if="session.about" />
         <main
           id="main"
+          data-scroll="page"
           tabindex="-1"
           class="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto pt-[env(safe-area-inset-top)] pe-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] *:min-h-0 *:flex-1 max-tablet:overflow-visible max-tablet:pt-0 max-tablet:ps-[env(safe-area-inset-left)] max-tablet:pb-[calc(var(--bottombar)+env(safe-area-inset-bottom))]"
         >

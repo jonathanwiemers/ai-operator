@@ -89,6 +89,28 @@ for (const size of widths) {
     expect(problems).toEqual(clean)
   })
 
+  // One vertical scroller, the page body (docs/contributing/web-ui.md,
+  // "Scrolling and order"): a long body is clamped, it does not scroll.
+  test(`a long prompt body is clamped and opens in place, it is not a scroll box@${size.width}`, async ({ page, baseURL }) => {
+    const context = refundsPrompt.context
+    refundsPrompt.context = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the long context.`).join('\n\n')
+    try {
+      const { problems } = await open(page, baseURL, cockpit, size)
+      const body = page.locator(`#prompt-${refundsPrompt.id} [data-prompt-context]`)
+      const more = page.locator(`#prompt-${refundsPrompt.id}`).getByRole('button', { name: 'Show more' })
+      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      const style = await body.evaluate((e) => getComputedStyle(e).overflowY)
+      expect(['auto', 'scroll']).not.toContain(style)
+      const clamped = await body.evaluate((e) => e.clientHeight)
+      await more.click()
+      await expect(page.locator(`#prompt-${refundsPrompt.id}`).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+      expect(await body.evaluate((e) => e.clientHeight)).toBeGreaterThan(clamped)
+      expect(problems).toEqual(clean)
+    } finally {
+      refundsPrompt.context = context
+    }
+  })
+
   test(`a refused answer brings the buttons back with the error@${size.width}`, async ({ page, baseURL }) => {
     const { problems, posts } = await open(page, baseURL, cockpit, size, { status: 403, json: { error: 'forbidden' } })
     const card = page.locator(`#prompt-${refundsPrompt.id}`)

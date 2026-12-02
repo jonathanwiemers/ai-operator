@@ -179,7 +179,7 @@ watch(() => props.stamp, loadThread)
         <span class="faint">@{{ status.username }}</span>
         <UButton v-if="!status.fixed" color="neutral" variant="link" size="sm" label="Disconnect" @click="disconnect" />
       </div>
-      <div class="max-h-[520px] overflow-y-auto">
+      <div>
         <div v-if="current && current.notes === null" class="empty">These comments could not be read with your account.</div>
         <UEmpty v-else-if="!notes.length" icon="i-lucide-message-square" title="No comments yet." variant="naked" size="sm" />
         <NoteThread v-else :notes="threadNotes" />

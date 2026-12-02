@@ -54,7 +54,7 @@ const moreTo = computed(() => ({ ...milestoneTo(props.iid), query: tabQuery(rout
 </script>
 
 <template>
-  <aside class="mpanel" :class="{ column: !sheet }" aria-label="Now & next" data-milestone-panel>
+  <aside class="mpanel" :class="{ column: !sheet }" data-scroll="panel" aria-label="Now & next" data-milestone-panel>
     <h2 v-if="!sheet">Now &amp; next</h2>
     <div v-if="!milestone" class="faint">Loading…</div>
     <NowNext
@@ -85,7 +85,7 @@ const moreTo = computed(() => ({ ...milestoneTo(props.iid), query: tabQuery(rout
   padding: 16px;
   background: var(--surface);
 }
-.mpanel.column {
+.mpanel.column[data-scroll='panel'] {
   overflow-y: auto;
   border-left: 1px solid var(--border);
 }

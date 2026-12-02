@@ -15,6 +15,8 @@ const props = withDefaults(
 )
 
 const open = ref(false)
+// The open table shows its first rows, then "Show more"; the visually hidden one lists all.
+const more = ref(false)
 const format = computed(() => unitFormat(props.unit))
 
 // Series keys may hold any character; the columns are numbered.
@@ -26,7 +28,7 @@ const columns = computed<DataListColumn[]>(() => [
   ...(metered(props.unit) || props.chart.notes ? [{ key: 'unknown', label: props.unit === 'tokens' ? 'Not metered' : 'Unknown cost' }] : []),
 ])
 
-const rows = computed(() =>
+const allRows = computed(() =>
   props.chart.labels.map((bucket, b) => {
     const row: Record<string, string> = { id: String(b), bucket }
     let total = 0
@@ -40,6 +42,7 @@ const rows = computed(() =>
     return row
   }),
 )
+const rows = computed(() => (open.value && !more.value ? allRows.value.slice(0, 20) : allRows.value))
 </script>
 
 <template>
@@ -57,8 +60,9 @@ const rows = computed(() =>
     />
     <!-- Closed, the table is for screen readers only: it does not scroll
          and takes no keyboard stop. -->
-    <div :class="open ? 'mt-3 max-h-96 overflow-y-auto' : 'sr-only [&>div]:overflow-visible'" role="group" :aria-label="label">
+    <div :class="open ? 'mt-3' : 'sr-only [&>div]:overflow-visible'" role="group" :aria-label="label">
       <DataList :columns="columns" :rows="rows" :row-key="(r) => r.id!" scroll :tabbable="open" />
+      <UButton v-if="open && !more && allRows.length > 20" label="Show more" variant="link" @click="more = true" />
     </div>
   </div>
 </template>

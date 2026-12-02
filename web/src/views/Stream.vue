@@ -527,7 +527,7 @@ watch(
            toolbar. -->
       <!-- A touch swipe on the content opens the next or previous tab. -->
       <SwipeTabs :tabs="tabs" :active="tab" :to="tabTo">
-      <div v-if="tab === 'milestones'" class="scroll board">
+      <div v-if="tab === 'milestones'" class="scroll board" data-scroll="page">
         <UDashboardToolbar class="mb-3 min-h-0 border-0 px-0 sm:px-0" data-tab-toolbar>
           <template #left>
             <UTabs
@@ -571,19 +571,19 @@ watch(
           <MilestoneSections :namespace="namespace" :name="name" done-only :limit="5" :more-to="historyTo" />
         </div>
       </div>
-      <div v-else-if="tab === 'history' && !milestoneIID && namespace && name" class="scroll board">
+      <div v-else-if="tab === 'history' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
         <!-- History (D4, D11 of "Desk: a project's Milestones tab"): the
              finishing milestones with Close issue, then every done one,
              newest first, up to the API's cap. -->
         <ProjectFinishing v-if="project" class="mb-3" :namespace="namespace" :name="name" :finishing="project.finishing ?? []" :gitlab="project.gitlab.url" />
         <MilestoneSections :namespace="namespace" :name="name" done-only :limit="200" title="Done" />
       </div>
-      <div v-else-if="tab === 'loose' && !milestoneIID && namespace && name" class="scroll board">
+      <div v-else-if="tab === 'loose' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
         <!-- The loose issues queue and the issues without a milestone (R8
              of "Loose issues"). -->
         <LooseIssues :namespace="namespace" :name="name" />
       </div>
-      <div v-else-if="tab === 'cockpit' && !milestoneIID && namespace && name" class="scroll board">
+      <div v-else-if="tab === 'cockpit' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
         <!-- The project's Cockpit (R15, R9 of "Desk: the Cockpit newest
              first by issue"): the pinned cards of every milestone with open
              needs under its name, then the threads per milestone and issue;
@@ -603,7 +603,7 @@ watch(
           </template>
         </Cockpit>
       </div>
-      <div v-else-if="tab === 'cockpit'" class="scroll board">
+      <div v-else-if="tab === 'cockpit'" class="scroll board" data-scroll="page">
         <!-- The milestone's Cockpit (R10): its problem cards, proposals
              and prompts pinned, answered in place, then its stream. -->
         <Cockpit
@@ -639,7 +639,7 @@ watch(
           </template>
         </Cockpit>
       </div>
-      <div v-else-if="tab === 'issues'" class="scroll board">
+      <div v-else-if="tab === 'issues'" class="scroll board" data-scroll="page">
         <!-- The full pause card is pinned in the Cockpit. -->
         <PauseCardCompact v-if="pauseProps" class="pause" v-bind="pauseProps" />
         <MilestoneIssues
@@ -652,7 +652,7 @@ watch(
         <UAlert v-else-if="milestoneFailed" :color="alertColor('danger')" variant="subtle" class="mt-3" description="The milestone could not be loaded." />
         <div v-else class="empty">Loading…</div>
       </div>
-      <div v-else-if="tab === 'timeline'" class="scroll board">
+      <div v-else-if="tab === 'timeline'" class="scroll board" data-scroll="page">
         <!-- The Timeline of the issues' runs (D2 of "Desk: Milestones and
              Issues first"), with the history feature only. -->
         <section v-if="namespace && name && milestoneIID && hasFeature('history')" aria-labelledby="milestone-timeline-head" data-milestone-timeline-tab>
@@ -660,7 +660,7 @@ watch(
           <MilestoneTimeline :namespace="namespace" :name="name" :milestone="milestoneIID" />
         </section>
       </div>
-      <div v-else-if="tab === 'decisions'" class="scroll board">
+      <div v-else-if="tab === 'decisions'" class="scroll board" data-scroll="page">
         <!-- The Decisions tab (R6 of "Desk: the Cockpit newest first by
              issue"): fixed to the milestone on its page, with the milestone
              select on the project's. -->
@@ -669,7 +669,7 @@ watch(
           <ProjectDecisions v-else :namespace="namespace" :name="name" :milestones="project?.milestones ?? []" />
         </template>
       </div>
-      <div v-else-if="tab === 'retrospective'" class="scroll board">
+      <div v-else-if="tab === 'retrospective'" class="scroll board" data-scroll="page">
         <MilestoneRetro
           v-if="namespace && name && milestone && milestone.iid === milestoneIID"
           :namespace="namespace"
@@ -679,11 +679,11 @@ watch(
         <UAlert v-else-if="milestoneFailed" :color="alertColor('danger')" variant="subtle" class="mt-3" description="The milestone could not be loaded." />
         <div v-else class="empty">Loading…</div>
       </div>
-      <div v-else-if="tab === 'plans'" class="scroll board">
+      <div v-else-if="tab === 'plans'" class="scroll board" data-scroll="page">
         <!-- The project's plans (R13); a 404 (no chat) shows an empty list. -->
         <PlanList v-if="namespace && name" :project="{ namespace, name }" :milestones="project?.milestones" />
       </div>
-      <div v-else-if="tab === 'metrics'" class="scroll board">
+      <div v-else-if="tab === 'metrics'" class="scroll board" data-scroll="page">
         <SpendPanel
           v-if="namespace && name"
           :namespace="namespace"
@@ -738,9 +738,11 @@ watch(
   height: 100%;
 }
 .scroll {
-  overflow-y: auto;
   flex: 1;
   padding: 0 28px 40px;
+}
+.scroll[data-scroll='page'] {
+  overflow-y: auto;
 }
 .scroll.board {
   padding-top: 18px;

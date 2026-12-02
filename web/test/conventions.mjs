@@ -136,3 +136,46 @@ export function silentDots(src) {
     return slot.replace(/<[^>]*>/g, '').trim() === ''
   })
 }
+
+// A vertical scroll of its own (docs/contributing/web-ui.md, "Scrolling and
+// order"): a Tailwind overflow class (with variants) or a CSS overflow
+// declaration. overflow-x-*, -hidden and -clip are fine. A tag carrying
+// data-scroll="<kind>", or a scoped-CSS rule whose selector names
+// `[data-scroll`, is on the allow-list. Run it on stripComments output.
+const SCROLL_CLASS = /(?<![\w-])overflow(?:-y)?-(?:auto|scroll)(?![\w-])/g
+const SCROLL_CSS = /(?<![\w-])overflow(?:-y)?\s*:\s*(?:auto|scroll)\b/g
+const SCROLL_KIND = /\bdata-scroll\s*=\s*["'](?:page|menu|listbox|palette|rail|sheet|dialog|panel|textbox)["']/
+
+// End of the tag opening at `start` (quote-aware), or -1.
+function tagEnd(src, start) {
+  let q = ''
+  for (let i = start + 1; i < src.length; i++) {
+    const c = src[i]
+    if (q) {
+      if (c === q) q = ''
+    } else if (c === '"' || c === "'") q = c
+    else if (c === '>') return i
+  }
+  return -1
+}
+
+export function rawScrolls(src) {
+  const hits = []
+  const re = new RegExp(`${SCROLL_CLASS.source}|${SCROLL_CSS.source}`, 'g')
+  for (const m of src.matchAll(re)) {
+    // A selector such as [class*='overflow-y-auto'] names the class, it does not scroll.
+    if (/\*=\s*["']$/.test(src.slice(Math.max(0, m.index - 4), m.index))) continue
+    let start = -1
+    for (const t of src.slice(0, m.index).matchAll(/<[A-Za-z]/g)) start = t.index
+    const end = start < 0 ? -1 : tagEnd(src, start)
+    if (end > m.index) {
+      if (SCROLL_KIND.test(src.slice(start, end + 1))) continue
+    } else {
+      const open = src.lastIndexOf('{', m.index)
+      const sel = src.slice(Math.max(src.lastIndexOf('}', open), src.lastIndexOf(';', open), 0), Math.max(open, 0))
+      if (open >= 0 && sel.includes('[data-scroll')) continue
+    }
+    hits.push(lineOf(src, m.index))
+  }
+  return hits
+}
