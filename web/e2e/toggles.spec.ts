@@ -317,3 +317,90 @@ test('plan Create dialog header clears the close button@375', async ({ page, bas
   await expectHeaderClear(page, testInfo, dialog, 'plan-create')
   expect(problems).toEqual([])
 })
+
+// Pill switches (UTabs variant="pill", pillTabsUi in pageHeader.ts): on a
+// phone each is a 44 px row lined up with the controls beside it on its
+// toolbar line, with whole labels, its highlight inset 4 px inside the
+// selected pill, scrolling inside its toolbar instead of the page.
+const pillRoutes: [string, string][] = [
+  ['inbox', '/inbox'],
+  ['overview-timeline', '/?tab=timeline'],
+  ['stream-project-board', '/projects/team-a/shop?tab=milestones&view=board'],
+  ['stream-milestone-lanes', '/projects/team-a/shop/milestones/14?tab=issues&view=lanes'],
+  ['stream-project-decisions', '/projects/team-a/shop?tab=decisions'],
+  ['stream-project-metrics', '/projects/team-a/shop?tab=metrics'],
+  ['metrics', '/metrics?range=30d&project=team-a/shop'],
+  ['task-logs', '/projects/team-a/shop/tasks/shop-281-implement?tab=logs'],
+]
+
+// A pill list is a tablist with a highlight. RouteTabs are no tablist, and
+// the plan drafts' link tabs are not on these routes.
+const pillLists = (page: Page) => page.locator('main [role=tablist]:has(> [data-slot=indicator]):visible')
+
+// expectPills asserts R2 of the milestone for one pill list.
+async function expectPills(list: Locator, name: string) {
+  // The highlight moves at once (reduced motion), after a frame.
+  await list.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const m = await list.evaluate((l) => {
+    const r = (e: Element) => e.getBoundingClientRect()
+    const tabs = [...l.querySelectorAll<HTMLElement>('[role=tab]')]
+    const sel = tabs.find((t) => t.getAttribute('aria-selected') === 'true')!
+    const lb = r(l)
+    const mid = lb.top + lb.height / 2
+    // Other controls on the same toolbar line: their box overlaps the list's.
+    const bar = l.closest('[data-slot=root]:has(> [data-slot=left])') ?? l.parentElement!
+    const others = [...bar.querySelectorAll('button, input, [role=button]')]
+      .filter((e) => !l.contains(e))
+      .map((e) => ({ what: e.outerHTML.slice(0, 80), b: r(e) }))
+      .filter(({ b }) => b.width > 0 && b.height > 0 && b.top < lb.bottom && b.bottom > lb.top)
+      .map(({ what, b }) => ({ what, off: Math.abs(b.top + b.height / 2 - mid) }))
+    return {
+      list: lb.height,
+      tabs: tabs.map((t) => ({ label: t.textContent!.trim(), h: r(t).height })),
+      labels: [...l.querySelectorAll<HTMLElement>('[data-slot=label]')].map((e) => ({ label: e.textContent!.trim(), scroll: e.scrollWidth, client: e.clientWidth })),
+      selLabel: sel.textContent!.trim(),
+      sel: r(sel).toJSON() as DOMRect,
+      ind: r(l.querySelector('[data-slot=indicator]')!).toJSON() as DOMRect,
+      page: document.documentElement.scrollWidth - innerWidth,
+      others,
+    }
+  })
+  const what = `${name}, ${m.selLabel} selected`
+  for (const t of m.tabs) expect(t.h, `${what}: pill ${t.label} at least 44 px`).toBeGreaterThanOrEqual(44)
+  expect(Math.abs(m.list - 44), `${what}: the row is 44 px (${m.list})`).toBeLessThanOrEqual(1)
+  for (const l of m.labels) expect(l.scroll, `${what}: label ${l.label} is whole`).toBeLessThanOrEqual(l.client)
+  const { sel, ind } = m
+  const inset = { left: ind.left - sel.left, right: sel.right - ind.right, top: ind.top - sel.top, bottom: sel.bottom - ind.bottom }
+  for (const [side, d] of Object.entries(inset)) {
+    expect(d, `${what}: highlight inside the pill on the ${side} (${JSON.stringify(inset)})`).toBeGreaterThanOrEqual(-0.5)
+    expect(Math.abs(d - 4), `${what}: highlight inset 4 px on the ${side} (${JSON.stringify(inset)})`).toBeLessThanOrEqual(1)
+  }
+  expect(m.page, `${what}: the page does not scroll sideways`).toBeLessThanOrEqual(0)
+  for (const o of m.others) expect(o.off, `${what}: lined up with ${o.what}`).toBeLessThanOrEqual(2)
+}
+
+for (const [name, path] of pillRoutes) {
+  test(`${name} pill switches are a 44 px row@375`, async ({ page, baseURL }, testInfo) => {
+    const problems = await phoneAt375(page, baseURL, path)
+    const lists = pillLists(page)
+    await expect(lists.first()).toBeVisible()
+    // The screenshot first, so a failing check still shows the row.
+    await shot(page, testInfo, `pills-${name}@375`)
+    const count = await lists.count()
+    for (let i = 0; i < count; i++) {
+      const list = lists.nth(i)
+      const label = (await list.locator('xpath=..').getAttribute('aria-label')) ?? `pills ${i}`
+      await expectPills(list, `${name} ${label}`)
+      // Tap another pill: the highlight follows it.
+      // Pinned by its id: a locator on aria-selected=false would move on to
+      // the pill the tap deselects.
+      const id = await list.locator('[role=tab][aria-selected=false]').first().getAttribute('id')
+      const other = list.locator(`[id="${id}"]`)
+      await other.scrollIntoViewIfNeeded()
+      await other.click()
+      await expect(other).toHaveAttribute('aria-selected', 'true')
+      await expectPills(list, `${name} ${label}`)
+    }
+    expect(problems).toEqual([])
+  })
+}

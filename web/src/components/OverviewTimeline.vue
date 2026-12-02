@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { alertColor } from '../badgeTone'
 import { getTimeline } from '../client'
 import { useNow, useResource } from '../live'
+import { pillTabsUi } from '../pageHeader'
 import { legendTitle, overviewGroups, overviewLayout, overviewWindow, overviewWindows, windowRange } from '../timeline'
 import Timeline from '../ui/Timeline.vue'
 
@@ -48,6 +49,7 @@ function setWindow(v: string | number) {
           variant="pill"
           size="sm"
           :content="false"
+          :ui="pillTabsUi"
           aria-label="Window"
           data-timeline-window
           @update:model-value="setWindow"

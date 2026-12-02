@@ -741,7 +741,10 @@ There are two filter kinds (decision 8 of
   decisions' *All / Active / Superseded* (`?state=`), the Spend tab's
   *tokens | USD* (`?spendUnit=`) and *Where it goes*'s dimension (local).
   Page sections stay [RouteTabs](#routetabs). Chips and `UButtonGroup`
-  toggles are not used.
+  toggles are not used. Every switch passes `:ui="pillTabsUi"` (from
+  `src/pageHeader.ts`): on phones a 44 px row with whole labels that
+  scrolls inside its toolbar, see *Hit areas* in
+  [design.md](design.md#desk-styles), *Phones*.
 - **Toolbar.** Switches never form a second tab row: each sits in a
   `UDashboardToolbar` at the top of its tab's content (decision 3 of the
   header and tabs milestone), with the shared `toolbarUi` of

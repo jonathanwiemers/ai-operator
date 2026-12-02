@@ -11,7 +11,7 @@ import { useRouter } from 'vue-router'
 import { breakdownRows, breakdownSummary, formatUSD, unknownNote, type BreakdownRow, type ChartToken, type ChartView } from '../chartData'
 import { costGroups, type CostFilters, type CostGroup } from '../costs'
 import type { CostsView } from '../generated/views'
-import { toolbarUi } from '../pageHeader'
+import { pillTabsUi, toolbarUi } from '../pageHeader'
 import ChartTable from '../ui/charts/ChartTable.vue'
 import HorizontalBars from '../ui/charts/HorizontalBars.vue'
 
@@ -76,6 +76,7 @@ const keyOf = (r: BreakdownRow) => (r.key === '\u0000other' ? 'other' : r.key)
             variant="pill"
             size="sm"
             :content="false"
+            :ui="pillTabsUi"
             aria-label="Break down by"
             data-where-dimension
             @update:model-value="setDimension"

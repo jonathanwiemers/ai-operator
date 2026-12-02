@@ -23,7 +23,7 @@ import {
   type DecisionGroup,
 } from '../decisions'
 import { useResource } from '../live'
-import { searchToolbarUi } from '../pageHeader'
+import { pillTabsUi, searchToolbarUi } from '../pageHeader'
 
 // The Decisions tab (R11): the stored decisions of a milestone (milestone 0:
 // the whole project, for the project tab) grouped by issue in the server's
@@ -148,6 +148,7 @@ const sectionHead =
             variant="pill"
             size="sm"
             :content="false"
+            :ui="pillTabsUi"
             aria-label="State"
             data-decision-state
             @update:model-value="setState"

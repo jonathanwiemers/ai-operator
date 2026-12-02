@@ -6,7 +6,7 @@ import UTabs from '@nuxt/ui/components/Tabs.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError, followTaskLogs, getTaskLogs, LoginRequiredError } from '../client'
 import { appendLog } from '../logTail'
-import { toolbarUi } from '../pageHeader'
+import { pillTabsUi, toolbarUi } from '../pageHeader'
 
 // TaskLogs is the task page's Logs tab (run watchdog R8): the last 500
 // lines of the task pod's runner or agent container log, scrolled to the
@@ -21,6 +21,8 @@ const follow = ref(false)
 let seq = 0
 // reading aborts the followed request; set while one runs.
 let reading: AbortController | undefined
+// The container switch is a pill switch whose list scrolls at every width.
+const containerTabsUi = { ...pillTabsUi, list: `${pillTabsUi.list} w-auto max-w-full overflow-x-auto` }
 
 function errorText(e: unknown): string {
   return e instanceof ApiError && e.status === 403 ? 'Only the task’s owners may read its logs.' : errorMessage(e)
@@ -121,7 +123,7 @@ function download() {
           size="sm"
           :content="false"
           class="min-w-0 max-w-full"
-          :ui="{ list: 'w-auto max-w-full overflow-x-auto' }"
+          :ui="containerTabsUi"
           aria-label="Container"
         />
       </template>

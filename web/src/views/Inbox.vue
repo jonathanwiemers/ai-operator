@@ -16,7 +16,7 @@ import { handledLabel, handledRoute, handledSubject, handledView, type HandledVi
 import { pausedStrip } from '../inboxStrip'
 import { getInbox } from '../client'
 import { useResource } from '../live'
-import { pageHeaderUi, toolbarUi } from '../pageHeader'
+import { pageHeaderUi, pillTabsUi, toolbarUi } from '../pageHeader'
 import { notify, notifyActive, openNotifyDialog, refreshPermission } from '../notify'
 
 const { data, error, loading } = useResource(() => getInbox, ['project', 'task', 'plan'])
@@ -73,6 +73,7 @@ const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
           variant="pill"
           size="sm"
           :content="false"
+          :ui="pillTabsUi"
           aria-label="Inbox view"
           data-inbox-view
           @update:model-value="setView"

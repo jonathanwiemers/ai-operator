@@ -49,7 +49,7 @@ import type {
 } from '../types'
 import { milestoneStatus } from '../milestoneRows'
 import { alertColor, toneText } from '../badgeTone'
-import { pageHeaderUi } from '../pageHeader'
+import { pageHeaderUi, pillTabsUi } from '../pageHeader'
 import { headerCost, keepCost, totalsCost } from '../headerCost'
 import {
   milestoneTabFromRoute,
@@ -511,6 +511,7 @@ watch(
               variant="pill"
               size="sm"
               :content="false"
+              :ui="pillTabsUi"
               aria-label="View"
               data-milestones-view-switch
               @update:model-value="setMilestonesView"

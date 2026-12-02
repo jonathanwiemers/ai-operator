@@ -4679,6 +4679,16 @@ it there, with `--keyboard-inset`, see [web-ui.md](web-ui.md#composer)).
   when the header holds a `[data-slot=close]`. `toggles.spec.ts` checks at
   375 px that the close button overlaps neither title nor description and
   that the description wraps and shows its full text.
+  Pill switches (`UTabs variant="pill"`) are a 44 px row on phones, as
+  high as the buttons and fields beside them: every one passes
+  `pillTabsUi` of `src/pageHeader.ts`, whose list has no inner padding
+  below 760 px and scrolls sideways inside its toolbar when the pills do
+  not fit, whose pills never shrink below their label, and whose highlight
+  is inset 4 px on every side of the selected 44 px pill. `toggles.spec.ts`
+  checks the pill switches of every route that has one at 375 px, after
+  load and after a tap: the row height, whole labels, the highlight's
+  inset, no sideways page scroll and the row's centre within 2 px of the
+  controls beside it.
 
 **Nuxt UI tokens.** Nuxt UI reads its theme from `--ui-*` variables, which
 its colour plugin would inject as an inline `<style>` that the CSP refuses.

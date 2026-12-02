@@ -11,7 +11,7 @@ import { clockTime, duration, errorMessage, fullTime, tokenCount } from '../form
 import { useNow } from '../live'
 import { measuredLabel, totalsLabel, totalsTooltip, writtenLabel } from '../lines'
 import { per100Label } from '../metricsCode'
-import { toolbarUi } from '../pageHeader'
+import { pillTabsUi, toolbarUi } from '../pageHeader'
 import DataList, { type DataListColumn } from '../ui/DataList.vue'
 import ModelBar from './ModelBar.vue'
 import StatTile from './StatTile.vue'
@@ -317,6 +317,7 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
           variant="pill"
           size="sm"
           :content="false"
+          :ui="pillTabsUi"
           aria-label="Bar unit"
           data-spend-unit
           @update:model-value="setUnit"

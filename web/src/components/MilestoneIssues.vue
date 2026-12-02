@@ -14,6 +14,7 @@ import RelTime from './RelTime.vue'
 import { costTooltip } from '../format'
 import { gitlabBadge } from '../gitlabLimit'
 import { useNow } from '../live'
+import { pillTabsUi } from '../pageHeader'
 import { issuesView } from '../timeline'
 import { mergedLabel, mergedTooltip, writtenLabel } from '../lines'
 import { queueDone, waitingForTurn } from '../milestoneQueue'
@@ -303,6 +304,7 @@ const viewHead = `${headText} gap-2`
             variant="pill"
             size="sm"
             :content="false"
+            :ui="pillTabsUi"
             aria-label="View"
             data-issues-view-switch
             @update:model-value="setView"
