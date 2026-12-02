@@ -169,11 +169,17 @@ route at 375×812, 768×1024 and 1280×800 px.
 The checks come in two sets:
 
 - **Journey set**: the critical user journeys at 1280 px, about 25 checks
-  tagged `@journey` with `journeyAt(width)` from `web/e2e/journey.ts`. The CI
-  `web` job runs it on merge requests that change the web UI. A check joins
-  when its failure would block the owner's daily loop, not for coverage.
+  tagged `@journey` with `journeyAt(width)` from `web/e2e/journey.ts`, then
+  the checks whose lines changed in `web/e2e/*.spec.ts`, at every width
+  (`npm run e2e:changed`, `web/scripts/e2e-changed.mjs`). The CI `web` job
+  runs it on merge requests that change the web UI. A check joins the
+  journeys when its failure would block the owner's daily loop, not for
+  coverage. A changed line selects the test or `describe` declared closest
+  above it; a line above a file's first test selects the whole file. Changes
+  to fixtures and helper files outside the specs select nothing: the nightly
+  full set covers them.
 - **Full set**: every check at every width. CI runs it when a merge request
-  changes `web/e2e` or `web/playwright.config.ts`, in the nightly `main`
+  changes `web/playwright.config.ts` or `.gitlab-ci.yml`, in the nightly `main`
   pipeline (schedule `nightly-full`), on pipelines started by hand, and with
   `FORCE_CI_ALL=true` or `[ci-all]` in the commit message. A push to `main`
   runs no browser checks: its tree is the one the merge request tested.
@@ -183,6 +189,7 @@ make ui-e2e                  # make ui, install Chromium, npm run e2e
 make ui-e2e-journey          # make ui, install Chromium, npm run e2e:journey
 cd web && npm run e2e        # against the current web/dist/app
 cd web && npm run e2e:journey   # the journey set only
+cd web && npm run e2e:changed   # the tests changed since origin/main
 cd web && npx playwright test -g inbox   # one route
 ```
 

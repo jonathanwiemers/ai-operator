@@ -164,15 +164,17 @@ test:
 # server's CSP and a mocked API. The generated view types are checked by the
 # drift step of check, so this job needs no Go.
 # Browser checks come in two sets (web/e2e/journey.ts):
-#   - journey: the critical user journeys at 1280 px (`--grep @journey`), on
-#     merge requests that change the web UI;
-#   - full: every check at 375, 768 and 1280 px, when the checks themselves
-#     change (web/e2e, the Playwright config), nightly and on web/api pipelines.
+#   - journey: the critical user journeys at 1280 px (`--grep @journey`), then
+#     the tests whose lines changed in web/e2e/*.spec.ts at every width
+#     (web/scripts/e2e-changed.mjs), on merge requests that change the web UI;
+#   - full: every check at every width, when the Playwright config or this
+#     file changes, nightly and on web/api pipelines.
+# The sets map to JO_CI_MODE quick/full of devops/ci's generic pipelines
+# (ci-generic-pipelines.spec.md), whose full_paths are the e2e-paths here.
 # Like test, it does not run on a main push (thin main, see the path gates).
 # The Playwright image is on mcr.microsoft.com, which the Dependency Proxy
 # does not serve, so the node image installs Chromium and its libraries.
 .e2e-paths: &e2e-paths
-  - web/e2e/**/*
   - web/playwright.config.ts
   - .gitlab-ci.yml
 
@@ -210,7 +212,7 @@ web:
     - npm run knip
     - npx playwright install --with-deps chromium
     - echo "Browser checks, $E2E_SET set"
-    - if [ "$E2E_SET" = journey ]; then npm run e2e:journey; else npm run e2e; fi
+    - if [ "$E2E_SET" = journey ]; then npm run e2e:journey && npm run e2e:changed; else npm run e2e; fi
   artifacts:
     when: always
     expire_in: 2 weeks

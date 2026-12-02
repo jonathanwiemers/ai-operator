@@ -106,6 +106,12 @@ Measure the install share in the first MR and pick.
   - **Full set** (nightly, `web`/`api` runs, and MRs that change `web/e2e/**` or
     `web/playwright.config.ts` so a new or changed spec is proven before merge): every spec,
     every width.
+  - **Changed checks** (amended 2026-12-02): the "MRs that change `web/e2e/**` run the full
+    set" rule fired on 37 of 60 web commits in a week, so most web MRs ran all ~760 checks
+    (12–29 min). The journey set now also runs the tests whose lines changed
+    (`web/scripts/e2e-changed.mjs`, every width), and only `web/playwright.config.ts` and
+    `.gitlab-ci.yml` changes run the full set on an MR. Two sets stay, matching `JO_CI_MODE`
+    quick/full of devops/ci's `ci-generic-pipelines.spec.md`.
   - Widths: the journey set runs at 1280 only (`journeyAt(width)` in `web/e2e/journey.ts`
     tags only the 1280 iteration of a width loop); the full set runs 375/768/1280.
     `known-a11y`/`known-overflow` keys stay unchanged.

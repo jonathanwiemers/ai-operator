@@ -11,6 +11,7 @@
     "budget": "node scripts/bundle-budget.mjs",
     "e2e": "tsc -p e2e/tsconfig.json && playwright test",
     "e2e:journey": "tsc -p e2e/tsconfig.json && playwright test --grep @journey",
+    "e2e:changed": "tsc -p e2e/tsconfig.json && node scripts/e2e-changed.mjs",
     "knip": "knip"
   },
   "dependencies": {
