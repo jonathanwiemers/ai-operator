@@ -17,6 +17,7 @@ import {
   optionsOf,
   revisitAction,
   searchFromQuery,
+  shownForDecision,
   stateFromQuery,
 } from '../src/decisions.ts'
 
@@ -251,4 +252,14 @@ test('followUpLabel: the follow-up issue, "" for a comment', () => {
   assert.equal(followUpLabel({ source: 'followUp', followUpIID: 57 }), '#57')
   assert.equal(followUpLabel({ source: 'comment' }), '')
   assert.equal(followUpLabel({ source: 'followUp', followUpIID: 0 }), '')
+})
+
+test('shownForDecision raises the window by whole pages up to the card', () => {
+  const ids = Array.from({ length: 50 }, (_, i) => 'D' + i)
+  assert.equal(shownForDecision(ids, 'D3', 20), 20)
+  assert.equal(shownForDecision(ids, 'D19', 20), 20)
+  assert.equal(shownForDecision(ids, 'D20', 20), 40)
+  assert.equal(shownForDecision(ids, 'D49', 20), 60)
+  assert.equal(shownForDecision(ids, 'D49', 80), 80)
+  assert.equal(shownForDecision(ids, 'nope', 20), 20)
 })

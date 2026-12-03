@@ -83,3 +83,10 @@ and replaces its Decisions 2 and 3. The rules are in
 
 ## Steering log
 
+
+- R5 (#942): the Decisions tabs, the Inbox (Open and Handled), the Plans
+  list and the research runs show the newest 20 with *Show older*. The
+  "N new" button is wired on the Decisions tabs only; the Inbox, Plans and
+  research rows have no stable entry keys yet, so their live arrivals still
+  land at the top without the button. Decisions keep the server's order
+  (plan order, then ID), as the issue says to keep each list's order.

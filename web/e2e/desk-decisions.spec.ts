@@ -28,8 +28,8 @@ test.describe('milestone decisions', () => {
     ready: (page) => expect(view(page).getByText(projectReady.decisions).first()).toBeVisible(),
   }
 
-  async function open(page: Page, baseURL: string | undefined, size: { width: number; height: number }, at = path) {
-    const route = decisionsRoute
+  async function open(page: Page, baseURL: string | undefined, size: { width: number; height: number }, at = path, ready?: Route['ready']) {
+    const route = ready ? { ...decisionsRoute, ready } : decisionsRoute
     const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
     await page.setViewportSize(size)
     await page.clock.setFixedTime(now)
@@ -416,6 +416,39 @@ test.describe('milestone decisions', () => {
     await page.getByRole('option', { name: 'All milestones', exact: true }).click()
     await expect(page).not.toHaveURL(/milestone=/)
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+
+  // R5 of "Desk: one scroll": the newest 20 cards, Show older for 20 more, an
+  // old #<id> link pages until its card shows, and search covers all.
+  test('the first 20 cards, Show older, a deep link and search', journeyAt(1280), async ({ page, baseURL }) => {
+    const WIDE = { width: 1280, height: 900 }
+    const many = '/projects/team-a/shop?tab=decisions&milestone=77'
+    const main = page.locator('main')
+    const first = (p: Page) => expect(p.locator('main [data-decisions] [data-decision]').first()).toBeVisible()
+    const problems = await open(page, baseURL, WIDE, many, first)
+    const cards = main.locator('[data-decisions] [data-decision]')
+    const older = main.locator('[data-list-older]')
+    await expect(cards).toHaveCount(20)
+    await older.click()
+    await expect(cards).toHaveCount(40)
+    await older.click()
+    await expect(cards).toHaveCount(45)
+    await expect(older).toHaveCount(0)
+
+    // Search finds the oldest card, and its results are windowed again.
+    await main.getByRole('searchbox', { name: 'Search decisions' }).fill('Answer 1')
+    await expect(page).toHaveURL(/q=Answer/)
+    await expect(main.locator('#D712-1')).toBeVisible()
+
+    // A deep link shows and focuses the card beyond the first 20.
+    await open(page, baseURL, WIDE, many + '#D712-1', first)
+    await expect(main.locator('#D712-1')).toBeFocused()
+    await expect(cards).toHaveCount(45)
+    // A missing id stops without an error.
+    await page.goto('about:blank')
+    await open(page, baseURL, WIDE, many + '#D999-9', first)
+    await expect(cards).toHaveCount(20)
+    expect(problems.pageErrors).toEqual([])
   })
 })
 

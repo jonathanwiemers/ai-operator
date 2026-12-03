@@ -5,6 +5,7 @@ import UEmpty from '@nuxt/ui/components/Empty.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UTabs from '@nuxt/ui/components/Tabs.vue'
 import Badge from './Badge.vue'
@@ -19,10 +20,13 @@ import {
   issueStateLabel,
   milestoneLabel,
   searchFromQuery,
+  shownForDecision,
   stateFromQuery,
   type DecisionGroup,
 } from '../decisions'
+import { PAGE_SIZE, windowed } from '../listWindow'
 import { useResource } from '../live'
+import { useNewOnTop } from '../ui/useNewOnTop'
 import { pillTabsUi, searchToolbarUi } from '../pageHeader'
 
 // The Decisions tab (R11): the stored decisions of a milestone (milestone 0:
@@ -56,7 +60,21 @@ const { data, error, loading } = useResource(() => {
   return () => getDecisions(namespace, name, params)
 }, ['task'])
 
-const groups = computed(() => groupByIssue(data.value?.decisions ?? []))
+// The first PAGE_SIZE cards (the server's order); Show older shows more. The
+// server returns them all, so the browser cuts. A search, a state or a
+// milestone starts from PAGE_SIZE again.
+const shown = ref(PAGE_SIZE)
+watch(
+  () => [props.namespace, props.name, props.milestone, q.value, state.value],
+  () => {
+    shown.value = PAGE_SIZE
+    followed = ''
+  },
+)
+const view = computed(() => windowed(data.value?.decisions ?? [], shown.value))
+const groups = computed(() => groupByIssue(view.value.items))
+const root = ref<HTMLElement | null>(null)
+const { newCount, toTop } = useNewOnTop(root, () => (data.value?.decisions ?? []).map((d) => d.id))
 const byID = computed(() => new Map((data.value?.decisions ?? []).map((d) => [d.id, d])))
 const emptyText = computed(() =>
   filtered({ q: q.value, state: state.value }) ? 'No decisions match.' : 'No decisions recorded yet.',
@@ -105,6 +123,8 @@ function follow() {
     return
   }
   followed = id
+  // Show older until the card is there.
+  shown.value = shownForDecision(data.value.decisions.map((d) => d.id), id, shown.value)
   void nextTick(() => {
     const card = document.getElementById(id)
     card?.scrollIntoView({ block: 'start' })
@@ -134,7 +154,7 @@ const sectionHead =
 </script>
 
 <template>
-  <section data-decisions>
+  <section ref="root" data-decisions>
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
     <UAlert v-else-if="data && !data.available" :color="alertColor('info')" variant="subtle" class="mt-3" description="Decisions need the history database." />
     <template v-else>
@@ -173,6 +193,9 @@ const sectionHead =
       <div v-if="loading && !data" class="empty">Loading…</div>
       <UEmpty v-else-if="!groups.length" icon="i-lucide-scale" :title="emptyText" variant="naked" size="sm" />
       <template v-else>
+        <div class="sticky top-2 z-10 flex h-0 justify-center overflow-visible">
+          <UButton v-if="newCount" size="xs" color="primary" variant="solid" icon="i-lucide-arrow-up" data-list-new @click="toTop">{{ newCount }} new</UButton>
+        </div>
         <div v-for="g in groups" :key="g.key" class="mt-[18px] flex min-w-0 flex-col gap-2.5" data-decision-group>
           <h2 :class="sectionHead">
             <RouterLink
@@ -192,15 +215,12 @@ const sectionHead =
               {{ issueStateLabel(g.issue.state) }}
             </Badge>
           </h2>
-          <DecisionCard
-            v-for="d in g.decisions"
-            :key="d.id"
-            :namespace="namespace"
-            :name="name"
-            :decision="d"
-            :byID="byID"
-            :linked="linked === d.id"
-          />
+          <div v-for="d in g.decisions" :key="d.id" :data-entry-key="d.id" :data-entry-version="d.id" class="min-w-0">
+            <DecisionCard :namespace="namespace" :name="name" :decision="d" :byID="byID" :linked="linked === d.id" />
+          </div>
+        </div>
+        <div v-if="view.hidden" class="mt-3 flex justify-center">
+          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-history" data-list-older @click="shown += PAGE_SIZE">Show older</UButton>
         </div>
       </template>
     </template>

@@ -148,7 +148,7 @@ watch(
         color="neutral"
         variant="outline"
         :disabled="loadingMore"
-        :label="loadingMore ? 'Loading…' : 'Load older'"
+        :label="loadingMore ? 'Loading…' : 'Show older'"
         @click="loadOlder"
       />
     </div>

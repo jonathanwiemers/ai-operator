@@ -6,12 +6,13 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import UTabs from '@nuxt/ui/components/Tabs.vue'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Badge from '../components/Badge.vue'
 import InboxList from '../components/InboxList.vue'
 import RelTime from '../components/RelTime.vue'
 import { duration, plural } from '../format'
+import { PAGE_SIZE, windowed } from '../listWindow'
 import { handledLabel, handledRoute, handledSubject, handledView, type HandledView } from '../inboxHandled'
 import { pausedStrip } from '../inboxStrip'
 import { getInbox } from '../client'
@@ -34,7 +35,16 @@ const views: { value: HandledView; label: string }[] = [
 function setView(v: string | number) {
   void router.push({ query: handledView(v) === 'handled' ? { view: 'handled' } : {} })
 }
-const handled = computed(() => data.value?.handled ?? [])
+// The newest PAGE_SIZE rows of each list; Show older shows more of it.
+const shownOpen = ref(PAGE_SIZE)
+const shownHandled = ref(PAGE_SIZE)
+const open = computed(() => windowed(data.value?.items ?? [], shownOpen.value))
+const handledView_ = computed(() => windowed(data.value?.handled ?? [], shownHandled.value))
+const handled = computed(() => handledView_.value.items)
+watch(view, () => {
+  shownOpen.value = PAGE_SIZE
+  shownHandled.value = PAGE_SIZE
+})
 
 const strip = computed(() => pausedStrip(data.value?.items ?? [], Date.now()))
 
@@ -102,7 +112,12 @@ const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
     <div v-if="loading && !data" class="card empty">Loading…</div>
     <UEmpty v-else-if="data && view === 'open' && !data.items.length" icon="i-lucide-inbox" title="Nothing waiting." class="mt-[18px]" />
-    <InboxList v-else-if="data && view === 'open'" class="mt-[18px]" :items="data.items" />
+    <template v-else-if="data && view === 'open'">
+      <InboxList class="mt-[18px]" :items="open.items" />
+      <div v-if="open.hidden" class="mt-3 flex justify-center">
+        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-history" data-list-older @click="shownOpen += PAGE_SIZE">Show older</UButton>
+      </div>
+    </template>
     <template v-else-if="data">
       <UEmpty v-if="!handled.length" icon="i-lucide-inbox" title="Nothing handled in the last 7 days." class="mt-[18px]" />
       <ul
@@ -123,6 +138,9 @@ const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
           <span class="min-w-0"><Badge :tone="handledLabel(item).tone" class="h-auto min-h-[22px] py-0.5 whitespace-normal">{{ handledLabel(item).text }}</Badge></span>
         </li>
       </ul>
+      <div v-if="handledView_.hidden" class="mt-3 flex justify-center">
+        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-history" data-list-older @click="shownHandled += PAGE_SIZE">Show older</UButton>
+      </div>
     </template>
   </div>
 </template>

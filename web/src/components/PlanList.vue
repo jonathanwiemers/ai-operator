@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import PlanRow from './PlanRow.vue'
 import { getPlans, LoginRequiredError, NotFoundError } from '../client'
+import { PAGE_SIZE, windowed } from '../listWindow'
 import { planSections } from '../planRows'
 import { planNewTo, planStartProjects } from '../planStart'
 import type { PlanOverview } from '../generated/views'
@@ -30,7 +31,13 @@ const emit = defineEmits<{ notFound: [] }>()
 const overview = ref<PlanOverview | null>(null)
 const error = ref('')
 const projects = computed(() => overview.value?.projects ?? [])
-const sections = computed(() => planSections(overview.value?.plans ?? []))
+// The newest PAGE_SIZE plans by last activity; Show older shows more.
+const shown = ref(PAGE_SIZE)
+const view = computed(() => {
+  const at = (p: { lastActivityAt: string }) => Date.parse(p.lastActivityAt) || 0
+  return windowed([...(overview.value?.plans ?? [])].sort((a, b) => at(b) - at(a)), shown.value)
+})
+const sections = computed(() => planSections(view.value.items))
 const canStart = computed(() => planStartProjects(projects.value).length > 0)
 const newPlanTo = computed(() => planNewTo(props.project))
 let seq = 0
@@ -38,6 +45,7 @@ let seq = 0
 async function load() {
   const n = ++seq
   overview.value = null
+  shown.value = PAGE_SIZE
   error.value = ''
   try {
     const res = await getPlans(props.project)
@@ -79,6 +87,9 @@ watch(() => (props.project ? `${props.project.namespace}/${props.project.name}` 
           <PlanRow v-for="p in sections.created" :key="`${p.namespace}/${p.name}`" :item="p" :show-project="!project" :milestone-title="milestoneTitle(p.createdMilestoneIID)" />
         </ul>
       </section>
+      <div v-if="view.hidden" class="mt-3 flex justify-center">
+        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-history" data-list-older @click="shown += PAGE_SIZE">Show older</UButton>
+      </div>
     </template>
   </div>
 </template>

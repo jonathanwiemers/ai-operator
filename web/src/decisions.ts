@@ -2,6 +2,7 @@
 // decisions by issue, the card's option list, and the tab's URL state
 // (?q= search, ?state= chips) and the API query it loads.
 import type { DecisionIssueView, DecisionView, RevisitRequestView } from './generated/views'
+import { PAGE_SIZE } from './listWindow.ts'
 
 export type DecisionState = 'all' | 'active' | 'superseded'
 
@@ -212,4 +213,13 @@ export function revisitAction(d: Pick<DecisionView, 'revisit'>): RevisitAction |
 // request from a comment (or a follow-up without its issue).
 export function followUpLabel(r: Pick<RevisitRequestView, 'source' | 'followUpIID'>): string {
   return r.source === 'followUp' && r.followUpIID ? `#${r.followUpIID}` : ''
+}
+
+// shownForDecision is how many cards to show so that the card id is among
+// them: shown when it already is (or the id is not in ids), else shown
+// raised by whole pages (PAGE_SIZE) up to the card.
+export function shownForDecision(ids: readonly string[], id: string, shown: number): number {
+  const at = ids.indexOf(id)
+  if (at < 0 || at < shown) return shown
+  return Math.ceil((at + 1) / PAGE_SIZE) * PAGE_SIZE
 }

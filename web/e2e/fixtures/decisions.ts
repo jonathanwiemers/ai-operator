@@ -127,7 +127,7 @@ export function answerDecisions(q: URLSearchParams): DecisionsResponse {
   const milestone = Number(q.get('milestone') ?? 0)
   const search = (q.get('q') ?? '').toLowerCase()
   const state = q.get('state') ?? 'all'
-  const decisions = shopDecisions.filter(
+  const decisions = (milestone === manyMilestone ? manyDecisions : shopDecisions).filter(
     (d) =>
       (!milestone || d.milestoneIID === milestone) &&
       (state === 'all' || (state === 'superseded') === d.superseded) &&
@@ -136,3 +136,28 @@ export function answerDecisions(q: URLSearchParams): DecisionsResponse {
   )
   return { available: true, decisions }
 }
+
+// manyMilestone holds 45 decisions of issue #712, newest first (D712-45 …
+// D712-1), for the windowing checks: ?milestone=77 on the Decisions tab.
+// D712-1 is the 45th card, beyond the first 20.
+export const manyMilestone = 77
+export const manyDecisions: DecisionView[] = Array.from({ length: 45 }, (_, i) => {
+  const n = 45 - i
+  return {
+    id: `D712-${n}`,
+    kind: 'implementer' as const,
+    title: `Choice ${n}`,
+    question: `Question ${n}?`,
+    choice: `Answer ${n}`,
+    why: `Reason ${n}`,
+    alternatives: [],
+    runID: 'shop-712-implement#1',
+    url: noteURL(712, 9300 + n),
+    postedAt: ago(60 * n),
+    milestoneIID: manyMilestone,
+    issue: { iid: 712, title: 'Many decisions', state: 'opened' },
+    superseded: false,
+    revisits: [],
+    revisit: { mode: '' as const, text: '' },
+  }
+})
