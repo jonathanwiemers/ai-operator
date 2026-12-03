@@ -30,6 +30,9 @@ const (
 	FeatureNameChat FeatureName = "chat"
 	// FeatureNamePlans: milestone plans of the projects (chat writer login).
 	FeatureNamePlans FeatureName = "plans"
+	// FeatureNameDependencies: the Dependencies page, while a project the
+	// user sees has spec.dependencyUpdates.enabled.
+	FeatureNameDependencies FeatureName = "dependencies"
 )
 
 // FeaturesResponse is GET /api/v1/features.
@@ -54,6 +57,16 @@ func (s *Server) features(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.cfg.ChatEnabled() && s.authz.SeesFactory(p) {
 		out = append(out, Feature{Name: FeatureNamePlans})
+	}
+	if s.authz.SeesFactory(p) {
+		on, err := s.anyDependencies(r.Context(), p)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if on {
+			out = append(out, Feature{Name: FeatureNameDependencies})
+		}
 	}
 	if read, write := s.authz.ResearchAccess(p); read {
 		f := Feature{Name: FeatureNameResearch, Write: write}

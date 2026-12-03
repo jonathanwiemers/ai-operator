@@ -100,6 +100,7 @@ packages:
       - companion.go
       - cost.go
       - decisions.go
+      - dependencies.go
       - estimate.go
       - costs.go
       - features.go
@@ -152,6 +153,7 @@ packages:
       aiv1.AutopilotItemState: aiv1.AutopilotItemState
       aiv1.AutopilotPhase: aiv1.AutopilotPhase
       aiv1.BlockReason: aiv1.BlockReason
+      aiv1.DependencyEntry: aiv1.DependencyEntry
       aiv1.GitLabProjectStatus: aiv1.GitLabProjectStatus
       aiv1.Engine: aiv1.Engine
       aiv1.EngineCredit: aiv1.EngineCredit

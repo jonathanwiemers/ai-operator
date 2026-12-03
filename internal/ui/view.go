@@ -160,6 +160,9 @@ type ProjectDetail struct {
 	QueueCommands bool         `json:"queueCommands"`
 	// LooseIssues: spec.looseIssues.enabled, the Loose issues tab is shown.
 	LooseIssues bool `json:"looseIssues"`
+	// Dependencies: spec.dependencyUpdates.enabled, the Dependencies tab is
+	// shown.
+	Dependencies bool `json:"dependencies"`
 	// Finishing are the done milestones still open on GitLab, oldest first.
 	Finishing []FinishingEntry `json:"finishing"`
 }
@@ -357,7 +360,7 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 // detail groups the tasks of p by milestone.
 func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) ProjectDetail {
 	d := ProjectDetail{ProjectSummary: summarize(p, tasks, now), Milestones: []Milestone{}, Unplanned: []Task{},
-		LooseIssues: p.Spec.LooseIssues.Enabled}
+		LooseIssues: p.Spec.LooseIssues.Enabled, Dependencies: p.Spec.DependencyUpdates.Enabled}
 	gl := d.GitLab
 	byIID := map[int64]*Milestone{}
 	costs := map[int64]float64{}

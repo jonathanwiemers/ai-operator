@@ -160,7 +160,13 @@ func secretObjects() []client.Object {
 	return []client.Object{
 		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p"},
 			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/zq7"},
-				Research: &aiv1.ProjectResearch{WriterSecret: &aiv1.SecretLogin{Name: "writer"}}}},
+				Research:          &aiv1.ProjectResearch{WriterSecret: &aiv1.SecretLogin{Name: "writer"}},
+				LooseIssues:       aiv1.LooseIssuesSpec{OwnerSubjects: []string{"ada@example.com"}},
+				DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true}}},
+		&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p-dependencies"},
+			Spec: aiv1.AgentTaskSpec{ProjectRef: "p", Type: aiv1.TaskTypeDependencies},
+			Status: aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: []aiv1.DependencyEntry{
+				{MR: 5, Title: "zq7 update", State: aiv1.DependencyPending}}}}},
 		&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p-spec-m3-zq7"},
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "p", Type: aiv1.TaskTypeSpec, Milestone: ms},
 			Status: aiv1.AgentTaskStatus{Plan: []aiv1.PlannedIssue{{Key: "a", IID: 42, Title: "zq7 issue"}}}},

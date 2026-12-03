@@ -412,6 +412,58 @@ export interface RevisitView {
 }
 
 //////////
+// source: dependencies.go
+
+/**
+ * DependenciesView is GET /api/v1/dependencies: the open Renovate merge
+ * requests of the enabled projects the caller may see. Titles are data,
+ * rendered as text.
+ */
+export interface DependenciesView {
+  /**
+   * Rows are the entries not left, unsorted: the web orders them.
+   */
+  rows: DependencyRow[];
+  /**
+   * Projects are the enabled projects listed, sorted by namespace and name.
+   */
+  projects: DependencyProject[];
+}
+/**
+ * DependencyRow is one open Renovate merge request of a project.
+ */
+export interface DependencyRow extends aiv1.DependencyEntry {
+  namespace: string;
+  /**
+   * Project is the AgentProject's name, ProjectPath its GitLab path.
+   */
+  project: string;
+  projectPath: string;
+}
+/**
+ * DependencyProject is a project with spec.dependencyUpdates.enabled.
+ */
+export interface DependencyProject {
+  namespace: string;
+  name: string;
+  /**
+   * LastCheck is when the operator last listed the merge requests, absent
+   * before the first listing.
+   */
+  lastCheck?: string;
+  /**
+   * OwnerSubjects are the Desk logins who may check now
+   * (looseIssues.ownerSubjects).
+   */
+  ownerSubjects: string[];
+  /**
+   * CheckNow: the caller may check now (one of OwnerSubjects, with chat, and
+   * the project has its Dependencies task).
+   */
+  checkNow: boolean;
+}
+
+//////////
 // source: estimate.go
 
 /**
@@ -455,9 +507,14 @@ export const FeatureNameChat = "chat";
  */
 export const FeatureNamePlans = "plans";
 /**
+ * FeatureNameDependencies: the Dependencies page, while a project the
+ * user sees has spec.dependencyUpdates.enabled.
+ */
+export const FeatureNameDependencies = "dependencies";
+/**
  * Features of the UI.
  */
-export type FeatureName = typeof FeatureNameFactory | typeof FeatureNameResearch | typeof FeatureNameHistory | typeof FeatureNameChat | typeof FeatureNamePlans;
+export type FeatureName = typeof FeatureNameFactory | typeof FeatureNameResearch | typeof FeatureNameHistory | typeof FeatureNameChat | typeof FeatureNamePlans | typeof FeatureNameDependencies;
 /**
  * FeaturesResponse is GET /api/v1/features.
  */
@@ -2663,6 +2720,11 @@ export interface ProjectDetail extends ProjectSummary {
    * LooseIssues: spec.looseIssues.enabled, the Loose issues tab is shown.
    */
   looseIssues: boolean;
+  /**
+   * Dependencies: spec.dependencyUpdates.enabled, the Dependencies tab is
+   * shown.
+   */
+  dependencies: boolean;
   /**
    * Finishing are the done milestones still open on GitLab, oldest first.
    */
