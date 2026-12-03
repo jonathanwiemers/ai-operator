@@ -59,8 +59,10 @@ func (run *implementRun) report(ctx context.Context) error {
 	pending := !waitForCI && r.morePending(ctx, task.Spec.RunRequest)
 	// A merge request that never had a pushed head stays out of review: the
 	// merge gate would only find it there. A checkpoint counts as no push.
+	// A dependency update never stays out: its MR holds Renovate's commits,
+	// and no commit of its own is a finished run (D965-P3).
 	nothingPushed := !needsInput && !waitForCI && !pending && out.PushedSHA == "" && task.Status.Run.PushedSHA == "" &&
-		r.stepHead() == "" && !out.CompanionPushed
+		r.stepHead() == "" && !out.CompanionPushed && task.Spec.DependencyUpdate == nil
 	var nothingPushedText string
 	if nothingPushed {
 		why := "the agent changed nothing"

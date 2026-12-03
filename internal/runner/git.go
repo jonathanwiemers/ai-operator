@@ -416,6 +416,37 @@ func (m *Mirror) StartBranch(ctx context.Context, branch, base, message string) 
 	return sha, nil
 }
 
+// StartBranchAt creates branch on the remote at sha, a commit of from (a
+// branch Sync fetched), with no commit of its own: a dependency update
+// starts from Renovate's assessed head. sha must be from's head or one of its
+// ancestors; a head Renovate replaced since is fetched by its ID and taken
+// if the remote still has it. The push is plain and unforced, and runs CI:
+// the head may be the one the merge gate checks.
+func (m *Mirror) StartBranchAt(ctx context.Context, branch, sha, from string) error {
+	if err := checkBranches(branch, from); err != nil {
+		return err
+	}
+	if !fullSHA.MatchString(sha) {
+		return fmt.Errorf("start commit %q is not a commit ID", sha)
+	}
+	if _, ok := m.resolve(ctx, sha); !ok {
+		if _, err := m.runRemote(ctx, fetchTimeout, "fetch", "--quiet", "--no-tags", "--end-of-options", "origin", sha); err != nil {
+			return fmt.Errorf("commit %s is not on the remote: %w", shortSHA(sha), err)
+		}
+		if _, ok := m.resolve(ctx, sha); !ok {
+			return fmt.Errorf("commit %s is not on the remote", shortSHA(sha))
+		}
+	}
+	if _, err := m.run(ctx, false, "merge-base", "--is-ancestor", "--end-of-options", sha, "refs/remotes/origin/"+from); err != nil {
+		m.Log.Info("the start commit is no longer on its branch, it was replaced", "sha", sha, "branch", from)
+	}
+	if err := m.push(ctx, sha, "refs/heads/"+branch, false); err != nil {
+		return err
+	}
+	_, err := m.run(ctx, false, "update-ref", "refs/remotes/origin/"+branch, sha)
+	return err
+}
+
 // CommitsAhead counts the commits on branch beyond origin/<base>. It reads
 // refs/heads/<branch> when the mirror has it (an imported or pushed head, as
 // publish does), else origin/<branch>.

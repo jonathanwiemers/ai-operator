@@ -181,7 +181,9 @@ func (run *implementRun) syncBranch(ctx context.Context) error {
 	// The branch name is fixed on the first run, renaming the issue later
 	// does not move the work to another branch.
 	branch := run.task.Status.Run.Branch
-	if branch == "" {
+	if dep := run.task.Spec.DependencyUpdate; branch == "" && dep != nil {
+		branch = naming.DependencyBranch(dep.MR)
+	} else if branch == "" {
 		branch = naming.Branch(issue.IID, issue.Title)
 	}
 	run.branch, out.Branch, out.Base = branch, branch, base
@@ -208,7 +210,7 @@ func (run *implementRun) syncBranch(ctx context.Context) error {
 		s.done("none yet")
 		// Open the draft merge request now, so the whole run (and every
 		// later one) can be followed there.
-		if mr, err = r.openMergeRequest(ctx, gl, glProject, issue, branch, base, run.types); err != nil {
+		if mr, err = r.openMergeRequest(ctx, gl, glProject, issue, branch, base, run.types, run.task.Spec.DependencyUpdate); err != nil {
 			return err
 		}
 		// Recorded at once: a run deferred or failing from here on must not
@@ -355,6 +357,11 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 	if task.Spec.Autopilot {
 		fullPrompt = autopilotImplementNote + "\n\n" + fullPrompt
 		inv.Prompt = autopilotImplementNote + "\n\n" + inv.Prompt
+	}
+	if dep := task.Spec.DependencyUpdate; dep != nil {
+		note := dependencyUpdateNote(dep, run.spec.MaxMRLines())
+		fullPrompt = note + "\n\n" + fullPrompt
+		inv.Prompt = note + "\n\n" + inv.Prompt
 	}
 	if reason := task.Spec.Source.AutopilotPause; reason != "" {
 		fullPrompt = autopilotPauseNote(reason) + "\n\n" + fullPrompt
@@ -758,10 +765,12 @@ func (run *implementRun) push(ctx context.Context) error {
 		out.PushedSHA = stepHead
 		out.CIRound = ciRound(task, run.ciFix)
 		s.done(fmt.Sprintf("the last step pushed %s already", shortSHA(out.PushedSHA)), "sha", out.PushedSHA)
-	} else if head, _ := r.Mirror.resolve(ctx, "refs/remotes/origin/"+branch); head != "" && !run.isCheckpoint(head) && head != task.Status.Run.PushedSHA && r.Mirror.HasChanges(ctx, base, head) {
+	} else if head, _ := r.Mirror.resolve(ctx, "refs/remotes/origin/"+branch); head != "" && !run.isCheckpoint(head) && head != task.Status.Run.PushedSHA &&
+		(task.Spec.DependencyUpdate != nil || r.Mirror.HasChanges(ctx, base, head)) {
 		// Someone else pushed to the branch (or made it) since the last
 		// recorded push, and this run took it over unchanged: that head is
-		// the one CI has to check.
+		// the one CI has to check. A dependency update's start head is
+		// Renovate's, the head of a run with no commit of its own (D965-P3).
 		out.PushedSHA = head
 		s.done(fmt.Sprintf("nothing new to push; the branch moved to %s", shortSHA(head)), "sha", head)
 	} else {

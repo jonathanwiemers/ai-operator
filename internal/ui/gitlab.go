@@ -534,7 +534,7 @@ func (s *Server) checkTarget(ctx context.Context, gl gitlab.API, ap *aiv1.AgentP
 		if err != nil {
 			return err
 		}
-		if task.Spec.Issue == nil || !naming.IsIssueBranch(mr.SourceBranch, task.Spec.Issue.IID) || mr.SourceProjectID != mr.ProjectID {
+		if task.Spec.Issue == nil || !isTaskBranch(task, mr.SourceBranch) || mr.SourceProjectID != mr.ProjectID {
 			return fmt.Errorf("%w: !%d is not on the work branch of the task's issue", errNotTasks, t.IID)
 		}
 	case "tracking":
@@ -549,6 +549,16 @@ func (s *Server) checkTarget(ctx context.Context, gl gitlab.API, ap *aiv1.AgentP
 		}
 	}
 	return nil
+}
+
+// isTaskBranch reports whether branch is the work branch of the task's issue:
+// agent/renovate-<mr> for a dependency update, else agent/<iid>-…. Both come
+// from the spec, never from the status the agent pods may write.
+func isTaskBranch(task *aiv1.AgentTask, branch string) bool {
+	if dep := task.Spec.DependencyUpdate; dep != nil {
+		return branch == naming.DependencyBranch(dep.MR)
+	}
+	return naming.IsIssueBranch(branch, task.Spec.Issue.IID)
 }
 
 // targetRefused answers a request whose target checkTarget refused: 409

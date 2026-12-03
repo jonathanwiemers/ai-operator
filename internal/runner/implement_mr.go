@@ -85,12 +85,19 @@ func (r *Runner) hasChanges(ctx context.Context, base string) bool {
 
 // openMergeRequest opens the draft merge request of an issue before the
 // agent starts. A new branch gets an empty start commit, pushed without CI;
-// the agent's checkout then continues from it.
-func (r *Runner) openMergeRequest(ctx context.Context, gl gitlab.API, glProject string, issue *gitlab.Issue, branch, base string, types []string) (*gitlab.MergeRequest, error) {
+// the agent's checkout then continues from it. A dependency update (dep set)
+// starts at Renovate's assessed head instead, with no commit of its own.
+func (r *Runner) openMergeRequest(ctx context.Context, gl gitlab.API, glProject string, issue *gitlab.Issue, branch, base string, types []string, dep *aiv1.DependencyUpdateRef) (*gitlab.MergeRequest, error) {
 	s := r.step(ctx, "open merge request", "branch", branch, "target", base)
 	started := false
 	if !r.Mirror.HasRemoteBranch(ctx, branch) {
-		if _, err := r.Mirror.StartBranch(ctx, branch, base, startMessage(issue.IID, types)); err != nil {
+		var err error
+		if dep != nil {
+			err = r.startDependencyBranch(ctx, branch, base, dep)
+		} else {
+			_, err = r.Mirror.StartBranch(ctx, branch, base, startMessage(issue.IID, types))
+		}
+		if err != nil {
 			return nil, s.fail(fmt.Errorf("creating branch %s: %w", branch, err))
 		}
 		started = true

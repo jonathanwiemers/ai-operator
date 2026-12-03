@@ -169,7 +169,7 @@ func TestOpenMergeRequestRetries(t *testing.T) {
 			}
 			r := &Runner{K8s: e.k8s, Namespace: "agents", TaskName: e.task.Name, Mirror: m, Log: logr.Discard()}
 			gl := &flakyMRs{Fake: e.gl, before: tc.before, after: tc.after}
-			mr, err := r.openMergeRequest(ctx, gl, "group/app", &gitlab.Issue{IID: 42, Title: "X"}, "agent/42-x", "main", nil)
+			mr, err := r.openMergeRequest(ctx, gl, "group/app", &gitlab.Issue{IID: 42, Title: "X"}, "agent/42-x", "main", nil, nil)
 			if (err != nil) != tc.fails || gl.creates != tc.creates || len(e.gl.MRs) != tc.mrs {
 				t.Fatalf("err=%v creates=%d mrs=%d", err, gl.creates, len(e.gl.MRs))
 			}

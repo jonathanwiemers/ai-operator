@@ -154,3 +154,14 @@ func TestDependenciesTask(t *testing.T) {
 		t.Errorf("too long: %d %q", len(got), got)
 	}
 }
+
+func TestDependencyBranch(t *testing.T) {
+	b := DependencyBranch(45)
+	if b != "agent/renovate-45" {
+		t.Errorf("DependencyBranch(45) = %q", b)
+	}
+	// Not an issue branch of #45: the task's status.run.branch finds it.
+	if IsIssueBranch(b, 45) {
+		t.Errorf("%q counts as a work branch of issue #45", b)
+	}
+}

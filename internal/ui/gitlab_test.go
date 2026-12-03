@@ -346,6 +346,21 @@ func TestCommentsOnlyOnTheTasksMR(t *testing.T) {
 	if code, _ := env.postJSON(t, shopTask+"/notes", map[string]string{"target": "mr", "body": "x"}); code != http.StatusOK || len(gl.posted) != 1 {
 		t.Fatalf("the task's MR: %d, posted %q", code, gl.posted)
 	}
+	// A dependency update works on agent/renovate-<mr>, and only there.
+	if err := env.reader.Get(context.Background(), client.ObjectKeyFromObject(&task), &task); err != nil {
+		t.Fatal(err)
+	}
+	task.Spec.DependencyUpdate = &aiv1.DependencyUpdateRef{MR: 45, SourceBranch: "renovate/zod-4.x", BaseSHA: strings.Repeat("a", 40), Verdict: aiv1.VerdictHarmless}
+	if err := env.reader.Update(context.Background(), &task); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := env.postJSON(t, shopTask+"/notes", map[string]string{"target": "mr", "body": "x"}); code != http.StatusConflict || len(gl.posted) != 1 {
+		t.Fatalf("a dependency task on an issue branch: %d, posted %q", code, gl.posted)
+	}
+	gl.mrBranch = "agent/renovate-45"
+	if code, _ := env.postJSON(t, shopTask+"/notes", map[string]string{"target": "mr", "body": "x"}); code != http.StatusOK || len(gl.posted) != 2 {
+		t.Fatalf("the dependency task's MR: %d, posted %q", code, gl.posted)
+	}
 }
 
 func TestRefreshFailures(t *testing.T) {

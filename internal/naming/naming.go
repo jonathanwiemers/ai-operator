@@ -117,6 +117,12 @@ func Branch(issueIID int64, issueTitle string) string {
 	return fmt.Sprintf("agent/%d-%s", issueIID, slug)
 }
 
+// DependencyBranch names the work branch of a dependency update, after the
+// Renovate merge request it lands, e.g. "agent/renovate-45".
+func DependencyBranch(mr int64) string {
+	return fmt.Sprintf("agent/renovate-%d", mr)
+}
+
 // ResearchPod names the pod of a research run, e.g. "morning-news-1a2b3c4d":
 // the research's name, cut to fit, and the first 8 characters of the run ID.
 func ResearchPod(research, runID string) string {
