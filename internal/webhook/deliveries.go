@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ type Deliveries struct {
 	event   map[types.NamespacedName]time.Time
 	expect  map[types.NamespacedName]time.Time
 	notes   map[types.NamespacedName]map[int64]time.Time
+	noted   map[types.NamespacedName]map[int64]bool
 	ready   map[types.NamespacedName][]ReadyMR
 	deps    map[types.NamespacedName]bool
 }
@@ -51,6 +53,7 @@ const MaxNotes = 100
 func NewDeliveries(clk clock.PassiveClock) *Deliveries {
 	return &Deliveries{Clock: clk, started: clk.Now(), last: map[types.NamespacedName]time.Time{}, event: map[types.NamespacedName]time.Time{},
 		expect: map[types.NamespacedName]time.Time{}, notes: map[types.NamespacedName]map[int64]time.Time{},
+		noted: map[types.NamespacedName]map[int64]bool{},
 		ready: map[types.NamespacedName][]ReadyMR{}, deps: map[types.NamespacedName]bool{}}
 }
 
@@ -131,6 +134,30 @@ func (d *Deliveries) RecordNote(n types.NamespacedName, issueIID int64) {
 		delete(m, oldest)
 	}
 	m[issueIID] = d.Clock.Now()
+}
+
+// RecordRenovateNote notes a note event on the issue issueIID of the
+// AgentProject n whose text names renovate, a possible "/agent renovate"
+// the Dependencies task answers. MaxNotes issues at most wait for a take.
+func (d *Deliveries) RecordRenovateNote(n types.NamespacedName, issueIID int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.noted[n] == nil {
+		d.noted[n] = map[int64]bool{}
+	}
+	if len(d.noted[n]) < MaxNotes {
+		d.noted[n][issueIID] = true
+	}
+}
+
+// TakeRenovateNotes returns the issues RecordRenovateNote named for the
+// AgentProject n since the last take, in IID order, and forgets them.
+func (d *Deliveries) TakeRenovateNotes(n types.NamespacedName) []int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	iids := slices.Sorted(maps.Keys(d.noted[n]))
+	delete(d.noted, n)
+	return iids
 }
 
 // NoteAt returns when the last note event on the issue issueIID of the

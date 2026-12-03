@@ -38,6 +38,10 @@ func (a *autopilot) looseCommands(ctx context.Context) error {
 		if n.ID <= a.ap.LastCommandNoteID || !IsCommand(n, a.project.Status.BotUserID, prefix) {
 			continue
 		}
+		if renovateCommand(n, a.project.Status.BotUserID, prefix) {
+			a.ap.LastCommandNoteID = n.ID // The Dependencies task answers it.
+			continue
+		}
 		tn := pilotNote{Note: n, issue: a.ap.TrackingIssueIID}
 		if a.gate.desk {
 			a.gate.deny(ctx, tn, a.st.Spec.Owners, a.r.deskLink(a.spec, tn.issue, tn.issue, nil, a.st))

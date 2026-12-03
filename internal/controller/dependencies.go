@@ -42,16 +42,21 @@ func (ph dependenciesPhase) run(ctx context.Context) {
 		ph.errs = append(ph.errs, fmt.Errorf("dependencies task: %w", err))
 		return
 	}
+	commanded, err := ph.renovateCommands(ctx)
+	if err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("renovate commands: %w", err))
+	}
 	if ph.depsTask == nil {
 		return
 	}
-	listed := ph.dependencyCheckDue()
-	if listed {
+	due := ph.dependencyCheckDue()
+	if due && !commanded {
 		if _, err := ph.checkDependencies(ctx); err != nil {
 			ph.errs = append(ph.errs, fmt.Errorf("dependency updates: %w", err))
 			return
 		}
 	}
+	listed := due || commanded
 	if err := ph.scheduleAssessment(ctx, listed); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("scheduling an assessment: %w", err))
 	}

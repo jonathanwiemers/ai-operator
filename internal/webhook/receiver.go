@@ -130,6 +130,7 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	path := payload.Project.PathWithNamespace
 	noteIID := noteIssue(body)
+	renovateNote := noteIID > 0 && namesRenovate(body)
 	ready, isReady := readyMR(body)
 	mrBranch := mrSourceBranch(body)
 	log = log.WithValues("project", textutil.Truncate(path, 256))
@@ -149,6 +150,9 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 			if noteIID > 0 {
 				r.Deliveries.RecordNote(name, noteIID)
+				if renovateNote {
+					r.Deliveries.RecordRenovateNote(name, noteIID)
+				}
 			}
 			if isReady {
 				r.Deliveries.RecordReady(name, ready)
@@ -330,4 +334,15 @@ func (r *Receiver) tokenMatches(ctx context.Context, owner client.Object, namesp
 	// ConstantTimeCompare would otherwise reveal.
 	got, exp := sha256.Sum256([]byte(token)), sha256.Sum256([]byte(want))
 	return subtle.ConstantTimeCompare(got[:], exp[:]) == 1
+}
+
+// namesRenovate reports whether the note of a note event names renovate in
+// any case, so its issue may hold an "/agent renovate".
+func namesRenovate(body []byte) bool {
+	var ev struct {
+		ObjectAttributes struct {
+			Note string `json:"note"`
+		} `json:"object_attributes"`
+	}
+	return json.Unmarshal(body, &ev) == nil && strings.Contains(strings.ToLower(ev.ObjectAttributes.Note), "renovate")
 }

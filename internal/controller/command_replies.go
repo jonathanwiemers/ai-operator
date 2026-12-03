@@ -112,7 +112,7 @@ func (r *AgentProjectReconciler) replyUnhandled(ctx context.Context, gl gitlab.A
 				continue
 			}
 			_, pilot := command.Pilot(n.Body, wf.PilotPrefix, mention)
-			if !pilot && !IsCommand(n, bot, wf.CommandPrefix) {
+			if !pilot && !IsCommand(n, bot, wf.CommandPrefix) || renovateCommand(n, bot, wf.CommandPrefix) {
 				continue
 			}
 			text := fmt.Sprintf("🤖 Nothing happens yet: #%d has no `%s` label. Add it to hand #%d to the agent.", iid, wf.ReadyLabel, iid)

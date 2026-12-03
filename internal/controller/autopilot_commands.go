@@ -32,6 +32,10 @@ func (a *autopilot) commands(ctx context.Context) error {
 		if n.ID <= a.ap.LastCommandNoteID || !IsCommand(n, a.project.Status.BotUserID, prefix) {
 			continue
 		}
+		if renovateCommand(n, a.project.Status.BotUserID, prefix) {
+			a.ap.LastCommandNoteID = n.ID // The Dependencies task answers it.
+			continue
+		}
 		// Every comment gets one reply in its thread (replyPerNote).
 		// Someone else's command is answered and handled, so it is not
 		// answered again.

@@ -86,6 +86,31 @@ func TestDeliveriesRecordsNotesPerIssue(t *testing.T) {
 	}
 }
 
+func TestDeliveriesTakeRenovateNotesOnce(t *testing.T) {
+	d := NewDeliveries(clocktesting.NewFakeClock(time.Now()))
+	other := types.NamespacedName{Namespace: "team", Name: "other"}
+	d.RecordNote(app, 5)
+	d.RecordRenovateNote(app, 9)
+	d.RecordRenovateNote(app, 7)
+	d.RecordRenovateNote(app, 9)
+	d.RecordRenovateNote(other, 3)
+	if got := d.TakeRenovateNotes(app); !slices.Equal(got, []int64{7, 9}) {
+		t.Errorf("TakeRenovateNotes(app) = %v, want [7 9]", got)
+	}
+	if got := d.TakeRenovateNotes(app); len(got) != 0 {
+		t.Errorf("a second take = %v, want none", got)
+	}
+	for i := range MaxNotes + 5 {
+		d.RecordRenovateNote(app, int64(i+1))
+	}
+	if got := d.TakeRenovateNotes(app); len(got) != MaxNotes {
+		t.Errorf("took %d issues, want at most %d", len(got), MaxNotes)
+	}
+	if got := d.TakeRenovateNotes(other); !slices.Equal(got, []int64{3}) {
+		t.Errorf("TakeRenovateNotes(other) = %v, want [3]", got)
+	}
+}
+
 func TestDeliveriesKeepTheNewestNotes(t *testing.T) {
 	clk := clocktesting.NewFakeClock(time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC))
 	d := NewDeliveries(clk)

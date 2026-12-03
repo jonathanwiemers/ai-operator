@@ -37,6 +37,8 @@ func commandNotes(ctx context.Context, gl gitlab.API, gate *commandGate, glProje
 	var latest int64
 	var denied []pilotNote
 	for i, list := range [][]gitlab.Note{notes, mrNotes} {
+		// The Dependencies task answers "/agent renovate".
+		list = slices.DeleteFunc(slices.Clone(list), func(n gitlab.Note) bool { return renovateCommand(n, gate.botID, prefix) })
 		kept, others, err := gate.split(ctx, list, owners)
 		if err != nil {
 			return 0, nil, nil, nil, err
@@ -79,7 +81,7 @@ func commandAuthor(notes []gitlab.Note, id int64) string {
 // review".
 func reviewOnly(notes []gitlab.Note, since, botID int64, prefix string) bool {
 	for _, n := range notes {
-		if n.ID > since && IsCommand(n, botID, prefix) && !command.IsRoutingOnly(n.Body, prefix) && !command.IsReview(n.Body, prefix) {
+		if n.ID > since && IsCommand(n, botID, prefix) && !command.IsRoutingOnly(n.Body, prefix) && !renovateCommand(n, botID, prefix) && !command.IsReview(n.Body, prefix) {
 			return false
 		}
 	}

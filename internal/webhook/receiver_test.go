@@ -273,6 +273,22 @@ func TestNoteOnAnIssueIsRecorded(t *testing.T) {
 	}
 }
 
+func TestRenovateNoteIsRecorded(t *testing.T) {
+	note := func(text string) string {
+		return `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue","note":"` + text + `"},"issue":{"iid":7}}`
+	}
+	e := standard(t)
+	e.expect(t, e.deliver(http.MethodPost, note("looks good"), goodToken), http.StatusAccepted, app)
+	if got := e.deliveries.TakeRenovateNotes(app); len(got) != 0 {
+		t.Errorf("a note without renovate was taken: %v", got)
+	}
+	e = standard(t)
+	e.expect(t, e.deliver(http.MethodPost, note("/agent Renovate"), goodToken), http.StatusAccepted, app)
+	if got := e.deliveries.TakeRenovateNotes(app); !slices.Equal(got, []int64{7}) {
+		t.Errorf("TakeRenovateNotes = %v, want [7]", got)
+	}
+}
+
 func TestMergeRequestMarkedReadyIsRecorded(t *testing.T) {
 	mrEvent := func(action, state, changes string) string {
 		return `{"object_kind":"merge_request","user":{"id":42},"project":{"path_with_namespace":"group/app"},` +

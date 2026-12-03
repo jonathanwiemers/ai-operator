@@ -120,7 +120,7 @@ func Parse(body string) (Command, error) {
 		return Command{}, fmt.Errorf("%s takes no to, before or after", c.Cmd)
 	}
 	switch c.Cmd {
-	case "retry", "review", "pause", "start", "unstart", "endmilestone", "restart":
+	case "retry", "review", "pause", "start", "unstart", "endmilestone", "restart", "renovate":
 		if err := c.noArgs(); err != nil {
 			return Command{}, err
 		}
@@ -348,6 +348,13 @@ func (c Command) DraftCmd() bool {
 // (restart); Implement, Spec and Coordinate tasks take it.
 func (c Command) RestartCmd() bool {
 	return c.Cmd == "restart"
+}
+
+// DependenciesCmd reports whether the command asks for a check of the
+// project's Renovate merge requests (renovate); the Dependencies task takes
+// it.
+func (c Command) DependenciesCmd() bool {
+	return c.Cmd == "renovate"
 }
 
 // Routing turns a use, effort or budget command into the GitLab routing
