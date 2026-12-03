@@ -5,8 +5,8 @@
 #
 # PLAYWRIGHT_VERSION must equal @playwright/test in web/package.json: npm test
 # in web/ checks it, and Renovate bumps both in the same merge request.
-# The release-agent-web job rewrites the ARG AGENT_IMAGE line to the agent
-# image of the same release.
+# The image:agent-web job sets AGENT_IMAGE (build arg) to the agent image
+# of the same release.
 ARG AGENT_IMAGE=registry.gitlab.com/jo.wiemers/ai-operator/agent:latest
 FROM ${AGENT_IMAGE}
 USER root

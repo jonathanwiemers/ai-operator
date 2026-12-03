@@ -1,9 +1,10 @@
 # The checks of .github/workflows/ci.yml, in few jobs (check, test-coverage,
 # web:check; docs/specs/ci-time-reduction.spec.md), each a mise task run by
-# devops/ci's mise-task component, and the release
-# job, the GitLab counterpart of .github/workflows/release.yml: on a release
-# tag it publishes the images and the chart to registry.gitlab.com and adds
-# the install section to the GitLab release (docs/contributing/releasing.md).
+# devops/ci's mise-task component, and the release jobs, the GitLab
+# counterpart of .github/workflows/release.yml: on a release tag they publish
+# the images and the chart to registry.gitlab.com and add the install section
+# to the GitLab release (docs/contributing/releasing.md). Every job comes from
+# a devops/ci component.
 
 include:
   # The only workflow: Draft MRs get no pipeline (label `ci:draft` opts one in);
@@ -16,16 +17,13 @@ include:
   # round sees every failure. nightly-full (03:00 Europe/Berlin,
   # FORCE_CI_ALL=true: every job, race detector, full browser checks) is never
   # cancelled by a merge at night, or main health never sees it.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/workflow@v0.30.0
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/workflow@v0.30.1
     inputs:
       mr_on_job_failure: none
       on_new_commit: interruptible
-  - project: jo.wiemers/devops/ci
-    ref: v0.2.55
-    file: ci-templates/build.yml
   # toolchain:image (.pre) bakes mise.toml/mise.lock into ci-toolchain:p-<pipeline>,
   # for amd64 and arm64 (the multiarch runner); each check runs `mise run <job name>` on it.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise@v0.30.0
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise@v0.30.1
     inputs:
       platforms: linux/amd64,linux/arm64
   # Path gates: a check runs on a merge request only when its inputs changed.
@@ -42,20 +40,18 @@ include:
   # gofmt, vet, drift, build, deadcode, vulncheck and helm-lint in one job
   # (mise-tasks/check), in every MR and main pipeline. The multiarch runner
   # prefers native arm64 (mac-ci-arm), else amd64 nodes.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.0
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.1
     inputs:
       task: check
-      stage: check
       runner: multiarch
       default_branch_gate: none
       cache: go
       cache_policy: pull-push
   # Tests + per-package coverage gate (mise-tasks/test-coverage), with Postgres;
   # make coverage-baseline turns coverage.out into hack/coverage-baseline.txt.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.0
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.1
     inputs:
       task: test-coverage
-      stage: check
       runner: multiarch
       on_default_branch: false
       paths:
@@ -74,10 +70,9 @@ include:
       artifacts_when: always
   # The web UI in one job (mise-tasks/web/check): browser checks in mode quick
   # on merge requests, full when the Playwright config changes.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.0
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.1
     inputs:
       task: "web:check"
-      stage: check
       on_default_branch: false
       paths:
         - web/**/*
@@ -96,155 +91,44 @@ include:
       artifacts_when: always
       artifacts_expire: 2 weeks
       expose_as: Desk screenshots
-
-stages: [check, release]
-
-# The runner retries the clone when it fails, e.g. on a DNS timeout
-# ("Could not resolve host: gitlab.com"), instead of failing the job.
-variables:
-  GET_SOURCES_ATTEMPTS: "3"
-
-# A job whose pod never starts is retried instead of failing the pipeline,
-# e.g. a runner node whose kubelet cannot mount the pod's volumes
-# ("mount failed: fork/exec /usr/local/sbin/mount: exec format error",
-# "timed out waiting for pod to start"). Script failures are not retried:
-# a real test or build failure still fails at once.
-default:
-  tags: [shared]
-  interruptible: true
-  retry:
-    max: 2
-    when:
-      - runner_system_failure
-      - stuck_or_timeout_failure
-      - scheduler_failure
-
-# build <dockerfile> <image suffix> <cache name> pushes
-# ${CI_REGISTRY_IMAGE}<suffix>:${VERSION} and :latest for linux/amd64. release
-# and release-agent-web define it with the script line `- *docker-build-fn`.
-# jo-docker-build creates the docker context tls-env and fails if it already
-# exists, so a second build needs it removed first.
-.docker-build-fn: &docker-build-fn |
-  build() {
-    docker context rm --force tls-env >/dev/null 2>&1 || true
-    jo-docker-build \
-      --dockerfile "$1" \
-      --image "${CI_REGISTRY_IMAGE}$2" \
-      --tag "${VERSION}" \
-      --extra-tag latest \
-      --platforms linux/amd64 \
-      --registry "${CI_REGISTRY}" \
-      --registry-password-env CI_JOB_TOKEN \
-      --dependency-proxy-server "${CI_DEPENDENCY_PROXY_SERVER}" \
-      --cache-ref "${CI_REGISTRY_IMAGE}/buildcache:$3"
-  }
-
-# A release is a decision, not a side effect of a merge (docs/contributing/releasing.md):
-# pushes to main run the checks only. A release is a tag YEAR.MONTH.N on main
-# with a GitLab release, which
-#   - the operator creates through the API (planner, pilot, `/agent release`,
-#     a milestone's final release, the sweep), with its notes, or
-#   - a human creates (Deploy > Releases > New release, or
-#     `glab release create <version> --ref main --notes "<why>"`).
-# The tag's pipeline runs only this job (main's pipelines ran the checks on
-# the same commit), which publishes
-#   - images  registry.gitlab.com/jo.wiemers/ai-operator:<version>,
-#             registry.gitlab.com/jo.wiemers/ai-operator/agent:<version>
-#   - chart   oci://registry.gitlab.com/jo.wiemers/ai-operator/charts/ai-operator --version <version>
-# and adds the install section to the GitLab release (creates it for a bare
-# tag). The operator follows the tag pipeline; GitHub's release.yml counts its
-# own versions. release-agent-web then publishes
-# registry.gitlab.com/jo.wiemers/ai-operator/agent-web:<version> and :latest
-# after release, and may fail without failing the release.
-release:
-  extends: .docker-build
-  stage: release
-  # Releases build one at a time, and a newer pipeline never cancels one,
-  # started or queued (workflow auto_cancel).
-  resource_group: release
-  interruptible: false
-  variables:
-    CI_TOOLS_IMAGE: registry.gitlab.com/jo.wiemers/devops/ci:v0.2.55
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^20\d\d\.\d+\.\d+$/
-  script:
-    - apk add --no-cache jq
-    - VERSION="${CI_COMMIT_TAG}"
-    - echo "Releasing ${VERSION}"
-    # The operator reports its release and compares it with the tags
-    # (--self-project): the Dockerfile's ARG VERSION, set in this job's
-    # copy as its default (no build argument needed from jo-docker-build).
-    - sed -i "s/^ARG VERSION=dev\$/ARG VERSION=${VERSION}/" Dockerfile
-    - grep -qx "ARG VERSION=${VERSION}" Dockerfile
-    - *docker-build-fn
-    - |
-      build Dockerfile "" operator
-      build Dockerfile.agent /agent agent
-    - echo "${CI_JOB_TOKEN}" | helm registry login "${CI_REGISTRY}" --username gitlab-ci-token --password-stdin
-    - helm package charts/ai-operator --version "${VERSION}" --app-version "${VERSION}" -d dist
-    - helm push "dist/ai-operator-${VERSION}.tgz" "oci://${CI_REGISTRY_IMAGE}/charts"
-    # The release the tag belongs to keeps its notes (the operator's are
-    # untrusted text: they are only passed on as JSON, never evaluated); the
-    # install section is appended once. A bare tag gets a release of its own.
-    - |
-      cat > install.md <<NOTES
-      ## Install
-
-      \`\`\`sh
-      helm install ai-operator oci://${CI_REGISTRY_IMAGE}/charts/ai-operator --version ${VERSION} \\
-        --namespace ai-operator-system --create-namespace \\
-        --set image.repository=${CI_REGISTRY_IMAGE} \\
-        --set agent.image.repository=${CI_REGISTRY_IMAGE}/agent \\
-        --set 'agent.namespaces={agents}' --set agent.createNamespaces=true
-      \`\`\`
-
-      Images: \`${CI_REGISTRY_IMAGE}:${VERSION}\`, \`${CI_REGISTRY_IMAGE}/agent:${VERSION}\`
-      NOTES
-    - |
-      api="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
-      code="$(curl --silent --show-error --output release.json --write-out '%{http_code}' \
-        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" "${api}/${VERSION}")"
-      case "${code}" in
-      200)
-        if jq -e '.description // "" | contains("## Install")' release.json >/dev/null; then
-          echo "the release ${VERSION} has its install section"
-        else
-          jq -n --rawfile install install.md --slurpfile rel release.json \
-            '{description: ((($rel[0].description // "") | if . == "" then "" else . + "\n\n" end) + $install)}' > body.json
-          curl --fail-with-body --silent --show-error --request PUT \
-            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --header "Content-Type: application/json" \
-            --data @body.json "${api}/${VERSION}"
-        fi ;;
-      404)
-        jq -n --rawfile install install.md --arg v "${VERSION}" '{tag_name: $v, name: $v, description: $install}' > body.json
-        curl --fail-with-body --silent --show-error \
-          --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --header "Content-Type: application/json" \
-          --data @body.json "${api}" ;;
-      *)
-        cat release.json; exit 1 ;;
-      esac
-
-# ai-operator's own agents run this image (Dockerfile.agent-web): the agent
-# image of the same release plus Chromium, its libraries and fonts, and cwebp.
-# GitLab only. A failed build never fails the release: retry the job on its own.
-release-agent-web:
-  extends: .docker-build
-  stage: release
-  needs: [release]
-  # Two tags close together must not race on :latest. A lock of its own does
-  # not hold the next release while this image builds or is retried.
-  resource_group: release-agent-web
-  interruptible: false
-  allow_failure: true
-  variables:
-    CI_TOOLS_IMAGE: registry.gitlab.com/jo.wiemers/devops/ci:v0.2.55
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^20\d\d\.\d+\.\d+$/
-  script:
-    - VERSION="${CI_COMMIT_TAG}"
-    - echo "Building agent-web ${VERSION}"
-    # FROM the agent image this tag's release job pushed.
-    - sed -i "s|^ARG AGENT_IMAGE=.*\$|ARG AGENT_IMAGE=${CI_REGISTRY_IMAGE}/agent:${VERSION}|" Dockerfile.agent-web
-    - grep -qx "ARG AGENT_IMAGE=${CI_REGISTRY_IMAGE}/agent:${VERSION}" Dockerfile.agent-web
-    - *docker-build-fn
-    - build Dockerfile.agent-web /agent-web agent-web
+  # A release is a decision, not a side effect of a merge
+  # (docs/contributing/releasing.md): a tag YEAR.MONTH.N on main, created by
+  # the operator or a human. Its pipeline runs only these jobs (main's
+  # pipelines ran the checks on the same commit), each one at a time and never
+  # cancelled by a newer pipeline:
+  #   - image:root, image:agent  registry.gitlab.com/jo.wiemers/ai-operator[/agent]:<version> and :latest
+  #     (amd64); VERSION = the tag, which the operator reports (--self-project)
+  #   - chart:publish  oci://registry.gitlab.com/jo.wiemers/ai-operator/charts/ai-operator
+  #     --version <version> after both images, then appends
+  #     .gitlab/release-install.md to the tag's GitLab release once (creates
+  #     it for a bare tag)
+  #   - image:agent-web  agent-web:<version> and :latest FROM the agent image
+  #     of the same tag; may fail without failing the release (retry it alone)
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v0.30.1
+    inputs:
+      name: root
+      tags: ref+latest
+      build_args: ["VERSION=$CI_COMMIT_TAG"]
+      tag_pattern: &release '/^20\d\d\.\d+\.\d+$/'
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v0.30.1
+    inputs:
+      name: agent
+      dockerfile: Dockerfile.agent
+      tags: ref+latest
+      tag_pattern: *release
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v0.30.1
+    inputs:
+      name: agent-web
+      dockerfile: Dockerfile.agent-web
+      tags: ref+latest
+      build_args: ["AGENT_IMAGE=$CI_REGISTRY_IMAGE/agent:$CI_COMMIT_TAG"]
+      needs: ["image:agent"]
+      allow_failure: true
+      tag_pattern: *release
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/helm-chart@v0.30.1
+    inputs:
+      chart: charts/ai-operator
+      lint: false
+      needs: ["image:root", "image:agent"]
+      release_notes_template: .gitlab/release-install.md
+      tag_pattern: *release

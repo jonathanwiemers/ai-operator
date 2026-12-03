@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are built twice: by the `release` job in
+Releases are built twice: by the release jobs in
 [`.gitlab-ci.yml`](../../.gitlab-ci.yml) to `registry.gitlab.com` (what the
 cluster deploys) and by
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) to
@@ -132,43 +132,46 @@ pipeline builds it.
   records, comment `/agent release [reason]` on a milestone's tracking issue
   instead.
 
-The `release` job in [`.gitlab-ci.yml`](../../.gitlab-ci.yml) is the only job
-in the pipeline of a tag `YEAR.MONTH.N`: the tagged commit is on `main`, and
-its merge request and push pipelines ran the checks already, so the tag
+The release jobs in [`.gitlab-ci.yml`](../../.gitlab-ci.yml) (devops/ci
+`docker-image` and `helm-chart` components) are the only jobs in the
+pipeline of a tag `YEAR.MONTH.N`: the tagged commit is on `main`, and its
+merge request and push pipelines ran the checks already, so the tag
 pipeline does not run them again. Tag only commits of `main` whose pipeline
 passed (the operator tags `main`'s green head). A push to `main` (a merge)
-runs the checks only. The job runs in the resource group
-`release`, so releases never build in parallel, and is not interruptible: a
-newer pipeline cancels only interruptible jobs (`on_new_commit: interruptible`
-of the devops/ci `workflow` component), so it never cancels a release,
-running or queued. It:
+runs the checks only. Each job runs in a resource group of its own
+(`image-root`, `image-agent`, `chart-publish`, `image-agent-web`), so two
+releases never build the same artifact in parallel, and none is
+interruptible: a newer pipeline cancels only interruptible jobs
+(`on_new_commit: interruptible` of the devops/ci `workflow` component), so
+it never cancels a release, running or queued. With the version from the
+tag (`CI_COMMIT_TAG`):
 
-1. takes the version from the tag (`CI_COMMIT_TAG`)
-2. builds and pushes the images (amd64 only; the cluster has no arm64 agents)
+1. `image:root` and `image:agent` build and push the images (amd64 only;
+   the cluster has no arm64 agents; `VERSION` = the tag for the operator)
    * `registry.gitlab.com/jo.wiemers/ai-operator:<version>` and `:latest`
    * `registry.gitlab.com/jo.wiemers/ai-operator/agent:<version>` and `:latest`
-3. packages the chart and pushes it to
-   `oci://registry.gitlab.com/jo.wiemers/ai-operator/charts/ai-operator`
-4. appends the install section to the tag's GitLab release, keeping its
-   notes, or creates the release for a bare tag. The notes are untrusted
-   text: the job only passes them on as JSON (`jq`), never evaluates them.
+2. after both, `chart:publish` packages the chart and pushes it to
+   `oci://registry.gitlab.com/jo.wiemers/ai-operator/charts/ai-operator`,
+   then appends [`.gitlab/release-install.md`](../../.gitlab/release-install.md)
+   to the tag's GitLab release once, keeping its notes, or creates the
+   release for a bare tag. The notes are untrusted text: the job only
+   passes them on as JSON, never evaluates them.
 
-The job `release-agent-web` runs after `release` (`needs: [release]`), on
-GitLab only, with `allow_failure: true` and `interruptible: false`. It
-rewrites `ARG AGENT_IMAGE` in `Dockerfile.agent-web` to the agent image of
-the same version, builds it for amd64 and publishes
+The job `image:agent-web` runs after `image:agent` (`needs`), on GitLab
+only, with `allow_failure: true`. It sets the build arg `AGENT_IMAGE` to
+the agent image of the same version, builds it for amd64 and publishes
 `registry.gitlab.com/jo.wiemers/ai-operator/agent-web:<version>` and
 `:latest`. The image is the agent image plus Chromium at the Playwright
 version of `web/package.json`, its libraries and fonts, and `cwebp`.
 
-A failure of `release-agent-web` never blocks the operator image, the agent
+A failure of `image:agent-web` never blocks the operator image, the agent
 image, the chart or the release notes. To retry it, use the job's Retry
 button in the tag pipeline.
 
 ai-operator's own agents pull `agent-web:latest` with
 `imagePullPolicy: Always` (set in `jo.wiemers/infra/cluster`). Their runner
 can be a release ahead of the operator until the cluster deploys the new
-operator. A failed `release-agent-web` leaves them one release behind until
+operator. A failed `image:agent-web` leaves them one release behind until
 it is retried.
 
 Everything uses `CI_JOB_TOKEN`; no project CI/CD variables are needed. The

@@ -5,7 +5,7 @@
 - Merge requests are opened on GitLab
   (`https://gitlab.com/jo.wiemers/ai-operator`). The GitLab pipeline
   (`.gitlab-ci.yml`) must be green before merge. GitHub mirrors `main`.
-  Both GitLab (`release` job, registry.gitlab.com, what the cluster runs) and
+  Both GitLab (release jobs, registry.gitlab.com, what the cluster runs) and
   GitHub (`release.yml`, ghcr.io) build releases; see `docs/contributing/releasing.md`.
 - Go 1.26. After changing types or kubebuilder markers in `api/` or
   `internal/controller/`, run `make generate manifests`. CI fails if the
@@ -51,7 +51,7 @@
   creates a tag `YEAR.MONTH.N` and GitLab release through the API (planner,
   pilot, owner's `/agent release`, a milestone's final release, the sweep), or
   a human creates one in the UI or with `glab release create`. The tag's
-  pipeline builds it (`release` job). The push mirror carries the tag to
+  pipeline builds it (`image:*` and `chart:publish` jobs). The push mirror carries the tag to
   GitHub, where `release.yml` builds the same version for ghcr.io. See
   `docs/contributing/releasing.md`.
 - Docs layout (map in `docs/README.md`): `getting-started/` install and first
