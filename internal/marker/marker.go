@@ -76,6 +76,12 @@ func DependencyHandover(mr int64) string {
 	return "<!-- ai-operator:dependency-handover mr=" + strconv.FormatInt(mr, 10) + " -->"
 }
 
+// DependencyLanded marks the bot's note on a dependency update's merge
+// request that closes it because !mr landed it or one of its bumps.
+func DependencyLanded(mr int64) string {
+	return "<!-- ai-operator:dependency-landed mr=" + strconv.FormatInt(mr, 10) + " -->"
+}
+
 // DecisionsHeader starts every decision comment of the bot.
 const DecisionsHeader = "📌 **Decisions**"
 

@@ -66,6 +66,9 @@ func (ph dependenciesPhase) run(ctx context.Context) {
 	if err := ph.handOverDependencies(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("handing over dependency updates: %w", err))
 	}
+	if err := ph.landDependencies(ctx); err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("landing dependency updates: %w", err))
+	}
 }
 
 // dependencyMR reports whether mr is a dependency update of spec: from the

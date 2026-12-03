@@ -69,6 +69,8 @@ type Fake struct {
 	ListNoteErrors map[int64]error
 	// UpdateErrors makes UpdateIssue of an issue fail.
 	UpdateErrors map[int64]error
+	// MRUpdateErrors makes UpdateMergeRequest of an MR fail.
+	MRUpdateErrors map[int64]error
 	// Merged and Rebased record the MRs merged and rebased, in order.
 	Merged, Rebased []int64
 	// DeletedBranches records the branches DeleteBranch deleted, in order.
@@ -795,6 +797,9 @@ func (f *Fake) UpdateMergeRequest(_ context.Context, _ string, iid int64, opts g
 	mr, ok := f.MRs[iid]
 	if !ok {
 		return nil, &gitlab.Error{StatusCode: 404, Method: "PUT", Path: "mr"}
+	}
+	if err := f.MRUpdateErrors[iid]; err != nil {
+		return nil, err
 	}
 	if opts.Title != "" {
 		mr.Title = opts.Title

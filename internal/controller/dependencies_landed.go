@@ -1,0 +1,192 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"k8s.io/apimachinery/pkg/api/equality"
+	"sigs.k8s.io/controller-runtime/pkg/log"
+
+	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/marker"
+)
+
+// landDependencies follows the queue issue of each handed-over entry. Once
+// its queue item merged as !N, the open Renovate merge requests of the
+// dependencies the run bumped are closed as superseded by !N (Decision 4),
+// and Renovate's own one, if GitLab did not mark it merged, is closed as
+// landed in !N (Decision 5). Once the item left without a merge, the entry
+// waits with the reason (D967-P2). Each changed entry is saved at once.
+func (p *projectPoll) landDependencies(ctx context.Context) error {
+	task := p.depsTask
+	if task.Status.Dependencies == nil {
+		return nil
+	}
+	qt := p.queueTask
+	if qt == nil {
+		qt = p.findQueueTask()
+	}
+	var errs []error
+	for i := range task.Status.Dependencies.Entries {
+		e := task.Status.Dependencies.Entries[i]
+		if e.Issue == 0 || e.HandedOver == nil || e.Handover != aiv1.HandoverQueued && e.Handover != aiv1.HandoverWaiting {
+			continue
+		}
+		it := lastQueueItem(qt, e.Issue)
+		orig := task.DeepCopy()
+		switch {
+		case it == nil && qt == nil && !p.spec.LooseIssues.Enabled:
+			p.waitDependency(&task.Status.Dependencies.Entries[i], fmt.Sprintf("#%d left the queue: the queue was switched off", e.Issue))
+		case it == nil:
+			continue
+		case it.State == aiv1.AutopilotItemLeft:
+			p.waitDependency(&task.Status.Dependencies.Entries[i], inertLine(fmt.Sprintf("#%d left the queue: %s", e.Issue, it.LeftReason), 299))
+		case it.State == aiv1.AutopilotItemMerged && it.MergeRequestIID != 0:
+			if err := p.landEntry(ctx, i, it.MergeRequestIID); err != nil {
+				errs = append(errs, fmt.Errorf("!%d: %w", e.MR, err))
+			}
+		}
+		if !equality.Semantic.DeepEqual(orig.Status.Dependencies.Entries, task.Status.Dependencies.Entries) {
+			if err := p.saveDeps(ctx, orig, "dependencies.landed"); err != nil {
+				return errors.Join(append(errs, err)...)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// lastQueueItem is the newest item of issue iid in the queue of qt; nil when
+// there is none.
+func lastQueueItem(qt *aiv1.AgentTask, iid int64) *aiv1.AutopilotItem {
+	if qt == nil || qt.Status.Autopilot == nil {
+		return nil
+	}
+	items := qt.Status.Autopilot.Items
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].IID == iid {
+			return &items[i]
+		}
+	}
+	return nil
+}
+
+// landEntry records that entry i landed in the agent's merge request !n:
+// first the superseded merge requests are closed and recorded, then
+// Renovate's own one is closed if it is still open, and the entry is merged.
+// On an error the entry stays as it is, so the next poll tries again.
+func (p *projectPoll) landEntry(ctx context.Context, i int, n int64) error {
+	entries := p.depsTask.Status.Dependencies.Entries
+	for _, j := range p.supersededBy(i) {
+		closed, err := p.closeSuperseded(ctx, entries[j].MR, n)
+		if err != nil {
+			return fmt.Errorf("closing !%d as superseded: %w", entries[j].MR, err)
+		}
+		if closed {
+			o := &entries[j]
+			o.Handover, o.LandedMR, o.WaitingReason, o.WaitingSince = aiv1.HandoverSuperseded, n, "", nil
+		}
+	}
+	e := &entries[i]
+	mr, err := p.gl.GetMergeRequest(ctx, p.spec.GitLab.Project, e.MR)
+	if err != nil {
+		return fmt.Errorf("reading the merge request: %w", err)
+	}
+	// Merged by GitLab or closed by someone meanwhile: nothing to close.
+	if mr.State == "opened" {
+		if err := p.closeLanded(ctx, e.MR, n, fmt.Sprintf("Landed in !%d.", n)); err != nil {
+			return err
+		}
+	}
+	e.Handover, e.LandedMR, e.WaitingReason, e.WaitingSince = aiv1.HandoverMerged, n, "", nil
+	log.FromContext(ctx).Info("dependency update landed", "mr", e.MR, "landedIn", n, "state", mr.State)
+	return nil
+}
+
+// supersededBy are the indexes of the entries whose dependency the run of
+// entry i's issue bumped: an entry the assessment named for the bump, or
+// else one whose title names the dependency as a whole token. Only entries
+// still open and without a queue issue of their own count.
+func (p *projectPoll) supersededBy(i int) []int {
+	entries := p.depsTask.Status.Dependencies.Entries
+	e := entries[i]
+	run := p.implementRun(e.Issue)
+	if run == nil || run.Dependency == nil {
+		return nil
+	}
+	bumps := slices.Concat(e.HandedOver.ExtraBumps, e.ExtraBumps)
+	var out []int
+	for _, name := range run.Dependency.Bumped {
+		var named []int64
+		for _, b := range bumps {
+			if b.Name == name && b.MR != 0 {
+				named = append(named, b.MR)
+			}
+		}
+		for j, o := range entries {
+			if j == i || o.State == aiv1.DependencyLeft || o.Issue != 0 || o.Handover != "" && o.Handover != aiv1.HandoverWaiting || slices.Contains(out, j) {
+				continue
+			}
+			if len(named) > 0 && slices.Contains(named, o.MR) || len(named) == 0 && titleNames(o.Title, name) {
+				out = append(out, j)
+			}
+		}
+	}
+	return out
+}
+
+// titleNames reports whether title has name as a whole token: a word
+// between spaces, without surrounding quotes, brackets or punctuation.
+func titleNames(title, name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, f := range strings.Fields(title) {
+		if strings.EqualFold(strings.Trim(f, "`'\"()[]{},;:."), name) {
+			return true
+		}
+	}
+	return false
+}
+
+// closeSuperseded closes !iid as superseded by !n if it is still open and a
+// dependency update by the matching rule, read again from GitLab: a merge
+// request a person opened is never closed. It reports whether it closed it.
+func (p *projectPoll) closeSuperseded(ctx context.Context, iid, n int64) (bool, error) {
+	mr, err := p.gl.GetMergeRequest(ctx, p.spec.GitLab.Project, iid)
+	if err != nil {
+		return false, fmt.Errorf("reading the merge request: %w", err)
+	}
+	if mr.State != "opened" || !dependencyMR(p.spec.DependencyUpdates, *mr) {
+		return false, nil
+	}
+	return true, p.closeLanded(ctx, iid, n, fmt.Sprintf("Superseded by !%d.", n))
+}
+
+// closeLanded posts text with the marker of !n on !iid, or adopts the bot's
+// note a crash left, and then closes !iid: note first, so a retry after a
+// failed close posts no second note (D967-P3).
+func (p *projectPoll) closeLanded(ctx context.Context, iid, n int64, text string) error {
+	glProject := p.spec.GitLab.Project
+	notes, err := p.gl.ListMergeRequestNotes(ctx, glProject, iid)
+	if err != nil {
+		return fmt.Errorf("listing notes: %w", err)
+	}
+	mark := marker.DependencyLanded(n)
+	bot := p.project.Status.BotUserID
+	if !slices.ContainsFunc(notes, func(nt gitlab.Note) bool {
+		return bot != 0 && nt.Author.ID == bot && !nt.System && strings.Contains(nt.Body, mark)
+	}) {
+		if _, err := p.gl.CreateMergeRequestNote(ctx, glProject, iid, text+"\n\n"+mark); err != nil {
+			return fmt.Errorf("posting the note: %w", err)
+		}
+	}
+	if _, err := p.gl.UpdateMergeRequest(ctx, glProject, iid, gitlab.UpdateMergeRequestOptions{StateEvent: "close"}); err != nil {
+		return fmt.Errorf("closing: %w", err)
+	}
+	log.FromContext(ctx).Info("dependency update closed", "mr", iid, "note", text)
+	return nil
+}
