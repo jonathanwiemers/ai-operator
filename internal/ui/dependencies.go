@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,17 +15,18 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
-// DependenciesView is GET /api/v1/dependencies: the open Renovate merge
-// requests of the enabled projects the caller may see. Titles are data,
-// rendered as text.
+// DependenciesView is GET /api/v1/dependencies: the Renovate merge requests
+// of the enabled projects the caller may see, open or ended through a
+// hand-over. Titles are data, rendered as text.
 type DependenciesView struct {
-	// Rows are the entries not left, unsorted: the web orders them.
+	// Rows are the entries not left, and the left ones that ended merged,
+	// closed or superseded (shownLeft), unsorted: the web orders them.
 	Rows []DependencyRow `json:"rows"`
 	// Projects are the enabled projects listed, sorted by namespace and name.
 	Projects []DependencyProject `json:"projects"`
 }
 
-// DependencyRow is one open Renovate merge request of a project.
+// DependencyRow is one Renovate merge request of a project.
 type DependencyRow struct {
 	aiv1.DependencyEntry `tstype:",extends"`
 	Namespace            string `json:"namespace"`
@@ -46,6 +48,17 @@ type DependencyProject struct {
 	// CheckNow: the caller may check now (one of OwnerSubjects, with chat, and
 	// the project has its Dependencies task).
 	CheckNow bool `json:"checkNow"`
+	// CanAct: the caller may Go ahead, Close MR and Dismiss (as CheckNow).
+	CanAct bool `json:"canAct"`
+	// NeedsQueue: looseIssues.enabled is false, so nothing is handed over and
+	// Go ahead is refused.
+	NeedsQueue bool `json:"needsQueue"`
+}
+
+// shownLeft reports whether the left entry e is still listed: it ended merged,
+// closed or superseded, which the page shows.
+func shownLeft(e aiv1.DependencyEntry) bool {
+	return e.Handover == aiv1.HandoverMerged || e.Handover == aiv1.HandoverClosed || e.Handover == aiv1.HandoverSuperseded
 }
 
 // dependenciesTask is the project's Dependencies task, nil without one.
@@ -65,8 +78,8 @@ func (s *Server) mayCheckDependencies(p Principal, ap *aiv1.AgentProject) bool {
 		s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
 }
 
-// dependencies lists the open entries of every enabled project the caller
-// may see, or of the one ?project=<namespace>/<name> names (404 when it is
+// dependencies lists the open and shownLeft entries of every enabled project
+// the caller may see, or of the one ?project=<namespace>/<name> names (404 when it is
 // unknown, invisible or not enabled).
 func (s *Server) dependencies(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
@@ -98,10 +111,11 @@ func (s *Server) dependencies(w http.ResponseWriter, r *http.Request) {
 			OwnerSubjects: append([]string{}, ap.Spec.LooseIssues.OwnerSubjects...)}
 		t := deps[key]
 		dp.CheckNow = t != nil && s.mayCheckDependencies(p, ap)
+		dp.CanAct, dp.NeedsQueue = dp.CheckNow, !ap.Spec.LooseIssues.Enabled
 		if t != nil && t.Status.Dependencies != nil {
 			dp.LastCheck = t.Status.Dependencies.LastCheck
 			for _, e := range t.Status.Dependencies.Entries {
-				if e.State != aiv1.DependencyLeft {
+				if e.State != aiv1.DependencyLeft || shownLeft(e) {
 					out.Rows = append(out.Rows, DependencyRow{DependencyEntry: e, Namespace: ap.Namespace, Project: ap.Name,
 						ProjectPath: ap.Spec.GitLab.Project})
 				}
@@ -120,10 +134,25 @@ func (s *Server) dependencies(w http.ResponseWriter, r *http.Request) {
 }
 
 // checkDependencies is Check now: a Desk command "renovate" on the project's
-// Dependencies task, which the operator answers with a listing. 404 while
-// chat is off, the project is not enabled or has no Dependencies task; 403
-// for anyone but its looseIssues.ownerSubjects.
+// Dependencies task, which the operator answers with a listing.
 func (s *Server) checkDependencies(w http.ResponseWriter, r *http.Request) {
+	s.renovateCommand(w, r, "")
+}
+
+// dependencyAction is Go ahead (go), Close MR (close) or Dismiss (dismiss) on
+// the Renovate merge request {mr}: a Desk command "renovate" with the action
+// and the MR, which the operator checks and carries out.
+func (s *Server) dependencyAction(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.renovateCommand(w, r, action) }
+}
+
+// renovateCommand posts a Desk command "renovate" on the project's
+// Dependencies task, with action on the merge request {mr} unless action is
+// empty. 404 while chat is off, the project is not enabled, has no
+// Dependencies task, or the merge request has no entry; 403 for anyone but its
+// looseIssues.ownerSubjects or without the chat grant; 409 for go while the
+// loose issues queue is off.
+func (s *Server) renovateCommand(w http.ResponseWriter, r *http.Request, action string) {
 	if !s.cfg.ChatEnabled() {
 		notFound(w)
 		return
@@ -137,16 +166,29 @@ func (s *Server) checkDependencies(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
+	cmd := chatcmd.Command{Cmd: "renovate"}
+	if action != "" {
+		mr, err := strconv.ParseInt(r.PathValue("mr"), 10, 64)
+		if err != nil || !hasDependencyEntry(task, mr) {
+			notFound(w)
+			return
+		}
+		cmd.Action, cmd.MR = action, mr
+	}
 	p := principalOf(r)
 	if !slices.Contains(ap.Spec.LooseIssues.OwnerSubjects, p.Username) {
-		writeError(w, http.StatusForbidden, checkNowOwners(ap.Spec.LooseIssues.OwnerSubjects))
+		writeError(w, http.StatusForbidden, ownersOnly(ap.Spec.LooseIssues.OwnerSubjects, action))
 		return
 	}
 	if !s.authz.CanChat(p, ap.Namespace, ap.Name) {
-		writeError(w, http.StatusForbidden, "no access to chat: Check now is a Desk command and needs the chat grant")
+		writeError(w, http.StatusForbidden, "no access to chat: "+actionNames[action]+" is a Desk command and needs the chat grant")
 		return
 	}
-	b, err := json.Marshal(chatcmd.Command{Cmd: "renovate"})
+	if action == "go" && !ap.Spec.LooseIssues.Enabled {
+		writeError(w, http.StatusConflict, "Fixing and merging needs the loose issues queue")
+		return
+	}
+	b, err := json.Marshal(cmd)
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -156,17 +198,34 @@ func (s *Server) checkDependencies(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.log.Info("audit", "action", "dependencies.check", "user", p.Username, "namespace", ap.Namespace, "project", ap.Name,
-		"task", task.Name, "id", id)
+	audit := "dependencies.check"
+	if action != "" {
+		audit = "dependencies." + action
+	}
+	s.log.Info("audit", "action", audit, "user", p.Username, "namespace", ap.Namespace, "project", ap.Name,
+		"task", task.Name, "mr", cmd.MR, "id", id)
 	writeChatPosted(w, id, created)
 }
 
-// checkNowOwners is the refusal of Check now, naming who may act.
-func checkNowOwners(owners []string) string {
-	if len(owners) == 0 {
-		return "only owners may check now, and the project has none: set spec.looseIssues.ownerSubjects"
+// actionNames are the button labels of the renovate actions, "" Check now.
+var actionNames = map[string]string{"": "Check now", "go": "Go ahead", "close": "Close MR", "dismiss": "Dismiss"}
+
+// hasDependencyEntry reports whether t has an entry for the merge request mr.
+func hasDependencyEntry(t *aiv1.AgentTask, mr int64) bool {
+	return t.Status.Dependencies != nil && slices.ContainsFunc(t.Status.Dependencies.Entries,
+		func(e aiv1.DependencyEntry) bool { return e.MR == mr })
+}
+
+// ownersOnly is the refusal of Check now or an action, naming who may act.
+func ownersOnly(owners []string, action string) string {
+	what := "check now"
+	if action != "" {
+		what = "use " + actionNames[action]
 	}
-	return "only the project's owners may check now: " + strings.Join(owners, ", ")
+	if len(owners) == 0 {
+		return "only owners may " + what + ", and the project has none: set spec.looseIssues.ownerSubjects"
+	}
+	return "only the project's owners may " + what + ": " + strings.Join(owners, ", ")
 }
 
 // anyDependencies reports whether a project p may see has

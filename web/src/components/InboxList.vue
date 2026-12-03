@@ -64,6 +64,7 @@ const reason = 'muted min-w-0 text-[13px] [&[role=button]]:relative [&[role=butt
             <b v-if="item.kind === 'proposal' && item.proposalID != null">P{{ item.proposalID }}</b>
             <b v-else-if="item.kind === 'pilotError'">Pilot write rejected</b>
             <b v-else-if="item.kind === 'escalation'">Milestone stuck</b>
+            <b v-else-if="item.kind === 'dependency'">Renovate !{{ item.mr }}</b>
             <b v-else-if="item.issueIID">#{{ item.issueIID }}</b>
             {{ item.title }}
           </RouterLink>

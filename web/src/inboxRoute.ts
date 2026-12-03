@@ -25,11 +25,20 @@ type LooseRoute = {
   hash: string
 }
 
+// DependencyRoute is a project's Dependencies tab with one Renovate merge
+// request's row (mr, its IID).
+type DependencyRoute = {
+  name: 'stream-project'
+  params: { namespace: string; name: string }
+  query: { tab: 'dependencies'; mr: string }
+}
+
 export type InboxRoute =
   | { name: 'task'; params: { namespace: string; name: string; task: string }; hash?: string }
   | MilestoneRoute
   | ProblemRoute
   | LooseRoute
+  | DependencyRoute
   | { name: 'plans'; params: { namespace: string; name: string; plan: string } }
   | { name: 'stream-project'; params: { namespace: string; name: string } }
   | ProjectCockpitRoute
@@ -58,10 +67,12 @@ export const pinnedAnchor = '#pinned'
 // opens its home task, without one its milestone. An issue's budget warning
 // opens its implement task, where the issue's budget is raised (chat
 // `budget <usd>`), without one its milestone. A ready plan opens its plan
-// page.
+// page. A Renovate merge request waiting for an owner opens the project's
+// Dependencies tab at its row (?mr=<iid>).
 export function inboxRoute(item: InboxItem): InboxRoute {
   const base = { namespace: item.namespace, name: item.project }
   if (item.kind === 'plan' && item.plan) return { name: 'plans', params: { ...base, plan: item.plan } }
+  if (item.kind === 'dependency') return { name: 'stream-project', params: base, query: { tab: 'dependencies', mr: String(item.mr ?? 0) } }
   const promptHash = item.promptID ? `#prompt-${item.promptID}` : undefined
   // An agent's question sits on its task page, the others in the milestone.
   if (item.kind === 'prompt' && item.reason === 'needsInput' && item.task) return { name: 'task', params: { ...base, task: item.task }, hash: promptHash }

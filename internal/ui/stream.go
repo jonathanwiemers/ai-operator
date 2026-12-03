@@ -518,13 +518,15 @@ func (t *HistoryTotals) add(d store.Day) {
 type InboxItem struct {
 	Namespace string `json:"namespace"`
 	Project   string `json:"project"`
-	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation'"`
+	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency'"`
 	Task      string `json:"task,omitempty"`
 	// Plan is the ready plan's name (kind plan).
 	Plan         string `json:"plan,omitempty"`
 	IssueIID     int64  `json:"issueIID,omitempty"`
 	MilestoneIID int64  `json:"milestoneIID,omitempty"`
 	ProposalID   int64  `json:"proposalID,omitempty"`
+	// MR is the Renovate merge request's IID (kind dependency).
+	MR int64 `json:"mr,omitempty"`
 	// PromptID is the open prompt (kind prompt); Reason is its kind.
 	PromptID string     `json:"promptID,omitempty"`
 	Title    string     `json:"title"`
@@ -648,6 +650,7 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 		// they stand for its assessment prompts, pause and holds.
 		problems := problemItems(base, t, tasks, now)
 		items = append(items, problems...)
+		items = append(items, dependencyItems(base, t)...)
 		if it, ok := escalationItem(base, t); ok {
 			items = append(items, it)
 		}
@@ -774,6 +777,13 @@ func inboxKey(it InboxItem) string {
 			at = strconv.FormatInt(it.At.Unix(), 10)
 		}
 		parts = append(parts, num(it.MilestoneIID), at)
+	case "dependency":
+		// A merge request that turns waiting again, at a new time, is new.
+		at := ""
+		if it.At != nil {
+			at = strconv.FormatInt(it.At.Unix(), 10)
+		}
+		parts = append(parts, num(it.MR), at)
 	case "problem":
 		kind := string(it.PauseKind)
 		if kind == "" {
@@ -788,7 +798,7 @@ func inboxKey(it InboxItem) string {
 // (pilotError).
 func notifyCategory(it InboxItem) string {
 	switch it.Kind {
-	case "problem", "pause", "escalation":
+	case "problem", "pause", "escalation", "dependency":
 		return "problem"
 	case "prompt":
 		return "question"

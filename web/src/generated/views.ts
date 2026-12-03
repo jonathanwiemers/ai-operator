@@ -415,13 +415,14 @@ export interface RevisitView {
 // source: dependencies.go
 
 /**
- * DependenciesView is GET /api/v1/dependencies: the open Renovate merge
- * requests of the enabled projects the caller may see. Titles are data,
- * rendered as text.
+ * DependenciesView is GET /api/v1/dependencies: the Renovate merge requests
+ * of the enabled projects the caller may see, open or ended through a
+ * hand-over. Titles are data, rendered as text.
  */
 export interface DependenciesView {
   /**
-   * Rows are the entries not left, unsorted: the web orders them.
+   * Rows are the entries not left, and the left ones that ended merged,
+   * closed or superseded (shownLeft), unsorted: the web orders them.
    */
   rows: DependencyRow[];
   /**
@@ -430,7 +431,7 @@ export interface DependenciesView {
   projects: DependencyProject[];
 }
 /**
- * DependencyRow is one open Renovate merge request of a project.
+ * DependencyRow is one Renovate merge request of a project.
  */
 export interface DependencyRow extends aiv1.DependencyEntry {
   namespace: string;
@@ -461,6 +462,15 @@ export interface DependencyProject {
    * the project has its Dependencies task).
    */
   checkNow: boolean;
+  /**
+   * CanAct: the caller may Go ahead, Close MR and Dismiss (as CheckNow).
+   */
+  canAct: boolean;
+  /**
+   * NeedsQueue: looseIssues.enabled is false, so nothing is handed over and
+   * Go ahead is refused.
+   */
+  needsQueue: boolean;
 }
 
 //////////
@@ -2404,7 +2414,7 @@ export interface HistoryResponse {
 export interface InboxItem {
   namespace: string;
   project: string;
-  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation';
+  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency';
   task?: string;
   /**
    * Plan is the ready plan's name (kind plan).
@@ -2413,6 +2423,10 @@ export interface InboxItem {
   issueIID?: number /* int64 */;
   milestoneIID?: number /* int64 */;
   proposalID?: number /* int64 */;
+  /**
+   * MR is the Renovate merge request's IID (kind dependency).
+   */
+  mr?: number /* int64 */;
   /**
    * PromptID is the open prompt (kind prompt); Reason is its kind.
    */

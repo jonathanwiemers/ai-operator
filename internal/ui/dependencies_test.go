@@ -50,7 +50,9 @@ func depsEnv(t *testing.T, reader, chat *store.Store, owners ...string) *testEnv
 				DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true}}},
 		depsTask("team-a", "shop", &seen,
 			aiv1.DependencyEntry{MR: 45, Title: "Update zod to v4", State: aiv1.DependencyAssessed, Verdict: aiv1.VerdictRisky},
-			aiv1.DependencyEntry{MR: 40, Title: "Update vite", State: aiv1.DependencyLeft}),
+			aiv1.DependencyEntry{MR: 40, Title: "Update vite", State: aiv1.DependencyLeft},
+			aiv1.DependencyEntry{MR: 41, Title: "Update react", State: aiv1.DependencyLeft, Handover: aiv1.HandoverMerged, LandedMR: 50},
+			aiv1.DependencyEntry{MR: 42, Title: "Update eslint", State: aiv1.DependencyLeft, Handover: aiv1.HandoverSuperseded}),
 		depsTask("team-b", "billing", nil, aiv1.DependencyEntry{MR: 9, Title: "Update pgx", State: aiv1.DependencyPending}),
 		depsTask("team-a", "legacy", nil, aiv1.DependencyEntry{MR: 1, Title: "Update legacy", State: aiv1.DependencyPending}),
 		depsTask("team-z", "hidden", nil, aiv1.DependencyEntry{MR: 2, Title: "Update hidden", State: aiv1.DependencyPending}),
@@ -89,13 +91,14 @@ func TestDependenciesList(t *testing.T) {
 	if code := env.get(t, "/api/v1/dependencies", &v); code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	// Open entries of both enabled projects; not the left one, not legacy
-	// (off), not hidden (invisible).
-	if got, want := rowMRs(v), []string{"team-a/shop!Update zod to v4", "team-b/billing!Update pgx"}; !slices.Equal(got, want) {
+	// Open entries of both enabled projects and the left ones that ended
+	// merged or superseded; not the plain left one, not legacy (off), not hidden
+	// (invisible).
+	if got, want := rowMRs(v), []string{"team-a/shop!Update eslint", "team-a/shop!Update react", "team-a/shop!Update zod to v4", "team-b/billing!Update pgx"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
 	for _, r := range v.Rows {
-		if r.Project == "shop" && (r.ProjectPath != "acme/shop" || r.MR != 45 || r.Verdict != aiv1.VerdictRisky) {
+		if r.Project == "shop" && r.Title == "Update zod to v4" && (r.ProjectPath != "acme/shop" || r.MR != 45 || r.Verdict != aiv1.VerdictRisky) {
 			t.Errorf("shop row %+v", r)
 		}
 	}
@@ -103,10 +106,10 @@ func TestDependenciesList(t *testing.T) {
 		t.Fatalf("projects %+v", v.Projects)
 	}
 	shop, billing := v.Projects[0], v.Projects[1]
-	if shop.LastCheck == nil || !shop.CheckNow || !slices.Equal(shop.OwnerSubjects, []string{"ada@example.com"}) {
+	if shop.LastCheck == nil || !shop.CheckNow || !shop.CanAct || !shop.NeedsQueue || !slices.Equal(shop.OwnerSubjects, []string{"ada@example.com"}) {
 		t.Errorf("shop %+v", shop)
 	}
-	if billing.LastCheck != nil || billing.CheckNow || billing.OwnerSubjects == nil {
+	if billing.LastCheck != nil || billing.CheckNow || billing.CanAct || billing.OwnerSubjects == nil {
 		t.Errorf("billing %+v", billing)
 	}
 }
@@ -133,7 +136,7 @@ func TestDependenciesCheckRefused(t *testing.T) {
 	if code != http.StatusForbidden || msg != "only the project's owners may check now: bob@example.com" {
 		t.Errorf("non-owner: %d %q", code, msg)
 	}
-	if got := checkNowOwners(nil); got != "only owners may check now, and the project has none: set spec.looseIssues.ownerSubjects" {
+	if got := ownersOnly(nil, ""); got != "only owners may check now, and the project has none: set spec.looseIssues.ownerSubjects" {
 		t.Errorf("no owners: %q", got)
 	}
 	for _, path := range []string{
