@@ -499,3 +499,25 @@ export async function recordAnnouncements(page: Page): Promise<void> {
 }
 
 export const said = (page: Page) => page.evaluate(() => [...(window as unknown as { __said: string[] }).__said])
+
+// innerScrollers lists the elements that scroll vertically on their own
+// (docs/contributing/web-ui.md, "Scrolling and order"): overflow-y auto or
+// scroll with more content than height, besides the page body, an element
+// of the data-scroll allow-list (or inside one) and a text box growing with
+// its text. A page with one scroller returns [].
+export function innerScrollers(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      // The page scroller wraps the whole page: only it is skipped, not
+      // what is in it; a menu, sheet or dialog is skipped with its content.
+      if (el.tagName === 'TEXTAREA' || el.dataset.scroll === 'page' || el.closest('[data-scroll]:not([data-scroll="page"])')) continue
+      const y = getComputedStyle(el).overflowY
+      if ((y === 'auto' || y === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+        const attrs = [...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')
+        out.push(`${el.tagName.toLowerCase()}${attrs}.${[...el.classList].join('.')} (${el.scrollHeight}/${el.clientHeight})`)
+      }
+    }
+    return out
+  })
+}

@@ -181,7 +181,7 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
 </script>
 
 <template>
-  <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-2" :data-problem-thread="problem">
+  <section class="flex min-w-0 flex-col gap-2" :data-problem-thread="problem">
     <UAlert v-if="failed && !thread" :color="alertColor('danger')" variant="subtle" description="The problem could not be loaded." />
     <div v-else-if="!thread" class="empty">Loading…</div>
     <template v-else>
@@ -199,7 +199,6 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
       </header>
       <DeskChat
         v-model="draft"
-        class="min-h-[320px]"
         label="Problem thread"
         replier="Pilot"
         :messages="messages"

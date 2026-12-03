@@ -37,8 +37,8 @@ const RULES = [
   // Not by colour alone (Decision 8): a Badge dot has slot text or a label.
   { name: 'silent-dot', enforce: true, find: silentDots, skip: [] },
   // One vertical scroller, the page body (docs/contributing/web-ui.md,
-  // "Scrolling and order"). Report only until the inner scrolls are gone.
-  { name: 'raw-scroll', enforce: false, find: rawScrolls, skip: [] },
+  // "Scrolling and order"): a scroller outside the allow-list fails.
+  { name: 'raw-scroll', enforce: true, find: rawScrolls, skip: [] },
 ]
 
 const HINTS = { 'raw-scroll': ' (see docs/contributing/web-ui.md#scrolling-and-order)' }
@@ -98,6 +98,14 @@ test('conventions: raw-control is enforced on views', () => {
   assert.equal(rule.enforce, true)
   assert.ok(!rule.skip.some((f) => f.startsWith('views/')), 'no view is skipped')
   assert.deepEqual(rule.find('<template>\n  <button type="button" @click="go">Go</button>\n</template>'), [2])
+})
+
+// A new inner scroll area (a height cap with overflow-y-auto) fails npm test.
+test('conventions: raw-scroll is enforced', () => {
+  const rule = RULES.find((r) => r.name === 'raw-scroll')
+  assert.equal(rule.enforce, true)
+  assert.deepEqual(rule.skip, [], 'no file is skipped: use a data-scroll kind')
+  assert.deepEqual(rule.find('<template>\n  <div class="card max-h-60 overflow-y-auto" />\n</template>'), [2])
 })
 
 test('matchers: colours', () => {

@@ -172,7 +172,7 @@ onUnmounted(() => window.clearInterval(timer))
 </script>
 
 <template>
-  <div class="card flex min-h-[360px] flex-col gap-2 overflow-clip p-3" data-plan-chat>
+  <div class="card flex min-w-0 flex-col gap-2 p-3" data-plan-chat>
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" :description="error" />
     <DeskChat label="Plan chat" replier="Planner" :messages="shown" :waiting="!!waiting" empty="No messages yet.">
       <template #content="{ message }">

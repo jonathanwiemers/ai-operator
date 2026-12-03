@@ -133,7 +133,7 @@ watch(
 </script>
 
 <template>
-  <div class="flex min-h-[320px] min-w-0 flex-col gap-2" data-issue-stream>
+  <div class="flex min-w-0 flex-col gap-2" data-issue-stream>
     <UAlert v-if="!historyOn" :color="alertColor('info')" variant="subtle" description="History needs the research database." />
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" :description="error" />
     <div v-if="loading && !events.length" class="empty">Loading…</div>

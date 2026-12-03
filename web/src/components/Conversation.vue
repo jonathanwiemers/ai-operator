@@ -2,7 +2,6 @@
 import { errorMessage } from '../format'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import { alertColor } from '../badgeTone'
-import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -10,7 +9,8 @@ import { disconnectGitLab, getGitLabStatus, getMilestoneThread, getTaskThread, L
 import { keepThroughSignIn } from '../signInDraft'
 import ExtLink from './ExtLink.vue'
 import NoteThread from './NoteThread.vue'
-import { fromGitLabNotes } from '../noteThread'
+import { fromGitLabNotes, noteMessages } from '../noteThread'
+import DeskChat from '../ui/DeskChat.vue'
 import { noteNotice } from '../noteNotice'
 import type { GitLabStatus, NoteView, ThreadPart } from '../types'
 
@@ -19,6 +19,8 @@ import type { GitLabStatus, NoteView, ThreadPart } from '../types'
 // their name. The operator handles them like any comment written in GitLab.
 // With milestone instead of task it is the milestone's chat: its tracking
 // issue, and messages go to the pilot (the server adds the pilot prefix).
+// It reads like every Desk chat (DeskChat): the comment box first, the
+// newest comment under it, Show older at the bottom.
 // stamp changes when the task does (a run, CI): then comments are likely new.
 const props = defineProps<{
   namespace: string
@@ -101,6 +103,8 @@ async function loadThread() {
 const current = computed(() => parts.value.find((p) => p.target === active.value))
 const notes = computed<NoteView[]>(() => current.value?.notes ?? [])
 const threadNotes = computed(() => fromGitLabNotes(notes.value, status.value?.username))
+const messages = computed(() => noteMessages(threadNotes.value))
+const noteOf = computed(() => new Map(threadNotes.value.map((n) => [`note:${n.id}`, n])))
 const label = (p: ThreadPart) => (p.target === 'mr' ? `MR !${p.iid}` : p.target === 'tracking' ? `Tracking #${p.iid}` : `Issue #${p.iid}`)
 
 // Commands to start a comment with; the operator reads them like in GitLab.
@@ -151,7 +155,7 @@ watch(() => props.stamp, loadThread)
 </script>
 
 <template>
-  <div class="card overflow-hidden">
+  <div class="card overflow-clip" data-conversation>
     <UAlert v-if="gitlabError" :color="alertColor('warning')" variant="subtle" class="mt-3">
       <template #description>Connecting GitLab did not work: {{ gitlabError }}. Try again.</template>
     </UAlert>
@@ -179,59 +183,69 @@ watch(() => props.stamp, loadThread)
         <span class="faint">@{{ status.username }}</span>
         <UButton v-if="!status.fixed" color="neutral" variant="link" size="sm" label="Disconnect" @click="disconnect" />
       </div>
-      <div>
-        <div v-if="current && current.notes === null" class="empty">These comments could not be read with your account.</div>
-        <UEmpty v-else-if="!notes.length" icon="i-lucide-message-square" title="No comments yet." variant="naked" size="sm" />
-        <NoteThread v-else :notes="threadNotes" />
-      </div>
-      <form
-        v-if="steer && current"
-        class="grid gap-2 border-t border-(--border) bg-(--surface-2) px-3.5 py-3"
-        @submit.prevent="send"
+      <!-- Unreadable comments (notes null) keep the comment box: posting may still work. -->
+      <DeskChat
+        :key="active"
+        class="p-3"
+        :label="current ? `Comments on ${label(current)}` : 'Comments'"
+        :messages="messages"
+        :empty="current?.notes === null ? 'These comments could not be read with your account.' : 'No comments yet.'"
+        :no-prompt="!(steer && current)"
       >
-        <div class="flex flex-wrap gap-1.5">
-          <UButton
-            v-for="c in commands"
-            :key="c"
-            color="neutral"
-            variant="outline"
-            size="xs"
-            class="mono rounded-full text-(--text-2)"
-            :label="c.trim()"
-            @click="insert(c)"
-          />
-        </div>
-        <p v-if="chat" class="faint m-0 text-[13px]">
-          Messages go to the pilot on {{ label(current) }} as <code>/pilot …</code>, in your name. Only the milestone
-          owners' instructions count; post <code>/agent</code> commands in GitLab.
-        </p>
-        <UTextarea
-          v-model="body"
-          :rows="3"
-          autoresize
-          :maxrows="12"
-          class="w-full"
-          :aria-label="chat ? 'Message to the pilot' : 'Comment'"
-          :placeholder="
-            chat
-              ? `Message the pilot as @${status.username}, e.g. why are we paused?`
-              : `Comment on ${label(current)} as @${status.username}. Start with /agent to start a run.`
-          "
-          @keydown.meta.enter="send"
-          @keydown.ctrl.enter="send"
-        />
-        <div class="flex items-center gap-2">
-          <span v-if="sendError" role="alert" class="text-[13px] text-(--tone-danger-fg)">{{ sendError }}</span>
-          <span v-else-if="sent" role="status" class="text-[13px] text-(--text-2)">{{ sent }}</span>
-          <span class="flex-1" />
-          <UButton
-            type="submit"
-            color="primary"
-            :disabled="sending || !body.trim()"
-            :label="sending ? 'Posting…' : chat ? 'Send to pilot' : 'Post comment'"
-          />
-        </div>
-      </form>
+        <template #prompt>
+          <form
+            v-if="steer && current"
+            class="grid gap-2 rounded-(--radius) bg-(--surface-2) px-3.5 py-3"
+            @submit.prevent="send"
+          >
+            <div class="flex flex-wrap gap-1.5">
+              <UButton
+                v-for="c in commands"
+                :key="c"
+                color="neutral"
+                variant="outline"
+                size="xs"
+                class="mono rounded-full text-(--text-2)"
+                :label="c.trim()"
+                @click="insert(c)"
+              />
+            </div>
+            <p v-if="chat" class="faint m-0 text-[13px]">
+              Messages go to the pilot on {{ label(current) }} as <code>/pilot …</code>, in your name. Only the milestone
+              owners' instructions count; post <code>/agent</code> commands in GitLab.
+            </p>
+            <UTextarea
+              v-model="body"
+              :rows="3"
+              autoresize
+              :maxrows="12"
+              class="w-full"
+              :aria-label="chat ? 'Message to the pilot' : 'Comment'"
+              :placeholder="
+                chat
+                  ? `Message the pilot as @${status.username}, e.g. why are we paused?`
+                  : `Comment on ${label(current)} as @${status.username}. Start with /agent to start a run.`
+              "
+              @keydown.meta.enter="send"
+              @keydown.ctrl.enter="send"
+            />
+            <div class="flex items-center gap-2">
+              <span v-if="sendError" role="alert" class="text-[13px] text-(--tone-danger-fg)">{{ sendError }}</span>
+              <span v-else-if="sent" role="status" class="text-[13px] text-(--text-2)">{{ sent }}</span>
+              <span class="flex-1" />
+              <UButton
+                type="submit"
+                color="primary"
+                :disabled="sending || !body.trim()"
+                :label="sending ? 'Posting…' : chat ? 'Send to pilot' : 'Post comment'"
+              />
+            </div>
+          </form>
+        </template>
+        <template #content="{ message }">
+          <NoteThread v-if="noteOf.get(message.id)" :notes="[noteOf.get(message.id)!]" />
+        </template>
+      </DeskChat>
     </template>
     <div v-else class="empty">Loading…</div>
   </div>

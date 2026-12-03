@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { foldNotes, fromGitLabNotes, fromStreamEvents, noteInitials, noteWho } from '../src/noteThread.ts'
+import { chatEntries } from '../src/chatView.ts'
+import { foldNotes, fromGitLabNotes, fromStreamEvents, noteInitials, noteMessages, noteWho } from '../src/noteThread.ts'
 
 const ev = (over) => ({
   id: 1,
@@ -63,4 +64,24 @@ test('foldNotes keeps the last ones until expanded', () => {
   assert.deepEqual(foldNotes(xs, 3, true), { visible: xs, hidden: 0 })
   assert.deepEqual(foldNotes(xs, undefined, false), { visible: xs, hidden: 0 })
   assert.deepEqual(foldNotes([1, 2], 3, false), { visible: [1, 2], hidden: 0 })
+})
+
+test('noteMessages makes each note a card, oldest first, without pairing', () => {
+  const notes = fromGitLabNotes(
+    [
+      { id: 1, author: 'jo', createdAt: '2026-11-11T10:00:00Z', body: 'why?', system: false },
+      { id: 2, author: 'bot', createdAt: '2026-11-11T10:01:00Z', body: 'because', system: false },
+    ],
+    'jo',
+  )
+  const ms = noteMessages(notes)
+  assert.deepEqual(
+    ms.map((m) => [m.id, m.role, m.metadata.card, m.metadata.author, m.parts[0].text]),
+    [
+      ['note:1', 'system', true, 'you', 'why?'],
+      ['note:2', 'system', true, '@bot', 'because'],
+    ],
+  )
+  // DeskChat reads them newest first, each its own entry.
+  assert.deepEqual(chatEntries(ms).map((e) => [e.key, e.answers.length]), [['note:2', 0], ['note:1', 0]])
 })

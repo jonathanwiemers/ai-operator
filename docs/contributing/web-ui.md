@@ -355,10 +355,12 @@ scrolls, or select it in scoped CSS with `[data-scroll=…]`:
 
 The `raw-scroll` check of `npm test` lists every other vertical scroll
 (`overflow-y-auto`, `overflow-y-scroll`, `overflow-auto`, `overflow-scroll`,
-with variants, and the same CSS declarations). It is **report only** for now:
-each hit prints as `file:line raw-scroll (see docs/contributing/web-ui.md#scrolling-and-order)`
-and the test passes. It becomes enforced when the last inner scroll is gone
-(the chat, log and Needs you pane).
+with variants, and the same CSS declarations). It is **enforced**: each hit
+prints as `file:line raw-scroll (see docs/contributing/web-ui.md#scrolling-and-order)`
+and fails the test. The browser check `innerScrollers(page)` (`web/e2e/desk.ts`)
+lists the elements that scroll on their own on a rendered page;
+`desk-one-scroll.spec.ts` asserts it is empty on the plan, issue, problem and
+task pages.
 
 ## Bundle budget
 
@@ -1485,8 +1487,9 @@ the Cockpit draws an open prompt once.
 ### Note thread
 
 `web/src/components/NoteThread.vue` is the one renderer of a GitLab comment
-thread: full in the task page's **Conversation**, `compact` in the stream's
-grouped notes.
+thread: one note per `DeskChat` card in the task page's **Conversation**
+(`noteMessages`, newest first under the comment box), `compact` in the
+stream's grouped notes.
 
 ```vue
 <NoteThread :notes="fromGitLabNotes(part.notes, gitlabUser)" />
@@ -3572,7 +3575,8 @@ table at its top; the matchers are in `web/test/conventions.mjs`:
   which Badge renders visually hidden next to the dot.
 
 - `raw-scroll`: a vertical scroll outside the allow-list of
-  [Scrolling and order](#scrolling-and-order). **Report only** for now.
+  [Scrolling and order](#scrolling-and-order). **Enforced.** Fix the scroll,
+  or mark an allow-listed element with its `data-scroll` kind.
 
 An enforced rule fails `npm test` on any hit. A rule with
 `enforce: false` in its `RULES` entry prints each hit as `file:line rule` (a

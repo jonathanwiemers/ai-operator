@@ -1,3 +1,4 @@
+import type { DeskChatMessage } from './chatView'
 import type { NoteView, StreamEvent } from './types'
 
 // ThreadNote is one GitLab comment as NoteThread.vue shows it, from a stream
@@ -74,4 +75,17 @@ export function noteInitials(n: ThreadNote): string {
 export function foldNotes<T>(notes: T[], fold: number | undefined, expanded: boolean): { visible: T[]; hidden: number } {
   if (!fold || expanded || notes.length <= fold) return { visible: notes, hidden: 0 }
   return { visible: notes.slice(-fold), hidden: notes.length - fold }
+}
+
+// noteMessages turns notes, oldest first, into DeskChat cards: the task
+// page's conversation reads like every Desk chat, newest first, with the
+// note rendered by the caller (NoteThread). A GitLab comment is not a Desk
+// chat message: no state line and no pairing, so every note is a card.
+export function noteMessages(notes: ThreadNote[]): DeskChatMessage[] {
+  return notes.map((n) => ({
+    id: `note:${n.id}`,
+    role: 'system',
+    parts: [{ type: 'text', text: n.body ?? n.summary ?? '' }],
+    metadata: { at: n.at, author: noteWho(n), card: true },
+  }))
 }

@@ -88,20 +88,27 @@ watch(
     if (!el) return
     scrolled = props.problem
     el.scrollIntoView({ block: 'nearest' })
-    revealQuestion(120)
+    revealQuestion(el as HTMLElement, 120)
   },
   { immediate: true },
 )
 
 // revealQuestion: beside the list (1024 px and up), the thread's open
 // question comes into view too once it has loaded; DeskChat shows it under
-// the text box, which can leave it below the screen. It waits up to frames
-// animation frames.
-function revealQuestion(frames: number) {
+// the text box, which can leave it below the screen. The page scrolls
+// (the thread has no scroll of its own), but never so far that the chosen
+// row leaves the top. It waits up to frames animation frames.
+function revealQuestion(row: HTMLElement, frames: number) {
   if (!window.matchMedia('(min-width: 1024px)').matches) return
   const card = document.querySelector('[data-problem-thread] [data-prompt]')
-  if (card) card.scrollIntoView({ block: 'nearest' })
-  else if (frames > 0) requestAnimationFrame(() => revealQuestion(frames - 1))
+  if (!card) {
+    if (frames > 0) requestAnimationFrame(() => revealQuestion(row, frames - 1))
+    return
+  }
+  const page = row.closest<HTMLElement>('[data-scroll="page"]')
+  const view = page ? page.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+  const by = Math.min(card.getBoundingClientRect().bottom - view.bottom, row.getBoundingClientRect().top - view.top - 8)
+  if (by > 0) (page ?? window).scrollBy({ top: by })
 }
 
 const now = useNow()
@@ -193,7 +200,6 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
 
     <ProblemThread
       v-if="selected"
-      class="min-[1024px]:sticky min-[1024px]:top-2 min-[1024px]:h-[calc(100dvh-160px)] min-[1024px]:overflow-y-auto"
       :namespace="namespace"
       :name="name"
       :milestone="milestone"

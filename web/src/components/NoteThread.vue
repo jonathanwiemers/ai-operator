@@ -11,7 +11,7 @@ import Markdown from './Markdown.vue'
 // "Note thread"): each note's author, time and block markdown body, the
 // user's and the pilot's notes marked by colour.
 //
-// In full (the task page's conversation): every note with its own author
+// In full (one note of the task page's conversation, a DeskChat card): the note with its author
 // line, system notes faded.
 //
 // compact (the stream's threads): an avatar and the newest note's author
@@ -30,7 +30,7 @@ const tone = (n: ThreadNote) =>
 </script>
 
 <template>
-  <div class="grid gap-2.5" :class="compact ? 'mb-3.5 grid-cols-[34px_minmax(0,1fr)]' : 'p-3'">
+  <div class="grid gap-2.5" :class="compact ? 'mb-3.5 grid-cols-[34px_minmax(0,1fr)]' : ''">
     <div
       v-if="compact && newest"
       class="grid size-7.5 place-items-center rounded-full text-[11px] font-bold text-white"
