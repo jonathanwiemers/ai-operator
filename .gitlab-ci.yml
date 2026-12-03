@@ -17,7 +17,7 @@ include:
   # round sees every failure. nightly-full (03:00 Europe/Berlin,
   # FORCE_CI_ALL=true: every job, race detector, full browser checks) is never
   # cancelled by a merge at night, or main health never sees it.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/workflow@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/workflow@v1.0.0
     inputs:
       mr_on_job_failure: none
       on_new_commit: interruptible
@@ -26,7 +26,7 @@ include:
   # fonts-dejavu-core keeps DejaVu Sans as the browser checks' sans-serif, as
   # on node:22-bookworm: without it the Fontconfig default after Playwright's
   # --with-deps fonts is WenQuanYi Zen Hei, and text wraps differently.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise@v1.0.0
     inputs:
       platforms: linux/amd64,linux/arm64
       apt_packages: fonts-dejavu-core
@@ -44,7 +44,7 @@ include:
   # gofmt, vet, drift, build, deadcode, vulncheck and helm-lint in one job
   # (mise-tasks/check), in every MR and main pipeline. The multiarch runner
   # prefers native arm64 (mac-ci-arm), else amd64 nodes.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v1.0.0
     inputs:
       task: check
       runner: multiarch
@@ -53,7 +53,7 @@ include:
       cache_policy: pull-push
   # Tests + per-package coverage gate (mise-tasks/test-coverage), with Postgres;
   # make coverage-baseline turns coverage.out into hack/coverage-baseline.txt.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v1.0.0
     inputs:
       task: test-coverage
       runner: multiarch
@@ -74,7 +74,7 @@ include:
       artifacts_when: always
   # The web UI in one job (mise-tasks/web/check): browser checks in mode quick
   # on merge requests, full when the Playwright config changes.
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/mise-task@v1.0.0
     inputs:
       task: "web:check"
       on_default_branch: false
@@ -108,19 +108,19 @@ include:
   #     it for a bare tag)
   #   - image:agent-web  agent-web:<version> and :latest FROM the agent image
   #     of the same tag; may fail without failing the release (retry it alone)
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v1.0.0
     inputs:
       name: root
       tags: ref+latest
       build_args: ["VERSION=$CI_COMMIT_TAG"]
       tag_pattern: &release '/^20\d\d\.\d+\.\d+$/'
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v1.0.0
     inputs:
       name: agent
       dockerfile: Dockerfile.agent
       tags: ref+latest
       tag_pattern: *release
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/docker-image@v1.0.0
     inputs:
       name: agent-web
       dockerfile: Dockerfile.agent-web
@@ -129,7 +129,7 @@ include:
       needs: ["image:agent"]
       allow_failure: true
       tag_pattern: *release
-  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/helm-chart@v0.30.4
+  - component: $CI_SERVER_FQDN/jo.wiemers/devops/ci/helm-chart@v1.0.0
     inputs:
       chart: charts/ai-operator
       lint: false
