@@ -21,7 +21,7 @@ const (
 	dependenciesOff = "Dependency updates are off for this project: set `spec.dependencyUpdates.enabled` " +
 		"to check its Renovate merge requests."
 	notOwnerDependenciesDesk = "Only the owner subjects of the loose issues queue (`looseIssues.ownerSubjects`) " +
-		"can check the Renovate merge requests."
+		"can check and act on the Renovate merge requests."
 )
 
 // renovateCommand reports whether n is an "/agent renovate" comment. Only
@@ -30,8 +30,18 @@ func renovateCommand(n gitlab.Note, botID int64, prefix string) bool {
 	if !IsCommand(n, botID, prefix) {
 		return false
 	}
-	f := strings.Fields(strings.TrimLeft(strings.TrimSpace(n.Body)[len(prefix):], ": \t"))
+	f := commandFields(n.Body, prefix)
 	return len(f) > 0 && strings.EqualFold(strings.TrimSuffix(f[0], ":"), "renovate")
+}
+
+// commandFields are the words of a command comment after its prefix.
+func commandFields(body, prefix string) []string {
+	return strings.Fields(strings.TrimLeft(strings.TrimSpace(body)[len(prefix):], ": \t"))
+}
+
+// renovateWords are the words after "renovate" of a renovate comment.
+func renovateWords(body, prefix string) []string {
+	return commandFields(body, prefix)[1:]
 }
 
 // renovateReply is the answer to a Renovate check that found c.
@@ -104,9 +114,20 @@ func (ph dependenciesPhase) renovateCommands(ctx context.Context) (bool, error) 
 				ph.r.rejectNote(ctx, ph.gl, ph.project, ph.spec, n, notOwnerDependencies(ph.prefix, task.Spec.Owners))
 				break
 			}
-			c, err := check()
+			action, mr, valid := renovateNoteAction(renovateWords(n.Body, ph.prefix))
+			reply := renovateUsage(ph.prefix)
+			switch {
+			case !valid:
+			case action != "":
+				reply, err = ph.renovateAction(ctx, action, mr, "@"+n.Author.Username, "GitLab")
+				reply = "🤖 " + reply
+			default:
+				var c dependencyCheck
+				c, err = check()
+				reply = "🤖 " + renovateReply(c)
+			}
 			if err == nil {
-				err = ph.r.replyPerNote(ctx, ph.gl, ph.project, ph.spec, n, "🤖 "+renovateReply(c))
+				err = ph.r.replyPerNote(ctx, ph.gl, ph.project, ph.spec, n, reply)
 			}
 			if err != nil {
 				errs = append(errs, fmt.Errorf("answering /agent renovate on #%d: %w", n.issue, err))
@@ -210,6 +231,13 @@ func (ph dependenciesPhase) renovateChatCommands(ctx context.Context, check func
 			reply = notOwnerDependenciesDesk
 		case !cmd.DependenciesCmd():
 			reply = fmt.Sprintf("%s is not a command of the Dependencies task.", cmd.Cmd)
+		case cmd.Action != "":
+			who := m.Author
+			if m.AuthorName != "" {
+				who = m.AuthorName
+			}
+			// A Desk name is free text: it goes into notes and prompts inert.
+			reply, err = ph.renovateAction(ctx, cmd.Action, cmd.MR, inertLine(who, 100), "the Desk")
 		default:
 			var c dependencyCheck
 			if c, err = check(); err != nil {

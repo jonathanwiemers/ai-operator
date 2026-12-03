@@ -82,6 +82,12 @@ func DependencyLanded(mr int64) string {
 	return "<!-- ai-operator:dependency-landed mr=" + strconv.FormatInt(mr, 10) + " -->"
 }
 
+// DependencyClosed marks the bot's note on a dependency update's merge
+// request whose head sha an owner closed with Close MR.
+func DependencyClosed(sha string) string {
+	return "<!-- ai-operator:dependency-closed sha=" + sha + " -->"
+}
+
 // DecisionsHeader starts every decision comment of the bot.
 const DecisionsHeader = "📌 **Decisions**"
 

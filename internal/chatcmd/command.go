@@ -52,7 +52,15 @@ type Command struct {
 	To     string `json:"to,omitempty"`
 	Before int64  `json:"before,omitempty"`
 	After  int64  `json:"after,omitempty"`
+	// Action ("go", "close", "dismiss") and MR (a Renovate merge request's
+	// iid) are what renovate does to one merge request; without both it
+	// checks them all.
+	Action string `json:"action,omitempty"`
+	MR     int64  `json:"mr,omitempty"`
 }
+
+// renovateActions are the actions of renovate on one merge request.
+var renovateActions = []string{"go", "close", "dismiss"}
 
 // maxParallel is the highest limit parallel sets (rules.MaxParallelLine).
 const maxParallel = 10
@@ -119,8 +127,19 @@ func Parse(body string) (Command, error) {
 	if (c.To != "" || c.Before != 0 || c.After != 0) && c.Cmd != "move" {
 		return Command{}, fmt.Errorf("%s takes no to, before or after", c.Cmd)
 	}
+	c.Action = strings.ToLower(strings.TrimSpace(c.Action))
+	if (c.Action != "" || c.MR != 0) && c.Cmd != "renovate" {
+		return Command{}, fmt.Errorf("%s takes no action or mr", c.Cmd)
+	}
 	switch c.Cmd {
-	case "retry", "review", "pause", "start", "unstart", "endmilestone", "restart", "renovate":
+	case "renovate":
+		if err := c.noArgs(); err != nil {
+			return Command{}, err
+		}
+		if (c.Action != "" || c.MR != 0) && (!slices.Contains(renovateActions, c.Action) || c.MR <= 0) {
+			return Command{}, fmt.Errorf("renovate takes nothing, or an action (%s) and mr > 0", strings.Join(renovateActions, ", "))
+		}
+	case "retry", "review", "pause", "start", "unstart", "endmilestone", "restart":
 		if err := c.noArgs(); err != nil {
 			return Command{}, err
 		}
