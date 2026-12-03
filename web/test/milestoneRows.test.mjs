@@ -10,7 +10,6 @@ import {
   milestoneRowKey,
   milestoneStatus,
   milestonesSummary,
-  panelIssueState,
   progressBar,
   progressPct,
   rowCost,
@@ -121,20 +120,6 @@ test('progressBar: merged of total, capped, an empty bar without issues, the nam
   assert.deepEqual(progressBar({ merged: 3, total: 5 }, 'Desk'), { value: 3, max: 5, label: 'Desk: 3 of 5 merged' })
   assert.deepEqual(progressBar({ merged: 0, total: 0 }), { value: 0, max: 1, label: '0 of 0 merged' })
   assert.deepEqual(progressBar({ merged: 5, total: 4 }), { value: 4, max: 4, label: '5 of 4 merged' })
-})
-
-test('panelIssueState: the row state first, then the queue lane of an open issue', () => {
-  assert.equal(panelIssueState('merged', 'done'), 'merged')
-  assert.equal(panelIssueState('skipped'), 'skipped')
-  assert.equal(panelIssueState('closed'), 'skipped')
-  assert.equal(panelIssueState('active'), 'running')
-  assert.equal(panelIssueState('pending', 'landing'), 'running')
-  assert.equal(panelIssueState('pending', 'waiting'), 'waiting')
-  assert.equal(panelIssueState('pending', 'held'), 'waiting')
-  assert.equal(panelIssueState('active', 'held'), 'waiting')
-  assert.equal(panelIssueState('active', 'running'), 'running')
-  assert.equal(panelIssueState('pending', 'ready'), 'next')
-  assert.equal(panelIssueState('planned'), 'next')
 })
 
 

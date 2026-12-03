@@ -3,7 +3,7 @@ import { hasFeature } from './api'
 import { getStream, LoginRequiredError } from './client'
 import { errorMessage } from './format'
 import { live } from './live'
-import { chatAnswer, cockpitStreamQuery, cockpitThreads, streamEventKey } from './stream'
+import { chatAnswer, cockpitFeed, cockpitStreamQuery, streamEventKey } from './stream'
 import { firstSentence } from './chatView'
 import { announce } from './ui/useAnnounce'
 import type { StreamEvent } from './types'
@@ -21,9 +21,9 @@ export interface CockpitStreamScope {
 
 // useCockpitStream loads a Cockpit's stream (R10 of "Desk: the Cockpit"):
 // the newest page, older pages on request, newer events on each live
-// change, and a search. conversation and threads are the loaded events
-// sorted by cockpitThreads, both newest first, so a sent message and its
-// answer show as the first exchange; nothing scrolls. The milestone,
+// change, and a search. feed is the loaded events as cockpitFeed's steps,
+// newest first, kept to the issue filter (issue) when set, so a sent message
+// and its answer show as the first step; nothing scrolls. The milestone,
 // project and Overview Cockpits use it.
 export function useCockpitStream(scope: () => CockpitStreamScope) {
   const events = ref<StreamEvent[]>([])
@@ -157,9 +157,8 @@ export function useCockpitStream(scope: () => CockpitStreamScope) {
 
   const kind = (s: CockpitStreamScope) => (s.milestoneIID ? 'milestone' : s.namespace ? 'project' : 'all')
   const scopeKind = computed(() => kind(scope()))
-  const sorted = computed(() => cockpitThreads(events.value, { scope: scopeKind.value }))
-  const conversation = computed(() => sorted.value.conversation)
-  const threads = computed(() => sorted.value.threads)
+  const issue = ref<number | undefined>()
+  const feed = computed(() => cockpitFeed(events.value, { scope: scopeKind.value, issue: issue.value }))
 
   watch(
     () => {
@@ -180,5 +179,5 @@ export function useCockpitStream(scope: () => CockpitStreamScope) {
     },
   )
 
-  return { scopeKind, conversation, threads, older, historyOn, loading, loadingOlder, error, q, search, reload, loadOlder, expectAnswer }
+  return { scopeKind, feed, issue, older, historyOn, loading, loadingOlder, error, q, search, reload, loadOlder, expectAnswer }
 }

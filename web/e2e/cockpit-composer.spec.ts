@@ -3,9 +3,9 @@
 // the Desk chat with the chat grant, a /pilot note with steer only, else
 // the read-only line; "No pilot for this milestone" without a pilot; none
 // on a stored milestone. The Cockpit reads from the top: the composer, the
-// latest exchange with the pilot (Show earlier reveals older ones), the
-// pinned cards, the threads, newest on top, and Load older last. A sent
-// message shows as the latest exchange with its answer. The composer is not
+// pinned cards, the steps newest first (20), and Show older last. A sent
+// message is the top step with its state line, and the answer comes
+// under it without a reload (R7 of "Desk: one scroll, newest first"). The composer is not
 // sticky. The old pilot drawer links (?pilot=1, ?tab=pilot) open the
 // Cockpit and lose their parameters. Hearing the answer is desk-screen-reader.spec.ts's
 // flow 3. Run with npm run e2e (built UI, Chromium).
@@ -15,6 +15,7 @@ import type { MilestoneView, StreamEvent } from '../src/types'
 import { answer, now } from './fixtures'
 import { ago } from './fixtures/clock'
 import { paymentsMilestone } from './fixtures/stream'
+import { innerScrollers } from './desk'
 import { journeyAt } from './journey'
 
 const milestonePath = '/projects/team-a/shop/milestones/14'
@@ -137,63 +138,60 @@ const inOrder = (page: Page, selectors: string[]) =>
   }, selectors)
 
 for (const width of [390, 1280]) {
-  test(`the Cockpit reads from the top: composer, latest exchange, pinned cards, threads, Load older@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+  test(`the Cockpit reads from the top: composer, pinned cards, steps newest first, Show older@${width}`, journeyAt(width), async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath, { width, events: [...exchanges, ...merges].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) })
-    const conversation = page.locator('main [data-cockpit-conversation]')
-    const threads = page.locator('main [data-cockpit-thread]')
-    await expect(conversation.locator('[data-cockpit-exchange]')).toHaveCount(1)
-    await expect(threads).toHaveCount(merges.length)
+    const steps = page.locator('main [data-cockpit-step]')
+    // 7 message steps and 24 merges: the newest 20.
+    await expect(steps).toHaveCount(20)
     expect(
-      await inOrder(page, [
-        '[data-cockpit-composer]',
-        '[data-cockpit-conversation]',
-        '[data-cockpit-pinned]',
-        '[data-cockpit-stream] [data-tab-toolbar]',
-        '[data-cockpit-thread]',
-        '[data-cockpit-older]',
-      ]),
+      await inOrder(page, ['[data-cockpit-composer]', '[data-cockpit-pinned]', '[data-cockpit-stream] [data-tab-toolbar]', '[data-cockpit-step]', '[data-cockpit-older]']),
     ).toBe(true)
-    // Load older is the last thing in the Cockpit.
+    // Show older is the last thing in the Cockpit.
     const olderLast = await page.locator('main [data-cockpit-older]').evaluate((b) => {
-      const last = [...document.querySelectorAll('main [data-cockpit-thread]')].at(-1)!
+      const last = [...document.querySelectorAll('main [data-cockpit-step]')].at(-1)!
       const stream = b.closest('[data-cockpit-stream]')!
       return !!(last.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && stream.lastElementChild === b && stream.parentElement!.lastElementChild === stream
     })
-    expect(olderLast, 'Load older is last').toBe(true)
+    expect(olderLast, 'Show older is last').toBe(true)
 
-    // The latest exchange: the newest question, then its answer.
-    const latest = conversation.locator('[data-cockpit-exchange]').first()
-    await expect(latest.locator(':scope > ol > li')).toHaveCount(2)
-    await expect(latest.locator(':scope > ol > li').first()).toContainText('Question 0')
-    await expect(latest.locator(':scope > ol > li').last()).toContainText('Answer 0')
-    // The thread with the newest event (#300's merge) is on top.
-    await expect(threads.first()).toHaveAttribute('aria-label', '#300')
-    await expect(threads.first()).toContainText('Merged !400 Change 0')
-    await expect(threads.last()).toHaveAttribute('aria-label', '#323')
+    // The newest step: the newest question, its state line and its answer
+    // under it; then #300's merge.
+    const latest = steps.first()
+    await expect(latest).toHaveAttribute('data-actor', 'you')
+    await expect(latest.locator('[data-cockpit-step-toggle]')).toHaveText(/^You\s*Question 0$/)
+    await expect(latest.locator('[data-cockpit-message-state]')).toHaveText('Answered')
+    await expect(latest.locator('[data-cockpit-answers]')).toContainText('Answer 0')
+    await expect(steps.nth(1).locator('[data-cockpit-step-toggle]')).toHaveText(/^CI\s*Merged !400 Change 0$/)
 
-    // Show earlier reveals the older exchanges 5 at a time, newest first.
-    const earlier = conversation.getByRole('button', { name: 'Show earlier (6)' })
-    await earlier.click()
-    await expect(conversation.locator('[data-cockpit-exchange]')).toHaveCount(6)
-    await expect(conversation.locator('[data-cockpit-exchange]').nth(5)).toContainText('Question 5')
-    await conversation.getByRole('button', { name: 'Show earlier (1)' }).click()
-    await expect(conversation.locator('[data-cockpit-exchange]')).toHaveCount(7)
-    await expect(conversation.getByRole('button', { name: /^Show earlier/ })).toHaveCount(0)
+    // Show older shows the rest and asks the server for its older page.
+    await page.getByRole('button', { name: 'Show older' }).click()
+    await expect(steps).toHaveCount(exchanges.length / 2 + merges.length)
+    await expect(page.getByRole('button', { name: 'Show older' })).toHaveCount(0)
+    expect(await innerScrollers(page)).toEqual([])
     expect(problems).toEqual([])
   })
 }
 
-test('a sent message shows as the latest exchange with its answer@1280', journeyAt(1280), async ({ page, baseURL }) => {
-  const sent = [chat(6201, 0, 'Two issues are in review.', 6200), chat(6200, 0, 'What is #281 doing?')]
+// Decision 7: the sent message is the top step at once with "Sent", then
+// "Pilot picked it up", then the answer under it, without a reload. sent is
+// what the stream adds after the post; the test moves it on.
+test('a sent message shows on top as Sent, picked up, then its answer under it@1280', journeyAt(1280), async ({ page, baseURL }) => {
+  const question = chat(6200, 0, 'why is #919 held?')
+  const sent = [question]
   const { problems, posts } = await open(page, baseURL, cockpitPath, { events: [...exchanges, ...merges].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), sent })
   const box = composer(page).getByRole('textbox', { name: 'Message' })
-  await box.fill('What is #281 doing?')
+  await box.fill('why is #919 held?')
   await box.press('ControlOrMeta+Enter')
-  await expect.poll(() => posts).toEqual([{ body: 'What is #281 doing?', clientKey: expect.any(String), kind: 'message' }])
-  const latest = page.locator('main [data-cockpit-conversation] [data-cockpit-exchange]').first()
-  await expect(latest.locator(':scope > ol > li').first()).toContainText('What is #281 doing?')
-  await expect(latest.locator(':scope > ol > li').last()).toContainText('Two issues are in review.')
-  await expect(page.locator('main [data-cockpit-conversation]').getByRole('button', { name: 'Show earlier (7)' })).toBeVisible()
+  await expect.poll(() => posts).toEqual([{ body: 'why is #919 held?', clientKey: expect.any(String), kind: 'message' }])
+  const latest = page.locator('main [data-cockpit-step]').first()
+  await expect(latest.locator('[data-cockpit-step-toggle]')).toHaveText(/^You\s*why is #919 held\?$/)
+  await expect(latest.locator('[data-cockpit-message-state]')).toHaveText('Sent · 0:00')
+  sent.splice(0, sent.length, { ...question, data: { ...question.data, state: 'delivered' } })
+  await expect(latest.locator('[data-cockpit-message-state]')).toHaveText('Pilot picked it up · 0:00', { timeout: 10_000 })
+  sent.splice(0, sent.length, chat(6201, 0, 'CI is red on web.', 6200), { ...question, data: { ...question.data, state: 'answered' } })
+  await expect(latest.locator('[data-cockpit-answers]')).toContainText('CI is red on web.', { timeout: 10_000 })
+  await expect(latest.locator('[data-cockpit-message-state]')).toHaveText('Answered')
+  await expect(latest.locator('[data-cockpit-step-toggle]')).toHaveText(/^You\s*why is #919 held\?$/)
   expect(problems).toEqual([])
 })
 

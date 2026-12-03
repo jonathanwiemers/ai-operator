@@ -261,8 +261,7 @@ test.describe('screen reader flows', () => {
 
     // Flow 3: write to the pilot in the Cockpit's composer and hear the
     // reply, once, when it is complete. The message and the reply are the
-    // latest exchange under the composer ("Desk: the Cockpit newest first
-    // by issue", R3).
+    // top step under the composer (R7 of "Desk: one scroll, newest first").
     test(`flow 3: send a message to the pilot and hear the reply@${size.width}`, async ({ page, baseURL }) => {
       const at = now.toISOString()
       const body = 'Where is the queue?'
@@ -307,8 +306,8 @@ test.describe('screen reader flows', () => {
       await page.keyboard.type(body)
       await page.keyboard.press('ControlOrMeta+Enter')
       await expect.poll(() => posts).toEqual([{ body, clientKey: expect.any(String), kind: 'message' }])
-      const stream = page.locator('main [data-cockpit-conversation]')
-      const latest = stream.locator('[data-cockpit-exchange]').first()
+      const stream = page.locator('main [data-cockpit-stream]')
+      const latest = stream.locator('[data-cockpit-step]').first()
       await expect(latest.getByText(body, { exact: true })).toBeVisible()
       await expect(focused(page), 'focus stays in the box').toMatchAriaSnapshot('- textbox "Message"')
 
@@ -319,11 +318,10 @@ test.describe('screen reader flows', () => {
       expect(await said(page), 'nothing while the reply is written').toEqual([])
       part = 3
       await expect(latest.getByText(final, { exact: true })).toBeVisible({ timeout: 15_000 })
-      // The answer joins its message: one exchange, the message first.
-      const turns = latest.locator(':scope > ol > li')
-      await expect(turns).toHaveCount(2)
-      await expect(turns.first()).toContainText(body)
-      await expect(turns.last()).toContainText(final)
+      // The answer joins its message: one step, the answer under it.
+      await expect(latest.locator('[data-cockpit-step-toggle]')).toContainText(body)
+      await expect(latest.locator('[data-cockpit-answers] > li')).toHaveCount(1)
+      await expect(latest.locator('[data-cockpit-answers]')).toContainText(final)
       await expect.poll(() => said(page)).toEqual(['polite: Pilot replied: Two issues are in review.'])
       await expect(stream.getByText('Two issues', { exact: true })).toHaveCount(0)
       await expect(focused(page)).toMatchAriaSnapshot('- textbox "Message"')

@@ -1,0 +1,182 @@
+<script setup lang="ts">
+import UButton from '@nuxt/ui/components/Button.vue'
+import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
+import UIcon from '@nuxt/ui/components/Icon.vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { eventMessage, stateLine } from '../../chatView'
+import { actorLook, stepBadge, stepSummary } from '../../cockpitStep'
+import { clockTime, fullTime } from '../../format'
+import { useNow } from '../../live'
+import type { CockpitStep } from '../../stream'
+import type { ProjectDetail, PromptView } from '../../types'
+import Badge from '../Badge.vue'
+import EventCard from '../stream/EventCard.vue'
+
+// CockpitStep is one step of the Cockpit feed (R7 of "Desk: one scroll,
+// newest first", Decisions 6 and 7): one line, closed by default, with the
+// actor, the summary, the issue chip (filter), a state badge and the time.
+// Opened it shows today's cards: the event's, a group's events', a note
+// thread's, an owner message's. An owner message keeps its state line and
+// the pilot's answers visible under the line. Expand all opens every step;
+// reveal opens it for an #event-<id> link. filterable: the chip filters the
+// feed (not on the Overview, where issue numbers repeat across projects).
+const props = defineProps<{
+  step: CockpitStep
+  expandAll: boolean
+  reveal?: boolean
+  filterable?: boolean
+  project?: ProjectDetail | null
+  prompts?: PromptView[]
+  canSteer?: boolean
+}>()
+const emit = defineEmits<{ filter: [issue: number]; posted: [] }>()
+
+const open = ref(props.expandAll || !!props.reveal)
+watch(
+  () => props.expandAll,
+  // Off keeps the step an #event- link opened (reveal).
+  (all) => (open.value = all || !!props.reveal),
+)
+watch(
+  () => props.reveal,
+  (r) => {
+    if (r) open.value = true
+  },
+)
+
+const look = computed(() => actorLook[props.step.actor])
+const summary = computed(() => stepSummary(props.step))
+const badge = computed(() => stepBadge(props.step))
+const clock = useNow()
+
+// The message's state line; its time since sending ticks each second while
+// it waits for its answer.
+const message = computed(() => (props.step.type === 'message' ? eventMessage(props.step.message) : undefined))
+const answered = computed(() => props.step.type === 'message' && props.step.answers.length > 0)
+const now = ref(Date.now())
+let timer: number | undefined
+watch(
+  () => !!message.value && !answered.value && message.value.metadata.state !== 'answered',
+  (waiting) => {
+    window.clearInterval(timer)
+    now.value = Date.now()
+    if (waiting) timer = window.setInterval(() => (now.value = Date.now()), 1000)
+  },
+  { immediate: true },
+)
+onUnmounted(() => window.clearInterval(timer))
+const state = computed(() => (message.value ? stateLine(message.value, answered.value, now.value) : ''))
+</script>
+
+<template>
+  <li class="step" data-cockpit-step :data-actor="step.actor" :data-step-type="step.type">
+    <div class="line">
+      <UButton
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        class="trigger"
+        :ui="{ trailingIcon: 'ms-auto' }"
+        :aria-expanded="open"
+        :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+        data-cockpit-step-toggle
+        @click="open = !open"
+      >
+        <UIcon :name="look.icon" class="size-4 shrink-0" />
+        <span class="actor">{{ look.label }}</span>
+        <span class="summary">{{ summary }}</span>
+      </UButton>
+      <UButton
+        v-if="step.issueIID != null && filterable"
+        color="neutral"
+        variant="soft"
+        size="xs"
+        :label="`#${step.issueIID}`"
+        :aria-label="`Show only #${step.issueIID}`"
+        data-cockpit-chip
+        @click="emit('filter', step.issueIID)"
+      />
+      <span v-else-if="step.issueIID != null" class="faint ref">#{{ step.issueIID }}</span>
+      <Badge v-if="badge" :tone="badge.tone" data-cockpit-step-state>{{ badge.label }}</Badge>
+      <time class="faint time" :datetime="step.at" :title="fullTime(step.at)">{{ clockTime(step.at, clock) }}</time>
+    </div>
+    <p v-if="state" class="state faint" data-cockpit-message-state>{{ state }}</p>
+    <ol v-if="step.type === 'message' && step.answers.length" class="cards answers" data-cockpit-answers>
+      <li v-for="a in step.answers" :key="`${a.kind}:${a.id}`"><EventCard :event="a" /></li>
+    </ol>
+    <UCollapsible v-model:open="open">
+      <template #content>
+        <ol class="cards body" data-cockpit-step-body>
+          <template v-if="step.type === 'group'">
+            <li v-for="e in step.events" :key="`${e.kind}:${e.id}`">
+              <EventCard :event="e" :project="project" :prompts="prompts" :can-steer="canSteer" @posted="emit('posted')" />
+            </li>
+          </template>
+          <li v-else-if="step.type === 'notes'">
+            <EventCard :notes="step.notes" :project="project" :can-steer="canSteer" @posted="emit('posted')" />
+          </li>
+          <li v-else>
+            <EventCard
+              :event="step.type === 'message' ? step.message : step.event"
+              :project="project"
+              :prompts="prompts"
+              :can-steer="canSteer"
+              @posted="emit('posted')"
+            />
+          </li>
+        </ol>
+      </template>
+    </UCollapsible>
+  </li>
+</template>
+
+<style scoped>
+.step {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 2px 0 4px;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.trigger {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+.actor {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref,
+.time {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.state {
+  margin: 0 0 0 34px;
+  font-size: 12px;
+}
+.cards {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 4px 16px;
+  list-style: none;
+}
+.body {
+  padding-top: 6px;
+}
+</style>

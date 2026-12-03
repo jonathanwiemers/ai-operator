@@ -103,9 +103,9 @@ const router = createRouter({
   // scroll to the card once it loads. A new hash on the same page (a
   // decision card's link to its successor) does not scroll: the card the
   // hash names scrolls itself into view (MilestoneDecisions.vue). Nor does
-  // a thread link on the same page (Now & next's rows, with or without
-  // ?live=1): the thread scrolls itself into view (CockpitThread.vue), as it
-  // scrolls an event's card into view (#event-<id>).
+  // an issue link on the same page (#issue-<iid>, with or without ?live=1):
+  // the Cockpit filters its feed and scrolls it into view (Cockpit.vue), as
+  // it scrolls an event's card into view (#event-<id>).
   scrollBehavior: (to, from, saved) => {
     if (saved) return saved
     if (to.hash.startsWith('#prompt-') || to.hash === pinnedAnchor) return { el: to.hash, top: 12 }

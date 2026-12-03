@@ -90,3 +90,12 @@ and replaces its Decisions 2 and 3. The rules are in
   research rows have no stable entry keys yet, so their live arrivals still
   land at the top without the button. Decisions keep the server's order
   (plan order, then ID), as the issue says to keep each list's order.
+- 2026-12-03 `cockpit-steps` (R7, #944): the Cockpit renders `cockpitFeed`
+  as `CockpitStep` lines on all three Cockpits; `CockpitThread`,
+  `CockpitConversation`, `CockpitItem` and `cockpitThreads` are gone. The
+  thread header's issue title, state and running step went with the
+  threads; the Live transcript of a running issue moved under the issue
+  filter's chip (`#issue-<iid>?live=1` still opens it). A step shows the
+  clock time, as the event cards do, not a relative time. The Overview has
+  no issue filter until R9's project chips, as issue numbers repeat across
+  projects.

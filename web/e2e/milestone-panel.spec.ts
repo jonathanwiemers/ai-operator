@@ -135,10 +135,10 @@ test('the sidebar is a column beside the Cockpit with its four sections, a Runni
   // From another tab the row opens the Cockpit at the thread.
   await section(page, 'running').getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`${milestonePath}\\?tab=cockpit&live=1#issue-282$`))
-  const thread = page.locator('main #issue-282')
-  await expect(thread).toBeInViewport()
-  await expect(thread.getByRole('button', { name: 'Live transcript' })).toHaveAttribute('aria-expanded', 'true')
-  await expect(thread.getByText('Switching to the retry helper.')).toBeVisible()
+  const feed = page.locator('main [data-cockpit-stream]')
+  await expect(feed.locator('[data-cockpit-filter]')).toHaveText('#282')
+  await expect(feed.getByRole('button', { name: 'Live transcript' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(feed.getByText('Switching to the retry helper.')).toBeVisible()
   // A Waiting row opens its thread without the transcript.
   await section(page, 'waiting').getByRole('link').first().click()
   await expect(page).toHaveURL(new RegExp(`${milestonePath}\\?tab=cockpit#issue-281$`))
@@ -150,7 +150,8 @@ test('without the transcript grant a Running row opens the thread only@1280', as
   const problems = await open(page, baseURL, cockpitPath, 1280, false)
   await section(page, 'running').getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`${milestonePath}\\?tab=cockpit#issue-282$`))
-  await expect(page.locator('main #issue-282')).toBeInViewport()
+  await expect(page.locator('main [data-cockpit-filter]')).toHaveText('#282')
+  await expect(page.locator('main [data-cockpit-live]')).toHaveCount(0)
   expect(problems).toEqual([])
 })
 

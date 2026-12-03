@@ -1,6 +1,6 @@
 import { cost, durationShort, plural, tokenCount, type Tone } from './format.ts'
 import type { QueueEntry } from './generated/views'
-import type { MilestoneIssueRow, MilestoneProgress, MilestoneRow, MilestoneState, QueueItem, TierView } from './types'
+import type { MilestoneIssueRow, MilestoneProgress, MilestoneRow, MilestoneState, TierView } from './types'
 
 // The dashboard's and the project page's milestone rows (decision 5).
 
@@ -138,45 +138,6 @@ export function milestoneRowKey(r: Pick<MilestoneRow, 'namespace' | 'project' | 
 export function issueProgress(issues: readonly Pick<MilestoneIssueRow, 'state'>[]): MilestoneProgress {
   const merged = issues.filter((i) => i.state === 'merged' || i.state === 'skipped' || i.state === 'closed').length
   return { merged, total: issues.length, open: issues.length - merged }
-}
-
-// PanelIssueState is an issue's state in a Cockpit thread's header:
-// running, waiting (on dependencies or a hold), next (planned or
-// ready, its turn to come), merged and skipped (or closed unmerged).
-export type PanelIssueState = 'running' | 'waiting' | 'next' | 'merged' | 'skipped'
-
-const panelIssueLabels: Record<PanelIssueState, string> = {
-  running: 'Running',
-  waiting: 'Waiting',
-  next: 'Next',
-  merged: 'Merged',
-  skipped: 'Skipped',
-}
-
-// panelIssueState is an issue's panel state: its row state, and for an
-// open one the lane of its autopilot queue item (QueueItem.lane), if any:
-// a waiting or held lane before an active state.
-export function panelIssueState(state: MilestoneIssueRow['state'], lane?: QueueItem['lane']): PanelIssueState {
-  if (state === 'merged') return 'merged'
-  if (state === 'skipped' || state === 'closed') return 'skipped'
-  // A held issue waits, even while its task is active (a red CI hold).
-  if (lane === 'waiting' || lane === 'held') return 'waiting'
-  if (state === 'active' || lane === 'running' || lane === 'landing') return 'running'
-  return 'next'
-}
-
-const panelIssueTones: Record<PanelIssueState, Tone> = {
-  running: 'progress',
-  waiting: 'warning',
-  next: 'neutral',
-  merged: 'success',
-  skipped: 'muted',
-}
-
-// panelIssueBadge is a panel state's badge, label and tone (a Cockpit
-// thread's header).
-export function panelIssueBadge(s: PanelIssueState): { label: string; tone: Tone } {
-  return { label: panelIssueLabels[s], tone: panelIssueTones[s] }
 }
 
 // issueStateTone is an issue row's state badge tone.

@@ -1663,10 +1663,10 @@ Tailwind utilities and Nuxt UI, without scoped CSS. It is a
   `UBadge` and `UButton` links; titles render as text. *Recently done*
   (`MilestoneSections`, which leaves *In progress* out here) sits below the
   cards. e2e: `overview-projects.spec.ts`; unit: `test/projectCards.test.mjs`.
-- *Cockpit* is `Cockpit.vue` with an empty scope, so `cockpitThreads`
-  runs with scope `all`: one thread per project, newest on top, where
-  merges, closes, milestone state and releases are shown and the rest is
-  folded. The pinned slot is `InboxList.vue`, the
+- *Cockpit* is `Cockpit.vue` with an empty scope, so `cockpitFeed`
+  runs with scope `all`: one feed of steps, newest on top, where
+  merges, closes, milestone state and releases are steps and the rest
+  folds per project. The pinned slot is `InboxList.vue`, the
   Inbox's open rows, each a link through `inboxRoute` to its card in the
   milestone Cockpit; nothing is answered here. No live lines and no
   composer.
@@ -1980,49 +1980,54 @@ is the Cockpit with its composer.
 
 A milestone page has the Cockpit as its second tab, after Issues and Timeline (D1 of
 "Desk: Milestones and Issues first"; spec "Desk: the Cockpit", R9 and
-R10; the order from R3 of "Desk: the Cockpit newest first by issue"),
+R10; the feed from R7 of "Desk: one scroll, newest first"),
 `web/src/components/cockpit/Cockpit.vue`, built from Nuxt UI
-components only. Top to bottom: the composer, the latest exchange with
-the pilot, the pinned cards, the toolbar, the threads
-with the newest activity on top, and *Load older* last.
+components only. Top to bottom: the composer, the pinned cards, the
+toolbar, the issue filter's chip, "N new", the steps newest first, and
+*Show older* last.
 
-- **Conversation.** `components/cockpit/CockpitConversation.vue` (prop
-  `exchanges`, from `cockpitThreads`) shows the latest exchange, the
-  owner's message, then the pilot's answers, as event cards; *Show
-  earlier* (`UButton`) reveals the older exchanges 5 at a time. It takes
-  only exchanges, so a page without a Cockpit stream can reuse it.
-- **Pinned.** The `pinned` slot under the conversation. On a milestone it holds
+- **Pinned.** The `pinned` slot directly under the composer. On a milestone it holds
   `MilestoneNeeds` with its usual props (see [Needs you cards](#needs-you-cards)):
   the problem cards, proposals and prompts, answered in place. The
   `problem` route and the `#problem-`/`#prompt-` links open the Cockpit with
   that thread open, and the card scrolls into view once it is listed.
 - **Toolbar.** An *Expand all* `USwitch` on the left, the search
-  (`UInput`, run on Enter as `q`) on the right; no filter chips.
+  (`UInput`, run on Enter as `q`) on the right.
 - **Stream.** `useCockpitStream` (`web/src/useCockpitStream.ts`) loads
   `GET /api/v1/stream` for a scope (`{ namespace?, name?, milestoneIID? }`)
   with all of its kinds, the chat kinds only with the feature `chat`
   (`cockpitStreamQuery` in `web/src/stream.ts`). It pages back with
-  *Load older* below the threads, takes newer events on each live change,
-  and sorts them with `cockpitThreads` ([Cockpit threads](#cockpit-threads)):
-  one `<section>` per thread, named by `threadTitle` ("#712",
-  "Milestone"; "%5 · #712" on a project, the project on the Overview),
-  with its items newest first: shown events and note threads as
-  [event cards](#which-events-show-where), and the folded events of the
-  thread between two shown events as one group (`cockpitClass`,
-  `groupSummary`). Nothing scrolls: a sent message and its answer show
-  as the latest exchange under the composer.
-- **Groups.** A `UCollapsible`, closed by default, whose trigger is a
-  `UButton` with the summary ("#712 · 3 runs, 2 CI rounds, review clean")
-  and the local time span; Enter or Space opens it to its event cards.
-  *Expand all* opens every group; a group opened or closed by hand keeps
-  that until the switch changes.
-- **Threads.** `CockpitThread.vue` is one thread: the header from
-  `threadHeader` (`cockpitThread.ts`: ref, title, state badge, the running
-  step from `liveLines`, the milestone on a project), with the `transcript`
-  grant a closed `LiveTranscript` for a running issue, then the newest 3
-  items and a `UCollapsible` *Show N more* for the rest. The issue's thread
-  is the anchor `#issue-<iid>`; `?live=1` opens its transcript too.
-- **Decisions in threads.** `Cockpit.vue` loads the milestone's decisions
+  `loadOlder`, takes newer events on each live change, and exposes `feed`,
+  the loaded events as `cockpitFeed(events, { scope, issue })`
+  ([Cockpit feed](#cockpit-feed)), and the `issue` filter.
+- **Steps.** `CockpitStep.vue` is one step: one line, closed by default,
+  a `UButton` toggle with the actor's icon and name (`actorLook` in
+  `cockpitStep.ts`: You `i-lucide-user`, Pilot `compass`, Operator `cog`,
+  Agent `bot`, CI `circle-check`) and the clipped summary (`stepSummary`),
+  then the issue chip, the state badge (`stepBadge`: a CI result, review
+  findings, a run outcome; a group's newest), and the clock time. Opened
+  (`UCollapsible`), it shows today's [event cards](#which-events-show-where):
+  the event's, a group's events', a note thread's, the owner's message.
+  A message step always shows the state line (`stateLine`: *Sent · 0:05*,
+  *Pilot picked it up*, *Answered*, ticking each second while it waits)
+  and the pilot's answers under it. *Expand all* opens every step; a step
+  opened or closed by hand keeps that until the switch changes.
+- **Page size.** `windowed` shows the newest `PAGE_SIZE` (20) steps;
+  *Show older* shows 20 more and calls `loadOlder` once fewer than a page
+  of loaded steps is left. Steps that come in on top (`stepVersion`
+  changes when a step grows) widen the window, and `useNewOnTop` keeps the
+  reader's place below the first step with an "N new" button.
+- **Issue filter.** The URL hash `#issue-<iid>` is the filter (D944-P1):
+  a chip click pushes it, the chip *#919 ×* above the steps clears it, and
+  an old `#issue-<iid>` link applies it and scrolls the feed into view.
+  With the milestone's `transcript` grant a filtered running issue
+  (`liveLines` of the `liveTasks` prop) offers its `LiveTranscript` in a
+  `UCollapsible`, opened by `?live=1`. The Overview has no filter: issue
+  numbers repeat across projects, so its issue shows as plain text.
+- **Event links.** `#event-<id>` opens the step that holds the event
+  (`holdsEvent`), within the window, and `cockpitEventLink.ts` scrolls,
+  focuses and highlights its card.
+- **Decisions.** `Cockpit.vue` loads the milestone's decisions
   once (`getDecisions` with `state: 'all'`, reloaded on `task` updates) and
   provides them as `cockpitDecisionsKey` (`cockpitDecision.ts`).
   `CockpitDecision.vue` renders a `decision.recorded` event: the ID linked
@@ -2036,7 +2041,7 @@ with the newest activity on top, and *Load older* last.
   (`useChatSend`, no Interrupt), else a `/pilot` note (`useStreamNote`)
   with `steer`, else a read-only line; without a pilot, *No pilot for this
   milestone*. It shows no transcript: the messages and answers are
-  `chat.user`/`chat.agent` items of the stream. After a chat send the
+  message steps of the feed. After a chat send the
   slot's `sent(id)` (`expectAnswer`) reloads the stream, then refetches its
   newest page every 5 s, replacing loaded copies, until the complete answer
   to that message (`chat.agent` with `replyTo` = id, `chatAnswer`) arrives,
@@ -2045,15 +2050,15 @@ with the newest activity on top, and *Load older* last.
   `reload` only reloads the stream. The composer is not sticky: it
   scrolls with the page, on phones too.
 
-#### Cockpit threads
+#### Cockpit feed
 
-`cockpitThreads(events, { scope })` in `web/src/stream.ts` is a pure
-function. It returns the `conversation` (`chat.user` and `chat.agent`
-paired into exchanges by `replyTo`, newest first) and the `threads`: one
-per (milestone, issue), a Milestone thread for events without an issue,
-one per project with scope `all`, sorted by their latest event, newest
-first. Inside a thread the classes and grouping below make its items. Every `StreamKind` has one class in `cockpitClass`, and the type
-check fails on a new kind without one:
+`cockpitFeed(events, { scope, issue })` in `web/src/stream.ts` is a pure
+function: one list of steps, newest first, ties in stream order. An owner
+message (`chat.user`) and the pilot's answers to it (`replyTo`) are one
+step that sorts by its newest part. Every other event is a step of its
+own, except the folded kinds, which group per key. Every `StreamKind` has
+one class in `cockpitClass` and one actor in `streamActor`, and the type
+check fails on a new kind without them:
 
 | Class | Kinds |
 |-------|-------|
@@ -2061,25 +2066,27 @@ check fails on a new kind without one:
 | `shown` | `pilot.acted`, `pilot.writeFailed`, `chat.user`, `chat.agent`, `note`, `merged`, `closed`, `autopilot`, `autopilot.paused`, `autopilot.resumed`, `release.*`, `retrospective`, `problem.resolved`, `prompt.answered`, `prompt.closed`, `hold.set`, `hold.cleared`, `item.skipped` |
 | `folded` | `run.started`, `run.finished`, `push`, `ci`, `review`, `checkpoint` |
 
-The function only tells folded from the rest: a `pinned` event is an event
-card in the stream too. The pinned cards on top come from the page's own
-component (`MilestoneNeeds`, `ProjectPinned`, the Inbox), not from this map.
+The function only tells folded from the rest: a `pinned` event is a step
+too. The pinned cards on top come from the page's own component
+(`MilestoneNeeds`, `ProjectPinned`, the Inbox), not from this map.
 
-- **Groups.** Consecutive folded events with one key, between two shown
-  events or note threads, become one group with its time span and
-  `groupSummary`: "#712 · 3 runs, 2 CI rounds, review clean" (parts: runs,
-  pushes, CI rounds, `review clean` / `review: N findings` / `review with
-  errors`, checkpoints; else `N events`).
+- **Groups.** Folded events of one key join one group step until a shown
+  event or note thread of the same key breaks it; steps of other keys in
+  between do not. Its line is `groupSummary`: "#712 · 3 runs, 2 CI rounds,
+  review clean" (parts: runs, pushes, CI rounds, `review clean` /
+  `review: N findings` / `review with errors`, checkpoints; else
+  `N events`). A group with CI or review events is CI's, else the Agent's.
 - **Scopes.** `milestone` (the default) and `project` key a group by
   project, milestone and issue. `all` (the Overview) keys it by project,
-  shows only merges, `closed`, the `autopilot*` and `release.*` kinds and
-  retrospectives (`allScopeShown`), and folds note threads too. The summary
-  starts with the project there.
-- Note threads stay grouped, as `groupThreads` does.
+  shows only merges, `closed`, the `autopilot*` and `release.*` kinds,
+  retrospectives (`allScopeShown`) and chat, and folds note threads too.
+  The summary starts with the project there.
+- **Filter.** `issue` keeps the steps of that issue.
 
-`web/test` covers each kind's class, the threads and their order, the
-conversation, the grouping inside a thread, a group split by a shown
-event, the scopes, the thread titles and the summary text.
+`web/test/cockpitFeed.test.mjs` covers the order, the pairing, the
+folding, the actors, the filter and the scopes;
+`web/test/cockpitStep.test.mjs` the step line, badge, version and
+`holdsEvent`.
 
 #### Live lines
 
@@ -2111,11 +2118,12 @@ existing Desk components, so the [UI kit](#ui-kit) has no row for them.
 #### Cockpit checks
 
 The e2e cases in `web/e2e/cockpit.spec.ts` at 375 and 1280 px check the
-threads newest on top, the closed groups, the keyboard, *Expand all*, the search, the
-problem links, the live lines and axe; color-contrast is left to R6 (#641),
+steps newest first, one closed line each, the keyboard, the issue chip and
+`#issue-<iid>`, 20 steps and *Show older*, `#event-<id>`, *Expand all*, the search, the
+problem links, the Live transcript of a filtered issue, no inner scroll (`innerScrollers`) and axe; color-contrast is left to R6 (#641),
 as on the cards it reuses. `web/e2e/cockpit-composer.spec.ts` checks the
-order from the composer to *Load older*, *Show earlier*, a sent message as
-the latest exchange, the composer per grant, no pilot, a stored milestone,
+order from the composer to *Show older*, a sent message on top going from
+*Sent* to *Pilot picked it up* to its answer under it, the composer per grant, no pilot, a stored milestone,
 the old pilot links, the phone placement and axe; `desk-screen-reader.spec.ts` flow 3 sends a message and hears
 the answer. `project-cockpit.spec.ts` and `overview-cockpit.spec.ts` check
 the two wider Cockpits, `milestone-panel.spec.ts` the panel and
@@ -2786,7 +2794,7 @@ runtime kinds, never both (`pilotKinds` and `runtimeKinds` in
 `internal/ui/stream.go`, mirrored as `pilotStreamKinds` and
 `runtimeStreamKinds` in `web/src/stream.ts`); the names date from the
 removed pilot drawer and Activity tab. Every Cockpit asks for both, and
-[cockpit threads](#cockpit-threads) sort them:
+the [Cockpit feed](#cockpit-feed) sorts them:
 
 - *Pilot*: `prompt.posted`, `prompt.answered`, `prompt.closed`, `needs`,
   `autopilot`, `autopilot.paused`, `autopilot.resumed`, `proposal`,
@@ -2820,7 +2828,7 @@ loaded milestone view:
   `projectItems` makes queue items of them (lane held for an Active spec
   item with a hold; lane running for a task in phase Running or Queued, or
   with its pipeline still running) and the milestone's rules (`laneRows`)
-  sort them. A row links to the issue's thread in its milestone's Cockpit
+  sort them. A row links to its milestone's Cockpit filtered to the issue
   (`#issue-<iid>`), with `?live=1` for a live run under the transcript
   grant, which is the project's (the loaded milestone view's
   `permissions.transcript`).
@@ -2872,10 +2880,10 @@ frame (the `Now & next` landmark and title) and feeds
 `components/NowNext.vue` from `nowAndNext` (`nowAndNext.ts`) with the
 milestone's queue items and tasks, the project's queue and `useNow()`:
 
-- **Running** and **Waiting**: each row is a router link to the issue's
-  thread on the Cockpit tab (`#issue-<iid>`, the other query parameters
+- **Running** and **Waiting**: each row is a router link to the Cockpit
+  tab filtered to the issue (`#issue-<iid>`, the other query parameters
   kept, `?tab=` dropped). With the transcript grant a running row with a
-  live run adds `?live=1`, which opens the thread's Live transcript.
+  live run adds `?live=1`, which opens the issue's Live transcript under the filter.
 - **Up next**: at most 5, then *+N more* to the Issues tab.
 - **Milestones**: this one ("3 of 9 merged", `aria-current="page"`), then
   the next 3 of the project queue, each a link to its Cockpit.
@@ -3269,8 +3277,8 @@ handler and caches nothing: no offline use.
   `inboxRoute(item)`; an event opens `eventRoute(event)`: the milestone's
   Cockpit (`?tab=cockpit`) or, without a milestone, the project's, with
   `#event-<id>`. `EventCard.vue` has `id="event-<id>"` and `tabindex="-1"`.
-  `CockpitThread.vue` follows the hash once per change: `eventPlace` finds
-  the item, the thread opens Show N more and the group, then scrolls,
+  `Cockpit.vue` follows the hash once per change: `holdsEvent` finds
+  the step, which opens, within the shown window, then `cockpitEventLink.ts` scrolls,
   focuses and highlights the card (`event-highlight`, about 2 s, a static
   ring with reduced motion). An id not on the loaded page leaves the
   Cockpit at its top. `cockpitQuery` and `scrollBehavior` know `#event-`.
@@ -3286,10 +3294,10 @@ handler and caches nothing: no offline use.
 - **Checks.** `test/notifyOpen.test.mjs` covers the click target, the
   `clickOpen` cases (answered, silent, navigate rejected or null, no
   window, no `open`) and the `?open=` round trip; `test/inboxRoute.test.mjs`
-  `eventRoute`, `test/cockpitThread.test.mjs` `eventPlace` and
+  `eventRoute`, `test/cockpitStep.test.mjs` `holdsEvent` and
   `test/signInAgain.test.mjs` `returnPath`. `e2e/service-worker.spec.ts`
   covers the registration, the `?open=` landing and a click message with a
-  reply port; `e2e/cockpit.spec.ts` an event card behind Show N more, an
+  reply port; `e2e/cockpit.spec.ts` an event card in its closed step, an
   absent `#event-<id>` and a release without a milestone;
   `e2e/installable.spec.ts` the manifest and its icons.
 

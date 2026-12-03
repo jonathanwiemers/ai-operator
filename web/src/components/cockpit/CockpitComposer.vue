@@ -14,7 +14,7 @@ import Composer, { type ComposerSend } from '../Composer.vue'
 // the Desk chat to the pilot task with the chat grant, else a /pilot note on
 // the tracking issue with steer, else a read-only line. The conversation is
 // not shown here: the owner's messages and the pilot's answers are the
-// Cockpit's conversation under it (CockpitConversation), so after a send it
+// Cockpit's message steps under it (CockpitStep), so after a send it
 // emits sent and the Cockpit reloads and waits for the answer. It scrolls
 // with the page, on phones too. A stored milestone has none.
 const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; project: ProjectDetail | null }>()

@@ -364,18 +364,11 @@ const status = computed(() => {
   return milestoneIID.value && m?.iid === milestoneIID.value ? milestoneStatus(m) : null
 })
 
-// cockpitHeaders: what the Cockpit's thread headers need (R4 of "Desk: the
-// Cockpit newest first by issue"): a milestone's issue rows, queue items,
-// tasks, status and transcript grant; a project's tasks and milestone
-// titles.
-const cockpitHeaders = computed(() => {
+// cockpitLive: the milestone's tasks, whose running issue shows its Live
+// transcript in the Cockpit's issue filter, with the transcript grant.
+const cockpitLive = computed(() => {
   const m = pageMilestone.value
-  if (milestoneIID.value) {
-    if (!m) return undefined
-    return { issues: m.issues, items: m.autopilot?.items, tasks: m.tasks, status: status.value ?? undefined, transcript: !!m.permissions?.transcript }
-  }
-  const ms = pageProject.value?.milestones ?? []
-  return { tasks: ms.flatMap((x) => x.tasks), milestones: Object.fromEntries(ms.map((x) => [x.iid, x.title])) }
+  return milestoneIID.value && m?.permissions?.transcript ? m.tasks : undefined
 })
 
 // A change of the open milestone's status is announced (useAnnounce.ts).
@@ -597,7 +590,7 @@ watch(
           :actions="[{ label: 'Back to now', color: 'neutral', variant: 'outline', onClick: () => (cockpitDay = undefined) }]"
           data-cockpit-jumped
         />
-        <Cockpit :scope="{ namespace, name, before: cockpitBefore }" :project="project" :can-steer="canSteer" :headers="cockpitHeaders">
+        <Cockpit :scope="{ namespace, name, before: cockpitBefore }" :project="project" :can-steer="canSteer">
           <template #pinned>
             <ProjectPinned :namespace="namespace" :name="name" :project="pageProject" :inbox="projectInbox" />
           </template>
@@ -611,7 +604,7 @@ watch(
           :project="project"
           :prompts="pageMilestone?.prompts"
           :can-steer="canSteer"
-          :headers="cockpitHeaders"
+          :live-tasks="cockpitLive"
         >
           <template #pinned>
             <MilestoneNeeds

@@ -3,7 +3,8 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import { computed, ref } from 'vue'
 import { session } from '../../api'
 import { postMilestoneNote } from '../../client'
-import { ciLabel, ciTone, clockTime, cost, duration, errorMessage, fullTime, plural, shortSHA, type Tone } from '../../format'
+import { ciLabel, ciTone, clockTime, cost, duration, errorMessage, fullTime, plural, shortSHA } from '../../format'
+import { runResultTone } from '../../cockpitStep'
 import { useNow } from '../../live'
 import type { CIState, ProjectDetail, PromptView, StreamEvent } from '../../types'
 import { promptForEvent } from '../../stream'
@@ -41,6 +42,7 @@ const prompt = computed(() => (props.event ? promptForEvent(props.event, props.p
 const question = computed(() =>
   e.value ? askedQuestion(e.value.summary ?? '', e.value.data.promptID ?? '', prompt.value) : '',
 )
+const anchor = computed(() => (e.value && e.value.kind !== 'chat.user' && e.value.kind !== 'chat.agent' ? `event-${e.value.id}` : undefined))
 const isPrompt = computed(() => !!e.value?.kind.startsWith('prompt.'))
 const isRelease = computed(() => !!e.value && isReleaseEvent(e.value))
 const releaseBadge = computed(() => (e.value ? releaseEventBadge(e.value) : undefined))
@@ -70,21 +72,6 @@ const taskRunning = computed(() => {
   return t?.runPending || t?.status.phase === 'Running'
 })
 
-function resultTone(r: string | undefined): Tone {
-  switch (r) {
-    case 'Succeeded':
-      return 'success'
-    case 'NeedsInput':
-      return 'warning'
-    case 'Failed':
-      return 'danger'
-    case 'Deferred':
-      return 'muted'
-    default:
-      return 'neutral'
-  }
-}
-
 async function decide(yes: boolean) {
   const ev = e.value
   if (!ev?.milestoneIID || ev.data.proposalID == null || posting.value) return
@@ -112,7 +99,8 @@ function taskLink(ev: StreamEvent) {
 
 <template>
   <NoteThread v-if="notes" compact :notes="threadNotes" />
-  <div v-else-if="e" :id="`event-${e.id}`" tabindex="-1" class="ev" :class="{ warn: e.kind === 'needs' }">
+  <!-- Chat ids are their own id space: only history events are #event-<id> targets. -->
+  <div v-else-if="e" :id="anchor" tabindex="-1" class="ev" :class="{ warn: e.kind === 'needs' }">
     <div class="av sys">
       <template v-if="e.kind === 'run.started' || e.kind === 'run.finished'">▶</template>
       <template v-else-if="e.kind === 'ci'">✕</template>
@@ -145,7 +133,7 @@ function taskLink(ev: StreamEvent) {
 
       <!-- run.finished -->
       <div v-if="e.kind === 'run.finished'" class="compact">
-        <Badge :tone="resultTone(e.data.result)">{{ e.data.result || 'done' }}</Badge>
+        <Badge :tone="runResultTone(e.data.result)">{{ e.data.result || 'done' }}</Badge>
         <span v-if="e.data.runSummary"><Markdown mode="inline" :text="e.data.runSummary" /></span>
         <span class="muted">
           <template v-if="e.data.costUSD">{{ cost(e.data.costUSD) }}</template>
@@ -339,7 +327,7 @@ function taskLink(ev: StreamEvent) {
   margin-bottom: 14px;
   border-radius: var(--radius);
 }
-/* The card an #event-<id> link opened (CockpitThread.vue): a primary ring
+/* The card an #event-<id> link opened (cockpitEventLink.ts): a primary ring
    that fades out over about 2 s; static with reduced motion. */
 .ev.event-highlight {
   outline: 2px solid var(--primary);

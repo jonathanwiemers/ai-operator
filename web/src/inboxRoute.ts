@@ -93,7 +93,7 @@ export function milestoneRoute(namespace: string, name: string, iid?: number): I
 // eventRoute is where an event's notification leads (milestone started,
 // done, a release): its own card in the milestone's Cockpit (#event-<id>),
 // without a milestone in the project's Cockpit. The thread that holds the
-// card opens, scrolls to and highlights it (CockpitThread.vue).
+// card opens, scrolls to and highlights it (Cockpit.vue).
 export function eventRoute(e: StreamEvent): InboxRoute {
   const base = { namespace: e.namespace, name: e.project }
   const hash = `#event-${e.id}`
