@@ -13,10 +13,12 @@ import (
 
 // GroupDiscovery is what one discovery of a group read: its projects
 // (subgroups included, archived ones too), their active milestones, and the
-// group's open issues with the ready label.
+// group's open issues with the ready label and, when asked for, its open
+// merge requests.
 type GroupDiscovery struct {
-	Projects    []DiscoveredProject
-	ReadyIssues []DiscoveredIssue
+	Projects      []DiscoveredProject
+	ReadyIssues   []DiscoveredIssue
+	MergeRequests []DiscoveredMR
 	// Complexity is the highest query complexity GitLab reported over the POSTs.
 	Complexity QueryComplexity
 	// Posts is the number of GraphQL queries sent, retries not counted.
@@ -53,6 +55,22 @@ type DiscoveredIssue struct {
 	IID     int64
 }
 
+// DiscoveredMR is an open merge request of the group: the full paths of its
+// target and source projects, its source branch and its author's username.
+// SourceProject is empty when the source is not visible, such as a fork
+// outside the group.
+type DiscoveredMR struct {
+	Project, SourceProject, SourceBranch, Author string
+}
+
+// DiscoverOptions says what DiscoverGroup reads besides the projects.
+type DiscoverOptions struct {
+	// ReadyLabel reads the open issues with this label; empty reads none.
+	ReadyLabel string
+	// MergeRequests reads the group's open merge requests.
+	MergeRequests bool
+}
+
 // QueryComplexity is GitLab's score of a GraphQL query and its cap.
 type QueryComplexity struct {
 	Score, Limit int
@@ -60,7 +78,7 @@ type QueryComplexity struct {
 
 // Discoverer reads a whole GitLab group in a few GraphQL queries.
 type Discoverer interface {
-	DiscoverGroup(ctx context.Context, group, readyLabel string) (*GroupDiscovery, error)
+	DiscoverGroup(ctx context.Context, group string, opts DiscoverOptions) (*GroupDiscovery, error)
 }
 
 var _ Discoverer = (*Client)(nil)
@@ -111,11 +129,28 @@ type gqlDiscovery struct {
 				} `json:"nodes"`
 				PageInfo gqlPageInfo `json:"pageInfo"`
 			} `json:"issues"`
+			MergeRequests *struct {
+				Nodes []struct {
+					SourceBranch  string   `json:"sourceBranch"`
+					Author        *gqlUser `json:"author"`
+					Project       *gqlPath `json:"project"`
+					SourceProject *gqlPath `json:"sourceProject"`
+				} `json:"nodes"`
+				PageInfo gqlPageInfo `json:"pageInfo"`
+			} `json:"mergeRequests"`
 		} `json:"group"`
 	} `json:"data"`
 	Errors []struct {
 		Message string `json:"message"`
 	} `json:"errors"`
+}
+
+type gqlUser struct {
+	Username string `json:"username"`
+}
+
+type gqlPath struct {
+	FullPath string `json:"fullPath"`
 }
 
 // connection is one paginated connection of the discovery query.
@@ -137,18 +172,21 @@ func (c *connection) next(name string, p gqlPageInfo) error {
 	return nil
 }
 
-// DiscoverGroup reads group's projects and the open issues labelled
-// readyLabel (none for an empty label), 100 of each per POST. A later POST
-// asks only for the connections that still have pages.
-func (c *Client) DiscoverGroup(ctx context.Context, group, readyLabel string) (*GroupDiscovery, error) {
+// DiscoverGroup reads group's projects, the open issues labelled
+// opts.ReadyLabel (none for an empty label) and, with opts.MergeRequests, the
+// open merge requests, 100 of each per POST. A later POST asks only for the
+// connections that still have pages.
+func (c *Client) DiscoverGroup(ctx context.Context, group string, opts DiscoverOptions) (*GroupDiscovery, error) {
+	readyLabel := opts.ReadyLabel
 	projects := connection{open: true}
 	issues := connection{open: readyLabel != ""}
+	mrs := connection{open: opts.MergeRequests}
 	out := &GroupDiscovery{}
-	for projects.open || issues.open {
+	for projects.open || issues.open || mrs.open {
 		if out.Posts >= maxDiscoveryPosts {
 			return nil, fmt.Errorf("gitlab: graphql: discovery of %s needs more than %d queries", group, maxDiscoveryPosts)
 		}
-		query, vars := discoveryQuery(group, readyLabel, projects, issues)
+		query, vars := discoveryQuery(group, readyLabel, projects, issues, mrs)
 		payload, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 		if err != nil {
 			return nil, err
@@ -208,6 +246,27 @@ func (c *Client) DiscoverGroup(ctx context.Context, group, readyLabel string) (*
 				return nil, err
 			}
 		}
+		if mrs.open {
+			if g.MergeRequests == nil {
+				return nil, errors.New("gitlab: graphql: answer without merge requests")
+			}
+			for _, n := range g.MergeRequests.Nodes {
+				mr := DiscoveredMR{SourceBranch: n.SourceBranch}
+				if n.Author != nil {
+					mr.Author = n.Author.Username
+				}
+				if n.Project != nil {
+					mr.Project = n.Project.FullPath
+				}
+				if n.SourceProject != nil {
+					mr.SourceProject = n.SourceProject.FullPath
+				}
+				out.MergeRequests = append(out.MergeRequests, mr)
+			}
+			if err := mrs.next("merge requests", g.MergeRequests.PageInfo); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return out, nil
 }
@@ -218,8 +277,9 @@ func (c *Client) graphqlURL() string {
 }
 
 // discoveryQuery builds the query for the connections still open, with the
-// group, label and cursors as variables.
-func discoveryQuery(group, label string, projects, issues connection) (string, map[string]any) {
+// group, label and cursors as variables. The merge requests share the POST:
+// they add less to the score than the projects do (see the complexity test).
+func discoveryQuery(group, label string, projects, issues, mrs connection) (string, map[string]any) {
 	params := []string{"$group: ID!"}
 	vars := map[string]any{"group": group}
 	var fields []string
@@ -237,6 +297,14 @@ func discoveryQuery(group, label string, projects, issues connection) (string, m
 		vars["iCursor"] = nullable(issues.cursor)
 		fields = append(fields, `issues(includeSubgroups: true, state: opened, labelName: [$label], first: 100, after: $iCursor) {
       nodes { reference(full: true) }
+      pageInfo { hasNextPage endCursor }
+    }`)
+	}
+	if mrs.open {
+		params = append(params, "$mCursor: String")
+		vars["mCursor"] = nullable(mrs.cursor)
+		fields = append(fields, `mergeRequests(includeSubgroups: true, state: opened, first: 100, after: $mCursor) {
+      nodes { sourceBranch author { username } project { fullPath } sourceProject { fullPath } }
       pageInfo { hasNextPage endCursor }
     }`)
 	}

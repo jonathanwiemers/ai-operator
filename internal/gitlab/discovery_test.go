@@ -108,7 +108,7 @@ func TestDiscoverGroupPaginates(t *testing.T) {
 			t.Errorf("request %d", n)
 		}
 	})
-	got, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "agent::ready")
+	got, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{ReadyLabel: "agent::ready"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestDiscoverGroupIssuesOutlastProjects(t *testing.T) {
 		}
 		writeData(w, 90, map[string]any{"issues": page([]any{map[string]any{"reference": "jo.wiemers/p1#2"}}, false, "i2")})
 	})
-	got, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "agent::ready")
+	got, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{ReadyLabel: "agent::ready"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestDiscoverGroupWithoutLabelSkipsIssues(t *testing.T) {
 	c, reqs := gqlServer(t, func(_ int, _ gqlRequest, w http.ResponseWriter) {
 		writeData(w, 20, map[string]any{"projects": page(projectNodes(0, 1), false, "")})
 	})
-	if _, err := c.DiscoverGroup(context.Background(), "jo.wiemers", ""); err != nil {
+	if _, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if q := (*reqs)[0].Query; strings.Contains(q, "issues(") {
@@ -202,7 +202,7 @@ func TestDiscoverGroupErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, reqs := gqlServer(t, func(_ int, _ gqlRequest, w http.ResponseWriter) { fmt.Fprint(w, tc.body) })
-			_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "agent::ready")
+			_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{ReadyLabel: "agent::ready"})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -220,7 +220,7 @@ func TestDiscoverGroupCursorRepeated(t *testing.T) {
 	c, reqs := gqlServer(t, func(_ int, _ gqlRequest, w http.ResponseWriter) {
 		writeData(w, 20, map[string]any{"projects": page(projectNodes(0, 1), true, "same")})
 	})
-	_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "")
+	_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{})
 	if err == nil || !strings.Contains(err.Error(), "does not advance") || len(*reqs) != 2 {
 		t.Fatalf("err = %v after %d requests, want a stuck cursor after 2", err, len(*reqs))
 	}
@@ -230,7 +230,7 @@ func TestDiscoverGroupStopsAt50Posts(t *testing.T) {
 	c, reqs := gqlServer(t, func(n int, _ gqlRequest, w http.ResponseWriter) {
 		writeData(w, 20, map[string]any{"projects": page(projectNodes(0, 1), true, fmt.Sprint("p", n))})
 	})
-	_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "")
+	_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{})
 	if err == nil || !strings.Contains(err.Error(), "more than 50 queries") || len(*reqs) != 50 {
 		t.Fatalf("err = %v after %d requests", err, len(*reqs))
 	}
@@ -250,7 +250,7 @@ func TestDiscoverGroupRetries(t *testing.T) {
 			ok(w)
 		})
 		start := time.Now()
-		got, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "")
+		got, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,7 +267,7 @@ func TestDiscoverGroupRetries(t *testing.T) {
 		c, reqs := gqlServer(t, func(_ int, _ gqlRequest, w http.ResponseWriter) {
 			http.Error(w, "boom", http.StatusInternalServerError)
 		})
-		_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", "")
+		_, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{})
 		if StatusCode(err) != http.StatusInternalServerError || !IsTransient(err) {
 			t.Fatalf("err = %v", err)
 		}
@@ -284,7 +284,7 @@ func TestDiscoverGroupRetries(t *testing.T) {
 			}
 			ok(w)
 		})
-		if _, err := c.DiscoverGroup(context.Background(), "jo.wiemers", ""); err != nil {
+		if _, err := c.DiscoverGroup(context.Background(), "jo.wiemers", DiscoverOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	})

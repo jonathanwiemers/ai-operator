@@ -32,13 +32,14 @@ type fakeDiscoverer struct {
 	calls int
 	group string
 	label string
+	mrs   bool
 	url   string
 	token string
 }
 
-func (f *fakeDiscoverer) DiscoverGroup(_ context.Context, group, readyLabel string) (*gitlab.GroupDiscovery, error) {
+func (f *fakeDiscoverer) DiscoverGroup(_ context.Context, group string, opts gitlab.DiscoverOptions) (*gitlab.GroupDiscovery, error) {
 	f.calls++
-	f.group, f.label = group, readyLabel
+	f.group, f.label, f.mrs = group, opts.ReadyLabel, opts.MergeRequests
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -170,7 +171,7 @@ func TestProjectSetReconcileCreate(t *testing.T) {
 	if res.RequeueAfter != 2*time.Minute {
 		t.Errorf("requeue = %v, want the poll interval", res.RequeueAfter)
 	}
-	if e.disc.group != "jo.wiemers" || e.disc.label != "agent::ready" || e.disc.token != "tok" || e.disc.url != "https://gitlab.example" {
+	if e.disc.group != "jo.wiemers" || e.disc.label != "agent::ready" || e.disc.mrs || e.disc.token != "tok" || e.disc.url != "https://gitlab.example" {
 		t.Errorf("discovery called with %+v", e.disc)
 	}
 	kids := e.children()

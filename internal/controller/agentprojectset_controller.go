@@ -116,7 +116,7 @@ func (r *AgentProjectSetReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	var disc *gitlab.GroupDiscovery
 	if err == nil {
 		defer countGitLabRequests(set.Name, d)
-		disc, err = r.discover(ctx, d, spec, tmpl)
+		disc, err = r.discover(ctx, d, spec, tmpl, entries)
 	}
 	if err != nil {
 		if gitlab.IsTransient(err) {
@@ -240,16 +240,34 @@ func (r *AgentProjectSetReconciler) gitlabClient(ctx context.Context, set *aiv1.
 	return r.NewDiscoverer(strings.TrimRight(spec.GitLab.URL, "/"), token), nil
 }
 
-// discover reads the group.
-func (r *AgentProjectSetReconciler) discover(ctx context.Context, d gitlab.Discoverer, spec aiv1.AgentProjectSetSpec, tmpl aiv1.AgentProjectSpec) (*gitlab.GroupDiscovery, error) {
+// discover reads the group, with its open merge requests when the template or
+// an entry enables dependencyUpdates.
+func (r *AgentProjectSetReconciler) discover(ctx context.Context, d gitlab.Discoverer, spec aiv1.AgentProjectSetSpec, tmpl aiv1.AgentProjectSpec, entries map[string]aiv1.AgentProjectSpec) (*gitlab.GroupDiscovery, error) {
 	// Like a project's poll: the client's retries stop at this deadline.
 	dctx, cancel := context.WithTimeout(ctx, max(spec.PollInterval.Duration, syncTimeout))
 	defer cancel()
-	disc, err := d.DiscoverGroup(dctx, spec.GitLab.Group, tmpl.Workflow.WithDefaults().ReadyLabel)
+	disc, err := d.DiscoverGroup(dctx, spec.GitLab.Group, gitlab.DiscoverOptions{
+		ReadyLabel:    tmpl.Workflow.WithDefaults().ReadyLabel,
+		MergeRequests: dependencyUpdatesOn(tmpl, entries),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("discovering group %s: %w", spec.GitLab.Group, err)
 	}
 	return disc, nil
+}
+
+// dependencyUpdatesOn reports whether the template or any merged entry spec
+// enables dependencyUpdates.
+func dependencyUpdatesOn(tmpl aiv1.AgentProjectSpec, entries map[string]aiv1.AgentProjectSpec) bool {
+	if tmpl.DependencyUpdates.Enabled {
+		return true
+	}
+	for _, e := range entries {
+		if e.DependencyUpdates.Enabled {
+			return true
+		}
+	}
+	return false
 }
 
 // applyChild creates a missing child and updates an owned one whose template

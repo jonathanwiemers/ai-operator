@@ -37,6 +37,28 @@ type projectSetInput struct {
 	Now        time.Time
 }
 
+// dependencyWork is the normalized paths of the projects with an open merge
+// request that is a dependency update under the project's resulting spec: the
+// entry's merged spec, else the template. A merge request from another
+// project, such as a fork, never counts.
+func dependencyWork(mrs []gitlab.DiscoveredMR, tmpl aiv1.AgentProjectSpec, named map[string]aiv1.AgentProjectSpec) map[string]bool {
+	out := map[string]bool{}
+	for _, mr := range mrs {
+		path := aiv1.NormalizeProject(mr.Project)
+		if path == "" || aiv1.NormalizeProject(mr.SourceProject) != path {
+			continue
+		}
+		s, ok := named[path]
+		if !ok {
+			s = tmpl
+		}
+		if du := s.DependencyUpdates; du.Enabled && du.Matches(mr.SourceBranch, mr.Author) {
+			out[path] = true
+		}
+	}
+	return out
+}
+
 // plannedChild is a child AgentProject the set writes.
 type plannedChild struct {
 	Name, Path string
@@ -110,6 +132,13 @@ func planProjectSet(in projectSetInput) projectSetPlan {
 	ready := map[string]bool{}
 	for _, is := range disc.ReadyIssues {
 		ready[aiv1.NormalizeProject(is.Project)] = true
+	}
+	for path := range dependencyWork(disc.MergeRequests, tmpl, named) {
+		ready[path] = true
+	}
+	dormantReason := "no milestone with the spec marker, ready issue or task"
+	if dependencyUpdatesOn(tmpl, named) {
+		dormantReason = "no milestone with the spec marker, ready issue, Renovate merge request or task"
 	}
 	sel := in.Template.WithDefaults()
 	titleRE, reErr := titlePattern(sel)
@@ -193,7 +222,7 @@ func planProjectSet(in projectSetInput) projectSetPlan {
 				e.State, e.Reason = aiv1.ProjectSetDormant, fmt.Sprintf("no work for %s", spec.DormantAfter.Duration)
 			}
 		default:
-			e.State, e.Reason = aiv1.ProjectSetDormant, "no milestone with the spec marker, ready issue or task"
+			e.State, e.Reason = aiv1.ProjectSetDormant, dormantReason
 		}
 		switch {
 		case e.State != aiv1.ProjectSetActive:
