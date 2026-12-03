@@ -366,9 +366,9 @@ func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Project
 		v := taskView(t, p, now)
 		ms := t.Spec.Milestone
 		switch {
-		case t.Spec.Type == aiv1.TaskTypeQueue:
-			// The loose issues queue is no task to work on: it gets its own
-			// tab, not a card on the Unplanned board.
+		case t.Spec.Type == aiv1.TaskTypeQueue || t.Spec.Type == aiv1.TaskTypeDependencies:
+			// The loose issues queue and the dependency updates are no tasks
+			// to work on: they get their own tabs, not cards on Unplanned.
 			continue
 		case ms == nil:
 			d.Unplanned = append(d.Unplanned, v)

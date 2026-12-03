@@ -129,6 +129,7 @@ type MergeRequest struct {
 	WebURL          string     `json:"web_url"`
 	UpdatedAt       *time.Time `json:"updated_at"`
 	Reviewers       []User     `json:"reviewers"`
+	Author          User       `json:"author"`
 	Labels          []string   `json:"labels"`
 	// SHA is the head commit of the source branch.
 	SHA   string `json:"sha"`

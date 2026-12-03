@@ -739,6 +739,29 @@ func (f *Fake) FindOpenMergeRequest(_ context.Context, _ string, branch string) 
 	return nil, nil
 }
 
+// ListOpenMergeRequests lists the open MRs by IID, each with its head
+// pipeline's current status like GetMergeRequest.
+func (f *Fake) ListOpenMergeRequests(ctx context.Context, project string) ([]gitlab.MergeRequest, error) {
+	f.mu.Lock()
+	var iids []int64
+	for iid, mr := range f.MRs {
+		if mr.State == "opened" {
+			iids = append(iids, iid)
+		}
+	}
+	f.mu.Unlock()
+	slices.Sort(iids)
+	out := make([]gitlab.MergeRequest, 0, len(iids))
+	for _, iid := range iids {
+		mr, err := f.GetMergeRequest(ctx, project, iid)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *mr)
+	}
+	return out, nil
+}
+
 func (f *Fake) CreateMergeRequest(_ context.Context, _ string, opts gitlab.CreateMergeRequestOptions) (*gitlab.MergeRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

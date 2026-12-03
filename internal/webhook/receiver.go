@@ -131,6 +131,7 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	path := payload.Project.PathWithNamespace
 	noteIID := noteIssue(body)
 	ready, isReady := readyMR(body)
+	mrBranch := mrSourceBranch(body)
 	log = log.WithValues("project", textutil.Truncate(path, 256))
 
 	var woken []string
@@ -151,6 +152,10 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 			if isReady {
 				r.Deliveries.RecordReady(name, ready)
+			}
+			// The author is checked when the controller lists the MRs.
+			if du := p.Spec.DependencyUpdates; du.Enabled && mrBranch != "" && strings.HasPrefix(mrBranch, du.Prefix()) {
+				r.Deliveries.RecordDependencies(name)
 			}
 		}
 		r.Wake(name)
@@ -288,6 +293,21 @@ func readyMR(body []byte) (ReadyMR, bool) {
 		return ReadyMR{}, false
 	}
 	return ReadyMR{IID: a.IID, UserID: ev.User.ID}, true
+}
+
+// mrSourceBranch returns the source branch of a merge request event, and ""
+// for any other event.
+func mrSourceBranch(body []byte) string {
+	var ev struct {
+		ObjectKind       string `json:"object_kind"`
+		ObjectAttributes struct {
+			SourceBranch string `json:"source_branch"`
+		} `json:"object_attributes"`
+	}
+	if json.Unmarshal(body, &ev) != nil || ev.ObjectKind != "merge_request" {
+		return ""
+	}
+	return ev.ObjectAttributes.SourceBranch
 }
 
 // tokenMatches compares the token with the webhook secret ref in namespace

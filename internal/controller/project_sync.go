@@ -53,6 +53,10 @@ type projectPoll struct {
 	queueTask *aiv1.AgentTask
 	// The comments on its tracking issue syncLoose read, for its pilot.
 	queueNotes []gitlab.Note
+	// The Dependencies task, while spec.dependencyUpdates is enabled.
+	depsTask *aiv1.AgentTask
+	// dependencyCheckRequested makes this sync list the dependency updates.
+	dependencyCheckRequested bool
 
 	// The agent-labelled issues of the poll.
 	issues    map[int64]gitlab.Issue

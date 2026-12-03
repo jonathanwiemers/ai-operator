@@ -267,6 +267,14 @@ func (p *Projects) FindOpenMergeRequest(ctx context.Context, project, sourceBran
 	return f.FindOpenMergeRequest(ctx, project, sourceBranch)
 }
 
+func (p *Projects) ListOpenMergeRequests(ctx context.Context, project string) ([]gitlab.MergeRequest, error) {
+	f, err := p.route(project)
+	if err != nil {
+		return nil, err
+	}
+	return f.ListOpenMergeRequests(ctx, project)
+}
+
 func (p *Projects) CreateMergeRequest(ctx context.Context, project string, opts gitlab.CreateMergeRequestOptions) (*gitlab.MergeRequest, error) {
 	f, err := p.route(project)
 	if err != nil {

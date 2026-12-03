@@ -303,6 +303,37 @@ func TestMergeRequestMarkedReadyIsRecorded(t *testing.T) {
 	}
 }
 
+func TestDependencyBranchDeliveryIsRecorded(t *testing.T) {
+	mrEvent := func(branch string) string {
+		return `{"object_kind":"merge_request","project":{"path_with_namespace":"group/app"},` +
+			`"object_attributes":{"iid":7,"action":"open","state":"opened","source_branch":"` + branch + `"}}`
+	}
+	cases := []struct {
+		name, body string
+		enabled    bool
+		want       bool
+	}{
+		{"renovate branch", mrEvent("renovate/x"), true, true},
+		{"other branch", mrEvent("feature/x"), true, false},
+		{"disabled project", mrEvent("renovate/x"), false, false},
+		{"note", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"source_branch":"renovate/x"}}`, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := project("team", "app", "group/app", "app-hook")
+			p.Spec.DependencyUpdates.Enabled = c.enabled
+			e := newEnv(t, p, secret("team", "app-hook", goodToken))
+			e.expect(t, e.deliver(http.MethodPost, c.body, goodToken), http.StatusAccepted, app)
+			if got := e.deliveries.TakeDependencies(app); got != c.want {
+				t.Errorf("dependencies flag = %v, want %v", got, c.want)
+			}
+			if e.deliveries.TakeDependencies(app) {
+				t.Error("the flag is taken twice")
+			}
+		})
+	}
+}
+
 func TestRefusedNoteIsNotRecorded(t *testing.T) {
 	e := standard(t)
 	body := `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"},"issue":{"iid":7}}`

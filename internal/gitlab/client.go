@@ -50,6 +50,9 @@ type API interface {
 	UpdateIssueNote(ctx context.Context, project string, iid, noteID int64, body string) (*Note, error)
 	GetMergeRequest(ctx context.Context, project string, iid int64) (*MergeRequest, error)
 	FindOpenMergeRequest(ctx context.Context, project, sourceBranch string) (*MergeRequest, error)
+	// ListOpenMergeRequests lists the project's open merge requests, at most
+	// 500 (5 pages of 100).
+	ListOpenMergeRequests(ctx context.Context, project string) ([]MergeRequest, error)
 	CreateMergeRequest(ctx context.Context, project string, opts CreateMergeRequestOptions) (*MergeRequest, error)
 	UpdateMergeRequest(ctx context.Context, project string, iid int64, opts UpdateMergeRequestOptions) (*MergeRequest, error)
 	MergeMergeRequest(ctx context.Context, project string, iid int64, opts MergeOptions) (*MergeRequest, error)
@@ -850,6 +853,14 @@ func (c *Client) FindOpenMergeRequest(ctx context.Context, project, sourceBranch
 		return nil, nil
 	}
 	return &mrs[0], nil
+}
+
+// openMRPages caps ListOpenMergeRequests: GitLab has no filter for a branch
+// prefix, so callers filter on their side.
+const openMRPages = 5
+
+func (c *Client) ListOpenMergeRequests(ctx context.Context, project string) ([]MergeRequest, error) {
+	return listPages[MergeRequest](ctx, c, projectPath(project)+"/merge_requests", url.Values{"state": {"opened"}}, openMRPages)
 }
 
 func (c *Client) CreateMergeRequest(ctx context.Context, project string, opts CreateMergeRequestOptions) (*MergeRequest, error) {

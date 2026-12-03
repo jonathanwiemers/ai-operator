@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,37 @@ func TestListIssuesPaginatesAndFilters(t *testing.T) {
 	for _, want := range []string{"labels=agent%3A%3Aready", "state=opened", "per_page=100"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("query %q misses %q", q, want)
+		}
+	}
+}
+
+func TestListOpenMergeRequestsPaginatesAndDecodesAuthor(t *testing.T) {
+	var gotQueries []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/api/v4/projects/group%2Fapp/merge_requests" {
+			t.Errorf("unexpected path %s", r.URL.EscapedPath())
+		}
+		gotQueries = append(gotQueries, r.URL.RawQuery)
+		// Every page names a next one: the cap of 5 pages ends the listing.
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		w.Header().Set("X-Next-Page", strconv.Itoa(page+1))
+		_, _ = fmt.Fprintf(w, `[{"iid":%d,"source_branch":"renovate/x","project_id":1,"source_project_id":1,"author":{"id":7,"username":"renovate-bot"}}]`, page)
+	}))
+	defer srv.Close()
+
+	mrs, err := New(srv.URL, "tok").ListOpenMergeRequests(context.Background(), "group/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mrs) != 5 || len(gotQueries) != 5 {
+		t.Fatalf("got %d MRs in %d requests, want 5 pages: %v", len(mrs), len(gotQueries), gotQueries)
+	}
+	if mrs[0].IID != 1 || mrs[0].Author.Username != "renovate-bot" || mrs[0].SourceProjectID != 1 {
+		t.Errorf("first MR = %+v", mrs[0])
+	}
+	for _, want := range []string{"state=opened", "per_page=100"} {
+		if !strings.Contains(gotQueries[0], want) {
+			t.Errorf("query %q misses %q", gotQueries[0], want)
 		}
 	}
 }

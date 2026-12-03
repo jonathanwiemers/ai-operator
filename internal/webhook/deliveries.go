@@ -25,6 +25,7 @@ type Deliveries struct {
 	expect  map[types.NamespacedName]time.Time
 	notes   map[types.NamespacedName]map[int64]time.Time
 	ready   map[types.NamespacedName][]ReadyMR
+	deps    map[types.NamespacedName]bool
 }
 
 // ReadyMR is a merge request a delivery reported marked ready (draft to
@@ -50,7 +51,7 @@ const MaxNotes = 100
 func NewDeliveries(clk clock.PassiveClock) *Deliveries {
 	return &Deliveries{Clock: clk, started: clk.Now(), last: map[types.NamespacedName]time.Time{}, event: map[types.NamespacedName]time.Time{},
 		expect: map[types.NamespacedName]time.Time{}, notes: map[types.NamespacedName]map[int64]time.Time{},
-		ready: map[types.NamespacedName][]ReadyMR{}}
+		ready: map[types.NamespacedName][]ReadyMR{}, deps: map[types.NamespacedName]bool{}}
 }
 
 // Record notes a valid delivery that tells of a change for the AgentProject
@@ -162,4 +163,23 @@ func (d *Deliveries) TakeReady(n types.NamespacedName) []ReadyMR {
 	rs := d.ready[n]
 	delete(d.ready, n)
 	return rs
+}
+
+// RecordDependencies notes a merge request delivery on a dependency update
+// branch for the AgentProject n: its next full sync lists the open merge
+// requests.
+func (d *Deliveries) RecordDependencies(n types.NamespacedName) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.deps[n] = true
+}
+
+// TakeDependencies reports whether RecordDependencies was called for the
+// AgentProject n since the last take, and forgets it.
+func (d *Deliveries) TakeDependencies(n types.NamespacedName) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ok := d.deps[n]
+	delete(d.deps, n)
+	return ok
 }
