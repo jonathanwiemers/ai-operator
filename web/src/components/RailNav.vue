@@ -39,6 +39,8 @@ const props = defineProps<{
   projectSets?: ProjectSetSummary[] | null
   researches: ResearchSummary[] | null
   inboxCount: number
+  // The Dependencies item's badge: the waiting Renovate merge requests.
+  waiting?: number
   // The sidebar is collapsed (App.vue): the pages as icons, the account
   // button as avatar and dot, the meters hidden.
   collapsed?: boolean
@@ -92,6 +94,7 @@ const items = computed(() =>
   railItems({
     path: route.path,
     inboxCount: props.inboxCount,
+    waiting: props.waiting,
     projects: props.projects,
     projectSets: props.projectSets,
     researches: props.researches,

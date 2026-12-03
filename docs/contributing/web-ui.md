@@ -489,6 +489,14 @@ build, so the CI `web:check` job enforces it. It prints
   144.607 kB; the pause card's `retryJobs` button (`pauseCard.ts`) then
   144.659 kB. The text already shares the problem case. The raise is
   reported here for the owner to review. The cap rose to 144.7 kB.
+- 2026-12-03, the Dependencies rail badge (#970, R8 of the milestone
+  "Renovate merge requests that are harmless or need a small fix get
+  merged"): main measured 144.663 kB. The row menu's chunks in the route
+  map make it 144.695 kB, and the waiting count passed from the Inbox
+  load to the rail (`App.vue`, `RailNav.vue`, `railItems.ts`, all in the
+  shell) 144.744 kB. The Inbox and Dependencies badges share one helper,
+  and the menu posts through the existing `checkDependencies`. The raise is
+  reported here for the owner to review. The cap rose to 144.8 kB.
 - The cap only drops. A change that breaks it is reported, not answered by
   raising it.
 

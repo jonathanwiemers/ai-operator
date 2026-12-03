@@ -74,3 +74,36 @@ export const dependencies: DependenciesView = {
     },
   ],
 }
+
+// handedOver: shop's merge requests in each handover state, and a Risky
+// one of bloop the caller may not act on.
+const shopRow = (mr: number, over: Partial<DependenciesView['rows'][number]>): DependenciesView['rows'][number] => ({
+  namespace: 'team-a',
+  project: 'shop',
+  projectPath: 'team-a/shop',
+  mr,
+  title: `Update dependency ${mr}`,
+  author: 'renovate-bot',
+  webURL: mrURL('shop', mr),
+  state: 'assessed',
+  verdict: 'harmless',
+  assessedAt: ago(30),
+  ...over,
+})
+export const handedOver: DependenciesView = {
+  projects: dependencies.projects,
+  rows: [
+    shopRow(47, { title: 'Update dependency react to v20', verdict: 'risky', handover: 'waiting', waitingReason: 'React 20 drops the legacy context API.' }),
+    shopRow(45, { handover: 'queued', issue: 81, acceptedBy: 'jo' }),
+    shopRow(44, { state: 'left', handover: 'merged', landedMR: 90 }),
+    shopRow(43, { state: 'left', handover: 'closed', closedBy: 'jo' }),
+    shopRow(42, { state: 'left', handover: 'superseded', landedMR: 90 }),
+    { ...dependencies.rows[1]!, handover: 'waiting', waitingReason: 'zod 4 changes the error API.' },
+  ],
+}
+
+// queueOff: shop with the loose issues queue off, so nothing is handed over.
+export const queueOff: DependenciesView = {
+  projects: dependencies.projects.map((p) => (p.name === 'shop' ? { ...p, needsQueue: true } : p)),
+  rows: [shopRow(47, { verdict: 'risky', waitingReason: 'Fixing and merging needs the loose issues queue' })],
+}

@@ -1,7 +1,7 @@
 // Tests of src/dependencies.ts (the Dependencies page and tab): npm test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bumpURL, checkNow, ciLook, dependenciesMeta, filterRows, sortRows, verdictBadge, verdictItems } from '../src/dependencies.ts'
+import { bumpURL, checkNow, ciLook, dependenciesMeta, filterRows, queueNote, rowActions, sortRows, stateLabel, verdictBadge, verdictItems } from '../src/dependencies.ts'
 
 const row = (mr, over = {}) => ({ mr, namespace: 'team-a', project: 'shop', projectPath: 'a/shop', state: 'assessed', ...over })
 const rows = [
@@ -73,4 +73,58 @@ test('bumpURL: the extra bump MR in the same project', () => {
   assert.equal(bumpURL('https://gitlab.com/a/shop/-/merge_requests/45', 46), 'https://gitlab.com/a/shop/-/merge_requests/46')
   assert.equal(bumpURL('https://gitlab.com/a/shop/-/merge_requests/45', undefined), undefined)
   assert.equal(bumpURL('https://gitlab.com/a/shop', 46), undefined)
+})
+
+test('stateLabel: each handover with its label, link and hint', () => {
+  const url = 'https://gitlab.example.com/a/shop/-/merge_requests/45'
+  assert.deepEqual(stateLabel({ handover: 'queued', issue: 7, acceptedBy: 'jo', webURL: url }), {
+    label: 'Queued',
+    tone: 'progress',
+    link: { text: '#7', href: 'https://gitlab.example.com/a/shop/-/issues/7' },
+    hint: 'Go ahead by jo',
+  })
+  assert.deepEqual(stateLabel({ handover: 'merged', landedMR: 50, webURL: url }), {
+    label: 'Merged',
+    tone: 'success',
+    link: { text: '!50', href: 'https://gitlab.example.com/a/shop/-/merge_requests/50' },
+  })
+  assert.deepEqual(stateLabel({ handover: 'waiting', waitingReason: 'the fix is bigger than 300 lines' }), {
+    label: 'Waiting for you',
+    tone: 'warning',
+    hint: 'the fix is bigger than 300 lines',
+  })
+  assert.deepEqual(stateLabel({ handover: 'closed', closedBy: 'jo' }), { label: 'Closed', tone: 'muted', hint: 'Closed by jo' })
+  assert.deepEqual(stateLabel({ handover: 'superseded', landedMR: 50 }), { label: 'Superseded', tone: 'muted', link: { text: '!50', href: undefined } })
+  assert.equal(stateLabel({ handover: 'queued' }).link, undefined, 'no issue yet: no link')
+  assert.deepEqual(stateLabel({ waitingReason: 'Fixing and merging needs the loose issues queue' }), {
+    label: 'Not handed over',
+    tone: 'neutral',
+    hint: 'Fixing and merging needs the loose issues queue',
+  })
+  assert.deepEqual(stateLabel({}), { label: '—', tone: 'muted' })
+})
+
+test('rowActions: only for owners and open rows; Go ahead hidden once handed over, disabled with the queue off', () => {
+  const owner = { canAct: true, needsQueue: false }
+  assert.equal(rowActions({ state: 'assessed', handover: 'waiting' }, { canAct: false, needsQueue: false }), null)
+  assert.equal(rowActions({ state: 'assessed', handover: 'waiting' }, undefined), null)
+  assert.deepEqual(rowActions({ state: 'assessed', handover: 'waiting' }, owner), { go: { disabled: false }, close: true })
+  assert.deepEqual(rowActions({ state: 'pending' }, owner), { go: { disabled: false }, close: true })
+  assert.deepEqual(rowActions({ state: 'assessed', handover: 'waiting', issue: 7 }, owner), { go: null, close: true })
+  for (const handover of ['queued', 'merged', 'closed', 'superseded']) assert.equal(rowActions({ state: 'assessed', handover }, owner), null, handover)
+  assert.equal(rowActions({ state: 'left', handover: 'waiting' }, owner), null)
+  assert.deepEqual(rowActions({ state: 'assessed' }, { canAct: true, needsQueue: true }), {
+    go: { disabled: true, hint: 'Fixing and merging needs the loose issues queue' },
+    close: true,
+  })
+})
+
+test('queueNote: the projects with the queue off, none on a tab', () => {
+  const ps = [
+    { namespace: 'a', name: 'shop', needsQueue: true },
+    { namespace: 'a', name: 'bloop', needsQueue: false },
+  ]
+  assert.equal(queueNote(ps, null), 'Fixing and merging needs the loose issues queue: shop.')
+  assert.equal(queueNote(ps, 'a/shop'), 'Fixing and merging needs the loose issues queue.')
+  assert.equal(queueNote(ps, 'a/bloop'), null)
 })

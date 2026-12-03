@@ -6,18 +6,37 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
-import { dependencies } from './fixtures/dependencies'
+import { dependencies, handedOver, queueOff } from './fixtures/dependencies'
+import type { DependenciesView } from '../src/generated/views'
+import { inbox } from './fixtures/rail'
 import { features } from './fixtures/session'
 import { shopDetail } from './fixtures/stream'
 import { journeyAt } from './journey'
 
+// waitingItem is the Inbox item of shop's Risky !47.
+const waitingItem = {
+  namespace: 'team-a',
+  project: 'shop',
+  kind: 'dependency' as const,
+  task: 'shop-dependencies',
+  mr: 47,
+  title: 'Update dependency react to v20',
+  reason: 'React 20 drops the legacy context API.',
+  url: 'https://gitlab.example.com/team-a/shop/-/merge_requests/47',
+  key: 'team-a/shop/dependency/47',
+  notify: 'problem' as const,
+}
+
 const withDeps = { features: [...features.features, { name: 'plans' }, { name: 'dependencies' }] }
 
 // open shows path with the API from the fixtures and the dependencies
-// feature (unless off); posts are recorded.
-async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean; tab?: boolean } = {}) {
+// feature (unless off); posts are recorded. view replaces the dependencies
+// fixture; Go ahead on one of its rows queues it as #80. waiting adds an
+// Inbox item for shop's !47.
+async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean; tab?: boolean; view?: DependenciesView; waiting?: boolean } = {}) {
   const origin = new URL(baseURL ?? '').origin
   const s = { problems: [] as string[], posts: [] as string[] }
+  let deps = structuredClone(opts.view ?? dependencies)
   await page.setViewportSize({ width: opts.width ?? 1280, height: 900 })
   await page.clock.install({ time: now })
   page.on('pageerror', (err) => s.problems.push(err.message))
@@ -29,10 +48,12 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
     if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     if (req.method() === 'POST') {
       s.posts.push(p)
+      const go = /^\/projects\/([^/]+)\/([^/]+)\/dependencies\/(\d+)\/go$/.exec(p)
+      if (go) deps = { ...deps, rows: deps.rows.map((x) => (x.project === go[2] && x.mr === Number(go[3]) ? { ...x, handover: 'queued', issue: 80, waitingReason: undefined } : x)) }
       return r.fulfill({ status: 201, json: { id: 1 } })
     }
     const only = url.searchParams.get('project')
-    const view = only ? { ...dependencies, rows: dependencies.rows.filter((x) => `${x.namespace}/${x.project}` === only) } : dependencies
+    const view = only ? { ...deps, rows: deps.rows.filter((x) => `${x.namespace}/${x.project}` === only) } : deps
     const body =
       p === '/features'
         ? opts.off
@@ -40,7 +61,9 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
           : withDeps
         : p === '/dependencies'
           ? view
-          : p === '/projects/team-a/shop' && opts.tab
+          : p === '/inbox' && opts.waiting
+            ? { ...inbox, items: [...inbox.items, waitingItem] }
+            : p === '/projects/team-a/shop' && opts.tab
             ? { ...shopDetail, dependencies: true }
             : answer(p, url.searchParams)
     if (body === undefined) {
@@ -142,3 +165,89 @@ for (const width of [375, 1280]) {
     })
   }
 }
+
+const state = (page: Page, mr: number) => page.locator(`main [data-dependency-state="${mr}"]`)
+
+test('the State column shows each handover with its link@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/dependencies', { view: handedOver })
+  await expect(state(page, 47)).toContainText('Waiting for you')
+  await expect(state(page, 45)).toContainText('Queued')
+  await expect(state(page, 45).getByRole('link', { name: '#81' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/81')
+  await expect(state(page, 44)).toContainText('Merged')
+  await expect(state(page, 44).getByRole('link', { name: '!90' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/merge_requests/90')
+  await expect(state(page, 43)).toContainText('Closed')
+  await expect(state(page, 42)).toContainText('Superseded')
+  expect(s.problems).toEqual([])
+})
+
+test('an owner hands a Risky row over with Go ahead, which then shows Queued with the issue@1280', journeyAt(1280), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/dependencies', { view: handedOver })
+  // Rows handed over or ended have no menu, nor has bloop, whose owners are others.
+  await expect(page.locator('main [data-dependency-menu]')).toHaveCount(1)
+  await expect(page.locator('[data-dependency-menu="12"]')).toHaveCount(0)
+  await page.locator('[data-dependency-menu="47"]').click()
+  await page.getByRole('menuitem', { name: 'Go ahead' }).click()
+  await expect(page.getByText('Go ahead sent')).toBeVisible()
+  expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/go'])
+  await expect(state(page, 47)).toContainText('Queued')
+  await expect(state(page, 47).getByRole('link', { name: '#80' })).toBeVisible()
+  await expect(page.locator('[data-dependency-menu="47"]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+test('Close MR asks first in a dialog@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/dependencies', { view: handedOver })
+  await page.locator('[data-dependency-menu="47"]').click()
+  await page.getByRole('menuitem', { name: 'Close MR' }).click()
+  const dialog = page.getByRole('dialog', { name: "Close Renovate's !47?" })
+  await expect(dialog).toContainText('Renovate will ignore this version.')
+  expect(s.posts).toEqual([])
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(s.posts).toEqual([])
+
+  await page.locator('[data-dependency-menu="47"]').click()
+  await page.getByRole('menuitem', { name: 'Close MR' }).click()
+  await page.locator('[data-dependency-close-confirm]').click()
+  await expect(page.getByText('Close MR sent')).toBeVisible()
+  expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/close'])
+  expect(s.problems).toEqual([])
+})
+
+test('a non-owner sees no row menu@1280', async ({ page, baseURL }) => {
+  const view = { ...handedOver, projects: handedOver.projects.map((p) => ({ ...p, canAct: false })) }
+  await open(page, baseURL, '/dependencies', { view })
+  await expect(state(page, 47)).toContainText('Waiting for you')
+  await expect(page.locator('main [data-dependency-menu]')).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Actions' })).toHaveCount(0)
+})
+
+test('with the queue off the note shows and Go ahead is disabled with the reason@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop?tab=dependencies', { tab: true, view: queueOff })
+  await expect(page.locator('[data-dependencies-needs-queue]')).toContainText('Fixing and merging needs the loose issues queue')
+  await expect(state(page, 47)).toContainText('Not handed over')
+  await page.locator('[data-dependency-menu="47"]').click()
+  const go = page.getByRole('menuitem', { name: /Go ahead/ })
+  await expect(go).toContainText('Fixing and merging needs the loose issues queue')
+  await expect(go).toHaveAttribute('data-disabled', '')
+  await expect(page.getByRole('menuitem', { name: 'Close MR' })).toBeVisible()
+  expect(s.posts).toEqual([])
+})
+
+test('an Inbox item of a waiting merge request counts on the rail, has Dismiss and opens the tab with its row expanded@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/inbox', { tab: true, view: handedOver, waiting: true })
+  await expect(page.locator('[data-rail-dependencies]').first()).toContainText('1')
+  const item = page.locator('main [data-inbox-kind="dependency"]')
+  await expect(item).toContainText('Renovate !47')
+  await item.locator('[data-inbox-dismiss="47"]').click()
+  await expect(page.getByText('Dismiss sent')).toBeVisible()
+  expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/dismiss'])
+
+  await item.getByRole('link', { name: /Renovate !47/ }).click()
+  await expect(page).toHaveURL(/tab=dependencies/)
+  await expect(page).toHaveURL(/mr=47/)
+  const details = page.locator('[data-dependency-details="47"]')
+  await expect(details).toBeVisible()
+  await expect(details).toBeInViewport()
+  expect(s.problems).toEqual([])
+})

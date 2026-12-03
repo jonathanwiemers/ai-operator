@@ -99,6 +99,10 @@ const projects = ref<ProjectSummary[] | null>(null)
 const projectSets = ref<ProjectSetSummary[] | null>(null)
 const researches = ref<ResearchSummary[] | null>(null)
 const inboxCount = ref(0)
+// The rail's badge on Dependencies: the Inbox items of kind dependency, the
+// Renovate merge requests waiting for an owner; dismissed ones left the
+// Inbox (D970-P1).
+const waiting = ref(0)
 // Focus on the new page's h1 after a navigation, and the tab title.
 useRouteFocus(router, inboxCount)
 // The title is announced only when focus did not move to the h1, which a
@@ -135,6 +139,7 @@ function onInbox(items: InboxItem[]) {
   if (inboxLoaded && items.length !== inboxCount.value) announce(inboxAnnouncement(items.length))
   inboxLoaded = true
   inboxCount.value = items.length
+  waiting.value = items.filter((i) => i.kind === 'dependency').length
   refreshPermission()
   // A device with a push subscription gets its notifications as pushes.
   if (!notifyActive() || notify.push) {
@@ -383,6 +388,7 @@ watch(notifyActive, (on) => {
             :project-sets="projectSets"
             :researches="researches"
             :inbox-count="inboxCount"
+            :waiting="waiting"
             :collapsed="collapsed"
             @navigate="railOpen = false"
           />

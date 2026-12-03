@@ -94,3 +94,64 @@ export function bumpURL(rowURL: string | undefined, mr: number | undefined): str
   if (!rowURL || !mr) return undefined
   return /\/merge_requests\/\d+$/.test(rowURL) ? rowURL.replace(/\d+$/, String(mr)) : undefined
 }
+
+// issueURL links the queue issue: the row's merge request link with the
+// issue's IID, as both are in the same project.
+function issueURL(rowURL: string | undefined, iid: number): string | undefined {
+  return rowURL && /\/merge_requests\/\d+$/.test(rowURL) ? rowURL.replace(/merge_requests\/\d+$/, `issues/${iid}`) : undefined
+}
+
+type StateRow = Pick<DependencyRow, 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL'>
+
+// stateLabel is the State column: where the merge request stands after its
+// assessment (its handover), a link to the issue or the merge that landed
+// it, and a hint the column also shows as text on a phone.
+export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: { text: string; href?: string }; hint?: string } {
+  const landed = r.landedMR ? { text: `!${r.landedMR}`, href: bumpURL(r.webURL, r.landedMR) } : undefined
+  switch (r.handover) {
+    case 'queued':
+      return {
+        label: 'Queued',
+        tone: 'progress',
+        link: r.issue ? { text: `#${r.issue}`, href: issueURL(r.webURL, r.issue) } : undefined,
+        hint: r.acceptedBy ? `Go ahead by ${r.acceptedBy}` : undefined,
+      }
+    case 'merged':
+      return { label: 'Merged', tone: 'success', link: landed }
+    case 'waiting':
+      return { label: 'Waiting for you', tone: 'warning', hint: r.waitingReason || undefined }
+    case 'closed':
+      return { label: 'Closed', tone: 'muted', hint: r.closedBy ? `Closed by ${r.closedBy}` : undefined }
+    case 'superseded':
+      return { label: 'Superseded', tone: 'muted', link: landed }
+  }
+  // The queue is off: nothing is handed over, the reason says so.
+  if (r.waitingReason) return { label: 'Not handed over', tone: 'neutral', hint: r.waitingReason }
+  return { label: '—', tone: 'muted' }
+}
+
+const needsQueueNote = 'Fixing and merging needs the loose issues queue'
+
+// rowActions is a row's menu: null without one (the caller may not act on
+// its project, or the merge request ended); else whether Close MR shows
+// and Go ahead, hidden (null) once handed over, disabled while the queue
+// is off (D970-P2).
+export function rowActions(
+  r: Pick<DependencyRow, 'state' | 'handover' | 'issue'>,
+  p: Pick<DependencyProject, 'canAct' | 'needsQueue'> | undefined,
+): { go: { disabled: boolean; hint?: string } | null; close: boolean } | null {
+  if (!p?.canAct || r.state === 'left') return null
+  const open = !r.handover || r.handover === 'waiting'
+  if (!open) return null
+  const go = r.issue ? null : p.needsQueue ? { disabled: true, hint: needsQueueNote } : { disabled: false }
+  return { go, close: true }
+}
+
+
+// queueNote is the note above the table while projects listed have the
+// queue off (Decision 7): their names on the page, none on a tab.
+export function queueNote(projects: readonly DependencyProject[], picked: string | null): string | null {
+  const off = projects.filter((p) => p.needsQueue && (!picked || projectKey(p) === picked))
+  if (!off.length) return null
+  return picked ? `${needsQueueNote}.` : `${needsQueueNote}: ${off.map((p) => p.name).join(', ')}.`
+}

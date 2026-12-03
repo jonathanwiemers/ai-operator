@@ -72,6 +72,6 @@ const menu = {
     </UDashboardToolbar>
     <div v-if="error" class="text-(--text-3)" role="alert">{{ error }}</div>
     <div v-else-if="loading && !data" class="empty">Loading…</div>
-    <DependenciesTable v-else :rows="rows" />
+    <DependenciesTable v-else :rows="rows" :projects="projects" :picked="picked" @changed="reload" />
   </div>
 </template>

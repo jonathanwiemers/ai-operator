@@ -1,38 +1,68 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
+import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTable from '@nuxt/ui/components/Table.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
-import { computed, ref, watch } from 'vue'
-import { bumpURL, ciLook, sortRows, verdictBadge } from '../dependencies'
+import { computed, nextTick, ref, watch } from 'vue'
+import { alertColor } from '../badgeTone'
+import { bumpURL, ciLook, projectKey, queueNote, sortRows, stateLabel, verdictBadge } from '../dependencies'
 import { cost } from '../format'
-import type { DependencyRow } from '../generated/views'
+import type { DependencyProject, DependencyRow } from '../generated/views'
 import { PAGE_SIZE, windowed } from '../listWindow'
 import Badge from './Badge.vue'
+import DependenciesRowMenu from './DependenciesRowMenu.vue'
 import ExtLink from './ExtLink.vue'
 import RelTime from './RelTime.vue'
 
 // DependenciesTable: the open Renovate merge requests in the verdict order,
 // 20 at a time; a row expands to its assessment. Shared by the Dependencies
 // page and a project's tab, which fixes the project (no Project column).
-// Titles, answers and reasons are data, rendered as text.
-const props = defineProps<{ rows: DependencyRow[]; project?: boolean }>()
+// Titles, answers and reasons are data, rendered as text. projects are the
+// listed projects and picked the one shown (the tab's or the page filter's):
+// the note while the queue is off names them. focus is the merge request
+// the Inbox links to (?mr=N on the tab): its row is expanded once, scrolled
+// to, and stays inside the window of 20.
+const props = defineProps<{ rows: DependencyRow[]; projects: DependencyProject[]; picked: string | null; project?: boolean; focus?: number }>()
+const note = computed(() => queueNote(props.projects, props.picked))
+// changed: an action was sent; the page reloads its view.
+const emit = defineEmits<{ changed: [] }>()
+// The Actions column shows when the caller may act on a project listed.
+const canAct = computed(() => props.projects.some((p) => p.canAct))
+const projectOf = (r: DependencyRow) => props.projects.find((p) => projectKey(p) === projectKey(r))
 
 const sorted = computed(() => sortRows(props.rows))
 const shown = ref(PAGE_SIZE)
 watch(() => props.rows, () => (shown.value = PAGE_SIZE))
-const view = computed(() => windowed(sorted.value, shown.value))
+const focusAt = computed(() => (props.focus ? sorted.value.findIndex((r) => r.mr === props.focus) : -1))
+const view = computed(() => windowed(sorted.value, Math.max(shown.value, Math.ceil((focusAt.value + 1) / PAGE_SIZE) * PAGE_SIZE)))
 const expanded = ref<Record<string, boolean>>({})
 const key = (r: DependencyRow) => `${r.namespace}/${r.project}!${r.mr}`
+const root = ref<HTMLElement>()
+let focused: number | undefined
+watch(
+  focusAt,
+  async (i) => {
+    const r = sorted.value[i]
+    if (!r || focused === r.mr) return
+    focused = r.mr
+    expanded.value = { ...expanded.value, [key(r)]: true }
+    await nextTick()
+    root.value?.querySelector(`[data-dependency-expand="${r.mr}"]`)?.scrollIntoView({ block: 'center' })
+  },
+  { immediate: true },
+)
 
 const columns = computed((): TableColumn<DependencyRow>[] => [
   { id: 'expand', header: 'Details' },
   ...(props.project ? [] : [{ accessorKey: 'project', header: 'Project' } as TableColumn<DependencyRow>]),
   { id: 'mr', header: 'Merge request' },
   { id: 'verdict', header: 'Verdict' },
+  { id: 'state', header: 'State' },
   { id: 'ci', header: 'CI' },
   { id: 'assessed', header: 'Assessed' },
   { id: 'cost', header: 'Cost' },
+  ...(canAct.value ? [{ id: 'actions', header: 'Actions' } as TableColumn<DependencyRow>] : []),
 ])
 const answers = (r: DependencyRow) => [
   { q: 'Does it make sense?', a: r.answers?.sense },
@@ -42,7 +72,8 @@ const answers = (r: DependencyRow) => [
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-2 text-[13px]">
+  <div ref="root" class="grid min-w-0 gap-2 text-[13px]">
+    <UAlert v-if="note" :color="alertColor('neutral')" variant="subtle" icon="i-lucide-info" :title="note" data-dependencies-needs-queue />
     <UTable v-model:expanded="expanded" :data="view.items" :columns="columns" :get-row-id="key" empty="No open Renovate merge requests" data-dependencies>
       <template #expand-header><span class="sr-only">Details</span></template>
       <template #expand-cell="{ row }">
@@ -67,11 +98,27 @@ const answers = (r: DependencyRow) => [
         </UTooltip>
         <Badge v-else :tone="verdictBadge(row.original).tone" :data-dependency-verdict="row.original.mr">{{ verdictBadge(row.original).label }}</Badge>
       </template>
+      <template #state-cell="{ row }">
+        <template v-for="s in [stateLabel(row.original)]" :key="s.label">
+          <span class="inline-flex flex-wrap items-center gap-1.5" :data-dependency-state="row.original.mr">
+            <UTooltip v-if="s.hint" :text="s.hint">
+              <Badge :tone="s.tone" tabindex="0">{{ s.label }}</Badge>
+            </UTooltip>
+            <Badge v-else :tone="s.tone">{{ s.label }}</Badge>
+            <ExtLink v-if="s.link?.href" :href="s.link.href" class="font-mono text-xs">{{ s.link.text }}</ExtLink>
+            <span v-else-if="s.link" class="font-mono text-xs">{{ s.link.text }}</span>
+          </span>
+          <!-- A tooltip cannot be read on touch: on a phone the hint is text. -->
+          <span v-if="s.hint" class="block whitespace-normal text-(--text-2) tablet:hidden">{{ s.hint }}</span>
+        </template>
+      </template>
       <template #ci-cell="{ row }">
         <Badge :tone="ciLook(row.original.pipelineStatus).tone">{{ ciLook(row.original.pipelineStatus).label }}</Badge>
       </template>
       <template #assessed-cell="{ row }"><RelTime :time="row.original.assessedAt" /></template>
       <template #cost-cell="{ row }">{{ row.original.costUSD ? cost(row.original.costUSD) : '—' }}</template>
+      <template #actions-header><span class="sr-only">Actions</span></template>
+      <template #actions-cell="{ row }"><DependenciesRowMenu :row="row.original" :project="projectOf(row.original)" @done="emit('changed')" /></template>
       <template #expanded="{ row }">
         <dl class="m-0 grid gap-1 whitespace-normal [overflow-wrap:anywhere]" :data-dependency-details="row.original.mr">
           <div><dt class="inline font-semibold">Author: </dt><dd class="inline">{{ row.original.author || '—' }}</dd></div>

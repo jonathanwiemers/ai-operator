@@ -14,6 +14,9 @@ export interface RailInput {
   // lights up on its milestone, issue, task and plan pages too.
   path: string
   inboxCount: number
+  // The Renovate merge requests waiting for an owner: the Inbox items of
+  // kind dependency (D970-P1), the Dependencies item's badge.
+  waiting?: number
   projects: ProjectSummary[] | null
   // null when not loaded or the request failed: the flat list.
   projectSets?: ProjectSetSummary[] | null
@@ -61,24 +64,29 @@ function link(input: RailInput, item: RailLink & { to: string }): RailLink {
   return out
 }
 
+// counted: a page's count as a badge and, collapsed, where the badge is
+// hidden, as a chip on the icon and in the link's name.
+function counted(label: string, n: number, collapsed?: boolean) {
+  const on = collapsed && n > 0
+  return {
+    label,
+    badge: countBadge(n),
+    chip: on ? { text: n, color: 'error' as const, size: '3xl' as const } : undefined,
+    'aria-label': on ? `${label} (${n})` : undefined,
+  }
+}
+
 function pages(input: RailInput): RailItem[] {
   const { features, inboxCount, collapsed } = input
   const items: RailItem[] = [
-    link(input, {
-      label: 'Inbox',
-      icon: 'i-lucide-inbox',
-      to: '/inbox',
-      badge: countBadge(inboxCount),
-      // Collapsed, the badge is hidden: the count sits on the icon.
-      chip: collapsed && inboxCount > 0 ? { text: inboxCount, color: 'error', size: '3xl' } : undefined,
-      'aria-label': collapsed && inboxCount > 0 ? `Inbox (${inboxCount})` : undefined,
-    }),
+    link(input, { ...counted('Inbox', inboxCount, collapsed), icon: 'i-lucide-inbox', to: '/inbox' }),
     link(input, { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/', active: input.path === '/' }),
   ]
   // Metrics read the history database: the feature history says it is there.
   if (features.history) items.push(link(input, { label: 'Metrics', icon: 'i-lucide-receipt', to: '/metrics', 'data-rail-metrics': '' }))
   if (features.plans) items.push(link(input, { label: 'Plans', icon: 'i-lucide-map', to: '/plans', 'data-rail-plans': '' }))
-  if (features.dependencies) items.push(link(input, { label: 'Dependencies', icon: 'i-lucide-package', to: '/dependencies', 'data-rail-dependencies': '' }))
+  if (features.dependencies)
+    items.push(link(input, { ...counted('Dependencies', input.waiting ?? 0, collapsed), icon: 'i-lucide-package', to: '/dependencies', 'data-rail-dependencies': '' }))
   return items
 }
 

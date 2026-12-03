@@ -2,6 +2,7 @@
 import { inboxRoute } from '../inboxRoute'
 import type { InboxItem } from '../types'
 import Truncated from '../ui/Truncated.vue'
+import DependencyDismiss from './DependencyDismiss.vue'
 import ExtLink from './ExtLink.vue'
 import Markdown from './Markdown.vue'
 import PauseCardCompact from './PauseCardCompact.vue'
@@ -10,7 +11,7 @@ import RelTime from './RelTime.vue'
 // InboxList is the Inbox's open items, one row each, as the Inbox page and
 // the Overview Cockpit's pinned cards (R16 of "Desk: the Cockpit") show
 // them. Each row links to the item's card (inboxRoute); nothing is answered
-// here (D6). A row is a list item whose title link covers it
+// here (D6), except Dismiss on a waiting Renovate merge request. A row is a list item whose title link covers it
 // (after:absolute), so a tap anywhere opens the item. What sits above the
 // cover keeps its own tap: the companion's merge request link and a clipped
 // reason, which opens in place.
@@ -74,7 +75,11 @@ const reason = 'muted min-w-0 text-[13px] [&[role=button]]:relative [&[role=butt
           </template>
         </span>
         <Truncated :lines="2" :class="reason"><Markdown mode="inline" :text="item.reason" /></Truncated>
-        <span class="faint text-xs"><RelTime :time="item.at" /></span>
+        <span class="faint flex flex-wrap items-center gap-2 text-xs">
+          <RelTime :time="item.at" />
+          <!-- Dismiss sits above the row's cover link, like the clipped reason. -->
+          <DependencyDismiss v-if="item.kind === 'dependency' && item.mr" class="relative z-1" :namespace="item.namespace" :project="item.project" :mr="item.mr" />
+        </span>
       </div>
     </li>
   </ul>

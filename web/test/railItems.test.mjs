@@ -194,3 +194,12 @@ test('railItems: Dependencies after Plans only with the feature', () => {
   assert.equal(d.active, true)
   assert.equal(find(railItems(input()), 'Dependencies'), undefined)
 })
+
+test('railItems: Dependencies carries the count of waiting merge requests like the Inbox', () => {
+  const deps = { ...all, dependencies: true }
+  assert.equal(find(railItems(input({ features: deps })), 'Dependencies').badge, undefined)
+  assert.deepEqual(find(railItems(input({ features: deps, waiting: 2 })), 'Dependencies').badge, { label: '2', color: 'error', variant: 'soft' })
+  const collapsed = find(railItems(input({ features: deps, waiting: 2, collapsed: true })), 'Dependencies')
+  assert.deepEqual(collapsed.chip, { text: 2, color: 'error', size: '3xl' })
+  assert.equal(collapsed['aria-label'], 'Dependencies (2)')
+})

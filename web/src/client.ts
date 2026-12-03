@@ -284,9 +284,11 @@ export function getDependencies(project?: string): Promise<DependenciesView> {
 }
 
 // checkDependencies: POST .../dependencies/check, Check now: the operator
-// lists the project's Renovate merge requests.
-export function checkDependencies(namespace: string, name: string): Promise<ChatPostResponse> {
-  return post<ChatPostResponse>(`${projectPath(namespace, name)}/dependencies/check`, {})
+// lists the project's Renovate merge requests. what "{mr}/go", "{mr}/close"
+// or "{mr}/dismiss" is Go ahead, Close MR or Dismiss; 403 and 409 carry the
+// reason.
+export function checkDependencies(namespace: string, name: string, what = 'check'): Promise<ChatPostResponse> {
+  return post<ChatPostResponse>(`${projectPath(namespace, name)}/dependencies/${what}`, {})
 }
 
 // getProjectHistory: GET /projects/{namespace}/{name}/history, the
