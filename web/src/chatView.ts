@@ -247,18 +247,42 @@ function elapsed(at: string | undefined, now: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+type MessagePhase = 'sending' | 'notSent' | 'answered' | 'failed' | 'deferred' | 'pickedUp' | 'sent'
+
+// messagePhase is the state of an owner message behind its state line and
+// its Cockpit badge. answered: the pair has an answer.
+export function messagePhase(m: DeskChatMessage, answered: boolean): MessagePhase {
+  const { send, state } = m.metadata
+  if (send === 'sending') return 'sending'
+  if (send === 'failed') return 'notSent'
+  if (answered || state === 'answered') return 'answered'
+  if (state === 'failed') return 'failed'
+  if (state === 'deferred') return 'deferred'
+  if (state === 'delivered') return 'pickedUp'
+  return 'sent'
+}
+
 // stateLine is the line under an owner message (Decision 7): on its way,
 // not sent, sent, picked up by the replier, answered; with the time since
 // sending while it is not answered. answered: the pair has an answer.
 export function stateLine(m: DeskChatMessage, answered: boolean, now: number, replier = 'Pilot'): string {
-  const { send, state, error, at } = m.metadata
-  if (send === 'sending') return 'Sending…'
-  if (send === 'failed') return error ? `Not sent: ${error}` : 'Not sent'
-  if (answered || state === 'answered') return 'Answered'
-  if (state === 'failed') return 'Failed'
-  if (state === 'deferred') return `Deferred · ${elapsed(at, now)}`
-  if (state === 'delivered') return `${replier} picked it up · ${elapsed(at, now)}`
-  return `Sent · ${elapsed(at, now)}`
+  const { error, at } = m.metadata
+  switch (messagePhase(m, answered)) {
+    case 'sending':
+      return 'Sending…'
+    case 'notSent':
+      return error ? `Not sent: ${error}` : 'Not sent'
+    case 'answered':
+      return 'Answered'
+    case 'failed':
+      return 'Failed'
+    case 'deferred':
+      return `Deferred · ${elapsed(at, now)}`
+    case 'pickedUp':
+      return `${replier} picked it up · ${elapsed(at, now)}`
+    case 'sent':
+      return `Sent · ${elapsed(at, now)}`
+  }
 }
 
 // keepOffset is how far to scroll the page so the entry the reader is on

@@ -4,7 +4,7 @@ import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { eventMessage, stateLine } from '../../chatView'
-import { actorLook, stepBadge, stepSummary } from '../../cockpitStep'
+import { actorLook, stepBadges, stepSummary } from '../../cockpitStep'
 import { clockTime, fullTime } from '../../format'
 import { useNow } from '../../live'
 import type { CockpitScope, CockpitStep } from '../../stream'
@@ -14,7 +14,7 @@ import EventCard from '../stream/EventCard.vue'
 
 // CockpitStep is one step of the Cockpit feed (R7 of "Desk: one scroll,
 // newest first", Decisions 6 and 7): one line, closed by default, with the
-// actor, the summary, the issue chip (filter), a state badge and the time.
+// actor, the summary, the issue chip (filter), its state badges and the time.
 // Opened it shows today's cards: the event's, a group's events', a note
 // thread's, an owner message's. An owner message keeps its state line and
 // the pilot's answers visible under the line. Expand all opens every step;
@@ -65,7 +65,7 @@ const milestone = computed(() => {
 
 const look = computed(() => actorLook[props.step.actor])
 const summary = computed(() => stepSummary(props.step))
-const badge = computed(() => stepBadge(props.step))
+const badges = computed(() => stepBadges(props.step, { prompts: props.prompts }))
 const clock = useNow()
 
 // The message's state line; its time since sending ticks each second while
@@ -137,7 +137,7 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
         :aria-label="milestone.aria"
         data-cockpit-milestone-chip
       />
-      <Badge v-if="badge" :tone="badge.tone" data-cockpit-step-state>{{ badge.label }}</Badge>
+      <Badge v-for="(b, i) in badges" :key="i" :tone="b.tone" data-cockpit-step-state>{{ b.label }}</Badge>
       <time class="faint time" :datetime="step.at" :title="fullTime(step.at)">{{ clockTime(step.at, clock) }}</time>
     </div>
     <p v-if="state" class="state faint" data-cockpit-message-state>{{ state }}</p>

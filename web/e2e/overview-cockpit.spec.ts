@@ -125,6 +125,9 @@ async function expectCockpit(page: Page) {
   await expect(steps.first().locator('[data-cockpit-step-toggle]')).toContainText('Merged !12 Health check')
   await expect(steps.filter({ hasText: 'Merged !298 Guest checkout: address form' }).first()).toBeVisible()
   await expect(groups(page).first()).toBeVisible()
+  // Every step has a state badge next to its chips.
+  await expect(steps.filter({ has: page.locator('[data-cockpit-step-state]') })).toHaveCount(await steps.count())
+  await expect(steps.first().locator('[data-cockpit-step-state]')).toHaveText('merged')
   for (const g of await groups(page).all()) {
     await expect(g).toContainText('shop ·')
     await expect(g.locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'false')

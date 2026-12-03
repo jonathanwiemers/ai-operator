@@ -193,8 +193,13 @@ for (const width of [375, 1280]) {
       /^CI\s*#279 · 1 run, 1 CI round$/,
     ])
     await expect(steps(page).locator('[data-cockpit-chip]')).toHaveText(['#281', '#280', '#280', '#279', '#279'])
-    await expect(groups(page).nth(1).locator('[data-cockpit-step-state]')).toHaveText('review clean')
+    // Every step has a state badge; a folded group one each for its run,
+    // CI and review, in that order.
+    await expect(groups(page).nth(1).locator('[data-cockpit-step-state]')).toHaveText(['running', 'success', 'review clean'])
+    await expect(groups(page).nth(0).locator('[data-cockpit-step-state]')).toHaveText(['needsInput', 'failed'])
+    await expect(steps(page).nth(1).locator('[data-cockpit-step-state]')).toHaveText('merged')
     for (const s of await steps(page).all()) {
+      await expect(s.locator('[data-cockpit-step-state]').first()).toBeVisible()
       // One line: the summary is clipped, never wrapped (the toggle is a
       // 44 px tap target on phones).
       const box = (await s.locator('[data-cockpit-step-toggle] .summary').boundingBox())!
@@ -460,3 +465,18 @@ for (const width of [375, 1280]) {
     })
   }
 }
+
+// A milestone with merged (#279, #280), held (#281) and running (#282)
+// issues, releases and the autopilot: every step line has a state badge.
+test('every step of the Cockpit has a state badge@1280', async ({ page, baseURL }) => {
+  const held = ev('hold.set', 7, 281, '#281 held: CI is red')
+  const { problems } = await open(page, baseURL, cockpitPath, 1280, [...withReleases, held, ev('run.started', 4, 282, 'Run 3 started on #282')])
+  await expect(steps(page).first().locator('[data-cockpit-step-state]')).toHaveText('running')
+  const n = await steps(page).count()
+  expect(n).toBeGreaterThan(8)
+  await expect(steps(page).filter({ has: page.locator('[data-cockpit-step-state]') })).toHaveCount(n)
+  await expect(steps(page).filter({ hasText: '#281 held: CI is red' }).locator('[data-cockpit-step-state]')).toHaveText('held')
+  await expect(steps(page).filter({ hasText: 'Autopilot paused' }).locator('[data-cockpit-step-state]')).toHaveText('paused')
+  await expect(steps(page).filter({ hasText: 'Release 4 after #281' }).locator('[data-cockpit-step-state]')).toHaveText('decided')
+  expect(problems).toEqual([])
+})

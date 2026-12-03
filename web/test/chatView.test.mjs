@@ -10,6 +10,7 @@ import {
   keepOffset,
   localMessage,
   replyAnnouncement,
+  messagePhase,
   stateLine,
   stripPrefix,
   streamMessages,
@@ -233,4 +234,18 @@ test('stateLine names each state, with the time since sending until answered', (
   assert.equal(stateLine(m({ state: 'delivered' }), true, now), 'Answered')
   assert.equal(stateLine(m({ state: 'queued' }), false, Date.parse('2026-11-20T09:59:00Z')), 'Sent · 0:00', 'a clock behind does not go negative')
   assert.equal(stateLine(m({ state: 'failed' }), false, now), 'Failed')
+  assert.equal(stateLine(m({ state: 'deferred' }), false, now), 'Deferred · 1:05')
+})
+
+test('messagePhase is the state behind the state line', () => {
+  const m = (metadata) => msg('chat:1', 'user', 'go', { at: '2026-11-20T10:00:00Z', ...metadata })
+  assert.equal(messagePhase(m({ send: 'sending' }), false), 'sending')
+  assert.equal(messagePhase(m({ send: 'failed', state: 'answered' }), true), 'notSent')
+  assert.equal(messagePhase(m({ state: 'answered' }), false), 'answered')
+  assert.equal(messagePhase(m({ state: 'delivered' }), true), 'answered')
+  assert.equal(messagePhase(m({ state: 'failed' }), false), 'failed')
+  assert.equal(messagePhase(m({ state: 'deferred' }), false), 'deferred')
+  assert.equal(messagePhase(m({ state: 'delivered' }), false), 'pickedUp')
+  assert.equal(messagePhase(m({ send: 'sent', state: 'queued' }), false), 'sent')
+  assert.equal(messagePhase(m({}), false), 'sent')
 })

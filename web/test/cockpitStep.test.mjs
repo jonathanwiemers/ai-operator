@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actorLook, holdsEvent, stepBadge, stepSummary, stepVersion } from '../src/cockpitStep.ts'
-import { cockpitFeed } from '../src/stream.ts'
+import { actorLook, holdsEvent, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
+import { ciTone } from '../src/format.ts'
+import { releaseEventBadge } from '../src/releaseEvents.ts'
+import { cockpitFeed, streamActor } from '../src/stream.ts'
 
 let id = 0
 const ev = (kind, m, extra = {}) => ({
@@ -33,17 +35,116 @@ test('stepSummary is one line: the message, the group, the event', () => {
   assert.deepEqual(steps.map(stepSummary), ['fix round 4: pushed 02837098', '#919 · 1 push, 1 CI round', 'why is #919 held?'])
 })
 
-test('stepBadge: CI result, review findings, run outcome; a group takes its newest', () => {
-  const one = (e) => stepBadge(cockpitFeed([e])[0])
-  assert.deepEqual(one(ev('ci', 1, { data: { state: 'Failed' } })), { label: 'Failed', tone: 'danger' })
-  assert.deepEqual(one(ev('review', 1, { data: { blocking: 2 } })), { label: '2 findings', tone: 'danger' })
-  assert.deepEqual(one(ev('review', 1, { data: {} })), { label: 'review clean', tone: 'success' })
-  assert.deepEqual(one(ev('run.finished', 1, { data: { result: 'Succeeded' } })), { label: 'Succeeded', tone: 'success' })
-  assert.equal(one(ev('push', 1)), undefined)
-  assert.equal(stepBadge(cockpitFeed([ev('merged', 1)])[0]), undefined)
-  const g = cockpitFeed(stream(ev('ci', 1, { data: { state: 'Failed' } }), ev('review', 2, { data: { blocking: 1 } }), ev('push', 3)))
-  assert.equal(g.length, 1)
-  assert.deepEqual(stepBadge(g[0]), { label: '1 finding', tone: 'danger' })
+const step = (e) => ({ key: `e${e.id}`, at: e.at, actor: 'ci', namespace: 'ns', project: 'p', type: 'event', event: e })
+const badgeOf = (kind, data = {}, ctx) => {
+  const b = stepBadges(step(ev(kind, 1, { data })), ctx)
+  assert.equal(b.length, 1)
+  return b[0]
+}
+const b = (label, tone) => ({ label, tone })
+
+test('stepBadges: every kind has its badge in the words and tone of its card', () => {
+  const rows = [
+    ['run.started', {}, b('running', 'progress')],
+    ['run.finished', { result: 'Failed' }, b('Failed', 'danger')],
+    ['run.finished', {}, b('done', 'neutral')],
+    ['push', {}, b('pushed', 'info')],
+    ['checkpoint', { reason: 'budget' }, b('budget', 'warning')],
+    ['checkpoint', {}, b('checkpoint', 'warning')],
+    ['ci', { state: 'Failed' }, b('Failed', 'danger')],
+    ['ci', { state: 'weird' }, b('weird', ciTone('weird'))],
+    ['ci', {}, b('CI', ciTone(undefined))],
+    ['ci.started', {}, b('CI running', 'progress')],
+    ['review', { blocking: 2, reviewErrors: 1 }, b('2 findings', 'danger')],
+    ['review', { blocking: 1 }, b('1 finding', 'danger')],
+    ['review', { reviewErrors: 1 }, b('review errors', 'warning')],
+    ['review', {}, b('review clean', 'success')],
+    ['merged', {}, b('merged', 'success')],
+    ['closed', {}, b('closed', 'muted')],
+    ['item.skipped', {}, b('skipped', 'muted')],
+    ['autopilot', { phase: 'building' }, b('building', 'progress')],
+    ['autopilot', {}, b('autopilot', 'progress')],
+    ['autopilot.paused', {}, b('paused', 'warning')],
+    ['autopilot.resumed', {}, b('resumed', 'success')],
+    ['milestone.started', {}, b('started', 'progress')],
+    ['hold.set', {}, b('held', 'warning')],
+    ['hold.cleared', {}, b('lifted', 'success')],
+    ['problem.opened', {}, b('problem', 'danger')],
+    ['problem.resolved', {}, b('resolved', 'success')],
+    ['needs', {}, b('needs you', 'warning')],
+    ['prompt.posted', { promptID: 'q1' }, b('question', 'info')],
+    ['prompt.answered', {}, b('answered', 'success')],
+    ['prompt.closed', {}, b('closed', 'muted')],
+    ['release.decided', {}, b('decided', 'neutral')],
+    ['release.started', {}, b('started', 'progress')],
+    ['release.started', { attempt: 1 }, b('started', 'progress')],
+    ['release.started', { attempt: 2 }, b('started · attempt 2', 'progress')],
+    ['release.ended', {}, b('ended', 'neutral')],
+    ['pilot.acted', {}, b('acted', 'info')],
+    ['pilot.writeFailed', {}, b('write failed', 'danger')],
+    ['decision.recorded', {}, b('decision', 'neutral')],
+    ['proposal', {}, b('proposal', 'neutral')],
+    ['retrospective', {}, b('retrospective', 'neutral')],
+    ['note', {}, b('comment', 'neutral')],
+    ['chat.agent', {}, b('message', 'neutral')],
+    ['chat.user', {}, b('message', 'neutral')],
+  ]
+  for (const [kind, data, want] of rows) assert.deepEqual(badgeOf(kind, data), want, `${kind} ${JSON.stringify(data)}`)
+  const ended = badgeOf('release.ended', { state: 'Released' })
+  assert.deepEqual(ended, releaseEventBadge(ev('release.ended', 1, { data: { state: 'Released' } })))
+  assert.ok(ended.label && ended.label !== 'ended')
+})
+
+test('stepBadges: a loaded prompt shows its short status and tone', () => {
+  const open = { id: 'q1', state: 'open' }
+  assert.deepEqual(badgeOf('prompt.posted', { promptID: 'q1' }, { prompts: [open] }), b('open', 'warning'))
+  const answered = { id: 'q1', state: 'answered', closedReason: 'answered' }
+  assert.deepEqual(badgeOf('prompt.posted', { promptID: 'q1' }, { prompts: [answered] }), b('answered', 'success'))
+  assert.deepEqual(badgeOf('prompt.posted', { promptID: 'q2' }, { prompts: [open] }), b('question', 'info'))
+})
+
+test('stepBadges: no kind goes without a badge', () => {
+  for (const kind of Object.keys(streamActor)) {
+    const got = stepBadges(step(ev(kind, 1)))
+    assert.equal(got.length, 1, kind)
+    assert.ok(got[0].label, kind)
+  }
+  assert.deepEqual(stepBadges(cockpitFeed([ev('note', 1, { data: { body: 'hi' } })])[0]), [b('comment', 'neutral')])
+})
+
+test('stepBadges: a group shows its run, CI and review, else its newest event', () => {
+  const g = (...events) => {
+    const steps = cockpitFeed(stream(...events))
+    assert.equal(steps.length, 1)
+    assert.equal(steps[0].type, 'group')
+    return stepBadges(steps[0])
+  }
+  assert.deepEqual(
+    g(
+      ev('review', 1, { data: { blocking: 2 } }),
+      ev('run.started', 2),
+      ev('run.finished', 3, { data: { result: 'Failed' } }),
+      ev('ci', 4, { data: { state: 'Failed' } }),
+      ev('push', 5),
+      ev('ci.started', 6),
+    ),
+    [b('Failed', 'danger'), b('CI running', 'progress'), b('2 findings', 'danger')],
+  )
+  assert.deepEqual(g(ev('ci', 1, { data: { state: 'Failed' } }), ev('review', 2, { data: {} })), [b('Failed', 'danger'), b('review clean', 'success')])
+  assert.deepEqual(g(ev('push', 1), ev('push', 2)), [b('pushed', 'info')])
+  assert.deepEqual(g(ev('checkpoint', 1, { data: { reason: 'budget' } })), [b('budget', 'warning')])
+})
+
+test('stepBadges: an owner message shows the state behind its state line', () => {
+  const msg = (data, answers = []) =>
+    stepBadges({ ...step(ev('chat.user', 1, { data: { body: 'hi', ...data } })), type: 'message', message: ev('chat.user', 1, { data: { body: 'hi', ...data } }), answers })
+  assert.deepEqual(msg({}), [b('Sent', 'neutral')])
+  assert.deepEqual(msg({ state: 'queued' }), [b('Sent', 'neutral')])
+  assert.deepEqual(msg({ state: 'delivered' }), [b('Picked up', 'progress')])
+  assert.deepEqual(msg({ state: 'delivered' }, [ev('chat.agent', 2)]), [b('Answered', 'success')])
+  assert.deepEqual(msg({ state: 'answered' }), [b('Answered', 'success')])
+  assert.deepEqual(msg({ state: 'deferred' }), [b('Deferred', 'muted')])
+  assert.deepEqual(msg({ state: 'failed' }), [b('Failed', 'danger')])
 })
 
 test('stepVersion changes when a step grows', () => {

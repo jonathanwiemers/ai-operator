@@ -1,9 +1,13 @@
+import { eventMessage, messagePhase } from './chatView.ts'
 import { ciLabel, ciTone, plural, type Tone } from './format.ts'
-import type { CockpitStep, StepActor } from './stream.ts'
-import type { CIState, StreamEvent } from './types.ts'
+import { promptStatus, shortStatus } from './promptCard.ts'
+import { releaseEventBadge } from './releaseEvents.ts'
+import { promptForEvent, type CockpitStep, type StepActor } from './stream.ts'
+import type { CIState, PromptView, StreamEvent, StreamKind } from './types.ts'
 
 // The one line of a Cockpit step (R7 of "Desk: one scroll, newest first",
-// Decision 6): who acted, the summary, a state badge where the kind has one.
+// Decision 6, extended by "Desk: every Cockpit step shows its state"): who
+// acted, the summary and its state badges.
 
 export const actorLook: Record<StepActor, { label: string; icon: string }> = {
   you: { label: 'You', icon: 'i-lucide-user' },
@@ -51,34 +55,100 @@ export function runResultTone(r: string | undefined): Tone {
 
 export type StepBadge = { label: string; tone: Tone }
 
-function eventBadge(e: StreamEvent): StepBadge | undefined {
-  switch (e.kind) {
-    case 'ci': {
-      const state = e.data.state as CIState | undefined
-      return { label: state ? (ciLabel[state] ?? state) : 'CI', tone: ciTone(state) }
-    }
-    case 'review': {
-      const n = e.data.blocking ?? 0
-      if (n > 0) return { label: `${n} ${plural(n, 'finding')}`, tone: 'danger' }
-      return e.data.reviewErrors ? { label: 'review errors', tone: 'warning' } : { label: 'review clean', tone: 'success' }
-    }
-    case 'run.finished':
-      return { label: e.data.result || 'done', tone: runResultTone(e.data.result) }
-    default:
-      return undefined
-  }
+// BadgeContext is what a badge needs beyond its event: the loaded prompts
+// for prompt.posted.
+export type BadgeContext = { prompts?: PromptView[] }
+
+const badge = (label: string, tone: Tone): StepBadge => ({ label, tone })
+
+// kindBadge is the badge of each kind, in the words and tone of its card
+// (EventCard), or the kind's name in neutral where it has no state. A
+// Record over StreamKind fails the type check on a new kind.
+const kindBadge: Record<StreamKind, (e: StreamEvent, ctx: BadgeContext) => StepBadge> = {
+  'run.started': () => badge('running', 'progress'),
+  'run.finished': (e) => badge(e.data.result || 'done', runResultTone(e.data.result)),
+  push: () => badge('pushed', 'info'),
+  checkpoint: (e) => badge(e.data.reason || 'checkpoint', 'warning'),
+  ci: (e) => {
+    const state = e.data.state as CIState | undefined
+    return badge(state ? (ciLabel[state] ?? state) : 'CI', ciTone(state))
+  },
+  'ci.started': () => badge('CI running', 'progress'),
+  review: (e) => {
+    const n = e.data.blocking ?? 0
+    if (n > 0) return badge(`${n} ${plural(n, 'finding')}`, 'danger')
+    return e.data.reviewErrors ? badge('review errors', 'warning') : badge('review clean', 'success')
+  },
+  merged: () => badge('merged', 'success'),
+  closed: () => badge('closed', 'muted'),
+  'item.skipped': () => badge('skipped', 'muted'),
+  autopilot: (e) => badge(e.data.phase || 'autopilot', 'progress'),
+  'autopilot.paused': () => badge('paused', 'warning'),
+  'autopilot.resumed': () => badge('resumed', 'success'),
+  'milestone.started': () => badge('started', 'progress'),
+  'hold.set': () => badge('held', 'warning'),
+  'hold.cleared': () => badge('lifted', 'success'),
+  'problem.opened': () => badge('problem', 'danger'),
+  'problem.resolved': () => badge('resolved', 'success'),
+  needs: () => badge('needs you', 'warning'),
+  'prompt.posted': (e, ctx) => {
+    const p = promptForEvent(e, ctx.prompts)
+    return p ? badge(shortStatus(p), promptStatus(p).tone) : badge('question', 'info')
+  },
+  'prompt.answered': () => badge('answered', 'success'),
+  'prompt.closed': () => badge('closed', 'muted'),
+  'release.decided': () => badge('decided', 'neutral'),
+  'release.started': (e) => {
+    const n = e.data.attempt ?? 0
+    return badge(n > 1 ? `started · attempt ${n}` : 'started', 'progress')
+  },
+  'release.ended': (e) => releaseEventBadge(e) ?? badge('ended', 'neutral'),
+  'pilot.acted': () => badge('acted', 'info'),
+  'pilot.writeFailed': () => badge('write failed', 'danger'),
+  'decision.recorded': () => badge('decision', 'neutral'),
+  proposal: () => badge('proposal', 'neutral'),
+  retrospective: () => badge('retrospective', 'neutral'),
+  note: () => badge('comment', 'neutral'),
+  'chat.agent': () => badge('message', 'neutral'),
+  'chat.user': () => badge('message', 'neutral'),
 }
 
-// stepBadge is the state badge of a step: a CI result, review findings or a
-// run outcome; a group's is its newest such event's. Other kinds have none.
-export function stepBadge(s: CockpitStep): StepBadge | undefined {
-  if (s.type === 'event') return eventBadge(s.event)
-  if (s.type !== 'group') return undefined
-  for (let i = s.events.length - 1; i >= 0; i--) {
-    const b = eventBadge(s.events[i]!)
-    if (b) return b
+// The badge of an owner message, by the state behind its state line.
+const phaseBadge: Record<ReturnType<typeof messagePhase>, StepBadge> = {
+  sending: badge('Sending', 'neutral'),
+  sent: badge('Sent', 'neutral'),
+  pickedUp: badge('Picked up', 'progress'),
+  answered: badge('Answered', 'success'),
+  deferred: badge('Deferred', 'muted'),
+  notSent: badge('Not sent', 'danger'),
+  failed: badge('Failed', 'danger'),
+}
+
+// A folded group's outcomes, in the order their badges show.
+const groupOutcomes: StreamKind[][] = [['run.started', 'run.finished'], ['ci', 'ci.started'], ['review']]
+
+// stepBadges are the state badges of a step, never none: one for an event,
+// a message or a note thread; for a group one each for its newest run, CI
+// and review, or without any its newest event's.
+export function stepBadges(s: CockpitStep, ctx: BadgeContext = {}): StepBadge[] {
+  switch (s.type) {
+    case 'event':
+      return [kindBadge[s.event.kind](s.event, ctx)]
+    case 'notes':
+      return [badge('comment', 'neutral')]
+    case 'message':
+      return [phaseBadge[messagePhase(eventMessage(s.message), s.answers.length > 0)]]
+    case 'group': {
+      const out: StepBadge[] = []
+      for (const kinds of groupOutcomes) {
+        const e = s.events.filter((x) => kinds.includes(x.kind)).at(-1)
+        if (e) out.push(kindBadge[e.kind](e, ctx))
+      }
+      const last = s.events.at(-1)
+      if (!out.length && last) out.push(kindBadge[last.kind](last, ctx))
+      return out
+    }
   }
-  return undefined
 }
 
 // stepVersion changes when a step grew (an answer, a folded event), so the
