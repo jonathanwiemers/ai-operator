@@ -49,6 +49,10 @@ What exists:
   count.
 - With default settings the behaviour stays as before; existing tests pass
   unchanged.
+- Desk work follows [Scrolling and order](../../docs/contributing/web-ui.md#scrolling-and-order):
+  one vertical scroller (the page body), chats and growing lists newest
+  first with 20 entries and *Show older*, logs oldest first. Drop this line
+  for a milestone that does not touch the Desk.
 - When a requirement has to be narrowed, open a follow-up issue and say so
   in the steering log; every R has an issue or a steering log line.
 - No new dependencies.

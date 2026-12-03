@@ -76,5 +76,10 @@
   [UI kit](docs/contributing/web-ui.md#ui-kit) section, and `npm test`
   (`raw-control`) fails on raw controls elsewhere; and keep the axe check
   green (`docs/contributing/accessibility.md`).
+- Desk pages have one vertical scroller, the page body; no card, pane, chat or
+  log scrolls on its own (`raw-scroll`). Chats and growing lists read from the
+  top: text box first and not pinned, newest first, 20 entries, *Show older*
+  at the bottom; logs stay oldest first
+  ([Scrolling and order](docs/contributing/web-ui.md#scrolling-and-order)).
 - Write and review milestone specs with the `milestone-spec` skill
   (`skills/milestone-spec/`).

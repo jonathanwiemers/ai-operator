@@ -83,7 +83,6 @@ and replaces its Decisions 2 and 3. The rules are in
 
 ## Steering log
 
-
 - R5 (#942): the Decisions tabs, the Inbox (Open and Handled), the Plans
   list and the research runs show the newest 20 with *Show older*. The
   "N new" button is wired on the Decisions tabs only; the Inbox, Plans and
@@ -105,3 +104,14 @@ and replaces its Decisions 2 and 3. The rules are in
   and the feed lead there) but have no list of their own any more. The
   plain Cockpit opens no thread; the problem route shows the card, then
   the thread in the page flow.
+- 2026-12-03 `desk-rules-docs` (R10, #947): `CLAUDE.md`, the web-ui
+  "Scrolling and order" section, the milestone-spec template and the
+  Desk guides carry the rules. R1 (`afb5dd62`), R2 (`d764d47f`), R3
+  (`8874ee81`), R4 (`1f64c856`) and R6 (`96ecb57e`) landed as specified; the
+  `raw-scroll` check went from a report to enforced with R4. R9 landed in
+  `53fbe30e`: project and Overview steps carry milestone and project chips
+  that link; they are no filter, so the Overview still has no issue filter,
+  as issue numbers repeat across projects.
+- Docs screenshots (R10): not retaken here. The Cockpit screenshots of the
+  docs show the Desk after the earlier milestone issues; run
+  `make docs-screenshots` in an `agent-web` pod to refresh them.

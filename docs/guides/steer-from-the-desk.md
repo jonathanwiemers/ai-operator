@@ -23,38 +23,27 @@ read from the top like a pull request.
 
 - **The composer** comes first: the message box to the pilot, see
   [Talk to the pilot](#talk-to-the-pilot). It scrolls with the page.
-- **The latest exchange** with the pilot sits under it: your last message
-  and the pilot's answer. *Show earlier* shows older exchanges, 5 at a time.
-- **Pinned cards** follow: open problems, the pilot's proposals and
+- **Where it stands** is a card under it: one line on what the milestone does and waits for, with the buttons of the top need ([more](desk.md#where-it-stands)).
+- **The needs** are rows of that card: open problems, the pilot's proposals and
   open questions. You answer each one in place: pick an option, click
   *Accept* or *Reject*, or write in its thread. A link with `#problem-…` or
   `#prompt-…`, and every Inbox entry, opens the Cockpit with that card open
   and in view.
-- **Threads** come below the toolbar: one per issue, and a *Milestone*
-  thread for events without an issue. The thread with the newest activity
-  is on top. Its header shows the issue, its state and, while an agent
-  works on it, the step with its time, such as *Implementing · 4 min*. With
-  the `transcript` grant a running issue's thread has a closed *Live
-  transcript* ([more](desk.md#live-transcript)). It lists its newest 3
-  events first; *Show N more* shows the rest. **Shown events** are what the
-  pilot did and why, merges and the milestone's state changes. A pilot
-  action about an issue shows there too.
-- **Decisions** are events in their issue's thread: ID, title, choice and *Revisit* ([Decisions tab](decisions.md)). The ID opens the card there. A replaced one says *Superseded by …*.
-- **Folded groups** hold the rest. The runs, CI rounds, reviews and
-  checkpoints of a thread between two shown events become one closed line,
-  such as *#712 · 3 runs, 2 CI rounds, review clean*. Click it, or press
-  Enter on it, to open its event cards. *Expand all* in the toolbar opens
-  every group; *Search the Cockpit* on the right finds an event.
+- **The feed** comes below the toolbar: one list of **steps**, newest first. A step is one line: who acted (*You*, *Pilot*, *Operator*, *Agent* or *CI*), a short summary, the issue, a badge where it has one, and the time. Click a step to open its card, with links and the run log. Click the issue chip (*#919*) to see only that issue's steps; the chip above the feed (*#919 ×*) clears it. With the `transcript` grant a filtered running issue offers its *Live transcript* ([more](desk.md#live-transcript)). **Shown steps** are what the pilot did and why, merges and the milestone's state changes.
+- **Decisions** are steps of their issue: ID, title, choice and *Revisit* ([Decisions tab](decisions.md)). The ID opens the card there. A replaced one says *Superseded by …*.
+- **Folded steps** hold the rest. Runs, pushes, CI rounds and reviews of one issue that follow each other become one step, such as *#712 · 3 runs, 2 CI rounds, review clean*. *Expand all* in the toolbar opens every step; *Search the Cockpit* on the right finds an event.
 
-*Load older* at the bottom pages back in time.
+The feed shows the newest 20 steps. *Show older* at the bottom shows 20 more. If a step arrives while you read further down, the page stays where it is and an *N new* button takes you back to the top.
+
+**Your message and its answer** are one step. A line under your message says *Sent*, then *Pilot picked it up*, then *Answered*, with the time while it waits. The answer appears under your message without a reload, and a fresh answer lifts the step to the top.
 
 ### The panel
 
 Beside the stream, the **Now & next** sidebar shows what goes on:
 
 - **Running**: the issues an agent works on, with the step and its time,
-  such as "#712 implementing · 4 min". A row opens the issue's thread in
-  the Cockpit. If you may watch the transcript, the thread opens with its
+  such as "#712 implementing · 4 min". A row opens the issue's steps in
+  the Cockpit. If you may watch the transcript, they open with its
   live transcript.
 - **Waiting**: issues waiting for CI, and held issues with the reason.
 - **Up next**: the next 5 issues, such as "#717 after #712". *+N more*
@@ -76,15 +65,14 @@ same feed, but no composer:
 
 - **A project's Cockpit** spans its milestones. A [*Where it stands*](desk.md#where-it-stands) card for each milestone that needs you sits
   under the milestone's name, and *Talk to the pilot* opens that milestone's Cockpit.
-  Its threads show their milestone's name. *Now & next* groups *Running*
+  Its steps show their milestone's chip (*%68*). *Now & next* groups *Running*
   and *Waiting* by milestone; a row opens the issue's thread in its
   milestone's Cockpit. *Up next* is of the milestone that runs first, and
   *Milestones* is the project's queue. *History* (closed at first) has the
   companions and the last 30 days: a day pages the Cockpit back to it.
 - **The Overview's Cockpit** spans all your projects. It pins the open
   Inbox items as short cards that open their card in the milestone's
-  Cockpit. It shows merges and milestone state changes, and folds the rest
-  per project. Its Now & next sidebar has a card per project.
+  Cockpit. Its steps show a project chip and a milestone chip, with merges and milestone state changes. Its Now & next sidebar has a card per project.
 
 ## Talk to the pilot
 

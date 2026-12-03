@@ -40,8 +40,8 @@ inert: no mentions besides the owners', no quick actions.
 
 Open the milestone and its *Cockpit* tab: it starts with *Message the pilot*, the
 message box, under the pilot's autonomy, cost and a link to its task. Your
-message and the pilot's answer show right under it, as the latest exchange;
-*Show earlier* shows older ones. Old links with `?pilot=1` or
+message is the top step of the feed and the pilot's answer lands under it;
+*Show older* shows older steps. Old links with `?pilot=1` or
 `?tab=pilot` open the Cockpit tab.
 Stuck issues have their [problem thread](#the-problem-thread) on their problem page, linked from the *Cockpit*'s [*Where it stands*](desk.md#where-it-stands) card. Type your question there; the answer comes in the
 same thread.

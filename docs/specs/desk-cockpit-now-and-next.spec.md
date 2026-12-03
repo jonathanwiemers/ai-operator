@@ -11,6 +11,8 @@ the acceptance, and the [Steering log](#steering-log). It builds on
 [Desk API](../reference/desk-api.md) and
 [Web UI development](../contributing/web-ui.md#cockpit).
 
+Note: the milestone [Desk: one scroll, newest first, and a Cockpit that reads like a chat of steps](desk-chat-feed.spec.md) replaced Decisions 2 and 3 (issue threads and their headers) with one feed of steps, and Decision 1's Needs you cards with a *Where it stands* card.
+
 ## Goal
 
 1. A milestone's Cockpit reads from the top, like a pull request: the

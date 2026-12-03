@@ -177,9 +177,7 @@ need you come first, idle ones fold into one "Idle:" line, and *Recently done* s
 The *Cockpit* tab is the [Cockpit](../concepts/glossary.md#cockpit) across all your projects:
 
 - **Pinned**: the open items of the [Inbox](#inbox) of every project. A click opens the item's card in its milestone's Cockpit, where you answer it.
-- **The threads**: one per project, the newest activity on top, with merges
-  and milestone state changes. The rest folds into closed lines; click one,
-  or switch on *Expand all*.
+- **The feed**: [steps](#the-feed) of all projects, newest first, each with its project and milestone chip, with merges and milestone state changes.
 
 There is no message box. The **Now & next** sidebar beside the stream has
 one card per project:
@@ -213,7 +211,7 @@ A project page has the tabs *Milestones | History | Cockpit | Decisions | Metric
 - **History**: the [milestones that are finishing](steer-from-the-desk.md#the-queue-and-finishing), with *Close issue*, then every done milestone, newest first, up to 200.
 - **Cockpit**: the stream of all the project's milestones. On top is a [*Where it stands*](#where-it-stands) card for every milestone that waits for you, each under the milestone's name, answered there.
   *Talk to the pilot* opens that milestone's Cockpit, which has the message box; the project page has none.
-  Below come a line per running issue that links to its milestone, a search, and one thread per milestone and issue, the newest activity on top, with runs, CI and reviews folded into groups (open one, or *Expand all*).
+  Below come a line per running issue that links to its milestone, a search, and one [feed of steps](#the-feed), newest first, each with its milestone chip.
 - **Decisions**: the [decisions](decisions.md) of all milestones, or of the one you pick in the *Milestone* select.
 - **Metrics**: what the project's agent calls cost, with its lines of code.
 - **Plans**: the project's [plans](write-a-milestone.md#draft-it-in-the-desk)
@@ -228,20 +226,22 @@ Old links open where their content is now: `?tab=activity` and `stream` open *Co
 
 ## A milestone
 
-A milestone page opens on *Issues*. Its tabs are *Issues | Timeline | Cockpit | Decisions | Metrics*, and *Retrospective* once written; *Timeline* (the issue timeline, full width) shows only with the research database. *Cockpit* counts what waits for you. It starts with the [message box to the pilot](#message-the-pilot) and your latest exchange with it, then the [*Where it stands*](#where-it-stands) card,
-a search, and one thread per issue, the newest activity on top, with runs, CI and reviews folded into groups (open one, or *Expand all*).
+A milestone page opens on *Issues*. Its tabs are *Issues | Timeline | Cockpit | Decisions | Metrics*, and *Retrospective* once written; *Timeline* (the issue timeline, full width) shows only with the research database. *Cockpit* counts what waits for you. It starts with the [message box to the pilot](#message-the-pilot), then the [*Where it stands*](#where-it-stands) card,
+a search, and the [feed of steps](#the-feed), newest first.
 The tab is in the address, so you can link to it; a link to a card (`#prompt-…`, `#issue-…`) without `?tab=` opens *Cockpit*.
-The *Now & next* sidebar on the right shows what runs (with the step and its time), what waits (for CI, or held with the reason), what comes next and the next milestones. A running or waiting row opens the issue's thread in the Cockpit. *Collapse Now & next* shrinks it to a rail with the counts, and your browser keeps that choice on every page. Below 1180 px, and on the Issues tab, a one-line strip under the header ("1 running · 2 waiting · next #717") opens it from the right; Escape closes it.
+The *Now & next* sidebar on the right shows what runs (with the step and its time), what waits (for CI, or held with the reason), what comes next and the next milestones. A running or waiting row opens the issue's steps in the Cockpit. *Collapse Now & next* shrinks it to a rail with the counts, and your browser keeps that choice on every page. Below 1180 px, and on the Issues tab, a one-line strip under the header ("1 running · 2 waiting · next #717") opens it from the right; Escape closes it.
 
 Old links to the former tabs open where their content is now, and the address changes to match: `?tab=activity`, `stream`, `needs` and `pilot` open *Cockpit*, `?panel=decisions` the *Decisions* tab (`?tab=decisions`), and `?tab=board` the *Board* view of *Issues* (`?tab=issues&view=board`).
 
+### The feed
+
+The Cockpit is one list of **steps**, newest first. A step is one line: who acted (*You*, *Pilot*, *Operator*, *Agent* or *CI*), a short summary, the issue, a badge such as the CI result, and the time. Click the line to expand it into the full card, with links and the run log. Click the issue chip to show only that issue's steps; *#919 ×* clears it. Runs, pushes and CI rounds of one issue that follow each other fold into one step.
+
+The feed shows 20 steps; *Show older* shows 20 more. When a step arrives while you read further down, the page stays put and *N new* jumps back to the top. Your message and the pilot's answer are one step with a state line: *Sent*, *Pilot picked it up*, *Answered*.
+
 ### Where it stands
 
-A card under the message box says in one line what the milestone does, for
-example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When
-nothing needs you, it says what the milestone waits for (`#920 ready to
-land`). The top need follows with its buttons: the pause or hold with its
-remedies (*Retry*, *Skip*, *Resume*), a question with its options, or a
+A card under the message box says in one line what the milestone does, for example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When nothing needs you, it says what the milestone waits for (`#920 ready to land`). The top need follows with its buttons: the pause or hold with its remedies (*Retry*, *Skip*, *Resume*), a question with its options, or a
 pilot proposal with *Accept* and *Reject*. The other needs are rows you expand; the *Cockpit* tab counts them all.
 Each [problem](../concepts/glossary.md#problem-thread) has its own page (*Open its problem*, or a `#prompt-Q3` or `#problem-280` link):
 the card, then the problem's **thread**, with one place to act ([The problem thread](pilot.md#the-problem-thread)).
@@ -288,9 +288,9 @@ See [Read and revisit decisions](decisions.md).
 ### Message the pilot
 
 The Cockpit starts with *Message the pilot*: the pilot's autonomy, cost and
-task link, then the box. Your latest message and the pilot's answer show
-right under it; *Show earlier* shows older exchanges. A done milestone has
-none. See [Talk to the pilot](steer-from-the-desk.md#talk-to-the-pilot).
+task link, then the box. Your message shows at once as the top step of the feed, with
+its state under it, and the answer lands under it. A done milestone has
+no box. See [Talk to the pilot](steer-from-the-desk.md#talk-to-the-pilot).
 
 ### Retrospective
 

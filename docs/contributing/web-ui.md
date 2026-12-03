@@ -1287,10 +1287,13 @@ scrolls. `web/src/ui/DeskChat.vue` renders `UChatPrompt` and one
   controls under the text box (a prompt's options, the pause cards),
   `prompt` replaces the text box (the [composer](#composer) with targets
   and commands). `noPrompt` leaves it out.
-- **Where.** The problem thread, the plan chat (`PlanChat.vue`) and the
-  issue stream; the Cockpit has its own stream ([Cockpit](#cockpit)) and
-  uses no `DeskChat` there. The problem thread still sits in a sticky pane
-  until R4 of the "Desk: one scroll" milestone removes it.
+- **Where.** The problem thread, the plan chat (`PlanChat.vue`), the issue
+  stream and the task's Conversation, all in the normal page flow, none in
+  a sticky pane or a box with a height. The Cockpit has its own feed
+  ([Cockpit](#cockpit)) and uses no `DeskChat`, but the same order and
+  state line. Logs (`TaskLogs`, `LiveTranscript`) are no chats: they stay
+  oldest first, show the last 200 lines and *Show earlier lines* above
+  them.
 
 ### Timeline
 
@@ -2024,6 +2027,9 @@ toolbar, the issue filter's chip, "N new", the steps newest first, and
   (`liveLines` of the `liveTasks` prop) offers its `LiveTranscript` in a
   `UCollapsible`, opened by `?live=1`. The Overview has no filter: issue
   numbers repeat across projects, so its issue shows as plain text.
+- **Where it happened.** On a project Cockpit a step also shows a `%iid`
+  milestone chip, on the Overview a project chip too (`scopeKind` of
+  `CockpitStep.vue`); both are links, not filters.
 - **Event links.** `#event-<id>` opens the step that holds the event
   (`holdsEvent`), within the window, and `cockpitEventLink.ts` scrolls,
   focuses and highlights its card.
