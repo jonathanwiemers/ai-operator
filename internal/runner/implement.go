@@ -312,7 +312,7 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 		return err
 	}
 	roleNotes = append(routeNotes, roleNotes...)
-	inv := roleInvocation(role, implementSystemPrompt, implementTools, implementSchemaFor(run.types), false)
+	inv := roleInvocation(role, implementSystemPrompt, implementTools, implementSchemaFor(run.types, task.Spec.DependencyUpdate != nil), false)
 	inv.Role, inv.Kind = "implement", aiv1.CallKindImplement
 	if run.companion != nil {
 		inv.Companion = run.companion.slug
@@ -334,7 +334,7 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 		// grows too big (claude only, see withStepGate).
 		inv.StepGateMaxLines = run.spec.MaxStepLines(profile)
 		inv.SystemPrompt += stepsNote(inv.StepGateMaxLines) + conventionalPointer(run.types)
-		inv.JSONSchema = implementStepSchemaFor(run.types)
+		inv.JSONSchema = implementStepSchemaFor(run.types, task.Spec.DependencyUpdate != nil)
 	}
 	inv.DisallowedTools = implementDenied
 	// A session another engine continued meanwhile has missed that work:
@@ -626,7 +626,7 @@ func (run *implementRun) implement(ctx context.Context) error {
 		answer.Status = "done" // an engine that ignored the schema
 	}
 	// Fix rounds and later calls finish their work in one go.
-	inv.SystemPrompt, inv.JSONSchema, inv.StepGateMaxLines = run.plainSystem, implementSchemaFor(run.types), 0
+	inv.SystemPrompt, inv.JSONSchema, inv.StepGateMaxLines = run.plainSystem, implementSchemaFor(run.types, run.task.Spec.DependencyUpdate != nil), 0
 	return nil
 }
 

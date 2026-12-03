@@ -218,3 +218,49 @@ func TestHandoverSetsTheImplementTasksDependencyUpdate(t *testing.T) {
 		t.Fatalf("the base moved: %+v", du)
 	}
 }
+
+// A fix that grew holds its issue in the queue: each hold cause on the
+// implement task makes the entry wait with the run's reason, and a lifted
+// hold queues it again.
+func TestHandoverMirrorsTheFixHold(t *testing.T) {
+	for _, reason := range []string{
+		"the fix is bigger than 300 lines",
+		"the fix would change behaviour",
+		"the fix needs more extra bumps than allowed (4), d was not in the assessment",
+	} {
+		t.Run(reason, func(t *testing.T) {
+			e, _ := newHandoverEnv(t, false)
+			e.assess45(aiv1.VerdictSameBehaviour, "")
+			e.reconcile()
+			iid := e.entry45().Issue
+			e.gl.SetLabels(iid, "agent::ready")
+			e.reconcile()
+			e.reconcile()
+			name := e.taskOf(iid)
+			e.patchStatus(name, func(s *aiv1.AgentTaskStatus) {
+				s.Run.NeedsInputCause = aiv1.NeedsInputDependencyHold
+				s.Run.Dependency = &aiv1.DependencyRunReport{OwnLines: 400, HoldReason: reason}
+			})
+			e.gl.SetLabels(iid, "agent::needs-input")
+			e.reconcile()
+			en := e.entry45()
+			if en.Handover != aiv1.HandoverWaiting || en.WaitingReason != reason || en.WaitingSince == nil || en.Issue != iid {
+				t.Fatalf("held fix: %+v", en)
+			}
+			if it := e.looseItem(iid); finished(it) {
+				t.Fatalf("the issue stays in the queue: %+v", it)
+			}
+			e.reconcile()
+			if got := e.entry45(); !got.WaitingSince.Equal(en.WaitingSince) {
+				t.Fatalf("waiting since moved: %+v", got)
+			}
+			// The owner lets it go on: the next run has no hold.
+			e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.Run.NeedsInputCause = "" })
+			e.gl.SetLabels(iid, "agent::working")
+			e.reconcile()
+			if en := e.entry45(); en.Handover != aiv1.HandoverQueued || en.WaitingReason != "" || en.WaitingSince != nil {
+				t.Fatalf("lifted hold: %+v", en)
+			}
+		})
+	}
+}

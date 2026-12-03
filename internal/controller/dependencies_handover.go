@@ -40,12 +40,16 @@ func (p *projectPoll) handOverDependencies(ctx context.Context) error {
 	}
 	var errs []error
 	for i := range task.Status.Dependencies.Entries {
-		if !handOverDue(task.Status.Dependencies.Entries[i]) {
+		due := handOverDue(task.Status.Dependencies.Entries[i])
+		run := p.handedOverRun(task.Status.Dependencies.Entries[i])
+		if !due && run == nil {
 			continue
 		}
 		orig := task.DeepCopy()
 		e := &task.Status.Dependencies.Entries[i]
-		if err := p.handOverEntry(ctx, e); err != nil {
+		if !due {
+			p.mirrorFixHold(e, run)
+		} else if err := p.handOverEntry(ctx, e); err != nil {
 			errs = append(errs, fmt.Errorf("!%d: %w", e.MR, err))
 		}
 		if !equality.Semantic.DeepEqual(orig.Status.Dependencies.Entries[i], *e) {
@@ -62,6 +66,39 @@ func (p *projectPoll) handOverDependencies(ctx context.Context) error {
 func handOverDue(e aiv1.DependencyEntry) bool {
 	return e.State == aiv1.DependencyAssessed && e.HeadSHA != "" && e.AssessedSHA == e.HeadSHA &&
 		(e.Handover == "" || e.Handover == aiv1.HandoverWaiting && e.Issue == 0)
+}
+
+// handedOverRun is the run status of the implement task of e's queue issue
+// while e is queued or waiting with it; nil otherwise. A waiting entry
+// without HandedOver was never queued (a refused take): no fix holds it.
+func (p *projectPoll) handedOverRun(e aiv1.DependencyEntry) *aiv1.RunStatus {
+	if e.Issue == 0 || e.HandedOver == nil || e.Handover != aiv1.HandoverQueued && e.Handover != aiv1.HandoverWaiting {
+		return nil
+	}
+	for i, t := range p.tasks.Items {
+		if t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.ProjectRef == p.project.Name && t.Spec.Issue.IID == e.Issue && t.Spec.DependencyUpdate != nil {
+			return &p.tasks.Items[i].Status.Run
+		}
+	}
+	return nil
+}
+
+// mirrorFixHold shows a fix that grew on its entry (D966-P1): a queued entry
+// whose run stopped with cause dependencyHold waits with the run's hold
+// reason, the issue stays held in the queue; once the run goes on without
+// that cause, the entry is queued again.
+func (p *projectPoll) mirrorFixHold(e *aiv1.DependencyEntry, run *aiv1.RunStatus) {
+	held := run.NeedsInputCause == aiv1.NeedsInputDependencyHold
+	switch {
+	case held && e.Handover == aiv1.HandoverQueued:
+		reason := "the fix is held"
+		if run.Dependency != nil && run.Dependency.HoldReason != "" {
+			reason = run.Dependency.HoldReason
+		}
+		p.waitDependency(e, inertLine(reason, 299))
+	case !held && e.Handover == aiv1.HandoverWaiting:
+		e.Handover, e.WaitingReason, e.WaitingSince = aiv1.HandoverQueued, "", nil
+	}
 }
 
 // handOverEntry applies e's verdict to its handover.

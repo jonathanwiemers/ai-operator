@@ -440,6 +440,14 @@ type ImplementAnswer struct {
 	Prompts   []QuestionPrompt `json:"prompts,omitempty"`
 	Decisions []Decision       `json:"decisions"`
 	Handoff   string           `json:"handoff"`
+	// Dependency is the report of a dependency update run, nil on others.
+	Dependency *DependencyAnswer `json:"dependency,omitempty"`
+}
+
+// DependencyAnswer is the implementer's report on a dependency update.
+type DependencyAnswer struct {
+	BehaviourChanged bool     `json:"behaviourChanged"`
+	Bumped           []string `json:"bumped"`
 }
 
 // asks reports whether the implementer asked anything.

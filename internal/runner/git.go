@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-logr/logr"
 
+	"github.com/jonathanwiemers/ai-operator/internal/difflines"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
@@ -468,6 +469,48 @@ func (m *Mirror) CommitsAhead(ctx context.Context, base, branch string) (int, er
 func (m *Mirror) HasChanges(ctx context.Context, base, head string) bool {
 	_, err := m.run(ctx, false, "diff", "--quiet", "--end-of-options", "refs/remotes/origin/"+base+"..."+head)
 	return err != nil
+}
+
+// ProductionLines counts the added plus deleted lines of production files
+// (difflines.Category) between the commit base and branch, as git diff
+// --numstat reports them. It reads refs/heads/<branch> when the mirror has it,
+// else origin/<branch>. Binary files count nothing; a rename counts its new
+// path.
+func (m *Mirror) ProductionLines(ctx context.Context, base, branch string) (int, error) {
+	head := "refs/remotes/origin/" + branch
+	if _, ok := m.resolve(ctx, "refs/heads/"+branch); ok {
+		head = "refs/heads/" + branch
+	}
+	out, err := m.run(ctx, false, "diff", "--numstat", "-z", "--end-of-options", base+".."+head)
+	if err != nil {
+		return 0, err
+	}
+	return productionLines(out), nil
+}
+
+// productionLines sums git diff --numstat -z output over production files.
+// A record is "added\tdeleted\tpath\0", or for a rename
+// "added\tdeleted\t\0old\0new\0".
+func productionLines(numstat string) int {
+	fields := strings.Split(numstat, "\x00")
+	n := 0
+	for i := 0; i < len(fields); i++ {
+		parts := strings.SplitN(fields[i], "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		path := parts[2]
+		if path == "" && i+2 < len(fields) {
+			path, i = fields[i+2], i+2
+		}
+		if difflines.Category(path) != difflines.Production {
+			continue
+		}
+		added, _ := strconv.Atoi(parts[0]) // "-" for a binary file
+		deleted, _ := strconv.Atoi(parts[1])
+		n += added + deleted
+	}
+	return n
 }
 
 // pinFiles are the toolchain pins the implementer installs (toolchainsNote).

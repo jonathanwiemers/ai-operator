@@ -49,8 +49,14 @@ func (run *implementRun) report(ctx context.Context) error {
 	// Report back and move the issue to the next column - unless another
 	// run was requested meanwhile, in which case the issue stays "working".
 	// The run log covers the steps up to here.
-	needsInput := answer.Status == "needs_input" || answer.asks()
+	// A dependency fix that grew is held for an owner (D966-P1): it stops
+	// in needs-input whatever the agent answered.
+	hold := run.dependencyReport(ctx)
+	needsInput := answer.Status == "needs_input" || answer.asks() || hold != ""
 	run.needsInput = needsInput
+	if hold != "" {
+		run.notices = append(run.notices, fmt.Sprintf("Held for an owner: %s. The dependency update waits on the Dependencies page.", hold))
+	}
 	// With the CI loop, a fresh push stays in "working" until the operator
 	// has seen its pipeline go green (or hands it back); so does a fresh
 	// companion push next to a pushed home head.
@@ -122,8 +128,14 @@ func (run *implementRun) report(ctx context.Context) error {
 				out.NeedsInputCause = aiv1.NeedsInputNothingPushed
 				run.reportNothingPushed(ctx, nothingPushedText)
 			}
+			if hold != "" {
+				out.NeedsInputCause = aiv1.NeedsInputDependencyHold
+			}
 			if err := r.patchRun(ctx, func(s *aiv1.RunStatus) {
 				s.NeedsInputCause, s.NeedsInputURL = out.NeedsInputCause, out.NeedsInputURL
+				if out.Dependency != nil {
+					s.Dependency = out.Dependency // the reason goes with the cause
+				}
 			}); err != nil {
 				return s.fail(fmt.Errorf("recording the needs-input cause: %w", err))
 			}

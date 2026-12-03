@@ -177,6 +177,8 @@ type Outcome struct {
 	// into needs-input; the final patch clears them otherwise.
 	NeedsInputCause aiv1.NeedsInputCause
 	NeedsInputURL   string
+	// Dependency is the report of a dependency update run.
+	Dependency *aiv1.DependencyRunReport
 	// Questions are the agent's normalised questions (Implement runs).
 	Questions []aiv1.QuestionDraft
 	// Plan is set by spec runs: the plan in plan order.
@@ -767,6 +769,9 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		s.Summary = textutil.Truncate(out.Summary, 2000)
 		s.Questions = out.Questions
 		s.NeedsInputCause, s.NeedsInputURL = out.NeedsInputCause, out.NeedsInputURL
+		if out.Dependency != nil {
+			s.Dependency = out.Dependency
+		}
 		s.UncommittedLines = r.leftLines // the next run's Prepare drops older ones
 		s.CostUSD = aiv1.AddCost(s.CostUSD, out.CostUSD)
 		if out.Branch != "" {

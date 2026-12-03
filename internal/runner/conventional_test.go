@@ -65,17 +65,17 @@ func TestImplementSchemaFor(t *testing.T) {
 	for _, c := range []struct {
 		name, got, sum string
 	}{
-		{"implement", implementSchemaFor(nil), "e3573de24b4c383d85b92d5653e2429262143d5a8380536b228d42ead2c035f8"},
-		{"step", implementStepSchemaFor(nil), "4dffdb5a91b7f5b5a44803d9a44c10bd38ac00a0313a6f6b5e5944311a168a2a"},
+		{"implement", implementSchemaFor(nil, false), "e3573de24b4c383d85b92d5653e2429262143d5a8380536b228d42ead2c035f8"},
+		{"step", implementStepSchemaFor(nil, false), "4dffdb5a91b7f5b5a44803d9a44c10bd38ac00a0313a6f6b5e5944311a168a2a"},
 	} {
 		if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(c.got))); sum != c.sum {
 			t.Errorf("%s: the schema without Conventional Commits changed (sha256 %s)", c.name, sum)
 		}
 	}
-	if implementSchemaFor(nil) != implementSchema || implementStepSchemaFor(nil) != implementStepSchema {
+	if implementSchemaFor(nil, false) != implementSchema || implementStepSchemaFor(nil, false) != implementStepSchema {
 		t.Fatal("off returns the schemas unchanged")
 	}
-	for name, schema := range map[string]string{"implement": implementSchemaFor(testTypes), "step": implementStepSchemaFor(testTypes)} {
+	for name, schema := range map[string]string{"implement": implementSchemaFor(testTypes, false), "step": implementStepSchemaFor(testTypes, false)} {
 		var s struct {
 			Properties struct {
 				Status        struct{ Enum []string }
@@ -133,7 +133,7 @@ func TestImplementBuildPromptConventional(t *testing.T) {
 			}
 			want := implementStepSchema
 			if on {
-				want = implementStepSchemaFor(testTypes)
+				want = implementStepSchemaFor(testTypes, false)
 			}
 			if run.inv.JSONSchema != want {
 				t.Fatalf("schema:\n%s", run.inv.JSONSchema)

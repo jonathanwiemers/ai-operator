@@ -28,15 +28,41 @@ func commitTypes(wf aiv1.WorkflowSpec) []string {
 const plainCommitMessage = `"commitMessage": {"type": "string", "description": "Imperative subject line (max 72 chars), blank line, body."}`
 
 // implementSchemaFor is implementSchema; with types its commitMessage must
-// follow Conventional Commits.
-func implementSchemaFor(types []string) string {
-	return withCommitPattern(implementSchema, types)
+// follow Conventional Commits, with dep it requires the dependency report.
+func implementSchemaFor(types []string, dep bool) string {
+	return withDependency(withCommitPattern(implementSchema, types), dep)
 }
 
 // implementStepSchemaFor is implementStepSchema; with types its
-// commitMessage must follow Conventional Commits.
-func implementStepSchemaFor(types []string) string {
-	return withCommitPattern(implementStepSchema, types)
+// commitMessage must follow Conventional Commits, with dep it requires the
+// dependency report.
+func implementStepSchemaFor(types []string, dep bool) string {
+	return withDependency(withCommitPattern(implementStepSchema, types), dep)
+}
+
+// dependencyProperty is the implementer's report on a dependency update
+// (D966-P3): whether the fix changes behaviour, and the direct dependencies
+// it bumped besides the merge request's own.
+const dependencyProperty = `"dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["behaviourChanged", "bumped"],
+      "description": "Your report on the dependency update.",
+      "properties": {
+        "behaviourChanged": {"type": "boolean", "description": "true when the update or your fix would change the behaviour."},
+        "bumped": {"type": "array", "items": {"type": "string"}, "description": "Names of the direct dependencies you bumped besides the merge request's own; empty for none."}
+      }
+    },
+    "handoff":`
+
+// withDependency adds the required dependency report to an implement schema
+// when dep is set; other runs keep the schema as it is.
+func withDependency(schema string, dep bool) string {
+	if !dep {
+		return schema
+	}
+	schema = strings.Replace(schema, `"required": ["status", `, `"required": ["dependency", "status", `, 1)
+	return strings.Replace(schema, `"handoff":`, dependencyProperty, 1)
 }
 
 func withCommitPattern(schema string, types []string) string {
