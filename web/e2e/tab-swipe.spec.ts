@@ -222,6 +222,43 @@ for (const [width, height] of [[390, 844], [1024, 768]] as const) {
       await keeps(page, cockpitURL, 'Cockpit')
     })
 
+    test('a sideways swipe holds the text selection until it ends', async ({ page, baseURL }) => {
+      await open(page, baseURL, projectPath)
+      const userSelect = () => page.evaluate(() => getComputedStyle(document.documentElement).userSelect)
+      const before = await userSelect()
+      const cdp = await hold(page, await at(page, 0.8), await at(page, 0.3))
+      expect(await userSelect()).toBe('none')
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+      await lift(cdp)
+      await expect.poll(userSelect).toBe(before)
+    })
+
+    test('a spring-back restores the text selection', async ({ page, baseURL }) => {
+      await open(page, baseURL, projectCockpitPath)
+      const userSelect = () => page.evaluate(() => getComputedStyle(document.documentElement).userSelect)
+      const before = await userSelect()
+      const from = await at(page, 0.6)
+      await swipe(page, from, { x: from.x - 40, y: from.y }, { steps: 4, ms: 40 })
+      await keeps(page, cockpitURL, 'Cockpit')
+      expect(await userSelect()).toBe(before)
+    })
+
+    test('a vertical drag never holds the text selection', async ({ page, baseURL }) => {
+      await open(page, baseURL, projectCockpitPath)
+      await surface(page).locator('.scroll').evaluate((e) => {
+        const spacer = document.createElement('div')
+        spacer.style.height = '2000px'
+        e.append(spacer)
+      })
+      const userSelect = () => page.evaluate(() => getComputedStyle(document.documentElement).userSelect)
+      const before = await userSelect()
+      const from = await at(page, 0.5, 0.8)
+      const cdp = await hold(page, from, { x: from.x - 20, y: from.y - 250 })
+      expect(await userSelect()).toBe(before)
+      await lift(cdp)
+      expect(await userSelect()).toBe(before)
+    })
+
     test('a vertical drag scrolls and keeps the tab', async ({ page, baseURL }) => {
       await open(page, baseURL, projectCockpitPath)
       const scroller = surface(page).locator('.scroll')
@@ -404,6 +441,26 @@ test.describe('a mouse', () => {
     await page.mouse.down()
     await page.mouse.move(from.x - 500, from.y, { steps: 10 })
     await page.mouse.up()
+    await keeps(page, cockpitURL, 'Cockpit')
+  })
+
+  test('a mouse drag still selects text', async ({ page, baseURL }) => {
+    await open(page, baseURL, projectCockpitPath)
+    const paragraph = surface(page).locator('p:visible', { hasText: /\S{3}/ }).first()
+    await expect(paragraph).toBeVisible()
+    // Drag across the painted text itself, not the paragraph's (wider) box.
+    const box = await paragraph.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const r = range.getClientRects()[0]!
+      getSelection()?.removeAllRanges()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    })
+    await page.mouse.move(box.x + 1, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 10 })
+    await page.mouse.up()
+    expect(await page.evaluate(() => getSelection()?.toString())).not.toBe('')
     await keeps(page, cockpitURL, 'Cockpit')
   })
 })

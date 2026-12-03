@@ -8,6 +8,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import type { Tab } from '../streamTabs'
+import { holdSelection } from './holdSelection'
 import { dragOffset, lockAxis, neighbour, releaseSpeed, settle, type Axis, type Sample } from '../tabSwipe'
 
 const props = defineProps<{
@@ -55,6 +56,7 @@ let frame = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let swallow = false
 let swallowTimer: ReturnType<typeof setTimeout> | undefined
+let release: (() => void) | null = null // the text-selection hold of a sideways swipe
 
 // A touch that starts here is not a tab swipe: a sideways scroller (it
 // scrolls itself; one that is pan-y, as the tab's own scroller, does not
@@ -111,6 +113,8 @@ function onMove(e: PointerEvent): void {
     if (drag.axis === 'pending') return
     root.value?.setPointerCapture(e.pointerId)
     moving.value = true
+    // A sideways swipe selects no text and drops one this touch started; reset() releases.
+    release ??= holdSelection()
     // The click after the drag is swallowed; the flag clears itself
     // however the drag ends (pointerup, pointercancel).
     swallow = true
@@ -149,6 +153,8 @@ function reset(): void {
   settling = false
   side.value = null
   moving.value = false
+  release?.()
+  release = null
   if (track.value) {
     track.value.style.transition = ''
     track.value.style.transform = ''

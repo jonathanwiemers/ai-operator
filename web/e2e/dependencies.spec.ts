@@ -187,7 +187,7 @@ test('an owner hands a Risky row over with Go ahead, which then shows Queued wit
   await expect(page.locator('[data-dependency-menu="12"]')).toHaveCount(0)
   await page.locator('[data-dependency-menu="47"]').click()
   await page.getByRole('menuitem', { name: 'Go ahead' }).click()
-  await expect(page.getByText('Go ahead sent')).toBeVisible()
+  await expect(page.getByText('Go ahead sent', { exact: true })).toBeVisible()
   expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/go'])
   await expect(state(page, 47)).toContainText('Queued')
   await expect(state(page, 47).getByRole('link', { name: '#80' })).toBeVisible()

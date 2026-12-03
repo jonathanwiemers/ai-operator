@@ -1067,6 +1067,11 @@ that start on it do nothing. Sideways scrollers keep their own panning.
   back gesture;
 - while text is selected (`getSelection()`).
 
+A touch that locks sideways holds the page's text selection through
+`holdSelection` (`web/src/ui/holdSelection.ts`), the same way as the queue
+drag: it clears any selection and blocks selection and the touch callout
+until `reset()`. A vertical scroll and a mouse hold nothing.
+
 An open sheet or dialog is teleported over the page and takes the touch
 itself.
 
