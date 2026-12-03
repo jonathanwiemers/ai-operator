@@ -253,6 +253,36 @@ test.describe('project sets in the rail', () => {
       await expect(head.locator('[data-set-counts]')).toHaveText('3 active · 12 dormant · 2 excluded · 1 explicit')
       await expect(head).toContainText('discovered')
 
+      // The header is a button, which centres text by default: both lines
+      // start on the left, after the icon, with the gap of a project row.
+      expect(await head.evaluate((e) => getComputedStyle(e).textAlign)).toMatch(/^(start|left)$/)
+      const geo = await rail.evaluate((root) => {
+        const textLeft = (el: Element) => {
+          const r = document.createRange()
+          r.selectNodeContents(el)
+          return Math.min(...Array.from(r.getClientRects()).map((x) => x.left))
+        }
+        const iconRight = (host: Element) => {
+          const i = host.querySelector('[data-slot="linkLeadingIcon"]') ?? host.querySelector('svg')
+          return i!.getBoundingClientRect().right
+        }
+        const h = root.querySelector('[data-rail-set]')!
+        const btn = h.closest('button')!
+        const [name, sub] = Array.from(h.children) as [Element, Element]
+        const row = root.querySelector('a[href="/projects/team-a/shop"]')!
+        const rowName = row.querySelector('[data-slot="linkLabel"]') ?? row
+        return {
+          nameLeft: textLeft(name),
+          subLeft: textLeft(sub),
+          setGap: textLeft(name) - iconRight(btn),
+          rowGap: textLeft(rowName) - iconRight(row),
+          height: btn.getBoundingClientRect().height,
+        }
+      })
+      expect(Math.abs(geo.nameLeft - geo.subLeft)).toBeLessThanOrEqual(1)
+      expect(Math.abs(geo.setGap - geo.rowGap)).toBeLessThanOrEqual(1)
+      if (c.size.width < 760) expect(geo.height).toBeGreaterThanOrEqual(44)
+
       // The order: explicit projects, the header, the children by name.
       const order = await rail
         .locator('nav')

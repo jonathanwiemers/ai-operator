@@ -194,10 +194,11 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
         </UTooltip>
       </template>
       <!-- A set's header: name, counts and last discovery; the warning tone
-           with the reason as tooltip while Ready or Discovered is False. -->
+           with the reason as tooltip while Ready or Discovered is False. The header
+           is a button, which centres text by default: text-start is on purpose. -->
       <template #set-label="{ item }">
         <UTooltip :text="item.problem ?? undefined" :disabled="!item.problem">
-          <span data-rail-set class="block" :class="item.problem ? 'text-(--tone-warning-fg)' : undefined">
+          <span data-rail-set class="block text-start" :class="item.problem ? 'text-(--tone-warning-fg)' : undefined">
             <span class="block truncate">{{ item.label }}</span>
             <span class="block text-[11.5px] font-normal whitespace-normal" :class="item.problem ? undefined : 'text-(--text-3)'">
               <span data-set-counts>{{ item.description }}</span>

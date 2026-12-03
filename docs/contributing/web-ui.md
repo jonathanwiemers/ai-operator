@@ -3064,7 +3064,12 @@ an expandable item with its counts (active always, dormant, excluded and
 explicit when not zero) and last discovery under its name, its children
 inside it (`src/projectSets.ts`). A set is closed but on the pages of its
 children, where it opens by itself, also when the projects arrive after
-the menu (`openSets`); one the owner opened stays open. The set takes the
+the menu (`openSets`); one the owner opened stays open. The set's header
+is a button (a `UNavigationMenu` trigger), and buttons centre their text
+by default, so the `#set-label` slot carries `text-start`: the name and
+the sub-line start on the left, right after the icon, like the project
+rows. The header's sub-line wraps, while the project rows' sub-lines
+truncate. The set takes the
 warning tone, with the reason as tooltip, while its `Ready` or
 `Discovered` condition is False. A child whose set is not loaded stays in
 the flat list; when the request fails, the rail shows the flat list.
