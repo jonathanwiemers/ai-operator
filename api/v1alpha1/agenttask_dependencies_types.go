@@ -113,6 +113,12 @@ type DependencyEntry struct {
 	// Issue is the queue issue opened for the merge request.
 	// +optional
 	Issue int64 `json:"issue,omitempty"`
+	// HandedOver is what the queue issue's implement task gets
+	// (spec.dependencyUpdate), set at the take: the assessed head the fix
+	// branches from, its verdict and up to 3 extra bumps. A new head does not
+	// change it.
+	// +optional
+	HandedOver *DependencyUpdateRef `json:"handedOver,omitempty"`
 	// Handover is where the merge request stands after its assessment. Empty:
 	// not handed over.
 	// +optional

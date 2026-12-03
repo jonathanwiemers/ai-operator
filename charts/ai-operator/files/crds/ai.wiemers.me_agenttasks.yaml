@@ -2801,6 +2801,70 @@ spec:
                             type: object
                           maxItems: 20
                           type: array
+                        handedOver:
+                          description: |-
+                            HandedOver is what the queue issue's implement task gets
+                            (spec.dependencyUpdate), set at the take: the assessed head the fix
+                            branches from, its verdict and up to 3 extra bumps. A new head does not
+                            change it.
+                          properties:
+                            acceptedBy:
+                              description: AcceptedBy is the owner who accepted the
+                                risk.
+                              type: string
+                            baseSHA:
+                              description: BaseSHA is the assessed head the run branches
+                                from.
+                              pattern: ^[0-9a-f]{40}$
+                              type: string
+                            extraBumps:
+                              description: ExtraBumps are the extra bumps the run
+                                may make.
+                              items:
+                                description: ExtraBump is another dependency an update
+                                  needs to move too.
+                                properties:
+                                  from:
+                                    type: string
+                                  mr:
+                                    description: MR is the open Renovate merge request
+                                      for it, if there is one.
+                                    format: int64
+                                    type: integer
+                                  name:
+                                    type: string
+                                  to:
+                                    type: string
+                                required:
+                                - from
+                                - name
+                                - to
+                                type: object
+                              maxItems: 3
+                              type: array
+                            mr:
+                              description: MR is the Renovate merge request's IID.
+                              format: int64
+                              minimum: 1
+                              type: integer
+                            sourceBranch:
+                              description: SourceBranch is the Renovate merge request's
+                                source branch.
+                              type: string
+                            verdict:
+                              description: Verdict is the assessment's outcome.
+                              enum:
+                              - harmless
+                              - sameBehaviour
+                              - risky
+                              - notSensible
+                              type: string
+                          required:
+                          - baseSHA
+                          - mr
+                          - sourceBranch
+                          - verdict
+                          type: object
                         handover:
                           description: |-
                             Handover is where the merge request stands after its assessment. Empty:

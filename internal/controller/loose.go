@@ -94,6 +94,34 @@ func (p *projectPoll) queueItem(iid int64) (*aiv1.AgentTask, *aiv1.AutopilotItem
 	return nil, nil
 }
 
+// takeIntoQueue takes issue iid into the loose issues queue by someone, as an
+// owner's take does, and saves the queue's status. It returns takeOne's
+// refusal. An item of iid that by took already counts as taken, so a retry
+// after a failed save of the caller takes it once.
+func (p *projectPoll) takeIntoQueue(ctx context.Context, iid int64, by string) (string, error) {
+	qt := p.queueTask
+	if !p.spec.LooseIssues.Enabled || qt == nil {
+		return "the loose issues queue is off", nil
+	}
+	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}
+	if qt.Status.Autopilot != nil {
+		ap = qt.Status.Autopilot.DeepCopy()
+	}
+	a := &autopilot{r: p.r, gl: p.gl, gate: p.gate, project: p.project, spec: p.spec, st: qt, ap: ap, tasks: p.implTasks, loose: true,
+		log: log.FromContext(ctx).WithValues("queue", qt.Name)}
+	if it := a.queued(iid); it != nil && it.TakenBy == by {
+		return "", nil
+	}
+	if err := a.loadQueueIssues(ctx); err != nil {
+		return "", err
+	}
+	why, err := a.takeOne(ctx, iid, by, p.r.now())
+	if err != nil || why != "" {
+		return why, err
+	}
+	return "", a.save(ctx)
+}
+
 // syncLoose drives the loose issues queue of qt, one step per poll, and
 // switches it off once spec.looseIssues is disabled. It never takes a
 // milestone path: no planning, releases, settling or closing a milestone.

@@ -5127,6 +5127,14 @@ export interface DependencyEntry {
    */
   issue?: number /* int64 */;
   /**
+   * HandedOver is what the queue issue's implement task gets
+   * (spec.dependencyUpdate), set at the take: the assessed head the fix
+   * branches from, its verdict and up to 3 extra bumps. A new head does not
+   * change it.
+   * +optional
+   */
+  handedOver?: DependencyUpdateRef;
+  /**
    * Handover is where the merge request stands after its assessment. Empty:
    * not handed over.
    * +optional

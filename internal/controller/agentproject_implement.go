@@ -19,9 +19,12 @@ import (
 // turns "moved to ready" and "/agent" comments into run requests. It returns
 // the task's merge request too, if it has one. st is the spec task of the
 // autopilot whose queue has the issue (nil: none): a command's run of the
-// issue it is paused for is recorded there (commandRun).
+// issue it is paused for is recorded there (commandRun). dep is the Renovate
+// merge request the issue fixes (nil: none); once set it stays, so a new
+// head does not move a running fix.
 func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitlab.API, gate *commandGate, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	is gitlab.Issue, task *aiv1.AgentTask, autopilot bool, pause string, budgetStop, urgent bool, ms issueMilestone, owners, ownerSubjects []string, st *aiv1.AgentTask) (*aiv1.AgentTask, *gitlab.MergeRequest, error) {
+	is gitlab.Issue, task *aiv1.AgentTask, autopilot bool, pause string, budgetStop, urgent bool, ms issueMilestone, owners, ownerSubjects []string, st *aiv1.AgentTask,
+	dep *aiv1.DependencyUpdateRef) (*aiv1.AgentTask, *gitlab.MergeRequest, error) {
 	wf := spec.Workflow
 	glProject := spec.GitLab.Project
 	created := false
@@ -48,6 +51,9 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 	task.Spec.QueueLane = ""
 	if urgent {
 		task.Spec.QueueLane = aiv1.QueueLaneUrgent
+	}
+	if old := task.Spec.DependencyUpdate; dep != nil && (old == nil || old.MR != dep.MR) {
+		task.Spec.DependencyUpdate = dep
 	}
 
 	ready := is.HasLabel(wf.ReadyLabel)

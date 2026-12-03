@@ -339,7 +339,8 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 			pause = q.PausedReason
 		}
 	}
-	task, mr, err := ph.r.syncImplementTask(ctx, ph.gl, ph.gate, ph.project, ph.spec, is, ph.byIssue[is.IID], autopilot, pause, budgetStop, is.IID == ph.urgentIssue, ms, owners, subjects, ap)
+	task, mr, err := ph.r.syncImplementTask(ctx, ph.gl, ph.gate, ph.project, ph.spec, is, ph.byIssue[is.IID], autopilot, pause, budgetStop, is.IID == ph.urgentIssue, ms, owners, subjects, ap,
+		ph.dependencyUpdateOf(is.IID))
 	if err != nil {
 		// Keep the existing task, so the cleanup below does not delete
 		// it and the autopilot still sees it.

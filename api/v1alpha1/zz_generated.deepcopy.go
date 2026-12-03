@@ -1863,6 +1863,11 @@ func (in *DependencyEntry) DeepCopyInto(out *DependencyEntry) {
 		in, out := &in.LeftAt, &out.LeftAt
 		*out = (*in).DeepCopy()
 	}
+	if in.HandedOver != nil {
+		in, out := &in.HandedOver, &out.HandedOver
+		*out = new(DependencyUpdateRef)
+		(*in).DeepCopyInto(*out)
+	}
 	if in.WaitingSince != nil {
 		in, out := &in.WaitingSince, &out.WaitingSince
 		*out = (*in).DeepCopy()

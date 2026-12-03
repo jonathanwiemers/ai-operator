@@ -82,11 +82,23 @@ func (p *projectPoll) assessmentNote(ctx context.Context, e aiv1.DependencyEntry
 // Agent text is made inert.
 func renderDependencyNote(e aiv1.DependencyEntry) string {
 	var b strings.Builder
+	writeAssessment(&b, e)
+	cost := "unknown"
+	if e.CostUSD != "" {
+		cost = "$" + e.CostUSD
+	}
+	fmt.Fprintf(&b, "Estimated lines of a fix: %d · Cost: %s\n\n%s\n", e.EstimatedLines, cost, marker.DependencyAssessment(e.HeadSHA))
+	return b.String()
+}
+
+// writeAssessment writes e's verdict heading, the three answers and the
+// extra bumps to b. Agent text is made inert.
+func writeAssessment(b *strings.Builder, e aiv1.DependencyEntry) {
 	heading := verdictHeadings[e.Verdict]
 	if heading == "" {
 		heading = string(e.Verdict)
 	}
-	fmt.Fprintf(&b, "### %s\n\nAssessment of `%s`.\n\n", heading, short(e.HeadSHA))
+	fmt.Fprintf(b, "### %s\n\nAssessment of `%s`.\n\n", heading, short(e.HeadSHA))
 	for _, qa := range [][2]string{
 		{"Does the update make sense?", e.Answers.Sense},
 		{"Is it harmless, or does it need a code change that keeps the behaviour the same?", e.Answers.Behaviour},
@@ -96,23 +108,17 @@ func renderDependencyNote(e aiv1.DependencyEntry) string {
 		if answer == "" {
 			answer = "_No answer._"
 		}
-		fmt.Fprintf(&b, "**%s**\n\n%s\n\n", qa[0], answer)
+		fmt.Fprintf(b, "**%s**\n\n%s\n\n", qa[0], answer)
 	}
 	if len(e.ExtraBumps) > 0 {
 		b.WriteString("**Extra bumps**\n\n")
 		for _, x := range e.ExtraBumps {
-			fmt.Fprintf(&b, "- %s %s → %s", notify.Inert(x.Name), notify.Inert(x.From), notify.Inert(x.To))
+			fmt.Fprintf(b, "- %s %s → %s", notify.Inert(x.Name), notify.Inert(x.From), notify.Inert(x.To))
 			if x.MR != 0 {
-				fmt.Fprintf(&b, " (!%d)", x.MR)
+				fmt.Fprintf(b, " (!%d)", x.MR)
 			}
 			b.WriteString("\n")
 		}
 		b.WriteString("\n")
 	}
-	cost := "unknown"
-	if e.CostUSD != "" {
-		cost = "$" + e.CostUSD
-	}
-	fmt.Fprintf(&b, "Estimated lines of a fix: %d · Cost: %s\n\n%s\n", e.EstimatedLines, cost, marker.DependencyAssessment(e.HeadSHA))
-	return b.String()
 }

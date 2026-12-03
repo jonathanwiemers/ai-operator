@@ -63,6 +63,9 @@ func (ph dependenciesPhase) run(ctx context.Context) {
 	if err := ph.postAssessmentNotes(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("assessment notes: %w", err))
 	}
+	if err := ph.handOverDependencies(ctx); err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("handing over dependency updates: %w", err))
+	}
 }
 
 // dependencyMR reports whether mr is a dependency update of spec: from the
@@ -162,7 +165,7 @@ func (p *projectPoll) checkDependencies(ctx context.Context) (dependencyCheck, e
 			res.New++
 		case e.HeadSHA != mr.SHA:
 			// The old verdict is for code that is gone; its note stays.
-			e = aiv1.DependencyEntry{MR: mr.IID, State: aiv1.DependencyPending, HeadSHA: mr.SHA, HeadSeenAt: &now}
+			e = newDependencyHead(e, mr.SHA, &now)
 			res.NewHead++
 		}
 		e.Title, e.Author, e.SourceBranch, e.WebURL = mr.Title, mr.Author.Username, mr.SourceBranch, mr.WebURL
@@ -189,6 +192,20 @@ func (p *projectPoll) checkDependencies(ctx context.Context) (dependencyCheck, e
 	orig := task.DeepCopy()
 	task.Status.Dependencies = st
 	return res, p.r.writeFailed(ctx, task, "dependencies.check", p.r.Status().Patch(ctx, task, client.MergeFrom(orig)))
+}
+
+// newDependencyHead is old started over for head sha, seen at now. Its
+// hand-over carries over (Decision 8): an issue in work goes on from its base
+// commit. A waiting entry without an issue loses its reason, as the new head
+// is assessed again.
+func newDependencyHead(old aiv1.DependencyEntry, sha string, now *metav1.Time) aiv1.DependencyEntry {
+	e := aiv1.DependencyEntry{MR: old.MR, State: aiv1.DependencyPending, HeadSHA: sha, HeadSeenAt: now,
+		Issue: old.Issue, HandedOver: old.HandedOver, Handover: old.Handover, WaitingReason: old.WaitingReason, WaitingSince: old.WaitingSince,
+		LandedMR: old.LandedMR, AcceptedBy: old.AcceptedBy, ClosedBy: old.ClosedBy, DismissedAt: old.DismissedAt}
+	if e.Handover == aiv1.HandoverWaiting && e.Issue == 0 {
+		e.Handover, e.WaitingReason, e.WaitingSince = "", "", nil
+	}
+	return e
 }
 
 // leftAt is when e left, the zero time when it has none.

@@ -70,6 +70,12 @@ func DependencyAssessment(sha string) string {
 	return "<!-- ai-operator:dependency-assessment sha=" + sha + " -->"
 }
 
+// DependencyHandover marks the queue issue the operator opened for the
+// dependency update merge request !mr.
+func DependencyHandover(mr int64) string {
+	return "<!-- ai-operator:dependency-handover mr=" + strconv.FormatInt(mr, 10) + " -->"
+}
+
 // DecisionsHeader starts every decision comment of the bot.
 const DecisionsHeader = "📌 **Decisions**"
 
