@@ -560,6 +560,8 @@ test.describe('note thread', () => {
       await route.ready(page)
 
       const main = page.locator('main')
+      // Steps are closed lines (R7); Expand all opens the note thread's step.
+      await main.locator('[data-cockpit-stream]').getByRole('switch', { name: 'Expand all' }).click()
       const thread = main.locator('div').filter({ has: page.locator('[data-note="2005"]') }).last()
       const earlier = thread.getByRole('button', { name: '1 earlier' })
       await expect(thread.locator('[data-note]')).toHaveCount(3)

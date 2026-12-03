@@ -224,6 +224,9 @@ for (const { width, height } of [widths[0]!, widths[2]!]) {
     await expect(table).toBeVisible()
     const head = table.getByRole('row').first()
     for (const text of ['Day', 'This month (Nov 2026)', 'Last month (Oct 2026), dashed']) await expect(head).toContainText(text)
+    // Open, the table shows 20 days and Show more for the rest.
+    await expect(table.getByRole('row')).toHaveCount(21)
+    await chart.getByRole('button', { name: 'Show more' }).click()
     await expect(table.getByRole('row')).toHaveCount(32)
     const day10 = table.getByRole('row').nth(10)
     for (const text of ['10', '$42.00', '$31.00']) await expect(day10).toContainText(text)

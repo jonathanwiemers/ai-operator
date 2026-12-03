@@ -236,7 +236,10 @@ test('a Running row in the slide-over closes it and opens the thread@390', async
   await sheet.getByRole('link', { name: /^#282 implementing/ }).click()
   await expect(sheet).toBeHidden()
   await expect(page).toHaveURL(new RegExp(`${milestonePath}\\?tab=cockpit&live=1#issue-282$`))
-  await expect(page.locator('main #issue-282')).toBeInViewport()
+  // The hash filters the Cockpit's feed to #282 and brings it into view.
+  const filter = page.locator('main [data-cockpit-stream] [data-cockpit-filter]')
+  await expect(filter).toHaveText('#282')
+  await expect(filter).toBeInViewport()
   expect(problems).toEqual([])
 })
 

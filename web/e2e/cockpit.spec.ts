@@ -446,6 +446,10 @@ for (const width of [375, 1280]) {
       await expect(row(page, 281)).toBeVisible()
       await toggle(page, 0)
       await expect(groups(page).nth(0).getByText('Pipeline failed on #281')).toBeVisible()
+      // axe after the step's open animation: mid-way its targets overlap.
+      await groups(page)
+        .nth(0)
+        .evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)))
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
         .disableRules(['color-contrast'])

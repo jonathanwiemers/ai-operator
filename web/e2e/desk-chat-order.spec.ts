@@ -121,7 +121,10 @@ test('scrolled down, an arriving answer keeps the page in place and shows 1 new@
   const reading = entries(page).nth(10)
   await reading.scrollIntoViewIfNeeded()
   await page.mouse.move(640, 400)
+  // The wheel scrolls after mouse.wheel returns: wait until it has moved.
+  const unscrolled = await top(reading)
   await page.mouse.wheel(0, 200)
+  await expect.poll(() => top(reading)).toBeLessThan(unscrolled - 100)
   const before = await top(reading)
   expect(await top(entries(page).first()), 'scrolled below the first entry').toBeLessThan(0)
 
