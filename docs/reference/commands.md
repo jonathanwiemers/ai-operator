@@ -234,13 +234,16 @@ queue can give it commands."
 
 ## On any issue of an enabled project
 
-With [`spec.dependencyUpdates`](agentproject.md#specdependencyupdates) on, one
-command works on any issue of the project. It needs a webhook delivery for
-the issue's comment. See [Dependency updates](../guides/dependency-updates.md#check-now-and-agent-renovate).
+With [`spec.dependencyUpdates`](agentproject.md#specdependencyupdates) on, these
+commands work on any issue of the project. They need a webhook delivery for
+the issue's comment. See [Dependency updates](../guides/dependency-updates.md#check-now-and-agent-renovate)
+and [Go ahead, Close MR and Dismiss](../guides/dependency-updates.md#go-ahead-close-mr-and-dismiss).
 
 | Command | Effect |
 |---------|--------|
 | `/agent renovate` | Lists the open Renovate merge requests and assesses the new ones and those with a new head. The reply says what it found: "Renovate check: 3 open, 1 new, 1 with a new head." Only `looseIssues.owners` (else `notify.users`) may; anyone else gets a refusal naming them. With the feature off the reply says so. |
+| `/agent renovate go !45` | Go ahead: opens the queue issue for Renovate's merge request `!45` and takes it, whatever its verdict. The line cap still holds. Needs the loose issues queue; the reply says so when it is off. Owners only. |
+| `/agent renovate close !45` | Closes Renovate's merge request `!45` with a note that names who closed it. Owners only. |
 
 ## To the pilot
 

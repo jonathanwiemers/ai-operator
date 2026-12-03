@@ -99,6 +99,21 @@ or dropped. The tracking issue logs each leave with its reason. Dropping a
 pending issue takes it off. Dropping an active issue lets its run end and
 leaves it in `agent::review` for a human to merge.
 
+## Issues the dependency updates take
+
+With [`spec.dependencyUpdates`](dependency-updates.md#what-merges-alone) on,
+the operator itself takes the issue "Update ‹title› (Renovate !45)" for a
+harmless Renovate merge request, with "Taken into the loose issues queue by
+the dependency updates (Renovate !45)". The run branches from Renovate's head
+into `agent/renovate-45`. These issues behave like the ones you take:
+
+- They count against `maxParallel` and merge through the same gate.
+- A hold, such as a spent budget, stops only that issue. A fix that grows
+  past `houseRules.maxMRLines`, changes behaviour or needs more than 3 extra
+  bumps holds it too, and the Dependencies page shows why.
+- `budget.perIssueUSD` and `/agent budget` apply.
+- With the queue off, they are not taken at all.
+
 ## Owners and questions
 
 The queue has its own owners, like a milestone:

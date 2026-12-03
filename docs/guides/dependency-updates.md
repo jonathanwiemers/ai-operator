@@ -6,11 +6,14 @@ that Renovate opens in your project. Each gets an
 answers, posted as a comment on the merge request and listed in the
 [Desk](../concepts/glossary.md#desk). This page shows how to turn it on, what
 counts as a Renovate merge request, what the verdicts mean, when an
-assessment runs, where you read it, who may check on demand, and how it works
-in a [project set](../concepts/glossary.md#project-set).
+assessment runs, where you read it, who may check on demand, what merges
+alone and what waits for you, and how it works in a
+[project set](../concepts/glossary.md#project-set).
 
-The operator only reads and comments. It pushes to no Renovate branch and
-merges, closes or labels nothing.
+The assessment only reads and comments. With the
+[loose issues queue](loose-issues.md) on, the operator also
+[fixes and merges](#what-merges-alone) the harmless ones. It never pushes to
+a Renovate branch: a fix goes into its own `agent/` branch.
 
 ## Turn it on
 
@@ -110,6 +113,104 @@ come first.
 The page filters by project and verdict. The page and the tab appear only
 while a project has `dependencyUpdates.enabled`.
 
+## What merges alone
+
+With `looseIssues.enabled` on, a **Harmless** or **Same behaviour** merge
+request is handed over to the queue.
+This happens once per merge request, not per head:
+
+1. The operator opens the issue "Update ‹title› (Renovate !45)". It links the
+   merge request, has no milestone and carries the assessment.
+2. It takes the issue with "Taken into the loose issues queue by the
+   dependency updates (Renovate !45)".
+3. The run branches from the head Renovate had when it was assessed, into
+   `agent/renovate-45`. Renovate's commits are part of the agent's merge
+   request. The run may add the code change the assessment named and bump up
+   to 3 of the extra dependencies it listed.
+4. The fix merges through the queue's
+   [merge gate](../concepts/glossary.md#merge-gate): CI green, review clean.
+
+A Harmless run may add no commit of its own. Its merge request then holds
+only Renovate's commits, and that counts as done.
+
+If Renovate pushes a new head while the issue is active, the run goes on from
+the old head. The new head gets its own assessment, and the row keeps the
+issue.
+
+## What waits for you
+
+These stay out of the queue until an owner acts:
+
+- **Risky** and **Doesn't make sense** merge requests.
+- A fix whose own production lines exceed `houseRules.maxMRLines`: "the fix
+  is bigger than 300 lines". The issue is
+  [held](../concepts/glossary.md#hold).
+- A fix that would change behaviour, or that needs more than 3 extra bumps or
+  one the assessment did not list. The issue is held too.
+- An issue that left the queue unmerged.
+
+Such a merge request shows **Waiting for you** with the reason, and an Inbox
+entry whose link opens the project's Dependencies tab with the row expanded.
+
+## Go ahead, Close MR and Dismiss
+
+In the Desk, open the row menu on the Dependencies page or tab:
+
+- **Go ahead** opens the issue and takes it like above. The run is told that
+  the owner accepted the risk. The line cap still holds: a fix over
+  `maxMRLines` is held again.
+- **Close MR** asks first, then closes Renovate's merge request with a note
+  that names who closed it. Renovate then ignores that version.
+- **Dismiss** removes the Inbox entry only. The row stays.
+
+On GitLab, comment `/agent renovate go !45` or `/agent renovate close !45` on
+any issue of the project. See [Commands](../reference/commands.md#on-any-issue-of-an-enabled-project).
+
+Only `looseIssues.ownerSubjects` (Desk) and `looseIssues.owners` (GitLab) may.
+Go ahead needs the loose issues queue.
+
+With the queue off, nothing is handed over. The page says "Fixing and merging
+needs the loose issues queue" and Go ahead is disabled with that reason.
+Assessments go on as before.
+
+## After the merge
+
+- Renovate's merge request shows merged once its head is in the target
+  branch. If it is still open, the operator closes it with "Landed in !N".
+- When the fix bumped a dependency that has its own open Renovate merge
+  request, that one is closed with "Superseded by !N". Only a merge request
+  that [counts](#what-counts-as-a-renovate-merge-request) is closed this way;
+  one a person opened never is.
+
+The row's **State** column shows where it stands: Queued with the issue,
+Merged with `!N`, Waiting for you with the reason, Closed or Superseded. The
+sidebar item carries a badge with the number of merge requests waiting.
+
+## On the queue's tracking issue
+
+The [tracking issue](loose-issues.md#issues-the-dependency-updates-take) lists
+these issues like any other queue item. A held one shows its reason, for
+example "the fix is bigger than 300 lines". The take comment names
+"(Renovate !45)", so you can tell the issue from one you took yourself.
+
+## Example
+
+Renovate opens `!45`, bumping `left-pad` in `renovate/left-pad-2.x`. The
+assessment says **Same behaviour**: 20 lines of code change and a bump of
+`@types/node`, which has its own merge request `!47`.
+
+1. The operator opens issue #310 "Update left-pad to 2.1 (Renovate !45)" and
+   takes it. The row shows Queued with #310.
+2. The run branches into `agent/renovate-45`, changes 20 lines and bumps
+   `@types/node`. The agent's merge request `!52` goes green and clean, and
+   merges.
+3. `!45` is open, so the operator closes it with "Landed in !52". It closes
+   `!47` with "Superseded by !52". The row for `!45` shows Merged with `!52`.
+
+Had the fix needed 400 lines, #310 would be held, the row would show Waiting
+for you with "the fix is bigger than 300 lines", and the Inbox would list it.
+You could press **Go ahead** or **Close MR**.
+
 ## Check now and `/agent renovate`
 
 A check lists the project's open Renovate merge requests and assesses the
@@ -163,4 +264,7 @@ another user when `authors` is set, does not wake it. With
   the fields and their defaults.
 - [Commands](../reference/commands.md#on-any-issue-of-an-enabled-project): `/agent renovate`.
 - [Project sets](project-sets.md): templates, entries and dormant projects.
-- [Loose issues](loose-issues.md): the owners who may check.
+- [Loose issues](loose-issues.md): the queue the fixes go through, and the
+  owners who may check.
+- [Dependency updates internals](../contributing/dependency-updates.md#hand-over-hold-and-landing):
+  where the steps run.

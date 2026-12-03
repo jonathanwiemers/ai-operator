@@ -115,6 +115,33 @@ the field enabled in the template or an entry. `dependencyWork`
 project itself matches its resulting spec: the entry's merged spec, else the
 template. The query stays under the complexity score of 200.
 
+## Hand-over, hold and landing
+
+Three steps of the Dependencies poll in the controller move an entry from
+assessed to merged:
+
+1. **Hand-over** (`handOverDependencies`) runs after the assessments. For an
+   entry with an assessed head and no `handover`, it opens the issue "Update
+   ‹title› (Renovate !N)" (or adopts the one a crash left), takes it into the
+   queue and sets `queued` with `issue` and `handedOver`, which becomes the
+   implement task's `spec.dependencyUpdate`. Risky and Doesn't make sense
+   entries, and a refused take, become `waiting`. With the queue off the
+   entry gets the reason and no handover. Each entry is saved at once, so a
+   taken issue is never lost.
+2. **Hold**: the implement run measures its own production lines on top of
+   `baseSHA`, collects the bumps and the behaviour report into
+   `status.run.dependency`, and returns the `holdReason` when a cap is
+   exceeded. The task needs input with the cause `dependencyHold`, and the
+   poll mirrors the reason into the entry (`waiting`).
+3. **Landing** (`landDependencies`) runs when the queue item is `Merged`: it
+   closes Renovate's MR if still open ("Landed in !N") and the open matching
+   MRs of bumped dependencies ("Superseded by !N"), then sets `merged` or
+   `superseded` and `landedMR`.
+
+Go ahead and Close MR share one code path for the Desk routes and the
+`/agent renovate go|close` commands; only the owner check differs. Go ahead
+hands over with `acceptedBy` set, which the run's prompt carries.
+
 ## The Desk
 
 `GET /api/v1/dependencies` (`internal/ui/dependencies.go`) lists the open

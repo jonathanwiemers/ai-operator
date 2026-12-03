@@ -173,6 +173,40 @@ the queue and its rounds:
 | `spec.source.roundNote` | The run request that asks for the note of the round that ends. |
 | `status.pilot.roundNote` | The answer, the newest only: `request`, `note`, or `failed` with why there is no note. Then the operator posts a note of the facts. |
 
+## Dependency updates
+
+The `Dependencies` task keeps one entry per Renovate merge request in
+`status.dependencies.entries`: see
+[Dependency updates](../guides/dependency-updates.md). Besides the
+assessment (`verdict`, `extraBumps`, `estimatedLines`, `assessedSHA`), an
+entry says where the merge request stands:
+
+```yaml
+- mr: 45
+  verdict: sameBehaviour
+  issue: 310
+  handover: merged
+  landedMR: 52
+```
+
+| Field | Meaning |
+|-------|---------|
+| `issue` | The queue issue opened for the merge request. |
+| `handover` | `queued`, `merged`, `waiting`, `closed` or `superseded`. Empty: not handed over. |
+| `waitingReason` | Why it waits for an owner, for example "the fix is bigger than 300 lines". With the queue off it holds "Fixing and merging needs the loose issues queue" and `handover` stays empty. |
+| `waitingSince` | When `handover` last became `waiting`. |
+| `landedMR` | The agent's merge request that landed it (`merged` or `superseded`). |
+| `acceptedBy` | The owner who pressed Go ahead. |
+| `closedBy` | The owner who pressed Close MR. |
+| `dismissedAt` | When an owner dismissed the Inbox entry. It shows again when `waitingSince` is later. |
+
+The implement task of a queue issue made for a merge request has
+`spec.dependencyUpdate` (`mr`, `sourceBranch`, `baseSHA`, `verdict`,
+`extraBumps` of at most 3, and `acceptedBy`). Its run reports
+`status.run.dependency`: `ownLines`, `bumped`, `behaviourChanged` and
+`holdReason`. A `holdReason` ends the run in needs-input with the cause
+`dependencyHold`, and the entry turns `waiting`.
+
 ## `milestoneOrder`
 
 The project's [run order](../concepts/glossary.md#run-order): the iids of
