@@ -48,6 +48,26 @@ spec:
 The API server defaults the children's fields as for any AgentProject. A
 change to `template` or `projects` reaches the children on the next poll.
 
+## Renovate merge requests
+
+If the template or an entry sets
+[`dependencyUpdates.enabled`](agentproject.md#specdependencyupdates), the
+discovery also reads the group's open merge requests. A project with an open
+merge request from itself (not a fork) that matches its resulting
+`branchPrefix` and `authors` counts as active, like one with a ready issue,
+so a dormant project gets its child. An entry's `authors` replace the
+template's list. With the field off everywhere, the query is unchanged.
+
+```yaml
+spec:
+  template:
+    dependencyUpdates:
+      enabled: true
+      authors: [renovate-bot]
+```
+
+See [Dependency updates](../guides/dependency-updates.md#in-a-project-set).
+
 ## `spec.projects`
 
 Each entry names one project of the group and gives its child its own

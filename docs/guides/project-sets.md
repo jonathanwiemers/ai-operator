@@ -76,6 +76,9 @@ label, an AgentTask of its child, or a
 Only active projects get a child. Any other matched project is
 [dormant](../concepts/glossary.md#dormant-project).
 
+A project with an open Renovate merge request is active too, when
+`dependencyUpdates` is on: see [Dependency updates](dependency-updates.md#in-a-project-set).
+
 A project whose only open milestones are settling counts as idle. Settling
 means the autopilot is done and only waits for the retrospective's
 follow-ups. Its tasks and spec markers do not keep it active, a ready issue

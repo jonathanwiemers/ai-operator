@@ -25,3 +25,5 @@ In reading order:
    its logins and grants.
 7. **[Sandbox test plan](sandbox-test-plan.md)**: an end-to-end run with a
    real GitLab project and the real agent CLIs.
+8. **[Dependency updates internals](dependency-updates.md)**: the
+   Dependencies task, the assess call, the note marker and the triggers.

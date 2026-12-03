@@ -32,7 +32,8 @@ watch [budgets and spend](guides/budgets-and-spend.md) and
 [releases](guides/releases.md), make
 [cross-repo changes](guides/cross-repo-changes.md),
 [loose issues](guides/loose-issues.md) without a milestone,
-[watch from Kubernetes](guides/watch-from-kubernetes.md), cover a group with
+[watch from Kubernetes](guides/watch-from-kubernetes.md), assess
+[dependency updates](guides/dependency-updates.md), cover a group with
 [project sets](guides/project-sets.md), run
 [research](guides/research.md) and [upgrade](guides/upgrade.md) to a new
 release.
@@ -64,6 +65,7 @@ the [roles](concepts/roles.md) of the agents,
 [accessibility](contributing/accessibility.md),
 [plan decisions](contributing/plan-decisions.md),
 [releasing](contributing/releasing.md),
+[dependency updates internals](contributing/dependency-updates.md),
 [research internals](contributing/research.md) and the
 [sandbox test plan](contributing/sandbox-test-plan.md), for people who work
 on ai-operator itself.

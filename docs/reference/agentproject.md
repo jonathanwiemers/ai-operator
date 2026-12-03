@@ -8,13 +8,9 @@ are stated here and on the pages it links, and nowhere else.
 
 The reference is split into four pages:
 
-- **AgentProject** (this page): GitLab, milestones, autopilot, house rules,
-  workflow and releases, notifications, the pilot, budgets, webhooks,
-  cross-repo changes and the other fields.
-- **[Agents and models](agents-and-models.md)**: `spec.agents`, roles, the
-  read gate, models, effort, profiles, experiments, fallbacks and engines.
-- **[Lifecycle and CI](lifecycle-and-ci.md)**: `spec.lifecycle`, `spec.ci`,
-  `spec.checkpoint` and `spec.mainHealth`.
+- **AgentProject** (this page): GitLab, milestones, autopilot, house rules, workflow and releases, notifications, dependency updates, the pilot, budgets, webhooks, cross-repo changes and the other fields.
+- **[Agents and models](agents-and-models.md)**: `spec.agents`, roles, the read gate, models, effort, profiles, experiments, fallbacks and engines.
+- **[Lifecycle and CI](lifecycle-and-ci.md)**: `spec.lifecycle`, `spec.ci`, `spec.checkpoint` and `spec.mainHealth`.
 - **[Agent image](agent-image.md)**: the agents' image and network policy.
 
 The Helm chart's values are in the
@@ -255,6 +251,17 @@ issues without a milestone that owners take: [Loose issues](../guides/loose-issu
 | `pilot.roundIssues` | Finished queue issues (merged or left) that end a [round](../concepts/glossary.md#round) of the queue's pilot, 0 to 50. `0` switches this limit off. | `5` |
 | `pilot.roundHours` | Hours after its start that a round ends, 0 to 168, counted from the round's start, not a time of day. `0` switches this limit off; with both `0` the pilot keeps one session. | `24` |
 
+## `spec.dependencyUpdates`
+
+[Assesses](../concepts/glossary.md#assessment) the project's Renovate merge requests on the `agents.pilot` model: [Dependency updates](../guides/dependency-updates.md).
+
+| Field | Meaning | Default |
+|-------|---------|---------|
+| `enabled` | Turn the assessment on. It adds a Dependencies task, the Desk page and tab, and `/agent renovate`. | `false` |
+| `branchPrefix` | What the source branch of a [dependency update](../concepts/glossary.md#dependency-update) starts with. | `renovate/` |
+| `authors` | GitLab usernames Renovate opens its merge requests as, up to 20, matched ignoring case. Empty: the branch alone decides. | none |
+| `maxAssessmentUSD` | One assessment stops at this spend, as a decimal string. It then shows *Not assessed* with its reason. | `"1.00"` |
+
 ## `spec.pilot`
 
 The [pilot](../concepts/glossary.md#pilot) watches each milestone and
@@ -356,13 +363,7 @@ a companion change outside `paths`, in `.gitlab-ci.yml`, `.gitlab/` or
 `.gitmodules`, with a symlink or submodule, or with more than 1 MiB of new
 files.
 
-The cluster's side is set in the chart: `crossRepo.allowedProjects` (empty
-turns cross-repo changes off), `crossRepo.neverProjects` and `selfProject`,
-see the [chart values](../../charts/ai-operator/README.md#values).
-The two lists (the operator's `--cross-repo-allowed-projects` and
-`--cross-repo-never-projects` flags) take full paths or globs, `*` within a
-path segment and `**` across segments, like the `include` of an
-[AgentProjectSet](agentprojectset.md); the never-list wins.
+The cluster's side is set in the chart: `crossRepo.allowedProjects` (empty turns cross-repo changes off), `crossRepo.neverProjects` and `selfProject`, see the [chart values](../../charts/ai-operator/README.md#values). The two lists (the operator's `--cross-repo-allowed-projects` and `--cross-repo-never-projects` flags) take full paths or globs, `*` within a path segment and `**` across segments, like the `include` of an [AgentProjectSet](agentprojectset.md); the never-list wins.
 
 ## Other `spec` fields
 

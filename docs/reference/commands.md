@@ -232,6 +232,16 @@ A take refuses an issue that:
 A comment from anyone else is answered "Only the owners of the loose issues
 queue can give it commands."
 
+## On any issue of an enabled project
+
+With [`spec.dependencyUpdates`](agentproject.md#specdependencyupdates) on, one
+command works on any issue of the project. It needs a webhook delivery for
+the issue's comment. See [Dependency updates](../guides/dependency-updates.md#check-now-and-agent-renovate).
+
+| Command | Effect |
+|---------|--------|
+| `/agent renovate` | Lists the open Renovate merge requests and assesses the new ones and those with a new head. The reply says what it found: "Renovate check: 3 open, 1 new, 1 with a new head." Only `looseIssues.owners` (else `notify.users`) may; anyone else gets a refusal naming them. With the feature off the reply says so. |
+
 ## To the pilot
 
 The [pilot](../concepts/glossary.md#pilot) watches an autopilot milestone.

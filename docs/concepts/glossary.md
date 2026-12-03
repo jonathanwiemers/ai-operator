@@ -27,6 +27,10 @@ One variant of an [experiment](#experiment): a name and the implementer
 settings it changes, such as a fresh session per step, a lower effort or a
 [profile](#profile). An issue keeps its arm for every run. See [Cost levers](../guides/cost-levers.md#how-issues-get-their-arm).
 
+### Assessment
+
+The verdict on one [dependency update](#dependency-update) for one head, with three answers, posted on its merge request. See [Dependency updates](../guides/dependency-updates.md#the-verdicts).
+
 ### Autopilot
 
 A milestone with `/agent autopilot` in its description runs end to end:
@@ -56,6 +60,10 @@ and it gets its own merge request; see
 ### Decision
 
 A choice an agent made and recorded on the issue, with why and the alternatives it rejected, under an ID such as `D42-3` (or `D42-P1` for the planner's). You can [revisit](#revisit) any of them. The Desk's *Decisions* panel shows them; see [Read and revisit decisions](../guides/decisions.md) and [How it works](how-it-works.md#from-spec-to-merged-work).
+
+### Dependency update
+
+An open Renovate merge request of the project itself that the operator [assesses](#assessment). See [Dependency updates](../guides/dependency-updates.md#what-counts-as-a-renovate-merge-request).
 
 ### Describer
 
@@ -93,8 +101,7 @@ and the Desk's Metrics page compares the arms' cost per written line. See
 With a parallel limit above 1, a problem of one issue (red CI, a failed run,
 blocking findings) holds only that issue and the others go on. If every
 running issue is held and nothing can start, the milestone [pauses](#pause)
-as `stuck`. A hold ends when the cause is gone, or with `/agent resume #N`;
-see [When autopilot pauses](../guides/pauses.md#pause-or-hold).
+as `stuck`. A hold ends when the cause is gone, or with `/agent resume #N`; see [When autopilot pauses](../guides/pauses.md#pause-or-hold).
 
 ### Implementer
 
@@ -125,8 +132,7 @@ A line in a milestone description that starts with `/agent`, such as
 
 The rule autopilot merges by: CI green, the review clean, the last run
 succeeded, and the merge request's head is the one that was checked. A
-model never decides to merge. See
-[The merge gate](../guides/autopilot.md#the-merge-gate).
+model never decides to merge. See [The merge gate](../guides/autopilot.md#the-merge-gate).
 
 ### Merged lines
 
@@ -187,8 +193,7 @@ a milestone's [retrospective](#retrospective). See
 
 One milestone [spec](#spec) in a Desk plan, before it exists in GitLab. A
 plan holds up to 5 drafts in order, and their milestones are created in
-that order, so a later draft can build on an earlier one as `%draft-N`.
-See
+that order, so a later draft can build on an earlier one as `%draft-N`. See
 [Write a milestone](../guides/write-a-milestone.md#draft-a-series-of-milestones).
 
 ### Planner
@@ -201,8 +206,7 @@ The agent that turns a milestone [spec](#spec) into
 One stuck issue, or the milestone's own pause, pinned in a milestone's *Cockpit*
 as a chat: its status, the cause and the
 [problem facts](#problem-facts) on top, everything that happened oldest
-first, and one place to act at the bottom, with the pilot chat. See
-[The problem thread](../guides/pilot.md#the-problem-thread).
+first, and one place to act at the bottom, with the pilot chat. See [The problem thread](../guides/pilot.md#the-problem-thread).
 
 ### Problem facts
 
@@ -259,8 +263,7 @@ section or asks a subagent. See [Roles](roles.md#read-gate).
 A place in the plan after which the operator cuts a release, written into
 the issue as a `**Release:**` line by the planner. The pilot can add or drop
 one, and an owner can cut a release in between with `/agent release`; see
-[How it works](how-it-works.md#planned-releases) and
-[Releases](../guides/releases.md).
+[How it works](how-it-works.md#planned-releases) and [Releases](../guides/releases.md).
 
 ### Retrospective
 
@@ -304,8 +307,7 @@ report and its cost; see [How it works](how-it-works.md#pods-per-issue).
 The order in which a project's open [autopilot](#autopilot) milestones run.
 Only the first starts new issues. New milestones join at the bottom; done
 or closed ones leave. An [owner](#owner) changes it by dragging in the
-[Desk](#desk) or with `/agent move`. See
-[Order milestones and read the timeline](../guides/milestone-order-and-timeline.md#the-queue).
+[Desk](#desk) or with `/agent move`. See [Order milestones and read the timeline](../guides/milestone-order-and-timeline.md#the-queue).
 
 ### Runner
 
@@ -374,9 +376,8 @@ commands such as `/agent pause`, and is where the pilot posts. See
 
 The operator's check for runs that hang: no pod output for a long time, or
 a pod that cannot start. The pilot or an owner (*Restart run* in the Desk)
-restarts the run, which leaves a note on the issue; see
-[How it works](how-it-works.md#when-something-goes-wrong) and the
-[`stalled` pause](../guides/pauses.md#stalled).
+restarts the run, which leaves a note on the issue; see [How it works](how-it-works.md#when-something-goes-wrong)
+and the [`stalled` pause](../guides/pauses.md#stalled).
 
 ### Wave
 

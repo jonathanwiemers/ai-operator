@@ -68,6 +68,9 @@ In the order you need them for a milestone:
     you pick without a milestone, what holds them and how flaky fixes join.
 25. [Lines of code](lines-of-code.md): the written and merged lines next to the
     cost.
+26. [Dependency updates](dependency-updates.md): assess Renovate merge
+    requests, the four verdicts, the Dependencies page and tab, Check now and
+    `/agent renovate`, and project sets.
 
 ## Next
 
