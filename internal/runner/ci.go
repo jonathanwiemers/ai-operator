@@ -28,7 +28,10 @@ var (
 
 // ciExcerpt cleans a job log (ANSI colours, GitLab section markers, progress
 // lines overwritten with \r) and keeps its end, where failures are reported.
-func ciExcerpt(trace string) string {
+func ciExcerpt(trace string) string { return ciTail(trace, maxCILogLines, maxCILogBytes) }
+
+// ciTail is ciExcerpt keeping the last maxLines lines, at most maxBytes.
+func ciTail(trace string, maxLines, maxBytes int) string {
 	trace = ansiEscape.ReplaceAllString(trace, "")
 	trace = sectionMarkers.ReplaceAllString(trace, "")
 	var lines []string
@@ -41,12 +44,12 @@ func ciExcerpt(trace string) string {
 		}
 	}
 	elided := false
-	if len(lines) > maxCILogLines {
-		lines, elided = lines[len(lines)-maxCILogLines:], true
+	if len(lines) > maxLines {
+		lines, elided = lines[len(lines)-maxLines:], true
 	}
 	out := strings.Join(lines, "\n")
-	if len(out) > maxCILogBytes {
-		out, elided = out[len(out)-maxCILogBytes:], true
+	if len(out) > maxBytes {
+		out, elided = out[len(out)-maxBytes:], true
 		if i := strings.IndexByte(out, '\n'); i >= 0 {
 			out = out[i+1:]
 		}
