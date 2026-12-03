@@ -36,7 +36,7 @@ test('a reason with one UTC time renders the local label in a <time>', async () 
 // Each place that prints a server reason, message, summary, detail or cause
 // without Markdown, and what it passes to LocalText.
 const places = {
-  'components/MilestoneNeeds.vue': ['p.cause'],
+  'components/WhereItStands.vue': ['stands.line', 'n.text'],
   'components/PauseCard.vue': ['e.detail', 'answer.reason'],
   'components/CommandStatus.vue': ['answer.reason'],
   'components/ChatTurn.vue': ['message.reason'],
@@ -57,8 +57,4 @@ test('plain server text goes through LocalText', () => {
     for (const f of fields) assert.ok(tags.some((t) => t.endsWith(`:text="${f}" />`)), `${file}: ${f}`)
     assert.doesNotMatch(vue, /\{\{[^}]*(\.reason|\.message|\.summary|\.detail|\.cause|Reason) \}\}/, `${file}: a raw interpolation`)
   }
-})
-
-test('the truncated cause in MilestoneNeeds has its full local text as title', () => {
-  assert.match(src('components/MilestoneNeeds.vue'), /:title="localTimesText\(p\.cause, now\)"/)
 })

@@ -56,7 +56,9 @@ import { resumeLabel } from '../resumeLabel'
 // noStatus: in a problem card, whose page states the status once (decision
 // 4): no "Autopilot paused" heading, which only repeats it (D627-P2); a
 // kind's heading ("CI is red") names the cause and stays, as does a hold's.
-const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean }>()
+// unanchored: a copy shown beside the problem thread (Where it stands); its
+// question card leaves the #prompt- anchor to the thread's.
+const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean; unanchored?: boolean }>()
 // answer: a way out or the pause prompt's answer on its way (the problem
 // thread shows it as the owner's message, Decision 8).
 const emit = defineEmits<{ answer: [e: AnswerEvent] }>()
@@ -374,7 +376,7 @@ const wrap = '[overflow-wrap:anywhere]'
       </ul>
     </div>
 
-    <PromptCard v-if="prompt" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" @answer="emit('answer', $event)" />
+    <PromptCard v-if="prompt" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
 
     <div v-else-if="shown.length" class="mt-1" :class="stack" data-pause-actions>
       <template v-for="s in shown" :key="s.action.id">

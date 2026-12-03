@@ -47,7 +47,7 @@ instead.
 ### Answer in the Cockpit
 
 The pilot's and the operator's questions about a milestone wait on the
-milestone's [pinned cards in the *Cockpit*](desk.md#the-pinned-cards), in the issue's
+milestone's [*Where it stands* card in the *Cockpit*](desk.md#where-it-stands), in the issue's
 [problem thread](pilot.md#the-problem-thread). The open question's options
 sit at the bottom of the thread. Click an option or write your answer, then
 send it. Your answer shows in the thread at once, *sending* and then *sent*;

@@ -84,10 +84,10 @@ for (const size of widths) {
   test(`an Open prompt opens the milestone's Cockpit at its card@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, '/inbox', size)
     await openRow(page, 'Support refunds through the payment provider').click()
-    // #prompt-p-281-1 opens the prompt's problem thread among the pinned cards.
+    // #prompt-p-281-1 opens the prompt's problem page: the card, then its thread.
     await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/14\/problems\/issue-281$/)
     await expect(page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Cockpit' })).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('[data-cockpit-pinned] [data-needs-problems] a[aria-current="page"]')).toBeInViewport()
+    await expect(page.locator('[data-cockpit-pinned] [data-problem-page]')).toBeInViewport()
     expect(problems).toEqual([])
   })
 
@@ -105,7 +105,7 @@ for (const size of widths) {
     await handledRows(page).nth(0).getByRole('link').click()
     await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/14\/problems\/issue-281$/)
     await expect(page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Cockpit' })).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('[data-cockpit-pinned] [data-needs-problems] a[aria-current="page"]')).toBeInViewport()
+    await expect(page.locator('[data-cockpit-pinned] [data-problem-page]')).toBeInViewport()
     expect(problems).toEqual([])
   })
 

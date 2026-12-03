@@ -72,10 +72,10 @@ right. Escape closes it and puts the focus back on the strip.
 ### The project and the Overview
 
 A project page and the *Overview* have a Cockpit tab of their own, with the
-same pinned cards and threads, but no composer:
+same feed, but no composer:
 
-- **A project's Cockpit** spans its milestones. Each pinned card shows its
-  milestone's name, and *Talk to the pilot* opens that milestone's Cockpit.
+- **A project's Cockpit** spans its milestones. A [*Where it stands*](desk.md#where-it-stands) card for each milestone that needs you sits
+  under the milestone's name, and *Talk to the pilot* opens that milestone's Cockpit.
   Its threads show their milestone's name. *Now & next* groups *Running*
   and *Waiting* by milestone; a row opens the issue's thread in its
   milestone's Cockpit. *Up next* is of the milestone that runs first, and

@@ -14,6 +14,9 @@ const milestonePath = '/projects/team-a/shop/milestones/14'
 // The Cockpit is a milestone's second tab (D1 of "Desk: Milestones and
 // Issues first").
 const cockpit = `${milestonePath}?tab=cockpit`
+// problemPage: #281's problem page, whose thread holds the anchored card
+// (D945-P1); the Cockpit's Where it stands card shows it unanchored.
+const problemPage = `${milestonePath}/problems/issue-281`
 const chatPath = `/api/v1/projects/team-a/shop/tasks/${refundsPrompt.target.task}/chat`
 
 interface Problems {
@@ -78,7 +81,7 @@ const command = (cmd: Record<string, string>) => ({ body: JSON.stringify(cmd), c
 
 for (const size of widths) {
   test(`a click hides the buttons and shows sending@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
-    const { problems, posts } = await open(page, baseURL, cockpit, size)
+    const { problems, posts } = await open(page, baseURL, problemPage, size)
     const card = page.locator(`#prompt-${refundsPrompt.id}`)
     await card.getByRole('button', { name: 'Refuse above one capture', exact: true }).click()
 
@@ -95,7 +98,7 @@ for (const size of widths) {
     const context = refundsPrompt.context
     refundsPrompt.context = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the long context.`).join('\n\n')
     try {
-      const { problems } = await open(page, baseURL, cockpit, size)
+      const { problems } = await open(page, baseURL, problemPage, size)
       const body = page.locator(`#prompt-${refundsPrompt.id} [data-prompt-context]`)
       const more = page.locator(`#prompt-${refundsPrompt.id}`).getByRole('button', { name: 'Show more' })
       await expect(more).toHaveAttribute('aria-expanded', 'false')
@@ -112,7 +115,7 @@ for (const size of widths) {
   })
 
   test(`a refused answer brings the buttons back with the error@${size.width}`, async ({ page, baseURL }) => {
-    const { problems, posts } = await open(page, baseURL, cockpit, size, { status: 403, json: { error: 'forbidden' } })
+    const { problems, posts } = await open(page, baseURL, problemPage, size, { status: 403, json: { error: 'forbidden' } })
     const card = page.locator(`#prompt-${refundsPrompt.id}`)
     await card.getByRole('button', { name: 'Split across captures', exact: true }).click()
 
@@ -126,7 +129,7 @@ for (const size of widths) {
   })
 
   test(`the answer shows as the owner's message in the thread@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
-    const { problems, posts } = await open(page, baseURL, cockpit, size)
+    const { problems, posts } = await open(page, baseURL, problemPage, size)
     const card = page.locator(`#prompt-${refundsPrompt.id}`)
     await card.getByRole('button', { name: 'Refuse above one capture', exact: true }).click()
     const thread = page.locator('[data-problem-thread]')
@@ -140,6 +143,8 @@ for (const size of widths) {
   test(`the Cockpit's stream shows an open prompt as one row without buttons, the row leads to its thread@${size.width}`, async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpit, size, undefined, false)
     const events = page.locator('main [data-cockpit-stream]')
+    // Steps are closed lines (R7); Expand all opens the prompt's step.
+    await events.getByRole('switch', { name: 'Expand all' }).click()
     const row = events.locator('[data-prompt-row]')
     await expect(row).toHaveCount(1)
     await expect(row.getByRole('link', { name: `${refundsPrompt.id} asked:` })).toBeVisible()
@@ -161,13 +166,11 @@ for (const size of widths) {
     const { problems } = await open(page, baseURL, `${milestonePath}#prompt-${refundsPrompt.id}`, size)
     await expect(page).toHaveURL(/\/milestones\/14\/problems\/issue-281$/)
     await expect(page.locator('main nav[aria-label="View"] a[aria-current="page"]')).toHaveText(/^Cockpit/)
-    // The problem thread scrolls its row into view (MilestoneNeeds). On a wide
-    // screen the card beside it is in view too; on a phone the thread is
-    // below the list, with the card in it.
+    // The problem page scrolls its thread into view, under the Where it
+    // stands card; the anchored card is in the thread.
     const card = page.locator(`#prompt-${refundsPrompt.id}`)
-    await expect(page.locator('main a[data-problem][aria-current="page"]')).toBeInViewport()
-    if (size.width >= 1024) await expect(card).toBeInViewport()
-    else await expect(card).toBeVisible()
+    await expect(page.locator('main [data-problem-page]')).toBeInViewport()
+    await expect(card).toBeVisible()
     expect(problems).toEqual(clean)
   })
 

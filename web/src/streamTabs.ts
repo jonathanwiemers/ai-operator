@@ -190,8 +190,8 @@ function hasTab(query: Record<string, unknown>): boolean {
 // cockpitQuery is the query of a link that points at a Cockpit card or
 // thread without ?tab= (D6 of "Desk: Milestones and Issues first"): a
 // GitLab comment's #prompt-Q<n>, an old notification's #issue-<iid> or
-// #pinned, an old problem link's #problem-<iid> (MilestoneNeeds opens its
-// thread), an event's card (#event-<id>), an old Now & next row's ?live=1. It is the query with
+// #pinned, an old problem link's #problem-<iid> (the milestone page opens
+// its problem page), an event's card (#event-<id>), an old Now & next row's ?live=1. It is the query with
 // ?tab=cockpit, null for a link that names a tab or points at nothing in
 // the Cockpit. ?live= stays; the caller keeps the hash.
 export function cockpitQuery<V>(query: Record<string, V>, hash: string): Record<string, V | string> | null {

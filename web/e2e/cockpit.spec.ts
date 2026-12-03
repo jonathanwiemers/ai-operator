@@ -170,8 +170,8 @@ const toggle = async (page: Page, n: number) => {
   await trigger(page, n).focus()
   await page.keyboard.press('Enter')
 }
-const row = (page: Page, iid: number) =>
-  pinned(page).locator(`[data-problem="issue-${iid}"], [data-problem="${1000 + iid}"], [data-problem="${2000 + iid}"]`)
+// need: the Where it stands card's need of an issue (the top one or a row).
+const row = (page: Page, iid: number) => pinned(page).locator(`[data-where-it-stands] [data-need="issue-${iid}"]`)
 
 for (const width of [375, 1280]) {
   test(`the milestone opens on the Cockpit: pinned cards, then one closed line per step, newest first@${width}`, journeyAt(width), async ({ page, baseURL }) => {
@@ -324,7 +324,7 @@ for (const width of [375, 1280]) {
       const card = page.locator(`main #event-${projectRelease.id}`)
       await expect(card).toBeFocused()
       release()
-      await expect(page.locator('main [data-pinned-milestone="14"] [data-problem]').first()).toBeVisible()
+      await expect(page.locator('main [data-pinned-milestone="14"] [data-where-it-stands]').first()).toBeVisible()
       await expect(card).toBeInViewport()
       await expect(card).toBeFocused()
       await expect(card).toHaveClass(/event-highlight/)
@@ -393,9 +393,9 @@ for (const width of [375, 1280]) {
       const { problems } = await open(page, baseURL, path, width)
       await expect(page).toHaveURL(/\/milestones\/14\/problems\/issue-281$/)
       await expect(view(page).getByRole('link', { name: /^Cockpit/ })).toHaveAttribute('aria-current', 'page')
-      await expect(row(page, 281)).toHaveAttribute('aria-current', 'page')
-      await expect(row(page, 281)).toBeInViewport()
-      await expect(page.locator('main [data-problem-thread]').first()).toBeVisible()
+      await expect(row(page, 281)).toBeVisible()
+      await expect(page.locator('main [data-problem-page] [data-problem-thread]').first()).toBeVisible()
+      await expect(page.locator('main [data-problem-page]')).toBeInViewport()
       await expect(groups(page)).toHaveCount(3)
       expect(problems).toEqual([])
     })

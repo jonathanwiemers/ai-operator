@@ -247,10 +247,10 @@ test('the Now strip opens the sidebar as a slide-over, Escape closes it and focu
 test('a pinned item opens its card in the milestone Cockpit@1280', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, '/?tab=cockpit', 1280)
   await pinned(page).filter({ hasText: 'Support refunds through the payment provider' }).getByRole('link').first().click()
-  // #prompt-p-281-1 opens the prompt's problem thread among the pinned cards.
+  // #prompt-p-281-1 opens the prompt's problem page: the card, then its thread.
   await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/14\/problems\/issue-281$/)
   await expect(page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Cockpit' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.locator('[data-cockpit-pinned] [data-needs-problems] a[aria-current="page"]')).toBeInViewport()
+  await expect(page.locator('[data-cockpit-pinned] [data-problem-page]')).toBeInViewport()
   expect(problems).toEqual([])
 })
 

@@ -43,7 +43,7 @@ message box, under the pilot's autonomy, cost and a link to its task. Your
 message and the pilot's answer show right under it, as the latest exchange;
 *Show earlier* shows older ones. Old links with `?pilot=1` or
 `?tab=pilot` open the Cockpit tab.
-Stuck issues have their [problem thread](#the-problem-thread) among the *Cockpit*'s pinned cards. Type your question there; the answer comes in the
+Stuck issues have their [problem thread](#the-problem-thread) on their problem page, linked from the *Cockpit*'s [*Where it stands*](desk.md#where-it-stands) card. Type your question there; the answer comes in the
 same thread.
 
 Answer a prompt with one click on an option. On a prompt with a text box
@@ -163,8 +163,8 @@ Each time it acts, the tracking issue gets an audit comment, "🧭 The pilot
 acted on its own", with what it did, why, and how many actions are left. The
 audit pings nobody.
 
-The Desk shows the same actions. On the milestone's
-[pinned cards in the *Cockpit*](desk.md#the-pinned-cards), each shows in its problem's thread,
+The Desk shows the same actions. Linked from the milestone's
+[*Where it stands* card in the *Cockpit*](desk.md#where-it-stands), each shows in its problem's thread,
 with what the pilot did, why and the result, marked "Pilot" or with the
 owner who accepted it. The
 [Inbox](desk.md#inbox) shows those of the last 7 days under *Handled*. The

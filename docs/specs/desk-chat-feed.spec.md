@@ -99,3 +99,9 @@ and replaces its Decisions 2 and 3. The rules are in
   clock time, as the event cards do, not a relative time. The Overview has
   no issue filter until R9's project chips, as issue numbers repeat across
   projects.
+- 2026-12-03 `where-it-stands` (R8, #945): `WhereItStands` replaces
+  `MilestoneNeeds` on the milestone and project Cockpits. The card lists
+  open needs only; resolved problems keep their problem pages (old links
+  and the feed lead there) but have no list of their own any more. The
+  plain Cockpit opens no thread; the problem route shows the card, then
+  the thread in the page flow.

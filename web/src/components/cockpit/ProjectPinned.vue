@@ -6,11 +6,11 @@ import { getMilestone } from '../../client'
 import { useResource } from '../../live'
 import { needsOpen } from '../../needsOpen'
 import type { InboxItem, MilestoneView, ProjectDetail } from '../../types'
-import MilestoneNeeds from '../MilestoneNeeds.vue'
+import WhereItStands from '../WhereItStands.vue'
 
 // ProjectPinned is the project Cockpit's pinned cards (R15 of "Desk: the
 // Cockpit", D790-P1): for every milestone with open needs, its
-// MilestoneNeeds under the milestone's name, answered in place, and a link
+// Where it stands card under the milestone's name, answered in place, and a link
 // to the milestone's Cockpit for talking to its pilot (the project page has
 // no composer, D9). It loads the view of every milestone whose autopilot is
 // not done (running, paused, off or waiting: a stopped milestone can still
@@ -81,7 +81,7 @@ const cockpitTo = (m: MilestoneView) => ({
           data-pinned-cockpit
         />
       </div>
-      <MilestoneNeeds :namespace="namespace" :name="name" :milestone="m" />
+      <WhereItStands :namespace="namespace" :name="name" :milestone="m" />
     </section>
   </div>
 </template>

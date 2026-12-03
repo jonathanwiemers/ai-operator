@@ -1,8 +1,11 @@
-// The Cockpit's pinned cards, once the Needs you tab (spec desk-problem-thread): problem list +
-// thread, hash redirects, one bar, optimistic chat, 60 s note, history off.
+// The Cockpit's Where it stands card (R8 of desk-chat-feed) and the problem
+// page (spec desk-problem-thread, D945-P1): the state line, the top need's
+// remedies, the other needs, hash redirects, the thread in the page flow,
+// one bar, optimistic chat, 60 s note, history off.
 // Run with npm run e2e (built UI, Chromium).
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { innerScrollers } from './desk'
 import { journeyAt } from './journey'
 import { answer, answerProblems, now } from './fixtures'
 import { incident558, incident558Dirty, incidentError } from './fixtures/problem'
@@ -17,6 +20,8 @@ const milestonePath = '/projects/team-a/shop/milestones/14'
 // The Cockpit is a milestone's second tab (D1 of "Desk: Milestones and
 // Issues first").
 const cockpitPath = `${milestonePath}?tab=cockpit`
+// problemPath: a problem's page, the card then its thread (D945-P1).
+const problemPath = (iid: number) => `${milestonePath}/problems/issue-${iid}`
 const milestoneAPI = '/projects/team-a/shop/milestones/14'
 const pilotPath = '/projects/team-a/shop/tasks/shop-m14-pilot'
 const pilotChatPath = `${pilotPath}/chat`
@@ -60,6 +65,20 @@ const budget: MilestoneView = {
   pilot: { ...paymentsMilestone.pilot!, proposals: [], acted: [], interventions: [] }, prompts: [], pauses: undefined,
 }
 const stored: MilestoneView = { ...paymentsMilestone, state: 'done', stored: true, autopilot: undefined, pilot: undefined, prompts: [] }
+// redCI: paused on #919's red CI, 3 of 4 merged (the acceptance's example).
+const redCI: MilestoneView = {
+  ...paymentsMilestone, state: 'paused',
+  autopilot: {
+    ...paymentsMilestone.autopilot!, phase: 'Paused', pauseKind: 'ciRed', pausedFor: 919, pauseIssue: 919,
+    pausedReason: 'CI is red on web', head: 'abc1234def5678', exits: [], holds: [],
+    items: [
+      ...paymentsMilestone.autopilot!.items.filter((i) => i.state === 'Merged'),
+      { iid: 918, title: 'Web settings', state: 'Merged', lane: 'done' },
+      { iid: 919, title: 'Web checkout', state: 'Active', lane: 'held' },
+    ],
+  },
+  pilot: { ...paymentsMilestone.pilot!, proposals: [], acted: [], interventions: [] }, prompts: [], pauses: undefined,
+}
 const quiet: MilestoneView = { ...running, prompts: [], pilot: { ...running.pilot!, acted: [], interventions: [] }, pauses: undefined }
 
 type OpenOpts = { milestone?: MilestoneView; history?: boolean; warms?: string[] }
@@ -102,11 +121,10 @@ const tab = (page: Page, name: RegExp) => page.getByRole('navigation', { name: '
 // badge: the Needs you count (RouteTabs badges, D674-P2), on the Cockpit tab
 // where the cards are pinned; the label stays "Cockpit".
 const badge = (page: Page) => tab(page, /^Cockpit/).locator('[data-slot="linkTrailingBadge"]')
-const list = (page: Page) => page.locator('[data-needs-problems]')
+const card = (page: Page) => page.locator('main [data-cockpit-pinned] [data-where-it-stands]')
 const thread = (page: Page, iid: number) =>
   page.locator(`[data-problem-thread="issue-${iid}"], [data-problem-thread="${1000 + iid}"], [data-problem-thread="${2000 + iid}"]`)
-const row = (page: Page, iid: number) =>
-  list(page).locator(`[data-problem="issue-${iid}"], [data-problem="${1000 + iid}"], [data-problem="${2000 + iid}"]`)
+const row = (page: Page, key: string) => card(page).locator(`[data-where-row="${key}"]`)
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const pilotPOST = async (page: Page, posts: unknown[]) => {
   await page.route((url) => url.pathname === `/api/v1${pilotChatPath}`, async (r) => {
@@ -121,25 +139,27 @@ for (const size of widths) {
     const problems = await open(page, baseURL, `${milestonePath}#prompt-Q3`, size)
     await expect(page).toHaveURL(/\/milestones\/14\/problems\/issue-0$/)
     await expect(tab(page, /^Cockpit/)).toHaveAttribute('aria-current', 'page')
-    await expect(row(page, 0)).toHaveAttribute('aria-current', 'page')
+    await expect(card(page)).toBeVisible()
     await expect(thread(page, 0)).toBeVisible()
+    await expect(page.locator('[data-problem-back]')).toHaveAttribute('href', /\/milestones\/14\?tab=cockpit$/)
     expect(problems).toEqual([])
   })
 
-  test(`the problem list shows each problem once with its status@${size.width}`, async ({ page, baseURL }) => {
+  test(`Where it stands: the line and the top question, no thread on the Cockpit@${size.width}`, async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, cockpitPath, size, { milestone: running })
     await expect(tab(page, /^Cockpit/)).toHaveAttribute('aria-current', 'page')
     await expect(badge(page)).toHaveText('1')
-    await expect(list(page).locator('[data-problem]')).toHaveCount(1)
-    await expect(row(page, 0)).toContainText('Waiting for you')
-    await expect(thread(page, 0).locator('[data-prompt="Q3"]')).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Release SDK 4 first', exact: true })).toBeVisible()
+    await expect(card(page).locator('[data-where-line]')).toHaveText(/^Running · 2\/6 merged · The milestone needs you: /)
+    await expect(card(page).locator('[data-prompt="Q3"]')).toHaveCount(1)
+    await expect(card(page).locator('[data-where-row]')).toHaveCount(0)
+    await expect(page.locator('[data-problem-thread]')).toHaveCount(0)
+    await expect(card(page).getByRole('button', { name: 'Release SDK 4 first', exact: true })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(0)
     expect(problems).toEqual([])
   })
 
   test(`one bar only for pause+prompts@${size.width}`, async ({ page, baseURL }) => {
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: stuck })
+    const problems = await open(page, baseURL, problemPath(281), size, { milestone: stuck })
     const t = thread(page, 281)
     await expect(t.locator('[data-prompt]')).toHaveCount(1)
     await expect(t.locator('[data-pause-card]')).toHaveCount(0)
@@ -147,7 +167,7 @@ for (const size of widths) {
   })
 
   test(`mainRed pause prompt once in the bar@${size.width}`, async ({ page, baseURL }) => {
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: mainRed })
+    const problems = await open(page, baseURL, problemPath(0), size, { milestone: mainRed })
     const t = thread(page, 0)
     await expect(t.locator('[data-prompt]')).toHaveCount(1)
     await expect(t.locator('[data-pause-card]')).toHaveCount(0)
@@ -155,7 +175,7 @@ for (const size of widths) {
   })
 
   test(`#558 cause + facts in the thread header@${size.width}`, async ({ page, baseURL }) => {
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558 })
+    const problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558 })
     const t = thread(page, 558)
     await expect(t.locator('[data-problem-cause]')).toHaveText(`the run failed: ${incidentError}`)
     const facts = t.locator('[data-problem-facts]')
@@ -169,11 +189,11 @@ for (const size of widths) {
   })
 
   test(`#558 consequences and retry warning@${size.width}`, async ({ page, baseURL }) => {
-    let problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558 })
+    let problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558 })
     await expect(thread(page, 558).locator('[data-consequence]').first()).toContainText('starts a new run')
     await expect(thread(page, 558).locator('[data-retry-warning]')).toHaveCount(0)
     expect(problems).toEqual([])
-    problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558Dirty })
+    problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558Dirty })
     await expect(thread(page, 558).locator('[data-retry-warning]').first()).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(0)
     expect(problems).toEqual([])
@@ -181,7 +201,7 @@ for (const size of widths) {
 
   test(`composer posts problem: #558 and shows sent@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
     const warms: string[] = [], posts: unknown[] = []
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558, warms })
+    const problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558, warms })
     await pilotPOST(page, posts)
     const t = thread(page, 558)
     await t.getByRole('textbox').fill('retry with the saved WIP')
@@ -195,7 +215,7 @@ for (const size of widths) {
 
   test(`milestone problem prefix and no-chat rights@${size.width}`, async ({ page, baseURL }) => {
     const posts: unknown[] = []
-    let problems = await open(page, baseURL, cockpitPath, size, { milestone: mainRed })
+    let problems = await open(page, baseURL, problemPath(0), size, { milestone: mainRed })
     await pilotPOST(page, posts)
     await thread(page, 0).getByRole('textbox').fill('revert it')
     await thread(page, 0).getByRole('textbox').press('Enter')
@@ -203,7 +223,7 @@ for (const size of widths) {
     expect(problems).toEqual([])
     const warms: string[] = []
     const noChat: MilestoneView = { ...incident558, permissions: { ...incident558.permissions!, chat: false } }
-    problems = await open(page, baseURL, cockpitPath, size, { milestone: noChat, warms })
+    problems = await open(page, baseURL, problemPath(558), size, { milestone: noChat, warms })
     await expect(thread(page, 558).getByRole('textbox')).toHaveCount(0)
     expect(warms).toEqual([])
     expect(problems).toEqual([])
@@ -231,16 +251,20 @@ for (const size of widths) {
     await pause.getByRole('link', { name: 'Open', exact: true }).click()
     await expect(page).toHaveURL(/\/milestones\/14\?tab=cockpit$/)
     await expect(tab(page, /^Cockpit/)).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('main [data-cockpit-pinned] [data-needs-problems]')).toBeVisible()
+    await expect(card(page)).toBeVisible()
+    await expect(page.locator('main [data-cockpit-pinned] [data-needs-problems]')).toHaveCount(0)
     expect(problems).toEqual([])
   })
 
-  test(`budget pause ways out; hold on #284@${size.width}`, async ({ page, baseURL }) => {
+  test(`budget pause on top; the hold on #284 a row that opens its problem@${size.width}`, async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, cockpitPath, size, { milestone: budget })
     await expect(badge(page)).toHaveText('2')
-    await expect(thread(page, 0).locator('[data-pause-card]')).toHaveCount(1)
-    await expect(thread(page, 0).locator('[data-prompt]')).toHaveCount(0)
-    await row(page, 284).click()
+    await expect(card(page).locator('[data-where-line]')).toHaveText(/^Paused · 2\/6 merged · The milestone needs you: /)
+    await expect(card(page).locator('[data-pause-card]')).toHaveCount(1)
+    await row(page, 'issue-284').getByRole('button').first().click()
+    await expect(row(page, 'issue-284').locator('[data-pause-card][data-hold="284"]')).toHaveCount(1)
+    await row(page, 'issue-284').getByRole('link', { name: 'Open its problem' }).click()
+    await expect(page).toHaveURL(/\/problems\/issue-284$/)
     await expect(thread(page, 284).locator('[data-pause-card][data-hold="284"]')).toHaveCount(1)
     expect(problems).toEqual([])
   })
@@ -255,7 +279,8 @@ for (const size of widths) {
     await expect(composer.locator('[data-pauses]')).toHaveCount(0)
     expect(problems).toEqual([])
     problems = await open(page, baseURL, cockpitPath, size)
-    const p7 = page.locator('[data-needs-proposals] [data-proposal="7"]')
+    await row(page, 'P7').getByRole('button').first().click()
+    const p7 = row(page, 'P7').locator('[data-proposal="7"]')
     await expect(p7.getByRole('button', { name: 'Accept', exact: true })).toBeVisible()
     await expect(p7.getByRole('button', { name: 'Reject', exact: true })).toBeVisible()
     await expect(page.locator('[data-pauses]')).toBeVisible()
@@ -284,16 +309,17 @@ for (const size of widths) {
     problems = await open(page, baseURL, `${milestonePath}#problem-280`, size, { milestone: stored })
     await expect(page).toHaveURL(/\/problems\/issue-280$/)
     await expect(tab(page, /^Cockpit/)).toHaveAttribute('aria-current', 'page')
-    await expect(list(page).locator('[data-problem]').first()).toBeVisible()
+    await expect(card(page).locator('[data-where-line]')).toHaveText(/^Done/)
+    await expect(thread(page, 280)).toBeVisible()
     expect(problems).toEqual([])
-    problems = await open(page, baseURL, cockpitPath, size, { milestone: running, history: false })
+    problems = await open(page, baseURL, problemPath(0), size, { milestone: running, history: false })
     await expect(thread(page, 0).locator('[data-history-off]')).toContainText('History is off')
     expect(problems).toEqual([])
   })
 
   test(`no reaction after 60 s with Task logs@${size.width}`, async ({ page, baseURL }) => {
     const posts: unknown[] = []
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558, history: false })
+    const problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558, history: false })
     await pilotPOST(page, posts)
     const t = thread(page, 558)
     await t.getByRole('textbox').fill('ping')
@@ -310,7 +336,7 @@ for (const size of widths) {
   // newest entry, the owner's message with the reply under it; no scroll
   // of its own.
   test(`thread reads like a chat@${size.width}`, async ({ page, baseURL }) => {
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558 })
+    const problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558 })
     const t = thread(page, 558)
     const log = t.getByRole('log')
     const mine = log.getByText('retry with a JSON hint', { exact: true })
@@ -324,24 +350,30 @@ for (const size of widths) {
     expect(problems).toEqual([])
   })
 
-  test(`list and thread layout@${size.width}`, async ({ page, baseURL }) => {
-    const problems = await open(page, baseURL, cockpitPath, size, { milestone: incident558 })
+  test(`problem page: the card, then the thread in the page flow, no inner scroll@${size.width}`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558 })
     await expect(thread(page, 558)).toBeVisible()
-    await expect(list(page)).toBeVisible()
-    const layout = await page.evaluate(() => {
-      const nav = document.querySelector('[data-needs-problems]')
-      const th = document.querySelector('[data-problem-thread]')
-      if (!nav || !th) return null
-      const a = nav.getBoundingClientRect(), b = th.getBoundingClientRect()
-      return {
-        sideBySide: a.right <= b.left + 8 && Math.abs(a.top - b.top) < 80,
-        stacked: b.top >= a.top + a.height - 8,
-        tops: [a.top, b.top], rights: [a.right, b.left],
-      }
+    await expect(card(page)).toBeVisible()
+    const top = async (sel: string) => (await page.locator(sel).first().boundingBox())!.y
+    expect(await top('[data-where-it-stands]')).toBeLessThan(await top('[data-problem-thread]'))
+    expect(await innerScrollers(page)).toEqual([])
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    expect(problems).toEqual([])
+  })
+
+  test(`paused on red CI: the line and a remedy that posts its command@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, cockpitPath, size, { milestone: redCI })
+    const posts: unknown[] = []
+    await page.route((url) => url.pathname.endsWith('/chat') && url.pathname.includes('/tasks/'), async (r) => {
+      // GET: the pause card looks for the command's answer.
+      if (r.request().method() !== 'POST') return r.fulfill({ status: 200, json: { messages: [] } })
+      posts.push(r.request().postDataJSON())
+      return r.fulfill({ status: 200, json: { id: 531 } })
     })
-    expect(layout, 'list and thread mounted').not.toBeNull()
-    if (size.width >= 1024) expect(layout!.sideBySide, JSON.stringify(layout)).toBe(true)
-    else expect(layout!.stacked, JSON.stringify(layout)).toBe(true)
+    await expect(card(page).locator('[data-where-line]')).toHaveText('Paused · 3/4 merged · #919 needs you: CI is red on web')
+    await card(page).getByRole('button', { name: 'Skip', exact: true }).click()
+    await expect.poll(() => posts.length).toBe(1)
+    expect(JSON.stringify(posts[0])).toContain('skip')
     expect(await overflow(page)).toBeLessThanOrEqual(0)
     expect(problems).toEqual([])
   })
@@ -354,7 +386,7 @@ for (const shot of [
 ]) {
   test(`screenshot ${shot.name}`, async ({ page, baseURL }, testInfo) => {
     await page.emulateMedia({ colorScheme: shot.colorScheme })
-    const problems = await open(page, baseURL, cockpitPath, shot.size, { milestone: incident558Dirty })
+    const problems = await open(page, baseURL, problemPath(558), shot.size, { milestone: incident558Dirty })
     const t = thread(page, 558)
     await expect(t.locator('[data-retry-warning]').first()).toBeVisible()
     const path = join(testInfo.project.outputDir, '..', 'screenshots', `${shot.name}.png`)

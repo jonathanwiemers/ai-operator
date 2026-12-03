@@ -23,9 +23,10 @@ import CockpitComposer from '../components/cockpit/CockpitComposer.vue'
 import ProjectPinned from '../components/cockpit/ProjectPinned.vue'
 import MilestoneDecisions from '../components/MilestoneDecisions.vue'
 import MilestoneIssues from '../components/MilestoneIssues.vue'
-import MilestoneNeeds from '../components/MilestoneNeeds.vue'
 import MilestonePanel from '../components/MilestonePanel.vue'
 import ProjectPanel from '../components/ProjectPanel.vue'
+import ProblemThread from '../components/ProblemThread.vue'
+import WhereItStands from '../components/WhereItStands.vue'
 import MilestoneRetro from '../components/MilestoneRetro.vue'
 import MilestoneSections from '../components/MilestoneSections.vue'
 import PlanList from '../components/PlanList.vue'
@@ -38,6 +39,7 @@ import { needsOpen } from '../needsOpen'
 import { nowAndNext, nowStripText, projectNowAndNext } from '../nowAndNext'
 import NowRail from '../components/NowRail.vue'
 import { pausePrompt } from '../pauseCard'
+import { problemFromHash } from '../problemThread'
 import {
   dayEndCursor,
 } from '../stream'
@@ -402,6 +404,41 @@ watch(
   { immediate: true },
 )
 
+// An old link names a problem (#problem-<iid>, #prompt-Q<n>): its problem
+// page opens, once the milestone's prompts are loaded (it was the Needs
+// you column's, D945-P1).
+watch(
+  () => [route.hash, pageMilestone.value?.prompts] as const,
+  ([hash, prompts]) => {
+    const p = hash && pageMilestone.value ? problemFromHash(hash, prompts) : undefined
+    if (p) void router.replace({ name: 'problem', params: { namespace: props.namespace, name: props.name, iid: props.iid, problem: p } })
+  },
+  { immediate: true },
+)
+
+// The problem page shows its thread under the card; it scrolls into view
+// each time a problem is opened (another problem, or the same one again
+// after leaving it). The composer, the card and the thread load after the
+// section mounts and move it, so it scrolls again each frame until the
+// thread's log is there, for up to 120 frames.
+const problemSection = ref<HTMLElement | null>(null)
+let shownProblem: string | undefined
+function revealProblem(el: HTMLElement, problem: string, frames: number) {
+  if (!el.isConnected || props.problem !== problem) return
+  el.scrollIntoView({ block: 'start' })
+  if (frames > 0 && !el.querySelector('[role=log]')) requestAnimationFrame(() => revealProblem(el, problem, frames - 1))
+}
+watch(
+  () => [problemSection.value, props.problem] as const,
+  ([el, problem]) => {
+    if (!problem) shownProblem = undefined
+    if (!el || !problem || shownProblem === problem) return
+    shownProblem = problem
+    revealProblem(el, problem, 120)
+  },
+)
+const cockpitTo = computed(() => ({ name: 'stream-milestone' as const, params: { namespace: props.namespace, name: props.name, iid: props.iid }, query: { tab: 'cockpit' } }))
+
 // The header's cost (headerCost.ts): one number per page, on every tab. The
 // views' cost of the page's scope or the Metrics tab's totals of the same
 // scope, the larger of the two sums from calls (a lagging copy never wins);
@@ -597,8 +634,10 @@ watch(
         </Cockpit>
       </div>
       <div v-else-if="tab === 'cockpit'" class="scroll board" data-scroll="page">
-        <!-- The milestone's Cockpit (R10): its problem cards, proposals
-             and prompts pinned, answered in place, then its stream. -->
+        <!-- The milestone's Cockpit (R10): the composer, Where it stands
+             (R8 of desk-chat-feed: the state, the top need answered in
+             place, the other needs), on a problem page that problem's
+             thread (D945-P1), then the feed. -->
         <Cockpit
           :scope="{ namespace, name, milestoneIID }"
           :project="project"
@@ -607,13 +646,13 @@ watch(
           :live-tasks="cockpitLive"
         >
           <template #pinned>
-            <MilestoneNeeds
-              v-if="namespace && name && pageMilestone"
-              :namespace="namespace"
-              :name="name"
-              :milestone="pageMilestone"
-              :problem="problem"
-            />
+            <template v-if="namespace && name && pageMilestone">
+              <WhereItStands :namespace="namespace" :name="name" :milestone="pageMilestone" />
+              <section v-if="problem" ref="problemSection" class="mt-4 grid min-w-0 scroll-mt-3 gap-2" aria-label="Problem" data-problem-page>
+                <UButton :to="cockpitTo" color="neutral" variant="link" size="sm" class="justify-self-start px-0" icon="i-lucide-arrow-left" label="Back to the Cockpit" data-problem-back />
+                <ProblemThread :key="problem" :namespace="namespace" :name="name" :milestone="pageMilestone" :problem="problem" />
+              </section>
+            </template>
             <UAlert v-else-if="milestoneFailed" :color="alertColor('danger')" variant="subtle" class="mt-3" description="The milestone could not be loaded." />
             <div v-else class="empty">Loading…</div>
           </template>

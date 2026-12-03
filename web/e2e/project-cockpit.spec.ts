@@ -108,8 +108,8 @@ async function expectCockpit(page: Page) {
   const checkout = pinnedMilestone(page, 12)
   await expect(payments.getByRole('heading', { level: 2 }).first()).toHaveText(/^Payment providers/)
   await expect(checkout.getByRole('heading', { level: 2 }).first()).toHaveText('Checkout without account')
-  await expect(payments.locator('[data-problem]').first()).toBeVisible()
-  await expect(checkout.locator('[data-proposal="4"]')).toContainText('Split #278')
+  await expect(payments.locator('[data-where-it-stands] [data-where-line]')).toContainText('needs you')
+  await expect(checkout.locator('[data-where-it-stands]')).toContainText('Split #278')
   await expect(checkout.locator('[data-pinned-cockpit]')).toHaveAttribute('href', `${projectPath}/milestones/12?tab=cockpit`)
   await expect(payments.locator('[data-pinned-cockpit]')).toHaveAttribute('href', `${projectPath}/milestones/14?tab=cockpit`)
 

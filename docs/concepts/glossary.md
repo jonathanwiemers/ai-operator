@@ -151,10 +151,10 @@ logins). Only owners answer [prompts](#prompt) and, with
 
 ### Needs you
 
-What waits for a milestone's owners, pinned on top of its Cockpit in the
-[Desk](#desk): the open and resolved [problems](#problem-thread), each with
-its thread, and the pilot's proposals. See
-[The Desk](../guides/desk.md#the-pinned-cards).
+What waits for a milestone's owners: its open [problems](#problem-thread),
+each with its thread, and the pilot's proposals. The *Where it stands* card
+under the message box of its Cockpit in the [Desk](#desk) shows them. See
+[The Desk](../guides/desk.md#where-it-stands).
 
 ### Now & next
 

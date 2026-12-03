@@ -83,7 +83,7 @@ test.describe('screen reader flows', () => {
     size: { width: number; height: number },
     before?: () => Promise<unknown>,
   ): Promise<Problems> {
-    const route = [...routes, pilotRoute].find((r) => r.name === name)!
+    const route = [...routes, pilotRoute, problemRoute].find((r) => r.name === name)!
     const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
     await page.setViewportSize(size)
     await page.clock.setFixedTime(now)
@@ -134,13 +134,20 @@ test.describe('screen reader flows', () => {
     throw new Error(`${max} Tabs did not reach ${target}`)
   }
 
+  // problemRoute: #281's problem page, the Where it stands card and then the
+  // problem's thread (D945-P1).
+  const problemRoute = {
+    name: 'problem-281',
+    path: '/projects/team-a/shop/milestones/14/problems/issue-281',
+    ready: (page: Page) => expect(page.locator('main [data-problem-thread]')).toBeVisible(),
+  }
   const milestoneH1 = `'heading "${paymentsMilestone.title}" [level=1]'`
 
   for (const size of sizes) {
-    // Flow 1: answer a problem card pinned in the Cockpit (once Needs you).
+    // Flow 1: answer a problem card on its problem page in the Cockpit.
     test(`flow 1: answer a problem card in the Cockpit@${size.width}`, async ({ page, baseURL }) => {
       const posts: unknown[] = []
-      const problems = await load(page, baseURL, 'stream-milestone-cockpit', size, () =>
+      const problems = await load(page, baseURL, 'problem-281', size, () =>
         page.route(
           (url) => url.pathname === chatPath(refundsPrompt.target.task),
           async (r) => {
@@ -160,14 +167,15 @@ test.describe('screen reader flows', () => {
             - listitem:
               - link /^Cockpit\\s*3$/
         - region "Pinned":
-          - heading "Problems 3" [level=2]
-          - navigation "Problems"
+          - region "Where it stands"
+          - region "Problem"
       `)
       await expect(page.locator('main').getByRole('link', { name: /^Cockpit/ })).toHaveAttribute('aria-current', 'page')
 
       const card = page.locator(`#prompt-${refundsPrompt.id}`)
       const option = card.getByRole('button', { name: 'Split across captures', exact: true })
-      await tabTo(page, option)
+      // The composer and the Where it stands card come before the thread.
+      await tabTo(page, option, 100)
       await expect(focused(page)).toMatchAriaSnapshot('- button "Split across captures"')
       await expect(card).toMatchAriaSnapshot(`
         - code: ${refundsPrompt.id}
@@ -200,7 +208,8 @@ test.describe('screen reader flows', () => {
     })
 
     test(`flow 1: a refused answer is said and focus goes back to the options@${size.width}`, async ({ page, baseURL }) => {
-      const problems = await load(page, baseURL, 'stream-milestone-cockpit', size, () =>
+      // The anchored card is in the problem's thread (D945-P1).
+      const problems = await load(page, baseURL, 'problem-281', size, () =>
         page.route(
           (url) => url.pathname === chatPath(refundsPrompt.target.task),
           (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 403, json: { error: 'forbidden' } }) : r.fallback()),
@@ -208,7 +217,7 @@ test.describe('screen reader flows', () => {
       )
       await skipToMain(page)
       const card = page.locator(`#prompt-${refundsPrompt.id}`)
-      await tabTo(page, card.getByRole('button', { name: 'Refuse above one capture', exact: true }))
+      await tabTo(page, card.getByRole('button', { name: 'Refuse above one capture', exact: true }), 100)
       await page.keyboard.press('Enter')
       await expect(card.getByText('You may not chat on this project.')).toBeVisible()
       await expect(focused(page)).toMatchAriaSnapshot('- button "Split across captures"')

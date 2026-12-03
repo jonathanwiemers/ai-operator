@@ -61,7 +61,7 @@ export const projectHistoryReady = (page: Page) => expect(page.locator('main [da
 // projectCockpitReady: the project's Cockpit tab (?tab=cockpit) has its
 // pinned cards (%14's) and its feed's steps.
 export async function projectCockpitReady(page: Page) {
-  await expect(page.locator('main [data-pinned-milestone="14"] [data-problem]').first()).toBeVisible()
+  await expect(page.locator('main [data-pinned-milestone="14"] [data-where-it-stands]').first()).toBeVisible()
   await expect(page.locator('main [data-cockpit-stream] [data-cockpit-step]').first()).toBeVisible()
 }
 export const milestoneReady = {

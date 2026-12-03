@@ -431,7 +431,8 @@ test.describe('prompt card', () => {
 
     test(`the Cockpit answers in free text@${size.width}`, async ({ page, baseURL }, testInfo) => {
       const { problems, posts } = await open(page, baseURL, 'stream-milestone-cockpit', size)
-      const card = page.locator(`#prompt-${refundsPrompt.id}`)
+      // The card of the top need in Where it stands (R8 of desk-chat-feed).
+      const card = page.locator(`main [data-where-it-stands] [data-prompt="${refundsPrompt.id}"]`)
       const text = card.getByRole('textbox', { name: `Answer ${refundsPrompt.id} in your words` })
       const send = card.getByRole('button', { name: 'Send', exact: true })
       await expect(send).toBeDisabled()
@@ -452,6 +453,8 @@ test.describe('prompt card', () => {
       // The prompt.posted row of the Cockpit's stream (e2e/fixtures/overview.ts): the
       // question from status, its state and a link to the card (R9).
       const stream = page.locator('main [data-cockpit-stream]')
+      // Steps are closed lines (R7); Expand all opens the prompt's step.
+      await stream.getByRole('switch', { name: 'Expand all' }).click()
       await expect(stream.locator(`[data-prompt="${refundsPrompt.id}"]`)).toHaveCount(0)
       const row = stream.locator('.ev [data-prompt-row]')
       await expect(row).toHaveCount(1)

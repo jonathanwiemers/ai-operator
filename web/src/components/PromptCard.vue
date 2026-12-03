@@ -109,7 +109,8 @@ async function answerWith(label: string, choice: { option: string } | { text: st
   if (held) refocus(() => statusLine.value)
   const ok = await sending
   if (held && !ok) {
-    const back = 'text' in choice ? 'textarea' : 'button'
+    // The first option, not a Show more of the context above it.
+    const back = 'text' in choice ? 'textarea' : '[data-prompt-option]'
     refocus(() => (el.value?.contains(document.activeElement) ? null : el.value?.querySelector<HTMLElement>(back)))
   }
   emit('answer', ok ? { ...shown, send: 'sent' } : { ...shown, send: 'failed', error: error.value })
@@ -238,6 +239,7 @@ const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
               :color="o.recommended ? 'primary' : 'neutral'"
               :variant="o.recommended ? 'solid' : 'outline'"
               class="max-w-full text-left font-[550] wrap-anywhere"
+              data-prompt-option
               @click="pick(o)"
             >
               {{ o.label }}

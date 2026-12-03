@@ -1582,7 +1582,7 @@ history's day cells in the project sidebar keep scoped CSS (`.cells` in
 - The [RouteTabs](#routetabs) row follows; the header block holds nothing
   else. A project's default tab is Milestones, then History, then the Cockpit (D1 of "Desk: Milestones and Issues first", R15 of the Cockpit spec):
   `Cockpit.vue` over the project's stream, `ProjectPinned.vue` pinning each
-  milestone's `MilestoneNeeds` that has open needs (the views of the
+  milestone's [Where it stands](#where-it-stands-and-the-problem-page) card that has open needs (the views of the
   milestones the Inbox names and of those whose autopilot is not done);
   no composer and no live lines: what runs is in the Now & next sidebar. *Milestones* has a
   `UTabs` switch in its toolbar: *Queue* holds `ProjectQueue` (the *In
@@ -1986,11 +1986,11 @@ components only. Top to bottom: the composer, the pinned cards, the
 toolbar, the issue filter's chip, "N new", the steps newest first, and
 *Show older* last.
 
-- **Pinned.** The `pinned` slot directly under the composer. On a milestone it holds
-  `MilestoneNeeds` with its usual props (see [Needs you cards](#needs-you-cards)):
-  the problem cards, proposals and prompts, answered in place. The
-  `problem` route and the `#problem-`/`#prompt-` links open the Cockpit with
-  that thread open, and the card scrolls into view once it is listed.
+- **Pinned.** The `pinned` slot directly under the composer. It is not
+  sticky: it scrolls with the page. On a milestone it holds the
+  [Where it stands](#where-it-stands-and-the-problem-page) card, and on the
+  `problem` route that problem's thread under it. The
+  `#problem-`/`#prompt-` links open that route.
 - **Toolbar.** An *Expand all* `USwitch` on the left, the search
   (`UInput`, run on Enter as `q`) on the right.
 - **Stream.** `useCockpitStream` (`web/src/useCockpitStream.ts`) loads
@@ -2068,7 +2068,7 @@ check fails on a new kind without them:
 
 The function only tells folded from the rest: a `pinned` event is a step
 too. The pinned cards on top come from the page's own component
-(`MilestoneNeeds`, `ProjectPinned`, the Inbox), not from this map.
+(`WhereItStands`, `ProjectPinned`, the Inbox), not from this map.
 
 - **Groups.** Folded events of one key join one group step until a shown
   event or note thread of the same key breaks it; steps of other keys in
@@ -2102,7 +2102,7 @@ have no composer (D9):
 
 - **Project** (R15, `Stream.vue`): scope `{ namespace, name }`. The
   `pinned` slot is `components/cockpit/ProjectPinned.vue`: per milestone
-  with open needs (`needsOpen`), its `MilestoneNeeds` under the milestone's
+  with open needs (`needsOpen`), its `WhereItStands` card under the milestone's
   name and *Talk to the pilot* to that milestone's Cockpit. The sidebar is
   `ProjectPanel` ([Context panel](#context-panel-and-pause-history)).
 - **Overview** (R16, `views/Dashboard.vue`): scope `{}` (all projects).
@@ -2129,28 +2129,38 @@ the answer. `project-cockpit.spec.ts` and `overview-cockpit.spec.ts` check
 the two wider Cockpits, `milestone-panel.spec.ts` the panel and
 `inbox-handled.spec.ts` an Inbox link to its card.
 
-### Needs you cards
+### Where it stands and the problem page
 
-The milestone's Needs you cards (`web/src/components/MilestoneNeeds.vue`,
-utilities only), the former *Needs you* tab, are pinned on top of the Cockpit
-(R10 and R14 of the Cockpit spec; spec
-`desk-problem-thread`, Decision 11 for its content). Its route is
-`/projects/:namespace/:name/milestones/:iid/problems/:problem` (name
-`problem`, `:problem` a row id or `issue-<iid>`, `problemParam` in
-`web/src/problemThread.ts`); the Cockpit without one selects the first open
-problem.
+*Where it stands* (`web/src/components/WhereItStands.vue`, a `UCard`;
+R8 of `desk-chat-feed`, Decision 8) replaced the former *Needs you* column
+and its detail pane. It sits under the composer, in the `pinned` slot, and
+scrolls with the page.
 
-- **List.** `GET …/milestones/{iid}/problems` (`getProblems`), open ones
-  first, each a `RouterLink` row: `#N` or *Milestone*, the title, the
-  status badge (`statusLine`: *Waiting for you*, *Operator acting*,
-  *Pilot looking*, *Resolved*), its time and the cause. Under the list are
-  the pilot's open proposals (P-n) with *Accept* and *Reject*, which post
-  the same chat command to the pilot task as before, and the pause totals.
-  The count of `needsOpen` is the [RouteTabs](#routetabs) badge of the
-  *Cockpit* tab (D674-P2); `?tab=needs` opens the Cockpit (`milestoneAlias`).
-- **Thread.** `web/src/components/ProblemThread.vue` beside the list from
-  1024 px, below it on smaller screens: the heading (a link to the issue)
-  with the status, the cause, `ProblemFacts`, then a
+- **The line.** `whereItStands(milestone, now)` in
+  `web/src/whereItStands.ts` (pure) returns `{ line, top, rest }`. The
+  line is the phase (*Running*, *Paused*, *Waiting*, *Done*, *Off*), the
+  merged issues of the queue (skipped count as done), then the top need
+  (`#919 needs you: CI is red on web`, from the pause or hold reason, a
+  question or a proposal) or, when nothing needs you, the Now & next text
+  of the most advanced item (landing, ready, running, held, waiting).
+  Times in it go through `LocalText`.
+- **Needs.** From `needsOpen`: the pause first, then holds, questions and
+  proposals. `WhereItStandsNeed.vue` shows one with its remedies: the
+  pause or hold through `PauseCard`, questions through `PromptCard`, a
+  proposal with *Accept* and *Reject* (the same chat command to the pilot
+  task as before). These copies are `unanchored`: the `#prompt-` anchor
+  belongs to the thread's card. The top need is open; the others are
+  `UCollapsible` rows. Each problem need links to its problem page
+  (`issue-<iid>`). The pause totals close the card. The count of
+  `needsOpen` is the [RouteTabs](#routetabs) badge of the *Cockpit* tab
+  (D674-P2); `?tab=needs` opens the Cockpit (`milestoneAlias`).
+- **Problem page.** `/projects/:namespace/:name/milestones/:iid/problems/:problem`
+  (name `problem`, `:problem` a row id or `issue-<iid>`, `problemParam`
+  in `web/src/problemThread.ts`) is the Cockpit with the card, then the
+  problem's thread in the page flow (`data-problem-page`) with *Back to the
+  Cockpit*, then the feed (D945-P1). It scrolls into view once.
+- **Thread.** `web/src/components/ProblemThread.vue`: the heading (a link
+  to the issue) with the status, the cause, `ProblemFacts`, then a
   [DeskChat](#deskchat) of `GET …/problems/{problem}` (`getProblem`, *Show
   older* through its `older` cursor). The `bar` holds one thing: the
   newest open question's `PromptCard`, else the `PauseCard` of the pause
@@ -2165,14 +2175,14 @@ problem.
   with the task's logs (Decision 8).
 - **Without history.** The thread is the closed questions
   (`promptMessage`) and says that history is off.
-- **Old links.** `#problem-<iid>` and `#prompt-Q<n>` (`problemFromHash`)
-  replace the route with their problem's thread.
+- **Old links.** `Stream.vue` replaces `#problem-<iid>` and
+  `#prompt-Q<n>` (`problemFromHash`) with their problem page.
 
-The e2e cases in `web/e2e/needs-you.spec.ts` at 375 and 1280 px check the
-list, the thread with its bar and its pilot box, the thread as a chat
-(oldest first, opened at the newest message, the text box below), the
-answer that shows at once, and old links; the route checks cover `stream-milestone-needs` at
-the three widths.
+The unit tests are in `web/test/whereItStands.test.mjs`. The e2e cases in
+`web/e2e/needs-you.spec.ts` at 375 and 1280 px check the card's line and
+a remedy on a milestone paused on red CI, the other needs as rows, the
+problem page (card above the thread, no inner scroll), the thread with its
+bar and its pilot box, the answer that shows at once, and old links.
 
 ### Pause cards
 
@@ -2736,7 +2746,7 @@ a path (decision 13 of the header and tabs milestone).
   `?tab=` is read against all its tabs, so a `?tab=retrospective` link
   waits; once loaded, a hidden tab falls back to *Cockpit*. The `problem`
   route and a `#prompt-Q<n>` or `#problem-<iid>` link open *Cockpit*, where
-  the cards are pinned ([Needs you cards](#needs-you-cards)). The pilot's
+  the card and the thread show ([Where it stands](#where-it-stands-and-the-problem-page)). The pilot's
   composer is at the top of the Cockpit ([Cockpit](#cockpit)).
 - **Milestone aliases** (`milestoneAlias`, R14 of the Cockpit spec,
   D789-P1/P2): the removed tabs open where their content moved, and

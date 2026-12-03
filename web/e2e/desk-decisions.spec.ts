@@ -499,20 +499,19 @@ test.describe('milestone pilot', () => {
       }
       await shoot(page, testInfo, `milestone-pilot@${size.width}`)
 
-      // The answered Q3 is a row of the milestone's problem under Handled on
-      // Needs you: its link opens that tab, unfolds the problem and the row,
-      // and scrolls to the card.
+      // The answered Q3 belongs to the milestone's problem: its old link
+      // opens that problem's page, the Where it stands card and the thread.
       await page.goto('/projects/team-a/shop/milestones/14#prompt-Q3')
       await expect(page).toHaveURL(/\/milestones\/14\/problems\/issue-0$/)
       await expect(page.locator('main [data-problem-thread]')).toBeVisible()
-      await expect(page.locator('main [data-needs-problems] [data-problem="issue-0"], main [data-needs-problems] [data-problem="2000"]')).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator('main [data-where-it-stands]')).toBeVisible()
       expect(await sideways(page), 'sideways scroll in px').toEqual({ page: 0, pane: 0 })
       if (phone) {
-        const rows = await page.locator('main [data-needs-problems] a[data-problem]').evaluateAll((as) =>
-          as.filter((a) => a.getClientRects().length).map((a) => a.getBoundingClientRect().height),
+        const rows = await page.locator('main [data-where-row] button').evaluateAll((bs) =>
+          bs.filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect().height),
         )
-        expect(rows.length, 'problem rows').toBeGreaterThan(0)
-        for (const h of rows) expect(h, 'problem row height').toBeGreaterThanOrEqual(44)
+        expect(rows.length, 'need rows').toBeGreaterThan(0)
+        for (const h of rows) expect(h, 'need row height').toBeGreaterThanOrEqual(44)
       }
       expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
     })
@@ -634,7 +633,7 @@ test.describe('milestone pilot', () => {
       await expect(page.locator('main [data-prompt="p-281-1"]')).toBeVisible()
       const totals = page.locator('main [data-pauses]')
       await expect(totals).toBeVisible()
-      await page.locator('main [data-needs-problems] [data-problem="1284"]').click()
+      await page.locator('main [data-where-row="issue-284"] button').first().click()
       const held = page.locator('main [data-pause-card][data-hold="284"]')
       await expect(held).toBeVisible()
       expect(await sideways(page), 'sideways scroll in px').toEqual({ page: 0, pane: 0 })
