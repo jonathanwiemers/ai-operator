@@ -233,6 +233,7 @@ onBeforeUnmount(stopEventCard)
           :expand-all="expandAll"
           :reveal="revealed === s.key"
           :filterable="filterable"
+          :scope-kind="scopeKind"
           :project="project"
           :prompts="prompts"
           :can-steer="canSteer"

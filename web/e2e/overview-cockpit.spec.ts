@@ -130,6 +130,12 @@ async function expectCockpit(page: Page) {
     await expect(g.locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'false')
   }
   // Issue numbers repeat across projects: no issue filter here.
+  // Project chips (R9): each step names its project and links to its Cockpit.
+  const chips = page.locator('main [data-cockpit-stream] [data-cockpit-project-chip]')
+  await expect(chips.first()).toHaveText(teamB)
+  await expect(chips.first()).toHaveAttribute('href', `/projects/team-b/${teamB}?tab=cockpit`)
+  await expect(chips.filter({ hasText: 'shop' }).first()).toHaveAttribute('href', '/projects/team-a/shop?tab=cockpit')
+  await expect(page.locator('main [data-cockpit-milestone-chip]').first()).toHaveAttribute('href', `/projects/team-b/${teamB}/milestones/3?tab=cockpit`)
   await expect(page.locator('main [data-cockpit-chip]')).toHaveCount(0)
 
   // No composer: the Overview has no pilot.

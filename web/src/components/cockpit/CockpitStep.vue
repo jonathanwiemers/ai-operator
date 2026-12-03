@@ -7,7 +7,7 @@ import { eventMessage, stateLine } from '../../chatView'
 import { actorLook, stepBadge, stepSummary } from '../../cockpitStep'
 import { clockTime, fullTime } from '../../format'
 import { useNow } from '../../live'
-import type { CockpitStep } from '../../stream'
+import type { CockpitScope, CockpitStep } from '../../stream'
 import type { ProjectDetail, PromptView } from '../../types'
 import Badge from '../Badge.vue'
 import EventCard from '../stream/EventCard.vue'
@@ -28,6 +28,7 @@ const props = defineProps<{
   project?: ProjectDetail | null
   prompts?: PromptView[]
   canSteer?: boolean
+  scopeKind?: CockpitScope
 }>()
 const emit = defineEmits<{ filter: [issue: number]; posted: [] }>()
 
@@ -43,6 +44,24 @@ watch(
     if (r) open.value = true
   },
 )
+
+// Where the step happened (R9, D946-P1): chips that navigate. A project
+// Cockpit says the milestone; the Overview the project and the milestone.
+const projectTo = computed(() => ({
+  name: 'stream-project' as const,
+  params: { namespace: props.step.namespace, name: props.step.project },
+  query: { tab: 'cockpit' },
+}))
+const milestone = computed(() => {
+  const iid = props.step.milestoneIID
+  if (!iid || !props.scopeKind || props.scopeKind === 'milestone') return undefined
+  const title = props.scopeKind === 'project' ? props.project?.milestones.find((m) => m.iid === iid)?.title : undefined
+  return {
+    label: `%${iid}`,
+    aria: title ? `Milestone %${iid}: ${title}` : `Milestone %${iid}`,
+    to: { name: 'stream-milestone' as const, params: { namespace: props.step.namespace, name: props.step.project, iid: String(iid) }, query: { tab: 'cockpit' } },
+  }
+})
 
 const look = computed(() => actorLook[props.step.actor])
 const summary = computed(() => stepSummary(props.step))
@@ -97,6 +116,27 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
         @click="emit('filter', step.issueIID)"
       />
       <span v-else-if="step.issueIID != null" class="faint ref">#{{ step.issueIID }}</span>
+      <UButton
+        v-if="scopeKind === 'all'"
+        :to="projectTo"
+        color="neutral"
+        variant="soft"
+        size="xs"
+        class="place"
+        :label="step.project"
+        :aria-label="`Project ${step.project}`"
+        data-cockpit-project-chip
+      />
+      <UButton
+        v-if="milestone"
+        :to="milestone.to"
+        color="neutral"
+        variant="soft"
+        size="xs"
+        :label="milestone.label"
+        :aria-label="milestone.aria"
+        data-cockpit-milestone-chip
+      />
       <Badge v-if="badge" :tone="badge.tone" data-cockpit-step-state>{{ badge.label }}</Badge>
       <time class="faint time" :datetime="step.at" :title="fullTime(step.at)">{{ clockTime(step.at, clock) }}</time>
     </div>
@@ -140,6 +180,7 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
 }
 .line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -149,6 +190,15 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
   min-width: 0;
   justify-content: flex-start;
   text-align: left;
+}
+.place {
+  max-width: 14rem;
+}
+@media (max-width: 759.98px) {
+  /* Chips wrap under the summary on a phone. */
+  .trigger {
+    flex-basis: 100%;
+  }
 }
 .actor {
   flex-shrink: 0;

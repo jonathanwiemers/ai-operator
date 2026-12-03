@@ -120,6 +120,10 @@ async function expectCockpit(page: Page) {
   await expect(groups(page).nth(0).locator('[data-cockpit-step-toggle]')).toContainText('#277 ·')
   await expect(groups(page).nth(1).locator('[data-cockpit-step-toggle]')).toContainText('#281 ·')
   await expect(groups(page).nth(1).locator('[data-cockpit-chip]')).toHaveText('#281')
+  // Milestone chips (R9): each step links to its milestone's Cockpit.
+  await expect(groups(page).nth(0).locator('[data-cockpit-milestone-chip]')).toHaveAttribute('href', `${projectPath}/milestones/12?tab=cockpit`)
+  await expect(groups(page).nth(1).locator('[data-cockpit-milestone-chip]')).toHaveText('%14')
+  await expect(groups(page).nth(1).locator('[data-cockpit-milestone-chip]')).toHaveAttribute('href', `${projectPath}/milestones/14?tab=cockpit`)
   for (const n of [0, 1]) await expect(groups(page).nth(n).locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'false')
 
   // No composer (D9).
