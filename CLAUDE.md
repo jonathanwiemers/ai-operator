@@ -29,7 +29,7 @@
   `hack/coverage-baseline.txt` and fails when a package drops more than 0.2
   points. A test may be deleted only if its package's coverage stays the
   same. A baseline line may only rise (`make coverage-baseline` from the
-  `test` job's `coverage.out`), except for a package that is deleted, or
+  `test-coverage` job's `coverage.out`), except for a package that is deleted, or
   code that moves to a new package: then re-measure the old and the new one.
 - `make gosec` is a one-off audit target, not a CI job: it flags the
   operator's intended git and engine subprocess calls. Fix what it reports,

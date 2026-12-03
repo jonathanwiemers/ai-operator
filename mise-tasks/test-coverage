@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
-#MISE description="Go tests with the race detector (GO_TEST_RACE=0 skips it) and a cover profile, then the per-package coverage gate"
+#MISE description="Go tests with the race detector (GO_TEST_RACE=0 or JO_CI_MODE=quick skips it) and a cover profile, then the per-package coverage gate"
 # A file task, not a change to [tasks.test] in mise.toml: the CI toolchain
-# image bakes mise.toml, and any change there rebuilds it (CI job test).
+# image bakes mise.toml, and any change there rebuilds it (CI job
+# test-coverage, devops/ci mise-task component).
 set -euo pipefail
+# go.mod's toolchain line picks the Go patch release with the stdlib
+# security fixes (govulncheck) without a change to mise.toml; auto lets go
+# download it into GOMODCACHE.
+export GOTOOLCHAIN="${GOTOOLCHAIN:-auto}"
+if [ -n "${CI:-}" ]; then
+  # The CI service preset (postgres17-fast) exports JO_CI_POSTGRES_URL. The
+  # research store tests fail instead of skipping without a database.
+  export AI_TEST_DATABASE_URL="${AI_TEST_DATABASE_URL:-${JO_CI_POSTGRES_URL:-}}"
+  export AI_TEST_REQUIRE_DATABASE="${AI_TEST_REQUIRE_DATABASE:-1}"
+  # Per package: under -race on a busy shared runner internal/controller
+  # can pass go test's default 10m (about 7.5m on main on an agent node).
+  export GOFLAGS="${GOFLAGS:--timeout=20m}"
+fi
 # Fail fast, with the service log above it, when Postgres does not come up,
 # instead of a 30 s timeout in every store test.
 if [ -n "${CI:-}" ]; then
@@ -12,9 +26,10 @@ if [ -n "${CI:-}" ]; then
     sleep 2
   done
 fi
-# CI merge requests set GO_TEST_RACE=0 (faster); the nightly keeps -race.
+# CI merge requests run in mode quick (faster, no -race); the nightly,
+# [ci-all] and "Run pipeline" run in mode full, with -race.
 race=-race
-[ "${GO_TEST_RACE:-1}" = 0 ] && race=
+if [ "${GO_TEST_RACE:-1}" = 0 ] || [ "${JO_CI_MODE:-full}" = quick ]; then race=; fi
 go test $race -coverprofile=coverage.out -covermode=atomic ./...
 # Fails when a package is more than 0.2 points below hack/coverage-baseline.txt.
 go run ./hack/coverage -profile coverage.out -baseline hack/coverage-baseline.txt

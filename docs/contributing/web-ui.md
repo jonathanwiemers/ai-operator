@@ -174,7 +174,7 @@ The checks come in two sets:
 - **Journey set**: the critical user journeys at 1280 px, about 25 checks
   tagged `@journey` with `journeyAt(width)` from `web/e2e/journey.ts`, then
   the checks whose lines changed in `web/e2e/*.spec.ts`, at every width
-  (`npm run e2e:changed`, `web/scripts/e2e-changed.mjs`). The CI `web` job
+  (`npm run e2e:changed`, `web/scripts/e2e-changed.mjs`). The CI `web:check` job
   runs it on merge requests that change the web UI. A check joins the
   journeys when its failure would block the owner's daily loop, not for
   coverage. A changed line selects the test or `describe` declared closest
@@ -303,7 +303,7 @@ How it works:
   The HTML report is in `web/e2e-results/report`, and traces of failed
   checks are in `web/e2e-results/output`.
 
-  In CI the `web` job keeps `web/e2e-results/` for two weeks, also when
+  In CI the `web:check` job keeps `web/e2e-results/` for two weeks, also when
   it fails ("Desk screenshots" on the merge request). UI merge requests
   link the 375 px and 1280 px screenshots; the journey set takes 1280 px
   only, so take the 375 px ones with `make ui-e2e` or a `[ci-all]` push.
@@ -373,7 +373,7 @@ in `web/dist/app/assets`. Only `App.vue` (the shell) and `SignIn.vue` are in
 the initial bundle, with what they import.
 
 `make ui` runs `npm run budget` (`web/scripts/bundle-budget.mjs`) after the
-build, so the CI `web` job enforces it. It prints
+build, so the CI `web:check` job enforces it. It prints
 `initial: X kB (JS a, CSS b), cap: C kB` and fails above `capKB` in
 `web/bundle-budget.json`.
 

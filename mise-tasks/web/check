@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#MISE description="The web UI in one run: npm ci, unit tests, build, bundle budget, knip, browser checks (JO_CI_MODE=quick: journeys + changed specs)"
+# CI job web:check (devops/ci mise-task component; docs/contributing/web-ui.md
+# "Checks"). The generated view types are checked by the drift step of check,
+# so this task needs no Go. Browser checks come in two sets (web/e2e/journey.ts):
+#   - quick (merge requests that change the web UI): the critical user
+#     journeys at 1280 px (`--grep @journey`), then the tests whose lines
+#     changed in web/e2e/*.spec.ts at every width (web/scripts/e2e-changed.mjs);
+#   - full (default; the Playwright config changed, nightly, [ci-all],
+#     "Run pipeline"): every check at every width.
+set -euo pipefail
+cd web
+npm ci
+npm test
+npm run build
+npm run budget
+npm run knip
+# Chromium and, as root in CI, its system libraries (apt).
+if [ -n "${CI:-}" ]; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
+echo "Browser checks, ${JO_CI_MODE:-full} set"
+if [ "${JO_CI_MODE:-full}" = quick ]; then
+  npm run e2e:journey && npm run e2e:changed
+else
+  npm run e2e
+fi

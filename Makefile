@@ -39,7 +39,7 @@ test:
 	go test -race -timeout 20m ./...
 
 .PHONY: coverage-baseline
-coverage-baseline: ## Rewrite hack/coverage-baseline.txt from coverage.out (the artifact of the CI test job).
+coverage-baseline: ## Rewrite hack/coverage-baseline.txt from coverage.out (the artifact of the CI test-coverage job).
 	go run ./hack/coverage -profile coverage.out -write hack/coverage-baseline.txt
 
 .PHONY: test-db
@@ -86,7 +86,7 @@ gosec: ## Audit the Go code for insecure patterns (gosec); not run in CI.
 	go tool gosec -quiet -exclude-generated ./...
 
 .PHONY: ui
-# ts-types first where Go is installed (the CI web job runs in a node image;
+# ts-types first where Go is installed (the CI web:check job runs npm only;
 # the drift step of the check job checks the generated types).
 ui: ## Test, type-check and build the web UI into web/dist/app (embedded by go build), check the bundle budget.
 	if command -v go >/dev/null; then $(MAKE) ts-types; fi
@@ -94,7 +94,7 @@ ui: ## Test, type-check and build the web UI into web/dist/app (embedded by go b
 
 .PHONY: ui-e2e
 # The browser's system libraries come with `npx playwright install-deps
-# chromium` (root), as in the CI web job.
+# chromium` (root), as in the CI web:check job.
 ui-e2e: ui ## Check the built web UI in Chromium at phone, tablet and desktop width: the full set (docs/contributing/web-ui.md "Checks").
 	cd web && npx playwright install chromium && npm run e2e
 

@@ -6,6 +6,10 @@
 # entry in mise.toml: the CI toolchain image bakes mise.toml, and any change
 # there rebuilds it. Locally: `mise run check`, or one step: `mise run check vet`.
 set -uo pipefail
+# go.mod's toolchain line picks the Go patch release with the stdlib
+# security fixes (govulncheck) without a change to mise.toml; auto lets go
+# download it into GOMODCACHE.
+export GOTOOLCHAIN="${GOTOOLCHAIN:-auto}"
 
 steps=(gofmt vet drift build deadcode vulncheck helm-lint)
 [ "$#" -gt 0 ] && steps=("$@")
