@@ -10,6 +10,7 @@ import type {
   ChatPostResponse,
   CostsTopView,
   DecisionsResponse,
+  DependenciesView,
   CostsView,
   EstimateView,
   Feature,
@@ -274,6 +275,18 @@ export function getProject(namespace: string, name: string): Promise<ProjectDeta
 // issues queue and the open issues without a milestone.
 export function getLooseIssues(namespace: string, name: string): Promise<LooseIssues> {
   return get<LooseIssues>(`${projectPath(namespace, name)}/loose-issues`)
+}
+
+// getDependencies: GET /dependencies, the open Renovate merge requests of
+// the enabled projects, or of one (namespace/name).
+export function getDependencies(project?: string): Promise<DependenciesView> {
+  return get<DependenciesView>(project ? `/dependencies?project=${encodeURIComponent(project)}` : '/dependencies')
+}
+
+// checkDependencies: POST .../dependencies/check, Check now: the operator
+// lists the project's Renovate merge requests.
+export function checkDependencies(namespace: string, name: string): Promise<ChatPostResponse> {
+  return post<ChatPostResponse>(`${projectPath(namespace, name)}/dependencies/check`, {})
 }
 
 // getProjectHistory: GET /projects/{namespace}/{name}/history, the

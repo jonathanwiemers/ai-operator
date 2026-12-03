@@ -87,7 +87,7 @@ const liveText = computed(() => (live.connected ? 'Live' : 'Offline'))
 const liveHint = computed(() => (live.connected ? 'Updates arrive live' : 'Reconnecting…'))
 const dot = computed(() => (live.connected ? 'bg-(--tone-success-fg)' : 'bg-(--text-3)'))
 
-const features = computed(() => ({ history: hasFeature('history'), plans: hasFeature('plans'), research: hasFeature('research') }))
+const features = computed(() => ({ history: hasFeature('history'), plans: hasFeature('plans'), research: hasFeature('research'), dependencies: hasFeature('dependencies') }))
 const items = computed(() =>
   railItems({
     path: route.path,

@@ -185,3 +185,12 @@ test('railNewPlan: none without the plans feature', () => {
   assert.equal(railNewPlan(input({ features: { ...all, plans: false } })), null)
   assert.equal(railNewPlan(input({ features: { ...all, plans: false }, collapsed: true })), null)
 })
+
+test('railItems: Dependencies after Plans only with the feature', () => {
+  assert.deepEqual(labels(railItems(input({ features: { ...all, dependencies: true } }))[0]), ['Inbox', 'Overview', 'Metrics', 'Plans', 'Dependencies'])
+  const d = find(railItems(input({ path: '/dependencies', features: { ...all, dependencies: true } })), 'Dependencies')
+  assert.equal(d.icon, 'i-lucide-package')
+  assert.equal(d.to, '/dependencies')
+  assert.equal(d.active, true)
+  assert.equal(find(railItems(input()), 'Dependencies'), undefined)
+})

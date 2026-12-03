@@ -38,6 +38,7 @@ const ResearchView = () => import('./views/Research.vue')
 const ResearchRunsView = () => import('./views/ResearchRuns.vue')
 const ResearchRunView = () => import('./views/ResearchRun.vue')
 const AllPlans = () => import('./views/AllPlans.vue')
+const Dependencies = () => import('./views/Dependencies.vue')
 const PlanNew = () => import('./views/PlanNew.vue')
 const PlanView = () => import('./views/Plan.vue')
 const NotFound = () => import('./views/NotFound.vue')
@@ -53,6 +54,7 @@ const routes: (RouteRecordRaw & { name: RouteName })[] = [
   { path: '/metrics', name: 'metrics', component: Metrics },
   { path: '/plans', name: 'all-plans', component: AllPlans },
   { path: '/plans/new', name: 'plan-new', component: PlanNew },
+  { path: '/dependencies', name: 'dependencies', component: Dependencies },
   { path: '/projects/:namespace/:name', name: 'stream-project', component: Stream, props: true },
   {
     path: '/projects/:namespace/:name/milestones/:iid',
@@ -121,12 +123,14 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const research = isResearchPath(to.path)
   const plans = to.name === 'plans' || to.name === 'all-plans' || to.name === 'plan-new'
-  if (!research && !plans && to.path !== '/') return true
+  const deps = to.name === 'dependencies'
+  if (!research && !plans && !deps && to.path !== '/') return true
   await featuresLoaded
   if (
     (research && !hasFeature('research')) ||
     (to.name === 'research-new' && !canStartResearch()) ||
-    (plans && !hasFeature('plans'))
+    (plans && !hasFeature('plans')) ||
+    (deps && !hasFeature('dependencies'))
   ) {
     return { name: 'not-found', params: { rest: to.path.slice(1).split('/') }, query: to.query, hash: to.hash }
   }

@@ -18,7 +18,7 @@ export interface RailInput {
   // null when not loaded or the request failed: the flat list.
   projectSets?: ProjectSetSummary[] | null
   researches: ResearchSummary[] | null
-  features: { history: boolean; plans: boolean; research: boolean }
+  features: { history: boolean; plans: boolean; research: boolean; dependencies?: boolean }
   // The sidebar is collapsed: the pages only, as icons, the counts as chips.
   collapsed?: boolean
   // Called when a link is selected (the phone sheet closes on it).
@@ -78,6 +78,7 @@ function pages(input: RailInput): RailItem[] {
   // Metrics read the history database: the feature history says it is there.
   if (features.history) items.push(link(input, { label: 'Metrics', icon: 'i-lucide-receipt', to: '/metrics', 'data-rail-metrics': '' }))
   if (features.plans) items.push(link(input, { label: 'Plans', icon: 'i-lucide-map', to: '/plans', 'data-rail-plans': '' }))
+  if (features.dependencies) items.push(link(input, { label: 'Dependencies', icon: 'i-lucide-package', to: '/dependencies', 'data-rail-dependencies': '' }))
   return items
 }
 
