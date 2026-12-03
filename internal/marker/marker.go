@@ -64,6 +64,12 @@ func Decisions(body string) []DecisionRef {
 // effort", so a recreated task does not apply the commands again.
 const RoutingReply = "<!-- ai-operator:routing -->"
 
+// DependencyAssessment marks the bot's assessment note on a dependency
+// update's merge request for one head SHA.
+func DependencyAssessment(sha string) string {
+	return "<!-- ai-operator:dependency-assessment sha=" + sha + " -->"
+}
+
 // DecisionsHeader starts every decision comment of the bot.
 const DecisionsHeader = "📌 **Decisions**"
 

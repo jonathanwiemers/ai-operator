@@ -167,7 +167,7 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	// Steps that only time advances (infra retries, auto-resume, the main
 	// health interval, the hook recheck) run on full syncs, so at most
 	// webhook.fallbackInterval late then.
-	full := !receiving || r.fullSyncDue(&project, spec, lastDelivery, started)
+	full := !receiving || r.fullSyncDue(&project, spec, lastDelivery, started) || r.dependenciesDue(ctx, &project, spec, started)
 
 	// A slow or rate-limiting GitLab must not hold the worker for long: the
 	// client's retries stop at this deadline, and the next poll goes on.

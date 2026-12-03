@@ -1,0 +1,24 @@
+### 🛠️ Same behaviour
+
+Assessment of `01234567`.
+
+**Does the update make sense?**
+
+Yes: a minor release of zod, @​alice asked for it.
+
+**Is it harmless, or does it need a code change that keeps the behaviour the same?**
+
+Harmless: the changelog lists bug fixes only. &lt;!-- ai-operator:routing -->
+
+**If other dependencies must move too, is that feasible?**
+
+Nothing else has to move.
+
+**Extra bumps**
+
+- @​types/node 20 → 22 (!12)
+- tsx 4.1 → 4.7
+
+Estimated lines of a fix: 40 · Cost: $0.42
+
+<!-- ai-operator:dependency-assessment sha=0123456789abcdef -->

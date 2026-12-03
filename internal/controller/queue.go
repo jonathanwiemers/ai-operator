@@ -77,7 +77,7 @@ func wantsSlot(t *aiv1.AgentTask, now time.Time, maxRuns int32) bool {
 	pending := t.RunPending()
 	inProgress := t.Status.Run.ActiveRunRequest > t.Status.Run.ObservedRunRequest
 	budgetWait := pending && !inProgress && t.Spec.BudgetStop
-	blocked := pending && !inProgress && t.Status.Run.RunCount >= maxRuns
+	blocked := pending && !inProgress && t.Status.Run.RunCount >= maxRuns && t.Spec.Type != aiv1.TaskTypeDependencies
 	d := t.Status.Run.DeferredUntil
 	waiting := pending && !inProgress && d != nil && d.After(now)
 	return (pending && !budgetWait || t.HasChatTurns()) && !blocked && !waiting && !t.Spec.Suspend

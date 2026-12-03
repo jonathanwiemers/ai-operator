@@ -153,11 +153,14 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// without a run: the pilot answers at once while a problem is open.
 	warmUntil := task.WarmUntil(lc.ChatIdleTimeout.Duration)
 	warm := now.Before(warmUntil)
-	// The loose issues queue's and the Dependencies task only hold state: no
-	// pod ever runs for them, also not for a chat message sent to them.
-	needsPod := (pending && !budgetWait || hasChat) && task.Spec.Type != aiv1.TaskTypeQueue && task.Spec.Type != aiv1.TaskTypeDependencies
-	// The pilot answers many messages; pilot.maxBudgetUSD bounds it.
-	blocked := pending && !inProgress && task.Status.Run.RunCount >= lc.MaxRunsPerTask && task.Spec.Type != aiv1.TaskTypeCoordinate
+	// The loose issues queue's task only holds state: no pod ever runs for
+	// it, also not for a chat message sent to it. The Dependencies task gets
+	// one for an assessment, never for chat.
+	deps := task.Spec.Type == aiv1.TaskTypeDependencies
+	needsPod := (pending && !budgetWait || hasChat && !deps) && task.Spec.Type != aiv1.TaskTypeQueue
+	// The pilot answers many messages; pilot.maxBudgetUSD bounds it. Each
+	// assessment has a budget of its own.
+	blocked := pending && !inProgress && task.Status.Run.RunCount >= lc.MaxRunsPerTask && task.Spec.Type != aiv1.TaskTypeCoordinate && !deps
 	// A run deferred because of a usage limit waits until its retry time. In
 	// the meantime the pod follows the normal idle / hibernate rules and the
 	// task does not take one of the project's run slots.

@@ -72,7 +72,7 @@ func TestDependenciesTaskListsMatchingMRs(t *testing.T) {
 	e.reconcile()
 
 	task := e.tasks()[depsTaskName]
-	if task.Spec.Type != aiv1.TaskTypeDependencies || task.Spec.RunRequest != 0 || len(task.Spec.Owners) != 1 || task.Spec.Owners[0] != "bob" {
+	if task.Spec.Type != aiv1.TaskTypeDependencies || task.Spec.RunRequest != 1 || len(task.Spec.Owners) != 1 || task.Spec.Owners[0] != "bob" {
 		t.Fatalf("Dependencies task: %+v", task.Spec)
 	}
 	st := e.deps()
@@ -80,7 +80,8 @@ func TestDependenciesTaskListsMatchingMRs(t *testing.T) {
 		t.Fatalf("one entry and a last check, got %+v", st)
 	}
 	got := st.Entries[0]
-	if got.MR != 1 || got.State != aiv1.DependencyPending || got.HeadSHA != "a1" || got.HeadSeenAt == nil || got.Author != "renovate-bot" ||
+	// Without a pipeline it is assessed at once.
+	if got.MR != 1 || got.State != aiv1.DependencyAssessing || got.HeadSHA != "a1" || got.HeadSeenAt == nil || got.Author != "renovate-bot" ||
 		got.Title != "Update 1" || got.SourceBranch != "renovate/zod-4.x" || got.WebURL == "" {
 		t.Fatalf("entry: %+v", got)
 	}
