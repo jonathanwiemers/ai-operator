@@ -2009,14 +2009,19 @@ toolbar, the issue filter's chip, "N new", the steps newest first, and
   with all of its kinds, the chat kinds only with the feature `chat`
   (`cockpitStreamQuery` in `web/src/stream.ts`). It pages back with
   `loadOlder`, takes newer events on each live change, and exposes `feed`,
-  the loaded events as `cockpitFeed(events, { scope, issue })`
+  the loaded events as `cockpitFeed(events, { scope, issue, me })` (`me`
+  is `session.me?.username`)
   ([Cockpit feed](#cockpit-feed)), and the `issue` filter.
 - **Steps.** `CockpitStep.vue` is one step: one line, closed by default,
   a `UButton` toggle with the actor's icon and name (`actorLook` in
   `cockpitStep.ts`: You `i-lucide-user`, Pilot `compass`, Operator `cog`,
-  Agent `bot`, CI `circle-check`) and the clipped summary (`stepSummary`),
-  then the issue chip, the state badge (`stepBadge`: a CI result, review
-  findings, a run outcome; a group's newest), and the clock time. Opened
+  Agent `bot`, CI `circle-check`, a person `user-round`; `stepActorLabel`
+  shows a person as `@<author>`) and the clipped summary (`stepSummary`),
+  then the issue chip, the state badges (`stepBadges`), and the clock time.
+  Every `StreamKind` has a badge in `kindBadge`, the badge table of
+  `cockpitStep.ts`: a `Record` over `StreamKind`, so a new kind fails the
+  type check until it has a row. A group shows one badge each for its
+  newest run, CI and review. Opened
   (`UCollapsible`), it shows today's [event cards](#which-events-show-where):
   the event's, a group's events', a note thread's, the owner's message.
   A message step always shows the state line (`stateLine`: *Sent · 0:05*,
@@ -2087,9 +2092,15 @@ too. The pinned cards on top come from the page's own component
 - **Groups.** Folded events of one key join one group step until a shown
   event or note thread of the same key breaks it; steps of other keys in
   between do not. Its line is `groupSummary`: "#712 · 3 runs, 2 CI rounds,
-  review clean" (parts: runs, pushes, CI rounds, `review clean` /
+  review clean" (parts: runs, counted by `run.started` or, without any, by
+  `run.finished`; pushes, CI rounds, `review clean` /
   `review: N findings` / `review with errors`, checkpoints; else
   `N events`). A group with CI or review events is CI's, else the Agent's.
+- **Comment threads.** A note thread is a `notes` step. Its actor is the
+  newest note's author: `pilot` when `data.bot` is set, `you` when it is
+  `me`, else `person` with `author`. Its summary is the newest note's body
+  through `commentLine` (the first non-empty line as plain text, cut at 120
+  characters), plus "· N comments"; the body is untrusted and shown as text.
 - **Scopes.** `milestone` (the default) and `project` key a group by
   project, milestone and issue. `all` (the Overview) keys it by project,
   shows only merges, `closed`, the `autopilot*` and `release.*` kinds,

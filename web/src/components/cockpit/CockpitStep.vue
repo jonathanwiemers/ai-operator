@@ -4,7 +4,7 @@ import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { eventMessage, stateLine } from '../../chatView'
-import { actorLook, stepBadges, stepSummary } from '../../cockpitStep'
+import { actorLook, stepActorLabel, stepBadges, stepSummary } from '../../cockpitStep'
 import { clockTime, fullTime } from '../../format'
 import { useNow } from '../../live'
 import type { CockpitScope, CockpitStep } from '../../stream'
@@ -102,7 +102,7 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
         @click="open = !open"
       >
         <UIcon :name="look.icon" class="size-4 shrink-0" />
-        <span class="actor">{{ look.label }}</span>
+        <span class="actor">{{ stepActorLabel(step) }}</span>
         <span class="summary">{{ summary }}</span>
       </UButton>
       <UButton

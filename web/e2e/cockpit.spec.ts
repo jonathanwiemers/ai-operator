@@ -480,3 +480,31 @@ test('every step of the Cockpit has a state badge@1280', async ({ page, baseURL 
   await expect(steps(page).filter({ hasText: 'Release 4 after #281' }).locator('[data-cockpit-step-state]')).toHaveText('decided')
   expect(problems).toEqual([])
 })
+
+// R3 and R4 of "Desk: every Cockpit step shows its state": a thread of the
+// bot's comments says Pilot and its newest comment, yours says You, another
+// user's their @name; a lone finished run counts as a run.
+test('comment steps name Pilot, You or @name with the newest comment; a lone finished run is a run@1280', async ({ page, baseURL }) => {
+  const note = (minutes: number, issueIID: number, actor: string, body: string, bot = false) => ({
+    ...ev('note', minutes, issueIID, `${actor} commented on #${issueIID}`, { noteable: 'issue', body, ...(bot && { bot }) }),
+    actor,
+  })
+  const { problems } = await open(page, baseURL, cockpitPath, 1280, [
+    ev('run.finished', 12, 282, 'Run 1 succeeded on #282', { result: 'Succeeded' }),
+    note(9, 281, 'kim', 'Can we split this?'),
+    note(8, 282, 'operator-ai', '📦 Released 2026.12.12', true),
+    note(7, 282, 'operator-ai', '✅ Autopilot is done: 10 of 10 issues merged', true),
+    note(6, 282, 'operator-ai', '## 🧭 **Retrospective**\n\nWhat went well', true),
+    note(5, 279, 'jo', 'Looks good, thanks'),
+  ])
+  const line = (text: string) => steps(page).filter({ hasText: text })
+  const bots = line('🧭 Retrospective · 3 comments')
+  await expect(bots.locator('.actor')).toHaveText('Pilot')
+  await expect(bots.locator('[data-cockpit-step-state]')).toHaveText('comment')
+  await expect(bots).not.toContainText('operator-ai commented')
+  await expect(line('Looks good, thanks').locator('.actor')).toHaveText('You')
+  await expect(line('Can we split this?').locator('.actor')).toHaveText('@kim')
+  const run = line('#282 · 1 run')
+  await expect(run.locator('[data-cockpit-step-state]')).toHaveText('Succeeded')
+  expect(problems).toEqual([])
+})

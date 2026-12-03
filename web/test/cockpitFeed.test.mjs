@@ -118,7 +118,7 @@ test('cockpitFeed shows note threads as notes steps that break a group', () => {
   const n2 = ev('note', 4, { data: { noteable: 'issue' } })
   const steps = cockpitFeed(stream(ev('push', 1), n1, ev('push', 3), n2, ev('ci', 5)))
   assert.deepEqual(shape(steps), ['group:1', 'notes:2', 'group:2'])
-  assert.equal(steps[1].actor, 'you')
+  assert.equal(steps[1].actor, 'person')
   assert.equal(steps[1].at, n2.at)
   assert.deepEqual(steps[1].notes, [n1, n2])
 })
@@ -170,4 +170,28 @@ test('streamActor names an actor for every kind', () => {
   for (const [kind, actor] of Object.entries(streamActor)) assert.ok(actors.has(actor), kind)
   assert.equal(streamActor['item.skipped'], 'operator')
   assert.equal(streamActor.review, 'ci')
+})
+
+test('cockpitFeed names a thread by its newest note: pilot for the bot, you for me, else the person', () => {
+  const note = (m, actor, data = {}) => ev('note', m, { actor, data: { noteable: 'issue', ...data } })
+  const one = (n, opts = { me: 'jo' }) => cockpitFeed(stream(n), opts)[0]
+  assert.equal(one(note(1, 'operator-ai', { bot: true })).actor, 'pilot')
+  assert.equal(one(note(1, 'operator-ai', { bot: true })).author, undefined)
+  assert.equal(one(note(1, 'jo')).actor, 'you')
+  const other = one(note(1, 'kim'))
+  assert.equal(other.actor, 'person')
+  assert.equal(other.author, 'kim')
+  // without me, a human note is a person's
+  assert.deepEqual([one(note(1, 'jo'), {}).actor, one(note(1, 'jo'), {}).author], ['person', 'jo'])
+  // a mixed thread takes its newest note's author
+  const mixed = cockpitFeed(stream(note(2, 'operator-ai', { bot: true }), note(3, 'jo'), note(1, 'kim')), { me: 'jo' })
+  assert.deepEqual(shape(mixed), ['notes:3'])
+  assert.equal(mixed[0].actor, 'you')
+  const botLast = cockpitFeed(stream(note(1, 'jo'), note(2, 'operator-ai', { bot: true })), { me: 'jo' })
+  assert.equal(botLast[0].actor, 'pilot')
+})
+
+test('cockpitFeed with scope all still folds notes, whoever wrote them', () => {
+  const steps = cockpitFeed(stream(ev('note', 1, { actor: 'operator-ai', data: { noteable: 'issue', bot: true } })), { scope: 'all', me: 'jo' })
+  assert.deepEqual(shape(steps), ['group:1'])
 })

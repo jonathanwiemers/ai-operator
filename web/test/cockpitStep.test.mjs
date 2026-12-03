@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actorLook, holdsEvent, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
+import { actorLook, commentLine, holdsEvent, stepActorLabel, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
 import { ciTone } from '../src/format.ts'
 import { releaseEventBadge } from '../src/releaseEvents.ts'
 import { cockpitFeed, streamActor } from '../src/stream.ts'
@@ -23,7 +23,7 @@ const stream = (...events) => [...events].sort((a, b) => Date.parse(b.at) - Date
 test('actorLook names and marks every actor', () => {
   assert.deepEqual(
     Object.values(actorLook).map((a) => a.label),
-    ['You', 'Pilot', 'Operator', 'Agent', 'CI'],
+    ['You', 'Pilot', 'Operator', 'Agent', 'CI', 'Person'],
   )
   for (const a of Object.values(actorLook)) assert.match(a.icon, /^i-lucide-/)
 })
@@ -175,4 +175,44 @@ test('stepSummary of a reply still being written is its body', () => {
   const [s] = cockpitFeed([ev('chat.agent', 1, { summary: 'message', data: { body: 'Two issues' } })])
   assert.equal(s.type, 'event')
   assert.equal(stepSummary(s), 'Two issues')
+})
+
+const note = (m, data, extra = {}) => ev('note', m, { actor: 'operator-ai', ...extra, data: { noteable: 'issue', bot: true, ...data } })
+
+test('stepSummary of a note thread is its newest comment as plain text, and how many', () => {
+  const steps = cockpitFeed(
+    stream(
+      note(1, { body: '📦 Released 2026.12.12' }),
+      note(2, { body: '✅ Autopilot is done: 10 of 10 issues merged' }),
+      note(3, { body: '## 🧭 **Retrospective**\n\nWhat went well' }),
+    ),
+  )
+  assert.equal(stepSummary(steps[0]), '🧭 Retrospective · 3 comments')
+  assert.equal(stepSummary(cockpitFeed(stream(note(1, { body: '\n\n> fine' })))[0]), 'fine')
+  // a note without a body falls back to its summary's first line
+  const bare = cockpitFeed(stream(note(1, {}, { summary: 'kim commented on #920\nmore' })))[0]
+  assert.equal(stepSummary(bare), 'kim commented on #920')
+})
+
+test('commentLine strips markdown to plain text and cuts at 120 characters', () => {
+  assert.equal(commentLine('## 🧭 **Retrospective**\n…'), '🧭 Retrospective')
+  assert.equal(commentLine('\n  \n- see [the MR](https://x/1) and `make ui`'), 'see the MR and make ui')
+  assert.equal(commentLine('1. first __step__'), 'first step')
+  assert.equal(commentLine('> * quoted item'), 'quoted item')
+  assert.equal(commentLine('+ plus'), 'plus')
+  assert.equal(commentLine('#919 is red'), '#919 is red')
+  assert.equal(commentLine('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>')
+  assert.equal(commentLine(''), '')
+  const cut = commentLine('a'.repeat(300))
+  assert.equal(cut.length, 120)
+  assert.ok(cut.endsWith('…'))
+  assert.equal(commentLine('b'.repeat(120)), 'b'.repeat(120))
+})
+
+test('stepActorLabel gives a person their @name, else the actor label', () => {
+  const [s] = cockpitFeed(stream(note(1, { bot: false }, { actor: 'kim' })), { me: 'jo' })
+  assert.equal(stepActorLabel(s), '@kim')
+  assert.equal(actorLook[s.actor].icon, 'i-lucide-user-round')
+  assert.equal(stepActorLabel(cockpitFeed(stream(note(1, {})))[0]), 'Pilot')
+  assert.equal(stepActorLabel(cockpitFeed(stream(note(1, { bot: false }, { actor: 'jo' })), { me: 'jo' })[0]), 'You')
 })

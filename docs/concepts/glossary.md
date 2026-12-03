@@ -47,7 +47,7 @@ to raise it; see [Budgets and spend](../guides/budgets-and-spend.md).
 
 ### Cockpit
 
-The main view of a milestone, a project and the Overview in the [Desk](#desk). A milestone's Cockpit reads from the top: the message box to its [pilot](#pilot), the latest exchange with it, what [needs you](#needs-you), then one thread per issue with the latest activity first, with merges and milestone state shown, [decisions](#decision) in their issue's thread, and runs, CI rounds and reviews folded into closed lines. [Now & next](#now--next) sits beside it. See [The Cockpit](../guides/steer-from-the-desk.md#the-cockpit).
+The main view of a milestone, a project and the Overview in the [Desk](#desk). A milestone's Cockpit reads from the top: the message box to its [pilot](#pilot), the latest exchange with it, what [needs you](#needs-you), then the feed of steps, newest first: one line each, naming who acted, with a state badge. Merges, milestone state changes and [decisions](#decision) are steps of their own; runs, CI rounds and reviews of an issue fold into one step. [Now & next](#now--next) sits beside it. See [The Cockpit](../guides/steer-from-the-desk.md#the-cockpit).
 
 ### Companion repository
 

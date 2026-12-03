@@ -59,7 +59,10 @@ test('groupSummary counts runs, pushes, CI rounds and checkpoints and reads the 
   )
   assert.equal(groupSummary([ev('review', 1, { data: { blocking: 1 } }), ev('review', 2, { data: { blocking: 0 } })]), '#712 · review clean')
   assert.equal(groupSummary([ev('review', 1, { data: { blocking: 0, reviewErrors: 1 } })]), '#712 · review with errors')
-  assert.equal(groupSummary([ev('run.finished', 1), ev('run.finished', 2)]), '#712 · 2 events')
+  // a lone finished run counts as a run; with its start only the start counts
+  assert.equal(groupSummary([ev('run.finished', 1)]), '#712 · 1 run')
+  assert.equal(groupSummary([ev('run.started', 1), ev('run.finished', 2)]), '#712 · 1 run')
+  assert.equal(groupSummary([ev('run.finished', 1), ev('run.finished', 2)]), '#712 · 2 runs')
   assert.equal(groupSummary([ev('ci', 1, { issueIID: undefined })]), '%5 · 1 CI round')
   assert.equal(groupSummary([ev('ci', 1)], 'p'), 'p · 1 CI round')
   // ci.started is the start of a pipeline, not a round of its own

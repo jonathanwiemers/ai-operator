@@ -7,6 +7,9 @@ the acceptance, and the [Steering log](#steering-log). It builds on
 [Desk: the Cockpit newest first by issue](desk-cockpit-now-and-next.spec.md)
 and replaces its Decisions 2 and 3. The rules are in
 [Web UI development](../contributing/web-ui.md#scrolling-and-order).
+[Desk: every Cockpit step shows its state](desk-cockpit-step-badges.spec.md)
+extends its Decision 6: every step line has a state badge, and a comment
+step names who wrote its newest comment.
 
 ## Goal
 

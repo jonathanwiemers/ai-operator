@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { hasFeature } from './api'
+import { hasFeature, session } from './api'
 import { getStream, LoginRequiredError } from './client'
 import { errorMessage } from './format'
 import { live } from './live'
@@ -158,7 +158,7 @@ export function useCockpitStream(scope: () => CockpitStreamScope) {
   const kind = (s: CockpitStreamScope) => (s.milestoneIID ? 'milestone' : s.namespace ? 'project' : 'all')
   const scopeKind = computed(() => kind(scope()))
   const issue = ref<number | undefined>()
-  const feed = computed(() => cockpitFeed(events.value, { scope: scopeKind.value, issue: issue.value }))
+  const feed = computed(() => cockpitFeed(events.value, { scope: scopeKind.value, issue: issue.value, me: session.me?.username }))
 
   watch(
     () => {

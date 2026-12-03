@@ -15,12 +15,43 @@ export const actorLook: Record<StepActor, { label: string; icon: string }> = {
   operator: { label: 'Operator', icon: 'i-lucide-cog' },
   agent: { label: 'Agent', icon: 'i-lucide-bot' },
   ci: { label: 'CI', icon: 'i-lucide-circle-check' },
+  person: { label: 'Person', icon: 'i-lucide-user-round' },
+}
+
+// stepActorLabel names who acted: a person's @username, else the actor's label.
+export function stepActorLabel(s: CockpitStep): string {
+  return s.type === 'notes' && s.actor === 'person' && s.author ? `@${s.author}` : actorLook[s.actor].label
 }
 
 const firstLine = (s: string | undefined) => (s ?? '').trim().split('\n')[0] ?? ''
 
+const commentMax = 120
+
+// commentLine is a comment body's first non-empty line as plain text:
+// heading, list and quote markers, **, __, backticks and link syntax (the
+// text stays) removed, cut at 120 characters with "…". The body is
+// untrusted; the result is shown as text, never as HTML.
+export function commentLine(body: string): string {
+  for (const raw of body.split('\n')) {
+    let line = raw.trim()
+    // Leading markers may nest ("> - ## x"), so strip until none is left.
+    for (let prev = ''; prev !== line; ) {
+      prev = line
+      line = line.replace(/^(?:#{1,6}(?=\s|$)|[-*+](?=\s)|\d+[.)](?=\s)|>)\s*/, '')
+    }
+    line = line
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*|__|`/g, '')
+      .trim()
+    if (!line) continue
+    const chars = [...line]
+    return chars.length > commentMax ? `${chars.slice(0, commentMax - 1).join('').trimEnd()}…` : line
+  }
+  return ''
+}
+
 // stepSummary is the step's one line: an owner message's first line, a
-// group's groupSummary, a note thread's first note, a chat
+// group's groupSummary, a note thread's newest comment (and how many), a chat
 // event's body (a reply still being written), else the event's summary.
 export function stepSummary(s: CockpitStep): string {
   switch (s.type) {
@@ -28,8 +59,11 @@ export function stepSummary(s: CockpitStep): string {
       return firstLine(s.message.data.body || s.message.summary) || 'Message'
     case 'group':
       return s.summary
-    case 'notes':
-      return firstLine(s.notes[0]?.summary) || 'Comments'
+    case 'notes': {
+      const newest = s.notes.at(-1)
+      const line = commentLine(newest?.data.body ?? '') || firstLine(newest?.summary) || 'Comments'
+      return s.notes.length > 1 ? `${line} · ${s.notes.length} comments` : line
+    }
     case 'event': {
       const chat = s.event.kind === 'chat.user' || s.event.kind === 'chat.agent'
       return firstLine(chat ? s.event.data.body || s.event.summary : s.event.summary) || s.event.kind

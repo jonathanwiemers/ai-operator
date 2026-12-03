@@ -401,7 +401,8 @@ export type CockpitScope = 'milestone' | 'project' | 'all'
 
 // Who acted in a Cockpit step. A Record over StreamKind fails the type
 // check on a new kind.
-export type StepActor = 'you' | 'pilot' | 'operator' | 'agent' | 'ci'
+// person is another GitLab user, the author of a comment step (its author).
+export type StepActor = 'you' | 'pilot' | 'operator' | 'agent' | 'ci' | 'person'
 
 export const streamActor: Record<StreamKind, StepActor> = {
   'chat.user': 'you',
@@ -452,7 +453,7 @@ export type CockpitStep = {
   | { type: 'event'; event: StreamEvent }
   | { type: 'message'; message: StreamEvent; answers: StreamEvent[] }
   | { type: 'group'; events: StreamEvent[]; summary: string }
-  | { type: 'notes'; notes: StreamEvent[] }
+  | { type: 'notes'; notes: StreamEvent[]; author?: string }
 )
 
 const stepPlace = (e: StreamEvent) => ({
@@ -469,8 +470,13 @@ const stepPlace = (e: StreamEvent) => ({
 // issue) join one group until a step of their own of the same key breaks it;
 // steps of other keys in between do not. With scope 'all' only
 // allScopeShown kinds (and chat) are steps of their own, the rest folds per
-// project. issue keeps only the steps of that issue. Pure.
-export function cockpitFeed(events: StreamEvent[], opts: { scope?: CockpitScope; issue?: number } = {}): CockpitStep[] {
+// project. issue keeps only the steps of that issue. A comment thread's
+// actor is its newest note's author: pilot for the bot account, you for me
+// (the viewer's GitLab username), else person with its author. Pure.
+export function cockpitFeed(
+  events: StreamEvent[],
+  opts: { scope?: CockpitScope; issue?: number; me?: string } = {},
+): CockpitStep[] {
   const scope = opts.scope ?? 'milestone'
   const stream = events.filter((e) => !isMirroredPrompt(e))
   const index = new Map(stream.map((e, i) => [e, i]))
@@ -518,8 +524,18 @@ export function cockpitFeed(events: StreamEvent[], opts: { scope?: CockpitScope;
       }
       const first = item.notes[0]!
       open.delete(foldKey(first))
+      const newest = item.notes.at(-1)!
+      const actor: StepActor = newest.data.bot ? 'pilot' : opts.me && newest.actor === opts.me ? 'you' : 'person'
       steps.push({
-        step: { type: 'notes', key: item.key, at: item.at, actor: 'you', ...stepPlace(first), notes: item.notes },
+        step: {
+          type: 'notes',
+          key: item.key,
+          at: item.at,
+          actor,
+          ...stepPlace(first),
+          notes: item.notes,
+          ...(actor === 'person' && newest.actor && { author: newest.actor }),
+        },
         pos: Math.min(...item.notes.map(pos)),
       })
       continue
@@ -555,13 +571,14 @@ export function cockpitFeed(events: StreamEvent[], opts: { scope?: CockpitScope;
 }
 
 // groupSummary is a folded group's line, "#712 · 3 runs, 2 CI rounds,
-// review clean": runs count run.started, CI rounds ci (not ci.started); the review is the
+// review clean": runs count run.started, or run.finished when the group has
+// none (a lone finished run), CI rounds ci (not ci.started); the review is the
 // last one's verdict. Parts with zero are left out. The prefix is the
 // project (scope 'all'), else the issue, else the milestone.
 export function groupSummary(events: StreamEvent[], projectName?: string): string {
   const count = (k: StreamKind) => events.filter((e) => e.kind === k).length
   const parts: string[] = []
-  const runs = count('run.started')
+  const runs = count('run.started') || count('run.finished')
   if (runs) parts.push(`${runs} ${plural(runs, 'run')}`)
   const pushes = count('push')
   if (pushes) parts.push(`${pushes} ${plural(pushes, 'push', 'pushes')}`)
