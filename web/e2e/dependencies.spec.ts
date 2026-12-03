@@ -8,13 +8,14 @@ import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
 import { dependencies } from './fixtures/dependencies'
 import { features } from './fixtures/session'
+import { shopDetail } from './fixtures/stream'
 import { journeyAt } from './journey'
 
 const withDeps = { features: [...features.features, { name: 'plans' }, { name: 'dependencies' }] }
 
 // open shows path with the API from the fixtures and the dependencies
 // feature (unless off); posts are recorded.
-async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean } = {}) {
+async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean; tab?: boolean } = {}) {
   const origin = new URL(baseURL ?? '').origin
   const s = { problems: [] as string[], posts: [] as string[] }
   await page.setViewportSize({ width: opts.width ?? 1280, height: 900 })
@@ -30,7 +31,18 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
       s.posts.push(p)
       return r.fulfill({ status: 201, json: { id: 1 } })
     }
-    const body = p === '/features' ? (opts.off ? features : withDeps) : p === '/dependencies' ? dependencies : answer(p, url.searchParams)
+    const only = url.searchParams.get('project')
+    const view = only ? { ...dependencies, rows: dependencies.rows.filter((x) => `${x.namespace}/${x.project}` === only) } : dependencies
+    const body =
+      p === '/features'
+        ? opts.off
+          ? features
+          : withDeps
+        : p === '/dependencies'
+          ? view
+          : p === '/projects/team-a/shop' && opts.tab
+            ? { ...shopDetail, dependencies: true }
+            : answer(p, url.searchParams)
     if (body === undefined) {
       s.problems.push(`${req.method()} ${url.pathname}${url.search}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })
@@ -88,6 +100,21 @@ test('Check now: enabled for an owner with one project, else disabled with who m
   await expect(page.getByText('Check requested')).toBeVisible()
   expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/check'])
   expect(s.problems).toEqual([])
+})
+
+test("a project's Dependencies tab lists only its merge requests and has Check now@1280", journeyAt(1280), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop?tab=dependencies', { tab: true })
+  await expect(page.locator('main').getByRole('link', { name: 'Dependencies', exact: true })).toBeVisible()
+  const shop = dependencies.rows.filter((r) => r.project === 'shop').length
+  await expect(mrs(page)).toHaveCount(shop)
+  await expect(page.locator('[data-dependencies-check]')).toBeEnabled()
+  expect(s.problems).toEqual([])
+})
+
+test('a project without the field has no Dependencies tab and ?tab=dependencies opens Milestones@1280', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/projects/team-a/shop?tab=dependencies')
+  await expect(page.locator('main').getByRole('link', { name: 'Milestones', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('main').getByRole('link', { name: 'Dependencies', exact: true })).toHaveCount(0)
 })
 
 test('without the feature there is no rail item and the page is not found@1280', async ({ page, baseURL }) => {

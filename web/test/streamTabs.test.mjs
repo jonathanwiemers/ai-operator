@@ -264,6 +264,14 @@ test('project tabs: Milestones · History · Cockpit · Decisions · Metrics, Lo
     assert.equal(tabFromQuery('history', projectTabsFor(plans, loose)), 'history')
     assert.deepEqual(tabQuery({}, 'history', projectTabsFor(plans, loose)), { tab: 'history' })
   }
+  // Dependencies follows Loose issues, or the Cockpit without the queue; a
+  // project without the field opens Milestones for ?tab=dependencies.
+  assert.deepEqual(projectTabsFor(false, true, true).map((t) => t.id), ['milestones', 'history', 'cockpit', 'loose', 'dependencies', 'decisions', 'metrics'])
+  assert.deepEqual(projectTabsFor(false, false, true).map((t) => t.id), ['milestones', 'history', 'cockpit', 'dependencies', 'decisions', 'metrics'])
+  assert.deepEqual(projectTabsFor(true, false, true).map((t) => t.id).at(-1), 'plans')
+  assert.equal(tabFromQuery('dependencies', projectTabsFor(false, true, true)), 'dependencies')
+  assert.equal(tabFromQuery('dependencies', projectTabsFor(false, true)), 'milestones')
+  assert.equal(projectTabsFor(false, true).some((t) => t.id === 'dependencies'), false)
   assert.equal(tabFromQuery('decisions', projectTabsFor(false)), 'decisions')
   assert.equal(tabFromQuery('plans', projectTabsFor(true)), 'plans')
   assert.deepEqual(tabQuery({}, 'plans', projectTabsFor(true)), { tab: 'plans' })

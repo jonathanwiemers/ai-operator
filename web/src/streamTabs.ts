@@ -29,7 +29,7 @@ import { pinnedAnchor } from './inboxRoute.ts'
 // task's Details went into its Overview (?tab=details). A project's and a
 // milestone's removed tabs open where their content moved (projectAlias,
 // milestoneAlias).
-export type ProjectTab = 'cockpit' | 'milestones' | 'history' | 'loose' | 'decisions' | 'metrics' | 'plans'
+export type ProjectTab = 'cockpit' | 'milestones' | 'history' | 'loose' | 'dependencies' | 'decisions' | 'metrics' | 'plans'
 export type MilestoneTab = 'cockpit' | 'issues' | 'timeline' | 'decisions' | 'metrics' | 'retrospective'
 export type DashboardTab = 'projects' | 'timeline' | 'cockpit'
 export type TaskTab = 'overview' | 'live' | 'logs' | 'calls'
@@ -64,12 +64,16 @@ export interface Tab<T extends string> {
 // project's Milestones tab"), the Cockpit, Loose issues only with the loose
 // issues queue (ProjectDetail.looseIssues), Plans only with the plans
 // feature, so ?tab=loose or ?tab=plans without them opens Milestones.
-export function projectTabsFor(plans: boolean, loose = false): Tab<ProjectTab>[] {
+// Dependencies follows Loose issues (after the Cockpit without the queue),
+// only with spec.dependencyUpdates (ProjectDetail.dependencies, R9 of
+// "Renovate merge requests get an assessment").
+export function projectTabsFor(plans: boolean, loose = false, dependencies = false): Tab<ProjectTab>[] {
   const tabs: Tab<ProjectTab>[] = [
     { id: 'milestones', label: 'Milestones' },
     { id: 'history', label: 'History' },
     { id: 'cockpit', label: 'Cockpit' },
     ...(loose ? [{ id: 'loose' as const, label: 'Loose issues' }] : []),
+    ...(dependencies ? [{ id: 'dependencies' as const, label: 'Dependencies' }] : []),
     { id: 'decisions', label: 'Decisions' },
     { id: 'metrics', label: 'Metrics' },
   ]

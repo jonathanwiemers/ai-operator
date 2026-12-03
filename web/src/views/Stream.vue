@@ -72,6 +72,7 @@ import { announceChange } from '../ui/useAnnounce'
 // page, not with the initial bundle (D662-P4).
 const ProjectQueue = defineAsyncComponent(() => import('../components/ProjectQueue.vue'))
 const LooseIssues = defineAsyncComponent(() => import('../components/LooseIssues.vue'))
+const DependenciesTab = defineAsyncComponent(() => import('../components/DependenciesTab.vue'))
 // The milestone's Timeline tab loads in its own chunk (D2 of "Desk:
 // Milestones and Issues first").
 const MilestoneTimeline = defineAsyncComponent(() => import('../components/MilestoneTimeline.vue'))
@@ -101,7 +102,7 @@ const route = useRoute()
 const pageMilestone = computed(() => (milestone.value?.iid === milestoneIID.value ? milestone.value : null))
 const needsCount = computed(() => (pageMilestone.value ? needsOpen(pageMilestone.value).count : 0))
 const tabs = computed(() => {
-  if (!milestoneIID.value) return projectTabsFor(hasFeature('plans'), !!project.value?.looseIssues)
+  if (!milestoneIID.value) return projectTabsFor(hasFeature('plans'), !!project.value?.looseIssues, !!project.value?.dependencies)
   return milestoneTabsFor(pageMilestone.value, hasFeature('history'))
 })
 // The header's Needs you count is the badge of the Cockpit tab: its link
@@ -119,9 +120,10 @@ const tab = computed((): string => {
     const loaded = milestone.value?.iid === milestoneIID.value || milestoneFailed.value
     return milestoneTabFromRoute(v, loaded ? tabs.value : milestoneTabs)
   }
-  // Likewise a project's ?tab=loose waits for the project (looseIssues).
+  // Likewise a project's ?tab=loose or ?tab=dependencies waits for the
+  // project (looseIssues, dependencies).
   const loaded = !!project.value || notFound.value || !!error.value
-  return projectTabFromRoute(v, loaded ? tabs.value : projectTabsFor(hasFeature('plans'), true))
+  return projectTabFromRoute(v, loaded ? tabs.value : projectTabsFor(hasFeature('plans'), true, true))
 })
 // tabTo: a tab's link; from a problem's thread it leads back to the
 // milestone's route.
@@ -612,6 +614,11 @@ watch(
         <!-- The loose issues queue and the issues without a milestone (R8
              of "Loose issues"). -->
         <LooseIssues :namespace="namespace" :name="name" />
+      </div>
+      <div v-else-if="tab === 'dependencies' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
+        <!-- The project's open Renovate merge requests and Check now (R9 of
+             "Renovate merge requests get an assessment"). -->
+        <DependenciesTab :namespace="namespace" :name="name" />
       </div>
       <div v-else-if="tab === 'cockpit' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
         <!-- The project's Cockpit (R15, R9 of "Desk: the Cockpit newest
