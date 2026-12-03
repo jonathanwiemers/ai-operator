@@ -52,6 +52,7 @@ export const cardMilestones: MilestoneList = {
     queued(16, 'Coupons', 3),
     milestone('team-a', 'shop', 19, 'Loyalty points', { state: 'planned', progress: { merged: 0, total: 2, open: 2 } }),
     milestone('team-b', 'api', 3, 'Rate limits', { state: 'waiting', phase: 'waiting', queuePosition: 1, progress: { merged: 0, total: 3, open: 3 } }),
+    milestone('team-b', 'api', 4, 'Audit log', { state: 'planned', progress: { merged: 0, total: 2, open: 2 } }),
   ],
   history: true,
 }

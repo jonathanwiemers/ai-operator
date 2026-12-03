@@ -126,7 +126,7 @@ function followPanel() {
              nothing. -->
         <SwipeTabs :tabs="dashboardTabs" :active="tab" :to="tabTo">
           <div v-if="tab === 'projects'" data-scroll="page" class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 tablet:px-7">
-            <section class="section" aria-labelledby="overview-projects-head">
+            <section class="section !mt-0" aria-labelledby="overview-projects-head">
               <h2 id="overview-projects-head" class="sr-only">Projects</h2>
               <UAlert v-if="cardsError" :color="alertColor('danger')" variant="subtle" :description="cardsError" data-project-cards-error />
               <div v-else-if="!cards" class="empty">Loading…</div>

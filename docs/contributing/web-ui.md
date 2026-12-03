@@ -1670,8 +1670,15 @@ Tailwind utilities and Nuxt UI, without scoped CSS. It is a
   *Loose issues*, `upNext` (waiting milestones by `queuePosition`, three, then
   `moreQueued`), `planned`, `finishing` and `suspended`. Cards sort needs-you,
   then building, then queued or paused, each by name; the rest come back as an
-  `idle` list for the "Idle:" line. `ProjectCards` is built from `UPageCard`,
-  `UBadge` and `UButton` links; titles render as text. *Recently done*
+  `idle` list for the "Idle:" line. `ProjectCards` is built from `UCard` (not
+  `UPageCard`), `UBadge` and `UButton` links; titles render as text. The card
+  title is the name in normal case, 15 px semibold in `--text`, overriding the
+  global `h3` look with utilities. *Up next* is an `ol` with no browser
+  markers: a muted, right-aligned `tabular-nums` position column
+  (`data-card-position`), then the link. The card is a full-height column with
+  its footer on the bottom edge, and the footer links are 13 px. The cards
+  start 16 px under the tabs because the section loses its top margin on this
+  tab (`!mt-0`).
   (`MilestoneSections`, which leaves *In progress* out here) sits below the
   cards. e2e: `overview-projects.spec.ts`; unit: `test/projectCards.test.mjs`.
 - *Cockpit* is `Cockpit.vue` with an empty scope, so `cockpitFeed`

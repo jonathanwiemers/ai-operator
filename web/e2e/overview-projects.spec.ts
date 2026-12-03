@@ -101,10 +101,14 @@ for (const width of [1280, 390]) {
     await expect(issues.nth(1)).toHaveText(/^#283 Guest checkout: confirmation mail · 2 review · 9 min/)
     await expect(issues.nth(1)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-283')
 
-    // Up next: three in queue order, numbered by place, then "1 more".
+    // Up next: three in queue order, each with its place in a muted column.
     const next = card.locator('[data-card-next] li')
-    await expect(next).toHaveText(['2. Wish lists', '3. Coupons', '4. Order history export'])
+    await expect(card.locator('[data-card-next] [data-card-position]')).toHaveText(['2', '3', '4'])
+    await expect(card.locator('[data-card-next] li a')).toHaveText(['Wish lists', 'Coupons', 'Order history export'])
     await expect(next.first().getByRole('link')).toHaveAttribute('href', '/projects/team-a/shop/milestones/15')
+    for (const li of await next.all()) await expect(li).toHaveCSS('list-style-type', 'none')
+    const edges = await Promise.all([card.locator('[data-card-next] [data-card-position]').first().boundingBox(), card.locator('[data-card-next] h4').boundingBox()])
+    expect(Math.abs(edges[0]!.x - edges[1]!.x), 'positions start at the heading edge').toBeLessThanOrEqual(1)
     await expect(card.locator('[data-card-more]')).toHaveText('1 more')
     await expect(card.locator('[data-card-more]')).toHaveAttribute('href', '/projects/team-a/shop')
 
@@ -112,6 +116,28 @@ for (const width of [1280, 390]) {
     // project's Milestones tab"), the planned one into the Milestones tab.
     const footer = card.locator('[data-card-footer]').getByRole('link')
     await expect(footer).toHaveText(['2 finishing', '1 planned without autopilot'])
+    await expect(footer.nth(0)).toHaveCSS('font-size', '13px')
+    await expect(footer.nth(1)).toHaveCSS('font-size', '13px')
+
+    // The title: the name as written, 15 px semibold.
+    const title = card.locator('[data-card-project]')
+    await expect(title).toHaveCSS('text-transform', 'none')
+    await expect(title).toHaveCSS('font-size', '15px')
+    expect(Number(await title.evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(600)
+
+    // The first card starts 16 px under the tab strip.
+    const [strip, first] = await Promise.all([page.locator('main').getByRole('navigation', { name: 'View' }).boundingBox(), cards(page).first().boundingBox()])
+    const gap = first!.y - (strip!.y + strip!.height)
+    expect(gap, 'gap under the tabs').toBeGreaterThanOrEqual(14)
+    expect(gap, 'gap under the tabs').toBeLessThanOrEqual(18)
+
+    if (width === 1280) {
+      const [a, b] = await Promise.all([cards(page).nth(0).boundingBox(), cards(page).nth(1).boundingBox()])
+      expect(a!.y, 'one row').toBe(b!.y)
+      expect(Math.abs(a!.y + a!.height - (b!.y + b!.height))).toBeLessThanOrEqual(1)
+      const [fa, fb] = await Promise.all([cards(page).nth(0), cards(page).nth(1)].map((c) => c.locator('[data-card-footer]').boundingBox()))
+      expect(Math.abs(fa!.y + fa!.height - (fb!.y + fb!.height))).toBeLessThanOrEqual(1)
+    }
     await expect(footer.nth(0)).toHaveAttribute('href', '/projects/team-a/shop?tab=history')
     await expect(footer.nth(1)).toHaveAttribute('href', '/projects/team-a/shop')
 
