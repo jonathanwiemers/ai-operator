@@ -381,3 +381,123 @@ test('Recently done has no All in History link with 5 or fewer done@1280', async
   await expect(recent(page).getByRole('link', { name: 'All in History' })).toHaveCount(0)
   expect(server.problems).toEqual([])
 })
+
+// Selection during a drag (holdSelection): a drag by the handle selects no
+// text, deselects what was selected, and gives the page its selection back
+// once it ends.
+const userSelect = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).userSelect)
+const selected = (page: Page) => page.evaluate(() => getSelection()?.toString() ?? '')
+
+// press puts the mouse down on iid's handle and moves it half the way to the
+// row onto, without letting go: the drag is still running.
+async function press(page: Page, iid: number, onto: number) {
+  const from = (await row(page, iid).locator('[data-queue-handle]').boundingBox())!
+  const to = (await row(page, onto).boundingBox())!
+  const x = from.x + from.width / 2
+  const y = from.y + from.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  for (let k = 1; k <= 8; k++) {
+    await page.mouse.move(x, y + ((to.y + to.height / 2 - y) * k) / 16)
+    await page.waitForTimeout(60)
+  }
+}
+
+// selectTitle selects iid's title with a Range.
+const selectTitle = (page: Page, iid: number) =>
+  row(page, iid)
+    .locator('a.row-link')
+    .evaluate((a) => {
+      const r = document.createRange()
+      r.selectNodeContents(a)
+      getSelection()!.removeAllRanges()
+      getSelection()!.addRange(r)
+    })
+
+test('a drag by the handle selects no text and clears an old selection@1280', async ({ page, baseURL }) => {
+  const server = three()
+  await open(page, baseURL, server)
+  const before = await userSelect(page)
+  expect(before).not.toBe('none')
+  await selectTitle(page, 5)
+  expect(await selected(page)).toContain('Milestone 5')
+
+  await press(page, 7, 6)
+  await expect.poll(() => userSelect(page)).toBe('none')
+  expect(await selected(page)).toBe('')
+  await expect.poll(() => order(page)).toEqual([5, 7, 6])
+  await page.mouse.up()
+
+  expect(server.posts).toEqual([{ task: 'shop-m7-spec', body: '{"cmd":"move","before":6}' }])
+  await expect.poll(() => userSelect(page)).toBe(before)
+  expect(await selected(page)).toBe('')
+  expect(await page.evaluate(() => document.documentElement.getAttribute('style') ?? '')).not.toContain('user-select')
+
+  // The row's text is selectable again: a triple-click selects its figures,
+  // and the title takes a selection. (Chromium selects nothing on a
+  // triple-click on a link, drag or not, so the title gets a Range.)
+  await row(page, 6).getByText('$4.20').click({ clickCount: 3 })
+  expect(await selected(page)).toContain('$4.20')
+  await selectTitle(page, 6)
+  expect(await selected(page)).toContain('Milestone 6')
+  expect(page.url()).toContain('tab=milestones')
+  expect(server.problems).toEqual([])
+})
+
+test('a drag that asks for the confirmation gives the selection back@1280', async ({ page, baseURL }) => {
+  const server = three('running')
+  await open(page, baseURL, server)
+  const before = await userSelect(page)
+  const dialog = page.getByRole('dialog', { name: 'Move above the running milestone?' })
+  await drag(page, 7, 5, [7, 5, 6])
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => userSelect(page)).toBe(before)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await userSelect(page)).toBe(before)
+
+  await drag(page, 7, 5, [7, 5, 6])
+  await expect.poll(() => userSelect(page)).toBe(before)
+  await dialog.getByRole('button', { name: 'Move', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await userSelect(page)).toBe(before)
+  expect(server.problems).toEqual([])
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true })
+
+  test('the handle selects no text and opens no callout; a touch drag selects nothing@390', async ({ page, baseURL }) => {
+    const server = three()
+    await open(page, baseURL, server, 390)
+    const handle = row(page, 7).locator('[data-queue-handle]')
+    const style = await handle.evaluate((h) => {
+      const s = getComputedStyle(h)
+      return { userSelect: s.userSelect, callout: s.getPropertyValue('-webkit-touch-callout') }
+    })
+    expect(style.userSelect).toBe('none')
+    // Chromium reports -webkit-touch-callout only where it knows the property.
+    if (style.callout) expect(style.callout).toBe('none')
+
+    // A finger on the handle through CDP touches (as tab-swipe.spec.ts).
+    // Chromium's touch emulation does not start SortableJS's fallback drag
+    // (the order stays and no hold is taken), so only the handle's style and
+    // an empty selection are asserted here; the mouse tests cover the hold.
+    const box = (await handle.boundingBox())!
+    const to = (await row(page, 6).boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (let k = 1; k <= 10; k++) {
+      await page.waitForTimeout(60)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + ((to.y + to.height / 2 - y) * k) / 10 }] })
+    }
+    expect(await selected(page)).toBe('')
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+    expect(await selected(page)).toBe('')
+    expect(await page.evaluate(() => document.documentElement.getAttribute('style') ?? '')).not.toContain('user-select')
+    expect(server.problems).toEqual([])
+  })
+})

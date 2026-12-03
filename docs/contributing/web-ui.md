@@ -1764,7 +1764,12 @@ index into the command: index 0 `{"cmd":"move","to":"top"}`, the last
 `{"after": …}`. The drag binds to the `Queue` group's `ul` only, so its
 indexes are queue indexes and a drop never lands among the `Not queued`
 rows. Below 760 px the handle, the buttons and the menu trigger are 44 px
-tap targets.
+tap targets. A drag holds the page's text selection through `holdSelection`
+(`web/src/ui/holdSelection.ts`): it clears any selection and sets
+`user-select: none` and no touch callout on the document until the drag
+ends (`onEnd`, or `stopDrag`), and the handle itself is `select-none`. The
+composer and new-plan file drop zones need no such hold: a file drag starts
+outside the page, and the browser selects no page text during it.
 
 - **Pending and rollback.** A sent move sets `pending` (the new iid
   order): the rows show it with a *Moving…* badge and the menu is locked

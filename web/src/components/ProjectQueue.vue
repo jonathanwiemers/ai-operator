@@ -17,6 +17,7 @@ import { confirmText, inOrder, menuMoves, moveCommand, moved, queueActions, queu
 import { queueTable } from '../queueTable'
 import type { MilestoneRow } from '../types'
 import { useDraggable } from 'vue-draggable-plus'
+import { holdSelection } from '../ui/holdSelection'
 import { useBackClose } from '../ui/useBackClose'
 import Badge from './Badge.vue'
 import LocalText from './LocalText.vue'
@@ -194,9 +195,16 @@ function menuItems(i: number): DropdownMenuItem[] {
 // Vue owns the rows, so a drop puts the dragged row back and the new order
 // renders from `rows`. It binds to the Queue group only: a drop never lands
 // among the rows without a queue place, and its indexes are queue indexes.
+// A drag holds the page's text selection (holdSelection) until it ends.
 const list = ref<HTMLElement | null>(null)
 let drag: { stop: () => void } | null = null
+let release: (() => void) | null = null
+function releaseHold() {
+  release?.()
+  release = null
+}
 function stopDrag() {
+  releaseHold()
   drag?.stop()
   drag = null
 }
@@ -218,7 +226,13 @@ watch(
         // rows Vue renders.
         forceFallback: true,
         fallbackOnBody: true,
-        onStart: (ev) => (next = ev.item.nextSibling),
+        onStart: (ev) => {
+          next = ev.item.nextSibling
+          releaseHold()
+          release = holdSelection()
+        },
+        // After every drag, also one that asks for the confirmation.
+        onEnd: () => releaseHold(),
         onUpdate: (ev) => {
           ev.from.insertBefore(ev.item, next)
           if (ev.oldIndex !== undefined && ev.newIndex !== undefined) request(ev.oldIndex, ev.newIndex)
@@ -246,7 +260,7 @@ onBeforeUnmount(stopDrag)
             <!-- Pointer only; keyboard and screen reader use the row menu. -->
             <span
               v-if="commands"
-              class="flex min-h-11 min-w-11 cursor-grab touch-none items-center justify-center text-(--text-3) tablet:min-h-0 tablet:min-w-0"
+              class="flex min-h-11 min-w-11 cursor-grab touch-none select-none items-center [-webkit-touch-callout:none] justify-center text-(--text-3) tablet:min-h-0 tablet:min-w-0"
               aria-hidden="true"
               data-queue-handle
             >
