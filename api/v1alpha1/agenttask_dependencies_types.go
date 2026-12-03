@@ -109,6 +109,98 @@ type DependencyEntry struct {
 	// LeftAt is when the merge request was merged or closed.
 	// +optional
 	LeftAt *metav1.Time `json:"leftAt,omitempty"`
+
+	// Issue is the queue issue opened for the merge request.
+	// +optional
+	Issue int64 `json:"issue,omitempty"`
+	// Handover is where the merge request stands after its assessment. Empty:
+	// not handed over.
+	// +optional
+	Handover DependencyHandover `json:"handover,omitempty"`
+	// WaitingReason is why the merge request waits for an owner. While the
+	// queue is off it is set with an empty handover.
+	// +optional
+	// +kubebuilder:validation:MaxLength=300
+	WaitingReason string `json:"waitingReason,omitempty"`
+	// WaitingSince is when handover last became waiting.
+	// +optional
+	WaitingSince *metav1.Time `json:"waitingSince,omitempty"`
+	// LandedMR is the agent's merge request that landed it (merged or
+	// superseded).
+	// +optional
+	LandedMR int64 `json:"landedMR,omitempty"`
+	// AcceptedBy is the owner who pressed Go ahead.
+	// +optional
+	AcceptedBy string `json:"acceptedBy,omitempty"`
+	// ClosedBy is the owner who pressed Close MR.
+	// +optional
+	ClosedBy string `json:"closedBy,omitempty"`
+	// DismissedAt is when an owner dismissed the Inbox entry. The entry shows
+	// again once WaitingSince is later.
+	// +optional
+	DismissedAt *metav1.Time `json:"dismissedAt,omitempty"`
+}
+
+// DependencyHandover is where a Renovate merge request stands after its
+// assessment.
+// +kubebuilder:validation:Enum=queued;merged;waiting;closed;superseded
+type DependencyHandover string
+
+const (
+	// HandoverQueued has a queue issue that is being worked on.
+	HandoverQueued DependencyHandover = "queued"
+	// HandoverMerged landed through the agent's merge request.
+	HandoverMerged DependencyHandover = "merged"
+	// HandoverWaiting waits for an owner; WaitingReason says why.
+	HandoverWaiting DependencyHandover = "waiting"
+	// HandoverClosed was closed by an owner.
+	HandoverClosed DependencyHandover = "closed"
+	// HandoverSuperseded was closed because another merge landed its bump.
+	HandoverSuperseded DependencyHandover = "superseded"
+)
+
+// DependencyUpdateRef ties an implement task to the Renovate merge request it
+// fixes.
+type DependencyUpdateRef struct {
+	// MR is the Renovate merge request's IID.
+	// +kubebuilder:validation:Minimum=1
+	MR int64 `json:"mr"`
+	// SourceBranch is the Renovate merge request's source branch.
+	SourceBranch string `json:"sourceBranch"`
+	// BaseSHA is the assessed head the run branches from.
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{40}$`
+	BaseSHA string `json:"baseSHA"`
+	// Verdict is the assessment's outcome.
+	Verdict DependencyVerdict `json:"verdict"`
+	// ExtraBumps are the extra bumps the run may make.
+	// +optional
+	// +kubebuilder:validation:MaxItems=3
+	ExtraBumps []ExtraBump `json:"extraBumps,omitempty"`
+	// AcceptedBy is the owner who accepted the risk.
+	// +optional
+	AcceptedBy string `json:"acceptedBy,omitempty"`
+}
+
+// DependencyRunReport is what an implement run reports about a dependency
+// update.
+type DependencyRunReport struct {
+	// OwnLines is the production lines of the run's own commits on top of
+	// BaseSHA.
+	// +optional
+	OwnLines int32 `json:"ownLines,omitempty"`
+	// Bumped are the direct dependencies the run bumped besides the merge
+	// request's own.
+	// +optional
+	// +listType=set
+	// +kubebuilder:validation:MaxItems=20
+	Bumped []string `json:"bumped,omitempty"`
+	// BehaviourChanged is true when the run reports changed behaviour.
+	// +optional
+	BehaviourChanged bool `json:"behaviourChanged,omitempty"`
+	// HoldReason is empty unless the fix is held.
+	// +optional
+	// +kubebuilder:validation:MaxLength=300
+	HoldReason string `json:"holdReason,omitempty"`
 }
 
 // DependencyAnswers are the three questions of an assessment, each a short

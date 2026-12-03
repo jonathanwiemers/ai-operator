@@ -53,6 +53,11 @@ type AgentTaskSpec struct {
 	// +optional
 	QueueTask string `json:"queueTask,omitempty"`
 
+	// DependencyUpdate is set by the operator on the implement task of a
+	// queue issue opened for a Renovate merge request.
+	// +optional
+	DependencyUpdate *DependencyUpdateRef `json:"dependencyUpdate,omitempty"`
+
 	// Issue implemented by this task (Implement tasks), or the tracking
 	// issue the pilot listens on (Coordinate tasks).
 	// +optional
@@ -716,6 +721,10 @@ type RunStatus struct {
 	// status.ci.pipelineURL.
 	// +optional
 	NeedsInputURL string `json:"needsInputURL,omitempty"`
+
+	// Dependency is the run's report on a dependency update.
+	// +optional
+	Dependency *DependencyRunReport `json:"dependency,omitempty"`
 
 	// CostUSD is the accumulated model spend of this task, as a decimal string.
 	// +optional

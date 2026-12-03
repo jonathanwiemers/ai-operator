@@ -96,3 +96,58 @@ func TestDependenciesTaskSchema(t *testing.T) {
 		t.Errorf("bad verdict admitted: %v", errs)
 	}
 }
+
+func TestDependencyHandoverSchema(t *testing.T) {
+	crd := loadCRD(t, "agenttasks")
+	entry := func(extra map[string]any) map[string]any {
+		e := map[string]any{"mr": int64(4), "state": "assessed"}
+		for k, v := range extra {
+			e[k] = v
+		}
+		return map[string]any{
+			"spec":   map[string]any{"projectRef": "shop", "type": "Dependencies"},
+			"status": map[string]any{"dependencies": map[string]any{"entries": []any{e}}},
+		}
+	}
+	if _, errs := crd.admit(entry(nil)); strings.Contains(strings.Join(errs, "\n"), "handover") {
+		t.Errorf("entry without hand-over fields rejected: %v", errs)
+	}
+	for _, h := range []string{"queued", "merged", "waiting", "closed", "superseded"} {
+		if _, errs := crd.admit(entry(map[string]any{"handover": h})); strings.Contains(strings.Join(errs, "\n"), "handover") {
+			t.Errorf("handover %q rejected: %v", h, errs)
+		}
+	}
+	if _, errs := crd.admit(entry(map[string]any{"handover": "foo"})); !strings.Contains(strings.Join(errs, "\n"), "handover") {
+		t.Errorf("handover foo admitted: %v", errs)
+	}
+}
+
+func TestDependencyUpdateRefSchema(t *testing.T) {
+	crd := loadCRD(t, "agenttasks")
+	bump := map[string]any{"name": "a", "from": "1", "to": "2"}
+	task := func(sha string, bumps int) map[string]any {
+		var bs []any
+		for range bumps {
+			bs = append(bs, bump)
+		}
+		return map[string]any{"spec": map[string]any{
+			"projectRef": "shop", "type": "Implement",
+			"dependencyUpdate": map[string]any{
+				"mr": int64(4), "sourceBranch": "renovate/x", "baseSHA": sha,
+				"verdict": "harmless", "extraBumps": bs,
+			},
+		}}
+	}
+	good := strings.Repeat("a", 40)
+	if _, errs := crd.admit(task(good, 3)); strings.Contains(strings.Join(errs, "\n"), "dependencyUpdate") {
+		t.Errorf("valid ref rejected: %v", errs)
+	}
+	for _, bad := range []string{"abc", strings.Repeat("A", 40), strings.Repeat("a", 41)} {
+		if _, errs := crd.admit(task(bad, 0)); !strings.Contains(strings.Join(errs, "\n"), "baseSHA") {
+			t.Errorf("baseSHA %q admitted: %v", bad, errs)
+		}
+	}
+	if _, errs := crd.admit(task(good, 4)); !strings.Contains(strings.Join(errs, "\n"), "extraBumps") {
+		t.Errorf("4 extraBumps admitted: %v", errs)
+	}
+}

@@ -688,7 +688,7 @@ type DecisionRef struct {
 }
 
 // NeedsInputCause is why an issue got the needs-input label.
-// +kubebuilder:validation:Enum=ciRed;runFailed;agentQuestion;nothingPushed
+// +kubebuilder:validation:Enum=ciRed;runFailed;agentQuestion;nothingPushed;dependencyHold
 type NeedsInputCause string
 
 const (
@@ -701,6 +701,9 @@ const (
 	// NeedsInputNothingPushed: the run succeeded but its merge request has
 	// no pushed head, so the issue stays out of review.
 	NeedsInputNothingPushed NeedsInputCause = "nothingPushed"
+	// NeedsInputDependencyHold: a dependency fix grew beyond what may merge
+	// alone (status.run.dependency.holdReason).
+	NeedsInputDependencyHold NeedsInputCause = "dependencyHold"
 )
 
 // BlockReason is why an issue is blocked; it is the suffix of its reason label.

@@ -4181,7 +4181,7 @@ export interface DecisionRef {
 }
 /**
  * NeedsInputCause is why an issue got the needs-input label.
- * +kubebuilder:validation:Enum=ciRed;runFailed;agentQuestion;nothingPushed
+ * +kubebuilder:validation:Enum=ciRed;runFailed;agentQuestion;nothingPushed;dependencyHold
  */
 export type NeedsInputCause = string;
 /**
@@ -4201,6 +4201,11 @@ export const NeedsInputAgentQuestion: NeedsInputCause = "agentQuestion";
  * no pushed head, so the issue stays out of review.
  */
 export const NeedsInputNothingPushed: NeedsInputCause = "nothingPushed";
+/**
+ * NeedsInputDependencyHold: a dependency fix grew beyond what may merge
+ * alone (status.run.dependency.holdReason).
+ */
+export const NeedsInputDependencyHold: NeedsInputCause = "dependencyHold";
 /**
  * BlockReason is why an issue is blocked; it is the suffix of its reason label.
  * +kubebuilder:validation:Enum=infra;main-red;quota;gitlab
@@ -5116,6 +5121,143 @@ export interface DependencyEntry {
    * +optional
    */
   leftAt?: string;
+  /**
+   * Issue is the queue issue opened for the merge request.
+   * +optional
+   */
+  issue?: number /* int64 */;
+  /**
+   * Handover is where the merge request stands after its assessment. Empty:
+   * not handed over.
+   * +optional
+   */
+  handover?: DependencyHandover;
+  /**
+   * WaitingReason is why the merge request waits for an owner. While the
+   * queue is off it is set with an empty handover.
+   * +optional
+   * +kubebuilder:validation:MaxLength=300
+   */
+  waitingReason?: string;
+  /**
+   * WaitingSince is when handover last became waiting.
+   * +optional
+   */
+  waitingSince?: string;
+  /**
+   * LandedMR is the agent's merge request that landed it (merged or
+   * superseded).
+   * +optional
+   */
+  landedMR?: number /* int64 */;
+  /**
+   * AcceptedBy is the owner who pressed Go ahead.
+   * +optional
+   */
+  acceptedBy?: string;
+  /**
+   * ClosedBy is the owner who pressed Close MR.
+   * +optional
+   */
+  closedBy?: string;
+  /**
+   * DismissedAt is when an owner dismissed the Inbox entry. The entry shows
+   * again once WaitingSince is later.
+   * +optional
+   */
+  dismissedAt?: string;
+}
+/**
+ * DependencyHandover is where a Renovate merge request stands after its
+ * assessment.
+ * +kubebuilder:validation:Enum=queued;merged;waiting;closed;superseded
+ */
+export type DependencyHandover = string;
+/**
+ * HandoverQueued has a queue issue that is being worked on.
+ */
+export const HandoverQueued: DependencyHandover = "queued";
+/**
+ * HandoverMerged landed through the agent's merge request.
+ */
+export const HandoverMerged: DependencyHandover = "merged";
+/**
+ * HandoverWaiting waits for an owner; WaitingReason says why.
+ */
+export const HandoverWaiting: DependencyHandover = "waiting";
+/**
+ * HandoverClosed was closed by an owner.
+ */
+export const HandoverClosed: DependencyHandover = "closed";
+/**
+ * HandoverSuperseded was closed because another merge landed its bump.
+ */
+export const HandoverSuperseded: DependencyHandover = "superseded";
+/**
+ * DependencyUpdateRef ties an implement task to the Renovate merge request it
+ * fixes.
+ */
+export interface DependencyUpdateRef {
+  /**
+   * MR is the Renovate merge request's IID.
+   * +kubebuilder:validation:Minimum=1
+   */
+  mr: number /* int64 */;
+  /**
+   * SourceBranch is the Renovate merge request's source branch.
+   */
+  sourceBranch: string;
+  /**
+   * BaseSHA is the assessed head the run branches from.
+   * +kubebuilder:validation:Pattern=`^[0-9a-f]{40}$`
+   */
+  baseSHA: string;
+  /**
+   * Verdict is the assessment's outcome.
+   */
+  verdict: DependencyVerdict;
+  /**
+   * ExtraBumps are the extra bumps the run may make.
+   * +optional
+   * +kubebuilder:validation:MaxItems=3
+   */
+  extraBumps?: ExtraBump[];
+  /**
+   * AcceptedBy is the owner who accepted the risk.
+   * +optional
+   */
+  acceptedBy?: string;
+}
+/**
+ * DependencyRunReport is what an implement run reports about a dependency
+ * update.
+ */
+export interface DependencyRunReport {
+  /**
+   * OwnLines is the production lines of the run's own commits on top of
+   * BaseSHA.
+   * +optional
+   */
+  ownLines?: number /* int32 */;
+  /**
+   * Bumped are the direct dependencies the run bumped besides the merge
+   * request's own.
+   * +optional
+   * +listType=set
+   * +kubebuilder:validation:MaxItems=20
+   */
+  bumped?: string[];
+  /**
+   * BehaviourChanged is true when the run reports changed behaviour.
+   * +optional
+   */
+  behaviourChanged?: boolean;
+  /**
+   * HoldReason is empty unless the fix is held.
+   * +optional
+   * +kubebuilder:validation:MaxLength=300
+   */
+  holdReason?: string;
 }
 /**
  * DependencyAnswers are the three questions of an assessment, each a short
@@ -6045,6 +6187,12 @@ export interface AgentTaskSpec {
    */
   queueTask?: string;
   /**
+   * DependencyUpdate is set by the operator on the implement task of a
+   * queue issue opened for a Renovate merge request.
+   * +optional
+   */
+  dependencyUpdate?: DependencyUpdateRef;
+  /**
    * Issue implemented by this task (Implement tasks), or the tracking
    * issue the pilot listens on (Coordinate tasks).
    * +optional
@@ -6876,6 +7024,11 @@ export interface RunStatus {
    * +optional
    */
   needsInputURL?: string;
+  /**
+   * Dependency is the run's report on a dependency update.
+   * +optional
+   */
+  dependency?: DependencyRunReport;
   /**
    * CostUSD is the accumulated model spend of this task, as a decimal string.
    * +optional
