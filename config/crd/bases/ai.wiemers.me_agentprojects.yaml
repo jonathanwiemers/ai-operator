@@ -2129,6 +2129,41 @@ spec:
                 required:
                 - targets
                 type: object
+              dependencyUpdates:
+                description: |-
+                  DependencyUpdates configures the assessment of the project's Renovate
+                  merge requests.
+                properties:
+                  authors:
+                    description: |-
+                      Authors are the GitLab usernames Renovate opens its merge requests as,
+                      for example renovate-bot. Empty: the branch alone decides. Matching
+                      ignores case.
+                    items:
+                      minLength: 1
+                      pattern: ^[A-Za-z0-9_.-]+$
+                      type: string
+                    maxItems: 20
+                    type: array
+                    x-kubernetes-list-type: set
+                  branchPrefix:
+                    default: renovate/
+                    description: |-
+                      BranchPrefix is what the source branch of a dependency update merge
+                      request starts with.
+                    minLength: 1
+                    type: string
+                  enabled:
+                    description: Enabled turns the assessment on.
+                    type: boolean
+                  maxAssessmentUSD:
+                    default: "1.00"
+                    description: |-
+                      MaxAssessmentUSD stops one assessment at this spend, as a decimal
+                      string.
+                    pattern: ^[0-9]+(\.[0-9]+)?$
+                    type: string
+                type: object
               gitlab:
                 description: GitLab connection settings.
                 properties:

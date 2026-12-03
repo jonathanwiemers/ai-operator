@@ -41,6 +41,11 @@ type AgentProjectSpec struct {
 	// +optional
 	LooseIssues LooseIssuesSpec `json:"looseIssues,omitzero"`
 
+	// DependencyUpdates configures the assessment of the project's Renovate
+	// merge requests.
+	// +optional
+	DependencyUpdates DependencyUpdatesSpec `json:"dependencyUpdates,omitzero"`
+
 	// Checkpoint configures the checkpoint commits that save the work tree
 	// of an implementer call that was cut off (usage limit, engine error,
 	// timeout, budget stop). On unless disabled.

@@ -22,7 +22,7 @@ type AgentCall struct {
 	At metav1.Time `json:"at"`
 
 	// Kind is what the call was for: spec, implement, review, fix, ci,
-	// conflict, describe, pilot, retro, followUpDraft, chat, research or plan.
+	// conflict, describe, pilot, retro, followUpDraft, chat, research, plan or assess.
 	Kind string `json:"kind"`
 
 	// Role is the agent's role, e.g. implement, bugbot or pilot.

@@ -325,6 +325,10 @@ func (s AgentProjectSpec) WithDefaults() AgentProjectSpec {
 	if s.Autopilot.MaxParallel == 0 {
 		s.Autopilot.MaxParallel = DefaultMaxParallel
 	}
+	if s.DependencyUpdates.Enabled {
+		s.DependencyUpdates.BranchPrefix = s.DependencyUpdates.Prefix()
+		s.DependencyUpdates.MaxAssessmentUSD = s.DependencyUpdates.Budget()
+	}
 	return s
 }
 

@@ -1158,6 +1158,7 @@ spec:
                 - Implement
                 - Coordinate
                 - Queue
+                - Dependencies
                 type: string
               warmRequestedAt:
                 description: |-
@@ -2656,6 +2657,153 @@ spec:
                     type: string
                 required:
                 - checkedAt
+                type: object
+              dependencies:
+                description: |-
+                  Dependencies is the state of a Dependencies task: the project's
+                  Renovate merge requests and their assessments.
+                properties:
+                  entries:
+                    description: Entries are the open merge requests and the last
+                      20 that left.
+                    items:
+                      description: DependencyEntry is one Renovate merge request and
+                        its assessment.
+                      properties:
+                        answers:
+                          description: Answers are the assessment's three answers.
+                          properties:
+                            behaviour:
+                              description: |-
+                                Behaviour: is it harmless, or does it need a code change that keeps
+                                the behaviour?
+                              type: string
+                            feasibility:
+                              description: 'Feasibility: if other dependencies must
+                                move too, is that feasible?'
+                              type: string
+                            sense:
+                              description: 'Sense: does the update make sense?'
+                              type: string
+                          type: object
+                        assessedAt:
+                          description: AssessedAt is when the assessment ended.
+                          format: date-time
+                          type: string
+                        assessedSHA:
+                          description: AssessedSHA is the head the verdict is for.
+                          type: string
+                        author:
+                          description: Author is the author's GitLab username.
+                          type: string
+                        costUSD:
+                          description: CostUSD is the assessment's model spend, as
+                            a decimal string.
+                          type: string
+                        estimatedLines:
+                          description: EstimatedLines is the agent's estimate of production
+                            lines of a fix.
+                          format: int32
+                          type: integer
+                        extraBumps:
+                          description: ExtraBumps are the other dependencies the update
+                            needs.
+                          items:
+                            description: ExtraBump is another dependency an update
+                              needs to move too.
+                            properties:
+                              from:
+                                type: string
+                              mr:
+                                description: MR is the open Renovate merge request
+                                  for it, if there is one.
+                                format: int64
+                                type: integer
+                              name:
+                                type: string
+                              to:
+                                type: string
+                            required:
+                            - from
+                            - name
+                            - to
+                            type: object
+                          maxItems: 20
+                          type: array
+                        headSHA:
+                          description: HeadSHA is the head commit of the source branch.
+                          type: string
+                        headSeenAt:
+                          description: |-
+                            HeadSeenAt is when the operator first saw this head; the 30-minute
+                            rule counts from it.
+                          format: date-time
+                          type: string
+                        leftAt:
+                          description: LeftAt is when the merge request was merged
+                            or closed.
+                          format: date-time
+                          type: string
+                        mr:
+                          description: MR is the merge request's IID.
+                          format: int64
+                          type: integer
+                        noteID:
+                          description: NoteID is the merge request note with the assessment.
+                          format: int64
+                          type: integer
+                        pipelineStatus:
+                          description: PipelineStatus is GitLab's status of the head
+                            pipeline, empty for none.
+                          type: string
+                        reason:
+                          description: Reason is why the entry is notAssessed, or
+                            why the verdict is what it is.
+                          type: string
+                        sourceBranch:
+                          description: SourceBranch is the merge request's source
+                            branch.
+                          type: string
+                        state:
+                          description: State is where the entry is in its assessment.
+                          enum:
+                          - pending
+                          - assessing
+                          - assessed
+                          - notAssessed
+                          - left
+                          type: string
+                        title:
+                          description: Title is the merge request's title.
+                          type: string
+                        verdict:
+                          description: Verdict is the outcome; empty until assessed.
+                          enum:
+                          - harmless
+                          - sameBehaviour
+                          - risky
+                          - notSensible
+                          type: string
+                        webURL:
+                          description: WebURL links to the merge request on GitLab.
+                          type: string
+                      required:
+                      - mr
+                      - state
+                      type: object
+                    maxItems: 200
+                    type: array
+                  lastCheck:
+                    description: LastCheck is when the operator last listed the merge
+                      requests.
+                    format: date-time
+                    type: string
+                  lastCommandNoteID:
+                    description: |-
+                      LastCommandNoteID is the newest /agent renovate note answered, so a
+                      command is answered once.
+                    format: int64
+                    type: integer
                 type: object
               experiment:
                 description: |-
@@ -4557,7 +4705,7 @@ spec:
                         kind:
                           description: |-
                             Kind is what the call was for: spec, implement, review, fix, ci,
-                            conflict, describe, pilot, retro, followUpDraft, chat, research or plan.
+                            conflict, describe, pilot, retro, followUpDraft, chat, research, plan or assess.
                           type: string
                         linesAdded:
                           description: |-

@@ -22,9 +22,11 @@ packages:
       - agentproject_agents_types.go
       - agentproject_health_types.go
       - agentproject_looseissues_types.go
+      - agentproject_dependencies_types.go
       - agentresearch_types.go
       - agenttask_checkpoint_types.go
       - agenttask_autopilot_types.go
+      - agenttask_dependencies_types.go
       - agenttask_pilot_types.go
       - agenttask_spend_types.go
       - agenttask_calls_types.go

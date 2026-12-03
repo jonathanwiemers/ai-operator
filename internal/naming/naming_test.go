@@ -145,3 +145,12 @@ func TestCompanionBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestDependenciesTask(t *testing.T) {
+	if got := DependenciesTask("Shop"); got != "shop-dependencies" {
+		t.Errorf("DependenciesTask = %q", got)
+	}
+	if got := DependenciesTask(strings.Repeat("p", 70)); len(got) > MaxNameLength {
+		t.Errorf("too long: %d %q", len(got), got)
+	}
+}

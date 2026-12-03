@@ -969,6 +969,54 @@ export interface EngineCreditSpec {
 }
 
 //////////
+// source: agentproject_dependencies_types.go
+
+export const DefaultDependencyBranchPrefix = "renovate/";
+export const DefaultDependencyBudgetUSD = "1.00";
+/**
+ * Defaults of DependencyUpdatesSpec, for objects that skipped API defaulting.
+ */
+export type DefaultDependencyB = typeof DefaultDependencyBranchPrefix | typeof DefaultDependencyBudgetUSD;
+/**
+ * DependencyUpdatesSpec configures the assessment of the project's Renovate
+ * merge requests. It is one AgentTask of type Dependencies per AgentProject.
+ */
+export interface DependencyUpdatesSpec {
+  /**
+   * Enabled turns the assessment on.
+   * +optional
+   */
+  enabled?: boolean;
+  /**
+   * BranchPrefix is what the source branch of a dependency update merge
+   * request starts with.
+   * +kubebuilder:default="renovate/"
+   * +kubebuilder:validation:MinLength=1
+   * +optional
+   */
+  branchPrefix?: string;
+  /**
+   * Authors are the GitLab usernames Renovate opens its merge requests as,
+   * for example renovate-bot. Empty: the branch alone decides. Matching
+   * ignores case.
+   * +listType=set
+   * +kubebuilder:validation:MaxItems=20
+   * +kubebuilder:validation:items:MinLength=1
+   * +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_.-]+$`
+   * +optional
+   */
+  authors?: string[];
+  /**
+   * MaxAssessmentUSD stops one assessment at this spend, as a decimal
+   * string.
+   * +kubebuilder:default="1.00"
+   * +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?$`
+   * +optional
+   */
+  maxAssessmentUSD?: string;
+}
+
+//////////
 // source: agentproject_health_types.go
 
 /**
@@ -1413,6 +1461,12 @@ export interface AgentProjectSpec {
    * +optional
    */
   looseIssues?: LooseIssuesSpec;
+  /**
+   * DependencyUpdates configures the assessment of the project's Renovate
+   * merge requests.
+   * +optional
+   */
+  dependencyUpdates?: DependencyUpdatesSpec;
   /**
    * Checkpoint configures the checkpoint commits that save the work tree
    * of an implementer call that was cut off (usage limit, engine error,
@@ -4223,7 +4277,7 @@ export interface AgentCall {
   at: string;
   /**
    * Kind is what the call was for: spec, implement, review, fix, ci,
-   * conflict, describe, pilot, retro, followUpDraft, chat, research or plan.
+   * conflict, describe, pilot, retro, followUpDraft, chat, research, plan or assess.
    */
   kind: string;
   /**
@@ -4901,6 +4955,202 @@ export interface ContainerTermination {
    * +optional
    */
   memoryLimit?: string;
+}
+
+//////////
+// source: agenttask_dependencies_types.go
+
+/**
+ * DependencyState is where a Renovate merge request is in its assessment.
+ * +kubebuilder:validation:Enum=pending;assessing;assessed;notAssessed;left
+ */
+export type DependencyState = string;
+/**
+ * DependencyPending waits for the head's pipeline or the 30 minutes.
+ */
+export const DependencyPending: DependencyState = "pending";
+/**
+ * DependencyAssessing has an assess call running.
+ */
+export const DependencyAssessing: DependencyState = "assessing";
+/**
+ * DependencyAssessed has a verdict for AssessedSHA.
+ */
+export const DependencyAssessed: DependencyState = "assessed";
+/**
+ * DependencyNotAssessed stopped or failed; Reason says why.
+ */
+export const DependencyNotAssessed: DependencyState = "notAssessed";
+/**
+ * DependencyLeft was merged or closed.
+ */
+export const DependencyLeft: DependencyState = "left";
+/**
+ * DependencyVerdict is the outcome of an assessment.
+ * +kubebuilder:validation:Enum=harmless;sameBehaviour;risky;notSensible
+ */
+export type DependencyVerdict = string;
+export const VerdictHarmless: DependencyVerdict = "harmless";
+export const VerdictSameBehaviour: DependencyVerdict = "sameBehaviour";
+export const VerdictRisky: DependencyVerdict = "risky";
+export const VerdictNotSensible: DependencyVerdict = "notSensible";
+/**
+ * DependenciesStatus is the state of a Dependencies task: the project's
+ * Renovate merge requests.
+ */
+export interface DependenciesStatus {
+  /**
+   * Entries are the open merge requests and the last 20 that left.
+   * +optional
+   * +kubebuilder:validation:MaxItems=200
+   */
+  entries?: DependencyEntry[];
+  /**
+   * LastCheck is when the operator last listed the merge requests.
+   * +optional
+   */
+  lastCheck?: string;
+  /**
+   * LastCommandNoteID is the newest /agent renovate note answered, so a
+   * command is answered once.
+   * +optional
+   */
+  lastCommandNoteID?: number /* int64 */;
+}
+/**
+ * DependencyEntry is one Renovate merge request and its assessment.
+ */
+export interface DependencyEntry {
+  /**
+   * MR is the merge request's IID.
+   */
+  mr: number /* int64 */;
+  /**
+   * Title is the merge request's title.
+   * +optional
+   */
+  title?: string;
+  /**
+   * Author is the author's GitLab username.
+   * +optional
+   */
+  author?: string;
+  /**
+   * SourceBranch is the merge request's source branch.
+   * +optional
+   */
+  sourceBranch?: string;
+  /**
+   * WebURL links to the merge request on GitLab.
+   * +optional
+   */
+  webURL?: string;
+  /**
+   * HeadSHA is the head commit of the source branch.
+   * +optional
+   */
+  headSHA?: string;
+  /**
+   * HeadSeenAt is when the operator first saw this head; the 30-minute
+   * rule counts from it.
+   * +optional
+   */
+  headSeenAt?: string;
+  /**
+   * PipelineStatus is GitLab's status of the head pipeline, empty for none.
+   * +optional
+   */
+  pipelineStatus?: string;
+  /**
+   * State is where the entry is in its assessment.
+   */
+  state: DependencyState;
+  /**
+   * AssessedSHA is the head the verdict is for.
+   * +optional
+   */
+  assessedSHA?: string;
+  /**
+   * Verdict is the outcome; empty until assessed.
+   * +optional
+   */
+  verdict?: DependencyVerdict;
+  /**
+   * Answers are the assessment's three answers.
+   * +optional
+   */
+  answers?: DependencyAnswers;
+  /**
+   * ExtraBumps are the other dependencies the update needs.
+   * +optional
+   * +kubebuilder:validation:MaxItems=20
+   */
+  extraBumps?: ExtraBump[];
+  /**
+   * EstimatedLines is the agent's estimate of production lines of a fix.
+   * +optional
+   */
+  estimatedLines?: number /* int32 */;
+  /**
+   * Reason is why the entry is notAssessed, or why the verdict is what it is.
+   * +optional
+   */
+  reason?: string;
+  /**
+   * AssessedAt is when the assessment ended.
+   * +optional
+   */
+  assessedAt?: string;
+  /**
+   * CostUSD is the assessment's model spend, as a decimal string.
+   * +optional
+   */
+  costUSD?: string;
+  /**
+   * NoteID is the merge request note with the assessment.
+   * +optional
+   */
+  noteID?: number /* int64 */;
+  /**
+   * LeftAt is when the merge request was merged or closed.
+   * +optional
+   */
+  leftAt?: string;
+}
+/**
+ * DependencyAnswers are the three questions of an assessment, each a short
+ * text.
+ */
+export interface DependencyAnswers {
+  /**
+   * Sense: does the update make sense?
+   * +optional
+   */
+  sense?: string;
+  /**
+   * Behaviour: is it harmless, or does it need a code change that keeps
+   * the behaviour?
+   * +optional
+   */
+  behaviour?: string;
+  /**
+   * Feasibility: if other dependencies must move too, is that feasible?
+   * +optional
+   */
+  feasibility?: string;
+}
+/**
+ * ExtraBump is another dependency an update needs to move too.
+ */
+export interface ExtraBump {
+  name: string;
+  from: string;
+  to: string;
+  /**
+   * MR is the open Renovate merge request for it, if there is one.
+   * +optional
+   */
+  mr?: number /* int64 */;
 }
 
 //////////
@@ -5733,7 +5983,7 @@ export interface SpendDriver {
 
 /**
  * TaskType is the kind of work an AgentTask performs.
- * +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue
+ * +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue;Dependencies
  */
 /**
  * TaskTypeSpec turns a milestone description into implementable issues.
@@ -5752,7 +6002,12 @@ export const TaskTypeCoordinate = "Coordinate";
  * state is in status.autopilot.
  */
 export const TaskTypeQueue = "Queue";
-export type TaskType = typeof TaskTypeSpec | typeof TaskTypeImplement | typeof TaskTypeCoordinate | typeof TaskTypeQueue;
+/**
+ * TaskTypeDependencies holds the project's Renovate merge requests and
+ * their assessments, its state is in status.dependencies.
+ */
+export const TaskTypeDependencies = "Dependencies";
+export type TaskType = typeof TaskTypeSpec | typeof TaskTypeImplement | typeof TaskTypeCoordinate | typeof TaskTypeQueue | typeof TaskTypeDependencies;
 /**
  * QueueLane is the lane of the project's run queue a task waits in.
  * +kubebuilder:validation:Enum=urgent
@@ -6397,6 +6652,12 @@ export interface AgentTaskStatus {
    */
   autopilot?: AutopilotStatus;
   /**
+   * Dependencies is the state of a Dependencies task: the project's
+   * Renovate merge requests and their assessments.
+   * +optional
+   */
+  dependencies?: DependenciesStatus;
+  /**
    * Revisits tracks the "/agent revisit" comments the operator handled on
    * closed issues of the milestone and on its tracking issue (spec tasks).
    * +optional
@@ -6845,10 +7106,11 @@ export const CallKindFollowUpDraft = "followUpDraft";
 export const CallKindChat = "chat";
 export const CallKindResearch = "research";
 export const CallKindPlan = "plan";
+export const CallKindAssess = "assess";
 /**
  * Kinds of agent calls (AgentCall.Kind).
  */
-export type CallKind = typeof CallKindSpec | typeof CallKindImplement | typeof CallKindReview | typeof CallKindFix | typeof CallKindCI | typeof CallKindConflict | typeof CallKindDescribe | typeof CallKindPilot | typeof CallKindRetro | typeof CallKindFollowUpDraft | typeof CallKindChat | typeof CallKindResearch | typeof CallKindPlan;
+export type CallKind = typeof CallKindSpec | typeof CallKindImplement | typeof CallKindReview | typeof CallKindFix | typeof CallKindCI | typeof CallKindConflict | typeof CallKindDescribe | typeof CallKindPilot | typeof CallKindRetro | typeof CallKindFollowUpDraft | typeof CallKindChat | typeof CallKindResearch | typeof CallKindPlan | typeof CallKindAssess;
 export const CostReported = "reported";
 export const CostEstimated = "estimated";
 export const CostUnknown = "unknown";

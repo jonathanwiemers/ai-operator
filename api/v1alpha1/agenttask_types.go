@@ -7,7 +7,7 @@ import (
 )
 
 // TaskType is the kind of work an AgentTask performs.
-// +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue
+// +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue;Dependencies
 type TaskType string
 
 const (
@@ -20,6 +20,9 @@ const (
 	// TaskTypeQueue is the project's loose issues queue: no milestone, its
 	// state is in status.autopilot.
 	TaskTypeQueue TaskType = "Queue"
+	// TaskTypeDependencies holds the project's Renovate merge requests and
+	// their assessments, its state is in status.dependencies.
+	TaskTypeDependencies TaskType = "Dependencies"
 )
 
 // QueueLane is the lane of the project's run queue a task waits in.
@@ -531,6 +534,11 @@ type AgentTaskStatus struct {
 	// +optional
 	Autopilot *AutopilotStatus `json:"autopilot,omitempty"`
 
+	// Dependencies is the state of a Dependencies task: the project's
+	// Renovate merge requests and their assessments.
+	// +optional
+	Dependencies *DependenciesStatus `json:"dependencies,omitempty"`
+
 	// Revisits tracks the "/agent revisit" comments the operator handled on
 	// closed issues of the milestone and on its tracking issue (spec tasks).
 	// +optional
@@ -906,6 +914,7 @@ const (
 	CallKindChat          = "chat"
 	CallKindResearch      = "research"
 	CallKindPlan          = "plan"
+	CallKindAssess        = "assess"
 )
 
 // Sources of an agent call's cost (AgentCall.CostSource).

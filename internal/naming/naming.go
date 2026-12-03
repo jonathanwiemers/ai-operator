@@ -77,6 +77,11 @@ func QueueTask(project string) string {
 	return truncate(Slug(project) + "-loose-issues")
 }
 
+// DependenciesTask names the Dependencies task of a project. No pod runs for it.
+func DependenciesTask(project string) string {
+	return truncate(Slug(project) + "-dependencies")
+}
+
 // QueuePilotTask names the pilot task (and pod) of a project's loose issues
 // queue.
 func QueuePilotTask(project string) string {
