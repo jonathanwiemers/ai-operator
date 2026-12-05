@@ -39,3 +39,4 @@ disagree, the docs win: see [desk.md](../guides/desk.md) and
 - R3 was split into two merge requests: the `MilestoneList`/`MilestoneRow` slots, then the queue table.
 - R2 was folded into R1's merge request.
 - No requirement was narrowed, so there is no follow-up issue.
+- 2026-12-05: the milestone "Desk: Recently done and the Cockpit stay still while the project updates live" ([desk-steady-lists.spec.md](desk-steady-lists.spec.md)) fixed the blinking *Recently done* list on the Queue view.

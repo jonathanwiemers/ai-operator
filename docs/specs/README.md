@@ -95,6 +95,7 @@ git history does; otherwise "no milestone".
 41. [Desk: every Cockpit step shows its state, and the pilot's comments say Pilot](desk-cockpit-step-badges.spec.md) — A state badge on every Cockpit step from one table over `StreamKind`, one badge each for a folded step's run, CI and review, comment steps that name Pilot, You or `@name` with the newest comment as plain text, and a lone finished run counted as a run. Milestone: Desk: every Cockpit step shows its state, and the pilot's comments say Pilot.
 42. [Desk: tidy project cards on the Overview's Projects tab](desk-overview-project-cards-look.spec.md) — Normal-case card titles, one muted position per Up next row, 13 px footer links on the bottom edge and a 16 px start under the tabs. Milestone: Desk: tidy project cards on the Overview's Projects tab.
 43. [Desk: a project set's name and counts start on the left in the sidebar](desk-rail-set-header-alignment.spec.md) — The set header in the sidebar's Projects group is a button; its name and sub-line are start-aligned with `text-start` on the label slot, like the project rows. Milestone: Desk: a project set's name and counts start on the left in the sidebar.
+44. [Desk: Recently done and the Cockpit stay still while the project updates live](desk-steady-lists.spec.md) — `useResource` loads by a key compared by value (`ResourceKey`, `sameKey`), so a rebuilt object no longer clears *Recently done* or the Cockpit's decisions. Milestone: Desk: Recently done and the Cockpit stay still while the project updates live.
 
 ## Research
 
