@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actorLook, commentLine, holdsEvent, stepActorLabel, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
+import { actorLook, commentLine, holdsEvent, partLine, stepActorLabel, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
 import { ciTone } from '../src/format.ts'
 import { releaseEventBadge } from '../src/releaseEvents.ts'
 import { cockpitFeed, streamActor } from '../src/stream.ts'
@@ -228,10 +228,156 @@ test('a story step grows a new version with each part and holds its parts ids', 
   assert.ok(holdsEvent(s2, ci.id))
   assert.ok(holdsEvent(s2, run.id))
   assert.ok(!holdsEvent(s1, ci.id))
-  // the placeholders read like a group's
-  assert.equal(stepSummary(s2), '#919 · 1 run, 1 CI round')
-  assert.deepEqual(
-    stepBadges(s2).map((b) => b.label),
-    ['running', 'success'],
-  )
+  assert.ok(!holdsEvent(s2, 999))
+})
+
+const story = (kind, parts, extra = {}) => ({
+  key: `story:${kind}`,
+  at: parts.at(-1).at,
+  actor: 'agent',
+  namespace: 'ns',
+  project: 'p',
+  milestoneIID: 5,
+  issueIID: 919,
+  type: 'story',
+  story: kind,
+  parts,
+  ...extra,
+})
+const labels = (s, ctx) => stepBadges(s, ctx).map((x) => x.label)
+const r = (m, kind, data = {}, extra = {}) => ev(kind, m, { data, ...extra })
+
+test('a round reads #issue · round n: its counts, then its other words in order', () => {
+  const parts = [
+    r(1, 'run.started'),
+    r(2, 'push'),
+    r(3, 'ci', { state: 'Success' }),
+    r(4, 'ci', { state: 'Success' }),
+    r(5, 'review'),
+    r(6, 'hold.set'),
+    r(7, 'hold.cleared'),
+    r(8, 'run.finished', { result: 'Succeeded', runCount: 2 }),
+    r(9, 'merged'),
+  ]
+  const s = story('round', parts, { round: 2 })
+  assert.equal(stepSummary(s), '#919 · round 2: 1 push, 2 CI rounds, review clean, held, lifted, merged')
+  assert.deepEqual(stepBadges(s), [b('Succeeded', 'success'), stepBadges(step(parts[3]))[0], b('review clean', 'success'), b('merged', 'success')])
+})
+
+test('a running round and a round before the first run have no number', () => {
+  assert.equal(stepSummary(story('round', [r(1, 'run.started'), r(2, 'push'), r(3, 'ci.started')])), '#919 · running: 1 push')
+  assert.equal(stepSummary(story('round', [r(1, 'hold.set'), r(2, 'hold.cleared')])), '#919: held, lifted')
+  assert.equal(stepSummary(story('round', [r(1, 'run.started')])), '#919 · running')
+})
+
+test('a round line shows a word repeated in a row once, and a question in plain words', () => {
+  const parts = [r(1, 'pilot.acted'), r(2, 'pilot.acted'), r(3, 'hold.set'), r(4, 'pilot.acted'), r(5, 'prompt.posted', { promptID: 'q1' })]
+  assert.equal(stepSummary(story('round', parts, { round: 3 })), '#919 · round 3: acted, held, acted, question')
+})
+
+test('round badges: needs you, run, CI, review, ending', () => {
+  const parts = [
+    r(1, 'run.started'),
+    r(2, 'problem.opened'),
+    r(3, 'ci', { state: 'Failed' }),
+    r(4, 'review', { blocking: 1 }),
+    r(5, 'run.finished', { result: 'Failed', runCount: 1 }),
+    r(6, 'closed'),
+  ]
+  assert.deepEqual(labels(story('round', parts)), ['needs you', 'Failed', 'Failed', '1 finding', 'closed'])
+  assert.deepEqual(stepBadges(story('round', parts))[0], b('needs you', 'warning'))
+})
+
+test('an open problem, prompt or proposal needs you; a resolved, answered or decided one does not', () => {
+  const problem = [r(1, 'problem.opened'), r(2, 'pilot.acted')]
+  assert.deepEqual(labels(story('round', problem)), ['needs you'])
+  assert.deepEqual(labels(story('round', [...problem, r(3, 'problem.resolved')])), ['resolved'])
+  // a resolve before the problem does not count
+  assert.deepEqual(labels(story('round', [r(0, 'problem.resolved'), ...problem]))[0], 'needs you')
+
+  const prompt = [r(1, 'prompt.posted', { promptID: 'q1' })]
+  assert.deepEqual(labels(story('round', prompt), { prompts: [{ id: 'q1', state: 'open' }] }), ['needs you'])
+  const answered = { prompts: [{ id: 'q1', state: 'answered', closedReason: 'answered' }] }
+  assert.deepEqual(labels(story('round', prompt), answered), ['answered'])
+  // an unloaded prompt does not claim to need you
+  assert.deepEqual(labels(story('round', prompt)), ['question'])
+
+  assert.deepEqual(labels(story('round', [r(1, 'proposal')])), ['needs you'])
+  assert.deepEqual(labels(story('round', [r(1, 'proposal', { proposalState: 'open' })])), ['needs you'])
+  assert.deepEqual(labels(story('round', [r(1, 'proposal', { proposalState: 'accepted' })])), ['proposal'])
+})
+
+test('a round whose last hold was not lifted ends with held', () => {
+  const ran = [r(1, 'run.started'), r(2, 'hold.set'), r(3, 'hold.cleared'), r(4, 'hold.set')]
+  assert.deepEqual(stepBadges(story('round', ran)), [b('running', 'progress'), b('held', 'warning')])
+  assert.deepEqual(labels(story('round', ran.slice(0, 3))), ['running'])
+  assert.deepEqual(labels(story('round', [...ran, r(5, 'merged')])), ['running', 'merged'])
+})
+
+test('the lines and badges of a release, a pause and a prompt pair', () => {
+  const release = story('release', [
+    r(1, 'release.decided', { releaseID: 'r1' }),
+    r(2, 'release.started', { releaseID: 'r1', version: '2026.12.12' }),
+    r(3, 'release.ended', { releaseID: 'r1', version: '2026.12.12', state: 'Released' }),
+  ])
+  assert.equal(stepSummary(release), 'Release 2026.12.12 · released')
+  assert.deepEqual(stepBadges(release), [releaseEventBadge(release.parts[2])])
+  assert.equal(stepSummary(story('release', [r(1, 'release.decided')])), 'Release · decided')
+
+  const pause = story('pause', [
+    r(1, 'autopilot.paused', { reason: 'CI is red\nsince 10:00' }, { summary: 'Autopilot paused' }),
+    r(2, 'autopilot', { phase: 'Paused' }),
+    r(3, 'autopilot.resumed'),
+  ])
+  assert.equal(stepSummary(pause), 'Paused: CI is red · resumed')
+  assert.deepEqual(labels(pause), ['resumed'])
+  assert.equal(stepSummary(story('pause', [r(1, 'autopilot.paused', {}, { summary: 'Paused by @jo\nmore' })])), 'Paused: Paused by @jo · paused')
+
+  const prompt = story('prompt', [
+    r(1, 'prompt.posted', { promptID: 'q9' }, { issueIID: undefined, summary: 'Ship <b>now</b>?\ndetails' }),
+    r(2, 'prompt.answered', { promptID: 'q9' }, { issueIID: undefined }),
+  ])
+  assert.equal(stepSummary(prompt), 'Ship <b>now</b>? · answered')
+  assert.deepEqual(labels(prompt), ['answered'])
+  assert.deepEqual(labels(story('prompt', prompt.parts.slice(0, 1)), { prompts: [{ id: 'q9', state: 'open' }] }), ['needs you'])
+})
+
+test('the finish names the milestone done, its final release, retrospective and comments', () => {
+  const note = (m) => r(m, 'note', { bot: true, body: 'done' })
+  const parts = [
+    r(1, 'autopilot', { phase: 'Done' }),
+    r(2, 'release.decided', { final: true }),
+    r(3, 'release.started', { final: true }),
+    r(4, 'release.ended', { final: true, state: 'Released', version: '2026.12.12' }),
+    r(5, 'retrospective'),
+  ]
+  assert.equal(stepSummary(story('finish', parts)), 'Milestone done · released 2026.12.12 · retrospective')
+  assert.equal(stepSummary(story('finish', [...parts, note(6), note(7)])), 'Milestone done · released 2026.12.12 · retrospective · 2 comments')
+  assert.equal(stepSummary(story('finish', [parts[0], note(6)])), 'Milestone done · 1 comment')
+  const failed = [parts[0], parts[1], r(4, 'release.ended', { final: true, state: 'Failed' })]
+  assert.equal(stepSummary(story('finish', failed)), 'Milestone done · failed')
+  assert.equal(stepSummary(story('finish', parts.slice(0, 3))), 'Milestone done · decided · started')
+  assert.equal(stepSummary(story('finish', parts.slice(0, 1))), 'Milestone done')
+  assert.deepEqual(labels(story('finish', parts)), ['retrospective'])
+})
+
+test('partLine: actor, first summary line, badge and time of one part', () => {
+  const ci = r(1, 'ci', { state: 'Failed' }, { summary: 'Pipeline failed\nlog' })
+  assert.deepEqual(partLine(ci), {
+    actor: 'ci',
+    actorLabel: 'CI',
+    icon: actorLook.ci.icon,
+    summary: 'Pipeline failed',
+    badge: b('Failed', 'danger'),
+    at: ci.at,
+  })
+  const bot = r(2, 'note', { bot: true, body: '## Retro\nmore' }, { actor: 'ai-bot' })
+  assert.deepEqual([partLine(bot).actor, partLine(bot).actorLabel, partLine(bot).summary], ['pilot', 'Pilot', 'Retro'])
+  const mine = r(3, 'note', { body: '**ship** it' }, { actor: 'jo' })
+  const p = partLine(mine, { me: 'jo' })
+  assert.deepEqual([p.actor, p.actorLabel, p.icon, p.summary, p.badge], ['you', 'You', actorLook.you.icon, 'ship it', b('comment', 'neutral')])
+  const other = partLine(mine, { me: 'someone' })
+  assert.deepEqual([other.actor, other.actorLabel, other.icon], ['person', '@jo', actorLook.person.icon])
+  const prompt = partLine(r(4, 'prompt.posted', { promptID: 'q1' }), { prompts: [{ id: 'q1', state: 'open' }] })
+  assert.deepEqual([prompt.actor, prompt.badge], ['operator', b('open', 'warning')])
 })

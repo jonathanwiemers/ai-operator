@@ -1,8 +1,8 @@
 import { eventMessage, messagePhase } from './chatView.ts'
 import { ciLabel, ciTone, plural, type Tone } from './format.ts'
-import { promptStatus, shortStatus } from './promptCard.ts'
+import { promptOpen, promptStatus, shortStatus } from './promptCard.ts'
 import { releaseEventBadge } from './releaseEvents.ts'
-import { groupSummary, promptForEvent, type CockpitStep, type StepActor } from './stream.ts'
+import { groupSummary, promptForEvent, streamActor, type CockpitStep, type StepActor } from './stream.ts'
 import type { CIState, PromptView, StreamEvent, StreamKind } from './types.ts'
 
 // The one line of a Cockpit step (R7 of "Desk: one scroll, newest first",
@@ -60,7 +60,7 @@ export function stepSummary(s: CockpitStep): string {
     case 'group':
       return s.summary
     case 'story':
-      return groupSummary(s.parts)
+      return storySummary(s)
     case 'notes': {
       const newest = s.notes.at(-1)
       const line = commentLine(newest?.data.body ?? '') || firstLine(newest?.summary) || 'Comments'
@@ -175,18 +175,148 @@ export function stepBadges(s: CockpitStep, ctx: BadgeContext = {}): StepBadge[] 
     case 'message':
       return [phaseBadge[messagePhase(eventMessage(s.message), s.answers.length > 0)]]
     case 'group':
+      return withNewest(s.events, outcomeBadges(s.events, ctx), ctx)
     case 'story': {
-      const events = s.type === 'group' ? s.events : s.parts
-      const out: StepBadge[] = []
-      for (const kinds of groupOutcomes) {
-        const e = events.filter((x) => kinds.includes(x.kind)).at(-1)
-        if (e) out.push(kindBadge[e.kind](e, ctx))
-      }
-      const last = events.at(-1)
-      if (!out.length && last) out.push(kindBadge[last.kind](last, ctx))
-      return out
+      const out = s.parts.some((e, i) => waitsForYou(e, s.parts.slice(i + 1), ctx)) ? [badge('needs you', 'warning')] : []
+      out.push(...outcomeBadges(s.parts, ctx))
+      const end = storyEnding(s.parts, ctx)
+      if (end) out.push(end)
+      return withNewest(s.parts, out, ctx)
     }
   }
+}
+
+// outcomeBadges: one badge each for the newest run, CI and review event.
+function outcomeBadges(events: StreamEvent[], ctx: BadgeContext): StepBadge[] {
+  const out: StepBadge[] = []
+  for (const kinds of groupOutcomes) {
+    const e = events.filter((x) => kinds.includes(x.kind)).at(-1)
+    if (e) out.push(kindBadge[e.kind](e, ctx))
+  }
+  return out
+}
+
+// withNewest keeps out, or when it is empty gives the newest event's badge.
+function withNewest(events: StreamEvent[], out: StepBadge[], ctx: BadgeContext): StepBadge[] {
+  const last = events.at(-1)
+  return !out.length && last ? [kindBadge[last.kind](last, ctx)] : out
+}
+
+const endingKinds: StreamKind[] = ['merged', 'closed', 'item.skipped']
+
+// storyEnding is how a story ended: merged, closed or skipped, else held
+// when its last hold was not lifted after it.
+function storyEnding(parts: StreamEvent[], ctx: BadgeContext): StepBadge | undefined {
+  const end = parts.filter((e) => endingKinds.includes(e.kind)).at(-1)
+  if (end) return kindBadge[end.kind](end, ctx)
+  const holds = parts.filter((e) => e.kind === 'hold.set' || e.kind === 'hold.cleared')
+  return holds.at(-1)?.kind === 'hold.set' ? badge('held', 'warning') : undefined
+}
+
+// waitsForYou: the part still waits for the owner (D5): a problem with no
+// problem.resolved later in the step, a loaded prompt still open, or a
+// proposal its card shows as open (EventCard).
+function waitsForYou(e: StreamEvent, later: StreamEvent[], ctx: BadgeContext): boolean {
+  switch (e.kind) {
+    case 'problem.opened':
+      return !later.some((x) => x.kind === 'problem.resolved')
+    case 'prompt.posted': {
+      const p = promptForEvent(e, ctx.prompts)
+      return !!p && promptOpen(p)
+    }
+    case 'proposal':
+      return !e.data.proposalState || e.data.proposalState === 'open'
+    default:
+      return false
+  }
+}
+
+// What a round's line counts (groupSummary) instead of naming; runs are
+// left out, a round is one run, and so is ci.started.
+const countedKinds: StreamKind[] = ['push', 'ci', 'review', 'checkpoint']
+const silentKinds: StreamKind[] = ['run.started', 'run.finished', 'ci.started']
+
+// inARow drops a word repeated in a row.
+const inARow = (list: string[]) => list.filter((w, i) => w !== list[i - 1])
+
+const label = (e: StreamEvent) => kindBadge[e.kind](e, {}).label
+
+// withNewestLabel ends a pair's line with its newest part's badge.
+function withNewestLabel(head: string, parts: StreamEvent[]): string {
+  const last = parts.at(-1)
+  return last ? `${head} · ${label(last)}` : head
+}
+
+// storySummary is a story's line (D7): a round's counts and the words of
+// its other parts, a pair's thing and its newest part's badge, the finish's
+// parts. Event text is untrusted and stays plain text.
+function storySummary(s: CockpitStep & { type: 'story' }): string {
+  const parts = s.parts
+  switch (s.story) {
+    case 'round': {
+      const counted = parts.filter((e) => countedKinds.includes(e.kind))
+      const named = parts
+        .filter((e) => !countedKinds.includes(e.kind) && !silentKinds.includes(e.kind))
+        .map((e) => (e.kind === 'prompt.posted' ? 'question' : label(e)))
+      const body = [...(counted.length ? [groupSummary(counted, '')] : []), ...inARow(named)].join(', ')
+      const issue = s.issueIID != null ? `#${s.issueIID}` : 'Round'
+      const has = (k: StreamKind) => parts.some((e) => e.kind === k)
+      const head =
+        s.round != null ? `${issue} · round ${s.round}` : has('run.started') && !has('run.finished') ? `${issue} · running` : issue
+      return body ? `${head}: ${body}` : head
+    }
+    case 'release': {
+      const version = parts.map((e) => e.data.version).filter(Boolean).at(-1)
+      return withNewestLabel(version ? `Release ${version}` : 'Release', parts)
+    }
+    case 'pause': {
+      const paused = parts.find((e) => e.kind === 'autopilot.paused')
+      const reason = firstLine(paused?.data.reason) || firstLine(paused?.summary)
+      return withNewestLabel(reason ? `Paused: ${reason}` : 'Paused', parts)
+    }
+    case 'prompt': {
+      const posted = parts.find((e) => e.kind === 'prompt.posted') ?? parts[0]
+      return withNewestLabel(firstLine(posted?.summary) || 'Question', parts)
+    }
+    case 'finish':
+      return ['Milestone done', ...new Set(finishWords(parts))].join(' · ')
+  }
+}
+
+// finishWords names the finish's parts in order: the final release
+// ("released <version>" when it succeeded, else its badge; decided and
+// started only until it ended), the retrospective, "<n> comments" for the
+// bot's notes.
+function finishWords(parts: StreamEvent[]): string[] {
+  const notes = parts.filter((e) => e.kind === 'note').length
+  const ended = parts.some((e) => e.kind === 'release.ended')
+  return parts.flatMap((e) => {
+    if (e.kind === 'autopilot') return []
+    if (e.kind === 'note') return [`${notes} ${plural(notes, 'comment')}`]
+    if (e.kind === 'release.ended' && e.data.state === 'Released' && e.data.version) return [`released ${e.data.version}`]
+    if (ended && (e.kind === 'release.decided' || e.kind === 'release.started')) return []
+    return [label(e)]
+  })
+}
+
+// PartContext is what a part's line needs: the badge's context and the
+// viewer's GitLab username.
+export type PartContext = BadgeContext & { me?: string }
+
+export type PartLine = { actor: StepActor; actorLabel: string; icon: string; summary: string; badge: StepBadge; at: string }
+
+// partLine is one part's line in an opened story (D4): who acted (a note's
+// author as Pilot, You or @user), the first line of its summary, its badge
+// and its time. Pure; the text is untrusted and stays plain text.
+export function partLine(e: StreamEvent, ctx: PartContext = {}): PartLine {
+  let actor = streamActor[e.kind]
+  let actorLabel = actorLook[actor].label
+  if (e.kind === 'note') {
+    actor = e.data.bot ? 'pilot' : ctx.me && e.actor === ctx.me ? 'you' : 'person'
+    actorLabel = actor === 'person' && e.actor ? `@${e.actor}` : actorLook[actor].label
+  }
+  const summary = (e.kind === 'note' && commentLine(e.data.body ?? '')) || firstLine(e.summary) || e.kind
+  return { actor, actorLabel, icon: actorLook[actor].icon, summary, badge: kindBadge[e.kind](e, ctx), at: e.at }
 }
 
 // stepVersion changes when a step grew (an answer, a folded event), so the
