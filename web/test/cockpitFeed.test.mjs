@@ -295,7 +295,12 @@ test('roundKind lists the kinds a round holds', () => {
 })
 
 const stories = (events, opts = {}) => cockpitFeed(events, { stories: true, ...opts })
-const round = (s) => (s.type === 'story' ? `round${s.round != null ? s.round : ''}#${s.issueIID}:${s.parts.length}` : shape([s])[0])
+const round = (s) =>
+  s.type !== 'story'
+    ? shape([s])[0]
+    : s.story === 'round'
+      ? `round${s.round != null ? s.round : ''}#${s.issueIID}:${s.parts.length}`
+      : `${s.story}:${s.parts.length}`
 const finished = (m, runCount, extra = {}) => ev('run.finished', m, { data: { result: 'Succeeded', runCount }, ...extra })
 
 test('cockpitFeed with stories makes one round of an issue from its run to its merge', () => {
@@ -399,6 +404,117 @@ test('cockpitFeed with stories puts every event of the fixture in exactly one st
   )
   const steps = cockpitFeed(fixture, { stories: true })
   assert.deepEqual(steps.map(round), [
-    'group:1', 'autopilot', 'round#3:1', 'notes:1', 'round#918:4', 'round2#919:6', 'group:2', 'notes:1', 'round1#919:8', 'message:1', 'round#919:1', 'autopilot',
+    'group:1', 'finish:1', 'round#3:1', 'notes:1', 'round#918:4', 'round2#919:6', 'group:2', 'notes:1', 'round1#919:8', 'message:1', 'round#919:1', 'autopilot',
   ])
+})
+
+// Pairs and the finish (stories). Release and prompt events here carry no
+// issue; notes carry no milestone, as the history writes them.
+const rel = (kind, m, releaseID, extra = {}) => ev(kind, m, { ...noIssue, data: { releaseID, version: '2026.12.12', ...extra } })
+const ap = (kind, m, phase) => ev(kind, m, { issueIID: 900, data: phase ? { phase } : {} })
+const trackNote = (m, actor, bot) => ev('note', m, { issueIID: 900, milestoneIID: undefined, actor, data: { noteable: 'issue', ...(bot && { bot: true }) } })
+const ids = (s) => s.parts.map((e) => e.id)
+
+test('cockpitFeed with stories makes one release step per releaseID', () => {
+  const one = [rel('release.decided', 1, 'r1'), rel('release.started', 2, 'r1'), rel('release.ended', 3, 'r1')]
+  const steps = stories(stream(...one))
+  assert.deepEqual(steps.map(round), ['release:3'])
+  assert.deepEqual(steps[0].parts, one)
+  assert.equal(steps[0].key, `story:release:event:${one[0].id}`)
+  assert.equal(steps[0].at, one[2].at)
+  assert.equal(steps[0].actor, 'operator')
+  const two = stories(stream(rel('release.decided', 1, 'r1'), rel('release.decided', 2, 'r2'), rel('release.ended', 3, 'r1'), rel('release.ended', 4, 'r2')))
+  assert.deepEqual(two.map(round), ['release:2', 'release:2'])
+  // the same releaseID in another project is another release
+  assert.deepEqual(stories(stream(rel('release.decided', 1, 'r1'), rel('release.ended', 2, 'r1', {}), { ...rel('release.ended', 3, 'r1'), project: 'q' })).map(round), ['release:1', 'release:2'])
+  // without a releaseID a release event stays alone
+  assert.deepEqual(stories(stream(rel('release.decided', 1, undefined), rel('release.ended', 2, undefined))).map(round), ['release.ended', 'release.decided'])
+})
+
+test('cockpitFeed with stories makes a pause one step that grows with the same key', () => {
+  const paused = [ap('autopilot', 1, 'Running'), ap('autopilot.paused', 2), ap('autopilot', 3, 'Paused')]
+  const before = stories(stream(...paused))
+  assert.deepEqual(before.map(round), ['pause:2', 'autopilot'])
+  const resumed = ap('autopilot.resumed', 4)
+  const after = stories(stream(...paused, resumed, ap('autopilot', 5, 'Running')))
+  assert.deepEqual(after.map(round), ['autopilot', 'pause:3', 'autopilot'])
+  assert.equal(after[1].key, before[0].key)
+  assert.deepEqual(after[1].parts, [...paused.slice(1), resumed])
+  assert.equal(after[1].at, resumed.at)
+  // another milestone's autopilot events stay out of the pause
+  const other = { ...ap('autopilot', 3, 'Running'), milestoneIID: 6 }
+  assert.deepEqual(stories(stream(ap('autopilot.paused', 1), other, ap('autopilot.resumed', 4))).map(round), ['pause:2', 'autopilot'])
+})
+
+test('cockpitFeed with stories pairs prompts without an issue by promptID', () => {
+  const q = (kind, m, promptID, extra = {}) => ev(kind, m, { ...noIssue, data: { promptID }, ...extra })
+  const steps = stories(stream(q('prompt.posted', 1, 'Q1'), q('prompt.posted', 2, 'Q2'), q('prompt.answered', 3, 'Q1'), q('prompt.closed', 4, 'Q2')))
+  assert.deepEqual(steps.map(round), ['prompt:2', 'prompt:2'])
+  assert.deepEqual(steps[0].parts.map((e) => e.data.promptID), ['Q2', 'Q2'])
+  assert.equal(steps[0].actor, 'operator')
+  // a prompt of an issue stays in its round
+  assert.deepEqual(stories(stream(ev('run.started', 1), q('prompt.posted', 2, 'Q3', { issueIID: 919 }), q('prompt.answered', 3, 'Q3', { issueIID: 919 }))).map(round), ['round#919:3'])
+})
+
+test('cockpitFeed with stories builds no finish without a loaded Done', () => {
+  const steps = stories(stream(ap('autopilot', 1, 'Running'), rel('release.decided', 2, 'r9', { final: true }), rel('release.ended', 3, 'r9', { final: true }), ap('retrospective', 4), trackNote(5, 'operator-ai', true)))
+  assert.deepEqual(steps.map(round), ['notes:1', 'retrospective', 'release:2', 'autopilot'])
+})
+
+test('cockpitFeed with stories puts a Done during a pause in the finish', () => {
+  const steps = stories(stream(ap('autopilot.paused', 1), ap('autopilot', 2, 'Paused'), ap('autopilot', 3, 'Done'), ap('autopilot.resumed', 4)))
+  assert.deepEqual(steps.map(round), ['pause:3', 'finish:1'])
+})
+
+// A done milestone: rounds of #919, release r1 and the final release r2, a
+// pause with its resume, a prompt without an issue, Done, the retrospective,
+// and on tracking issue #900 bot notes before and after Done and a human note.
+const done = stream(
+  fx(101, 'autopilot', 1, { issueIID: 900, data: { phase: 'Running' } }),
+  fx(102, 'run.started', 2),
+  fx(103, 'release.decided', 3, { ...noIssue, data: { releaseID: 'r1' } }),
+  fx(104, 'autopilot.paused', 4, { issueIID: 900, data: { reason: 'CI is red' } }),
+  fx(105, 'push', 5),
+  fx(106, 'release.started', 6, { ...noIssue, data: { releaseID: 'r1' } }),
+  fx(107, 'autopilot', 7, { issueIID: 900, data: { phase: 'Paused' } }),
+  fx(108, 'prompt.posted', 8, { ...noIssue, data: { promptID: 'Q7' } }),
+  fx(109, 'autopilot.resumed', 9, { issueIID: 900 }),
+  fx(110, 'autopilot', 10, { issueIID: 900, data: { phase: 'Running' } }),
+  fx(111, 'release.ended', 11, { ...noIssue, data: { releaseID: 'r1' } }),
+  fx(112, 'prompt.answered', 12, { ...noIssue, data: { promptID: 'Q7' } }),
+  fx(113, 'merged', 13),
+  fx(114, 'release.decided', 14, { ...noIssue, data: { releaseID: 'r2', final: true } }),
+  fx(115, 'note', 15, { issueIID: 900, milestoneIID: undefined, actor: 'operator-ai', data: { noteable: 'issue', bot: true } }),
+  fx(116, 'autopilot', 16, { issueIID: 900, data: { phase: 'Done' } }),
+  fx(117, 'note', 17, { issueIID: 900, milestoneIID: undefined, actor: 'kim', data: { noteable: 'issue' } }),
+  fx(118, 'release.started', 18, { ...noIssue, data: { releaseID: 'r2', final: true } }),
+  fx(119, 'retrospective', 19, { issueIID: 900 }),
+  fx(120, 'note', 20, { issueIID: 900, milestoneIID: undefined, actor: 'operator-ai', data: { noteable: 'issue', bot: true } }),
+  fx(121, 'release.ended', 21, { ...noIssue, data: { releaseID: 'r2', final: true } }),
+)
+
+test('cockpitFeed with stories makes a done milestone one finish; pairs, rounds and the human note stay apart', () => {
+  for (const scope of ['milestone', 'project']) {
+    const steps = cockpitFeed(done, { stories: true, scope })
+    assert.deepEqual(snap(steps).map((s) => [s.type === 'story' ? s.story : s.type, s.key, s.at.slice(14, 16), s.ids]), [
+      ['finish', 'story:finish:event:114', '21', [114, 116, 118, 119, 120, 121]],
+      ['notes', 'ns/p/issue/900', '17', [115, 117]],
+      ['round', 'story:round:event:102', '13', [102, 105, 113]],
+      ['prompt', 'story:prompt:event:108', '12', [108, 112]],
+      ['release', 'story:release:event:103', '11', [103, 106, 111]],
+      ['event', 'event:110', '10', [110]],
+      ['pause', 'story:pause:event:104', '09', [104, 107, 109]],
+      ['event', 'event:101', '01', [101]],
+    ])
+    assert.equal(steps[1].actor, 'person')
+    assert.equal(steps[1].author, 'kim')
+  }
+})
+
+test('cockpitFeed with stories puts every event of the done milestone in exactly one step', () => {
+  const all = snap(cockpitFeed(done, { stories: true })).flatMap((s) => s.ids)
+  assert.equal(new Set(all).size, all.length)
+  assert.deepEqual(all.sort((a, b) => a - b), done.map((e) => e.id).sort((a, b) => a - b))
+  // scope all and stories off keep today's steps: no story at all
+  for (const opts of [{ scope: 'all', stories: true }, {}]) assert.ok(cockpitFeed(done, opts).every((s) => s.type !== 'story'))
 })

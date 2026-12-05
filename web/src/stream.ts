@@ -432,6 +432,71 @@ function trackingIssues(events: StreamEvent[]): Map<string, number> {
   return out
 }
 
+type PairStory = 'release' | 'pause' | 'prompt' | 'finish'
+const isRelease = (k: StreamKind) => k === 'release.decided' || k === 'release.started' || k === 'release.ended'
+const noteable = (e: StreamEvent) => e.data.noteable ?? (e.mergeRequestIID ? 'mr' : 'issue')
+
+// storyBuckets maps each event of a pair or of a milestone's finish to its
+// story and bucket (cockpitFeed with stories); events in no bucket are left
+// out. Each event gets one bucket, the finish first:
+//   - finish: from a milestone's first loaded autopilot Done, every Done,
+//     its retrospective, its final releases (data.final; all events of a
+//     releaseID one of which is final), and the bot's notes on its tracking
+//     issue at or after Done. No Done, no finish;
+//   - release: release events of one (project, releaseID);
+//   - pause: an autopilot.paused and the milestone's autopilot phase events
+//     after it, up to and including the next autopilot.resumed;
+//   - prompt: prompt events without an issue, by (project, promptID).
+// Notes carry no milestone, so a note finds its milestone by its tracking
+// issue. Pure.
+function storyBuckets(stream: StreamEvent[], tracking: Map<string, number>): Map<StreamEvent, { story: PairStory; id: string }> {
+  const oldest = [...stream].reverse()
+  const proj = (e: StreamEvent) => `${e.namespace}/${e.project}`
+  const msOf = (e: StreamEvent) =>
+    e.kind === 'note'
+      ? [...tracking].find(([k, iid]) => iid === e.issueIID && noteable(e) === 'issue' && k.startsWith(`${proj(e)}/`))?.[0]
+      : `${proj(e)}/${e.milestoneIID ?? ''}`
+  const rel = (e: StreamEvent) => (e.data.releaseID ? `${proj(e)}/${e.data.releaseID}` : undefined)
+  const isDone = (e: StreamEvent) => e.kind === 'autopilot' && e.data.phase === 'Done'
+
+  const done = new Map<string, number>()
+  for (const e of oldest) if (isDone(e) && !done.has(msOf(e)!)) done.set(msOf(e)!, Date.parse(e.at))
+  const finalRelease = new Set<string>()
+  for (const e of oldest) if (isRelease(e.kind) && e.data.final && done.has(msOf(e)!) && rel(e)) finalRelease.add(rel(e)!)
+  const inFinish = (e: StreamEvent, ms: string | undefined) => {
+    const at = ms == null ? undefined : done.get(ms)
+    if (at == null) return false
+    if (isDone(e) || e.kind === 'retrospective') return true
+    if (isRelease(e.kind)) return !!e.data.final || finalRelease.has(rel(e) ?? '')
+    return e.kind === 'note' && !!e.data.bot && Date.parse(e.at) >= at
+  }
+
+  const out = new Map<StreamEvent, { story: PairStory; id: string }>()
+  const pauses = new Map<string, string>()
+  for (const e of oldest) {
+    const ms = msOf(e)
+    if (inFinish(e, ms)) {
+      out.set(e, { story: 'finish', id: `finish:${ms}` })
+      continue
+    }
+    const r = rel(e)
+    if (isRelease(e.kind) && r) {
+      out.set(e, { story: 'release', id: `release:${r}` })
+      continue
+    }
+    if (ms != null && e.kind === 'autopilot.paused' && !pauses.has(ms)) pauses.set(ms, `pause:${streamEventKey(e)}`)
+    const p = ms == null ? undefined : pauses.get(ms)
+    if (p && (e.kind === 'autopilot.paused' || e.kind === 'autopilot' || e.kind === 'autopilot.resumed')) {
+      out.set(e, { story: 'pause', id: p })
+      if (e.kind === 'autopilot.resumed') pauses.delete(ms!)
+      continue
+    }
+    const promptID = e.data.promptID
+    if (e.kind.startsWith('prompt.') && e.issueIID == null && promptID) out.set(e, { story: 'prompt', id: `prompt:${proj(e)}/${promptID}` })
+  }
+  return out
+}
+
 // Across all projects only merges and milestone state are shown.
 const allScopeShown: StreamKind[] = [
   'merged',
@@ -529,7 +594,10 @@ const stepPlace = (e: StreamEvent) => ({
 // run.started opens one, and every later round event of the issue joins it
 // up to the issue's next run.started; events before the first loaded run
 // form a round of their own. A round part breaks the open group of its key.
-// Pure.
+// Before rounds, storyBuckets takes the events of pairs (release, pause,
+// prompt) and of a milestone's finish: one story step per bucket, keyed by
+// its first part, actor that part's. Events of the tracking issue in no
+// bucket stay as without stories. Pure.
 export function cockpitFeed(
   events: StreamEvent[],
   opts: { scope?: CockpitScope; issue?: number; me?: string; stories?: boolean } = {},
@@ -596,8 +664,27 @@ export function cockpitFeed(
     steps.push(s)
   }
 
-  // Oldest first, so groups and answers grow in time order.
-  for (const item of groupThreads(stream).reverse()) {
+  // Pairs and finishes, oldest first: a story per bucket, keyed by its first part.
+  const buckets = tracking ? storyBuckets(stream, tracking) : new Map<StreamEvent, never>()
+  const pairs = new Map<string, { step: CockpitStep & { type: 'story' }; pos: number }>()
+  for (const e of [...stream].reverse()) {
+    const b = buckets.get(e)
+    if (!b) continue
+    const p = pairs.get(b.id)
+    if (p) {
+      p.step.parts.push(e)
+      p.step.at = e.at
+      p.pos = pos(e)
+      continue
+    }
+    const s = { step: { type: 'story' as const, story: b.story, key: `story:${b.story}:${streamEventKey(e)}`, at: e.at, actor: streamActor[e.kind], ...stepPlace(e), parts: [e] }, pos: pos(e) }
+    pairs.set(b.id, s)
+    steps.push(s)
+  }
+
+  // Oldest first, so groups and answers grow in time order. A bucketed note
+  // leaves its thread; the rest of the thread stays a notes step.
+  for (const item of groupThreads(stream.filter((e) => e.kind !== 'note' || !buckets.has(e))).reverse()) {
     if (item.kind === 'thread') {
       if (scope === 'all') {
         item.notes.forEach(fold)
@@ -622,6 +709,10 @@ export function cockpitFeed(
       continue
     }
     const e = item.event
+    if (buckets.has(e)) {
+      open.delete(foldKey(e))
+      continue
+    }
     const rk = roundKey(e)
     if (rk) {
       joinRound(rk, e)
