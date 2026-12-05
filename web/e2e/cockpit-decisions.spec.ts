@@ -187,6 +187,56 @@ test.describe('decisions in the Cockpit feed', () => {
     expect(problems).toEqual([])
   })
 
+  // An opened decision step keeps the stored decision across live updates
+  // ("Desk: Recently done and the Cockpit stay still while the project
+  // updates live"): a reload of the project used to clear the decisions, and
+  // the step fell back to the event's choice until they came back. An
+  // observer records whether the stored choice ever left the page.
+  test('an opened decision keeps its choice across live task and project events', async ({ page, baseURL }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __change: (kind: string) => void; EventSource: unknown }
+      class FakeEventSource extends EventTarget {
+        static CONNECTING = 0
+        static OPEN = 1
+        static CLOSED = 2
+        readyState = 0
+        constructor() {
+          super()
+          w.__change = (kind) => this.dispatchEvent(new MessageEvent('change', { data: JSON.stringify({ kind }) }))
+          setTimeout(() => {
+            this.readyState = 1
+            this.dispatchEvent(new Event('open'))
+          }, 50)
+        }
+        close() {
+          this.readyState = 2
+        }
+      }
+      w.EventSource = FakeEventSource
+    })
+    const { problems } = await open(page, baseURL, cockpitPath)
+    await steps(page, 281).locator('[data-cockpit-step-toggle]').click()
+    const choice = item(page, 281, 'D281-2').locator('[data-cockpit-decision-choice]')
+    const stored = 'The order currency, converted back by the provider'
+    await expect(choice).toContainText(stored)
+    await page.evaluate((text) => {
+      const w = window as unknown as { __lost: boolean }
+      w.__lost = false
+      new MutationObserver(() => {
+        const shown = [...document.querySelectorAll('[data-cockpit-decision-choice]')].some((e) => e.textContent?.includes(text))
+        if (!shown) w.__lost = true
+      }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    }, stored)
+    for (const kind of ['task', 'project', 'task', 'project', 'task']) {
+      const reload = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/projects/team-a/shop'))
+      await page.evaluate((k) => (window as unknown as { __change: (kind: string) => void }).__change(k), kind)
+      await reload
+      await expect(choice).toContainText(stored)
+    }
+    expect(await page.evaluate(() => (window as unknown as { __lost: boolean }).__lost)).toBe(false)
+    expect(problems).toEqual([])
+  })
+
   // No known-a11y entry is added; color-contrast is the event cards' known
   // rule (cockpit.spec.ts).
   for (const width of [1280, 390]) {

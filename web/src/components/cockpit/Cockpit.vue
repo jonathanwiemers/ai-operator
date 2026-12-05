@@ -50,11 +50,16 @@ const now = useNow()
 // The decisions the decision items revisit in place (R5, D819-P1): one load
 // per Cockpit, of the milestone, or of the whole project (milestone 0) so
 // every milestone's decisions resolve; the Overview loads none.
-const decisions = useResource(() => {
-  const { namespace, name, milestoneIID } = props.scope
-  if (!namespace || !name) return null
-  return () => getDecisions(namespace, name, { milestone: milestoneIID ?? 0, q: '', state: 'all' })
-}, ['task'])
+// Keyed on the scope's strings, so the inline scope object Stream.vue
+// rebuilds on every render does not clear the decisions.
+const decisions = useResource(
+  () => {
+    const { namespace, name, milestoneIID } = props.scope
+    return namespace && name ? [namespace, name, milestoneIID ?? 0] : null
+  },
+  ([namespace, name, milestone]) => getDecisions(namespace, name, { milestone, q: '', state: 'all' }),
+  ['task'],
+)
 provide(
   cockpitDecisionsKey,
   computed(() => decisionsByID(decisions.data.value?.decisions)),

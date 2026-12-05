@@ -156,7 +156,7 @@ async function loadProject() {
   }
 }
 
-const { data: inbox } = useResource(() => getInbox, ['project', 'task'])
+const { data: inbox } = useResource(() => 'inbox', () => getInbox(), ['project', 'task'])
 
 const history = ref<HistoryResponse | null>(null)
 const milestone = ref<MilestoneView | null>(null)
@@ -232,10 +232,11 @@ const queueProject = computed(() =>
     ? `${props.namespace}/${props.name}`
     : '',
 )
-const openMilestones = useResource(() => {
-  const p = queueProject.value
-  return p ? () => getMilestones({ state: 'open', project: p }) : null
-}, ['project', 'task'])
+const openMilestones = useResource(
+  () => queueProject.value || null,
+  (project) => getMilestones({ state: 'open', project }),
+  ['project', 'task'],
+)
 // The summary line: counts of what the page already loaded (D10).
 const summary = computed(() =>
   milestonesSummary(project.value?.queue ?? [], project.value?.finishing?.length ?? 0, openMilestones.data.value?.milestones ?? []),

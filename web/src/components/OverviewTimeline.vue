@@ -24,10 +24,11 @@ const now = useNow()
 const win = computed(() => overviewWindow(route.query.window))
 const items = overviewWindows.map((w) => ({ value: w.value, label: w.label }))
 
-const { data, error, loading } = useResource(() => {
-  const w = win.value
-  return () => getTimeline(windowRange(w, Date.now()))
-}, ['task', 'project'])
+const { data, error, loading } = useResource(
+  () => win.value,
+  (w) => getTimeline(windowRange(w, Date.now())),
+  ['task', 'project'],
+)
 
 const layout = computed(() => (data.value ? overviewLayout(data.value, now.value) : null))
 const groups = computed(() => (layout.value ? overviewGroups(layout.value.projects) : []))

@@ -54,14 +54,14 @@ watch(
 
 // The Timeline loads in its own chunk, out of the initial bundle (D667-P1).
 const OverviewTimeline = defineAsyncComponent(() => import('../components/OverviewTimeline.vue'))
-const overview = useResource(() => getOverview, ['project', 'task'])
-const inbox = useResource(() => getInbox, ['project', 'task', 'plan'])
+const overview = useResource(() => 'overview', () => getOverview(), ['project', 'task'])
+const inbox = useResource(() => 'inbox', () => getInbox(), ['project', 'task', 'plan'])
 const now = useNow()
 
 // The Projects tab's sources load only while it is shown (D899-P1).
 const onProjects = computed(() => tab.value === 'projects')
-const projects = useResource(() => (onProjects.value ? getProjects : null), ['project', 'task'])
-const milestones = useResource(() => (onProjects.value ? () => getMilestones({ state: 'open' }) : null), ['project', 'task'])
+const projects = useResource(() => (onProjects.value ? 'projects' : null), () => getProjects(), ['project', 'task'])
+const milestones = useResource(() => (onProjects.value ? 'open' : null), () => getMilestones({ state: 'open' }), ['project', 'task'])
 const cards = computed(() =>
   projects.data.value && milestones.data.value
     ? projectCards(projects.data.value, milestones.data.value.milestones, overview.data.value?.working ?? [], inbox.data.value?.items ?? [])

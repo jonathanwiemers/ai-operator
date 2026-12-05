@@ -23,20 +23,20 @@ import NotFound from './NotFound.vue'
 // tasks are gone. Titles are untrusted text and render as text.
 const props = defineProps<{ namespace: string; name: string; iid: string; issue: string }>()
 
-// The props are read outside the closures, so another issue loads again.
-const { data, error, notFound, loading } = useResource(() => {
-  const { namespace, name, iid, issue } = props
-  return () => getMilestoneIssue(namespace, name, iid, issue)
-}, ['project', 'task'])
+// The props are the key, so another issue loads again.
+const { data, error, notFound, loading } = useResource(
+  () => [props.namespace, props.name, props.iid, props.issue],
+  ([namespace, name, iid, issue]) => getMilestoneIssue(namespace, name, iid, issue),
+  ['project', 'task'],
+)
 const v = computed(() => data.value)
 
 // The live task, loaded as the Task page loads it; none without one.
 const taskName = computed(() => v.value?.task ?? '')
-const { data: taskData } = useResource(() => {
-  const { namespace, name } = props
-  const task = taskName.value
-  return task ? () => getTask(namespace, name, task) : null
-})
+const { data: taskData } = useResource(
+  () => (taskName.value ? [props.namespace, props.name, taskName.value] : null),
+  ([namespace, name, task]) => getTask(namespace, name, task),
+)
 const task = computed(() => (taskData.value?.task.name === taskName.value ? taskData.value : null))
 
 watchEffect(() => {

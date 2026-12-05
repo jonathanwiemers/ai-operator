@@ -25,11 +25,12 @@ import { announceChange } from '../ui/useAnnounce'
 // run in progress and the last result. Utilities only (docs/contributing/web-ui.md, "Research
 // page"): header rows stack on phones, where links and buttons are 44 px high.
 const props = defineProps<{ namespace: string; name: string }>()
-// The props are read outside the closure, so another research loads again.
-const { data, error, notFound, loading } = useResource(() => {
-  const { namespace, name } = props
-  return () => getResearch(namespace, name)
-}, ['research'])
+// The props are the key, so another research loads again.
+const { data, error, notFound, loading } = useResource(
+  () => [props.namespace, props.name],
+  ([namespace, name]) => getResearch(namespace, name),
+  ['research'],
+)
 const router = useRouter()
 const now = useNow()
 const r = computed(() => data.value?.research)

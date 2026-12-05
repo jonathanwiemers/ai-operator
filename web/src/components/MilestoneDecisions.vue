@@ -54,11 +54,11 @@ const q = computed(() => searchFromQuery(route.query.q))
 const state = computed(() => stateFromQuery(route.query.state))
 
 // Stored decisions change when the operator reads the issues: on task events.
-const { data, error, loading } = useResource(() => {
-  const { namespace, name, milestone } = props
-  const params = { milestone, q: q.value, state: state.value }
-  return () => getDecisions(namespace, name, params)
-}, ['task'])
+const { data, error, loading } = useResource(
+  () => [props.namespace, props.name, props.milestone, q.value, state.value],
+  ([namespace, name, milestone, q, state]) => getDecisions(namespace, name, { milestone, q, state }),
+  ['task'],
+)
 
 // The first PAGE_SIZE cards (the server's order); Show older shows more. The
 // server returns them all, so the browser cuts. A search, a state or a

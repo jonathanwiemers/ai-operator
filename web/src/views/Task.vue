@@ -11,11 +11,11 @@ import NotFound from './NotFound.vue'
 // The Task page: TaskBody holds its header (UPageHeader, with the title)
 // and everything below it.
 const props = defineProps<{ namespace: string; name: string; task: string }>()
-// The props are read outside the closure, so another task loads again.
-const { data, error, notFound, loading } = useResource(() => {
-  const { namespace, name, task } = props
-  return () => getTask(namespace, name, task)
-})
+// The props are the key, so another task loads again.
+const { data, error, notFound, loading } = useResource(
+  () => [props.namespace, props.name, props.task],
+  ([namespace, name, task]) => getTask(namespace, name, task),
+)
 
 const t = computed(() => data.value?.task)
 

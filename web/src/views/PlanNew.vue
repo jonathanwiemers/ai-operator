@@ -33,7 +33,7 @@ type Field = (typeof fields)[number]
 
 const route = useRoute()
 const router = useRouter()
-const { data: overview, error: loadError } = useResource(() => () => getPlans(), ['project'])
+const { data: overview, error: loadError } = useResource(() => 'plans', () => getPlans(), ['project'])
 
 const groups = computed(() => planStartGroups(overview.value?.projects ?? []))
 const items = computed(() => planStartMenuItems(groups.value))

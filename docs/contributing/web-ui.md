@@ -79,13 +79,29 @@ streams are not fetches: `eventsURL()` and `transcriptURL(namespace, name,
 task)` give the URL for the `EventSource`, so their paths live in the
 client as well. `getStream` takes the caller's `URLSearchParams` (project,
 milestone, issue, kinds, cursors), since the stream's filters are the
-views'. `useResource` (`live.ts`) takes a client function,
-`useResource(() => getInbox, kinds)`, or a closure over its arguments,
-`useResource(() => { const { namespace, name, task } = props; return () =>
-getTask(namespace, name, task) })`: the source reads the arguments itself,
-outside the closure, so a change of them loads again. `api.ts` keeps the
-session state and helpers around it (`loginURL`, `chatPostError`), no
-fetches.
+views'.
+
+`useResource(key, load, kinds?)` (`live.ts`) loads by a key: a getter
+that returns what the load reads, and `load` gets that key. Three forms
+cover the callers:
+
+- a constant key: `useResource(() => 'inbox', () => getInbox(), kinds)`;
+- props: `useResource(() => [props.namespace, props.name, props.task],
+  ([ns, n, t]) => getTask(ns, n, t))`;
+- `null` for nothing to load: `useResource(() => (onProjects.value ?
+  'projects' : null), () => getProjects(), kinds)`.
+
+Keys are compared by value (`sameKey` in `resourceKey.ts`). A key that
+changes clears the data and shows loading. A getter that runs again with
+an equal key loads nothing. A live event of the kinds reloads and keeps
+the data until the answer arrives. A key holds only strings, numbers and
+booleans, or a flat array of them; the type check rejects objects and
+closures. The old form took a closure, and a rebuilt object read in it
+(a prop the parent rebuilds on each live update) cleared the data on
+every update, so the list blinked "Loading…".
+
+`api.ts` keeps the session state and helpers around it (`loginURL`,
+`chatPostError`), no fetches.
 
 **Research pages with seeded data.** The research pages need a research
 database and `AgentResearch` objects. For development, a local Postgres

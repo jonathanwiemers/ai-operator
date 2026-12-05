@@ -30,17 +30,14 @@ const candidates = computed(() => {
   return [...listed.map((m) => m.iid), ...named]
 })
 
-// The source reads only strings, so a live reload of the project (a new
+// The key holds only strings, so a live reload of the project (a new
 // object, the same milestones) does not drop and remount the cards; live
 // events reload the views in place.
-const key = computed(() => (props.project ? candidates.value.join(',') : null))
-const views = useResource(() => {
-  const { namespace, name } = props
-  const k = key.value
-  if (k == null) return null
-  const iids = k ? k.split(',').map(Number) : []
-  return () => Promise.allSettled(iids.map((iid) => getMilestone(namespace, name, iid)))
-}, ['project', 'task'])
+const views = useResource(
+  () => (props.project ? [props.namespace, props.name, candidates.value.join(',')] : null),
+  ([namespace, name, k]) => Promise.allSettled((k ? k.split(',').map(Number) : []).map((iid) => getMilestone(namespace, name, iid))),
+  ['project', 'task'],
+)
 
 const pinned = computed((): MilestoneView[] =>
   (views.data.value ?? []).flatMap((r) => (r.status === 'fulfilled' && needsOpen(r.value).count ? [r.value] : [])),

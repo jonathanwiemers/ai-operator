@@ -3,6 +3,7 @@ import { session } from './api'
 import { eventsURL, getMe, LoginRequiredError, NotFoundError } from './client'
 import { quietReconnectMs, reconnectAction } from './reconnect'
 import { errorMessage } from './format'
+import { sameKey, type ResourceKey } from './resourceKey'
 
 // live tracks the server's event stream. Every burst of change events bumps
 // version; views reload what they show when it changes. kinds are the kinds
@@ -98,13 +99,18 @@ function bump(kind: string | null): void {
   }, 400)
 }
 
-// useResource loads its source now, when it changes, and on every change
-// event, or with kinds only on events of those kinds. The source is a client
-// function (client.ts), e.g. () => getInbox, or a closure over its arguments;
-// null leaves data null.
-// The source reads its arguments (props, refs) itself, outside the closure it
-// returns, so that a change of them loads again.
-export function useResource<T>(source: () => (() => Promise<T>) | null, kinds?: string[]): Resource<T> {
+// useResource loads now, when its key changes, and on every change event, or
+// with kinds only on events of those kinds. The key holds what the load
+// reads: a string, number or boolean, or a flat array of them (resourceKey.ts);
+// null loads nothing and leaves data null. Keys are compared by value, so a
+// getter that runs again with an equal key loads nothing again; a different
+// key clears data and shows loading. A live event reloads with the current
+// key and keeps data until the answer arrives.
+export function useResource<T, const K extends ResourceKey = ResourceKey>(
+  key: () => K | null,
+  loader: (key: K) => Promise<T>,
+  kinds?: string[],
+): Resource<T> {
   const data = ref<T | null>(null) as Ref<T | null>
   const error = ref<string | null>(null)
   const notFound = ref(false)
@@ -113,9 +119,9 @@ export function useResource<T>(source: () => (() => Promise<T>) | null, kinds?: 
 
   async function load() {
     const mine = ++seq
-    const p = source()
-    // An empty source loads nothing (a resource that does not exist yet).
-    if (!p) {
+    const k = key()
+    // A null key loads nothing (a resource that does not exist yet).
+    if (k === null) {
       data.value = null
       error.value = null
       notFound.value = false
@@ -123,7 +129,7 @@ export function useResource<T>(source: () => (() => Promise<T>) | null, kinds?: 
       return
     }
     try {
-      const v = await p()
+      const v = await loader(k)
       if (mine !== seq) return
       data.value = v
       error.value = null
@@ -141,7 +147,8 @@ export function useResource<T>(source: () => (() => Promise<T>) | null, kinds?: 
     }
   }
 
-  watch(source, () => {
+  watch(key, (k, old) => {
+    if (sameKey(k, old)) return
     loading.value = true
     data.value = null
     void load()

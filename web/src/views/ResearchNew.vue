@@ -35,7 +35,7 @@ const auto = 'auto'
 const defaultEffort = 'default'
 
 const router = useRouter()
-const { data: form, error: loadError } = useResource(() => getResearchForm, ['project'])
+const { data: form, error: loadError } = useResource(() => 'research-form', () => getResearchForm(), ['project'])
 
 const prompt = ref('')
 const depth = ref<'quick' | 'deep'>('quick')

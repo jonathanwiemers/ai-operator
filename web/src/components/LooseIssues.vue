@@ -25,10 +25,11 @@ import RelTime from './RelTime.vue'
 // reasons are text.
 const props = defineProps<{ namespace: string; name: string }>()
 
-const { data, error, loading, reload } = useResource(() => {
-  const { namespace, name } = props
-  return () => getLooseIssues(namespace, name)
-}, ['task'])
+const { data, error, loading, reload } = useResource(
+  () => [props.namespace, props.name],
+  ([namespace, name]) => getLooseIssues(namespace, name),
+  ['task'],
+)
 
 const items = computed(() => data.value?.items ?? [])
 const issues = computed(() => data.value?.issues ?? [])

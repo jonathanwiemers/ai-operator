@@ -10,10 +10,14 @@ import { expect, test, type Page } from '@playwright/test'
 import { journeyAt } from './journey'
 import { answer, now } from './fixtures'
 import { cost } from './fixtures/clock'
+import { projects } from './fixtures/rail'
 import { shopDetail } from './fixtures/stream'
 import type { MilestoneRow, QueueEntry } from '../src/generated/views'
 
 const projectPath = '/projects/team-a/shop'
+// other: a second project, for a switch from shop's Milestones tab.
+const other = projects[1]!
+const otherPath = `/projects/${other.namespace}/${other.name}`
 const chatRE = /^\/projects\/team-a\/shop\/tasks\/(shop-m\d+-spec)\/chat$/
 
 const entry = (iid: number, state: QueueEntry['state']): QueueEntry => ({
@@ -52,8 +56,10 @@ interface Server {
   queue: QueueEntry[]
   // open: the open milestones; without it the shared fixtures answer.
   open?: MilestoneRow[]
-  // done: the done milestones, newest first; the fake API honours limit.
+  // done: the done milestones, newest first; the fake API honours limit and
+  // project. hold, when set, delays the done answer for a project.
   done?: MilestoneRow[]
+  hold?: (project: string) => Promise<void> | undefined
   commands: boolean
   reply: string
   posts: { task: string; body: string }[]
@@ -67,14 +73,15 @@ async function open(page: Page, baseURL: string | undefined, server: Server, wid
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: now })
   page.on('pageerror', (err) => server.problems.push(err.message))
-  // A scripted event stream; __change sends a change event (a sync).
+  // A scripted event stream; __change sends a change event (a sync) of a
+  // kind, task by default.
   await page.addInitScript(() => {
-    const w = window as unknown as { __change: () => void; EventSource: unknown }
+    const w = window as unknown as { __change: (kind?: string) => void; EventSource: unknown }
     class FakeEventSource extends EventTarget {
       readyState = 0
       constructor() {
         super()
-        w.__change = () => this.dispatchEvent(new MessageEvent('change', { data: '{"kind":"task"}' }))
+        w.__change = (kind = 'task') => this.dispatchEvent(new MessageEvent('change', { data: JSON.stringify({ kind }) }))
         setTimeout(() => {
           this.readyState = 1
           this.dispatchEvent(new Event('open'))
@@ -106,14 +113,19 @@ async function open(page: Page, baseURL: string | undefined, server: Server, wid
       server.problems.push(`${req.method()} ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })
     }
+    const project = url.searchParams.get('project')
+    const ofProject = (rows: MilestoneRow[]) => rows.filter((m) => !project || `${m.namespace}/${m.project}` === project)
+    if (p === '/milestones' && project && url.searchParams.get('state') === 'done') await server.hold?.(project)
     const body =
       p === projectPath
         ? { ...shopDetail, queue: server.queue, queueCommands: server.commands }
-        : p === '/milestones' && url.searchParams.get('state') === 'done' && server.done
-          ? { milestones: server.done.slice(0, Number(url.searchParams.get('limit') ?? 200)), history: true }
-          : p === '/milestones' && url.searchParams.get('state') === 'open' && server.open
-          ? { milestones: server.open, history: true }
-          : answer(p, url.searchParams)
+        : p === otherPath
+          ? { ...shopDetail, ...other, milestones: [], finishing: [], queue: [], queueCommands: false }
+          : p === '/milestones' && url.searchParams.get('state') === 'done' && server.done
+            ? { milestones: ofProject(server.done).slice(0, Number(url.searchParams.get('limit') ?? 200)), history: true }
+            : p === '/milestones' && url.searchParams.get('state') === 'open' && server.open
+              ? { milestones: ofProject(server.open), history: true }
+              : answer(p, url.searchParams)
     if (body === undefined) {
       server.problems.push(`GET ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })
@@ -130,7 +142,7 @@ const queue = (page: Page) => page.locator('section[aria-labelledby="project-que
 const notQueued = (page: Page) => queue(page).locator('ul[aria-label="Not queued"]')
 const row = (page: Page, iid: number) => queue(page).locator(`[data-queue-entry="${iid}"]`)
 const order = (page: Page) => queue(page).locator('[data-queue-entry]').evaluateAll((rows) => rows.map((r) => Number(r.getAttribute('data-queue-entry'))))
-const sync = (page: Page) => page.evaluate(() => (window as unknown as { __change: () => void }).__change())
+const sync = (page: Page, kind = 'task') => page.evaluate((k) => (window as unknown as { __change: (kind: string) => void }).__change(k), kind)
 
 // drag takes iid's handle to the row onto and drops it once the rows show
 // the order want. SortableJS's pointer fallback checks where the pointer is
@@ -380,6 +392,75 @@ test('Recently done has no All in History link with 5 or fewer done@1280', async
   await expect(recent(page).locator('li')).toHaveCount(5)
   await expect(recent(page).getByRole('link', { name: 'All in History' })).toHaveCount(0)
   expect(server.problems).toEqual([])
+})
+
+// Recently done stays still while the project updates live ("Desk: Recently
+// done and the Cockpit stay still while the project updates live"). A blink
+// lasts one request, so an observer in the page records any "Loading…" in
+// the section, and a marker on the first row shows it was not rendered anew.
+const watchLoading = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __sawLoading: boolean }
+    w.__sawLoading = false
+    const check = () => {
+      for (const s of document.querySelectorAll('main section'))
+        if (s.querySelector('h2')?.textContent === 'Recently done' && s.textContent?.includes('Loading…')) w.__sawLoading = true
+    }
+    new MutationObserver(check).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+const sawLoading = (page: Page) => page.evaluate(() => (window as unknown as { __sawLoading: boolean }).__sawLoading)
+
+// liveEvent sends a change event of kind and waits for the reload of the
+// project and of the done milestones it causes.
+async function liveEvent(page: Page, kind: string) {
+  const reloads = [
+    page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1${projectPath}`),
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/milestones' && new URL(r.url()).searchParams.get('state') === 'done'),
+  ]
+  await sync(page, kind)
+  await Promise.all(reloads)
+}
+
+test('Recently done stays still on live task and project events', async ({ page, baseURL }) => {
+  const server = { ...three('running'), done: doneRows(7) }
+  await open(page, baseURL, server)
+  await expect(recent(page).locator('li')).toHaveCount(5)
+  await recent(page).locator('li').first().evaluate((e) => e.setAttribute('data-marker', 'kept'))
+  await watchLoading(page)
+  for (const kind of ['task', 'project', 'task', 'project', 'task']) await liveEvent(page, kind)
+  expect(await sawLoading(page)).toBe(false)
+  await expect(recent(page).locator('li').first()).toHaveAttribute('data-marker', 'kept')
+  await expect(recent(page).locator('li')).toHaveCount(5)
+  await expect(recent(page).getByRole('link', { name: 'All in History' })).toBeVisible()
+
+  // A milestone becomes done: it replaces the rows in place, on top.
+  server.done = [openRow(99, 'done'), ...server.done]
+  await liveEvent(page, 'project')
+  await expect(recent(page).locator('li').first()).toContainText('Milestone 99')
+  await expect(recent(page).locator('li')).toHaveCount(5)
+  expect(await sawLoading(page)).toBe(false)
+  expect(server.problems).toEqual([])
+})
+
+test('switching projects shows Loading… and then only the new project’s done milestones', async ({ page, baseURL }) => {
+  const otherRow = (iid: number): MilestoneRow => ({ ...openRow(iid, 'done'), namespace: other.namespace, project: other.name, title: `Other ${iid}` })
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  const server: Server = {
+    ...three(),
+    done: [...doneRows(7), otherRow(300), otherRow(301)],
+    hold: (project) => (project === `${other.namespace}/${other.name}` ? held : undefined),
+  }
+  await open(page, baseURL, server)
+  await expect(recent(page).locator('li')).toHaveCount(5)
+  await page.locator('.rail').getByRole('link', { name: new RegExp(`^${other.name.replace(/\./g, '\\.')}`) }).click()
+  await expect(page).toHaveURL(new RegExp(`${otherPath.replace(/\./g, '\\.')}`))
+  await expect(recent(page)).toContainText('Loading…')
+  await expect(recent(page).locator('li')).toHaveCount(0)
+  release()
+  await expect(recent(page).locator('li')).toHaveText([/Other 300/, /Other 301/])
+  // The second project's other tabs have no fixtures; they are not checked here.
+  expect(server.problems.filter((p) => !p.includes(otherPath))).toEqual([])
 })
 
 // Selection during a drag (holdSelection): a drag by the handle selects no

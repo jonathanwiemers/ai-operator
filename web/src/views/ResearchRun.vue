@@ -21,11 +21,12 @@ import type { ResearchRun } from '../types'
 // Utilities only (docs/contributing/web-ui.md, "Research page"): the facts wrap rather than
 // clip, two to a row on phones.
 const props = defineProps<{ namespace: string; name: string; id: string }>()
-// The props are read outside the closure, so another run loads again.
-const { data, error, notFound, loading } = useResource(() => {
-  const { namespace, name, id } = props
-  return () => getResearchRun(namespace, name, id)
-}, ['research'])
+// The props are the key, so another run loads again.
+const { data, error, notFound, loading } = useResource(
+  () => [props.namespace, props.name, props.id],
+  ([namespace, name, id]) => getResearchRun(namespace, name, id),
+  ['research'],
+)
 const run = computed(() => data.value?.run ?? null)
 watchEffect(() => {
   const r = run.value

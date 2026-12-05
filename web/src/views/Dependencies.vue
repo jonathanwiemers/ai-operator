@@ -17,7 +17,7 @@ import { pageHeaderUi, toolbarUi } from '../pageHeader'
 const route = useRoute()
 const router = useRouter()
 const now = useNow()
-const { data, error, loading, reload } = useResource(() => () => getDependencies(), ['task'])
+const { data, error, loading, reload } = useResource(() => 'dependencies', () => getDependencies(), ['task'])
 
 const projects = computed(() => data.value?.projects ?? [])
 const picked = computed(() => {

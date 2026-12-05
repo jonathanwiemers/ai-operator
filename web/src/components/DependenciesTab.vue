@@ -12,10 +12,7 @@ import DependenciesTable from './DependenciesTable.vue'
 // assessment"); ?mr=N expands that row. The page body scrolls, not the table.
 const props = defineProps<{ namespace: string; name: string }>()
 const key = computed(() => projectKey({ namespace: props.namespace, name: props.name }))
-const { data, error, loading, reload } = useResource(() => {
-  const k = key.value
-  return () => getDependencies(k)
-}, ['task'])
+const { data, error, loading, reload } = useResource(() => key.value, (k) => getDependencies(k), ['task'])
 const projects = computed(() => data.value?.projects ?? [])
 // ?mr=N, from an Inbox item: that row opens expanded and in view.
 const route = useRoute()

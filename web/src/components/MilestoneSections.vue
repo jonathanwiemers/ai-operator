@@ -30,17 +30,19 @@ const perProject = computed(() => !!props.namespace && !!props.name)
 const project = computed(() => (perProject.value ? `${props.namespace}/${props.name}` : undefined))
 const showAll = ref(false)
 
-// The sources read project and showAll outside the closures, so a change
-// loads again.
-const open = useResource(() => {
-  const p = project.value
-  if (props.doneOnly) return null
-  return () => getMilestones({ state: 'open', project: p })
-}, ['project', 'task'])
-const done = useResource(() => {
-  const opts = { state: 'done' as const, limit: props.limit != null ? props.limit + (props.moreTo ? 1 : 0) : showAll.value ? ALL : RECENT, project: project.value }
-  return () => getMilestones(opts)
-}, ['project', 'task'])
+// The done list is keyed on the project and the number of rows it fetches
+// only: moreTo is an object the Queue view rebuilds on every live project
+// reload, so only whether it is set counts.
+const open = useResource(
+  () => (props.doneOnly ? null : ['open', project.value]),
+  ([, project]) => getMilestones({ state: 'open', project }),
+  ['project', 'task'],
+)
+const done = useResource(
+  () => ['done', project.value, props.limit != null ? props.limit + (props.moreTo ? 1 : 0) : showAll.value ? ALL : RECENT],
+  ([, project, limit]) => getMilestones({ state: 'done', limit, project }),
+  ['project', 'task'],
+)
 
 const inProgress = computed(() => sortInProgress(open.data.value?.milestones ?? []))
 const allDone = computed(() => done.data.value?.milestones ?? [])

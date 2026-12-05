@@ -15,10 +15,11 @@ import Timeline from '../ui/Timeline.vue'
 const props = defineProps<{ namespace: string; name: string; milestone: number }>()
 
 const now = useNow()
-const { data, error, loading } = useResource(() => {
-  const { namespace, name, milestone } = props
-  return () => getTimeline({ project: `${namespace}/${name}`, milestone })
-}, ['task', 'project'])
+const { data, error, loading } = useResource(
+  () => [props.namespace, props.name, props.milestone],
+  ([namespace, name, milestone]) => getTimeline({ project: `${namespace}/${name}`, milestone }),
+  ['task', 'project'],
+)
 
 const layout = computed(() => (data.value ? milestoneLayout(data.value, now.value) : null))
 const groups = computed(() => (layout.value ? milestoneGroups(layout.value.groups) : []))
