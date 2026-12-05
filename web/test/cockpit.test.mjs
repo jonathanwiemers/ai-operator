@@ -35,7 +35,9 @@ test('cockpitClass gives every kind exactly one class', () => {
 })
 
 test('in project scope groups are keyed by milestone and issue', () => {
-  const steps = cockpitFeed(stream(ev('ci', 1), ev('ci', 2, { milestoneIID: 6 })), { scope: 'project' })
+  // Without an issue: an issue's events form rounds.
+  const none = { issueIID: undefined }
+  const steps = cockpitFeed(stream(ev('ci', 1, none), ev('ci', 2, { ...none, milestoneIID: 6 })), { scope: 'project' })
   assert.deepEqual(
     steps.map((s) => `${s.type}:${s.milestoneIID}:${s.events.length}`),
     ['group:6:1', 'group:5:1'],
@@ -105,7 +107,7 @@ test('chatAnswer: only the complete pilot answer to the sent message', () => {
   assert.equal(chatAnswer([], 8), undefined)
 })
 
-test('the feed shows the three delivery texts of pilot.acted as their own steps, as EventCard renders them', () => {
+test('the feed keeps the three delivery texts of pilot.acted as parts of the round, as EventCard renders them', () => {
   // The summaries reportDeliveries writes (describeDelivery in Go).
   const where = [
     "delivered to #712's running implementer at",
@@ -113,12 +115,12 @@ test('the feed shows the three delivery texts of pilot.acted as their own steps,
     "delivered with #712's next run at",
   ]
   const acted = where.map((w, i) => ev('pilot.acted', 2 + 2 * i, { summary: `Message from @alice ${w} 2026-11-24 14:05 UTC` }))
-  const got = [...cockpitFeed(stream(ev('run.started', 1), acted[0], ev('ci', 3), acted[1], ev('push', 5), acted[2], ev('run.finished', 7)))].reverse()
+  const got = cockpitFeed(stream(ev('run.started', 1), acted[0], ev('ci', 3), acted[1], ev('push', 5), acted[2], ev('run.finished', 7)))
   assert.deepEqual(
     got.map((s) => s.type),
-    ['group', 'event', 'group', 'event', 'group', 'event', 'group'],
+    ['story'],
   )
-  const shown = got.filter((i) => i.type === 'event')
+  const shown = got[0].parts.filter((e) => e.kind === 'pilot.acted').map((event) => ({ event }))
   const now = Date.parse('2026-11-24T15:00:00Z')
   const at = '2026-11-24T14:05:00.000Z'
   shown.forEach((item, i) => {

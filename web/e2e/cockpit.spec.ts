@@ -3,8 +3,11 @@
 // steps, newest first, each one line and closed, a step opened by keyboard,
 // the issue chip filtering the feed (#issue-<iid>), 20 steps then Show
 // older, a problem link opening at its card, search, Expand all, the Live
-// transcript of a filtered running issue, no inner scroll, axe. The
-// composer and a message with its answer are cockpit-composer.spec.ts's.
+// transcript of a filtered running issue, no inner scroll, axe. Since
+// "Desk: Cockpit steps group what belongs together" an issue's run with its
+// pushes, CI, holds and merge is one round step, a release and a pause one
+// step each, and a done milestone's finish one step; an opened story shows
+// its part lines, each opening its card. The composer and a message with its answer are cockpit-composer.spec.ts's.
 // The fixture milestone %14 has a stuck issue (#281) and two merged ones
 // (#279, #280). The live lines (R11) put #282's running implementer into
 // it. Run with npm run e2e (built UI, Chromium).
@@ -38,37 +41,38 @@ const ev = (kind: StreamKind, minutes: number, issueIID: number, summary: string
   data,
 })
 
-// The stream oldest first: runs, CI and reviews fold into one group per
-// issue between the merges.
+// The stream oldest first: each issue's run, CI, review and merge make one
+// round step.
 const oldestFirst: StreamEvent[] = [
   ev('run.started', 80, 279, 'Run 1 started on #279'),
   ev('ci', 70, 279, 'Pipeline passed on #279', { state: 'success' }),
+  ev('run.finished', 65, 279, 'Run 1 succeeded on #279', { result: 'Succeeded', runCount: 1 }),
   ev('merged', 60, 279, 'Merged !303 Refund API', {}),
   ev('run.started', 50, 280, 'Run 1 started on #280'),
   ev('ci', 40, 280, 'Pipeline passed on #280', { state: 'success' }),
   ev('review', 35, 280, 'Review round 1: clean', { round: 1, blocking: 0 }),
+  ev('run.finished', 33, 280, 'Run 1 succeeded on #280', { result: 'Succeeded', runCount: 1 }),
   ev('merged', 30, 280, 'Merged !304 Partial captures', {}),
   ev('run.started', 20, 281, 'Run 2 started on #281'),
   ev('ci', 14, 281, 'Pipeline failed on #281', { state: 'failed' }),
-  ev('run.finished', 10, 281, 'Run 2 needs input', { result: 'needsInput' }),
+  ev('run.finished', 10, 281, 'Run 2 needs input', { result: 'needsInput', runCount: 2 }),
 ]
-// splitIssue: #281's events split by a pilot action into two group
-// steps.
-const splitIssue: StreamEvent[] = [
-  ev('run.started', 20, 281, 'Run 2 started on #281'),
-  ev('pilot.acted', 16, 281, 'Pilot asked #281 to retry'),
-  ev('ci', 14, 281, 'Pipeline failed on #281', { state: 'failed' }),
+// twoRounds: #281 ran twice, two round steps.
+const twoRounds: StreamEvent[] = [
+  ev('run.started', 20, 281, 'Run 1 started on #281'),
+  ev('ci', 18, 281, 'Pipeline failed on #281', { state: 'failed' }),
+  ev('run.started', 16, 281, 'Run 2 started on #281'),
+  ev('ci', 14, 281, 'Pipeline failed on #281 again', { state: 'failed' }),
 ]
-
-// manySteps: 25 pilot actions on #281, each a step of its own, oldest
-// first.
-const manySteps: StreamEvent[] = Array.from({ length: 25 }, (_, i) => ev('pilot.acted', 60 - i, 281, `Pilot note ${i + 1} on #281`))
 // milestoneEvent: an event of the milestone (no issue), or with project of
 // the project alone (no milestone either).
 const milestoneEvent = (kind: StreamKind, minutes: number, summary: string, data: StreamEvent['data'] = {}, project = false): StreamEvent => {
   const { issueIID: _i, task: _t, milestoneIID, ...e } = ev(kind, minutes, 0, summary, data)
   return project ? e : { ...e, milestoneIID }
 }
+// manySteps: 25 pilot actions of the milestone, each a step of its own,
+// oldest first.
+const manySteps: StreamEvent[] = Array.from({ length: 25 }, (_, i) => milestoneEvent('pilot.acted', 60 - i, `Pilot note ${i + 1} on %14`))
 // released: the notified release.ended event, the oldest step, closed.
 const releaseData = { releaseID: 3, state: 'Released', version: '2026.11.4', releaseURL: 'https://gitlab.example.com/team-a/shop/-/releases/2026.11.4' }
 const released = milestoneEvent('release.ended', 90, 'Released 2026.11.4', releaseData)
@@ -87,6 +91,37 @@ let projectEvents: StreamEvent[] | null = null
 // withRunning: the stream with an event of #282, whose implementer runs
 // with Live.
 const withRunning: StreamEvent[] = [...oldestFirst, ev('run.started', 4, 282, 'Run 3 started on #282')]
+
+// storyEvents (R4 of "Desk: Cockpit steps group what belongs together"),
+// oldest first: #919 ran twice (two rounds), release 6 shipped, and the
+// milestone is done: Done on its tracking issue #900, the final release 7,
+// the retrospective and the pilot's comment make the finish.
+const tracking = 900
+const storyEvents: StreamEvent[] = [
+  ev('run.started', 100, 919, 'Run 1 started on #919'),
+  ev('push', 98, 919, 'Pushed 1 commit to !919'),
+  ev('ci', 95, 919, 'Pipeline failed on #919', { state: 'Failed', round: 1 }),
+  ev('run.finished', 94, 919, 'Run 1 failed on #919', { result: 'Failed', runCount: 1 }),
+  ev('hold.set', 92, 919, '#919 held: CI is red'),
+  ev('run.started', 90, 919, 'Run 2 started on #919'),
+  ev('run.finished', 88, 919, 'Run 2 succeeded on #919', { result: 'Succeeded', runCount: 2 }),
+  ev('push', 87, 919, 'Pushed 2 commits to !919'),
+  ev('ci', 85, 919, 'Pipeline failed on #919 again', { state: 'Failed', round: 1 }),
+  ev('ci', 80, 919, 'Pipeline passed on #919', { state: 'Success', round: 2 }),
+  ev('review', 78, 919, 'Review round 1: clean on #919', { round: 1, blocking: 0 }),
+  ev('hold.set', 76, 919, '#919 held: waiting for release 6'),
+  ev('hold.cleared', 74, 919, '#919 hold lifted'),
+  ev('merged', 70, 919, 'Merged !919 Refund webhooks'),
+  milestoneEvent('release.decided', 60, 'Release 6 after #919', { releaseID: 6, afterIssue: 919 }),
+  milestoneEvent('release.started', 58, 'Release 6 started', { releaseID: 6 }),
+  milestoneEvent('release.ended', 55, 'Released 2026.12.11', { ...releaseData, releaseID: 6, version: '2026.12.11' }),
+  ev('autopilot', 30, tracking, 'Autopilot done', { phase: 'Done' }),
+  milestoneEvent('release.decided', 28, 'Final release 7', { releaseID: 7, final: true }),
+  milestoneEvent('release.ended', 25, 'Released 2026.12.12', { ...releaseData, releaseID: 7, version: '2026.12.12', final: true }),
+  ev('retrospective', 20, tracking, 'Retrospective of %14'),
+  { ...ev('note', 18, tracking, 'operator-ai commented on #900', { noteable: 'issue', body: '✅ Autopilot is done', bot: true }), actor: 'operator-ai' },
+]
+const ciPassed = storyEvents.find((e) => e.summary === 'Pipeline passed on #919')!
 
 type Opened = { problems: string[]; searches: string[]; transcripts: string[] }
 // Live: #282's implementer runs, and the viewer has the transcript grant
@@ -162,9 +197,10 @@ const view = (page: Page) => page.locator('main').getByRole('navigation', { name
 const pinned = (page: Page) => page.locator('main [data-cockpit-pinned]')
 const stream = (page: Page) => page.locator('main [data-cockpit-stream]')
 const steps = (page: Page) => stream(page).locator('[data-cockpit-step]')
-const groups = (page: Page) => stream(page).locator('[data-cockpit-step][data-step-type="group"]')
-const trigger = (page: Page, n: number) => groups(page).nth(n).locator('[data-cockpit-step-toggle]')
-// toggle opens or closes a group from its trigger by keyboard (Enter), the
+const rounds = (page: Page) => stream(page).locator('[data-cockpit-step][data-story="round"]')
+const trigger = (page: Page, n: number) => rounds(page).nth(n).locator('[data-cockpit-step-toggle]')
+const partBodies = (page: Page) => stream(page).locator('[data-cockpit-part-body]')
+// toggle opens or closes a round from its trigger by keyboard (Enter), the
 // way the keyboard test does at every width.
 const toggle = async (page: Page, n: number) => {
   await trigger(page, n).focus()
@@ -178,26 +214,25 @@ for (const width of [375, 1280]) {
     const { problems } = await open(page, baseURL, cockpitPath, width)
     await expect(view(page).getByRole('link', { name: /^Cockpit/ })).toHaveAttribute('aria-current', 'page')
     await expect(row(page, 281)).toBeVisible()
-    await expect(steps(page)).toHaveCount(5)
+    await expect(steps(page)).toHaveCount(3)
     const pinnedBox = (await pinned(page).boundingBox())!
     const streamBox = (await stream(page).boundingBox())!
     expect(pinnedBox.y).toBeLessThan(streamBox.y)
 
-    // One step per line, the newest on top: #281's group, #280's merge and
-    // group, #279's merge and group; the actor, the summary, the chip.
+    // One step per line, the newest on top: a round each of #281, #280
+    // and #279, the merge inside its round; the actor (CI, as a round with
+    // CI), the summary, the chip.
     await expect(steps(page).locator('[data-cockpit-step-toggle]')).toHaveText([
-      /^CI\s*#281 · 1 run, 1 CI round$/,
-      /^CI\s*Merged !304 Partial captures$/,
-      /^CI\s*#280 · 1 run, 1 CI round, review clean$/,
-      /^CI\s*Merged !303 Refund API$/,
-      /^CI\s*#279 · 1 run, 1 CI round$/,
+      /^CI\s*#281 · round 2: 1 CI round$/,
+      /^CI\s*#280 · round 1: 1 CI round, review clean, merged$/,
+      /^CI\s*#279 · round 1: 1 CI round, merged$/,
     ])
-    await expect(steps(page).locator('[data-cockpit-chip]')).toHaveText(['#281', '#280', '#280', '#279', '#279'])
-    // Every step has a state badge; a folded group one each for its run,
-    // CI and review, in that order.
-    await expect(groups(page).nth(1).locator('[data-cockpit-step-state]')).toHaveText(['running', 'success', 'review clean'])
-    await expect(groups(page).nth(0).locator('[data-cockpit-step-state]')).toHaveText(['needsInput', 'failed'])
-    await expect(steps(page).nth(1).locator('[data-cockpit-step-state]')).toHaveText('merged')
+    await expect(steps(page).locator('[data-cockpit-chip]')).toHaveText(['#281', '#280', '#279'])
+    // Every step has a state badge; a round one each for its run, CI and
+    // review, in that order, then how it ended.
+    await expect(rounds(page).nth(1).locator('[data-cockpit-step-state]')).toHaveText(['Succeeded', 'success', 'review clean', 'merged'])
+    await expect(rounds(page).nth(0).locator('[data-cockpit-step-state]')).toHaveText(['needsInput', 'failed'])
+    await expect(rounds(page).nth(2).locator('[data-cockpit-step-state]')).toHaveText(['Succeeded', 'success', 'merged'])
     for (const s of await steps(page).all()) {
       await expect(s.locator('[data-cockpit-step-state]').first()).toBeVisible()
       // One line: the summary is clipped, never wrapped (the toggle is a
@@ -212,25 +247,25 @@ for (const width of [375, 1280]) {
     expect(problems).toEqual([])
   })
 
-  test(`a group opens with Enter and Space on its trigger@${width}`, async ({ page, baseURL }) => {
+  test(`a round opens with Enter and Space on its trigger@${width}`, async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath, width)
     await trigger(page, 0).focus()
     await page.keyboard.press('Enter')
     await expect(trigger(page, 0)).toHaveAttribute('aria-expanded', 'true')
-    await expect(groups(page).nth(0).getByText('Pipeline failed on #281')).toBeVisible()
-    await expect(groups(page).nth(0).getByText('Run 2 needs input')).toBeVisible()
+    await expect(rounds(page).nth(0).getByText('Pipeline failed on #281')).toBeVisible()
+    await expect(rounds(page).nth(0).getByText('Run 2 needs input')).toBeVisible()
     await page.keyboard.press('Space')
     await expect(trigger(page, 0)).toHaveAttribute('aria-expanded', 'false')
     await trigger(page, 2).focus()
     await page.keyboard.press('Space')
     await expect(trigger(page, 2)).toHaveAttribute('aria-expanded', 'true')
-    await expect(groups(page).nth(2).getByText('Pipeline passed on #279')).toBeVisible()
+    await expect(rounds(page).nth(2).getByText('Pipeline passed on #279')).toBeVisible()
     expect(problems).toEqual([])
   })
 
-  test(`two groups of one issue, split by a shown event, open on their own@${width}`, async ({ page, baseURL }) => {
-    const { problems } = await open(page, baseURL, cockpitPath, width, splitIssue)
-    await expect(groups(page)).toHaveCount(2)
+  test(`two rounds of one issue open on their own@${width}`, async ({ page, baseURL }) => {
+    const { problems } = await open(page, baseURL, cockpitPath, width, twoRounds)
+    await expect(rounds(page)).toHaveCount(2)
     await toggle(page, 0)
     await expect(trigger(page, 0)).toHaveAttribute('aria-expanded', 'true')
     await expect(trigger(page, 1)).toHaveAttribute('aria-expanded', 'false')
@@ -245,11 +280,11 @@ for (const width of [375, 1280]) {
   test(`25 steps show 20, Show older the rest@${width}`, async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath, width, manySteps)
     await expect(steps(page)).toHaveCount(20)
-    await expect(steps(page).first()).toContainText('Pilot note 25 on #281')
+    await expect(steps(page).first()).toContainText('Pilot note 25 on %14')
     const older = stream(page).getByRole('button', { name: 'Show older' })
     await older.click()
     await expect(steps(page)).toHaveCount(25)
-    await expect(steps(page).last()).toContainText('Pilot note 1 on #281')
+    await expect(steps(page).last()).toContainText('Pilot note 1 on %14')
     await expect(older).toHaveCount(0)
     expect(problems).toEqual([])
   })
@@ -260,10 +295,10 @@ for (const width of [375, 1280]) {
     await expect(page).toHaveURL(/\/milestones\/14\?tab=cockpit#issue-279$/)
     const filter = stream(page).locator('[data-cockpit-filter]')
     await expect(filter).toHaveText('#279')
-    await expect(steps(page).locator('[data-cockpit-chip]')).toHaveText(['#279', '#279'])
+    await expect(steps(page).locator('[data-cockpit-chip]')).toHaveText(['#279'])
     await filter.click()
     await expect(page).toHaveURL(/\/milestones\/14\?tab=cockpit$/)
-    await expect(steps(page)).toHaveCount(5)
+    await expect(steps(page)).toHaveCount(3)
     await expect(filter).toHaveCount(0)
     // A click on a step's chip sets the filter and the hash.
     await steps(page).first().locator('[data-cockpit-chip]').click()
@@ -272,7 +307,7 @@ for (const width of [375, 1280]) {
     await expect(filter).toHaveText('#281')
     // A link on the page (a hash change) does the same.
     await page.evaluate(() => (location.hash = '#issue-280'))
-    await expect(steps(page)).toHaveCount(2)
+    await expect(steps(page)).toHaveCount(1)
     await expect(filter).toHaveText('#280')
     expect(problems).toEqual([])
   })
@@ -292,13 +327,17 @@ for (const width of [375, 1280]) {
     await page.clock.runFor(2500)
     await expect(card).not.toHaveClass(/event-highlight/)
 
-    // A new #event- hash on the page is followed again: a folded CI event
-    // opens its group.
+    // A new #event- hash on the page is followed again: a CI event opens
+    // its round and its part, and no other part.
     const ci = oldestFirst.find((e) => e.summary === 'Pipeline passed on #280')!
     await page.evaluate((id) => (location.hash = `#event-${id}`), ci.id)
     const ciCard = page.locator(`main #event-${ci.id}`)
     await expect(ciCard).toBeInViewport()
     await expect(ciCard).toBeFocused()
+    const round = rounds(page).filter({ hasText: '#280 · round 1' })
+    await expect(round.locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    await expect(round.locator('[data-cockpit-part]').filter({ has: page.locator(`#event-${ci.id}`) }).locator('[data-cockpit-part-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    await expect(round.locator('[data-cockpit-part-body]')).toHaveCount(1)
     expect(problems).toEqual([])
   })
 
@@ -371,22 +410,23 @@ for (const width of [375, 1280]) {
     expect(opened.problems).toEqual([])
   })
 
-  test(`Expand all opens every group, search narrows the stream@${width}`, async ({ page, baseURL }) => {
+  test(`Expand all opens every round but no part, search narrows the stream@${width}`, async ({ page, baseURL }) => {
     const opened = await open(page, baseURL, cockpitPath, width)
-    await expect(groups(page)).toHaveCount(3)
+    await expect(rounds(page)).toHaveCount(3)
     await stream(page).getByRole('switch', { name: 'Expand all' }).click()
     for (let i = 0; i < 3; i++) await expect(trigger(page, i)).toHaveAttribute('aria-expanded', 'true')
     await expect(stream(page).getByText('Review round 1: clean')).toBeVisible()
+    await expect(stream(page).locator('[data-cockpit-part]')).toHaveCount(12)
+    await expect(partBodies(page)).toHaveCount(0)
 
     const search = stream(page).getByRole('searchbox', { name: 'Search the Cockpit' })
     await search.fill('merged')
     await search.press('Enter')
-    await expect(steps(page)).toHaveCount(2)
-    await expect(groups(page)).toHaveCount(0)
+    await expect(steps(page).locator('[data-cockpit-step-toggle]')).toHaveText([/^Agent\s*#280: merged$/, /^Agent\s*#279: merged$/])
     expect(opened.searches).toEqual(['merged'])
     await search.fill('')
     await search.press('Enter')
-    await expect(groups(page)).toHaveCount(3)
+    await expect(rounds(page)).toHaveCount(3)
     expect(opened.problems).toEqual([])
   })
 
@@ -401,7 +441,7 @@ for (const width of [375, 1280]) {
       await expect(row(page, 281)).toBeVisible()
       await expect(page.locator('main [data-problem-page] [data-problem-thread]').first()).toBeVisible()
       await expect(page.locator('main [data-problem-page]')).toBeInViewport()
-      await expect(groups(page)).toHaveCount(3)
+      await expect(rounds(page)).toHaveCount(3)
       expect(problems).toEqual([])
     })
   }
@@ -411,7 +451,7 @@ for (const width of [375, 1280]) {
   // Now & next sidebar (milestone-panel.spec.ts) and its steps.
   test(`a running issue loads no transcript in the Cockpit@${width}`, async ({ page, baseURL }) => {
     const opened = await open(page, baseURL, cockpitPath, width, oldestFirst, { transcript: true })
-    await expect(groups(page)).toHaveCount(3)
+    await expect(rounds(page)).toHaveCount(3)
     await expect(pinned(page)).toBeVisible()
     expect(opened.transcripts).toEqual([])
     expect(opened.problems).toEqual([])
@@ -437,7 +477,7 @@ for (const width of [375, 1280]) {
     })
   }
 
-  // axe (WCAG 2.2 AA) on the whole Cockpit with a group open, light and
+  // axe (WCAG 2.2 AA) on the whole Cockpit with a round and a part open, light and
   // dark. color-contrast is left out: it is the rule of R6 (#641) that no
   // requirement of this milestone covers, listed in known-a11y.ts for the
   // pinned cards and the event cards (stream-milestone-cockpit, once
@@ -447,12 +487,16 @@ for (const width of [375, 1280]) {
     test(`axe is green on the Cockpit in ${colorScheme}@${width}`, async ({ page, baseURL }) => {
       await page.emulateMedia({ colorScheme })
       const { problems } = await open(page, baseURL, cockpitPath, width, oldestFirst, { transcript: true })
-      await expect(groups(page)).toHaveCount(3)
+      await expect(rounds(page)).toHaveCount(3)
       await expect(row(page, 281)).toBeVisible()
       await toggle(page, 0)
-      await expect(groups(page).nth(0).getByText('Pipeline failed on #281')).toBeVisible()
-      // axe after the step's open animation: mid-way its targets overlap.
-      await groups(page)
+      await expect(rounds(page).nth(0).getByText('Pipeline failed on #281')).toBeVisible()
+      const part = rounds(page).nth(0).locator('[data-cockpit-part-toggle]').first()
+      await part.click()
+      await expect(part).toHaveAttribute('aria-expanded', 'true')
+      await expect(rounds(page).nth(0).locator('[data-cockpit-part-body]')).toBeVisible()
+      // axe after the open animations: mid-way their targets overlap.
+      await rounds(page)
         .nth(0)
         .evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)))
       const results = await new AxeBuilder({ page })
@@ -472,19 +516,25 @@ test('every step of the Cockpit has a state badge@1280', async ({ page, baseURL 
   const held = ev('hold.set', 7, 281, '#281 held: CI is red')
   const { problems } = await open(page, baseURL, cockpitPath, 1280, [...withReleases, held, ev('run.started', 4, 282, 'Run 3 started on #282')])
   await expect(steps(page).first().locator('[data-cockpit-step-state]')).toHaveText('running')
-  const n = await steps(page).count()
-  expect(n).toBeGreaterThan(8)
-  await expect(steps(page).filter({ has: page.locator('[data-cockpit-step-state]') })).toHaveCount(n)
-  await expect(steps(page).filter({ hasText: '#281 held: CI is red' }).locator('[data-cockpit-step-state]')).toHaveText('held')
-  await expect(steps(page).filter({ hasText: 'Autopilot paused' }).locator('[data-cockpit-step-state]')).toHaveText('paused')
-  await expect(steps(page).filter({ hasText: 'Release 4 after #281' }).locator('[data-cockpit-step-state]')).toHaveText('decided')
+  // #282's round, the pause, #281's round, release 4, #280's and #279's
+  // rounds, release 3.
+  await expect(steps(page)).toHaveCount(7)
+  await expect(steps(page).filter({ has: page.locator('[data-cockpit-step-state]') })).toHaveCount(7)
+  const r281 = rounds(page).filter({ hasText: '#281 · round 2' })
+  await expect(r281.locator('[data-cockpit-step-toggle]')).toContainText('#281 · round 2: 1 CI round, held')
+  await expect(r281.locator('[data-cockpit-step-state]')).toHaveText(['needsInput', 'failed', 'held'])
+  const pause = stream(page).locator('[data-story="pause"]')
+  await expect(pause.locator('[data-cockpit-step-toggle]')).toContainText('Paused: Autopilot paused · resumed')
+  await expect(pause.locator('[data-cockpit-step-state]')).toHaveText('resumed')
+  const release = stream(page).locator('[data-story="release"]').filter({ hasText: 'Release · decided' })
+  await expect(release.locator('[data-cockpit-step-state]')).toHaveText('decided')
   expect(problems).toEqual([])
 })
 
 // R3 and R4 of "Desk: every Cockpit step shows its state": a thread of the
 // bot's comments says Pilot and its newest comment, yours says You, another
-// user's their @name; a lone finished run counts as a run.
-test('comment steps name Pilot, You or @name with the newest comment; a lone finished run is a run@1280', async ({ page, baseURL }) => {
+// user's their @name; a lone finished run is a round of its own.
+test('comment steps name Pilot, You or @name with the newest comment; a lone finished run is a round@1280', async ({ page, baseURL }) => {
   const note = (minutes: number, issueIID: number, actor: string, body: string, bot = false) => ({
     ...ev('note', minutes, issueIID, `${actor} commented on #${issueIID}`, { noteable: 'issue', body, ...(bot && { bot }) }),
     actor,
@@ -504,7 +554,85 @@ test('comment steps name Pilot, You or @name with the newest comment; a lone fin
   await expect(bots).not.toContainText('operator-ai commented')
   await expect(line('Looks good, thanks').locator('.actor')).toHaveText('You')
   await expect(line('Can we split this?').locator('.actor')).toHaveText('@kim')
-  const run = line('#282 · 1 run')
+  const run = rounds(page)
+  await expect(run.locator('[data-cockpit-step-toggle]')).toHaveText(/^Agent\s*#282$/)
   await expect(run.locator('[data-cockpit-step-state]')).toHaveText('Succeeded')
+  expect(problems).toEqual([])
+})
+
+// Story steps (R4 of "Desk: Cockpit steps group what belongs together") on
+// storyEvents: the finish on top, release 6, then #919's rounds 2 and 1,
+// with no hold, lift or merge step of their own.
+const storyRound = (page: Page, n: number) => rounds(page).filter({ hasText: `#919 · round ${n}` })
+for (const width of [375, 1280]) {
+  test(`a round per run, a release and the finish are one step each@${width}`, async ({ page, baseURL }) => {
+    const { problems } = await open(page, baseURL, cockpitPath, width, storyEvents)
+    await expect(steps(page)).toHaveCount(4)
+    expect(await steps(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-story')))).toEqual(['finish', 'release', 'round', 'round'])
+    await expect(steps(page).locator('[data-cockpit-step-toggle] .summary')).toHaveText([
+      'Milestone done · released 2026.12.12 · retrospective · 1 comment',
+      /^Release 2026\.12\.11 · /,
+      '#919 · round 2: 1 push, 2 CI rounds, review clean, held, lifted, merged',
+      '#919 · round 1: 1 push, 1 CI round, held',
+    ])
+    await expect(storyRound(page, 2).locator('[data-cockpit-step-state]')).toHaveText(['Succeeded', 'Passed', 'review clean', 'merged'])
+    await expect(storyRound(page, 1).locator('[data-cockpit-step-state]')).toHaveText(['Failed', 'Failed', 'held'])
+    // The finish keeps its tracking issue's chip.
+    await expect(steps(page).locator('[data-cockpit-chip]')).toHaveText(['#900', '#919', '#919'])
+    await expect(stream(page).locator('[data-step-type="event"]')).toHaveCount(0)
+
+    // Opened, a round shows one line per part, oldest first: the actor,
+    // the summary, the badge and the time; every part closed.
+    await storyRound(page, 2).locator('[data-cockpit-step-toggle]').click()
+    const parts = storyRound(page, 2).locator('[data-cockpit-part]')
+    await expect(parts.locator('.summary')).toHaveText([
+      'Run 2 started on #919',
+      'Run 2 succeeded on #919',
+      'Pushed 2 commits to !919',
+      'Pipeline failed on #919 again',
+      'Pipeline passed on #919',
+      'Review round 1: clean on #919',
+      '#919 held: waiting for release 6',
+      '#919 hold lifted',
+      'Merged !919 Refund webhooks',
+    ])
+    await expect(parts.locator('[data-cockpit-part-state]')).toHaveText(['running', 'Succeeded', 'pushed', 'Failed', 'Passed', 'review clean', 'held', 'lifted', 'merged'])
+    await expect(parts.locator('[data-cockpit-part-toggle] time')).toHaveCount(9)
+    for (const t of await parts.locator('[data-cockpit-part-toggle]').all()) await expect(t).toHaveAttribute('aria-expanded', 'false')
+    await expect(partBodies(page)).toHaveCount(0)
+
+    // A part opens to its card, and only that part.
+    const ciPart = parts.filter({ hasText: 'Pipeline passed on #919' })
+    await ciPart.locator('[data-cockpit-part-toggle]').click()
+    await expect(ciPart.locator('[data-cockpit-part-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    await expect(ciPart.locator(`#event-${ciPassed.id}`)).toBeVisible()
+    await expect(partBodies(page)).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await innerScrollers(page)).toEqual([])
+    expect(problems).toEqual([])
+  })
+}
+
+test('an #event- link to a CI event in a round opens that round and that part@1280', async ({ page, baseURL }) => {
+  const { problems } = await open(page, baseURL, `${milestonePath}#event-${ciPassed.id}`, 1280, storyEvents)
+  await expect(page).toHaveURL(new RegExp(`/milestones/14\\?tab=cockpit#event-${ciPassed.id}$`))
+  const card = page.locator(`main #event-${ciPassed.id}`)
+  await expect(card).toBeInViewport()
+  await expect(card).toBeFocused()
+  await expect(storyRound(page, 2).locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(storyRound(page, 2).locator('[data-cockpit-part]').filter({ has: page.locator(`#event-${ciPassed.id}`) }).locator('[data-cockpit-part-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(partBodies(page)).toHaveCount(1)
+  await expect(storyRound(page, 1).locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'false')
+  expect(problems).toEqual([])
+})
+
+test('Expand all opens the story steps, not their parts@1280', async ({ page, baseURL }) => {
+  const { problems } = await open(page, baseURL, cockpitPath, 1280, storyEvents)
+  await expect(steps(page)).toHaveCount(4)
+  await stream(page).getByRole('switch', { name: 'Expand all' }).click()
+  for (const t of await steps(page).locator('[data-cockpit-step-toggle]').all()) await expect(t).toHaveAttribute('aria-expanded', 'true')
+  // The finish's 5 parts, release 6's 3, round 2's 9 and round 1's 5.
+  await expect(stream(page).locator('[data-cockpit-part]')).toHaveCount(22)
+  await expect(partBodies(page)).toHaveCount(0)
   expect(problems).toEqual([])
 })

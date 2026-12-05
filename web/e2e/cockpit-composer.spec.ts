@@ -155,13 +155,13 @@ for (const width of [390, 1280]) {
     expect(olderLast, 'Show older is last').toBe(true)
 
     // The newest step: the newest question, its state line and its answer
-    // under it; then #300's merge.
+    // under it; then #300's round with its merge.
     const latest = steps.first()
     await expect(latest).toHaveAttribute('data-actor', 'you')
     await expect(latest.locator('[data-cockpit-step-toggle]')).toHaveText(/^You\s*Question 0$/)
     await expect(latest.locator('[data-cockpit-message-state]')).toHaveText('Answered')
     await expect(latest.locator('[data-cockpit-answers]')).toContainText('Answer 0')
-    await expect(steps.nth(1).locator('[data-cockpit-step-toggle]')).toHaveText(/^CI\s*Merged !400 Change 0$/)
+    await expect(steps.nth(1).locator('[data-cockpit-step-toggle]')).toHaveText(/^Agent\s*#300: merged$/)
 
     // Show older shows the rest and asks the server for its older page.
     await page.getByRole('button', { name: 'Show older' }).click()

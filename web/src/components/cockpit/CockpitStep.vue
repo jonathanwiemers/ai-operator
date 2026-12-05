@@ -11,19 +11,23 @@ import type { CockpitScope, CockpitStep } from '../../stream'
 import type { ProjectDetail, PromptView } from '../../types'
 import Badge from '../Badge.vue'
 import EventCard from '../stream/EventCard.vue'
+import CockpitPart from './CockpitPart.vue'
 
 // CockpitStep is one step of the Cockpit feed (R7 of "Desk: one scroll,
 // newest first", Decisions 6 and 7): one line, closed by default, with the
 // actor, the summary, the issue chip (filter), its state badges and the time.
 // Opened it shows today's cards: the event's, a group's events', a note
 // thread's, an owner message's. An owner message keeps its state line and
-// the pilot's answers visible under the line. Expand all opens every step;
-// reveal opens it for an #event-<id> link. filterable: the chip filters the
+// the pilot's answers visible under the line. A story step opens to its part
+// lines (CockpitPart), oldest first. Expand all opens every step, not its
+// parts; reveal opens it for an #event-<id> link, and revealEvent the part
+// with that event. filterable: the chip filters the
 // feed (not on the Overview, where issue numbers repeat across projects).
 const props = defineProps<{
   step: CockpitStep
   expandAll: boolean
   reveal?: boolean
+  revealEvent?: number
   filterable?: boolean
   project?: ProjectDetail | null
   prompts?: PromptView[]
@@ -88,7 +92,7 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
 </script>
 
 <template>
-  <li class="step" data-cockpit-step :data-actor="step.actor" :data-step-type="step.type">
+  <li class="step" data-cockpit-step :data-actor="step.actor" :data-step-type="step.type" :data-story="step.type === 'story' ? step.story : undefined">
     <div class="line">
       <UButton
         color="neutral"
@@ -146,9 +150,21 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
     </ol>
     <UCollapsible v-model:open="open">
       <template #content>
-        <ol class="cards body" data-cockpit-step-body>
-          <template v-if="step.type === 'group' || step.type === 'story'">
-            <li v-for="e in step.type === 'group' ? step.events : step.parts" :key="`${e.kind}:${e.id}`">
+        <ol v-if="step.type === 'story'" class="parts body" data-cockpit-step-body>
+          <CockpitPart
+            v-for="e in step.parts"
+            :key="`${e.kind}:${e.id}`"
+            :event="e"
+            :reveal="reveal && revealEvent === e.id"
+            :project="project"
+            :prompts="prompts"
+            :can-steer="canSteer"
+            @posted="emit('posted')"
+          />
+        </ol>
+        <ol v-else class="cards body" data-cockpit-step-body>
+          <template v-if="step.type === 'group'">
+            <li v-for="e in step.events" :key="`${e.kind}:${e.id}`">
               <EventCard :event="e" :project="project" :prompts="prompts" :can-steer="canSteer" @posted="emit('posted')" />
             </li>
           </template>
@@ -222,6 +238,13 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
 .cards {
   display: grid;
   gap: 10px;
+  margin: 0;
+  padding: 0 0 4px 16px;
+  list-style: none;
+}
+.parts {
+  display: grid;
+  gap: 2px;
   margin: 0;
   padding: 0 0 4px 16px;
   list-style: none;

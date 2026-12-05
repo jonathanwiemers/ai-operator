@@ -79,7 +79,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, width
 
 const tabs = (page: Page) => page.locator('main [data-stream-head]').getByRole('navigation', { name: 'View' }).getByRole('link')
 const pinnedMilestone = (page: Page, iid: number) => page.locator(`main [data-pinned-milestone="${iid}"]`)
-const groups = (page: Page) => page.locator('main [data-cockpit-stream] [data-cockpit-step][data-step-type="group"]')
+const rounds = (page: Page) => page.locator('main [data-cockpit-stream] [data-cockpit-step][data-story="round"]')
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Now & next' })
 // The Now strip by its data attribute: while the modal slide-over is open,
 // the page behind it is hidden from role queries.
@@ -113,34 +113,44 @@ async function expectCockpit(page: Page) {
   await expect(checkout.locator('[data-pinned-cockpit]')).toHaveAttribute('href', `${projectPath}/milestones/12?tab=cockpit`)
   await expect(payments.locator('[data-pinned-cockpit]')).toHaveAttribute('href', `${projectPath}/milestones/14?tab=cockpit`)
 
-  // One feed of steps, the newest on top: #277's group of %12 (3 min ago),
-  // then #281's of %14 further down; each group one closed line. The
+  // One feed of steps, the newest on top: #277's round of %12 (3 min ago),
+  // then #281's of %14 and #276's of %12 further down ("Desk: Cockpit steps
+  // group what belongs together"); each round one closed line. The
   // milestone chips come with R9 of "Desk: one scroll, newest first".
-  await expect(groups(page)).toHaveCount(2)
-  await expect(groups(page).nth(0).locator('[data-cockpit-step-toggle]')).toContainText('#277 ·')
-  await expect(groups(page).nth(1).locator('[data-cockpit-step-toggle]')).toContainText('#281 ·')
-  await expect(groups(page).nth(1).locator('[data-cockpit-chip]')).toHaveText('#281')
-  // Milestone chips (R9): each step links to its milestone's Cockpit.
-  await expect(groups(page).nth(0).locator('[data-cockpit-milestone-chip]')).toHaveAttribute('href', `${projectPath}/milestones/12?tab=cockpit`)
-  await expect(groups(page).nth(1).locator('[data-cockpit-milestone-chip]')).toHaveText('%14')
-  await expect(groups(page).nth(1).locator('[data-cockpit-milestone-chip]')).toHaveAttribute('href', `${projectPath}/milestones/14?tab=cockpit`)
-  for (const n of [0, 1]) await expect(groups(page).nth(n).locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'false')
+  await expect(rounds(page)).toHaveCount(3)
+  await expect(rounds(page).nth(0).locator('[data-cockpit-step-toggle]')).toContainText('#277 · round 3: 1 CI round, review: 2 findings')
+  await expect(rounds(page).nth(1).locator('[data-cockpit-step-toggle]')).toContainText('#281 · round 2: 1 CI round, question')
+  await expect(rounds(page).nth(2).locator('[data-cockpit-step-toggle]')).toContainText('#276: merged')
+  await expect(rounds(page).nth(1).locator('[data-cockpit-chip]')).toHaveText('#281')
+  // Milestone chips (R9): each round links to its milestone's Cockpit.
+  const chips = rounds(page).locator('[data-cockpit-milestone-chip]')
+  await expect(chips).toHaveText(['%12', '%14', '%12'])
+  for (const [n, iid] of [[0, 12], [1, 14], [2, 12]] as const) await expect(chips.nth(n)).toHaveAttribute('href', `${projectPath}/milestones/${iid}?tab=cockpit`)
+  for (const n of [0, 1, 2]) await expect(rounds(page).nth(n).locator('[data-cockpit-step-toggle]')).toHaveAttribute('aria-expanded', 'false')
 
   // No composer (D9).
   await expect(page.locator('main [data-cockpit-composer]')).toHaveCount(0)
 }
 
 for (const width of [1280, 390]) {
-  test(`a project's Cockpit shows both milestones' cards and groups, no composer@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+  test(`a project's Cockpit shows both milestones' cards and rounds, no composer@${width}`, journeyAt(width), async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, cockpitPath, width)
     await expectCockpit(page)
 
-    // A group opens by keyboard and shows its event cards.
-    const trigger = groups(page).nth(0).locator('[data-cockpit-step-toggle]')
+    // A round opens by keyboard to its part lines, and a part to its card.
+    const trigger = rounds(page).nth(0).locator('[data-cockpit-step-toggle]')
     await trigger.focus()
     await page.keyboard.press('Enter')
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await expect(groups(page).nth(0).locator('[data-cockpit-step-body] li').first()).toBeVisible()
+    const part = rounds(page).nth(0).locator('[data-cockpit-part-toggle]').first()
+    await expect(part).toBeVisible()
+    await part.focus()
+    await page.keyboard.press('Enter')
+    await expect(part).toHaveAttribute('aria-expanded', 'true')
+    await expect(rounds(page).nth(0).locator('[data-cockpit-part-body]')).toBeVisible()
+    await rounds(page)
+      .nth(0)
+      .evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)))
 
     // On a phone the fixed bottom bar covers what scrolled under it, which
     // axe's target-size counts as obscured: the viewport takes the whole

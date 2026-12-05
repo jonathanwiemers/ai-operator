@@ -1,6 +1,7 @@
 // Decisions in the Cockpit's feed (R5 of "Desk: the Cockpit newest first by
 // issue", R7 of "Desk: one scroll, newest first"): a decision.recorded
-// event is a Pilot step, one line with its ID and title, that opens to the
+// event is a Pilot part of its issue's round ("Desk: Cockpit steps group
+// what belongs together"), one line with its ID and title, that opens to the
 // decision card with its ID, title and choice; Revisit there posts the same command as on
 // the Decisions tab; the ID opens the tab at the card; a superseded decision
 // says "Superseded by D…"; a decision the store no longer has shows the
@@ -117,21 +118,40 @@ async function open(page: Page, baseURL: string | undefined, path: string, width
   return { problems, posts }
 }
 
-// steps: the steps of issue iid (its chip). expandAll opens every step.
+// steps: the steps of issue iid (its chip). openDecision opens the round
+// of issue iid and its decision part; openAll opens every step (Expand
+// all) and then every part, which Expand all leaves closed.
 const steps = (page: Page, iid: number) =>
   page.locator('main [data-cockpit-step]').filter({ has: page.locator('[data-cockpit-chip]', { hasText: new RegExp(`^#${iid}$`) }) })
-const expandAll = (page: Page) => page.locator('main [data-cockpit-stream]').getByRole('switch', { name: 'Expand all' }).click()
+const partToggles = (page: Page) => page.locator('main [data-cockpit-stream] [data-cockpit-part][data-kind="decision.recorded"] [data-cockpit-part-toggle]')
+const openDecision = async (page: Page, iid: number) => {
+  await steps(page, iid).locator('[data-cockpit-step-toggle]').click()
+  await steps(page, iid).locator('[data-cockpit-part-toggle]').first().click()
+}
+const openAll = async (page: Page) => {
+  await page.locator('main [data-cockpit-stream]').getByRole('switch', { name: 'Expand all' }).click()
+  await expect(partToggles(page)).toHaveCount(4)
+  for (const t of await partToggles(page).all()) {
+    await t.click()
+    await expect(t).toHaveAttribute('aria-expanded', 'true')
+  }
+}
 const item = (page: Page, iid: number, id: string) =>
   steps(page, iid).locator('[data-cockpit-decision]').filter({ has: page.getByRole('link', { name: id, exact: true }) })
 
 test.describe('decisions in the Cockpit feed', () => {
-  test('a decision is a Pilot step that opens to its ID, title and choice', journeyAt(1280), async ({ page, baseURL }) => {
+  test('a decision is a Pilot part of its round that opens to its ID, title and choice', journeyAt(1280), async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath)
     const step = steps(page, 281)
-    await expect(step).toHaveAttribute('data-actor', 'pilot')
-    await expect(step.locator('[data-cockpit-step-toggle]')).toHaveText(/^Pilot\s*D281-2 Refund in the order currency$/)
-    await expect(step.locator('[data-cockpit-decision]')).toHaveCount(0)
+    await expect(step).toHaveAttribute('data-story', 'round')
+    await expect(step.locator('[data-cockpit-step-toggle]')).toHaveText(/^Agent\s*#281: decision$/)
     await step.locator('[data-cockpit-step-toggle]').click()
+    const part = step.locator('[data-cockpit-part]')
+    await expect(part.locator('.actor')).toHaveText('Pilot')
+    await expect(part.locator('.summary')).toHaveText('D281-2 Refund in the order currency')
+    await expect(part.locator('[data-cockpit-part-state]')).toHaveText('decision')
+    await expect(step.locator('[data-cockpit-decision]')).toHaveCount(0)
+    await part.locator('[data-cockpit-part-toggle]').click()
     const d = item(page, 281, 'D281-2')
     await expect(d).toBeVisible()
     await expect(d).toContainText('Refund in the order currency')
@@ -142,7 +162,7 @@ test.describe('decisions in the Cockpit feed', () => {
 
   test('a superseded decision says Superseded by', async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath)
-    await expandAll(page)
+    await openAll(page)
     await expect(item(page, 280, 'D280-1').locator('[data-superseded]')).toHaveText('Superseded by D281-2')
     await expect(item(page, 280, 'D280-2').locator('[data-superseded]')).toHaveCount(0)
     expect(problems).toEqual([])
@@ -150,7 +170,7 @@ test.describe('decisions in the Cockpit feed', () => {
 
   test('a decision the store no longer has shows the event without Revisit', async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath)
-    await expandAll(page)
+    await openAll(page)
     const d = steps(page, 279).locator('[data-cockpit-decision]')
     await expect(d).toContainText('D279-1')
     await expect(d).toContainText('One endpoint per refund')
@@ -164,7 +184,7 @@ test.describe('decisions in the Cockpit feed', () => {
     await expect.poll(() => posts.length).toBe(1)
 
     await page.goto(cockpitPath)
-    await expandAll(page)
+    await openAll(page)
     await item(page, 280, 'D280-2').getByRole('button', { name: 'Revisit D280-2' }).click()
     await expect.poll(() => posts.length).toBe(2)
     const [tab, thread] = posts as [Post, Post]
@@ -180,7 +200,7 @@ test.describe('decisions in the Cockpit feed', () => {
 
   test('the ID opens the Decisions tab at the card', journeyAt(1280), async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpitPath)
-    await expandAll(page)
+    await openAll(page)
     await item(page, 280, 'D280-2').getByRole('link', { name: 'D280-2', exact: true }).click()
     await expect(page).toHaveURL(/\?tab=decisions#D280-2$/)
     await expect(page.locator('main #D280-2[data-decision]')).toBeInViewport()
@@ -215,7 +235,7 @@ test.describe('decisions in the Cockpit feed', () => {
       w.EventSource = FakeEventSource
     })
     const { problems } = await open(page, baseURL, cockpitPath)
-    await steps(page, 281).locator('[data-cockpit-step-toggle]').click()
+    await openDecision(page, 281)
     const choice = item(page, 281, 'D281-2').locator('[data-cockpit-decision-choice]')
     const stored = 'The order currency, converted back by the provider'
     await expect(choice).toContainText(stored)
@@ -242,7 +262,7 @@ test.describe('decisions in the Cockpit feed', () => {
   for (const width of [1280, 390]) {
     test(`axe is green with decisions in the feed@${width}`, async ({ page, baseURL }) => {
       const { problems } = await open(page, baseURL, cockpitPath, width)
-      await expandAll(page)
+      await openAll(page)
       await expect(item(page, 281, 'D281-2')).toBeVisible()
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

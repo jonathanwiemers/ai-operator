@@ -453,8 +453,10 @@ test.describe('prompt card', () => {
       // The prompt.posted row of the Cockpit's stream (e2e/fixtures/overview.ts): the
       // question from status, its state and a link to the card (R9).
       const stream = page.locator('main [data-cockpit-stream]')
-      // Steps are closed lines (R7); Expand all opens the prompt's step.
+      // Steps are closed lines (R7); Expand all opens the prompt's round,
+      // and its part opens to the card.
       await stream.getByRole('switch', { name: 'Expand all' }).click()
+      await stream.locator('[data-cockpit-part][data-kind="prompt.posted"] [data-cockpit-part-toggle]').click()
       await expect(stream.locator(`[data-prompt="${refundsPrompt.id}"]`)).toHaveCount(0)
       const row = stream.locator('.ev [data-prompt-row]')
       await expect(row).toHaveCount(1)

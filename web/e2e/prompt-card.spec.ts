@@ -143,8 +143,10 @@ for (const size of widths) {
   test(`the Cockpit's stream shows an open prompt as one row without buttons, the row leads to its thread@${size.width}`, async ({ page, baseURL }) => {
     const { problems } = await open(page, baseURL, cockpit, size, undefined, false)
     const events = page.locator('main [data-cockpit-stream]')
-    // Steps are closed lines (R7); Expand all opens the prompt's step.
+    // Steps are closed lines (R7); Expand all opens the prompt's round, and
+    // its part opens to the card.
     await events.getByRole('switch', { name: 'Expand all' }).click()
+    await events.locator('[data-cockpit-part][data-kind="prompt.posted"] [data-cockpit-part-toggle]').click()
     const row = events.locator('[data-prompt-row]')
     await expect(row).toHaveCount(1)
     await expect(row.getByRole('link', { name: `${refundsPrompt.id} asked:` })).toBeVisible()

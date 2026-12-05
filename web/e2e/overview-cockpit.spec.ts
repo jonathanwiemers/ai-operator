@@ -125,6 +125,9 @@ async function expectCockpit(page: Page) {
   await expect(steps.first().locator('[data-cockpit-step-toggle]')).toContainText('Merged !12 Health check')
   await expect(steps.filter({ hasText: 'Merged !298 Guest checkout: address form' }).first()).toBeVisible()
   await expect(groups(page).first()).toBeVisible()
+  // The Overview keeps its per-project fold: no rounds, pairs or finish
+  // ("Desk: Cockpit steps group what belongs together", D6).
+  await expect(page.locator('main [data-cockpit-stream] [data-step-type="story"]')).toHaveCount(0)
   // Every step has a state badge next to its chips.
   await expect(steps.filter({ has: page.locator('[data-cockpit-step-state]') })).toHaveCount(await steps.count())
   await expect(steps.first().locator('[data-cockpit-step-state]')).toHaveText('merged')

@@ -383,9 +383,9 @@ export const cockpitClass: Record<StreamKind, CockpitClass> = {
   checkpoint: 'folded',
 }
 
-// The kinds an issue's round holds (cockpitFeed with stories): everything
-// of one issue from one agent run up to its next. A Record over StreamKind
-// fails the type check on a new kind.
+// The kinds an issue's round holds (cockpitFeed, scopes milestone and
+// project): everything of one issue from one agent run up to its next. A
+// Record over StreamKind fails the type check on a new kind.
 export const roundKind: Record<StreamKind, boolean> = {
   'run.started': true,
   'run.finished': true,
@@ -437,8 +437,8 @@ const isRelease = (k: StreamKind) => k === 'release.decided' || k === 'release.s
 const noteable = (e: StreamEvent) => e.data.noteable ?? (e.mergeRequestIID ? 'mr' : 'issue')
 
 // storyBuckets maps each event of a pair or of a milestone's finish to its
-// story and bucket (cockpitFeed with stories); events in no bucket are left
-// out. Each event gets one bucket, the finish first:
+// story and bucket (cockpitFeed, scopes milestone and project); events in
+// no bucket are left out. Each event gets one bucket, the finish first:
 //   - finish: from a milestone's first loaded autopilot Done, every Done,
 //     its retrospective, its final releases (data.final; all events of a
 //     releaseID one of which is final), and the bot's notes on its tracking
@@ -589,7 +589,7 @@ const stepPlace = (e: StreamEvent) => ({
 // project. issue keeps only the steps of that issue. A comment thread's
 // actor is its newest note's author: pilot for the bot account, you for me
 // (the viewer's GitLab username), else person with its author.
-// With stories (scopes milestone and project), the roundKind events of one
+// With scopes milestone and project, the roundKind events of one
 // issue that is not its milestone's tracking issue form rounds instead: a
 // run.started opens one, and every later round event of the issue joins it
 // up to the issue's next run.started; events before the first loaded run
@@ -597,10 +597,10 @@ const stepPlace = (e: StreamEvent) => ({
 // Before rounds, storyBuckets takes the events of pairs (release, pause,
 // prompt) and of a milestone's finish: one story step per bucket, keyed by
 // its first part, actor that part's. Events of the tracking issue in no
-// bucket stay as without stories. Pure.
+// bucket stay alone. Pure.
 export function cockpitFeed(
   events: StreamEvent[],
-  opts: { scope?: CockpitScope; issue?: number; me?: string; stories?: boolean } = {},
+  opts: { scope?: CockpitScope; issue?: number; me?: string } = {},
 ): CockpitStep[] {
   const scope = opts.scope ?? 'milestone'
   const stream = events.filter((e) => !isMirroredPrompt(e))
@@ -643,7 +643,7 @@ export function cockpitFeed(
   // Each issue's rounds, oldest first, by fold key.
   type Round = { step: CockpitStep & { type: 'story' }; pos: number }
   const rounds = new Map<string, Round[]>()
-  const tracking = opts.stories && scope !== 'all' ? trackingIssues(stream) : undefined
+  const tracking = scope !== 'all' ? trackingIssues(stream) : undefined
   const roundKey = (e: StreamEvent) =>
     tracking && roundKind[e.kind] && e.issueIID != null && tracking.get(`${e.namespace}/${e.project}/${e.milestoneIID ?? ''}`) !== e.issueIID
       ? foldKey(e)

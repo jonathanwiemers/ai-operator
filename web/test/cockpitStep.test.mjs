@@ -31,8 +31,10 @@ test('actorLook names and marks every actor', () => {
 test('stepSummary is one line: the message, the group, the event', () => {
   const msg = ev('chat.user', 1, { issueIID: undefined, data: { body: 'why is #919 held?\nand more' } })
   const answer = ev('chat.agent', 2, { issueIID: undefined, data: { body: 'CI is red.', replyTo: msg.id } })
-  const steps = cockpitFeed(stream(msg, answer, ev('ci', 3), ev('push', 4), ev('pilot.acted', 5, { summary: 'fix round 4: pushed 02837098' })))
-  assert.deepEqual(steps.map(stepSummary), ['fix round 4: pushed 02837098', '#919 · 1 push, 1 CI round', 'why is #919 held?'])
+  // Without an issue: an issue's events form rounds.
+  const none = { issueIID: undefined }
+  const steps = cockpitFeed(stream(msg, answer, ev('ci', 3, none), ev('push', 4, none), ev('pilot.acted', 5, { ...none, summary: 'fix round 4: pushed 02837098' })))
+  assert.deepEqual(steps.map(stepSummary), ['fix round 4: pushed 02837098', '%5 · 1 push, 1 CI round', 'why is #919 held?'])
 })
 
 const step = (e) => ({ key: `e${e.id}`, at: e.at, actor: 'ci', namespace: 'ns', project: 'p', type: 'event', event: e })
@@ -114,7 +116,8 @@ test('stepBadges: no kind goes without a badge', () => {
 
 test('stepBadges: a group shows its run, CI and review, else its newest event', () => {
   const g = (...events) => {
-    const steps = cockpitFeed(stream(...events))
+    // Without an issue: an issue's events form rounds.
+    const steps = cockpitFeed(stream(...events.map((e) => ({ ...e, issueIID: undefined }))))
     assert.equal(steps.length, 1)
     assert.equal(steps[0].type, 'group')
     return stepBadges(steps[0])
@@ -161,8 +164,8 @@ test('stepVersion changes when a step grows', () => {
 })
 
 test('holdsEvent finds history events in events and groups, never in chat', () => {
-  const ci = ev('ci', 1)
-  const merged = ev('merged', 2)
+  const ci = ev('ci', 1, { issueIID: undefined })
+  const merged = ev('merged', 2, { issueIID: undefined })
   const msg = ev('chat.user', 3)
   const steps = cockpitFeed(stream(ci, merged, msg))
   const holder = (x) => steps.find((s) => holdsEvent(s, x))?.type
@@ -220,8 +223,8 @@ test('stepActorLabel gives a person their @name, else the actor label', () => {
 test('a story step grows a new version with each part and holds its parts ids', () => {
   const run = ev('run.started', 1)
   const ci = ev('ci', 2, { data: { state: 'success' } })
-  const s1 = cockpitFeed([run], { stories: true })[0]
-  const s2 = cockpitFeed([ci, run], { stories: true })[0]
+  const s1 = cockpitFeed([run])[0]
+  const s2 = cockpitFeed([ci, run])[0]
   assert.equal(s2.type, 'story')
   assert.equal(s1.key, s2.key)
   assert.notEqual(stepVersion(s1), stepVersion(s2))

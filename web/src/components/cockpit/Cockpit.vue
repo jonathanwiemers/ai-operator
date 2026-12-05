@@ -132,9 +132,11 @@ watch(
   { immediate: true },
 )
 
-// #event-<id>: open the step holding the event, within the window, and show
-// its card; once per hash, also when the step arrives after it.
+// #event-<id>: open the step holding the event, within the window, and, in
+// a story step, the part with the event (revealEvent), and show its card;
+// once per hash, also when the step arrives after it.
 const revealed = ref('')
+const revealEvent = ref<number>()
 let followed = ''
 watch(
   () => [route.hash, feed.value] as const,
@@ -146,6 +148,7 @@ watch(
       if (followed) stopEventCard()
       followed = ''
       revealed.value = ''
+      revealEvent.value = undefined
       return
     }
     if (followed === hash) return
@@ -153,6 +156,7 @@ watch(
     if (at < 0) return
     followed = hash
     revealed.value = steps[at]!.key
+    revealEvent.value = Number(id)
     if (at >= shown.value) shown.value = at + 1
     void nextTick(() => showEventCard(`event-${id}`))
   },
@@ -237,6 +241,7 @@ onBeforeUnmount(stopEventCard)
           :step="s"
           :expand-all="expandAll"
           :reveal="revealed === s.key"
+          :reveal-event="revealed === s.key ? revealEvent : undefined"
           :filterable="filterable"
           :scope-kind="scopeKind"
           :project="project"
