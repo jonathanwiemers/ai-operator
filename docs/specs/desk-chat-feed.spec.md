@@ -10,6 +10,9 @@ and replaces its Decisions 2 and 3. The rules are in
 [Desk: every Cockpit step shows its state](desk-cockpit-step-badges.spec.md)
 extends its Decision 6: every step line has a state badge, and a comment
 step names who wrote its newest comment.
+[Desk: Cockpit steps group what belongs together](desk-cockpit-rounds.spec.md)
+extends its Decision 5: steps now group an issue's round, a release, a pause
+and the milestone's finish, while there are still no threads per issue.
 
 ## Goal
 

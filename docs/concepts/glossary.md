@@ -47,7 +47,7 @@ to raise it; see [Budgets and spend](../guides/budgets-and-spend.md).
 
 ### Cockpit
 
-The main view of a milestone, a project and the Overview in the [Desk](#desk). A milestone's Cockpit reads from the top: the message box to its [pilot](#pilot), the latest exchange with it, what [needs you](#needs-you), then the feed of steps, newest first: one line each, naming who acted, with a state badge. Merges, milestone state changes and [decisions](#decision) are steps of their own; runs, CI rounds and reviews of an issue fold into one step. [Now & next](#now--next) sits beside it. See [The Cockpit](../guides/steer-from-the-desk.md#the-cockpit).
+The main view of a milestone, a project and the Overview in the [Desk](#desk). A milestone's Cockpit reads from the top: the message box to its [pilot](#pilot), the latest exchange with it, what [needs you](#needs-you), then the feed of steps, newest first: one line each, naming who acted, with a state badge. Merges, milestone state changes and [decisions](#decision) are steps of their own; its steps group what belongs together: an issue's [round](#round), a release, a pause and a milestone's finish, each opening to one line per part (not on the Overview, which folds per project). [Now & next](#now--next) sits beside it. See [The Cockpit](../guides/steer-from-the-desk.md#the-cockpit).
 
 ### Companion repository
 
@@ -292,9 +292,8 @@ changes the code; after the merge the operator opens a follow-up issue. See
 
 ### Round
 
-A stretch of the loose issues queue's [pilot](#pilot). It ends after a number
-of finished issues or hours; the next round starts a fresh session that knows
-the last one from its round note. See [Loose issues](../guides/loose-issues.md#rounds).
+A stretch of the loose issues queue's [pilot](#pilot). It ends after a number of finished issues or hours; the next round starts a fresh session that knows the last one from its round note. See [Loose issues](../guides/loose-issues.md#rounds).
+In a [Cockpit](#cockpit), a round is also one issue's events from one agent [run](#run) up to the next, shown as one step. See [Rounds, pairs and the finish](../guides/steer-from-the-desk.md#rounds-pairs-and-the-finish).
 
 ### Run
 

@@ -8,6 +8,11 @@ acceptance and the [Steering log](#steering-log). It extends Decision 6 of
 line). The code is described in
 [Web UI development](../contributing/web-ui.md#cockpit).
 
+[Desk: Cockpit steps group what belongs together](desk-cockpit-rounds.spec.md)
+extends its Decision 2: a story step's badges run *needs you* first, then
+run, CI and review, then the ending (*merged*, *closed*, *skipped* or
+*held*).
+
 ## Goal
 
 1. Every step in the milestone, project and Overview Cockpits has a state

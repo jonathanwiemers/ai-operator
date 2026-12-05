@@ -34,6 +34,17 @@ read from the top like a pull request.
 - **Decisions** are steps of their issue: ID, title, choice and *Revisit* ([Decisions tab](decisions.md)). The ID opens the card there. A replaced one says *Superseded by …*.
 - **Folded steps** hold the rest. Runs, pushes, CI rounds and reviews of one issue that follow each other become one step, such as *#919 · 2 runs, 4 CI rounds, review: 2 findings*. It shows one badge each for its newest run, CI and review: *Failed*, *failed*, *2 findings*. *Expand all* in the toolbar opens every step; *Search the Cockpit* on the right finds an event.
 
+### Rounds, pairs and the finish
+
+On a milestone's and a project's Cockpit, events that belong together are one step:
+
+- **A [round](../concepts/glossary.md#round)** holds one issue's events from one agent run up to its next run: the run, pushes, CI, reviews, holds and lifts, the pilot's actions, questions, problems, decisions and the merge. Its line names the issue and the round, then what happened: `#919 · round 2: 1 push, 2 CI rounds, review clean, held, lifted, merged`. While the run goes on, the line reads like *#919 · running: 1 push*.
+- **A pair** is a release (decided, started, ended), a pause (paused up to resumed) or a question outside any issue (posted, answered or closed). Its line names the thing and its newest part, such as *Release 2026.12.12 · released*.
+- **The finish** is one step for the end of a milestone: *Autopilot done*, the final release, the retrospective and the pilot's notes on the tracking issue. Your own comments stay steps of their own.
+
+The Overview's Cockpit does not group: it folds each project's events as before. Open a step to see one line per part, oldest first: who acted, a short summary, a badge and the time. Click a line to open that part's card. *Expand all* opens every step, not every card. A link with `#event-<id>` opens the step and the card of that event.
+A step that holds something waiting for you, such as an open problem or an unanswered question, shows *needs you* as its first badge. The badges after it say how the step went: the run, CI and review, then *held*, *merged*, *closed* or *skipped* if it ended that way. When you answer, the badge goes and the step stays where it is.
+
 The feed shows the newest 20 steps. *Show older* at the bottom shows 20 more. If a step arrives while you read further down, the page stays where it is and an *N new* button takes you back to the top.
 
 **Your message and its answer** are one step. A line under your message says *Sent*, then *Pilot picked it up*, then *Answered*, with the time while it waits. The answer appears under your message without a reload, and a fresh answer lifts the step to the top.

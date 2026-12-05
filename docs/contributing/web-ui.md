@@ -2141,6 +2141,45 @@ too. The pinned cards on top come from the page's own component
   The summary starts with the project there.
 - **Filter.** `issue` keeps the steps of that issue.
 
+- **Stories.** With scopes `milestone` and `project`, `cockpitFeed` builds
+  `story` steps: `{ type: 'story', story: 'round' | 'release' | 'pause' |
+  'prompt' | 'finish', parts, round? }`. `parts` are oldest first. The key
+  comes from the first part (`story:<story>:<event key>`), so it does not
+  change while the step grows; the step sorts by its newest part, and
+  `stepVersion` counts the parts. Scope `all` builds none.
+- **Precedence.** `storyBuckets` takes events first: the finish (the
+  `autopilot` event with phase `Done`, the final release, the
+  retrospective and the bot's notes on the tracking issue after it), then
+  the pairs (`release.*` by `releaseID`, a pause from `autopilot.paused`
+  through the next `autopilot.resumed`, `prompt.*` without an issue by
+  `promptID`), then the rounds. A part is in one step only. The tracking
+  issue is the `issueIID` of the milestone's `autopilot` events; it never
+  forms rounds.
+- **Rounds.** A round is one issue's events from a `run.started` up to the
+  next one; events before the first loaded run form a round of their own.
+  The kinds a round holds are listed in `roundKind` in
+  `web/src/stream.ts`, a `Record<StreamKind, boolean>`, so a new kind
+  fails the type check: the run, push, checkpoint, CI, review, hold,
+  pilot, problem, `needs`, prompt, decision, proposal, `merged`, `closed`
+  and `item.skipped` kinds. Owner messages, comment threads and
+  runtime events without an issue stay as they were.
+- **Round number.** `numberRounds` takes it from `runCount` of the round's
+  `run.finished`. A running round gets the previous round's number + 1
+  when that is loaded; else it has none ("#919 · running: 1 push"), and so
+  does a round before the first run. Loaded runs are never counted, so
+  *Show older* changes no number.
+- **Lines.** `stepSummary` writes a round's line: `#919 · round 2: 1 push,
+  2 CI rounds, review clean, held, lifted, merged` (counts first, then
+  the badge words of the other kinds in time order, a repeated word once).
+  `stepBadges` puts *needs you* first (an open problem, an open prompt, an
+  open proposal), then the run, CI and review badges, then the ending
+  (*merged*, *closed*, *skipped*, or *held* when the last hold was not
+  lifted). `partLine(event, ctx)` is one part's line in an opened step:
+  actor, first line of the summary, `kindBadge` and time. `CockpitStep.vue`
+  renders each as a `UCollapsible` that opens the part's `EventCard`;
+  `holdsEvent` looks into parts, so an `#event-<id>` link opens the step
+  and the part. *Expand all* opens the steps, not the parts.
+
 `web/test/cockpitFeed.test.mjs` covers the order, the pairing, the
 folding, the actors, the filter and the scopes;
 `web/test/cockpitStep.test.mjs` the step line, badge, version and
