@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cockpitFeed, streamActor } from '../src/stream.ts'
+import { cockpitFeed, roundKind, streamActor } from '../src/stream.ts'
 
 let id = 0
 // ev builds an event at minute m of a day; the defaults are #919 in %5 of ns/p.
@@ -194,4 +194,211 @@ test('cockpitFeed names a thread by its newest note: pilot for the bot, you for 
 test('cockpitFeed with scope all still folds notes, whoever wrote them', () => {
   const steps = cockpitFeed(stream(ev('note', 1, { actor: 'operator-ai', data: { noteable: 'issue', bot: true } })), { scope: 'all', me: 'jo' })
   assert.deepEqual(shape(steps), ['group:1'])
+})
+
+// fx builds an event with a fixed id, so the snapshots below stay stable.
+const fx = (fid, kind, m, extra = {}) => ({ ...ev(kind, m, extra), id: fid })
+// A milestone's stream: tracking issue #900 (autopilot), #918 and #919 with
+// runs, holds and a merge, runtime events without an issue, a message with
+// its answer, a comment thread, a question and a problem; and project q.
+const fixture = stream(
+  fx(1, 'autopilot', 1, { issueIID: 900, data: { phase: 'Running' } }),
+  fx(2, 'hold.set', 2),
+  fx(3, 'run.started', 3),
+  fx(4, 'push', 4),
+  fx(5, 'run.started', 5, { issueIID: 918 }),
+  fx(6, 'ci.started', 6),
+  fx(7, 'ci', 7, { data: { state: 'failed', round: 1 } }),
+  fx(8, 'run.finished', 8, { data: { result: 'Succeeded', runCount: 1 } }),
+  fx(9, 'hold.set', 9),
+  fx(10, 'pilot.acted', 10),
+  fx(11, 'chat.user', 11, { ...noIssue, data: { body: 'why?' } }),
+  fx(12, 'push', 12, { issueIID: 918 }),
+  fx(13, 'chat.agent', 13, { ...noIssue, data: { replyTo: 11 } }),
+  fx(14, 'hold.cleared', 14),
+  fx(15, 'run.started', 15),
+  fx(16, 'note', 16, { actor: 'kim', data: { noteable: 'issue' } }),
+  fx(17, 'push', 17),
+  fx(18, 'ci', 18, { data: { state: 'success', round: 2 } }),
+  fx(19, 'review', 19, { data: { blocking: 0 } }),
+  fx(20, 'run.finished', 20, { data: { result: 'Succeeded', runCount: 2 } }),
+  fx(21, 'checkpoint', 21, noIssue),
+  fx(22, 'ci', 22, noIssue),
+  fx(23, 'prompt.posted', 23, { issueIID: 918, data: { promptID: 'Q1' } }),
+  fx(24, 'merged', 24),
+  fx(25, 'problem.opened', 25, { issueIID: 918 }),
+  fx(26, 'note', 26, { issueIID: 900, actor: 'operator-ai', data: { noteable: 'issue', bot: true } }),
+  fx(27, 'push', 27, { project: 'q', milestoneIID: 1, issueIID: 3 }),
+  fx(28, 'autopilot', 28, { issueIID: 900, data: { phase: 'Done' } }),
+  fx(29, 'run.finished', 29, { issueIID: 900, data: { runCount: 1 } }),
+)
+// snap is the part of a step a snapshot compares: no event objects.
+const snap = (steps) =>
+  steps.map(({ events, notes, message, answers, event, parts, ...s }) => ({
+    ...s,
+    ids: (events ?? notes ?? parts ?? (message ? [message, ...answers] : [event])).map((e) => e.id),
+  }))
+
+// Today's steps of the fixture, before rounds (stories off).
+const todayAll = [
+  { type: 'group', key: 'group:ns/p/event:29', at: '2026-11-24T10:29:00Z', actor: 'agent', namespace: 'ns', project: 'p', summary: 'p · 1 run', ids: [29] },
+  { type: 'event', key: 'event:28', at: '2026-11-24T10:28:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 900, ids: [28] },
+  { type: 'group', key: 'group:ns/q/event:27', at: '2026-11-24T10:27:00Z', actor: 'agent', namespace: 'ns', project: 'q', summary: 'q · 1 push', ids: [27] },
+  { type: 'group', key: 'group:ns/p/event:25', at: '2026-11-24T10:26:00Z', actor: 'agent', namespace: 'ns', project: 'p', summary: 'p · 2 events', ids: [25, 26] },
+  { type: 'event', key: 'event:24', at: '2026-11-24T10:24:00Z', actor: 'ci', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, ids: [24] },
+  { type: 'group', key: 'group:ns/p/event:14', at: '2026-11-24T10:23:00Z', actor: 'ci', namespace: 'ns', project: 'p', summary: 'p · 1 run, 1 push, 2 CI rounds, review clean, 1 checkpoint', ids: [14, 15,16,17,18,19,20,21,22,23] },
+  { type: 'message', key: 'chat:11', at: '2026-11-24T10:13:00Z', actor: 'you', namespace: 'ns', project: 'p', milestoneIID: 5, ids: [11, 13] },
+  { type: 'group', key: 'group:ns/p/event:12', at: '2026-11-24T10:12:00Z', actor: 'agent', namespace: 'ns', project: 'p', summary: 'p · 1 push', ids: [12] },
+  { type: 'group', key: 'group:ns/p/event:2', at: '2026-11-24T10:10:00Z', actor: 'ci', namespace: 'ns', project: 'p', summary: 'p · 2 runs, 1 push, 1 CI round', ids: [2, 3,4,5,6,7,8,9,10] },
+  { type: 'event', key: 'event:1', at: '2026-11-24T10:01:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 900, ids: [1] },
+]
+const todayMilestone = [
+  { type: 'group', key: 'group:ns/p/5/900/event:29', at: '2026-11-24T10:29:00Z', actor: 'agent', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 900, summary: '#900 · 1 run', ids: [29] },
+  { type: 'event', key: 'event:28', at: '2026-11-24T10:28:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 900, ids: [28] },
+  { type: 'group', key: 'group:ns/q/1/3/event:27', at: '2026-11-24T10:27:00Z', actor: 'agent', namespace: 'ns', project: 'q', milestoneIID: 1, issueIID: 3, summary: '#3 · 1 push', ids: [27] },
+  { type: 'notes', key: 'ns/p/issue/900', at: '2026-11-24T10:26:00Z', actor: 'pilot', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 900, ids: [26] },
+  { type: 'event', key: 'event:25', at: '2026-11-24T10:25:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 918, ids: [25] },
+  { type: 'event', key: 'event:24', at: '2026-11-24T10:24:00Z', actor: 'ci', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, ids: [24] },
+  { type: 'event', key: 'event:23', at: '2026-11-24T10:23:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 918, ids: [23] },
+  { type: 'group', key: 'group:ns/p/5//event:21', at: '2026-11-24T10:22:00Z', actor: 'ci', namespace: 'ns', project: 'p', milestoneIID: 5, summary: '%5 · 1 CI round, 1 checkpoint', ids: [21, 22] },
+  { type: 'group', key: 'group:ns/p/5/919/event:17', at: '2026-11-24T10:20:00Z', actor: 'ci', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, summary: '#919 · 1 run, 1 push, 1 CI round, review clean', ids: [17, 18,19,20] },
+  { type: 'notes', key: 'ns/p/issue/919', at: '2026-11-24T10:16:00Z', actor: 'person', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, author: 'kim', ids: [16] },
+  { type: 'group', key: 'group:ns/p/5/919/event:15', at: '2026-11-24T10:15:00Z', actor: 'agent', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, summary: '#919 · 1 run', ids: [15] },
+  { type: 'event', key: 'event:14', at: '2026-11-24T10:14:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, ids: [14] },
+  { type: 'message', key: 'chat:11', at: '2026-11-24T10:13:00Z', actor: 'you', namespace: 'ns', project: 'p', milestoneIID: 5, ids: [11, 13] },
+  { type: 'group', key: 'group:ns/p/5/918/event:5', at: '2026-11-24T10:12:00Z', actor: 'agent', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 918, summary: '#918 · 1 run, 1 push', ids: [5, 12] },
+  { type: 'event', key: 'event:10', at: '2026-11-24T10:10:00Z', actor: 'pilot', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, ids: [10] },
+  { type: 'event', key: 'event:9', at: '2026-11-24T10:09:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, ids: [9] },
+  { type: 'group', key: 'group:ns/p/5/919/event:3', at: '2026-11-24T10:08:00Z', actor: 'ci', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, summary: '#919 · 1 run, 1 push, 1 CI round', ids: [3, 4,6,7,8] },
+  { type: 'event', key: 'event:2', at: '2026-11-24T10:02:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 919, ids: [2] },
+  { type: 'event', key: 'event:1', at: '2026-11-24T10:01:00Z', actor: 'operator', namespace: 'ns', project: 'p', milestoneIID: 5, issueIID: 900, ids: [1] },
+]
+
+test("cockpitFeed with scope all keeps today's steps, with stories too", () => {
+  assert.deepEqual(snap(cockpitFeed(fixture, { scope: 'all' })), todayAll)
+  assert.deepEqual(snap(cockpitFeed(fixture, { scope: 'all', stories: true })), todayAll)
+})
+
+test("cockpitFeed without stories keeps today's steps on a milestone and a project", () => {
+  assert.deepEqual(snap(cockpitFeed(fixture)), todayMilestone)
+  assert.deepEqual(snap(cockpitFeed(fixture, { stories: false })), todayMilestone)
+  assert.deepEqual(snap(cockpitFeed(fixture, { scope: 'project' })), todayMilestone)
+})
+
+test('roundKind lists the kinds a round holds', () => {
+  const kinds = Object.keys(roundKind).filter((k) => roundKind[k])
+  assert.deepEqual(kinds.sort(), [
+    'checkpoint', 'ci', 'ci.started', 'closed', 'decision.recorded', 'hold.cleared', 'hold.set', 'item.skipped', 'merged', 'needs',
+    'pilot.acted', 'pilot.writeFailed', 'problem.opened', 'problem.resolved', 'prompt.answered', 'prompt.closed', 'prompt.posted',
+    'proposal', 'push', 'review', 'run.finished', 'run.started',
+  ])
+})
+
+const stories = (events, opts = {}) => cockpitFeed(events, { stories: true, ...opts })
+const round = (s) => (s.type === 'story' ? `round${s.round != null ? s.round : ''}#${s.issueIID}:${s.parts.length}` : shape([s])[0])
+const finished = (m, runCount, extra = {}) => ev('run.finished', m, { data: { result: 'Succeeded', runCount }, ...extra })
+
+test('cockpitFeed with stories makes one round of an issue from its run to its merge', () => {
+  const list = [
+    ev('run.started', 1),
+    ev('push', 2),
+    ev('ci', 3, { data: { state: 'failed' } }),
+    finished(4, 1),
+    ev('hold.set', 5),
+    ev('hold.cleared', 6),
+    ev('pilot.acted', 7),
+    ev('merged', 8),
+  ]
+  for (const scope of ['milestone', 'project']) {
+    const steps = stories(stream(...list), { scope })
+    assert.deepEqual(steps.map(round), ['round1#919:8'])
+    const s = steps[0]
+    assert.equal(s.story, 'round')
+    assert.deepEqual(s.parts, list)
+    assert.equal(s.key, `story:round:event:${list[0].id}`)
+    assert.equal(s.at, list[7].at)
+    assert.equal(s.actor, 'ci')
+    assert.equal(s.milestoneIID, 5)
+  }
+  // without CI, review or ci.started a round's actor is the agent
+  assert.equal(stories(stream(ev('run.started', 1), ev('push', 2)))[0].actor, 'agent')
+})
+
+test('cockpitFeed with stories starts a new round at the next run; other issues form their own', () => {
+  const a = [ev('run.started', 1), finished(3, 1), ev('hold.set', 4)]
+  const other = [ev('run.started', 2, { issueIID: 918 }), ev('push', 5, { issueIID: 918 }), finished(7, 4, { issueIID: 918 })]
+  const b = [ev('run.started', 6), ev('push', 8), finished(9, 2)]
+  const steps = stories(stream(...a, ...other, ...b))
+  assert.deepEqual(steps.map(round), ['round2#919:3', 'round4#918:3', 'round1#919:3'])
+  assert.deepEqual(steps[0].parts, b)
+  assert.deepEqual(steps[1].parts, other)
+  assert.deepEqual(steps[2].parts, a)
+})
+
+test('cockpitFeed with stories makes a round without a number of the events before the first run', () => {
+  const steps = stories(stream(ev('hold.set', 1), ev('hold.cleared', 2), ev('run.started', 3)))
+  assert.deepEqual(steps.map(round), ['round#919:1', 'round#919:2'])
+  assert.equal(steps[1].round, undefined)
+  assert.ok(!('round' in steps[1]))
+})
+
+test('cockpitFeed with stories numbers by runCount; a running round takes the previous number + 1', () => {
+  const steps = stories(stream(ev('run.started', 1), finished(2, 3), ev('run.started', 3), ev('push', 4)))
+  assert.deepEqual(steps.map(round), ['round4#919:2', 'round3#919:2'])
+  // a running round after an unnumbered one has no number
+  assert.deepEqual(stories(stream(ev('hold.set', 1), ev('run.started', 2))).map(round), ['round#919:1', 'round#919:1'])
+  // nor does a lone running round
+  assert.deepEqual(stories(stream(ev('run.started', 1))).map(round), ['round#919:1'])
+})
+
+test('cockpitFeed with stories keeps a newer round when an older page loads', () => {
+  const newer = stream(finished(3, 7), ev('hold.set', 4), ev('run.started', 5), ev('ci', 6))
+  const older = stream(ev('run.started', 1), ev('push', 2))
+  const before = stories(newer)
+  const after = stories([...newer, ...older])
+  assert.deepEqual(before.map(round), ['round8#919:2', 'round7#919:2'])
+  assert.deepEqual(after.map(round), ['round8#919:2', 'round7#919:4'])
+  assert.equal(after[0].key, before[0].key)
+})
+
+test('cockpitFeed with stories keeps messages with their answers and comment threads alone', () => {
+  const msg = ev('chat.user', 2, { data: { body: 'why?' } })
+  const answer = ev('chat.agent', 4, { data: { replyTo: msg.id } })
+  const n = ev('note', 3, { data: { noteable: 'issue' } })
+  const steps = stories(stream(ev('run.started', 1), msg, n, answer, ev('push', 5)))
+  assert.deepEqual(steps.map(round), ['round#919:2', 'message:1', 'notes:1'])
+})
+
+test('cockpitFeed with stories forms no round of the tracking issue', () => {
+  const tracking = { issueIID: 900 }
+  const steps = stories(
+    stream(ev('autopilot', 1, { ...tracking, data: { phase: 'Running' } }), ev('hold.set', 2, tracking), ev('run.started', 3, tracking), ev('push', 4, tracking), ev('push', 5)),
+  )
+  assert.deepEqual(steps.map(round), ['round#919:1', 'group:2', 'hold.set', 'autopilot'])
+  // another milestone's autopilot does not make #900 a tracking issue here
+  const elsewhere = stories(stream(ev('autopilot', 1, { ...tracking, milestoneIID: 6 }), ev('push', 2, tracking)))
+  assert.deepEqual(elsewhere.map(round), ['round#900:1', 'autopilot'])
+})
+
+test('cockpitFeed with stories still folds runtime events without an issue into a group', () => {
+  const steps = stories(stream(ev('ci', 1, noIssue), ev('run.started', 2), ev('checkpoint', 3, noIssue), ev('merged', 4, noIssue)))
+  assert.deepEqual(steps.map(round), ['merged', 'group:2', 'round#919:1'])
+  assert.equal(steps[1].issueIID, undefined)
+})
+
+test('cockpitFeed with stories and an issue filter keeps that issue rounds', () => {
+  const steps = stories(stream(ev('run.started', 1), ev('run.started', 2, { issueIID: 918 }), ev('push', 3), ev('chat.user', 4, noIssue)), { issue: 919 })
+  assert.deepEqual(steps.map(round), ['round#919:2'])
+})
+
+test('cockpitFeed with stories puts every event of the fixture in exactly one step', () => {
+  const ids = snap(cockpitFeed(fixture, { stories: true })).flatMap((s) => s.ids)
+  assert.deepEqual(
+    ids.sort((a, b) => a - b),
+    fixture.map((e) => e.id).sort((a, b) => a - b),
+  )
+  const steps = cockpitFeed(fixture, { stories: true })
+  assert.deepEqual(steps.map(round), [
+    'group:1', 'autopilot', 'round#3:1', 'notes:1', 'round#918:4', 'round2#919:6', 'group:2', 'notes:1', 'round1#919:8', 'message:1', 'round#919:1', 'autopilot',
+  ])
 })

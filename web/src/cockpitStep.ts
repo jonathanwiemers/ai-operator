@@ -2,7 +2,7 @@ import { eventMessage, messagePhase } from './chatView.ts'
 import { ciLabel, ciTone, plural, type Tone } from './format.ts'
 import { promptStatus, shortStatus } from './promptCard.ts'
 import { releaseEventBadge } from './releaseEvents.ts'
-import { promptForEvent, type CockpitStep, type StepActor } from './stream.ts'
+import { groupSummary, promptForEvent, type CockpitStep, type StepActor } from './stream.ts'
 import type { CIState, PromptView, StreamEvent, StreamKind } from './types.ts'
 
 // The one line of a Cockpit step (R7 of "Desk: one scroll, newest first",
@@ -59,6 +59,8 @@ export function stepSummary(s: CockpitStep): string {
       return firstLine(s.message.data.body || s.message.summary) || 'Message'
     case 'group':
       return s.summary
+    case 'story':
+      return groupSummary(s.parts)
     case 'notes': {
       const newest = s.notes.at(-1)
       const line = commentLine(newest?.data.body ?? '') || firstLine(newest?.summary) || 'Comments'
@@ -172,13 +174,15 @@ export function stepBadges(s: CockpitStep, ctx: BadgeContext = {}): StepBadge[] 
       return [badge('comment', 'neutral')]
     case 'message':
       return [phaseBadge[messagePhase(eventMessage(s.message), s.answers.length > 0)]]
-    case 'group': {
+    case 'group':
+    case 'story': {
+      const events = s.type === 'group' ? s.events : s.parts
       const out: StepBadge[] = []
       for (const kinds of groupOutcomes) {
-        const e = s.events.filter((x) => kinds.includes(x.kind)).at(-1)
+        const e = events.filter((x) => kinds.includes(x.kind)).at(-1)
         if (e) out.push(kindBadge[e.kind](e, ctx))
       }
-      const last = s.events.at(-1)
+      const last = events.at(-1)
       if (!out.length && last) out.push(kindBadge[last.kind](last, ctx))
       return out
     }
@@ -190,6 +194,7 @@ export function stepBadges(s: CockpitStep, ctx: BadgeContext = {}): StepBadge[] 
 export function stepVersion(s: CockpitStep): string {
   if (s.type === 'message') return s.answers.length ? `${s.key}+${s.answers.at(-1)!.id}` : s.key
   if (s.type === 'group') return `${s.key}+${s.events.length}`
+  if (s.type === 'story') return `${s.key}+${s.parts.length}`
   return s.key
 }
 
@@ -198,5 +203,6 @@ export function stepVersion(s: CockpitStep): string {
 // note threads never match.
 export function holdsEvent(s: CockpitStep, id: number): boolean {
   if (s.type === 'event') return s.event.id === id && s.event.kind !== 'chat.agent'
+  if (s.type === 'story') return s.parts.some((e) => e.id === id && e.kind !== 'chat.agent' && e.kind !== 'note')
   return s.type === 'group' && s.events.some((e) => e.id === id)
 }

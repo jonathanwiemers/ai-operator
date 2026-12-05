@@ -216,3 +216,22 @@ test('stepActorLabel gives a person their @name, else the actor label', () => {
   assert.equal(stepActorLabel(cockpitFeed(stream(note(1, {})))[0]), 'Pilot')
   assert.equal(stepActorLabel(cockpitFeed(stream(note(1, { bot: false }, { actor: 'jo' })), { me: 'jo' })[0]), 'You')
 })
+
+test('a story step grows a new version with each part and holds its parts ids', () => {
+  const run = ev('run.started', 1)
+  const ci = ev('ci', 2, { data: { state: 'success' } })
+  const s1 = cockpitFeed([run], { stories: true })[0]
+  const s2 = cockpitFeed([ci, run], { stories: true })[0]
+  assert.equal(s2.type, 'story')
+  assert.equal(s1.key, s2.key)
+  assert.notEqual(stepVersion(s1), stepVersion(s2))
+  assert.ok(holdsEvent(s2, ci.id))
+  assert.ok(holdsEvent(s2, run.id))
+  assert.ok(!holdsEvent(s1, ci.id))
+  // the placeholders read like a group's
+  assert.equal(stepSummary(s2), '#919 · 1 run, 1 CI round')
+  assert.deepEqual(
+    stepBadges(s2).map((b) => b.label),
+    ['running', 'success'],
+  )
+})

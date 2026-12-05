@@ -383,6 +383,55 @@ export const cockpitClass: Record<StreamKind, CockpitClass> = {
   checkpoint: 'folded',
 }
 
+// The kinds an issue's round holds (cockpitFeed with stories): everything
+// of one issue from one agent run up to its next. A Record over StreamKind
+// fails the type check on a new kind.
+export const roundKind: Record<StreamKind, boolean> = {
+  'run.started': true,
+  'run.finished': true,
+  push: true,
+  checkpoint: true,
+  ci: true,
+  'ci.started': true,
+  review: true,
+  'hold.set': true,
+  'hold.cleared': true,
+  'pilot.acted': true,
+  'pilot.writeFailed': true,
+  'problem.opened': true,
+  'problem.resolved': true,
+  needs: true,
+  'prompt.posted': true,
+  'prompt.answered': true,
+  'prompt.closed': true,
+  'decision.recorded': true,
+  proposal: true,
+  merged: true,
+  closed: true,
+  'item.skipped': true,
+  'chat.user': false,
+  'chat.agent': false,
+  note: false,
+  autopilot: false,
+  'autopilot.paused': false,
+  'autopilot.resumed': false,
+  'release.decided': false,
+  'release.started': false,
+  'release.ended': false,
+  'milestone.started': false,
+  retrospective: false,
+}
+
+// trackingIssues maps each milestone (namespace/project/milestoneIID) to its
+// tracking issue: the issueIID of its autopilot events in the stream. Pure.
+function trackingIssues(events: StreamEvent[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const e of events) {
+    if (e.kind === 'autopilot' && e.issueIID != null) out.set(`${e.namespace}/${e.project}/${e.milestoneIID ?? ''}`, e.issueIID)
+  }
+  return out
+}
+
 // Across all projects only merges and milestone state are shown.
 const allScopeShown: StreamKind[] = [
   'merged',
@@ -454,6 +503,8 @@ export type CockpitStep = {
   | { type: 'message'; message: StreamEvent; answers: StreamEvent[] }
   | { type: 'group'; events: StreamEvent[]; summary: string }
   | { type: 'notes'; notes: StreamEvent[]; author?: string }
+  // parts oldest first; round is a round's number, absent when unknown.
+  | { type: 'story'; story: 'round' | 'release' | 'pause' | 'prompt' | 'finish'; parts: StreamEvent[]; round?: number }
 )
 
 const stepPlace = (e: StreamEvent) => ({
@@ -472,10 +523,16 @@ const stepPlace = (e: StreamEvent) => ({
 // allScopeShown kinds (and chat) are steps of their own, the rest folds per
 // project. issue keeps only the steps of that issue. A comment thread's
 // actor is its newest note's author: pilot for the bot account, you for me
-// (the viewer's GitLab username), else person with its author. Pure.
+// (the viewer's GitLab username), else person with its author.
+// With stories (scopes milestone and project), the roundKind events of one
+// issue that is not its milestone's tracking issue form rounds instead: a
+// run.started opens one, and every later round event of the issue joins it
+// up to the issue's next run.started; events before the first loaded run
+// form a round of their own. A round part breaks the open group of its key.
+// Pure.
 export function cockpitFeed(
   events: StreamEvent[],
-  opts: { scope?: CockpitScope; issue?: number; me?: string } = {},
+  opts: { scope?: CockpitScope; issue?: number; me?: string; stories?: boolean } = {},
 ): CockpitStep[] {
   const scope = opts.scope ?? 'milestone'
   const stream = events.filter((e) => !isMirroredPrompt(e))
@@ -515,6 +572,30 @@ export function cockpitFeed(
     steps.push(s)
   }
 
+  // Each issue's rounds, oldest first, by fold key.
+  type Round = { step: CockpitStep & { type: 'story' }; pos: number }
+  const rounds = new Map<string, Round[]>()
+  const tracking = opts.stories && scope !== 'all' ? trackingIssues(stream) : undefined
+  const roundKey = (e: StreamEvent) =>
+    tracking && roundKind[e.kind] && e.issueIID != null && tracking.get(`${e.namespace}/${e.project}/${e.milestoneIID ?? ''}`) !== e.issueIID
+      ? foldKey(e)
+      : undefined
+  const joinRound = (key: string, e: StreamEvent) => {
+    open.delete(key)
+    const list = rounds.get(key) ?? []
+    rounds.set(key, list)
+    const r = list.at(-1)
+    if (r && e.kind !== 'run.started') {
+      r.step.parts.push(e)
+      r.step.at = e.at
+      r.pos = pos(e)
+      return
+    }
+    const s = { step: { type: 'story' as const, story: 'round' as const, key: `story:round:${streamEventKey(e)}`, at: e.at, actor: 'agent' as const, ...stepPlace(e), parts: [e] }, pos: pos(e) }
+    list.push(s)
+    steps.push(s)
+  }
+
   // Oldest first, so groups and answers grow in time order.
   for (const item of groupThreads(stream).reverse()) {
     if (item.kind === 'thread') {
@@ -541,6 +622,11 @@ export function cockpitFeed(
       continue
     }
     const e = item.event
+    const rk = roundKey(e)
+    if (rk) {
+      joinRound(rk, e)
+      continue
+    }
     if (!shown(e.kind)) {
       fold(e)
       continue
@@ -559,15 +645,32 @@ export function cockpitFeed(
     steps.push({ step: { type: 'event', key: streamEventKey(e), at: e.at, actor: streamActor[e.kind], ...stepPlace(e), event: e }, pos: pos(e) })
   }
 
+  for (const list of rounds.values()) numberRounds(list.map((r) => r.step))
+  const isCI = (e: StreamEvent) => e.kind === 'ci' || e.kind === 'ci.started' || e.kind === 'review'
   for (const { step } of steps) {
+    if (step.type === 'story' && step.parts.some(isCI)) step.actor = 'ci'
     if (step.type !== 'group') continue
     step.summary = groupSummary(step.events, scope === 'all' ? step.project : undefined)
-    if (step.events.some((e) => e.kind === 'ci' || e.kind === 'ci.started' || e.kind === 'review')) step.actor = 'ci'
+    if (step.events.some(isCI)) step.actor = 'ci'
   }
   return steps
     .sort((a, b) => Date.parse(b.step.at) - Date.parse(a.step.at) || a.pos - b.pos)
     .map((s) => s.step)
     .filter((s) => opts.issue == null || s.issueIID === opts.issue)
+}
+
+// numberRounds numbers one issue's rounds (oldest first): a round by its
+// run.finished's runCount; a running round (a run.started, no run.finished
+// yet) by the previous round's number + 1 when that has one; else none. It
+// never counts loaded runs, so an older page changes no newer number.
+function numberRounds(rounds: { parts: StreamEvent[]; round?: number }[]) {
+  let prev: number | undefined
+  for (const r of rounds) {
+    const finished = r.parts.find((e) => e.kind === 'run.finished')
+    const n = finished ? finished.data.runCount : r.parts[0]?.kind === 'run.started' && prev != null ? prev + 1 : undefined
+    if (n != null) r.round = n
+    prev = n
+  }
 }
 
 // groupSummary is a folded group's line, "#712 · 3 runs, 2 CI rounds,

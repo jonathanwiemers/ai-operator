@@ -147,8 +147,8 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
     <UCollapsible v-model:open="open">
       <template #content>
         <ol class="cards body" data-cockpit-step-body>
-          <template v-if="step.type === 'group'">
-            <li v-for="e in step.events" :key="`${e.kind}:${e.id}`">
+          <template v-if="step.type === 'group' || step.type === 'story'">
+            <li v-for="e in step.type === 'group' ? step.events : step.parts" :key="`${e.kind}:${e.id}`">
               <EventCard :event="e" :project="project" :prompts="prompts" :can-steer="canSteer" @posted="emit('posted')" />
             </li>
           </template>
