@@ -10,7 +10,7 @@
 ARG AGENT_IMAGE=registry.gitlab.com/jo.wiemers/ai-operator/agent:latest
 FROM ${AGENT_IMAGE}
 USER root
-ARG PLAYWRIGHT_VERSION=1.65.0
+ARG PLAYWRIGHT_VERSION=1.65.2
 # The Makefile's `npx playwright install chromium` finds the browser here and
 # does nothing; it takes a lock file in the directory, so uid 1000 owns it.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
