@@ -80,6 +80,7 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 	role := spec.Agents.Spec.RoleSpec
 	inv := roleInvocation(role, specSystemPrompt, readOnlyTools, specSchema(spec.Agents.Profiles), true)
 	inv.Role, inv.Kind = "spec", aiv1.CallKindSpec
+	inv.WebResearch = spec.Agents.Spec.WebResearch
 	inv.Resume = st.session("spec", role.Engine)
 	prompt := buildSpecPrompt(milestone, existing, spec.Agents.Profiles, spec.MaxMRLines(), task.Status.Run.RunCount > 0)
 	// Without links the agent only removes a folder of an earlier run.

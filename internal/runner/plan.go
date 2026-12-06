@@ -277,6 +277,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 		MaxMRLines: spec.MaxMRLines(), Constraints: spec.HouseConstraints(),
 		DecisionIDs: planDecisionIDs(plan.Status.Decisions), NextDecisionID: int(plan.Status.DecisionSeq) + 1,
 		Answers: msg.Decisions, Decisions: plan.Status.Decisions})
+	inv = p.planWebResearch(role, spec.Agents.Spec.WebResearch, inv)
 	if st.ChatInFlight != nil && st.ChatInFlight.Resent {
 		inv.Prompt = chatResendPrefix + "\n\n" + inv.Prompt
 	}
@@ -338,4 +339,24 @@ func (p *PlanRun) patchPlan(ctx context.Context, mutate func(*aiv1.AgentPlanStat
 		mutate(&plan.Status)
 		return p.K8s.Status().Patch(ctx, &plan, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
 	})
+}
+
+// planWebResearch gives a plan turn the web subagent when the spec role has
+// webResearch and runs on claude: web is its only subagent, the role's own
+// subagents and read gate stay off, as in every plan turn. On cursor the
+// turn runs without it and logs so once.
+func (p *PlanRun) planWebResearch(role aiv1.RoleSpec, wr *aiv1.WebResearch, inv Invocation) Invocation {
+	if wr == nil {
+		return inv
+	}
+	if !role.Engine.ClaudeCLI() {
+		p.Log.Info("plan turn without web research", "engine", role.Engine)
+		return inv
+	}
+	out, err := applyWebResearch(wr, nil, inv)
+	if err != nil {
+		p.Log.Error(err, "plan turn without web research")
+		return inv
+	}
+	return out
 }

@@ -67,6 +67,10 @@ type Invocation struct {
 	// profile's maxStepLines) for a stepwise implement call; 0 is off. The
 	// runner turns it into Settings; it never crosses the socket.
 	StepGateMaxLines int `json:"-"`
+	// WebResearch is spec.agents.spec.webResearch, set by the spec run and
+	// applied by withWebResearch (Agents, AllowedTools, SystemPrompt). It is
+	// never passed to the engine itself and never crosses the socket.
+	WebResearch *aiv1.WebResearch `json:"-"`
 	// Resume continues an earlier session of the same engine, which keeps
 	// the context (and for claude the prompt cache) instead of re-sending
 	// the whole issue thread on follow-up runs.
