@@ -77,7 +77,7 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 	if err != nil {
 		r.log().Error(err, "loading the runner state, going on with an empty one")
 	}
-	role := spec.Agents.Spec
+	role := spec.Agents.Spec.RoleSpec
 	inv := roleInvocation(role, specSystemPrompt, readOnlyTools, specSchema(spec.Agents.Profiles), true)
 	inv.Role, inv.Kind = "spec", aiv1.CallKindSpec
 	inv.Resume = st.session("spec", role.Engine)

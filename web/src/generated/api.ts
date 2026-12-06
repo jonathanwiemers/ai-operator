@@ -489,7 +489,7 @@ export interface AgentsSpec {
    * Spec configures the spec (planning) agent.
    * +optional
    */
-  spec?: RoleSpec;
+  spec?: SpecRoleSpec;
   /**
    * Pilot configures the milestone coordinator, who answers the
    * milestone's owners. Defaults to the claude engine with
@@ -821,6 +821,30 @@ export interface RoleFallback {
    * +optional
    */
   effort?: string;
+}
+/**
+ * SpecRoleSpec configures the spec (planning) agent.
+ * +kubebuilder:validation:XValidation:rule="!has(self.webResearch) || !has(self.subagents) || self.subagents.all(s, s.name != 'web')",message="the subagent name web is taken by webResearch"
+ */
+export interface SpecRoleSpec extends RoleSpec {
+  /**
+   * WebResearch lets the planner and the plan chat look things up on the
+   * web through the web subagent (claude engines only). Unset, off.
+   * +optional
+   */
+  webResearch?: WebResearch;
+}
+/**
+ * WebResearch configures the web subagent of the spec role. Its tools,
+ * description and prompt are fixed, see WebResearch.Subagent.
+ */
+export interface WebResearch {
+  /**
+   * Model of the web subagent, e.g. haiku or claude-haiku-5-5. Empty, it
+   * inherits the role's model.
+   * +optional
+   */
+  model?: string;
 }
 /**
  * ImplementSpec configures the implementing agent.

@@ -144,6 +144,12 @@ func TestProjectSetDecodeTemplate(t *testing.T) {
 			t.Errorf("defaults applied: %+v", got)
 		}
 	})
+	t.Run("webResearch", func(t *testing.T) {
+		got, err := tmpl(`{"agents":{"spec":{"model":"claude-opus-5-5","webResearch":{}}}}`).DecodeTemplate()
+		if err != nil || got.Agents.Spec.WebResearch == nil || got.Agents.Spec.Model != "claude-opus-5-5" {
+			t.Errorf("decoded %+v, %v", got.Agents.Spec, err)
+		}
+	})
 	for _, tc := range []struct {
 		name string
 		spec AgentProjectSetSpec

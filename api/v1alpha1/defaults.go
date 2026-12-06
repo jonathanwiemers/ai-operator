@@ -264,7 +264,7 @@ func (s AgentProjectSpec) WithDefaults() AgentProjectSpec {
 		n := int64(DefaultCheckpointMaxFileBytes)
 		s.Checkpoint.MaxFileBytes = &n
 	}
-	s.Agents.Spec = s.Agents.Spec.WithDefaults().withDefaultEffort(DefaultSpecEffort)
+	s.Agents.Spec.RoleSpec = s.Agents.Spec.RoleSpec.WithDefaults().withDefaultEffort(DefaultSpecEffort)
 	s.Agents.Implement = s.Agents.Implement.WithDefaults()
 	if len(s.Agents.Profiles) == 0 {
 		s.Agents.Profiles = DefaultProfiles()

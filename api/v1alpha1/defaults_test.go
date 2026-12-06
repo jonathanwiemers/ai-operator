@@ -313,3 +313,16 @@ func TestLooseIssuesParallel(t *testing.T) {
 		}
 	}
 }
+
+// Web research is off by default, and setting it leaves the spec role's
+// defaults as they are.
+func TestWebResearchDefaults(t *testing.T) {
+	if got := (AgentProjectSpec{}).WithDefaults().Agents.Spec; got.WebResearch != nil || got.Model != DefaultModel || got.Effort != DefaultSpecEffort {
+		t.Errorf("unset: %+v", got)
+	}
+	in := AgentProjectSpec{Agents: AgentsSpec{Spec: SpecRoleSpec{WebResearch: &WebResearch{Model: "haiku"}}}}
+	got := in.WithDefaults().Agents.Spec
+	if got.WebResearch == nil || got.WebResearch.Model != "haiku" || got.Model != DefaultModel || got.Effort != DefaultSpecEffort {
+		t.Errorf("set: %+v", got)
+	}
+}

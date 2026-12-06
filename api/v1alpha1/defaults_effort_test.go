@@ -12,7 +12,7 @@ func TestRoleEffortDefaults(t *testing.T) {
 		role          RoleSpec
 		model, effort string
 	}{
-		{"spec", spec.Agents.Spec, DefaultModel, "high"},
+		{"spec", spec.Agents.Spec.RoleSpec, DefaultModel, "high"},
 		{"implement", spec.Agents.Implement.RoleSpec, DefaultModel, "medium"},
 		{"review", spec.Agents.Review.RoleSpec, DefaultLightModel, "medium"},
 		{"pilot", spec.Agents.Pilot, DefaultLightModel, "medium"},
@@ -48,7 +48,7 @@ func TestDefaultProfilesTiers(t *testing.T) {
 
 func TestRoleEffortOverrides(t *testing.T) {
 	spec := AgentProjectSpec{Agents: AgentsSpec{
-		Spec:     RoleSpec{Effort: "max"},
+		Spec:     SpecRoleSpec{RoleSpec: RoleSpec{Effort: "max"}},
 		Review:   ReviewSpec{RoleSpec: RoleSpec{Effort: "low"}},
 		Describe: DescribeSpec{RoleSpec: RoleSpec{Engine: EngineCursor}},
 		Pilot:    RoleSpec{Engine: EngineCursor},

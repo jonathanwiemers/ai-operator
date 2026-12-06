@@ -113,7 +113,7 @@ func chatRole(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, st state) (role 
 	case aiv1.TaskTypeCoordinate:
 		return spec.Agents.Pilot, "pilot", pilotSystem(task), readOnlyTools, true
 	case aiv1.TaskTypeSpec:
-		return spec.Agents.Spec, "spec", specSystemPrompt, readOnlyTools, true
+		return spec.Agents.Spec.RoleSpec, "spec", specSystemPrompt, readOnlyTools, true
 	default:
 		role, _, _ = spec.IssueRole(nil)
 		if st.ImplementEngine != "" && st.ImplementEngine != role.Engine {

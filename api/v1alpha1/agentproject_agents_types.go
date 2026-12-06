@@ -88,7 +88,7 @@ type AgentsSpec struct {
 
 	// Spec configures the spec (planning) agent.
 	// +optional
-	Spec RoleSpec `json:"spec,omitempty"`
+	Spec SpecRoleSpec `json:"spec,omitempty"`
 
 	// Pilot configures the milestone coordinator, who answers the
 	// milestone's owners. Defaults to the claude engine with
@@ -390,6 +390,26 @@ type RoleFallback struct {
 	// +kubebuilder:validation:Enum=low;medium;high;xhigh;max
 	// +optional
 	Effort string `json:"effort,omitempty"`
+}
+
+// SpecRoleSpec configures the spec (planning) agent.
+// +kubebuilder:validation:XValidation:rule="!has(self.webResearch) || !has(self.subagents) || self.subagents.all(s, s.name != 'web')",message="the subagent name web is taken by webResearch"
+type SpecRoleSpec struct {
+	RoleSpec `json:",inline" tstype:",extends"`
+
+	// WebResearch lets the planner and the plan chat look things up on the
+	// web through the web subagent (claude engines only). Unset, off.
+	// +optional
+	WebResearch *WebResearch `json:"webResearch,omitempty"`
+}
+
+// WebResearch configures the web subagent of the spec role. Its tools,
+// description and prompt are fixed, see WebResearch.Subagent.
+type WebResearch struct {
+	// Model of the web subagent, e.g. haiku or claude-haiku-5-5. Empty, it
+	// inherits the role's model.
+	// +optional
+	Model string `json:"model,omitempty"`
 }
 
 // ImplementSpec configures the implementing agent.

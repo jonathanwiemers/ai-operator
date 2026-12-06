@@ -1871,7 +1871,22 @@ spec:
                         x-kubernetes-list-map-keys:
                         - name
                         x-kubernetes-list-type: map
+                      webResearch:
+                        description: |-
+                          WebResearch lets the planner and the plan chat look things up on the
+                          web through the web subagent (claude engines only). Unset, off.
+                        properties:
+                          model:
+                            description: |-
+                              Model of the web subagent, e.g. haiku or claude-haiku-5-5. Empty, it
+                              inherits the role's model.
+                            type: string
+                        type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: the subagent name web is taken by webResearch
+                      rule: '!has(self.webResearch) || !has(self.subagents) || self.subagents.all(s,
+                        s.name != ''web'')'
                   storageClassName:
                     description: StorageClassName for the workspace PVCs.
                     type: string

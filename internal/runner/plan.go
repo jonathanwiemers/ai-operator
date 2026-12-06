@@ -267,7 +267,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	if err != nil {
 		p.Log.Info("plan turn without the GitLab context", "error", err.Error())
 	}
-	role := spec.Agents.Spec
+	role := spec.Agents.Spec.RoleSpec
 	lines, revs := planDraftLines(drafts, st.planSeen())
 	inv := roleInvocation(role, planSystemPrompt, planTools, planTurnSchema, true)
 	inv.Role, inv.Kind, inv.Resume, inv.LogPrompt = "plan", aiv1.CallKindPlan, st.session("plan", role.Engine), spec.Agents.LogPrompts
