@@ -92,7 +92,7 @@ jobs:
 
       - name: Build and push operator image
         if: steps.version.outputs.skip == 'false'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile
@@ -117,7 +117,7 @@ jobs:
 
       - name: Build and push agent image
         if: steps.version.outputs.skip == 'false'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.agent
