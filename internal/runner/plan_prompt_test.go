@@ -17,7 +17,7 @@ func TestPlanTurnSchema(t *testing.T) {
 	if err := json.Unmarshal([]byte(planTurnSchema), &s); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(s.Required, ",") != "reply,drafts,title,decisions" || len(s.Properties) != 4 {
+	if strings.Join(s.Required, ",") != "reply,drafts,title,decisions,sources" || len(s.Properties) != 5 {
 		t.Fatalf("schema: %+v", s)
 	}
 	var decisions struct {
@@ -34,6 +34,27 @@ func TestPlanTurnSchema(t *testing.T) {
 	if strings.Join(it.Required, ",") != "id,title,question,options,recommended,why,state" || len(it.Properties) != 7 ||
 		it.AdditionalProperties == nil || *it.AdditionalProperties {
 		t.Fatalf("decision item: %+v", it)
+	}
+	var sources struct {
+		MaxItems int `json:"maxItems"`
+		Items    struct {
+			AdditionalProperties *bool    `json:"additionalProperties"`
+			Required             []string `json:"required"`
+			Properties           struct {
+				Title   struct{ MaxLength int }        `json:"title"`
+				Helpful struct{ Minimum, Maximum int } `json:"helpful"`
+				UsedFor struct{ MaxLength int }        `json:"usedFor"`
+			} `json:"properties"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(s.Properties["sources"], &sources); err != nil {
+		t.Fatal(err)
+	}
+	si := sources.Items
+	if sources.MaxItems != 20 || strings.Join(si.Required, ",") != "url,title,helpful,usedFor" || si.AdditionalProperties == nil ||
+		*si.AdditionalProperties || si.Properties.Title.MaxLength != maxWebTitleLen || si.Properties.UsedFor.MaxLength != maxWebUsedFor ||
+		si.Properties.Helpful.Minimum != 1 || si.Properties.Helpful.Maximum != 3 {
+		t.Fatalf("sources: %+v", sources)
 	}
 	var drafts struct {
 		MaxItems int    `json:"maxItems"`
@@ -177,6 +198,11 @@ func TestPlanSystemPromptDraftRefs(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}
+	}
+	if want := "sources: list every web source you relied on or checked this turn, from web's answers or your own lookups, " +
+		"rated 3 decisive (settled a decision or requirement), 2 useful (shaped the draft) or 1 checked (read, not used); " +
+		"leave it empty when you used none."; !strings.Contains(got, want) {
+		t.Errorf("the system prompt lacks the sources sentence")
 	}
 	if strings.Contains(got, "while it is not created") {
 		t.Error("the old draft-reference sentence is still there")

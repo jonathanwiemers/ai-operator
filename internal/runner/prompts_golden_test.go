@@ -24,7 +24,7 @@ func TestSystemPromptsAreUnchanged(t *testing.T) {
 		"describe":   {describeSystemPrompt, "602fe49622e80041a3e0bdce43c8d88040b51583e796d07f8c57a7b062c6bb0e"},
 		"research":   {researchSystemPrompt, "e8ded9ce76bf4b15b38ebdb9313e158d4d72d26489446bd76f3f40b762b44bea"},
 		"draft":      {draftSystemPrompt, "60e6df7e59924c3e7325284788a9196f6021accb7320bd31fe40ba0060366402"},
-		"plan":       {planSystemPrompt, "5e6d83b8a7801c27eed896371ca4e6a82daa7e00bfc2ba4c13a9f8aa5b47d256"},
+		"plan":       {planSystemPrompt, "2f46022c84f02ca908743b87545edc75ef184f830f60dac51940fbc770c56419"},
 	} {
 		sum := sha256.Sum256([]byte(tc.prompt))
 		if got := hex.EncodeToString(sum[:]); got != tc.sha {

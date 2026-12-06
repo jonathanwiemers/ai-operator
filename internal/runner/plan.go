@@ -97,7 +97,7 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 			}
 		})
 	}()
-	out, sha, call, errStr := p.ask(turnCtx, &st, plan, project.Spec.WithDefaults(), msg, left)
+	out, sha, call, webCalls, errStr := p.ask(turnCtx, &st, plan, project.Spec.WithDefaults(), msg, left)
 	close(stop)
 	<-watched // the watcher reads p's fields: it must not outlive the turn
 	if err := p.saveState(st); err != nil {
@@ -144,8 +144,13 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 		if call != nil {
 			addPlanCall(s, *call)
 		}
+		var web *aiv1.TurnWeb
+		if errStr == "" { // a failed or interrupted turn stores no sources
+			web = turnWeb(out.Sources, webCalls)
+			s.WebSources = foldWebSources(s.WebSources, web, at)
+		}
 		finishTurn(s, msg.Author, at) // the turn's author, also when another user interrupted it
-		return append([]aiv1.ChatReply{{MessageID: msg.ID, Text: text, At: at, Error: errStr}}, also...)
+		return append([]aiv1.ChatReply{{MessageID: msg.ID, Text: text, At: at, Error: errStr, Web: web}}, also...)
 	})
 }
 
@@ -250,14 +255,15 @@ func (p *PlanRun) answer(ctx context.Context, st *state, mutate func(*aiv1.Agent
 // ask fetches the default branch and runs the turn on the engine, resuming
 // the plan session, with at most left USD. errStr says why it did not
 // answer; out.Reply then holds the engine's raw text, if any. call is the
-// engine call, nil when the engine did not run.
-func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, msg aiv1.ChatMessage, left float64) (out PlanTurn, sha string, call *aiv1.AgentCall, errStr string) {
+// engine call, nil when the engine did not run. webCalls are the call's web
+// tool uses, set only when the turn answered.
+func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, msg aiv1.ChatMessage, left float64) (out PlanTurn, sha string, call *aiv1.AgentCall, webCalls []WebCall, errStr string) {
 	proj, err := p.GitLab.GetProject(ctx, spec.GitLab.Project)
 	if err == nil {
 		err = p.syncWorkspace(ctx, proj.HTTPURLToRepo, proj.DefaultBranch, proj.DefaultBranch, nil)
 	}
 	if err != nil {
-		return out, "", nil, "fetching the default branch: " + textutil.Truncate(err.Error(), 200)
+		return out, "", nil, nil, "fetching the default branch: " + textutil.Truncate(err.Error(), 200)
 	}
 	sha, _ = p.Mirror.resolve(ctx, "refs/remotes/origin/"+proj.DefaultBranch)
 	refs, drafts := planRefs(msg.Text), plan.DraftList()
@@ -300,17 +306,20 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	p.projectSpec = spec
 	err = p.classifyLimit(role.Engine, err, res)
 	if lim, ok := AsUsageLimit(err); ok {
-		return out, sha, call, shortUsageLimit(lim)
+		return out, sha, call, nil, shortUsageLimit(lim)
 	}
 	if err != nil {
-		return out, sha, call, textutil.Truncate(err.Error(), 200)
+		return out, sha, call, nil, textutil.Truncate(err.Error(), 200)
 	}
 	var t PlanTurn
 	if res == nil || res.Decode(&t) != nil {
-		return out, sha, call, "the agent's answer was not valid"
+		return out, sha, call, nil, "the agent's answer was not valid"
 	}
 	st.PlanSeen, st.PlanSeenRevision = revs, 0
-	return t, sha, call, ""
+	if res.CallUsage != nil {
+		webCalls = res.CallUsage.WebCalls
+	}
+	return t, sha, call, webCalls, ""
 }
 
 // addPlanCall appends c to the plan's calls, bounded as a run's are, and
