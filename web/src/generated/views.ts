@@ -1775,6 +1775,10 @@ export interface PlanView extends PlanListItem {
    */
   decisions: aiv1.PlanDecision[];
   decisionsPending: number /* int */;
+  /**
+   * WebSources are the web pages the plan's research used, ranked; never null.
+   */
+  webSources: aiv1.PlanWebSource[];
 }
 
 //////////

@@ -86,6 +86,7 @@ const waitingPlan: PlanView = {
   drafts: [],
   decisions: [],
   decisionsPending: 0,
+  webSources: [],
 }
 const waitingChat: ChatPage = { messages: [] }
 export const planAPI: Record<string, unknown> = { [waitPath]: waitingPlan, [`${waitPath}/chat`]: waitingChat }

@@ -328,6 +328,9 @@ func chatStreamEvent(m store.ChatMessage, conversation bool) StreamEvent {
 	}
 	if conversation {
 		data["body"] = m.Body
+		if m.Web != nil {
+			data["web"] = m.Web
+		}
 	} else {
 		out.Redacted = true
 	}

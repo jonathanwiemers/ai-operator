@@ -97,6 +97,8 @@ type PlanView struct {
 	// DecisionsPending counts the open or not signed-off entries.
 	Decisions        []aiv1.PlanDecision `json:"decisions"`
 	DecisionsPending int                 `json:"decisionsPending"`
+	// WebSources are the web pages the plan's research used, ranked; never null.
+	WebSources []aiv1.PlanWebSource `json:"webSources"`
 }
 
 func (s *Server) planItem(pl *aiv1.AgentPlan, steer bool) PlanListItem {
@@ -287,7 +289,8 @@ func (s *Server) planView(pl *aiv1.AgentPlan, steer bool) PlanView {
 			CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0), CreatedMilestoneURL: d.CreatedMilestoneURL, Creating: d.CreatedMilestoneIID < 0})
 	}
 	return PlanView{PlanListItem: s.planItem(pl, steer), Drafts: drafts,
-		Decisions: append([]aiv1.PlanDecision{}, pl.Status.Decisions...), DecisionsPending: planDecisionsPending(pl.Status.Decisions)}
+		Decisions: append([]aiv1.PlanDecision{}, pl.Status.Decisions...), DecisionsPending: planDecisionsPending(pl.Status.Decisions),
+		WebSources: append([]aiv1.PlanWebSource{}, pl.Status.WebSources...)}
 }
 
 // Limits of the plans owners start from the Desk.

@@ -201,7 +201,7 @@ func (s *Server) writeChatPage(w http.ResponseWriter, r *http.Request, list func
 func chatView(m store.ChatMessage, conversation bool) ChatMessageView {
 	v := ChatMessageView{ChatMessage: m}
 	if !conversation {
-		v.Body, v.Decisions, v.Redacted = "", nil, true
+		v.Body, v.Decisions, v.Web, v.Redacted = "", nil, nil, true
 	}
 	return v
 }

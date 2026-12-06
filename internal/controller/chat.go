@@ -370,13 +370,13 @@ func (c *Chat) copyReplies(ctx context.Context, s *store.Store, msgs []aiv1.Chat
 	var keep []aiv1.ChatMessage
 	for _, m := range msgs {
 		row := tmpl
-		row.ReplyTo, row.ExpiresAt = m.ID, c.now().Add(c.Retention)
+		row.ReplyTo, row.ExpiresAt, row.Web = m.ID, c.now().Add(c.Retention), nil
 		if ans, ok := answers[m.ID]; ok {
 			row.AuthorName, row.Role, row.Body = "", "system", ans.Text
 		} else if rep, ok := replies[m.ID]; !ok {
 			keep = append(keep, m)
 			continue
-		} else if row.Role, row.Body = "agent", rep.Text; rep.Error != "" {
+		} else if row.Role, row.Body, row.Web = "agent", rep.Text, storeTurnWeb(rep.Web); rep.Error != "" {
 			row.Role, row.Body = "system", "error: "+rep.Error
 			if rep.Text != "" {
 				row.Body += "\n" + rep.Text
@@ -387,6 +387,19 @@ func (c *Chat) copyReplies(ctx context.Context, s *store.Store, msgs []aiv1.Chat
 		}
 	}
 	return keep, len(keep) < len(msgs), nil
+}
+
+// storeTurnWeb is the store's copy of a reply's web sources; nil stays nil.
+func storeTurnWeb(w *aiv1.TurnWeb) *store.TurnWeb {
+	if w == nil {
+		return nil
+	}
+	out := &store.TurnWeb{Searches: slices.Clone(w.Searches)}
+	for _, s := range w.Sources {
+		out.Sources = append(out.Sources, store.WebSource{URL: s.URL, Title: s.Title, Host: s.Host,
+			Helpful: s.Helpful, UsedFor: s.UsedFor, Opened: s.Opened, By: s.By})
+	}
+	return out
 }
 
 // chatAuthorName is the engine name when the task status has one reading.

@@ -170,6 +170,7 @@ packages:
       aiv1.PilotActed: aiv1.PilotActed
       aiv1.PlanDecision: aiv1.PlanDecision
       aiv1.PlanDecisionState: aiv1.PlanDecisionState
+      aiv1.PlanWebSource: aiv1.PlanWebSource
       aiv1.PilotAutonomy: aiv1.PilotAutonomy
       aiv1.PromptClosedReason: aiv1.PromptClosedReason
       aiv1.PromptKind: aiv1.PromptKind

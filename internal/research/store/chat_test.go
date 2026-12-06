@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -466,4 +467,41 @@ func msgIDs(msgs []store.ChatMessage) []int64 {
 		ids[i] = m.ID
 	}
 	return ids
+}
+
+func TestInsertReplyWeb(t *testing.T) {
+	s := storetest.New(t)
+	ctx := t.Context()
+	exp := time.Now().Add(time.Hour)
+	var ids [2]int64
+	for i, key := range []string{"w1", "w2"} {
+		id, _, err := s.InsertUserMessage(ctx, store.ChatMessage{Namespace: "agents", Project: "orbit", Plan: "p1", Author: "a", Body: "q", ClientKey: key, ExpiresAt: exp})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = id
+	}
+	web := &store.TurnWeb{Searches: []string{"go jsonb"}, Sources: []store.WebSource{
+		{URL: "https://a.example/x", Title: "A", Host: "a.example", Helpful: 3, UsedFor: "settled D1", Opened: true, By: "web"},
+		{URL: "https://b.example", Title: "b.example", Host: "b.example"},
+	}}
+	for i, w := range []*store.TurnWeb{web, nil} {
+		if created, err := s.InsertReply(ctx, store.ChatMessage{Namespace: "agents", Project: "orbit", Plan: "p1", Role: "agent",
+			Body: "a", ReplyTo: ids[i], ExpiresAt: exp, Web: w}); err != nil || !created {
+			t.Fatalf("InsertReply %d = %v, %v", i, created, err)
+		}
+	}
+	msgs, err := s.PlanMessages(ctx, "agents", "orbit", "p1", 0, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64]*store.TurnWeb{}
+	for _, m := range msgs {
+		if m.Role == "agent" {
+			got[m.ReplyTo] = m.Web
+		}
+	}
+	if !reflect.DeepEqual(got[ids[0]], web) || got[ids[1]] != nil {
+		t.Errorf("web = %+v, %+v; want %+v and nil", got[ids[0]], got[ids[1]], web)
+	}
 }

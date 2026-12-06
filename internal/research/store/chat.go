@@ -36,6 +36,26 @@ type ChatMessage struct {
 	// Decisions are the owner's answers to a plan's decisions sent with this
 	// message; nil without any.
 	Decisions []DecisionAnswer `json:"decisions,omitempty"`
+	// Web is the web pages and searches of a plan chat turn; nil without any.
+	Web *TurnWeb `json:"web,omitempty"`
+}
+
+// TurnWeb is what a plan chat turn looked up on the web (a copy of
+// aiv1.TurnWeb: the store does not import the API types).
+type TurnWeb struct {
+	Searches []string    `json:"searches,omitempty"`
+	Sources  []WebSource `json:"sources,omitempty"`
+}
+
+// WebSource is one web page of a turn; its text is untrusted.
+type WebSource struct {
+	URL     string `json:"url"`
+	Title   string `json:"title"`
+	Host    string `json:"host"`
+	Helpful int32  `json:"helpful"`
+	UsedFor string `json:"usedFor,omitempty"`
+	Opened  bool   `json:"opened,omitempty"`
+	By      string `json:"by,omitempty"`
 }
 
 // DecisionAnswer is an owner's answer to one plan decision at the version
@@ -50,7 +70,7 @@ type DecisionAnswer struct {
 
 // chatColumns are ChatMessage's fields by name (pgx.RowToStructByName).
 const chatColumns = `id, namespace, project, task, coalesce(plan, '') AS plan, author, author_name, role, kind, body,
-	coalesce(reply_to, 0) AS reply_to, coalesce(client_key, '') AS client_key, state, reason, at, expires_at, decisions`
+	coalesce(reply_to, 0) AS reply_to, coalesce(client_key, '') AS client_key, state, reason, at, expires_at, decisions, web`
 
 var scanChat = pgx.RowToStructByName[ChatMessage]
 
@@ -132,13 +152,17 @@ func (s *Store) InsertReply(ctx context.Context, m ChatMessage) (created bool, e
 	if state == "" {
 		state = "answered"
 	}
+	var web any
+	if m.Web != nil {
+		web = m.Web
+	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO chat_messages
-			(namespace, project, task, author, author_name, role, kind, body, reply_to, state, expires_at, plan)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, nullif($12, ''))
+			(namespace, project, task, author, author_name, role, kind, body, reply_to, state, expires_at, plan, web)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, nullif($12, ''), $13)
 			ON CONFLICT (reply_to) DO NOTHING`,
 			m.Namespace, m.Project, m.Task, m.Author, m.AuthorName, m.Role, kind, m.Body,
-			m.ReplyTo, state, m.ExpiresAt, m.Plan)
+			m.ReplyTo, state, m.ExpiresAt, m.Plan, web)
 		if err != nil {
 			return err
 		}

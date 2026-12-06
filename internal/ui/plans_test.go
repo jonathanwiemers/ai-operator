@@ -97,7 +97,7 @@ func TestPlansListAndGet(t *testing.T) {
 		"draftsTotal":1,"draftsCreated":1,"createdMilestones":[{"iid":5,"url":"https://gitlab.example.com/m/5"}],
 		"permissions":{"steer":false},
 		"drafts":[{"key":1,"title":"","draft":"# Refunds","revision":4,"by":"owner","createdMilestoneIID":5,"createdMilestoneURL":"https://gitlab.example.com/m/5"}],
-		"decisions":[],"decisionsPending":0}`)
+		"decisions":[],"decisionsPending":0,"webSources":[]}`)
 
 	for _, path := range []string{shopPlans + "/billing-plan", shopPlans + "/nope", "/api/v1/projects/team-b/billing/plans/billing-plan"} {
 		if code := env.get(t, path, nil); code != http.StatusNotFound {

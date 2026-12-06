@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -361,6 +362,7 @@ func TestChatReplyCopied(t *testing.T) {
 	orig := task.DeepCopy()
 	task.Status.Chat = &aiv1.ChatStatus{Replies: []aiv1.ChatReply{{
 		MessageID: id, Text: "answer", At: metav1.NewTime(e.now),
+		Web: &aiv1.TurnWeb{Searches: []string{"q"}, Sources: []aiv1.WebSource{{URL: "https://a.example", Title: "A", Host: "a.example", Helpful: 2, Opened: true, By: "web"}}},
 	}}}
 	if err := e.c.Status().Patch(e.ctx, task, client.MergeFrom(orig)); err != nil {
 		t.Fatal(err)
@@ -388,6 +390,10 @@ func TestChatReplyCopied(t *testing.T) {
 	}
 	if reply == nil || reply.Role != "agent" || reply.Body != "answer" {
 		t.Fatalf("reply = %+v", reply)
+	}
+	wantWeb := &store.TurnWeb{Searches: []string{"q"}, Sources: []store.WebSource{{URL: "https://a.example", Title: "A", Host: "a.example", Helpful: 2, Opened: true, By: "web"}}}
+	if !reflect.DeepEqual(reply.Web, wantWeb) {
+		t.Errorf("reply web = %+v, want %+v", reply.Web, wantWeb)
 	}
 }
 

@@ -278,3 +278,23 @@ func TestPostChatDecisionsRefused(t *testing.T) {
 		t.Errorf("%d %q, want 400", code, msg)
 	}
 }
+
+func TestChatWebHiddenWithBody(t *testing.T) {
+	web := &store.TurnWeb{Searches: []string{"q"}, Sources: []store.WebSource{{URL: "https://a.example/x", Title: "A", Host: "a.example", Helpful: 3}}}
+	m := store.ChatMessage{ID: 1, Role: "agent", Body: "answer", Web: web}
+	if v := chatView(m, true); v.Web != web {
+		t.Errorf("chat page with the conversation grant: %+v, want web", v)
+	}
+	if v := chatView(m, false); v.Web != nil || v.Body != "" {
+		t.Errorf("chat page without the conversation grant: %+v, want no web", v)
+	}
+	if ev := chatStreamEvent(m, true); ev.Data["web"] != web {
+		t.Errorf("stream event with the conversation grant: %+v, want web", ev.Data)
+	}
+	if ev := chatStreamEvent(m, false); ev.Data["web"] != nil || !ev.Redacted {
+		t.Errorf("stream event without the conversation grant: %+v, want no web", ev.Data)
+	}
+	if ev := chatStreamEvent(store.ChatMessage{ID: 2}, true); ev.Data["web"] != nil {
+		t.Errorf("message without web: %+v, want no web key", ev.Data)
+	}
+}

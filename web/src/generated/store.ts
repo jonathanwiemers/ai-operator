@@ -29,6 +29,30 @@ export interface ChatMessage {
    * message; nil without any.
    */
   decisions?: DecisionAnswer[];
+  /**
+   * Web is the web pages and searches of a plan chat turn; nil without any.
+   */
+  web?: TurnWeb;
+}
+/**
+ * TurnWeb is what a plan chat turn looked up on the web (a copy of
+ * aiv1.TurnWeb: the store does not import the API types).
+ */
+export interface TurnWeb {
+  searches?: string[];
+  sources?: WebSource[];
+}
+/**
+ * WebSource is one web page of a turn; its text is untrusted.
+ */
+export interface WebSource {
+  url: string;
+  title: string;
+  host: string;
+  helpful: number /* int32 */;
+  usedFor?: string;
+  opened?: boolean;
+  by?: string;
 }
 /**
  * DecisionAnswer is an owner's answer to one plan decision at the version
