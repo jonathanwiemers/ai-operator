@@ -118,6 +118,11 @@ and the milestone's finish, while there are still no threads per issue.
   `53fbe30e`: project and Overview steps carry milestone and project chips
   that link; they are no filter, so the Overview still has no issue filter,
   as issue numbers repeat across projects.
+- 2026-12-06: the milestone "Desk: the newest chat message sits right under
+  the text box" ([spec](desk-chat-newest-first.spec.md)) replaced Decision
+  7's pairing for `DeskChat`: every message is its own entry, newest first,
+  and an answer is no longer under its message. The Cockpit keeps its
+  message steps with the answers inside.
 - Docs screenshots (R10): not retaken here. The Cockpit screenshots of the
   docs show the Desk after the earlier milestone issues; run
   `make docs-screenshots` in an `agent-web` pod to refresh them.

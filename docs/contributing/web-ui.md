@@ -615,7 +615,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | `useKeyboardInset` | `web/src/ui/useKeyboardInset.ts` | Lifts the [composer](#composer) above the phone keyboard; Nuxt UI has no such helper. |
 | Charts | `web/src/ui/charts/` | [Charts](#charts) draw with Chart.js; Nuxt UI has no chart component. |
 | BottomTabBar | `web/src/ui/BottomTabBar.vue` | The phone's [bottom bar](#navigation); Nuxt UI has no bottom tab bar. |
-| [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a message and its answers paired, a state line, *Show older* and a kept page position. |
+| [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -1283,13 +1283,23 @@ scrolls. `web/src/ui/DeskChat.vue` renders `UChatPrompt` and one
   `problem: #42`). `chatMessages` turns a plan chat (`ChatMessage`, oldest
   first) into messages that keep the original in `metadata.chat`.
   Callers pass messages oldest first.
-- **Entries.** `chatEntries` builds the entries newest first: an owner
-  message with the answers to it under it (by `replyTo`, without one the
-  nearest earlier owner message), or a single message (an operator line, a
-  card). A pair sorts by its newest part, so a fresh answer lifts it to the
-  top. Under every owner message, `stateLine` says `Sending…`, `Not sent:
-  …`, `Sent · m:ss`, `<replier> picked it up · m:ss` or `Answered`; the
-  time ticks each second while it waits.
+- **Entries.** `chatEntries` builds one entry per message, newest first;
+  of the same time the later message comes first. An answer is not nested
+  or indented: it is a normal assistant message above the message it
+  answers. An owner message has an `answered` flag, set by an answer's
+  `replyTo` or, without one, by the nearest later answer (adjacency). Under
+  every owner message, `stateLine` reads that flag and says `Sending…`,
+  `Not sent: …`, `Sent · m:ss`, `<replier> picked it up · m:ss` or
+  `Answered`; the time ticks each second while it waits. An answer whose
+  `replyTo` names a loaded owner message that is not the entry directly
+  below it shows a dimmed line, `Answer to: <first sentence, max 80
+  characters>`, with no link. `DeskChat` renders it outside the `content`
+  slot, above the text; an answer paired by adjacency never has one. The
+  typing indicator (`UChatShimmer`, `data-chat-typing`) sits at the top of
+  the log, under the text box and above the newest entry. An entry's
+  version is its key, as entries no longer grow, so a new answer counts as
+  1 in "N new". *Show older* counts messages (20 per page). The Cockpit
+  does not use `chatEntries`; its message step still holds its answers.
 - **Cards.** `streamMessages` turns the stream's items (`groupThreads`,
   newest first) into full-width `card` messages oldest first, with
   `metadata.day` on a day's first card; the caller renders the
@@ -3428,7 +3438,7 @@ again), and an edited comment keeps its first version.
 ### Chat commands
 
 Desk chat posts `kind: "command"` with a JSON body; the thread renders a
-short label and nests the operator's answer under it. Each command goes to
+short label and shows the operator's answer as a message of its own. Each command goes to
 the task that owns it:
 
 | Task | Commands |

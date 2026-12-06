@@ -341,11 +341,11 @@ milestone* on the project's *Plans* tab, or on *Plans* in the rail after
 picking the project. The steps
 are in [Write a milestone](write-a-milestone.md#draft-it-in-the-desk).
 
-- **The plan page** has the chat on the left and the draft on the right; on
-  a phone they are two tabs, *Chat* and *Draft*. Edit the draft and *Save*:
-  the agent sees your edit with its next turn. If the agent writes a newer
-  draft while you edit, the Desk shows the difference and lets you pick
-  *Use agent's draft* or *Keep mine*.
+- **The plan page** has the chat on the left and the draft on the right (two
+  tabs on a phone). The newest message sits right under the text box: the
+  answer is above your message, and a late one shows *Answer to: …*. Edit
+  the draft and *Save*: the agent sees it next turn. If the agent writes a
+  newer draft, pick *Use agent's draft* or *Keep mine*.
 - **The plan lists** (*Plans* in the rail, and each project's *Plans* tab)
   show each plan's title, phase, spend and the
   milestone it created, with its state and progress. *Delete* on a plan

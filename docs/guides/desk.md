@@ -245,6 +245,7 @@ A card under the message box says in one line what the milestone does, for examp
 pilot proposal with *Accept* and *Reject*. The other needs are rows you expand; the *Cockpit* tab counts them all.
 Each [problem](../concepts/glossary.md#problem-thread) has its own page (*Open its problem*, or a `#prompt-Q3` or `#problem-280` link):
 the card, then the problem's **thread**, with one place to act ([The problem thread](pilot.md#the-problem-thread)).
+The newest message sits right under the text box, and an answer sits above the message it answers. A late answer to an older message shows *Answer to: …* with that message's first sentence.
 
 ### Issues
 
