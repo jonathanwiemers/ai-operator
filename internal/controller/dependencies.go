@@ -63,11 +63,17 @@ func (ph dependenciesPhase) run(ctx context.Context) {
 	if err := ph.postAssessmentNotes(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("assessment notes: %w", err))
 	}
+	if err := ph.linkPlans(ctx); err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("linking plans to dependency updates: %w", err))
+	}
 	if err := ph.handOverDependencies(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("handing over dependency updates: %w", err))
 	}
 	if err := ph.landDependencies(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("landing dependency updates: %w", err))
+	}
+	if err := ph.landPlanned(ctx); err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("landing planned dependency updates: %w", err))
 	}
 }
 
@@ -200,11 +206,11 @@ func (p *projectPoll) checkDependencies(ctx context.Context) (dependencyCheck, e
 // newDependencyHead is old started over for head sha, seen at now. Its
 // hand-over carries over (Decision 8): an issue in work goes on from its base
 // commit. A waiting entry without an issue loses its reason, as the new head
-// is assessed again.
+// is assessed again. A planned entry keeps its plan and milestone.
 func newDependencyHead(old aiv1.DependencyEntry, sha string, now *metav1.Time) aiv1.DependencyEntry {
 	e := aiv1.DependencyEntry{MR: old.MR, State: aiv1.DependencyPending, HeadSHA: sha, HeadSeenAt: now,
 		Issue: old.Issue, HandedOver: old.HandedOver, Handover: old.Handover, WaitingReason: old.WaitingReason, WaitingSince: old.WaitingSince,
-		LandedMR: old.LandedMR, AcceptedBy: old.AcceptedBy, ClosedBy: old.ClosedBy, DismissedAt: old.DismissedAt}
+		Plan: old.Plan, Milestone: old.Milestone, LandedMR: old.LandedMR, AcceptedBy: old.AcceptedBy, ClosedBy: old.ClosedBy, DismissedAt: old.DismissedAt}
 	if e.Handover == aiv1.HandoverWaiting && e.Issue == 0 {
 		e.Handover, e.WaitingReason, e.WaitingSince = "", "", nil
 	}

@@ -97,7 +97,7 @@ func (p *projectPoll) landEntry(ctx context.Context, i int, n int64) error {
 	}
 	// Merged by GitLab or closed by someone meanwhile: nothing to close.
 	if mr.State == "opened" {
-		if err := p.closeLanded(ctx, e.MR, n, fmt.Sprintf("Landed in !%d.", n)); err != nil {
+		if err := p.closeLanded(ctx, e.MR, marker.DependencyLanded(n), fmt.Sprintf("Landed in !%d.", n)); err != nil {
 			return err
 		}
 	}
@@ -163,19 +163,18 @@ func (p *projectPoll) closeSuperseded(ctx context.Context, iid, n int64) (bool, 
 	if mr.State != "opened" || !dependencyMR(p.spec.DependencyUpdates, *mr) {
 		return false, nil
 	}
-	return true, p.closeLanded(ctx, iid, n, fmt.Sprintf("Superseded by !%d.", n))
+	return true, p.closeLanded(ctx, iid, marker.DependencyLanded(n), fmt.Sprintf("Superseded by !%d.", n))
 }
 
-// closeLanded posts text with the marker of !n on !iid, or adopts the bot's
-// note a crash left, and then closes !iid: note first, so a retry after a
+// closeLanded posts text with mark on !iid, or adopts the bot's note with
+// mark a crash left, and then closes !iid: note first, so a retry after a
 // failed close posts no second note (D967-P3).
-func (p *projectPoll) closeLanded(ctx context.Context, iid, n int64, text string) error {
+func (p *projectPoll) closeLanded(ctx context.Context, iid int64, mark, text string) error {
 	glProject := p.spec.GitLab.Project
 	notes, err := p.gl.ListMergeRequestNotes(ctx, glProject, iid)
 	if err != nil {
 		return fmt.Errorf("listing notes: %w", err)
 	}
-	mark := marker.DependencyLanded(n)
 	bot := p.project.Status.BotUserID
 	if !slices.ContainsFunc(notes, func(nt gitlab.Note) bool {
 		return bot != 0 && nt.Author.ID == bot && !nt.System && strings.Contains(nt.Body, mark)

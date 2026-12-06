@@ -82,6 +82,13 @@ func DependencyLanded(mr int64) string {
 	return "<!-- ai-operator:dependency-landed mr=" + strconv.FormatInt(mr, 10) + " -->"
 }
 
+// DependencyLandedMilestone marks the bot's note on a dependency update's
+// merge request that closes it because the milestone %iid of its plan
+// closed. It is not DependencyLanded: %N and !N may share a number.
+func DependencyLandedMilestone(iid int64) string {
+	return "<!-- ai-operator:dependency-landed milestone=" + strconv.FormatInt(iid, 10) + " -->"
+}
+
 // DependencyClosed marks the bot's note on a dependency update's merge
 // request whose head sha an owner closed with Close MR.
 func DependencyClosed(sha string) string {

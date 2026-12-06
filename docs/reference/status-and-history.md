@@ -192,7 +192,9 @@ entry says where the merge request stands:
 | Field | Meaning |
 |-------|---------|
 | `issue` | The queue issue opened for the merge request. |
-| `handover` | `queued`, `merged`, `waiting`, `closed` or `superseded`. Empty: not handed over. |
+| `handover` | `queued`, `merged`, `planned`, `waiting`, `closed` or `superseded`. Empty: not handed over. `planned`: a plan links it, so it is never queued or set waiting and has no Inbox entry. |
+| `plan` | The plan that links it (`planned`). It goes when the plan is deleted or fails before it has a milestone. |
+| `milestone` | The plan's milestone, once created. After the milestone closes, `handover` is `merged` with `milestone` and no `landedMR`. |
 | `waitingReason` | Why it waits for an owner, for example "the fix is bigger than 300 lines". With the queue off it holds "Fixing and merging needs the loose issues queue" and `handover` stays empty. |
 | `waitingSince` | When `handover` last became `waiting`. |
 | `landedMR` | The agent's merge request that landed it (`merged` or `superseded`). |

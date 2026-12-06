@@ -138,6 +138,30 @@ assessed to merged:
    MRs of bumped dependencies ("Superseded by !N"), then sets `merged` or
    `superseded` and `landedMR`.
 
+### Planned entries
+
+An entry a plan links (`spec.source.dependencyUpdate` on an AgentPlan) skips
+the queue. The poll runs `linkPlans` → `handOverDependencies` →
+`landDependencies` → `landPlanned`; each changed entry is saved at once.
+
+- **Link** (`linkPlans`): an open entry with no `handedOver`, no queue issue
+  and an empty or `waiting` handover becomes `planned` with `plan`, from the
+  oldest live plan naming its MR. Live means not `Failed` without a created
+  milestone. The first draft with `createdMilestoneIID` fills `milestone`.
+  `handOverDue` and the landing of queue fixes never pick a `planned` entry,
+  and a new head keeps `plan` and `milestone`.
+- **Unlink**: while `milestone` is 0, a plan that is gone, being deleted or
+  `Failed` clears `handover`, `plan` and the waiting fields, so
+  `handOverDependencies` in the same poll gives the handover it would give
+  now. Once `milestone` is set, the plan no longer matters.
+- **Landing** (`landPlanned`): `syncMilestones` keeps the active milestone
+  IIDs, so only a planned milestone missing from them is read
+  (`GetMilestoneByIID`). Closed: Renovate's MR, if still open, gets
+  "Landed in %N." with `marker.DependencyLandedMilestone(N)` through
+  `closeLanded` (note first, adopted after a crash), and the entry becomes
+  `merged` with `milestone`. Deleted (404): the entry is unlinked, and a
+  plan whose milestone is not active does not link anew.
+
 Go ahead and Close MR share one code path for the Desk routes and the
 `/agent renovate go|close` commands; only the owner check differs. Go ahead
 hands over with `acceptedBy` set, which the run's prompt carries.

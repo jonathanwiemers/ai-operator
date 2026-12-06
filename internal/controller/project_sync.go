@@ -41,6 +41,8 @@ type projectPoll struct {
 
 	// Milestone descriptions by milestone ID.
 	descriptions map[int64]string
+	// The active milestones by IID, as syncMilestones listed them.
+	openMilestones map[int64]bool
 	// The older milestones still open, by milestone IID.
 	ahead map[int64][]int64
 	// Autopilot milestones by IID, with their spec task.
@@ -160,8 +162,10 @@ func (p *projectPoll) syncMilestones(ctx context.Context) error {
 	}
 	var active, settling int32
 	p.descriptions = map[int64]string{}
+	p.openMilestones = map[int64]bool{}
 	for _, m := range milestones {
 		p.descriptions[m.ID] = m.Description
+		p.openMilestones[m.IID] = true
 	}
 	// Before any spec task changes: the stored run order, seeded once from
 	// the run-next marks and kept to the open autopilot milestones, and the
