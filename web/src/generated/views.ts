@@ -467,6 +467,11 @@ export interface DependencyProject {
    */
   canAct: boolean;
   /**
+   * CanPlan: the caller may start a plan from an entry, the rule of the New
+   * plan picker: chat on, a writer client and planOwner.
+   */
+  canPlan: boolean;
+  /**
    * NeedsQueue: looseIssues.enabled is false, so nothing is handed over and
    * Go ahead is refused.
    */
@@ -1664,6 +1669,26 @@ export interface PlanRefFillView {
 }
 
 //////////
+// source: plan_source.go
+
+/**
+ * PlanSourceView is what a plan was started from.
+ */
+export interface PlanSourceView {
+  dependencyUpdate?: PlanDependencyUpdateView;
+}
+/**
+ * PlanDependencyUpdateView is the Renovate merge request a plan links. Title
+ * and URL come from the project's Dependencies entry while it is listed, and
+ * only in the single-plan view and the create answer.
+ */
+export interface PlanDependencyUpdateView {
+  mr: number /* int64 */;
+  title?: string;
+  url?: string;
+}
+
+//////////
 // source: plan_uploads.go
 
 /**
@@ -1717,6 +1742,10 @@ export interface PlanListItem {
    * Message is the plan's status message, e.g. why it waits or failed.
    */
   message?: string;
+  /**
+   * Source is what the plan was started from, nil for a plain plan.
+   */
+  source?: PlanSourceView;
 }
 /**
  * PlanCreatedMilestone is a milestone created from one of a plan's drafts.

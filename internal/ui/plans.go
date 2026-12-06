@@ -51,6 +51,8 @@ type PlanListItem struct {
 	Milestone *PlanMilestone `json:"milestone,omitempty"`
 	// Message is the plan's status message, e.g. why it waits or failed.
 	Message string `json:"message,omitempty"`
+	// Source is what the plan was started from, nil for a plain plan.
+	Source *PlanSourceView `json:"source,omitempty"`
 }
 
 // PlanCreatedMilestone is a milestone created from one of a plan's drafts.
@@ -117,7 +119,7 @@ func (s *Server) planItem(pl *aiv1.AgentPlan, steer bool) PlanListItem {
 		BudgetUSD: pl.BudgetUSD(s.cfg.Plan.MaxBudgetUSD), BudgetLimitUSD: s.cfg.Plan.MaxBudgetUSDLimit,
 		CreatedMilestoneIID: pl.Status.CreatedMilestoneIID, CreatedMilestoneURL: createdMilestoneURL(pl),
 		DraftsTotal: len(list), DraftsCreated: len(created), CreatedMilestones: created,
-		Permissions: PlanPermissions{Steer: steer}, Message: pl.Status.Message}
+		Permissions: PlanPermissions{Steer: steer}, Message: pl.Status.Message, Source: planSourceView(pl, nil)}
 }
 
 // createdMilestoneURL is the URL of the plan's first created milestone, from
@@ -250,6 +252,7 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 	}
 	ap := sc.Project
 	v := s.planView(pl, sc.Steer)
+	v.Source = planSourceView(pl, sc.Tasks)
 	items := []PlanListItem{v.PlanListItem}
 	s.setPlanMilestones(r.Context(), items, map[string]*aiv1.AgentProject{ap.Namespace + "/" + ap.Name: ap}, sc.Tasks)
 	v.PlanListItem = items[0]
@@ -316,19 +319,22 @@ func (s *Server) ownPlans(w http.ResponseWriter, r *http.Request) (planScope, bo
 	return planScope{}, false
 }
 
-// createPlan starts a plan of the project {"title"?, "message"}, named by
+// createPlan starts a plan of the project {"title"?, "message", "source"?}, named by
 // the server, stamped with its creator and owned by the project, or labelled
 // with the set of a stand-in project, whose plan the set's child adopts.
 // The message is required and stored as the plan's first; the plan is
-// deleted again when that fails. The audit line never includes the text.
+// deleted again when that fails. A source links a Renovate merge request
+// (planSource), checked before the hourly limit so a refusal costs none.
+// The audit line never includes the text.
 func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	sc, ok := s.ownPlans(w, r)
 	if !ok {
 		return
 	}
 	var req struct {
-		Title   string `json:"title"`
-		Message string `json:"message"`
+		Title   string             `json:"title"`
+		Message string             `json:"message"`
+		Source  *planSourceRequest `json:"source"`
 	}
 	// JSON escapes a byte of the message in up to 6, plus the title's room.
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 6*maxChatBody+4<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
@@ -351,6 +357,20 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		fieldError(w, "message", planMessageTooLong)
 		return
 	}
+	var source *aiv1.PlanSource
+	if req.Source != nil {
+		src, status, msg := planSource(sc, req.Source)
+		switch status {
+		case 0:
+			source = src
+		case http.StatusBadRequest:
+			fieldError(w, "source", msg)
+			return
+		default:
+			writeError(w, status, msg)
+			return
+		}
+	}
 	p := principalOf(r)
 	if ok, wait := s.planCreates.Allow(p.Username, time.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
@@ -360,7 +380,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	ap := sc.Project
 	pl := &aiv1.AgentPlan{
 		ObjectMeta: metav1.ObjectMeta{Namespace: ap.Namespace, Name: planName(time.Now())},
-		Spec:       aiv1.AgentPlanSpec{ProjectRef: ap.Name, Title: req.Title, CreatedBy: p.Username},
+		Spec:       aiv1.AgentPlanSpec{ProjectRef: ap.Name, Title: req.Title, CreatedBy: p.Username, Source: source},
 	}
 	if sc.Set != "" {
 		pl.Labels = map[string]string{aiv1.LabelProjectSet: sc.Set}
@@ -381,8 +401,13 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	if sc.Set != "" {
 		kv = append(kv, "set", sc.Set)
 	}
+	if source != nil {
+		kv = append(kv, "mr", source.DependencyUpdate.MR)
+	}
 	s.log.Info("audit", kv...)
-	writeJSON(w, http.StatusCreated, s.planView(pl, true))
+	v := s.planView(pl, true)
+	v.Source = planSourceView(pl, sc.Tasks)
+	writeJSON(w, http.StatusCreated, v)
 }
 
 // planMessageTooLong is the field error of a first message over maxChatBody.

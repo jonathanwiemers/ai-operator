@@ -7,6 +7,7 @@ import (
 )
 
 // AgentPlanSpec is one milestone-planning conversation the Desk started.
+// +kubebuilder:validation:XValidation:rule="has(self.source) == has(oldSelf.source) && (!has(self.source) || self.source == oldSelf.source)",message="spec.source is immutable"
 type AgentPlanSpec struct {
 	// ProjectRef names the AgentProject in the same namespace.
 	// +kubebuilder:validation:MinLength=1
@@ -27,6 +28,31 @@ type AgentPlanSpec struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=20
 	ChatMessages []ChatMessage `json:"chatMessages,omitempty"`
+	// Source is what the plan was started from; immutable.
+	// +optional
+	Source *PlanSource `json:"source,omitempty"`
+}
+
+// PlanSource is what a plan was started from. Exactly one kind is set.
+type PlanSource struct {
+	// DependencyUpdate links the plan to a Renovate merge request of the
+	// project's Dependencies task.
+	// +optional
+	DependencyUpdate *PlanDependencyUpdate `json:"dependencyUpdate,omitempty"`
+}
+
+// PlanDependencyUpdate is the Renovate merge request a plan was started from,
+// as assessed when the plan was created.
+type PlanDependencyUpdate struct {
+	// MR is the merge request's IID.
+	// +kubebuilder:validation:Minimum=1
+	MR int64 `json:"mr"`
+	// SourceBranch is the merge request's source branch.
+	// +kubebuilder:validation:MinLength=1
+	SourceBranch string `json:"sourceBranch"`
+	// AssessedSHA is the head the assessment was for when the plan started.
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{40}$`
+	AssessedSHA string `json:"assessedSHA"`
 }
 
 // AgentPlanPhase is where a plan stands.

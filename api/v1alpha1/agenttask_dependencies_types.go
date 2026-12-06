@@ -145,18 +145,29 @@ type DependencyEntry struct {
 	// again once WaitingSince is later.
 	// +optional
 	DismissedAt *metav1.Time `json:"dismissedAt,omitempty"`
+	// Plan is the AgentPlan that links the merge request (handover planned).
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	Plan string `json:"plan,omitempty"`
+	// Milestone is the IID of the milestone the linked plan created.
+	// +optional
+	Milestone int64 `json:"milestone,omitempty"`
 }
 
 // DependencyHandover is where a Renovate merge request stands after its
 // assessment.
-// +kubebuilder:validation:Enum=queued;merged;waiting;closed;superseded
+// +kubebuilder:validation:Enum=queued;merged;waiting;closed;superseded;planned
 type DependencyHandover string
 
 const (
 	// HandoverQueued has a queue issue that is being worked on.
 	HandoverQueued DependencyHandover = "queued"
-	// HandoverMerged landed through the agent's merge request.
+	// HandoverMerged landed through the agent's merge request (LandedMR) or
+	// through the milestone of a plan (Milestone).
 	HandoverMerged DependencyHandover = "merged"
+	// HandoverPlanned: a plan links the merge request; Plan names it,
+	// Milestone is its milestone once created.
+	HandoverPlanned DependencyHandover = "planned"
 	// HandoverWaiting waits for an owner; WaitingReason says why.
 	HandoverWaiting DependencyHandover = "waiting"
 	// HandoverClosed was closed by an owner.

@@ -80,3 +80,17 @@ func TestInboxDependency(t *testing.T) {
 		t.Errorf("dismissed without waitingSince: %+v", got)
 	}
 }
+
+// TestInboxDependencyPlanned: a merge request a plan links waits for no owner,
+// even with a waiting reason and time left from before.
+func TestInboxDependencyPlanned(t *testing.T) {
+	since := metav1.NewTime(time.Now().Add(-time.Hour))
+	projects := map[string]*aiv1.AgentProject{"agents/shop": {ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}}
+	e := aiv1.DependencyEntry{MR: 750, Title: "Update typescript to v7", State: aiv1.DependencyAssessed, Verdict: aiv1.VerdictRisky,
+		Handover: aiv1.HandoverPlanned, Plan: "plan-20261206-abcdef", WaitingReason: "Risky: new compiler", WaitingSince: &since}
+	for _, it := range inboxOf(projects, []aiv1.AgentTask{*depsTask("agents", "shop", nil, e)}, time.Now()) {
+		if it.Kind == "dependency" {
+			t.Errorf("planned entry has an Inbox item: %+v", it)
+		}
+	}
+}

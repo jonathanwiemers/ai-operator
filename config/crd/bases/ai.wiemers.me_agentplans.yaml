@@ -162,6 +162,34 @@ spec:
                 description: ProjectRef names the AgentProject in the same namespace.
                 minLength: 1
                 type: string
+              source:
+                description: Source is what the plan was started from; immutable.
+                properties:
+                  dependencyUpdate:
+                    description: |-
+                      DependencyUpdate links the plan to a Renovate merge request of the
+                      project's Dependencies task.
+                    properties:
+                      assessedSHA:
+                        description: AssessedSHA is the head the assessment was for
+                          when the plan started.
+                        pattern: ^[0-9a-f]{40}$
+                        type: string
+                      mr:
+                        description: MR is the merge request's IID.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      sourceBranch:
+                        description: SourceBranch is the merge request's source branch.
+                        minLength: 1
+                        type: string
+                    required:
+                    - assessedSHA
+                    - mr
+                    - sourceBranch
+                    type: object
+                type: object
               title:
                 description: Title of the plan; may be empty.
                 type: string
@@ -169,6 +197,10 @@ spec:
             - createdBy
             - projectRef
             type: object
+            x-kubernetes-validations:
+            - message: spec.source is immutable
+              rule: has(self.source) == has(oldSelf.source) && (!has(self.source)
+                || self.source == oldSelf.source)
           status:
             description: |-
               AgentPlanStatus is the plan's drafts, their milestones once created, and

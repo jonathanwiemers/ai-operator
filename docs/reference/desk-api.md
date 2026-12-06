@@ -137,7 +137,7 @@ exists in GitLab.
 |-----------------|---------|-------|
 | `GET /api/v1/plans` | The plans of every project you may see, last active first, and those projects, plus the dormant projects of your sets, with whether you may start plans in them. `?project=namespace/name` narrows both to one project. | see, Desk chat |
 | `GET /api/v1/projects/{namespace}/{name}/plans/{plan}` | One plan with its drafts. | see, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans` | Start a plan with `{"message": "…", "title": "…"}`. `message` is required and becomes the plan's first chat message; `title` is optional. | `steer`, Desk chat |
+| `POST /api/v1/projects/{namespace}/{name}/plans` | Start a plan with `{"message": "…", "title": "…", "source": {…}}`. `message` is required and becomes the plan's first chat message; `title` and `source` are optional. | `steer`, Desk chat |
 | `DELETE /api/v1/projects/{namespace}/{name}/plans/{plan}` | Delete a plan. | `steer`, Desk chat |
 | `PUT /api/v1/projects/{namespace}/{name}/plans/{plan}/draft` | Save your edit of the draft `key`. | `steer`, Desk chat |
 | `DELETE /api/v1/projects/{namespace}/{name}/plans/{plan}/drafts/{key}` | Remove a draft that has no milestone. | `steer`, Desk chat |
@@ -150,8 +150,7 @@ exists in GitLab.
 | `POST /api/v1/projects/{namespace}/{name}/plans/uploads` | Upload one file to the project's GitLab uploads for a plan message. See [Plan attachments](plan-attachments.md). | `steer`, Desk chat, GitLab connected |
 | `GET /api/v1/projects/{namespace}/{name}/plans/uploads/{secret}/{filename}` | Read an uploaded file with your GitLab token. | see, Desk chat, GitLab connected |
 
-On plans, `steer` also needs you to be an owner subject
-of the project's milestones, when any of them names owner subjects.
+On plans, `steer` also needs you to be an owner subject of the project's milestones, when any of them names owner subjects.
 
 ```sh
 curl -sS -X POST -b "$COOKIE" -H 'Content-Type: application/json' \
@@ -161,15 +160,15 @@ curl -sS -X POST -b "$COOKIE" -H 'Content-Type: application/json' \
 
 Without `message` the answer is `400` with `field: message`. The projects
 of `GET /api/v1/plans` have `namespace`, `name`, `path` (the GitLab path),
-`set` (the [project set](../concepts/glossary.md#project-set), empty for
-an AgentProject of its own), `dormant` and `steer`. A dormant entry
+`set` (the [project set](../concepts/glossary.md#project-set), empty for an AgentProject of its own), `dormant` and `steer`. A dormant entry
 (`dormant: true`) has no AgentProject yet: address it by the name its child
 will get, and the plan endpoints work as for any project. A plan has
 `message`, its status message, such as "Waiting for the project set to
 create the project". Until the set creates the project, only `GET` plan,
 `GET` and `POST` chat, `DELETE` plan and `POST …/plans` work; every other
-plan endpoint answers `409` with "waiting for the project set to create
-the project".
+plan endpoint answers `409` with "waiting for the project set to create the project".
+
+`source: {"dependencyUpdate": {"mr": 750}}` starts a plan from a Renovate merge request: the plan keeps `mr`, `sourceBranch` and `assessedSHA`, and the link never changes. The merge request must be an assessed entry of the project's Dependencies page without a queue fix, or the answer is `400` with `field: source`. While another live plan links it, the answer is `409` naming that plan. A plan then has `source.dependencyUpdate` with `mr`, plus `title` and `url` in `GET …/plans/{plan}`. On `GET /api/v1/dependencies`, each project has `canPlan`: whether you may start plans in it.
 
 A plan has `webSources`, the web pages its chat turns used, most helpful first, at most 50: `url`, `title`, `host`, `score` (the sum of its ratings), `turns`, `best` (the highest rating, 0 to 3), `lastAt` and `usedFor` (the latest note). A planner message of the chat may have `web`, with `searches` and `sources`; each source has `url`, `title`, `host`, `helpful` (3 decisive, 2 useful, 1 checked, 0 not used), `usedFor`, `opened` and `by` (`web` or `planner`, empty when not opened).
 Titles, notes and searches come from web pages: show them as plain text. See [Web research](../guides/web-research.md#see-what-the-planner-read).

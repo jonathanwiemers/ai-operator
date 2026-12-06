@@ -50,6 +50,9 @@ type DependencyProject struct {
 	CheckNow bool `json:"checkNow"`
 	// CanAct: the caller may Go ahead, Close MR and Dismiss (as CheckNow).
 	CanAct bool `json:"canAct"`
+	// CanPlan: the caller may start a plan from an entry, the rule of the New
+	// plan picker: chat on, a writer client and planOwner.
+	CanPlan bool `json:"canPlan"`
 	// NeedsQueue: looseIssues.enabled is false, so nothing is handed over and
 	// Go ahead is refused.
 	NeedsQueue bool `json:"needsQueue"`
@@ -94,10 +97,13 @@ func (s *Server) dependencies(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	deps := map[string]*aiv1.AgentTask{}
+	deps, byProject := map[string]*aiv1.AgentTask{}, map[string][]aiv1.AgentTask{}
 	for i := range tasks.Items {
-		if t := &tasks.Items[i]; t.Spec.Type == aiv1.TaskTypeDependencies {
-			deps[t.Namespace+"/"+t.Spec.ProjectRef] = t
+		t := &tasks.Items[i]
+		k := t.Namespace + "/" + t.Spec.ProjectRef
+		byProject[k] = append(byProject[k], *t)
+		if t.Spec.Type == aiv1.TaskTypeDependencies {
+			deps[k] = t
 		}
 	}
 	out := DependenciesView{Rows: []DependencyRow{}, Projects: []DependencyProject{}}
@@ -112,6 +118,7 @@ func (s *Server) dependencies(w http.ResponseWriter, r *http.Request) {
 		t := deps[key]
 		dp.CheckNow = t != nil && s.mayCheckDependencies(p, ap)
 		dp.CanAct, dp.NeedsQueue = dp.CheckNow, !ap.Spec.LooseIssues.Enabled
+		dp.CanPlan = s.cfg.ChatEnabled() && s.writer != nil && s.planOwner(p, ap, byProject[key])
 		if t != nil && t.Status.Dependencies != nil {
 			dp.LastCheck = t.Status.Dependencies.LastCheck
 			for _, e := range t.Status.Dependencies.Entries {

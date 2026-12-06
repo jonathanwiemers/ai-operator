@@ -3001,6 +3001,7 @@ spec:
                           - waiting
                           - closed
                           - superseded
+                          - planned
                           type: string
                         headSHA:
                           description: HeadSHA is the head commit of the source branch.
@@ -3027,6 +3028,11 @@ spec:
                             or closed.
                           format: date-time
                           type: string
+                        milestone:
+                          description: Milestone is the IID of the milestone the linked
+                            plan created.
+                          format: int64
+                          type: integer
                         mr:
                           description: MR is the merge request's IID.
                           format: int64
@@ -3038,6 +3044,11 @@ spec:
                         pipelineStatus:
                           description: PipelineStatus is GitLab's status of the head
                             pipeline, empty for none.
+                          type: string
+                        plan:
+                          description: Plan is the AgentPlan that links the merge
+                            request (handover planned).
+                          maxLength: 253
                           type: string
                         reason:
                           description: Reason is why the entry is notAssessed, or

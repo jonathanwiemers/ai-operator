@@ -35,6 +35,7 @@ export interface Condition {
 
 /**
  * AgentPlanSpec is one milestone-planning conversation the Desk started.
+ * +kubebuilder:validation:XValidation:rule="has(self.source) == has(oldSelf.source) && (!has(self.source) || self.source == oldSelf.source)",message="spec.source is immutable"
  */
 export interface AgentPlanSpec {
   /**
@@ -66,6 +67,43 @@ export interface AgentPlanSpec {
    * +kubebuilder:validation:MaxItems=20
    */
   chatMessages?: ChatMessage[];
+  /**
+   * Source is what the plan was started from; immutable.
+   * +optional
+   */
+  source?: PlanSource;
+}
+/**
+ * PlanSource is what a plan was started from. Exactly one kind is set.
+ */
+export interface PlanSource {
+  /**
+   * DependencyUpdate links the plan to a Renovate merge request of the
+   * project's Dependencies task.
+   * +optional
+   */
+  dependencyUpdate?: PlanDependencyUpdate;
+}
+/**
+ * PlanDependencyUpdate is the Renovate merge request a plan was started from,
+ * as assessed when the plan was created.
+ */
+export interface PlanDependencyUpdate {
+  /**
+   * MR is the merge request's IID.
+   * +kubebuilder:validation:Minimum=1
+   */
+  mr: number /* int64 */;
+  /**
+   * SourceBranch is the merge request's source branch.
+   * +kubebuilder:validation:MinLength=1
+   */
+  sourceBranch: string;
+  /**
+   * AssessedSHA is the head the assessment was for when the plan started.
+   * +kubebuilder:validation:Pattern=`^[0-9a-f]{40}$`
+   */
+  assessedSHA: string;
 }
 /**
  * AgentPlanPhase is where a plan stands.
@@ -5249,11 +5287,22 @@ export interface DependencyEntry {
    * +optional
    */
   dismissedAt?: string;
+  /**
+   * Plan is the AgentPlan that links the merge request (handover planned).
+   * +optional
+   * +kubebuilder:validation:MaxLength=253
+   */
+  plan?: string;
+  /**
+   * Milestone is the IID of the milestone the linked plan created.
+   * +optional
+   */
+  milestone?: number /* int64 */;
 }
 /**
  * DependencyHandover is where a Renovate merge request stands after its
  * assessment.
- * +kubebuilder:validation:Enum=queued;merged;waiting;closed;superseded
+ * +kubebuilder:validation:Enum=queued;merged;waiting;closed;superseded;planned
  */
 export type DependencyHandover = string;
 /**
@@ -5261,9 +5310,15 @@ export type DependencyHandover = string;
  */
 export const HandoverQueued: DependencyHandover = "queued";
 /**
- * HandoverMerged landed through the agent's merge request.
+ * HandoverMerged landed through the agent's merge request (LandedMR) or
+ * through the milestone of a plan (Milestone).
  */
 export const HandoverMerged: DependencyHandover = "merged";
+/**
+ * HandoverPlanned: a plan links the merge request; Plan names it,
+ * Milestone is its milestone once created.
+ */
+export const HandoverPlanned: DependencyHandover = "planned";
 /**
  * HandoverWaiting waits for an owner; WaitingReason says why.
  */

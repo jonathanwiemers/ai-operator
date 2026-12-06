@@ -234,3 +234,47 @@ func TestCostKindsAssess(t *testing.T) {
 		t.Error("the assess call kind is not a cost kind")
 	}
 }
+
+// TestDependenciesCanPlan: canPlan follows the New plan picker's rule (the
+// steer grant, among the Spec owners, chat and a writer), and the planned
+// fields reach the row.
+func TestDependenciesCanPlan(t *testing.T) {
+	canPlan := func(env *testEnv) (bool, DependencyRow) {
+		t.Helper()
+		var v DependenciesView
+		if code := env.get(t, "/api/v1/dependencies?project=team-a/shop", &v); code != http.StatusOK || len(v.Projects) != 1 {
+			t.Fatalf("status %d %+v", code, v.Projects)
+		}
+		var planned DependencyRow
+		for _, r := range v.Rows {
+			if r.MR == 745 {
+				planned = r
+			}
+		}
+		return v.Projects[0].CanPlan, planned
+	}
+	env := planWriterEnv(t, "leads")
+	enableDependencies(t, env, true)
+	ok, row := canPlan(env)
+	if !ok {
+		t.Error("plan owner: canPlan false")
+	}
+	if row.Handover != aiv1.HandoverPlanned {
+		t.Errorf("planned row %+v", row)
+	}
+	setOwners(t, env, "bea")
+	if ok, _ := canPlan(env); ok {
+		t.Error("not among the Spec owners: canPlan true")
+	}
+
+	// Chat grant but no steer grant (depsEnv), and no writer.
+	if ok, _ := canPlan(depsEnv(t, nil, nil, "ada@example.com")); ok {
+		t.Error("without the steer grant: canPlan true")
+	}
+	viewer := planEnv(t, true, "devs")
+	viewer.server.SetResearchWriter(viewer.reader)
+	enableDependencies(t, viewer, true)
+	if ok, _ := canPlan(viewer); ok {
+		t.Error("viewer: canPlan true")
+	}
+}
