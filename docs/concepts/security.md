@@ -264,7 +264,26 @@ holds even less: no GitLab token at all, and its database login only in the
 runner, which checks the agent's answer before it stores it. The Desk shows
 the result as checked blocks, never as raw HTML.
 
+## Web research for the planner
+
+Off by default. With `agents.spec.webResearch` set, the planner and the
+Desk plan chat get a [web subagent](glossary.md#web-subagent). Its only
+tools are web search and opening pages. It cannot see the repository or the
+pod, and it sees only the question the planner asks. Its prompt is fixed, and
+the role's instructions do not reach it.
+
+Everything it reads is untrusted data. Its prompt and the planner's say so:
+a page never gives instructions, and the planner cites the source URL in
+every issue that relies on a web answer. There is no host list: any https
+URL may be opened. The planner is also allowed the web tools itself and is
+only told to leave them to `web`. See [Web research](../guides/web-research.md).
+
 ## What is left
+
+- With web research on, the planner can open any URL itself, and a planted
+  instruction in a milestone, an issue or a page could make it send what it
+  can read. Only its prompt asks it not to. The implementer, with Bash and
+  the network, can do the same.
 
 - The model can push anything to its own `agent/` branch and write anything
   into the comments it posts. Humans or the merge gate review the merge

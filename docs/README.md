@@ -35,7 +35,8 @@ watch [budgets and spend](guides/budgets-and-spend.md) and
 [watch from Kubernetes](guides/watch-from-kubernetes.md), assess
 [dependency updates](guides/dependency-updates.md), cover a group with
 [project sets](guides/project-sets.md), run
-[research](guides/research.md) and [upgrade](guides/upgrade.md) to a new
+[research](guides/research.md), look things up with
+[web research](guides/web-research.md) and [upgrade](guides/upgrade.md) to a new
 release.
 
 ## Reference

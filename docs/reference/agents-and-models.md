@@ -161,10 +161,14 @@ has:
 
 A fresh call on a lighter model is cheaper for a mostly mechanical merge.
 
-### Experiment
+### Web research
 
-`implement.experiment` tries settings of the implementer side by side, one
-arm per issue: see [Experiment](experiment.md).
+`agents.spec.webResearch` lets the planner and the Desk plan chat look
+things up through the [web subagent](../concepts/glossary.md#web-subagent);
+see [Web research](../guides/web-research.md) for examples. Its one field,
+`model`, is the subagent's model; empty takes the spec role's. Unset
+`webResearch` means no web research. It is claude only, and no other role
+has it. A subagent of the role may not be named `web`.
 
 ## Subagents
 
@@ -390,3 +394,4 @@ language until they restart.
 - [AgentProject](agentproject.md): the other field groups.
 - [Agent image](agent-image.md): what the agents run in.
 - [Roles](../concepts/roles.md): what each role does.
+- [Experiment](experiment.md): `implement.experiment`, arms side by side.

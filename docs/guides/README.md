@@ -71,6 +71,8 @@ In the order you need them for a milestone:
 26. [Dependency updates](dependency-updates.md): assess Renovate merge
     requests, the four verdicts, the Dependencies page and tab, Check now and
     `/agent renovate`, and project sets.
+27. [Web research](web-research.md): let the planner and the plan chat look
+    things up on the web through a subagent, and what that risks.
 
 ## Next
 

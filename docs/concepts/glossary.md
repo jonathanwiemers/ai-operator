@@ -5,15 +5,10 @@ the first time they use it. Each entry links the page that explains it.
 
 ### Agent container
 
-The container in each pod that runs the agent CLI and the model's commands.
-It holds the model credentials and the checkout, but no GitLab token and no
-cluster credentials. See [Security](security.md#two-containers-per-pod).
-
+The container in each pod that runs the agent CLI and the model's commands. It holds the model credentials and the checkout, but no GitLab token and no cluster credentials. See [Security](security.md#two-containers-per-pod).
 ### AgentProject
 
-The Kubernetes resource you write once per GitLab project: which project,
-which tokens, which models, how many runs at a time. Its fields are in the
-[AgentProject reference](../reference/agentproject.md).
+The Kubernetes resource you write once per GitLab project: which project, which tokens, which models, how many runs at a time. Its fields are in the [AgentProject reference](../reference/agentproject.md).
 
 ### API credit
 
@@ -383,6 +378,10 @@ and the [`stalled` pause](../guides/pauses.md#stalled).
 A layer of the plan in the Desk: issues without dependencies are the first
 wave, each later wave depends on an earlier one. Waves are for reading only;
 an issue starts as soon as its own dependencies are merged.
+
+### Web subagent
+
+The subagent named `web` that the planner and the Desk plan chat get when `agents.spec.webResearch` is set. Its only tools are web search and opening pages, and it sees only the question it is asked. See [Web research](../guides/web-research.md) and [Security](security.md#web-research-for-the-planner).
 
 ### Writer
 
