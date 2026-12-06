@@ -15,7 +15,7 @@
     "knip": "knip"
   },
   "dependencies": {
-    "@iconify-json/lucide": "1.2.163",
+    "@iconify-json/lucide": "1.2.164",
     "@nuxt/ui": "4.13.1",
     "chart.js": "4.6.2",
     "tailwindcss": "4.3.5",
@@ -29,9 +29,9 @@
     "@playwright/test": "1.65.2",
     "@types/node": "22.20.7",
     "@vitejs/plugin-vue": "6.1.1",
-    "knip": "6.51.0",
+    "knip": "6.51.1",
     "typescript": "5.9.3",
     "vite": "8.4.1",
-    "vue-tsc": "3.3.14"
+    "vue-tsc": "3.4.0"
   }
 }
