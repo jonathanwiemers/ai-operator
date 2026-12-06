@@ -22,6 +22,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/readgate"
 	"github.com/jonathanwiemers/ai-operator/internal/streamjson"
+	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
 // Invocation is one headless call of an agent CLI. It is engine neutral; each
@@ -136,6 +137,28 @@ type Result struct {
 	FallbackFrom aiv1.Engine `json:"-"`
 }
 
+// Limits of the recorded web calls.
+const (
+	maxWebCalls    = 100
+	maxWebQueryLen = 200
+	maxWebURLLen   = 2048
+)
+
+// WebCall is one WebSearch or WebFetch use seen in an engine stream.
+type WebCall struct {
+	// Tool is "WebSearch" or "WebFetch".
+	Tool string
+	// Query is a search's input.query, cut to 200 bytes.
+	Query string
+	// URL is a fetch's input.url; a fetch with a URL over 2048 bytes is not
+	// recorded.
+	URL string
+	// Failed is set when the matching tool_result had is_error: true.
+	Failed bool
+	// Subagent is set when the tool_use line had parent_tool_use_id.
+	Subagent bool
+}
+
 // CallUsage is what one engine call consumed, as the engine reported it.
 type CallUsage struct {
 	// InputTokens … CacheWriteTokens are the call's usage as reported
@@ -173,6 +196,9 @@ type CallUsage struct {
 	// ToolResults is what each tool's results put into the context, by
 	// tool name (see turnReader.countTools); nil without tool results.
 	ToolResults map[string]aiv1.ToolResultUsage
+	// WebCalls are the call's WebSearch and WebFetch uses in stream order,
+	// at most maxWebCalls; nil without web tools.
+	WebCalls []WebCall
 	// BaseContextTokens is the first main-thread turn's context size, the
 	// series' first point before thinning. agentCall keeps it only for a
 	// call that started its session.
@@ -517,6 +543,10 @@ type turnReader struct {
 	// thread; toolResults sums the results by name (see countTools).
 	toolNames   map[string]string
 	toolResults map[string]aiv1.ToolResultUsage
+	// webCalls are the web tool uses in stream order, at most maxWebCalls;
+	// webIdx maps a web tool_use id to its index in webCalls.
+	webCalls []WebCall
+	webIdx   map[string]int
 	// prompt (trimmed) and replayed are set for a stream-input call (see
 	// userTurn).
 	prompt   string
@@ -677,6 +707,8 @@ func (t *turnReader) countTools(line []byte, user bool) {
 				Name      string          `json:"name"`
 				ToolUseID string          `json:"tool_use_id"`
 				Content   json.RawMessage `json:"content"`
+				Input     json.RawMessage `json:"input"`
+				IsError   bool            `json:"is_error"`
 			} `json:"content"`
 		} `json:"message"`
 	}
@@ -684,12 +716,20 @@ func (t *turnReader) countTools(line []byte, user bool) {
 		return
 	}
 	for _, b := range ev.Message.Content {
+		if b.Type == "tool_result" && b.IsError {
+			if i, ok := t.webIdx[b.ToolUseID]; ok {
+				t.webCalls[i].Failed = true
+			}
+		}
 		switch {
 		case b.Type == "tool_use" && b.ID != "":
 			if t.toolNames == nil {
 				t.toolNames = map[string]string{}
 			}
 			t.toolNames[b.ID] = b.Name
+			if b.Name == "WebSearch" || b.Name == "WebFetch" {
+				t.addWebCall(b.ID, b.Name, b.Input, ev.ParentToolUseID != "")
+			}
 		case b.Type == "tool_result" && user:
 			id := b.ToolUseID
 			if ev.ParentToolUseID != "" {
@@ -708,6 +748,33 @@ func (t *turnReader) countTools(line []byte, user bool) {
 			t.toolResults[name] = u
 		}
 	}
+}
+
+// addWebCall records a web tool use, unless the cap is reached or a fetch's
+// URL is too long.
+func (t *turnReader) addWebCall(id, tool string, input json.RawMessage, subagent bool) {
+	if len(t.webCalls) >= maxWebCalls {
+		return
+	}
+	var in struct {
+		Query string `json:"query"`
+		URL   string `json:"url"`
+	}
+	_ = json.Unmarshal(input, &in)
+	c := WebCall{Tool: tool, Subagent: subagent}
+	if tool == "WebSearch" {
+		c.Query = textutil.Cut(in.Query, maxWebQueryLen)
+	} else {
+		if len(in.URL) > maxWebURLLen {
+			return
+		}
+		c.URL = in.URL
+	}
+	if t.webIdx == nil {
+		t.webIdx = map[string]int{}
+	}
+	t.webIdx[id] = len(t.webCalls)
+	t.webCalls = append(t.webCalls, c)
 }
 
 // toolResultText is the text of a tool_result's content: the string, or
@@ -738,7 +805,7 @@ const maxContextPoints = 500
 
 // addCallUsage merges what the stream showed into the result's CallUsage.
 func (t *turnReader) addCallUsage(res *Result) {
-	if len(t.series) == 0 && len(t.subagents) == 0 && t.gateBlocks == 0 && len(t.toolResults) == 0 {
+	if len(t.series) == 0 && len(t.subagents) == 0 && t.gateBlocks == 0 && len(t.toolResults) == 0 && len(t.webCalls) == 0 {
 		return
 	}
 	if res.CallUsage == nil {
@@ -749,6 +816,7 @@ func (t *turnReader) addCallUsage(res *Result) {
 		u.BaseContextTokens = t.series[0]
 	}
 	u.ToolResults = maps.Clone(t.toolResults)
+	u.WebCalls = slices.Clone(t.webCalls)
 	u.ContextSeries, u.SubagentTurns = thinSeries(t.series, t.subTurns, maxContextPoints)
 	if u.SubagentCalls == 0 {
 		u.SubagentCalls = int32(len(t.subagents)) // #nosec G115 -- the size of the call's in-memory set of subagent IDs, far below 2^31

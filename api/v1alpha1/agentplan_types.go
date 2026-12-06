@@ -130,6 +130,38 @@ type AgentPlanStatus struct {
 	// answered.
 	// +optional
 	AnsweredFor string `json:"answeredFor,omitempty"`
+	// WebSources are the web pages the plan's chat turns used, ranked by
+	// score, then turns, then latest use.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=50
+	WebSources []PlanWebSource `json:"webSources,omitempty"`
+}
+
+// PlanWebSource is one web page across the turns of a plan.
+type PlanWebSource struct {
+	// +kubebuilder:validation:MaxLength=2048
+	URL string `json:"url"`
+	// +kubebuilder:validation:MaxLength=200
+	Title string `json:"title"`
+	// +kubebuilder:validation:MaxLength=255
+	Host string `json:"host"`
+	// Score is the sum of the page's ratings.
+	// +kubebuilder:validation:Minimum=0
+	Score int32 `json:"score"`
+	// Turns is how many turns used the page.
+	// +kubebuilder:validation:Minimum=1
+	Turns int32 `json:"turns"`
+	// Best is the highest rating.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=3
+	Best int32 `json:"best"`
+	// LastAt is the latest use.
+	LastAt metav1.Time `json:"lastAt"`
+	// UsedFor is the latest non-empty note.
+	// +optional
+	// +kubebuilder:validation:MaxLength=300
+	UsedFor string `json:"usedFor,omitempty"`
 }
 
 // PlanDraft is one milestone draft of a plan.

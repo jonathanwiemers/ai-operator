@@ -1,8 +1,11 @@
 package runner
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -76,5 +79,101 @@ func TestToolResultsAlone(t *testing.T) {
 	tr.addCallUsage(res)
 	if res.CallUsage == nil || res.CallUsage.ToolResults["Bash"] != (aiv1.ToolResultUsage{Calls: 1, Bytes: 5}) || res.CallUsage.BaseContextTokens != 0 {
 		t.Fatalf("CallUsage %+v", res.CallUsage)
+	}
+}
+
+func webUse(id, name, input, parent string) string {
+	p := `null`
+	if parent != "" {
+		p = `"` + parent + `"`
+	}
+	return `{"type":"assistant","parent_tool_use_id":` + p + `,"message":{"content":[{"type":"tool_use","id":"` + id + `","name":"` + name + `","input":` + input + `}]}}`
+}
+
+func webResult(id, parent string, isErr bool) string {
+	p := `null`
+	if parent != "" {
+		p = `"` + parent + `"`
+	}
+	e := "false"
+	if isErr {
+		e = "true"
+	}
+	return `{"type":"user","parent_tool_use_id":` + p + `,"message":{"content":[{"type":"tool_result","tool_use_id":"` + id + `","is_error":` + e + `,"content":"x"}]}}`
+}
+
+func TestWebCalls(t *testing.T) {
+	long := strings.Repeat("é", 150) // 300 bytes
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  []WebCall
+	}{
+		{"subagent search and fetch", []string{
+			webUse("a", "Agent", `{}`, ""),
+			webUse("s", "WebSearch", `{"query":"go vet"}`, "a"),
+			webUse("f", "WebFetch", `{"url":"https://x.dev/a"}`, "a"),
+			webResult("s", "a", false), webResult("f", "a", false),
+		}, []WebCall{{Tool: "WebSearch", Query: "go vet", Subagent: true}, {Tool: "WebFetch", URL: "https://x.dev/a", Subagent: true}}},
+		{"failed fetch", []string{
+			webUse("f", "WebFetch", `{"url":"https://x.dev/a"}`, ""), webResult("f", "", true),
+		}, []WebCall{{Tool: "WebFetch", URL: "https://x.dev/a", Failed: true}}},
+		{"main fetch", []string{
+			webUse("f", "WebFetch", `{"url":"https://x.dev/a"}`, ""), webResult("f", "", false),
+		}, []WebCall{{Tool: "WebFetch", URL: "https://x.dev/a"}}},
+		{"failed other tool", []string{
+			webUse("f", "WebFetch", `{"url":"https://x.dev/a"}`, ""), webUse("b", "Bash", `{}`, ""), webResult("b", "", true),
+		}, []WebCall{{Tool: "WebFetch", URL: "https://x.dev/a"}}},
+		{"long url dropped, long query cut", []string{
+			webUse("f", "WebFetch", `{"url":"https://x.dev/`+strings.Repeat("a", 2048)+`"}`, ""),
+			webUse("s", "WebSearch", `{"query":"`+long+`"}`, ""),
+		}, []WebCall{{Tool: "WebSearch", Query: strings.Repeat("é", 100)}}},
+		{"no web tools", []string{
+			webUse("r", "Read", `{"file_path":"/a"}`, ""), webUse("b", "Bash", `{}`, ""), webResult("r", "", false),
+		}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := &turnReader{log: logr.Discard()}
+			for _, l := range tc.lines {
+				tr.consume([]byte(l))
+			}
+			res := &Result{}
+			tr.addCallUsage(res)
+			if res.CallUsage == nil {
+				if tc.want != nil {
+					t.Fatal("no CallUsage")
+				}
+				return
+			}
+			if !slices.Equal(res.CallUsage.WebCalls, tc.want) {
+				t.Errorf("WebCalls %+v, want %+v", res.CallUsage.WebCalls, tc.want)
+			}
+		})
+	}
+}
+
+func TestWebCallsCap(t *testing.T) {
+	tr := &turnReader{log: logr.Discard()}
+	for i := 0; i < maxWebCalls+1; i++ {
+		tr.consume([]byte(webUse("s"+strconv.Itoa(i), "WebSearch", `{"query":"q`+strconv.Itoa(i)+`"}`, "")))
+	}
+	res := &Result{}
+	tr.addCallUsage(res)
+	w := res.CallUsage.WebCalls
+	if len(w) != maxWebCalls || w[0].Query != "q0" || w[maxWebCalls-1].Query != "q99" {
+		t.Fatalf("got %d calls", len(w))
+	}
+}
+
+// TestWebCallsJSON: WebCalls cross the agent socket as JSON.
+func TestWebCallsJSON(t *testing.T) {
+	in := CallUsage{WebCalls: []WebCall{{Tool: "WebFetch", URL: "https://x.dev", Failed: true, Subagent: true}}}
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out CallUsage
+	if err := json.Unmarshal(b, &out); err != nil || !slices.Equal(in.WebCalls, out.WebCalls) {
+		t.Fatalf("round trip %+v, %v", out.WebCalls, err)
 	}
 }

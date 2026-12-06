@@ -661,6 +661,50 @@ type ChatReply struct {
 	// PushedSHA is set when a writable turn committed and pushed.
 	// +optional
 	PushedSHA string `json:"pushedSHA,omitempty"`
+	// Web is the web pages and searches of a plan chat turn; nil for task
+	// chat and for turns without web use.
+	// +optional
+	Web *TurnWeb `json:"web,omitempty"`
+}
+
+// TurnWeb is what a plan chat turn looked up on the web.
+type TurnWeb struct {
+	// Searches are the turn's search queries, without duplicates.
+	// +optional
+	// +kubebuilder:validation:MaxItems=10
+	// +kubebuilder:validation:items:MaxLength=200
+	Searches []string `json:"searches,omitempty"`
+	// Sources are the pages the turn used or opened.
+	// +optional
+	// +kubebuilder:validation:MaxItems=30
+	Sources []WebSource `json:"sources,omitempty"`
+}
+
+// WebSource is one web page of a turn. Its text comes from web pages and is
+// untrusted.
+type WebSource struct {
+	// +kubebuilder:validation:MaxLength=2048
+	URL string `json:"url"`
+	// +kubebuilder:validation:MaxLength=200
+	Title string `json:"title"`
+	// +kubebuilder:validation:MaxLength=255
+	Host string `json:"host"`
+	// Helpful is the rating: 3 decisive, 2 useful, 1 checked, 0 opened but
+	// not used.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=3
+	Helpful int32 `json:"helpful"`
+	// UsedFor is what the turn used the page for.
+	// +optional
+	// +kubebuilder:validation:MaxLength=300
+	UsedFor string `json:"usedFor,omitempty"`
+	// Opened is set when the turn's stream showed the page opened.
+	// +optional
+	Opened bool `json:"opened,omitempty"`
+	// By is who opened the page; empty when it was not opened.
+	// +optional
+	// +kubebuilder:validation:Enum=web;planner
+	By string `json:"by,omitempty"`
 }
 
 // MaxInterruptions bounds how often one run request is started again after

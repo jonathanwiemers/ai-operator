@@ -203,6 +203,57 @@ export interface AgentPlanStatus {
    * +optional
    */
   answeredFor?: string;
+  /**
+   * WebSources are the web pages the plan's chat turns used, ranked by
+   * score, then turns, then latest use.
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=50
+   */
+  webSources?: PlanWebSource[];
+}
+/**
+ * PlanWebSource is one web page across the turns of a plan.
+ */
+export interface PlanWebSource {
+  /**
+   * +kubebuilder:validation:MaxLength=2048
+   */
+  url: string;
+  /**
+   * +kubebuilder:validation:MaxLength=200
+   */
+  title: string;
+  /**
+   * +kubebuilder:validation:MaxLength=255
+   */
+  host: string;
+  /**
+   * Score is the sum of the page's ratings.
+   * +kubebuilder:validation:Minimum=0
+   */
+  score: number /* int32 */;
+  /**
+   * Turns is how many turns used the page.
+   * +kubebuilder:validation:Minimum=1
+   */
+  turns: number /* int32 */;
+  /**
+   * Best is the highest rating.
+   * +kubebuilder:validation:Minimum=0
+   * +kubebuilder:validation:Maximum=3
+   */
+  best: number /* int32 */;
+  /**
+   * LastAt is the latest use.
+   */
+  lastAt: string;
+  /**
+   * UsedFor is the latest non-empty note.
+   * +optional
+   * +kubebuilder:validation:MaxLength=300
+   */
+  usedFor?: string;
 }
 /**
  * PlanDraft is one milestone draft of a plan.
@@ -6982,6 +7033,72 @@ export interface ChatReply {
    * +optional
    */
   pushedSHA?: string;
+  /**
+   * Web is the web pages and searches of a plan chat turn; nil for task
+   * chat and for turns without web use.
+   * +optional
+   */
+  web?: TurnWeb;
+}
+/**
+ * TurnWeb is what a plan chat turn looked up on the web.
+ */
+export interface TurnWeb {
+  /**
+   * Searches are the turn's search queries, without duplicates.
+   * +optional
+   * +kubebuilder:validation:MaxItems=10
+   * +kubebuilder:validation:items:MaxLength=200
+   */
+  searches?: string[];
+  /**
+   * Sources are the pages the turn used or opened.
+   * +optional
+   * +kubebuilder:validation:MaxItems=30
+   */
+  sources?: WebSource[];
+}
+/**
+ * WebSource is one web page of a turn. Its text comes from web pages and is
+ * untrusted.
+ */
+export interface WebSource {
+  /**
+   * +kubebuilder:validation:MaxLength=2048
+   */
+  url: string;
+  /**
+   * +kubebuilder:validation:MaxLength=200
+   */
+  title: string;
+  /**
+   * +kubebuilder:validation:MaxLength=255
+   */
+  host: string;
+  /**
+   * Helpful is the rating: 3 decisive, 2 useful, 1 checked, 0 opened but
+   * not used.
+   * +kubebuilder:validation:Minimum=0
+   * +kubebuilder:validation:Maximum=3
+   */
+  helpful: number /* int32 */;
+  /**
+   * UsedFor is what the turn used the page for.
+   * +optional
+   * +kubebuilder:validation:MaxLength=300
+   */
+  usedFor?: string;
+  /**
+   * Opened is set when the turn's stream showed the page opened.
+   * +optional
+   */
+  opened?: boolean;
+  /**
+   * By is who opened the page; empty when it was not opened.
+   * +optional
+   * +kubebuilder:validation:Enum=web;planner
+   */
+  by?: string;
 }
 /**
  * MaxInterruptions bounds how often one run request is started again after

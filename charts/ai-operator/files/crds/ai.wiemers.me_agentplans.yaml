@@ -437,6 +437,69 @@ spec:
                             cut to 16 KiB.
                           maxLength: 16384
                           type: string
+                        web:
+                          description: |-
+                            Web is the web pages and searches of a plan chat turn; nil for task
+                            chat and for turns without web use.
+                          properties:
+                            searches:
+                              description: Searches are the turn's search queries,
+                                without duplicates.
+                              items:
+                                maxLength: 200
+                                type: string
+                              maxItems: 10
+                              type: array
+                            sources:
+                              description: Sources are the pages the turn used or
+                                opened.
+                              items:
+                                description: |-
+                                  WebSource is one web page of a turn. Its text comes from web pages and is
+                                  untrusted.
+                                properties:
+                                  by:
+                                    description: By is who opened the page; empty
+                                      when it was not opened.
+                                    enum:
+                                    - web
+                                    - planner
+                                    type: string
+                                  helpful:
+                                    description: |-
+                                      Helpful is the rating: 3 decisive, 2 useful, 1 checked, 0 opened but
+                                      not used.
+                                    format: int32
+                                    maximum: 3
+                                    minimum: 0
+                                    type: integer
+                                  host:
+                                    maxLength: 255
+                                    type: string
+                                  opened:
+                                    description: Opened is set when the turn's stream
+                                      showed the page opened.
+                                    type: boolean
+                                  title:
+                                    maxLength: 200
+                                    type: string
+                                  url:
+                                    maxLength: 2048
+                                    type: string
+                                  usedFor:
+                                    description: UsedFor is what the turn used the
+                                      page for.
+                                    maxLength: 300
+                                    type: string
+                                required:
+                                - helpful
+                                - host
+                                - title
+                                - url
+                                type: object
+                              maxItems: 30
+                              type: array
+                          type: object
                       required:
                       - at
                       - messageID
@@ -700,6 +763,59 @@ spec:
               tokens:
                 format: int64
                 type: integer
+              webSources:
+                description: |-
+                  WebSources are the web pages the plan's chat turns used, ranked by
+                  score, then turns, then latest use.
+                items:
+                  description: PlanWebSource is one web page across the turns of a
+                    plan.
+                  properties:
+                    best:
+                      description: Best is the highest rating.
+                      format: int32
+                      maximum: 3
+                      minimum: 0
+                      type: integer
+                    host:
+                      maxLength: 255
+                      type: string
+                    lastAt:
+                      description: LastAt is the latest use.
+                      format: date-time
+                      type: string
+                    score:
+                      description: Score is the sum of the page's ratings.
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    title:
+                      maxLength: 200
+                      type: string
+                    turns:
+                      description: Turns is how many turns used the page.
+                      format: int32
+                      minimum: 1
+                      type: integer
+                    url:
+                      maxLength: 2048
+                      type: string
+                    usedFor:
+                      description: UsedFor is the latest non-empty note.
+                      maxLength: 300
+                      type: string
+                  required:
+                  - best
+                  - host
+                  - lastAt
+                  - score
+                  - title
+                  - turns
+                  - url
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-list-type: atomic
             type: object
         required:
         - spec
