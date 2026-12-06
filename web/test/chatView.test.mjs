@@ -169,54 +169,97 @@ test('keepOffset scrolls by as much as the entry moved', () => {
 const at = (min) => `2026-11-20T10:${String(min).padStart(2, '0')}:00Z`
 const chat = (id, role, min, extra = {}) => ({ id, role: role === 'assistant' ? 'agent' : role, kind: 'message', body: `m${id}`, at: at(min), ...extra })
 
-test('chatEntries pairs an answer with the message its replyTo names, newest pair first', () => {
-  const m = chatMessages([chat(1, 'user', 0), chat(2, 'user', 1), chat(3, 'assistant', 2, { replyTo: 1 }), chat(4, 'assistant', 3, { replyTo: 2 })])
-  const e = chatEntries(m)
+test('chatEntries: one entry per message, the answer before its question', () => {
+  const m = chatMessages([chat(1, 'user', 0), chat(2, 'assistant', 1, { replyTo: 1 })])
   assert.deepEqual(
-    e.map((x) => [x.key, x.answers.map((a) => a.id)]),
+    chatEntries(m).map((x) => [x.key, x.answered, x.quote]),
     [
-      ['chat:2', ['chat:4']],
-      ['chat:1', ['chat:3']],
+      ['chat:2', false, undefined],
+      ['chat:1', true, undefined],
     ],
   )
 })
 
-test('chatEntries: a fresh answer lifts its pair to the top', () => {
-  const m = chatMessages([chat(1, 'user', 0), chat(2, 'user', 1), chat(3, 'assistant', 5, { replyTo: 1 })])
+test('chatEntries marks answered by replyTo and, without one, by the nearest earlier owner message', () => {
+  const m = chatMessages([
+    chat(1, 'assistant', 0),
+    chat(2, 'user', 1),
+    chat(3, 'user', 2),
+    chat(4, 'system', 3),
+    chat(5, 'assistant', 4),
+    chat(6, 'assistant', 5, { replyTo: 99 }),
+    chat(7, 'user', 6),
+    chat(8, 'assistant', 7, { replyTo: 2 }),
+  ])
+  assert.deepEqual(
+    chatEntries(m).map((x) => [x.key, x.answered]),
+    [
+      ['chat:8', false],
+      ['chat:7', false],
+      ['chat:6', false],
+      ['chat:5', false],
+      ['chat:4', false],
+      ['chat:3', true],
+      ['chat:2', true],
+      ['chat:1', false],
+    ],
+  )
+  // Cards stand alone and mark nothing.
+  const cards = streamMessages([{ kind: 'event', event: ev(2, 'chat.agent') }, { kind: 'event', event: ev(1, 'chat.user') }])
+  const e = chatEntries(cards)
+  assert.equal(e.length, 2)
+  assert.ok(e.every((x) => !x.answered && x.quote === undefined))
+})
+
+test('chatEntries quotes the question on a late answer, not on the answer directly above it', () => {
+  const m = chatMessages([
+    chat(1, 'user', 0, { body: 'Why did CI fail? Tell me more.' }),
+    chat(2, 'user', 1),
+    chat(3, 'assistant', 2, { replyTo: 2 }),
+    chat(4, 'assistant', 3, { replyTo: 1 }),
+  ])
+  assert.deepEqual(
+    chatEntries(m).map((x) => [x.key, x.quote]),
+    [
+      ['chat:4', 'Why did CI fail?'],
+      ['chat:3', undefined],
+      ['chat:2', undefined],
+      ['chat:1', undefined],
+    ],
+  )
+})
+
+test('chatEntries never quotes without replyTo, and cuts the quote at 80 characters', () => {
+  const adj = chatMessages([chat(1, 'user', 0), chat(2, 'user', 1), chat(3, 'assistant', 2)])
+  assert.ok(chatEntries(adj).every((x) => x.quote === undefined))
+  const long = 'word '.repeat(40)
+  const q = chatEntries(chatMessages([chat(1, 'user', 0, { body: long }), chat(2, 'user', 1), chat(3, 'assistant', 2, { replyTo: 1 })]))[0].quote
+  assert.equal(q, firstSentence(long, 80))
+  assert.ok(q.length <= 81 && q.endsWith('…'), q)
+})
+
+test('chatEntries: of the same time, the later message first', () => {
+  const m = chatMessages([chat(1, 'user', 0), chat(2, 'assistant', 0, { replyTo: 1 }), chat(3, 'system', 0)])
   assert.deepEqual(
     chatEntries(m).map((x) => x.key),
-    ['chat:1', 'chat:2'],
+    ['chat:3', 'chat:2', 'chat:1'],
   )
 })
 
-test('chatEntries pairs by adjacency without replyTo; system lines and cards stand alone', () => {
-  const m = chatMessages([chat(1, 'assistant', 0), chat(2, 'user', 1), chat(3, 'system', 2), chat(4, 'assistant', 3), chat(5, 'assistant', 4, { replyTo: 99 })])
-  assert.deepEqual(
-    chatEntries(m).map((x) => [x.key, x.answers.map((a) => a.id)]),
-    [
-      ['chat:5', []],
-      ['chat:2', ['chat:4']],
-      ['chat:3', []],
-      ['chat:1', []],
-    ],
-  )
-  const cards = streamMessages([{ kind: 'event', event: ev(2, 'chat.agent') }, { kind: 'event', event: ev(1, 'chat.user') }])
-  assert.equal(chatEntries(cards).length, 2)
-})
-
-test('chatEntries pairs stream events by data.replyTo, and eventMessage carries the state', () => {
+test('chatEntries reads stream events by data.replyTo, and eventMessage carries the state', () => {
   const asked = ev(1, 'chat.user', { data: { body: 'why?', state: 'delivered' } })
   const other = ev(2, 'chat.user', { data: { body: 'and?' } })
   const reply = ev(3, 'chat.agent', { data: { body: 'because', replyTo: 1 } })
   const e = chatEntries(eventMessages([reply, other, asked]))
   assert.deepEqual(
-    e.map((x) => [x.key, x.answers.map((a) => a.id)]),
+    e.map((x) => [x.key, x.answered, x.quote]),
     [
-      ['chat.user:1', ['chat.agent:3']],
-      ['chat.user:2', []],
+      ['chat.agent:3', false, 'why?'],
+      ['chat.user:2', false, undefined],
+      ['chat.user:1', true, undefined],
     ],
   )
-  assert.equal(e[0].message.metadata.state, 'delivered')
+  assert.equal(e[2].message.metadata.state, 'delivered')
   assert.equal(eventMessage(ev(4, 'ci', { data: { state: 'failed' } })).metadata.state, undefined)
 })
 

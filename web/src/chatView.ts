@@ -178,15 +178,17 @@ export function replyAnnouncement(prev: ChatSnapshot, next: ChatSnapshot, replie
   return author ? `${author} replied: ${s}` : `Reply: ${s}`
 }
 
-// ChatEntry is one entry of a chat read newest first: an owner message with
-// the answers to it (oldest first under it), or a single message (an answer
-// without its message, an operator line, a card). at is the time of its
-// newest part, by which entries sort.
+// ChatEntry is one message of a chat read newest first (an owner message,
+// an answer, an operator line, a card). at is its time, by which entries
+// sort. answered: an owner message has an answer (its state line says
+// "Answered"). quote: on an answer that does not sit directly above the
+// owner message it answers, that message's first sentence.
 export interface ChatEntry {
   key: string
   message: DeskChatMessage
-  answers: DeskChatMessage[]
   at: number
+  answered: boolean
+  quote?: string
 }
 
 // serverId is the chat id of a message, which an answer's replyTo names.
@@ -206,38 +208,44 @@ function timeOf(m: DeskChatMessage): number {
   return Number.isNaN(t) ? 0 : t
 }
 
-// chatEntries turns messages, oldest first, into entries newest first
-// (Decision 7 of the "Desk: one scroll" milestone): an answer goes under the
-// owner message its replyTo names, without one under the nearest earlier
-// owner message; an answer to a message that is not loaded, an operator
-// line and a card stand alone. A pair sorts by its newest part, so a fresh
-// answer lifts it to the top.
+// chatEntries turns messages, oldest first, into entries newest first, one
+// per message (Decision 1 of the milestone "Desk: the newest chat message
+// sits right under the text box"; it replaces the pairs of Decision 7 of the
+// "Desk: one scroll" milestone). An
+// answer marks the owner message its replyTo names as answered, without one
+// the nearest earlier owner message; an answer to a message that is not
+// loaded, an operator line and a card mark nothing. An answer whose replyTo
+// names a loaded owner message that is not the entry directly below it
+// quotes that message's first sentence (Decision 5).
 export function chatEntries(messages: DeskChatMessage[]): ChatEntry[] {
   const out: ChatEntry[] = []
   const byId = new Map<number, ChatEntry>()
+  const ownerOf = new Map<ChatEntry, ChatEntry>()
   let last: ChatEntry | undefined
   for (const m of messages) {
+    const entry: ChatEntry = { key: m.id, message: m, at: timeOf(m), answered: false }
+    out.push(entry)
     if (m.role === 'assistant' && !m.metadata.card) {
       const r = replyTo(m)
       const owner = r === undefined ? last : byId.get(r)
-      if (owner) {
-        owner.answers.push(m)
-        owner.at = Math.max(owner.at, timeOf(m))
-        continue
-      }
+      if (owner) owner.answered = true
+      if (owner && r !== undefined) ownerOf.set(entry, owner)
     }
-    const entry: ChatEntry = { key: m.id, message: m, answers: [], at: timeOf(m) }
-    out.push(entry)
     if (m.role !== 'user') continue
     last = entry
     const id = serverId(m)
     if (id !== undefined) byId.set(id, entry)
   }
   // Newest first; of the same time, the later one first.
-  return out
+  const sorted = out
     .map((e, i) => ({ e, i }))
     .sort((a, b) => b.e.at - a.e.at || b.i - a.i)
     .map((x) => x.e)
+  sorted.forEach((e, i) => {
+    const owner = ownerOf.get(e)
+    if (owner && sorted[i + 1] !== owner) e.quote = firstSentence(owner.message.parts.map((p) => p.text).join(' '), 80)
+  })
+  return sorted
 }
 
 // elapsed is the time from at to now as m:ss.
@@ -250,7 +258,7 @@ function elapsed(at: string | undefined, now: number): string {
 type MessagePhase = 'sending' | 'notSent' | 'answered' | 'failed' | 'deferred' | 'pickedUp' | 'sent'
 
 // messagePhase is the state of an owner message behind its state line and
-// its Cockpit badge. answered: the pair has an answer.
+// its Cockpit badge. answered: the message has an answer.
 export function messagePhase(m: DeskChatMessage, answered: boolean): MessagePhase {
   const { send, state } = m.metadata
   if (send === 'sending') return 'sending'
@@ -264,7 +272,7 @@ export function messagePhase(m: DeskChatMessage, answered: boolean): MessagePhas
 
 // stateLine is the line under an owner message (Decision 7): on its way,
 // not sent, sent, picked up by the replier, answered; with the time since
-// sending while it is not answered. answered: the pair has an answer.
+// sending while it is not answered. answered: the message has an answer.
 export function stateLine(m: DeskChatMessage, answered: boolean, now: number, replier = 'Pilot'): string {
   const { error, at } = m.metadata
   switch (messagePhase(m, answered)) {

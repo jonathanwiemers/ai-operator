@@ -83,5 +83,5 @@ test('noteMessages makes each note a card, oldest first, without pairing', () =>
     ],
   )
   // DeskChat reads them newest first, each its own entry.
-  assert.deepEqual(chatEntries(ms).map((e) => [e.key, e.answers.length]), [['note:2', 0], ['note:1', 0]])
+  assert.deepEqual(chatEntries(ms).map((e) => [e.key, e.answered, e.quote]), [['note:2', false, undefined], ['note:1', false, undefined]])
 })
