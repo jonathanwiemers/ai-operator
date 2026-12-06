@@ -96,6 +96,39 @@ In the Desk, open the plan chat or a spec run and its
 folded row with its name, model and tokens. Open it to see its searches and
 the pages it fetched.
 
+## See what the planner read
+
+The plan chat shows which web pages each answer used. Under a
+[planner](../concepts/glossary.md#planner) answer that looked something up,
+you see a folded line such as *Sources (3) · 2 searches*. Open it to see
+the pages, most helpful first, and then the searches the turn ran. Answers
+without web lookups show no such line.
+
+Each page shows a rating, its title as a link, its host and what the
+planner used it for. The planner rates every page it relied on or checked:
+
+- **Decisive**: it settled a decision or a requirement.
+- **Useful**: it shaped the draft.
+- **Checked**: the planner read it but did not use it.
+- **Not used**: the turn opened it, but the planner did not list it.
+
+Two marks tell you how the page was read:
+
+- *not opened*: the planner listed the page, but no one opened it in this
+  turn. It likely came from search results only.
+- *opened by the planner*: the planner opened the page itself instead of
+  asking the [`web` subagent](../concepts/glossary.md#web-subagent).
+
+The plan page's **Sources** tab ranks every page the plan's chat used.
+The pages with the highest sum of ratings come first, then those used in
+more turns, then the most recent. Each row shows the best rating, in how
+many turns the page helped, when it was last used and the latest note. You
+see 20 at first; *Show more* adds 20. A plan without web research shows
+an empty tab.
+
+Titles and notes come from the web pages, so the Desk shows them as plain
+text. Links open in a new tab, and the Desk loads nothing from the sites.
+
 ## What it does not guarantee
 
 The planner is told to leave searching and opening pages to `web`. This is

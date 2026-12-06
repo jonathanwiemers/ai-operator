@@ -171,6 +171,9 @@ create the project". Until the set creates the project, only `GET` plan,
 plan endpoint answers `409` with "waiting for the project set to create
 the project".
 
+A plan has `webSources`, the web pages its chat turns used, most helpful first, at most 50: `url`, `title`, `host`, `score` (the sum of its ratings), `turns`, `best` (the highest rating, 0 to 3), `lastAt` and `usedFor` (the latest note). A planner message of the chat may have `web`, with `searches` and `sources`; each source has `url`, `title`, `host`, `helpful` (3 decisive, 2 useful, 1 checked, 0 not used), `usedFor`, `opened` and `by` (`web` or `planner`, empty when not opened).
+Titles, notes and searches come from web pages: show them as plain text. See [Web research](../guides/web-research.md#see-what-the-planner-read).
+
 ### Plan drafts
 
 A plan holds up to 5 [plan drafts](../concepts/glossary.md#plan-draft).

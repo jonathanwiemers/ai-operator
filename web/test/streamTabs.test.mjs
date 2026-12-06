@@ -236,8 +236,9 @@ test('taskTabFromRoute: #live-transcript without ?tab= opens Live where there is
   assert.equal(taskTabFromRoute(undefined, '#prompt-Q4'), 'overview')
 })
 
-test('planTabs: Chat is the default, then Decisions and Draft, kept in ?tab=', () => {
-  assert.deepEqual(planTabs.map((t) => t.id), ['chat', 'decisions', 'draft'])
+test('planTabs: Chat is the default, then Decisions, Draft and Sources, kept in ?tab=', () => {
+  assert.deepEqual(planTabs.map((t) => t.id), ['chat', 'decisions', 'draft', 'sources'])
+  assert.equal(tabFromQuery('sources', planTabs), 'sources')
   assert.equal(tabFromQuery(undefined, planTabs), 'chat')
   assert.equal(tabFromQuery('draft', planTabs), 'draft')
   assert.equal(tabFromQuery('decisions', planTabs), 'decisions')
@@ -246,8 +247,9 @@ test('planTabs: Chat is the default, then Decisions and Draft, kept in ?tab=', (
   assert.deepEqual(tabQuery({}, 'decisions', planTabs), { tab: 'decisions' })
 })
 
-test('planPaneTab: the wide right pane shows Decisions only for ?tab=decisions, else Draft', () => {
-  assert.deepEqual(planPaneTabs.map((t) => t.id), ['draft', 'decisions'])
+test('planPaneTab: the wide right pane shows Decisions and Sources for their ?tab=, else Draft', () => {
+  assert.deepEqual(planPaneTabs.map((t) => t.id), ['draft', 'decisions', 'sources'])
+  assert.equal(planPaneTab('sources'), 'sources')
   assert.equal(planPaneTab(tabFromQuery(undefined, planTabs)), 'draft')
   assert.equal(planPaneTab('chat'), 'draft')
   assert.equal(planPaneTab('draft'), 'draft')

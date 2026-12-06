@@ -10,10 +10,12 @@ import ChatAnswers from './ChatAnswers.vue'
 import LocalText from './LocalText.vue'
 import Markdown from './Markdown.vue'
 import RelTime from './RelTime.vue'
+import TurnSources from './TurnSources.vue'
 
 // ChatTurn is one Desk chat message inside DeskChat's bubble (TaskChat,
 // PlanChat): who and when, the state of an owner's message with its reason,
-// a command as its label, a plan chat's decision answers, else the text.
+// a command as its label, a plan chat's decision answers, else the text;
+// below a Planner answer's text, the turn's web Sources (TurnSources).
 // With attachments (plan chat), the upload links of the plan's project
 // leave the text and show below it: images as thumbnails, other files as
 // chips, both opening the Desk route in a new tab; a viewer without a
@@ -52,6 +54,7 @@ const locked = computed(() => props.attachments?.connected === false)
       :body="message.body"
     />
     <Markdown v-else-if="split.text" :text="split.text" />
+    <TurnSources v-if="message.role === 'agent' && message.web" :web="message.web" />
     <div v-if="split.files.length && message.kind !== 'command'" class="flex flex-wrap items-end gap-2" data-chat-attachments>
       <template v-for="f in split.files" :key="f.href">
         <UButton v-if="locked" :href="attachments?.connect" :disabled="!attachments?.connect" color="neutral" variant="outline" size="sm"

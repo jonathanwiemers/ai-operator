@@ -216,6 +216,7 @@ A project page has the tabs *Milestones | History | Cockpit | Decisions | Metric
 - **Metrics**: what the project's agent calls cost, with its lines of code.
 - **Plans**: the project's [plans](write-a-milestone.md#draft-it-in-the-desk)
   and *New plan* for this project; a [plan's decisions](write-a-milestone.md#answer-the-agents-decisions) have a wizard.
+  A plan page's *Sources* tab [ranks the web pages](web-research.md#see-what-the-planner-read) its research used.
 
 The **Now & next** sidebar on the right shows what runs in all the project's milestones:
 *Running* and *Waiting*, grouped by milestone, each a link to the issue's thread in its milestone's Cockpit; *Up next* of the milestone that runs first; and *Milestones*, the project's queue.

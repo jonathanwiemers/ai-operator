@@ -1055,7 +1055,7 @@ Users:
 - the plan page (`Plan.vue`), with two surfaces switched by `disabled` from
   a `matchMedia('(min-width: 760px)')` ref. Below 760 px one wraps the whole
   grid with `planTabs`. From 760 px the other wraps the right pane's
-  `PlanDraft` and `PlanDecisions` with `planPaneTabs`, and the chat column
+  `PlanDraft`, `PlanDecisions` and `PlanSources` with `planPaneTabs`, and the chat column
   does not swipe. Only the enabled surface acts; the disabled one ignores
   pointers, so a touch on the nested one goes to the outer one below 760 px.
 

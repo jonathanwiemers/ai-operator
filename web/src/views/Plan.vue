@@ -4,8 +4,9 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import { alertColor } from '../badgeTone'
 // One plan (R11): header with phase, spend / cap, budget raise and (in ⋯) delete,
 // below it the status message while Starting or Failed;
-// chat left, the right pane with the tabs Draft / Decisions, on phones the
-// tabs Chat / Decisions / Draft (R6). One ?tab= serves both layouts.
+// chat left, the right pane with the tabs Draft / Decisions / Sources, on
+// phones the tabs Chat / Decisions / Draft / Sources (R6). One ?tab= serves
+// both layouts.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { deletePlan, getPlan, LoginRequiredError, NotFoundError, raisePlanBudget } from '../client'
@@ -19,6 +20,7 @@ import PlanChat from '../components/PlanChat.vue'
 import PlanDecisions from '../components/PlanDecisions.vue'
 import PlanDecisionWizard from '../components/PlanDecisionWizard.vue'
 import PlanDraft from '../components/PlanDraft.vue'
+import PlanSources from '../components/PlanSources.vue'
 import PlanWizardButton from '../components/PlanWizardButton.vue'
 import { toneText } from '../badgeTone'
 import { pageHeaderUi } from '../pageHeader'
@@ -158,6 +160,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
                 :decisions="view.decisions ?? []" :pending="view.decisionsPending">
                 <template v-if="owner" #actions><PlanWizardButton :decisions="view.decisions ?? []" :phase="view.phase" @open="wizard = true" /></template>
               </PlanDecisions>
+              <PlanSources :class="paneClass('sources')" :web-sources="view.webSources ?? []" />
             </SwipeTabs>
           </div>
         </div>

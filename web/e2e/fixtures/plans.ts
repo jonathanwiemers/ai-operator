@@ -89,7 +89,69 @@ const waitingPlan: PlanView = {
   webSources: [],
 }
 const waitingChat: ChatPage = { messages: [] }
-export const planAPI: Record<string, unknown> = { [waitPath]: waitingPlan, [`${waitPath}/chat`]: waitingChat }
+
+// GET …/tools-foo/plans/plan-web: a plan whose chat looked things up on the
+// web. Two Planner answers carry web sources (the newer one sources only),
+// one owner question does not; 23 ranked webSources (more than a page).
+// Titles and notes are untrusted: the asterisks must stay text, and the
+// javascript: URL must not become a link.
+export const webPath = '/projects/team-a/tools-foo/plans/plan-web'
+const webPlan: PlanView = {
+  ...plan({ name: 'plan-web', project: 'tools-foo', title: 'Rate limits for the public API', phase: 'Ready', lastActivityAt: ago(3) }),
+  drafts: [],
+  decisions: [],
+  decisionsPending: 0,
+  webSources: Array.from({ length: 23 }, (_, i) => ({
+    url: `https://site${i + 1}.example.org/docs`,
+    title: `Source ${i + 1}`,
+    host: `site${i + 1}.example.org`,
+    score: 30 - i,
+    turns: i === 0 ? 1 : 2,
+    best: [3, 2, 1, 0][i % 4]!,
+    lastAt: ago(10 + i),
+    usedFor: `Note ${i + 1}`,
+  })),
+}
+const webChat: ChatPage = {
+  messages: [
+    { id: 1, at: ago(30), role: 'user', kind: 'message', authorName: 'Ada', state: 'answered', body: 'Which limits do others use?' },
+    {
+      id: 2,
+      at: ago(28),
+      role: 'agent',
+      kind: 'message',
+      replyTo: 1,
+      body: 'First answer: most APIs use a token bucket.',
+      web: {
+        searches: ['api rate limit token bucket', 'retry-after header'],
+        sources: [
+          { url: 'https://checked.example.org/a', title: 'Checked page', host: 'checked.example.org', helpful: 1, usedFor: 'Read, not used', opened: true, by: 'web' },
+          { url: 'https://rfc.example.org/6585', title: 'RFC 6585 **429**', host: 'rfc.example.org', helpful: 3, usedFor: 'Settled the status code', opened: true, by: 'web' },
+          { url: 'https://snippet.example.org/s', title: 'Search snippet', host: 'snippet.example.org', helpful: 2, usedFor: 'Shaped the draft', opened: false },
+          { url: 'https://own.example.org/p', title: 'Own lookup', host: 'own.example.org', helpful: 2, usedFor: 'Checked the header', opened: true, by: 'planner' },
+          { url: 'https://unused.example.org/u', title: 'unused.example.org', host: 'unused.example.org', helpful: 0, opened: true, by: 'web' },
+          { url: 'javascript:alert(1)', title: 'Not a link', host: '', helpful: 1, opened: false },
+        ],
+      },
+    },
+    { id: 3, at: ago(10), role: 'user', kind: 'message', authorName: 'Ada', state: 'answered', body: 'And per user?' },
+    {
+      id: 4,
+      at: ago(8),
+      role: 'agent',
+      kind: 'message',
+      replyTo: 3,
+      body: 'Second answer: per user and per token.',
+      web: { sources: [{ url: 'https://quota.example.org/q', title: 'Quotas', host: 'quota.example.org', helpful: 2, usedFor: 'Per-user quotas', opened: true, by: 'web' }] },
+    },
+  ],
+}
+export const planAPI: Record<string, unknown> = {
+  [waitPath]: waitingPlan,
+  [`${waitPath}/chat`]: waitingChat,
+  [webPath]: webPlan,
+  [`${webPath}/chat`]: webChat,
+}
 
 // An Inbox item of a ready plan: plan-wait's agent answered jo's message.
 // The reply's first line is untrusted and renders as text.

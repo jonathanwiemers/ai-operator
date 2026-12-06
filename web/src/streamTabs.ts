@@ -33,25 +33,27 @@ export type ProjectTab = 'cockpit' | 'milestones' | 'history' | 'loose' | 'depen
 export type MilestoneTab = 'cockpit' | 'issues' | 'timeline' | 'decisions' | 'metrics' | 'retrospective'
 export type DashboardTab = 'projects' | 'timeline' | 'cockpit'
 export type TaskTab = 'overview' | 'live' | 'logs' | 'calls'
-// A plan's tabs on phones: Chat, Decisions, Draft. Tablet and wider keep
-// the chat left and show planPaneTabs (Draft, Decisions) on the right; one
-// ?tab= serves both layouts (D617-P1).
-export type PlanTab = 'chat' | 'decisions' | 'draft'
-export type PlanPaneTab = 'draft' | 'decisions'
+// A plan's tabs on phones: Chat, Decisions, Draft, Sources. Tablet and
+// wider keep the chat left and show planPaneTabs (Draft, Decisions,
+// Sources) on the right; one ?tab= serves both layouts (D617-P1).
+export type PlanTab = 'chat' | 'decisions' | 'draft' | 'sources'
+export type PlanPaneTab = 'draft' | 'decisions' | 'sources'
 export const planTabs: Tab<PlanTab>[] = [
   { id: 'chat', label: 'Chat' },
   { id: 'decisions', label: 'Decisions' },
   { id: 'draft', label: 'Draft' },
+  { id: 'sources', label: 'Sources' },
 ]
 export const planPaneTabs: Tab<PlanPaneTab>[] = [
   { id: 'draft', label: 'Draft' },
   { id: 'decisions', label: 'Decisions' },
+  { id: 'sources', label: 'Sources' },
 ]
 
-// planPaneTab is the right pane's tab on wide screens: Decisions for
-// ?tab=decisions, Draft for chat (or none) and draft.
+// planPaneTab is the right pane's tab on wide screens: Decisions and
+// Sources for their ?tab=, Draft for chat (or none) and draft.
 export function planPaneTab(tab: PlanTab): PlanPaneTab {
-  return tab === 'decisions' ? 'decisions' : 'draft'
+  return tab === 'chat' ? 'draft' : tab
 }
 
 export interface Tab<T extends string> {
