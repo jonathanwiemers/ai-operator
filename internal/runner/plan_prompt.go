@@ -54,6 +54,9 @@ each saying what to change and how to tell it is done), ## Constraints,
 ## Non-goals, ## Suggested order, ## Acceptance. Write no operator lines
 (lines starting with a slash): the owner chooses those when creating the
 milestone.
+When the turn lists companion repositories, set a draft's companions to the
+targets whose allowed paths a requirement of the draft changes, exactly as
+named, and leave it empty otherwise.
 
 Put the project's house rules, which the turn lists, into Constraints.
 
@@ -118,11 +121,12 @@ const planTurnSchema = `{
     "drafts": {"type": "array", "maxItems": 5, "description": "Only the drafts you changed; key 0 adds a new draft; a draft you leave out stays as it is.", "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["key", "title", "draft"],
+      "required": ["key", "title", "draft", "companions"],
       "properties": {
         "key": {"type": "integer", "minimum": 0, "description": "The draft's key from the turn, or 0 for a new draft."},
         "title": {"type": "string", "maxLength": 255, "description": "The milestone's title, in the style of a milestone title."},
-        "draft": {"type": "string", "description": "The full milestone draft in markdown."}
+        "draft": {"type": "string", "description": "The full milestone draft in markdown."},
+        "companions": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 255}, "description": "The listed companion repositories the draft changes, exactly as named; empty when none."}
       }
     }},
     "title": {"type": "string", "description": "The plan's title when the turn asks for one, else empty."},
@@ -187,14 +191,15 @@ type planTurnDecision struct {
 type planTurnInput struct {
 	Message     string // the owner's message
 	Refs        []planRef
-	Branch, SHA string          // the default branch, just fetched
-	GitLab      string          // read-only GitLab context (milestones, issues, MRs)
-	FirstTurn   bool            // first turn of the engine session
-	Title       string          // the plan's title, sent on the first turn
-	Untitled    bool            // the plan has no title yet: ask for one
-	Drafts      []planDraftLine // the plan's drafts, in list order
-	MaxMRLines  int             // the project's size budget per MR, 0 for none
-	Constraints []string        // the project's further house rules
+	Branch, SHA string                 // the default branch, just fetched
+	GitLab      string                 // read-only GitLab context (milestones, issues, MRs)
+	FirstTurn   bool                   // first turn of the engine session
+	Title       string                 // the plan's title, sent on the first turn
+	Untitled    bool                   // the plan has no title yet: ask for one
+	Drafts      []planDraftLine        // the plan's drafts, in list order
+	MaxMRLines  int                    // the project's size budget per MR, 0 for none
+	Constraints []string               // the project's further house rules
+	Targets     []aiv1.CrossRepoTarget // the project's companion targets
 	// DecisionIDs are the current decisions' IDs and NextDecisionID the
 	// next free number; the prompt names them once the plan has ever had a
 	// decision (NextDecisionID > 1).
@@ -225,6 +230,28 @@ func houseRules(maxLines int, constraints []string) string {
 	return b.String() + "\n"
 }
 
+// renderPlanTargets renders the prompt's ## Companion repositories section;
+// none without targets.
+func renderPlanTargets(targets []aiv1.CrossRepoTarget) string {
+	if len(targets) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("## Companion repositories\n\nThe project's issues may change these repositories besides its own. Name one in a draft's companions only when a requirement changes a file under its allowed paths:\n\n")
+	for _, t := range targets {
+		paths := make([]string, len(t.Paths))
+		for i, p := range t.Paths {
+			paths[i] = "`" + p + "`"
+		}
+		fmt.Fprintf(&b, "- %s, allowed paths: %s", t.Project, strings.Join(paths, ", "))
+		if t.AutoMerge {
+			b.WriteString(" (autopilot may merge)")
+		}
+		b.WriteString("\n")
+	}
+	return b.String() + "\n"
+}
+
 // buildPlanPrompt builds a plan turn's prompt; the GitLab context is
 // untrusted data between tags it cannot close.
 func buildPlanPrompt(in planTurnInput) string {
@@ -234,6 +261,7 @@ func buildPlanPrompt(in planTurnInput) string {
 	}
 	fmt.Fprintf(&b, "## Repository\n\nThe checkout is the default branch %s at %s, fetched just now. Cite file refs at this SHA.\n\n", in.Branch, in.SHA)
 	b.WriteString(houseRules(in.MaxMRLines, in.Constraints))
+	b.WriteString(renderPlanTargets(in.Targets))
 	b.WriteString(renderPlanDrafts(in.Drafts))
 	if in.NextDecisionID > 1 {
 		b.WriteString("## Decision IDs\n\n")

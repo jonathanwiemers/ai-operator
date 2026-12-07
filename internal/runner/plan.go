@@ -119,7 +119,7 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 		answers = nil // a failed or interrupted turn applies no answers: the owner sends them again
 	}
 	return p.answer(ctx, &st, func(s *aiv1.AgentPlanStatus) []aiv1.ChatReply {
-		notes, refused := applyPlanDrafts(s, base, out.Drafts, sha)
+		notes, refused := applyPlanDrafts(s, base, out.Drafts, sha, crossTargets(project.Spec))
 		note := textutil.Truncate(strings.Join(append([]string{""}, notes...), "\n\n"), 2048)
 		text := textutil.Truncate(notify.Inert(out.Reply), maxChatReplyBytes-128-len(note)) + note
 		// The list follows the drafts: not applied when every changed draft
@@ -280,7 +280,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	inv.Prompt = buildPlanPrompt(planTurnInput{Message: msg.Text, Refs: planRefList(refs, milestones), Branch: proj.DefaultBranch, SHA: sha, GitLab: gl,
 		FirstTurn: inv.Resume == "", Title: plan.Spec.Title, Drafts: lines, Attachments: files,
 		Untitled:   plan.Spec.Title == "" && plan.Status.Title == "",
-		MaxMRLines: spec.MaxMRLines(), Constraints: spec.HouseConstraints(),
+		MaxMRLines: spec.MaxMRLines(), Constraints: spec.HouseConstraints(), Targets: crossTargets(spec),
 		DecisionIDs: planDecisionIDs(plan.Status.Decisions), NextDecisionID: int(plan.Status.DecisionSeq) + 1,
 		Answers: msg.Decisions, Decisions: plan.Status.Decisions})
 	inv = p.planWebResearch(role, spec.Agents.Spec.WebResearch, inv)
@@ -368,4 +368,12 @@ func (p *PlanRun) planWebResearch(role aiv1.RoleSpec, wr *aiv1.WebResearch, inv 
 		return inv
 	}
 	return out
+}
+
+// crossTargets are the project's companion targets, none without crossRepo.
+func crossTargets(spec aiv1.AgentProjectSpec) []aiv1.CrossRepoTarget {
+	if spec.CrossRepo == nil {
+		return nil
+	}
+	return spec.CrossRepo.Targets
 }

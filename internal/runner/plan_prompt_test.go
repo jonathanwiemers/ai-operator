@@ -75,7 +75,7 @@ func TestPlanTurnSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	di := drafts.Items
-	if drafts.MaxItems != maxPlanDrafts || !strings.Contains(drafts.Desc, "key 0 adds a new draft") || strings.Join(di.Required, ",") != "key,title,draft" ||
+	if drafts.MaxItems != maxPlanDrafts || !strings.Contains(drafts.Desc, "key 0 adds a new draft") || strings.Join(di.Required, ",") != "key,title,draft,companions" ||
 		di.AdditionalProperties == nil || *di.AdditionalProperties || di.Properties.Key.Type != "integer" || di.Properties.Key.Minimum == nil ||
 		*di.Properties.Key.Minimum != 0 || di.Properties.Title.MaxLength != maxPlanTitle {
 		t.Fatalf("drafts: %+v", drafts)
@@ -83,7 +83,7 @@ func TestPlanTurnSchema(t *testing.T) {
 	var turn PlanTurn
 	if err := json.Unmarshal([]byte(`{"reply":"Which page?","drafts":[{"key":0,"title":"Rail","draft":"## Goal"}],"title":"Version in the rail","decisions":[`+
 		`{"id":"D1","title":"Where","question":"Which page?","options":["Rail","Footer"],"recommended":1,"why":"Seen","state":"open"}]}`), &turn); err != nil ||
-		turn.Reply != "Which page?" || len(turn.Drafts) != 1 || turn.Drafts[0] != (planTurnDraft{Title: "Rail", Draft: "## Goal"}) || turn.Title != "Version in the rail" || len(turn.Decisions) != 1 ||
+		turn.Reply != "Which page?" || len(turn.Drafts) != 1 || turn.Drafts[0].Title != "Rail" || turn.Drafts[0].Draft != "## Goal" || turn.Title != "Version in the rail" || len(turn.Decisions) != 1 ||
 		turn.Decisions[0].Options[1] != "Footer" || turn.Decisions[0].Recommended != 1 || turn.Decisions[0].State != "open" {
 		t.Fatalf("turn: %+v %v", turn, err)
 	}
@@ -298,5 +298,18 @@ func TestPlanIDRanges(t *testing.T) {
 		if got := planIDRanges(tc.nums); got != tc.want {
 			t.Errorf("%v: %q, want %q", tc.nums, got, tc.want)
 		}
+	}
+}
+
+func TestPlanPromptCompanionTargets(t *testing.T) {
+	in := planTurnInput{Message: "Go on.", Branch: "main", SHA: "ab7d54a"}
+	plain := buildPlanPrompt(in)
+	if strings.Contains(plain, "Companion repositories") {
+		t.Fatalf("section without targets:\n%s", plain)
+	}
+	in.Targets = companionTargets()
+	got := buildPlanPrompt(in)
+	if want := "- jo.wiemers/infra/cluster, allowed paths: `clusters/` (autopilot may merge)\n"; !strings.Contains(got, "## Companion repositories") || !strings.Contains(got, want) {
+		t.Fatalf("prompt:\n%s", got)
 	}
 }

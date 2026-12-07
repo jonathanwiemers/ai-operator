@@ -698,6 +698,16 @@ spec:
                       - agent
                       - owner
                       type: string
+                    companions:
+                      description: |-
+                        Companions are the projects of the spec.crossRepo.targets the draft
+                        changes, as the targets name them.
+                      items:
+                        maxLength: 255
+                        type: string
+                      maxItems: 10
+                      type: array
+                      x-kubernetes-list-type: atomic
                     createdMilestoneIID:
                       description: |-
                         CreatedMilestoneIID is the draft's milestone; -1 while the UI server

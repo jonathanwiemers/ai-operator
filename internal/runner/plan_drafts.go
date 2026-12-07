@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -20,6 +21,7 @@ const (
 	planDraftUnknown = "(The plan has no draft %d; your change to it was not applied.)"
 	planDraftCreated = "(Draft %d is created as %%%d and read-only; your change was not applied.)"
 	planDraftTwice   = "(Draft %d came twice in this turn; only its first change was applied.)"
+	planDraftNoComp  = "(Draft %d named `%s` as a companion, which is no companion target of the project; it was dropped.)"
 )
 
 // planTurnDraft is one draft of the agent's answer: key 0 adds a new one.
@@ -27,6 +29,8 @@ type planTurnDraft struct {
 	Key   int64  `json:"key"`
 	Title string `json:"title"`
 	Draft string `json:"draft"`
+	// Companions are the project's companion targets the draft changes.
+	Companions []string `json:"companions"`
 }
 
 // applyPlanDrafts applies the drafts the agent changed to s, each on its
@@ -34,18 +38,22 @@ type planTurnDraft struct {
 // 1. Key 0 adds a draft, up to maxPlanDrafts; a known key changes its draft
 // unless that one is created or the owner saved a revision other than base,
 // the revisions the turn started from. Empty or unchanged text is no change.
+// A turn's companions of a draft replace its own: each must be one of targets,
+// the project's companion targets, and is stored as the target names it, once;
+// others are dropped with a note. A change of the companions alone is a change.
 // notes are the reply's lines for the changes not applied. refused holds
 // every draft changed, by key (0 for a draft not added): true when the change
 // was not applied.
-func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string) (notes []string, refused map[int64]bool) {
+func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string, targets []aiv1.CrossRepoTarget) (notes []string, refused map[int64]bool) {
 	s.MoveDrafts()
 	refused = map[int64]bool{}
 	refuse := func(key int64, note string) { notes, refused[key] = append(notes, note), true }
 	for _, t := range in {
 		text, i := strings.TrimSpace(t.Draft), s.DraftIndex(t.Key)
 		_, done := refused[t.Key]
+		comps, dropped := planCompanions(targets, t.Companions)
 		switch {
-		case text == "" || i >= 0 && text == s.Drafts[i].Draft:
+		case text == "" || i >= 0 && text == s.Drafts[i].Draft && slices.Equal(comps, s.Drafts[i].Companions):
 			continue
 		case done && t.Key != 0:
 			notes = append(notes, fmt.Sprintf(planDraftTwice, t.Key))
@@ -73,10 +81,27 @@ func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTur
 			continue
 		}
 		d := &s.Drafts[i]
+		for _, name := range dropped {
+			notes = append(notes, fmt.Sprintf(planDraftNoComp, d.Key, name))
+		}
+		d.Companions = comps
 		d.Draft, d.Revision, d.By, d.SHA, d.Title = text, d.Revision+1, "agent", sha, cmp.Or(planTitleFrom(t.Title), d.Title)
 		refused[d.Key] = false
 	}
 	return notes, refused
+}
+
+// planCompanions checks the names the agent gave against targets: the
+// targets' own names without duplicates, and the names that match none.
+func planCompanions(targets []aiv1.CrossRepoTarget, names []string) (kept, dropped []string) {
+	for _, n := range names {
+		if t, ok := aiv1.FindCrossRepoTarget(targets, n); !ok {
+			dropped = append(dropped, strings.TrimSpace(n))
+		} else if !slices.Contains(kept, t.Project) {
+			kept = append(kept, t.Project)
+		}
+	}
+	return kept, dropped
 }
 
 // allPlanDraftsRefused reports whether the agent changed drafts and none of
