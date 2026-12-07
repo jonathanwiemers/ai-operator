@@ -181,6 +181,7 @@ func (s *Server) routes() []route {
 		{"GET /api/v1/projects/{namespace}/{name}", s.authed(s.project)},
 		{"GET /api/v1/projects/{namespace}/{name}/loose-issues", s.authed(s.looseIssues)},
 		{"GET /api/v1/dependencies", s.authed(s.dependencies)},
+		{"GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}", s.authed(s.dependency)},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/check", s.authed(s.checkDependencies)},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/go", s.authed(s.dependencyAction("go"))},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/close", s.authed(s.dependencyAction("close"))},

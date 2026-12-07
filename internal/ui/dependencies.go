@@ -81,6 +81,57 @@ func (s *Server) mayCheckDependencies(p Principal, ap *aiv1.AgentProject) bool {
 		s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
 }
 
+// dependencyProject builds the project view of ap for p: the flags the list
+// and the detail share. t is its Dependencies task (nil without one), tasks
+// all of its tasks.
+func (s *Server) dependencyProject(p Principal, ap *aiv1.AgentProject, t *aiv1.AgentTask, tasks []aiv1.AgentTask) DependencyProject {
+	dp := DependencyProject{Namespace: ap.Namespace, Name: ap.Name,
+		OwnerSubjects: append([]string{}, ap.Spec.LooseIssues.OwnerSubjects...)}
+	dp.CheckNow = t != nil && s.mayCheckDependencies(p, ap)
+	dp.CanAct, dp.NeedsQueue = dp.CheckNow, !ap.Spec.LooseIssues.Enabled
+	dp.CanPlan = s.cfg.ChatEnabled() && s.writer != nil && s.planOwner(p, ap, tasks)
+	if t != nil && t.Status.Dependencies != nil {
+		dp.LastCheck = t.Status.Dependencies.LastCheck
+	}
+	return dp
+}
+
+// DependencyDetail is GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}:
+// one Renovate merge request and its project's flags, the same values the list
+// gives the caller.
+type DependencyDetail struct {
+	Row     DependencyRow     `json:"row"`
+	Project DependencyProject `json:"project"`
+}
+
+// dependency answers with the entry of merge request {mr}, also a left one the
+// list hides. 404 for an unknown or invisible project, one not enabled or
+// without its Dependencies task, an {mr} that is no positive integer, or no
+// entry. It makes no GitLab call.
+func (s *Server) dependency(w http.ResponseWriter, r *http.Request) {
+	ap, tasks, ok := s.loadProject(w, r)
+	if !ok {
+		return
+	}
+	task := dependenciesTask(tasks)
+	mr, err := strconv.ParseInt(r.PathValue("mr"), 10, 64)
+	if !ap.Spec.DependencyUpdates.Enabled || task == nil || err != nil || mr <= 0 || task.Status.Dependencies == nil {
+		notFound(w)
+		return
+	}
+	for _, e := range task.Status.Dependencies.Entries {
+		if e.MR == mr {
+			writeJSON(w, http.StatusOK, DependencyDetail{
+				Row: DependencyRow{DependencyEntry: e, Namespace: ap.Namespace, Project: ap.Name,
+					ProjectPath: ap.Spec.GitLab.Project},
+				Project: s.dependencyProject(principalOf(r), ap, task, tasks),
+			})
+			return
+		}
+	}
+	notFound(w)
+}
+
 // dependencies lists the open and shownLeft entries of every enabled project
 // the caller may see, or of the one ?project=<namespace>/<name> names (404 when it is
 // unknown, invisible or not enabled).
@@ -113,14 +164,9 @@ func (s *Server) dependencies(w http.ResponseWriter, r *http.Request) {
 		if !ap.Spec.DependencyUpdates.Enabled || !s.authz.CanView(p, ap.Namespace, ap.Name) || (only != "" && only != key) {
 			continue
 		}
-		dp := DependencyProject{Namespace: ap.Namespace, Name: ap.Name,
-			OwnerSubjects: append([]string{}, ap.Spec.LooseIssues.OwnerSubjects...)}
 		t := deps[key]
-		dp.CheckNow = t != nil && s.mayCheckDependencies(p, ap)
-		dp.CanAct, dp.NeedsQueue = dp.CheckNow, !ap.Spec.LooseIssues.Enabled
-		dp.CanPlan = s.cfg.ChatEnabled() && s.writer != nil && s.planOwner(p, ap, byProject[key])
+		dp := s.dependencyProject(p, ap, t, byProject[key])
 		if t != nil && t.Status.Dependencies != nil {
-			dp.LastCheck = t.Status.Dependencies.LastCheck
 			for _, e := range t.Status.Dependencies.Entries {
 				if e.State != aiv1.DependencyLeft || shownLeft(e) {
 					out.Rows = append(out.Rows, DependencyRow{DependencyEntry: e, Namespace: ap.Namespace, Project: ap.Name,

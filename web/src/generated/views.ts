@@ -477,6 +477,15 @@ export interface DependencyProject {
    */
   needsQueue: boolean;
 }
+/**
+ * DependencyDetail is GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}:
+ * one Renovate merge request and its project's flags, the same values the list
+ * gives the caller.
+ */
+export interface DependencyDetail {
+  row: DependencyRow;
+  project: DependencyProject;
+}
 
 //////////
 // source: estimate.go

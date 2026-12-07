@@ -278,3 +278,63 @@ func TestDependenciesCanPlan(t *testing.T) {
 		t.Error("viewer: canPlan true")
 	}
 }
+
+func TestDependencyDetail(t *testing.T) {
+	env := depsEnv(t, nil, nil, "ada@example.com")
+	const base = "/api/v1/projects/team-a/shop/dependencies/"
+	var open, left DependencyDetail
+	if code := env.get(t, base+"45", &open); code != http.StatusOK {
+		t.Fatalf("open: %d", code)
+	}
+	if open.Row.MR != 45 || open.Row.Namespace != "team-a" || open.Row.Project != "shop" || open.Row.ProjectPath != "acme/shop" ||
+		open.Row.Verdict != aiv1.VerdictRisky || open.Project.Name != "shop" {
+		t.Errorf("open %+v", open)
+	}
+	// MR 40 left without a handover: the list hides it, the detail returns it.
+	if code := env.get(t, base+"40", &left); code != http.StatusOK || left.Row.State != aiv1.DependencyLeft {
+		t.Fatalf("left: %d %+v", code, left.Row)
+	}
+	var list DependenciesView
+	env.get(t, "/api/v1/dependencies?project=team-a/shop", &list)
+	if len(list.Projects) != 1 || list.Projects[0].CheckNow != open.Project.CheckNow || list.Projects[0].CanAct != open.Project.CanAct ||
+		list.Projects[0].CanPlan != open.Project.CanPlan || list.Projects[0].NeedsQueue != open.Project.NeedsQueue ||
+		!open.Project.CheckNow || !open.Project.CanAct {
+		t.Errorf("list %+v, detail %+v", list.Projects, open.Project)
+	}
+
+	ctx := context.Background()
+	var task aiv1.AgentTask
+	if err := env.reader.Get(ctx, client.ObjectKey{Namespace: "team-b", Name: naming.DependenciesTask("billing")}, &task); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.reader.Delete(ctx, &task); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{
+		"team-a/nope/dependencies/45", "team-z/hidden/dependencies/2", "team-a/legacy/dependencies/1",
+		"team-b/billing/dependencies/9", "team-a/shop/dependencies/abc", "team-a/shop/dependencies/0",
+		"team-a/shop/dependencies/-1", "team-a/shop/dependencies/999",
+	} {
+		if code := env.get(t, "/api/v1/projects/"+p, nil); code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", p, code)
+		}
+	}
+}
+
+func TestDependencyDetailFlagsMatchList(t *testing.T) {
+	for _, owner := range []string{"ada@example.com", "bob@example.com"} {
+		env := depsEnv(t, nil, nil, owner)
+		var list DependenciesView
+		var d DependencyDetail
+		env.get(t, "/api/v1/dependencies?project=team-a/shop", &list)
+		if code := env.get(t, "/api/v1/projects/team-a/shop/dependencies/45", &d); code != http.StatusOK || len(list.Projects) != 1 {
+			t.Fatalf("%s: %d", owner, code)
+		}
+		if l := list.Projects[0]; l.CanAct != d.Project.CanAct || l.CanPlan != d.Project.CanPlan || l.CheckNow != d.Project.CheckNow {
+			t.Errorf("%s: list %+v, detail %+v", owner, l, d.Project)
+		}
+		if d.Project.CanAct != (owner == "ada@example.com") {
+			t.Errorf("%s: canAct %v", owner, d.Project.CanAct)
+		}
+	}
+}
