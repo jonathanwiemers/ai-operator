@@ -373,6 +373,19 @@ type AutopilotStatus struct {
 	// +optional
 	PauseRunHead string `json:"pauseRunHead,omitempty"`
 
+	// PauseInputHead, PauseInputRunRequest, PauseRefusedHead and
+	// ResumeRefused are ItemHold's InputHead, InputRunRequest, RefusedHead
+	// and ResumeRefused for a needsInput pause over PausedFor (a limit of 1).
+	// Cleared when the pause ends or becomes another kind.
+	// +optional
+	PauseInputHead string `json:"pauseInputHead,omitempty"`
+	// +optional
+	PauseInputRunRequest int64 `json:"pauseInputRunRequest,omitempty"`
+	// +optional
+	PauseRefusedHead string `json:"pauseRefusedHead,omitempty"`
+	// +optional
+	ResumeRefused string `json:"resumeRefused,omitempty"`
+
 	// RepoNotices are the milestone's "/agent repo" lines (as written) the
 	// operator has named on the tracking issue as ignored, so each is named
 	// once. A line that is fixed or removed leaves the list.
@@ -668,6 +681,24 @@ type ItemHold struct {
 	// +optional
 	// +kubebuilder:validation:Enum=rebase;retryJobs
 	ResumeRemedy string `json:"resumeRemedy,omitempty"`
+
+	// InputHead and InputRunRequest are, for a needsInput hold, the issue's
+	// pushed head and its implement task's spec.runRequest when the hold
+	// started (or when a later run confirmed it). While both are unchanged
+	// and no run is pending, a resume is refused: nothing new came in.
+	// +optional
+	InputHead string `json:"inputHead,omitempty"`
+	// +optional
+	InputRunRequest int64 `json:"inputRunRequest,omitempty"`
+	// RefusedHead is the head a refusal of a resume was posted for on the
+	// tracking issue ("none" when nothing was pushed), so each head gets it
+	// once.
+	// +optional
+	RefusedHead string `json:"refusedHead,omitempty"`
+	// ResumeRefused says why a resume of this hold is refused, for the
+	// Desk; empty when a resume lifts it. Refreshed every poll.
+	// +optional
+	ResumeRefused string `json:"resumeRefused,omitempty"`
 }
 
 // DecisionSyncStatus is the watermark of the decision copy.

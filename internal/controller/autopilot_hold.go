@@ -45,6 +45,9 @@ func (a *autopilot) pause(ctx context.Context, kind aiv1.PauseKind, iid int64, r
 	a.startPause(kind, iid)
 	a.ap.PausedReason, a.ap.PauseKind = reason, kind
 	a.ap.PausedFor, a.ap.ResumeWhenReady = iid, false
+	if it := a.item(iid); it != nil {
+		a.noteRefusal(it)
+	}
 	freeLane()
 	return nil
 }
@@ -74,7 +77,13 @@ func (a *autopilot) hold(ctx context.Context, it *aiv1.AutopilotItem, kind aiv1.
 	} else if t := a.tasks[it.IID]; t != nil {
 		h.RunHead = t.Status.Run.PushedSHA
 	}
+	if old := it.Hold; kind == aiv1.PauseNeedsInput && old != nil && old.Kind == kind {
+		h.InputHead, h.InputRunRequest, h.RefusedHead = old.InputHead, old.InputRunRequest, old.RefusedHead
+	} else if kind == aiv1.PauseNeedsInput {
+		snapInput(inputHold{head: &h.InputHead, request: &h.InputRunRequest}, a.tasks[it.IID])
+	}
 	it.Hold = &h
+	a.noteRefusal(it)
 	a.unready(it)
 	return nil
 }
@@ -156,6 +165,12 @@ func (a *autopilot) lift(by aiv1.PauseResolver, via aiv1.PauseResumeVia) {
 	a.ap.PausedAt, a.ap.ResumedBy, a.ap.ResumedVia = nil, by, via
 	a.ap.PauseRunBy, a.ap.PauseRunHead = "", ""
 	a.ap.Escalation = nil
+	a.clearPauseInput()
+}
+
+// clearPauseInput forgets the needsInput snapshot of the milestone's pause.
+func (a *autopilot) clearPauseInput() {
+	a.ap.PauseInputHead, a.ap.PauseInputRunRequest, a.ap.PauseRefusedHead, a.ap.ResumeRefused = "", 0, "", ""
 }
 
 // resumed says on the tracking issue that autopilot continues, why, who
@@ -174,24 +189,47 @@ func (a *autopilot) resumed(ctx context.Context, res resumption, why string) err
 // issue again on the next poll and holds it again if the problem is still
 // there. An issue held or paused for red CI gets its remedy first
 // (resumeCIRed), which ends its hold or the pause with a line of its own.
-func (a *autopilot) resumeAll(ctx context.Context, by string) error {
+// An issue held for input with nothing new since (inputUnchanged) stays
+// held and gets a refusal instead (refuse); so does a needsInput pause over
+// it, and a stuck pause whose every active issue is refused. The answer is
+// the refusals, or "Autopilot resumed.".
+func (a *autopilot) resumeAll(ctx context.Context, by string) (string, error) {
 	for i := range a.ap.Items {
 		if _, err := a.resumeCIRed(ctx, &a.ap.Items[i], by); err != nil {
-			return err
+			return "", err
 		}
 	}
-	var held []int64
+	var held, refused []int64
+	var answers []string
+	active := 0
 	for i := range a.ap.Items {
-		if it := &a.ap.Items[i]; it.State == aiv1.AutopilotItemActive && it.Hold != nil {
+		it := &a.ap.Items[i]
+		if it.State != aiv1.AutopilotItemActive {
+			continue
+		}
+		active++
+		if a.inputUnchanged(it) {
+			text, err := a.refuse(ctx, it)
+			if err != nil {
+				return "", err
+			}
+			refused, answers = append(refused, it.IID), append(answers, text)
+			continue
+		}
+		if it.Hold != nil {
 			if err := a.unblockItem(ctx, it); err != nil {
-				return err
+				return "", err
 			}
 			held = append(held, it.IID)
 		}
 	}
+	// A pause that would come back on the next poll stays: one over a
+	// refused issue, or stuck with every active issue refused.
+	keepPause := a.ap.Phase == aiv1.AutopilotPaused && len(refused) > 0 &&
+		(slices.Contains(refused, a.ap.PausedFor) || a.ap.PauseKind == aiv1.PauseStuck && len(refused) == active)
 	res := byCommand(by)
 	switch {
-	case a.ap.Phase == aiv1.AutopilotPaused:
+	case a.ap.Phase == aiv1.AutopilotPaused && !keepPause:
 		if a.landingPause() {
 			a.retryLandings(ctx, by) // one more rebase for each
 		}
@@ -199,18 +237,18 @@ func (a *autopilot) resumeAll(ctx context.Context, by string) error {
 			a.retryFinalRelease(by)
 		}
 		if err := a.unblockActive(ctx); err != nil {
-			return err
+			return "", err
 		}
 		why := "resumed"
 		if len(held) > 0 {
 			why += "; " + goOn(held)
 		}
 		if err := a.resumed(ctx, res, why); err != nil {
-			return err
+			return "", err
 		}
 	case len(held) > 0:
 		if err := a.comment(ctx, fmt.Sprintf("▶️ %s: resumed (%s).", goOn(held), resumeEnded(res, a.spec.Workflow.CommandPrefix))); err != nil {
-			return err
+			return "", err
 		}
 	}
 	for i := range a.ap.Items {
@@ -221,7 +259,15 @@ func (a *autopilot) resumeAll(ctx context.Context, by string) error {
 	if len(held) > 0 {
 		a.log.Info("held issues go on", "issues", held, "by", by)
 	}
-	return nil
+	switch {
+	case len(refused) == 0:
+		return "Autopilot resumed.", nil
+	case len(held) > 0:
+		answers = append(answers, goOn(held)+".")
+	case !keepPause && a.ap.Phase == aiv1.AutopilotRunning:
+		answers = append(answers, "Autopilot resumed.")
+	}
+	return strings.Join(answers, "\n\n"), nil
 }
 
 // goOn says that the issues iids go on: "#1 goes on", "#1, #2 go on".
@@ -244,6 +290,13 @@ func (a *autopilot) startPause(kind aiv1.PauseKind, iid int64) {
 		if t := a.tasks[iid]; iid != 0 && t != nil {
 			a.ap.PauseRunHead = t.Status.Run.PushedSHA
 		}
+	}
+	switch {
+	case kind != aiv1.PauseNeedsInput || iid == 0:
+		a.clearPauseInput()
+	case a.ap.Phase != aiv1.AutopilotPaused || a.ap.PausedFor != iid || a.ap.PauseKind != kind:
+		a.clearPauseInput()
+		snapInput(inputHold{head: &a.ap.PauseInputHead, request: &a.ap.PauseInputRunRequest}, a.tasks[iid])
 	}
 	if a.ap.Phase != aiv1.AutopilotPaused || a.ap.PausedAt == nil || a.ap.PauseKind != kind {
 		a.ap.PausedAt = &metav1.Time{Time: a.r.now()}

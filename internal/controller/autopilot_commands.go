@@ -284,15 +284,19 @@ func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer s
 			if did, err := a.resumeCIRed(ctx, it, by); err != nil || did != "" {
 				return fmt.Sprintf("#%d goes on: %s.", iid, did), err == nil, err
 			}
+			if a.inputUnchanged(it) {
+				// The tracking issue gets the refusal once per head, the
+				// Desk the answer on every press.
+				text, err := a.refuse(ctx, it)
+				return text, err == nil, err
+			}
 			if err := a.unhold(ctx, it, byCommand(by), "resumed"); err != nil {
 				return "", false, err
 			}
 			return fmt.Sprintf("#%d goes on.", iid), true, nil
 		}
-		if err := a.resumeAll(ctx, by); err != nil {
-			return "", false, err
-		}
-		return "Autopilot resumed.", true, nil
+		answer, err := a.resumeAll(ctx, by)
+		return answer, err == nil, err
 	case "skip":
 		iid, _ := strconv.ParseInt(strings.TrimPrefix(arg, "#"), 10, 64)
 		it := a.item(iid)

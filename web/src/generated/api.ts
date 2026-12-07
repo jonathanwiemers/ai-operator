@@ -3890,6 +3890,26 @@ export interface AutopilotStatus {
    */
   pauseRunHead?: string;
   /**
+   * PauseInputHead, PauseInputRunRequest, PauseRefusedHead and
+   * ResumeRefused are ItemHold's InputHead, InputRunRequest, RefusedHead
+   * and ResumeRefused for a needsInput pause over PausedFor (a limit of 1).
+   * Cleared when the pause ends or becomes another kind.
+   * +optional
+   */
+  pauseInputHead?: string;
+  /**
+   * +optional
+   */
+  pauseInputRunRequest?: number /* int64 */;
+  /**
+   * +optional
+   */
+  pauseRefusedHead?: string;
+  /**
+   * +optional
+   */
+  resumeRefused?: string;
+  /**
    * RepoNotices are the milestone's "/agent repo" lines (as written) the
    * operator has named on the tracking issue as ignored, so each is named
    * once. A line that is fixed or removed leaves the list.
@@ -4274,6 +4294,31 @@ export interface ItemHold {
    * +kubebuilder:validation:Enum=rebase;retryJobs
    */
   resumeRemedy?: string;
+  /**
+   * InputHead and InputRunRequest are, for a needsInput hold, the issue's
+   * pushed head and its implement task's spec.runRequest when the hold
+   * started (or when a later run confirmed it). While both are unchanged
+   * and no run is pending, a resume is refused: nothing new came in.
+   * +optional
+   */
+  inputHead?: string;
+  /**
+   * +optional
+   */
+  inputRunRequest?: number /* int64 */;
+  /**
+   * RefusedHead is the head a refusal of a resume was posted for on the
+   * tracking issue ("none" when nothing was pushed), so each head gets it
+   * once.
+   * +optional
+   */
+  refusedHead?: string;
+  /**
+   * ResumeRefused says why a resume of this hold is refused, for the
+   * Desk; empty when a resume lifts it. Refreshed every poll.
+   * +optional
+   */
+  resumeRefused?: string;
 }
 /**
  * DecisionSyncStatus is the watermark of the decision copy.

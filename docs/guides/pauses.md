@@ -174,6 +174,8 @@ It ends by itself once a later run passes the merge gate. The pilot classifies t
 - `/agent skip #N`, or *Skip*: the issue is skipped and autopilot goes on.
   Issues that depend on it wait until it is done by hand.
 
+A resume alone does not help here: the issue would be held again a second later. So when nothing new arrived since the hold (no new push, no `/agent instruct`, retry, answer or pilot instruction), `/agent resume`, `/agent resume #N` and *Go on* leave it held. The tracking issue says why and lists the ways out, once per pushed head. The other held issues still go on, and a `stuck` pause over only such issues stays. After new input, a resume lifts the hold as usual.
+
 #### `runFailed`
 
 An issue's run failed. It ends by itself like `needsInput`. The pilot reads the run's report and log, and may retry on its own when it manages. Autopilot also pauses so when the failure report never reached GitLab, see [When runs go wrong](when-runs-go-wrong.md#when-the-failure-report-is-lost).

@@ -76,14 +76,18 @@ func (a *autopilot) autoResume(ctx context.Context) error {
 		}
 		return nil
 	}
-	return a.resumeItem(ctx, it, itemPause{kind: a.ap.PauseKind, reason: a.ap.PausedReason, resumeWhenReady: a.ap.ResumeWhenReady,
+	if err := a.resumeItem(ctx, it, itemPause{kind: a.ap.PauseKind, reason: a.ap.PausedReason, resumeWhenReady: a.ap.ResumeWhenReady,
 		end: func(ctx context.Context, res resumption, why string) error {
 			if err := a.unblockActive(ctx); err != nil {
 				return err
 			}
 			a.log.Info("autopilot continues by itself", "issue", it.IID, "why", why, "via", res.via)
 			return a.resumed(ctx, res, why)
-		}})
+		}}); err != nil {
+		return err
+	}
+	a.noteRefusal(it)
+	return nil
 }
 
 // resumeHolds ends the holds that no longer hold, as autoResume ends a pause
@@ -100,6 +104,7 @@ func (a *autopilot) resumeHolds(ctx context.Context) error {
 			end: func(ctx context.Context, res resumption, why string) error { return a.unhold(ctx, it, res, why) }}); err != nil {
 			return err
 		}
+		a.noteRefusal(it)
 	}
 	return nil
 }
@@ -180,6 +185,9 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 	}
 	stalled := p.kind == aiv1.PauseStalled
 	g := a.gateCheck(it, is, task)
+	if g.state == gateFailed && g.kind == aiv1.PauseNeedsInput {
+		a.confirmInput(it, task)
+	}
 	if g.stranded && p.kind == aiv1.PauseRunFailed {
 		a.moveStranded(ctx, it.IID) // its label move failed on an earlier poll
 	}

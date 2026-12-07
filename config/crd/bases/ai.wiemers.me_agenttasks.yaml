@@ -1513,6 +1513,16 @@ spec:
                             PauseKind.ItemKind): autopilot does not drive it and its slot is free;
                             the other issues go on.
                           properties:
+                            inputHead:
+                              description: |-
+                                InputHead and InputRunRequest are, for a needsInput hold, the issue's
+                                pushed head and its implement task's spec.runRequest when the hold
+                                started (or when a later run confirmed it). While both are unchanged
+                                and no run is pending, a resume is refused: nothing new came in.
+                              type: string
+                            inputRunRequest:
+                              format: int64
+                              type: integer
                             kind:
                               description: Kind is the cause, one of PauseKind's item
                                 kinds.
@@ -1540,6 +1550,17 @@ spec:
                             reason:
                               description: Reason says what holds the issue, for the
                                 tracking issue and the Desk.
+                              type: string
+                            refusedHead:
+                              description: |-
+                                RefusedHead is the head a refusal of a resume was posted for on the
+                                tracking issue ("none" when nothing was pushed), so each head gets it
+                                once.
+                              type: string
+                            resumeRefused:
+                              description: |-
+                                ResumeRefused says why a resume of this hold is refused, for the
+                                Desk; empty when a resume lifts it. Refreshed every poll.
                               type: string
                             resumeRemedy:
                               description: |-
@@ -1889,6 +1910,16 @@ spec:
                           PauseKind.ItemKind): autopilot does not drive it and its slot is free;
                           the other issues go on.
                         properties:
+                          inputHead:
+                            description: |-
+                              InputHead and InputRunRequest are, for a needsInput hold, the issue's
+                              pushed head and its implement task's spec.runRequest when the hold
+                              started (or when a later run confirmed it). While both are unchanged
+                              and no run is pending, a resume is refused: nothing new came in.
+                            type: string
+                          inputRunRequest:
+                            format: int64
+                            type: integer
                           kind:
                             description: Kind is the cause, one of PauseKind's item
                               kinds.
@@ -1916,6 +1947,17 @@ spec:
                           reason:
                             description: Reason says what holds the issue, for the
                               tracking issue and the Desk.
+                            type: string
+                          refusedHead:
+                            description: |-
+                              RefusedHead is the head a refusal of a resume was posted for on the
+                              tracking issue ("none" when nothing was pushed), so each head gets it
+                              once.
+                            type: string
+                          resumeRefused:
+                            description: |-
+                              ResumeRefused says why a resume of this hold is refused, for the
+                              Desk; empty when a resume lifts it. Refreshed every poll.
                             type: string
                           resumeRemedy:
                             description: |-
@@ -2178,6 +2220,16 @@ spec:
                     - issueIID
                     - sha
                     type: object
+                  pauseInputHead:
+                    description: |-
+                      PauseInputHead, PauseInputRunRequest, PauseRefusedHead and
+                      ResumeRefused are ItemHold's InputHead, InputRunRequest, RefusedHead
+                      and ResumeRefused for a needsInput pause over PausedFor (a limit of 1).
+                      Cleared when the pause ends or becomes another kind.
+                    type: string
+                  pauseInputRunRequest:
+                    format: int64
+                    type: integer
                   pauseKind:
                     description: |-
                       PauseKind is the cause of the pause, for the Desk's pause card. Empty
@@ -2202,6 +2254,8 @@ spec:
                     - release
                     - stalled
                     - companionMissing
+                    type: string
+                  pauseRefusedHead:
                     type: string
                   pauseRunBy:
                     description: |-
@@ -2370,6 +2424,8 @@ spec:
                     items:
                       type: string
                     type: array
+                  resumeRefused:
+                    type: string
                   resumeWhenReady:
                     description: 'ResumeWhenReady: the pause is over PausedFor''s
                       run, review or CI.'
