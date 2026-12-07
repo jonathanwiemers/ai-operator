@@ -144,7 +144,7 @@ export const shopDetail: ProjectDetail = {
   queueCommands: true,
   looseIssues: false,
   dependencies: false,
-  // A done milestone held by an open issue, follow-ups and a companion.
+  // A done milestone held by an issue being worked on and a companion.
   finishing: [
     {
       iid: 9,
@@ -152,7 +152,6 @@ export const shopDetail: ProjectDetail = {
       task: 'shop-m9-spec',
       replanning: false,
       retroWriting: false,
-      followUps: true,
       openIssues: [{ iid: 42, title: 'Search results flicker on slow connections', webURL: 'https://gitlab.example.com/team-a/shop/-/issues/42' }],
       companions: ['team-a/payments-sdk!44'],
     },

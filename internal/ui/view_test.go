@@ -144,10 +144,10 @@ func TestAutopilotWaitingFor(t *testing.T) {
 }
 
 func TestSummarizeMilestoneCounts(t *testing.T) {
-	p := &aiv1.AgentProject{Status: aiv1.AgentProjectStatus{ActiveMilestones: 6, SettlingMilestones: 8}}
+	p := &aiv1.AgentProject{Status: aiv1.AgentProjectStatus{ActiveMilestones: 6}}
 	s := summarize(p, nil, time.Now())
-	if s.ActiveMilestones != 6 || s.SettlingMilestones != 8 {
-		t.Fatalf("counts = %d active, %d settling", s.ActiveMilestones, s.SettlingMilestones)
+	if s.ActiveMilestones != 6 {
+		t.Fatalf("count = %d active", s.ActiveMilestones)
 	}
 }
 

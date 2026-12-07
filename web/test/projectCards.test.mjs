@@ -63,13 +63,13 @@ test('three groups, each by name', () => {
   assert.deepEqual(names(idle), [])
 })
 
-test('idle: finishing only, planned only and empty projects', () => {
-  const projects = [proj('c', { settlingMilestones: 2 }), proj('b'), proj('a')]
+test('idle: planned only and empty projects, no finishing count', () => {
+  const projects = [proj('c', { activeMilestones: 2 }), proj('b'), proj('a')]
   const { cards, idle } = projectCards(projects, [ms('a', 1, 'planned')], [], [inb('b', 'plan')])
   assert.deepEqual(cards, [])
   assert.deepEqual(names(idle), ['a', 'b', 'c'])
   assert.equal(idle[0].planned, 1)
-  assert.equal(idle[2].finishing, 2)
+  assert.equal('finishing' in idle[2], false)
   assert.equal(idle[1].needsYou, 0)
 })
 

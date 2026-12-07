@@ -796,15 +796,10 @@ type AgentProjectStatus struct {
 	// +optional
 	BotGitEmail string `json:"botGitEmail,omitempty"`
 
-	// ActiveMilestones is the number of tracked milestones that are not
-	// settling (see settlingMilestones).
+	// ActiveMilestones is the number of tracked milestones: every open
+	// milestone the project syncs, done ones still open included.
 	// +optional
 	ActiveMilestones int32 `json:"activeMilestones,omitempty"`
-
-	// SettlingMilestones is the number of milestones whose autopilot is done
-	// and that only wait for their retrospective's follow-ups.
-	// +optional
-	SettlingMilestones int32 `json:"settlingMilestones,omitempty"`
 
 	// MilestoneOrder is the open autopilot milestones' iids in run order;
 	// the first may start new issues. Each sync seeds it once from the

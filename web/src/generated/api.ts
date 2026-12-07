@@ -2443,17 +2443,11 @@ export interface AgentProjectStatus {
    */
   botGitEmail?: string;
   /**
-   * ActiveMilestones is the number of tracked milestones that are not
-   * settling (see settlingMilestones).
+   * ActiveMilestones is the number of tracked milestones: every open
+   * milestone the project syncs, done ones still open included.
    * +optional
    */
   activeMilestones?: number /* int32 */;
-  /**
-   * SettlingMilestones is the number of milestones whose autopilot is done
-   * and that only wait for their retrospective's follow-ups.
-   * +optional
-   */
-  settlingMilestones?: number /* int32 */;
   /**
    * MilestoneOrder is the open autopilot milestones' iids in run order;
    * the first may start new issues. Each sync seeds it once from the
@@ -3922,12 +3916,6 @@ export interface AutopilotStatus {
    * +optional
    */
   releases?: ReleaseRecord[];
-  /**
-   * SettleSyncedAt is when the operator last synced the milestone while it
-   * was settling: done, waiting only for its retrospective's follow-ups.
-   * +optional
-   */
-  settleSyncedAt?: string;
   /**
    * FrozenAt is, on the loose issues queue only, when its freeze began:
    * the default branch is red with mainHealth.freezeAutopilot, so the

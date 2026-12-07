@@ -36,7 +36,6 @@ export interface ProjectCard {
   upNext: CardMilestone[]
   moreQueued: number
   planned: number
-  finishing: number
   suspended: boolean
 }
 
@@ -116,7 +115,6 @@ export function projectCards(
       upNext: queued.slice(0, UP_NEXT).map((m) => ({ ...card(m), queuePosition: m.queuePosition })),
       moreQueued: Math.max(0, queued.length - UP_NEXT),
       planned: rows.filter((m) => m.state === 'planned').length,
-      finishing: p.settlingMilestones ?? 0,
       suspended: p.suspend,
     }
     if (c.needsYou > 0) first.push(c)

@@ -1161,10 +1161,6 @@ func (in *AutopilotStatus) DeepCopyInto(out *AutopilotStatus) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
-	if in.SettleSyncedAt != nil {
-		in, out := &in.SettleSyncedAt, &out.SettleSyncedAt
-		*out = (*in).DeepCopy()
-	}
 	if in.FrozenAt != nil {
 		in, out := &in.FrozenAt, &out.FrozenAt
 		*out = (*in).DeepCopy()

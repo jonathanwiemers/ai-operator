@@ -3,7 +3,7 @@ import type { ProjectSetSummary, ProjectSummary, ResearchSummary } from './gener
 import { cronRaw, cronText } from './cron.ts'
 import { researchRoute } from './format.ts'
 import { groupProjects, setCountsLine, setProblem } from './projectSets.ts'
-import { milestoneCounts, projectDot, projectNeedsYou, projectStateLine } from './stream.ts'
+import { projectDot, projectNeedsYou, projectStateLine } from './stream.ts'
 
 // The rail's UNavigationMenu items (RailNav.vue, docs/contributing/web-ui.md
 // "Navigation"), built here so node can test them: groups of items, the
@@ -91,15 +91,14 @@ function pages(input: RailInput): RailItem[] {
 }
 
 function projectItem(input: RailInput, p: ProjectSummary): RailItem {
-  const settling = milestoneCounts(p.activeMilestones, p.settlingMilestones)
+  const active = p.activeMilestones ? `${p.activeMilestones} active` : ''
   return link(input, {
     label: p.name,
     icon: 'i-lucide-folder-git-2',
     to: `/projects/${seg(p.namespace)}/${seg(p.name)}`,
     chip: { color: dotColor[projectDot(p.stages)] },
     badge: countBadge(projectNeedsYou(p.stages)),
-    description: [projectStateLine(p.stages, p.autopilots), settling].filter(Boolean).join(' · '),
-    hint: settling ? 'settling: done, waiting up to 7 days for retrospective follow-ups' : undefined,
+    description: [projectStateLine(p.stages, p.autopilots), active].filter(Boolean).join(' · '),
   })
 }
 

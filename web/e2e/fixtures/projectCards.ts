@@ -7,7 +7,7 @@ import { inbox, projects } from './rail'
 // Milestones and Issues first"): team-a/shop needs you (the default Inbox
 // is shop's), runs %12 with two issues running and has four milestones
 // queued; team-b/api has one queued only; team-a/docs is idle and
-// team-c/blog only finishing.
+// team-c/blog has only a done milestone still open.
 
 const base = projects[0]!
 const project = (namespace: string, name: string, over: Partial<ProjectSummary> = {}): ProjectSummary => ({
@@ -16,16 +16,16 @@ const project = (namespace: string, name: string, over: Partial<ProjectSummary> 
   name,
   gitlab: { ...base.gitlab, project: `${namespace}/${name}`, webURL: `https://gitlab.example.com/${namespace}/${name}` },
   suspend: false,
-  settlingMilestones: 0,
+  activeMilestones: 0,
   autopilots: [],
   ...over,
 })
 
 export const cardProjects: ProjectSummary[] = [
   project('team-a', 'docs'),
-  project('team-c', 'blog', { settlingMilestones: 1 }),
+  project('team-c', 'blog', { activeMilestones: 1 }),
   project('team-b', 'api', { suspend: true }),
-  project('team-a', 'shop', { settlingMilestones: 2 }),
+  project('team-a', 'shop', { activeMilestones: 2 }),
 ]
 
 const row = openMilestones.milestones[0]!

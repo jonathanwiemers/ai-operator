@@ -12,7 +12,7 @@ import type { ProjectCard } from '../projectCards'
 // Timeline tab, and what each project builds", D4): one card per project
 // from projectCards, with its needs-you count, what it builds now (each
 // building milestone with its progress and running issues), up to three
-// queued milestones, and the finishing and planned counts; the idle
+// queued milestones, and the planned count; the idle
 // projects fold into one line below. Titles are untrusted: text only.
 defineProps<{ cards: ProjectCard[]; idle: ProjectCard[] }>()
 
@@ -109,10 +109,9 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
         <UButton v-if="c.moreQueued" v-bind="link" :to="projectTo(c)" class="text-[13px]" :label="`${c.moreQueued} more`" data-card-more />
       </section>
 
-      <template v-if="c.finishing || c.planned" #footer>
+      <template v-if="c.planned" #footer>
         <div class="flex flex-wrap gap-x-4 text-[13px]" data-card-footer>
-          <UButton v-if="c.finishing" v-bind="link" :to="projectTo(c, 'history')" class="text-[13px]" :label="`${c.finishing} finishing`" />
-          <UButton v-if="c.planned" v-bind="link" :to="projectTo(c)" class="text-[13px]" :label="`${c.planned} planned without autopilot`" />
+          <UButton v-bind="link" :to="projectTo(c)" class="text-[13px]" :label="`${c.planned} planned without autopilot`" />
         </div>
       </template>
     </UCard>

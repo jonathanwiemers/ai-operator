@@ -91,12 +91,6 @@ func TestDoneMilestoneWithOpenFollowUpsTakesTheFullSync(t *testing.T) {
 	if gl.count("ListIssues") != 1 || e.gl.Milestones[0].State != "closed" || gl.count("CloseMilestone 11") != 1 {
 		t.Fatalf("the full sync closes the milestone, open follow-ups do not hold it: %s %q", e.gl.Milestones[0].State, gl.calls)
 	}
-	if st := e.project().Status; st.SettlingMilestones != 0 {
-		t.Fatalf("nothing counts as settling: %d", st.SettlingMilestones)
-	}
-	if ap := e.autopilot(); ap.SettleSyncedAt != nil {
-		t.Fatalf("nothing stamps settleSyncedAt: %v", ap.SettleSyncedAt)
-	}
 }
 
 func TestDoneMilestoneOpensAFollowUp(t *testing.T) {

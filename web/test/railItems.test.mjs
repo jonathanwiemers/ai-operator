@@ -55,7 +55,7 @@ test('railItems: one item per project with its state, count and active state', (
     input({
       path: '/projects/agents/shop/milestones/3',
       projects: [
-        project('shop', { stages: { working: 1, 'needs-input': 2 }, activeMilestones: 1, settlingMilestones: 1 }),
+        project('shop', { stages: { working: 1, 'needs-input': 2 }, activeMilestones: 3 }),
         project('docs', { stages: { failed: 1 } }),
         project('infra'),
       ],
@@ -72,9 +72,10 @@ test('railItems: one item per project with its state, count and active state', (
   assert.deepEqual(infra.chip, { color: 'success' })
   assert.deepEqual(shop.badge, { label: '2', color: 'error', variant: 'soft' })
   assert.equal(infra.badge, undefined)
-  assert.match(shop.description, /1 active · 1 settling$/)
-  assert.match(shop.hint, /^settling/)
-  assert.equal(infra.hint, undefined)
+  assert.match(shop.description, / · 3 active$/)
+  assert.doesNotMatch(shop.description, /settling/)
+  assert.equal(shop.hint, undefined, 'no settling hint')
+  assert.doesNotMatch(infra.description, /active/, 'no count at 0')
 })
 
 test('railItems: a project path is not a prefix match on its name', () => {

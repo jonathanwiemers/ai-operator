@@ -196,7 +196,7 @@ func (p *projectPoll) syncMilestones(ctx context.Context) error {
 			p.autopilots[m.IID] = task
 		}
 	}
-	project.Status.ActiveMilestones, project.Status.SettlingMilestones = active, 0
+	project.Status.ActiveMilestones = active
 	r.requirements.note(store.ProjectKey{Namespace: project.Namespace, Name: project.Name}, requirements)
 	// One autopilot drives the main-red issue (the main-red lane): the
 	// oldest milestone that is not done.

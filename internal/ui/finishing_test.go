@@ -46,15 +46,15 @@ func TestFinishing(t *testing.T) {
 			}, Companions: []string{"group/lib!7"}}}},
 		{"retrospective being written", []aiv1.AgentTask{queueSpec(7, planned(aiv1.AutopilotDone)), coord(7)},
 			[]FinishingEntry{{IID: 7, Title: "M7", Task: "shop-spec-m7", RetroWriting: true, OpenIssues: []FinishingIssue{}, Companions: []string{}}}},
-		{"follow-ups to settle, oldest first", []aiv1.AgentTask{
+		{"unsettled follow-ups do not hold, oldest first", []aiv1.AgentTask{
 			withRetro(queueSpec(8, planned(aiv1.AutopilotDone)), &aiv1.PilotRetrospective{PostedAt: &posted, FollowUps: []aiv1.PilotFollowUp{{Title: "a"}}}),
 			replan,
 		}, []FinishingEntry{
 			{IID: 2, Title: "M2", Task: "shop-spec-m2", Replanning: true, OpenIssues: []FinishingIssue{}, Companions: []string{}},
-			{IID: 8, Title: "M8", Task: "shop-spec-m8", FollowUps: true, OpenIssues: []FinishingIssue{}, Companions: []string{}},
+			{IID: 8, Title: "M8", Task: "shop-spec-m8", OpenIssues: []FinishingIssue{}, Companions: []string{}},
 		}},
 	} {
-		if got := finishing(tc.tasks, "https://gitlab.example.com/team/shop", now); !reflect.DeepEqual(got, tc.want) {
+		if got := finishing(tc.tasks, "https://gitlab.example.com/team/shop"); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", tc.name, got, tc.want)
 		}
 	}

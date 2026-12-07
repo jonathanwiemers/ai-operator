@@ -551,7 +551,9 @@ export interface FeaturesResponse {
 
 /**
  * FinishingEntry is a done autopilot milestone still open on GitLab and what
- * holds it, as closeMilestone sees it; followUps: see the Retrospective tab.
+ * holds it, as closeMilestone sees it. OpenIssues are the issues being worked
+ * on (they carry the working label); the other open issues are closed as
+ * stale when the milestone closes.
  */
 export interface FinishingEntry {
   iid: number /* int64 */;
@@ -559,12 +561,11 @@ export interface FinishingEntry {
   task: string;
   replanning: boolean;
   retroWriting: boolean;
-  followUps: boolean;
   openIssues: FinishingIssue[];
   companions: string[];
 }
 /**
- * FinishingIssue is an open issue a done milestone waits for.
+ * FinishingIssue is an issue being worked on that a done milestone waits for.
  */
 export interface FinishingIssue {
   iid: number /* int64 */;
@@ -2749,11 +2750,9 @@ export interface ProjectSummary extends Cost {
   createdAt: string;
   autopilots?: AutopilotOverview[];
   /**
-   * ActiveMilestones and SettlingMilestones come from the project status:
-   * running milestones, and done ones waiting for retrospective follow-ups.
+   * ActiveMilestones comes from the project status: every tracked milestone.
    */
   activeMilestones?: number /* int32 */;
-  settlingMilestones?: number /* int32 */;
   /**
    * Set is the AgentProjectSet the project is a child of, empty for an
    * explicit AgentProject.

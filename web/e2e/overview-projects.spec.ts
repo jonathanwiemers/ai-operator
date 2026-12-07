@@ -2,7 +2,7 @@
 // Timeline tab, and what each project builds", D3 and D4): / opens on one
 // card per project that says what it builds now, what comes next and
 // whether it needs you; projects that need you first, then running ones,
-// then the rest with a queue; idle and finishing-only projects in one line
+// then the rest with a queue; idle projects in one line
 // below, then Recently done across projects. Fixtures in
 // e2e/fixtures/projectCards.ts. Run with npm run e2e (built UI, Chromium).
 import AxeBuilder from '@axe-core/playwright'
@@ -112,12 +112,12 @@ for (const width of [1280, 390]) {
     await expect(card.locator('[data-card-more]')).toHaveText('1 more')
     await expect(card.locator('[data-card-more]')).toHaveAttribute('href', '/projects/team-a/shop')
 
-    // Footer: the finishing count into the History tab (D7 of "Desk: a
-    // project's Milestones tab"), the planned one into the Milestones tab.
+    // Footer: the planned count into the Milestones tab; no finishing count
+    // (settling is retired, D8 of "Finished milestones close by themselves").
     const footer = card.locator('[data-card-footer]').getByRole('link')
-    await expect(footer).toHaveText(['2 finishing', '1 planned without autopilot'])
+    await expect(footer).toHaveText(['1 planned without autopilot'])
     await expect(footer.nth(0)).toHaveCSS('font-size', '13px')
-    await expect(footer.nth(1)).toHaveCSS('font-size', '13px')
+    await expect(card.getByRole('link', { name: /finishing/ })).toHaveCount(0)
 
     // The title: the name as written, 15 px semibold.
     const title = card.locator('[data-card-project]')
@@ -138,10 +138,9 @@ for (const width of [1280, 390]) {
       const [fa, fb] = await Promise.all([cards(page).nth(0), cards(page).nth(1)].map((c) => c.locator('[data-card-footer]').boundingBox()))
       expect(Math.abs(fa!.y + fa!.height - (fb!.y + fb!.height))).toBeLessThanOrEqual(1)
     }
-    await expect(footer.nth(0)).toHaveAttribute('href', '/projects/team-a/shop?tab=history')
-    await expect(footer.nth(1)).toHaveAttribute('href', '/projects/team-a/shop')
+    await expect(footer.nth(0)).toHaveAttribute('href', '/projects/team-a/shop')
 
-    // Idle: finishing-only and empty projects, each a link.
+    // Idle: projects with nothing running or queued, each a link.
     const idle = page.locator('main [data-projects-idle]')
     await expect(idle).toHaveText(/^Idle:\s*blog,\s*docs$/)
     await expect(idle.getByRole('link', { name: 'blog' })).toHaveAttribute('href', '/projects/team-c/blog')

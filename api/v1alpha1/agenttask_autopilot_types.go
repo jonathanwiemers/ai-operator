@@ -397,11 +397,6 @@ type AutopilotStatus struct {
 	// +optional
 	Releases []ReleaseRecord `json:"releases,omitempty"`
 
-	// SettleSyncedAt is when the operator last synced the milestone while it
-	// was settling: done, waiting only for its retrospective's follow-ups.
-	// +optional
-	SettleSyncedAt *metav1.Time `json:"settleSyncedAt,omitempty"`
-
 	// FrozenAt is, on the loose issues queue only, when its freeze began:
 	// the default branch is red with mainHealth.freezeAutopilot, so the
 	// queue starts and merges nothing. Unset while not frozen.

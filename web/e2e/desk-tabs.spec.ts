@@ -313,8 +313,10 @@ for (const { width, height, phone } of [
 
 // The project page's Finishing section (ProjectFinishing.vue, R7), on the
 // History tab (D4, D11 of "Desk: a project's Milestones tab"): a done
-// milestone with what holds it, the open issue linking to GitLab and the
-// follow-ups as plain text, above the done milestones and inside the pane.
+// milestone with what holds it, the issue being worked on linking to GitLab
+// and its companion, above the done milestones and inside the pane.
+// Follow-ups no longer hold a milestone (D8 of "Finished milestones close by
+// themselves"), so there is no follow-ups line.
 test('stream-project finishing holds@375', async ({ page, baseURL }, testInfo) => {
   const route = routes.find((r) => r.name === 'stream-project-history')!
   const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
@@ -327,10 +329,9 @@ test('stream-project finishing holds@375', async ({ page, baseURL }, testInfo) =
 
   const section = page.locator('section[aria-labelledby="project-finishing"]')
   await expect(section.getByRole('heading', { name: 'Finishing' })).toBeVisible()
-  await expect(section.getByRole('link', { name: /Open: #42 Search results flicker/ })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/42')
-  // Follow-ups are a hold, not a link (R10): the Retrospective tab lists them.
-  await expect(section.getByText('Follow-ups to settle')).toBeVisible()
-  await expect(section.getByRole('link', { name: 'Follow-ups to settle' })).toHaveCount(0)
+  await expect(section.getByRole('link', { name: /Being worked on: #42 Search results flicker/ })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/42')
+  await expect(section.getByText(/Follow-ups/)).toHaveCount(0)
+  await expect(section.getByText('Companions not landed:')).toBeVisible()
   await expect(section.getByRole('link', { name: 'team-a/payments-sdk!44' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/payments-sdk/-/merge_requests/44')
   await expect(section.getByRole('button', { name: /Close issue/ }).first()).toBeVisible()
   const done = page.locator('main').getByRole('heading', { name: 'Done', exact: true })
