@@ -3,6 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UDropdownMenu, { type DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { computed, defineAsyncComponent, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { chatPostError } from '../api'
 import { ApiError, checkDependencies } from '../client'
 import { rowActions } from '../dependencies'
@@ -10,8 +11,10 @@ import type { DependencyProject, DependencyRow } from '../generated/views'
 import { useBackClose } from '../ui/useBackClose'
 
 // DependenciesRowMenu: a row's ⋯ menu for an owner of its project, with Go
-// ahead (disabled with the reason while the queue is off) and Close MR,
-// which asks first. The operator carries the action out; the view reloads
+// ahead (disabled with the reason while the queue is off), Close MR,
+// which asks first, and Plan a milestone for who may start plans, which
+// opens New plan prefilled from the row and never starts one by itself.
+// The operator carries the action out; the view reloads
 // on done and again when the task changes. A refusal shows the server's text.
 const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'))
 const props = defineProps<{ row: DependencyRow; project: DependencyProject | undefined }>()
@@ -41,12 +44,17 @@ async function act(action: 'go' | 'close') {
   }
 }
 
+const router = useRouter()
+const planMilestone = () =>
+  router.push({ name: 'plan-new', query: { project: `${props.row.namespace}/${props.row.project}`, dependency: String(props.row.mr) } })
+
 const items = computed((): DropdownMenuItem[] => {
   const a = actions.value
   if (!a) return []
   const out: DropdownMenuItem[] = []
   if (a.go) out.push({ label: 'Go ahead', icon: 'i-lucide-play', disabled: a.go.disabled || sending.value, description: a.go.hint, onSelect: () => void act('go') })
   if (a.close) out.push({ label: 'Close MR', icon: 'i-lucide-circle-x', disabled: sending.value, onSelect: () => (confirming.value = true) })
+  if (a.plan) out.push({ label: 'Plan a milestone', icon: 'i-lucide-map', onSelect: () => void planMilestone() })
   return out
 })
 </script>

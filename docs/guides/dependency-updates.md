@@ -173,6 +173,41 @@ With the queue off, nothing is handed over. The page says "Fixing and merging
 needs the loose issues queue" and Go ahead is disabled with that reason.
 Assessments go on as before.
 
+## Plan a milestone
+
+Some updates are too big for one queue fix, such as a major TypeScript or
+Node version. Turn one into a [milestone](../concepts/glossary.md#milestone)
+when it is Risky, or when the queue held its fix: over the line cap, too many
+extra bumps or a behaviour change.
+
+1. Open the row menu and pick **Plan a milestone**. It shows on an assessed
+   merge request without a queue issue, if you may start plans in the
+   project.
+2. The New plan page opens with the project, a title like "Plan typescript
+   update (Renovate !750)" and a first message that holds the assessment:
+   the verdict, the three answers, extra bumps, the estimated lines, CI and
+   the link. Add your own words on the empty last line.
+3. The chip "Renovate !750 · ‹title›" links the plan to the merge request.
+   Remove it to start a plan without the link; your text stays.
+4. Click **Start plan**. Nothing starts before you do.
+
+The plan agent reads Renovate's merge request, its release notes, its diff
+and the assessment, and also sees the project's other open Renovate merge
+requests. The plan page shows "From Renovate !750".
+
+While the plan links it, the merge request is
+[planned](../concepts/glossary.md#planned): the row shows **Planned** with a
+link to the plan, and `%N` once **Create milestone** made the milestone. It
+gets no Inbox entry and goes to no queue, even after a new head is assessed
+Harmless. One plan links one merge request; a second plan for it is
+refused and names the first one.
+
+When `%N` is closed and Renovate's merge request is still open, the operator
+closes it with "Landed in %N". The row then shows Merged with `%N`.
+
+Delete the plan before it has a milestone, and the link goes away: the row
+goes back to Waiting for you with its reason, or to no state.
+
 ## After the merge
 
 - Renovate's merge request shows merged once its head is in the target
@@ -183,7 +218,8 @@ Assessments go on as before.
   one a person opened never is.
 
 The row's **State** column shows where it stands: Queued with the issue,
-Merged with `!N`, Waiting for you with the reason, Closed or Superseded. The
+Merged with `!N` or `%N`, Planned, Waiting for you with the reason, Closed
+or Superseded. The
 sidebar item carries a badge with the number of merge requests waiting.
 
 ## On the queue's tracking issue
@@ -263,6 +299,8 @@ another user when `authors` is set, does not wake it. With
 - [AgentProject reference](../reference/agentproject.md#specdependencyupdates):
   the fields and their defaults.
 - [Commands](../reference/commands.md#on-any-issue-of-an-enabled-project): `/agent renovate`.
+- [Write a milestone](write-a-milestone.md#draft-it-in-the-desk): the plan
+  page, its chat and Create milestone.
 - [Project sets](project-sets.md): templates, entries and dormant projects.
 - [Loose issues](loose-issues.md): the queue the fixes go through, and the
   owners who may check.

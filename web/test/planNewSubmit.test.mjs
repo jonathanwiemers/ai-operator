@@ -60,3 +60,9 @@ test("a 409 is passed on, and without files the message is untouched", async () 
   });
   assert.deepEqual(p.plan, { message: " m " });
 });
+
+test("source is passed through to create", async () => {
+  const source = { dependencyUpdate: { mr: 750 } };
+  const r = await startPlan({ files: [], message: "m", title: "", source, upload: async () => ({ markdown: "" }), create: async (b) => b });
+  assert.deepEqual(r.plan, { message: "m", source });
+});

@@ -3,6 +3,9 @@
 // with their links in the first message. A failed upload creates no plan.
 import { bodyTooLong, uploadAll, withAttachments } from "./attachments.ts";
 
+// PlanSourceBody is the source of a create: a Renovate merge request.
+type PlanSourceBody = { dependencyUpdate: { mr: number } };
+
 export type StartPlanResult<P> =
   { plan: P } | { error: string; status?: number };
 
@@ -11,9 +14,15 @@ export async function startPlan<P>(args: {
   message: string;
   title: string;
   upload: (f: File) => Promise<{ markdown: string }>;
-  create: (body: { message: string; title?: string }) => Promise<P>;
+  // source links the plan to a Renovate merge request (POST …/plans).
+  source?: PlanSourceBody;
+  create: (body: {
+    message: string;
+    title?: string;
+    source?: PlanSourceBody;
+  }) => Promise<P>;
 }): Promise<StartPlanResult<P>> {
-  const { files, message, upload, create } = args;
+  const { files, message, upload, create, source } = args;
   const title = args.title.trim();
   let body = message;
   if (files.length) {
@@ -28,5 +37,11 @@ export async function startPlan<P>(args: {
         error: "The message with its attachment links is larger than 16 KiB.",
       };
   }
-  return { plan: await create({ message: body, ...(title ? { title } : {}) }) };
+  return {
+    plan: await create({
+      message: body,
+      ...(title ? { title } : {}),
+      ...(source ? { source } : {}),
+    }),
+  };
 }

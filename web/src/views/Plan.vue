@@ -15,6 +15,7 @@ import { planPaneTab, planPaneTabs, planTabs, tabFromQuery, tabQuery, type PlanP
 import UButton from '@nuxt/ui/components/Button.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
+import ExtLink from '../components/ExtLink.vue'
 import HeaderActions from '../components/HeaderActions.vue'
 import PlanChat from '../components/PlanChat.vue'
 import PlanDecisions from '../components/PlanDecisions.vue'
@@ -123,6 +124,9 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
           · {{ view.createdMilestones.length > 1 ? 'Milestones' : 'Milestone' }}
           <template v-for="(m, i) in view.createdMilestones" :key="m.iid">{{ i ? ', ' : '' }}<a :href="m.url">%{{ m.iid }}</a></template>
         </template>
+        <span v-if="view.source?.dependencyUpdate" class="block" data-plan-from>
+          From <ExtLink :href="view.source.dependencyUpdate.url">Renovate !{{ view.source.dependencyUpdate.mr }}</ExtLink>
+        </span>
       </template>
       <!-- Raise budget is the one action; Delete is in ⋯. -->
       <template v-if="view && owner" #links>

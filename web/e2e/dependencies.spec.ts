@@ -7,7 +7,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
 import { dependencies, handedOver, queueOff } from './fixtures/dependencies'
-import type { DependenciesView } from '../src/generated/views'
+import type { DependenciesView, PlanView } from '../src/generated/views'
+import { planAPI, webPath } from './fixtures/plans'
 import { inbox } from './fixtures/rail'
 import { features } from './fixtures/session'
 import { shopDetail } from './fixtures/stream'
@@ -27,6 +28,15 @@ const waitingItem = {
   notify: 'problem' as const,
 }
 
+// createdPlan is the plan Start plan creates from shop's !47.
+const createdPlan: PlanView = {
+  ...(planAPI[webPath] as PlanView),
+  name: 'plan-react',
+  project: 'shop',
+  title: 'Plan react update (Renovate !47)',
+  source: { dependencyUpdate: { mr: 47, title: 'Update dependency react to v20', url: 'https://gitlab.example.com/team-a/shop/-/merge_requests/47' } },
+}
+
 const withDeps = { features: [...features.features, { name: 'plans' }, { name: 'dependencies' }] }
 
 // open shows path with the API from the fixtures and the dependencies
@@ -35,7 +45,7 @@ const withDeps = { features: [...features.features, { name: 'plans' }, { name: '
 // Inbox item for shop's !47.
 async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean; tab?: boolean; view?: DependenciesView; waiting?: boolean } = {}) {
   const origin = new URL(baseURL ?? '').origin
-  const s = { problems: [] as string[], posts: [] as string[] }
+  const s = { problems: [] as string[], posts: [] as string[], bodies: [] as unknown[] }
   let deps = structuredClone(opts.view ?? dependencies)
   await page.setViewportSize({ width: opts.width ?? 1280, height: 900 })
   await page.clock.install({ time: now })
@@ -48,6 +58,10 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
     if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     if (req.method() === 'POST') {
       s.posts.push(p)
+      if (p === '/projects/team-a/shop/plans') {
+        s.bodies.push(req.postDataJSON())
+        return r.fulfill({ status: 201, json: createdPlan })
+      }
       const go = /^\/projects\/([^/]+)\/([^/]+)\/dependencies\/(\d+)\/go$/.exec(p)
       if (go) deps = { ...deps, rows: deps.rows.map((x) => (x.project === go[2] && x.mr === Number(go[3]) ? { ...x, handover: 'queued', issue: 80, waitingReason: undefined } : x)) }
       return r.fulfill({ status: 201, json: { id: 1 } })
@@ -63,6 +77,10 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
           ? view
           : p === '/inbox' && opts.waiting
             ? { ...inbox, items: [...inbox.items, waitingItem] }
+            : p === `/projects/team-a/shop/plans/${createdPlan.name}`
+              ? createdPlan
+              : p === `/projects/team-a/shop/plans/${createdPlan.name}/chat`
+                ? planAPI[`${webPath}/chat`]
             : p === '/projects/team-a/shop' && opts.tab
             ? { ...shopDetail, dependencies: true }
             : answer(p, url.searchParams)
@@ -177,6 +195,11 @@ test('the State column shows each handover with its link@1280', async ({ page, b
   await expect(state(page, 44).getByRole('link', { name: '!90' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/merge_requests/90')
   await expect(state(page, 43)).toContainText('Closed')
   await expect(state(page, 42)).toContainText('Superseded')
+  await expect(state(page, 41)).toContainText('Planned')
+  await expect(state(page, 41).getByRole('link', { name: 'plan' })).toHaveAttribute('href', '/projects/team-a/shop/plans/plan-ts')
+  await expect(state(page, 40)).toContainText('Planned')
+  await expect(state(page, 40).getByRole('link', { name: '%7' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/milestones/7')
+  await expect(state(page, 39).getByRole('link', { name: '%6' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/milestones/6')
   expect(s.problems).toEqual([])
 })
 
@@ -214,8 +237,8 @@ test('Close MR asks first in a dialog@1280', async ({ page, baseURL }) => {
   expect(s.problems).toEqual([])
 })
 
-test('a non-owner sees no row menu@1280', async ({ page, baseURL }) => {
-  const view = { ...handedOver, projects: handedOver.projects.map((p) => ({ ...p, canAct: false })) }
+test('a caller who may neither act nor plan sees no row menu@1280', async ({ page, baseURL }) => {
+  const view = { ...handedOver, projects: handedOver.projects.map((p) => ({ ...p, canAct: false, canPlan: false })) }
   await open(page, baseURL, '/dependencies', { view })
   await expect(state(page, 47)).toContainText('Waiting for you')
   await expect(page.locator('main [data-dependency-menu]')).toHaveCount(0)
@@ -249,5 +272,49 @@ test('an Inbox item of a waiting merge request counts on the rail, has Dismiss a
   const details = page.locator('[data-dependency-details="47"]')
   await expect(details).toBeVisible()
   await expect(details).toBeInViewport()
+  expect(s.problems).toEqual([])
+})
+
+test('Plan a milestone opens New plan prefilled with the source chip, and Start plan sends the source@1280', journeyAt(1280), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/dependencies', { view: handedOver })
+  await page.locator('[data-dependency-menu="47"]').click()
+  await page.getByRole('menuitem', { name: 'Plan a milestone' }).click()
+  await expect(page).toHaveURL(/\/plans\/new\?project=team-a(%2F|\/)shop&dependency=47$/)
+  const chip = page.locator('[data-plan-source-chip]')
+  await expect(chip).toContainText('Renovate !47 · Update dependency react to v20')
+  await expect(chip.getByRole('link')).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/merge_requests/47')
+  await expect(page.getByLabel('Title')).toHaveValue('Plan react update (Renovate !47)')
+  const message = page.getByLabel('What do you want to plan?')
+  await expect(message).toHaveValue(/^Renovate's !47: Update dependency react to v20\n/)
+  await expect(message).toHaveValue(/\nAssessment: Risky\n/)
+  await expect(message).toHaveValue(/\nCI: none\n\n$/)
+  await expect(page.locator('[data-plan-project]')).toContainText('shop')
+  const { violations } = await new AxeBuilder({ page }).include('main [data-plan-new-form]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
+
+  await message.fill(`${await message.inputValue()}Keep React 19 support until June.`)
+  await page.getByRole('button', { name: 'Start plan' }).click()
+  await expect(page).toHaveURL(/\/projects\/team-a\/shop\/plans\/plan-react$/)
+  expect(s.bodies).toHaveLength(1)
+  expect(s.bodies[0]).toMatchObject({ title: 'Plan react update (Renovate !47)', source: { dependencyUpdate: { mr: 47 } } })
+  expect((s.bodies[0] as { message: string }).message).toMatch(/\n\nKeep React 19 support until June\.$/)
+  await expect(page.locator('main [data-plan-from]')).toContainText('From Renovate !47')
+  expect(s.problems).toEqual([])
+})
+
+test('removing the source chip keeps the text and sends no source; a row no longer plannable shows a note@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/plans/new?project=team-a/shop&dependency=47', { view: handedOver })
+  await expect(page.getByLabel('Title')).toHaveValue('Plan react update (Renovate !47)')
+  await page.locator('[data-plan-source-remove]').click()
+  await expect(page.locator('[data-plan-source-chip]')).toHaveCount(0)
+  await expect(page.getByLabel('Title')).toHaveValue('Plan react update (Renovate !47)')
+  await page.getByRole('button', { name: 'Start plan' }).click()
+  await expect(page).toHaveURL(/\/plans\/plan-react$/)
+  expect(s.bodies[0]).not.toHaveProperty('source')
+
+  await page.goto('/plans/new?project=team-a/shop&dependency=41')
+  await expect(page.locator('[data-plan-source-note]')).toContainText('Renovate !41 can no longer start a plan')
+  await expect(page.locator('[data-plan-source-chip]')).toHaveCount(0)
+  await expect(page.getByLabel('Title')).toHaveValue('')
   expect(s.problems).toEqual([])
 })

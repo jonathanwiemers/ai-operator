@@ -11,7 +11,10 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, createPlan, getPlans } from '../client'
+import { ApiError, createPlan, getDependencies, getPlans } from '../client'
+import { plannable, projectKey } from '../dependencies'
+import { planPrefill } from '../planFromDependency'
+import ExtLink from '../components/ExtLink.vue'
 import { useResource } from '../live'
 import { pageHeaderUi } from '../pageHeader'
 import { pastedFiles } from '../attachments'
@@ -23,12 +26,15 @@ import { planStartGroups, planStartMenuItems } from '../planStart'
 // The New plan page (spec plan-anywhere, Decisions 4 and 5): pick a project
 // you may steer, write the first message, and Start plan creates the plan
 // with it and opens the plan page. ?project=<namespace>/<name> preselects a
-// project the picker offers.
+// project the picker offers. With ?dependency=<mr> as well (Plan a
+// milestone on a Dependencies row), the row's assessment fills in empty
+// title and message, and a removable chip links the plan to the merge
+// request (source); a row no longer plannable shows a note instead.
 
 // The server's limit of a chat message (internal/ui/chat.go); it checks it again.
 const maxMessage = 16384
 // The fields the server may name in a 400; other errors show by the button.
-const fields = ['project', 'message', 'title'] as const
+const fields = ['project', 'message', 'title', 'source'] as const
 type Field = (typeof fields)[number]
 
 const route = useRoute()
@@ -63,6 +69,34 @@ watch(
   { immediate: true },
 )
 
+// The Renovate merge request the plan starts from (D1017-P2): loaded once,
+// prefilled only while title and message are both empty.
+const source = ref<{ project: string; mr: number; title: string; url?: string } | null>(null)
+const sourceNote = ref<string | null>(null)
+async function loadSource(key: string, mr: number) {
+  try {
+    const row = (await getDependencies(key)).rows.find((r) => r.mr === mr && projectKey(r) === key)
+    if (!row || !plannable(row)) {
+      sourceNote.value = `Renovate !${mr} can no longer start a plan: it is not an assessed merge request waiting for one.`
+      return
+    }
+    if (!message.value && !title.value) ({ title: title.value, message: message.value } = planPrefill(row))
+    source.value = { project: key, mr, title: row.title ?? '', url: row.webURL }
+  } catch (e) {
+    sourceNote.value = `Renovate !${mr} could not be loaded: ${errorMessage(e)}`
+  }
+}
+const wantMR = Number(route.query.dependency)
+if (typeof route.query.project === 'string' && Number.isInteger(wantMR) && wantMR > 0) void loadSource(route.query.project, wantMR)
+// Removing the chip, or picking another project, drops the link; the text stays.
+function dropSource() {
+  source.value = null
+  delete errors.source
+}
+watch(project, (p) => {
+  if (p && source.value && p !== source.value.project) dropSource()
+})
+
 // Paste and drop on the message field add files, as in the plan chat's composer.
 function onPaste(ev: ClipboardEvent) {
   const list = [...(ev.clipboardData?.files ?? [])]
@@ -95,6 +129,7 @@ async function submit() {
       files: files.value,
       message: message.value,
       title: title.value,
+      source: source.value ? { dependencyUpdate: { mr: source.value.mr } } : undefined,
       upload: (f) => uploadPlanFile(p.namespace, p.name, f),
       create: (body) => createPlan(p.namespace, p.name, body),
     })
@@ -153,6 +188,35 @@ const control = 'text-base/5 tablet:text-sm/5'
           :ui="{ base: control, item: 'min-h-11 tablet:min-h-0' }"
           data-plan-project
         />
+      </UFormField>
+
+      <UAlert
+        v-if="sourceNote"
+        :color="alertColor('neutral')"
+        variant="subtle"
+        icon="i-lucide-info"
+        class="[overflow-wrap:anywhere]"
+        :description="sourceNote"
+        data-plan-source-note
+      />
+      <UFormField v-if="source" label="Source" name="source" :error="errors.source" :ui="fieldUI">
+        <span
+          class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-(--border) bg-(--surface-2) p-0.5 pl-3 text-xs text-(--text)"
+          data-plan-source-chip
+        >
+          <ExtLink :href="source.url" class="min-w-0 [overflow-wrap:anywhere]">Renovate !{{ source.mr }} · {{ source.title }}</ExtLink>
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="rounded-full"
+            :aria-label="`Remove the link to Renovate !${source.mr}`"
+            :disabled="sending"
+            data-plan-source-remove
+            @click="dropSource"
+          />
+        </span>
       </UFormField>
 
       <UFormField label="What do you want to plan?" name="message" required :error="errors.message" :ui="fieldUI">

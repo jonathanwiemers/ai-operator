@@ -399,7 +399,11 @@ export function getPlanDecisionHistory(namespace: string, name: string, plan: st
   return get(`${planPath(namespace, name, plan)}/decisions`)
 }
 // createPlan: POST …/plans with the plan's first message.
-export function createPlan(namespace: string, name: string, body: { title?: string; message: string }): Promise<PlanView> {
+export function createPlan(
+  namespace: string,
+  name: string,
+  body: { title?: string; message: string; source?: { dependencyUpdate: { mr: number } } },
+): Promise<PlanView> {
   return post(planPath(namespace, name), body)
 }
 export function deletePlan(namespace: string, name: string, plan: string): Promise<void> {

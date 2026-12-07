@@ -5,6 +5,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UTable from '@nuxt/ui/components/Table.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import { computed, nextTick, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { alertColor } from '../badgeTone'
 import { bumpURL, ciLook, projectKey, queueNote, sortRows, stateLabel, verdictBadge } from '../dependencies'
 import { cost } from '../format'
@@ -27,8 +28,8 @@ const props = defineProps<{ rows: DependencyRow[]; projects: DependencyProject[]
 const note = computed(() => queueNote(props.projects, props.picked))
 // changed: an action was sent; the page reloads its view.
 const emit = defineEmits<{ changed: [] }>()
-// The Actions column shows when the caller may act on a project listed.
-const canAct = computed(() => props.projects.some((p) => p.canAct))
+// The Actions column shows when the caller may act or plan in a project listed.
+const canAct = computed(() => props.projects.some((p) => p.canAct || p.canPlan))
 const projectOf = (r: DependencyRow) => props.projects.find((p) => projectKey(p) === projectKey(r))
 
 const sorted = computed(() => sortRows(props.rows))
@@ -105,7 +106,8 @@ const answers = (r: DependencyRow) => [
               <Badge :tone="s.tone" tabindex="0">{{ s.label }}</Badge>
             </UTooltip>
             <Badge v-else :tone="s.tone">{{ s.label }}</Badge>
-            <ExtLink v-if="s.link?.href" :href="s.link.href" class="font-mono text-xs">{{ s.link.text }}</ExtLink>
+            <RouterLink v-if="s.link?.to" :to="s.link.to" class="text-xs underline-offset-2 hover:underline" :data-dependency-plan="row.original.mr">{{ s.link.text }}</RouterLink>
+            <ExtLink v-else-if="s.link?.href" :href="s.link.href" class="font-mono text-xs">{{ s.link.text }}</ExtLink>
             <span v-else-if="s.link" class="font-mono text-xs">{{ s.link.text }}</span>
           </span>
           <!-- A tooltip cannot be read on touch: on a phone the hint is text. -->

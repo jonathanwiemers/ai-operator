@@ -36,6 +36,12 @@ A plan has its own budget; the chart values are in the [chart README](../../char
 
 To show the agent a screenshot or log, [attach files](attach-files-to-a-plan.md).
 
+**Start from a Renovate merge request.** On the Dependencies page, **Plan a
+milestone** in a row's menu opens this page with the project, title and first
+message filled in from the assessment. The plan stays linked to the merge
+request, which is then [planned](../concepts/glossary.md#planned). See
+[Plan a milestone](dependency-updates.md#plan-a-milestone).
+
 ### Pick the project
 
 The picker offers only projects you may steer, and you can type to search
@@ -101,13 +107,7 @@ milestone.
 
 ### Build on the queue
 
-Before it writes, the agent reads the project's open milestones and the 5
-newest closed ones: their goals, locked decisions, requirements, planned
-issues, autopilot state, place in the queue and what has merged. It writes
-the draft against the code as it will be when the new milestone's turn
-comes, because milestones run oldest first. The draft's Background gets a
-*Builds on* part that names each thing an earlier milestone adds and
-whether it is on main yet, for example:
+Before it writes, the agent reads the project's open milestones and the 5 newest closed ones: their goals, locked decisions, requirements, planned issues, autopilot state, place in the queue and what has merged. It writes the draft against the code as it will be when the new milestone's turn comes, because milestones run oldest first. The draft's Background gets a *Builds on* part that names each thing an earlier milestone adds and whether it is on main yet, for example:
 
 ```markdown
 ### Builds on

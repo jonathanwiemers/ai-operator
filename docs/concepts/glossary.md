@@ -12,9 +12,7 @@ The Kubernetes resource you write once per GitLab project: which project, which 
 
 ### API credit
 
-A prepaid amount an [engine](#engine)'s credential gets each month, such as
-the $100 of Claude API credit of a plan. See
-[Use a monthly API credit](../guides/budgets-and-spend.md#use-a-monthly-api-credit).
+A prepaid amount an [engine](#engine)'s credential gets each month, such as the $100 of Claude API credit of a plan. See [Use a monthly API credit](../guides/budgets-and-spend.md#use-a-monthly-api-credit).
 
 ### Arm
 
@@ -138,17 +136,11 @@ measure the outcome; [written lines](#written-lines) the effort. See
 
 ### Milestone
 
-A GitLab milestone whose description holds a [spec](#spec): the unit the
-operator plans, runs on [autopilot](#autopilot) and releases. See
-[How it works](how-it-works.md).
+A GitLab milestone whose description holds a [spec](#spec): the unit the operator plans, runs on [autopilot](#autopilot) and releases. See [How it works](how-it-works.md).
 
 ### Owner
 
-A person the operator mentions and asks about a milestone, named with
-`/agent owners @you` (GitLab users) and `/agent owner-subjects` (Desk
-logins). Only owners answer [prompts](#prompt) and, with
-`workflow.commandsFrom: owners`, give commands. See
-[Security](security.md#who-may-command).
+A person the operator mentions and asks about a milestone, named with `/agent owners @you` (GitLab users) and `/agent owner-subjects` (Desk logins). Only owners answer [prompts](#prompt) and, with `workflow.commandsFrom: owners`, give commands. See [Security](security.md#who-may-command).
 
 ### Needs you
 
@@ -190,6 +182,10 @@ One milestone [spec](#spec) in a Desk plan, before it exists in GitLab. A
 plan holds up to 5 drafts in order, and their milestones are created in
 that order, so a later draft can build on an earlier one as `%draft-N`. See
 [Write a milestone](../guides/write-a-milestone.md#draft-a-series-of-milestones).
+
+### Planned
+
+A Renovate merge request that a Desk plan links, because you started the plan with **Plan a milestone** on its Dependencies row. While planned, it is never handed to the loose issues queue, never waits for you and has no Inbox entry. Its row shows the plan, then the milestone `%N`. See [Plan a milestone](../guides/dependency-updates.md#plan-a-milestone).
 
 ### Planner
 

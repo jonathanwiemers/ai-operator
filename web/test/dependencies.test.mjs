@@ -108,14 +108,15 @@ test('rowActions: only for owners and open rows; Go ahead hidden once handed ove
   const owner = { canAct: true, needsQueue: false }
   assert.equal(rowActions({ state: 'assessed', handover: 'waiting' }, { canAct: false, needsQueue: false }), null)
   assert.equal(rowActions({ state: 'assessed', handover: 'waiting' }, undefined), null)
-  assert.deepEqual(rowActions({ state: 'assessed', handover: 'waiting' }, owner), { go: { disabled: false }, close: true })
-  assert.deepEqual(rowActions({ state: 'pending' }, owner), { go: { disabled: false }, close: true })
-  assert.deepEqual(rowActions({ state: 'assessed', handover: 'waiting', issue: 7 }, owner), { go: null, close: true })
+  assert.deepEqual(rowActions({ state: 'assessed', handover: 'waiting' }, owner), { go: { disabled: false }, close: true, plan: false })
+  assert.deepEqual(rowActions({ state: 'pending' }, owner), { go: { disabled: false }, close: true, plan: false })
+  assert.deepEqual(rowActions({ state: 'assessed', handover: 'waiting', issue: 7 }, owner), { go: null, close: true, plan: false })
   for (const handover of ['queued', 'merged', 'closed', 'superseded']) assert.equal(rowActions({ state: 'assessed', handover }, owner), null, handover)
   assert.equal(rowActions({ state: 'left', handover: 'waiting' }, owner), null)
   assert.deepEqual(rowActions({ state: 'assessed' }, { canAct: true, needsQueue: true }), {
     go: { disabled: true, hint: 'Fixing and merging needs the loose issues queue' },
     close: true,
+    plan: false,
   })
 })
 
@@ -127,4 +128,41 @@ test('queueNote: the projects with the queue off, none on a tab', () => {
   assert.equal(queueNote(ps, null), 'Fixing and merging needs the loose issues queue: shop.')
   assert.equal(queueNote(ps, 'a/shop'), 'Fixing and merging needs the loose issues queue.')
   assert.equal(queueNote(ps, 'a/bloop'), null)
+})
+
+test('rowActions: Plan a milestone for who may plan, on assessed rows without a queue fix', () => {
+  const planner = { canAct: false, canPlan: true, needsQueue: false }
+  const both = { canAct: true, canPlan: true, needsQueue: false }
+  assert.deepEqual(rowActions({ state: 'assessed', verdict: 'risky' }, planner), { go: null, close: false, plan: true }, 'canPlan without canAct')
+  assert.equal(rowActions({ state: 'assessed', verdict: 'risky' }, both).plan, true)
+  assert.equal(rowActions({ state: 'assessed', verdict: 'notSensible' }, both).plan, true)
+  assert.equal(rowActions({ state: 'assessed', verdict: 'harmless', handover: 'waiting' }, both).plan, true, 'held by the queue')
+  assert.equal(rowActions({ state: 'assessed', verdict: 'risky' }, { canAct: true, canPlan: false, needsQueue: false }).plan, false)
+  assert.equal(rowActions({ state: 'pending' }, both).plan, false, 'not assessed yet')
+  assert.equal(rowActions({ state: 'notAssessed' }, both).plan, false)
+  assert.equal(rowActions({ state: 'assessed', handover: 'waiting', issue: 7 }, both).plan, false, 'queue issue')
+  assert.equal(rowActions({ state: 'assessed', handover: 'waiting', handedOver: { headSHA: 'abc' } }, both).plan, false, 'handed over')
+  for (const handover of ['queued', 'merged', 'closed', 'superseded', 'planned']) assert.equal(rowActions({ state: 'assessed', handover }, planner), null, handover)
+  assert.equal(rowActions({ state: 'assessed' }, { canAct: false, canPlan: false, needsQueue: false }), null)
+})
+
+test('stateLabel: planned links the plan, then the milestone; merged through a milestone shows it', () => {
+  const url = 'https://gitlab.example.com/a/shop/-/merge_requests/45'
+  const base = { namespace: 'team-a', project: 'shop', webURL: url }
+  assert.deepEqual(stateLabel({ ...base, handover: 'planned', plan: 'plan-x1' }), {
+    label: 'Planned',
+    tone: 'progress',
+    link: { text: 'plan', to: { name: 'plans', params: { namespace: 'team-a', name: 'shop', plan: 'plan-x1' } } },
+  })
+  assert.deepEqual(stateLabel({ ...base, handover: 'planned', plan: 'plan-x1', milestone: 12 }), {
+    label: 'Planned',
+    tone: 'progress',
+    link: { text: '%12', href: 'https://gitlab.example.com/a/shop/-/milestones/12' },
+  })
+  assert.deepEqual(stateLabel({ ...base, handover: 'merged', milestone: 12 }), {
+    label: 'Merged',
+    tone: 'success',
+    link: { text: '%12', href: 'https://gitlab.example.com/a/shop/-/milestones/12' },
+  })
+  assert.equal(stateLabel({ handover: 'planned' }).link, undefined, 'no plan name: no link')
 })

@@ -101,13 +101,30 @@ function issueURL(rowURL: string | undefined, iid: number): string | undefined {
   return rowURL && /\/merge_requests\/\d+$/.test(rowURL) ? rowURL.replace(/merge_requests\/\d+$/, `issues/${iid}`) : undefined
 }
 
-type StateRow = Pick<DependencyRow, 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL'>
+// milestoneURL links a plan's milestone: the row's merge request link with
+// the milestone's IID, as both are in the same project.
+function milestoneURL(rowURL: string | undefined, iid: number): string | undefined {
+  return rowURL && /\/merge_requests\/\d+$/.test(rowURL) ? rowURL.replace(/merge_requests\/\d+$/, `milestones/${iid}`) : undefined
+}
+
+type StateRow = Pick<
+  DependencyRow,
+  'namespace' | 'project' | 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL' | 'plan' | 'milestone'
+>
+
+// PlanTo is the Desk route of a plan page.
+type PlanTo = { name: 'plans'; params: { namespace: string; name: string; plan: string } }
+
+// StateLink is the State column's link: href a GitLab page, to a Desk route.
+type StateLink = { text: string; href?: string; to?: PlanTo }
 
 // stateLabel is the State column: where the merge request stands after its
-// assessment (its handover), a link to the issue or the merge that landed
-// it, and a hint the column also shows as text on a phone.
-export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: { text: string; href?: string }; hint?: string } {
-  const landed = r.landedMR ? { text: `!${r.landedMR}`, href: bumpURL(r.webURL, r.landedMR) } : undefined
+// assessment (its handover), a link to the issue, the merge or milestone
+// that landed it or the plan that links it, and a hint the column also
+// shows as text on a phone.
+export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: StateLink; hint?: string } {
+  const milestone = r.milestone ? { text: `%${r.milestone}`, href: milestoneURL(r.webURL, r.milestone) } : undefined
+  const landed = milestone ?? (r.landedMR ? { text: `!${r.landedMR}`, href: bumpURL(r.webURL, r.landedMR) } : undefined)
   switch (r.handover) {
     case 'queued':
       return {
@@ -124,6 +141,10 @@ export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: { t
       return { label: 'Closed', tone: 'muted', hint: r.closedBy ? `Closed by ${r.closedBy}` : undefined }
     case 'superseded':
       return { label: 'Superseded', tone: 'muted', link: landed }
+    case 'planned': {
+      const plan = r.plan ? { text: 'plan', to: { name: 'plans' as const, params: { namespace: r.namespace, name: r.project, plan: r.plan } } } : undefined
+      return { label: 'Planned', tone: 'progress', link: milestone ?? plan }
+    }
   }
   // The queue is off: nothing is handed over, the reason says so.
   if (r.waitingReason) return { label: 'Not handed over', tone: 'neutral', hint: r.waitingReason }
@@ -132,19 +153,26 @@ export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: { t
 
 const needsQueueNote = 'Fixing and merging needs the loose issues queue'
 
-// rowActions is a row's menu: null without one (the caller may not act on
-// its project, or the merge request ended); else whether Close MR shows
-// and Go ahead, hidden (null) once handed over, disabled while the queue
-// is off (D970-P2).
+// plannable: Plan a milestone may start from the row (Decision 9): assessed,
+// no queue fix, and not handed over or only waiting for an owner. The
+// server checks the same and refuses a link to another live plan.
+export function plannable(r: Pick<DependencyRow, 'state' | 'handover' | 'handedOver' | 'issue'>): boolean {
+  return r.state === 'assessed' && !r.handedOver && !r.issue && (!r.handover || r.handover === 'waiting')
+}
+
+// rowActions is a row's menu: null without one (the caller may neither act
+// on its project nor plan in it, or the merge request ended); else whether
+// Close MR and Plan a milestone show, and Go ahead, hidden (null) once
+// handed over or without canAct, disabled while the queue is off (D970-P2).
 export function rowActions(
-  r: Pick<DependencyRow, 'state' | 'handover' | 'issue'>,
-  p: Pick<DependencyProject, 'canAct' | 'needsQueue'> | undefined,
-): { go: { disabled: boolean; hint?: string } | null; close: boolean } | null {
-  if (!p?.canAct || r.state === 'left') return null
+  r: Pick<DependencyRow, 'state' | 'handover' | 'issue' | 'handedOver'>,
+  p: Pick<DependencyProject, 'canAct' | 'canPlan' | 'needsQueue'> | undefined,
+): { go: { disabled: boolean; hint?: string } | null; close: boolean; plan: boolean } | null {
+  if (!(p?.canAct || p?.canPlan) || r.state === 'left') return null
   const open = !r.handover || r.handover === 'waiting'
   if (!open) return null
-  const go = r.issue ? null : p.needsQueue ? { disabled: true, hint: needsQueueNote } : { disabled: false }
-  return { go, close: true }
+  const go = !p.canAct || r.issue ? null : p.needsQueue ? { disabled: true, hint: needsQueueNote } : { disabled: false }
+  return { go, close: !!p.canAct, plan: !!p.canPlan && plannable(r) }
 }
 
 
