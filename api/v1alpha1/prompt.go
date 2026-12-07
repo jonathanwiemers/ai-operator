@@ -12,7 +12,7 @@ import (
 )
 
 // PromptKind is what a prompt asks about.
-// +kubebuilder:validation:Enum=assessment;mainHealth;needsInput;revisit;budget;proposal
+// +kubebuilder:validation:Enum=assessment;mainHealth;needsInput;revisit;budget;proposal;companionMissing
 type PromptKind string
 
 const (
@@ -29,6 +29,9 @@ const (
 	PromptBudget PromptKind = "budget"
 	// PromptProposal: a proposal of the pilot.
 	PromptProposal PromptKind = "proposal"
+	// PromptCompanionMissing: pending issues are held for a companion the
+	// milestone lacks (PauseCompanionMissing); the operator asks once per set.
+	PromptCompanionMissing PromptKind = "companionMissing"
 )
 
 // PromptState is where a prompt is in its life.
@@ -347,7 +350,7 @@ func (p Prompt) Validate() error {
 		return fmt.Errorf("context is longer than %d bytes", MaxPromptContext)
 	}
 	switch p.Source.Kind {
-	case PromptAssessment, PromptMainHealth, PromptNeedsInput, PromptRevisit, PromptBudget, PromptProposal:
+	case PromptAssessment, PromptMainHealth, PromptNeedsInput, PromptRevisit, PromptBudget, PromptProposal, PromptCompanionMissing:
 	default:
 		return fmt.Errorf("prompt kind %q is unknown", p.Source.Kind)
 	}

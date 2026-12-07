@@ -51,6 +51,9 @@ func (a *autopilot) sync(ctx context.Context) error {
 	if err := a.companionMissing(ctx); err != nil {
 		return err
 	}
+	if err := a.companionMissingPrompt(ctx); err != nil {
+		return err
+	}
 	if err := a.commands(ctx); err != nil {
 		return err
 	}

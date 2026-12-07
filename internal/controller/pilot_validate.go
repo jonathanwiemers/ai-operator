@@ -12,6 +12,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
+	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
 
 // validAction checks an action against the milestone (spec task st): a
@@ -34,6 +35,13 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 		return validRaise(a, st)
 	case a.Tool == "setRule" || a.Tool == "forgetRule":
 		return validRule(a)
+	case a.Tool == "addRepo":
+		if _, ok := rules.ProjectPath(a.Repo); !ok {
+			return fmt.Errorf("`%s` is no project path", inertLine(a.Repo, 200))
+		}
+		return nil // the target is checked when it runs (addRepo)
+	case a.Tool == "dropIssue":
+		return validDrop(a.IssueIID, st)
 	case a.Tool == "revisit" && marker.DecisionIssue(a.Decision) == 0:
 		return fmt.Errorf("`%s` is not a decision", inertLine(a.Decision, 40))
 	case a.Tool == "revisit":
@@ -112,6 +120,8 @@ var queueRefused = map[string]string{
 	"unskip":       "a skipped issue leaves the queue, and an owner takes it again",
 	"startAnyway":  "its issues have no dependencies",
 	"raiseBudget":  "the pilot's budget counts per round",
+	"addRepo":      "it has no milestone description",
+	"dropIssue":    "it is no milestone plan",
 }
 
 // validQueueAction checks a known tool of the pilot of the loose issues queue

@@ -331,6 +331,8 @@ func supersededReason(p aiv1.Prompt, newer string) string {
 		return "the default branch is healthy again, or its issue is closed"
 	case src.Kind == aiv1.PromptNeedsInput:
 		return "the agent ran again, or the issue is closed"
+	case src.Kind == aiv1.PromptCompanionMissing:
+		return "the issues held for a missing companion changed"
 	case src.IssueIID != 0:
 		return fmt.Sprintf("#%d is merged or closed", src.IssueIID)
 	}

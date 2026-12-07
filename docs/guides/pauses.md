@@ -356,6 +356,11 @@ does not lift this hold. See
 It ends by itself once the milestone has the companion's repo line and the
 new plan gives the issue its companion: it then runs as a companion change.
 
+The operator asks the owners once, in one prompt for all held issues:
+*Add `/agent repo <project>` and re-plan*, *Do it by hand* (the issues are
+skipped), *Drop the issues* (closed with a comment and skipped) or *Decide
+later*. Only owners can answer. You can also:
+
 - Add `/agent repo <project>` (with `merge` to let autopilot merge it) to
   the milestone description: the milestone is planned again. This works only
   for one of the project's `spec.crossRepo.targets`.

@@ -35,8 +35,9 @@ type PilotAction struct {
 	// Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
 	// retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
 	// revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-	// raiseBudget and endMilestone come only in options the operator builds
-	// (budget prompts), never from the model. unskip, startAnyway and
+	// raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+	// (companionMissing prompts) come only in options the operator builds,
+	// never from the model. unskip, startAnyway and
 	// markDone run only on an owner's answer, setTier only on an Accept.
 	Tool string `json:"tool"`
 	// Decision to revisit, e.g. D12-3; Note is the change asked for.
@@ -84,6 +85,11 @@ type PilotAction struct {
 	// Profile is the tier a setTier moves the issue to.
 	// +optional
 	Profile string `json:"profile,omitempty"`
+	// Repo is the companion project whose `/agent repo` line an addRepo
+	// appends to the milestone description (with `merge` when the target
+	// allows autopilot to merge there).
+	// +optional
+	Repo string `json:"repo,omitempty"`
 }
 
 // PilotProposal is a set of actions that waits for an owner's "yes".

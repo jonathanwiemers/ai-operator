@@ -103,17 +103,41 @@ the change by hand or drops the issue.
 On autopilot, the issue is held as
 [`companionMissing`](pauses.md#companionmissing) before it starts, so no
 implementer runs without the companion. The other issues go on, and the
-milestone does not pause for it. You choose:
+milestone does not pause for it.
 
-- add `/agent repo my-group/infra/cluster merge` to the milestone
-  description. The milestone is planned again, the issue gets its companion,
-  and the hold ends;
-- make the change by hand, then set `agent::done` on the issue and close it;
-- `/agent skip #14`, or close the issue.
+The operator asks the owners once, with one prompt on the tracking issue
+and in the Desk that lists every held issue:
+
+```text
+The plan gives these issues a companion repository the milestone has no
+repo line for, so they are held before they start. How should they go on?
+- #14 Deploy the new values: needs `my-group/infra/cluster`
+
+A: Add `/agent repo my-group/infra/cluster merge` and re-plan (recommended)
+B: Do it by hand
+C: Drop the issues
+D: Decide later
+```
+
+- **Add … and re-plan**: the operator adds the line after the milestone's
+  operator lines, with `merge` when the target has `autoMerge`. The
+  milestone is planned again, the issue gets its companion, the hold ends,
+  and the issue runs as a companion change.
+- **Do it by hand**: the issues are skipped. Make the change yourself, then
+  set `agent::done` on the issue and close it: it counts as merged.
+- **Drop the issues**: they are closed with a comment that names who
+  answered, and skipped.
+- **Decide later**: nothing changes; the issues stay held.
+
+Only owners can answer; the [pilot](pilot.md) never proposes adding a repo
+line or dropping an issue. The same set of issues is asked about once. A
+re-plan that changes the set replaces the prompt.
 
 A project that is no target of the `AgentProject` cannot be added with a
-repo line, so only the last two choices work. Without autopilot, you get the
-plan comment only.
+repo line, so the prompt offers only the last three answers, with *Do it by
+hand* recommended. Instead of answering, you can also add the line yourself,
+close the issue with `agent::done`, or `/agent skip #14`. Without
+autopilot, you get the plan comment only.
 
 ## What you see
 

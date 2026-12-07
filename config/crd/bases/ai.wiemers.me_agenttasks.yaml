@@ -1036,6 +1036,12 @@ spec:
                                       description: Profile is the tier a setTier moves
                                         the issue to.
                                       type: string
+                                    repo:
+                                      description: |-
+                                        Repo is the companion project whose `/agent repo` line an addRepo
+                                        appends to the milestone description (with `merge` when the target
+                                        allows autopilot to merge there).
+                                      type: string
                                     rule:
                                       description: |-
                                         Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -1058,8 +1064,9 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone come only in options the operator builds
-                                        (budget prompts), never from the model. unskip, startAnyway and
+                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        (companionMissing prompts) come only in options the operator builds,
+                                        never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
                                       type: string
                                   required:
@@ -3242,6 +3249,12 @@ spec:
                                 description: Profile is the tier a setTier moves the
                                   issue to.
                                 type: string
+                              repo:
+                                description: |-
+                                  Repo is the companion project whose `/agent repo` line an addRepo
+                                  appends to the milestone description (with `merge` when the target
+                                  allows autopilot to merge there).
+                                type: string
                               rule:
                                 description: |-
                                   Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -3264,8 +3277,9 @@ spec:
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                   revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                  raiseBudget and endMilestone come only in options the operator builds
-                                  (budget prompts), never from the model. unskip, startAnyway and
+                                  raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                  (companionMissing prompts) come only in options the operator builds,
+                                  never from the model. unskip, startAnyway and
                                   markDone run only on an owner's answer, setTier only on an Accept.
                                 type: string
                             required:
@@ -3298,6 +3312,7 @@ spec:
                           - revisit
                           - budget
                           - proposal
+                          - companionMissing
                           type: string
                         options:
                           items:
@@ -3350,6 +3365,12 @@ spec:
                                       description: Profile is the tier a setTier moves
                                         the issue to.
                                       type: string
+                                    repo:
+                                      description: |-
+                                        Repo is the companion project whose `/agent repo` line an addRepo
+                                        appends to the milestone description (with `merge` when the target
+                                        allows autopilot to merge there).
+                                      type: string
                                     rule:
                                       description: |-
                                         Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -3372,8 +3393,9 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone come only in options the operator builds
-                                        (budget prompts), never from the model. unskip, startAnyway and
+                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        (companionMissing prompts) come only in options the operator builds,
+                                        never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
                                       type: string
                                   required:
@@ -3577,6 +3599,12 @@ spec:
                               description: Profile is the tier a setTier moves the
                                 issue to.
                               type: string
+                            repo:
+                              description: |-
+                                Repo is the companion project whose `/agent repo` line an addRepo
+                                appends to the milestone description (with `merge` when the target
+                                allows autopilot to merge there).
+                              type: string
                             rule:
                               description: |-
                                 Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -3599,8 +3627,9 @@ spec:
                                 Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                 retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                 revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                raiseBudget and endMilestone come only in options the operator builds
-                                (budget prompts), never from the model. unskip, startAnyway and
+                                raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                (companionMissing prompts) come only in options the operator builds,
+                                never from the model. unskip, startAnyway and
                                 markDone run only on an owner's answer, setTier only on an Accept.
                               type: string
                           required:
@@ -3763,6 +3792,12 @@ spec:
                                 description: Profile is the tier a setTier moves the
                                   issue to.
                                 type: string
+                              repo:
+                                description: |-
+                                  Repo is the companion project whose `/agent repo` line an addRepo
+                                  appends to the milestone description (with `merge` when the target
+                                  allows autopilot to merge there).
+                                type: string
                               rule:
                                 description: |-
                                   Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -3785,8 +3820,9 @@ spec:
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                   revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                  raiseBudget and endMilestone come only in options the operator builds
-                                  (budget prompts), never from the model. unskip, startAnyway and
+                                  raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                  (companionMissing prompts) come only in options the operator builds,
+                                  never from the model. unskip, startAnyway and
                                   markDone run only on an owner's answer, setTier only on an Accept.
                                 type: string
                             required:
@@ -3819,6 +3855,7 @@ spec:
                           - revisit
                           - budget
                           - proposal
+                          - companionMissing
                           type: string
                         options:
                           items:
@@ -3871,6 +3908,12 @@ spec:
                                       description: Profile is the tier a setTier moves
                                         the issue to.
                                       type: string
+                                    repo:
+                                      description: |-
+                                        Repo is the companion project whose `/agent repo` line an addRepo
+                                        appends to the milestone description (with `merge` when the target
+                                        allows autopilot to merge there).
+                                      type: string
                                     rule:
                                       description: |-
                                         Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -3893,8 +3936,9 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone come only in options the operator builds
-                                        (budget prompts), never from the model. unskip, startAnyway and
+                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        (companionMissing prompts) come only in options the operator builds,
+                                        never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
                                       type: string
                                   required:
@@ -4034,6 +4078,12 @@ spec:
                                 description: Profile is the tier a setTier moves the
                                   issue to.
                                 type: string
+                              repo:
+                                description: |-
+                                  Repo is the companion project whose `/agent repo` line an addRepo
+                                  appends to the milestone description (with `merge` when the target
+                                  allows autopilot to merge there).
+                                type: string
                               rule:
                                 description: |-
                                   Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -4056,8 +4106,9 @@ spec:
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                   revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                  raiseBudget and endMilestone come only in options the operator builds
-                                  (budget prompts), never from the model. unskip, startAnyway and
+                                  raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                  (companionMissing prompts) come only in options the operator builds,
+                                  never from the model. unskip, startAnyway and
                                   markDone run only on an owner's answer, setTier only on an Accept.
                                 type: string
                             required:
@@ -4090,6 +4141,7 @@ spec:
                           - revisit
                           - budget
                           - proposal
+                          - companionMissing
                           type: string
                         options:
                           items:
@@ -4142,6 +4194,12 @@ spec:
                                       description: Profile is the tier a setTier moves
                                         the issue to.
                                       type: string
+                                    repo:
+                                      description: |-
+                                        Repo is the companion project whose `/agent repo` line an addRepo
+                                        appends to the milestone description (with `merge` when the target
+                                        allows autopilot to merge there).
+                                      type: string
                                     rule:
                                       description: |-
                                         Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -4164,8 +4222,9 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone come only in options the operator builds
-                                        (budget prompts), never from the model. unskip, startAnyway and
+                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        (companionMissing prompts) come only in options the operator builds,
+                                        never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
                                       type: string
                                   required:
@@ -4320,6 +4379,12 @@ spec:
                                     description: Profile is the tier a setTier moves
                                       the issue to.
                                     type: string
+                                  repo:
+                                    description: |-
+                                      Repo is the companion project whose `/agent repo` line an addRepo
+                                      appends to the milestone description (with `merge` when the target
+                                      allows autopilot to merge there).
+                                    type: string
                                   rule:
                                     description: |-
                                       Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -4342,8 +4407,9 @@ spec:
                                       Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                       retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                       revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                      raiseBudget and endMilestone come only in options the operator builds
-                                      (budget prompts), never from the model. unskip, startAnyway and
+                                      raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                      (companionMissing prompts) come only in options the operator builds,
+                                      never from the model. unskip, startAnyway and
                                       markDone run only on an owner's answer, setTier only on an Accept.
                                     type: string
                                 required:
@@ -4738,6 +4804,12 @@ spec:
                                   description: Profile is the tier a setTier moves
                                     the issue to.
                                   type: string
+                                repo:
+                                  description: |-
+                                    Repo is the companion project whose `/agent repo` line an addRepo
+                                    appends to the milestone description (with `merge` when the target
+                                    allows autopilot to merge there).
+                                  type: string
                                 rule:
                                   description: |-
                                     Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -4760,8 +4832,9 @@ spec:
                                     Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                     retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                     revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                    raiseBudget and endMilestone come only in options the operator builds
-                                    (budget prompts), never from the model. unskip, startAnyway and
+                                    raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                    (companionMissing prompts) come only in options the operator builds,
+                                    never from the model. unskip, startAnyway and
                                     markDone run only on an owner's answer, setTier only on an Accept.
                                   type: string
                               required:
@@ -4852,6 +4925,7 @@ spec:
                           - revisit
                           - budget
                           - proposal
+                          - companionMissing
                           type: string
                         mrIID:
                           format: int64
@@ -5593,6 +5667,12 @@ spec:
                                       description: Profile is the tier a setTier moves
                                         the issue to.
                                       type: string
+                                    repo:
+                                      description: |-
+                                        Repo is the companion project whose `/agent repo` line an addRepo
+                                        appends to the milestone description (with `merge` when the target
+                                        allows autopilot to merge there).
+                                      type: string
                                     rule:
                                       description: |-
                                         Rule is the ID ("R2") of the standing rule forgetRule removes. A
@@ -5615,8 +5695,9 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone come only in options the operator builds
-                                        (budget prompts), never from the model. unskip, startAnyway and
+                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        (companionMissing prompts) come only in options the operator builds,
+                                        never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
                                       type: string
                                   required:

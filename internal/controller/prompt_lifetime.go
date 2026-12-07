@@ -135,6 +135,10 @@ func promptResolved(now time.Time, mh *aiv1.MainHealthStatus, issues map[int64]g
 			if budgetResolved(p, st) {
 				return superseded(aiv1.ClosedBudgetResolved)
 			}
+		case aiv1.PromptCompanionMissing:
+			if companionMissingOver(p, st) {
+				return superseded(aiv1.ClosedPauseOver)
+			}
 		case aiv1.PromptRevisit:
 			// A revisit is about a merged issue's decision: its issue
 			// resolves nothing.

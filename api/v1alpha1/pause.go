@@ -232,6 +232,8 @@ var pauseExits = map[PauseKind][]PauseExit{
 		{ID: "replannedWithCompanion", Auto: true, When: "the milestone gets the companion's `/agent repo` line and the new plan gives the issue its companion",
 			Does: "the hold ends and the issue starts as a companion change when its turn comes"},
 		exitClosed,
+		{ID: "companionPrompt", Prompt: true, When: "the operator's one prompt for the held issues: add the companion's `/agent repo` line and re-plan (only for a companion target of the project), do it by hand (skip), or drop the issue (closed with a comment)",
+			Does: "the answer runs at once; deciding later keeps the issues held"},
 		{ID: "addRepoLine", GitLab: true, When: "add `/agent repo <project>` (with `merge` to let autopilot merge it) to the milestone description",
 			Does: "the milestone is planned again with the companion"},
 		{ID: "doneByHand", Label: LabelRoleDone, Target: ExitTargetImplement, When: "and close it, after making the change by hand",

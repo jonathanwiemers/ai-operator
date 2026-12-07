@@ -34,9 +34,9 @@ import (
 // pushing are none of them.
 var pilotTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"}
 
-// ownerTools are the operator's own options of budget prompts: an owner
-// chooses them, the model never proposes them (checkAction).
-var ownerTools = []string{"raiseBudget", "endMilestone"}
+// ownerTools are the operator's own options of budget and companionMissing
+// prompts: an owner chooses them, the model never proposes them (checkAction).
+var ownerTools = []string{"raiseBudget", "endMilestone", "addRepo", "dropIssue"}
 
 // answerTools are ways out of a stuck pause the pilot only ever proposes:
 // they run on an owner's answer, never on its own (runAccepted), and are
@@ -311,7 +311,7 @@ func (r *AgentProjectReconciler) checkAction(ctx context.Context, gl gitlab.API,
 	if fromModel {
 		a.Owner, a.Text = "", ""
 		if slices.Contains(ownerTools, a.Tool) {
-			err := fmt.Errorf("`%s` is only offered by the operator, in its budget prompts", a.Tool)
+			err := fmt.Errorf("`%s` is only offered by the operator, in its own prompts", a.Tool)
 			return describeAction(*a, err), err
 		}
 	}
@@ -777,6 +777,13 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 		return setTier(ctx, gl, spec, a)
 	case "raiseBudget":
 		return "", r.raiseBudget(ctx, gl, spec, st, a.Amount)
+	case "addRepo":
+		return r.addRepo(ctx, gl, spec, st, a.Repo)
+	case "dropIssue":
+		if err := dropIssue(ctx, gl, spec, how, a.IssueIID); err != nil {
+			return "", err
+		}
+		return "", r.queueCommand(ctx, st, aiv1.PilotCommand{Action: aiv1.PilotAction{Tool: "skip", IssueIID: a.IssueIID}, Owner: by, OnIssue: tracking})
 	case "setRule", "forgetRule":
 		return "", r.runRule(ctx, gl, spec, st, a)
 	case "editSpec":
@@ -1027,6 +1034,9 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		s = fmt.Sprintf("**retryJobs** #%d: the failed jobs of its MR's red head pipeline run again", a.IssueIID)
 	case "skip":
 		s = fmt.Sprintf("**skip** #%d: autopilot leaves it out", a.IssueIID)
+		if a.Note != "" {
+			s += ". The reason: " + inertLine(a.Note, 2000)
+		}
 	case "unskip":
 		s = fmt.Sprintf("**unskip** #%d: it goes back to pending, and autopilot picks it once it can start", a.IssueIID)
 	case "startAnyway":
@@ -1054,6 +1064,10 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		s = fmt.Sprintf("**raiseBudget** to $%s: the milestone description's budget line", showBudget(a.Amount))
 	case "endMilestone":
 		s = "**endMilestone**: autopilot picks no further issue and is done after the active one"
+	case "addRepo":
+		s = fmt.Sprintf("**addRepo** `%s`: the milestone description gets its repo line, and the milestone is planned again", inertLine(a.Repo, 200))
+	case "dropIssue":
+		s = fmt.Sprintf("**dropIssue** #%d: closed with a comment and skipped", a.IssueIID)
 	case "setTier":
 		s = fmt.Sprintf("**setTier** #%d to tier %s: its next run uses it, a running call goes on", a.IssueIID, inertLine(a.Profile, 40))
 	default:

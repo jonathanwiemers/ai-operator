@@ -5510,8 +5510,9 @@ export interface PilotAction {
    * Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
    * retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
    * revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-   * raiseBudget and endMilestone come only in options the operator builds
-   * (budget prompts), never from the model. unskip, startAnyway and
+   * raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+   * (companionMissing prompts) come only in options the operator builds,
+   * never from the model. unskip, startAnyway and
    * markDone run only on an owner's answer, setTier only on an Accept.
    */
   tool: string;
@@ -5584,6 +5585,13 @@ export interface PilotAction {
    * +optional
    */
   profile?: string;
+  /**
+   * Repo is the companion project whose `/agent repo` line an addRepo
+   * appends to the milestone description (with `merge` when the target
+   * allows autopilot to merge there).
+   * +optional
+   */
+  repo?: string;
 }
 /**
  * PilotProposal is a set of actions that waits for an owner's "yes".
@@ -7973,7 +7981,7 @@ export type LabelRole = typeof LabelRoleDone | typeof LabelRoleReady;
 
 /**
  * PromptKind is what a prompt asks about.
- * +kubebuilder:validation:Enum=assessment;mainHealth;needsInput;revisit;budget;proposal
+ * +kubebuilder:validation:Enum=assessment;mainHealth;needsInput;revisit;budget;proposal;companionMissing
  */
 export type PromptKind = string;
 /**
@@ -8001,6 +8009,11 @@ export const PromptBudget: PromptKind = "budget";
  * PromptProposal: a proposal of the pilot.
  */
 export const PromptProposal: PromptKind = "proposal";
+/**
+ * PromptCompanionMissing: pending issues are held for a companion the
+ * milestone lacks (PauseCompanionMissing); the operator asks once per set.
+ */
+export const PromptCompanionMissing: PromptKind = "companionMissing";
 /**
  * PromptState is where a prompt is in its life.
  * +kubebuilder:validation:Enum=open;answered;superseded;expired

@@ -87,3 +87,25 @@ func TestRepoLinesArePartOfTheSpec(t *testing.T) {
 		t.Fatal("dropping merge must change the spec")
 	}
 }
+
+func TestAddRepo(t *testing.T) {
+	for _, c := range []struct {
+		name, desc string
+		merge      bool
+		want       string
+	}{
+		{"after the operator lines", "/agent spec\n/agent autopilot\n\n# Title\n\n/agent not an operator line here\n", true,
+			"/agent spec\n/agent autopilot\n/agent repo group/cluster merge\n\n# Title\n\n/agent not an operator line here\n"},
+		{"after blank lines between them", "\n/agent spec\n\n/agent repo other/one\nText", false,
+			"\n/agent spec\n\n/agent repo other/one\n/agent repo group/cluster\nText"},
+		{"only operator lines", "/agent spec", false, "/agent spec\n/agent repo group/cluster\n"},
+		{"CRLF", "/agent spec\r\nText", false, "/agent spec\r\n/agent repo group/cluster\r\nText"},
+		{"no operator lines", "# Title\n", false, "/agent repo group/cluster\n\n# Title\n"},
+		{"empty", "", true, "/agent repo group/cluster merge"},
+		{"line exists", "/agent spec\n/agent repo https://gitlab.com/Group/Cluster\n", true, "/agent spec\n/agent repo https://gitlab.com/Group/Cluster\n"},
+	} {
+		if got := AddRepo(c.desc, "/agent", "group/cluster", c.merge); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
