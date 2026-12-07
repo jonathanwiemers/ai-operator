@@ -15,7 +15,7 @@ import (
 // to it go too. When every remaining draft is created, the plan's phase
 // becomes Created.
 func (s *Server) removePlanDraft(w http.ResponseWriter, r *http.Request) {
-	pl, ok := s.ownPlan(w, r, 0, nil)
+	pl, ap, ok := s.ownPlan(w, r, 0, nil)
 	if !ok {
 		return
 	}
@@ -38,7 +38,7 @@ func (s *Server) removePlanDraft(w http.ResponseWriter, r *http.Request) {
 			st.Phase = aiv1.AgentPlanCreated
 		}
 		err := s.writer.Status().Patch(r.Context(), pl, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
-		s.planPatched(w, r, pl, err, "plan.draft.remove", "key", key)
+		s.planPatched(w, r, pl, ap, err, "plan.draft.remove", "key", key)
 	}
 }
 
@@ -48,7 +48,7 @@ func (s *Server) orderPlanDrafts(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Keys []int64 `json:"keys"`
 	}
-	pl, ok := s.ownPlan(w, r, 4<<10, &req)
+	pl, ap, ok := s.ownPlan(w, r, 4<<10, &req)
 	if !ok {
 		return
 	}
@@ -77,6 +77,6 @@ func (s *Server) orderPlanDrafts(w http.ResponseWriter, r *http.Request) {
 	default:
 		st.Drafts = order
 		err := s.writer.Status().Patch(r.Context(), pl, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
-		s.planPatched(w, r, pl, err, "plan.draft.order", "keys", req.Keys)
+		s.planPatched(w, r, pl, ap, err, "plan.draft.order", "keys", req.Keys)
 	}
 }

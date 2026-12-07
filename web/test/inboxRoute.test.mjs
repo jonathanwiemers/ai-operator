@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { eventRoute, inboxRoute, milestoneRoute, pinnedAnchor } from '../src/inboxRoute.ts'
+import { eventRoute, inboxReason, inboxRoute, milestoneRoute, pinnedAnchor } from '../src/inboxRoute.ts'
 import { looseAnchor } from '../src/looseIssues.ts'
 
 const item = (kind, over = {}) => ({ namespace: 'team', project: 'shop', kind, ...over })
@@ -154,4 +154,11 @@ test('eventRoute: an event opens its card in the milestone Cockpit, without a mi
 
 test("inboxRoute: an escalation opens the stuck pause's thread in the Cockpit", () => {
   assert.deepEqual(inboxRoute(item('escalation', { task: 'shop-spec-m3', milestoneIID: 3 })), thread('issue-0'))
+})
+
+test('inboxReason: a prompt kind by its name, other reasons as they are', () => {
+  assert.equal(inboxReason(item('prompt', { reason: 'companionMissing' })), 'A companion repository is missing')
+  assert.equal(inboxReason(item('prompt', { reason: 'mainHealth' })), 'main is red')
+  assert.equal(inboxReason(item('prompt', { reason: 'later' })), 'later')
+  assert.equal(inboxReason(item('pause', { reason: 'budget' })), 'budget')
 })

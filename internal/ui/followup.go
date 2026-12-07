@@ -222,11 +222,20 @@ func (s *Server) followUpSource(w http.ResponseWriter, r *http.Request, ap *aiv1
 type milestoneHeaderOpts struct {
 	Spec, Autopilot  bool
 	Owners, Subjects []string
+	// Repos are the companion repo lines, in order.
+	Repos []milestoneRepo
+}
+
+// milestoneRepo is one "<prefix> repo <project> [merge]" line.
+type milestoneRepo struct {
+	Project string `json:"project"`
+	Merge   bool   `json:"merge"`
 }
 
 // milestoneHeader is the operator's header lines for a new milestone: the
-// chosen markers, then owners and owner-subjects. Spec is omitted when it
-// matches the autopilot marker (same rule as follow-ups today).
+// chosen markers, then owners and owner-subjects, then the repo lines.
+// Spec is omitted when it matches the autopilot marker (same rule as
+// follow-ups today).
 func milestoneHeader(spec aiv1.AgentProjectSpec, h milestoneHeaderOpts) []string {
 	prefix := spec.Workflow.WithDefaults().CommandPrefix
 	var lines []string
@@ -245,6 +254,13 @@ func milestoneHeader(spec aiv1.AgentProjectSpec, h milestoneHeaderOpts) []string
 	}
 	if len(h.Subjects) > 0 {
 		lines = append(lines, prefix+" owner-subjects "+strings.Join(h.Subjects, " "))
+	}
+	for _, r := range h.Repos {
+		line := prefix + " repo " + r.Project
+		if r.Merge {
+			line += " merge"
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }

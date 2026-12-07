@@ -20,3 +20,11 @@ export function resumeLabel(remedy: string | undefined): string {
 export function resumeAriaLabel(remedy: string | undefined, iid: number): string {
   return remedy === 'retryJobs' ? `Retry failed jobs of #${iid}` : `${resumeLabel(remedy)} #${iid}`
 }
+
+// resumeRefusal is why the operator refuses Resume of a hold (ItemHold
+// resumeRefused), or of a milestone pause without a hold (its
+// resumeRefused); '' when Resume works. The button is disabled with it as
+// visible text (D1022-P3).
+export function resumeRefusal(hold: { resumeRefused?: string } | undefined, pause?: { resumeRefused?: string }): string {
+  return ((hold ? hold.resumeRefused : pause?.resumeRefused) || '').trim()
+}

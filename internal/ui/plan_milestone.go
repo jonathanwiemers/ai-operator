@@ -16,17 +16,20 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
 
 // draftCreating marks a draft whose milestone the UI server is creating.
 const draftCreating = -1
 
 // createPlanMilestone creates the milestone of the plan's draft {key, title,
-// description, spec, autopilot} with the owner's GitLab token: the owner's
+// description, spec, autopilot, repos} with the owner's GitLab token: the owner's
 // text with each %draft-N of a created draft replaced by its %IID and, in the
 // description only, each one of a later draft by its quoted title, which the
-// draft records as its PendingRefs; then the chosen markers and the owners
-// lines. Key 0 is the first draft without a milestone, a new one on
+// draft records as its PendingRefs; then the chosen markers, the owners
+// lines and a repo line per entry of repos (companionRepos), which replaces
+// a repo line of the text for the same project. Key 0 is the first draft without a milestone, a new one on
 // a plan without drafts. Drafts are created in list order only. The draft is
 // claimed first (its IID set to draftCreating under optimistic locking), so
 // one request wins; a GitLab failure restores it. The plan's phase becomes
@@ -39,8 +42,11 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 		Description string `json:"description"`
 		Spec        bool   `json:"spec"`
 		Autopilot   bool   `json:"autopilot"`
+		// Repos are the companion repo lines, each one of the project's
+		// spec.crossRepo.targets.
+		Repos []milestoneRepo `json:"repos"`
 	}
-	pl, ok := s.ownPlan(w, r, 8*maxFollowUpDescription, &req) // JSON escapes a byte in up to 6
+	pl, _, ok := s.ownPlan(w, r, 8*maxFollowUpDescription, &req) // JSON escapes a byte in up to 6
 	if !ok || !milestoneText(w, &req.Title, &req.Description) {
 		return
 	}
@@ -86,6 +92,11 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	repos, problem := companionRepos(ap, req.Repos)
+	if problem != "" {
+		writeErrorResponse(w, http.StatusUnprocessableEntity, ErrorResponse{Error: problem, Field: "repos"})
+		return
+	}
 	gl, tok, ok := s.writingGitLab(w, r, ap)
 	if !ok {
 		return
@@ -102,8 +113,9 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 	// The claim is ours now: settle it even when the client goes away.
 	ctx, user := context.WithoutCancel(r.Context()), principalOf(r).Username
 	owners, subjects := planMilestoneOwners(ap, tasks, user)
-	desc := withHeader(stripOperatorLines(description, ap.Spec.Workflow.WithDefaults().CommandPrefix), milestoneHeader(ap.Spec,
-		milestoneHeaderOpts{Spec: req.Spec, Autopilot: req.Autopilot, Owners: owners, Subjects: subjects}))
+	prefix := ap.Spec.Workflow.WithDefaults().CommandPrefix
+	desc := withHeader(stripOperatorLines(withoutRepoLines(description, prefix, repos), prefix), milestoneHeader(ap.Spec,
+		milestoneHeaderOpts{Spec: req.Spec, Autopilot: req.Autopilot, Owners: owners, Subjects: subjects, Repos: repos}))
 	m, err := gl.CreateMilestone(ctx, ap.Spec.GitLab.Project, gitlab.CreateMilestoneOptions{Title: title, Description: desc})
 	if err != nil {
 		if err := s.settleDraft(ctx, pl, key, func(i int) {
@@ -240,4 +252,53 @@ func planMilestoneOwners(ap *aiv1.AgentProject, tasks []aiv1.AgentTask, user str
 	slices.Sort(owners)
 	slices.Sort(subjects)
 	return slices.Compact(owners), slices.Compact(subjects)
+}
+
+// maxCompanionRepos is the most repo lines a create from a plan may add.
+const maxCompanionRepos = 10
+
+// companionRepos checks the repo lines a create from a plan asks for: each
+// names one of ap's companion targets, once, at most maxCompanionRepos.
+// It returns them in request order with the target's project name, or why
+// the request is refused.
+func companionRepos(ap *aiv1.AgentProject, req []milestoneRepo) ([]milestoneRepo, string) {
+	if len(req) > maxCompanionRepos {
+		return nil, fmt.Sprintf("name at most %d companion repositories", maxCompanionRepos)
+	}
+	var targets []aiv1.CrossRepoTarget
+	if ap.Spec.CrossRepo != nil {
+		targets = ap.Spec.CrossRepo.Targets
+	}
+	out := make([]milestoneRepo, 0, len(req))
+	for _, r := range req {
+		p := aiv1.NormalizeProject(r.Project)
+		i := slices.IndexFunc(targets, func(t aiv1.CrossRepoTarget) bool { return aiv1.NormalizeProject(t.Project) == p })
+		switch {
+		case i < 0:
+			return nil, fmt.Sprintf("`%s` is no companion target of the project", r.Project)
+		case slices.ContainsFunc(out, func(o milestoneRepo) bool { return aiv1.NormalizeProject(o.Project) == p }):
+			return nil, fmt.Sprintf("`%s` is named twice", r.Project)
+		}
+		out = append(out, milestoneRepo{Project: targets[i].Project, Merge: r.Merge})
+	}
+	return out, ""
+}
+
+// withoutRepoLines removes the repo lines of text that name a project of
+// repos, which the header writes again; other repo lines stay.
+func withoutRepoLines(text, prefix string, repos []milestoneRepo) string {
+	if len(repos) == 0 {
+		return text
+	}
+	return notify.KeywordLine(prefix, "repo").ReplaceAllStringFunc(text, func(line string) string {
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			return line
+		}
+		p, ok := rules.ProjectPath(fields[2])
+		if ok && slices.ContainsFunc(repos, func(r milestoneRepo) bool { return aiv1.NormalizeProject(r.Project) == p }) {
+			return ""
+		}
+		return line
+	})
 }

@@ -17,7 +17,7 @@ func TestMilestoneViewHolds(t *testing.T) {
 	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
 	since := metav1.NewTime(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
 	red := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "job `lint` failed", Since: since, ResumeRemedy: "retryJobs"}
-	errs := &aiv1.ItemHold{Kind: aiv1.PauseReviewErrors, Reason: "1 reviewers failed on #3", Since: since}
+	errs := &aiv1.ItemHold{Kind: aiv1.PauseReviewErrors, Reason: "1 reviewers failed on #3", Since: since, ResumeRefused: "no new push"}
 	st := lanesSpec(aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemActive},
 		aiv1.AutopilotItem{IID: 2, State: aiv1.AutopilotItemActive, Hold: red},
 		aiv1.AutopilotItem{IID: 3, State: aiv1.AutopilotItemActive, Hold: errs},
@@ -30,7 +30,7 @@ func TestMilestoneViewHolds(t *testing.T) {
 	v := milestoneView(p, []aiv1.AgentTask{st, impl}, &st, nil, time.Now())
 	h := v.Autopilot.Holds
 	if len(h) != 2 || h[0].IID != 2 || h[0].Title != "Two" || h[0].Kind != aiv1.PauseCIRed || h[0].Reason != red.Reason || !h[0].Since.Equal(&since) || h[0].Head != "" || h[0].ResumeRemedy != "retryJobs" ||
-		h[1].ResumeRemedy != "" ||
+		h[1].ResumeRemedy != "" || h[0].ResumeRefused != "" || h[1].ResumeRefused != "no new push" ||
 		h[1].IID != 3 || h[1].Kind != aiv1.PauseReviewErrors || h[1].Head != "3a0e000" || !slices.Equal(h[1].ReviewErrors, reviewErrors) {
 		t.Errorf("holds = %+v", h)
 	}
@@ -162,5 +162,15 @@ func TestInboxHolds(t *testing.T) {
 	}
 	if p := items[1]; p.Kind != "problem" || !p.Hold || p.MilestoneIID != 23 || p.IssueIID != 5 || p.PauseKind != aiv1.PauseFindings || p.Reason != "held (findings): 2 findings" {
 		t.Errorf("a hold of a paused milestone: %+v", p)
+	}
+}
+
+func TestMilestoneViewResumeRefused(t *testing.T) {
+	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	st := lanesSpec(aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemActive})
+	st.Status.Autopilot.Phase, st.Status.Autopilot.PauseKind, st.Status.Autopilot.PausedFor = aiv1.AutopilotPaused, aiv1.PauseNeedsInput, 1
+	st.Status.Autopilot.ResumeRefused = "#1 has no new push or instruction since it was held"
+	if v := milestoneView(p, []aiv1.AgentTask{st}, &st, nil, time.Now()); v.Autopilot.ResumeRefused != st.Status.Autopilot.ResumeRefused {
+		t.Errorf("resumeRefused = %q", v.Autopilot.ResumeRefused)
 	}
 }

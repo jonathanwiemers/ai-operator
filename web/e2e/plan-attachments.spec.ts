@@ -80,7 +80,7 @@ const sentMessage = {
   state: 'answered',
   body: `The header overlaps the tabs\n![shot.png](${shot})\n[build.log](${log})`,
 }
-const sentDraft = { key: 1, title: 'Header', revision: 1, draft: `# Header\n\nSee [the screenshot](${shot}) and [GitLab](https://gitlab.example.com).` }
+const sentDraft = { key: 1, title: 'Header', revision: 1, draft: `# Header\n\nSee [the screenshot](${shot}) and [GitLab](https://gitlab.example.com).`, companions: [] }
 // A 1×1 transparent PNG.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
 

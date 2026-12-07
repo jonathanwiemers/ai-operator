@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { uploadRewrite, type PlanUploads } from '../attachments'
 import { deletePlanDraft, orderPlanDrafts, savePlanDraft } from '../client'
 import { DraftConflict, draftLabel, keepMine, movedKeys, onServerDraft, readDraftEdit, takeAgent, writeDraftEdit, type DiffLine } from '../planDraft'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import ExtLink from './ExtLink.vue'
@@ -95,6 +96,9 @@ function remove() {
       Created as <ExtLink :href="draft.createdMilestoneURL">%{{ draft.createdMilestoneIID }}</ExtLink>; read-only.
     </p>
     <p v-else-if="draft.creating" class="m-0 text-sm" data-draft-created>Its milestone is being created; read-only.</p>
+    <ul v-if="draft.companions?.length" class="m-0 flex list-none flex-wrap items-center gap-1 p-0" aria-label="Companion repositories" data-draft-companions>
+      <li v-for="c in draft.companions" :key="c"><UBadge color="neutral" variant="subtle" size="sm" :label="c" :ui="{ label: '[overflow-wrap:anywhere] whitespace-normal' }" /></li>
+    </ul>
     <div v-if="canEdit || $slots.actions" class="flex flex-wrap items-center gap-1.5">
       <template v-if="canEdit">
         <UButton v-for="m in ['edit', 'preview']" :key="m" size="sm" color="neutral" :variant="mode === m ? 'solid' : 'ghost'"

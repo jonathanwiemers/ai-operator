@@ -256,6 +256,15 @@ test('pausePrompt: the open prompt of mainRed and budget pauses', () => {
   assert.equal(pausePrompt('budget', prompts), budget)
 })
 
+test('pausePrompt and pauseActions: a companionMissing hold shows its prompt, skip otherwise', () => {
+  const missing = { id: 'Q4', kind: 'companionMissing', state: 'open' }
+  assert.equal(pausePrompt('companionMissing', [{ id: 'Q1', kind: 'mainHealth', state: 'open' }, missing]), missing)
+  assert.equal(pausePrompt('companionMissing', [{ ...missing, state: 'answered' }]), undefined)
+  assert.deepEqual(pauseActions('companionMissing', 7).map((a) => a.id), ['skip'])
+  assert.deepEqual(pauseActions('companionMissing', 7, undefined, true).map((a) => a.id), ['skip', 'resume'])
+  assert.equal(pauseTitle('companionMissing', 7), '#7 is held — A companion repository is missing')
+})
+
 test('pausePrompt: no open prompt of the kind falls back to the card', () => {
   assert.equal(pausePrompt('mainRed', undefined), undefined)
   assert.equal(pausePrompt('mainRed', []), undefined)

@@ -2,7 +2,7 @@
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { getTaskChat, postTaskChat } from '../client'
@@ -37,7 +37,7 @@ import LocalText from './LocalText.vue'
 import Markdown from './Markdown.vue'
 import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
-import { resumeLabel } from '../resumeLabel'
+import { resumeLabel, resumeRefusal } from '../resumeLabel'
 
 // PauseCard shows why a milestone's autopilot paused and the actions that
 // fix it (spec desk-pause-card, section 3). Commands go through the Desk
@@ -175,6 +175,15 @@ const all = computed(() =>
   ),
 )
 const shown = computed(() => all.value.map(usable).filter((s): s is Shown => !!s))
+// refused: why the operator refuses Resume here (a needsInput hold, or the
+// milestone pause over one, without a new push or instruction); its button
+// is disabled with the reason as visible text (D1022-P3).
+const refused = computed(() => resumeRefusal(props.hold, ap.value))
+const refusedId = useId()
+const blocked = (a: PauseAction) => a.id === 'resume' && !!refused.value
+const isResume = (s?: Shown) => s?.action.id === 'resume'
+// resumeShown: a Resume button shows (the action row only without a prompt).
+const resumeShown = computed(() => remedies.value.some((r) => isResume(r.shown)) || (!prompt.value && shown.value.some(isResume)))
 const mergeAction = computed(
   () => [...shown.value, ...remedies.value.map((r) => r.shown)].find((s) => s?.action.confirm)?.action,
 )
@@ -362,7 +371,8 @@ const wrap = '[overflow-wrap:anywhere]'
             <UButton
               v-else-if="r.shown"
               v-bind="act"
-              :disabled="!!sending || (r.shown.action.confirm && !!confirmHead)"
+              :disabled="!!sending || (r.shown.action.confirm && !!confirmHead) || blocked(r.shown.action)"
+              :aria-describedby="blocked(r.shown.action) ? refusedId : undefined"
               :label="sending === r.shown.action.id ? '…' : r.shown.action.label"
               @click="run(r.shown.action)"
             />
@@ -405,12 +415,15 @@ const wrap = '[overflow-wrap:anywhere]'
         <UButton
           v-else-if="s.type === 'command'"
           v-bind="act"
-          :disabled="!!sending || (s.action.confirm && !!confirmHead)"
+          :disabled="!!sending || (s.action.confirm && !!confirmHead) || blocked(s.action)"
+          :aria-describedby="blocked(s.action) ? refusedId : undefined"
           :label="sending === s.action.id ? '…' : s.action.label"
           @click="run(s.action)"
         />
       </template>
     </div>
+
+    <p v-if="refused && resumeShown" :id="refusedId" class="muted" :class="wrap" data-resume-refused>Resume is refused: <LocalText :text="refused" /></p>
 
     <UAlert v-if="mergeAction && confirmHead" :color="alertColor('warning')" variant="subtle" class="px-3 py-2" data-confirm>
       <template #description>

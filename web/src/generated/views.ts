@@ -1200,6 +1200,11 @@ export interface MilestonePermissions {
 export interface MilestoneAutopilot {
   phase: aiv1.AutopilotPhase;
   pausedReason?: string;
+  /**
+   * ResumeRefused says why Resume of a needsInput pause over PausedFor is
+   * refused (aiv1.AutopilotStatus ResumeRefused); empty when it lifts it.
+   */
+  resumeRefused?: string;
   waitingFor?: number /* int64 */;
   /**
    * PauseKind and PausedFor say why and over which issue it paused;
@@ -1261,6 +1266,11 @@ export interface HoldView {
    * ResumeRemedy): "rebase", "retryJobs" or empty.
    */
   resumeRemedy?: string;
+  /**
+   * ResumeRefused says why Resume on this hold is refused (aiv1.ItemHold
+   * ResumeRefused); empty when Resume lifts it.
+   */
+  resumeRefused?: string;
 }
 /**
  * QueueItem is an issue in the autopilot's queue, in queue order.
@@ -1771,6 +1781,20 @@ export interface PlanDraftView {
    * created yet but read-only.
    */
   creating?: boolean;
+  /**
+   * Companions are the companion targets the draft changes, as the
+   * targets name them; never null.
+   */
+  companions: string[];
+}
+/**
+ * PlanCompanionTarget is one of the project's spec.crossRepo.targets, which
+ * the create dialog offers as a repo line.
+ */
+export interface PlanCompanionTarget {
+  project: string;
+  paths: string[];
+  autoMerge: boolean;
 }
 /**
  * PlanMilestone is where a plan's created milestone stands, from its row
@@ -1808,6 +1832,10 @@ export interface PlanView extends PlanListItem {
    * WebSources are the web pages the plan's research used, ranked; never null.
    */
   webSources: aiv1.PlanWebSource[];
+  /**
+   * CompanionTargets are the project's companion targets, never null.
+   */
+  companionTargets: PlanCompanionTarget[];
 }
 
 //////////

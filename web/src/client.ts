@@ -473,7 +473,7 @@ export function createPlanMilestone(
   namespace: string,
   name: string,
   plan: string,
-  body: { key: number; title: string; description: string; spec: boolean; autopilot: boolean },
+  body: { key: number; title: string; description: string; spec: boolean; autopilot: boolean; repos?: { project: string; merge: boolean }[] },
 ): Promise<PlanMilestoneView> {
   return post(`${planPath(namespace, name, plan)}/milestone`, body)
 }

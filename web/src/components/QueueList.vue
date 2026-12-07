@@ -3,7 +3,7 @@ import { milestoneIssueURL } from '../format'
 import { gitlabBadge } from '../gitlabLimit'
 import { useNow } from '../live'
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { hasFeature } from '../api'
 import { companionOf } from '../companion'
@@ -25,7 +25,7 @@ import {
 import type { MilestoneView } from '../types'
 import Truncated from '../ui/Truncated.vue'
 import { useCommandSend } from '../useCommandSend'
-import { resumeAriaLabel, resumeLabel } from '../resumeLabel'
+import { resumeAriaLabel, resumeLabel, resumeRefusal } from '../resumeLabel'
 import Badge from './Badge.vue'
 import CommandStatus from './CommandStatus.vue'
 import CompanionChip from './CompanionChip.vue'
@@ -69,6 +69,8 @@ const { sending, error, sent, answer, promptID, send } = useCommandSend(() => pr
 
 const revisit = (decision: string) => send(pilotTask.value, revisitCommand(decision), decision)
 const resume = (iid: number) => send(props.milestone.spec.name, resumeCommand(iid), `#${iid}`)
+// uid prefixes the ids of the refusal texts a disabled Resume names.
+const uid = useId()
 
 // The limit stepper (grouped, owners: the parallel grant): − and + send
 // {cmd:'parallel', parallel} to the spec task, as `/agent parallel N`.
@@ -221,11 +223,13 @@ const laneHead = 'm-0 mb-1 px-1.5 text-xs font-semibold tracking-normal text-(--
             variant="outline"
             size="xs"
             class="min-h-11 justify-center tablet:min-h-0"
-            :disabled="!!sending"
+            :disabled="!!sending || !!resumeRefusal(q.hold)"
+            :aria-describedby="resumeRefusal(q.hold) ? `${uid}-refused-${q.iid}` : undefined"
             :label="sending === `#${q.iid}` ? '…' : resumeLabel(q.hold.resumeRemedy)"
             :aria-label="resumeAriaLabel(q.hold.resumeRemedy, q.iid)"
             @click="resume(q.iid)"
           />
+          <span v-if="canResume && resumeRefusal(q.hold)" :id="`${uid}-refused-${q.iid}`" class="basis-full [overflow-wrap:anywhere] text-(--text-2)" data-resume-refused>Resume is refused: <LocalText :text="resumeRefusal(q.hold)" /></span>
         </div>
       </li>
     </ol>

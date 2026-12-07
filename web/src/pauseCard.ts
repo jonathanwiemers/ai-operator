@@ -74,6 +74,10 @@ const actionsByKind = {
   // The companion merge request cannot go on: fixed in GitLab (rebase,
   // discussions, approval), then Resume; or the issue skipped.
   companion: [openCompanion, resume, skip],
+  // The plan gives the held issue a companion the milestone lacks: the open
+  // companionMissing prompt carries the answers (add and re-plan, by hand,
+  // drop); skip is the card's own way out.
+  companionMissing: [skip],
 } satisfies Record<PauseKind, PauseAction[]>
 
 type KnownPauseKind = keyof typeof actionsByKind
@@ -244,10 +248,12 @@ export function wayOutLine(exits: ExitView[] | undefined): string {
 const pausePromptKinds: Partial<Record<string, string>> = {
   mainRed: 'mainHealth',
   budget: 'budget',
+  companionMissing: 'companionMissing',
 }
 
 // pausePrompt is the open prompt a pause shows instead of its bare actions:
-// the newest open mainHealth prompt for mainRed, budget for budget. Other
+// the newest open mainHealth prompt for mainRed, budget for budget,
+// companionMissing for companionMissing. Other
 // kinds, and a pause without one (not posted yet, or answered), get
 // undefined and keep the card's actions.
 export function pausePrompt(kind: PauseKind | undefined, prompts: PromptView[] | undefined): PromptView | undefined {
@@ -316,6 +322,8 @@ export function pauseEndsBy(kind: PauseKind | undefined, issue?: number): string
       return "Continues by itself once a tag contains the milestone's last merge."
     case 'companion':
       return 'Continues by itself once the companion MR can be merged again, or is merged by hand.'
+    case 'companionMissing':
+      return "Continues by itself once the milestone gets the companion's repo line and the new plan gives the issue its companion."
     default:
       return ''
   }
@@ -339,6 +347,7 @@ const titles: Record<KnownPauseKind, string> = {
   emptyPlan: 'Nothing was planned',
   companion: 'The companion MR cannot go on',
   release: 'The final release failed twice',
+  companionMissing: 'A companion repository is missing',
 }
 
 // pauseTitle is the card's heading for a pause; with held, for the hold of

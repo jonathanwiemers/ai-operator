@@ -44,22 +44,19 @@ request, which is then [planned](../concepts/glossary.md#planned). See
 
 ### Pick the project
 
-The picker offers only projects you may steer, and you can type to search
-it. *Projects* lists the projects with their own
+The picker offers only projects you may steer; type to search it.
+*Projects* lists the projects with their own
 [AgentProject](../concepts/glossary.md#agentproject), set children
-included. Then each [project set](../concepts/glossary.md#project-set) has
-a group with its [dormant projects](../concepts/glossary.md#dormant-project)
-by GitLab path, marked *dormant, starts with the plan*. Excluded, explicit
-and `nameTaken` projects are not offered. With nothing to offer, the page
-says you may not start plans in any project.
+included. Each [project set](../concepts/glossary.md#project-set) then has
+a group with its [dormant projects](../concepts/glossary.md#dormant-project),
+marked *dormant, starts with the plan*. Excluded, explicit and `nameTaken`
+projects are not offered.
 
-A plan in a dormant project wakes its set, which creates the project's
-AgentProject within seconds. Until then the plan says *Waiting for the
-project set to create the project*, and the agent answers once the project
-is there. If the set has not created it after 10 minutes, the plan fails
-with "The project set did not create *name*: *reason*". The project stays
-active while it has a plan, see
-[Project sets](project-sets.md#active-and-dormant).
+A plan in a dormant project wakes its set, which creates the project
+within seconds; until then the plan says *Waiting for the project set to
+create the project*. After 10 minutes without it, the plan fails with "The
+project set did not create *name*: *reason*". The project stays active
+while it has a plan, see [Project sets](project-sets.md#active-and-dormant).
 
 ### Draft a series of milestones
 
@@ -104,6 +101,20 @@ its title.
 
 The plan stays open, and you can keep chatting, until every draft has its
 milestone.
+
+### Companion repositories
+
+When the project allows [companion repositories](../concepts/glossary.md#companion-repository),
+the agent names in each draft the companions whose files it changes. The
+draft's tab shows them as badges, for example `jo.wiemers/infra/cluster`.
+
+*Create milestone* lists the project's companions, each with a checkbox and
+a *merge* switch. The draft's companions are checked, and *merge* starts as
+the companion's `autoMerge`. Each checked one adds a line such as
+`/agent repo jo.wiemers/infra/cluster merge`, which replaces a repo line
+for it in your text. **Create all** adds each draft's companions the same
+way, without switches. A project without companions shows none of this.
+See [Cross-repo changes](cross-repo-changes.md).
 
 ### Build on the queue
 
@@ -353,43 +364,22 @@ see them. Limits: [Plan attachments](../reference/plan-attachments.md).
 
 ## When planning fails
 
-If planning fails for an outside reason, such as a GitLab or network error
-or a lost pod, the operator plans once more, after
-[`lifecycle.infraRetryAfter`](../reference/lifecycle-and-ci.md#speclifecycle).
-Issues a failed run created stay, and the next run finds them again.
+If planning fails for an outside reason, such as a GitLab or network error or a lost pod, the operator plans once more, after [`lifecycle.infraRetryAfter`](../reference/lifecycle-and-ci.md#speclifecycle). Issues a failed run created stay, and the next run finds them again.
 
-Any other failure, or a retry that fails too, waits for you: change the
-spec to plan again. On autopilot every planning failure is a comment on the
-milestone's [tracking issue](../concepts/glossary.md#tracking-issue) with
-the error and whether a retry follows, and it mentions the owners. Without
-autopilot, the task's status and the spec pod's log have it (see
-[Watch from Kubernetes](watch-from-kubernetes.md)).
+Any other failure, or a retry that fails too, waits for you: change the spec to plan again. On autopilot every planning failure is a comment on the milestone's [tracking issue](../concepts/glossary.md#tracking-issue) with the error and whether a retry follows, and it mentions the owners. Without autopilot, the task's status and the spec pod's log have it (see [Watch from Kubernetes](watch-from-kubernetes.md)).
 
 ## Dependencies
 
-The planner orders the work: an issue that needs another one lists it under
-*Depends on*. On autopilot, issues with no dependency between them may run
-at the same time, so the planner keeps them off the same files. Where they
-would overlap, it makes one depend on the other. Conflicts that happen
-anyway are [resolved by the agent](while-the-agent-works.md#merge-conflicts).
+The planner orders the work: an issue that needs another one lists it under *Depends on*. On autopilot, issues with no dependency between them may run at the same time, so the planner keeps them off the same files. Where they would overlap, it makes one depend on the other. Conflicts that happen anyway are [resolved by the agent](while-the-agent-works.md#merge-conflicts).
 
-The dependencies are also GitLab issue links, so the issue page and the
-boards show them:
+The dependencies are also GitLab issue links, so the issue page and the boards show them:
 
-- On **GitLab Premium and Ultimate**, an issue is linked as *is blocked by*
-  the issues it depends on.
-- On **GitLab Free**, blocking links do not exist. The operator uses
-  *relates to* links, which have no direction, and the *Depends on* list
-  stays the record of the order.
+- On **GitLab Premium and Ultimate**, an issue is linked as *is blocked by* the issues it depends on.
+- On **GitLab Free**, blocking links do not exist. The operator uses *relates to* links, which have no direction, and the *Depends on* list stays the record of the order.
 
-A re-plan adds links for new dependencies and removes the links it made
-for dependencies it dropped, on drafts only. Links you made stay, and a
-link of the plan you removed stays removed. The run log's
-`link dependencies` step says which link type was used.
+A re-plan adds links for new dependencies and removes the links it made for dependencies it dropped, on drafts only. Links you made stay, and a link of the plan you removed stays removed. The run log's `link dependencies` step says which link type was used.
 
-**Order work yourself.** On autopilot, an *is blocked by* link you add
-(Premium) holds an issue back until the linked issue is closed, even if the
-plan does not list it, and even if the linked issue is in another project.
+**Order work yourself.** On autopilot, an *is blocked by* link you add (Premium) holds an issue back until the linked issue is closed, even if the plan does not list it, and even if the linked issue is in another project.
 
 ## Next
 

@@ -171,8 +171,8 @@ async function openNotifications(page: Page): Promise<Locator> {
 
 const planPath = '/projects/team-a/tools-foo/plans/plan-wait'
 const drafts: PlanDraftView[] = [
-  { key: 1, title: 'Export', revision: 1, draft: '# Export\n\nCSV export of the Metrics page.' },
-  { key: 2, title: 'Import', revision: 1, draft: '# Import\n\nCSV import of the Metrics page.' },
+  { key: 1, title: 'Export', revision: 1, draft: '# Export\n\nCSV export of the Metrics page.', companions: [] },
+  { key: 2, title: 'Import', revision: 1, draft: '# Import\n\nCSV import of the Metrics page.', companions: [] },
 ]
 
 test('Cockpit Expand all keeps its switch shape@375', async ({ page, baseURL }, testInfo) => {

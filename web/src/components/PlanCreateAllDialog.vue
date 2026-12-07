@@ -15,19 +15,19 @@ import { estimateLabel } from '../estimate'
 import { createAll, filledInLine, uncreated, type CreateAllResult } from '../planCreateAll'
 import { createWarning } from '../planDecisions'
 import { draftLabel } from '../planDraft'
-import { planHeaderLines, planMilestoneTitle } from '../planRows'
+import { draftRepos, planHeaderLines, planMilestoneTitle, planRepoLines, type PlanRepo } from '../planRows'
 import { announce } from '../ui/useAnnounce'
 import { useBackClose } from '../ui/useBackClose'
 import ExtLink from './ExtLink.vue'
-import type { PlanDraftView } from '../generated/views'
+import type { PlanCompanionTarget, PlanDraftView } from '../generated/views'
 
 const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'))
-const props = defineProps<{ namespace: string; name: string; plan: string; drafts: PlanDraftView[]; pending?: number }>()
+const props = defineProps<{ namespace: string; name: string; plan: string; drafts: PlanDraftView[]; pending?: number; targets?: PlanCompanionTarget[] }>()
 const emit = defineEmits<{ created: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 useBackClose(open)
 const warning = computed(() => createWarning(props.pending ?? 0))
-type Row = { key: number; label: string; title: string; draft: string; estimate: string; state: 'waiting' | 'creating' | 'created' | 'failed'; iid?: number; url?: string; error?: string }
+type Row = { key: number; label: string; title: string; draft: string; estimate: string; repos: PlanRepo[]; state: 'waiting' | 'creating' | 'created' | 'failed'; iid?: number; url?: string; error?: string }
 const rows = ref<Row[]>([])
 const [spec, autopilot, busy] = [ref(true), ref(true), ref(false)]
 const result = ref<CreateAllResult | null>(null)
@@ -40,7 +40,7 @@ watch(open, (o) => {
   }
   result.value = null
   rows.value = uncreated(props.drafts).map((d) => reactive<Row>({
-    key: d.key, label: draftLabel(d), title: planMilestoneTitle(d.title, d.draft), draft: d.draft, estimate: '…', state: 'waiting',
+    key: d.key, label: draftLabel(d), title: planMilestoneTitle(d.title, d.draft), draft: d.draft, estimate: '…', repos: draftRepos(d.companions, props.targets), state: 'waiting',
   }))
   for (const r of rows.value) {
     void getEstimate(props.namespace, props.name, { plan: props.plan, draft: r.key })
@@ -58,7 +58,7 @@ async function run() {
     r.state = 'creating'
     try {
       const m = await createPlanMilestone(props.namespace, props.name, props.plan,
-        { key: r.key, title: r.title.trim(), description: r.draft.trim(), spec: spec.value, autopilot: autopilot.value })
+        { key: r.key, title: r.title.trim(), description: r.draft.trim(), spec: spec.value, autopilot: autopilot.value, ...(r.repos.length ? { repos: r.repos } : {}) })
       Object.assign(r, { state: 'created', iid: m.iid, url: m.webURL })
       return m
     } catch (e) {
@@ -88,6 +88,8 @@ const stateLabel = (r: Row) => ({ waiting: 'waiting', creating: 'creating…', c
               <UBadge v-else :color="r.state === 'failed' ? 'error' : 'neutral'" variant="subtle" size="sm" :label="stateLabel(r)" />
             </div>
             <div class="text-xs text-(--text-2)" data-estimate>Estimate: {{ r.estimate }}</div>
+            <pre v-if="r.repos.length" class="m-0 text-xs text-(--text-2) [overflow-wrap:anywhere] whitespace-pre-wrap" data-create-all-repos
+              :aria-label="`Companion lines of ${r.title || r.label}`">{{ planRepoLines(r.repos).join('\n') }}</pre>
             <div v-if="r.error" class="text-xs text-(--tone-danger-fg) [overflow-wrap:anywhere]">{{ r.error }}</div>
           </li>
         </ol>

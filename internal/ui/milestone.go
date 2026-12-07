@@ -342,7 +342,10 @@ type MilestonePermissions struct {
 type MilestoneAutopilot struct {
 	Phase        aiv1.AutopilotPhase `json:"phase"`
 	PausedReason string              `json:"pausedReason,omitempty"`
-	WaitingFor   int64               `json:"waitingFor,omitempty"`
+	// ResumeRefused says why Resume of a needsInput pause over PausedFor is
+	// refused (aiv1.AutopilotStatus ResumeRefused); empty when it lifts it.
+	ResumeRefused string `json:"resumeRefused,omitempty"`
+	WaitingFor    int64  `json:"waitingFor,omitempty"`
 	// PauseKind and PausedFor say why and over which issue it paused;
 	// Head is that issue's pushed head (what "merge anyway" names) and
 	// ReviewErrors why its reviewers failed.
@@ -388,6 +391,9 @@ type HoldView struct {
 	// ResumeRemedy is what Resume on this hold starts (aiv1.ItemHold
 	// ResumeRemedy): "rebase", "retryJobs" or empty.
 	ResumeRemedy string `json:"resumeRemedy,omitempty"`
+	// ResumeRefused says why Resume on this hold is refused (aiv1.ItemHold
+	// ResumeRefused); empty when Resume lifts it.
+	ResumeRefused string `json:"resumeRefused,omitempty"`
 }
 
 // QueueItem is an issue in the autopilot's queue, in queue order.
@@ -666,7 +672,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 			items[ap.Items[i].IID] = &ap.Items[i]
 		}
 		waves := planWaves(st.Status.Plan)
-		a := &MilestoneAutopilot{Phase: ap.Phase, PausedReason: ap.PausedReason, WaitingFor: waitingFor(ap, tasks), PauseKind: ap.PauseKind,
+		a := &MilestoneAutopilot{Phase: ap.Phase, PausedReason: ap.PausedReason, ResumeRefused: ap.ResumeRefused, WaitingFor: waitingFor(ap, tasks), PauseKind: ap.PauseKind,
 			PausedFor: ap.PausedFor, PauseIssue: aiv1.ProblemIssue(ap), MergeOverride: ap.MergeOverride, Holds: []HoldView{}, Items: []QueueItem{}, MaxParallel: ap.MaxParallel, Landing: ap.Landing}
 		for i := range tasks {
 			if t := &tasks[i]; ap.Phase == aiv1.AutopilotPaused && ap.PausedFor != 0 && t.Spec.Issue != nil && t.Spec.Issue.IID == ap.PausedFor {
@@ -690,7 +696,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 				a.Running++
 			}
 			if h := it.Hold; h != nil && it.State == aiv1.AutopilotItemActive {
-				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since, ResumeRemedy: h.ResumeRemedy}
+				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since, ResumeRemedy: h.ResumeRemedy, ResumeRefused: h.ResumeRefused}
 				if t := issueTask(tasks, it.IID); t != nil {
 					hv.Head, hv.ReviewErrors = t.Status.Run.PushedSHA, t.Status.Run.ReviewErrorKinds
 				}

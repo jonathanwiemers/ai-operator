@@ -395,3 +395,54 @@ for (const shot of [
     expect(problems).toEqual([])
   })
 }
+
+// A needsInput hold the operator refuses to resume (no new push or
+// instruction, R5 of the companion-plan-gap milestone): its Resume is
+// disabled with the reason as visible text; without the reason it works.
+// A companionMissing hold shows its open prompt with the answers.
+const heldOn284 = (hold: Partial<NonNullable<MilestoneView['autopilot']>['holds'][number]>, prompts: PromptView[] = []): MilestoneView => ({
+  ...quiet,
+  autopilot: {
+    ...quiet.autopilot!,
+    holds: [{ ...paymentsMilestone.autopilot!.holds![0]!, iid: 284, kind: 'needsInput', reason: 'The agent asks which file to edit.', exits: [], ...hold }],
+  },
+  prompts,
+})
+const refusal = '#284 has no new push or instruction since it was held: answer it with `/agent instruct`, skip it, or close it with agent::done.'
+const companionQ: PromptView = {
+  id: 'Q6', kind: 'companionMissing', issueIID: 284, question: '#284 needs jo.wiemers/infra/cluster, which the milestone lacks. What now?',
+  options: [
+    { id: 'add', label: 'Add /agent repo jo.wiemers/infra/cluster and re-plan', actions: [], recommended: true, fromAnswer: false },
+    { id: 'byHand', label: 'Do it by hand', actions: [], recommended: false, fromAnswer: false },
+    { id: 'drop', label: 'Drop the issue', actions: [], recommended: false, fromAnswer: false },
+  ],
+  allowFreeText: false, state: 'open', postedAt: q3.postedAt, canAnswer: true,
+  target: { namespace: 'team-a', task: 'shop-m14-pilot' },
+}
+
+for (const refused of [true, false]) {
+  test(`a needsInput hold's Resume is ${refused ? 'disabled with the refusal' : 'enabled'}@375`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, problemPath(284), widths[0]!, { milestone: heldOn284(refused ? { resumeRefused: refusal } : {}) })
+    const held = thread(page, 284).locator('[data-pause-card][data-hold="284"]')
+    const resume = held.getByRole('button', { name: 'Resume', exact: true })
+    if (refused) {
+      await expect(resume).toBeDisabled()
+      await expect(held.locator('[data-resume-refused]')).toContainText('has no new push or instruction since it was held')
+      await expect(resume).toHaveAttribute('aria-describedby', (await held.locator('[data-resume-refused]').getAttribute('id'))!)
+    } else {
+      await expect(resume).toBeEnabled()
+      await expect(held.locator('[data-resume-refused]')).toHaveCount(0)
+    }
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    expect(problems).toEqual([])
+  })
+}
+
+test('a companionMissing hold shows its prompt with the answers@375', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, problemPath(284), widths[0]!, { milestone: heldOn284({ kind: 'companionMissing', reason: 'The plan gives #284 a companion the milestone lacks.' }, [companionQ]) })
+  // The thread's bar shows the open prompt (its own card, or the hold's).
+  const t = thread(page, 284)
+  for (const label of ['Add /agent repo jo.wiemers/infra/cluster and re-plan', 'Do it by hand', 'Drop the issue']) await expect(t).toContainText(label)
+  await expect(t.locator('[data-pause-actions]')).toHaveCount(0)
+  expect(problems).toEqual([])
+})

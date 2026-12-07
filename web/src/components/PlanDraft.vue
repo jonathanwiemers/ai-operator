@@ -15,7 +15,7 @@ import type { PlanUploads } from '../attachments'
 
 const props = defineProps<{ namespace: string; name: string; plan: string; view: PlanView; canEdit: boolean; uploads?: PlanUploads }>()
 const emit = defineEmits<{ view: [PlanView]; created: [] }>()
-const empty: PlanDraftView = { key: 0, title: '', draft: '', revision: 0 }
+const empty: PlanDraftView = { key: 0, title: '', draft: '', revision: 0, companions: [] }
 const drafts = computed(() => (props.view.drafts.length ? props.view.drafts : [empty]))
 const next = computed(() => nextToCreate(drafts.value))
 const items = computed(() => drafts.value.map((d) => ({
@@ -66,8 +66,9 @@ const creatingAll = ref(false)
       </template>
     </UTabs>
     <PlanCreateDialog v-if="createFor" :key="createFor.key" v-model:open="creating" :namespace="namespace" :name="name" :plan="plan"
-      :draft-key="createFor.key" :title="createFor.title" :draft="createFor.draft" :drafts="view.drafts" :pending="view.decisionsPending ?? 0" @created="emit('created')" />
+      :draft-key="createFor.key" :title="createFor.title" :draft="createFor.draft" :drafts="view.drafts" :targets="view.companionTargets"
+      :companions="view.drafts.find((d) => d.key === createFor?.key)?.companions" :pending="view.decisionsPending ?? 0" @created="emit('created')" />
     <PlanCreateAllDialog v-if="creatingAll || showAll" v-model:open="creatingAll" :namespace="namespace" :name="name" :plan="plan"
-      :drafts="view.drafts" :pending="view.decisionsPending ?? 0" @created="emit('created')" />
+      :drafts="view.drafts" :targets="view.companionTargets" :pending="view.decisionsPending ?? 0" @created="emit('created')" />
   </div>
 </template>

@@ -22,7 +22,7 @@ func TestPlanViewDecisions(t *testing.T) {
 		{ID: "D2", State: aiv1.PlanDecisionLocked, Version: 2, DecidedBy: "agent"},
 		{ID: "D3", State: aiv1.PlanDecisionLocked, Version: 1, DecidedBy: "ada", SignedOffBy: "ada", SignedOffAt: &at},
 	}}}
-	v := s.planView(pl, false)
+	v := s.planView(pl, nil, false)
 	if v.DecisionsPending != 2 {
 		t.Errorf("pending = %d, want 2 (open D1, unsigned D2)", v.DecisionsPending)
 	}
@@ -32,11 +32,11 @@ func TestPlanViewDecisions(t *testing.T) {
 
 	// An open entry that carries a sign-off still counts once.
 	pl.Status.Decisions[0].SignedOffBy = "ada"
-	if v := s.planView(pl, false); v.DecisionsPending != 2 {
+	if v := s.planView(pl, nil, false); v.DecisionsPending != 2 {
 		t.Errorf("pending with a signed-off open entry = %d, want 2", v.DecisionsPending)
 	}
 
-	empty := s.planView(&aiv1.AgentPlan{}, false)
+	empty := s.planView(&aiv1.AgentPlan{}, nil, false)
 	sameJSON(t, struct {
 		Decisions []aiv1.PlanDecision `json:"decisions"`
 		Pending   int                 `json:"decisionsPending"`

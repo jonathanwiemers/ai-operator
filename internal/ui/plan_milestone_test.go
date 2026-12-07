@@ -246,7 +246,7 @@ func TestPlanOldDraftEditAndCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	var v PlanView
-	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || len(v.Drafts) != 1 || firstDraft(v) != (PlanDraftView{Key: 1, Title: "Old", Draft: "## Old", Revision: 2, By: "agent", SHA: "abc"}) {
+	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || len(v.Drafts) != 1 || !reflect.DeepEqual(firstDraft(v), PlanDraftView{Key: 1, Title: "Old", Draft: "## Old", Revision: 2, By: "agent", SHA: "abc", Companions: []string{}}) {
 		t.Fatalf("view: %d %+v", code, v)
 	}
 	if code := env.send(t, http.MethodPut, newDraft, draftEdit{2, "## Owner"}, &v); code != http.StatusOK || firstDraft(v).Draft != "## Owner" || firstDraft(v).Revision != 3 {

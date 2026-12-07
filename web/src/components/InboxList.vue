@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inboxRoute } from '../inboxRoute'
+import { inboxReason, inboxRoute } from '../inboxRoute'
 import type { InboxItem } from '../types'
 import Truncated from '../ui/Truncated.vue'
 import DependencyDismiss from './DependencyDismiss.vue'
@@ -74,7 +74,7 @@ const reason = 'muted min-w-0 text-[13px] [&[role=button]]:relative [&[role=butt
             {{ ' ' }}<ExtLink :href="item.url" class="relative z-1">Comment</ExtLink>
           </template>
         </span>
-        <Truncated :lines="2" :class="reason"><Markdown mode="inline" :text="item.reason" /></Truncated>
+        <Truncated :lines="2" :class="reason"><Markdown mode="inline" :text="inboxReason(item)" /></Truncated>
         <span class="faint flex flex-wrap items-center gap-2 text-xs">
           <RelTime :time="item.at" />
           <!-- Dismiss sits above the row's cover link, like the clipped reason. -->

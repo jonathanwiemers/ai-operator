@@ -86,7 +86,7 @@ and leave out the cookie:
 | `GET /api/v1/milestones` | The milestones of your projects. `?state=open` (default), `done` or `all`; `?project=`, `?limit=`. An open autopilot milestone has `queuePosition`, its place in the project's run order, from 1. | see |
 | `GET /api/v1/search?q=` | Find tasks by `#issue`, `!merge request` or a part of the title. | see |
 | `GET /api/v1/projects/{namespace}/{name}` | One project: its tasks by milestone, the autopilot queue, finishing milestones and cost. | see |
-| `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}` | One milestone: autopilot state, pause and its ways out, prompts, issues, releases, the pilot and the retrospective. | see |
+| `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}` | One milestone: autopilot state, pause and its ways out, holds, prompts, issues, releases, the pilot and the retrospective. A hold, or the autopilot for a `needsInput` pause, has `resumeRefused` when a resume would leave it held: the reason. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/issues/{issue}` | One issue of the milestone and its figures. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/problems` | The milestone's problems, open first: issue, title, status, cause and times. Without the research database only the open ones. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/problems/{id}` | One problem's thread: facts, events oldest page first with `older` and `?before=`, its open question, the pilot task and what you may do. `{id}` is the problem's id or `issue-<iid>`. | see |
@@ -175,9 +175,7 @@ Titles, notes and searches come from web pages: show them as plain text. See [We
 
 ### Plan drafts
 
-A plan holds up to 5 [plan drafts](../concepts/glossary.md#plan-draft).
-This example saves an edit of draft 2, puts draft 2 first and creates its
-milestone:
+A plan holds up to 5 [plan drafts](../concepts/glossary.md#plan-draft). This example saves an edit of draft 2, puts draft 2 first and creates its milestone:
 
 ```sh
 P="$DESK/api/v1/projects/$NS/$PROJECT/plans/$PLAN"
@@ -187,51 +185,27 @@ curl -sS -X PUT -b "$COOKIE" -H 'Content-Type: application/json' \
   "$P/drafts/order" -d '{"keys":[2,1,3]}'
 curl -sS -X POST -b "$COOKIE" -H 'Content-Type: application/json' \
   "$P/milestone" -d '{"key":2,"title":"Page","description":"…",
-                      "spec":true,"autopilot":true}'
+                      "spec":true,"autopilot":true,
+                      "repos":[{"project":"acme/infra","merge":true}]}'
 ```
 
-`GET …/plans/{plan}` has `drafts`, in the order their milestones are
-created, never `null`. Each draft has `key`, `title`, `draft`, `revision`,
-`by` (`agent` or `owner`), `sha`, `createdMilestoneIID` and
-`createdMilestoneURL` once created, and `creating: true` while its
-milestone is being created. A key is given once per plan and never
-reused. A plan from before drafts shows its draft as key 1.
+`GET …/plans/{plan}` has `drafts`, in the order their milestones are created, never `null`. Each draft has `key`, `title`, `draft`, `revision`, `by` (`agent` or `owner`), `sha`, `createdMilestoneIID` and `createdMilestoneURL` once created, `creating: true` while its milestone is being created, and `companions`, the [companion repositories](../concepts/glossary.md#companion-repository) the draft changes (never `null`). The plan has `companionTargets`, the project's `spec.crossRepo.targets` with `project`, `paths` and `autoMerge` (never `null`). A key is given once per plan and never reused. A plan from before drafts shows its draft as key 1.
 
-The plan and the plan list have `draftsTotal`, `draftsCreated` and
-`createdMilestones`, a list of `iid` and `url` in draft order.
+The plan and the plan list have `draftsTotal`, `draftsCreated` and `createdMilestones`, a list of `iid` and `url` in draft order.
 
 The rules:
 
-- `PUT …/draft` takes `key`, `baseRevision` (the `revision` your edit
-  started from), `draft` and an optional `title`. Without `key` (or with
-  0), it edits the first draft without a milestone. When the draft's
-  revision is no longer `baseRevision`, the answer is `409` with the
-  current plan: show the newer draft.
-- `PUT …/drafts/order` takes `keys`, every draft's key once (`422`
-  otherwise).
-- `POST …/milestone` takes `key`, `title`, `description`, `spec` and
-  `autopilot`, with the same default for `key` as `PUT …/draft`. It answers
-  `201` with the milestone's `iid`, `webURL` and `filledIn`.
-- Only the first draft without a milestone can be created: any other
-  answers `409` with "create draft 1 first", naming the draft to create.
-  Each `%draft-N` of a created draft becomes `%IID`. In the description,
-  one of a later draft becomes its title in quotes, kept in the draft's
-  `pendingRefs` (`key`, `text`, at most 5). Any other answers `422`
-  naming it, with `field` `title` or `description`.
-- `filledIn` lists the earlier milestones that named this draft by its
-  title: `key` and `iid` are the earlier draft and its milestone, `state`
-  is `filled` (now `%IID`) or `skipped` with a `reason` (`already
-  planning`, `text changed in GitLab` or GitLab's error), as in
-  `{"key": 1, "iid": 41, "state": "filled"}`. A skip never fails the create.
-- A created draft is read-only: editing, removing or moving it answers
-  `409`. Removing an uncreated draft drops the `pendingRefs` to it.
-- When GitLab refuses the milestone, the draft stays uncreated and the
-  plan stays open.
-- `…/estimate?plan=` counts the draft `&draft=` names. Without it, it
-  counts the first draft without a milestone, else the last draft.
+- `PUT …/draft` takes `key`, `baseRevision` (the `revision` your edit started from), `draft` and an optional `title`. Without `key` (or with 0), it edits the first draft without a milestone. When the draft's revision is no longer `baseRevision`, the answer is `409` with the current plan: show the newer draft.
+- `PUT …/drafts/order` takes `keys`, every draft's key once (`422` otherwise).
+- `POST …/milestone` takes `key`, `title`, `description`, `spec` and `autopilot`, with the same default for `key` as `PUT …/draft`. It answers `201` with the milestone's `iid`, `webURL` and `filledIn`.
+- `repos` (optional, at most 10) adds one `/agent repo <project>` line per entry, with ` merge` when `merge` is true, after the owners lines and in request order. A repo line of the description for the same project is replaced; others stay. A project that is none of the `companionTargets`, or is named twice, answers `422` with `field: repos`.
+- Only the first draft without a milestone can be created: any other answers `409` with "create draft 1 first", naming the draft to create. Each `%draft-N` of a created draft becomes `%IID`. In the description, one of a later draft becomes its title in quotes, kept in the draft's `pendingRefs` (`key`, `text`, at most 5). Any other answers `422` naming it, with `field` `title` or `description`.
+- `filledIn` lists the earlier milestones that named this draft by its title: `key` and `iid` are the earlier draft and its milestone, `state` is `filled` (now `%IID`) or `skipped` with a `reason` (`already planning`, `text changed in GitLab` or GitLab's error), as in `{"key": 1, "iid": 41, "state": "filled"}`. A skip never fails the create.
+- A created draft is read-only: editing, removing or moving it answers `409`. Removing an uncreated draft drops the `pendingRefs` to it.
+- When GitLab refuses the milestone, the draft stays uncreated and the plan stays open.
+- `…/estimate?plan=` counts the draft `&draft=` names. Without it, it counts the first draft without a milestone, else the last draft.
 
-Only the agent adds drafts. The plan's phase becomes `Created` once every
-draft has its milestone; until then the plan takes chat messages.
+Only the agent adds drafts. The plan's phase becomes `Created` once every draft has its milestone; until then the plan takes chat messages.
 
 ### Plan decisions
 

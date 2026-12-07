@@ -74,6 +74,17 @@ type PlanDraftView struct {
 	// Creating: the draft's milestone is being created; the draft is not
 	// created yet but read-only.
 	Creating bool `json:"creating,omitempty"`
+	// Companions are the companion targets the draft changes, as the
+	// targets name them; never null.
+	Companions []string `json:"companions"`
+}
+
+// PlanCompanionTarget is one of the project's spec.crossRepo.targets, which
+// the create dialog offers as a repo line.
+type PlanCompanionTarget struct {
+	Project   string   `json:"project"`
+	Paths     []string `json:"paths"`
+	AutoMerge bool     `json:"autoMerge"`
 }
 
 // PlanMilestone is where a plan's created milestone stands, from its row
@@ -101,6 +112,8 @@ type PlanView struct {
 	DecisionsPending int                 `json:"decisionsPending"`
 	// WebSources are the web pages the plan's research used, ranked; never null.
 	WebSources []aiv1.PlanWebSource `json:"webSources"`
+	// CompanionTargets are the project's companion targets, never null.
+	CompanionTargets []PlanCompanionTarget `json:"companionTargets"`
 }
 
 func (s *Server) planItem(pl *aiv1.AgentPlan, steer bool) PlanListItem {
@@ -251,7 +264,7 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ap := sc.Project
-	v := s.planView(pl, sc.Steer)
+	v := s.planView(pl, ap, sc.Steer)
 	v.Source = planSourceView(pl, sc.Tasks)
 	items := []PlanListItem{v.PlanListItem}
 	s.setPlanMilestones(r.Context(), items, map[string]*aiv1.AgentProject{ap.Namespace + "/" + ap.Name: ap}, sc.Tasks)
@@ -285,15 +298,24 @@ func (s *Server) setPlanMilestones(ctx context.Context, items []PlanListItem, vi
 	}
 }
 
-func (s *Server) planView(pl *aiv1.AgentPlan, steer bool) PlanView {
+// planView is the view of pl, a plan of the project ap (nil: no companion
+// targets).
+func (s *Server) planView(pl *aiv1.AgentPlan, ap *aiv1.AgentProject, steer bool) PlanView {
 	drafts := []PlanDraftView{}
 	for _, d := range pl.DraftList() {
 		drafts = append(drafts, PlanDraftView{Key: d.Key, Title: d.Title, Draft: d.Draft, Revision: d.Revision, By: d.By, SHA: d.SHA,
-			CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0), CreatedMilestoneURL: d.CreatedMilestoneURL, Creating: d.CreatedMilestoneIID < 0})
+			CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0), CreatedMilestoneURL: d.CreatedMilestoneURL, Creating: d.CreatedMilestoneIID < 0,
+			Companions: append([]string{}, d.Companions...)})
+	}
+	targets := []PlanCompanionTarget{}
+	if ap != nil && ap.Spec.CrossRepo != nil {
+		for _, t := range ap.Spec.CrossRepo.Targets {
+			targets = append(targets, PlanCompanionTarget{Project: t.Project, Paths: append([]string{}, t.Paths...), AutoMerge: t.AutoMerge})
+		}
 	}
 	return PlanView{PlanListItem: s.planItem(pl, steer), Drafts: drafts,
 		Decisions: append([]aiv1.PlanDecision{}, pl.Status.Decisions...), DecisionsPending: planDecisionsPending(pl.Status.Decisions),
-		WebSources: append([]aiv1.PlanWebSource{}, pl.Status.WebSources...)}
+		WebSources: append([]aiv1.PlanWebSource{}, pl.Status.WebSources...), CompanionTargets: targets}
 }
 
 // Limits of the plans owners start from the Desk.
@@ -405,7 +427,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		kv = append(kv, "mr", source.DependencyUpdate.MR)
 	}
 	s.log.Info("audit", kv...)
-	v := s.planView(pl, true)
+	v := s.planView(pl, ap, true)
 	v.Source = planSourceView(pl, sc.Tasks)
 	writeJSON(w, http.StatusCreated, v)
 }
@@ -503,7 +525,7 @@ func (s *Server) getPlanChat(w http.ResponseWriter, r *http.Request) {
 // ownPlan is projectPlan for a change by the plan's owners, decoding the
 // request into req unless it is nil: 404 without the writer client, 403 for
 // others, 409 on a stand-in project.
-func (s *Server) ownPlan(w http.ResponseWriter, r *http.Request, limit int64, req any) (*aiv1.AgentPlan, bool) {
+func (s *Server) ownPlan(w http.ResponseWriter, r *http.Request, limit int64, req any) (*aiv1.AgentPlan, *aiv1.AgentProject, bool) {
 	pl, sc, ok := s.projectPlan(w, r)
 	switch {
 	case !ok:
@@ -516,9 +538,9 @@ func (s *Server) ownPlan(w http.ResponseWriter, r *http.Request, limit int64, re
 	case req != nil && json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(req) != nil:
 		badRequest(w, "invalid request")
 	default:
-		return pl, true
+		return pl, sc.Project, true
 	}
-	return nil, false
+	return nil, nil, false
 }
 
 // savePlanDraft saves the owner's edit {key, baseRevision, draft, title?} as
@@ -532,7 +554,7 @@ func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 		Draft        string  `json:"draft"`
 		Title        *string `json:"title"`
 	}
-	pl, ok := s.ownPlan(w, r, 8*maxPlanDraft, &req) // JSON escapes a byte in up to 6
+	pl, ap, ok := s.ownPlan(w, r, 8*maxPlanDraft, &req) // JSON escapes a byte in up to 6
 	if !ok {
 		return
 	}
@@ -559,7 +581,7 @@ func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 	case cur.CreatedMilestoneIID != 0:
 		writeError(w, http.StatusConflict, draftReadOnly(cur))
 	case cur.Revision != req.BaseRevision:
-		writeJSON(w, http.StatusConflict, s.planView(base, true))
+		writeJSON(w, http.StatusConflict, s.planView(base, ap, true))
 	default:
 		if i < 0 {
 			st.Drafts, i = append(st.Drafts, aiv1.PlanDraft{Key: st.NextDraftKey()}), len(st.Drafts)
@@ -570,7 +592,7 @@ func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 			d.Title = strings.TrimSpace(*req.Title)
 		}
 		err := s.writer.Status().Patch(r.Context(), pl, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
-		s.planPatched(w, r, pl, err, "plan.draft", "key", d.Key, "revision", d.Revision)
+		s.planPatched(w, r, pl, ap, err, "plan.draft", "key", d.Key, "revision", d.Revision)
 	}
 }
 
@@ -580,7 +602,7 @@ func (s *Server) raisePlanBudget(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		MaxBudgetUSD string `json:"maxBudgetUSD"`
 	}
-	pl, ok := s.ownPlan(w, r, 4<<10, &req)
+	pl, ap, ok := s.ownPlan(w, r, 4<<10, &req)
 	if !ok {
 		return
 	}
@@ -592,15 +614,15 @@ func (s *Server) raisePlanBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	base := pl.DeepCopy()
 	pl.Spec.MaxBudgetUSD = usd
-	s.planPatched(w, r, pl, s.writer.Patch(r.Context(), pl, client.MergeFrom(base)), "plan.budget", "from", cur, "to", usd)
+	s.planPatched(w, r, pl, ap, s.writer.Patch(r.Context(), pl, client.MergeFrom(base)), "plan.budget", "from", cur, "to", usd)
 }
 
 // planPatched answers the patch of pl with err: the new view and an audit
 // line, 409 with the current view when the plan changed since it was read.
-func (s *Server) planPatched(w http.ResponseWriter, r *http.Request, pl *aiv1.AgentPlan, err error, action string, kv ...any) {
+func (s *Server) planPatched(w http.ResponseWriter, r *http.Request, pl *aiv1.AgentPlan, ap *aiv1.AgentProject, err error, action string, kv ...any) {
 	if apierrors.IsConflict(err) {
 		if err = s.writer.Get(r.Context(), client.ObjectKeyFromObject(pl), pl); err == nil {
-			writeJSON(w, http.StatusConflict, s.planView(pl, true))
+			writeJSON(w, http.StatusConflict, s.planView(pl, ap, true))
 			return
 		}
 	}
@@ -610,7 +632,7 @@ func (s *Server) planPatched(w http.ResponseWriter, r *http.Request, pl *aiv1.Ag
 	}
 	s.log.Info("audit", append([]any{"action", action, "user", principalOf(r).Username, "namespace", pl.Namespace,
 		"name", pl.Name, "project", pl.Spec.ProjectRef}, kv...)...)
-	writeJSON(w, http.StatusOK, s.planView(pl, true))
+	writeJSON(w, http.StatusOK, s.planView(pl, ap, true))
 }
 
 // planName is plan-<yyyymmdd>-<6 random characters>.

@@ -1,7 +1,7 @@
 // Pure helpers for the plans list (title fallback, phase badge tone,
 // milestone link, sections, request path).
 import type { AgentPlanPhase } from './generated/api'
-import type { PlanListItem } from './generated/views'
+import type { PlanCompanionTarget, PlanListItem } from './generated/views'
 import { cost, dateLabel, type Tone } from './format.ts'
 import { milestoneName } from './milestoneName.ts'
 
@@ -83,9 +83,27 @@ export function planSections<T extends Pick<PlanListItem, 'phase' | 'lastActivit
   return { drafting: sorted.filter((p) => p.phase !== 'Created'), created: sorted.filter((p) => p.phase === 'Created') }
 }
 
-// planHeaderLines previews the lines the server appends (default markers).
-export function planHeaderLines(spec: boolean, autopilot: boolean): string[] {
-  return [...(spec ? ['/agent spec'] : []), ...(autopilot ? ['/agent autopilot'] : []), "/agent owners @… (the project's owners)", '/agent owner-subjects … (theirs and yours)']
+// PlanRepo is one companion repo line of the create request.
+export type PlanRepo = { project: string; merge: boolean }
+
+// planHeaderLines previews the lines the server appends (default markers),
+// the repo lines last.
+export function planHeaderLines(spec: boolean, autopilot: boolean, repos: PlanRepo[] = []): string[] {
+  return [...(spec ? ['/agent spec'] : []), ...(autopilot ? ['/agent autopilot'] : []), "/agent owners @… (the project's owners)", '/agent owner-subjects … (theirs and yours)',
+    ...planRepoLines(repos)]
+}
+
+// planRepoLines is one "/agent repo <project>[ merge]" line per repo.
+export function planRepoLines(repos: PlanRepo[]): string[] {
+  return repos.map((r) => `/agent repo ${r.project}${r.merge ? ' merge' : ''}`)
+}
+
+const sameProject = (a: string, b: string) => a.trim().replace(/\/+$/, '').toLowerCase() === b.trim().replace(/\/+$/, '').toLowerCase()
+
+// draftRepos is the repo lines of a draft's companions: each companion that
+// is one of the targets, in target order, merge from the target's autoMerge.
+export function draftRepos(companions: string[] | undefined, targets: PlanCompanionTarget[] | undefined): PlanRepo[] {
+  return (targets ?? []).filter((t) => (companions ?? []).some((c) => sameProject(c, t.project))).map((t) => ({ project: t.project, merge: t.autoMerge }))
 }
 
 // planDraftsCreated is a plan row's "N of M created" for a plan with more

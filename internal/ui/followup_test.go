@@ -80,6 +80,11 @@ func TestMilestoneHeader(t *testing.T) {
 			want: []string{"/agent owners @carol", "/agent owner-subjects bea"},
 		},
 		{
+			name: "repos last, in order",
+			opts: milestoneHeaderOpts{Autopilot: true, Owners: []string{"bob"}, Repos: []milestoneRepo{{"z/infra", true}, {"a/docs", false}}},
+			want: []string{"/agent autopilot", "/agent owners @bob", "/agent repo z/infra merge", "/agent repo a/docs"},
+		},
+		{
 			name: "marker equals autopilot",
 			spec: aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: ptr(same), AutopilotMarker: ptr(same)}},
 			opts: milestoneHeaderOpts{Spec: true, Autopilot: true},

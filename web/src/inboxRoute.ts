@@ -119,3 +119,21 @@ function cockpit(base: { namespace: string; name: string }, iid: number, hash: s
 function problemThread(base: { namespace: string; name: string }, iid: number, issue = 0): ProblemRoute {
   return { name: 'problem', params: { ...base, iid: String(iid), problem: `issue-${issue}` } }
 }
+
+// Readable names of the prompt kinds (PromptKind), which an Inbox prompt row
+// carries as its reason.
+const promptKindLabels: Partial<Record<string, string>> = {
+  assessment: 'Assessment',
+  mainHealth: 'main is red',
+  needsInput: 'The agent needs input',
+  revisit: 'A decision to revisit',
+  budget: 'The budget is used',
+  proposal: 'A proposal',
+  companionMissing: 'A companion repository is missing',
+}
+
+// inboxReason is a row's reason: a prompt's kind by its readable name, any
+// other reason (and an unknown kind) as it is.
+export function inboxReason(item: Pick<InboxItem, 'kind' | 'reason'>): string {
+  return (item.kind === 'prompt' && promptKindLabels[item.reason]) || item.reason
+}
