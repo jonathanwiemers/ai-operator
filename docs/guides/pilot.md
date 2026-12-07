@@ -360,20 +360,11 @@ To drop the rest instead, click *Dismiss remaining*, then *Dismiss them*.
 Only the owners of the milestone when the retrospective was posted count.
 You can also write the `/agent followup-of 12 1 3` line yourself in a new
 milestone: the first milestone that names a follow-up keeps it. A line that
-names an unknown or settled follow-up gets one comment saying why.
+names an unknown, opened, taken or dismissed follow-up gets one comment saying why.
 
-**The end.** Autopilot closes the milestone once the retrospective is in,
-every follow-up was opened, taken over or dismissed (or 7 days have passed),
-and no issue of the milestone is open. While a done milestone waits for its
-follow-ups, the operator reads its tracking issue every 15 minutes, so a
-`create` or `create none` takes effect within 15 minutes. With the
-[webhook](../reference/agentproject.md#specwebhook) on, it is picked up
-within one poll. A Desk command
-or a changed milestone description is picked up on the next poll. While
-issues are open, a skipped one say, the tracking issue names them once. Then: "🏁 The milestone is
-closed." A closed milestone is no longer planned, so `create` no longer
-works. Open a late follow-up by hand, use the Desk, or reopen the milestone,
-which brings autopilot back.
+**The end.** The operator closes a done autopilot milestone, oldest first, on the next poll once the retrospective is in (posted or failed, or no pilot exists to write one). Follow-ups do not hold it; a pending re-plan, the retrospective being written, a companion that has not landed, or an open issue with the working label does. The tracking issue names such an issue once ("📌 The milestone stays open while #n is being worked on …"), and Finishing on the History tab shows "Being worked on: #n".
+Every other open issue is closed as a [stale issue](../concepts/glossary.md#stale-issue) with "🧹 Closed as stale: the milestone %N is done and closes. Reopen this issue and give it a new milestone if you still want it." Its agent labels go, it stays in the closed milestone, and its open autopilot merge request is closed with a comment (the branch stays). Then: "🏁 The milestone is closed.", listing the stale issues.
+`create` and `create none` work only while the milestone is open. Afterwards, take follow-ups from the Retrospective tab or with `/agent followup-of`. The operator does not close milestones without autopilot.
 
 ## On the loose issues queue
 

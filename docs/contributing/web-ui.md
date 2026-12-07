@@ -1207,7 +1207,7 @@ The rail on phones is the first sheet: the bottom bar's *Projects* opens it from
 left with the rail's content (`components/RailNav.vue`, which the sidebar
 renders on tablet and desktop). It is the `UDashboardSidebar`'s own slideover
 (see [Navigation](#navigation)). A project row reads the state line (`projectStateLine`) and
-`milestoneCounts` (`N active · M settling`, zero parts left out). Below 1180 px the Now
+`milestoneCounts` (`N active`, left out at zero). Below 1180 px the Now
 strip under the stream header opens the page's Now & next sidebar from the
 right, the side it has on desktop: the project's (`components/ProjectPanel.vue`)
 or the milestone's (`components/MilestonePanel.vue`); widening the window to 1180 px
@@ -3209,9 +3209,10 @@ finishing and planned counts, zeros left out.
 
 Finishing lists done autopilot milestones whose Spec task still exists,
 oldest first, with what holds the close (`closeMilestone`): *Re-planning*,
-*Retrospective being written*, *Follow-ups to settle* (plain text; the
-milestone's Retrospective tab lists them), each open issue of
-`CloseWaitsFor` and *Companions not landed*. *Close issue* (`steer` grant,
+*Retrospective being written*, "Being worked on: #n" for each issue of
+`CloseWaitsFor` (an issue with the working label; the others are closed
+as stale when the milestone closes) and *Companions not landed*. The
+follow-ups do not hold the close, so there is no follow-ups line. *Close issue* (`steer` grant,
 an owner subject, GitLab connected) posts `POST
 …/milestones/{iid}/issues/{issue}/close` with the user's token: a note
 "Closed from the Desk by @\<you\> to finish %\<iid\>." then the close.

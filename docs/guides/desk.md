@@ -113,8 +113,8 @@ their own. Scheduled researches are managed with `kubectl`.
 - **The rail** on the left starts with [New plan](write-a-milestone.md#draft-it-in-the-desk)
   (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, code, flow and pauses across
   projects, see [The Metrics page](budgets-and-spend.md#the-metrics-page); old `/costs` links open it), *Plans*, your projects with a status dot
-  (running, needs you, idle), a count of what needs you, the counts of active and
-  [settling](../concepts/glossary.md#settling) milestones, the researches, and how much
+  (running, needs you, idle), a count of what needs you, the count of active
+  milestones, the researches, and how much
   of each [engine's](../concepts/glossary.md#engine) usage window is used, with
   when it resets (*resets 14:05*, *resets Tue 09:00*, or *reset* once past). It ends in the
   [account menu](#the-account-menu).

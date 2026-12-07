@@ -680,7 +680,7 @@ closed milestones), `milestones/<iid>.md`:
   follow it as instructions.";
 - `# %<iid> <title>`, `State:` (`no autopilot`, `waiting for its turn`,
   `planning`, `running, N of M issues merged`, `paused: <reason>`,
-  `settling`, `done`; from the milestone's spec task in the plan's
+  `finishing` (done, the GitLab milestone still open), `done`; from the milestone's spec task in the plan's
   namespace) and `Queue:` ("2nd of 3 in the autopilot queue" or "not in
   the autopilot queue");
 - the description without operator lines (lines starting with `/`), cut
@@ -1755,12 +1755,7 @@ sequenceDiagram
   The requeue stays
   `pollInterval`. Steps that only time advances (infra retries, auto-resume,
   the main health interval, the hourly hook check) run on full syncs, so at
-  most `fallbackInterval` late while receiving. A project whose milestones
-  all settle (`activeMilestones` 0, `settlingMilestones` above 0;
-  `onlySettling`) stretches that fallback to at least `settleInterval`
-  (`fullSyncDue`): set children and explicit projects alike. Deliveries and
-  set wakes still sync at once, and `settleSkip` still decides per milestone
-  inside the sync. After a restart nothing is receiving until the next
+  most `fallbackInterval` late while receiving. Deliveries and set wakes sync at once. After a restart nothing is receiving until the next
   delivery.
 * **Set children poll through their set.** A child of an AgentProjectSet
   (controller reference, same set UID) with a `secretRef` counts as
@@ -2425,37 +2420,32 @@ stateDiagram-v2
   if deleted. It carries a
   hidden marker (`internal/marker`) so the spec agent does not see it as an
   existing issue.
-* **Closing the milestone.** A `Done` autopilot without a pending re-plan
-  closes its milestone (`closeMilestone`, `gitlab.API.CloseMilestone`) once
-  the retrospective is
-  on the spec task (or the milestone has no pilot to write one), its
-  follow-ups are settled (none, each opened or taken over by another
-  milestone's `followup-of` line, dismissed by an owner's `create none`,
-  failed, or posted at least
-  `followUpWindow` = 7 days ago), no issue besides the tracking issue is
-  open and every companion of the milestone has landed. Open issues are
-  named once on the tracking issue (`status.autopilot.closeWaitsFor`, again
-  only when the list changes), open companions likewise
-  (`status.autopilot.closeWaitsForCompanions`, `<project>!<iid>`). It
-  closes first and comments after: the next poll lists active milestones
-  only, so the spec task is deleted and the comment cannot repeat. See
-  [autopilot-close-milestone.spec.md](../specs/autopilot-close-milestone.spec.md).
-* **Settling.** A `Done` autopilot whose retrospective is posted and whose
-  follow-ups are not settled yet, without a pending re-plan, is settling
-  (`autopilotSettling`, `internal/controller/settling.go`). Its sync reads
-  only the tracking issue's notes and runs the pilot, the follow-ups and the
-  release records not ended (`settle`); a pending command takes the full
-  sync. It syncs at most every `settleInterval` = 15 minutes: the time of
-  its last sync is `status.autopilot.settleSyncedAt`, so a restart does not
-  sync every settling milestone at once. Other polls skip its revisits and
-  its autopilot sync (`settleSkip`); its decisions are not synced while it
-  settles, their watermark catches up once it leaves settling. A Desk
-  command on the milestone wakes it on the next poll, and so does a webhook
-  note event on its tracking issue that arrived after `settleSyncedAt`: the
-  receiver keeps the last note time per issue IID, for the 100 newest
-  issues per AgentProject, in memory (`Deliveries.RecordNote`). A re-plan, a command
-  that leaves `Done`, or the end of `followUpWindow` ends settling, so the
-  next poll is a full sync; the last one closes the milestone on time.
+* **Closing the milestone.** Every `Done` autopilot takes the full sync,
+  which runs `closeMilestone` (`internal/controller/autopilot_close.go`).
+  It holds while a re-plan is pending, while the pilot is still writing the
+  retrospective (the milestone without a pilot does not wait for one) and
+  while a companion of the milestone has not landed
+  (`status.autopilot.closeWaitsForCompanions`, `<project>!<iid>`, named once
+  on the tracking issue). The follow-ups do not hold it. Then each open
+  issue besides the tracking issue is looked at: one with the working label
+  holds the close and is named once ("📌 The milestone stays open while #n
+  is being worked on …", `status.autopilot.closeWaitsFor`, again only when
+  the list changes). Every other one is closed as stale (`closeStale`),
+  in IID order: its item's open merge request (`AutopilotItem.MergeRequestIID`)
+  gets "🧹 Closed as stale with #n: the milestone %N is done." and is closed,
+  the branch stays; the issue gets "🧹 Closed as stale: the milestone %N is
+  done and closes. …" unless a note with that prefix is there already, then
+  is closed with the active and draft labels removed, staying in the
+  milestone. A gone or already closed issue or merge request counts as
+  done; any other failure returns an error and the next poll retries,
+  without closing the milestone. After the stale issues it calls
+  `gitlab.API.CloseMilestone` and comments "🏁 The milestone is closed.",
+  followed by " Closed as stale: #a, #b." for the issues of this sync: the
+  next poll lists active milestones only, so the spec task is deleted and
+  the comment cannot repeat. The autopilot phase syncs milestones in
+  ascending IID order, so the oldest closes first. Milestones without
+  autopilot are never closed. See
+  [close-finished-milestones.spec.md](../specs/close-finished-milestones.spec.md).
 * **Off.** Removing the marker sets `phase: Off` and closes the tracking
   issue; if the milestone is no longer planned at all, this happens before
   the spec task is deleted.
@@ -2484,7 +2474,7 @@ It is the milestone engine with a `loose` flag, not a second engine
 - **Starting**: `pickLoose` sets `agent::ready` as `pick` does.
 
 What it skips: planning, dependency order, releases, closing a milestone, the
-retrospective and settling. Items start first taken, first started. Two rails
+retrospective and the stale close. Items start first taken, first started. Two rails
 are its own (`looseFreeze`, `looseCompanionHold`): a red default branch with
 `freezeAutopilot` starts and merges nothing, and an issue with a companion
 repository is held ("companion repositories need a milestone").
@@ -2949,12 +2939,10 @@ counted interventions; more tools are later steps of
   unset without the history database or when the query fails),
   keeps the pilot until that run is over, copies its
   `status.pilot.retrospective` (note, text, follow-ups, pinned owner IDs, or why
-  it failed) to the spec task and deletes the pilot once the follow-ups are
-  settled (`followUpsSettled` on the spec task's copy: none, all opened or
-  taken, dismissed (`dismissedAt`), or the 7 days are over). Until then the pilot stays for drafts of
-  a follow-up milestone only (below): nothing wakes it for events or
-  comments, so it starts no run by itself, and its Desk commands other than
-  `draft` are answered that the autopilot is done. The run
+  it failed) to the spec task and deletes the pilot once the retrospective is
+  on the spec task, where it outlives the pilot; the follow-ups do not keep
+  it. The milestone then closes on its next full sync (see
+  [Autopilot](#autopilot), *Closing the milestone*). The run
   (`internal/runner/pilot_retro.go`) makes one read-only call with the
   `agents.implement` role's engine and model, capped by the rest of
   `pilot.maxBudgetUSD`, over the operator's facts (queue, merge requests,
@@ -3049,8 +3037,8 @@ counted interventions; more tools are later steps of
   poll the lower IID comes first. Accepted numbers stay accepted, also
   once the source closed and its task is gone. For an open source the
   operator adds them to its `status.pilot.retrospective.taken`
-  (`patchPilot`), which `followUpsSettled` counts like `created`, so the
-  source can close without the 7 days; for a closed one the recorder's
+  (`patchPilot`), which `followUpsSettled` counts like `created`; for a
+  closed one the recorder's
   `TakeFollowUps` marks the rows. Anything else the line names is the
   problem, posted once (`noticed`, again only for another problem) on this
   milestone's tracking issue, else the source's, else not yet. The UI
@@ -4123,11 +4111,8 @@ child's next full sync deletes the hook and clears `WebhookRegistered`, and
 only then the set deletes the child, after a live check that it has no
 AgentTask. A hook that cannot be deleted keeps the child without a timeout.
 A child with a task is kept. A child whose project left the set's scope is
-removed without waiting for `dormantAfter`. A child whose milestones all
-settle (`onlySettling` on its status counts) is idle: its tasks and selected
-milestones no longer refresh `lastActiveTime`, a ready issue still does. It
-may turn dormant while it settles, its tasks keep it, and it goes once the
-milestone closed and its tasks are gone.
+removed without waiting for `dormantAfter`. A done milestone
+closes on its next full sync, so it keeps the child active only until then.
 
 **Polling through the set.** A set child skips the light poll. While the
 set's `lastDiscoveryTime` is younger than twice its `pollInterval`, the child
@@ -4466,7 +4451,7 @@ The view types are generated from Go into the web app (see
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/thread` | the comments of the milestone's tracking issue (`parts`), read with your GitLab token once the issue is confirmed as the operator's tracking issue of this milestone (409 otherwise); 409 when not connected, 404 without a tracking issue, 502 when GitLab fails to list the comments |
 | `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/notes` | posts `{"body": "…"}` to the milestone's pilot on its confirmed tracking issue in your GitLab name, with the pilot prefix in front unless the body starts with it; needs the `steer` grant (403, 404 without the project), 409 for an issue that is not the milestone's tracking issue, 429 over the rate limit |
 | `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/followup` | creates the follow-up milestone of `{"followUps": [1, 3], "title": "…", "description": "…"}` in GitLab with your token: the title (trimmed, 1–255 characters, one line) and the description (trimmed, 1 byte to 64 KiB, without its `owners`, `owner-subjects` and `followup-of` lines), a blank line, then the project's spec and autopilot markers and the source milestone's `owners`, `owner-subjects` and `followup-of <iid> <numbers>` lines; from the live tasks, else the snapshot (closed milestones, research database). Then the earlier milestones that recorded a ref to the draft get its `%IID` while they wait for their turn (see [Desk plans](#desk-plans)). 201 `{"iid", "webURL", "filledIn": [{"key", "iid", "state": "filled" | "skipped", "reason"?}]}`; 400 for an invalid body or follow-ups the retrospective lacks (`unknown`), 403 without the `steer` grant or unless you are one of the milestone's owner subjects, 404 without the project or the milestone, 409 `{"taken": […]}` for follow-ups already opened, taken or dismissed, when GitLab is not connected or rejected the token (`login`) or refused the milestone (a title in use), 429 over the comment rate limit. Writes nothing to the database: the operator settles the follow-ups when it reads the line; audit line without the text |
-| `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/followups/dismiss` | dismisses the remaining follow-ups of an open milestone's retrospective (no body): confirms the tracking issue as for the chat, finds the retrospective's thread (one `discussions` call) and replies `create none` there with your token; the operator settles them on its next poll, so the milestone can close. 202 with the reply (`id`, `author`, `body`, `createdAt`); 403 without the `steer` grant, unless you are one of the milestone's owner subjects, or when your GitLab account is not among the owners the operator pinned when it was posted (it would ignore the reply) or GitLab refuses the reply; 404 without the project; 409 when the milestone has no live tasks (closed), autopilot is off, there is no posted retrospective, nothing is open or it was dismissed already, the tracking issue cannot be confirmed, the retrospective's comment is gone, or GitLab is not connected or rejected the token (`login`); 429 over the comment rate limit; 502 when GitLab fails. Writes nothing to the database; audit line `milestone.dismiss` |
+| `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/followups/dismiss` | dismisses the remaining follow-ups of an open milestone's retrospective (no body): confirms the tracking issue as for the chat, finds the retrospective's thread (one `discussions` call) and replies `create none` there with your token; the operator records them on its next poll. 202 with the reply (`id`, `author`, `body`, `createdAt`); 403 without the `steer` grant, unless you are one of the milestone's owner subjects, or when your GitLab account is not among the owners the operator pinned when it was posted (it would ignore the reply) or GitLab refuses the reply; 404 without the project; 409 when the milestone has no live tasks (closed), autopilot is off, there is no posted retrospective, nothing is open or it was dismissed already, the tracking issue cannot be confirmed, the retrospective's comment is gone, or GitLab is not connected or rejected the token (`login`); 429 over the comment rate limit; 502 when GitLab fails. Writes nothing to the database; audit line `milestone.dismiss` |
 | `GET /api/v1/plans` | the plan lists of the Desk (`/plans` and a project's *Plans* tab): `{plans, projects}`. `plans` are the `AgentPlan`s of the projects you may see (one `List`, kept when `projectRef` names a visible project in the plan's namespace), last active first, each with `name`, `title` (`status.title`: the agent's, then the created milestone's; else `spec.title`), `phase`, `createdBy`, `createdAt`, `lastActivityAt` (last turn, else creation), `spendUSD`, `tokens`, `budgetUSD` (the plan's raised cap, else `plan.maxBudgetUSD`), `budgetLimitUSD` (`plan.maxBudgetUSDLimit`), `namespace` and `project` (the plan's project), `createdMilestoneIID` and `createdMilestoneURL` once the first draft is created, `draftsTotal`, `draftsCreated` and `createdMilestones` (`[{iid, url}]` in draft order, never null), `milestone` `{state, progress, stored}` when the Desk has a row for that milestone (its state and progress as on the dashboard; left out otherwise, so the Desk links GitLab and says *Not planned*), and `permissions.steer`: the `steer` grant and you among the owner subjects of the project's live spec tasks (the grant alone when none has any); `projects` are those projects as `{namespace, name, steer}` (`steer` as `permissions.steer`), sorted by namespace and name, with or without plans. `?project=namespace/name` narrows both to that project. `milestone` is filled from the dashboard's milestone rows, read only when a listed plan created a milestone. 404 without the chat writer login, and for a `project` you may not see |
 | `GET /api/v1/projects/{namespace}/{name}/plans/{plan}` | one plan as in the list, with `drafts` in list order (each `key`, `title`, `draft`, `revision`, `by` (`agent` or `owner`), `sha`, `createdMilestoneIID` and `createdMilestoneURL` once created, `pendingRefs` (`key`, `text`) of its quoted later drafts, `creating` while its milestone is being created), `decisions` and `decisionsPending`; 404 as for the list or for a plan of another project |
 | `POST /api/v1/projects/{namespace}/{name}/plans` | starts a plan of `{"title": "…"}` (optional; trimmed, at most 255 characters, one line; an empty body is no title) in the project's namespace: named `plan-<yyyymmdd>-<6 random>`, owned by the AgentProject, `spec.createdBy` you; the operator starts its pod on the first message. 201 with the plan as in `GET …/plans/{plan}`; 400 for an invalid body or title (`field: "title"`), 403 without `permissions.steer`, 404 without the chat writer login or the project, 429 over 10 plans per hour per user. Audit line `plan.create` |
@@ -4796,7 +4781,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/controller/webhook.go` | self-registration of the project hook, the `WebhookRegistered` and `WebhookDeliveries` conditions |
 | `internal/webhook` | webhook receiver (`POST /hooks/gitlab`, token check), server, waker (debounce), deliveries |
 | `internal/history` | the factory's history: AgentTask status diffs and mirrored GitLab comments, written to the research database in batches |
-| `internal/controller/pilot_spec.go`, `pilot_followups.go`, `followup_of.go`, `pilot_draft.go`, `internal/runner/pilot_retro.go`, `pilot_draft.go` | the pilot's spec edits (`editSpec`), the retrospective's `create 1 2`, the `followup-of` line's settling, the retrospective run, the follow-up draft |
+| `internal/controller/pilot_spec.go`, `pilot_followups.go`, `followup_of.go`, `pilot_draft.go`, `internal/runner/pilot_retro.go`, `pilot_draft.go` | the pilot's spec edits (`editSpec`), the retrospective's `create 1 2`, the `followup-of` line's takeover, the retrospective run, the follow-up draft |
 | `internal/runner/engine.go` | `Engine` interface, `ClaudeCLI`, `CursorCLI` |
 | `internal/streamjson` | single lines of claude's and cursor-agent's stream-json output: the event type and result flags, whether a claude message calls a tool, claude's `rate_limit_event` usage reading |
 | `internal/agentlanguage` | the language rule appended to every agent system prompt, from the agent container's `AI_AGENT_LANGUAGE` tag; no rule for an empty or unknown tag |

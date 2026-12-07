@@ -88,9 +88,10 @@ the milestone runs end to end while you steer.
     was merged, the decisions, the pauses, cost and time, and follow-ups you
     can open as new issues.
 11. **The milestone closes.** The operator closes the GitLab milestone once
-    the retrospective's follow-ups are settled (opened, dismissed, or their
-    time to open them has passed) and no other issue or companion of the
-    milestone is still open.
+    the retrospective is in and every companion has landed. Open issues left
+    in it are closed as [stale issues](glossary.md#stale-issue), unless an
+    agent is working on one: that one holds the close until its run ends.
+    Follow-ups you open later from the Desk.
 
 ### When something goes wrong
 

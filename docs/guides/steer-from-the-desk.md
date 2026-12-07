@@ -327,9 +327,9 @@ spend. With the `chat` grant each row has:
 - *Pause* and *Resume*, as on the pause card.
 
 On the project's *History* tab, *Finishing* lists done milestones still open in GitLab, oldest first,
-with what holds each: a re-plan, the retrospective being written, follow-ups
-to settle, open issues, or companions not landed. *Close issue* closes an
-open issue in your name with a note, for owners with the `steer` grant and
+with what holds each: a re-plan, the retrospective being written, an issue being
+worked on (*Being worked on: #n*), or companions not landed. *Close issue*
+closes such an issue in your name with a note, for owners with the `steer` grant and
 GitLab connected. The operator then closes the milestone on its next poll.
 With nothing left, the row says *Closes on the next poll*. There is no
 "close anyway": close the holding issue or the milestone in GitLab instead.

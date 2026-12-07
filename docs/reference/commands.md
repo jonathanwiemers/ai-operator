@@ -198,7 +198,7 @@ the retrospective's thread, without a prefix:
 | Reply | Effect |
 |-------|--------|
 | `create 1 3`, `create 1, 3`, `create all` | Opens those follow-ups as plain issues: not handed to the agent, no milestone. Each opens once. |
-| `create none` | Dismisses the remaining follow-ups, so the milestone can close without waiting 7 days. |
+| `create none` | Dismisses the remaining follow-ups. Like `create`, it works only while the milestone is open; after the close, use the Desk or `/agent followup-of`. |
 
 Only the owners of the milestone when the retrospective was posted count.
 Other replies are ignored without an answer. A new milestone can also take

@@ -37,7 +37,7 @@ git history does; otherwise "no milestone".
 
 1. [Pipeline health, infra retries and the blocked state](pipeline-health-and-blocked-state.spec.md) — Detect bad pipelines, retry infra and surface a blocked state. Milestone: no milestone.
 2. [Milestone coordinator (`/pilot`)](milestone-coordinator.spec.md) — A `/pilot` coordinator for the milestone. Milestone: no milestone.
-3. [Autopilot closes its milestone](autopilot-close-milestone.spec.md) — Close a done autopilot milestone after the retrospective. Milestone: no milestone.
+3. [Autopilot closes its milestone](autopilot-close-milestone.spec.md) — Close a done autopilot milestone after the retrospective. Superseded by spec 16. Milestone: no milestone.
 4. [Autopilot finds its own way out of a pause](autopilot-way-out-of-a-pause.spec.md) — Every pause has a way out for the operator, pilot or owner. Milestone: ai-operator: autopilot finds its own way out of a pause.
 5. [Pauses say why, spend adds up, planning waits for the milestone's start](honest-reporting.spec.md) — Honest pause reasons, spend totals and delayed planning. Milestone: ai-operator: pauses say why, spend adds up, planning waits for the milestone's start.
 6. [Oldest milestone first: an order for the run queue](milestone-queue-order.spec.md) — Run queue prefers the oldest open milestone. Milestone: no milestone.
@@ -50,6 +50,7 @@ git history does; otherwise "no milestone".
 13. [ai-operator manages GitLab's rate limit](gitlab-rate-limit.spec.md) — Pace GitLab calls from its rate-limit headers, defer runs on a GitLab limit and share it across the project, let the pilot retry, backstop stranded issues in the gate, show the usage in the Desk, and route the Desk comment box's commands. Milestone: ai-operator manages GitLab's rate limit: requests pace themselves, runs wait it out, and nobody clicks Retry.
 14. [A flaky red MR gets its jobs run again](stalled-ci-hold.spec.md) — `retryJobs`, a no-op rebase becomes a retry, resume on a `ciRed` hold acts, and a stuck milestone escalates after `pilot.escalateAfter`. Milestone: A flaky red MR gets its jobs run again, and a milestone that cannot move says so instead of waiting in silence.
 15. [A milestone that needs a companion repository gets one](companion-plan-gap.spec.md) — Plan-chat drafts name companions and the Desk create dialog turns them into repo lines, a plan item for a missing companion is held `companionMissing` with one prompt, and resume on an unchanged `needsInput` hold is refused. Milestone: A milestone that needs a companion repository gets one, and an issue no agent can reach stops the queue once instead of looping.
+16. [Finished milestones close by themselves, oldest first](close-finished-milestones.spec.md) — A done autopilot milestone closes on the next poll once its retrospective is in, without the follow-up window; open leftovers are closed as stale, an issue being worked on holds the close, and settling is retired. Supersedes spec 3. Milestone: Finished milestones close by themselves, oldest first.
 
 ## Web UI (the Desk)
 

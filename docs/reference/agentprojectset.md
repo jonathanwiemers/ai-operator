@@ -147,7 +147,7 @@ Entry states:
 | State | Meaning |
 |-------|---------|
 | `active` | The project has work and a child. An AgentPlan whose `spec.projectRef` names the child counts as work, also when the child does not exist yet. |
-| `dormant` | No spec-marker milestone, ready issue, task or plan. The child, if any, goes after `dormantAfter`. A project whose only open milestones are settling (`activeMilestones` 0, `settlingMilestones` above 0 on the child) counts as idle: only a ready issue or a plan makes it active. |
+| `dormant` | No spec-marker milestone, ready issue, task or plan. The child, if any, goes after `dormantAfter`. |
 | `excluded` | `exclude` matches, the project is archived, or `include` no longer matches a project that has a child. |
 | `explicit` | An AgentProject the set does not own watches it, named in the reason. |
 | `nameTaken` | The child's name belongs to an object the set does not own. |

@@ -1,6 +1,9 @@
 # Autopilot closes its milestone
 
-Status: approved by the maintainer (2026-11-03): close after the
+Status: superseded by
+[Finished milestones close by themselves, oldest first](close-finished-milestones.spec.md):
+a done milestone no longer waits for its follow-ups, and open leftovers are
+closed as stale. Approved by the maintainer (2026-11-03): close after the
 retrospective's follow-ups, or a week after it was posted.
 
 ## Problem

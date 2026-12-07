@@ -317,12 +317,6 @@ an active project and owns. It polls through its set and goes when the
 project is [dormant](#dormant-project). See
 [Project sets](../guides/project-sets.md#active-and-dormant).
 
-### Settling
-
-A done autopilot milestone with its retrospective posted: it waits up to 7
-days for follow-ups, and the operator reads only its tracking issue, at most
-every 15 minutes. See [Retrospective](#retrospective).
-
 ### Sign-off
 
 An owner's confirmation of one version of a plan's decision in the Desk,
@@ -336,6 +330,13 @@ The description of a milestone: the goal, the requirements and the
 decisions, with the [marker lines](#marker-line). The planner turns it into
 issues, and each issue gets a short spec of its own. See
 [Write a milestone](../guides/write-a-milestone.md).
+
+### Stale issue
+
+An open issue of a done [autopilot](#autopilot) milestone that the operator
+closes, with a comment, when the milestone closes. It stays in the closed
+milestone; reopen it and give it a new milestone if you still want it. See
+[The retrospective](../guides/pilot.md#the-retrospective).
 
 ### Sub-issue
 
