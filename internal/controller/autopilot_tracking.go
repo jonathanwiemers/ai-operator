@@ -198,8 +198,11 @@ func (a *autopilot) renderTracking() string {
 	}
 	var held []string
 	for _, it := range a.ap.Items {
-		if it.State == aiv1.AutopilotItemActive && it.Hold != nil {
+		switch {
+		case it.State == aiv1.AutopilotItemActive && it.Hold != nil:
 			held = append(held, fmt.Sprintf("- #%d %s: %s (`%s resume #%d`)\n", it.IID, a.issues[it.IID].Title, notify.Defuse(it.Hold.Reason), prefix, it.IID))
+		case it.State == aiv1.AutopilotItemPending && companionMissingHeld(&it):
+			held = append(held, fmt.Sprintf("- #%d %s: %s: %s (`%s skip #%d`)\n", it.IID, a.issues[it.IID].Title, it.Hold.Kind, notify.Defuse(it.Hold.Reason), prefix, it.IID))
 		}
 	}
 	if len(held) > 0 {
@@ -256,7 +259,9 @@ func (a *autopilot) renderTracking() string {
 					}
 				}
 			}
-			if h := a.holds[it.IID]; h != nil {
+			if companionMissingHeld(&it) {
+				waits += fmt.Sprintf(", **held** (%s)", it.Hold.Kind)
+			} else if h := a.holds[it.IID]; h != nil {
 				waits += ", " + h.waits()
 			} else if parallel && met && it.State == aiv1.AutopilotItemPending && a.running() >= int(limit) {
 				waits += ", waits for a free slot"

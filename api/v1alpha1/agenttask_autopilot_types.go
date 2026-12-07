@@ -31,6 +31,17 @@ type PlannedIssue struct {
 	// ProfileWhy is the planner's one-line reason for Profile.
 	// +optional
 	ProfileWhy string `json:"profileWhy,omitempty"`
+	// MissingCompanion is the companion project the plan gave this issue
+	// although the milestone has no `/agent repo` line for it (as the
+	// project's crossRepo target names it, or as the plan wrote it when it is
+	// no target). Autopilot holds the pending issue (companionMissing) while
+	// it is set.
+	// +optional
+	MissingCompanion string `json:"missingCompanion,omitempty"`
+	// MissingCompanionTarget: MissingCompanion is one of the project's
+	// spec.crossRepo.targets, so a repo line on the milestone would give it.
+	// +optional
+	MissingCompanionTarget bool `json:"missingCompanionTarget,omitempty"`
 }
 
 // AutopilotPhase is the state of an autopilot milestone.
@@ -86,7 +97,7 @@ type ReviewError struct {
 }
 
 // PauseKind is why autopilot paused.
-// +kubebuilder:validation:Enum=owner;cycle;stuck;needsInput;runFailed;findings;reviewErrors;notReviewed;ciRed;ciCanceled;mergeRequest;mainRed;config;budget;companion;emptyPlan;release;stalled
+// +kubebuilder:validation:Enum=owner;cycle;stuck;needsInput;runFailed;findings;reviewErrors;notReviewed;ciRed;ciCanceled;mergeRequest;mainRed;config;budget;companion;emptyPlan;release;stalled;companionMissing
 type PauseKind string
 
 const (
@@ -132,6 +143,10 @@ const (
 	// PauseStalled: the active issue's run is stalled and the pilot's
 	// restarts did not help or the interruption cap is reached.
 	PauseStalled PauseKind = "stalled"
+	// PauseCompanionMissing: the plan gives a pending issue a companion
+	// project the milestone has no `/agent repo` line for; the issue is held
+	// before it starts.
+	PauseCompanionMissing PauseKind = "companionMissing"
 )
 
 // PauseResolver is who ended a pause (status.autopilot.resumedBy, the

@@ -15,8 +15,8 @@ stops one issue only.
   one issue at a time (its `/agent parallel` line, else
   [`autopilot.maxParallel`](../reference/agentproject.md#specautopilot)).
   These kinds are `needsInput`, `runFailed`, `findings`, `reviewErrors`,
-  `notReviewed`, `ciRed`, `ciCanceled`, `mergeRequest`, `companion` and
-  `stalled`. The held issue gives up its slot and the
+  `notReviewed`, `ciRed`, `ciCanceled`, `mergeRequest`, `companion`,
+  `stalled` and `companionMissing`. The held issue gives up its slot and the
   [landing lane](../concepts/glossary.md#landing-lane), and the other issues
   run, land and merge.
 - At a limit of 1, the same problems pause the milestone. A problem of the
@@ -43,25 +43,16 @@ description lists every hold under its status line.
 
 Times in a reason are written in UTC, with the date: "resets 2026-11-21
 16:00 UTC". The Desk shows them in your time zone, so in Berlin you read
-"resets 17:00". Hover over one to see the full local time with the zone and
-the UTC time as written. GitLab comments show the same times in UTC.
+"resets 17:00"; hover over one for the local time with the zone and the UTC
+time as written.
 
-The milestone's [*Where it stands* card in the *Cockpit*](desk.md#where-it-stands) show a pause that names one issue in that issue's
-[problem thread](pilot.md#the-problem-thread). Other pauses, such as a spent
-budget, are the milestone's own problem. At the bottom of the thread are the
-cause, the paused issue and its merge request, what ends the pause by itself,
-and buttons for the ways out: *Retry*, *Review again*, *Resume*, *Skip*,
-links to the issue's chat, the pipeline, the merge request or the plan, and
-for an owner *Merge anyway*. A hold shows the same way in its issue's
-thread, with *Resume*. The *Issues* tab, the Board and the Inbox show a short
-card that links there; a project's *Cockpit* pins the full one.
-
-The buttons send the same commands as the comments below, and the card shows
-the operator's answer. A `mainRed` or `budget` pause shows its
-[prompt](../concepts/glossary.md#prompt) instead of a bare *Resume*. The
-pilot's prompts about the pause are on the same tab. Once a pause has
-ended, it stays under *Handled* on that tab, with who ended it and how,
-next to the issue's questions and the pilot's actions.
+The [*Cockpit*](desk.md#where-it-stands) shows a pause or hold of one issue
+in that issue's [problem thread](pilot.md#the-problem-thread): the cause,
+what ends it by itself, and buttons for the ways out, which send the same
+commands as the comments below. A `mainRed` or `budget` pause shows its
+[prompt](../concepts/glossary.md#prompt) instead of a bare *Resume*. An ended
+pause stays under *Handled*, with who ended it and how. The buttons are in
+[Pause and hold cards](steer-from-the-desk.md#pause-and-hold-cards).
 
 ## While it is paused
 
@@ -143,16 +134,9 @@ pilot assesses it and asks you in a prompt.
 
 #### `stuck`
 
-Nothing can start and no issue runs. The remaining issues wait for skipped
-issues, for issues outside the queue ("blocked by" links), or for each
-other. Above a limit of 1 it is also `stuck` when every running issue is
-held. Issues that wait for a running issue are no reason to pause.
+Nothing can start and no issue runs. The remaining issues wait for skipped issues, for issues outside the queue ("blocked by" links), or for each other. Above a limit of 1 it is also `stuck` when every running issue is held. Issues that wait for a running issue, or for an issue held as `companionMissing`, are no reason to pause.
 
-It ends by itself once an issue can start: a skipped dependency closed as
-done, a link removed, an unskip, a start anyway, or a hold that ends. The
-pilot gives you a prompt with options such as "Mark #83 done" (another
-milestone replaced it) or "Start #88 anyway". It never runs them without
-your answer. You can also:
+It ends by itself once an issue can start: a skipped dependency closed as done, a link removed, an unskip, a start anyway, or a hold that ends. The pilot gives you a prompt with options such as "Mark #83 done" (another milestone replaced it) or "Start #88 anyway". It never runs them without your answer. You can also:
 
 - set `agent::done` on the skipped issue and close it, or merge it by hand:
   it counts as merged, so the issues that wait for it can start;
@@ -181,10 +165,7 @@ An issue is in `agent::needs-input`. The reason names the cause:
   commit yet, so the issue stays out of review. Comment what to change, or
   close the issue.
 
-It ends by itself once a later run passes the merge gate. The pilot
-classifies the cause and proposes a retry or an instruction, or runs it when
-it manages. In the Desk, answer the agent's questions on the issue's task
-page.
+It ends by itself once a later run passes the merge gate. The pilot classifies the cause and proposes a retry or an instruction, or runs it when it manages. In the Desk, answer the agent's questions on the issue's task page.
 
 - Answer its questions and set `agent::ready` on the issue: a new run
   starts with the answers.
@@ -195,10 +176,7 @@ page.
 
 #### `runFailed`
 
-An issue's run failed. It ends by itself like `needsInput`. The pilot reads
-the run's report and log, and may retry on its own when it manages. Autopilot
-also pauses so when the failure report never reached GitLab, see
-[When runs go wrong](when-runs-go-wrong.md#when-the-failure-report-is-lost).
+An issue's run failed. It ends by itself like `needsInput`. The pilot reads the run's report and log, and may retry on its own when it manages. Autopilot also pauses so when the failure report never reached GitLab, see [When runs go wrong](when-runs-go-wrong.md#when-the-failure-report-is-lost).
 
 - `/agent retry` on the issue, or *Retry*: the agent runs again.
 - `/agent skip #N`, or *Skip*: the issue is skipped.
@@ -216,12 +194,7 @@ pilot may retry with the findings.
 
 #### `reviewErrors`
 
-Reviewers failed. The reason names each one and why, such as "bugbot failed
-(usageLimit, resets 2026-11-21 16:00 UTC), coderabbit failed (timeout)". When every
-reviewer failed for a passing reason, an outage say, autopilot first waits
-[`agents.review.retryAfter`](../reference/agents-and-models.md#roles) and
-asks for one review again. It pauses only if that fails too. It ends by
-itself like `needsInput`. The pilot may ask for another review on its own.
+Reviewers failed. The reason names each one and why, such as "bugbot failed (usageLimit, resets 2026-11-21 16:00 UTC), coderabbit failed (timeout)". When every reviewer failed for a passing reason, an outage say, autopilot first waits [`agents.review.retryAfter`](../reference/agents-and-models.md#roles) and asks for one review again. It pauses only if that fails too. It ends by itself like `needsInput`. The pilot may ask for another review on its own.
 
 - `/agent review` on the issue, or *Review again*: the reviewers check the
   pushed head again.
@@ -270,11 +243,7 @@ The merge request's pipeline was canceled. It ends by itself like
 
 #### `mergeRequest`
 
-The merge request cannot be merged: someone pushed to the branch, it was
-closed or retargeted, it needs an approval, has unresolved discussions or
-conflicts, is a draft again, GitLab refused the merge, or a rebase changed
-more than a mechanical rebase may. The reason says which. For a rebase, the
-difference to the reviewed version is in a 🔁 note on the merge request.
+The merge request cannot be merged: someone pushed to the branch, it was closed or retargeted, it needs an approval, has unresolved discussions or conflicts, is a draft again, GitLab refused the merge, or a rebase changed more than a mechanical rebase may. The reason says which. For a rebase, the difference to the reviewed version is in a 🔁 note on the merge request.
 
 - Fix the merge request in GitLab (approve it, resolve its discussions or
   conflicts, mark it ready, let the bot merge), then `/agent resume`: the
@@ -284,12 +253,7 @@ difference to the reviewed version is in a 🔁 note on the merge request.
 
 #### `mainRed`
 
-The default branch is red, so autopilot freezes merges
-([main health](while-the-agent-works.md#main-health)): the issue that was
-about to merge is blocked (`agent-blocked::main-red`). The fix issue
-`ci::main-red`, once handed to the agent, is run and merged by the frozen
-milestone. The pilot of that milestone gives you a main health prompt: hand
-the fix to the agent, retry the failed jobs, ignore it, or pause.
+The default branch is red, so autopilot freezes merges ([main health](while-the-agent-works.md#main-health)): the issue that was about to merge is blocked (`agent-blocked::main-red`). The fix issue `ci::main-red`, once handed to the agent, is run and merged by the frozen milestone. The pilot of that milestone gives you a main health prompt: hand the fix to the agent, retry the failed jobs, ignore it, or pause.
 
 If the fix itself cannot be merged, the pause is not `mainRed`: it has the
 kind of the problem, such as `ciRed` or `mergeRequest`, and the reason
@@ -368,18 +332,9 @@ example a release you made by hand: autopilot is then done.
 
 #### `stalled`
 
-An issue's run hangs: the [watchdog](../concepts/glossary.md#watchdog) saw
-no log line for too long, and the pilot cannot help any more. Its restarts
-on this head are used up
-([`pilot.maxInterventionsPerIssue`](../reference/agentproject.md#specpilot)),
-the run was interrupted 3 times, or the milestone has no pilot. The reason
-holds the evidence: "#12's run is stalled again after 2 of 2 pilot
-interventions: no log line for 42m in step 18 push". The logs are on the
-task page in the Desk.
+An issue's run hangs: the [watchdog](../concepts/glossary.md#watchdog) saw no log line for too long, and the pilot cannot help any more. Its restarts on this head are used up ([`pilot.maxInterventionsPerIssue`](../reference/agentproject.md#specpilot)), the run was interrupted 3 times, or the milestone has no pilot. The reason holds the evidence: "#12's run is stalled again after 2 of 2 pilot interventions: no log line for 42m in step 18 push". The logs are on the task page in the Desk.
 
-With interventions left, the pilot restarts the run itself and the
-milestone does not pause. It ends by itself once the run logs again or ends;
-a run that ended is then judged by the merge gate.
+With interventions left, the pilot restarts the run itself and the milestone does not pause. It ends by itself once the run logs again or ends; a run that ended is then judged by the merge gate.
 
 - Restart the run in the Desk (owners only): *Restart run* on the issue's
   task page, or `{"cmd":"restart"}` in its chat. The pod is deleted and the
@@ -388,6 +343,25 @@ a run that ended is then judged by the merge gate.
   [Restart a stuck run](../reference/commands.md#restart-a-stuck-run).
 - `/agent skip #N`, or *Skip*: the issue is skipped and autopilot goes on.
   Issues that depend on it wait until it is done by hand.
+
+#### `companionMissing`
+
+The plan gives an issue a [companion](../concepts/glossary.md#companion-repository)
+that the milestone has no `/agent repo` line for. The issue is created but
+held before it starts, at any limit, and the milestone does not pause:
+issues that wait only for it wait too, and the others go on. `/agent resume`
+does not lift this hold. See
+[When the plan needs a companion the milestone lacks](cross-repo-changes.md#when-the-plan-needs-a-companion-the-milestone-lacks).
+
+It ends by itself once the milestone has the companion's repo line and the
+new plan gives the issue its companion: it then runs as a companion change.
+
+- Add `/agent repo <project>` (with `merge` to let autopilot merge it) to
+  the milestone description: the milestone is planned again. This works only
+  for one of the project's `spec.crossRepo.targets`.
+- Make the change by hand, set `agent::done` on the issue and close it: it
+  counts as merged. Closed otherwise, it counts as skipped.
+- `/agent skip #N`, or *Skip*: the issue is skipped and autopilot goes on.
 
 ## Next
 

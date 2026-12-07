@@ -48,6 +48,9 @@ func (a *autopilot) sync(ctx context.Context) error {
 	if err := a.repoNotices(ctx); err != nil {
 		return err
 	}
+	if err := a.companionMissing(ctx); err != nil {
+		return err
+	}
 	if err := a.commands(ctx); err != nil {
 		return err
 	}
@@ -484,6 +487,12 @@ func (a *autopilot) pick(ctx context.Context) error {
 	case a.active() > 0:
 		// The active issues move the queue: neither stuck nor done.
 		return nil
+	case len(s.waiting) > 0 && a.waitsOnlyForCompanions():
+		// Held for a companion the milestone lacks: the owners were asked
+		// once; a stuck pause would only be resumed and paused again.
+		a.log.Info("autopilot waits for the owners to give issues their companion", "waiting", s.waiting)
+		a.ap.Phase = aiv1.AutopilotRunning
+		return nil
 	case len(s.waiting) > 0:
 		// Everything left waits for something autopilot does not do: a
 		// skipped issue, an issue outside the queue, or a cycle of links.
@@ -563,6 +572,10 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 			}
 			return startCheck{it: it, closed: true, done: done, mr: mr}, nil
 		}
+		if companionMissingHeld(it) {
+			waits[it.IID] = fmt.Sprintf("#%d waits for its companion `%s`, which the milestone lacks", it.IID, a.missingCompanion(it.IID))
+			continue
+		}
 		hold, err := a.companionHold(ctx, it)
 		if err != nil {
 			return s, err
@@ -634,6 +647,8 @@ func (a *autopilot) unstick(ctx context.Context) error {
 		why = "no issue waits any more"
 	case s.landing:
 		why = "the queue waits for a companion to land, and goes on by itself once it has"
+	case len(s.waiting) > 0 && a.allHeld() == nil && a.waitsOnlyForCompanions():
+		why = "the remaining issues wait for a companion the milestone lacks"
 	default:
 		return nil
 	}

@@ -1528,6 +1528,7 @@ spec:
                               - emptyPlan
                               - release
                               - stalled
+                              - companionMissing
                               type: string
                             reason:
                               description: Reason says what holds the issue, for the
@@ -1903,6 +1904,7 @@ spec:
                             - emptyPlan
                             - release
                             - stalled
+                            - companionMissing
                             type: string
                           reason:
                             description: Reason says what holds the issue, for the
@@ -2192,6 +2194,7 @@ spec:
                     - emptyPlan
                     - release
                     - stalled
+                    - companionMissing
                     type: string
                   pauseRunBy:
                     description: |-
@@ -4553,6 +4556,19 @@ spec:
                         format: int64
                         type: integer
                       type: array
+                    missingCompanion:
+                      description: |-
+                        MissingCompanion is the companion project the plan gave this issue
+                        although the milestone has no `/agent repo` line for it (as the
+                        project's crossRepo target names it, or as the plan wrote it when it is
+                        no target). Autopilot holds the pending issue (companionMissing) while
+                        it is set.
+                      type: string
+                    missingCompanionTarget:
+                      description: |-
+                        MissingCompanionTarget: MissingCompanion is one of the project's
+                        spec.crossRepo.targets, so a repo line on the milestone would give it.
+                      type: boolean
                     profile:
                       description: |-
                         Profile is the agent profile (tier) the planner picked for the issue;

@@ -272,6 +272,10 @@ func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer s
 		// 1) it is a plain `resume`.
 		if iid, err := strconv.ParseInt(strings.TrimPrefix(arg, "#"), 10, 64); err == nil && (a.ap.Phase != aiv1.AutopilotPaused || a.ap.PausedFor != iid || iid == 0) {
 			it := heldItem(a.ap, iid)
+			if p := a.item(iid); it == nil && p != nil && p.State == aiv1.AutopilotItemPending && companionMissingHeld(p) {
+				return fmt.Sprintf("#%d stays held: %s. Add that line to the milestone description (for a companion target of the project), do it by hand and close it with `%s`, or `%s skip #%d`.",
+					iid, p.Hold.Reason, a.spec.Workflow.DoneLabel, a.spec.Workflow.CommandPrefix, iid), false, nil
+			}
 			if it == nil {
 				return fmt.Sprintf("`resume #N` needs a held issue, e.g. `%s resume #12`.", a.spec.Workflow.CommandPrefix), false, nil
 			}

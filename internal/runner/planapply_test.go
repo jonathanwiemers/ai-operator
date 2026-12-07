@@ -85,7 +85,7 @@ func assertOnePerKey(t *testing.T, gl *countingGL, plan SpecPlan) {
 func TestPlanApplyRetriesADecisionsNoteThatWasStored(t *testing.T) {
 	gl, m, spec, plan := planApplyEnv(t)
 	gl.NoteErrorsAfterWrite = map[int64]error{1: timeoutErr("/projects/g%2Fp/issues/1/notes")}
-	created, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "shop-spec#1"})
+	created, _, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "shop-spec#1"})
 	if err != nil || created != 2 {
 		t.Fatalf("a timed out note is retried: created=%d err=%v", created, err)
 	}
@@ -98,7 +98,7 @@ func TestPlanApplyRetriesADecisionsNoteThatWasStored(t *testing.T) {
 func TestPlanApplyFindsATimedOutCreate(t *testing.T) {
 	gl, m, spec, plan := planApplyEnv(t)
 	gl.CreateErrorsAfterWrite = []error{timeoutErr("/projects/g%2Fp/issues"), &gitlab.Error{StatusCode: http.StatusBadGateway, Method: "POST", Path: "issues"}}
-	created, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "shop-spec#1"})
+	created, _, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "shop-spec#1"})
 	if err != nil || created != 2 || gl.creates != 2 {
 		t.Fatalf("a create applied before its timeout is found by its key: created=%d creates=%d err=%v", created, gl.creates, err)
 	}
@@ -113,13 +113,13 @@ func TestPlanApplyDoesNotRetryPermanentErrors(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity} {
 		gl, m, spec, plan := planApplyEnv(t)
 		gl.CreateIssueError = &gitlab.Error{StatusCode: status, Method: "POST", Path: "issues"}
-		if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "r#1"}); statusOf(err) != status || gl.creates != 1 {
+		if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "r#1"}); statusOf(err) != status || gl.creates != 1 {
 			t.Fatalf("%d on create: %v after %d creates", status, err, gl.creates)
 		}
 
 		gl, m, spec, plan = planApplyEnv(t)
 		gl.NoteErrors = map[int64]error{1: &gitlab.Error{StatusCode: status, Method: "POST", Path: "notes"}}
-		if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "r#1"}); statusOf(err) != status || gl.notes != 1 {
+		if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "r#1"}); statusOf(err) != status || gl.notes != 1 {
 			t.Fatalf("%d on a note: %v after %d posts", status, err, gl.notes)
 		}
 	}
@@ -132,7 +132,7 @@ func TestPlanApplyResumesAfterAFailedRun(t *testing.T) {
 	// unreachable for the second issue's.
 	gl.NoteErrorsAfterWrite = map[int64]error{1: timeoutErr("/projects/g%2Fp/issues/1/notes")}
 	gl.NoteErrors = map[int64]error{2: timeoutErr("/projects/g%2Fp/issues/2/notes")}
-	if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "shop-spec#1"}); !gitlab.IsTransient(err) {
+	if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "shop-spec#1"}); !gitlab.IsTransient(err) {
 		t.Fatalf("the run fails after the retries: %v", err)
 	}
 	if len(gl.Issues) != 2 || len(gl.IssueNotes[2]) != 0 {
@@ -141,7 +141,7 @@ func TestPlanApplyResumesAfterAFailedRun(t *testing.T) {
 
 	gl.NoteErrors = nil
 	issues, _ := gl.ListIssues(ctx, "g/p", gitlab.ListIssuesOptions{Milestone: m.Title, State: "all"})
-	created, updated, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, issues, planComment{botID: gl.Bot.ID, runID: "shop-spec#2"})
+	created, updated, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, issues, planComment{botID: gl.Bot.ID, runID: "shop-spec#2"})
 	if err != nil || created != 0 || updated != 2 {
 		t.Fatalf("the next run matches the issues by key: created=%d updated=%d err=%v", created, updated, err)
 	}
@@ -170,7 +170,7 @@ func applyRepoPlan(t *testing.T, gl *countingGL, m gitlab.Milestone, spec aiv1.A
 	t.Helper()
 	ctx := context.Background()
 	issues, _ := gl.ListIssues(ctx, "g/p", gitlab.ListIssuesOptions{Milestone: m.Title, State: "all"})
-	if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, []string{"group/infra"}, plan, issues, planComment{botID: gl.Bot.ID, runID: run}); err != nil {
+	if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, []string{"group/infra"}, plan, issues, planComment{botID: gl.Bot.ID, runID: run}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -246,7 +246,7 @@ func TestPlanApplyDropsAnUnknownRepo(t *testing.T) {
 
 	// Without repo lines, every repo is dropped.
 	gl, m, spec, _ = planApplyEnv(t)
-	if _, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, repoPlan("group/infra"), nil, planComment{botID: gl.Bot.ID, runID: "s#1"}); err != nil {
+	if _, _, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, repoPlan("group/infra"), nil, planComment{botID: gl.Bot.ID, runID: "s#1"}); err != nil {
 		t.Fatal(err)
 	}
 	if repoLabel(gl.Issues[1].Labels) != "" || !strings.Contains(gl.IssueNotes[1][0].Body, "it has none") {
@@ -264,7 +264,7 @@ func TestPlanApplyWritesTheReleaseLineOnce(t *testing.T) {
 	apply := func(run string) {
 		t.Helper()
 		issues, _ := gl.ListIssues(ctx, "g/p", gitlab.ListIssuesOptions{Milestone: m.Title, State: "all"})
-		if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, issues, planComment{botID: gl.Bot.ID, runID: run}); err != nil {
+		if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, issues, planComment{botID: gl.Bot.ID, runID: run}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -222,30 +222,60 @@ func inertText(s string) string {
 // the plan gave it, so a re-plan tells its own label from an owner's.
 var planRepoMarker = regexp.MustCompile(`<!-- ai-operator:plan-repo=(\S+) -->`)
 
+// companionGap is a companion the plan gave an issue that the milestone has
+// no repo line for (aiv1.PlannedIssue.MissingCompanion).
+type companionGap struct {
+	// Project is the project as the target names it, or as the plan wrote
+	// it when it is no target.
+	Project string
+	// Target: the project is one of the project's spec.crossRepo.targets.
+	Target bool
+}
+
 // resolveRepo checks the item's repo against the milestone's companions:
 // one of them, it is set to the companion's project as named there;
 // otherwise it is cleared, and the returned line for the plan comment says
-// so.
-func resolveRepo(item *PlannedItem, companions []string) string {
+// so, and the gap names the dropped project and whether it is one of the
+// project's crossRepo targets.
+func resolveRepo(item *PlannedItem, companions []string, targets []aiv1.CrossRepoTarget, prefix string) (string, *companionGap) {
 	repo := strings.TrimSpace(item.Repo)
 	item.Repo = ""
 	if repo == "" {
-		return ""
+		return "", nil
 	}
-	if p, ok := rules.ProjectPath(repo); ok {
+	p, ok := rules.ProjectPath(repo)
+	if ok {
 		for _, c := range companions {
 			if aiv1.NormalizeProject(c) == p {
 				item.Repo = c
-				return ""
+				return "", nil
 			}
 		}
+	}
+	named := textutil.Truncate(inertText(repo), 100)
+	if t, found := aiv1.FindCrossRepoTarget(targets, p); ok && found {
+		return fmt.Sprintf("⚠️ The plan gives this issue the companion `%s`, which the milestone has no `%s repo` line for: the issue gets no companion. "+
+			"It must not be handed over until an owner adds `%s repo %s` to the milestone (it is planned again with the companion), "+
+			"or does the change by hand and closes the issue with the done label, or drops the issue; autopilot holds it until then.",
+			t.Project, prefix, prefix, t.Project), &companionGap{Project: t.Project, Target: true}
 	}
 	known := "it has none"
 	if len(companions) > 0 {
 		known = "they are " + inlineCodeList(companions)
 	}
-	return fmt.Sprintf("⚠️ The plan named `%s` as the companion repository, which is none of the milestone's (%s): the issue gets no companion from the plan.",
-		textutil.Truncate(inertText(repo), 100), known)
+	return fmt.Sprintf("⚠️ The plan named `%s` as the companion repository, which is none of the milestone's (%s): the issue gets no companion from the plan. "+
+		"It is no companion target of the project either, so the change must be done by hand (then close the issue with the done label) or the issue dropped; autopilot holds it until then.",
+		named, known), &companionGap{Project: named}
+}
+
+// markCompanionGaps records applyPlan's gaps on the plan entries, by key, so
+// autopilot holds those issues (companionMissing).
+func markCompanionGaps(plan []aiv1.PlannedIssue, gaps map[string]companionGap) {
+	for i := range plan {
+		if g, ok := gaps[plan[i].Key]; ok {
+			plan[i].MissingCompanion, plan[i].MissingCompanionTarget = g.Project, g.Target
+		}
+	}
 }
 
 // repoLabel returns the issue's agent-repo label, "" without one.

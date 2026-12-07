@@ -35,7 +35,7 @@ func TestApplyPlanPicksOneTier(t *testing.T) {
 		{Key: "b", Title: "B", Description: "y", Profile: "strong", ProfileWhy: "changes a CRD"},
 		{Key: "c", Title: "C", Description: "z", Profile: "unknown"},
 	}}
-	if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "s#1"}); err != nil {
+	if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, nil, planComment{botID: gl.Bot.ID, runID: "s#1"}); err != nil {
 		t.Fatal(err)
 	}
 	a := gl.Issues[1]
@@ -65,7 +65,7 @@ func TestApplyPlanPicksOneTier(t *testing.T) {
 	issues, _ = gl.ListIssues(ctx, "g/p", gitlab.ListIssuesOptions{Milestone: m.Title, State: "all"})
 	plan.Issues[0].ExistingIID, plan.Issues[0].Profile = 1, "balanced"
 	plan.Issues[1].ExistingIID, plan.Issues[1].Profile = 2, "balanced"
-	if _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, issues, planComment{botID: gl.Bot.ID, runID: "s#2"}); err != nil {
+	if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, nil, plan, issues, planComment{botID: gl.Bot.ID, runID: "s#2"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tierLabels(gl.Labels(1)); !slices.Equal(got, []string{"agent-profile::balanced"}) {

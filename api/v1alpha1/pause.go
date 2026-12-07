@@ -71,7 +71,7 @@ func (w WorkflowSpec) RoleLabel(role LabelRole) string {
 var PauseKinds = []PauseKind{
 	PauseOwner, PauseCycle, PauseStuck, PauseNeedsInput, PauseRunFailed, PauseFindings, PauseReviewErrors,
 	PauseNotReviewed, PauseCIRed, PauseCICanceled, PauseMergeRequest, PauseMainRed, PauseConfig, PauseBudget, PauseCompanion,
-	PauseEmptyPlan, PauseRelease, PauseStalled,
+	PauseEmptyPlan, PauseRelease, PauseStalled, PauseCompanionMissing,
 }
 
 // ItemPauseKinds are the kinds of a problem with one issue: they hold that
@@ -80,7 +80,7 @@ var PauseKinds = []PauseKind{
 // milestone.
 var ItemPauseKinds = []PauseKind{
 	PauseCIRed, PauseCICanceled, PauseFindings, PauseReviewErrors, PauseNotReviewed, PauseRunFailed,
-	PauseNeedsInput, PauseMergeRequest, PauseCompanion, PauseStalled,
+	PauseNeedsInput, PauseMergeRequest, PauseCompanion, PauseStalled, PauseCompanionMissing,
 }
 
 // ItemKind says whether k holds one issue rather than pausing the milestone.
@@ -225,6 +225,18 @@ var pauseExits = map[PauseKind][]PauseExit{
 		{ID: "restart", Command: "restart", Target: ExitTargetImplement,
 			Does: "owners only: the operator deletes the agent pod and the run starts again (counted as an interruption); the pause ends once the run moves"},
 		exitSkip,
+	},
+	// A pending issue the plan gives a companion the milestone lacks: held
+	// before it starts.
+	PauseCompanionMissing: {
+		{ID: "replannedWithCompanion", Auto: true, When: "the milestone gets the companion's `/agent repo` line and the new plan gives the issue its companion",
+			Does: "the hold ends and the issue starts as a companion change when its turn comes"},
+		exitClosed,
+		{ID: "addRepoLine", GitLab: true, When: "add `/agent repo <project>` (with `merge` to let autopilot merge it) to the milestone description",
+			Does: "the milestone is planned again with the companion"},
+		{ID: "doneByHand", Label: LabelRoleDone, Target: ExitTargetImplement, When: "and close it, after making the change by hand",
+			Does: "the issue counts as merged, so the issues that wait for it can start"},
+		withDoes(exitSkip, "the issue is skipped and autopilot goes on without it; issues that depend on it wait until it is done by hand"),
 	},
 }
 

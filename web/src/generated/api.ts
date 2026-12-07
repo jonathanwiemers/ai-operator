@@ -3445,6 +3445,21 @@ export interface PlannedIssue {
    * +optional
    */
   profileWhy?: string;
+  /**
+   * MissingCompanion is the companion project the plan gave this issue
+   * although the milestone has no `/agent repo` line for it (as the
+   * project's crossRepo target names it, or as the plan wrote it when it is
+   * no target). Autopilot holds the pending issue (companionMissing) while
+   * it is set.
+   * +optional
+   */
+  missingCompanion?: string;
+  /**
+   * MissingCompanionTarget: MissingCompanion is one of the project's
+   * spec.crossRepo.targets, so a repo line on the milestone would give it.
+   * +optional
+   */
+  missingCompanionTarget?: boolean;
 }
 /**
  * AutopilotPhase is the state of an autopilot milestone.
@@ -3520,7 +3535,7 @@ export interface ReviewError {
 }
 /**
  * PauseKind is why autopilot paused.
- * +kubebuilder:validation:Enum=owner;cycle;stuck;needsInput;runFailed;findings;reviewErrors;notReviewed;ciRed;ciCanceled;mergeRequest;mainRed;config;budget;companion;emptyPlan;release;stalled
+ * +kubebuilder:validation:Enum=owner;cycle;stuck;needsInput;runFailed;findings;reviewErrors;notReviewed;ciRed;ciCanceled;mergeRequest;mainRed;config;budget;companion;emptyPlan;release;stalled;companionMissing
  */
 export type PauseKind = string;
 /**
@@ -3601,6 +3616,12 @@ export const PauseRelease: PauseKind = "release";
  * restarts did not help or the interruption cap is reached.
  */
 export const PauseStalled: PauseKind = "stalled";
+/**
+ * PauseCompanionMissing: the plan gives a pending issue a companion
+ * project the milestone has no `/agent repo` line for; the issue is held
+ * before it starts.
+ */
+export const PauseCompanionMissing: PauseKind = "companionMissing";
 /**
  * PauseResolver is who ended a pause (status.autopilot.resumedBy, the
  * autopilot.resumed history event).

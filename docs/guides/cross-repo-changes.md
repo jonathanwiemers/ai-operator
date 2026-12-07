@@ -88,6 +88,33 @@ is told once. An issue has at most one companion. Changing it starts no run.
 See [Labels](../reference/labels.md) and
 [Commands](../reference/commands.md).
 
+## When the plan needs a companion the milestone lacks
+
+Sometimes the planner gives an issue a companion that has no `/agent repo`
+line on the milestone. The issue is still created, with the plan's text but
+no `agent-repo::` label, and the plan comment says so:
+
+```text
+#14: the plan gives it the companion my-group/infra/cluster, which the milestone
+has no `/agent repo` line for. It is held until an owner adds the line, does
+the change by hand or drops the issue.
+```
+
+On autopilot, the issue is held as
+[`companionMissing`](pauses.md#companionmissing) before it starts, so no
+implementer runs without the companion. The other issues go on, and the
+milestone does not pause for it. You choose:
+
+- add `/agent repo my-group/infra/cluster merge` to the milestone
+  description. The milestone is planned again, the issue gets its companion,
+  and the hold ends;
+- make the change by hand, then set `agent::done` on the issue and close it;
+- `/agent skip #14`, or close the issue.
+
+A project that is no target of the `AgentProject` cannot be added with a
+repo line, so only the last two choices work. Without autopilot, you get the
+plan comment only.
+
 ## What you see
 
 **In the Desk**, a milestone with companion merge requests lists them under

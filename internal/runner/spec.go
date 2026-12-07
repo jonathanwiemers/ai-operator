@@ -130,7 +130,7 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 	s.done(agentResult(role, res, fmt.Sprintf("%d issues planned", len(plan.Issues))),
 		"session", res.SessionID, "costUSD", res.CostUSD, "planned", len(plan.Issues))
 	s = r.step(ctx, "apply plan", "planned", len(plan.Issues))
-	created, updated, skipped, err := applyPlan(ctx, s.log, gl, glProject, milestone, spec, targetProjects(targets), plan, issues,
+	created, updated, skipped, gaps, err := applyPlan(ctx, s.log, gl, glProject, milestone, spec, targetProjects(targets), plan, issues,
 		planComment{botID: project.Status.BotUserID, runID: r.run.id})
 	if err != nil {
 		return out, s.fail(err)
@@ -145,6 +145,7 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 		return out, s.fail(fmt.Errorf("listing milestone issues: %w", err))
 	}
 	out.Plan = planOrder(spec, plan, after)
+	markCompanionGaps(out.Plan, gaps)
 	kept := keepReleases(out.Plan, task.Status.Plan, after, spec.Workflow)
 	s.done(fmt.Sprintf("%d issues in plan order", len(out.Plan)), "issues", len(out.Plan), "keptReleaseDecisions", kept)
 	r.linkDependencies(ctx, gl, glProject, proj.ID, spec.Workflow, out.Plan, task.Status.Plan, after)
@@ -257,7 +258,7 @@ func keepReleases(plan, prev []aiv1.PlannedIssue, issues []gitlab.Issue, wf aiv1
 // The planner's decisions for an issue go into a comment of the bot on it
 // (planComment), with the reasons and alternatives, so they are discussed and
 // revisited where the rest of the conversation is.
-func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject string, m *gitlab.Milestone, spec aiv1.AgentProjectSpec, companions []string, plan SpecPlan, issues []gitlab.Issue, pc planComment) (created, updated, skipped int, err error) {
+func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject string, m *gitlab.Milestone, spec aiv1.AgentProjectSpec, companions []string, plan SpecPlan, issues []gitlab.Issue, pc planComment) (created, updated, skipped int, gaps map[string]companionGap, err error) {
 	wf := spec.Workflow
 	byIID := map[int64]*gitlab.Issue{}
 	keyToIID := map[string]int64{}
@@ -274,6 +275,10 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 		iid  int64
 	}
 	var unresolved []pending
+	var targets []aiv1.CrossRepoTarget
+	if spec.CrossRepo != nil {
+		targets = spec.CrossRepo.Targets
+	}
 	for _, item := range plan.Issues {
 		item.Key = slugKey(item.Key, item.Title)
 		release, why := releaseDecision(item)
@@ -287,7 +292,8 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			iid = keyToIID[item.Key]
 		}
 		var notes []string
-		if note := resolveRepo(&item, companions); note != "" {
+		note, gap := resolveRepo(&item, companions, targets, wf.CommandPrefix)
+		if note != "" {
 			notes = append(notes, note)
 			log.Info("dropped the plan's companion repository", "key", item.Key, "note", note)
 		}
@@ -307,18 +313,21 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			add, remove := tierLabelChange(spec, ex, item)
 			repoAdd, repoRemove, planOwned, err := repoLabelChange(ctx, gl, glProject, ex, item.Repo, pc.botID)
 			if err != nil {
-				return created, updated, skipped, err
+				return created, updated, skipped, gaps, err
 			}
 			add = append(add, repoAdd...)
 			if !planOwned {
 				item.Repo = "" // the description records only a label the plan set
+			}
+			if cur := repoLabel(ex.Labels); cur != "" && !slices.Contains(repoRemove, cur) {
+				gap = nil // an owner's label gives the issue its companion
 			}
 			desc, missing = renderIssue(spec, item, keyToIID)
 			if err := gitlab.RetryTransient(ctx, func() error {
 				_, err := gl.UpdateIssue(ctx, glProject, iid, gitlab.UpdateIssueOptions{Title: item.Title, Description: desc, AddLabels: add, RemoveLabels: append(remove, repoRemove...)})
 				return err
 			}); err != nil {
-				return created, updated, skipped, fmt.Errorf("updating issue #%d: %w", iid, err)
+				return created, updated, skipped, gaps, fmt.Errorf("updating issue #%d: %w", iid, err)
 			}
 			updated++
 			log.Info("issue updated", "iid", iid, "key", item.Key, "repo", item.Repo)
@@ -344,7 +353,7 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 				isNew = err == nil
 				return err
 			}); err != nil {
-				return created, updated, skipped, fmt.Errorf("creating issue %q: %w", item.Title, err)
+				return created, updated, skipped, gaps, fmt.Errorf("creating issue %q: %w", item.Title, err)
 			}
 			iid = is.IID
 			created++
@@ -357,9 +366,15 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			isNew = false
 			return err
 		}); err != nil {
-			return created, updated, skipped, err
+			return created, updated, skipped, gaps, err
 		}
 		keyToIID[item.Key] = iid
+		if gap != nil {
+			if gaps == nil {
+				gaps = map[string]companionGap{}
+			}
+			gaps[item.Key] = *gap
+		}
 		if missing {
 			unresolved = append(unresolved, pending{item, iid})
 		}
@@ -372,10 +387,10 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			_, err := gl.UpdateIssue(ctx, glProject, p.iid, gitlab.UpdateIssueOptions{Description: desc})
 			return err
 		}); err != nil {
-			return created, updated, skipped, fmt.Errorf("linking dependencies of #%d: %w", p.iid, err)
+			return created, updated, skipped, gaps, fmt.Errorf("linking dependencies of #%d: %w", p.iid, err)
 		}
 	}
-	return created, updated, skipped, nil
+	return created, updated, skipped, gaps, nil
 }
 
 // findPlanned returns the milestone's issue with the plan key, or nil.
