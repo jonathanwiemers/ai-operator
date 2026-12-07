@@ -242,13 +242,9 @@ func syncKind(full bool, viaSet string) string {
 
 // fullSyncDue reports whether a project that receives deliveries needs a full
 // sync now: a delivery came that the last one did not cover, it is
-// webhook.fallbackInterval old, it failed, or the spec changed since. With
-// only settling milestones, the fallback is at least settleInterval.
+// webhook.fallbackInterval old, it failed, or the spec changed since.
 func (r *AgentProjectReconciler) fullSyncDue(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec, lastDelivery, now time.Time) bool {
 	fallback := spec.Webhook.FallbackInterval.Duration
-	if onlySettling(project) {
-		fallback = max(fallback, settleInterval)
-	}
 	last := project.Status.LastSyncTime
 	synced := meta.FindStatusCondition(project.Status.Conditions, "Synced")
 	r.mu.Lock()
@@ -420,7 +416,6 @@ func (r *AgentProjectReconciler) sync(ctx context.Context, project *aiv1.AgentPr
 		return err
 	}
 	defer countGitLabRequests(project.Name, gl)
-	var poll *projectPoll
 	if c, ok := gl.(interface{ Stats() gitlab.Stats }); ok {
 		// What a poll costs GitLab; retries mean it pushed back.
 		defer func() {
@@ -429,14 +424,10 @@ func (r *AgentProjectReconciler) sync(ctx context.Context, project *aiv1.AgentPr
 			if st.Retries > 0 {
 				lvl = 0
 			}
-			settled := 0
-			if poll != nil {
-				settled = poll.settled
-			}
-			log.FromContext(ctx).V(lvl).Info("GitLab poll done", "requests", st.Requests, "retries", st.Retries, "settling", settled)
+			log.FromContext(ctx).V(lvl).Info("GitLab poll done", "requests", st.Requests, "retries", st.Retries)
 		}()
 	}
-	poll, err = r.newProjectPoll(ctx, gl, project, spec, started)
+	poll, err := r.newProjectPoll(ctx, gl, project, spec, started)
 	if err != nil {
 		return err
 	}

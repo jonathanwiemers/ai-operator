@@ -178,31 +178,17 @@ func TestExplicitProjectNextToACurrentSetPollsAsBefore(t *testing.T) {
 	e.wantDeliveries(metav1.ConditionTrue, "Receiving", clk.Now().Add(-3*time.Minute))
 }
 
-// settling gives the child the counts of a project whose only milestone
-// settles, as its last full sync left them.
-func (c *childEnv) settling() {
-	c.t.Helper()
+// A child whose only milestones are done syncs at the fallback interval like
+// any other: its done milestones count as active and wait for no window.
+func TestSetChildWithOnlyDoneMilestonesSyncsEveryFallbackInterval(t *testing.T) {
+	c := newChildEnv(t)
 	p := c.project()
-	p.Status.ActiveMilestones, p.Status.SettlingMilestones = 0, 1
+	p.Status.ActiveMilestones = 1
 	if err := c.c.Status().Update(c.ctx, &p); err != nil {
-		c.t.Fatal(err)
+		t.Fatal(err)
 	}
-}
-
-func TestSetChildWithOnlySettlingMilestonesSyncsEverySettleInterval(t *testing.T) {
-	c := newChildEnv(t)
-	c.settling()
-	// The last full sync was at 12:00: no request at 12:10, the fallback
-	// interval, a full sync at 12:15, settleInterval.
-	c.childPolls(skip, skip, skip, skip, skip, skip, skip, skip, skip, skip, skip, skip, skip, skip, F)
-}
-
-func TestSetChildWithOnlySettlingMilestonesSyncsADeliveryAtOnce(t *testing.T) {
-	c := newChildEnv(t)
-	c.settling()
-	c.childPolls(skip, skip)
-	c.r.Deliveries.Record(shop)
-	c.childPolls(F)
+	// The last full sync was at 12:00; the fallback interval is 10m.
+	c.childPolls(skip, skip, skip, skip, skip, skip, skip, skip, skip, F)
 }
 
 // setEntries replaces the set's status entries.

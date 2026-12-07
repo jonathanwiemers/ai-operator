@@ -117,10 +117,10 @@ func TestRestartSpecTaskWithoutAutopilot(t *testing.T) {
 	}
 }
 
-// The pilot kept for the retrospective and drafts after the autopilot is
-// done can be restarted too; the note goes to the tracking issue.
+// The pilot kept for the retrospective after the autopilot is done can be
+// restarted too; the note goes to the tracking issue.
 func TestRestartCoordinateTaskAfterAutopilotDone(t *testing.T) {
-	e := newDraftEnv(t)
+	e := newRetroAskedEnv(t)
 	if st := e.tasks()[specTaskName]; !autopilotDone(&st) {
 		t.Fatal("expected a finished autopilot")
 	}

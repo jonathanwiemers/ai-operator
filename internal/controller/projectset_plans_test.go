@@ -26,12 +26,11 @@ func agentPlan(name, project, set string) *aiv1.AgentPlan {
 	return p
 }
 
-// Plans are work: they bring up a dormant entry's child and keep a settling
+// Plans are work: they bring up a dormant entry's child and keep an idle
 // child active, but not when another AgentProject holds the name.
 func TestProjectSetPlanPlansCountAsWork(t *testing.T) {
 	set := planSet()
-	settling := agentProject("agents", "shop", "jo.wiemers/shop", set)
-	settling.Status.SettlingMilestones = 1
+	child := agentProject("agents", "shop", "jo.wiemers/shop", set)
 	cases := []struct {
 		name       string
 		path       string
@@ -46,9 +45,9 @@ func TestProjectSetPlanPlansCountAsWork(t *testing.T) {
 			aiv1.ProjectSetActive, "tools-foo", "kept: 1 plan"},
 		{"dormant entry without a plan", "jo.wiemers/tools/foo", nil, false, map[string]int{"other": 1},
 			aiv1.ProjectSetDormant, "", "no milestone with the spec marker, ready issue or task"},
-		{"settling child with plans", "jo.wiemers/shop", []aiv1.AgentProject{settling}, false, map[string]int{"shop": 2},
+		{"child with plans", "jo.wiemers/shop", []aiv1.AgentProject{child}, false, map[string]int{"shop": 2},
 			aiv1.ProjectSetActive, "shop", "kept: 2 plans"},
-		{"plan next to a ready issue", "jo.wiemers/shop", []aiv1.AgentProject{settling}, true, map[string]int{"shop": 1},
+		{"plan next to a ready issue", "jo.wiemers/shop", []aiv1.AgentProject{child}, true, map[string]int{"shop": 1},
 			aiv1.ProjectSetActive, "shop", ""},
 		{"plans of a project outside the set", "jo.wiemers/shop", []aiv1.AgentProject{agentProject("agents", "shop", "other/shop", nil)},
 			false, map[string]int{"shop": 1}, aiv1.ProjectSetDormant, "", "no milestone with the spec marker, ready issue or task"},

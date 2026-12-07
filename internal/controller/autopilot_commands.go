@@ -12,8 +12,27 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
+	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
 )
+
+// trackingNotes lists the tracking issue's notes into a.notes, once per
+// poll. It reports false when there are none to read: no tracking issue,
+// it is gone (trackingGone), or listing failed.
+func (a *autopilot) trackingNotes(ctx context.Context) (bool, error) {
+	if a.notes != nil || a.ap.TrackingIssueIID == 0 {
+		return a.notes != nil, nil
+	}
+	notes, err := a.gl.ListIssueNotes(ctx, a.spec.GitLab.Project, a.ap.TrackingIssueIID)
+	if a.trackingGone(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("listing notes of the tracking issue #%d: %w", a.ap.TrackingIssueIID, err)
+	}
+	a.notes = append([]gitlab.Note{}, notes...)
+	return true, nil
+}
 
 // commands handles "/agent pause|resume|skip #N" on the tracking issue and
 // answers any other command once, in its thread; then the pilot's accepted

@@ -185,12 +185,10 @@ func planProjectSet(in projectSetInput) projectSetPlan {
 			plan.Entries = append(plan.Entries, e)
 			continue
 		}
-		// A child whose milestones all settle is idle: their tasks and
-		// markers do not count, a ready issue does.
-		work := ready[path] || !onlySettling(child) && (in.TaskCounts[name] > 0 ||
-			(reErr == nil && projectSetSelects(sel, titleRE, dp.Milestones)))
-		// Plans count always, settling or not: the child keeps them. Plans of
-		// an AgentProject outside the set that holds the name are its own.
+		work := ready[path] || in.TaskCounts[name] > 0 ||
+			(reErr == nil && projectSetSelects(sel, titleRE, dp.Milestones))
+		// Plans count always: the child keeps them. Plans of an
+		// AgentProject outside the set that holds the name are its own.
 		var plans int
 		if p := byName[name]; p == nil || p == adopt || metav1.IsControlledBy(p, set) {
 			plans = in.PlanCounts[name]

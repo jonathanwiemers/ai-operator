@@ -24,7 +24,6 @@ type Deliveries struct {
 	last    map[types.NamespacedName]time.Time
 	event   map[types.NamespacedName]time.Time
 	expect  map[types.NamespacedName]time.Time
-	notes   map[types.NamespacedName]map[int64]time.Time
 	noted   map[types.NamespacedName]map[int64]bool
 	ready   map[types.NamespacedName][]ReadyMR
 	deps    map[types.NamespacedName]bool
@@ -45,16 +44,16 @@ const MaxReady = 100
 // taken for the heartbeat.
 const HeartbeatWindow = time.Minute
 
-// MaxNotes is how many issues' note times are kept per AgentProject; a new
-// issue drops the one with the oldest note.
+// MaxNotes is how many issues with a renovate note wait per AgentProject for
+// its next take; more are dropped.
 const MaxNotes = 100
 
 // NewDeliveries returns an empty record that takes the time from clk.
 func NewDeliveries(clk clock.PassiveClock) *Deliveries {
 	return &Deliveries{Clock: clk, started: clk.Now(), last: map[types.NamespacedName]time.Time{}, event: map[types.NamespacedName]time.Time{},
-		expect: map[types.NamespacedName]time.Time{}, notes: map[types.NamespacedName]map[int64]time.Time{},
-		noted: map[types.NamespacedName]map[int64]bool{},
-		ready: map[types.NamespacedName][]ReadyMR{}, deps: map[types.NamespacedName]bool{}}
+		expect: map[types.NamespacedName]time.Time{},
+		noted:  map[types.NamespacedName]map[int64]bool{},
+		ready:  map[types.NamespacedName][]ReadyMR{}, deps: map[types.NamespacedName]bool{}}
 }
 
 // Record notes a valid delivery that tells of a change for the AgentProject
@@ -114,28 +113,6 @@ func (d *Deliveries) Last(n types.NamespacedName) (time.Time, bool) {
 	return t, ok
 }
 
-// RecordNote notes a note event on the issue issueIID of the AgentProject n
-// now.
-func (d *Deliveries) RecordNote(n types.NamespacedName, issueIID int64) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	m := d.notes[n]
-	if m == nil {
-		m = map[int64]time.Time{}
-		d.notes[n] = m
-	}
-	if _, ok := m[issueIID]; !ok && len(m) >= MaxNotes {
-		oldest := int64(-1)
-		for iid, t := range m {
-			if oldest < 0 || t.Before(m[oldest]) {
-				oldest = iid
-			}
-		}
-		delete(m, oldest)
-	}
-	m[issueIID] = d.Clock.Now()
-}
-
 // RecordRenovateNote notes a note event on the issue issueIID of the
 // AgentProject n whose text names renovate, a possible "/agent renovate"
 // the Dependencies task answers. MaxNotes issues at most wait for a take.
@@ -158,15 +135,6 @@ func (d *Deliveries) TakeRenovateNotes(n types.NamespacedName) []int64 {
 	iids := slices.Sorted(maps.Keys(d.noted[n]))
 	delete(d.noted, n)
 	return iids
-}
-
-// NoteAt returns when the last note event on the issue issueIID of the
-// AgentProject n arrived, and false when none is kept.
-func (d *Deliveries) NoteAt(n types.NamespacedName, issueIID int64) (time.Time, bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	t, ok := d.notes[n][issueIID]
-	return t, ok
 }
 
 // RecordReady notes that the merge request of m was marked ready in the

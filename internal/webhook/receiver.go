@@ -1,8 +1,9 @@
 // Package webhook receives the deliveries of GitLab project hooks. A delivery
 // is only a wake-up call: it names the project to sync now, and counts only
-// with the project's secret token. Beyond the project, only a note event's
-// issue IID (Deliveries.RecordNote) and a merge request's draft to ready
-// change (Deliveries.RecordReady) are used.
+// with the project's secret token. Beyond the project, only the issue IID of
+// a note event that names renovate (Deliveries.RecordRenovateNote), a merge
+// request's draft to ready change (Deliveries.RecordReady) and a dependency
+// update branch (Deliveries.RecordDependencies) are used.
 package webhook
 
 import (
@@ -148,11 +149,8 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				heartbeats++
 				continue
 			}
-			if noteIID > 0 {
-				r.Deliveries.RecordNote(name, noteIID)
-				if renovateNote {
-					r.Deliveries.RecordRenovateNote(name, noteIID)
-				}
+			if renovateNote {
+				r.Deliveries.RecordRenovateNote(name, noteIID)
 			}
 			if isReady {
 				r.Deliveries.RecordReady(name, ready)

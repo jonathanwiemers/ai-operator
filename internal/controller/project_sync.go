@@ -3,7 +3,9 @@ package controller
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -28,7 +30,6 @@ type projectPoll struct {
 	started time.Time
 	titleRE *regexp.Regexp
 	prefix  string
-	settled int // settling milestones this poll left alone
 	// rateLimit is the poll's unwrapped client, for its token's rate limit
 	// reading; nil when it has none.
 	rateLimit rateLimiter
@@ -160,7 +161,7 @@ func (p *projectPoll) syncMilestones(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing milestones: %w", err)
 	}
-	var active, settling int32
+	var active int32
 	p.descriptions = map[int64]string{}
 	p.openMilestones = map[int64]bool{}
 	for _, m := range milestones {
@@ -187,11 +188,7 @@ func (p *projectPoll) syncMilestones(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if autopilotSettling(task, r.now()) {
-			settling++
-		} else {
-			active++
-		}
+		active++
 		p.keep[task.Name] = true
 		p.byMilestone[m.IID] = task
 		p.specTasks = append(p.specTasks, task)
@@ -199,7 +196,7 @@ func (p *projectPoll) syncMilestones(ctx context.Context) error {
 			p.autopilots[m.IID] = task
 		}
 	}
-	project.Status.ActiveMilestones, project.Status.SettlingMilestones = active, settling
+	project.Status.ActiveMilestones, project.Status.SettlingMilestones = active, 0
 	r.requirements.note(store.ProjectKey{Namespace: project.Namespace, Name: project.Name}, requirements)
 	// One autopilot drives the main-red issue (the main-red lane): the
 	// oldest milestone that is not done.
@@ -413,19 +410,9 @@ func (ph autopilotPhase) run(ctx context.Context) {
 	r, gl, gate, project, spec := ph.r, ph.gl, ph.gate, ph.project, ph.spec
 	tasks, keep, byMilestone, pilots, descriptions, ahead := ph.tasks, ph.keep, ph.byMilestone, ph.pilots, ph.descriptions, ph.ahead
 	autopilots, specTasks, lane, implTasks, homeMRs := ph.autopilots, ph.specTasks, ph.lane, ph.implTasks, ph.homeMRs
-	// A settling milestone syncs only when due or woken (settleSkip). Its
-	// decisions are recorded; the watermark catches up once it leaves settling.
-	now, skip := r.now(), map[int64]bool{}
 	for _, st := range specTasks {
-		if skip[st.Spec.Milestone.IID] = r.settleSkip(project, st, now); skip[st.Spec.Milestone.IID] {
-			ph.settled++
-			continue
-		}
 		if err := r.syncRevisits(ctx, gl, gate, project, spec, st); err != nil {
 			ph.errs = append(ph.errs, fmt.Errorf("revisits of milestone %q: %w", st.Spec.Milestone.Title, err))
-		}
-		if autopilotSettling(st, now) {
-			continue
 		}
 		if err := r.syncDecisions(ctx, gl, project, spec, st); err != nil {
 			ph.errs = append(ph.errs, fmt.Errorf("decisions of milestone %q: %w", st.Spec.Milestone.Title, err))
@@ -441,10 +428,9 @@ func (ph autopilotPhase) run(ctx context.Context) {
 	if err := r.syncCompanions(ctx, gl, project, spec, tasks.Items, homeMRs, autopilots, byMilestone, keep); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("companions: %w", err))
 	}
-	for _, st := range autopilots {
-		if skip[st.Spec.Milestone.IID] {
-			continue
-		}
+	// Oldest milestone first: a done one closes before the newer ones.
+	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
+		st := autopilots[iid]
 		if err := r.syncAutopilot(ctx, gl, gate, project, spec, st, implTasks, pilots[st.Spec.Milestone.IID], st == lane, ahead[st.Spec.Milestone.IID], byMilestone); err != nil {
 			ph.errs = append(ph.errs, fmt.Errorf("autopilot of milestone %q: %w", st.Spec.Milestone.Title, err))
 		}

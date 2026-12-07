@@ -134,7 +134,6 @@ func TestRenovateOnTrackingIssueAnsweredOnce(t *testing.T) {
 	tracking := e.autopilot().TrackingIssueIID
 	before := len(botComments(e, tracking))
 	renovateOn(e, tracking, alice)
-	e.r.Deliveries.RecordNote(shopName, tracking)
 	e.reconcile()
 	e.reconcile()
 	comments := botComments(e, tracking)

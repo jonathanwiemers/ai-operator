@@ -40,15 +40,13 @@ func countComments(e *projectEnv, iid int64, part string) int {
 }
 
 // retroDone puts the pilot's retrospective on the pilot and lets the next
-// poll copy it to the spec task and delete the pilot, which stays while its
-// follow-ups are open.
+// poll copy it to the spec task and delete the pilot.
 func retroDone(e *projectEnv, retro aiv1.PilotRetrospective) {
 	e.t.Helper()
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) { s.Pilot = &aiv1.PilotStatus{Retrospective: retro.DeepCopy()} })
 	e.reconcile()
-	open := !retro.FollowUpsSettled(e.r.Now())
-	if _, ok := e.tasks()[pilotTaskName]; ok != open {
-		e.t.Fatalf("the pilot goes after its retrospective, once its follow-ups are settled (open %v): %v", open, keys(e.tasks()))
+	if _, ok := e.tasks()[pilotTaskName]; ok {
+		e.t.Fatalf("the pilot goes once its retrospective is on the spec task: %v", keys(e.tasks()))
 	}
 }
 
@@ -86,9 +84,6 @@ func TestDoneAutopilotWaitsForTheFollowUps(t *testing.T) {
 		{"a week later", func(e *projectEnv, _ int64) { e.gl.Clock = e.gl.Clock.Add(aiv1.FollowUpWindow) }},
 		{"dismissed by an owner", func(e *projectEnv, retro int64) {
 			e.gl.AddReply(e.autopilot().TrackingIssueIID, retro, alice, "create none")
-			// The next due settling poll dismisses them; the next is a full sync.
-			e.gl.Clock = e.gl.Clock.Add(settleInterval)
-			e.reconcile()
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

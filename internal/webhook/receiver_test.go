@@ -251,22 +251,22 @@ func TestLoggedValuesAreClipped(t *testing.T) {
 	}
 }
 
-func TestNoteOnAnIssueIsRecorded(t *testing.T) {
+func TestRenovateNoteOnAnIssueIsRecorded(t *testing.T) {
 	cases := []struct {
 		name, body string
 		want       bool
 	}{
-		{"note on an issue", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"},"issue":{"iid":7}}`, true},
-		{"note on a merge request", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"MergeRequest"},"merge_request":{"iid":7}}`, false},
-		{"issue event", `{"object_kind":"issue","project":{"path_with_namespace":"group/app"},"object_attributes":{"iid":7},"issue":{"iid":7}}`, false},
-		{"note without an issue", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"}}`, false},
-		{"odd issue field", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"},"issue":"7"}`, false},
+		{"note on an issue", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","noteable_type":"Issue"},"issue":{"iid":7}}`, true},
+		{"note on a merge request", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","noteable_type":"MergeRequest"},"merge_request":{"iid":7}}`, false},
+		{"issue event", `{"object_kind":"issue","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","iid":7},"issue":{"iid":7}}`, false},
+		{"note without an issue", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","noteable_type":"Issue"}}`, false},
+		{"odd issue field", `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","noteable_type":"Issue"},"issue":"7"}`, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := standard(t)
 			e.expect(t, e.deliver(http.MethodPost, c.body, goodToken), http.StatusAccepted, app)
-			if _, ok := e.deliveries.NoteAt(app, 7); ok != c.want {
+			if ok := slices.Contains(e.deliveries.TakeRenovateNotes(app), 7); ok != c.want {
 				t.Errorf("note on #7 recorded: %v, want %v", ok, c.want)
 			}
 		})
@@ -352,9 +352,9 @@ func TestDependencyBranchDeliveryIsRecorded(t *testing.T) {
 
 func TestRefusedNoteIsNotRecorded(t *testing.T) {
 	e := standard(t)
-	body := `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"},"issue":{"iid":7}}`
+	body := `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","noteable_type":"Issue"},"issue":{"iid":7}}`
 	e.expect(t, e.deliver(http.MethodPost, body, otherTok), http.StatusUnauthorized)
-	if _, ok := e.deliveries.NoteAt(app, 7); ok {
+	if got := e.deliveries.TakeRenovateNotes(app); len(got) != 0 {
 		t.Error("a refused note was recorded")
 	}
 }
@@ -508,10 +508,10 @@ func TestTokenOfAnotherSetIsRefused(t *testing.T) {
 
 func TestReplayedDeliveryOnlyWakesAgain(t *testing.T) {
 	// There is no delivery ID to deduplicate on: a replay is one more wake,
-	// which the Waker coalesces, and the note's time is taken again.
+	// which the Waker coalesces, and the note is recorded once.
 	// Commands are deduplicated by GitLab's note IDs, not by deliveries.
 	e := standard(t)
-	body := `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"noteable_type":"Issue"},"issue":{"iid":7}}`
+	body := `{"object_kind":"note","project":{"path_with_namespace":"group/app"},"object_attributes":{"note":"/agent renovate","noteable_type":"Issue"},"issue":{"iid":7}}`
 	for range 2 {
 		if rec := e.deliver(http.MethodPost, body, goodToken); rec.Code != http.StatusAccepted {
 			t.Fatalf("status = %d", rec.Code)
@@ -520,7 +520,7 @@ func TestReplayedDeliveryOnlyWakesAgain(t *testing.T) {
 	if !slices.Equal(e.woken, []types.NamespacedName{app, app}) {
 		t.Errorf("woken = %v, want app twice", e.woken)
 	}
-	if _, ok := e.deliveries.NoteAt(app, 7); !ok {
-		t.Error("the note was not recorded")
+	if got := e.deliveries.TakeRenovateNotes(app); !slices.Equal(got, []int64{7}) {
+		t.Errorf("renovate notes = %v, want [7] once", got)
 	}
 }

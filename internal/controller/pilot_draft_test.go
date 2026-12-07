@@ -12,10 +12,10 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 )
 
-// newDraftEnv is a finished autopilot milestone owned by alice (and her
-// Desk subject) whose pilot posted a retrospective with three follow-ups
-// just now.
-func newDraftEnv(t *testing.T) *projectEnv {
+// newRetroAskedEnv is a finished autopilot milestone owned by alice (and her
+// Desk subject) whose pilot was asked for the retrospective and is still
+// writing it.
+func newRetroAskedEnv(t *testing.T) *projectEnv {
 	t.Helper()
 	e := newPilotEnv(t)
 	e.gl.Milestones[0].Description += "\n/agent owner-subjects alice@example.com"
@@ -23,21 +23,41 @@ func newDraftEnv(t *testing.T) *projectEnv {
 	finishAutopilot(e)
 	e.reconcile()
 	e.reconcile()
-	request := e.pilot().Spec.Source.Retrospective
-	if request == 0 {
+	if e.pilot().Spec.Source.Retrospective == 0 {
 		t.Fatalf("the retrospective is asked for: %+v", e.pilot().Spec)
 	}
-	posted := metav1.NewTime(e.r.Now())
-	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
-		s.Run.ObservedRunRequest = request
-		s.Pilot = &aiv1.PilotStatus{Retrospective: &aiv1.PilotRetrospective{NoteID: 42, PostedAt: &posted, OwnerIDs: []int64{alice.ID},
-			FollowUps: []aiv1.PilotFollowUp{{Title: "Docs", Body: "Write them."}, {Title: "Flaky test"}, {Title: "Cleanup"}}}}
-	})
-	e.reconcile()
 	return e
 }
 
-// chatCommand hands a Desk command to the pilot and reconciles.
+// draftRetro is the retrospective of newDraftEnv: three follow-ups.
+func draftRetro(posted metav1.Time) *aiv1.PilotRetrospective {
+	return &aiv1.PilotRetrospective{NoteID: 42, PostedAt: &posted, OwnerIDs: []int64{alice.ID},
+		FollowUps: []aiv1.PilotFollowUp{{Title: "Docs", Body: "Write them."}, {Title: "Flaky test"}, {Title: "Cleanup"}}}
+}
+
+// newDraftEnv is newRetroAskedEnv once the pilot posted a retrospective with
+// three follow-ups, just before the poll that copies it to the spec task:
+// the pilot is still there. That poll deletes the pilot, so chatCommand
+// applies the Desk commands without a poll.
+func newDraftEnv(t *testing.T) *projectEnv {
+	t.Helper()
+	e := newRetroAskedEnv(t)
+	request := e.pilot().Spec.Source.Retrospective
+	posted := metav1.NewTime(e.r.Now())
+	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
+		s.Run.ObservedRunRequest = request
+		s.Pilot = &aiv1.PilotStatus{Retrospective: draftRetro(posted)}
+	})
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+		if s.Pilot == nil {
+			s.Pilot = &aiv1.PilotStatus{}
+		}
+		s.Pilot.Retrospective = draftRetro(posted)
+	})
+	return e
+}
+
+// chatCommand hands a Desk command to the pilot and applies it.
 func (e *projectEnv) chatCommand(id int64, author, body string) {
 	e.t.Helper()
 	pilot := e.pilot()
@@ -45,7 +65,10 @@ func (e *projectEnv) chatCommand(id int64, author, body string) {
 	if err := e.c.Update(e.ctx, &pilot); err != nil {
 		e.t.Fatal(err)
 	}
-	e.reconcile()
+	project := e.project()
+	if err := e.r.applyPilotChatCommands(e.ctx, e.gl, &project, project.Spec.WithDefaults(), e.task(specTaskName), &pilot); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // chatAnswer is the operator's answer to the Desk message id.
@@ -58,37 +81,23 @@ func chatAnswer(task aiv1.AgentTask, id int64) string {
 	return ""
 }
 
-func TestPilotStaysWhileFollowUpsAreOpen(t *testing.T) {
-	e := newDraftEnv(t)
-	if _, ok := e.tasks()[pilotTaskName]; !ok {
-		t.Fatalf("the pilot stays while the follow-ups are open: %v", keys(e.tasks()))
-	}
-	if ps := e.tasks()[specTaskName].Status.Pilot; ps == nil || ps.Retrospective == nil || len(ps.Retrospective.FollowUps) != 3 {
-		t.Fatalf("the retrospective is on the spec task: %+v", ps)
-	}
-	runs := e.pilot().Spec.RunRequest
+func TestPilotGoesOnceTheRetrospectiveIsOnTheSpecTask(t *testing.T) {
+	e := newRetroAskedEnv(t)
 	e.reconcile()
-	if p := e.pilot(); p.Spec.RunRequest != runs || p.Spec.Source.FollowUpDraft != nil {
-		t.Fatalf("the kept pilot starts no run by itself: %d → %+v", runs, p.Spec)
+	if _, ok := e.tasks()[pilotTaskName]; !ok {
+		t.Fatalf("the pilot stays while it writes the retrospective: %v", keys(e.tasks()))
 	}
-
-	// Opened and taken over: settled, and the pilot goes.
-	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
-		s.Pilot.Retrospective.Created = map[string]int64{"1": 20, "2": 21}
-		s.Pilot.Retrospective.Taken = map[string]int64{"3": 9}
+	request := e.pilot().Spec.Source.Retrospective
+	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
+		s.Run.ObservedRunRequest = request
+		s.Pilot = &aiv1.PilotStatus{Retrospective: draftRetro(metav1.NewTime(e.r.Now()))}
 	})
 	e.reconcile()
-	if _, ok := e.tasks()[pilotTaskName]; ok {
-		t.Fatalf("the pilot goes once the follow-ups are settled: %v", keys(e.tasks()))
+	if ps := e.task(specTaskName).Status.Pilot; ps == nil || ps.Retrospective == nil || len(ps.Retrospective.FollowUps) != 3 {
+		t.Fatalf("the retrospective is on the spec task: %+v", ps)
 	}
-}
-
-func TestPilotGoesWhenTheFollowUpWindowEnds(t *testing.T) {
-	e := newDraftEnv(t)
-	e.advance(aiv1.FollowUpWindow)
-	e.reconcile()
 	if _, ok := e.tasks()[pilotTaskName]; ok {
-		t.Fatalf("the pilot goes once the window to open the follow-ups is over: %v", keys(e.tasks()))
+		t.Fatalf("the pilot goes once its retrospective is on the spec task, open follow-ups or not: %v", keys(e.tasks()))
 	}
 }
 

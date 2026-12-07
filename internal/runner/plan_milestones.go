@@ -198,8 +198,8 @@ func planMilestoneState(m gitlab.Milestone, t *aiv1.AgentTask, first bool) strin
 		}
 	}
 	switch {
-	case ap.Phase == aiv1.AutopilotDone && ap.SettleSyncedAt != nil && m.State != "closed":
-		return "settling"
+	case ap.Phase == aiv1.AutopilotDone && m.State != "closed":
+		return "finishing"
 	case ap.Phase == aiv1.AutopilotDone:
 		return "done"
 	case ap.Phase == aiv1.AutopilotPaused && ap.PausedReason != "":

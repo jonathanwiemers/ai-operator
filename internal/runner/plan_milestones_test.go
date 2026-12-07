@@ -60,14 +60,14 @@ func TestPlanMilestoneStatesAndQueue(t *testing.T) {
 	}{{2, "closed"}, {3, "active"}, {4, "active"}, {5, "active"}, {6, "active"}, {7, "active"}, {8, "active"}, {9, "active"}} {
 		gl.Milestones = append(gl.Milestones, gitlab.Milestone{IID: m.iid, Title: fmt.Sprintf("M%d", m.iid), State: m.state})
 	}
-	mark, settled := metav1.NewTime(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)), metav1.Now()
+	mark := metav1.NewTime(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
 	tasks := []aiv1.AgentTask{
 		planSpecTask(2, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, Items: planItems(2, 2)}),
 		planSpecTask(3, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: planItems(7, 3)}),
 		planSpecTask(4, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, StartRequestedBy: "@alice", StartRequestedAt: &mark}),
 		planSpecTask(5, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PausedReason: "CI on main\nis red", Items: planItems(2, 0)}),
 		planSpecTask(6, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}),
-		planSpecTask(7, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, SettleSyncedAt: &settled, Items: planItems(1, 1)}),
+		planSpecTask(7, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, Items: planItems(1, 1)}),
 		planSpecTask(9, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotOff}),
 	}
 	dir := t.TempDir()
@@ -81,7 +81,7 @@ func TestPlanMilestoneStatesAndQueue(t *testing.T) {
 		5: {"paused: CI on main is red", "2nd of 4 in the autopilot queue"},
 		4: {"waiting for its turn", "3rd of 4 in the autopilot queue"},
 		6: {"waiting for its turn", "4th of 4 in the autopilot queue"},
-		7: {"settling", "not in the autopilot queue"},
+		7: {"finishing", "not in the autopilot queue"},
 		8: {"no autopilot", "not in the autopilot queue"},
 		9: {"no autopilot", "not in the autopilot queue"},
 	}
