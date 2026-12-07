@@ -105,10 +105,18 @@ A merge request that is merged or closed leaves the list.
 
 The **Dependencies** page in the sidebar, after Plans, lists the open
 Renovate merge requests of all enabled projects. Each project also has a
-**Dependencies** tab after Loose issues. Both show the merge request, its
-verdict, CI state, when it was assessed and its cost. Open a row to read the
-three answers, the extra bumps and the estimated lines. Risky merge requests
-come first.
+**Dependencies** tab after Loose issues. Both show one line per merge request: its
+verdict, state, CI and when it was assessed. Risky merge requests come first.
+`!N` opens GitLab. The title opens the merge request's own page, which shows:
+
+- the verdict, state, CI, assessed time and cost (the cost moved there from
+  the table);
+- the reason, or the reason it waits for you;
+- the three answers;
+- details such as the author, branch, heads, extra bumps, estimated lines and
+  the assessment note;
+- the queue fix, when there is one;
+- the ⋯ menu in its header.
 
 The page filters by project and verdict. The page and the tab appear only
 while a project has `dependencyUpdates.enabled`.
@@ -150,7 +158,7 @@ These stay out of the queue until an owner acts:
 - An issue that left the queue unmerged.
 
 Such a merge request shows **Waiting for you** with the reason, and an Inbox
-entry whose link opens the project's Dependencies tab with the row expanded.
+entry whose link opens the merge request's page.
 
 ## Go ahead, Close MR and Dismiss
 

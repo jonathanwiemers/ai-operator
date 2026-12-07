@@ -105,7 +105,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
 const mrs = (page: Page) => page.locator('main [data-dependency-verdict]')
 const mrOrder = async (page: Page) => (await mrs(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-dependency-verdict')))).join(',')
 
-test('the page lists two projects in the verdict order, filters by project and expands a row@1280', journeyAt(1280), async ({ page, baseURL }) => {
+test('the page lists two projects in the verdict order, filters by project and a title opens its page@1280', journeyAt(1280), async ({ page, baseURL }) => {
   const s = await open(page, baseURL, '/dependencies')
   await expect(page.getByRole('heading', { name: 'Dependencies', level: 1 })).toBeVisible()
   // The rail: Dependencies right after Plans, lit on its page.
@@ -118,18 +118,17 @@ test('the page lists two projects in the verdict order, filters by project and e
   await expect(mrs(page).first()).toHaveText('Risky')
   await expect(page.locator('main [data-dependency-verdict="46"]')).toHaveText('Pending')
 
-  await page.locator('[data-dependency-expand="12"]').click()
-  const details = page.locator('[data-dependency-details="12"]')
-  await expect(details).toContainText('zod 4 changes the error API')
-  await expect(details).toContainText('renovate-bot')
-  await expect(details).toContainText('@hookform/resolvers 3.9.0 → 5.0.1')
-  await expect(details.getByRole('link', { name: '!13' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/bloop/-/merge_requests/13')
-  await expect(details).toContainText('180')
+  await expect(page.locator('main [data-dependency-expand]')).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Cost' })).toHaveCount(0)
+  await expect(page.locator('main [data-dependency-open="12"]')).toHaveAttribute('href', '/projects/team-a/bloop/dependencies/12')
 
   await page.locator('[data-dependencies-project]').click()
   await page.getByRole('option', { name: 'bloop' }).click()
   await expect(page).toHaveURL(/\?project=team-a(%2F|\/)bloop$/)
   expect(await mrOrder(page)).toBe('12,13')
+  await page.locator('main [data-dependency-open="12"]').click()
+  await expect(page).toHaveURL(/\/projects\/team-a\/bloop\/dependencies\/12$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update dependency zod to v4')
   expect(s.problems).toEqual([])
 })
 
@@ -178,8 +177,7 @@ for (const width of [375, 1280]) {
       const s = await open(page, baseURL, '/dependencies', { width })
       await page.emulateMedia({ colorScheme })
       await expect(mrs(page)).toHaveCount(4)
-      await page.locator('[data-dependency-expand="12"]').click()
-      await expect(page.locator('[data-dependency-details="12"]')).toBeVisible()
+      await expect(page.locator('main [data-dependency-open="12"]')).toBeVisible()
       const overflow = await page.evaluate(() => {
         const doc = document.scrollingElement ?? document.documentElement
         return doc.scrollWidth - doc.clientWidth
@@ -265,7 +263,7 @@ test('with the queue off the note shows and Go ahead is disabled with the reason
   expect(s.posts).toEqual([])
 })
 
-test('an Inbox item of a waiting merge request counts on the rail, has Dismiss and opens the tab with its row expanded@1280', async ({ page, baseURL }) => {
+test('an Inbox item of a waiting merge request counts on the rail, has Dismiss and opens its page@1280', async ({ page, baseURL }) => {
   const s = await open(page, baseURL, '/inbox', { tab: true, view: handedOver, waiting: true })
   await expect(page.locator('[data-rail-dependencies]').first()).toContainText('1')
   const item = page.locator('main [data-inbox-kind="dependency"]')
@@ -275,11 +273,8 @@ test('an Inbox item of a waiting merge request counts on the rail, has Dismiss a
   expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/dismiss'])
 
   await item.getByRole('link', { name: /Renovate !47/ }).click()
-  await expect(page).toHaveURL(/tab=dependencies/)
-  await expect(page).toHaveURL(/mr=47/)
-  const details = page.locator('[data-dependency-details="47"]')
-  await expect(details).toBeVisible()
-  await expect(details).toBeInViewport()
+  await expect(page).toHaveURL(/\/projects\/team-a\/shop\/dependencies\/47$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update dependency react to v20')
   expect(s.problems).toEqual([])
 })
 
@@ -421,3 +416,13 @@ for (const width of [375, 1280]) {
     })
   }
 }
+
+test('an old link ?tab=dependencies&mr=N lands on the page, without a valid mr on the tab@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop?tab=dependencies&mr=47', { tab: true, view: handedOver })
+  await expect(page).toHaveURL(/\/projects\/team-a\/shop\/dependencies\/47$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update dependency react to v20')
+  await page.goto('/projects/team-a/shop?tab=dependencies&mr=abc')
+  await expect(page).toHaveURL(/tab=dependencies/)
+  await expect(page.locator('main [data-dependencies]')).toBeVisible()
+  expect(s.problems).toEqual([])
+})

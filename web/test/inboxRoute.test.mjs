@@ -45,6 +45,10 @@ test('inboxRoute: other items with a milestone open its Cockpit', () => {
   })
 })
 
+test('inboxRoute: a Renovate merge request opens its page', () => {
+  assert.deepEqual(inboxRoute(item('dependency', { mr: 47 })), { name: 'dependency', params: { namespace: 'team', name: 'shop', mr: '47' } })
+})
+
 test('inboxRoute: the rest opens the project stream', () => {
   const want = { name: 'stream-project', params: { namespace: 'team', name: 'shop' } }
   assert.deepEqual(inboxRoute(item('task')), want)

@@ -56,7 +56,19 @@ const routes: (RouteRecordRaw & { name: RouteName })[] = [
   { path: '/plans', name: 'all-plans', component: AllPlans },
   { path: '/plans/new', name: 'plan-new', component: PlanNew },
   { path: '/dependencies', name: 'dependencies', component: Dependencies },
-  { path: '/projects/:namespace/:name', name: 'stream-project', component: Stream, props: true },
+  {
+    path: '/projects/:namespace/:name',
+    name: 'stream-project',
+    component: Stream,
+    props: true,
+    // An old link to a row of the Dependencies tab (?tab=dependencies&mr=N)
+    // opens the merge request's page; without a valid mr the tab opens.
+    beforeEnter: (to) => {
+      const mr = to.query.mr
+      if (to.query.tab !== 'dependencies' || typeof mr !== 'string' || !/^[1-9]\d*$/.test(mr)) return true
+      return { name: 'dependency', params: { namespace: to.params.namespace, name: to.params.name, mr }, replace: true }
+    },
+  },
   {
     path: '/projects/:namespace/:name/milestones/:iid',
     name: 'stream-milestone',
