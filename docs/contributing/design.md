@@ -706,6 +706,30 @@ prompt's `## Attachments` section, after the owner's message, maps each link
 to its file or to why it was not fetched ("plan turn attachment not
 fetched" in the log); a failure never fails the turn.
 
+**Dependency update.** A plan started from a Renovate merge request
+(`spec.source.dependencyUpdate`) also gets `dependency-update/` on every
+turn (`writePlanDependency`, `plan_dependency.go`). Every file opens with
+the untrusted line above, and the system prompt calls them untrusted data:
+
+- `assessment.md`: the MR's entry in the Dependencies task (read from
+  the task list `writePlanFiles` already lists, so the newest assessment
+  reaches the next turn): verdict, the three answers, extra bumps,
+  estimated lines, CI status, assessed SHA and reason, plus a line when a
+  newer head is not assessed yet. Without an entry, one line names the
+  source's `assessedSHA`.
+- `merge-request.md`: Renovate's title, URL, state and description (the
+  release notes), from one `GetMergeRequest`, cut at 64 KiB.
+- `diff.patch`: from one `ListMergeRequestDiffs`, a `diff --git` header
+  per file with its hunks, a comment line for a collapsed or too-large
+  file; cut at a line boundary at 64 KiB with a line naming the MR.
+- `open-renovate.md`: the other open Renovate MRs from the Dependencies
+  task's entries (not `left`), with verdict or state and handover.
+
+A plan without a source gets no folder and no extra GitLab call. A failed
+read writes a line saying so in its file; the other files are still
+written and the turn runs ("plan turn with incomplete dependency-update
+files").
+
 **Index and queue position.** `planContext`
 (`internal/runner/plan_context.go`) puts an index in the prompt in place of
 the old description excerpts: one line per milestone, `- %iid title ·

@@ -20,6 +20,7 @@ type planGitLab interface {
 	GetMilestoneByIID(ctx context.Context, project string, iid int64) (*gitlab.Milestone, error)
 	ListIssues(ctx context.Context, project string, opts gitlab.ListIssuesOptions) ([]gitlab.Issue, error)
 	GetMergeRequest(ctx context.Context, project string, iid int64) (*gitlab.MergeRequest, error)
+	ListMergeRequestDiffs(ctx context.Context, project string, iid int64) ([]gitlab.Diff, error)
 	DownloadUpload(ctx context.Context, project, secret, filename string, max int64) ([]byte, error)
 }
 

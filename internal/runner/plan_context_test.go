@@ -54,6 +54,10 @@ func (f *fakePlanGitLab) GetMergeRequest(context.Context, string, int64) (*gitla
 	return nil, &gitlab.Error{StatusCode: 404}
 }
 
+func (f *fakePlanGitLab) ListMergeRequestDiffs(context.Context, string, int64) ([]gitlab.Diff, error) {
+	return nil, &gitlab.Error{StatusCode: 404}
+}
+
 func (f *fakePlanGitLab) DownloadUpload(context.Context, string, string, string, int64) ([]byte, error) {
 	return nil, &gitlab.Error{StatusCode: 404}
 }

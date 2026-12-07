@@ -268,7 +268,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	sha, _ = p.Mirror.resolve(ctx, "refs/remotes/origin/"+proj.DefaultBranch)
 	refs, drafts := planRefs(msg.Text), plan.DraftList()
 	links := planAttachmentLinks(msg.Text, drafts, planAttachmentProject(proj))
-	milestones, files := p.writePlanFiles(ctx, plan.Spec.ProjectRef, spec.GitLab.Project, refs, drafts, links)
+	milestones, files := p.writePlanFiles(ctx, plan.Spec.ProjectRef, spec.GitLab.Project, plan.Spec.Source, refs, drafts, links)
 	gl, err := planContext(ctx, p.GitLab, spec.GitLab.Project, milestones)
 	if err != nil {
 		p.Log.Info("plan turn without the GitLab context", "error", err.Error())

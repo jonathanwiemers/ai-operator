@@ -17,6 +17,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/attachments"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/milestoneorder"
+	"github.com/jonathanwiemers/ai-operator/internal/naming"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
@@ -47,17 +48,24 @@ type planMilestoneInfo struct {
 
 // writePlanFiles writes the milestone files of this turn into the agent's
 // checkout, and the plan's drafts: the runner writes them to the exchange
-// directory, the agent copies them over. refs are the IIDs the owner names,
-// links the attachments to fetch into it (planAttachmentLinks); the result
-// for each link is returned with the milestone infos. A failure is logged;
-// the turn runs without them.
-func (p *PlanRun) writePlanFiles(ctx context.Context, projectRef, project string, refs []int64, drafts []aiv1.PlanDraft, links []attachments.Link) ([]planMilestoneInfo, []attachments.Result) {
+// directory, the agent copies them over. A plan started from a Renovate
+// merge request (src) also gets dependency-update/ (writePlanDependency).
+// refs are the IIDs the owner names, links the attachments to fetch into it
+// (planAttachmentLinks); the result for each link is returned with the
+// milestone infos. A failure is logged; the turn runs without them.
+func (p *PlanRun) writePlanFiles(ctx context.Context, projectRef, project string, src *aiv1.PlanSource, refs []int64, drafts []aiv1.PlanDraft, links []attachments.Link) ([]planMilestoneInfo, []attachments.Result) {
 	dir := filepath.Join(p.Exchange, "plan")
 	defer os.RemoveAll(dir)
 	var infos []planMilestoneInfo
+	var deps *aiv1.DependenciesStatus
 	var list aiv1.AgentTaskList
 	err := p.K8s.List(ctx, &list, client.InNamespace(p.Namespace), client.MatchingLabels{labelProject: projectRef})
 	if err == nil {
+		for _, t := range list.Items {
+			if t.Name == naming.DependenciesTask(projectRef) && t.Spec.Type == aiv1.TaskTypeDependencies {
+				deps = t.Status.Dependencies
+			}
+		}
 		tasks := slices.DeleteFunc(list.Items, func(t aiv1.AgentTask) bool {
 			return t.Spec.Type != aiv1.TaskTypeSpec || t.Spec.ProjectRef != projectRef || t.Spec.Milestone == nil
 		})
@@ -78,6 +86,11 @@ func (p *PlanRun) writePlanFiles(ctx context.Context, projectRef, project string
 	}
 	if err := writePlanDrafts(filepath.Join(dir, planContextDir), drafts); err != nil {
 		p.Log.Info("plan turn with incomplete draft files", "error", err.Error())
+	}
+	if src != nil && src.DependencyUpdate != nil {
+		if err := writePlanDependency(ctx, filepath.Join(dir, planContextDir), p.GitLab, project, src.DependencyUpdate, deps); err != nil {
+			p.Log.Info("plan turn with incomplete dependency-update files", "error", err.Error())
+		}
 	}
 	files := p.fetchPlanAttachments(ctx, filepath.Join(dir, planContextDir), project, links)
 	if err := p.Agent.PlanContext(ctx, filepath.Join(dir, planContextDir)); err != nil {
