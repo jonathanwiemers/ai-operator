@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -204,9 +205,12 @@ func (a *autopilot) endMilestone(ctx context.Context, by string) error {
 	return nil
 }
 
-// closeMilestone closes the milestone of a done autopilot once the
-// retrospective and its follow-ups are settled, no issue in it is open and
-// all its companions have landed.
+// closeMilestone closes the milestone of a done autopilot once no re-plan is
+// pending, the retrospective is on the spec task and all its companions have
+// landed. Its open issues but the tracking issue are closed as stale first,
+// with their open autopilot merge requests; an issue with the working label
+// holds the close until its run ends. A failed close returns an error, so
+// the next poll retries.
 // A closed milestone is no longer planned: the next poll deletes its tasks,
 // so the comment after the close is not repeated.
 func (a *autopilot) closeMilestone(ctx context.Context) error {
@@ -219,26 +223,6 @@ func (a *autopilot) closeMilestone(ctx context.Context) error {
 		return nil // a re-plan may add issues and continue the queue
 	case retro == nil && a.pilotTask != nil:
 		return nil // the pilot is still writing it
-	case retro != nil && !retro.FollowUpsSettled(a.r.now()):
-		return nil
-	}
-	var open []int64
-	for iid, is := range a.issues {
-		if is.State == "opened" && iid != a.ap.TrackingIssueIID {
-			open = append(open, iid)
-		}
-	}
-	slices.Sort(open)
-	if len(open) > 0 && !slices.Equal(open, a.ap.CloseWaitsFor) {
-		verb := "are"
-		if len(open) == 1 {
-			verb = "is"
-		}
-		if err := a.comment(ctx, fmt.Sprintf("📌 The milestone stays open while %s %s open. Autopilot closes it once they are closed.",
-			issueList(open), verb)); err != nil {
-			return err
-		}
-		a.ap.CloseWaitsFor = open
 	}
 	// A companion recorded after done (its issue finished by hand): the
 	// milestone waits for it to land too.
@@ -252,13 +236,98 @@ func (a *autopilot) closeMilestone(ctx context.Context) error {
 		}
 	}
 	a.ap.CloseWaitsForCompanions = companions
-	if len(open) > 0 || len(companions) > 0 {
+	if len(companions) > 0 {
 		return nil
 	}
-	a.log.Info("closing the done autopilot milestone")
+	var working, stale []int64
+	for iid, is := range a.issues {
+		switch {
+		case is.State != "opened" || iid == a.ap.TrackingIssueIID:
+		case slices.Contains(is.Labels, a.spec.Workflow.WorkingLabel):
+			working = append(working, iid)
+		default:
+			stale = append(stale, iid)
+		}
+	}
+	slices.Sort(working)
+	slices.Sort(stale)
+	if len(working) > 0 {
+		if !slices.Equal(working, a.ap.CloseWaitsFor) {
+			verb := "are"
+			if len(working) == 1 {
+				verb = "is"
+			}
+			if err := a.comment(ctx, fmt.Sprintf("📌 The milestone stays open while %s %s being worked on. Autopilot closes it as stale once the run ends.",
+				issueList(working), verb)); err != nil {
+				return err
+			}
+			a.ap.CloseWaitsFor = working
+		}
+		return nil
+	}
+	for _, iid := range stale {
+		if err := a.closeStale(ctx, iid); err != nil {
+			return err
+		}
+	}
+	a.log.Info("closing the done autopilot milestone", "stale", stale)
 	if err := a.gl.CloseMilestone(ctx, a.spec.GitLab.Project, a.st.Spec.Milestone.ID); err != nil && !gitlab.IsNotFound(err) {
 		return fmt.Errorf("closing the milestone: %w", err)
 	}
 	a.ap.CloseWaitsFor, a.ap.CloseWaitsForCompanions = nil, nil
-	return a.comment(ctx, "🏁 The milestone is closed.")
+	body := "🏁 The milestone is closed."
+	if len(stale) > 0 {
+		body += " Closed as stale: " + issueList(stale) + "."
+	}
+	return a.comment(ctx, body)
+}
+
+// staleNote opens the comment on an issue closed as stale; a retried close
+// finds it and does not comment twice.
+const staleNote = "🧹 Closed as stale"
+
+// closeStale closes the open issue iid of the done milestone as stale: its
+// open autopilot merge request first (the branch stays), then the issue with
+// a comment, removing the active and draft labels as dropIssue does. An
+// issue or merge request that is gone or already closed counts as done.
+func (a *autopilot) closeStale(ctx context.Context, iid int64) error {
+	project, ms := a.spec.GitLab.Project, fmt.Sprintf("%%%d", a.st.Spec.Milestone.IID)
+	for _, it := range a.ap.Items {
+		if it.IID != iid || it.MergeRequestIID == 0 {
+			continue
+		}
+		mr, err := a.gl.GetMergeRequest(ctx, project, it.MergeRequestIID)
+		if gitlab.IsNotFound(err) || err == nil && mr.State != "opened" {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reading !%d of #%d: %w", it.MergeRequestIID, iid, err)
+		}
+		if _, err := a.gl.CreateMergeRequestNote(ctx, project, mr.IID, fmt.Sprintf("%s with #%d: the milestone %s is done.", staleNote, iid, ms)); err != nil {
+			return fmt.Errorf("commenting on !%d: %w", mr.IID, err)
+		}
+		if _, err := a.gl.UpdateMergeRequest(ctx, project, mr.IID, gitlab.UpdateMergeRequestOptions{StateEvent: "close"}); err != nil && !gitlab.IsNotFound(err) {
+			return fmt.Errorf("closing !%d: %w", mr.IID, err)
+		}
+	}
+	notes, err := a.gl.ListIssueNotes(ctx, project, iid)
+	if gitlab.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading the notes of #%d: %w", iid, err)
+	}
+	if !slices.ContainsFunc(notes, func(n gitlab.Note) bool { return strings.HasPrefix(n.Body, staleNote) }) {
+		body := fmt.Sprintf("%s: the milestone %s is done and closes. Reopen this issue and give it a new milestone if you still want it.", staleNote, ms)
+		if _, err := a.gl.CreateIssueNote(ctx, project, iid, body); err != nil && !gitlab.IsNotFound(err) {
+			return fmt.Errorf("commenting on #%d: %w", iid, err)
+		}
+	}
+	wf := a.spec.Workflow
+	if _, err := a.gl.UpdateIssue(ctx, project, iid, gitlab.UpdateIssueOptions{
+		StateEvent: "close", RemoveLabels: append(wf.ActiveLabels(), wf.DraftLabel),
+	}); err != nil && !gitlab.IsNotFound(err) {
+		return fmt.Errorf("closing #%d: %w", iid, err)
+	}
+	return nil
 }

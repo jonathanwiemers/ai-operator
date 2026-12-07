@@ -97,7 +97,7 @@ func TestRetrospectiveIsPostedOnce(t *testing.T) {
 	c := notes[len(notes)-1]
 	if len(notes) != 4 || !strings.HasPrefix(c, "🧭 **Retrospective**\n\nMerged #1 after a review outage.") ||
 		!strings.Contains(c, "1. **Follow-up 1 for @​bob**: Because. /close") || !strings.Contains(c, "9. **Follow-up 9") || strings.Contains(c, "10. ") ||
-		!strings.Contains(c, "An owner opens them with `create 1 2` as a reply in this thread.") || !strings.HasSuffix(c, marker.Retrospective) {
+		!strings.Contains(c, "The milestone closes now. Owners can open these later from the milestone's Retrospective tab on the Desk (*Create follow-up milestone*) or with `/agent followup-of <milestone> <numbers>` in a new milestone.") || !strings.HasSuffix(c, marker.Retrospective) {
 		t.Fatalf("expected one retrospective with numbered follow-ups:\n%s", c)
 	}
 	if strings.Contains(c, " @bob") || strings.Contains(c, "\n/merge") {
@@ -112,7 +112,7 @@ func TestRetrospectiveIsPostedOnce(t *testing.T) {
 	// The Desk's copy is the comment without HTML; code spans stay.
 	if !strings.Contains(c, "<img src=x") || retro.Text != retroText(c) || !strings.HasPrefix(retro.Text, "🧭 **Retrospective**\n\nMerged #1 after a review outage.") ||
 		!strings.Contains(retro.Text, "Fixed it in `<b>`.") || strings.Contains(retro.Text, "<img") || strings.Contains(retro.Text, "<!--") ||
-		!strings.HasSuffix(retro.Text, "as a reply in this thread.") {
+		!strings.HasSuffix(retro.Text, "in a new milestone.") {
 		t.Fatalf("the retrospective's text:\n%s", retro.Text)
 	}
 	if r := task.Status.Run; r.ObservedRunRequest != 2 || r.LastResult != aiv1.RunResultSucceeded || len(task.Status.Pilot.Proposed) != 0 {
@@ -139,7 +139,7 @@ func TestRetrospectiveWithoutBudgetCallsNoModel(t *testing.T) {
 	c := notes[len(notes)-1]
 	if len(e.engine.calls) != 0 || len(notes) != 4 || !strings.Contains(c, "Autopilot merged 1 of 2 issues in 3h0m0s") ||
 		!strings.Contains(c, "$21.50") || !strings.Contains(c, "with 1 pauses") || !strings.Contains(c, "budget for this milestone ($20") ||
-		strings.Contains(c, "create 1 2") || !strings.HasSuffix(c, marker.Retrospective) {
+		strings.Contains(c, "Follow-ups") || strings.Contains(c, "closes now") || !strings.HasSuffix(c, marker.Retrospective) {
 		t.Fatalf("a used-up budget posts the facts without a model call: %d calls\n%s", len(e.engine.calls), c)
 	}
 	if retro := e.task(t).Status.Pilot.Retrospective; retro == nil || retro.NoteID == 0 || len(retro.FollowUps) != 0 {

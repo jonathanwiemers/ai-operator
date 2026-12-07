@@ -166,16 +166,16 @@ func TestDraftCommandRefusals(t *testing.T) {
 func TestDraftCommandWithoutRetrospective(t *testing.T) {
 	st := &aiv1.AgentTask{}
 	coord := &aiv1.AgentTask{}
-	if reply, req := draftRequest(st, coord, nil, "alice", []int{1}, time.Now()); req != nil || !strings.Contains(reply, "no retrospective with follow-ups") {
+	if reply, req := draftRequest(st, coord, nil, "alice", []int{1}); req != nil || !strings.Contains(reply, "no retrospective with follow-ups") {
 		t.Fatalf("no retrospective, no draft: %q %+v", reply, req)
 	}
 	st.Status.Pilot = &aiv1.PilotStatus{Retrospective: &aiv1.PilotRetrospective{Failed: "the engine crashed"}}
-	if _, req := draftRequest(st, coord, nil, "alice", []int{1}, time.Now()); req != nil {
+	if _, req := draftRequest(st, coord, nil, "alice", []int{1}); req != nil {
 		t.Fatalf("a failed retrospective has no follow-ups: %+v", req)
 	}
-	posted := metav1.NewTime(time.Now().Add(-8 * 24 * time.Hour))
-	st.Status.Pilot.Retrospective = &aiv1.PilotRetrospective{PostedAt: &posted, FollowUps: []aiv1.PilotFollowUp{{Title: "Docs"}}}
-	if reply, req := draftRequest(st, coord, nil, "alice", []int{1}, time.Now()); req != nil || !strings.Contains(reply, "settled") {
+	posted := metav1.NewTime(time.Now())
+	st.Status.Pilot.Retrospective = &aiv1.PilotRetrospective{PostedAt: &posted, DismissedAt: &posted, FollowUps: []aiv1.PilotFollowUp{{Title: "Docs"}}}
+	if reply, req := draftRequest(st, coord, nil, "alice", []int{1}); req != nil || !strings.Contains(reply, "settled") {
 		t.Fatalf("settled follow-ups, no draft: %q %+v", reply, req)
 	}
 }

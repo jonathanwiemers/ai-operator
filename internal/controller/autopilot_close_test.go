@@ -73,67 +73,128 @@ func TestDoneAutopilotClosesItsMilestoneAfterTheRetrospective(t *testing.T) {
 	}
 }
 
-func TestDoneAutopilotWaitsForTheFollowUps(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		after func(e *projectEnv, retro int64)
-	}{
-		{"all created", func(e *projectEnv, _ int64) {
-			e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) { s.Pilot.Retrospective.Created = map[string]int64{"1": 20} })
-		}},
-		{"a week later", func(e *projectEnv, _ int64) { e.gl.Clock = e.gl.Clock.Add(aiv1.FollowUpWindow) }},
-		{"dismissed by an owner", func(e *projectEnv, retro int64) {
-			e.gl.AddReply(e.autopilot().TrackingIssueIID, retro, alice, "create none")
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newPilotEnv(t)
-			doneAndClosed(e)
-			posted := metav1.NewTime(e.gl.Clock)
-			note := e.gl.AddNote(e.autopilot().TrackingIssueIID, e.gl.Bot, "🧭 **Retrospective**\n\n1. Docs")
-			retroDone(e, aiv1.PilotRetrospective{NoteID: note.ID, PostedAt: &posted, OwnerIDs: []int64{alice.ID},
-				FollowUps: []aiv1.PilotFollowUp{{Title: "Docs", Body: "Write them."}}})
-			e.gl.Clock = e.gl.Clock.Add(time.Hour)
-			e.reconcile()
-			if e.gl.Milestones[0].State == "closed" {
-				t.Fatal("the owners can still open the follow-ups")
-			}
-			tc.after(e, note.ID)
-			e.reconcile()
-			if e.gl.Milestones[0].State != "closed" {
-				t.Fatalf("the follow-ups are settled: milestone %s", e.gl.Milestones[0].State)
-			}
-		})
+func TestDoneAutopilotClosesWithOpenFollowUps(t *testing.T) {
+	e := newPilotEnv(t)
+	tracking := e.autopilot().TrackingIssueIID
+	doneAndClosed(e)
+	posted := metav1.NewTime(e.gl.Clock)
+	note := e.gl.AddNote(tracking, e.gl.Bot, "🧭 **Retrospective**\n\n1. Docs")
+	retroDone(e, aiv1.PilotRetrospective{NoteID: note.ID, PostedAt: &posted, OwnerIDs: []int64{alice.ID},
+		FollowUps: []aiv1.PilotFollowUp{{Title: "Docs", Body: "Write them."}}})
+	e.reconcile()
+	if e.gl.Milestones[0].State != "closed" || countComments(e, tracking, "🏁 The milestone is closed.") != 1 {
+		t.Fatalf("unanswered follow-ups do not hold the milestone: %s\n%v", e.gl.Milestones[0].State, botComments(e, tracking))
 	}
 }
 
-func TestDoneAutopilotKeepsAMilestoneWithOpenIssues(t *testing.T) {
+// newStaleEnv is a done milestone without a pilot whose skipped issues #1
+// and #2 are still open and blocked: they are leftovers.
+func newStaleEnv(t *testing.T) (*projectEnv, int64) {
+	t.Helper()
 	e := newPilotEnv(t)
-	tracking := e.autopilot().TrackingIssueIID
-	// No pilot: nothing to wait for but the issues.
 	pilot := e.pilot()
 	if err := e.c.Delete(e.ctx, &pilot); err != nil {
 		t.Fatal(err)
 	}
-	finishAutopilot(e) // skipped, still open
+	finishAutopilot(e)
+	e.reconcile()
+	e.reconcile()
+	for _, iid := range []int64{1, 2} { // the runs ended, blocked
+		e.gl.Issues[iid].Labels = []string{"ai-generated", "agent::blocked"}
+	}
+	return e, e.autopilot().TrackingIssueIID
+}
+
+const staleIssueNote = "🧹 Closed as stale: the milestone %3 is done and closes. Reopen this issue and give it a new milestone if you still want it."
+
+func TestDoneAutopilotClosesLeftoversAsStale(t *testing.T) {
+	e, tracking := newStaleEnv(t)
+	hand := e.gl.AddIssue(9, "Hand-made", "agent::needs-input", "agent::draft", "bug")
+	hand.Milestone = e.gl.Issues[1].Milestone
 	e.reconcile()
 	e.reconcile()
 	e.reconcile()
-	const waits = "The milestone stays open while #1, #2 are open"
-	if e.gl.Milestones[0].State == "closed" || countComments(e, tracking, waits) != 1 || e.autopilot().Phase != aiv1.AutopilotDone {
-		t.Fatalf("skipped issues keep the milestone open, said once: %s\n%v", e.gl.Milestones[0].State, botComments(e, tracking))
+	for _, iid := range []int64{1, 2, 9} {
+		is := e.gl.Issues[iid]
+		if is.State != "closed" || is.Milestone == nil || countComments(e, iid, staleIssueNote) != 1 {
+			t.Fatalf("#%d is closed as stale, once, and stays in the milestone: %+v\n%v\n%v", iid, is, botComments(e, iid), botComments(e, tracking))
+		}
+	}
+	if l := e.gl.Issues[9].Labels; !slices.Equal(l, []string{"bug"}) {
+		t.Fatalf("the active and draft labels go, the others stay: %v", l)
+	}
+	if e.gl.Milestones[0].State != "closed" || countComments(e, tracking, "🏁 The milestone is closed. Closed as stale: #1, #2, #9.") != 1 {
+		t.Fatalf("the milestone closes in the same sync and names them: %s\n%v", e.gl.Milestones[0].State, botComments(e, tracking))
+	}
+}
+
+func TestDoneAutopilotClosesAStaleMergeRequest(t *testing.T) {
+	e, tracking := newStaleEnv(t)
+	mr, err := e.gl.CreateMergeRequest(e.ctx, "group/app", gitlab.CreateMergeRequestOptions{SourceBranch: "agent/1-api", TargetBranch: "main", Title: "API"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+		s.Autopilot.Items[slices.IndexFunc(s.Autopilot.Items, func(it aiv1.AutopilotItem) bool { return it.IID == 1 })].MergeRequestIID = mr.IID
+	})
+	e.reconcile()
+	if e.gl.MRs[mr.IID].State != "closed" || len(e.gl.MRNotes[mr.IID]) != 1 || e.gl.MRNotes[mr.IID][0].Body != "🧹 Closed as stale with #1: the milestone %3 is done." {
+		t.Fatalf("the skipped issue's merge request is closed with a comment: %+v %v", e.gl.MRs[mr.IID], e.gl.MRNotes[mr.IID])
+	}
+	if len(e.gl.DeletedBranches) != 0 || e.gl.Issues[1].State != "closed" || e.gl.Milestones[0].State != "closed" {
+		t.Fatalf("the branch stays, issue and milestone close: %v\n%v", e.gl.DeletedBranches, botComments(e, tracking))
+	}
+}
+
+func TestDoneAutopilotWaitsForAWorkingIssue(t *testing.T) {
+	e, tracking := newStaleEnv(t)
+	e.gl.Issues[2].Labels = append(e.gl.Issues[2].Labels, "agent::working")
+	e.reconcile()
+	e.reconcile()
+	e.reconcile()
+	const waits = "📌 The milestone stays open while #2 is being worked on. Autopilot closes it as stale once the run ends."
+	if e.gl.Milestones[0].State == "closed" || countComments(e, tracking, waits) != 1 || !slices.Equal(e.autopilot().CloseWaitsFor, []int64{2}) {
+		t.Fatalf("the working issue holds the milestone, named once: %s %+v\n%v", e.gl.Milestones[0].State, e.autopilot(), botComments(e, tracking))
+	}
+	if e.gl.Issues[1].State != "opened" || countComments(e, 1, "🧹") != 0 {
+		t.Fatal("no stale issue is closed while the milestone is held")
 	}
 
-	e.gl.Issues[2].State = "closed"
+	e.gl.Issues[2].Labels = slices.DeleteFunc(e.gl.Issues[2].Labels, func(l string) bool { return l == "agent::working" })
 	e.reconcile()
-	e.reconcile()
-	if countComments(e, tracking, "The milestone stays open while #1 is open") != 1 {
-		t.Fatalf("a changed list is said again: %v", botComments(e, tracking))
+	if e.gl.Issues[2].State != "closed" || e.gl.Milestones[0].State != "closed" || len(e.autopilot().CloseWaitsFor) != 0 ||
+		countComments(e, tracking, "Closed as stale: #1, #2.") != 1 {
+		t.Fatalf("once the run ended both close: %s %+v\n%v", e.gl.Milestones[0].State, e.autopilot(), botComments(e, tracking))
 	}
-	e.gl.Issues[1].State = "closed"
+}
+
+func TestDoneAutopilotRetriesAFailedStaleClose(t *testing.T) {
+	e, tracking := newStaleEnv(t)
+	e.gl.UpdateErrors = map[int64]error{2: &gitlab.Error{StatusCode: 500, Method: "PUT", Path: "issue"}}
+	e.reconcileFailing()
+	e.reconcileFailing()
+	if e.gl.Milestones[0].State == "closed" || e.gl.Issues[2].State != "opened" || countComments(e, 2, staleIssueNote) != 1 {
+		t.Fatalf("a failed close keeps the milestone open, commented once: %s\n%v", e.gl.Milestones[0].State, botComments(e, 2))
+	}
+
+	e.gl.UpdateErrors = nil
 	e.reconcile()
-	if e.gl.Milestones[0].State != "closed" {
-		t.Fatalf("closed once nothing is open: %s", e.gl.Milestones[0].State)
+	if e.gl.Milestones[0].State != "closed" || e.gl.Issues[2].State != "closed" || countComments(e, 2, staleIssueNote) != 1 {
+		t.Fatalf("the retry closes without a second comment: %s\n%v", e.gl.Milestones[0].State, botComments(e, 2))
+	}
+	if countComments(e, tracking, "🏁 The milestone is closed. Closed as stale: #2.") != 1 {
+		t.Fatalf("the closing comment names what this sync closed: %v", botComments(e, tracking))
+	}
+}
+
+func TestDoneAutopilotClosesNoStaleIssueWhileTheRetrospectiveIsWritten(t *testing.T) {
+	e := newPilotEnv(t)
+	finishAutopilot(e)
+	for range 3 {
+		e.reconcile()
+	}
+	if e.autopilot().Phase != aiv1.AutopilotDone || e.gl.Milestones[0].State == "closed" || e.gl.Issues[1].State != "opened" || countComments(e, 1, "🧹") != 0 {
+		t.Fatalf("the pilot writes the retrospective: nothing closes: %s %+v", e.gl.Milestones[0].State, e.autopilot())
 	}
 }
 
@@ -142,12 +203,16 @@ func TestDoneAutopilotDoesNotCloseWhileReplanning(t *testing.T) {
 	doneAndClosed(e)
 	e.reconcile()
 	retroDone(e, aiv1.PilotRetrospective{NoteID: 42})
+	e.gl.Issues[2].State, e.gl.Issues[2].Labels = "opened", []string{"agent::blocked"} // a leftover
 	// The owner edits the milestone before the next poll: it is planned again.
 	e.gl.Milestones[0].Description += "\nAlso a receipt page."
 	e.reconcile()
 	st := e.tasks()[specTaskName]
 	if !st.RunPending() || e.gl.Milestones[0].State == "closed" {
 		t.Fatalf("a milestone that is planned again stays open: milestone %s", e.gl.Milestones[0].State)
+	}
+	if e.gl.Issues[2].State != "opened" || countComments(e, 2, "🧹") != 0 {
+		t.Fatal("no leftover is closed as stale while a re-plan is pending")
 	}
 }
 
@@ -316,6 +381,7 @@ func TestDoneAutopilotKeepsAMilestoneWithOpenCompanions(t *testing.T) {
 		t.Fatal(err)
 	}
 	doneAndClosed(e)
+	e.gl.Issues[2].State, e.gl.Issues[2].Labels = "opened", []string{"agent::blocked"} // a leftover
 	cmr, err := infra.CreateMergeRequest(e.ctx, "group/infra", gitlab.CreateMergeRequestOptions{SourceBranch: "agent/app-1-api", TargetBranch: "main", Title: "Draft: API"})
 	if err != nil {
 		t.Fatal(err)
@@ -337,10 +403,13 @@ func TestDoneAutopilotKeepsAMilestoneWithOpenCompanions(t *testing.T) {
 		!slices.Equal(e.autopilot().CloseWaitsForCompanions, []string{"group/infra!1"}) {
 		t.Fatalf("an open companion keeps the milestone open, said once: %s, %+v\n%v", e.gl.Milestones[0].State, e.autopilot(), botComments(e, tracking))
 	}
+	if e.gl.Issues[2].State != "opened" || countComments(e, 2, "🧹") != 0 {
+		t.Fatal("no leftover is closed as stale while a companion lands")
+	}
 
 	infra.MRs[cmr.IID].State = "closed"
 	e.reconcile()
-	if e.gl.Milestones[0].State != "closed" || len(e.autopilot().CloseWaitsForCompanions) != 0 || countComments(e, tracking, waits) != 1 {
+	if e.gl.Milestones[0].State != "closed" || len(e.autopilot().CloseWaitsForCompanions) != 0 || countComments(e, tracking, waits) != 1 || e.gl.Issues[2].State != "closed" {
 		t.Fatalf("closed once the companion has landed, the list cleared: %s, %+v", e.gl.Milestones[0].State, e.autopilot())
 	}
 }

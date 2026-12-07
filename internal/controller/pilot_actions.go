@@ -462,7 +462,7 @@ func (r *AgentProjectReconciler) applyPilotChatCommands(ctx context.Context, gl 
 		}
 		if cmd.DraftCmd() {
 			logger.Info("applying chat command", "id", m.ID, "cmd", cmd.Cmd, "author", m.Author, "followUps", cmd.FollowUps)
-			reply, req := draftRequest(st, coord, draft, who, cmd.FollowUps, r.now())
+			reply, req := draftRequest(st, coord, draft, who, cmd.FollowUps)
 			if req != nil {
 				draft = req
 			}

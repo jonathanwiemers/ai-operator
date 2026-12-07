@@ -757,7 +757,8 @@ func renderRetro(summary string, followUps []aiv1.PilotFollowUp, spend *aiv1.Spe
 		for i, f := range followUps {
 			fmt.Fprintf(&b, "%d. **%s**: %s\n", i+1, notify.Inert(f.Title), notify.Inert(oneLine(textutil.Truncate(f.Body, 600))))
 		}
-		b.WriteString("\nAn owner opens them with `create 1 2` as a reply in this thread.\n\n")
+		b.WriteString("\nThe milestone closes now. Owners can open these later from the milestone's Retrospective tab on the Desk (*Create follow-up milestone*) " +
+			"or with `/agent followup-of <milestone> <numbers>` in a new milestone.\n\n")
 	}
 	b.WriteString(marker.Retrospective)
 	return b.String()

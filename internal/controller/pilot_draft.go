@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -15,7 +14,7 @@ import (
 // follow-ups, while a draft is written (pending is one asked for in this
 // poll), or for numbers that are unknown, opened or taken over. The
 // retrospective is the spec task's (st), where the follow-ups are settled.
-func draftRequest(st, coord *aiv1.AgentTask, pending *aiv1.FollowUpDraftRequest, by string, nums []int, now time.Time) (string, *aiv1.FollowUpDraftRequest) {
+func draftRequest(st, coord *aiv1.AgentTask, pending *aiv1.FollowUpDraftRequest, by string, nums []int) (string, *aiv1.FollowUpDraftRequest) {
 	var retro *aiv1.PilotRetrospective
 	if st.Status.Pilot != nil {
 		retro = st.Status.Pilot.Retrospective
@@ -23,7 +22,7 @@ func draftRequest(st, coord *aiv1.AgentTask, pending *aiv1.FollowUpDraftRequest,
 	switch d := coord.Spec.Source.FollowUpDraft; {
 	case retro == nil || retro.Failed != "" || len(retro.FollowUps) == 0:
 		return "This milestone has no retrospective with follow-ups to draft from.", nil
-	case retro.FollowUpsSettled(now):
+	case retro.FollowUpsSettled():
 		return "The follow-ups of this milestone are settled: there is nothing left to draft from.", nil
 	case pending != nil || d != nil && d.Request > coord.Status.Run.ObservedRunRequest:
 		return "The pilot is writing a draft already; ask again once it shows in the Retrospective tab.", nil

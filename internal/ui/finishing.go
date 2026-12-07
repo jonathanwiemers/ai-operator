@@ -41,7 +41,7 @@ func finishing(tasks []aiv1.AgentTask, web string, now time.Time) []FinishingEnt
 		ap, iid, retro := st.Status.Autopilot, st.Spec.Milestone.IID, cmp.Or(st.Status.Pilot, &aiv1.PilotStatus{}).Retrospective
 		_, coord := milestoneTasks(tasks, iid)
 		e := FinishingEntry{IID: iid, Title: st.Spec.Milestone.Title, Task: st.Name, Replanning: st.RunPending(),
-			RetroWriting: retro == nil && coord != nil, FollowUps: retro != nil && !retro.FollowUpsSettled(now),
+			RetroWriting: retro == nil && coord != nil, FollowUps: retro != nil && !retro.FollowUpsSettled(),
 			OpenIssues: []FinishingIssue{}, Companions: append([]string{}, ap.CloseWaitsForCompanions...)}
 		for _, n := range ap.CloseWaitsFor {
 			is := FinishingIssue{IID: n, WebURL: fmt.Sprintf("%s/-/issues/%d", web, n)}

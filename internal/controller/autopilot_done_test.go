@@ -85,25 +85,17 @@ func newDoneFollowUpsEnv(t *testing.T) (*projectEnv, *syncGitLab, gitlab.Note) {
 
 func TestDoneMilestoneWithOpenFollowUpsTakesTheFullSync(t *testing.T) {
 	e, gl, _ := newDoneFollowUpsEnv(t)
-	for range 2 {
-		gl.calls = nil
-		e.gl.Clock = e.gl.Clock.Add(2 * time.Minute)
-		e.reconcile()
-		if gl.count("ListIssues") != 1 || e.gl.Milestones[0].State == "closed" {
-			t.Fatalf("every poll lists the issues; the follow-up window holds the milestone: %s %q", e.gl.Milestones[0].State, gl.calls)
-		}
+	gl.calls = nil
+	e.gl.Clock = e.gl.Clock.Add(2 * time.Minute)
+	e.reconcile()
+	if gl.count("ListIssues") != 1 || e.gl.Milestones[0].State != "closed" || gl.count("CloseMilestone 11") != 1 {
+		t.Fatalf("the full sync closes the milestone, open follow-ups do not hold it: %s %q", e.gl.Milestones[0].State, gl.calls)
 	}
-	if st := e.project().Status; st.ActiveMilestones != 1 || st.SettlingMilestones != 0 {
-		t.Fatalf("a done milestone counts as active: %d active, %d settling", st.ActiveMilestones, st.SettlingMilestones)
+	if st := e.project().Status; st.SettlingMilestones != 0 {
+		t.Fatalf("nothing counts as settling: %d", st.SettlingMilestones)
 	}
 	if ap := e.autopilot(); ap.SettleSyncedAt != nil {
 		t.Fatalf("nothing stamps settleSyncedAt: %v", ap.SettleSyncedAt)
-	}
-	// closeMilestone runs on each sync: the first poll after the window closes.
-	e.gl.Clock = e.task(specTaskName).Status.Pilot.Retrospective.PostedAt.Add(aiv1.FollowUpWindow)
-	e.reconcile()
-	if e.gl.Milestones[0].State != "closed" || gl.count("CloseMilestone 11") != 1 {
-		t.Fatalf("the first poll after the window closes the milestone: %s %q", e.gl.Milestones[0].State, gl.calls)
 	}
 }
 
@@ -115,8 +107,8 @@ func TestDoneMilestoneOpensAFollowUp(t *testing.T) {
 	if docs == nil || e.task(specTaskName).Status.Pilot.Retrospective.Created["1"] != docs.IID {
 		t.Fatalf("create 1 opens the follow-up: %v", followUpIssues(e))
 	}
-	if e.gl.Milestones[0].State == "closed" {
-		t.Fatal("follow-up 2 is still open: the milestone stays open")
+	if e.gl.Milestones[0].State != "closed" {
+		t.Fatal("follow-up 2 open does not hold the milestone: it closes in the same poll")
 	}
 }
 

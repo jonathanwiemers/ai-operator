@@ -93,10 +93,12 @@ func TestFollowUpOfOpenSourceSettlesItsFollowUps(t *testing.T) {
 	e, _ := newRetroEnv(t)
 	posted := metav1.NewTime(e.gl.Clock)
 	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) { s.Pilot.Retrospective.PostedAt = &posted })
-	e.gl.Issues[1].State, e.gl.Issues[2].State = "closed", "closed"
+	// #2 is being worked on: it keeps the source open.
+	e.gl.Issues[1].State = "closed"
+	e.gl.Issues[2].Labels = append(e.gl.Issues[2].Labels, "agent::working")
 	e.reconcile()
 	if e.gl.Milestones[0].State == "closed" {
-		t.Fatal("the follow-ups hold the milestone open")
+		t.Fatal("the working issue holds the milestone open")
 	}
 
 	addMilestone(e, 5, "/agent autopilot\nThe rest.\n/agent followup-of 3 1 2 3")
@@ -108,9 +110,10 @@ func TestFollowUpOfOpenSourceSettlesItsFollowUps(t *testing.T) {
 	if got := specOf(e, 5).Status.FollowUpOf; !reflect.DeepEqual(got, want) {
 		t.Fatalf("status = %+v, want %+v", got, want)
 	}
+	e.gl.Issues[2].State = "closed"
 	e.reconcile()
 	if e.gl.Milestones[0].State != "closed" {
-		t.Fatalf("taken follow-ups are settled, no week's wait: %s", e.gl.Milestones[0].State)
+		t.Fatalf("the source closes once nothing holds it: %s", e.gl.Milestones[0].State)
 	}
 	e.reconcile() // the closed milestone's tasks go
 	if _, ok := e.tasks()[specTaskName]; ok {
