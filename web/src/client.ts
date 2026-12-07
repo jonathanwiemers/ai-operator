@@ -11,6 +11,7 @@ import type {
   CostsTopView,
   DecisionsResponse,
   DependenciesView,
+  DependencyDetail,
   CostsView,
   EstimateView,
   Feature,
@@ -281,6 +282,12 @@ export function getLooseIssues(namespace: string, name: string): Promise<LooseIs
 // the enabled projects, or of one (namespace/name).
 export function getDependencies(project?: string): Promise<DependenciesView> {
   return get<DependenciesView>(project ? `/dependencies?project=${encodeURIComponent(project)}` : '/dependencies')
+}
+
+// getDependency: GET /projects/{namespace}/{name}/dependencies/{mr}, one
+// Renovate merge request with its project; 404 when the task holds no entry.
+export function getDependency(namespace: string, name: string, mr: string): Promise<DependencyDetail> {
+  return get<DependencyDetail>(`${projectPath(namespace, name)}/dependencies/${encodeURIComponent(mr)}`)
 }
 
 // checkDependencies: POST .../dependencies/check, Check now: the operator

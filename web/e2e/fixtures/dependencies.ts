@@ -43,6 +43,9 @@ export const dependencies: DependenciesView = {
       costUSD: '0.87',
       answers: { sense: 'Yes.', behaviour: 'Error messages change.', feasibility: 'Needs @hookform/resolvers too.' },
       extraBumps: [{ name: '@hookform/resolvers', from: '3.9.0', to: '5.0.1', mr: 13 }],
+      noteID: 9001,
+      headSHA: 'b2c3d4e5f6a7b8c9',
+      assessedSHA: 'a1b2c3d4e5f6a7b8',
       estimatedLines: 180,
     },
     {

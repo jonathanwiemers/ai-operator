@@ -39,6 +39,7 @@ const ResearchRunsView = () => import('./views/ResearchRuns.vue')
 const ResearchRunView = () => import('./views/ResearchRun.vue')
 const AllPlans = () => import('./views/AllPlans.vue')
 const Dependencies = () => import('./views/Dependencies.vue')
+const DependencyView = () => import('./views/Dependency.vue')
 const PlanNew = () => import('./views/PlanNew.vue')
 const PlanView = () => import('./views/Plan.vue')
 const NotFound = () => import('./views/NotFound.vue')
@@ -76,6 +77,8 @@ const routes: (RouteRecordRaw & { name: RouteName })[] = [
     component: IssueView,
     props: true,
   },
+  // One Renovate merge request of the project's Dependencies task.
+  { path: '/projects/:namespace/:name/dependencies/:mr', name: 'dependency', component: DependencyView, props: true },
   { path: '/projects/:namespace/:name/tasks/:task', name: 'task', component: TaskView, props: true },
   // One plan; the project's plan list is its Plans tab, where old list links
   // go (R14).
@@ -123,7 +126,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const research = isResearchPath(to.path)
   const plans = to.name === 'plans' || to.name === 'all-plans' || to.name === 'plan-new'
-  const deps = to.name === 'dependencies'
+  const deps = to.name === 'dependencies' || to.name === 'dependency'
   if (!research && !plans && !deps && to.path !== '/') return true
   await featuresLoaded
   if (

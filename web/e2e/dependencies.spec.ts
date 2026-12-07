@@ -7,6 +7,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
 import { dependencies, handedOver, queueOff } from './fixtures/dependencies'
+import { ago } from './fixtures/clock'
 import type { DependenciesView, PlanView } from '../src/generated/views'
 import { planAPI, webPath } from './fixtures/plans'
 import { inbox } from './fixtures/rail'
@@ -65,6 +66,13 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
       const go = /^\/projects\/([^/]+)\/([^/]+)\/dependencies\/(\d+)\/go$/.exec(p)
       if (go) deps = { ...deps, rows: deps.rows.map((x) => (x.project === go[2] && x.mr === Number(go[3]) ? { ...x, handover: 'queued', issue: 80, waitingReason: undefined } : x)) }
       return r.fulfill({ status: 201, json: { id: 1 } })
+    }
+    // GET one merge request: its row and project, 404 without an entry.
+    const one = /^\/projects\/([^/]+)\/([^/]+)\/dependencies\/([^/]+)$/.exec(p)
+    if (one) {
+      const row = deps.rows.find((x) => x.namespace === one[1] && x.project === one[2] && String(x.mr) === one[3])
+      const project = deps.projects.find((x) => x.namespace === one[1] && x.name === one[2])
+      return row && project ? r.fulfill({ status: 200, json: { row, project } }) : r.fulfill({ status: 404, json: { error: 'not found' } })
     }
     const only = url.searchParams.get('project')
     const view = only ? { ...deps, rows: deps.rows.filter((x) => `${x.namespace}/${x.project}` === only) } : deps
@@ -138,7 +146,7 @@ test('Check now: enabled for an owner with one project, else disabled with who m
   await page.goto('/dependencies?project=team-a%2Fshop')
   await expect(button).toBeEnabled()
   await button.click()
-  await expect(page.getByText('Check requested')).toBeVisible()
+  await expect(page.getByText('Check requested', { exact: true })).toBeVisible()
   expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/check'])
   expect(s.problems).toEqual([])
 })
@@ -232,7 +240,7 @@ test('Close MR asks first in a dialog@1280', async ({ page, baseURL }) => {
   await page.locator('[data-dependency-menu="47"]').click()
   await page.getByRole('menuitem', { name: 'Close MR' }).click()
   await page.locator('[data-dependency-close-confirm]').click()
-  await expect(page.getByText('Close MR sent')).toBeVisible()
+  await expect(page.getByText('Close MR sent', { exact: true })).toBeVisible()
   expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/close'])
   expect(s.problems).toEqual([])
 })
@@ -263,7 +271,7 @@ test('an Inbox item of a waiting merge request counts on the rail, has Dismiss a
   const item = page.locator('main [data-inbox-kind="dependency"]')
   await expect(item).toContainText('Renovate !47')
   await item.locator('[data-inbox-dismiss="47"]').click()
-  await expect(page.getByText('Dismiss sent')).toBeVisible()
+  await expect(page.getByText('Dismiss sent', { exact: true })).toBeVisible()
   expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/dismiss'])
 
   await item.getByRole('link', { name: /Renovate !47/ }).click()
@@ -318,3 +326,98 @@ test('removing the source chip keeps the text and sends no source; a row no long
   await expect(page.getByLabel('Title')).toHaveValue('')
   expect(s.problems).toEqual([])
 })
+
+// The merge request's page (R3 of "Desk: each Renovate merge request gets
+// its own page under Dependencies").
+const shopLeft = {
+  ...handedOver,
+  rows: [...handedOver.rows, { ...handedOver.rows[0]!, mr: 48, title: 'Update dependency eslint to v10', handover: undefined, waitingReason: undefined, state: 'left', leftAt: ago(60) }],
+}
+
+test("a Risky merge request's page shows the header, the answers, the details and the breadcrumb@1280", journeyAt(1280), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/bloop/dependencies/12')
+  const main = page.locator('main')
+  await expect(main.locator('[data-dependency-eyebrow]')).toHaveText('Renovate · bloop')
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Update dependency zod to v4')
+  const meta = main.locator('[data-dependency-meta]')
+  await expect(meta.getByRole('link', { name: '!12' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/bloop/-/merge_requests/12')
+  await expect(meta).toContainText('Risky')
+  await expect(meta).toContainText('CI failed')
+  await expect(meta).toContainText('assessed 1 hour ago')
+  await expect(meta).toContainText('0.87')
+  await expect(main.locator('[data-dependency-notes]')).toContainText('zod 4 changes the error API that 14 call sites use.')
+  for (const q of ['Does it make sense?', 'Harmless, or a change that keeps the behaviour?', 'Other dependencies feasible?']) {
+    await expect(main.getByRole('heading', { level: 2, name: q })).toBeVisible()
+  }
+  await expect(main.locator('[data-dependency-answers]')).toContainText('Error messages change.')
+  const details = main.locator('[data-dependency-details]')
+  await expect(details).toContainText('renovate-bot')
+  await expect(details).toContainText('@hookform/resolvers 3.9.0 → 5.0.1')
+  await expect(details.getByRole('link', { name: '!13' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/bloop/-/merge_requests/13')
+  await expect(details.locator('[data-dependency-stale]')).toHaveText('older than the head')
+  await expect(details.locator('[data-dependency-note]')).toHaveAttribute('href', 'https://gitlab.example.com/team-a/bloop/-/merge_requests/12#note_9001')
+  await expect(details).toContainText('180')
+  // bloop's owners are others: no menu.
+  await expect(main.locator('[data-dependency-menu]')).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Open on GitLab' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/bloop/-/merge_requests/12')
+
+  const crumb = page.getByRole('navigation', { name: 'breadcrumb' })
+  await expect(crumb).toContainText('Overview')
+  await expect(crumb).toContainText('!12')
+  const tab = crumb.getByRole('link', { name: 'Dependencies' })
+  await expect(tab).toHaveAttribute('href', '/projects/team-a/bloop?tab=dependencies')
+  await expect(crumb.getByRole('link', { name: 'bloop' })).toHaveAttribute('href', '/projects/team-a/bloop')
+  expect(s.problems).toEqual([])
+})
+
+test("a waiting merge request's page writes the reason out, and Go ahead from its header shows Queued with the issue@1280", journeyAt(1280), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop/dependencies/47', { view: handedOver })
+  await expect(page.locator('main [data-dependency-state-hint]')).toHaveText('React 20 drops the legacy context API.')
+  await expect(state(page, 47)).toContainText('Waiting for you')
+  await page.locator('main [data-dependency-menu="47"]').click()
+  await expect(page.getByRole('menuitem', { name: 'Close MR' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Plan a milestone' })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Go ahead' }).click()
+  await expect(page.getByText('Go ahead sent', { exact: true })).toBeVisible()
+  expect(s.posts).toEqual(['/projects/team-a/shop/dependencies/47/go'])
+  await expect(state(page, 47)).toContainText('Queued')
+  await expect(state(page, 47).getByRole('link', { name: '#80' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/80')
+  await expect(page.locator('main [data-dependency-menu="47"]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+test('a left merge request shows Left without a menu; an MR without an entry is not found@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop/dependencies/48', { view: shopLeft })
+  await expect(state(page, 48)).toContainText('Left')
+  await expect(page.locator('main [data-dependency-state-hint]')).toContainText('no longer open on GitLab, left 1 hour ago')
+  await expect(page.locator('main [data-dependency-menu]')).toHaveCount(0)
+
+  await page.goto('/projects/team-a/shop/dependencies/999')
+  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible()
+  expect(s.problems).toEqual([])
+})
+
+test("without the feature a merge request's page is not found@1280", async ({ page, baseURL }) => {
+  await open(page, baseURL, '/projects/team-a/shop/dependencies/47', { off: true, view: handedOver })
+  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible()
+})
+
+for (const width of [375, 1280]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`a merge request's page fits and axe is green in ${colorScheme}@${width}`, async ({ page, baseURL }) => {
+      const s = await open(page, baseURL, '/projects/team-a/bloop/dependencies/12', { width })
+      await page.emulateMedia({ colorScheme })
+      await expect(page.locator('main [data-dependency-answers]')).toBeVisible()
+      const overflow = await page.evaluate(() => {
+        const doc = document.scrollingElement ?? document.documentElement
+        return doc.scrollWidth - doc.clientWidth
+      })
+      expect(overflow).toBe(0)
+      // The shell's breadcrumb (its current crumb in dark) is a known contrast
+      // gap of every nested page (known-a11y.ts, #641 R6); this checks the page.
+      const results = await new AxeBuilder({ page }).include('main').exclude('nav[aria-label="breadcrumb"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+      expect(s.problems).toEqual([])
+    })
+  }
+}

@@ -2,18 +2,19 @@ import type { RouteName } from './routeNames.ts'
 
 // The breadcrumbs of a route (R19, decisions 16 and 17): Overview › project
 // › %milestone › #issue, the task page under its issue when it has one, a
-// plan under its project's Plans tab, and Research › research › runs › run.
+// plan under its project's Plans tab, a Renovate merge request (!N) under
+// its Dependencies tab, and Research › research › runs › run.
 // The last crumb names the current view and has no link; every other one
 // links to its level without ?tab=, so it opens that level's default tab,
-// but Plans, which is the project's Plans tab. Names come from crumbNames,
+// but Plans and Dependencies, the project's tabs. Names come from crumbNames,
 // filled by the views from what they loaded; until then a crumb shows the
 // IID or the route's label.
 
 interface CrumbLink {
   name: RouteName
   params: Record<string, string>
-  // query: only the Plans crumb's tab, never the route's query.
-  query?: { tab: 'plans' }
+  // query: only the Plans or Dependencies crumb's tab, never the route's query.
+  query?: { tab: 'plans' | 'dependencies' }
 }
 
 export interface Crumb {
@@ -128,6 +129,11 @@ export function crumbsFor(route: CrumbRoute, names: CrumbNames = {}): Crumb[] {
     case 'plans': {
       const tab: Crumb = { label: 'Plans', to: { name: 'stream-project', params: { namespace, name }, query: { tab: 'plans' } } }
       trail = [overview, project, tab, { label: param(p, 'plan') || 'Plan' }]
+      break
+    }
+    case 'dependency': {
+      const tab: Crumb = { label: 'Dependencies', to: { name: 'stream-project', params: { namespace, name }, query: { tab: 'dependencies' } } }
+      trail = [overview, project, tab, { label: `!${param(p, 'mr')}` }]
       break
     }
     case 'stream-milestone': {

@@ -97,8 +97,18 @@ export function bumpURL(rowURL: string | undefined, mr: number | undefined): str
 
 // issueURL links the queue issue: the row's merge request link with the
 // issue's IID, as both are in the same project.
-function issueURL(rowURL: string | undefined, iid: number): string | undefined {
+export function issueURL(rowURL: string | undefined, iid: number): string | undefined {
   return rowURL && /\/merge_requests\/\d+$/.test(rowURL) ? rowURL.replace(/merge_requests\/\d+$/, `issues/${iid}`) : undefined
+}
+
+// assessmentAnswers are the three questions of an assessment with their
+// answers, as the merge request's page shows them.
+export function assessmentAnswers(r: Pick<DependencyRow, 'answers'>): { q: string; a: string }[] {
+  return [
+    { q: 'Does it make sense?', a: r.answers?.sense ?? '' },
+    { q: 'Harmless, or a change that keeps the behaviour?', a: r.answers?.behaviour ?? '' },
+    { q: 'Other dependencies feasible?', a: r.answers?.feasibility ?? '' },
+  ]
 }
 
 // milestoneURL links a plan's milestone: the row's merge request link with
@@ -109,7 +119,7 @@ function milestoneURL(rowURL: string | undefined, iid: number): string | undefin
 
 type StateRow = Pick<
   DependencyRow,
-  'namespace' | 'project' | 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL' | 'plan' | 'milestone'
+  'namespace' | 'project' | 'state' | 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL' | 'plan' | 'milestone'
 >
 
 // PlanTo is the Desk route of a plan page.
@@ -146,9 +156,23 @@ export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: Sta
       return { label: 'Planned', tone: 'progress', link: milestone ?? plan }
     }
   }
+  // Merged or closed on GitLab before anything was handed over.
+  if (r.state === 'left') return { label: 'Left', tone: 'muted', hint: 'no longer open on GitLab' }
   // The queue is off: nothing is handed over, the reason says so.
   if (r.waitingReason) return { label: 'Not handed over', tone: 'neutral', hint: r.waitingReason }
   return { label: '—', tone: 'muted' }
+}
+
+// noteURL links the assessment's note on the merge request; none without
+// a note ID.
+export function noteURL(webURL: string | undefined, noteID: number | undefined): string | undefined {
+  return webURL && noteID ? `${webURL}#note_${noteID}` : undefined
+}
+
+// assessedStale: the assessment is of an older head than the merge
+// request's current one.
+export function assessedStale(r: Pick<DependencyRow, 'headSHA' | 'assessedSHA'>): boolean {
+  return !!r.headSHA && !!r.assessedSHA && r.headSHA !== r.assessedSHA
 }
 
 const needsQueueNote = 'Fixing and merging needs the loose issues queue'

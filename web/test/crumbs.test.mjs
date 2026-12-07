@@ -5,7 +5,7 @@ import { breadcrumbItems, crumbsFor, phoneHidden, issueLabel, milestoneLabel, sh
 import { isRouteName, routeNames } from '../src/routeNames.ts'
 
 // Params every route can take: a route ignores the ones it has none of.
-const params = { namespace: 'ns', name: 'p', iid: '3', issue: '12', task: 'issue-12', problem: 'issue-12', id: 'abcdef0123456789', rest: ['x', 'y'] }
+const params = { namespace: 'ns', name: 'p', mr: '701', iid: '3', issue: '12', task: 'issue-12', problem: 'issue-12', id: 'abcdef0123456789', rest: ['x', 'y'] }
 const at = { namespace: 'ns', name: 'p' }
 
 const overview = { label: 'Overview', to: { name: 'overview', params: {} } }
@@ -23,9 +23,9 @@ test('every route has crumbs: links but the last, which names the view', () => {
     for (const c of crumbs.slice(0, -1)) {
       assert.ok(c.to, `${name}: "${c.label}" is no link`)
       assert.ok(isRouteName(c.to.name), `${name}: "${c.label}" links to an unknown route`)
-      // Only the project's Plans tab crumb has a query of its own; /plans
+      // Only the project's Plans and Dependencies tab crumbs have a query of their own; /plans
       // (all-plans) has none.
-      const own = c.to.name === 'all-plans' ? undefined : { Plans: { tab: 'plans' } }[c.label]
+      const own = c.to.name === 'all-plans' ? undefined : { Plans: { tab: 'plans' }, Dependencies: { tab: 'dependencies' } }[c.label]
       assert.deepEqual(c.to.query, own, `${name}: "${c.label}" keeps the query`)
       assert.ok(!('tab' in c.to.params), `${name}: "${c.label}" keeps the tab`)
     }
@@ -64,6 +64,11 @@ test('all plans, and one plan under the Plans tab of its project', () => {
     plans,
     { label: 'plan-1' },
   ])
+})
+
+test('a Renovate merge request under the Dependencies tab of its project', () => {
+  const tab = { label: 'Dependencies', to: { name: 'stream-project', params: at, query: { tab: 'dependencies' } } }
+  assert.deepEqual(crumbsFor({ name: 'dependency', params: { ...at, mr: '701' } }), [overview, project, tab, { label: '!701' }])
 })
 
 test('a name of another milestone or project is not used', () => {

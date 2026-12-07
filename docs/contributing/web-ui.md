@@ -3079,13 +3079,19 @@ Cockpit and Metrics.
 
 Breadcrumbs are built from the URL (`src/crumbs.ts`) and drawn by
 `UBreadcrumb` in the shell: *Overview* › project › milestone › issue,
-*Overview* › project › *Plans* › plan, *Research* › research › *Runs* ›
+*Overview* › project › *Plans* › plan, *Overview* › project ›
+*Dependencies* › `!N`, *Research* › research › *Runs* ›
 run. A task page sits under its issue page; a task without an issue under
-the project. The top-level routes (`topLevelRoutes`: Overview, Inbox,
-Metrics, Plans at `/plans`, the research list and *Not found*) show no
+the project. The `dependency` route
+(`/projects/:namespace/:name/dependencies/:mr`, `views/Dependency.vue`,
+lazy-loaded) is one Renovate merge request of the project's Dependencies
+task; like the `dependencies` page it is *Not found* without the
+`dependencies` feature. The top-level routes (`topLevelRoutes`: Overview, Inbox,
+Metrics, Plans at `/plans`, Dependencies, the research list and *Not found*) show no
 breadcrumb, since their page header already names them. Every crumb but the
-last links to that level's default tab, but a plan's *Plans*, which opens
-the project's Plans tab; the last is the current page. Crumbs show
+last links to that level's default tab, but a plan's *Plans* and a merge
+request's *Dependencies*, which open the project's tab of that name; the
+last is the current page. Crumbs show
 `%<iid>`, `#<iid>` or the task's name until the view has loaded titles;
 they cost no extra request. The trail stays on one line: below 760 px only the first and the last
 crumb show, and each label is cut at 28 characters. The Metrics tab keeps its own drill-down

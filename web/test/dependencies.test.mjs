@@ -1,7 +1,7 @@
 // Tests of src/dependencies.ts (the Dependencies page and tab): npm test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bumpURL, checkNow, ciLook, dependenciesMeta, filterRows, queueNote, rowActions, sortRows, stateLabel, verdictBadge, verdictItems } from '../src/dependencies.ts'
+import { assessedStale, bumpURL, checkNow, ciLook, dependenciesMeta, filterRows, noteURL, queueNote, rowActions, sortRows, stateLabel, verdictBadge, verdictItems } from '../src/dependencies.ts'
 
 const row = (mr, over = {}) => ({ mr, namespace: 'team-a', project: 'shop', projectPath: 'a/shop', state: 'assessed', ...over })
 const rows = [
@@ -165,4 +165,23 @@ test('stateLabel: planned links the plan, then the milestone; merged through a m
     link: { text: '%12', href: 'https://gitlab.example.com/a/shop/-/milestones/12' },
   })
   assert.equal(stateLabel({ handover: 'planned' }).link, undefined, 'no plan name: no link')
+})
+
+test('stateLabel: a left entry without a handover is Left; a handover still shows', () => {
+  assert.deepEqual(stateLabel({ state: 'left' }), { label: 'Left', tone: 'muted', hint: 'no longer open on GitLab' })
+  assert.equal(stateLabel({ state: 'left', handover: 'merged', landedMR: 50 }).label, 'Merged')
+})
+
+test('noteURL: the assessment note on the merge request, none without an ID', () => {
+  const url = 'https://gitlab.example.com/team-a/shop/-/merge_requests/47'
+  assert.equal(noteURL(url, 9001), `${url}#note_9001`)
+  assert.equal(noteURL(url, undefined), undefined)
+  assert.equal(noteURL(undefined, 9001), undefined)
+})
+
+test('assessedStale: only when both heads are known and differ', () => {
+  assert.equal(assessedStale({ headSHA: 'abc', assessedSHA: 'abc' }), false)
+  assert.equal(assessedStale({ headSHA: 'def', assessedSHA: 'abc' }), true)
+  assert.equal(assessedStale({ headSHA: 'def' }), false)
+  assert.equal(assessedStale({}), false)
 })
