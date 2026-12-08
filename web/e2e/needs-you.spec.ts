@@ -332,18 +332,22 @@ for (const size of widths) {
     expect(problems).toEqual([])
   })
 
-  // The thread is a chat read from the top: the text box first, then the
-  // newest entry, the owner's message with the reply under it; no scroll
-  // of its own.
+  // The thread is a chat read from the top: the text box first, then one
+  // entry per message, newest first, so the reply sits directly above the
+  // owner's message it answers, without a quote; no scroll of its own.
   test(`thread reads like a chat@${size.width}`, async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, problemPath(558), size, { milestone: incident558 })
     const t = thread(page, 558)
     const log = t.getByRole('log')
+    const entries = log.locator('[data-entry-key]')
     const mine = log.getByText('retry with a JSON hint', { exact: true })
     const reply = log.getByText('I can retry #558 with a hint to answer in JSON.')
     await expect(reply).toBeVisible()
+    await expect(entries.first()).toContainText('I can retry #558 with a hint to answer in JSON.')
+    await expect(entries.first().locator('[data-chat-quote]')).toHaveCount(0)
+    await expect(entries.nth(1)).toContainText('retry with a JSON hint')
     const y = async (l: typeof log) => (await l.boundingBox())!.y
-    expect(await y(mine), 'the owner\'s message above its reply').toBeLessThan(await y(reply))
+    expect(await y(reply), 'the reply above the owner\'s message').toBeLessThan(await y(mine))
     expect(await log.evaluate((e) => e.scrollHeight - e.clientHeight), 'no scroll of its own').toBeLessThanOrEqual(1)
     const box = (await t.getByRole('textbox').boundingBox())!
     expect(box.y, 'text box above the history').toBeLessThan(await y(log))
