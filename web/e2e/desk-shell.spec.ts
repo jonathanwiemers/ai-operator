@@ -83,8 +83,15 @@ test.describe('breadcrumb only below the top level', () => {
 
       await page.goto('/projects/team-a/shop/plans/plan-guest')
       await expect(crumb).toHaveCount(1)
-      await expect(crumb.locator('a[href="/projects/team-a/shop?tab=plans"]')).toHaveText('Plans')
+      await expect(crumb.getByRole('link', { name: 'Plans' })).toHaveAttribute('href', '/plans')
+      await expect(crumb.getByRole('link', { name: 'Plans' })).toBeVisible()
+      const planProject = crumb.locator('a[href="/projects/team-a/shop?tab=plans"]')
+      await expect(planProject).toHaveText('shop')
+      if (phone) await expect(planProject).toBeHidden()
+      else await expect(planProject).toBeVisible()
       await expect(crumb.locator('[aria-current=page]')).toHaveText('plan-guest')
+      await expect(crumb.locator('[aria-current=page]')).toBeVisible()
+      if (phone) expect((await crumb.boundingBox())!.height, 'one line').toBeLessThan(32)
       expect(problems.csp, 'CSP violations').toEqual([])
     })
   }

@@ -357,11 +357,20 @@ test("a Risky merge request's page shows the header, the answers, the details an
   await expect(main.getByRole('link', { name: 'Open on GitLab' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/bloop/-/merge_requests/12')
 
   const crumb = page.getByRole('navigation', { name: 'breadcrumb' })
-  await expect(crumb).toContainText('Overview')
+  await expect(crumb).not.toContainText('Overview')
   await expect(crumb).toContainText('!12')
-  const tab = crumb.getByRole('link', { name: 'Dependencies' })
-  await expect(tab).toHaveAttribute('href', '/projects/team-a/bloop?tab=dependencies')
-  await expect(crumb.getByRole('link', { name: 'bloop' })).toHaveAttribute('href', '/projects/team-a/bloop')
+  await expect(crumb.getByRole('link', { name: 'Dependencies' })).toHaveAttribute('href', '/dependencies')
+  await expect(crumb.getByRole('link', { name: 'bloop' })).toHaveAttribute('href', '/projects/team-a/bloop?tab=dependencies')
+  expect(s.problems).toEqual([])
+})
+
+test("a merge request's breadcrumb on a phone leads back to Dependencies on one line@375", journeyAt(375), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/bloop/dependencies/12', { width: 375 })
+  const crumb = page.getByRole('navigation', { name: 'breadcrumb' })
+  await expect(crumb.getByRole('link', { name: 'Dependencies' })).toBeVisible()
+  await expect(crumb.locator('[aria-current=page]')).toHaveText('!12')
+  await expect(crumb.locator('a[href="/projects/team-a/bloop?tab=dependencies"]')).toBeHidden()
+  expect((await crumb.boundingBox())!.height, 'one line').toBeLessThan(32)
   expect(s.problems).toEqual([])
 })
 

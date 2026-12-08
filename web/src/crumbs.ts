@@ -2,18 +2,20 @@ import type { RouteName } from './routeNames.ts'
 
 // The breadcrumbs of a route (R19, decisions 16 and 17): Overview › project
 // › %milestone › #issue, the task page under its issue when it has one, a
-// plan under its project's Plans tab, a Renovate merge request (!N) under
-// its Dependencies tab, and Research › research › runs › run.
+// plan as Plans › project › plan, a Renovate merge request as
+// Dependencies › project › !N (so a phone, which shows the first and the
+// last crumb, leads back to the list), and Research › research › runs › run.
 // The last crumb names the current view and has no link; every other one
 // links to its level without ?tab=, so it opens that level's default tab,
-// but Plans and Dependencies, the project's tabs. Names come from crumbNames,
+// but the project crumb of a plan or a merge request, which opens the
+// project's tab of the same name. Names come from crumbNames,
 // filled by the views from what they loaded; until then a crumb shows the
 // IID or the route's label.
 
 interface CrumbLink {
   name: RouteName
   params: Record<string, string>
-  // query: only the Plans or Dependencies crumb's tab, never the route's query.
+  // query: only the project crumb of a plan or a merge request (its tab), never the route's query.
   query?: { tab: 'plans' | 'dependencies' }
 }
 
@@ -30,6 +32,7 @@ export interface CrumbNames {
   // task: the task's milestone and issue IIDs (an Implement task has both).
   task?: { namespace: string; name: string; task: string; milestone?: number; issue?: number }
   run?: { namespace: string; name: string; id: string; title: string }
+  plan?: { namespace: string; name: string; plan: string; title: string }
 }
 
 type ParamValue = string | string[] | undefined
@@ -127,13 +130,16 @@ export function crumbsFor(route: CrumbRoute, names: CrumbNames = {}): Crumb[] {
       trail = [overview, project, { label: 'Plans' }]
       break
     case 'plans': {
-      const tab: Crumb = { label: 'Plans', to: { name: 'stream-project', params: { namespace, name }, query: { tab: 'plans' } } }
-      trail = [overview, project, tab, { label: param(p, 'plan') || 'Plan' }]
+      const plan = param(p, 'plan')
+      const k = names.plan
+      const title = k && k.namespace === namespace && k.name === name && k.plan === plan ? k.title : undefined
+      const proj: Crumb = { ...project, to: { name: 'stream-project', params: { namespace, name }, query: { tab: 'plans' } } }
+      trail = [{ label: 'Plans', to: { name: 'all-plans', params: {} } }, proj, { label: title || plan || 'Plan' }]
       break
     }
     case 'dependency': {
-      const tab: Crumb = { label: 'Dependencies', to: { name: 'stream-project', params: { namespace, name }, query: { tab: 'dependencies' } } }
-      trail = [overview, project, tab, { label: `!${param(p, 'mr')}` }]
+      const proj: Crumb = { ...project, to: { name: 'stream-project', params: { namespace, name }, query: { tab: 'dependencies' } } }
+      trail = [{ label: 'Dependencies', to: { name: 'dependencies', params: {} } }, proj, { label: `!${param(p, 'mr')}` }]
       break
     }
     case 'stream-milestone': {

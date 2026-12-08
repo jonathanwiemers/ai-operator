@@ -23,9 +23,8 @@ test('every route has crumbs: links but the last, which names the view', () => {
     for (const c of crumbs.slice(0, -1)) {
       assert.ok(c.to, `${name}: "${c.label}" is no link`)
       assert.ok(isRouteName(c.to.name), `${name}: "${c.label}" links to an unknown route`)
-      // Only the project's Plans and Dependencies tab crumbs have a query of their own; /plans
-      // (all-plans) has none.
-      const own = c.to.name === 'all-plans' ? undefined : { Plans: { tab: 'plans' }, Dependencies: { tab: 'dependencies' } }[c.label]
+      // Only the project crumb (index 1) of a plan and of a merge request has a query: its tab.
+      const own = c.to.name === 'stream-project' && crumbs.indexOf(c) === 1 ? { plans: { tab: 'plans' }, dependency: { tab: 'dependencies' } }[name] : undefined
       assert.deepEqual(c.to.query, own, `${name}: "${c.label}" keeps the query`)
       assert.ok(!('tab' in c.to.params), `${name}: "${c.label}" keeps the tab`)
     }
@@ -56,19 +55,22 @@ test('all plans, and one plan under the Plans tab of its project', () => {
   assert.deepEqual(crumbsFor({ name: 'all-plans', params: {} }), [{ label: 'Plans' }])
   assert.deepEqual(crumbsFor({ name: 'dependencies', params: {} }), [{ label: 'Dependencies' }])
   assert.deepEqual(crumbsFor({ name: 'plan-new', params: {} }), [{ label: 'Plans', to: { name: 'all-plans', params: {} } }, { label: 'New plan' }])
-  const plans = { label: 'Plans', to: { name: 'stream-project', params: at, query: { tab: 'plans' } } }
   assert.deepEqual(crumbsFor({ name: 'plans-list', params: at }), [overview, project, { label: 'Plans' }])
-  assert.deepEqual(crumbsFor({ name: 'plans', params: { ...at, plan: 'plan-1' } }), [
-    overview,
-    project,
-    plans,
-    { label: 'plan-1' },
-  ])
+  const plansCrumb = { label: 'Plans', to: { name: 'all-plans', params: {} } }
+  const projectTab = { label: 'p', to: { name: 'stream-project', params: at, query: { tab: 'plans' } } }
+  const route = { name: 'plans', params: { ...at, plan: 'plan-1' } }
+  assert.deepEqual(crumbsFor(route), [plansCrumb, projectTab, { label: 'plan-1' }])
+  const entry = { ...at, plan: 'plan-1', title: 'Rate limits' }
+  assert.deepEqual(crumbsFor(route, { plan: entry }), [plansCrumb, projectTab, { label: 'Rate limits' }])
+  for (const other of [{ namespace: 'nt' }, { name: 'q' }, { plan: 'plan-2' }]) {
+    assert.deepEqual(crumbsFor(route, { plan: { ...entry, ...other } }), [plansCrumb, projectTab, { label: 'plan-1' }])
+  }
 })
 
-test('a Renovate merge request under the Dependencies tab of its project', () => {
-  const tab = { label: 'Dependencies', to: { name: 'stream-project', params: at, query: { tab: 'dependencies' } } }
-  assert.deepEqual(crumbsFor({ name: 'dependency', params: { ...at, mr: '701' } }), [overview, project, tab, { label: '!701' }])
+test('a Renovate merge request starts at Dependencies', () => {
+  const list = { label: 'Dependencies', to: { name: 'dependencies', params: {} } }
+  const tab = { label: 'p', to: { name: 'stream-project', params: at, query: { tab: 'dependencies' } } }
+  assert.deepEqual(crumbsFor({ name: 'dependency', params: { ...at, mr: '701' } }), [list, tab, { label: '!701' }])
 })
 
 test('a name of another milestone or project is not used', () => {

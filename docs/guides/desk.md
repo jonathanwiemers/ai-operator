@@ -119,7 +119,7 @@ their own. Scheduled researches are managed with `kubectl`.
   when it resets (*resets 14:05*, *resets Tue 09:00*, or *reset* once past). It ends in the
   [account menu](#the-account-menu).
 - **Breadcrumbs** lead back up from pages below the top level: *Overview* ›
-  project › milestone › issue, or *Overview* › project › *Plans* › plan.
+  project › milestone › issue, *Plans* › project › plan, *Dependencies* › project › merge request; on a phone the first crumb leads back.
 - **Search**: ⌘K (macOS) or Ctrl+K opens the search from anywhere. It finds
   projects, milestones, issues and merge requests, and pages such as the
   Inbox, *Plans* or *Plan milestone*, which opens the project's *Plans* tab.

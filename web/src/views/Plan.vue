@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '../format'
+import { setCrumbNames } from '../crumbNames'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import { alertColor } from '../badgeTone'
 // One plan (R11): header with phase, spend / cap, budget raise and (in ⋯) delete,
@@ -57,7 +58,9 @@ const status = computed(() => (view.value ? planStatusMessage(view.value) : null
 
 async function load() {
   try {
-    view.value = await getPlan(props.namespace, props.name, props.plan)
+    const v = await getPlan(props.namespace, props.name, props.plan)
+    view.value = v
+    setCrumbNames({ plan: { namespace: props.namespace, name: props.name, plan: props.plan, title: planTitle(v.title, v.createdAt) } })
     error.value = ''
   } catch (e) {
     if (e instanceof NotFoundError) notFound.value = true

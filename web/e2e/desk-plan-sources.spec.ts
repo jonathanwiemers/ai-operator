@@ -53,6 +53,14 @@ const turn = (page: Page, id: number) => chat(page).locator(`[data-chat-turn="${
 const axe = (page: Page, include: string) =>
   new AxeBuilder({ page }).include(include).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
 
+test("a loaded plan's title is the last crumb@1280", journeyAt(1280), async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, webPath)
+  const crumb = page.getByRole('navigation', { name: 'breadcrumb' })
+  await expect(crumb.locator('[aria-current=page]')).toHaveText('Rate limits for the public API')
+  await expect(crumb.getByRole('link', { name: 'Plans' })).toHaveAttribute('href', '/plans')
+  expect(problems).toEqual([])
+})
+
 test('each Planner answer shows its collapsed Sources right under its text@1280', journeyAt(1280), async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, webPath)
   const entries = chat(page).locator('[role=log] [data-chat-turn]')
