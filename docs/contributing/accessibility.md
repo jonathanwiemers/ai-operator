@@ -25,6 +25,10 @@ loop, so every route in `routes` is checked without a second list:
 - once more at the widest size in dark (`<route>@1280-dark`), for routes
   without a `colorScheme` of their own.
 
+Pinch zoom is never disabled: the viewport tag has no `user-scalable` or
+`maximum-scale` (axe's `meta-viewport` rule), see
+[Zoom](web-ui.md#swipetabs).
+
 The same case also checks the outline: one `h1`, and no heading level
 skipped, read from the accessibility tree. A violation fails as
 `rule id: target selectors`.

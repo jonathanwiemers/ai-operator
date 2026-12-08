@@ -324,6 +324,8 @@ for (const width of [390, 1280]) {
       const box = (await t.boundingBox())!
       if (width < 760) expect(box.height).toBeGreaterThanOrEqual(44)
     }
+    // The drag handle owns its touches: no panning, no double-tap zoom.
+    await expect(r.locator('[data-queue-handle]')).toHaveCSS('touch-action', 'none')
     const { violations } = await new AxeBuilder({ page })
       .include('section[aria-labelledby="project-queue"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

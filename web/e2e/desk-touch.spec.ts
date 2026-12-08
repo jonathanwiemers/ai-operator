@@ -120,3 +120,35 @@ for (const name of hitRoutes) {
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   })
 }
+
+// Double-tap zoom (docs/contributing/web-ui.md, "Zoom"): only touch-action
+// auto allows it, so no element of a page may compute auto.
+test.describe('zoom', () => {
+  test.use({ hasTouch: true })
+
+  for (const name of hitRoutes) {
+    test(`${name} no element allows double-tap zoom@375`, async ({ page, baseURL }) => {
+      const route = routes.find((r) => r.name === name)!
+      const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+      await page.setViewportSize({ width: 375, height: 812 })
+      if (route.colorScheme) await page.emulateMedia({ colorScheme: route.colorScheme })
+      await page.clock.setFixedTime(now)
+      await watch(page, new URL(baseURL ?? '').origin, problems)
+      await mockAPI(page, route, problems)
+      await page.goto(route.path)
+      await route.ready(page)
+      await page.waitForLoadState('networkidle')
+
+      const auto = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('*')]
+          .filter((e) => getComputedStyle(e).touchAction === 'auto')
+          .map((e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${[...e.classList].map((c) => '.' + c).join('')}`.slice(0, 120)),
+      )
+      expect(auto, 'elements with touch-action auto (fix them in CSS, no allowlist)').toEqual([])
+      if (name === 'task') {
+        await expect(page.locator('[data-swipe-tabs]')).toHaveCSS('touch-action', 'pan-y')
+      }
+      expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+    })
+  }
+})

@@ -1070,6 +1070,16 @@ would then take the sideways move and send `pointercancel`. A vertical
 scroller inside a surface uses `.scroll` or `overflow-y-auto`, or swipes
 that start on it do nothing. Sideways scrollers keep their own panning.
 
+**Zoom.** Every element has `touch-action: manipulation` (the base layer
+of the Desk stylesheet). That turns off double-tap zoom on iOS and in the
+installed Desk. It is on every element because nested scroll containers
+ignore their ancestors' `touch-action`. Pinch zoom stays. A component that
+sets its own `touch-action` keeps double-tap zoom off: `pan-y`, `pan-x` or
+`none`, never `auto`. The viewport tag never gets `user-scalable` or
+`maximum-scale`: iOS ignores them, they would block pinch zoom, and axe's
+`meta-viewport` rule fails on them. `npm test` and the `desk-touch` browser
+check enforce this.
+
 **Ignored touches.** A touch is not a swipe when it starts:
 
 - in an element, between the target and the root, with

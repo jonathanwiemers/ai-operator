@@ -260,8 +260,12 @@
    classes below) and Tailwind's later layers win over them, whatever the
    specificity. Classes do not go here (docs/contributing/design.md, "Desk styles"). */
 @layer base {
+  /* touch-action: manipulation turns off double-tap zoom and keeps pinch
+     zoom. It is on every element because a nested scroll container ignores
+     its ancestors' touch-action. */
   * {
     box-sizing: border-box;
+    touch-action: manipulation;
   }
 
   /* The system's background until the app has rendered, so a page loading
