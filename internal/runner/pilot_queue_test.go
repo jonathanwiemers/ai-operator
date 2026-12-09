@@ -223,3 +223,78 @@ func TestQueuePilotSystemPrompt(t *testing.T) {
 		t.Errorf("a milestone's system prompt is unchanged:\n%s", s)
 	}
 }
+
+// queueChatTurn runs one Desk chat turn of message 32 with text on the
+// queue's pilot, the pilot replying reply; it returns the prompt and the
+// pilot task after it.
+func queueChatTurn(t *testing.T, mutate func(*aiv1.AgentTask), text, reply string) (string, aiv1.AgentTask) {
+	t.Helper()
+	e := newQueuePilotEnv(t, func(p *aiv1.AgentTask) {
+		p.Spec.RunRequest = 0
+		p.Spec.Source.ChatMessages = []aiv1.ChatMessage{chatMsg(32, "message", text, "alice")}
+		if mutate != nil {
+			mutate(p)
+		}
+	})
+	agent := &chatAgent{sessionID: "sess-queue-chat", cancelled: make(chan struct{}),
+		promptFn: func(string) (*Result, error) { return &Result{Text: reply, SessionID: "sess-queue-chat"}, nil }}
+	e.r.Agent = agent
+	if did, err := e.r.tick(context.Background(), nil); err != nil || !did {
+		t.Fatalf("did=%v err=%v", did, err)
+	}
+	if len(agent.promptCalls) != 1 {
+		t.Fatalf("prompts: %q", agent.promptCalls)
+	}
+	got := e.queuePilot(t)
+	if got.Status.Chat == nil || len(got.Status.Chat.Replies) != 1 || got.Status.Chat.Replies[0].MessageID != 32 {
+		t.Fatalf("replies: %+v", got.Status.Chat)
+	}
+	return agent.promptCalls[0], got
+}
+
+func TestQueuePilotChatTurnCarriesTheQueuesState(t *testing.T) {
+	p, task := queueChatTurn(t, nil, "why is #421 held?", "#421 is held: CI is red on lint.")
+	for _, want := range []string{"why is #421 held?", "## How to answer", "Answer from the queue state below", "## Queue state",
+		"CI of #421 is still red after the fix rounds", `"title": "Speed up search"`} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	for _, not := range []string{"## Milestone state", "Problem facts", "Checkout v2"} {
+		if strings.Contains(p, not) {
+			t.Fatalf("prompt has %q:\n%s", not, p)
+		}
+	}
+	if rep := task.Status.Chat.Replies[0]; rep.Text != "#421 is held: CI is red on lint." || rep.Error != "" {
+		t.Fatalf("reply: %+v", rep)
+	}
+}
+
+func TestQueuePilotProblemChatHasTheIssuesFactsAndProposes(t *testing.T) {
+	p, task := queueChatTurn(t, nil, "problem: #421\n\nretry it",
+		"Retrying #421.\n\n```pilot-actions\n[{\"tool\": \"retry\", \"issue\": 421}]\n```")
+	for _, want := range []string{"about the problem of #421", "## Problem facts (collected by the operator)", `"iid": 421`,
+		`"title": "Fix the login redirect"`, `"id": 77`, "## Queue state"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if rep := task.Status.Chat.Replies[0]; rep.Text != "Retrying #421." {
+		t.Fatalf("the actions block is cut from the answer: %+v", rep)
+	}
+	props := proposed(task)
+	if len(props) != 1 || props[0].Source != "chat/32" || props[0].Trigger != 421 || props[0].State == "" ||
+		len(props[0].Actions) != 1 || props[0].Actions[0].Tool != "retry" {
+		t.Fatalf("a proposal on the queue's state: %+v", props)
+	}
+}
+
+func TestQueuePilotChatWithoutItsState(t *testing.T) {
+	p, task := queueChatTurn(t, func(p *aiv1.AgentTask) { p.Spec.QueueTask = "shop-gone" }, "why is #421 held?", "I cannot see the queue now.")
+	if !strings.Contains(p, "The queue state could not be read for this turn.") || strings.Contains(p, "## Queue state") {
+		t.Fatalf("prompt:\n%s", p)
+	}
+	if rep := task.Status.Chat.Replies[0]; rep.Text != "I cannot see the queue now." || rep.Error != "" {
+		t.Fatalf("reply: %+v", rep)
+	}
+}

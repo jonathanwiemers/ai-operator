@@ -23,6 +23,19 @@ func queuePilot(task *aiv1.AgentTask) bool {
 	return task.Spec.Milestone == nil && task.Spec.QueueTask != ""
 }
 
+// pilotStateReader reads a pilot's state as pilotState does.
+type pilotStateReader func(context.Context, gitlab.API, *aiv1.AgentTask, *aiv1.AgentProject, aiv1.AgentProjectSpec) (string, stateFunc, factsFunc, error)
+
+// pilotStateOf names what task pilots ("milestone" or "queue") and returns
+// the reader of its state: queuePilotState for the queue's pilot, else
+// pilotState.
+func (r *Runner) pilotStateOf(task *aiv1.AgentTask) (string, pilotStateReader) {
+	if queuePilot(task) {
+		return "queue", r.queuePilotState
+	}
+	return "milestone", r.pilotState
+}
+
 // queueFinishedItems is how many of the newest finished queue issues the
 // queue's pilot sees.
 const queueFinishedItems = 10

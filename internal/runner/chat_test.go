@@ -524,7 +524,7 @@ func TestPilotChatTurnCarriesMilestoneState(t *testing.T) {
 }
 
 func TestWithPilotStateWithoutState(t *testing.T) {
-	p := withPilotState("## Chat message\n", "", 0, "")
+	p := withPilotState("## Chat message\n", "milestone", "", 0, "")
 	if !strings.Contains(p, "## How to answer") || !strings.Contains(p, "could not be read") ||
 		strings.Contains(p, "## Milestone state") || strings.Contains(p, "about the problem of") || strings.Contains(p, "Problem facts") {
 		t.Fatalf("prompt:\n%s", p)

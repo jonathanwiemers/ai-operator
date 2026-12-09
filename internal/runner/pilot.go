@@ -96,10 +96,7 @@ func (r *Runner) runPilot(ctx context.Context, gl gitlab.API, task *aiv1.AgentTa
 		out.Summary = fmt.Sprintf("refined %d answers", len(refines))
 		return out, cmp.Or(refineErr, noteErr)
 	}
-	what, readState := "milestone", r.pilotState
-	if queue {
-		what, readState = "queue", r.queuePilotState
-	}
+	what, readState := r.pilotStateOf(task)
 	s := r.step(ctx, "read "+what+" state", "messages", len(msgs))
 	state, stateOf, factsOf, err := readState(ctx, gl, task, project, spec)
 	if err != nil {
