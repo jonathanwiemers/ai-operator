@@ -11,6 +11,7 @@ import { useNow } from '../live'
 import { looseAnchor, queueNeeds, roundLine } from '../looseIssues'
 import ExtLink from './ExtLink.vue'
 import LoosePilotChat from './LoosePilotChat.vue'
+import LooseProblemHistory from './LooseProblemHistory.vue'
 import Markdown from './Markdown.vue'
 import ProblemFacts from './ProblemFacts.vue'
 import PromptCard from './PromptCard.vue'
@@ -19,7 +20,8 @@ import RelTime from './RelTime.vue'
 // LooseNeeds is the top of the Loose issues tab (R6 of "a pilot for the
 // queue"): the pilot's round line, the queue's problem cards (the
 // Cockpit's card pieces: facts and prompts answered in place), the pilot's
-// open proposals with Accept and Reject, and the composer to the queue's
+// open proposals with Accept and Reject, each issue card's History
+// (LooseProblemHistory), and the composer to the queue's
 // pilot for its owners (take) with the conversation (LoosePilotChat). Each
 // card has an id (looseAnchor) the Inbox links to; the route's hash
 // scrolls it into view once it is shown.
@@ -102,6 +104,7 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
         <p v-if="p.cause" class="m-0 min-w-0 font-medium wrap-anywhere" data-loose-cause>{{ p.cause }}</p>
         <ProblemFacts v-if="p.facts" :namespace="namespace" :name="name" :facts="p.facts" />
         <PromptCard v-for="q in p.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" :facts="p.facts" />
+        <LooseProblemHistory v-if="p.iid" :namespace="namespace" :name="name" :iid="p.iid" />
       </article>
       <article
         v-for="p in needs.proposals"

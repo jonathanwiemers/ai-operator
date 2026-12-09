@@ -7,7 +7,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
-import { looseIssues, looseItems, looseOpenIssues, loosePilot } from './fixtures/loose'
+import { looseIssues, looseItems, looseOpenIssues, loosePilot, looseThread421 } from './fixtures/loose'
 import { journeyAt } from './journey'
 import { shopDetail } from './fixtures/stream'
 import type { LooseIssues } from '../src/generated/views'
@@ -27,6 +27,8 @@ interface Server {
   pilotPosts: { body: string; kind?: string }[]
   // pilotChat: the pilot task's chat rows, oldest first.
   pilotChat: PilotRow[]
+  // thread421: #421's History (GET .../loose-issues/problems/421).
+  thread421: ReturnType<typeof looseThread421>
 }
 
 interface PilotRow {
@@ -38,7 +40,7 @@ interface PilotRow {
   replyTo?: number
 }
 
-const server = (view: LooseIssues = looseIssues): Server => ({ view, replies: [], posts: [], problems: [], pilotPosts: [], pilotChat: [] })
+const server = (view: LooseIssues = looseIssues): Server => ({ view, replies: [], posts: [], problems: [], pilotPosts: [], pilotChat: [], thread421: looseThread421() })
 
 async function open(page: Page, baseURL: string | undefined, s: Server, width = 1280, hash = '') {
   const origin = new URL(baseURL ?? '').origin
@@ -98,6 +100,7 @@ async function open(page: Page, baseURL: string | undefined, s: Server, width = 
     let body: unknown
     if (p === projectPath) body = { ...shopDetail, looseIssues: true }
     else if (p === `${projectPath}/loose-issues`) body = s.view
+    else if (p === `${projectPath}/loose-issues/problems/421`) body = s.thread421
     else body = answer(p, url.searchParams)
     if (body === undefined) {
       s.problems.push(`GET ${url.pathname}`)
@@ -339,5 +342,56 @@ test('without the take permission the pilot has no composer and no Accept', asyn
   await expect(page.locator('[data-loose-pilot-hint]')).toHaveText("Read-only: only the queue's owners can message the pilot.")
   await expect(page.getByPlaceholder("Message the queue's pilot…")).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+// R6 of "see your conversation with the queue's pilot": History on #421's
+// card opens its thread in the card: the hold, the pilot's act and the
+// "problem: #421" exchange, newest first, without the card's question. An
+// owner's message goes to the queue's pilot prefixed; others read only.
+test("History on #421's card shows its hold and the pilot's reply, and writes to the pilot", journeyAt(1280), async ({ page, baseURL }) => {
+  const s = server(loosePilot)
+  await open(page, baseURL, s)
+  const card = problemCard(page, 421)
+  const toggle = card.getByRole('button', { name: 'History of #421' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(card.getByRole('log', { name: 'History of #421' })).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const log = card.getByRole('log', { name: 'History of #421' })
+  const entries = log.locator('[data-entry-key]')
+  await expect(entries.first()).toContainText('The e2e job times out on the runner; a retry is worth it.')
+  await expect(log.locator('[data-entry-key="hold.set:1"]')).toBeVisible()
+  await expect(log).toContainText('why is it held?')
+  await expect(log).not.toContainText('Retry the')
+  await expect(card.locator('#prompt-Q9')).toHaveCount(1)
+
+  const history = card.locator('[data-loose-history="421"]')
+  const box = history.getByPlaceholder('Write to the pilot about this issue…')
+  await box.fill('Retry it once more?')
+  await box.press('Enter')
+  await expect.poll(() => s.pilotPosts.map((p) => [p.kind, p.body])).toEqual([['message', 'problem: #421\n\nRetry it once more?']])
+  await expect(log).toContainText('Retry it once more?')
+
+  const { violations } = await new AxeBuilder({ page })
+    .include('main')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .disableRules(['color-contrast'])
+    .analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(log).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+test("a non-owner reads #421's History without a text box; without history it says so", async ({ page, baseURL }) => {
+  const s = server({ ...loosePilot, take: false })
+  s.thread421 = looseThread421(false, false)
+  await open(page, baseURL, s)
+  const card = problemCard(page, 421)
+  await card.getByRole('button', { name: 'History of #421' }).click()
+  await expect(card.locator('[data-history-off]')).toHaveText('History is not available: the history database is not set up.')
+  await expect(card.locator('[data-loose-history="421"]').getByRole('textbox')).toHaveCount(0)
   expect(s.problems).toEqual([])
 })

@@ -2,27 +2,18 @@
 import { errorMessage } from '../format'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UBadge from '@nuxt/ui/components/Badge.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
-import { chatWithPrefix, problemChatRef } from '../chatState'
+import { problemChatRef } from '../chatState'
 import { eventMessages, type DeskChatMessage } from '../chatView'
 import { getProblem, postTaskChat, warmTask } from '../client'
 import { live, useNow } from '../live'
 import { needsOpen } from '../needsOpen'
 import { hidesReason, problemCause } from '../problemFacts'
-import {
-  localMessages,
-  newestAt,
-  promptMessage,
-  problemSubject,
-  statusColors,
-  statusLine,
-  withAnswer,
-  type AnswerEvent,
-  type LocalAnswer,
-} from '../problemThread'
-import type { MilestoneView, ProblemThread, StreamEvent } from '../types'
+import { localMessages, newestAt, promptMessage, problemSubject, statusColors, statusLine } from '../problemThread'
+import type { MilestoneView } from '../types'
+import { useProblemSend, useProblemThread } from '../useProblemThread'
 import DeskChat from '../ui/DeskChat.vue'
 import PauseCard from './PauseCard.vue'
 import ProblemFacts from './ProblemFacts.vue'
@@ -38,79 +29,23 @@ import PromptCard from './PromptCard.vue'
 // database the thread is the closed questions, and says so.
 const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; problem: string }>()
 
-const thread = ref<ProblemThread | null>(null)
-const failed = ref('')
-// older: the pages loaded with Load older (newest first, like the API).
-const older = ref<StreamEvent[]>([])
-const olderCursor = ref<string | undefined>()
-const loadingOlder = ref(false)
-let seq = 0
-
-async function load() {
-  const mine = ++seq
-  try {
-    const t = await getProblem(props.namespace, props.name, props.milestone.iid, props.problem)
-    if (mine !== seq) return
-    thread.value = t
-    failed.value = ''
-    if (!older.value.length) olderCursor.value = t.older
-  } catch (e) {
-    if (mine === seq) failed.value = errorMessage(e)
-  }
-}
-
-async function loadOlder() {
-  const before = olderCursor.value
-  if (!before || loadingOlder.value) return
-  loadingOlder.value = true
-  try {
-    const t = await getProblem(props.namespace, props.name, props.milestone.iid, props.problem, before)
-    older.value = [...older.value, ...t.events]
-    olderCursor.value = t.older
-  } catch (e) {
-    failed.value = errorMessage(e)
-  } finally {
-    loadingOlder.value = false
-  }
-}
-
+const { thread, failed, olderCursor, loadingOlder, events, locals, reload, loadOlder, reset, onAnswer } = useProblemThread(
+  (before) => getProblem(props.namespace, props.name, props.milestone.iid, props.problem, before),
+  { version: () => live.version, errorText: errorMessage },
+)
 watch(
   () => props.problem,
   () => {
-    thread.value = null
-    older.value = []
-    olderCursor.value = undefined
-    locals.value = []
-    void load()
+    reset()
+    void reload()
   },
 )
-watch(
-  () => live.version,
-  () => void load(),
-)
-onMounted(load)
+onMounted(reload)
 
 const iid = computed(() => thread.value?.problem.issueIID ?? 0)
 const prefix = computed(() => problemChatRef(iid.value))
 
-// events: the first page and the older ones, newest first, each once.
-const events = computed(() => {
-  const seen = new Set<string>()
-  const out: StreamEvent[] = []
-  for (const e of [...(thread.value?.events ?? []), ...older.value]) {
-    const k = `${e.kind}:${e.id}`
-    if (seen.has(k)) continue
-    seen.add(k)
-    out.push(e)
-  }
-  return out
-})
-
 const now = useNow()
-const locals = ref<LocalAnswer[]>([])
-function onAnswer(e: AnswerEvent) {
-  locals.value = withAnswer(locals.value, e, Date.now())
-}
 
 const messages = computed((): DeskChatMessage[] => {
   const t = thread.value
@@ -151,31 +86,12 @@ const canChat = computed(() => !!pilot.value && !!thread.value?.permissions.chat
 onMounted(() => {
   if (props.milestone.pilot && props.milestone.permissions?.chat) void warmTask(props.namespace, props.name, props.milestone.pilot.task)
 })
-const draft = ref('')
-const busy = ref(false)
-const chatError = ref('')
-async function submit(text: string) {
-  const task = pilot.value
-  if (!task || busy.value) return
-  busy.value = true
-  chatError.value = ''
-  const shown = { id: crypto.randomUUID(), label: text, task }
-  onAnswer({ ...shown, send: 'sending' })
-  try {
-    await postTaskChat(props.namespace, props.name, task, {
-      body: chatWithPrefix(text, prefix.value),
-      clientKey: shown.id,
-      kind: 'message',
-    })
-    draft.value = ''
-    onAnswer({ ...shown, send: 'sent' })
-  } catch (e) {
-    chatError.value = chatPostError(e)
-    onAnswer({ ...shown, send: 'failed', error: chatError.value })
-  } finally {
-    busy.value = false
-  }
-}
+const { draft, busy, chatError, submit } = useProblemSend(
+  () => ({ task: pilot.value, prefix: prefix.value }),
+  (task, msg) => postTaskChat(props.namespace, props.name, task, msg),
+  chatPostError,
+  onAnswer,
+)
 
 const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
 </script>

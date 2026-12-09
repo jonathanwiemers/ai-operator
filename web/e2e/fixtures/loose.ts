@@ -3,7 +3,7 @@
 // milestone, #350 and #421 among them. The shop's own detail keeps
 // looseIssues off; loose-issues.spec.ts turns it on.
 import { ago } from './clock'
-import type { LooseIssue, LooseIssues, LooseItem } from '../../src/generated/views'
+import type { LooseIssue, LooseIssues, LooseItem, ProblemThread } from '../../src/generated/views'
 import type { Facts } from '../../src/generated/problem'
 
 const web = 'https://gitlab.example.com/team-a/shop/-/'
@@ -106,4 +106,53 @@ export const loosePilot: LooseIssues = {
   proposals: [{ id: 3, summary: 'Rebase !905 onto main: the e2e image changed there.', postedAt: ago(8) }],
   pilotTask: 'shop-loose-pilot',
   round: { number: 2, startedAt: ago(150), finished: 1, roundIssues: 5, roundHours: 24, costUSD: '0.85' },
+}
+
+// looseThread421 is #421's History (GET .../loose-issues/problems/421):
+// its hold, a pilot act and a "problem: #421" exchange, newest first, with
+// the open question left out (the card shows it). chat: the owner's
+// permission to write to the pilot.
+export function looseThread421(chat = true, history = true): ProblemThread {
+  const base = { namespace: 'team-a', project: 'shop', issueIID: 421 }
+  const pilot = { ...base, task: 'shop-loose-pilot' }
+  const perms = { gitlab: false, steer: false, chat, transcript: false, merge: false, draft: false, followUp: false, dismiss: false }
+  return {
+    problem: { id: 0, issueIID: 421, title: 'Runner timeout in the e2e job', state: 'open', status: 'waiting', cause: '', openedAt: ago(40) },
+    facts: facts421,
+    prompts: [],
+    exits: [],
+    history,
+    pilot: 'shop-loose-pilot',
+    permissions: perms as ProblemThread['permissions'],
+    events: !history
+      ? []
+      : [
+          {
+            ...pilot,
+            id: 3,
+            at: ago(5),
+            kind: 'chat.agent',
+            summary: 'The e2e job times out on the runner; a retry is worth it.',
+            data: { body: 'The e2e job times out on the runner; a retry is worth it.', role: 'agent', kind: 'message', authorName: 'pilot' },
+          },
+          {
+            ...pilot,
+            id: 2,
+            at: ago(6),
+            kind: 'chat.user',
+            summary: 'problem: #421\n\nwhy is it held?',
+            actor: 'jo',
+            data: { body: 'problem: #421\n\nwhy is it held?', role: 'user', kind: 'message', authorName: 'Jo' },
+          },
+          {
+            ...base,
+            id: 2,
+            at: ago(20),
+            kind: 'pilot.acted',
+            summary: 'Asked the owners about #421',
+            data: { why: 'CI stays red after 3 fix rounds.', lines: ['- **ask** #421: posted Q9'], ran: true },
+          },
+          { ...base, id: 1, at: ago(39), kind: 'hold.set', summary: 'Held: CI stays red', data: { holdKind: 'ciRed' } },
+        ],
+  }
 }

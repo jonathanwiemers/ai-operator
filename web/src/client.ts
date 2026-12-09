@@ -350,6 +350,13 @@ export function getProblem(
   return get<ProblemThread>(`${milestonePath(namespace, name, iid)}/problems/${encodeURIComponent(id)}${q}`)
 }
 
+// getLooseProblem: GET .../loose-issues/problems/{iid}, a page of an open
+// queue problem's thread; before pages back.
+export function getLooseProblem(namespace: string, name: string, iid: number, before?: string): Promise<ProblemThread> {
+  const q = before ? `?${new URLSearchParams({ before })}` : ''
+  return get<ProblemThread>(`${projectPath(namespace, name)}/loose-issues/problems/${iid}${q}`)
+}
+
 // getMilestoneIssue: GET .../milestones/{iid}/issues/{issue}, the issue's
 // row with the name of its live task.
 export function getMilestoneIssue(
