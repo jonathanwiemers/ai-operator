@@ -145,9 +145,35 @@ owners.
 **In the Desk.** The **Loose issues** tab shows a card per problem under
 *Needs you*: a held issue, the queue's pause, or an open assessment. Below
 the cards, type into *Message the queue's pilot…* and send with Ctrl+Enter
-(Cmd+Enter on a Mac). The pilot answers on its task page. Accept or reject
-its proposals on the tab. Only the queue's `ownerSubjects` may write; others
-read "Read-only: only the queue's owners can message the pilot."
+(Cmd+Enter on a Mac). Accept or reject its proposals on the tab. Only the
+queue's `ownerSubjects` may write; others read "Read-only: only the queue's
+owners can message the pilot."
+
+**The conversation.** Your messages and the pilot's answers show right under
+the text box, newest first. The tab shows 20 entries; *Show older* at the
+bottom loads more. After you send a message, a typing indicator shows until
+the answer arrives, for at most five minutes. The pilot answers knowing the
+queue's current state, for example why an issue is held.
+
+Accept, Reject and answers to a card's question show as one short line, not
+as a command:
+
+- "You accepted P3" and "You rejected P3".
+- "You answered Q4: B", or "You answered Q4" when you typed free text.
+- "failed: …" at the end of the line, with the first sentence of the reason,
+  when the operator refuses the command.
+
+**History of a problem.** Each problem card has a *History* button. It opens
+the issue's thread under the card, and a second click closes it. The thread
+shows, newest first, the issue's events since it got stuck (holds, runs,
+reviews and the pilot's actions) and the chat about it. Owners write to the
+pilot about the issue in its text box; the pilot gets the issue's facts with
+the message. *Show older* loads more. The thread lasts while the card does.
+
+**In the Cockpit.** A step of the queue's pilot in a project's Cockpit or in
+the Overview's Cockpit carries a *Loose issues* chip that opens this tab. A
+step of a milestone's pilot carries the milestone's `%` chip. The milestone's
+own Cockpit shows neither.
 
 A held issue and an open assessment also reach your
 [Inbox](desk.md#inbox) as a problem, so the browser and push notifications
