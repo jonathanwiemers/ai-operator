@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -21,19 +22,22 @@ import (
 
 // StreamEvent is one event of a project's stream.
 type StreamEvent struct {
-	ID              int64          `json:"id"`
-	At              time.Time      `json:"at"`
-	Namespace       string         `json:"namespace"`
-	Project         string         `json:"project"`
-	MilestoneIID    int64          `json:"milestoneIID,omitempty"`
-	IssueIID        int64          `json:"issueIID,omitempty"`
-	MergeRequestIID int64          `json:"mergeRequestIID,omitempty"`
-	Task            string         `json:"task,omitempty"`
-	Kind            string         `json:"kind" tstype:"StreamKind"`
-	Actor           string         `json:"actor,omitempty"`
-	Summary         string         `json:"summary"`
-	Redacted        bool           `json:"redacted,omitempty"`
-	Data            map[string]any `json:"data" tstype:"StreamEventData"`
+	ID              int64     `json:"id"`
+	At              time.Time `json:"at"`
+	Namespace       string    `json:"namespace"`
+	Project         string    `json:"project"`
+	MilestoneIID    int64     `json:"milestoneIID,omitempty"`
+	IssueIID        int64     `json:"issueIID,omitempty"`
+	MergeRequestIID int64     `json:"mergeRequestIID,omitempty"`
+	Task            string    `json:"task,omitempty"`
+	Kind            string    `json:"kind" tstype:"StreamKind"`
+	Actor           string    `json:"actor,omitempty"`
+	Summary         string    `json:"summary"`
+	Redacted        bool      `json:"redacted,omitempty"`
+	// Queue is true when the event's task is the project's Queue task or
+	// the queue's pilot.
+	Queue bool           `json:"queue,omitempty"`
+	Data  map[string]any `json:"data" tstype:"StreamEventData"`
 }
 
 // StreamPage is a page of events, newest first.
@@ -226,6 +230,18 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	merged := mergeStream(events, chat, conversation, query.Limit, query.After != nil)
+	if len(merged) > 0 {
+		ns := ""
+		if len(query.Projects) == 1 {
+			ns = query.Projects[0].Namespace
+		}
+		places, err := s.taskPlaces(r.Context(), ns)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		placeEvents(merged, places)
+	}
 	page := StreamPage{Events: merged, History: true}
 	if n := len(merged); n > 0 {
 		page.Newest = formatStreamCursor(merged[0])
@@ -312,6 +328,59 @@ func mergeStream(events []store.Event, chat []store.ChatMessage, conversation ma
 		return out[:limit]
 	}
 	return out
+}
+
+// taskPlace is where a task belongs: its project, its milestone (0: none),
+// and whether it is the loose issues queue or its pilot.
+type taskPlace struct {
+	project   string
+	milestone int64
+	queue     bool
+}
+
+// taskPlaces are the places of the tasks in namespace ("": every
+// namespace), keyed by namespace/name: one list for a whole page of events.
+func (s *Server) taskPlaces(ctx context.Context, namespace string) (map[string]taskPlace, error) {
+	var list aiv1.AgentTaskList
+	var opts []client.ListOption
+	if namespace != "" {
+		opts = append(opts, client.InNamespace(namespace))
+	}
+	if err := s.reader.List(ctx, &list, opts...); err != nil {
+		return nil, err
+	}
+	out := make(map[string]taskPlace, len(list.Items))
+	for i := range list.Items {
+		t := &list.Items[i]
+		pl := taskPlace{project: t.Spec.ProjectRef, queue: onQueue(t)}
+		if t.Spec.Milestone != nil {
+			pl.milestone = t.Spec.Milestone.IID
+		}
+		out[t.Namespace+"/"+t.Name] = pl
+	}
+	return out, nil
+}
+
+// onQueue is whether t is a Queue task or the pilot of one.
+func onQueue(t *aiv1.AgentTask) bool {
+	return t.Spec.Type == aiv1.TaskTypeQueue || t.Spec.Type == aiv1.TaskTypeCoordinate && t.Spec.QueueTask != ""
+}
+
+// placeEvents marks the events of the queue's tasks with Queue and gives
+// chat events their task's milestone; history events keep their stored
+// milestone. An event of a task that no longer exists stays as it is.
+func placeEvents(events []StreamEvent, places map[string]taskPlace) {
+	for i := range events {
+		e := &events[i]
+		pl, ok := places[e.Namespace+"/"+e.Task]
+		if e.Task == "" || !ok || pl.project != e.Project {
+			continue
+		}
+		e.Queue = pl.queue
+		if e.MilestoneIID == 0 && slices.Contains(chatStreamKinds, e.Kind) {
+			e.MilestoneIID = pl.milestone
+		}
+	}
 }
 
 func chatStreamEvent(m store.ChatMessage, conversation bool) StreamEvent {
@@ -626,8 +695,7 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 		if ap == nil {
 			continue
 		}
-		base := InboxItem{Namespace: t.Namespace, Project: ap.Name, Task: t.Name,
-			Queue: t.Spec.Type == aiv1.TaskTypeQueue || t.Spec.Type == aiv1.TaskTypeCoordinate && t.Spec.QueueTask != ""}
+		base := InboxItem{Namespace: t.Namespace, Project: ap.Name, Task: t.Name, Queue: onQueue(t)}
 		if t.Spec.Milestone != nil {
 			base.MilestoneIID = t.Spec.Milestone.IID
 		}

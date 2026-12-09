@@ -4,7 +4,7 @@ import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { eventMessage, stateLine } from '../../chatView'
-import { actorLook, stepActorLabel, stepBadges, stepSummary } from '../../cockpitStep'
+import { actorLook, placeChips, stepActorLabel, stepBadges, stepSummary } from '../../cockpitStep'
 import { clockTime, fullTime } from '../../format'
 import { useNow } from '../../live'
 import type { CockpitScope, CockpitStep } from '../../stream'
@@ -50,21 +50,17 @@ watch(
 )
 
 // Where the step happened (R9, D946-P1): chips that navigate. A project
-// Cockpit says the milestone; the Overview the project and the milestone.
+// Cockpit says the milestone or the Loose issues tab; the Overview the
+// project too.
 const projectTo = computed(() => ({
   name: 'stream-project' as const,
   params: { namespace: props.step.namespace, name: props.step.project },
   query: { tab: 'cockpit' },
 }))
-const milestone = computed(() => {
+const places = computed(() => {
   const iid = props.step.milestoneIID
-  if (!iid || !props.scopeKind || props.scopeKind === 'milestone') return undefined
-  const title = props.scopeKind === 'project' ? props.project?.milestones.find((m) => m.iid === iid)?.title : undefined
-  return {
-    label: `%${iid}`,
-    aria: title ? `Milestone %${iid}: ${title}` : `Milestone %${iid}`,
-    to: { name: 'stream-milestone' as const, params: { namespace: props.step.namespace, name: props.step.project, iid: String(iid) }, query: { tab: 'cockpit' } },
-  }
+  const title = props.scopeKind === 'project' && iid ? props.project?.milestones.find((m) => m.iid === iid)?.title : undefined
+  return placeChips(props.step, props.scopeKind, title)
 })
 
 const look = computed(() => actorLook[props.step.actor])
@@ -132,14 +128,16 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
         data-cockpit-project-chip
       />
       <UButton
-        v-if="milestone"
-        :to="milestone.to"
+        v-for="c in places"
+        :key="c.label"
+        :to="c.to"
         color="neutral"
         variant="soft"
         size="xs"
-        :label="milestone.label"
-        :aria-label="milestone.aria"
-        data-cockpit-milestone-chip
+        :label="c.label"
+        :aria-label="c.aria"
+        :data-cockpit-milestone-chip="c.to.name === 'stream-milestone' || undefined"
+        :data-cockpit-loose-chip="c.to.query.tab === 'loose' || undefined"
       />
       <Badge v-for="(b, i) in badges" :key="i" :tone="b.tone" data-cockpit-step-state>{{ b.label }}</Badge>
       <time class="faint time" :datetime="step.at" :title="fullTime(step.at)">{{ clockTime(step.at, clock) }}</time>

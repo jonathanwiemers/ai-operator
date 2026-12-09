@@ -2437,6 +2437,11 @@ export interface StreamEvent {
   actor?: string;
   summary: string;
   redacted?: boolean;
+  /**
+   * Queue is true when the event's task is the project's Queue task or
+   * the queue's pilot.
+   */
+  queue?: boolean;
   data: StreamEventData;
 }
 /**

@@ -2,7 +2,7 @@ import { eventMessage, messagePhase } from './chatView.ts'
 import { ciLabel, ciTone, plural, type Tone } from './format.ts'
 import { promptOpen, promptStatus, shortStatus } from './promptCard.ts'
 import { releaseEventBadge } from './releaseEvents.ts'
-import { groupSummary, promptForEvent, streamActor, type CockpitStep, type StepActor } from './stream.ts'
+import { groupSummary, promptForEvent, streamActor, type CockpitScope, type CockpitStep, type StepActor } from './stream.ts'
 import type { CIState, PromptView, StreamEvent, StreamKind } from './types.ts'
 
 // The one line of a Cockpit step (R7 of "Desk: one scroll, newest first",
@@ -23,7 +23,35 @@ export function stepActorLabel(s: CockpitStep): string {
   return s.type === 'notes' && s.actor === 'person' && s.author ? `@${s.author}` : actorLook[s.actor].label
 }
 
-const firstLine = (s: string | undefined) => (s ?? '').trim().split('\n')[0] ?? ''
+export type PlaceChip = {
+  label: string
+  aria: string
+  to: { name: 'stream-project' | 'stream-milestone'; params: Record<string, string>; query: { tab: string } }
+}
+
+// placeChips are the chips that say where a step happened, beside the
+// Overview's project chip: its milestone (%iid), or for the loose issues
+// queue and its pilot the project's Loose issues tab. A milestone's own
+// Cockpit shows neither. milestoneTitle names the milestone in the label.
+export function placeChips(s: CockpitStep, scope: CockpitScope | undefined, milestoneTitle?: string): PlaceChip[] {
+  if (!scope || scope === 'milestone') return []
+  const params = { namespace: s.namespace, name: s.project }
+  const out: PlaceChip[] = []
+  if (s.milestoneIID) {
+    const iid = s.milestoneIID
+    out.push({
+      label: `%${iid}`,
+      aria: milestoneTitle ? `Milestone %${iid}: ${milestoneTitle}` : `Milestone %${iid}`,
+      to: { name: 'stream-milestone', params: { ...params, iid: String(iid) }, query: { tab: 'cockpit' } },
+    })
+  }
+  if (s.queue) {
+    out.push({ label: 'Loose issues', aria: `Loose issues of ${s.project}`, to: { name: 'stream-project', params, query: { tab: 'loose' } } })
+  }
+  return out
+}
+
+const firstLine =(s: string | undefined) => (s ?? '').trim().split('\n')[0] ?? ''
 
 const commentMax = 120
 

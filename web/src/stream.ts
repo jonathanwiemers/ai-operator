@@ -556,6 +556,8 @@ export type CockpitStep = {
   project: string
   milestoneIID?: number
   issueIID?: number
+  // queue: the step's task is the loose issues queue or its pilot.
+  queue?: boolean
 } & (
   | { type: 'event'; event: StreamEvent }
   | { type: 'message'; message: StreamEvent; answers: StreamEvent[] }
@@ -570,6 +572,7 @@ const stepPlace = (e: StreamEvent) => ({
   project: e.project,
   ...(e.milestoneIID != null && { milestoneIID: e.milestoneIID }),
   ...(e.issueIID != null && { issueIID: e.issueIID }),
+  ...(e.queue && { queue: true }),
 })
 
 // cockpitFeed turns a stream (newest first, all loaded pages) into the

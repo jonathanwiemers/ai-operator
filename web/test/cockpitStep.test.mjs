@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actorLook, commentLine, holdsEvent, partLine, stepActorLabel, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
+import { actorLook, commentLine, holdsEvent, partLine, placeChips, stepActorLabel, stepBadges, stepSummary, stepVersion } from '../src/cockpitStep.ts'
 import { ciTone } from '../src/format.ts'
 import { releaseEventBadge } from '../src/releaseEvents.ts'
 import { cockpitFeed, streamActor } from '../src/stream.ts'
@@ -383,4 +383,28 @@ test('partLine: actor, first summary line, badge and time of one part', () => {
   assert.deepEqual([other.actor, other.actorLabel, other.icon], ['person', '@jo', actorLook.person.icon])
   const prompt = partLine(r(4, 'prompt.posted', { promptID: 'q1' }), { prompts: [{ id: 'q1', state: 'open' }] })
   assert.deepEqual([prompt.actor, prompt.badge], ['operator', b('open', 'warning')])
+})
+
+test('placeChips: Loose issues for the queue, %iid for a milestone, neither in a milestone Cockpit', () => {
+  const at = '2026-11-24T10:00:00Z'
+  const msg = (extra) => ({ key: 'm', at, actor: 'you', namespace: 'ns', project: 'shop', type: 'message', message: {}, answers: [], ...extra })
+  const queue = msg({ queue: true })
+  for (const scope of ['project', 'all']) {
+    assert.deepEqual(placeChips(queue, scope), [
+      { label: 'Loose issues', aria: 'Loose issues of shop', to: { name: 'stream-project', params: { namespace: 'ns', name: 'shop' }, query: { tab: 'loose' } } },
+    ])
+  }
+  const milestone = msg({ milestoneIID: 3 })
+  assert.deepEqual(placeChips(milestone, 'project', 'Checkout'), [
+    {
+      label: '%3',
+      aria: 'Milestone %3: Checkout',
+      to: { name: 'stream-milestone', params: { namespace: 'ns', name: 'shop', iid: '3' }, query: { tab: 'cockpit' } },
+    },
+  ])
+  assert.equal(placeChips(milestone, 'all')[0].aria, 'Milestone %3')
+  assert.deepEqual(placeChips(queue, 'milestone'), [])
+  assert.deepEqual(placeChips(milestone, 'milestone'), [])
+  assert.deepEqual(placeChips(milestone, undefined), [])
+  assert.deepEqual(placeChips(msg({}), 'project'), [])
 })

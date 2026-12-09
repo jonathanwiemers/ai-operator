@@ -299,6 +299,11 @@ func (s *Server) threadEvents(r *http.Request, db *store.Store, t *ProblemThread
 	}
 	conversation := map[store.ProjectKey]bool{pk: s.authz.CanReadConversation(principalOf(r), pk.Namespace, pk.Name)}
 	merged := mergeStream(events, chat, conversation, problemThreadLimit, false)
+	places, err := s.taskPlaces(r.Context(), pk.Namespace)
+	if err != nil {
+		return err
+	}
+	placeEvents(merged, places)
 	full := len(merged) == problemThreadLimit
 	merged = slices.DeleteFunc(merged, func(e StreamEvent) bool { return e.At.Before(from) })
 	t.Events = merged

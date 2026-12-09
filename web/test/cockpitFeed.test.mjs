@@ -494,3 +494,19 @@ test('cockpitFeed puts every event of the done milestone in exactly one step', (
   // scope all keeps today's steps: no story at all
   assert.ok(cockpitFeed(done, { scope: 'all' }).every((s) => s.type !== 'story'))
 })
+
+test('cockpitFeed places carry queue for the queue pilot, milestoneIID for a milestone pilot', () => {
+  const loose = { milestoneIID: undefined, issueIID: undefined }
+  const toQueue = ev('chat.user', 1, { ...loose, queue: true, data: { body: 'why is #421 held?' } })
+  const toMilestone = ev('chat.user', 2, { issueIID: undefined, data: { body: 'status?' } })
+  const plain = ev('chat.user', 3, { ...loose, data: { body: 'hi' } })
+  const steps = cockpitFeed(stream(toQueue, toMilestone, plain), { scope: 'project' })
+  assert.deepEqual(
+    steps.map((s) => [s.queue, s.milestoneIID]),
+    [
+      [undefined, undefined],
+      [undefined, 5],
+      [true, undefined],
+    ],
+  )
+})
