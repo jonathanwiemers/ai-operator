@@ -175,7 +175,11 @@ func (s *Server) problemThread(w http.ResponseWriter, r *http.Request) {
 		s.threadOfCRD(&t, ap, st, tasks, p.Username)
 	}
 	if db != nil {
-		if err := s.threadEvents(r, db, &t, pk, iid, coord); err != nil {
+		var names []string
+		if t.Problem.IssueIID != 0 {
+			names = issueTaskNames(r, s, pk, iid, t.Problem.IssueIID)
+		}
+		if err := s.threadEvents(r, db, &t, pk, iid, names, coord); err != nil {
 			if errors.Is(err, errBadCursor) {
 				badRequest(w, err.Error())
 				return
@@ -257,9 +261,10 @@ var errBadCursor = errors.New("before is not a cursor")
 
 // threadEvents sets t's timeline: the events of the issue (for the
 // milestone's problem, those of the pilot's kinds without an issue) and the
-// chat of its tasks and of the pilot about it, from a minute before it
-// opened until a minute after it resolved, newest first.
-func (s *Server) threadEvents(r *http.Request, db *store.Store, t *ProblemThread, pk store.ProjectKey, milestone int64, coord *aiv1.AgentTask) error {
+// chat of its tasks (names) and of the pilot about it, from a minute before
+// it opened until a minute after it resolved, newest first. Milestone 0 is
+// the loose issues queue: the issue's events recorded without a milestone.
+func (s *Server) threadEvents(r *http.Request, db *store.Store, t *ProblemThread, pk store.ProjectKey, milestone int64, names []string, coord *aiv1.AgentTask) error {
 	t.History = true
 	from, until := problemSpan(t.Problem)
 	before, err := parseCursor(r.URL.Query().Get("before"))
@@ -281,12 +286,8 @@ func (s *Server) threadEvents(r *http.Request, db *store.Store, t *ProblemThread
 	if iid == 0 {
 		events = slices.DeleteFunc(events, func(e store.Event) bool { return e.IssueIID != 0 })
 	}
-	var names []string
-	if iid != 0 {
-		names = issueTaskNames(r, s, pk, milestone, iid)
-	}
 	if coord != nil {
-		names = append(names, coord.Name)
+		names = append(slices.Clip(names), coord.Name)
 	}
 	var chat []store.ChatMessage
 	if len(names) > 0 {

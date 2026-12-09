@@ -103,7 +103,9 @@ type StreamQuery struct {
 	Milestone int64
 	Issues    []int64
 	// Issue, with Milestone, limits the events to the issue's instead:
-	// those recorded with it, in the milestone or without one.
+	// those recorded with it, in the milestone or without one. Issue
+	// without Milestone selects the issue's events recorded without a
+	// milestone (a loose issue's, for example the Queue task's holds).
 	Issue int64
 	Kinds []string
 	// Text is a full-text search (all words). Comments of the projects in
@@ -137,6 +139,8 @@ func (s *Store) Stream(ctx context.Context, q StreamQuery) ([]Event, error) {
 	case q.Milestone != 0 && q.Issue != 0:
 		m := arg(q.Milestone)
 		where += " AND issue_iid = " + arg(q.Issue) + " AND coalesce(milestone_iid, " + m + ") = " + m
+	case q.Issue != 0:
+		where += " AND issue_iid = " + arg(q.Issue) + " AND milestone_iid IS NULL"
 	case q.Milestone != 0:
 		where += " AND (milestone_iid = " + arg(q.Milestone) + " OR issue_iid = ANY(" + arg(q.Issues) + "::bigint[]))"
 	}

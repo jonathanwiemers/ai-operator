@@ -116,12 +116,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	var queue *aiv1.AgentTask
-	for i := range tasks {
-		if tasks[i].Spec.Type == aiv1.TaskTypeQueue {
-			queue = &tasks[i]
-		}
-	}
+	queue := queueTask(tasks)
 	gl, tok, ok := s.userGitLab(w, r, ap)
 	if !ok {
 		return
@@ -145,8 +140,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 		p := principalOf(r)
 		out.QueueTask = queue.Name
 		out.OwnerSubjects = append(out.OwnerSubjects, queue.Spec.OwnerSubjects...)
-		out.Take = slices.Contains(queue.Spec.OwnerSubjects, p.Username) &&
-			s.projectChat(p, ap)
+		out.Take = s.queueTake(p, ap, queue)
 		out.Queue = &LooseQueue{Phase: aiv1.AutopilotRunning, MaxParallel: ap.Spec.LooseIssues.Parallel()}
 		if st := queue.Status.Autopilot; st != nil {
 			if st.Phase != "" {

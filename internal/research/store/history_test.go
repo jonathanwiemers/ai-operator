@@ -69,6 +69,8 @@ func TestHistoryEvents(t *testing.T) {
 	check("milestone", store.StreamQuery{Projects: orbit, Milestone: 20, Issues: []int64{142}}, "merged-1", "run-2", "run-1", "note-1")
 	check("issue of the milestone", store.StreamQuery{Projects: orbit, Milestone: 20, Issue: 142}, "merged-1", "run-1", "note-1")
 	check("issue in another milestone", store.StreamQuery{Projects: orbit, Milestone: 21, Issue: 142}, "note-1")
+	check("issue without a milestone", store.StreamQuery{Projects: orbit, Issue: 142}, "note-1")
+	check("other issue without a milestone", store.StreamQuery{Projects: orbit, Issue: 143})
 	check("kinds", store.StreamQuery{Projects: orbit, Kinds: []string{"note"}}, "other", "note-1")
 	check("search", store.StreamQuery{Projects: orbit, Text: "merges"}, "note-1")
 	check("search without comments", store.StreamQuery{Projects: orbit, Text: "merges", TextWithoutNotes: orbit})

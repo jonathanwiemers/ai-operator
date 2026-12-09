@@ -180,6 +180,7 @@ func (s *Server) routes() []route {
 		{"GET /api/v1/projectsets", s.authed(s.projectSets)},
 		{"GET /api/v1/projects/{namespace}/{name}", s.authed(s.project)},
 		{"GET /api/v1/projects/{namespace}/{name}/loose-issues", s.authed(s.looseIssues)},
+		{"GET /api/v1/projects/{namespace}/{name}/loose-issues/problems/{iid}", s.authed(s.looseProblemThread)},
 		{"GET /api/v1/dependencies", s.authed(s.dependencies)},
 		{"GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}", s.authed(s.dependency)},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/check", s.authed(s.checkDependencies)},
