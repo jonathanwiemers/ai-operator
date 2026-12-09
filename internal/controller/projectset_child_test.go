@@ -2,6 +2,7 @@ package controller
 
 import (
 	"cmp"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -249,5 +250,33 @@ func TestProjectSetChildHashWithoutEntryIsPinned(t *testing.T) {
 	const want = "1c36cc06f67b176c4b978919f949e09fbce1ee7414336c44773ae48a6f22d010"
 	if len(plan.Children) != 1 || plan.Children[0].Hash != want {
 		t.Errorf("children = %+v, want hash %s", plan.Children, want)
+	}
+}
+
+// A template's agents.chat: false reaches the child, also through the
+// child's JSON, so the API server does not default it back to on.
+func TestProjectSetChildKeepsChatOff(t *testing.T) {
+	var tmpl aiv1.AgentProjectSpec
+	if err := json.Unmarshal([]byte(`{"agents":{"chat":false}}`), &tmpl); err != nil {
+		t.Fatal(err)
+	}
+	plan := planProjectSet(projectSetInput{
+		Set: planSet(), Template: tmpl, Now: planNow,
+		Discovery:  &gitlab.GroupDiscovery{Projects: []gitlab.DiscoveredProject{{FullPath: "jo.wiemers/shop"}}},
+		TaskCounts: map[string]int{"shop": 1},
+	})
+	if len(plan.Children) != 1 {
+		t.Fatalf("children = %+v", plan.Children)
+	}
+	spec := plan.Children[0].Spec
+	if spec.Agents.Chat == nil || *spec.Agents.Chat || spec.Agents.ChatOn() {
+		t.Fatalf("child chat = %v, want a pointer to false", spec.Agents.Chat)
+	}
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"chat":false`) {
+		t.Errorf("child JSON drops chat: false: %s", raw)
 	}
 }

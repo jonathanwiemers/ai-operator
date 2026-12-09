@@ -253,6 +253,22 @@ func TestConflictDefaults(t *testing.T) {
 	}
 }
 
+func TestChatOn(t *testing.T) {
+	yes, no := true, false
+	for name, tc := range map[string]struct {
+		chat *bool
+		want bool
+	}{
+		"unset": {nil, true},
+		"true":  {&yes, true},
+		"false": {&no, false},
+	} {
+		if got := (AgentsSpec{Chat: tc.chat}).ChatOn(); got != tc.want {
+			t.Errorf("%s: ChatOn() = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestReleaseDefaults(t *testing.T) {
 	r := AgentProjectSpec{}.WithDefaults().Workflow.Release
 	if r.Mode != "" || !r.Auto() {

@@ -200,16 +200,19 @@ func TestChatDispatchFailedWaitingPlan(t *testing.T) {
 
 func TestChatDispatchPlanRefused(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		chat   bool
-		plan   func(*aiv1.AgentPlan) // nil: no plan
-		kind   string
-		reason string // "" means delivered
+		name      string
+		chat      bool
+		noProject bool
+		plan      func(*aiv1.AgentPlan) // nil: no plan
+		kind      string
+		reason    string // "" means delivered
 	}{
 		{name: "missing plan", chat: true, kind: "message", reason: "plan not found"},
 		{name: "other project", chat: true, kind: "message", reason: "plan belongs to another project",
 			plan: func(p *aiv1.AgentPlan) { p.Spec.ProjectRef = "other" }},
-		{name: "chat off", chat: false, kind: "message", reason: "live chat is not enabled",
+		{name: "project missing", noProject: true, kind: "message", reason: "project not found",
+			plan: func(*aiv1.AgentPlan) {}},
+		{name: "chat off", chat: false, kind: "message", // plans do not need agents.chat
 			plan: func(*aiv1.AgentPlan) {}},
 		{name: "created", chat: true, kind: "message", reason: "the milestone was already created from this plan",
 			plan: func(p *aiv1.AgentPlan) { p.Status.Phase, p.Status.CreatedMilestoneIID = aiv1.AgentPlanCreated, 7 }},
@@ -227,7 +230,10 @@ func TestChatDispatchPlanRefused(t *testing.T) {
 			plan: func(p *aiv1.AgentPlan) { p.Status.SpendUSD = "5.0000" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			objs := []client.Object{chatProject(tc.chat)}
+			var objs []client.Object
+			if !tc.noProject {
+				objs = append(objs, chatProject(tc.chat))
+			}
 			if tc.plan != nil {
 				p := chatPlan(chatPlanName)
 				tc.plan(p)

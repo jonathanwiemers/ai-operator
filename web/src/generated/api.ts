@@ -673,10 +673,11 @@ export interface AgentsSpec {
    */
   credits?: EngineCreditSpec[];
   /**
-   * Chat turns Desk live chat on for this project's tasks. The operator
-   * hands queued chat_messages rows to the tasks; without it those rows
-   * are marked failed. Needs the research database.
-   * +kubebuilder:default=false
+   * Chat is Desk live chat for this project's tasks: on when unset, false
+   * turns it off. The operator hands queued chat_messages rows to the
+   * tasks; with chat off those rows are marked failed. Plans do not need
+   * it. Needs the research database.
+   * +kubebuilder:default=true
    * +optional
    */
   chat?: boolean;

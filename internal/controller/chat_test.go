@@ -10,6 +10,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -63,7 +64,7 @@ func newChatEnv(t *testing.T, objs ...client.Object) *chatEnv {
 
 func chatProject(enabled bool) *aiv1.AgentProject {
 	p := testProject()
-	p.Spec.Agents.Chat = enabled
+	p.Spec.Agents.Chat = ptr.To(enabled)
 	return p
 }
 
@@ -139,6 +140,17 @@ func TestChatDispatchDelivered(t *testing.T) {
 	msgs := e.task(chatTaskName).Spec.Source.ChatMessages
 	if len(msgs) != 1 || msgs[0].ID != id || msgs[0].Text != "hello" || msgs[0].Author != "user-1" {
 		t.Fatalf("chatMessages = %+v", msgs)
+	}
+}
+
+// TestChatDispatchChatUnset delivers to a project that leaves agents.chat
+// out: live chat is on by default.
+func TestChatDispatchChatUnset(t *testing.T) {
+	e := newChatEnv(t, testProject(), chatTask(chatTaskName))
+	id := e.insertUser(chatTaskName, "hello", "message", "u1")
+	e.chat.dispatchQueued(e.ctx)
+	if st, reason := e.msgState(id, chatTaskName); st != "delivered" || reason != "" {
+		t.Fatalf("state = %q %q, want delivered", st, reason)
 	}
 }
 

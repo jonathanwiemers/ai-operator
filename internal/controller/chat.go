@@ -232,20 +232,37 @@ func (c *Chat) dispatchOne(ctx context.Context, s *store.Store, m store.ChatMess
 // chatEnabled reports whether m's project has live chat on. It fails m when
 // the project is missing or chat is off, and leaves m queued on a read error.
 func (c *Chat) chatEnabled(ctx context.Context, m store.ChatMessage, fail func(string)) bool {
-	var project aiv1.AgentProject
-	if err := c.Get(ctx, types.NamespacedName{Namespace: m.Namespace, Name: m.Project}, &project); err != nil {
-		if apierrors.IsNotFound(err) {
-			fail("project not found")
-			return false
-		}
-		c.Log.Error(err, "getting project for chat message", "id", m.ID, "project", m.Project)
+	project, ok := c.messageProject(ctx, m, fail)
+	if !ok {
 		return false
 	}
-	if !project.Spec.Agents.Chat {
+	if !project.Spec.Agents.ChatOn() {
 		fail("live chat is not enabled")
 		return false
 	}
 	return true
+}
+
+// messageProject reads m's project. It fails m when the project is missing
+// and leaves m queued on a read error; both report false.
+func (c *Chat) messageProject(ctx context.Context, m store.ChatMessage, fail func(string)) (*aiv1.AgentProject, bool) {
+	var project aiv1.AgentProject
+	if err := c.Get(ctx, types.NamespacedName{Namespace: m.Namespace, Name: m.Project}, &project); err != nil {
+		if apierrors.IsNotFound(err) {
+			fail("project not found")
+			return nil, false
+		}
+		c.Log.Error(err, "getting project for chat message", "id", m.ID, "project", m.Project)
+		return nil, false
+	}
+	return &project, true
+}
+
+// projectExists reports whether m's project exists, like messageProject.
+// Plan messages use it: plans do not need the project's agents.chat.
+func (c *Chat) projectExists(ctx context.Context, m store.ChatMessage, fail func(string)) bool {
+	_, ok := c.messageProject(ctx, m, fail)
+	return ok
 }
 
 // deliverChat adds m to msgs, the chat list in obj's spec, in ID order and

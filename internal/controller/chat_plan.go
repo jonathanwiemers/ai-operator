@@ -87,7 +87,7 @@ func (c *Chat) dispatchPlan(ctx context.Context, s *store.Store, m store.ChatMes
 	case plan.Spec.ProjectRef != m.Project:
 		fail("plan belongs to another project")
 	case c.planWaiting(ctx, &plan, m, fail): // failed or left queued
-	case !c.chatEnabled(ctx, m, fail): // failed or left queued
+	case !c.projectExists(ctx, m, fail): // failed or left queued; agents.chat is for tasks only
 	case plan.Status.Phase == aiv1.AgentPlanCreated:
 		fail("the milestone was already created from this plan")
 	case plan.Status.Phase == aiv1.AgentPlanFailed:
