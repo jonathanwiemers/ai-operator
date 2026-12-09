@@ -98,7 +98,9 @@ func (s *Server) project(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := detail(ap, tasks, time.Now())
-	d.QueueCommands = s.cfg.ChatEnabled() && s.authz.CanChat(principalOf(r), ap.Namespace, ap.Name)
+	p := principalOf(r)
+	d.QueueCommands = s.projectChat(p, ap)
+	d.ChatOff = s.chatOff(p, ap)
 	s.projectCosts(r.Context(), &d)
 	writeJSON(w, http.StatusOK, d)
 }
@@ -114,7 +116,7 @@ func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
 	for i := range tasks {
 		if t := &tasks[i]; t.Name == name {
-			chat := s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
+			chat := s.projectChat(p, ap)
 			owner := slices.Contains(t.Spec.OwnerSubjects, p.Username)
 			// The agent's questions; the milestone's are on its view.
 			prompts := []PromptView{}

@@ -49,8 +49,30 @@ type ChatMessageView struct {
 	Redacted          bool `json:"redacted,omitempty"`
 }
 
+// chatOffError is the 409 of a task message on a project with agents.chat: false.
+const chatOffError = "live chat is off for this project (agents.chat: false)"
+
+// projectChat reports whether p may chat with ap's tasks: Desk chat on, the
+// chat grant, and the project's agents.chat on.
+func (s *Server) projectChat(p Principal, ap *aiv1.AgentProject) bool {
+	return s.mayChat(p, ap) && ap.Spec.Agents.ChatOn()
+}
+
+// mayChat reports whether p could chat with ap's tasks if its agents.chat
+// were on: Desk chat on and the chat grant.
+func (s *Server) mayChat(p Principal, ap *aiv1.AgentProject) bool {
+	return s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
+}
+
+// chatOff reports whether p would chat with ap's tasks but the project has
+// agents.chat: false, the views' chatOff flag.
+func (s *Server) chatOff(p Principal, ap *aiv1.AgentProject) bool {
+	return s.mayChat(p, ap) && !ap.Spec.Agents.ChatOn()
+}
+
 // postChat inserts a user chat message for the task. Needs the chat grant
-// and the chat writer login. Messages and interrupts go to a milestone's
+// and the chat writer login. 409 when the project has agents.chat: false.
+// Messages and interrupts go to a milestone's
 // pilot task only (403 elsewhere), commands to every task; 201 on create, 200 when the client key already
 // existed (retry-safe). The audit line never includes the text.
 func (s *Server) postChat(w http.ResponseWriter, r *http.Request) {
@@ -63,8 +85,14 @@ func (s *Server) postChat(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalOf(r)
 	ns, name, taskName := r.PathValue("namespace"), r.PathValue("name"), r.PathValue("task")
-	_, task, ok := s.loadTask(w, r)
+	ap, task, ok := s.loadTask(w, r)
 	if !ok {
+		return
+	}
+	if !ap.Spec.Agents.ChatOn() {
+		// The operator fails every task message on such a project; refuse it
+		// up front instead of storing one that never runs.
+		writeError(w, http.StatusConflict, chatOffError)
 		return
 	}
 	req, ok := readChat(w, r)

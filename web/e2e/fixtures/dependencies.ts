@@ -7,8 +7,8 @@ const mrURL = (project: string, mr: number) => `https://gitlab.example.com/team-
 // and bloop (owned by ada and bob), with a verdict of each kind.
 export const dependencies: DependenciesView = {
   projects: [
-    { namespace: 'team-a', name: 'bloop', lastCheck: ago(20), ownerSubjects: ['ada', 'bob'], checkNow: false, canAct: false, canPlan: false, needsQueue: false },
-    { namespace: 'team-a', name: 'shop', lastCheck: ago(5), ownerSubjects: ['jo'], checkNow: true, canAct: true, canPlan: true, needsQueue: false },
+    { namespace: 'team-a', name: 'bloop', lastCheck: ago(20), ownerSubjects: ['ada', 'bob'], checkNow: false, canAct: false, canPlan: false, needsQueue: false, chatOff: false },
+    { namespace: 'team-a', name: 'shop', lastCheck: ago(5), ownerSubjects: ['jo'], checkNow: true, canAct: true, canPlan: true, needsQueue: false, chatOff: false },
   ],
   rows: [
     {
@@ -113,4 +113,11 @@ export const handedOver: DependenciesView = {
 export const queueOff: DependenciesView = {
   projects: dependencies.projects.map((p) => (p.name === 'shop' ? { ...p, needsQueue: true } : p)),
   rows: [shopRow(47, { verdict: 'risky', waitingReason: 'Fixing and merging needs the loose issues queue' })],
+}
+
+// chatOff: shop with agents.chat: false, so Check now and the row actions
+// are off and the tab says why.
+export const chatOff: DependenciesView = {
+  ...dependencies,
+  projects: dependencies.projects.map((p) => (p.name === 'shop' ? { ...p, checkNow: false, canAct: false, chatOff: true } : p)),
 }

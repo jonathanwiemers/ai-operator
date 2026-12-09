@@ -88,6 +88,11 @@ export function checkNow(projects: readonly DependencyProject[], picked: string 
   return { enabled: false, hint: `Only the project's owners may check now: ${p.ownerSubjects.join(', ')}.` }
 }
 
+// chatOffNotice is the alert of a project with agents.chat: false, on its
+// page and its Dependencies tab, for a caller who would otherwise chat.
+export const chatOffNotice =
+  'Live chat is off for this project. Set agents.chat: true on its AgentProject to chat with its agents and act on Renovate merge requests.'
+
 // bumpURL links an extra bump's merge request: the row's own link with the
 // other IID, as both are in the same project.
 export function bumpURL(rowURL: string | undefined, mr: number | undefined): string | undefined {

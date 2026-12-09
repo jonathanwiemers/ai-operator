@@ -67,7 +67,7 @@ The pod and the settings that apply to every role:
 | `env`, `nodeSelector`, `tolerations` | Passed to the pod. | – |
 | `logLevel` | `debug`, `info` or `error` for the pod's logs. `info` logs every step, `debug` adds git commands. A pod picks it up when it next starts. | the chart's `agent.logLevel`, else `info` |
 | `logPrompts` | Log every prompt (cut at 64 KiB) for the Desk's [live transcript](../guides/desk.md#live-transcript). Prompts hold issue text, comments, diffs and CI logs. | `false` |
-| `chat` | Turn on Desk chat for this project's tasks. Needs the research database. | `false` |
+| `chat` | Desk chat for this project's tasks. `false` turns it off: the Desk then refuses messages and commands to the tasks and offers no chat or Renovate actions. Desk plans never need it. Needs the research database. Projects created before `true` became the default may still store `false`, see [existing installs](agentproject.md#example). | `true` |
 | `models` | The models an issue may switch to, see [Per-issue model and effort](#per-issue-model-and-effort). | opus, sonnet and haiku |
 | `maxEffort` | The highest effort an issue may ask for; higher values are lowered. A role's own `effort` is not capped. | `high` |
 | `fallbackAtPercent` | 1 to 100: switch a role to its [fallback](#fallback-engine) once a usage window of its engine is this full, e.g. `90`. | – |

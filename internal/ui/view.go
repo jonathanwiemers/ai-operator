@@ -156,6 +156,9 @@ type ProjectDetail struct {
 	// Queue is in run order; queueCommands: Desk chat on the project.
 	Queue         []QueueEntry `json:"queue"`
 	QueueCommands bool         `json:"queueCommands"`
+	// ChatOff: the caller would chat (Desk chat on, chat grant) but the
+	// project has agents.chat: false; the page says why chat is missing.
+	ChatOff bool `json:"chatOff"`
 	// LooseIssues: spec.looseIssues.enabled, the Loose issues tab is shown.
 	LooseIssues bool `json:"looseIssues"`
 	// Dependencies: spec.dependencyUpdates.enabled, the Dependencies tab is

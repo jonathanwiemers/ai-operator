@@ -806,7 +806,7 @@ func (s *Server) milestone(w http.ResponseWriter, r *http.Request) {
 // when canChat, merge only as one of owners (its Plan task's owner subjects).
 func (s *Server) milestonePermissions(p Principal, ap *aiv1.AgentProject, canChat bool, owners []string) MilestonePermissions {
 	gl := s.gitlab != nil && s.gitlab.serves(ap)
-	chat := s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name) && canChat
+	chat := s.projectChat(p, ap) && canChat
 	return MilestonePermissions{GitLab: gl, Steer: gl && s.authz.CanSteer(p, ap.Namespace, ap.Name),
 		Chat:       chat,
 		Transcript: s.logs != nil && s.authz.CanSeeTranscript(p, ap.Namespace, ap.Name),

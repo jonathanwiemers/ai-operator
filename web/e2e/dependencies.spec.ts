@@ -6,7 +6,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
-import { dependencies, handedOver, queueOff } from './fixtures/dependencies'
+import { chatOff, dependencies, handedOver, queueOff } from './fixtures/dependencies'
+import { chatOffNotice } from '../src/dependencies'
 import { ago } from './fixtures/clock'
 import type { DependenciesView, PlanView } from '../src/generated/views'
 import { planAPI, webPath } from './fixtures/plans'
@@ -44,7 +45,7 @@ const withDeps = { features: [...features.features, { name: 'plans' }, { name: '
 // feature (unless off); posts are recorded. view replaces the dependencies
 // fixture; Go ahead on one of its rows queues it as #80. waiting adds an
 // Inbox item for shop's !47.
-async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean; tab?: boolean; view?: DependenciesView; waiting?: boolean } = {}) {
+async function open(page: Page, baseURL: string | undefined, path: string, opts: { width?: number; off?: boolean; tab?: boolean; chatOff?: boolean; view?: DependenciesView; waiting?: boolean } = {}) {
   const origin = new URL(baseURL ?? '').origin
   const s = { problems: [] as string[], posts: [] as string[], bodies: [] as unknown[] }
   let deps = structuredClone(opts.view ?? dependencies)
@@ -90,7 +91,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
               : p === `/projects/team-a/shop/plans/${createdPlan.name}/chat`
                 ? planAPI[`${webPath}/chat`]
             : p === '/projects/team-a/shop' && opts.tab
-            ? { ...shopDetail, dependencies: true }
+            ? { ...shopDetail, dependencies: true, chatOff: !!opts.chatOff, queueCommands: !opts.chatOff }
             : answer(p, url.searchParams)
     if (body === undefined) {
       s.problems.push(`${req.method()} ${url.pathname}${url.search}`)
@@ -156,6 +157,30 @@ test("a project's Dependencies tab lists only its merge requests and has Check n
   const shop = dependencies.rows.filter((r) => r.project === 'shop').length
   await expect(mrs(page)).toHaveCount(shop)
   await expect(page.locator('[data-dependencies-check]')).toBeEnabled()
+  expect(s.problems).toEqual([])
+})
+
+test('a project with agents.chat: false says so on its page and its Dependencies tab@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop', { tab: true, chatOff: true, view: chatOff })
+  const alert = page.locator('main [data-chat-off]')
+  await expect(alert).toHaveText(chatOffNotice)
+  await page.goto('/projects/team-a/shop?tab=dependencies')
+  await expect(alert).toHaveText(chatOffNotice)
+  await expect(page.locator('[data-dependencies-check]')).toBeDisabled()
+  const results = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+  expect(s.problems).toEqual([])
+})
+
+test('a project with chat on shows no chat-off alert on its page or its Dependencies tab@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/projects/team-a/shop', { tab: true })
+  const alert = page.locator('main [data-chat-off]')
+  await expect(page.locator('main').getByRole('link', { name: 'Milestones', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('main .milestones')).toBeAttached()
+  await expect(alert).toHaveCount(0)
+  await page.goto('/projects/team-a/shop?tab=dependencies')
+  await expect(mrs(page).first()).toBeVisible()
+  await expect(alert).toHaveCount(0)
   expect(s.problems).toEqual([])
 })
 

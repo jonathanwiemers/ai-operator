@@ -142,6 +142,7 @@ export const shopDetail: ProjectDetail = {
     },
   ],
   queueCommands: true,
+  chatOff: false,
   looseIssues: false,
   dependencies: false,
   // A done milestone held by an issue being worked on and a companion.

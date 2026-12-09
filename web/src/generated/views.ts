@@ -476,6 +476,12 @@ export interface DependencyProject {
    * Go ahead is refused.
    */
   needsQueue: boolean;
+  /**
+   * ChatOff: the caller would chat (Desk chat on, chat grant) but the
+   * project has agents.chat: false, so CheckNow and CanAct are off; the page
+   * says why.
+   */
+  chatOff: boolean;
 }
 /**
  * DependencyDetail is GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}:
@@ -2799,6 +2805,11 @@ export interface ProjectDetail extends ProjectSummary {
    */
   queue: QueueEntry[];
   queueCommands: boolean;
+  /**
+   * ChatOff: the caller would chat (Desk chat on, chat grant) but the
+   * project has agents.chat: false; the page says why chat is missing.
+   */
+  chatOff: boolean;
   /**
    * LooseIssues: spec.looseIssues.enabled, the Loose issues tab is shown.
    */

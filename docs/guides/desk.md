@@ -42,8 +42,8 @@ ui:
   exist for you in the Desk.
 - **`chat: true`** lets you message the pilot in the Desk, answer
   [prompts](../concepts/glossary.md#prompt), and use the buttons on pause
-  cards and in the queue. It needs the chat writer login (`ui.chat.writerSecret`)
-  and `agents.chat: true` in the project. Who may chat is decided by this
+  cards and in the queue. It needs the chat writer login (`ui.chat.writerSecret`),
+  and a project with `agents.chat: false` takes no task messages; plans work there. Who may chat is decided by this
   grant, not by GitLab membership.
 - **`steer: true`** lets you write GitLab comments from the Desk, in your
   own name (see [GitLab comments](steer-from-the-desk.md#gitlab-comments-from-the-desk)).

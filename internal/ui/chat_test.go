@@ -280,6 +280,20 @@ func TestPostChat(t *testing.T) {
 		}
 	})
 
+	t.Run("project chat off", func(t *testing.T) {
+		env := login(t, "chatters")
+		off := false
+		setShopChat(t, env, &off)
+		before := chatRows(t, reader, chatPilotTask)
+		code, errBody := env.postChatErr(t, shop, map[string]any{"body": "hello", "clientKey": "off1"})
+		if code != http.StatusConflict || errBody != chatOffError {
+			t.Fatalf("chat off: %d %q, want 409 %q", code, errBody, chatOffError)
+		}
+		if n := chatRows(t, reader, chatPilotTask); n != before {
+			t.Fatalf("chat off stored a row: %d, want %d", n, before)
+		}
+	})
+
 	t.Run("no client key", func(t *testing.T) {
 		env := login(t, "chatters")
 		if code, _ := env.postChat(t, shop, map[string]any{"body": "hello"}); code != http.StatusBadRequest {

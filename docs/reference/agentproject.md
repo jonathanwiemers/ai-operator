@@ -73,9 +73,15 @@ spec:
   maxConcurrentRuns: 3
 ```
 
-The GitLab token and the agent credentials are Secrets in the same
-namespace. How to create them is part of the installation, see
-[Secrets](../getting-started/install.md#create-the-secrets).
+The GitLab token and the agent credentials are Secrets in the same namespace. How to create them is part of the installation, see [Secrets](../getting-started/install.md#create-the-secrets).
+
+**Existing installs and `agents.chat`.** Desk chat is on unless a project sets `agents.chat: false`. An AgentProject you created before this default changed keeps the `chat: false` that Kubernetes stored for it, even when your manifest leaves the field out. Set it once in the manifest and apply it again:
+
+```yaml
+spec:
+  agents:
+    chat: true
+```
 
 ## `spec.gitlab`
 
@@ -96,12 +102,7 @@ description tells the operator to plan it.
 | `autopilotMarker` | Text that plans a milestone and runs it end to end on autopilot. `""` turns autopilot off. The bot must be allowed to merge into the default branch. | `/agent autopilot` |
 | `titlePattern` | A regular expression for milestone titles. When set, only matching milestones are planned, and issues are only picked up from them. | – |
 
-A milestone with only the `specMarker` is planned when you create it, and
-an owner reviews the issues. An autopilot milestone is planned when its
-turn comes: when no older autopilot milestone of the project is still open,
-or when an owner comments `/agent start`. Until then it only has a
-[tracking issue](../concepts/glossary.md#tracking-issue). See
-[Autopilot](../guides/autopilot.md#a-milestone-end-to-end).
+A milestone with only the `specMarker` is planned when you create it, and an owner reviews the issues. An autopilot milestone is planned when its turn comes: when no older autopilot milestone of the project is still open, or when an owner comments `/agent start`. Until then it only has a [tracking issue](../concepts/glossary.md#tracking-issue). See [Autopilot](../guides/autopilot.md#a-milestone-end-to-end).
 
 ## `spec.autopilot`
 

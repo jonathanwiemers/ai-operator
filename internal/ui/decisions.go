@@ -133,7 +133,7 @@ func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalOf(r)
-	chat := s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
+	chat := s.projectChat(p, ap)
 	steer := s.gitlab != nil && s.gitlab.serves(ap) && s.authz.CanSteer(p, ap.Namespace, ap.Name)
 	wf := ap.Spec.Workflow.WithDefaults()
 	byMilestone := map[int64]milestoneTaskSet{}

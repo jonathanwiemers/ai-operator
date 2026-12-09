@@ -3476,8 +3476,12 @@ the task that owns it:
 An explicit prompt id is always required, and a prompt takes one answer.
 Sends are retry-safe (`clientKey` in session storage until a 2xx). Chat
 events appear in the stream when the `chat` feature is on (keyed apart from
-history events). Delivery needs `agents.chat: true` on the AgentProject;
-without it the operator marks the row failed.
+history events). On an AgentProject with `agents.chat: false` the API
+answers 409 and stores nothing; the project view and `DependencyProject`
+carry `chatOff` (the caller could chat otherwise), and the project's
+Milestones tab and Dependencies tab show `chatOffNotice`
+(`src/dependencies.ts`) in a warning `UAlert`. Plan chat never needs
+`agents.chat`.
 
 ### Pause card actions
 

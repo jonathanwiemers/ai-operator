@@ -56,6 +56,10 @@ type DependencyProject struct {
 	// NeedsQueue: looseIssues.enabled is false, so nothing is handed over and
 	// Go ahead is refused.
 	NeedsQueue bool `json:"needsQueue"`
+	// ChatOff: the caller would chat (Desk chat on, chat grant) but the
+	// project has agents.chat: false, so CheckNow and CanAct are off; the page
+	// says why.
+	ChatOff bool `json:"chatOff"`
 }
 
 // shownLeft reports whether the left entry e is still listed: it ended merged,
@@ -75,10 +79,10 @@ func dependenciesTask(tasks []aiv1.AgentTask) *aiv1.AgentTask {
 }
 
 // mayCheckDependencies reports whether p may press Check now on ap: one of
-// its looseIssues.ownerSubjects (Decision 10) with the chat grant and chat on.
+// its looseIssues.ownerSubjects (Decision 10) with the chat grant, Desk chat
+// on and the project's agents.chat on.
 func (s *Server) mayCheckDependencies(p Principal, ap *aiv1.AgentProject) bool {
-	return slices.Contains(ap.Spec.LooseIssues.OwnerSubjects, p.Username) &&
-		s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
+	return slices.Contains(ap.Spec.LooseIssues.OwnerSubjects, p.Username) && s.projectChat(p, ap)
 }
 
 // dependencyProject builds the project view of ap for p: the flags the list
@@ -90,6 +94,7 @@ func (s *Server) dependencyProject(p Principal, ap *aiv1.AgentProject, t *aiv1.A
 	dp.CheckNow = t != nil && s.mayCheckDependencies(p, ap)
 	dp.CanAct, dp.NeedsQueue = dp.CheckNow, !ap.Spec.LooseIssues.Enabled
 	dp.CanPlan = s.cfg.ChatEnabled() && s.writer != nil && s.planOwner(p, ap, tasks)
+	dp.ChatOff = s.chatOff(p, ap)
 	if t != nil && t.Status.Dependencies != nil {
 		dp.LastCheck = t.Status.Dependencies.LastCheck
 	}

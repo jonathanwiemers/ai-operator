@@ -146,7 +146,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 		out.QueueTask = queue.Name
 		out.OwnerSubjects = append(out.OwnerSubjects, queue.Spec.OwnerSubjects...)
 		out.Take = slices.Contains(queue.Spec.OwnerSubjects, p.Username) &&
-			s.cfg.ChatEnabled() && s.authz.CanChat(p, ap.Namespace, ap.Name)
+			s.projectChat(p, ap)
 		out.Queue = &LooseQueue{Phase: aiv1.AutopilotRunning, MaxParallel: ap.Spec.LooseIssues.Parallel()}
 		if st := queue.Status.Autopilot; st != nil {
 			if st.Phase != "" {

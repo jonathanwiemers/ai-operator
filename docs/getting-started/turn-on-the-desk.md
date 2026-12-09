@@ -123,11 +123,14 @@ The Desk pod must reach your OIDC provider and the Kubernetes API. Every
 [chart README](../../charts/ai-operator/README.md#web-ui), and the access
 rules are explained in [Access rules](../guides/desk.md#who-sees-what).
 
-## 4. Turn on chat in your project
+## 4. Check chat in your project
 
-The operator only acts on answers and messages from the Desk for projects
-that allow it. Add `chat: true` under `agents` in your `shop.yaml` and apply
-it again:
+The operator acts on answers and messages from the Desk for every project
+unless the project sets `chat: false` under `agents`. You need nothing for a
+new project. If you created your project before chat became the default, it
+may still have `chat: false` stored (see
+[existing installs](../reference/agentproject.md#example)). Then add
+`chat: true` under `agents` in your `shop.yaml` once and apply it again:
 
 ```yaml
 spec:
@@ -195,7 +198,7 @@ reaches it, and everyone who can port-forward to it sees every project. The
 chart creates no Service in this mode and refuses to combine it with
 `ui.httpRoute`. Your user name is `anonymous`, and the account menu says
 *No login (auth off)*, with no *Sign out*. With the chat writer login
-and `chat: true` in your project you can still answer prompts, if the
+and chat on in your project you can still answer prompts, if the
 milestone names `anonymous` as its owner.
 
 ## Next

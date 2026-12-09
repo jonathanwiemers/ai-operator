@@ -51,6 +51,7 @@ import type {
 } from '../types'
 import { milestoneStatus, milestonesSummary } from '../milestoneRows'
 import { alertColor, toneText } from '../badgeTone'
+import { chatOffNotice } from '../dependencies'
 import { pageHeaderUi, pillTabsUi } from '../pageHeader'
 import { headerCost, keepCost, totalsCost } from '../headerCost'
 import {
@@ -576,6 +577,9 @@ watch(
             />
           </template>
         </UDashboardToolbar>
+        <!-- agents.chat: false (D2 of "Desk chat is on by default"): say why
+             chat and the queue commands are missing. -->
+        <UAlert v-if="project?.chatOff" :color="alertColor('warning')" variant="subtle" class="mb-3" :description="chatOffNotice" :ui="{ description: 'opacity-100' }" data-chat-off />
         <template v-if="milestonesView === 'issues'">
           <ProjectBoards v-if="namespace && name && project" :namespace="namespace" :name="name" :project="project" />
           <UAlert v-else-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />

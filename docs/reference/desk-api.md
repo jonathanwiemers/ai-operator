@@ -22,8 +22,8 @@ curl -s -b "$COOKIE" "$DESK/api/v1/me"
 # What needs me now?
 curl -s -b "$COOKIE" "$DESK/api/v1/inbox"
 
-# Ask the agent of a task to retry. Needs Desk chat, the chat grant and
-# agents.chat: true on the project (see "How it works" below).
+# Ask the agent of a task to retry. Needs Desk chat and the chat grant;
+# a project with agents.chat: false answers 409 (see "How it works" below).
 # TASK is the task's name, as in the address of its page in the Desk.
 TASK=…
 curl -s -b "$COOKIE" -H 'Content-Type: application/json' \
@@ -59,10 +59,10 @@ and leave out the cookie:
   `costKnown: false`, never `0.00`.
 - **Desk chat** means the chart sets `ui.chat.writerSecret`, which needs the
   research database. Without it, sending chat messages and every plan
-  endpoint answer 404. A task's messages also need `agents.chat: true` on
-  its AgentProject: without it the Desk accepts the message, and the
-  operator then marks it failed ("live chat is not enabled") and nothing
-  runs.
+  endpoint answer 404. A task's messages and commands to a project with
+  `agents.chat: false` answer 409 "live chat is off for this project
+  (agents.chat: false)", and nothing is stored. Plans never need
+  `agents.chat`.
 - **Retries are safe** for chat messages: send the same `clientKey` again
   and you get the same message `id` back.
 
@@ -85,7 +85,7 @@ and leave out the cookie:
 | `GET /api/v1/overview` | The dashboard: what is running, paused and waiting, what needs you, spend today and this week. `?tz=` is an IANA zone such as `Europe/Berlin`: "Spend today" and "Spend 7 days" count from that zone's midnight. A missing or unknown zone, or `Local`, means UTC. | see |
 | `GET /api/v1/milestones` | The milestones of your projects. `?state=open` (default), `done` or `all`; `?project=`, `?limit=`. An open autopilot milestone has `queuePosition`, its place in the project's run order, from 1. | see |
 | `GET /api/v1/search?q=` | Find tasks by `#issue`, `!merge request` or a part of the title. | see |
-| `GET /api/v1/projects/{namespace}/{name}` | One project: its tasks by milestone, the autopilot queue, finishing milestones and cost. | see |
+| `GET /api/v1/projects/{namespace}/{name}` | One project: its tasks by milestone, the autopilot queue, finishing milestones and cost. `chatOff` is true when you could chat with its tasks but the project has `agents.chat: false`. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}` | One milestone: autopilot state, pause and its ways out, holds, prompts, issues, releases, the pilot and the retrospective. A hold, or the autopilot for a `needsInput` pause, has `resumeRefused` when a resume would leave it held: the reason. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/issues/{issue}` | One issue of the milestone and its figures. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/problems` | The milestone's problems, open first: issue, title, status, cause and times. Without the research database only the open ones. | see |
@@ -123,7 +123,7 @@ the [glossary](../concepts/glossary.md#task).
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/transcript` | Live transcript of the task's run, as server-sent events. | `transcript` |
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/logs` | Raw log of the task's pod. `?container=runner` or `agent`, `?tail=`, `?follow=1`. | `steer`, owner subject |
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/chat` | The task's chat, newest first. Bodies only with `conversation`. | see, research database |
-| `POST /api/v1/projects/{namespace}/{name}/tasks/{task}/chat` | Send a command (retry, pause, answer, revisit, restart, …) to any task. A message or an interrupt goes to a pilot task only, a milestone's or the loose issues queue's; any other task answers 403 "talk to the pilot in the milestone's Cockpit or on the Loose issues tab". | Desk chat, `chat`, `agents.chat` on the project; owner subject for `merge`, `start`, `unstart`, `endmilestone`, `parallel`, `restart`, `answer`, `accept`, `reject`, `draft`, `revisit` |
+| `POST /api/v1/projects/{namespace}/{name}/tasks/{task}/chat` | Send a command (retry, pause, answer, revisit, restart, …) to any task. A message or an interrupt goes to a pilot task only, a milestone's or the loose issues queue's; any other task answers 403 "talk to the pilot in the milestone's Cockpit or on the Loose issues tab". | Desk chat, `chat`; 409 "live chat is off for this project (agents.chat: false)" when the project turns chat off; owner subject for `merge`, `start`, `unstart`, `endmilestone`, `parallel`, `restart`, `answer`, `accept`, `reject`, `draft`, `revisit` |
 | `POST /api/v1/projects/{namespace}/{name}/tasks/{task}/warm` | Wake the milestone's pilot without a message, so it answers fast. The Desk calls it when you open a problem thread. | owner subject |
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/thread` | The comments of the task's issue, merge request and tracking issue. | see, GitLab connected |
 | `POST /api/v1/projects/{namespace}/{name}/tasks/{task}/notes` | Post a comment to the issue, the merge request or the tracking issue. | `steer`, GitLab connected |
@@ -168,9 +168,9 @@ create the project". Until the set creates the project, only `GET` plan,
 `GET` and `POST` chat, `DELETE` plan and `POST …/plans` work; every other
 plan endpoint answers `409` with "waiting for the project set to create the project".
 
-`source: {"dependencyUpdate": {"mr": 750}}` starts a plan from a Renovate merge request: the plan keeps `mr`, `sourceBranch` and `assessedSHA`, and the link never changes. The merge request must be an assessed entry of the project's Dependencies page without a queue fix, or the answer is `400` with `field: source`. While another live plan links it, the answer is `409` naming that plan. A plan then has `source.dependencyUpdate` with `mr`, plus `title` and `url` in `GET …/plans/{plan}`. On `GET /api/v1/dependencies`, each project has `canPlan`: whether you may start plans in it.
+`source: {"dependencyUpdate": {"mr": 750}}` starts a plan from a Renovate merge request: the plan keeps `mr`, `sourceBranch` and `assessedSHA`, and the link never changes. The merge request must be an assessed entry of the project's Dependencies page without a queue fix, or the answer is `400` with `field: source`. While another live plan links it, the answer is `409` naming that plan. A plan then has `source.dependencyUpdate` with `mr`, plus `title` and `url` in `GET …/plans/{plan}`. On `GET /api/v1/dependencies`, each project has `canPlan`: whether you may start plans in it, whatever its `agents.chat` says, and `chatOff`: you could otherwise check now and act on its rows, but the project has `agents.chat: false`.
 
-`GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}` returns one merge request as `row` (the entry, with `namespace`, `project` and `projectPath`) and `project` (`checkNow`, `canAct`, `canPlan`, `needsQueue`, the same values the list gives you). It also returns a left entry that the list hides. It makes no GitLab call. It answers `404` for an unknown or invisible project, a project without `dependencyUpdates.enabled`, a project without its Dependencies task, an `{mr}` that is not a positive integer, and a merge request without an entry.
+`GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}` returns one merge request as `row` (the entry, with `namespace`, `project` and `projectPath`) and `project` (`checkNow`, `canAct`, `canPlan`, `needsQueue`, `chatOff`, the same values the list gives you). It also returns a left entry that the list hides. It makes no GitLab call. It answers `404` for an unknown or invisible project, a project without `dependencyUpdates.enabled`, a project without its Dependencies task, an `{mr}` that is not a positive integer, and a merge request without an entry.
 
 A plan has `webSources`, the web pages its chat turns used, most helpful first, at most 50: `url`, `title`, `host`, `score` (the sum of its ratings), `turns`, `best` (the highest rating, 0 to 3), `lastAt` and `usedFor` (the latest note). A planner message of the chat may have `web`, with `searches` and `sources`; each source has `url`, `title`, `host`, `helpful` (3 decisive, 2 useful, 1 checked, 0 not used), `usedFor`, `opened` and `by` (`web` or `planner`, empty when not opened).
 Titles, notes and searches come from web pages: show them as plain text. See [Web research](../guides/web-research.md#see-what-the-planner-read).
@@ -369,6 +369,6 @@ without it they answer 404.
 
 - [Commands](commands.md): the `/agent` commands the chat commands mirror.
 - [AgentProject](agentproject.md): the project settings, such as
-  `agents.chat`, which lets a project's tasks take chat messages.
+  `agents.chat`, which decides whether a project's tasks take chat messages.
 - [Chart values](../../charts/ai-operator/README.md#web-ui): the Desk's
   `ui.*` values.
