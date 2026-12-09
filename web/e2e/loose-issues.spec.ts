@@ -25,9 +25,20 @@ interface Server {
   problems: string[]
   // pilotPosts: the posts to the queue's pilot (its composer and cards).
   pilotPosts: { body: string; kind?: string }[]
+  // pilotChat: the pilot task's chat rows, oldest first.
+  pilotChat: PilotRow[]
 }
 
-const server = (view: LooseIssues = looseIssues): Server => ({ view, replies: [], posts: [], problems: [], pilotPosts: [] })
+interface PilotRow {
+  id: number
+  role: string
+  kind: string
+  body: string
+  at: string
+  replyTo?: number
+}
+
+const server = (view: LooseIssues = looseIssues): Server => ({ view, replies: [], posts: [], problems: [], pilotPosts: [], pilotChat: [] })
 
 async function open(page: Page, baseURL: string | undefined, s: Server, width = 1280, hash = '') {
   const origin = new URL(baseURL ?? '').origin
@@ -60,14 +71,22 @@ async function open(page: Page, baseURL: string | undefined, s: Server, width = 
     const p = url.pathname.slice('/api/v1'.length)
     if (req.method() === 'POST' && p.endsWith('/warm')) return r.fulfill({ status: 204 })
     if (p === pilotChatPath && req.method() === 'POST') {
-      s.pilotPosts.push(req.postDataJSON() as { body: string; kind?: string })
-      return r.fulfill({ status: 200, json: { id: 800 + s.pilotPosts.length } })
+      const post = req.postDataJSON() as { body: string; kind?: string }
+      s.pilotPosts.push(post)
+      const id = 800 + s.pilotPosts.length
+      s.pilotChat.push({ id, role: 'user', kind: post.kind ?? 'message', body: post.body, at: new Date(now).toISOString() })
+      return r.fulfill({ status: 200, json: { id } })
     }
     if (p === chatPath && req.method() === 'POST') {
       s.posts.push((req.postDataJSON() as { body: string }).body)
       return r.fulfill({ status: 200, json: { id: 700 + s.posts.length } })
     }
-    if (p === pilotChatPath) return r.fulfill({ status: 200, json: { messages: [] } })
+    if (p === pilotChatPath) {
+      const before = Number(url.searchParams.get('before') || Infinity)
+      const limit = Number(url.searchParams.get('limit') || 50)
+      const messages = s.pilotChat.filter((m) => m.id < before).reverse().slice(0, limit)
+      return r.fulfill({ status: 200, json: { messages } })
+    }
     if (p === chatPath) {
       const messages = s.replies.flatMap((body, i) => (body ? [{ id: 1701 + i, replyTo: 701 + i, body, author: 'operator' }] : []))
       return r.fulfill({ status: 200, json: { messages } })
@@ -250,17 +269,29 @@ for (const width of [375, 1280]) {
     await expect(card.locator('#prompt-Q9')).toContainText('Retry the')
     await expect(page.locator('#loose-P3')).toContainText('Rebase !905 onto main')
 
-    // A message goes to the queue pilot's chat.
+    // A message goes to the queue pilot's chat and shows under the
+    // composer, with the typing indicator until the pilot's reply.
+    const chat = page.locator('[data-loose-pilot-chat]')
+    const log = chat.getByRole('log', { name: "Conversation with the queue's pilot" })
     const text = page.getByPlaceholder("Message the queue's pilot…")
     await text.fill('Why is #421 held?')
-    await page.locator('[data-loose-composer]').getByRole('button', { name: 'Send' }).click()
+    await chat.getByRole('button', { name: 'Send' }).click()
     await expect.poll(() => s.pilotPosts.map((p) => [p.kind, p.body])).toEqual([['message', 'Why is #421 held?']])
-    await expect(page.locator('[data-loose-sent]')).toBeVisible()
     await expect(text).toHaveValue('')
+    await expect(log).toContainText('Why is #421 held?')
+    await expect(chat.locator('[data-chat-typing]')).toBeVisible()
+    s.pilotChat.push({ id: 900, role: 'agent', kind: 'message', body: '#421 is held: CI stays red after 3 fix rounds.', replyTo: 801, at: new Date(now).toISOString() })
+    await page.clock.runFor(5000)
+    await expect(chat.locator('[data-chat-typing]')).toHaveCount(0)
+    await expect(log.locator('[data-entry-key]').first()).toContainText('#421 is held: CI stays red after 3 fix rounds.')
+    await expect(chat).not.toContainText('task page')
 
-    // Accept sends the proposal command to the pilot.
+    // Accept sends the proposal command to the pilot; it shows as one line.
     await page.locator('#loose-P3').getByRole('button', { name: 'Accept' }).click()
     await expect.poll(() => s.pilotPosts[1]).toMatchObject({ kind: 'command', body: '{"cmd":"accept","proposal":3}' })
+    const accepted = log.locator('[data-entry-key="chat:802"]')
+    await expect(accepted).toContainText('You accepted P3')
+    await expect(accepted).not.toContainText('"cmd"')
 
     // On a phone the fixed bottom bar covers what scrolled under it, which
     // axe's target-size counts as obscured (as in project-cockpit.spec.ts).
@@ -285,10 +316,26 @@ test("an Inbox entry of #421's hold opens the tab with its card in view", journe
   expect(s.problems).toEqual([])
 })
 
+test('the conversation shows the newest 20 messages and Show older the rest', async ({ page, baseURL }) => {
+  const s = server(loosePilot)
+  for (let i = 1; i <= 25; i++) s.pilotChat.push({ id: i, role: 'user', kind: 'message', body: `Message ${i}`, at: new Date(now.getTime() - (26 - i) * 60_000).toISOString() })
+  await open(page, baseURL, s)
+  const entries = page.locator('[data-loose-pilot-chat] [data-entry-key]')
+  await expect(entries).toHaveCount(20)
+  await expect(entries.first()).toContainText('Message 25')
+  await page.locator('[data-loose-pilot-chat]').getByRole('button', { name: 'Show older' }).click()
+  await expect(entries).toHaveCount(25)
+  await expect(entries.last()).toContainText('Message 1')
+  expect(s.problems).toEqual([])
+})
+
 test('without the take permission the pilot has no composer and no Accept', async ({ page, baseURL }) => {
   const s = server({ ...loosePilot, take: false })
+  s.pilotChat.push({ id: 1, role: 'user', kind: 'message', body: 'Why is #421 held?', at: new Date(now).toISOString() })
   await open(page, baseURL, s)
   await expect(problemCard(page, 421)).toBeVisible()
+  await expect(page.locator('[data-loose-pilot-chat]').getByRole('log')).toContainText('Why is #421 held?')
+  await expect(page.locator('[data-loose-pilot-chat]').getByRole('textbox')).toHaveCount(0)
   await expect(page.locator('[data-loose-pilot-hint]')).toHaveText("Read-only: only the queue's owners can message the pilot.")
   await expect(page.getByPlaceholder("Message the queue's pilot…")).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)

@@ -5,13 +5,12 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
-import { useChatSend } from '../chatSend'
 import { postTaskChat } from '../client'
 import type { LooseIssues } from '../generated/views'
 import { useNow } from '../live'
 import { looseAnchor, queueNeeds, roundLine } from '../looseIssues'
-import Composer, { type ComposerSend } from './Composer.vue'
 import ExtLink from './ExtLink.vue'
+import LoosePilotChat from './LoosePilotChat.vue'
 import Markdown from './Markdown.vue'
 import ProblemFacts from './ProblemFacts.vue'
 import PromptCard from './PromptCard.vue'
@@ -21,10 +20,9 @@ import RelTime from './RelTime.vue'
 // queue"): the pilot's round line, the queue's problem cards (the
 // Cockpit's card pieces: facts and prompts answered in place), the pilot's
 // open proposals with Accept and Reject, and the composer to the queue's
-// pilot for its owners (take). Each card has an id (looseAnchor) the
-// Inbox links to; the route's hash scrolls it into view once it is shown.
-// The problem thread history of a milestone's cards is not here: the
-// pilot's answers are on its task page.
+// pilot for its owners (take) with the conversation (LoosePilotChat). Each
+// card has an id (looseAnchor) the Inbox links to; the route's hash
+// scrolls it into view once it is shown.
 const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean }>()
 const emit = defineEmits<{ sent: [] }>()
 
@@ -59,6 +57,8 @@ watch(
   { immediate: true },
 )
 
+const chat = ref<InstanceType<typeof LoosePilotChat> | null>(null)
+
 // Accept and Reject send the pilot the chat command the Cockpit's do.
 const deciding = ref<number | null>(null)
 const decideError = ref('')
@@ -69,23 +69,12 @@ async function decide(cmd: 'accept' | 'reject', proposal: number) {
   try {
     await postTaskChat(props.namespace, props.name, pilot.value, { body: JSON.stringify({ cmd, proposal }), clientKey: crypto.randomUUID(), kind: 'command' })
     emit('sent')
+    void chat.value?.reload()
   } catch (e) {
     decideError.value = chatPostError(e)
   } finally {
     deciding.value = null
   }
-}
-
-const sentOnce = ref(false)
-const { body, sending, sendError, post } = useChatSend(
-  () => ({ namespace: props.namespace, name: props.name, task: pilot.value }),
-  () => {
-    sentOnce.value = true
-    emit('sent')
-  },
-)
-function onSend(s: ComposerSend) {
-  if (canWrite.value) void post(s.kind, s.body)
 }
 
 const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
@@ -136,29 +125,6 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
       <UAlert v-if="decideError" :color="alertColor('danger')" variant="subtle" :description="decideError" />
     </section>
 
-    <section v-if="pilot" class="grid min-w-0 gap-1.5" aria-label="Message the pilot" data-loose-composer>
-      <div class="flex flex-wrap items-center gap-x-2 text-[13px]">
-        <span class="faint">Pilot</span>
-        <RouterLink class="ml-auto inline-flex min-h-11 items-center tablet:min-h-0" :to="{ name: 'task', params: { namespace, name, task: pilot } }">Pilot task</RouterLink>
-      </div>
-      <Composer
-        v-if="canWrite"
-        v-model="body"
-        mode="chat"
-        placeholder="Message the queue's pilot…"
-        hint="Enter+Ctrl/Cmd to send"
-        can-interrupt
-        :busy="sending"
-        :disabled="sending"
-        :error="sendError"
-        @send="onSend"
-      />
-      <p v-else class="m-0 text-[13px] text-(--text-3)" data-loose-pilot-hint>
-        Read-only: only the queue's owners can message the pilot.
-      </p>
-      <p v-if="sentOnce" class="m-0 text-[12.5px] text-(--text-3)" role="status" data-loose-sent>
-        Sent. The pilot answers on its task page.
-      </p>
-    </section>
+    <LoosePilotChat v-if="pilot" ref="chat" :namespace="namespace" :name="name" :pilot="pilot" :take="take" :prompts="view.prompts" @sent="emit('sent')" />
   </div>
 </template>
