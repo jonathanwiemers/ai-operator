@@ -3,6 +3,7 @@ package gitlab_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -18,26 +19,20 @@ const (
 	home      = "group/app"
 	infra     = "group/infra/cluster"
 	docs      = "group/docs"
-	secrets   = "example/secrets"
-	unrelated = "group/other"
+	secrets   = "group/secrets"
+	unrelated = "other/thing"
 )
 
 // never is the cluster's never-list: the secrets project.
 var never = []string{secrets}
 
-// guardSpec is a home project with three targets the cluster allows:
-// infra with autoMerge, docs without, and the never-target.
-func guardSpec() (aiv1.AgentProjectSpec, []string) {
-	spec := aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "Group/App"}}
-	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{
-		{Project: "Group/Infra/Cluster", Paths: []string{"clusters/app/"}, AutoMerge: true},
-		{Project: docs, Paths: []string{"docs/app/"}},
-		{Project: secrets, Paths: []string{"tfvars/"}, AutoMerge: true},
-	}}
-	return spec, []string{infra, docs, secrets}
+// guardLists are the home project, spelled as a spec may, and the cluster's
+// allow-list: every project below group, secrets among them by name.
+func guardLists() (string, []string) {
+	return "Group/App", []string{"group/**", secrets}
 }
 
-// guardFake is a fake GitLab with the home project, the targets and an
+// guardFake is a fake GitLab with the home project, the companions and an
 // unrelated project, each with merge request 1 ready to merge.
 func guardFake() *gitlabfake.Projects {
 	def := gitlabfake.New()
@@ -62,35 +57,42 @@ func recorder() (logr.Logger, *[]string) {
 	return funcr.New(func(prefix, args string) { lines = append(lines, args) }, funcr.Options{}), &lines
 }
 
-func TestPolicyDropsInvalidTargets(t *testing.T) {
-	spec, allowed := guardSpec()
-	p := gitlab.NewPolicy(spec, allowed, never)
+func TestPolicyFollowsClusterLists(t *testing.T) {
+	h, allowed := guardLists()
+	p := gitlab.NewPolicy(h, allowed, never)
 	if p.Home() != home {
 		t.Fatalf("home %q", p.Home())
 	}
-	if tp, ok := p.Target(infra); !ok || !tp.AutoMerge {
-		t.Fatalf("infra: %+v %v", tp, ok)
+	for _, c := range []string{infra, "Group/Docs/", "group/new/app"} {
+		if tp, ok := p.Target(c); !ok || !tp.AutoMerge {
+			t.Fatalf("%s: %+v %v", c, tp, ok)
+		}
 	}
-	if tp, ok := p.Target(docs); !ok || tp.AutoMerge {
-		t.Fatalf("docs: %+v %v", tp, ok)
+	// Never a companion, even when the allow-list names it; nor the home
+	// project or a project the allow-list does not match.
+	for _, c := range []string{secrets, home, unrelated, ""} {
+		if _, ok := p.Target(c); ok {
+			t.Fatalf("%q is a target", c)
+		}
 	}
-	// Never a target, even when the spec names it and the cluster allows it.
-	if _, ok := p.Target(secrets); ok || len(p.Targets()) != 2 {
-		t.Fatalf("the never-target is in the policy: %v", p.Targets())
+	if p.Targets() != nil {
+		t.Fatalf("an unnarrowed policy lists targets: %v", p.Targets())
 	}
-	// The never-list is the cluster's: without it the project is a target.
-	if _, ok := gitlab.NewPolicy(spec, allowed, nil).Target(secrets); !ok {
+	// The never-list is the cluster's: without it the project is allowed.
+	if _, ok := gitlab.NewPolicy(h, allowed, nil).Target(secrets); !ok {
 		t.Fatalf("without a never-list the allowed project is no target")
 	}
 	// Without the cluster's allow-list there are no targets at all.
-	if off := gitlab.NewPolicy(spec, nil, never); len(off.Targets()) != 0 || off.Home() != home {
-		t.Fatalf("feature off: %v", off.Targets())
+	if off := gitlab.NewPolicy(h, nil, never); off.Home() != home {
+		t.Fatalf("home %q", off.Home())
+	} else if _, ok := off.Target(infra); ok {
+		t.Fatal("feature off, but infra is a target")
 	}
 }
 
 func TestPolicyForCompanion(t *testing.T) {
-	spec, allowed := guardSpec()
-	p := gitlab.NewPolicy(spec, allowed, never)
+	h, allowed := guardLists()
+	p := gitlab.NewPolicy(h, allowed, never)
 	for _, tc := range []struct {
 		name      string
 		c         *aiv1.CompanionSpec
@@ -98,10 +100,11 @@ func TestPolicyForCompanion(t *testing.T) {
 		autoMerge bool
 	}{
 		{"no companion", nil, "", false},
-		{"task and target auto-merge", &aiv1.CompanionSpec{Project: infra, AutoMerge: true}, infra, true},
-		{"task without auto-merge", &aiv1.CompanionSpec{Project: infra}, infra, false},
-		{"target without auto-merge", &aiv1.CompanionSpec{Project: docs, AutoMerge: true}, docs, false},
-		{"unknown project", &aiv1.CompanionSpec{Project: unrelated, AutoMerge: true}, "", false},
+		{"auto-merge", &aiv1.CompanionSpec{Project: "Group/Infra/Cluster", AutoMerge: true}, infra, true},
+		{"without auto-merge", &aiv1.CompanionSpec{Project: infra}, infra, false},
+		{"never-listed project", &aiv1.CompanionSpec{Project: secrets, AutoMerge: true}, "", false},
+		{"home project", &aiv1.CompanionSpec{Project: home, AutoMerge: true}, "", false},
+		{"not allowed", &aiv1.CompanionSpec{Project: unrelated, AutoMerge: true}, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := p.ForCompanion(tc.c)
@@ -117,6 +120,10 @@ func TestPolicyForCompanion(t *testing.T) {
 			}
 			if tp, ok := got.Target(tc.target); len(targets) != 1 || !ok || tp.AutoMerge != tc.autoMerge {
 				t.Fatalf("targets %v, %s: %+v", targets, tc.target, tp)
+			}
+			// Another allowed project is no target of the narrowed policy.
+			if _, ok := got.Target(docs); ok {
+				t.Fatal("docs is a target of the narrowed policy")
 			}
 		})
 	}
@@ -145,9 +152,9 @@ func TestGuard(t *testing.T) {
 	}{
 		{name: "home merge", project: home, call: merge, did: merged, allowed: true},
 		{name: "home merge, other case", project: "GROUP/app", call: merge, did: merged, allowed: true},
-		{name: "target with autoMerge merge", project: infra, call: merge, did: merged, allowed: true},
-		{name: "target without autoMerge merge", project: docs, call: merge, did: merged},
-		{name: "never-target merge", project: secrets, call: merge, did: merged},
+		{name: "allowed project merge", project: infra, call: merge, did: merged, allowed: true},
+		{name: "allowed project merge (mergeSwitches decides)", project: docs, call: merge, did: merged, allowed: true},
+		{name: "never-listed merge", project: secrets, call: merge, did: merged},
 		{name: "unknown project merge", project: unrelated, call: merge, did: merged},
 		{name: "delete default branch main", project: home, call: deleteBranch("main"), did: deleted},
 		{name: "delete an agent default branch", project: infra, call: deleteBranch("agent/main"), did: deleted, defaultBranch: "agent/main"},
@@ -168,7 +175,7 @@ func TestGuard(t *testing.T) {
 			_, err := api.UpdateMergeRequest(ctx, p, 1, gitlab.UpdateMergeRequestOptions{Title: "x"})
 			return err
 		}, did: func(f *gitlabfake.Fake) bool { return f.MRs[1].Title == "x" }},
-		{name: "update MR in target without autoMerge", project: docs, allowed: true, call: func(api gitlab.API, p string) error {
+		{name: "update MR in allowed project", project: docs, allowed: true, call: func(api gitlab.API, p string) error {
 			_, err := api.UpdateMergeRequest(ctx, p, 1, gitlab.UpdateMergeRequestOptions{Title: "x"})
 			return err
 		}, did: func(f *gitlabfake.Fake) bool { return f.MRs[1].Title == "x" }},
@@ -178,7 +185,7 @@ func TestGuard(t *testing.T) {
 		{name: "rebase in target", project: docs, allowed: true, call: func(api gitlab.API, p string) error {
 			return api.RebaseMergeRequest(ctx, p, 1)
 		}, did: func(f *gitlabfake.Fake) bool { return len(f.Rebased) > 0 }},
-		{name: "pipeline in never-target", project: secrets, call: func(api gitlab.API, p string) error {
+		{name: "pipeline in never-listed project", project: secrets, call: func(api gitlab.API, p string) error {
 			_, err := api.CreatePipeline(ctx, p, "agent/1-x", gitlab.PipelineVariable{Key: "AGENT_RELEASE", Value: "true"})
 			return err
 		}, did: func(f *gitlabfake.Fake) bool { return len(f.BranchPipelines) > 0 }},
@@ -190,7 +197,7 @@ func TestGuard(t *testing.T) {
 			_, err := api.RetryPipeline(ctx, p, 1)
 			return err
 		}, did: func(f *gitlabfake.Fake) bool { return len(f.Retried) > 0 }},
-		{name: "release in never-target", project: secrets, call: func(api gitlab.API, p string) error {
+		{name: "release in never-listed project", project: secrets, call: func(api gitlab.API, p string) error {
 			return api.CreateRelease(ctx, p, "2026.11.1", "main", "notes")
 		}, did: func(f *gitlabfake.Fake) bool { return len(f.Releases) > 0 }},
 		{name: "release at home", project: home, allowed: true, call: func(api gitlab.API, p string) error {
@@ -212,9 +219,9 @@ func TestGuard(t *testing.T) {
 			if tc.defaultBranch != "" {
 				inner.Project.DefaultBranch = tc.defaultBranch
 			}
-			spec, allowed := guardSpec()
+			h, allowed := guardLists()
 			log, lines := recorder()
-			err := tc.call(gitlab.Guard(all, gitlab.NewPolicy(spec, allowed, never), log), tc.project)
+			err := tc.call(gitlab.Guard(all, gitlab.NewPolicy(h, allowed, never), log), tc.project)
 			var ge *gitlab.GuardError
 			if tc.allowed {
 				if err != nil || !tc.did(inner) || len(*lines) != 0 {
@@ -239,30 +246,62 @@ func TestGuard(t *testing.T) {
 	}
 }
 
-// A policy that is handed a companion naming the never-target, or one with
-// autoMerge on a target without it, still refuses the merge.
+// A policy narrowed to a task's companion creates and merges merge requests
+// only there, merges only with the task's autoMerge, and still refuses a
+// never-listed companion and any other allowed project. The runner builds
+// it from the companion alone (NewPolicy(home, [companion], nil)).
 func TestGuardWithCompanionPolicy(t *testing.T) {
 	ctx := context.Background()
-	spec, allowed := guardSpec()
+	h, allowed := guardLists()
+	create := func(api gitlab.API, p string) error {
+		_, err := api.CreateMergeRequest(ctx, p, gitlab.CreateMergeRequestOptions{SourceBranch: "agent/1-x", TargetBranch: "main", Title: "T"})
+		return err
+	}
+	merge := func(api gitlab.API, p string) error {
+		_, err := api.MergeMergeRequest(ctx, p, 1, gitlab.MergeOptions{SHA: "s1"})
+		return err
+	}
 	for _, tc := range []struct {
+		name    string
 		c       *aiv1.CompanionSpec
 		project string
-		allowed bool
+		create  bool // the MR create passes
+		merge   bool // the merge passes
 	}{
-		{&aiv1.CompanionSpec{Project: infra, AutoMerge: true}, infra, true},
-		{&aiv1.CompanionSpec{Project: infra}, infra, false},
-		{&aiv1.CompanionSpec{Project: docs, AutoMerge: true}, docs, false},
-		{&aiv1.CompanionSpec{Project: secrets, AutoMerge: true}, secrets, false},
-		// Only the task's companion is a target in the runner.
-		{&aiv1.CompanionSpec{Project: docs}, infra, false},
+		{"companion with autoMerge", &aiv1.CompanionSpec{Project: infra, AutoMerge: true}, infra, true, true},
+		{"companion without autoMerge", &aiv1.CompanionSpec{Project: infra}, infra, true, false},
+		{"never-listed companion", &aiv1.CompanionSpec{Project: secrets, AutoMerge: true}, secrets, false, false},
+		{"another allowed project", &aiv1.CompanionSpec{Project: docs, AutoMerge: true}, infra, false, false},
+		{"no companion", nil, infra, false, false},
+		{"home", &aiv1.CompanionSpec{Project: infra}, home, true, true},
 	} {
-		all := guardFake()
-		inner := project(t, all, tc.project)
-		api := gitlab.Guard(all, gitlab.NewPolicy(spec, allowed, never).ForCompanion(tc.c), logr.Discard())
-		_, err := api.MergeMergeRequest(ctx, tc.project, 1, gitlab.MergeOptions{SHA: "s1"})
-		var ge *gitlab.GuardError
-		if tc.allowed != (err == nil) || !tc.allowed && (!errors.As(err, &ge) || len(inner.Merged) != 0) {
-			t.Errorf("companion %+v, merge in %s: err %v, merged %v", tc.c, tc.project, err, inner.Merged)
+		for _, runner := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/runner=%v", tc.name, runner), func(t *testing.T) {
+				p := gitlab.NewPolicy(h, allowed, never)
+				if runner && tc.c != nil {
+					p = gitlab.NewPolicy(h, []string{tc.c.Project}, nil)
+				}
+				if runner && tc.c != nil && tc.c.Project == secrets {
+					t.Skip("the operator never writes a never-listed companion")
+				}
+				all := guardFake()
+				inner := project(t, all, tc.project)
+				api := gitlab.Guard(all, p.ForCompanion(tc.c), logr.Discard())
+				for _, step := range []struct {
+					name string
+					call func(gitlab.API, string) error
+					want bool
+				}{{"create", create, tc.create}, {"merge", merge, tc.merge}} {
+					err := step.call(api, tc.project)
+					var ge *gitlab.GuardError
+					if step.want != (err == nil) || !step.want && !errors.As(err, &ge) {
+						t.Errorf("%s in %s: err %v", step.name, tc.project, err)
+					}
+				}
+				if !tc.merge && len(inner.Merged) != 0 {
+					t.Errorf("merged %v", inner.Merged)
+				}
+			})
 		}
 	}
 }
@@ -274,9 +313,9 @@ func TestGuardPassesReadsAndNotes(t *testing.T) {
 	all := guardFake()
 	other := all.Add(unrelated)
 	other.AddIssue(5, "Elsewhere")
-	spec, allowed := guardSpec()
+	h, allowed := guardLists()
 	log, lines := recorder()
-	api := gitlab.Guard(all, gitlab.NewPolicy(spec, allowed, never), log)
+	api := gitlab.Guard(all, gitlab.NewPolicy(h, allowed, never), log)
 	if _, err := api.GetMergeRequest(ctx, unrelated, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -290,12 +329,12 @@ func TestGuardPassesReadsAndNotes(t *testing.T) {
 
 // Guard keeps the inner client's request counts.
 func TestGuardKeepsStats(t *testing.T) {
-	spec, allowed := guardSpec()
-	api := gitlab.Guard(gitlab.New("https://gitlab.example", "t"), gitlab.NewPolicy(spec, allowed, never), logr.Discard())
+	h, allowed := guardLists()
+	api := gitlab.Guard(gitlab.New("https://gitlab.example", "t"), gitlab.NewPolicy(h, allowed, never), logr.Discard())
 	if _, ok := api.(interface{ Stats() gitlab.Stats }); !ok {
 		t.Fatal("Stats is lost")
 	}
-	if _, ok := gitlab.Guard(gitlabfake.New(), gitlab.NewPolicy(spec, allowed, never), logr.Discard()).(interface{ Stats() gitlab.Stats }); ok {
+	if _, ok := gitlab.Guard(gitlabfake.New(), gitlab.NewPolicy(h, allowed, never), logr.Discard()).(interface{ Stats() gitlab.Stats }); ok {
 		t.Fatal("a client without Stats must not get one")
 	}
 }

@@ -62,6 +62,9 @@ type AgentProjectReconciler struct {
 	// CrossRepoNever is the cluster's never-list of companion projects
 	// (--cross-repo-never-projects): never a target, even when allowed.
 	CrossRepoNever []string
+	// CrossRepoPathLimits are the cluster's path limits of companions
+	// (--cross-repo-path-limits), for aiv1.ResolveCompanion.
+	CrossRepoPathLimits []aiv1.PathLimit
 	// SelfProject is the GitLab project the operator is built from
 	// (--self-project), normalized. A companion of its merge request lands
 	// once Version is a release that contains the merge. Empty: that
@@ -397,9 +400,9 @@ func (r *AgentProjectReconciler) gitlabClients(ctx context.Context, project *aiv
 	}
 	// The merge/push guard: the bot's token reaches the whole group, the
 	// operator merges and writes merge requests only at home and in the
-	// valid companion targets.
+	// companion projects the cluster allows.
 	raw := r.NewGitLab(spec.GitLab.URL, token)
-	guarded := gitlab.Guard(raw, gitlab.NewPolicy(spec, r.CrossRepoAllowed, r.CrossRepoNever),
+	guarded := gitlab.Guard(raw, gitlab.NewPolicy(spec.GitLab.Project, r.CrossRepoAllowed, r.CrossRepoNever),
 		log.FromContext(ctx).WithName("guard"))
 	return r.History.WrapGitLab(guarded, history.Project{
 		Namespace: project.Namespace, Name: project.Name,

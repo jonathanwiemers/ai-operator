@@ -72,7 +72,7 @@ func (l *landingEnv) api() gitlab.API {
 			l.refusals++
 		}
 	}, funcr.Options{})
-	return gitlab.Guard(l.gl, gitlab.NewPolicy(l.spec, l.r.CrossRepoAllowed, l.r.CrossRepoNever), logger)
+	return gitlab.Guard(l.gl, gitlab.NewPolicy(l.spec.GitLab.Project, l.r.CrossRepoAllowed, l.r.CrossRepoNever), logger)
 }
 
 func (l *landingEnv) poll() {
@@ -524,18 +524,19 @@ func TestCompanionWhoMerges(t *testing.T) {
 	}
 }
 
-// A switch that does not hold can never merge: forced past mergeSwitches,
-// the guard refuses the merge in a target without autoMerge, and the entry
-// is blocked.
+// A project the cluster no longer allows can never merge: forced past
+// mergeSwitches, the guard refuses the merge in a never-listed project, and
+// the entry is blocked.
 func TestCompanionMergeGuard(t *testing.T) {
 	l := newLandingEnv(t)
-	l.e.AutoMerge = true // the target has no autoMerge
+	l.e.AutoMerge = true
+	l.r.CrossRepoNever = []string{"group/infra"}
 	l.e.State = aiv1.LandingMerging
 	if err := l.r.mergeNow(l.ctx, l.api(), l.spec, &l.e); err != nil {
 		t.Fatal(err)
 	}
 	if len(l.infra.Merged) != 0 || l.refusals != 1 || l.e.State != aiv1.LandingBlocked ||
-		!strings.Contains(l.e.Reason, "the merge/push guard refused to merge group/infra!1: a companion target without autoMerge") {
+		!strings.Contains(l.e.Reason, "the merge/push guard refused to merge group/infra!1: neither the home project nor a companion project the cluster allows") {
 		t.Fatalf("the guard refuses: merged %v, %d refusals, %+v", l.infra.Merged, l.refusals, l.e)
 	}
 	l.poll()

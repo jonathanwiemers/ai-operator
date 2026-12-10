@@ -1,6 +1,8 @@
 package v1alpha1
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -147,6 +149,86 @@ func crossRepoPathProblems(paths []string) []string {
 		}
 	}
 	return out
+}
+
+// PathLimit narrows what a companion change may touch in the projects its
+// Project glob matches, in every home project: the cluster's
+// crossRepo.pathLimits (--cross-repo-path-limits, a JSON list). It is a plain
+// Go type, not part of a CRD.
+type PathLimit struct {
+	// Project is a full path or a project glob (internal/projectglob).
+	Project string `json:"project"`
+	// Paths are gitignore-style patterns, as CrossRepoTarget.Paths: none
+	// may match .gitlab-ci.yml, anything under .gitlab/ or the whole tree.
+	Paths []string `json:"paths"`
+}
+
+// ParsePathLimits parses --cross-repo-path-limits: a JSON list of
+// PathLimit, empty (or blank) for none. Unknown fields, a missing or invalid
+// project glob, empty paths and a pattern crossRepoPathProblems refuses are
+// errors naming the entry.
+func ParsePathLimits(s string) ([]PathLimit, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.DisallowUnknownFields()
+	var limits []PathLimit
+	if err := dec.Decode(&limits); err != nil {
+		return nil, fmt.Errorf("not a JSON list of {project, paths}: %w", err)
+	}
+	if dec.More() {
+		return nil, errors.New("not a JSON list of {project, paths}: trailing data after the list")
+	}
+	for i, l := range limits {
+		if NormalizeProject(l.Project) == "" {
+			return nil, fmt.Errorf("entry %d: the project is empty", i)
+		}
+		if err := projectglob.Validate(l.Project); err != nil {
+			return nil, fmt.Errorf("entry %d (%s): %w", i, l.Project, err)
+		}
+		if problems := crossRepoPathProblems(l.Paths); len(problems) > 0 {
+			return nil, fmt.Errorf("entry %d (%s): %s", i, l.Project, strings.Join(problems, "; "))
+		}
+	}
+	return limits, nil
+}
+
+// ResolveCompanion decides whether project may be a companion of the home
+// project under the cluster's lists: allowed (--cross-repo-allowed-projects,
+// empty turns cross-repo changes off) and never
+// (--cross-repo-never-projects, which wins over allowed), both full paths or
+// project globs. Granted, it returns the companion's Project (normalized)
+// and Paths, the union in order of the Paths of every limit whose Project
+// matches, nil when none does: the whole tree minus the runner's fixed
+// guard. Refused, it returns a zero spec and the reason. It does not ask
+// GitLab whether the project exists.
+func ResolveCompanion(home, project string, allowed, never []string, limits []PathLimit) (CompanionSpec, string) {
+	p := NormalizeProject(project)
+	switch {
+	case p == "":
+		return CompanionSpec{}, "the project is empty"
+	case !slices.ContainsFunc(allowed, func(a string) bool { return NormalizeProject(a) != "" }):
+		return CompanionSpec{}, "cross-repo changes are off in this cluster (--cross-repo-allowed-projects is empty)"
+	case p == NormalizeProject(home):
+		return CompanionSpec{}, "is the home project"
+	case projectglob.MatchAny(never, p):
+		return CompanionSpec{}, "is never a valid target (--cross-repo-never-projects)"
+	case !projectglob.MatchAny(allowed, p):
+		return CompanionSpec{}, "not in the cluster's allow-list (--cross-repo-allowed-projects)"
+	}
+	var paths []string
+	for _, l := range limits {
+		if !projectglob.MatchAny([]string{l.Project}, p) {
+			continue
+		}
+		for _, path := range l.Paths {
+			if !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+	}
+	return CompanionSpec{Project: p, Paths: paths}, ""
 }
 
 // RepoLabelPrefix is the scoped label that gives an issue its companion

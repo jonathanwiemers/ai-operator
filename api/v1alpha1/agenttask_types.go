@@ -173,9 +173,9 @@ type MilestoneRepo struct {
 	// malformed line.
 	// +optional
 	Project string `json:"project,omitempty"`
-	// Merge: the line ends in "merge". Autopilot merges the companion's
-	// merge request only with it, on an autopilot milestone, and when the
-	// target has autoMerge.
+	// Merge: the line ends in "merge". It is parsed and ignored: autopilot
+	// merges every companion of an autopilot milestone
+	// (CompanionSpec.AutoMerge).
 	// +optional
 	Merge bool `json:"merge,omitempty"`
 	// Problem says why the line is ignored; empty for a line that counts.
@@ -189,17 +189,19 @@ type MilestoneRepo struct {
 // CompanionSpec is the companion repository an implement task changes in
 // the same run as its home project (docs/specs/cross-repo-changes.spec.md).
 type CompanionSpec struct {
-	// Project is the companion's full path, as spec.crossRepo.targets
-	// names it.
+	// Project is the companion's full path, normalized
+	// (ResolveCompanion).
 	Project string `json:"project"`
-	// Paths is the target's allow-list of the paths the change may touch.
+	// Paths is the allow-list of the paths the change may touch: the
+	// cluster's path limits that match the project. Empty means the whole
+	// tree minus the runner's fixed guard (.gitlab-ci.yml, .gitlab/,
+	// .gitmodules, symlinks, submodules, merge commits, 1 MiB).
 	Paths []string `json:"paths"`
 	// Branch is the work branch in the companion project,
 	// "agent/<home-slug>-<iid>-<slug>".
 	Branch string `json:"branch"`
-	// AutoMerge: autopilot may merge the companion's merge request. Only
-	// when the milestone line has "merge", the milestone is on autopilot
-	// and the target has autoMerge.
+	// AutoMerge: autopilot may merge the companion's merge request. True
+	// exactly when the home issue's milestone is on autopilot.
 	// +optional
 	AutoMerge bool `json:"autoMerge,omitempty"`
 }

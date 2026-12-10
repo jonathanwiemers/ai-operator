@@ -67,6 +67,9 @@ type AgentTaskReconciler struct {
 	CrossRepoAllowed []string
 	// CrossRepoNever is the cluster's never-list (--cross-repo-never-projects).
 	CrossRepoNever []string
+	// CrossRepoPathLimits are the cluster's path limits of companions
+	// (--cross-repo-path-limits), for aiv1.ResolveCompanion.
+	CrossRepoPathLimits []aiv1.PathLimit
 	// Logs reads the agent pods' logs for the stall check. Nil: no checks.
 	Logs containerLogs
 	// stallChecked holds the time of each task's last stall check by UID.

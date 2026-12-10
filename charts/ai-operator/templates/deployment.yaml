@@ -78,6 +78,9 @@ spec:
             {{- with .Values.crossRepo.neverProjects }}
             - --cross-repo-never-projects={{ join "," . }}
             {{- end }}
+            {{- with .Values.crossRepo.pathLimits }}
+            - {{ printf "--cross-repo-path-limits=%s" (toJson .) | quote }}
+            {{- end }}
             {{- with .Values.selfProject }}
             - --self-project={{ . }}
             {{- end }}

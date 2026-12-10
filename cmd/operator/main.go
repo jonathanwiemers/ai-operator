@@ -4,6 +4,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -48,9 +49,11 @@ func main() {
 	var defaultOwners string
 	flag.StringVar(&defaultOwners, "default-owners", "", "Comma separated GitLab usernames mentioned when a task needs a human, for AgentProjects that do not set spec.notify.users.")
 	var crossRepoAllowed string
-	flag.StringVar(&crossRepoAllowed, "cross-repo-allowed-projects", "", "Comma separated GitLab projects AgentProjects may name as companion repositories (spec.crossRepo.targets): full paths or globs ('*' within a segment, '**' across segments, e.g. my-group/**). Empty: cross-repo changes are off.")
+	flag.StringVar(&crossRepoAllowed, "cross-repo-allowed-projects", "", "Comma separated GitLab projects any issue may change as its companion repository: full paths or globs ('*' within a segment, '**' across segments, e.g. my-group/**). Empty: cross-repo changes are off.")
 	var crossRepoNever string
 	flag.StringVar(&crossRepoNever, "cross-repo-never-projects", "", "Comma separated GitLab projects that are never a companion repository, even when --cross-repo-allowed-projects names them: full paths or globs ('*' within a segment, '**' across segments). Their content must stay out of agent pods.")
+	var crossRepoPathLimits string
+	flag.StringVar(&crossRepoPathLimits, "cross-repo-path-limits", "", `JSON list of {"project": full path or glob, "paths": [gitignore-style patterns]}: a companion change in a matching project may touch only the union of the matching entries' paths. No pattern may match .gitlab-ci.yml, .gitlab/ or the whole tree. Empty: companions may change the whole tree except the runner's fixed guard.`)
 	var selfProject string
 	flag.StringVar(&selfProject, "self-project", "", "Full path of the GitLab project this operator is built from (e.g. my-group/ai-operator). A companion of one of its merge requests lands once this operator runs a release that contains the merge. Empty: that project's companions follow the tag rule like any other.")
 	var agentLogLevel string
@@ -97,16 +100,10 @@ func main() {
 		setupLog.Error(err, "invalid plan configuration (--plan-idle-timeout, --plan-retention, --plan-max-budget-usd)")
 		os.Exit(1)
 	}
-	for _, f := range []struct{ name, value string }{
-		{"--cross-repo-allowed-projects", crossRepoAllowed},
-		{"--cross-repo-never-projects", crossRepoNever},
-	} {
-		for _, p := range projectList(f.value) {
-			if err := projectglob.Validate(p); err != nil {
-				setupLog.Error(err, "invalid project glob in "+f.name, "flag", f.name, "pattern", p)
-				os.Exit(1)
-			}
-		}
+	pathLimits, err := crossRepoConfig(crossRepoAllowed, crossRepoNever, crossRepoPathLimits)
+	if err != nil {
+		setupLog.Error(err, "invalid cross-repo configuration")
+		os.Exit(1)
 	}
 	switch aiv1.LogLevel(agentLogLevel) {
 	case aiv1.LogLevelDebug, aiv1.LogLevelInfo, aiv1.LogLevelError:
@@ -180,14 +177,15 @@ func main() {
 		NewGitLab: func(baseURL, token string) gitlab.API {
 			return gitlab.New(baseURL, token)
 		},
-		DefaultOwners:    notify.Usernames(strings.Split(defaultOwners, ",")),
-		CrossRepoAllowed: projectList(crossRepoAllowed),
-		CrossRepoNever:   projectList(crossRepoNever),
-		SelfProject:      aiv1.NormalizeProject(selfProject),
-		Version:          version,
-		Research:         researchDB.Host != "",
-		DeskURL:          deskURL,
-		Logs:             podLogs,
+		DefaultOwners:       notify.Usernames(strings.Split(defaultOwners, ",")),
+		CrossRepoAllowed:    projectList(crossRepoAllowed),
+		CrossRepoNever:      projectList(crossRepoNever),
+		CrossRepoPathLimits: pathLimits,
+		SelfProject:         aiv1.NormalizeProject(selfProject),
+		Version:             version,
+		Research:            researchDB.Host != "",
+		DeskURL:             deskURL,
+		Logs:                podLogs,
 	}
 	// The history needs the research database; it records task changes and
 	// the comments the project reconciler reads.
@@ -256,6 +254,7 @@ func main() {
 		DeskURL:              deskURL,
 		CrossRepoAllowed:     projectList(crossRepoAllowed),
 		CrossRepoNever:       projectList(crossRepoNever),
+		CrossRepoPathLimits:  pathLimits,
 		Logs:                 podLogs,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "AgentTask")
@@ -343,4 +342,26 @@ func validAgentLanguage(s string) error {
 	}
 	_, err := language.Parse(s)
 	return err
+}
+
+// crossRepoConfig checks the cross-repo flags: every entry of
+// --cross-repo-allowed-projects and --cross-repo-never-projects is a valid
+// project glob, and --cross-repo-path-limits parses (aiv1.ParsePathLimits).
+// It returns the path limits; an error names the flag.
+func crossRepoConfig(allowed, never, pathLimits string) ([]aiv1.PathLimit, error) {
+	for _, f := range []struct{ name, value string }{
+		{"--cross-repo-allowed-projects", allowed},
+		{"--cross-repo-never-projects", never},
+	} {
+		for _, p := range projectList(f.value) {
+			if err := projectglob.Validate(p); err != nil {
+				return nil, fmt.Errorf("invalid project glob in %s: %w", f.name, err)
+			}
+		}
+	}
+	limits, err := aiv1.ParsePathLimits(pathLimits)
+	if err != nil {
+		return nil, fmt.Errorf("invalid --cross-repo-path-limits: %w", err)
+	}
+	return limits, nil
 }

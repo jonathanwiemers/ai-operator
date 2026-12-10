@@ -111,9 +111,8 @@ spec:
                 properties:
                   autoMerge:
                     description: |-
-                      AutoMerge: autopilot may merge the companion's merge request. Only
-                      when the milestone line has "merge", the milestone is on autopilot
-                      and the target has autoMerge.
+                      AutoMerge: autopilot may merge the companion's merge request. True
+                      exactly when the home issue's milestone is on autopilot.
                     type: boolean
                   branch:
                     description: |-
@@ -121,15 +120,18 @@ spec:
                       "agent/<home-slug>-<iid>-<slug>".
                     type: string
                   paths:
-                    description: Paths is the target's allow-list of the paths the
-                      change may touch.
+                    description: |-
+                      Paths is the allow-list of the paths the change may touch: the
+                      cluster's path limits that match the project. Empty means the whole
+                      tree minus the runner's fixed guard (.gitlab-ci.yml, .gitlab/,
+                      .gitmodules, symlinks, submodules, merge commits, 1 MiB).
                     items:
                       type: string
                     type: array
                   project:
                     description: |-
-                      Project is the companion's full path, as spec.crossRepo.targets
-                      names it.
+                      Project is the companion's full path, normalized
+                      (ResolveCompanion).
                     type: string
                 required:
                 - branch
@@ -318,9 +320,9 @@ spec:
                       type: string
                     merge:
                       description: |-
-                        Merge: the line ends in "merge". Autopilot merges the companion's
-                        merge request only with it, on an autopilot milestone, and when the
-                        target has autoMerge.
+                        Merge: the line ends in "merge". It is parsed and ignored: autopilot
+                        merges every companion of an autopilot milestone
+                        (CompanionSpec.AutoMerge).
                       type: boolean
                     problem:
                       description: Problem says why the line is ignored; empty for

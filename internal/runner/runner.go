@@ -450,8 +450,9 @@ func (r *Runner) exchangePath(name, repo string) string {
 // guardedGitLab is the GitLab client of the task's runs, behind the
 // merge/push guard: the home project and, if the task has one, its
 // companion as the only target. The operator wrote spec.companion only for
-// a valid target (allowed and not on the cluster's never-list), so its
-// project is the allow-list here; NewPolicy still drops the home project.
+// a project the cluster allows (aiv1.ResolveCompanion), so its project is
+// the allow-list here and the runner needs no cluster lists; the home
+// project is still refused as a companion.
 func (r *Runner) guardedGitLab(spec aiv1.AgentProjectSpec, task *aiv1.AgentTask) gitlab.API {
 	return r.guardedGitLabWith(spec, task, r.GitLabToken)
 }
@@ -468,11 +469,11 @@ func (r *Runner) guardedGitLabWith(spec aiv1.AgentProjectSpec, task *aiv1.AgentT
 	case task.Status.Run.Companion != nil:
 		// The companion was removed from the issue: the run closes its
 		// merge request and deletes its branch (removeCompanion), while the
-		// project is still a target. Never merged.
+		// project is still the companion. Never merged.
 		companion = &aiv1.CompanionSpec{Project: task.Status.Run.Companion.Project}
 		allowed = []string{companion.Project}
 	}
-	policy := gitlab.NewPolicy(spec, allowed, nil).ForCompanion(companion)
+	policy := gitlab.NewPolicy(spec.GitLab.Project, allowed, nil).ForCompanion(companion)
 	return gitlab.Guard(r.NewGitLab(spec.GitLab.URL, token), policy, r.Log.WithName("guard"))
 }
 

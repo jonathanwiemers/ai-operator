@@ -6540,9 +6540,9 @@ export interface MilestoneRepo {
    */
   project?: string;
   /**
-   * Merge: the line ends in "merge". Autopilot merges the companion's
-   * merge request only with it, on an autopilot milestone, and when the
-   * target has autoMerge.
+   * Merge: the line ends in "merge". It is parsed and ignored: autopilot
+   * merges every companion of an autopilot milestone
+   * (CompanionSpec.AutoMerge).
    * +optional
    */
   merge?: boolean;
@@ -6563,12 +6563,15 @@ export interface MilestoneRepo {
  */
 export interface CompanionSpec {
   /**
-   * Project is the companion's full path, as spec.crossRepo.targets
-   * names it.
+   * Project is the companion's full path, normalized
+   * (ResolveCompanion).
    */
   project: string;
   /**
-   * Paths is the target's allow-list of the paths the change may touch.
+   * Paths is the allow-list of the paths the change may touch: the
+   * cluster's path limits that match the project. Empty means the whole
+   * tree minus the runner's fixed guard (.gitlab-ci.yml, .gitlab/,
+   * .gitmodules, symlinks, submodules, merge commits, 1 MiB).
    */
   paths: string[];
   /**
@@ -6577,9 +6580,8 @@ export interface CompanionSpec {
    */
   branch: string;
   /**
-   * AutoMerge: autopilot may merge the companion's merge request. Only
-   * when the milestone line has "merge", the milestone is on autopilot
-   * and the target has autoMerge.
+   * AutoMerge: autopilot may merge the companion's merge request. True
+   * exactly when the home issue's milestone is on autopilot.
    * +optional
    */
   autoMerge?: boolean;
@@ -7626,6 +7628,23 @@ export interface CrossRepoTarget {
  * without spec.crossRepo.
  */
 export const ConditionCrossRepoReady = "CrossRepoReady";
+/**
+ * PathLimit narrows what a companion change may touch in the projects its
+ * Project glob matches, in every home project: the cluster's
+ * crossRepo.pathLimits (--cross-repo-path-limits, a JSON list). It is a plain
+ * Go type, not part of a CRD.
+ */
+export interface PathLimit {
+  /**
+   * Project is a full path or a project glob (internal/projectglob).
+   */
+  project: string;
+  /**
+   * Paths are gitignore-style patterns, as CrossRepoTarget.Paths: none
+   * may match .gitlab-ci.yml, anything under .gitlab/ or the whole tree.
+   */
+  paths: string[];
+}
 /**
  * RepoLabelPrefix is the scoped label that gives an issue its companion
  * repository: "agent-repo::<project>", e.g.

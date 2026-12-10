@@ -3,6 +3,7 @@ package gitlab
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -12,56 +13,58 @@ import (
 
 // The merge/push guard (docs/specs/cross-repo-changes.spec.md, decision 11).
 // The bot's token can reach every project of its group, so the operator and
-// the runner refuse, by themselves, a merge outside the home project or a
-// companion target with autoMerge, merge request, pipeline and release
-// writes outside the home project and its targets, and the deletion of
-// anything but an agent/ branch. Reads, issue and note writes stay unguarded: links and
-// comments in other projects are wanted.
+// the runner refuse, by themselves, merge request, pipeline and release
+// writes and merges outside the home project and the companion projects the
+// cluster allows (aiv1.ResolveCompanion), and the deletion of anything but
+// an agent/ branch. A runner's policy is narrowed to its task's companion,
+// where it merges only with the task's autoMerge. Reads, issue and note
+// writes stay unguarded: links and comments in other projects are wanted.
 
 // AgentBranchPrefix is the prefix of every branch the operator and the
 // runner may push or delete.
 const AgentBranchPrefix = "agent/"
 
-// Policy is what the guard allows: the home project and the valid companion
-// targets, by normalized path (aiv1.NormalizeProject). Its fields are
-// unexported on purpose: NewPolicy, which validates the targets, is the only
-// way to build one with targets.
+// Policy is what the guard allows: the home project and, by normalized path
+// (aiv1.NormalizeProject), the companion projects. Its fields are
+// unexported on purpose: NewPolicy and ForCompanion are the only ways to
+// build one with targets.
 type Policy struct {
-	home    string
-	targets map[string]TargetPolicy
+	home string
+	// allowed and never are the cluster's lists: an unnarrowed policy
+	// grants every project aiv1.ResolveCompanion grants under them.
+	allowed, never []string
+	// narrowed: built by ForCompanion, targets are the only targets.
+	narrowed bool
+	targets  map[string]TargetPolicy
 }
 
-// TargetPolicy is what the guard allows in a companion target.
+// TargetPolicy is what the guard allows in a companion project.
 type TargetPolicy struct {
-	// AutoMerge: the operator may merge the target's merge requests.
+	// AutoMerge: the guard lets its merge requests be merged.
 	AutoMerge bool
 }
 
-// NewPolicy builds the policy of an AgentProject: its home project and the
-// targets aiv1.ValidateCrossRepo accepts with the cluster's allow-list and
-// never-list, so a project the cluster does not allow, the home project or
-// one on the never-list never becomes a target.
-func NewPolicy(spec aiv1.AgentProjectSpec, allowed, never []string) Policy {
-	p := Policy{home: aiv1.NormalizeProject(spec.GitLab.Project), targets: map[string]TargetPolicy{}}
-	valid, _ := aiv1.ValidateCrossRepo(spec, allowed, never)
-	for _, t := range valid {
-		p.targets[aiv1.NormalizeProject(t.Project)] = TargetPolicy{AutoMerge: t.AutoMerge}
-	}
-	return p
+// NewPolicy builds the policy of a home project under the cluster's
+// allow-list and never-list: merge request writes, pipelines, merges and
+// agent-branch deletes at home and in every project aiv1.ResolveCompanion
+// grants, so a project the cluster does not allow, or one on the
+// never-list, is refused. Merging there is the operator's own decision
+// (mergeSwitches); ForCompanion narrows the policy for a task's runs.
+func NewPolicy(home string, allowed, never []string) Policy {
+	return Policy{home: aiv1.NormalizeProject(home), allowed: slices.Clone(allowed), never: slices.Clone(never)}
 }
 
 // ForCompanion narrows p to a task's companion: it stays the only target,
-// and merges in it are allowed only when both the task's resolved autoMerge
-// and the target's allow it. Without a companion, or one that is no target
-// of p, no target is left.
+// and merges in it are allowed only when the task's autoMerge is set (and p
+// allows them). Without a companion, or one p does not grant, no target is
+// left.
 func (p Policy) ForCompanion(c *aiv1.CompanionSpec) Policy {
-	out := Policy{home: p.home, targets: map[string]TargetPolicy{}}
+	out := Policy{home: p.home, narrowed: true, targets: map[string]TargetPolicy{}}
 	if c == nil {
 		return out
 	}
-	project := aiv1.NormalizeProject(c.Project)
-	if t, ok := p.targets[project]; ok {
-		out.targets[project] = TargetPolicy{AutoMerge: t.AutoMerge && c.AutoMerge}
+	if t, ok := p.Target(c.Project); ok {
+		out.targets[aiv1.NormalizeProject(c.Project)] = TargetPolicy{AutoMerge: t.AutoMerge && c.AutoMerge}
 	}
 	return out
 }
@@ -69,18 +72,32 @@ func (p Policy) ForCompanion(c *aiv1.CompanionSpec) Policy {
 // Home is the normalized home project.
 func (p Policy) Home() string { return p.home }
 
-// Target returns the policy of a companion target.
+// Target returns the policy of a companion project, and whether p allows
+// writes there at all.
 func (p Policy) Target(project string) (TargetPolicy, bool) {
-	t, ok := p.targets[aiv1.NormalizeProject(project)]
-	return t, ok
+	n := aiv1.NormalizeProject(project)
+	if p.narrowed {
+		t, ok := p.targets[n]
+		return t, ok
+	}
+	if _, reason := aiv1.ResolveCompanion(p.home, n, p.allowed, p.never, nil); reason != "" {
+		return TargetPolicy{}, false
+	}
+	return TargetPolicy{AutoMerge: true}, true
 }
 
-// Targets returns the normalized target projects, for logs.
+// Targets returns the normalized target projects of a narrowed policy,
+// sorted, for logs; nil for an unnarrowed one, which grants by the
+// cluster's lists.
 func (p Policy) Targets() []string {
+	if !p.narrowed {
+		return nil
+	}
 	out := make([]string, 0, len(p.targets))
 	for t := range p.targets {
 		out = append(out, t)
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -90,8 +107,17 @@ func (p Policy) known(project string) bool {
 	if n == "" {
 		return false
 	}
-	_, ok := p.targets[n]
+	_, ok := p.Target(n)
 	return n == p.home || ok
+}
+
+// unknown is the reason a project that is neither home nor a target is
+// refused.
+func (p Policy) unknown() string {
+	if p.narrowed {
+		return "neither the home project nor the task's companion"
+	}
+	return "neither the home project nor a companion project the cluster allows"
 }
 
 // GuardError is a call or push the guard refused. It is not transient
@@ -145,19 +171,19 @@ func (g *guarded) mrWrite(project, op string) error {
 	if g.p.known(project) {
 		return nil
 	}
-	return Refuse(g.log, project, op, "neither the home project nor a companion target")
+	return Refuse(g.log, project, op, g.p.unknown())
 }
 
 func (g *guarded) MergeMergeRequest(ctx context.Context, project string, iid int64, opts MergeOptions) (*MergeRequest, error) {
 	op := fmt.Sprintf("merge !%d", iid)
 	n := aiv1.NormalizeProject(project)
-	switch t, ok := g.p.targets[n]; {
+	switch t, ok := g.p.Target(n); {
 	case n != "" && n == g.p.home:
 	case ok && t.AutoMerge:
 	case ok:
-		return nil, Refuse(g.log, project, op, "a companion target without autoMerge")
+		return nil, Refuse(g.log, project, op, "the task's companion without autoMerge")
 	default:
-		return nil, Refuse(g.log, project, op, "neither the home project nor a companion target")
+		return nil, Refuse(g.log, project, op, g.p.unknown())
 	}
 	return g.API.MergeMergeRequest(ctx, project, iid, opts)
 }
