@@ -105,6 +105,7 @@ func main() {
 		setupLog.Error(err, "invalid cross-repo configuration")
 		os.Exit(1)
 	}
+	planCfg.CrossRepoAllowed, planCfg.CrossRepoNever, planCfg.CrossRepoPathLimits = projectList(crossRepoAllowed), projectList(crossRepoNever), pathLimits
 	switch aiv1.LogLevel(agentLogLevel) {
 	case aiv1.LogLevelDebug, aiv1.LogLevelInfo, aiv1.LogLevelError:
 	default:

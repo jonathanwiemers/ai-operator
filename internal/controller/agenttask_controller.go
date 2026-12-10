@@ -63,7 +63,7 @@ type AgentTaskReconciler struct {
 	DeskURL string
 	// CrossRepoAllowed is the cluster's allow-list of companion projects
 	// (--cross-repo-allowed-projects): a task's companion gets its token in
-	// the pod only while it is a valid target (crossRepoTargets).
+	// the pod only while aiv1.ResolveCompanion grants it (crossRepoLists).
 	CrossRepoAllowed []string
 	// CrossRepoNever is the cluster's never-list (--cross-repo-never-projects).
 	CrossRepoNever []string
@@ -184,7 +184,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	// A pod started with other agent resources (raised after an OOM kill) is
 	// replaced between runs, so the next run gets them.
-	if pod != nil && !inProgress && podOutdated(pod, &task, spec, crossRepoTargets(spec, r.CrossRepoAllowed, r.CrossRepoNever)) {
+	if pod != nil && !inProgress && podOutdated(pod, &task, spec, r.crossRepoLists()) {
 		if busy, err := r.runInProgress(ctx, &task); err != nil {
 			return ctrl.Result{}, err
 		} else if !busy {
@@ -236,7 +236,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 					break
 				}
 			}
-			pod = buildPod(&task, spec, r.DeskURL, crossRepoTargets(spec, r.CrossRepoAllowed, r.CrossRepoNever), r.AgentLanguage, projectGitIdentity(&project))
+			pod = buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project))
 			if err := controllerutil.SetControllerReference(&task, pod, r.Scheme); err != nil {
 				return ctrl.Result{}, err
 			}

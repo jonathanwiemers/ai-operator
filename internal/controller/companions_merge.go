@@ -15,7 +15,6 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
-	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
 
 // Who merges a ready companion (docs/specs/cross-repo-changes.spec.md,
@@ -75,20 +74,17 @@ func (r *AgentProjectReconciler) landReady(ctx context.Context, gl gitlab.API, s
 }
 
 // mergeSwitches reports whether autopilot may merge e now, else why not. It
-// reads the milestone again: an owner who removed "merge" or the autopilot
-// marker since the home merge stops the merge.
+// reads the milestone again: an owner who removed the autopilot marker since
+// the home merge stops the merge, and so does a cluster that no longer
+// allows the project.
 func (r *AgentProjectReconciler) mergeSwitches(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, e *aiv1.CompanionStatus) (bool, string, error) {
-	prefix := spec.Workflow.CommandPrefix
 	if !e.AutoMerge {
-		return false, fmt.Sprintf("its issue was not set to have it merged by autopilot: that takes a milestone line `%s repo %s merge`, "+
-			"the milestone on autopilot and the target's `autoMerge: true`", prefix, e.Project), nil
+		return false, "its issue was not set to have it merged by autopilot: autopilot merges the companions of an autopilot milestone only", nil
 	}
-	target, ok := aiv1.FindCrossRepoTarget(r.crossRepoTargets(spec), e.Project)
+	_, why := r.resolveCompanion(spec, e.Project)
 	switch {
-	case !ok:
-		return false, fmt.Sprintf("%s is no valid companion target of this project any more", e.Project), nil
-	case !target.AutoMerge:
-		return false, fmt.Sprintf("the companion target %s does not have `autoMerge: true`", e.Project), nil
+	case why != "":
+		return false, refusedCompanion(e.Project, why), nil
 	case e.MilestoneIID == 0:
 		return false, "its home issue has no milestone", nil
 	}
@@ -105,12 +101,6 @@ func (r *AgentProjectReconciler) mergeSwitches(ctx context.Context, gl gitlab.AP
 	}
 	if _, autopilot := milestoneSelection(spec, titleRE, *m); !autopilot {
 		return false, fmt.Sprintf("the milestone %q is not on autopilot any more", m.Title), nil
-	}
-	project := aiv1.NormalizeProject(e.Project)
-	if !slices.ContainsFunc(rules.Repos(m.Description, prefix), func(l rules.RepoLine) bool {
-		return l.Problem == "" && l.Project == project && l.Merge
-	}) {
-		return false, fmt.Sprintf("the milestone %q has no line `%s repo %s merge` any more", m.Title, prefix, e.Project), nil
 	}
 	return true, "", nil
 }

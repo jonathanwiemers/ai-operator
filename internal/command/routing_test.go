@@ -193,7 +193,10 @@ func TestParseRoutingRepo(t *testing.T) {
 
 func TestApplyRepo(t *testing.T) {
 	repo := func(arg string) Routing { return Routing{Verb: "repo", Args: []string{arg}, Only: true} }
-	targets := []aiv1.CrossRepoTarget{{Project: "example/infra", Paths: []string{"clusters/"}}, {Project: "example/orbit", Paths: []string{"x/"}}}
+	targets := func(p string) (string, string) {
+		c, why := aiv1.ResolveCompanion("example/app", p, []string{"example/**"}, []string{"example/secrets"}, nil)
+		return c.Project, why
+	}
 	ch := Apply(testSpec(), targets, []string{"agent::ready", "agent-repo::example/orbit"}, []Routing{repo("example/infra")})
 	if !slices.Equal(ch.Add, []string{"agent-repo::example/infra"}) || !slices.Equal(ch.Remove, []string{"agent-repo::example/orbit"}) ||
 		len(ch.Lines) != 1 || !strings.Contains(ch.Lines[0], "`example/infra`") {
@@ -207,12 +210,19 @@ func TestApplyRepo(t *testing.T) {
 		t.Fatalf("none removes the label: %+v", ch)
 	}
 	ch = Apply(testSpec(), targets, []string{"agent-repo::example/orbit"}, []Routing{repo("example/secrets")})
-	if len(ch.Add)+len(ch.Remove) != 0 || len(ch.Lines) != 1 || !strings.Contains(ch.Lines[0], "`example/infra`, `example/orbit`") ||
-		!strings.Contains(ch.Lines[0], "`/agent repo none`") {
-		t.Fatalf("an unknown target changes nothing and lists the allowed ones: %+v", ch)
+	if len(ch.Add)+len(ch.Remove) != 0 || len(ch.Lines) != 1 || !strings.Contains(ch.Lines[0], "--cross-repo-never-projects)") ||
+		!strings.Contains(ch.Lines[0], "is never a valid target") || !strings.Contains(ch.Lines[0], "`/agent repo none`") {
+		t.Fatalf("a never-listed project changes nothing and explains the allow-list: %+v", ch)
 	}
-	if ch := Apply(testSpec(), nil, nil, []Routing{repo("a/b")}); len(ch.Add) != 0 || !strings.Contains(ch.Lines[0], "has none") {
-		t.Fatalf("without targets the answer says there are none: %+v", ch)
+	ch = Apply(testSpec(), targets, nil, []Routing{repo("example/app")})
+	if len(ch.Add) != 0 || !strings.Contains(ch.Lines[0], "is the home project") {
+		t.Fatalf("the home project is refused: %+v", ch)
+	}
+	if ch := Apply(testSpec(), targets, nil, []Routing{repo("Example/Some-App/")}); !slices.Equal(ch.Add, []string{"agent-repo::example/some-app"}) {
+		t.Fatalf("any allowed project is normalized into the label: %+v", ch)
+	}
+	if ch := Apply(testSpec(), nil, nil, []Routing{repo("a/b")}); len(ch.Add) != 0 || !strings.Contains(ch.Lines[0], "off") {
+		t.Fatalf("without a resolver cross-repo changes are off: %+v", ch)
 	}
 	ch = Apply(testSpec(), targets, nil, []Routing{repo("example/orbit"), repo("unknown/x"), repo("EXAMPLE/infra")})
 	if !slices.Equal(ch.Add, []string{"agent-repo::example/infra"}) || len(ch.Lines) != 2 {

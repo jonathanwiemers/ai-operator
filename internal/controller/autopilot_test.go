@@ -1526,9 +1526,7 @@ func TestAutopilotSquashCommitMessage(t *testing.T) {
 func newCompanionQueueEnv(t *testing.T, label string) (*projectEnv, *gitlabfake.Fake) {
 	t.Helper()
 	e, infra := newCompanionGateEnv(t)
-	e.patchProject(func(p *aiv1.AgentProject) {
-		p.Spec.CrossRepo.Targets = append(p.Spec.CrossRepo.Targets, aiv1.CrossRepoTarget{Project: "group/other", Paths: []string{"apps/"}})
-	})
+	e.r.CrossRepoPathLimits = append(e.r.CrossRepoPathLimits, aiv1.PathLimit{Project: "group/other", Paths: []string{"apps/"}})
 	e.gl.Milestones[0].Description = "/agent autopilot\n/agent repo group/infra\n/agent repo group/other\nBuild a new checkout."
 	if label != "" {
 		e.gl.SetLabels(2, append(e.gl.Labels(2), label)...)

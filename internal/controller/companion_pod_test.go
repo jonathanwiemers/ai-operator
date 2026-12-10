@@ -9,21 +9,17 @@ import (
 )
 
 // TestCompanionTokenOnlyInTheRunner: a task with spec.companion gets
-// GITLAB_COMPANION_TOKEN from its target's secret, else the project's, in
-// the runner container only; without a companion, or with a target that is
-// no longer valid, there is none.
+// GITLAB_COMPANION_TOKEN from the home token, in the runner container only,
+// even when spec.crossRepo still names a target with its own secret; without
+// a companion, or with a project the cluster refuses, there is none.
 func TestCompanionTokenOnlyInTheRunner(t *testing.T) {
-	allowed := []string{"group/infra", "group/other"}
+	cr := crossRepoLists{allowed: []string{"group/**"}, never: []string{"group/secrets"}}
 	own := &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "infra-token"}, Key: "token"}
 	spec := testProject().Spec.WithDefaults()
-	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{
-		{Project: "group/infra", Paths: []string{"clusters/app/"}, TokenSecretRef: own},
-		{Project: "group/other", Paths: []string{"apps/"}},
-	}}
-	targets := crossRepoTargets(spec, allowed, nil)
+	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}, TokenSecretRef: own}}}
 	withCompanion := func(project string) *aiv1.AgentTask {
 		task := newImplTask("x", 1)
-		task.Spec.Companion = &aiv1.CompanionSpec{Project: project, Paths: []string{"clusters/app/"}, Branch: "agent/app-1-x"}
+		task.Spec.Companion = &aiv1.CompanionSpec{Project: project, Branch: "agent/app-1-x"}
 		return task
 	}
 	token := func(c *corev1.Container) *corev1.EnvVar {
@@ -35,37 +31,30 @@ func TestCompanionTokenOnlyInTheRunner(t *testing.T) {
 		return nil
 	}
 
-	for _, tc := range []struct {
-		name, project string
-		want          *corev1.SecretKeySelector
-	}{
-		{"the target's own secret", "group/infra", own},
-		{"the project's token by default", "Group/Other", &spec.GitLab.TokenSecretRef},
-	} {
-		pod := buildPod(withCompanion(tc.project), spec, "", targets, "", gitIdentity{})
+	for _, project := range []string{"group/infra", "Group/Some-App"} {
+		pod := buildPod(withCompanion(project), spec, "", cr, "", gitIdentity{})
 		env := token(container(pod, RunnerContainer))
-		if env == nil || env.ValueFrom == nil || env.ValueFrom.SecretKeyRef == nil || *env.ValueFrom.SecretKeyRef != *tc.want {
-			t.Fatalf("%s: runner GITLAB_COMPANION_TOKEN = %+v, want %+v", tc.name, env, tc.want)
-		}
-		if token(container(pod, AgentContainer)) != nil {
-			t.Fatalf("%s: the agent container must never get the companion token", tc.name)
+		if env == nil || env.ValueFrom == nil || env.ValueFrom.SecretKeyRef == nil || *env.ValueFrom.SecretKeyRef != spec.GitLab.TokenSecretRef {
+			t.Fatalf("%s: runner GITLAB_COMPANION_TOKEN = %+v, want the home token", project, env)
 		}
 		for _, c := range append(pod.Spec.Containers, pod.Spec.InitContainers...) {
 			if c.Name != RunnerContainer && token(&c) != nil {
-				t.Fatalf("%s: container %s has the companion token", tc.name, c.Name)
+				t.Fatalf("%s: container %s has the companion token", project, c.Name)
 			}
 		}
-		if pod.Annotations[AnnotationCompanion] == "" || pod.Annotations[AnnotationAgentResources] == "" {
-			t.Fatalf("%s: annotations %v", tc.name, pod.Annotations)
+		if pod.Annotations[AnnotationCompanion] != aiv1.NormalizeProject(project) || pod.Annotations[AnnotationAgentResources] == "" {
+			t.Fatalf("%s: annotations %v", project, pod.Annotations)
 		}
 	}
 
-	// Without a companion, and with a target that is no longer valid (the
-	// cluster dropped it): no token, no annotation.
+	// Without a companion, and with a project the cluster refuses: no token,
+	// no annotation.
 	for name, pod := range map[string]*corev1.Pod{
-		"no companion":   buildPod(newImplTask("x", 1), spec, "", targets, "", gitIdentity{}),
-		"invalid target": buildPod(withCompanion("group/infra"), spec, "", crossRepoTargets(spec, []string{"group/other"}, nil), "", gitIdentity{}),
-		"unknown target": buildPod(withCompanion("group/elsewhere"), spec, "", targets, "", gitIdentity{}),
+		"no companion":   buildPod(newImplTask("x", 1), spec, "", cr, "", gitIdentity{}),
+		"never-listed":   buildPod(withCompanion("group/secrets"), spec, "", cr, "", gitIdentity{}),
+		"home project":   buildPod(withCompanion(spec.GitLab.Project), spec, "", cr, "", gitIdentity{}),
+		"not allowed":    buildPod(withCompanion("elsewhere/x"), spec, "", cr, "", gitIdentity{}),
+		"cross-repo off": buildPod(withCompanion("group/infra"), spec, "", crossRepoLists{}, "", gitIdentity{}),
 	} {
 		for _, c := range pod.Spec.Containers {
 			if token(&c) != nil {
@@ -78,55 +67,97 @@ func TestCompanionTokenOnlyInTheRunner(t *testing.T) {
 	}
 }
 
+// TestCrossRepoEnvOnTheRunnerOnly: task and plan pods hand the cluster's
+// lists to the runner container, only with a non-empty allow-list.
+func TestCrossRepoEnvOnTheRunnerOnly(t *testing.T) {
+	cr := crossRepoLists{allowed: []string{"group/**", "other/app"}, never: []string{"group/secrets"},
+		limits: []aiv1.PathLimit{{Project: "group/infra", Paths: []string{"clusters/"}}}}
+	cfg := testPlanConfig
+	cfg.CrossRepoAllowed, cfg.CrossRepoNever, cfg.CrossRepoPathLimits = cr.allowed, cr.never, cr.limits
+	spec := testProject().Spec.WithDefaults()
+	want := map[string]string{
+		"AI_CROSS_REPO_ALLOWED_PROJECTS": "group/**,other/app",
+		"AI_CROSS_REPO_NEVER_PROJECTS":   "group/secrets",
+		"AI_CROSS_REPO_PATH_LIMITS":      `[{"project":"group/infra","paths":["clusters/"]}]`,
+	}
+	for name, pod := range map[string]*corev1.Pod{
+		"task": buildPod(newImplTask("x", 1), spec, "", cr, "", gitIdentity{}),
+		"plan": buildPlanPod(testPlan(), testPlanSpec(), cfg, "", gitIdentity{}),
+	} {
+		runner, agent := envOf(container(pod, RunnerContainer)), envOf(container(pod, AgentContainer))
+		for k, v := range want {
+			if runner[k].Value != v {
+				t.Errorf("%s: runner %s = %q, want %q", name, k, runner[k].Value, v)
+			}
+			if _, ok := agent[k]; ok {
+				t.Errorf("%s: the agent container has %s", name, k)
+			}
+		}
+	}
+
+	// Without an allow-list the pods are as before; no limits is "[]".
+	for name, pod := range map[string]*corev1.Pod{
+		"task": buildPod(newImplTask("x", 1), spec, "", crossRepoLists{never: cr.never, limits: cr.limits}, "", gitIdentity{}),
+		"plan": buildPlanPod(testPlan(), testPlanSpec(), testPlanConfig, "", gitIdentity{}),
+	} {
+		for k := range want {
+			if _, ok := envOf(container(pod, RunnerContainer))[k]; ok {
+				t.Errorf("%s: %s without an allow-list", name, k)
+			}
+		}
+	}
+	if e := envOf(container(buildPod(newImplTask("x", 1), spec, "", crossRepoLists{allowed: cr.allowed}, "", gitIdentity{}), RunnerContainer)); e["AI_CROSS_REPO_PATH_LIMITS"].Value != "[]" {
+		t.Errorf("no path limits: %q", e["AI_CROSS_REPO_PATH_LIMITS"].Value)
+	}
+}
+
 // TestPodOutdatedByCompanion: a pod is replaced between runs when the
 // companion token it needs changed; pods without a companion stay.
 func TestPodOutdatedByCompanion(t *testing.T) {
 	spec := testProject().Spec.WithDefaults()
-	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}
-	targets := crossRepoTargets(spec, []string{"group/infra"}, nil)
+	cr := crossRepoLists{allowed: []string{"group/infra"}}
 	plain := newImplTask("x", 1)
 	companion := newImplTask("x", 1)
-	companion.Spec.Companion = &aiv1.CompanionSpec{Project: "group/infra", Paths: []string{"clusters/app/"}, Branch: "agent/app-1-x"}
+	companion.Spec.Companion = &aiv1.CompanionSpec{Project: "group/infra", Branch: "agent/app-1-x"}
 
-	if podOutdated(buildPod(plain, spec, "", targets, "", gitIdentity{}), plain, spec, targets) {
+	if podOutdated(buildPod(plain, spec, "", cr, "", gitIdentity{}), plain, spec, cr) {
 		t.Fatal("a pod without a companion is current")
 	}
-	if podOutdated(buildPod(companion, spec, "", targets, "", gitIdentity{}), companion, spec, targets) {
+	if podOutdated(buildPod(companion, spec, "", cr, "", gitIdentity{}), companion, spec, cr) {
 		t.Fatal("a pod with the companion's token is current")
 	}
-	if !podOutdated(buildPod(plain, spec, "", targets, "", gitIdentity{}), companion, spec, targets) {
+	if !podOutdated(buildPod(plain, spec, "", cr, "", gitIdentity{}), companion, spec, cr) {
 		t.Fatal("a companion added after the pod started needs a pod with its token")
 	}
-	if !podOutdated(buildPod(companion, spec, "", targets, "", gitIdentity{}), plain, spec, targets) {
+	if !podOutdated(buildPod(companion, spec, "", cr, "", gitIdentity{}), plain, spec, cr) {
 		t.Fatal("a companion removed needs a pod without its token")
 	}
-	if !podOutdated(buildPod(companion, spec, "", targets, "", gitIdentity{}), companion, spec, nil) {
-		t.Fatal("a target no longer valid needs a pod without its token")
+	if !podOutdated(buildPod(companion, spec, "", cr, "", gitIdentity{}), companion, spec, crossRepoLists{allowed: []string{"group/other"}}) {
+		t.Fatal("a project no longer allowed needs a pod without its token")
 	}
 }
 
 // TestCompanionTokenKeptForTheRecordedCompanion: a task that lost
 // spec.companion while status.run.companion still records its merge request
 // keeps the token, so its next run can close the merge request; once the
-// runner cleared the record, or the target is no longer valid, it goes.
+// runner cleared the record, or the project is no longer allowed, it goes.
 func TestCompanionTokenKeptForTheRecordedCompanion(t *testing.T) {
 	spec := testProject().Spec.WithDefaults()
-	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}
-	targets := crossRepoTargets(spec, []string{"group/infra"}, nil)
+	cr := crossRepoLists{allowed: []string{"group/infra"}}
 	task := newImplTask("x", 1)
 	task.Status.Run.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, Branch: "agent/app-1-x"}
 
-	if ref, project := companionToken(task, spec, targets); ref == nil || project != "group/infra" {
+	if ref, project := companionToken(task, spec, cr); ref == nil || project != "group/infra" {
 		t.Fatalf("the recorded companion keeps its token: %v %q", ref, project)
 	}
-	if podOutdated(buildPod(task, spec, "", targets, "", gitIdentity{}), task, spec, targets) {
+	if podOutdated(buildPod(task, spec, "", cr, "", gitIdentity{}), task, spec, cr) {
 		t.Fatal("a pod with the recorded companion's token is current")
 	}
-	if ref, _ := companionToken(task, spec, nil); ref != nil {
-		t.Fatal("no token for a recorded companion whose target is no longer valid")
+	if ref, _ := companionToken(task, spec, crossRepoLists{}); ref != nil {
+		t.Fatal("no token for a recorded companion whose project is no longer allowed")
 	}
 	task.Status.Run.Companion = nil
-	if ref, _ := companionToken(task, spec, targets); ref != nil {
+	if ref, _ := companionToken(task, spec, cr); ref != nil {
 		t.Fatal("no token once the record is cleared")
 	}
 }

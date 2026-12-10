@@ -161,7 +161,7 @@ func TestPlanPodSharesTaskLayout(t *testing.T) {
 	plan := testPlan()
 	spec := testPlanSpec()
 	planPod := buildPlanPod(plan, spec, testPlanConfig, "", gitIdentity{})
-	taskPod := buildPod(newImplTask(plan.Name, 1), spec, "", nil, "", gitIdentity{})
+	taskPod := buildPod(newImplTask(plan.Name, 1), spec, "", crossRepoLists{}, "", gitIdentity{})
 	if !reflect.DeepEqual(planPod.Spec.Volumes, taskPod.Spec.Volumes) ||
 		!reflect.DeepEqual(planPod.Spec.InitContainers, taskPod.Spec.InitContainers) ||
 		!reflect.DeepEqual(*container(planPod, AgentContainer), *container(taskPod, AgentContainer)) {
@@ -197,7 +197,7 @@ func TestPlanPodBudget(t *testing.T) {
 func TestPodsCarryGitIdentity(t *testing.T) {
 	pods := func(id gitIdentity) map[string]*corev1.Pod {
 		return map[string]*corev1.Pod{
-			"task": buildPod(newImplTask("x", 1), testProject().Spec.WithDefaults(), "", nil, "", id),
+			"task": buildPod(newImplTask("x", 1), testProject().Spec.WithDefaults(), "", crossRepoLists{}, "", id),
 			"plan": buildPlanPod(testPlan(), testPlanSpec(), testPlanConfig, "", id),
 		}
 	}

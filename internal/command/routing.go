@@ -115,11 +115,16 @@ type Change struct {
 	Lines []string
 }
 
+// Resolver decides whether "/agent repo" may name project: granted, it
+// returns the project's normalized path and ""; refused, the reason. The
+// controller builds it from the cluster's lists (aiv1.ResolveCompanion).
+type Resolver func(project string) (string, string)
+
 // Apply works out the label change of routing commands, oldest first, on an
 // issue with the given labels. The last valid command per setting wins;
-// invalid ones change nothing and say why. targets are the project's valid
-// companion targets "/agent repo" may name.
-func Apply(spec aiv1.AgentProjectSpec, targets []aiv1.CrossRepoTarget, labels []string, cmds []Routing) Change {
+// invalid ones change nothing and say why. resolve decides which projects
+// "/agent repo" may name.
+func Apply(spec aiv1.AgentProjectSpec, resolve Resolver, labels []string, cmds []Routing) Change {
 	prefix := spec.Workflow.CommandPrefix
 	efforts := strings.Join(aiv1.Efforts, "|")
 	usage := fmt.Sprintf("`%s use <engine> <model> [effort]`, `%s use default` or `%s effort <%s|default>`", prefix, prefix, prefix, efforts)
@@ -169,13 +174,15 @@ func Apply(spec aiv1.AgentProjectSpec, targets []aiv1.CrossRepoTarget, labels []
 			v := ""
 			repo = &v
 		case c.Verb == "repo" && len(c.Args) == 1:
-			t, ok := aiv1.FindCrossRepoTarget(targets, c.Args[0])
-			if !ok {
-				ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` names no companion target of this project; %s.", text, allowedTargets(targets, prefix)))
+			p, why := "", "cross-repo changes are off"
+			if resolve != nil {
+				p, why = resolve(c.Args[0])
+			}
+			if why != "" {
+				ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` is refused: %s. %s", strings.ReplaceAll(text, "`", ""), why, companionRule(prefix)))
 				continue
 			}
-			v := t.Project
-			repo = &v
+			repo = &p
 		default:
 			ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` is not understood; use %s.", text, usage))
 		}
@@ -233,7 +240,7 @@ func Apply(spec aiv1.AgentProjectSpec, targets []aiv1.CrossRepoTarget, labels []
 	default:
 		swap(aiv1.RepoLabelPrefix, *repo)
 		ch.Lines = append(ch.Lines, fmt.Sprintf("The issue changes the companion repository `%s` too, from the next run on. "+
-			"Autopilot merges its merge request only under a milestone line `%s repo %s merge`; otherwise the owners are asked to.", *repo, prefix, *repo))
+			"On an autopilot milestone, autopilot merges its merge request; otherwise the owners are asked to.", *repo))
 	}
 	return ch
 }
@@ -257,14 +264,8 @@ func allowed(spec aiv1.AgentProjectSpec) string {
 	return strings.Join(names, ", ")
 }
 
-// allowedTargets names the companion targets "/agent repo" may name.
-func allowedTargets(targets []aiv1.CrossRepoTarget, prefix string) string {
-	if len(targets) == 0 {
-		return "this project has none (`spec.crossRepo.targets`, allowed by the cluster)"
-	}
-	names := make([]string, len(targets))
-	for i, t := range targets {
-		names[i] = "`" + t.Project + "`"
-	}
-	return fmt.Sprintf("allowed: %s, or `%s repo none`", strings.Join(names, ", "), prefix)
+// companionRule explains which projects "/agent repo" may name.
+func companionRule(prefix string) string {
+	return fmt.Sprintf("A companion repository can be any project the cluster allows (`--cross-repo-allowed-projects`, "+
+		"minus `--cross-repo-never-projects`) other than this one; `%s repo none` removes it.", prefix)
 }

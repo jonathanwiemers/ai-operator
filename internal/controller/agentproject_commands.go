@@ -188,7 +188,7 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 				answer(m.ID, "not a routing command")
 				continue
 			}
-			ch := command.Apply(spec, r.crossRepoTargets(spec), is.Labels, []command.Routing{rt})
+			ch := command.Apply(spec, r.companionResolver(spec), is.Labels, []command.Routing{rt})
 			if len(ch.Add)+len(ch.Remove) > 0 {
 				if _, err := gl.UpdateIssue(ctx, spec.GitLab.Project, is.IID, gitlab.UpdateIssueOptions{AddLabels: ch.Add, RemoveLabels: ch.Remove}); err != nil {
 					return false, fmt.Errorf("setting the model and effort labels of issue #%d: %w", is.IID, err)
@@ -250,7 +250,7 @@ func (r *AgentProjectReconciler) applyRouting(ctx context.Context, gl gitlab.API
 	for i, n := range found {
 		cmds[i], _ = command.ParseRouting(n.Body, prefix)
 	}
-	ch := command.Apply(spec, r.crossRepoTargets(spec), is.Labels, cmds)
+	ch := command.Apply(spec, r.companionResolver(spec), is.Labels, cmds)
 	if len(ch.Add)+len(ch.Remove) > 0 {
 		if _, err := gl.UpdateIssue(ctx, spec.GitLab.Project, is.IID, gitlab.UpdateIssueOptions{AddLabels: ch.Add, RemoveLabels: ch.Remove}); err != nil {
 			return nil, fmt.Errorf("setting the model and effort labels of issue #%d: %w", is.IID, err)
@@ -278,4 +278,12 @@ func IsCommand(n gitlab.Note, botID int64, prefix string) bool {
 	// "/agent" must be a word on its own: "/agents are cool" is not a command.
 	rest := body[len(prefix):]
 	return rest == "" || rest[0] == ' ' || rest[0] == '\n' || rest[0] == '\t' || rest[0] == ':'
+}
+
+// companionResolver is resolveCompanion for "/agent repo" (command.Apply).
+func (r *AgentProjectReconciler) companionResolver(spec aiv1.AgentProjectSpec) command.Resolver {
+	return func(project string) (string, string) {
+		c, why := r.resolveCompanion(spec, project)
+		return c.Project, why
+	}
 }

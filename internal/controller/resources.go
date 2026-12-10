@@ -95,14 +95,14 @@ var DefaultRunnerResources = corev1.ResourceRequirements{
 //
 // Containers of a pod do not share a process namespace, so the model cannot
 // read the runner's environment either.
-// targets are the project's valid companion targets (crossRepoTargets): a
-// task's companion gets its token (GITLAB_COMPANION_TOKEN) in the runner
-// container only while its project is one of them.
-func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, targets []aiv1.CrossRepoTarget, language string, id gitIdentity) *corev1.Pod {
+// cr is the cluster's companion gate: a task's companion gets the home token
+// as GITLAB_COMPANION_TOKEN in the runner container only while cr grants its
+// project, and the runner gets the lists for the planner (crossRepoLists.env).
+func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, cr crossRepoLists, language string, id gitIdentity) *corev1.Pod {
 	own := []corev1.EnvVar{{Name: "AI_TASK_NAME", Value: task.Name}, namespaceEnv("AI_TASK_NAMESPACE")}
-	var extra []corev1.EnvVar
+	extra := cr.env()
 	annotations := map[string]string{}
-	if ref, project := companionToken(task, spec, targets); ref != nil {
+	if ref, project := companionToken(task, spec, cr); ref != nil {
 		// The runner only: the agent container never holds a GitLab token.
 		extra = append(extra, corev1.EnvVar{Name: "GITLAB_COMPANION_TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: ref}})
 		annotations[AnnotationCompanion] = project
@@ -381,14 +381,14 @@ func resourcesHash(r corev1.ResourceRequirements) string {
 const AnnotationCompanion = "ai.wiemers.me/companion"
 
 // companionToken is the secret of the task's companion token and the
-// companion's project: the target's tokenSecretRef, else the project's
-// token. Nil without spec.companion, and when its project is no longer one
-// of the valid targets: the pod then has no companion token, and the
+// companion's project: always the home token (spec.gitlab.tokenSecretRef).
+// Nil without spec.companion, and when cr no longer grants its project
+// (aiv1.ResolveCompanion): the pod then has no companion token, and the
 // runner leaves the companion out of the run with a notice. Without
 // spec.companion, a companion the runner still records (status.run.companion)
 // keeps its token, so the next run can close its merge request and delete its
 // branch.
-func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, targets []aiv1.CrossRepoTarget) (*corev1.SecretKeySelector, string) {
+func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists) (*corev1.SecretKeySelector, string) {
 	project := ""
 	switch {
 	case task.Spec.Companion != nil:
@@ -398,22 +398,18 @@ func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, targets []
 	default:
 		return nil, ""
 	}
-	t, ok := aiv1.FindCrossRepoTarget(targets, project)
-	if !ok {
+	c, why := cr.resolve(spec.GitLab.Project, project)
+	if why != "" {
 		return nil, ""
 	}
-	project = aiv1.NormalizeProject(t.Project)
-	if t.TokenSecretRef != nil {
-		return t.TokenSecretRef.DeepCopy(), project
-	}
-	return spec.GitLab.TokenSecretRef.DeepCopy(), project
+	return spec.GitLab.TokenSecretRef.DeepCopy(), c.Project
 }
 
 // podOutdated reports whether pod was started with other agent resources than
 // spec asks for now (pods from before the annotation count as current), or
 // with another companion token than the task needs now.
-func podOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, targets []aiv1.CrossRepoTarget) bool {
-	_, companion := companionToken(task, spec, targets)
+func podOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists) bool {
+	_, companion := companionToken(task, spec, cr)
 	if pod.Annotations[AnnotationCompanion] != companion {
 		return true
 	}

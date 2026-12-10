@@ -29,7 +29,7 @@ func newCompanionLinesEnv(t *testing.T, autoMerge bool) *companionLinesEnv {
 	l := &companionLinesEnv{projectEnv: pe, infra: infra}
 	pe.r.recordEvent = func(ev store.Event) { l.events = append(l.events, ev) }
 	if autoMerge {
-		withInfraTarget(pe, true)
+		withInfraTarget(pe)
 		pe.gl.Milestones[0].Description = landingMilestone
 	}
 	_, l.cmr = pe.finishCompanionRun(infra, 1, "sha-api", "sha-infra", aiv1.CIStateSuccess, nil)

@@ -12,24 +12,20 @@ import (
 
 const infraLabel = "agent-repo::group/infra"
 
-// withInfraTarget allows group/infra in the cluster and makes it the
-// project's companion target, with autoMerge as given.
-func withInfraTarget(e *projectEnv, autoMerge bool) {
+// withInfraTarget allows group/infra and group/other in the cluster, with a
+// path limit for group/infra; the project has no spec.crossRepo.
+func withInfraTarget(e *projectEnv) {
 	e.r.CrossRepoAllowed = []string{"group/infra", "group/other"}
-	e.patchProject(func(p *aiv1.AgentProject) {
-		p.Spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{
-			{Project: "group/infra", Paths: []string{"clusters/app/"}, AutoMerge: autoMerge},
-		}}
-	})
+	e.r.CrossRepoPathLimits = []aiv1.PathLimit{{Project: "group/infra", Paths: []string{"clusters/app/"}}}
 }
 
 // newRepoEnv is a milestone with description and its issue #42 in review,
-// labelled with labels, under the group/infra target.
-func newRepoEnv(t *testing.T, description string, autoMerge bool, labels ...string) *projectEnv {
+// labelled with labels, under the cluster's allow-list (withInfraTarget).
+func newRepoEnv(t *testing.T, description string, labels ...string) *projectEnv {
 	t.Helper()
 	e := newProjectEnv(t)
 	e.r.Now = func() time.Time { return e.gl.Clock }
-	withInfraTarget(e, autoMerge)
+	withInfraTarget(e)
 	e.gl.Users = []gitlab.User{alice, mallory}
 	m := gitlab.Milestone{ID: 11, IID: 3, Title: "Checkout v2", State: "active", Description: description}
 	e.gl.Milestones = []gitlab.Milestone{m}
@@ -49,13 +45,11 @@ func TestCompanionFromMilestoneLine(t *testing.T) {
 		name      string
 		autopilot bool
 		merge     bool
-		autoMerge bool
 		want      bool
 	}{
-		{"all three", true, true, true, true},
-		{"no merge on the line", true, false, true, false},
-		{"no autopilot", false, true, true, false},
-		{"target without autoMerge", true, true, false, false},
+		{"autopilot with merge", true, true, true},
+		{"autopilot without merge", true, false, true},
+		{"no autopilot", false, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			desc := "/agent spec\n/agent owners @alice\n/agent repo https://gitlab.example/group/infra/-/tree/main"
@@ -65,7 +59,7 @@ func TestCompanionFromMilestoneLine(t *testing.T) {
 			if c.merge {
 				desc += " merge"
 			}
-			e := newRepoEnv(t, desc+"\nBuild it.", c.autoMerge, infraLabel)
+			e := newRepoEnv(t, desc+"\nBuild it.", infraLabel)
 			want := aiv1.CompanionSpec{Project: "group/infra", Paths: []string{"clusters/app/"}, Branch: "agent/app-42-add-paypal-button", AutoMerge: c.want}
 			if got := e.companion(); got == nil || got.Project != want.Project || !slices.Equal(got.Paths, want.Paths) || got.Branch != want.Branch || got.AutoMerge != want.AutoMerge {
 				t.Fatalf("companion %+v, want %+v", got, want)
@@ -90,9 +84,9 @@ func TestCompanionFromMilestoneLine(t *testing.T) {
 }
 
 func TestCompanionFromOwnerCommand(t *testing.T) {
-	// An autopilot milestone with "merge" for another project: the owner's
-	// companion is never merged by autopilot.
-	e := newRepoEnv(t, "/agent autopilot\n/agent owners @alice\n/agent repo group/other merge\nBuild it.", true)
+	// An autopilot milestone without a line for the project: the owner's
+	// companion counts and autopilot merges it.
+	e := newRepoEnv(t, "/agent autopilot\n/agent owners @alice\n/agent repo group/other merge\nBuild it.")
 	e.patchProject(commandsFromOwners)
 	e.gl.AddNote(42, alice, "/agent repo group/infra")
 	e.reconcile()
@@ -100,8 +94,8 @@ func TestCompanionFromOwnerCommand(t *testing.T) {
 		t.Fatalf("the command sets the label and answers: %v %q", e.gl.Labels(42), lastNote(e, 42))
 	}
 	got := e.companion()
-	if got == nil || got.Project != "group/infra" || got.AutoMerge {
-		t.Fatalf("the owner's companion counts, without autoMerge: %+v", got)
+	if got == nil || got.Project != "group/infra" || !slices.Equal(got.Paths, []string{"clusters/app/"}) || !got.AutoMerge {
+		t.Fatalf("the owner's companion counts, with its path limit and autoMerge: %+v", got)
 	}
 	if task := e.tasks()[issueTaskName]; task.Spec.RunRequest != 0 {
 		t.Fatalf("a routing command requests no run: %d", task.Spec.RunRequest)
@@ -114,11 +108,11 @@ func TestCompanionFromOwnerCommand(t *testing.T) {
 		t.Fatalf("a non-owner's command changes nothing: %v %q", e.gl.Labels(42), lastNote(e, 42))
 	}
 
-	// An unknown target: the answer lists the allowed ones.
+	// A project the cluster does not allow: the answer names the reason.
 	e.gl.AddNote(42, alice, "/agent repo group/personal")
 	e.reconcile()
-	if !strings.Contains(lastNote(e, 42), "names no companion target") || !strings.Contains(lastNote(e, 42), "`group/infra`") || e.companion() == nil {
-		t.Fatalf("an unknown target is refused with the allowed ones: %q", lastNote(e, 42))
+	if !strings.Contains(lastNote(e, 42), "is refused: not in the cluster's allow-list") || e.companion() == nil {
+		t.Fatalf("a project outside the allow-list is refused with the reason: %q", lastNote(e, 42))
 	}
 
 	e.gl.AddNote(42, alice, "/agent repo none")
@@ -129,7 +123,7 @@ func TestCompanionFromOwnerCommand(t *testing.T) {
 }
 
 func TestCompanionFromHandSetLabel(t *testing.T) {
-	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\nBuild it.", true)
+	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\nBuild it.")
 
 	// By a non-owner: ignored, with one notice.
 	e.gl.LabelBy(42, mallory, infraLabel)
@@ -160,13 +154,13 @@ func TestCompanionFromHandSetLabel(t *testing.T) {
 }
 
 func TestCompanionLabelOfNoTarget(t *testing.T) {
-	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\n/agent repo group/personal\nBuild it.", true, "agent-repo::group/personal")
+	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\n/agent repo group/personal\nBuild it.", "agent-repo::group/personal")
 	e.reconcile()
 	if e.companion() != nil {
-		t.Fatalf("a label of no target does not count: %+v", e.companion())
+		t.Fatalf("a label of a refused project does not count: %+v", e.companion())
 	}
-	if got := countIn(e.gl.IssueNotes[42], "is ignored"); got != 1 || !strings.Contains(lastNote(e, 42), "`group/infra`") {
-		t.Fatalf("want one notice naming the targets, got %d: %q", got, lastNote(e, 42))
+	if got := countIn(e.gl.IssueNotes[42], "is ignored"); got != 1 || !strings.Contains(lastNote(e, 42), "not in the cluster's allow-list") {
+		t.Fatalf("want one notice naming the reason, got %d: %q", got, lastNote(e, 42))
 	}
 	if e.gl.LabelEventLists != 0 {
 		t.Fatalf("no label events are read for it: %d", e.gl.LabelEventLists)
@@ -174,7 +168,7 @@ func TestCompanionLabelOfNoTarget(t *testing.T) {
 }
 
 func TestRepoLinesOnTheSpecTask(t *testing.T) {
-	e := newRepoEnv(t, "/agent spec\n/agent repo group/infra merge\n/agent repo group/personal\n/agent repo\nBuild it.", false)
+	e := newRepoEnv(t, "/agent spec\n/agent repo group/infra merge\n/agent repo group/personal\n/agent repo\nBuild it.")
 	st := e.tasks()[specTaskName]
 	want := []aiv1.MilestoneRepo{{Project: "group/infra", Merge: true}}
 	if len(st.Spec.Repos) != 3 || st.Spec.Repos[0] != want[0] || st.Spec.Repos[1].Project != "group/personal" || st.Spec.Repos[1].Problem == "" ||
@@ -206,7 +200,7 @@ func TestRepoLinesOnTheSpecTask(t *testing.T) {
 }
 
 func TestUnknownRepoLineNamedOnceOnTheTrackingIssue(t *testing.T) {
-	e := newRepoEnv(t, "/agent autopilot\n/agent repo group/infra\n/agent repo group/personal\n/agent repo a/b c\nBuild it.", false)
+	e := newRepoEnv(t, "/agent autopilot\n/agent repo group/infra\n/agent repo group/personal\n/agent repo a/b c\nBuild it.")
 	e.reconcile()
 	ap := e.autopilot()
 	if ap == nil || ap.TrackingIssueIID == 0 {
@@ -247,4 +241,35 @@ func lastNoteWith(notes []gitlab.Note, s string) string {
 		}
 	}
 	return ""
+}
+
+// TestCompanionFromPlanLabelWithoutLine: with the cluster allow-list and no
+// spec.crossRepo, a label the bot set (the plan) for any allowed project
+// counts without a milestone line, with empty paths (the whole tree) when no
+// path limit matches; a never-listed project is ignored with the reason.
+func TestCompanionFromPlanLabelWithoutLine(t *testing.T) {
+	e := newRepoEnv(t, "/agent autopilot\n/agent owners @alice\nBuild it.")
+	e.r.CrossRepoAllowed = []string{"group/**"}
+	e.r.CrossRepoNever = []string{"group/secrets"}
+	e.gl.LabelBy(42, e.gl.Bot, "agent-repo::group/some-app")
+	e.reconcile()
+	got := e.companion()
+	if got == nil || got.Project != "group/some-app" || len(got.Paths) != 0 || !got.AutoMerge {
+		t.Fatalf("the plan's label counts for any allowed project, whole tree, merged by autopilot: %+v", got)
+	}
+
+	// A path limit for the project gives its paths.
+	e.r.CrossRepoPathLimits = []aiv1.PathLimit{{Project: "group/some-*", Paths: []string{"deploy/"}}}
+	e.reconcile()
+	if got := e.companion(); got == nil || !slices.Equal(got.Paths, []string{"deploy/"}) {
+		t.Fatalf("the path limit gives the paths: %+v", got)
+	}
+
+	// A never-listed project: ignored, the notice names the reason.
+	e.gl.SetLabels(42, "agent::review")
+	e.gl.LabelBy(42, e.gl.Bot, "agent-repo::group/secrets")
+	e.reconcile()
+	if e.companion() != nil || !strings.Contains(lastNote(e, 42), "is never a valid target") {
+		t.Fatalf("a never-listed project is ignored with the reason: %+v %q", e.companion(), lastNote(e, 42))
+	}
 }

@@ -29,7 +29,7 @@ const (
 
 // TestCompanionMilestoneMerge is the milestone's first acceptance bullet:
 // an autopilot milestone with "/agent repo example/infra merge"
-// and a target with autoMerge. One issue's run pushes both trees and opens
+// under the cluster allow-list. One issue's run pushes both trees and opens
 // two linked merge requests; both go green; autopilot merges the home one;
 // once the operator runs the release that contains it, the companion is
 // rebased, goes green, is marked ready and merged, its default branch goes
@@ -133,7 +133,8 @@ func TestCompanionMilestoneMerge(t *testing.T) {
 }
 
 // TestCompanionMilestoneOwnersMerge is the same milestone without "merge"
-// on its line: once the release runs, the companion is rebased and green,
+// on its line, taken off autopilot before the companion lands: once the
+// release runs, the companion is rebased and green,
 // is marked ready, and the owners get one comment and an Inbox item.
 // Nothing merges it.
 func TestCompanionMilestoneOwnersMerge(t *testing.T) {
@@ -141,8 +142,8 @@ func TestCompanionMilestoneOwnersMerge(t *testing.T) {
 	impl := e.planAndImplement()
 	run := impl.Status.Run
 	e.greenAndHomeMerged(impl)
-	if c := e.companion(); c.AutoMerge {
-		t.Fatalf("without the merge line the companion is not autopilot's: %+v", c)
+	if c := e.companion(); !c.AutoMerge {
+		t.Fatalf("without the merge word the companion of an autopilot milestone is still autopilot's: %+v", c)
 	}
 
 	merge := e.home.MRs[1].MergeCommitSHA
@@ -153,6 +154,8 @@ func TestCompanionMilestoneOwnersMerge(t *testing.T) {
 	e.reconcile() // rebased
 	rebased := e.infra.MRs[1].SHA
 	e.reconcile() // waits for the pipeline of the rebased head
+	// An owner takes the milestone off autopilot before the companion lands.
+	e.home.Milestones[0].Description = strings.Replace(e.home.Milestones[0].Description, "/agent autopilot", "/agent spec", 1)
 	e.infra.AddPipeline(rebased, companionBranch, "success")
 	e.reconcile()
 	c := e.companion()
@@ -307,7 +310,7 @@ func (e *env) planAndImplement() *aiv1.AgentTask {
 	if impl == nil || impl.Spec.Companion == nil {
 		t.Fatalf("#2 gets an implement task with its companion: %+v", impl)
 	}
-	want := aiv1.CompanionSpec{Project: infraProject, Paths: []string{allowedPaths}, Branch: companionBranch, AutoMerge: e.mergeLine}
+	want := aiv1.CompanionSpec{Project: infraProject, Paths: []string{allowedPaths}, Branch: companionBranch, AutoMerge: true}
 	if c := impl.Spec.Companion; c.Project != want.Project || !slices.Equal(c.Paths, want.Paths) || c.Branch != want.Branch || c.AutoMerge != want.AutoMerge {
 		t.Fatalf("spec.companion = %+v, want %+v", *c, want)
 	}

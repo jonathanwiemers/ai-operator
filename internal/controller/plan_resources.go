@@ -39,7 +39,8 @@ func buildPlanClaim(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec) *corev1.Pe
 }
 
 // buildPlanPod returns the pod of an active plan, laid out like a task's
-// (buildPod): the GitLab token in the runner only, never a companion token.
+// (buildPod): the GitLab token in the runner only, never a companion token;
+// the runner gets the cluster's companion lists for the plan chat.
 // The runner picks the engine and model of the project's spec role.
 func buildPlanPod(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, cfg PlanConfig, language string, id gitIdentity) *corev1.Pod {
 	own := []corev1.EnvVar{
@@ -49,5 +50,5 @@ func buildPlanPod(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, cfg PlanConf
 	}
 	meta := planMeta(plan, plan.Name)
 	meta.Annotations = map[string]string{}
-	return workspacePod(meta, spec, "", language, id, []string{"ai-runner", "plan"}, own, nil, *spec.Agents.Resources.DeepCopy())
+	return workspacePod(meta, spec, "", language, id, []string{"ai-runner", "plan"}, own, cfg.crossRepoLists().env(), *spec.Agents.Resources.DeepCopy())
 }

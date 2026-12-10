@@ -523,6 +523,14 @@ func (r *AgentProjectReconciler) reportCrossRepo(project *aiv1.AgentProject, spe
 	meta.SetStatusCondition(&project.Status.Conditions, cond)
 }
 
+// resolveCompanion decides whether project may be a companion of the spec's
+// home project under the cluster's lists and path limits
+// (aiv1.ResolveCompanion): the companion's project and paths, or the reason
+// it is refused.
+func (r *AgentProjectReconciler) resolveCompanion(spec aiv1.AgentProjectSpec, project string) (aiv1.CompanionSpec, string) {
+	return aiv1.ResolveCompanion(spec.GitLab.Project, project, r.CrossRepoAllowed, r.CrossRepoNever, r.CrossRepoPathLimits)
+}
+
 // crossRepoTargets returns the spec's valid companion targets: the cluster
 // allows them and they pass ValidateCrossRepo. Every use of the targets
 // goes through it.

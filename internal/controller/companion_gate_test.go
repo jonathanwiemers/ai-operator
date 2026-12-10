@@ -15,7 +15,7 @@ import (
 // the returned fake.
 func withCompanion(e *projectEnv) *gitlabfake.Fake {
 	e.t.Helper()
-	withInfraTarget(e, false)
+	withInfraTarget(e)
 	projects := gitlabfake.NewProjects(e.gl)
 	infra := projects.Add("group/infra")
 	e.r.NewGitLab = func(string, string) gitlab.API { return projects }

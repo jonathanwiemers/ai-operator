@@ -43,7 +43,6 @@ func newLandingEnv(t *testing.T) *landingEnv {
 	gl := gitlabfake.NewProjects(home)
 	infra := gl.Add("group/infra")
 	spec := testProject().Spec
-	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}
 	home.Milestones = []gitlab.Milestone{{ID: 11, IID: 3, Title: "Checkout v2", State: "active", Description: landingMilestone}}
 	l := &landingEnv{t: t, ctx: ctx, gl: gl, home: home, infra: infra, spec: spec.WithDefaults()}
 	l.r = &AgentProjectReconciler{Now: func() time.Time { return home.Clock }, CrossRepoAllowed: []string{"group/infra"}}
@@ -86,7 +85,6 @@ func (l *landingEnv) poll() {
 // and the target's (the milestone has the other two).
 func (l *landingEnv) autoMerge() {
 	l.e.AutoMerge = true
-	l.spec.CrossRepo.Targets[0].AutoMerge = true
 }
 
 // milestone sets the milestone's description.
@@ -358,39 +356,33 @@ func TestCompanionWhoMerges(t *testing.T) {
 			{want: aiv1.LandingMerging, reason: "waiting for the pipeline of merge-c1"},
 			{do: later(11 * time.Minute), want: aiv1.LandingMerged},
 		}, merged: true},
-		{name: "merge missing on the line: the owners", setup: func(l *landingEnv) {
+		{name: "no repo line on the autopilot milestone: merged", setup: func(l *landingEnv) {
 			l.autoMerge()
-			l.milestone("/agent autopilot\n/agent repo group/infra\nBuild.")
+			l.milestone("/agent autopilot\nBuild.")
 		}, steps: []landingStep{
-			{want: aiv1.LandingReady, reason: "the milestone \"Checkout v2\" has no line `/agent repo group/infra merge` any more"},
-			{want: aiv1.LandingReady},
-		}, notes: []string{"can land now: its home change group/app!1 is merged, and this merge request is green and mergeable"}},
+			{want: aiv1.LandingMerging, reason: "autopilot merges group/infra!1"},
+			{do: mainPipeline("success"), want: aiv1.LandingMerged},
+		}, merged: true},
 		{name: "not on autopilot: the owners", setup: func(l *landingEnv) {
 			l.autoMerge()
 			l.milestone("/agent spec\n/agent repo group/infra merge\nBuild.")
 		}, steps: []landingStep{{want: aiv1.LandingReady, reason: "is not on autopilot any more"}},
 			notes: []string{"Autopilot does not merge it (the milestone \"Checkout v2\" is not on autopilot any more)"}},
-		{name: "target without autoMerge: the owners", setup: func(l *landingEnv) {
-			l.autoMerge()
-			l.spec.CrossRepo.Targets[0].AutoMerge = false
-		}, steps: []landingStep{{want: aiv1.LandingReady, reason: "the companion target group/infra does not have `autoMerge: true`"}},
-			notes: []string{"so please merge it"}},
-		{name: "target no longer allowed by the cluster: the owners", setup: func(l *landingEnv) {
+		{name: "project no longer allowed by the cluster: the owners", setup: func(l *landingEnv) {
 			l.autoMerge()
 			l.r.CrossRepoAllowed = []string{"group/other"}
-		}, steps: []landingStep{{want: aiv1.LandingReady, reason: "group/infra is no valid companion target of this project any more"}},
-			// Not a target, so the guard refuses marking it ready too.
+		}, steps: []landingStep{{want: aiv1.LandingReady, reason: "the cluster refuses `group/infra` as a companion repository: not in the cluster's allow-list"}},
+			// Not allowed, so the guard refuses marking it ready too.
 			notes: []string{"It could not be marked ready (refused by the merge/push guard"}, draft: true, refusals: 1},
 		{name: "the entry without autoMerge: the owners, with the release", setup: func(l *landingEnv) {
-			l.spec.CrossRepo.Targets[0].AutoMerge = true
 			l.tag("v1.3.0", 2, 0, true)
 		}, steps: []landingStep{{want: aiv1.LandingReady, reason: "its issue was not set to have it merged by autopilot"}},
 			notes: []string{"its home change group/app!1 is live in release v1.3.0"}},
-		{name: "merge removed from the line before the merge: the owners", setup: (*landingEnv).autoMerge, steps: []landingStep{
+		{name: "autopilot marker removed before the merge: the owners", setup: (*landingEnv).autoMerge, steps: []landingStep{
 			{want: aiv1.LandingMerging},
 			{do: headPipeline("running"), want: aiv1.LandingMerging, reason: "is running"},
-			{do: line("/agent autopilot\n/agent repo group/infra\nBuild."), want: aiv1.LandingReady, reason: "has no line"},
-			// Asked once, the owners merge it, also with the line back.
+			{do: line("/agent spec\n/agent repo group/infra merge\nBuild."), want: aiv1.LandingReady, reason: "is not on autopilot any more"},
+			// Asked once, the owners merge it, also with the marker back.
 			{do: func(l *landingEnv) { l.milestone(landingMilestone); headPipeline("success")(l) }, want: aiv1.LandingReady},
 		}, notes: []string{"so please merge it"}},
 		{name: "marked draft again while merging: the owners", setup: (*landingEnv).autoMerge, steps: []landingStep{
@@ -799,7 +791,7 @@ func TestCompanionLandingPausesTheMilestone(t *testing.T) {
 func TestCompanionAutopilotMergeAndRedDefaultBranch(t *testing.T) {
 	e, infra := newCompanionGateEnv(t)
 	e.r.DefaultOwners = []string{"alice"}
-	withInfraTarget(e, true)
+	withInfraTarget(e)
 	e.gl.Milestones[0].Description = "/agent autopilot\n/agent repo group/infra merge\nBuild a new checkout."
 	_, cmr := e.finishCompanionRun(infra, 1, "sha-api", "sha-infra", aiv1.CIStateSuccess, nil)
 	e.gl.SetLabels(1, "ai-generated", "agent::review", "agent-repo::group/infra")

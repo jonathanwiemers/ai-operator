@@ -12,6 +12,11 @@ type PlanConfig struct {
 	IdleTimeout  time.Duration
 	Retention    time.Duration
 	MaxBudgetUSD string
+	// CrossRepoAllowed, CrossRepoNever and CrossRepoPathLimits are the
+	// cluster's companion gate (--cross-repo-*), handed to the plan pod's
+	// runner for the plan chat (crossRepoLists.env).
+	CrossRepoAllowed, CrossRepoNever []string
+	CrossRepoPathLimits              []aiv1.PathLimit
 }
 
 // Validate refuses non-positive durations and a budget that is not a
