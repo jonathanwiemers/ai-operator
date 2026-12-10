@@ -9,16 +9,13 @@ import (
 )
 
 // companionPromptEnv is newParallelEnv with owner alice (she answers in the
-// Desk), the companion target group/cluster (autoMerge as given) and a plan
-// that gives #1 and #4 the companion project, which the milestone has no repo
-// line for.
-func companionPromptEnv(t *testing.T, project string, autoMerge bool) *projectEnv {
+// Desk), a cluster that allows group/cluster and never group/secrets, and a
+// plan that gives #1 and #4 the companion project, held companionMissing.
+func companionPromptEnv(t *testing.T, project string) *projectEnv {
 	t.Helper()
 	e := newParallelEnv(t, 2, false)
 	e.r.CrossRepoAllowed = []string{"group/cluster"}
-	e.patchProject(func(p *aiv1.AgentProject) {
-		p.Spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/cluster", Paths: []string{"apps/"}, AutoMerge: autoMerge}}}
-	})
+	e.r.CrossRepoNever = []string{"group/secrets"}
 	e.gl.Users = []gitlab.User{alice, mallory}
 	e.gl.Milestones[0].Description += "\n/agent owners @alice\n/agent owner-subjects alice@example.com"
 	e.setMissingCompanion(1, project)
@@ -51,21 +48,21 @@ func (e *projectEnv) oneCompanionPrompt() aiv1.Prompt {
 }
 
 func TestCompanionMissingPromptOnceForTheSet(t *testing.T) {
-	e := companionPromptEnv(t, "group/cluster", true)
+	e := companionPromptEnv(t, "group/secrets")
 	p := e.oneCompanionPrompt()
-	if p.Source.Key != "1:group/cluster,4:group/cluster" || !strings.Contains(p.Context, "- #1 API: needs `group/cluster`") || !strings.Contains(p.Context, "- #4 Docs: needs `group/cluster`") {
-		t.Fatalf("the prompt lists both issues: %+v", p)
+	if p.Source.Key != "1:group/secrets,4:group/secrets" || !strings.Contains(p.Context, "- #1 API: needs `group/secrets` (is never a valid target") || !strings.Contains(p.Context, "- #4 Docs: needs `group/secrets`") {
+		t.Fatalf("the prompt lists both issues with the reason: %+v", p)
 	}
-	if got, want := optionLabels(p), "A:Add `/agent repo group/cluster merge` and re-plan* B:Do it by hand C:Drop the issues D:Decide later"; got != want {
+	if !strings.Contains(p.Question, "a companion repository the cluster does not allow") {
+		t.Fatalf("the question: %q", p.Question)
+	}
+	if got, want := optionLabels(p), "A:Do it by hand* B:Drop the issues C:Decide later"; got != want {
 		t.Fatalf("options:\n%s\nwant\n%s", got, want)
 	}
-	if a := p.Options[0].Actions; len(a) != 1 || a[0] != (aiv1.PilotAction{Tool: "addRepo", Repo: "group/cluster"}) {
-		t.Fatalf("one addRepo per target: %+v", a)
-	}
-	if a := p.Options[1].Actions; len(a) != 2 || a[1] != (aiv1.PilotAction{Tool: "skip", IssueIID: 4, Note: "done by hand"}) {
+	if a := p.Options[0].Actions; len(a) != 2 || a[1] != (aiv1.PilotAction{Tool: "skip", IssueIID: 4, Note: "done by hand"}) {
 		t.Fatalf("one skip per issue: %+v", a)
 	}
-	if !strings.Contains(trackingComments(e), "#4 Docs: needs `group/cluster`") {
+	if !strings.Contains(trackingComments(e), "#4 Docs: needs `group/secrets`") {
 		t.Fatalf("the prompt is on the tracking issue:\n%s", trackingComments(e))
 	}
 	for range 3 {
@@ -79,7 +76,7 @@ func TestCompanionMissingPromptOnceForTheSet(t *testing.T) {
 	e.reconcile()
 	e.reconcile()
 	ps := e.companionPrompts()
-	if len(ps) != 2 || ps[0].State != aiv1.PromptSuperseded || ps[1].State != aiv1.PromptOpen || ps[1].Source.Key != "4:group/cluster" {
+	if len(ps) != 2 || ps[0].State != aiv1.PromptSuperseded || ps[1].State != aiv1.PromptOpen || ps[1].Source.Key != "4:group/secrets" {
 		t.Fatalf("the changed set asks again: %s", promptStates(e.task(specTaskName)))
 	}
 	// Nothing held any more: the open prompt closes.
@@ -91,40 +88,18 @@ func TestCompanionMissingPromptOnceForTheSet(t *testing.T) {
 	}
 }
 
-func TestCompanionMissingPromptAddRepo(t *testing.T) {
-	e := companionPromptEnv(t, "group/cluster", false)
-	p := e.oneCompanionPrompt()
-	if r := e.deskCommand(401, "alice@example.com", answerBody(p.ID, "A")); !strings.Contains(r, "answered") {
-		t.Fatalf("the owner's answer: %q", r)
-	}
-	desc := e.gl.Milestones[0].Description
-	if strings.Count(desc, "/agent repo group/cluster") != 1 || strings.Contains(desc, "group/cluster merge") || !strings.HasPrefix(desc, "/agent autopilot\n/agent repo group/cluster\n") {
-		t.Fatalf("one repo line after the operator lines:\n%s", desc)
-	}
-	if got := e.prompt(specTaskName, p.ID); got.State != aiv1.PromptAnswered || !strings.Contains(got.Answer.Outcome, "added `/agent repo group/cluster`") {
-		t.Fatalf("the outcome: %+v", got.Answer)
-	}
-	for range 2 {
-		e.reconcile()
-	}
-	if len(e.companionPrompts()) != 1 {
-		t.Fatalf("the answered set is not asked again: %s", promptStates(e.task(specTaskName)))
-	}
-
-	// The line is there already: the action changes nothing.
-	st := e.task(specTaskName)
-	spec := e.project().Spec
-	spec.Workflow.CommandPrefix = "/agent" // defaulted by the reconciler
-	out, err := e.r.addRepo(e.ctx, e.gl, spec, st, "group/cluster")
-	if err != nil || out != "the milestone has a repo line for it already" || e.gl.Milestones[0].Description != desc {
-		t.Fatalf("addRepo again: %q, %v", out, err)
+// A project the cluster allows by now: the issue is listed without a reason.
+func TestCompanionMissingPromptAllowedByNow(t *testing.T) {
+	e := companionPromptEnv(t, "group/cluster")
+	if p := e.oneCompanionPrompt(); !strings.Contains(p.Context, "- #1 API: needs `group/cluster`\n") || strings.Contains(p.Context, "(") {
+		t.Fatalf("no reason for an allowed project: %q", p.Context)
 	}
 }
 
 func TestCompanionMissingPromptByHandAndDrop(t *testing.T) {
-	for _, tc := range []struct{ option, want string }{{"B", "done by hand"}, {"C", "Dropped from the plan"}} {
+	for _, tc := range []struct{ option, want string }{{"A", "done by hand"}, {"B", "Dropped from the plan"}} {
 		t.Run(tc.option, func(t *testing.T) {
-			e := companionPromptEnv(t, "group/cluster", true)
+			e := companionPromptEnv(t, "group/secrets")
 			p := e.oneCompanionPrompt()
 			e.deskCommand(401, "alice@example.com", answerBody(p.ID, tc.option))
 			e.reconcile()
@@ -133,13 +108,13 @@ func TestCompanionMissingPromptByHandAndDrop(t *testing.T) {
 				t.Fatalf("both issues are skipped: %v", s)
 			}
 			closed := e.gl.Issues[4].State == "closed"
-			if tc.option == "C" != closed {
+			if tc.option == "B" != closed {
 				t.Fatalf("closed: %v", closed)
 			}
-			if tc.option == "C" && !strings.Contains(strings.Join(botComments(e, 4), "\n"), "Dropped from the plan (prompt "+p.ID+", answered by `@alice`)") {
+			if tc.option == "B" && !strings.Contains(strings.Join(botComments(e, 4), "\n"), "Dropped from the plan (prompt "+p.ID+", answered by `@alice`)") {
 				t.Fatalf("the drop is commented: %q", botComments(e, 4))
 			}
-			if got := e.prompt(specTaskName, p.ID); !strings.Contains(got.Answer.Outcome, tc.want) && tc.option == "B" {
+			if got := e.prompt(specTaskName, p.ID); !strings.Contains(got.Answer.Outcome, tc.want) && tc.option == "A" {
 				t.Fatalf("the outcome names the reason: %+v", got.Answer)
 			}
 			if strings.Contains(e.gl.Milestones[0].Description, "/agent repo") {
@@ -149,24 +124,57 @@ func TestCompanionMissingPromptByHandAndDrop(t *testing.T) {
 	}
 }
 
-// A companion that is no target of the project: no option adds it.
-func TestCompanionMissingPromptNoTarget(t *testing.T) {
-	e := companionPromptEnv(t, "group/other", false)
-	if got, want := optionLabels(e.oneCompanionPrompt()), "A:Do it by hand* B:Drop the issues C:Decide later"; got != want {
-		t.Fatalf("options:\n%s\nwant\n%s", got, want)
+// A prompt posted before the "Add the repo line" answer was removed: that
+// answer is refused cleanly, the issues stay held and the other answers work.
+func TestCompanionMissingPromptOldAddRepoAnswer(t *testing.T) {
+	e := companionPromptEnv(t, "group/secrets")
+	p := e.oneCompanionPrompt()
+	desc := e.gl.Milestones[0].Description
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+		for i := range s.Prompts {
+			if s.Prompts[i].ID == p.ID {
+				s.Prompts[i].Options = append(s.Prompts[i].Options, aiv1.PromptOption{ID: "D", Label: "Add `/agent repo group/secrets` and re-plan",
+					Actions: []aiv1.PilotAction{{Tool: "addRepo", Repo: "group/secrets"}}})
+			}
+		}
+	})
+	r := e.deskCommand(401, "alice@example.com", answerBody(p.ID, "D"))
+	e.reconcile()
+	if !strings.Contains(r, "Q1 D is gone: a companion needs no repo line any more") {
+		t.Fatalf("the reply says the option is gone: %q", r)
+	}
+	if got := e.prompt(specTaskName, p.ID); got.State != aiv1.PromptOpen || got.Answer != nil {
+		t.Fatalf("the prompt stays open: %+v", got)
+	}
+	if e.gl.Milestones[0].Description != desc {
+		t.Fatalf("the milestone is not changed:\n%s", e.gl.Milestones[0].Description)
+	}
+	if s := e.states(); s[1] != aiv1.AutopilotItemPending || s[4] != aiv1.AutopilotItemPending {
+		t.Fatalf("both issues stay held: %v", s)
+	}
+	// Another answer of the same prompt still works.
+	e.deskCommand(402, "alice@example.com", answerBody(p.ID, "A"))
+	e.reconcile()
+	if s := e.states(); s[1] != aiv1.AutopilotItemSkipped || s[4] != aiv1.AutopilotItemSkipped {
+		t.Fatalf("by hand skips both issues: %v", s)
+	}
+
+	// An addRepo accepted before the upgrade is refused when it runs.
+	st := e.task(specTaskName)
+	if err := validAction(aiv1.PilotAction{Tool: "addRepo", Repo: "group/secrets"}, st, nil, nil); err == nil || !strings.Contains(err.Error(), "this option is gone") {
+		t.Fatalf("validAction: %v", err)
 	}
 }
 
 func TestCompanionOwnerToolsAreNotTheModels(t *testing.T) {
-	e := companionPromptEnv(t, "group/cluster", true)
+	e := companionPromptEnv(t, "group/secrets")
 	st := e.task(specTaskName)
 	project := e.project()
-	for _, a := range []aiv1.PilotAction{{Tool: "addRepo", Repo: "group/cluster"}, {Tool: "dropIssue", IssueIID: 4}} {
-		if _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, true, false); err == nil || !strings.Contains(err.Error(), "only offered by the operator") {
-			t.Fatalf("%s from the model: %v", a.Tool, err)
-		}
-		if _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, false, true); err != nil {
-			t.Fatalf("%s from the operator: %v", a.Tool, err)
-		}
+	a := aiv1.PilotAction{Tool: "dropIssue", IssueIID: 4}
+	if _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, true, false); err == nil || !strings.Contains(err.Error(), "only offered by the operator") {
+		t.Fatalf("%s from the model: %v", a.Tool, err)
+	}
+	if _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, false, true); err != nil {
+		t.Fatalf("%s from the operator: %v", a.Tool, err)
 	}
 }

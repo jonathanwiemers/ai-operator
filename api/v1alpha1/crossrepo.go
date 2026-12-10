@@ -17,11 +17,9 @@ import (
 
 // CrossRepoSpec lets the project's issues change a companion repository in
 // the same run as their home change (docs/specs/cross-repo-changes.spec.md).
-// A target is used only when the cluster allows its project
-// (--cross-repo-allowed-projects, the chart's crossRepo.allowedProjects)
-// and does not exclude it (--cross-repo-never-projects, the chart's
-// crossRepo.neverProjects); condition CrossRepoReady names the targets that
-// are dropped.
+// The operator ignores it: companions come from the cluster's lists alone
+// (ResolveCompanion), and condition CrossRepoReady (reason Ignored) asks to
+// delete the field. The next milestone removes the type from the CRD.
 type CrossRepoSpec struct {
 	// Targets are the companion repositories the project's issues may
 	// change.
@@ -58,10 +56,10 @@ type CrossRepoTarget struct {
 	TokenSecretRef *corev1.SecretKeySelector `json:"tokenSecretRef,omitempty"`
 }
 
-// ConditionCrossRepoReady is the AgentProject condition that tells whether
-// every spec.crossRepo target is valid: True, reason TargetsValid, or False,
-// reason InvalidTargets, naming each dropped target and why. It is absent
-// without spec.crossRepo.
+// ConditionCrossRepoReady is the AgentProject condition that tells that
+// spec.crossRepo is ignored: False, reason Ignored, while the spec still has
+// the field, absent without it. Companions come from the cluster's lists
+// alone (ResolveCompanion).
 const ConditionCrossRepoReady = "CrossRepoReady"
 
 // crossRepoProbes are the paths no companion pattern may match, with the
@@ -80,54 +78,7 @@ func NormalizeProject(p string) string {
 	return strings.ToLower(strings.Trim(strings.TrimSpace(p), "/"))
 }
 
-// ValidateCrossRepo returns the spec's valid companion targets, in order,
-// and one problem per reason a target is dropped, each naming the target's
-// project. allowed is the cluster's allow-list: empty, every target is
-// invalid (the feature is off). never is the cluster's never-list: the
-// projects whose content must stay out of agent pods, invalid even when
-// allowed. Entries of both lists are full paths or project globs
-// (internal/projectglob); an invalid glob is compared as an exact path.
-func ValidateCrossRepo(spec AgentProjectSpec, allowed, never []string) (valid []CrossRepoTarget, problems []string) {
-	if spec.CrossRepo == nil {
-		return nil, nil
-	}
-	off := !slices.ContainsFunc(allowed, func(p string) bool { return NormalizeProject(p) != "" })
-	home := NormalizeProject(spec.GitLab.Project)
-	seen := map[string]bool{}
-	for _, t := range spec.CrossRepo.Targets {
-		project := NormalizeProject(t.Project)
-		var reasons []string
-		switch {
-		case project == "":
-			reasons = append(reasons, "the project is empty")
-		case off:
-			reasons = append(reasons, "cross-repo changes are off in this cluster (--cross-repo-allowed-projects is empty)")
-		case !projectglob.MatchAny(allowed, project):
-			reasons = append(reasons, "not in the cluster's allow-list (--cross-repo-allowed-projects)")
-		}
-		if project != "" && project == home {
-			reasons = append(reasons, "is the home project")
-		}
-		if project != "" && projectglob.MatchAny(never, project) {
-			reasons = append(reasons, "is never a valid target (--cross-repo-never-projects)")
-		}
-		if project != "" && seen[project] {
-			reasons = append(reasons, "duplicates an earlier target")
-		}
-		seen[project] = true
-		reasons = append(reasons, crossRepoPathProblems(t.Paths)...)
-		if len(reasons) == 0 {
-			valid = append(valid, t)
-			continue
-		}
-		for _, r := range reasons {
-			problems = append(problems, fmt.Sprintf("%s: %s", t.Project, r))
-		}
-	}
-	return valid, problems
-}
-
-// crossRepoPathProblems checks a target's paths: non-empty, each pattern
+// crossRepoPathProblems checks a path limit's paths: non-empty, each pattern
 // compiles and matches none of the probes.
 func crossRepoPathProblems(paths []string) []string {
 	if len(paths) == 0 {

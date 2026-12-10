@@ -7,11 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"sigs.k8s.io/controller-runtime/pkg/log"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
-	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
 
 // The owners' question about the pending issues held for a companion the
@@ -78,38 +75,28 @@ func (a *autopilot) companionMissingPrompt(ctx context.Context) error {
 	return nil
 }
 
-// buildCompanionMissingPrompt is the prompt about items: add the repo lines
-// of the companions that are targets of the project (recommended, offered
-// only when there is one), do it by hand (recommended without the first),
-// drop the issues, or decide later.
+// buildCompanionMissingPrompt is the prompt about items: do it by hand
+// (recommended), drop the issues, or decide later. Its context names each
+// issue's companion and, when the cluster refuses it now, the reason.
 func (a *autopilot) buildCompanionMissingPrompt(items []missingCompanionItem, key string) aiv1.Prompt {
-	prefix := a.spec.Workflow.CommandPrefix
-	targets := a.r.crossRepoTargets(a.spec)
-	var list, lines []string
-	var add, skip, drop []aiv1.PilotAction
+	var list []string
+	var skip, drop []aiv1.PilotAction
 	for _, m := range items {
-		list = append(list, fmt.Sprintf("- #%d %s: needs `%s`", m.iid, inertLine(m.title, 200), inertLine(m.project, 200)))
+		line := fmt.Sprintf("- #%d %s: needs `%s`", m.iid, inertLine(m.title, 200), inertLine(m.project, 200))
+		if _, why := a.r.resolveCompanion(a.spec, m.project); why != "" {
+			line += " (" + inertLine(why, 300) + ")"
+		}
+		list = append(list, line)
 		skip = append(skip, aiv1.PilotAction{Tool: "skip", IssueIID: m.iid, Note: "done by hand"})
 		drop = append(drop, aiv1.PilotAction{Tool: "dropIssue", IssueIID: m.iid})
-		t, ok := aiv1.FindCrossRepoTarget(targets, m.project)
-		if !ok || slices.ContainsFunc(add, func(x aiv1.PilotAction) bool { return x.Repo == t.Project }) {
-			continue
-		}
-		add = append(add, aiv1.PilotAction{Tool: "addRepo", Repo: t.Project})
-		lines = append(lines, "`"+repoLine(prefix, t)+"`")
 	}
 	p := aiv1.Prompt{
 		Source:   aiv1.PromptSource{Kind: aiv1.PromptCompanionMissing, Task: a.st.Name, Key: key},
-		Question: "The plan gives these issues a companion repository the milestone has no repo line for, so they are held before they start. How should they go on?",
+		Question: "The plan gives these issues a companion repository the cluster does not allow, so they are held before they start. How should they go on?",
 		Context:  strings.Join(list, "\n"),
 	}
-	if len(add) > 0 {
-		p.Options = append(p.Options, aiv1.PromptOption{Label: cutText("Add "+strings.Join(lines, ", ")+" and re-plan", aiv1.MaxPromptOptionLabel),
-			Recommended: true, Actions: add, Consequence: "The milestone is planned again with the companion.",
-			Detail: "The line goes into the milestone description after its operator lines; issues whose companion is no target of this project stay held."})
-	}
 	p.Options = append(p.Options,
-		aiv1.PromptOption{Label: "Do it by hand", Recommended: len(add) == 0, Actions: skip,
+		aiv1.PromptOption{Label: "Do it by hand", Recommended: true, Actions: skip,
 			Consequence: fmt.Sprintf("The issues are skipped; one closed with `%s` counts as merged.", a.spec.Workflow.DoneLabel),
 			Detail:      "Make the change yourself, then close the issue with the done label so the issues that wait for it can start."},
 		aiv1.PromptOption{Label: "Drop the issues", Actions: drop, Consequence: "The issues are closed with a comment and skipped.",
@@ -119,15 +106,6 @@ func (a *autopilot) buildCompanionMissingPrompt(items []missingCompanionItem, ke
 		p.Options[i].ID = string(rune('A' + i))
 	}
 	return p
-}
-
-// repoLine is the repo line of target t: with merge when it lets autopilot
-// merge there.
-func repoLine(prefix string, t aiv1.CrossRepoTarget) string {
-	if t.AutoMerge {
-		return prefix + " repo " + t.Project + " merge"
-	}
-	return prefix + " repo " + t.Project
 }
 
 // companionMissingOver reports whether companionMissing prompt p is about a
@@ -155,31 +133,6 @@ func validDrop(iid int64, st *aiv1.AgentTask) error {
 		return fmt.Errorf("#%d is %s; only a pending or skipped issue can be dropped", iid, strings.ToLower(string(st.Status.Autopilot.Items[i].State)))
 	}
 	return nil
-}
-
-// addRepo appends the repo line of companion target project to the
-// milestone description, read again; a repo line for it there already
-// changes nothing. The next poll re-plans the milestone as for any repo-line
-// change. It returns what happened.
-func (r *AgentProjectReconciler) addRepo(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, project string) (string, error) {
-	t, ok := aiv1.FindCrossRepoTarget(r.crossRepoTargets(spec), project)
-	if !ok {
-		return "", fmt.Errorf("`%s` is no companion target of this project any more", inertLine(project, 200))
-	}
-	prefix := spec.Workflow.CommandPrefix
-	m, err := gl.GetMilestone(ctx, spec.GitLab.Project, st.Spec.Milestone.ID)
-	if err != nil {
-		return "", fmt.Errorf("reading the milestone: %w", err)
-	}
-	desc := rules.AddRepo(m.Description, prefix, t.Project, t.AutoMerge)
-	if desc == m.Description {
-		return "the milestone has a repo line for it already", nil
-	}
-	if _, err := gl.UpdateMilestoneDescription(ctx, spec.GitLab.Project, m.ID, desc); err != nil {
-		return "", err
-	}
-	log.FromContext(ctx).Info("milestone repo line added", "milestone", st.Spec.Milestone.Title, "project", t.Project, "merge", t.AutoMerge)
-	return "added `" + repoLine(prefix, t) + "`", nil
 }
 
 // dropIssue closes issue iid as dropped from the plan at an owner's answer

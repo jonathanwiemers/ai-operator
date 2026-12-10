@@ -226,16 +226,14 @@ var pauseExits = map[PauseKind][]PauseExit{
 			Does: "owners only: the operator deletes the agent pod and the run starts again (counted as an interruption); the pause ends once the run moves"},
 		exitSkip,
 	},
-	// A pending issue the plan gives a companion the milestone lacks: held
+	// A pending issue the plan gives a companion the cluster refuses: held
 	// before it starts.
 	PauseCompanionMissing: {
-		{ID: "replannedWithCompanion", Auto: true, When: "the milestone gets the companion's `/agent repo` line and the new plan gives the issue its companion",
-			Does: "the hold ends and the issue starts as a companion change when its turn comes"},
+		{ID: "replannedWithCompanion", Auto: true, When: "a new plan gives the issue a companion the cluster allows, or none",
+			Does: "the hold ends and the issue starts when its turn comes"},
 		exitClosed,
-		{ID: "companionPrompt", Prompt: true, When: "the operator's one prompt for the held issues: add the companion's `/agent repo` line and re-plan (only for a companion target of the project), do it by hand (skip), or drop the issue (closed with a comment)",
+		{ID: "companionPrompt", Prompt: true, When: "the operator's one prompt for the held issues: do it by hand (skip), drop the issue (closed with a comment), or decide later",
 			Does: "the answer runs at once; deciding later keeps the issues held"},
-		{ID: "addRepoLine", GitLab: true, When: "add `/agent repo <project>` (with `merge` to let autopilot merge it) to the milestone description",
-			Does: "the milestone is planned again with the companion"},
 		{ID: "doneByHand", Label: LabelRoleDone, Target: ExitTargetImplement, When: "and close it, after making the change by hand",
 			Does: "the issue counts as merged, so the issues that wait for it can start"},
 		withDoes(exitSkip, "the issue is skipped and autopilot goes on without it; issues that depend on it wait until it is done by hand"),

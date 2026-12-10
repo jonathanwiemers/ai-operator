@@ -208,8 +208,9 @@ type AgentProjectSetStatus struct {
 	// +optional
 	Projects []ProjectSetProjectStatus `json:"projects,omitempty"`
 
-	// DroppedTargets are template crossRepo targets the set's exclude
-	// matches: the set drops them from its children.
+	// DroppedTargets stays empty: crossRepo in the template is ignored, and
+	// the set copies it to its children unchanged. The field goes with
+	// spec.crossRepo.
 	// +optional
 	DroppedTargets []string `json:"droppedTargets,omitempty"`
 

@@ -57,7 +57,7 @@ type AgentProjectReconciler struct {
 	DefaultOwners []string
 	// CrossRepoAllowed is the cluster's allow-list of companion projects
 	// (--cross-repo-allowed-projects). Empty: cross-repo changes are off.
-	// Read the targets through crossRepoTargets only.
+	// Decide companions through resolveCompanion only.
 	CrossRepoAllowed []string
 	// CrossRepoNever is the cluster's never-list of companion projects
 	// (--cross-repo-never-projects): never a target, even when allowed.
@@ -223,7 +223,7 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	reportDeliveries(&project, spec, prevDelivery, liveDelivery, receiving, viaSet)
 	reportFallbacks(&project, spec)
 	reportExperiment(&project, spec)
-	r.reportCrossRepo(&project, spec)
+	reportCrossRepo(&project, spec)
 	if err := r.Status().Patch(ctx, &project, client.MergeFrom(orig)); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -506,21 +506,20 @@ func reportExperiment(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
 	meta.SetStatusCondition(&project.Status.Conditions, cond)
 }
 
-// reportCrossRepo sets CrossRepoReady: True when every spec.crossRepo
-// target is valid, False naming the dropped ones, absent without
+// crossRepoIgnored is the message of CrossRepoReady while the spec still has
 // spec.crossRepo.
-func (r *AgentProjectReconciler) reportCrossRepo(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
+const crossRepoIgnored = "spec.crossRepo is ignored and will be removed: delete it"
+
+// reportCrossRepo sets CrossRepoReady: False, reason Ignored, while the spec
+// has spec.crossRepo (companions come from the cluster's lists alone),
+// absent without it.
+func reportCrossRepo(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
 	if spec.CrossRepo == nil {
 		meta.RemoveStatusCondition(&project.Status.Conditions, aiv1.ConditionCrossRepoReady)
 		return
 	}
-	cond := metav1.Condition{Type: aiv1.ConditionCrossRepoReady, Status: metav1.ConditionTrue, Reason: "TargetsValid",
-		Message: "every companion target is valid", ObservedGeneration: project.Generation}
-	if _, problems := aiv1.ValidateCrossRepo(spec, r.CrossRepoAllowed, r.CrossRepoNever); len(problems) > 0 {
-		cond.Status, cond.Reason = metav1.ConditionFalse, "InvalidTargets"
-		cond.Message = textutil.Truncate("dropped: "+strings.Join(problems, "; "), 4096)
-	}
-	meta.SetStatusCondition(&project.Status.Conditions, cond)
+	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: aiv1.ConditionCrossRepoReady,
+		Status: metav1.ConditionFalse, Reason: "Ignored", Message: crossRepoIgnored, ObservedGeneration: project.Generation})
 }
 
 // resolveCompanion decides whether project may be a companion of the spec's
@@ -529,20 +528,6 @@ func (r *AgentProjectReconciler) reportCrossRepo(project *aiv1.AgentProject, spe
 // it is refused.
 func (r *AgentProjectReconciler) resolveCompanion(spec aiv1.AgentProjectSpec, project string) (aiv1.CompanionSpec, string) {
 	return aiv1.ResolveCompanion(spec.GitLab.Project, project, r.CrossRepoAllowed, r.CrossRepoNever, r.CrossRepoPathLimits)
-}
-
-// crossRepoTargets returns the spec's valid companion targets: the cluster
-// allows them and they pass ValidateCrossRepo. Every use of the targets
-// goes through it.
-func (r *AgentProjectReconciler) crossRepoTargets(spec aiv1.AgentProjectSpec) []aiv1.CrossRepoTarget {
-	return crossRepoTargets(spec, r.CrossRepoAllowed, r.CrossRepoNever)
-}
-
-// crossRepoTargets returns the spec's valid companion targets under the
-// cluster's allow-list and never-list (both reconcilers).
-func crossRepoTargets(spec aiv1.AgentProjectSpec, allowed, never []string) []aiv1.CrossRepoTarget {
-	valid, _ := aiv1.ValidateCrossRepo(spec, allowed, never)
-	return valid
 }
 
 // engineUsage keeps the freshest usage reading per engine of the tasks and

@@ -1040,9 +1040,9 @@ spec:
                                       type: string
                                     repo:
                                       description: |-
-                                        Repo is the companion project whose `/agent repo` line an addRepo
-                                        appends to the milestone description (with `merge` when the target
-                                        allows autopilot to merge there).
+                                        Repo is the companion project of an addRepo, the removed answer of
+                                        companionMissing prompts posted before it went; such an answer is
+                                        refused. The field stays until the CRD drops it.
                                       type: string
                                     rule:
                                       description: |-
@@ -1066,10 +1066,11 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
+                                        The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
                                   - tool
@@ -3303,9 +3304,9 @@ spec:
                                 type: string
                               repo:
                                 description: |-
-                                  Repo is the companion project whose `/agent repo` line an addRepo
-                                  appends to the milestone description (with `merge` when the target
-                                  allows autopilot to merge there).
+                                  Repo is the companion project of an addRepo, the removed answer of
+                                  companionMissing prompts posted before it went; such an answer is
+                                  refused. The field stays until the CRD drops it.
                                 type: string
                               rule:
                                 description: |-
@@ -3329,10 +3330,11 @@ spec:
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                   revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                  raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                  raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
                                   never from the model. unskip, startAnyway and
                                   markDone run only on an owner's answer, setTier only on an Accept.
+                                  The removed addRepo of older companionMissing prompts is refused.
                                 type: string
                             required:
                             - tool
@@ -3419,9 +3421,9 @@ spec:
                                       type: string
                                     repo:
                                       description: |-
-                                        Repo is the companion project whose `/agent repo` line an addRepo
-                                        appends to the milestone description (with `merge` when the target
-                                        allows autopilot to merge there).
+                                        Repo is the companion project of an addRepo, the removed answer of
+                                        companionMissing prompts posted before it went; such an answer is
+                                        refused. The field stays until the CRD drops it.
                                       type: string
                                     rule:
                                       description: |-
@@ -3445,10 +3447,11 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
+                                        The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
                                   - tool
@@ -3653,9 +3656,9 @@ spec:
                               type: string
                             repo:
                               description: |-
-                                Repo is the companion project whose `/agent repo` line an addRepo
-                                appends to the milestone description (with `merge` when the target
-                                allows autopilot to merge there).
+                                Repo is the companion project of an addRepo, the removed answer of
+                                companionMissing prompts posted before it went; such an answer is
+                                refused. The field stays until the CRD drops it.
                               type: string
                             rule:
                               description: |-
@@ -3679,10 +3682,11 @@ spec:
                                 Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                 retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                 revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                raiseBudget and endMilestone (budget prompts) and dropIssue
                                 (companionMissing prompts) come only in options the operator builds,
                                 never from the model. unskip, startAnyway and
                                 markDone run only on an owner's answer, setTier only on an Accept.
+                                The removed addRepo of older companionMissing prompts is refused.
                               type: string
                           required:
                           - tool
@@ -3846,9 +3850,9 @@ spec:
                                 type: string
                               repo:
                                 description: |-
-                                  Repo is the companion project whose `/agent repo` line an addRepo
-                                  appends to the milestone description (with `merge` when the target
-                                  allows autopilot to merge there).
+                                  Repo is the companion project of an addRepo, the removed answer of
+                                  companionMissing prompts posted before it went; such an answer is
+                                  refused. The field stays until the CRD drops it.
                                 type: string
                               rule:
                                 description: |-
@@ -3872,10 +3876,11 @@ spec:
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                   revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                  raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                  raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
                                   never from the model. unskip, startAnyway and
                                   markDone run only on an owner's answer, setTier only on an Accept.
+                                  The removed addRepo of older companionMissing prompts is refused.
                                 type: string
                             required:
                             - tool
@@ -3962,9 +3967,9 @@ spec:
                                       type: string
                                     repo:
                                       description: |-
-                                        Repo is the companion project whose `/agent repo` line an addRepo
-                                        appends to the milestone description (with `merge` when the target
-                                        allows autopilot to merge there).
+                                        Repo is the companion project of an addRepo, the removed answer of
+                                        companionMissing prompts posted before it went; such an answer is
+                                        refused. The field stays until the CRD drops it.
                                       type: string
                                     rule:
                                       description: |-
@@ -3988,10 +3993,11 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
+                                        The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
                                   - tool
@@ -4132,9 +4138,9 @@ spec:
                                 type: string
                               repo:
                                 description: |-
-                                  Repo is the companion project whose `/agent repo` line an addRepo
-                                  appends to the milestone description (with `merge` when the target
-                                  allows autopilot to merge there).
+                                  Repo is the companion project of an addRepo, the removed answer of
+                                  companionMissing prompts posted before it went; such an answer is
+                                  refused. The field stays until the CRD drops it.
                                 type: string
                               rule:
                                 description: |-
@@ -4158,10 +4164,11 @@ spec:
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                   revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                  raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                  raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
                                   never from the model. unskip, startAnyway and
                                   markDone run only on an owner's answer, setTier only on an Accept.
+                                  The removed addRepo of older companionMissing prompts is refused.
                                 type: string
                             required:
                             - tool
@@ -4248,9 +4255,9 @@ spec:
                                       type: string
                                     repo:
                                       description: |-
-                                        Repo is the companion project whose `/agent repo` line an addRepo
-                                        appends to the milestone description (with `merge` when the target
-                                        allows autopilot to merge there).
+                                        Repo is the companion project of an addRepo, the removed answer of
+                                        companionMissing prompts posted before it went; such an answer is
+                                        refused. The field stays until the CRD drops it.
                                       type: string
                                     rule:
                                       description: |-
@@ -4274,10 +4281,11 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
+                                        The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
                                   - tool
@@ -4433,9 +4441,9 @@ spec:
                                     type: string
                                   repo:
                                     description: |-
-                                      Repo is the companion project whose `/agent repo` line an addRepo
-                                      appends to the milestone description (with `merge` when the target
-                                      allows autopilot to merge there).
+                                      Repo is the companion project of an addRepo, the removed answer of
+                                      companionMissing prompts posted before it went; such an answer is
+                                      refused. The field stays until the CRD drops it.
                                     type: string
                                   rule:
                                     description: |-
@@ -4459,10 +4467,11 @@ spec:
                                       Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                       retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                       revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                      raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                      raiseBudget and endMilestone (budget prompts) and dropIssue
                                       (companionMissing prompts) come only in options the operator builds,
                                       never from the model. unskip, startAnyway and
                                       markDone run only on an owner's answer, setTier only on an Accept.
+                                      The removed addRepo of older companionMissing prompts is refused.
                                     type: string
                                 required:
                                 - tool
@@ -4858,9 +4867,9 @@ spec:
                                   type: string
                                 repo:
                                   description: |-
-                                    Repo is the companion project whose `/agent repo` line an addRepo
-                                    appends to the milestone description (with `merge` when the target
-                                    allows autopilot to merge there).
+                                    Repo is the companion project of an addRepo, the removed answer of
+                                    companionMissing prompts posted before it went; such an answer is
+                                    refused. The field stays until the CRD drops it.
                                   type: string
                                 rule:
                                   description: |-
@@ -4884,10 +4893,11 @@ spec:
                                     Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                     retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                     revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                    raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                    raiseBudget and endMilestone (budget prompts) and dropIssue
                                     (companionMissing prompts) come only in options the operator builds,
                                     never from the model. unskip, startAnyway and
                                     markDone run only on an owner's answer, setTier only on an Accept.
+                                    The removed addRepo of older companionMissing prompts is refused.
                                   type: string
                               required:
                               - tool
@@ -5721,9 +5731,9 @@ spec:
                                       type: string
                                     repo:
                                       description: |-
-                                        Repo is the companion project whose `/agent repo` line an addRepo
-                                        appends to the milestone description (with `merge` when the target
-                                        allows autopilot to merge there).
+                                        Repo is the companion project of an addRepo, the removed answer of
+                                        companionMissing prompts posted before it went; such an answer is
+                                        refused. The field stays until the CRD drops it.
                                       type: string
                                     rule:
                                       description: |-
@@ -5747,10 +5757,11 @@ spec:
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
                                         revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-                                        raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+                                        raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
                                         markDone run only on an owner's answer, setTier only on an Accept.
+                                        The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
                                   - tool

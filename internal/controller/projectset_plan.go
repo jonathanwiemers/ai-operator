@@ -75,9 +75,6 @@ type projectSetPlan struct {
 	Children []plannedChild
 	Entries  []aiv1.ProjectSetProjectStatus
 	Counts   aiv1.ProjectSetCounts
-	// Dropped are the crossRepo targets of the template and the entries that
-	// the set's exclude matches, unique and sorted.
-	Dropped []string
 	// missing are the normalized paths of entries whose project is not in
 	// the discovery: the set registers no project hook for them.
 	missing map[string]bool
@@ -91,15 +88,14 @@ const namedReason = "named in spec.projects"
 func planProjectSet(in projectSetInput) projectSetPlan {
 	set := in.Set
 	spec := set.Spec.WithDefaults()
-	tmpl, dropped := projectSetTemplate(in.Template, spec.Exclude)
+	// The template and entries are copied as they are: spec.crossRepo is
+	// ignored, so exclude drops none of its targets.
+	tmpl := *in.Template.DeepCopy()
 	named := make(map[string]aiv1.AgentProjectSpec, len(in.Entries))
 	for path, entry := range in.Entries {
-		s, d := projectSetTemplate(entry, spec.Exclude)
-		named[path] = s
-		dropped = append(dropped, d...)
+		named[path] = *entry.DeepCopy()
 	}
-	slices.Sort(dropped)
-	plan := projectSetPlan{Dropped: slices.Compact(dropped), missing: map[string]bool{}}
+	plan := projectSetPlan{missing: map[string]bool{}}
 	entries := make(map[string]aiv1.ProjectSetEntry, len(spec.Projects))
 	for _, e := range spec.Projects {
 		entries[aiv1.NormalizeProject(e.Path)] = e
@@ -407,30 +403,6 @@ func projectSetNameTaken(name, path string, existing *aiv1.AgentProject, planned
 		return fmt.Sprintf("name %s is taken by the child of %s", name, other)
 	}
 	return ""
-}
-
-// projectSetTemplate drops the template's crossRepo targets that exclude
-// matches and returns them.
-func projectSetTemplate(t aiv1.AgentProjectSpec, exclude []string) (aiv1.AgentProjectSpec, []string) {
-	t = *t.DeepCopy()
-	if t.CrossRepo == nil {
-		return t, nil
-	}
-	var kept []aiv1.CrossRepoTarget
-	var dropped []string
-	for _, target := range t.CrossRepo.Targets {
-		switch {
-		case !projectglob.MatchAny(exclude, target.Project):
-			kept = append(kept, target)
-		case !slices.Contains(dropped, target.Project):
-			dropped = append(dropped, target.Project)
-		}
-	}
-	t.CrossRepo.Targets = kept
-	if len(kept) == 0 {
-		t.CrossRepo = nil
-	}
-	return t, dropped
 }
 
 // planChild is the child spec of a project: tmpl, the template or the

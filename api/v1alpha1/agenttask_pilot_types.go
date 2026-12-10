@@ -35,10 +35,11 @@ type PilotAction struct {
 	// Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
 	// retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
 	// revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-	// raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+	// raiseBudget and endMilestone (budget prompts) and dropIssue
 	// (companionMissing prompts) come only in options the operator builds,
 	// never from the model. unskip, startAnyway and
 	// markDone run only on an owner's answer, setTier only on an Accept.
+	// The removed addRepo of older companionMissing prompts is refused.
 	Tool string `json:"tool"`
 	// Decision to revisit, e.g. D12-3; Note is the change asked for.
 	// +optional
@@ -85,9 +86,9 @@ type PilotAction struct {
 	// Profile is the tier a setTier moves the issue to.
 	// +optional
 	Profile string `json:"profile,omitempty"`
-	// Repo is the companion project whose `/agent repo` line an addRepo
-	// appends to the milestone description (with `merge` when the target
-	// allows autopilot to merge there).
+	// Repo is the companion project of an addRepo, the removed answer of
+	// companionMissing prompts posted before it went; such an answer is
+	// refused. The field stays until the CRD drops it.
 	// +optional
 	Repo string `json:"repo,omitempty"`
 }

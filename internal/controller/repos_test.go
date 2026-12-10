@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
@@ -164,6 +168,44 @@ func TestCompanionLabelOfNoTarget(t *testing.T) {
 	}
 	if e.gl.LabelEventLists != 0 {
 		t.Fatalf("no label events are read for it: %d", e.gl.LabelEventLists)
+	}
+}
+
+// spec.crossRepo is ignored: CrossRepoReady=False, reason Ignored, while the
+// spec has it, and its targets give no companion the cluster refuses.
+func TestCrossRepoSpecIsIgnored(t *testing.T) {
+	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\n/agent repo group/personal\nBuild it.", "agent-repo::group/personal")
+	key := types.NamespacedName{Namespace: ns, Name: "shop"}
+	setCrossRepo := func(cr *aiv1.CrossRepoSpec) aiv1.AgentProject {
+		t.Helper()
+		var p aiv1.AgentProject
+		if err := e.c.Get(e.ctx, key, &p); err != nil {
+			t.Fatal(err)
+		}
+		p.Spec.CrossRepo = cr
+		if err := e.c.Update(e.ctx, &p); err != nil {
+			t.Fatal(err)
+		}
+		e.reconcile()
+		if err := e.c.Get(e.ctx, key, &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	p := setCrossRepo(&aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/personal", Paths: []string{"docs/"}, AutoMerge: true}}})
+	c := meta.FindStatusCondition(p.Status.Conditions, aiv1.ConditionCrossRepoReady)
+	if c == nil || c.Status != metav1.ConditionFalse || c.Reason != "Ignored" ||
+		c.Message != "spec.crossRepo is ignored and will be removed: delete it" || c.ObservedGeneration != p.Generation {
+		t.Fatalf("expected CrossRepoReady false, reason Ignored, got %+v", c)
+	}
+	if e.companion() != nil {
+		t.Fatalf("a spec target the cluster does not allow gives no companion: %+v", e.companion())
+	}
+
+	p = setCrossRepo(nil)
+	if c := meta.FindStatusCondition(p.Status.Conditions, aiv1.ConditionCrossRepoReady); c != nil {
+		t.Fatalf("expected no CrossRepoReady without spec.crossRepo, got %+v", c)
 	}
 }
 

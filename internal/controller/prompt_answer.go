@@ -51,6 +51,10 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return r.queueRefine(ctx, coord, p, who, msg, cmd.Text)
 	}
 	o := p.Option(cmd.Option)
+	if slices.ContainsFunc(o.Actions, func(a aiv1.PilotAction) bool { return a.Tool == removedAddRepo }) {
+		// Posted before the answer was removed: the prompt stays open.
+		return fmt.Sprintf("%s %s is gone: a companion needs no repo line any more. Choose another answer.", p.ID, o.ID), false, nil
+	}
 	var tasks map[int64]*aiv1.AgentTask
 	if len(o.Actions) > 0 || p.Source.Kind == aiv1.PromptProposal {
 		if tasks, err = r.pilotTasks(ctx, project, st); err != nil {

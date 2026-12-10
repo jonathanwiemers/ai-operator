@@ -12,7 +12,6 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
-	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
 
 // validAction checks an action against the milestone (spec task st): a
@@ -29,17 +28,14 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 		}
 	}
 	switch {
+	case a.Tool == removedAddRepo:
+		return errors.New("this option is gone: a companion needs no repo line any more; choose another answer")
 	case !known:
 		return fmt.Errorf("`%s` is not a tool of the pilot; merging, closing and pushing are not available", inertLine(a.Tool, 40))
 	case a.Tool == "raiseBudget":
 		return validRaise(a, st)
 	case a.Tool == "setRule" || a.Tool == "forgetRule":
 		return validRule(a)
-	case a.Tool == "addRepo":
-		if _, ok := rules.ProjectPath(a.Repo); !ok {
-			return fmt.Errorf("`%s` is no project path", inertLine(a.Repo, 200))
-		}
-		return nil // the target is checked when it runs (addRepo)
 	case a.Tool == "dropIssue":
 		return validDrop(a.IssueIID, st)
 	case a.Tool == "revisit" && marker.DecisionIssue(a.Decision) == 0:
@@ -109,6 +105,11 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 	return nil
 }
 
+// removedAddRepo is the tool of the "Add the repo line" answer that
+// companionMissing prompts posted before it was removed may still carry:
+// such an answer is refused, the issues stay held.
+const removedAddRepo = "addRepo"
+
 // queueRefused are the pilot's tools that are not on the loose issues queue,
 // with the reason the reply shows: they belong to a milestone.
 var queueRefused = map[string]string{
@@ -120,7 +121,6 @@ var queueRefused = map[string]string{
 	"unskip":       "a skipped issue leaves the queue, and an owner takes it again",
 	"startAnyway":  "its issues have no dependencies",
 	"raiseBudget":  "the pilot's budget counts per round",
-	"addRepo":      "it has no milestone description",
 	"dropIssue":    "it is no milestone plan",
 }
 

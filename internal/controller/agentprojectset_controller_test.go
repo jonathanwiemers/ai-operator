@@ -399,7 +399,9 @@ func TestProjectSetReconcileInvalid(t *testing.T) {
 	}
 }
 
-func TestProjectSetReconcileDroppedTarget(t *testing.T) {
+// spec.crossRepo is ignored: a template target the exclude matches is copied
+// to the child, and the set reports no droppedTargets.
+func TestProjectSetReconcileDropsNoTarget(t *testing.T) {
 	e := newSetEnv(t, func(s *aiv1.AgentProjectSet) {
 		s.Spec.Template = setTemplate(map[string]any{"crossRepo": map[string]any{"targets": []any{
 			map[string]any{"project": "jo.wiemers/infra/cluster", "paths": []any{"apps/"}},
@@ -409,10 +411,10 @@ func TestProjectSetReconcileDroppedTarget(t *testing.T) {
 	e.disc.disc = &gitlab.GroupDiscovery{Projects: []gitlab.DiscoveredProject{activeProject("jo.wiemers/shop")}}
 	e.reconcile()
 	c := e.child("shop")
-	if c.Spec.CrossRepo == nil || len(c.Spec.CrossRepo.Targets) != 1 || c.Spec.CrossRepo.Targets[0].Project != "jo.wiemers/infra/cluster" {
+	if c.Spec.CrossRepo == nil || len(c.Spec.CrossRepo.Targets) != 2 || c.Spec.CrossRepo.Targets[1].Project != "jo.wiemers/archived/infra" {
 		t.Errorf("child crossRepo = %+v", c.Spec.CrossRepo)
 	}
-	if got := e.set().Status.DroppedTargets; len(got) != 1 || got[0] != "jo.wiemers/archived/infra" {
+	if got := e.set().Status.DroppedTargets; len(got) != 0 {
 		t.Errorf("droppedTargets = %v", got)
 	}
 }

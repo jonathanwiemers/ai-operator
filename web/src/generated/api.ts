@@ -2938,8 +2938,9 @@ export interface AgentProjectSetStatus {
    */
   projects?: ProjectSetProjectStatus[];
   /**
-   * DroppedTargets are template crossRepo targets the set's exclude
-   * matches: the set drops them from its children.
+   * DroppedTargets stays empty: crossRepo in the template is ignored, and
+   * the set copies it to its children unchanged. The field goes with
+   * spec.crossRepo.
    * +optional
    */
   droppedTargets?: string[];
@@ -5573,10 +5574,11 @@ export interface PilotAction {
    * Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
    * retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
    * revisit, setRule, forgetRule, editSpec or setTier; the owner-only
-   * raiseBudget and endMilestone (budget prompts), addRepo and dropIssue
+   * raiseBudget and endMilestone (budget prompts) and dropIssue
    * (companionMissing prompts) come only in options the operator builds,
    * never from the model. unskip, startAnyway and
    * markDone run only on an owner's answer, setTier only on an Accept.
+   * The removed addRepo of older companionMissing prompts is refused.
    */
   tool: string;
   /**
@@ -5649,9 +5651,9 @@ export interface PilotAction {
    */
   profile?: string;
   /**
-   * Repo is the companion project whose `/agent repo` line an addRepo
-   * appends to the milestone description (with `merge` when the target
-   * allows autopilot to merge there).
+   * Repo is the companion project of an addRepo, the removed answer of
+   * companionMissing prompts posted before it went; such an answer is
+   * refused. The field stays until the CRD drops it.
    * +optional
    */
   repo?: string;
@@ -7601,11 +7603,9 @@ export interface AgentTaskList extends metav1.TypeMeta {
 /**
  * CrossRepoSpec lets the project's issues change a companion repository in
  * the same run as their home change (docs/specs/cross-repo-changes.spec.md).
- * A target is used only when the cluster allows its project
- * (--cross-repo-allowed-projects, the chart's crossRepo.allowedProjects)
- * and does not exclude it (--cross-repo-never-projects, the chart's
- * crossRepo.neverProjects); condition CrossRepoReady names the targets that
- * are dropped.
+ * The operator ignores it: companions come from the cluster's lists alone
+ * (ResolveCompanion), and condition CrossRepoReady (reason Ignored) asks to
+ * delete the field. The next milestone removes the type from the CRD.
  */
 export interface CrossRepoSpec {
   /**
@@ -7651,10 +7651,10 @@ export interface CrossRepoTarget {
   tokenSecretRef?: unknown;
 }
 /**
- * ConditionCrossRepoReady is the AgentProject condition that tells whether
- * every spec.crossRepo target is valid: True, reason TargetsValid, or False,
- * reason InvalidTargets, naming each dropped target and why. It is absent
- * without spec.crossRepo.
+ * ConditionCrossRepoReady is the AgentProject condition that tells that
+ * spec.crossRepo is ignored: False, reason Ignored, while the spec still has
+ * the field, absent without it. Companions come from the cluster's lists
+ * alone (ResolveCompanion).
  */
 export const ConditionCrossRepoReady = "CrossRepoReady";
 /**

@@ -36,7 +36,7 @@ var pilotTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlak
 
 // ownerTools are the operator's own options of budget and companionMissing
 // prompts: an owner chooses them, the model never proposes them (checkAction).
-var ownerTools = []string{"raiseBudget", "endMilestone", "addRepo", "dropIssue"}
+var ownerTools = []string{"raiseBudget", "endMilestone", "dropIssue"}
 
 // answerTools are ways out of a stuck pause the pilot only ever proposes:
 // they run on an owner's answer, never on its own (runAccepted), and are
@@ -777,8 +777,6 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 		return setTier(ctx, gl, spec, a)
 	case "raiseBudget":
 		return "", r.raiseBudget(ctx, gl, spec, st, a.Amount)
-	case "addRepo":
-		return r.addRepo(ctx, gl, spec, st, a.Repo)
 	case "dropIssue":
 		if err := dropIssue(ctx, gl, spec, how, a.IssueIID); err != nil {
 			return "", err
@@ -1064,8 +1062,6 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		s = fmt.Sprintf("**raiseBudget** to $%s: the milestone description's budget line", showBudget(a.Amount))
 	case "endMilestone":
 		s = "**endMilestone**: autopilot picks no further issue and is done after the active one"
-	case "addRepo":
-		s = fmt.Sprintf("**addRepo** `%s`: the milestone description gets its repo line, and the milestone is planned again", inertLine(a.Repo, 200))
 	case "dropIssue":
 		s = fmt.Sprintf("**dropIssue** #%d: closed with a comment and skipped", a.IssueIID)
 	case "setTier":
