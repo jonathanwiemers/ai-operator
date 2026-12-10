@@ -173,7 +173,7 @@ func (r *Runner) checkCompanion(ctx context.Context) error {
 		return err
 	}
 	s := r.step(ctx, "check companion", "repo", c.slug, "sha", head)
-	paths, err := pathspec.Compile(c.spec.Paths)
+	paths, err := pathspec.Compile(companionPatterns(c.spec.Paths))
 	if err != nil {
 		return s.fail(fmt.Errorf("companion %s: its allowed paths do not compile: %w", c.spec.Project, err))
 	}
@@ -184,8 +184,38 @@ func (r *Runner) checkCompanion(ctx context.Context) error {
 		return s.fail(err)
 	}
 	c.checked = head
-	s.done(fmt.Sprintf("%s at %s is within the allowed paths", c.spec.Branch, shortSHA(head)), "sha", head)
+	within := "the allowed paths"
+	if len(c.spec.Paths) == 0 {
+		within = "the guard"
+	}
+	s.done(fmt.Sprintf("%s at %s is within %s", c.spec.Branch, shortSHA(head), within), "sha", head)
 	return nil
+}
+
+// companionWholeTree is the pattern that allows every path: a companion
+// without paths (no cluster path limit matches its project) may change the
+// whole tree, and the fixed guard of Mirror.CheckCompanion still applies.
+const companionWholeTree = "**"
+
+// companionPatterns are the patterns checkCompanion compiles: the
+// companion's paths, or the whole tree when it has none.
+func companionPatterns(paths []string) []string {
+	if len(paths) == 0 {
+		return []string{companionWholeTree}
+	}
+	return paths
+}
+
+// companionWholeTreeText describes the allowed paths of a companion without
+// paths in prompts: the whole tree minus what the fixed guard refuses.
+const companionWholeTreeText = "the whole repository except `.gitlab-ci.yml`, `.gitlab/`, `.gitmodules`, symlinks and submodules"
+
+// companionPathsText renders a companion's allowed paths for a prompt.
+func companionPathsText(paths []string) string {
+	if len(paths) == 0 {
+		return companionWholeTreeText
+	}
+	return inlineCodeList(paths)
 }
 
 // companionChange commits the companion's work of the run. The push of
@@ -213,9 +243,15 @@ func companionPrompt(c *companionTree) string {
 	fmt.Fprintf(&b, "This issue also changes the companion repository `%s`, in this run and this session. "+
 		"Its checkout is `%s`, on the branch `%s`; edit it there, next to this repository.\n\n",
 		c.spec.Project, CompanionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
-	fmt.Fprintf(&b, "Allowed paths (gitignore-style): %s\n\n", inlineCodeList(c.spec.Paths))
-	b.WriteString("Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), " +
-		"or one that adds a symlink or a submodule fails the run, and neither repository is pushed.\n\n")
+	if len(c.spec.Paths) == 0 {
+		fmt.Fprintf(&b, "Allowed paths: %s.\n\n", companionWholeTreeText)
+		b.WriteString("A change to CI configuration (`.gitlab-ci.yml`, `.gitlab/`) or `.gitmodules`, one that adds a symlink or a submodule, " +
+			"a merge commit, or more than 1 MiB of new files fails the run, and neither repository is pushed.\n\n")
+	} else {
+		fmt.Fprintf(&b, "Allowed paths (gitignore-style): %s\n\n", inlineCodeList(c.spec.Paths))
+		b.WriteString("Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), " +
+			"or one that adds a symlink or a submodule fails the run, and neither repository is pushed.\n\n")
+	}
 	b.WriteString("The companion's merge request lands only after the change in this repository is merged and released, " +
 		"so the companion change may rely on it.\n\n")
 	b.WriteString("Commit, push and open merge requests in neither checkout: the runner commits and pushes both, " +

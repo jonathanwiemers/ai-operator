@@ -73,7 +73,7 @@ func buildTreesReviewPrompt(b *strings.Builder, in reviewInput, maxInline int) {
 		fmt.Fprintf(b, "The diffs of both trees are too large to include. Inspect this one with `git diff origin/%s...HEAD -- <file>`.\n\n", in.base)
 	}
 	fmt.Fprintf(b, "## Tree: companion (%s, allowed paths: %s; lands after the home change is released)\n\n",
-		inertText(c.project), inlineCodeList(c.paths))
+		inertText(c.project), companionPathsText(c.paths))
 	fmt.Fprintf(b, "Its checkout is `%s`.\n\n", c.dir)
 	fmt.Fprintf(b, "### Changed files\n\n```\n%s\n```\n", c.stat)
 	if inline {
