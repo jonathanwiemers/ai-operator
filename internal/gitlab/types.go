@@ -56,6 +56,10 @@ type Project struct {
 	DefaultBranch     string `json:"default_branch"`
 	HTTPURLToRepo     string `json:"http_url_to_repo"`
 	WebURL            string `json:"web_url"`
+	Archived          bool   `json:"archived"`
+	// LastActivityAt is the project's last activity; nil when GitLab does
+	// not return it.
+	LastActivityAt *time.Time `json:"last_activity_at"`
 }
 
 // Milestone is a GitLab project milestone.

@@ -532,6 +532,15 @@ func (in *AgentProjectStatus) DeepCopyInto(out *AgentProjectStatus) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.CompanionProjects != nil {
+		in, out := &in.CompanionProjects, &out.CompanionProjects
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
+	if in.CompanionProjectsAt != nil {
+		in, out := &in.CompanionProjectsAt, &out.CompanionProjectsAt
+		*out = (*in).DeepCopy()
+	}
 	if in.Conditions != nil {
 		in, out := &in.Conditions, &out.Conditions
 		*out = make([]metav1.Condition, len(*in))

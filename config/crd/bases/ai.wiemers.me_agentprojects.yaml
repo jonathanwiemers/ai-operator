@@ -2989,6 +2989,27 @@ spec:
                     format: date-time
                     type: string
                 type: object
+              companionProjects:
+                description: |-
+                  CompanionProjects are the projects an issue of this project may
+                  change besides its own, by full path (normalized), newest activity
+                  first, at most MaxCompanionProjects: the cluster's allowed projects
+                  (--cross-repo-allowed-projects) that exist and are not archived,
+                  without the home project and the never-listed ones. Glob entries are
+                  listed through the group of their leading segments. Refreshed at most
+                  every CompanionProjectsRefresh; empty when the allow-list is. It is
+                  what the planner, the plan chat and the Desk offer, not a gate:
+                  ResolveCompanion decides whether a project may be a companion.
+                items:
+                  type: string
+                maxItems: 200
+                type: array
+                x-kubernetes-list-type: atomic
+              companionProjectsAt:
+                description: CompanionProjectsAt is when CompanionProjects was last
+                  refreshed.
+                format: date-time
+                type: string
               companions:
                 description: |-
                   Companions tracks the companion merge requests whose home merge

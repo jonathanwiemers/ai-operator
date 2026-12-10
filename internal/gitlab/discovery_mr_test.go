@@ -10,7 +10,7 @@ import (
 )
 
 const projectsField = `projects(includeSubgroups: true, first: 100, after: $pCursor) {
-      nodes { fullPath archived milestones(state: active, first: 20) { nodes { iid title description updatedAt } } }
+      nodes { fullPath archived lastActivityAt milestones(state: active, first: 20) { nodes { iid title description updatedAt } } }
       pageInfo { hasNextPage endCursor }
     }`
 

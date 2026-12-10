@@ -29,9 +29,12 @@ type GroupDiscovery struct {
 // DiscoveryMilestones active milestones. Archived projects are returned; the
 // caller filters them out.
 type DiscoveredProject struct {
-	FullPath   string
-	Archived   bool
-	Milestones []DiscoveredMilestone
+	FullPath string
+	Archived bool
+	// LastActivityAt is the project's last activity; zero when GitLab does
+	// not return it.
+	LastActivityAt time.Time
+	Milestones     []DiscoveredMilestone
 	// MilestonesTruncated: the project may have more active milestones than
 	// Milestones holds.
 	MilestonesTruncated bool
@@ -110,9 +113,10 @@ type gqlDiscovery struct {
 		Group           *struct {
 			Projects *struct {
 				Nodes []struct {
-					FullPath   string `json:"fullPath"`
-					Archived   bool   `json:"archived"`
-					Milestones struct {
+					FullPath       string     `json:"fullPath"`
+					Archived       bool       `json:"archived"`
+					LastActivityAt *time.Time `json:"lastActivityAt"`
+					Milestones     struct {
 						Nodes []struct {
 							IID         string    `json:"iid"`
 							Title       string    `json:"title"`
@@ -217,6 +221,9 @@ func (c *Client) DiscoverGroup(ctx context.Context, group string, opts DiscoverO
 			}
 			for _, n := range g.Projects.Nodes {
 				p := DiscoveredProject{FullPath: n.FullPath, Archived: n.Archived}
+				if n.LastActivityAt != nil {
+					p.LastActivityAt = *n.LastActivityAt
+				}
 				for _, m := range n.Milestones.Nodes {
 					iid, err := strconv.ParseInt(m.IID, 10, 64)
 					if err != nil {
@@ -287,7 +294,7 @@ func discoveryQuery(group, label string, projects, issues, mrs connection) (stri
 		params = append(params, "$pCursor: String")
 		vars["pCursor"] = nullable(projects.cursor)
 		fields = append(fields, `projects(includeSubgroups: true, first: 100, after: $pCursor) {
-      nodes { fullPath archived milestones(state: active, first: 20) { nodes { iid title description updatedAt } } }
+      nodes { fullPath archived lastActivityAt milestones(state: active, first: 20) { nodes { iid title description updatedAt } } }
       pageInfo { hasNextPage endCursor }
     }`)
 	}

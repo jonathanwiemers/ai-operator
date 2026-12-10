@@ -86,6 +86,7 @@ func TestDiscoverGroupPaginates(t *testing.T) {
 				t.Errorf("label = %v", req.Variables["label"])
 			}
 			nodes := projectNodes(0, 100)
+			nodes[0]["lastActivityAt"] = "2026-12-01T08:30:00Z"
 			nodes[0]["milestones"] = map[string]any{"nodes": []any{map[string]any{
 				"iid": "7", "title": "M7", "description": "/agent spec\n\nGoal", "updatedAt": "2026-11-16T10:00:00Z",
 			}}}
@@ -116,7 +117,7 @@ func TestDiscoverGroupPaginates(t *testing.T) {
 		t.Fatalf("%d requests, Posts %d, want 2", len(*reqs), got.Posts)
 	}
 	first, second := (*reqs)[0].Query, (*reqs)[1].Query
-	for _, want := range []string{"projects(", "issues(", "queryComplexity", "reference(full: true)", "milestones(state: active, first: 20)"} {
+	for _, want := range []string{"projects(", "issues(", "queryComplexity", "reference(full: true)", "milestones(state: active, first: 20)", "lastActivityAt"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("first query lacks %q:\n%s", want, first)
 		}
@@ -132,6 +133,12 @@ func TestDiscoverGroupPaginates(t *testing.T) {
 	}
 	if !got.Projects[3].Archived || got.Projects[4].Archived {
 		t.Errorf("archived flags: p3 %v, p4 %v", got.Projects[3].Archived, got.Projects[4].Archived)
+	}
+	if at := got.Projects[0].LastActivityAt; !at.Equal(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)) {
+		t.Errorf("p0 lastActivityAt = %v", at)
+	}
+	if at := got.Projects[1].LastActivityAt; !at.IsZero() {
+		t.Errorf("p1 without lastActivityAt = %v, want zero", at)
 	}
 	wantM := DiscoveredMilestone{IID: 7, Title: "M7", Description: "/agent spec\n\nGoal", UpdatedAt: time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)}
 	if ms := got.Projects[0].Milestones; len(ms) != 1 || ms[0] != wantM {

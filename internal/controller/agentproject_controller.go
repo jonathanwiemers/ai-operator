@@ -419,6 +419,11 @@ func (r *AgentProjectReconciler) sync(ctx context.Context, project *aiv1.AgentPr
 		return err
 	}
 	defer countGitLabRequests(project.Name, gl)
+	// Before the poll's steps, so none of their errors holds the list up;
+	// it reads GitLab at most every 15 minutes and never fails the poll.
+	// The listing is a read-only GraphQL query on the unguarded client.
+	disc, _ := raw.(gitlab.Discoverer)
+	r.refreshCompanionProjects(ctx, gl, disc, project, spec)
 	if c, ok := gl.(interface{ Stats() gitlab.Stats }); ok {
 		// What a poll costs GitLab; retries mean it pushed back.
 		defer func() {

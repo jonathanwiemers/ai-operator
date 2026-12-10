@@ -999,3 +999,20 @@ func TestCreateReleaseBody(t *testing.T) {
 		t.Errorf("body = %s, want %s", body, want)
 	}
 }
+
+func TestGetProjectDecodesArchivedAndActivity(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/api/v4/projects/grp%2Fapp" {
+			t.Errorf("unexpected path %s", r.URL.EscapedPath())
+		}
+		_, _ = io.WriteString(w, `{"id":5,"path_with_namespace":"grp/app","archived":true,"last_activity_at":"2026-12-01T08:30:00.123Z"}`)
+	}))
+	defer srv.Close()
+	p, err := New(srv.URL, "tok").GetProject(context.Background(), "grp/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Archived || p.LastActivityAt == nil || !p.LastActivityAt.Equal(time.Date(2026, 12, 1, 8, 30, 0, 123e6, time.UTC)) {
+		t.Errorf("project = %+v, want archived with last activity 2026-12-01T08:30:00.123Z", p)
+	}
+}

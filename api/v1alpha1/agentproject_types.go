@@ -862,9 +862,34 @@ type AgentProjectStatus struct {
 	// +optional
 	Releases []ReleaseRecord `json:"releases,omitempty"`
 
+	// CompanionProjects are the projects an issue of this project may
+	// change besides its own, by full path (normalized), newest activity
+	// first, at most MaxCompanionProjects: the cluster's allowed projects
+	// (--cross-repo-allowed-projects) that exist and are not archived,
+	// without the home project and the never-listed ones. Glob entries are
+	// listed through the group of their leading segments. Refreshed at most
+	// every CompanionProjectsRefresh; empty when the allow-list is. It is
+	// what the planner, the plan chat and the Desk offer, not a gate:
+	// ResolveCompanion decides whether a project may be a companion.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=200
+	CompanionProjects []string `json:"companionProjects,omitempty"`
+
+	// CompanionProjectsAt is when CompanionProjects was last refreshed.
+	// +optional
+	CompanionProjectsAt *metav1.Time `json:"companionProjectsAt,omitempty"`
+
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
+
+// MaxCompanionProjects bounds AgentProjectStatus.CompanionProjects.
+const MaxCompanionProjects = 200
+
+// CompanionProjectsRefresh is how often AgentProjectStatus.CompanionProjects
+// is read from GitLab at most.
+const CompanionProjectsRefresh = 15 * time.Minute
 
 // MaxCommandReplies bounds CommandRepliesStatus.Replied.
 const MaxCommandReplies = 200

@@ -2522,10 +2522,39 @@ export interface AgentProjectStatus {
    */
   releases?: ReleaseRecord[];
   /**
+   * CompanionProjects are the projects an issue of this project may
+   * change besides its own, by full path (normalized), newest activity
+   * first, at most MaxCompanionProjects: the cluster's allowed projects
+   * (--cross-repo-allowed-projects) that exist and are not archived,
+   * without the home project and the never-listed ones. Glob entries are
+   * listed through the group of their leading segments. Refreshed at most
+   * every CompanionProjectsRefresh; empty when the allow-list is. It is
+   * what the planner, the plan chat and the Desk offer, not a gate:
+   * ResolveCompanion decides whether a project may be a companion.
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=200
+   */
+  companionProjects?: string[];
+  /**
+   * CompanionProjectsAt is when CompanionProjects was last refreshed.
+   * +optional
+   */
+  companionProjectsAt?: string;
+  /**
    * +optional
    */
   conditions?: Condition[];
 }
+/**
+ * MaxCompanionProjects bounds AgentProjectStatus.CompanionProjects.
+ */
+export const MaxCompanionProjects = 200;
+/**
+ * CompanionProjectsRefresh is how often AgentProjectStatus.CompanionProjects
+ * is read from GitLab at most.
+ */
+export const CompanionProjectsRefresh = 15 * 60_000_000_000;
 /**
  * MaxCommandReplies bounds CommandRepliesStatus.Replied.
  */
