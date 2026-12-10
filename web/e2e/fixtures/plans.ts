@@ -87,7 +87,7 @@ const waitingPlan: PlanView = {
   decisions: [],
   decisionsPending: 0,
   webSources: [],
-  companionTargets: [],
+  companionProjects: [],
 }
 const waitingChat: ChatPage = { messages: [] }
 
@@ -112,7 +112,7 @@ const webPlan: PlanView = {
     lastAt: ago(10 + i),
     usedFor: `Note ${i + 1}`,
   })),
-  companionTargets: [],
+  companionProjects: [],
 }
 const webChat: ChatPage = {
   messages: [

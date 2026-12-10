@@ -79,14 +79,6 @@ type PlanDraftView struct {
 	Companions []string `json:"companions"`
 }
 
-// PlanCompanionTarget is one of the project's spec.crossRepo.targets, which
-// the create dialog offers as a repo line.
-type PlanCompanionTarget struct {
-	Project   string   `json:"project"`
-	Paths     []string `json:"paths"`
-	AutoMerge bool     `json:"autoMerge"`
-}
-
 // PlanMilestone is where a plan's created milestone stands, from its row
 // on the milestones dashboard. Stored: the row is the history snapshot's.
 type PlanMilestone struct {
@@ -112,8 +104,8 @@ type PlanView struct {
 	DecisionsPending int                 `json:"decisionsPending"`
 	// WebSources are the web pages the plan's research used, ranked; never null.
 	WebSources []aiv1.PlanWebSource `json:"webSources"`
-	// CompanionTargets are the project's companion targets, never null.
-	CompanionTargets []PlanCompanionTarget `json:"companionTargets"`
+	// CompanionProjects are the project's status.companionProjects, never null.
+	CompanionProjects []string `json:"companionProjects"`
 }
 
 func (s *Server) planItem(pl *aiv1.AgentPlan, steer bool) PlanListItem {
@@ -299,7 +291,7 @@ func (s *Server) setPlanMilestones(ctx context.Context, items []PlanListItem, vi
 }
 
 // planView is the view of pl, a plan of the project ap (nil: no companion
-// targets).
+// projects).
 func (s *Server) planView(pl *aiv1.AgentPlan, ap *aiv1.AgentProject, steer bool) PlanView {
 	drafts := []PlanDraftView{}
 	for _, d := range pl.DraftList() {
@@ -307,15 +299,13 @@ func (s *Server) planView(pl *aiv1.AgentPlan, ap *aiv1.AgentProject, steer bool)
 			CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0), CreatedMilestoneURL: d.CreatedMilestoneURL, Creating: d.CreatedMilestoneIID < 0,
 			Companions: append([]string{}, d.Companions...)})
 	}
-	targets := []PlanCompanionTarget{}
-	if ap != nil && ap.Spec.CrossRepo != nil {
-		for _, t := range ap.Spec.CrossRepo.Targets {
-			targets = append(targets, PlanCompanionTarget{Project: t.Project, Paths: append([]string{}, t.Paths...), AutoMerge: t.AutoMerge})
-		}
+	projects := []string{}
+	if ap != nil {
+		projects = append(projects, ap.Status.CompanionProjects...)
 	}
 	return PlanView{PlanListItem: s.planItem(pl, steer), Drafts: drafts,
 		Decisions: append([]aiv1.PlanDecision{}, pl.Status.Decisions...), DecisionsPending: planDecisionsPending(pl.Status.Decisions),
-		WebSources: append([]aiv1.PlanWebSource{}, pl.Status.WebSources...), CompanionTargets: targets}
+		WebSources: append([]aiv1.PlanWebSource{}, pl.Status.WebSources...), CompanionProjects: projects}
 }
 
 // Limits of the plans owners start from the Desk.

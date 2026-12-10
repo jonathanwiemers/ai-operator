@@ -43,7 +43,7 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 		Spec        bool   `json:"spec"`
 		Autopilot   bool   `json:"autopilot"`
 		// Repos are the companion repo lines, each one of the project's
-		// spec.crossRepo.targets.
+		// status.companionProjects; the dialogs no longer send them.
 		Repos []milestoneRepo `json:"repos"`
 	}
 	pl, _, ok := s.ownPlan(w, r, 8*maxFollowUpDescription, &req) // JSON escapes a byte in up to 6
@@ -258,28 +258,23 @@ func planMilestoneOwners(ap *aiv1.AgentProject, tasks []aiv1.AgentTask, user str
 const maxCompanionRepos = 10
 
 // companionRepos checks the repo lines a create from a plan asks for: each
-// names one of ap's companion targets, once, at most maxCompanionRepos.
-// It returns them in request order with the target's project name, or why
-// the request is refused.
+// names one of ap's status.companionProjects, once, at most
+// maxCompanionRepos. It returns them in request order with the normalized
+// project name, or why the request is refused. merge is accepted and ignored.
 func companionRepos(ap *aiv1.AgentProject, req []milestoneRepo) ([]milestoneRepo, string) {
 	if len(req) > maxCompanionRepos {
 		return nil, fmt.Sprintf("name at most %d companion repositories", maxCompanionRepos)
 	}
-	var targets []aiv1.CrossRepoTarget
-	if ap.Spec.CrossRepo != nil {
-		targets = ap.Spec.CrossRepo.Targets
-	}
 	out := make([]milestoneRepo, 0, len(req))
 	for _, r := range req {
 		p := aiv1.NormalizeProject(r.Project)
-		i := slices.IndexFunc(targets, func(t aiv1.CrossRepoTarget) bool { return aiv1.NormalizeProject(t.Project) == p })
 		switch {
-		case i < 0:
-			return nil, fmt.Sprintf("`%s` is no companion target of the project", r.Project)
-		case slices.ContainsFunc(out, func(o milestoneRepo) bool { return aiv1.NormalizeProject(o.Project) == p }):
+		case !slices.ContainsFunc(ap.Status.CompanionProjects, func(c string) bool { return aiv1.NormalizeProject(c) == p }):
+			return nil, fmt.Sprintf("`%s` is not one of the project's companion projects", r.Project)
+		case slices.ContainsFunc(out, func(o milestoneRepo) bool { return o.Project == p }):
 			return nil, fmt.Sprintf("`%s` is named twice", r.Project)
 		}
-		out = append(out, milestoneRepo{Project: targets[i].Project, Merge: r.Merge})
+		out = append(out, milestoneRepo{Project: p})
 	}
 	return out, ""
 }

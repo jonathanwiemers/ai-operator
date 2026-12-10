@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  draftRepos,
   planDraftsCreated,
   planHeaderLines,
   planMilestoneLink,
@@ -107,16 +106,6 @@ test('planHeaderLines: markers per toggle, then the owners lines', () => {
   assert.deepEqual(planHeaderLines(false, true)[0], '/agent autopilot')
   assert.equal(planHeaderLines(false, false).length, 2)
   assert.match(planHeaderLines(true, false)[1], /^\/agent owners /)
-  assert.deepEqual(planHeaderLines(false, false, [{ project: 'a/infra', merge: true }, { project: 'a/docs', merge: false }]).slice(2),
-    ['/agent repo a/infra merge', '/agent repo a/docs'])
-})
-
-test('draftRepos: companions that are targets, in target order, merge from autoMerge', () => {
-  const targets = [{ project: 'jo.wiemers/infra/cluster', paths: [], autoMerge: true }, { project: 'acme/docs', paths: [], autoMerge: false }]
-  assert.deepEqual(draftRepos(['acme/docs', 'Jo.Wiemers/infra/cluster/', 'acme/gone'], targets),
-    [{ project: 'jo.wiemers/infra/cluster', merge: true }, { project: 'acme/docs', merge: false }])
-  assert.deepEqual(draftRepos(undefined, targets), [])
-  assert.deepEqual(draftRepos(['acme/docs'], []), [])
 })
 
 test('planDraftsCreated: N of M for several drafts, the milestones after the first', () => {

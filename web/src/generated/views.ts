@@ -1804,15 +1804,6 @@ export interface PlanDraftView {
   companions: string[];
 }
 /**
- * PlanCompanionTarget is one of the project's spec.crossRepo.targets, which
- * the create dialog offers as a repo line.
- */
-export interface PlanCompanionTarget {
-  project: string;
-  paths: string[];
-  autoMerge: boolean;
-}
-/**
  * PlanMilestone is where a plan's created milestone stands, from its row
  * on the milestones dashboard. Stored: the row is the history snapshot's.
  */
@@ -1849,9 +1840,9 @@ export interface PlanView extends PlanListItem {
    */
   webSources: aiv1.PlanWebSource[];
   /**
-   * CompanionTargets are the project's companion targets, never null.
+   * CompanionProjects are the project's status.companionProjects, never null.
    */
-  companionTargets: PlanCompanionTarget[];
+  companionProjects: string[];
 }
 
 //////////

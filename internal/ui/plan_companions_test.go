@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"net/http"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,18 +12,14 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
-// withCompanionTargets gives shop the companion targets of the %82 replay:
-// an infra repo with autoMerge and a docs repo without.
-func withCompanionTargets(t *testing.T, env *testEnv) {
+// withCompanionProjects gives shop two companion projects in its status.
+func withCompanionProjects(t *testing.T, env *testEnv) {
 	t.Helper()
 	var ap aiv1.AgentProject
 	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: "shop"}, &ap); err != nil {
 		t.Fatal(err)
 	}
-	ap.Spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{
-		{Project: "jo.wiemers/infra/cluster", Paths: []string{"clusters/"}, AutoMerge: true},
-		{Project: "acme/docs", Paths: []string{"docs/"}},
-	}}
+	ap.Status.CompanionProjects = []string{"jo.wiemers/infra/cluster", "acme/docs"}
 	if err := env.reader.Update(context.Background(), &ap); err != nil {
 		t.Fatal(err)
 	}
@@ -33,24 +28,24 @@ func withCompanionTargets(t *testing.T, env *testEnv) {
 func TestPlanViewCompanions(t *testing.T) {
 	env, _ := planSteerer(t)
 	var v PlanView
-	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || v.CompanionTargets == nil || len(v.CompanionTargets) != 0 {
-		t.Fatalf("without targets: %d %+v", code, v.CompanionTargets)
+	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || v.CompanionProjects == nil || len(v.CompanionProjects) != 0 {
+		t.Fatalf("without targets: %d %+v", code, v.CompanionProjects)
 	}
-	withCompanionTargets(t, env)
+	withCompanionProjects(t, env)
 	pl := env.getPlan(t, "shop-plan-new")
 	pl.Status.Drafts = []aiv1.PlanDraft{{Key: 1, Title: "Web", Draft: "x", Revision: 1, Companions: []string{"jo.wiemers/infra/cluster"}}}
 	if err := env.reader.Status().Update(context.Background(), pl); err != nil {
 		t.Fatal(err)
 	}
-	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || len(v.CompanionTargets) != 2 ||
-		!reflect.DeepEqual(v.CompanionTargets[0], PlanCompanionTarget{Project: "jo.wiemers/infra/cluster", Paths: []string{"clusters/"}, AutoMerge: true}) || !slices.Equal(firstDraft(v).Companions, []string{"jo.wiemers/infra/cluster"}) {
-		t.Fatalf("with targets: %d %+v %+v", code, v.CompanionTargets, v.Drafts)
+	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || !slices.Equal(v.CompanionProjects, []string{"jo.wiemers/infra/cluster", "acme/docs"}) ||
+		!slices.Equal(firstDraft(v).Companions, []string{"jo.wiemers/infra/cluster"}) {
+		t.Fatalf("with targets: %d %+v %+v", code, v.CompanionProjects, v.Drafts)
 	}
 }
 
 func TestPlanMilestoneRepos(t *testing.T) {
 	env, fake := planSteerer(t)
-	withCompanionTargets(t, env)
+	withCompanionProjects(t, env)
 	body := planMilestoneBody(true, true)
 	body["description"] = "## Goal\n\nRefunds.\n/agent repo jo.wiemers/infra/cluster\n/agent repo other/repo\n"
 	body["repos"] = []map[string]any{{"project": "acme/docs", "merge": false}, {"project": "Jo.Wiemers/infra/cluster/", "merge": true}}
@@ -58,7 +53,7 @@ func TestPlanMilestoneRepos(t *testing.T) {
 		t.Fatalf("create: %d %v", code, out)
 	}
 	desc := fake.Milestones[0].Description
-	if !strings.HasSuffix(desc, "\n/agent repo acme/docs\n/agent repo jo.wiemers/infra/cluster merge") ||
+	if !strings.HasSuffix(desc, "\n/agent repo acme/docs\n/agent repo jo.wiemers/infra/cluster") ||
 		strings.Count(desc, "infra/cluster") != 1 || !strings.Contains(desc, "/agent repo other/repo\n") {
 		t.Errorf("description:\n%s", desc)
 	}
@@ -75,15 +70,15 @@ func TestPlanMilestoneReposRefused(t *testing.T) {
 		targets bool
 		want    string
 	}{
-		"unknown":    {[]map[string]any{{"project": "acme/other"}}, true, "`acme/other` is no companion target of the project"},
-		"no targets": {[]map[string]any{infra}, false, "`jo.wiemers/infra/cluster` is no companion target of the project"},
+		"unknown":    {[]map[string]any{{"project": "acme/other"}}, true, "`acme/other` is not one of the project's companion projects"},
+		"no targets": {[]map[string]any{infra}, false, "`jo.wiemers/infra/cluster` is not one of the project's companion projects"},
 		"duplicate":  {[]map[string]any{infra, {"project": "jo.wiemers/infra/cluster/"}}, true, "`jo.wiemers/infra/cluster/` is named twice"},
 		"too many":   {many, true, "name at most 10 companion repositories"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env, fake := planSteerer(t)
 			if c.targets {
-				withCompanionTargets(t, env)
+				withCompanionProjects(t, env)
 			}
 			body := planMilestoneBody(true, true)
 			body["repos"] = c.repos
