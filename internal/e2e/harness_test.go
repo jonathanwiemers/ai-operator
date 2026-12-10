@@ -431,6 +431,8 @@ func (e *env) runner(task string) *runner.Runner {
 		Exchange:  exchange,
 		Log:       e.logs.logger().WithName("runner").WithValues("task", task),
 		Now:       e.clock.Now,
+		// What the operator passes in AI_CROSS_REPO_* (crossRepoLists.env).
+		CrossRepo: runner.CrossRepo{Allowed: e.r.CrossRepoAllowed, Never: e.r.CrossRepoNever, Limits: e.r.CrossRepoPathLimits},
 	}
 	e.runners[task] = r
 	return r

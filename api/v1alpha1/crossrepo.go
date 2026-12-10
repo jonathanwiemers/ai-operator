@@ -192,18 +192,6 @@ const RepoLabelPrefix = "agent-repo::"
 // project.
 const CompanionMRLabel = "agent::companion"
 
-// FindCrossRepoTarget returns the target of project among targets,
-// compared as NormalizeProject does.
-func FindCrossRepoTarget(targets []CrossRepoTarget, project string) (CrossRepoTarget, bool) {
-	p := NormalizeProject(project)
-	for _, t := range targets {
-		if p != "" && NormalizeProject(t.Project) == p {
-			return t, true
-		}
-	}
-	return CrossRepoTarget{}, false
-}
-
 // ReviewHeads is what spec.source.reviewFor names for a re-review: the
 // pushed home head, and with a companion that has a pushed head
 // "<home>+<companion>". A new companion head with the home head unchanged

@@ -69,6 +69,9 @@ type Runner struct {
 	// Cursor reads Cursor's usage (CURSOR_API_KEY), so cursor roles with a
 	// fallback skip the slow pool; nil: never checked.
 	Cursor *cursorusage.CursorUsage
+	// CrossRepo is the cluster's companion gate (CrossRepoFromEnv); zero
+	// without an allow-list.
+	CrossRepo CrossRepo
 
 	// projectStatus is the project's status at the start of the current
 	// run; it carries the project-wide usage limits.

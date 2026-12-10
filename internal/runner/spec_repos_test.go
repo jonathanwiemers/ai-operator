@@ -32,7 +32,7 @@ func (p *repoPlanEngine) Run(_ context.Context, inv Invocation) (*Result, error)
 // runCompanionSpec runs a spec task of group/app whose milestone has the
 // given repo lines, with group/infra a target, and returns the planner's
 // prompt.
-func runCompanionSpec(t *testing.T, repos []aiv1.MilestoneRepo) (string, *gitlabfake.Projects, *Runner) {
+func runCompanionSpec(t *testing.T, gate CrossRepo, repos []aiv1.MilestoneRepo) (string, *gitlabfake.Projects, *Runner) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
@@ -62,6 +62,7 @@ func runCompanionSpec(t *testing.T, repos []aiv1.MilestoneRepo) (string, *gitlab
 		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"},
 			CrossRepo: &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}},
+		Status: aiv1.AgentProjectStatus{CompanionProjects: []string{"group/infra", "group/docs", "group/secrets"}},
 	}
 	task := &aiv1.AgentTask{
 		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-turn-it-on", Namespace: "agents"},
@@ -72,6 +73,7 @@ func runCompanionSpec(t *testing.T, repos []aiv1.MilestoneRepo) (string, *gitlab
 		WithStatusSubresource(&aiv1.AgentTask{}).Build()
 	engine := &repoPlanEngine{}
 	r := newTestRunner(t, tmp, k8s, gl, engine, task.Name)
+	r.CrossRepo = gate
 	if ran, err := r.Step(context.Background()); err != nil || !ran {
 		t.Fatalf("ran=%v err=%v", ran, err)
 	}
@@ -81,15 +83,21 @@ func runCompanionSpec(t *testing.T, repos []aiv1.MilestoneRepo) (string, *gitlab
 	return engine.calls[0].Prompt, gl, r
 }
 
+// specGate allows group/** except group/secrets, with a path limit for
+// group/infra.
+var specGate = CrossRepo{Allowed: []string{"group/**"}, Never: []string{"group/secrets"},
+	Limits: []aiv1.PathLimit{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}
+
 func TestSpecGivesThePlannerTheCompanionAndLabelsItsItems(t *testing.T) {
-	prompt, gl, r := runCompanionSpec(t, []aiv1.MilestoneRepo{{Project: "group/infra", Merge: true}})
-	for _, want := range []string{"## Companion repositories", "### group/infra", "Allowed paths: `clusters/app/`", "clusters/app/release.yaml"} {
+	prompt, gl, r := runCompanionSpec(t, specGate, []aiv1.MilestoneRepo{{Project: "group/infra", Merge: true}})
+	for _, want := range []string{"## Companion repositories", "### group/infra", "Allowed paths: `clusters/app/`", "clusters/app/release.yaml",
+		"### Other allowed projects", "- `group/docs`\n"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, prompt)
 		}
 	}
-	if strings.Contains(prompt, "clusters/db/x.yaml") {
-		t.Errorf("a file outside the allowed paths is shown:\n%s", prompt)
+	if strings.Contains(prompt, "clusters/db/x.yaml") || strings.Contains(prompt, "group/secrets") {
+		t.Errorf("a file outside the allowed paths or a never-listed project is shown:\n%s", prompt)
 	}
 	if !strings.Contains(stepsText(r), "read companion trees") {
 		t.Errorf("steps: %v", stepNames(r.run))
@@ -100,22 +108,35 @@ func TestSpecGivesThePlannerTheCompanionAndLabelsItsItems(t *testing.T) {
 	}
 }
 
-func TestSpecPromptWithoutRepoLinesIsUnchanged(t *testing.T) {
+// Without a repo line no tree is read, and the plan still gets an allowed
+// project.
+func TestSpecWithoutRepoLinesListsTheAllowedProjects(t *testing.T) {
+	prompt, gl, r := runCompanionSpec(t, specGate, nil)
+	if !strings.Contains(prompt, "### Other allowed projects") || !strings.Contains(prompt, "- `group/infra` (allowed paths: `clusters/app/`)\n") ||
+		strings.Contains(prompt, "release.yaml") || strings.Contains(stepsText(r), "read companion trees") {
+		t.Fatalf("steps %v, prompt:\n%s", stepNames(r.run), prompt)
+	}
+	if !gl.Default.Issues[1].HasLabel(infraLabel) {
+		t.Fatalf("labels: %v", gl.Default.Issues[1].Labels)
+	}
+}
+
+func TestSpecPromptWithoutAllowListIsUnchanged(t *testing.T) {
 	want := buildSpecPrompt(&gitlab.Milestone{Title: "Turn it on",
 		Description: rules.Spec("/agent spec\n/agent repo group/infra merge\nBuild it and turn it on.", "/agent")},
 		nil, aiv1.DefaultProfiles(), aiv1.DefaultMaxMRLines, false)
 	for name, repos := range map[string][]aiv1.MilestoneRepo{
 		"no lines":       nil,
 		"only bad lines": {{Project: "group/infra", Problem: "no valid target", Line: "/agent repo group/infra"}},
-		"no such target": {{Project: "group/other"}},
+		"a line":         {{Project: "group/infra", Merge: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			prompt, gl, _ := runCompanionSpec(t, repos)
+			prompt, gl, _ := runCompanionSpec(t, CrossRepo{}, repos)
 			if prompt != want {
 				t.Fatalf("prompt changed:\n got %q\nwant %q", prompt, want)
 			}
 			if l := repoLabel(gl.Default.Issues[1].Labels); l != "" {
-				t.Fatalf("a repo outside the milestone's targets gave label %q", l)
+				t.Fatalf("without an allow-list a repo gave label %q", l)
 			}
 		})
 	}

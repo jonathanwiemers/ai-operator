@@ -17,78 +17,92 @@ import (
 )
 
 // The planner's side of companion repositories (docs/specs/
-// cross-repo-changes.spec.md, decision 4): it sees the milestone's targets
-// and sets "repo" on the plan items that change one, and applyPlan gives
-// those issues the label agent-repo::<project>.
+// any-allowed-project.spec.md, decisions 3 and 8): it sees the projects the
+// cluster allows, the milestone's pinned ones with their tree, and sets
+// "repo" on the plan items that change one; applyPlan gives those issues the
+// label agent-repo::<project>.
 
-// maxTreeEntries caps the files the planner is shown of all companion
+// maxTreeEntries caps the entries the planner is shown of all companion
 // trees together.
 const maxTreeEntries = 200
 
 // planTarget is a companion repository the planner may set on plan items.
 type planTarget struct {
-	// Project is the companion's full path, as the target names it.
+	// Project is the companion's full path, normalized.
 	Project string
-	// Paths is the target's allow-list.
+	// Paths is the cluster's path limit for it, nil for the whole tree
+	// (minus the runner's fixed guard).
 	Paths []string
+	// Pinned: a milestone repo line names it, so the planner gets its tree.
+	Pinned bool
 }
 
-// planTargets returns the milestone's companion repositories: its repo
-// lines that count (the operator checked them against the valid targets
-// and left no problem) with their target in spec.crossRepo.
-func planTargets(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec) []planTarget {
-	if spec.CrossRepo == nil {
+// planTargets returns the projects the planner is offered: first the
+// milestone's repo lines that count (no problem), then the project's
+// status.companionProjects, each once and only when the cluster's gate
+// grants it. None when the cluster allows no cross-repo changes.
+func planTargets(task *aiv1.AgentTask, project *aiv1.AgentProject, gate CrossRepo) []planTarget {
+	if !gate.on() {
 		return nil
 	}
-	var out []planTarget
+	var lines []string
 	for _, rp := range task.Spec.Repos {
-		if rp.Problem != "" || rp.Project == "" {
-			continue
+		if rp.Problem == "" && rp.Project != "" {
+			lines = append(lines, rp.Project)
 		}
-		t, ok := aiv1.FindCrossRepoTarget(spec.CrossRepo.Targets, rp.Project)
-		if !ok || slices.ContainsFunc(out, func(o planTarget) bool { return aiv1.NormalizeProject(o.Project) == aiv1.NormalizeProject(t.Project) }) {
-			continue
+	}
+	home := project.Spec.GitLab.Project
+	out := gate.listed(home, lines)
+	for i := range out {
+		out[i].Pinned = true
+	}
+	for _, t := range gate.listed(home, project.Status.CompanionProjects) {
+		if !slices.ContainsFunc(out, func(o planTarget) bool { return o.Project == t.Project }) {
+			out = append(out, t)
 		}
-		out = append(out, planTarget{Project: t.Project, Paths: slices.Clone(t.Paths)})
 	}
 	return out
 }
 
-// projects returns the targets' projects.
-func targetProjects(targets []planTarget) []string {
-	out := make([]string, len(targets))
-	for i, t := range targets {
-		out[i] = t.Project
-	}
-	return out
-}
-
-// targetTree is what the planner is shown of a target's default branch.
+// targetTree is what the planner is shown of a pinned target's default
+// branch.
 type targetTree struct {
 	planTarget
 	Branch string
-	// Files are the files under the allowed paths, sorted, at most what
+	// Files are the files under the path limit, or without one the entries
+	// of the top two levels (directories end in "/"), sorted, at most what
 	// is left of maxTreeEntries; More counts the ones left out.
 	Files []string
 	More  int
+	// Cut: the listing stopped at the cap, so More is not the full count.
+	Cut bool
 	// Problem says why there is no tree.
 	Problem string
 }
 
-// readTargetTrees lists the files under the allowed paths of each target,
-// maxTreeEntries in total. The tree is best effort: a target whose tree
-// cannot be read is shown with its paths and the problem.
+// readTargetTrees lists the tree of each pinned target, maxTreeEntries in
+// total: the files under its path limit, or the top two levels without
+// one. The tree is best effort: a target whose tree cannot be read is shown
+// with its paths and the problem. Targets that are not pinned get none.
 //
-// gl carries the home project's token. The companion's own token
-// (tokenSecretRef) reaches the pod with the companion checkout; until
-// then the home token reads the tree, which works because the bot is a
+// gl carries the home project's token, which reads the tree: the bot is a
 // Maintainer of the group both projects are in, and it only reads.
 func readTargetTrees(ctx context.Context, log logr.Logger, gl gitlab.API, targets []planTarget) []targetTree {
-	out := make([]targetTree, 0, len(targets))
+	var out []targetTree
 	left := maxTreeEntries
 	for _, t := range targets {
+		if !t.Pinned {
+			continue
+		}
 		tt := targetTree{planTarget: t}
-		files, branch, err := allowedFiles(ctx, gl, t)
+		var files []string
+		var branch string
+		var err error
+		if len(t.Paths) == 0 {
+			files, branch, tt.Cut, err = topLevels(ctx, gl, t, left)
+		} else {
+			files, branch, err = allowedFiles(ctx, gl, t)
+		}
 		tt.Branch = branch
 		if err != nil {
 			log.Info("could not read a companion's tree", "project", t.Project, "error", err.Error())
@@ -134,6 +148,54 @@ func allowedFiles(ctx context.Context, gl gitlab.API, t planTarget) ([]string, s
 	return files, proj.DefaultBranch, nil
 }
 
+// topLevels lists the top two levels of the target's default branch, sorted,
+// directories with a trailing "/", and names the branch: the root's entries
+// and those of each top-level directory, without recursion. Once budget
+// entries are listed it lists no further directory, and cut says so.
+func topLevels(ctx context.Context, gl gitlab.API, t planTarget, budget int) (out []string, branch string, cut bool, err error) {
+	proj, err := gl.GetProject(ctx, t.Project)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("reading the project: %w", err)
+	}
+	var dirs []string
+	add := func(entries []gitlab.TreeEntry) {
+		for _, e := range entries {
+			if e.Type == "tree" {
+				out = append(out, e.Path+"/")
+			} else {
+				out = append(out, e.Path)
+			}
+		}
+	}
+	root, err := gl.ListRepositoryTree(ctx, t.Project, "", proj.DefaultBranch, false)
+	if err != nil && !gitlab.IsNotFound(err) {
+		return nil, proj.DefaultBranch, false, fmt.Errorf("listing %q: %w", "/", err)
+	}
+	add(root)
+	for _, e := range root {
+		if e.Type == "tree" {
+			dirs = append(dirs, e.Path)
+		}
+	}
+	for _, dir := range dirs {
+		if len(out) >= budget {
+			cut = true
+			break
+		}
+		entries, err := gl.ListRepositoryTree(ctx, t.Project, dir, proj.DefaultBranch, false)
+		if gitlab.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			slices.Sort(out)
+			return out, proj.DefaultBranch, false, fmt.Errorf("listing %q: %w", "/"+dir, err)
+		}
+		add(entries)
+	}
+	slices.Sort(out)
+	return out, proj.DefaultBranch, cut, nil
+}
+
 // treeDirs returns the directories to list for the patterns: each
 // pattern's literal prefix, without those inside another one. "" is the
 // root.
@@ -174,33 +236,61 @@ func literalDir(p string) string {
 
 // companionSection is the "Companion repositories" section of the spec
 // prompt.
-func companionSection(trees []targetTree) string {
+// prompt: the pinned targets with their trees, then the other allowed
+// projects as a list.
+func companionSection(trees []targetTree, others []planTarget) string {
 	var b strings.Builder
 	b.WriteString("## Companion repositories\n\n")
-	b.WriteString("Besides this project, an issue of this milestone may change one companion repository below, in the same run. " +
-		"Set `repo` on an item to the companion's project, exactly as named below, only when that issue must change the companion; " +
-		"leave it empty otherwise. The companion change lands after the home change is released.\n")
+	b.WriteString("Besides this project, an issue of this milestone may change one companion repository, in the same run. " +
+		"Set `repo` on an item to the companion's project only when that issue must change the companion; leave it empty otherwise. " +
+		"`repo` may be any project named below, or another project you are sure the cluster allows; " +
+		"a project the cluster refuses leaves the issue held for an owner. The companion change lands after the home change is released.\n")
 	for _, t := range trees {
-		fmt.Fprintf(&b, "\n### %s\n\nAllowed paths: %s\n", t.Project, inlineCodeList(t.Paths))
+		fmt.Fprintf(&b, "\n### %s\n\nAllowed paths: %s\n", t.Project, companionPathsText(t.Paths))
+		what := "Files under the allowed paths"
+		if len(t.Paths) == 0 {
+			what = "The top two levels (directories end in `/`)"
+		}
 		switch {
 		case t.Problem != "" && len(t.Files) == 0:
 			fmt.Fprintf(&b, "\nIts files could not be listed (%s).\n", inertText(t.Problem))
 			continue
 		case len(t.Files) == 0 && t.More == 0:
-			fmt.Fprintf(&b, "\nNo files under the allowed paths on `%s` yet.\n", t.Branch)
+			fmt.Fprintf(&b, "\nNo files on `%s` yet.\n", t.Branch)
 			continue
 		}
-		fmt.Fprintf(&b, "\nFiles under the allowed paths on `%s`:\n\n```\n", t.Branch)
+		fmt.Fprintf(&b, "\n%s on `%s`:\n\n```\n", what, t.Branch)
 		for _, f := range t.Files {
-			b.WriteString(f + "\n")
+			b.WriteString(inertText(f) + "\n") // a name cannot close the fence
 		}
-		if t.More > 0 {
+		switch {
+		case t.Cut:
+			b.WriteString("… more, not listed\n")
+		case t.More > 0:
 			fmt.Fprintf(&b, "… %d more\n", t.More)
 		}
 		b.WriteString("```\n")
 		if t.Problem != "" {
 			fmt.Fprintf(&b, "\nThe list is incomplete (%s).\n", inertText(t.Problem))
 		}
+	}
+	if len(others) > 0 {
+		b.WriteString("\n### Other allowed projects\n\nNo files are shown of these.\n\n")
+		b.WriteString(companionList(others))
+	}
+	return b.String()
+}
+
+// companionList renders targets as a markdown list: the project, and its
+// path limit when it has one.
+func companionList(targets []planTarget) string {
+	var b strings.Builder
+	for _, t := range targets {
+		fmt.Fprintf(&b, "- `%s`", t.Project)
+		if len(t.Paths) > 0 {
+			fmt.Fprintf(&b, " (allowed paths: %s)", companionPathsText(t.Paths))
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }
@@ -222,50 +312,83 @@ func inertText(s string) string {
 // the plan gave it, so a re-plan tells its own label from an owner's.
 var planRepoMarker = regexp.MustCompile(`<!-- ai-operator:plan-repo=(\S+) -->`)
 
-// companionGap is a companion the plan gave an issue that the milestone has
-// no repo line for (aiv1.PlannedIssue.MissingCompanion).
+// companionGap is a companion the plan gave an issue that the cluster
+// refuses (aiv1.PlannedIssue.MissingCompanion).
 type companionGap struct {
-	// Project is the project as the target names it, or as the plan wrote
-	// it when it is no target.
+	// Project is the project, normalized, or as the plan wrote it when it is
+	// no project path.
 	Project string
-	// Target: the project is one of the project's spec.crossRepo.targets.
-	Target bool
 }
 
-// resolveRepo checks the item's repo against the milestone's companions:
-// one of them, it is set to the companion's project as named there;
-// otherwise it is cleared, and the returned line for the plan comment says
-// so, and the gap names the dropped project and whether it is one of the
-// project's crossRepo targets.
-func resolveRepo(item *PlannedItem, companions []string, targets []aiv1.CrossRepoTarget, prefix string) (string, *companionGap) {
+// planRepos decides the companions of a plan's items: the home project and
+// the cluster's gate, and what GitLab said of each project asked so far.
+type planRepos struct {
+	home string
+	gate CrossRepo
+	// refused holds each project looked up, by normalized path: "" when
+	// GitLab found it, else why not.
+	refused map[string]string
+}
+
+// resolveRepo grants the item's repo when the gate allows it and GitLab
+// finds it, and sets it to the normalized path. Otherwise it clears it, and
+// the returned line for the plan comment names the project and the reason,
+// and the gap the project. A transient GitLab error that outlasts the
+// retries is the error.
+func (r *planRepos) resolveRepo(ctx context.Context, gl gitlab.API, item *PlannedItem) (string, *companionGap, error) {
+	if r == nil {
+		r = &planRepos{} // no gate: every repo is refused
+	}
 	repo := strings.TrimSpace(item.Repo)
 	item.Repo = ""
 	if repo == "" {
-		return "", nil
+		return "", nil, nil
 	}
-	p, ok := rules.ProjectPath(repo)
-	if ok {
-		for _, c := range companions {
-			if aiv1.NormalizeProject(c) == p {
-				item.Repo = c
-				return "", nil
+	named, reason := textutil.Truncate(inertText(repo), 100), "is no project path"
+	if p, ok := rules.ProjectPath(repo); ok {
+		named = aiv1.NormalizeProject(p)
+		var comp aiv1.CompanionSpec
+		if comp, reason = r.gate.resolve(r.home, p); reason == "" {
+			named = comp.Project
+			var err error
+			if reason, err = r.lookup(ctx, gl, comp.Project); err != nil {
+				return "", nil, err
 			}
 		}
 	}
-	named := textutil.Truncate(inertText(repo), 100)
-	if t, found := aiv1.FindCrossRepoTarget(targets, p); ok && found {
-		return fmt.Sprintf("⚠️ The plan gives this issue the companion `%s`, which the milestone has no `%s repo` line for: the issue gets no companion. "+
-			"It must not be handed over until an owner adds `%s repo %s` to the milestone (it is planned again with the companion), "+
-			"or does the change by hand and closes the issue with the done label, or drops the issue; autopilot holds it until then.",
-			t.Project, prefix, prefix, t.Project), &companionGap{Project: t.Project, Target: true}
+	if reason == "" {
+		item.Repo = named
+		return "", nil, nil
 	}
-	known := "it has none"
-	if len(companions) > 0 {
-		known = "they are " + inlineCodeList(companions)
+	return fmt.Sprintf("⚠️ The plan gives this issue the companion `%s`, but the cluster refuses it. Reason: %s. The issue gets no companion. "+
+		"Do the change by hand (then close the issue with the done label) or drop the issue; autopilot holds it until then.",
+		named, reason), &companionGap{Project: named}, nil
+}
+
+// lookup asks GitLab for project once per plan: "" when it finds it, else
+// why not. Only a transient error that outlasts the retries is an error.
+func (r *planRepos) lookup(ctx context.Context, gl gitlab.API, project string) (string, error) {
+	if reason, ok := r.refused[project]; ok {
+		return reason, nil
 	}
-	return fmt.Sprintf("⚠️ The plan named `%s` as the companion repository, which is none of the milestone's (%s): the issue gets no companion from the plan. "+
-		"It is no companion target of the project either, so the change must be done by hand (then close the issue with the done label) or the issue dropped; autopilot holds it until then.",
-		named, known), &companionGap{Project: named}
+	err := gitlab.RetryTransient(ctx, func() error {
+		_, err := gl.GetProject(ctx, project)
+		return err
+	})
+	reason := ""
+	switch {
+	case gitlab.IsTransient(err):
+		return "", fmt.Errorf("looking up the companion %s: %w", project, err)
+	case gitlab.IsNotFound(err):
+		reason = "does not exist: GitLab does not find it"
+	case err != nil:
+		reason = "cannot be read: " + textutil.Truncate(inertText(err.Error()), 200)
+	}
+	if r.refused == nil {
+		r.refused = map[string]string{}
+	}
+	r.refused[project] = reason
+	return reason, nil
 }
 
 // markCompanionGaps records applyPlan's gaps on the plan entries, by key, so
@@ -273,7 +396,7 @@ func resolveRepo(item *PlannedItem, companions []string, targets []aiv1.CrossRep
 func markCompanionGaps(plan []aiv1.PlannedIssue, gaps map[string]companionGap) {
 	for i := range plan {
 		if g, ok := gaps[plan[i].Key]; ok {
-			plan[i].MissingCompanion, plan[i].MissingCompanionTarget = g.Project, g.Target
+			plan[i].MissingCompanion = g.Project
 		}
 	}
 }

@@ -31,7 +31,7 @@ func TestApplyPlanDraftsAddUpdateUnchanged(t *testing.T) {
 		{Key: 1, Title: "  One, revised\nsecond line", Draft: "## Goal\n\nOne, revised.\n"},
 		{Key: 0, Title: "Three", Draft: "## Goal\n\nThree."},
 		{Key: 2, Title: "Ignored", Draft: "## Goal\n\nTwo."},
-	}, "new", nil)
+	}, "new", CrossRepo{}, "jo.wiemers/app")
 	if len(notes) != 0 || !maps.Equal(refused, map[int64]bool{1: false, 3: false}) {
 		t.Fatalf("notes %q, refused %v", notes, refused)
 	}
@@ -44,7 +44,7 @@ func TestApplyPlanDraftsAddUpdateUnchanged(t *testing.T) {
 		t.Fatalf("drafts (seq %d):\n%+v\nwant\n%+v", s.DraftSeq, s.Drafts, want)
 	}
 	// An empty title keeps the draft's own.
-	applyPlanDrafts(&s, map[int64]int64{3: 1}, []planTurnDraft{{Key: 3, Draft: "## Goal\n\nThree, again."}}, "new", nil)
+	applyPlanDrafts(&s, map[int64]int64{3: 1}, []planTurnDraft{{Key: 3, Draft: "## Goal\n\nThree, again."}}, "new", CrossRepo{}, "")
 	if s.Drafts[2].Title != "Three" || s.Drafts[2].Revision != 2 {
 		t.Fatalf("draft 3: %+v", s.Drafts[2])
 	}
@@ -55,7 +55,7 @@ func TestApplyPlanDraftsOwnerWinsPerDraft(t *testing.T) {
 	s := twoDrafts()
 	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 1, 2: 1}, []planTurnDraft{
 		{Key: 1, Draft: "Agent one."}, {Key: 2, Draft: "Agent two."},
-	}, "new", nil)
+	}, "new", CrossRepo{}, "")
 	if !slices.Equal(notes, []string{fmt.Sprintf(planDraftKept, 1)}) || !maps.Equal(refused, map[int64]bool{1: true, 2: false}) {
 		t.Fatalf("notes %q, refused %v", notes, refused)
 	}
@@ -88,7 +88,7 @@ func TestApplyPlanDraftsRefusals(t *testing.T) {
 			s.Drafts = s.Drafts[:4]
 		}
 		before := slices.Clone(s.Drafts)
-		notes, refused := applyPlanDrafts(&s, map[int64]int64{3: 1, 4: 1, 5: 1, 6: 1, 7: 1}, []planTurnDraft{tc.in}, "new", nil)
+		notes, refused := applyPlanDrafts(&s, map[int64]int64{3: 1, 4: 1, 5: 1, 6: 1, 7: 1}, []planTurnDraft{tc.in}, "new", CrossRepo{}, "")
 		if !slices.Equal(notes, []string{tc.note}) || !maps.Equal(refused, map[int64]bool{tc.key: true}) || !allPlanDraftsRefused(refused) {
 			t.Errorf("%s: notes %q, refused %v", name, notes, refused)
 		}
@@ -103,7 +103,7 @@ func TestApplyPlanDraftsKeyTwice(t *testing.T) {
 	s := twoDrafts()
 	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 2, 2: 1}, []planTurnDraft{
 		{Key: 1, Draft: "First."}, {Key: 1, Draft: "Second."}, {Key: 1, Draft: "First."},
-	}, "new", nil)
+	}, "new", CrossRepo{}, "")
 	if !slices.Equal(notes, []string{fmt.Sprintf(planDraftTwice, 1)}) || !maps.Equal(refused, map[int64]bool{1: false}) ||
 		s.Drafts[0].Draft != "First." || s.Drafts[0].Revision != 3 {
 		t.Fatalf("notes %q, refused %v, draft %+v", notes, refused, s.Drafts[0])
@@ -114,14 +114,14 @@ func TestApplyPlanDraftsKeyTwice(t *testing.T) {
 // change applies to it.
 func TestApplyPlanDraftsMovesOldDraft(t *testing.T) {
 	s := aiv1.AgentPlanStatus{Title: "Old", Draft: "Old words.", DraftRevision: 3, DraftBy: "owner"}
-	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 3}, []planTurnDraft{{Key: 1, Draft: "New words."}}, "new", nil)
+	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 3}, []planTurnDraft{{Key: 1, Draft: "New words."}}, "new", CrossRepo{}, "")
 	if len(notes) != 0 || !maps.Equal(refused, map[int64]bool{1: false}) || s.Draft != "" || s.DraftSeq != 1 ||
 		!reflect.DeepEqual(s.Drafts, []aiv1.PlanDraft{{Key: 1, Title: "Old", Draft: "New words.", Revision: 4, By: "agent", SHA: "new"}}) {
 		t.Fatalf("notes %q, refused %v, status %+v", notes, refused, s)
 	}
 	// Even without a change, the move happens.
 	s = aiv1.AgentPlanStatus{Draft: "Old words.", DraftRevision: 3}
-	if _, refused := applyPlanDrafts(&s, nil, nil, "new", nil); len(refused) != 0 || len(s.Drafts) != 1 || s.Drafts[0].Key != 1 || s.Draft != "" {
+	if _, refused := applyPlanDrafts(&s, nil, nil, "new", CrossRepo{}, ""); len(refused) != 0 || len(s.Drafts) != 1 || s.Drafts[0].Key != 1 || s.Draft != "" {
 		t.Fatalf("not moved: %+v", s)
 	}
 }
@@ -264,29 +264,28 @@ func TestPlanSeenFromOldRevision(t *testing.T) {
 	}
 }
 
-func companionTargets() []aiv1.CrossRepoTarget {
-	return []aiv1.CrossRepoTarget{{Project: "jo.wiemers/infra/cluster", Paths: []string{"clusters/"}, AutoMerge: true}}
-}
+// planGate allows jo.wiemers/** except jo.wiemers/secrets, home jo.wiemers/app.
+var planGate = CrossRepo{Allowed: []string{"jo.wiemers/**"}, Never: []string{"jo.wiemers/secrets"}}
 
-// A valid companion is stored as the target names it, once; an unknown one is
-// dropped with a note.
+// An allowed companion is stored normalized, once; a refused one (not
+// allowed, never-listed, home) is dropped with a note.
 func TestApplyPlanDraftsCompanions(t *testing.T) {
 	s := twoDrafts()
 	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 2}, []planTurnDraft{
-		{Key: 1, Draft: "## Goal\n\nOne, new.", Companions: []string{" Jo.Wiemers/infra/cluster ", "jo.wiemers/infra/cluster", "x/y"}},
-	}, "new", companionTargets())
+		{Key: 1, Draft: "## Goal\n\nOne, new.", Companions: []string{" Jo.Wiemers/infra/cluster ", "jo.wiemers/infra/cluster", "x/y", "jo.wiemers/secrets", "jo.wiemers/app"}},
+	}, "new", planGate, "jo.wiemers/app")
 	if !slices.Equal(s.Drafts[0].Companions, []string{"jo.wiemers/infra/cluster"}) || refused[1] {
 		t.Fatalf("drafts %+v, refused %v", s.Drafts[0], refused)
 	}
-	if want := fmt.Sprintf(planDraftNoComp, 1, "x/y"); !slices.Equal(notes, []string{want}) {
+	if want := []string{fmt.Sprintf(planDraftNoComp, 1, "x/y"), fmt.Sprintf(planDraftNoComp, 1, "jo.wiemers/secrets"), fmt.Sprintf(planDraftNoComp, 1, "jo.wiemers/app")}; !slices.Equal(notes, want) {
 		t.Fatalf("notes %q", notes)
 	}
 }
 
-// Without targets nothing is stored.
+// Without an allow-list nothing is stored.
 func TestApplyPlanDraftsCompanionsNoTargets(t *testing.T) {
 	s := twoDrafts()
-	applyPlanDrafts(&s, map[int64]int64{1: 2}, []planTurnDraft{{Key: 1, Draft: "New.", Companions: []string{"a/b"}}}, "new", nil)
+	applyPlanDrafts(&s, map[int64]int64{1: 2}, []planTurnDraft{{Key: 1, Draft: "New.", Companions: []string{"a/b"}}}, "new", CrossRepo{}, "")
 	if len(s.Drafts[0].Companions) != 0 {
 		t.Fatalf("companions %v", s.Drafts[0].Companions)
 	}
@@ -300,7 +299,7 @@ func TestApplyPlanDraftsCompanionsOnly(t *testing.T) {
 	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 2, 2: 1}, []planTurnDraft{
 		{Key: 1, Draft: "## Goal\n\nOne.", Companions: []string{"jo.wiemers/infra/cluster"}},
 		{Key: 2, Draft: "## Goal\n\nTwo.", Companions: []string{"jo.wiemers/infra/cluster"}},
-	}, "new", companionTargets())
+	}, "new", planGate, "jo.wiemers/app")
 	if s.Drafts[0].Revision != 3 || len(s.Drafts[0].Companions) != 1 || len(s.Drafts[1].Companions) != 0 {
 		t.Fatalf("drafts %+v", s.Drafts)
 	}
@@ -308,7 +307,7 @@ func TestApplyPlanDraftsCompanionsOnly(t *testing.T) {
 		t.Fatalf("notes %q, refused %v", notes, refused)
 	}
 	// The same companions again change nothing.
-	applyPlanDrafts(&s, map[int64]int64{1: 3}, []planTurnDraft{{Key: 1, Draft: "## Goal\n\nOne.", Companions: []string{"jo.wiemers/infra/cluster"}}}, "new", companionTargets())
+	applyPlanDrafts(&s, map[int64]int64{1: 3}, []planTurnDraft{{Key: 1, Draft: "## Goal\n\nOne.", Companions: []string{"jo.wiemers/infra/cluster"}}}, "new", planGate, "jo.wiemers/app")
 	if s.Drafts[0].Revision != 3 {
 		t.Fatalf("revision %d", s.Drafts[0].Revision)
 	}

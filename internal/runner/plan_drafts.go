@@ -21,7 +21,7 @@ const (
 	planDraftUnknown = "(The plan has no draft %d; your change to it was not applied.)"
 	planDraftCreated = "(Draft %d is created as %%%d and read-only; your change was not applied.)"
 	planDraftTwice   = "(Draft %d came twice in this turn; only its first change was applied.)"
-	planDraftNoComp  = "(Draft %d named `%s` as a companion, which is no companion target of the project; it was dropped.)"
+	planDraftNoComp  = "(Draft %d named `%s` as a companion, which the cluster does not allow as a companion of this project; it was dropped.)"
 )
 
 // planTurnDraft is one draft of the agent's answer: key 0 adds a new one.
@@ -38,20 +38,20 @@ type planTurnDraft struct {
 // 1. Key 0 adds a draft, up to maxPlanDrafts; a known key changes its draft
 // unless that one is created or the owner saved a revision other than base,
 // the revisions the turn started from. Empty or unchanged text is no change.
-// A turn's companions of a draft replace its own: each must be one of targets,
-// the project's companion targets, and is stored as the target names it, once;
+// A turn's companions of a draft replace its own: each must be a project the
+// cluster's gate grants for the home project, and is stored normalized, once;
 // others are dropped with a note. A change of the companions alone is a change.
 // notes are the reply's lines for the changes not applied. refused holds
 // every draft changed, by key (0 for a draft not added): true when the change
 // was not applied.
-func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string, targets []aiv1.CrossRepoTarget) (notes []string, refused map[int64]bool) {
+func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string, gate CrossRepo, home string) (notes []string, refused map[int64]bool) {
 	s.MoveDrafts()
 	refused = map[int64]bool{}
 	refuse := func(key int64, note string) { notes, refused[key] = append(notes, note), true }
 	for _, t := range in {
 		text, i := strings.TrimSpace(t.Draft), s.DraftIndex(t.Key)
 		_, done := refused[t.Key]
-		comps, dropped := planCompanions(targets, t.Companions)
+		comps, dropped := planCompanions(gate, home, t.Companions)
 		switch {
 		case text == "" || i >= 0 && text == s.Drafts[i].Draft && slices.Equal(comps, s.Drafts[i].Companions):
 			continue
@@ -91,14 +91,15 @@ func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTur
 	return notes, refused
 }
 
-// planCompanions checks the names the agent gave against targets: the
-// targets' own names without duplicates, and the names that match none.
-func planCompanions(targets []aiv1.CrossRepoTarget, names []string) (kept, dropped []string) {
+// planCompanions checks the names the agent gave against the cluster's gate
+// for the home project (aiv1.ResolveCompanion): the granted ones normalized
+// without duplicates, and the names it refuses.
+func planCompanions(gate CrossRepo, home string, names []string) (kept, dropped []string) {
 	for _, n := range names {
-		if t, ok := aiv1.FindCrossRepoTarget(targets, n); !ok {
+		if c, reason := gate.resolve(home, n); reason != "" {
 			dropped = append(dropped, strings.TrimSpace(n))
-		} else if !slices.Contains(kept, t.Project) {
-			kept = append(kept, t.Project)
+		} else if !slices.Contains(kept, c.Project) {
+			kept = append(kept, c.Project)
 		}
 	}
 	return kept, dropped

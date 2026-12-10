@@ -230,8 +230,9 @@ func runRunner(ctx context.Context) {
 			n, _ := strconv.ParseInt(os.Getenv("AI_AGENT_MEMORY_BYTES"), 10, 64)
 			return n
 		}(),
-		Cursor: cursorusage.NewCursorUsage(os.Getenv("CURSOR_API_KEY")),
-		Log:    log,
+		Cursor:    cursorusage.NewCursorUsage(os.Getenv("CURSOR_API_KEY")),
+		CrossRepo: runner.CrossRepoFromEnv(os.Getenv, log),
+		Log:       log,
 	}
 	log.Info("runner started", "task", r.TaskName)
 	if err := r.Loop(ctx); err != nil {
@@ -266,6 +267,7 @@ func runPlan(ctx context.Context) {
 		K8s: k8s, Namespace: ns, GitLabToken: token, Agent: runner.NewAgentClient(mustEnv("AI_AGENT_SOCKET")),
 		Mirror:   &runner.Mirror{Dir: filepath.Join(stateDir, "mirror.git"), Token: token, Log: log.WithName("mirror")},
 		StateDir: stateDir, Exchange: envOr("AI_EXCHANGE", "/exchange"), PollInterval: 10 * time.Second, Log: log,
+		CrossRepo: runner.CrossRepoFromEnv(os.Getenv, log),
 	}}
 	log.Info("plan runner started", "plan", name)
 	if err := pr.Loop(ctx); err != nil {

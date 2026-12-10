@@ -307,9 +307,10 @@ func TestPlanPromptCompanionTargets(t *testing.T) {
 	if strings.Contains(plain, "Companion repositories") {
 		t.Fatalf("section without targets:\n%s", plain)
 	}
-	in.Targets = companionTargets()
+	in.Companions = []planTarget{{Project: "jo.wiemers/some-app"}, {Project: "jo.wiemers/infra/cluster", Paths: []string{"clusters/"}}}
 	got := buildPlanPrompt(in)
-	if want := "- jo.wiemers/infra/cluster, allowed paths: `clusters/` (autopilot may merge)\n"; !strings.Contains(got, "## Companion repositories") || !strings.Contains(got, want) {
+	want := "- `jo.wiemers/some-app`\n- `jo.wiemers/infra/cluster` (allowed paths: `clusters/`)\n\n"
+	if !strings.Contains(got, "## Companion repositories") || !strings.Contains(got, "another project you are sure the cluster allows") || !strings.Contains(got, want) {
 		t.Fatalf("prompt:\n%s", got)
 	}
 }

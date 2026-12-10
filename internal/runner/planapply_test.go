@@ -158,6 +158,11 @@ func statusOf(err error) int {
 
 const infraLabel = "agent-repo::group/infra"
 
+// testCrossRepo allows group/** except group/secrets.
+var testCrossRepo = CrossRepo{Allowed: []string{"group/**"}, Never: []string{"group/secrets"}}
+
+func testPlanRepos() *planRepos { return &planRepos{home: "g/p", gate: testCrossRepo} }
+
 // repoPlan is a plan whose first item changes the companion group/infra.
 func repoPlan(repo string) SpecPlan {
 	return SpecPlan{Issues: []PlannedItem{
@@ -170,7 +175,7 @@ func applyRepoPlan(t *testing.T, gl *countingGL, m gitlab.Milestone, spec aiv1.A
 	t.Helper()
 	ctx := context.Background()
 	issues, _ := gl.ListIssues(ctx, "g/p", gitlab.ListIssuesOptions{Milestone: m.Title, State: "all"})
-	if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, []string{"group/infra"}, plan, issues, planComment{botID: gl.Bot.ID, runID: run}); err != nil {
+	if _, _, _, _, err := applyPlan(ctx, logr.Discard(), gl, "g/p", &m, spec, testPlanRepos(), plan, issues, planComment{botID: gl.Bot.ID, runID: run}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -237,20 +242,20 @@ func TestPlanApplyDropsAnUnknownRepo(t *testing.T) {
 			plan = &gl.IssueNotes[1][i]
 		}
 	}
-	if plan == nil || strings.Count(plan.Body, "group/secrets") != 1 || !strings.Contains(plan.Body, "none of the milestone's (they are `group/infra`)") {
+	if plan == nil || strings.Count(plan.Body, "group/secrets") != 1 || !strings.Contains(plan.Body, "the cluster refuses it. Reason: is never a valid target") {
 		t.Fatalf("the plan comment names the dropped repo once: %+v", plan)
 	}
 	if len(gl.IssueNotes[2]) != 0 {
 		t.Errorf("an item without repo and decisions gets no comment: %+v", gl.IssueNotes[2])
 	}
 
-	// Without repo lines, every repo is dropped.
+	// Without an allow-list, every repo is dropped.
 	gl, m, spec, _ = planApplyEnv(t)
 	if _, _, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, repoPlan("group/infra"), nil, planComment{botID: gl.Bot.ID, runID: "s#1"}); err != nil {
 		t.Fatal(err)
 	}
-	if repoLabel(gl.Issues[1].Labels) != "" || !strings.Contains(gl.IssueNotes[1][0].Body, "it has none") {
-		t.Fatalf("no companion without repo lines: %v %+v", gl.Issues[1].Labels, gl.IssueNotes[1])
+	if repoLabel(gl.Issues[1].Labels) != "" || !strings.Contains(gl.IssueNotes[1][0].Body, "cross-repo changes are off") {
+		t.Fatalf("no companion without an allow-list: %v %+v", gl.Issues[1].Labels, gl.IssueNotes[1])
 	}
 }
 

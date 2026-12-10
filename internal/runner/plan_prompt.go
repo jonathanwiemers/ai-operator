@@ -191,15 +191,15 @@ type planTurnDecision struct {
 type planTurnInput struct {
 	Message     string // the owner's message
 	Refs        []planRef
-	Branch, SHA string                 // the default branch, just fetched
-	GitLab      string                 // read-only GitLab context (milestones, issues, MRs)
-	FirstTurn   bool                   // first turn of the engine session
-	Title       string                 // the plan's title, sent on the first turn
-	Untitled    bool                   // the plan has no title yet: ask for one
-	Drafts      []planDraftLine        // the plan's drafts, in list order
-	MaxMRLines  int                    // the project's size budget per MR, 0 for none
-	Constraints []string               // the project's further house rules
-	Targets     []aiv1.CrossRepoTarget // the project's companion targets
+	Branch, SHA string          // the default branch, just fetched
+	GitLab      string          // read-only GitLab context (milestones, issues, MRs)
+	FirstTurn   bool            // first turn of the engine session
+	Title       string          // the plan's title, sent on the first turn
+	Untitled    bool            // the plan has no title yet: ask for one
+	Drafts      []planDraftLine // the plan's drafts, in list order
+	MaxMRLines  int             // the project's size budget per MR, 0 for none
+	Constraints []string        // the project's further house rules
+	Companions  []planTarget    // the allowed projects (status.companionProjects)
 	// DecisionIDs are the current decisions' IDs and NextDecisionID the
 	// next free number; the prompt names them once the plan has ever had a
 	// decision (NextDecisionID > 1).
@@ -230,26 +230,14 @@ func houseRules(maxLines int, constraints []string) string {
 	return b.String() + "\n"
 }
 
-// renderPlanTargets renders the prompt's ## Companion repositories section;
-// none without targets.
-func renderPlanTargets(targets []aiv1.CrossRepoTarget) string {
+// renderPlanTargets renders the prompt's ## Companion repositories section:
+// the allowed projects, with a path limit when one matches; none without.
+func renderPlanTargets(targets []planTarget) string {
 	if len(targets) == 0 {
 		return ""
 	}
-	var b strings.Builder
-	b.WriteString("## Companion repositories\n\nThe project's issues may change these repositories besides its own. Name one in a draft's companions only when a requirement changes a file under its allowed paths:\n\n")
-	for _, t := range targets {
-		paths := make([]string, len(t.Paths))
-		for i, p := range t.Paths {
-			paths[i] = "`" + p + "`"
-		}
-		fmt.Fprintf(&b, "- %s, allowed paths: %s", t.Project, strings.Join(paths, ", "))
-		if t.AutoMerge {
-			b.WriteString(" (autopilot may merge)")
-		}
-		b.WriteString("\n")
-	}
-	return b.String() + "\n"
+	return "## Companion repositories\n\nBesides its own, the project's issues may change these repositories, or another project you are sure the cluster allows. " +
+		"Name one in a draft's companions only when a requirement changes a file in it:\n\n" + companionList(targets) + "\n"
 }
 
 // buildPlanPrompt builds a plan turn's prompt; the GitLab context is
@@ -261,7 +249,7 @@ func buildPlanPrompt(in planTurnInput) string {
 	}
 	fmt.Fprintf(&b, "## Repository\n\nThe checkout is the default branch %s at %s, fetched just now. Cite file refs at this SHA.\n\n", in.Branch, in.SHA)
 	b.WriteString(houseRules(in.MaxMRLines, in.Constraints))
-	b.WriteString(renderPlanTargets(in.Targets))
+	b.WriteString(renderPlanTargets(in.Companions))
 	b.WriteString(renderPlanDrafts(in.Drafts))
 	if in.NextDecisionID > 1 {
 		b.WriteString("## Decision IDs\n\n")

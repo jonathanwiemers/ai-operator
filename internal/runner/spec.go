@@ -93,17 +93,26 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 		s.done(fmt.Sprintf("%d of %d fetched", fetchedCount(atts), len(atts)), "fetched", fetchedCount(atts))
 		prompt += "\n" + renderAttachments("The files linked in the milestone description, in order of appearance.", atts)
 	}
-	// Only a milestone with companion repositories changes the prompt.
-	targets := planTargets(task, spec)
-	if len(targets) > 0 {
-		s = r.step(ctx, "read companion trees", "targets", len(targets))
-		trees := readTargetTrees(ctx, s.log, gl, targets)
-		files := 0
-		for _, t := range trees {
-			files += len(t.Files)
+	// Only a cluster that allows companion repositories changes the prompt.
+	if r.CrossRepo.on() {
+		targets := planTargets(task, project, r.CrossRepo)
+		var trees []targetTree
+		var others []planTarget
+		for _, t := range targets {
+			if !t.Pinned {
+				others = append(others, t)
+			}
 		}
-		s.done(fmt.Sprintf("%d targets, %d files", len(trees), files), "targets", len(trees), "files", files)
-		prompt += "\n" + companionSection(trees)
+		if pinned := len(targets) - len(others); pinned > 0 {
+			s = r.step(ctx, "read companion trees", "targets", pinned)
+			trees = readTargetTrees(ctx, s.log, gl, targets)
+			files := 0
+			for _, t := range trees {
+				files += len(t.Files)
+			}
+			s.done(fmt.Sprintf("%d targets, %d files", len(trees), files), "targets", len(trees), "files", files)
+		}
+		prompt += "\n" + companionSection(trees, others)
 	}
 	if task.Spec.Autopilot {
 		prompt = autopilotSpecNote + "\n\n" + prompt
@@ -130,7 +139,7 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 	s.done(agentResult(role, res, fmt.Sprintf("%d issues planned", len(plan.Issues))),
 		"session", res.SessionID, "costUSD", res.CostUSD, "planned", len(plan.Issues))
 	s = r.step(ctx, "apply plan", "planned", len(plan.Issues))
-	created, updated, skipped, gaps, err := applyPlan(ctx, s.log, gl, glProject, milestone, spec, targetProjects(targets), plan, issues,
+	created, updated, skipped, gaps, err := applyPlan(ctx, s.log, gl, glProject, milestone, spec, &planRepos{home: glProject, gate: r.CrossRepo}, plan, issues,
 		planComment{botID: project.Status.BotUserID, runID: r.run.id})
 	if err != nil {
 		return out, s.fail(err)
@@ -258,7 +267,7 @@ func keepReleases(plan, prev []aiv1.PlannedIssue, issues []gitlab.Issue, wf aiv1
 // The planner's decisions for an issue go into a comment of the bot on it
 // (planComment), with the reasons and alternatives, so they are discussed and
 // revisited where the rest of the conversation is.
-func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject string, m *gitlab.Milestone, spec aiv1.AgentProjectSpec, companions []string, plan SpecPlan, issues []gitlab.Issue, pc planComment) (created, updated, skipped int, gaps map[string]companionGap, err error) {
+func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject string, m *gitlab.Milestone, spec aiv1.AgentProjectSpec, repos *planRepos, plan SpecPlan, issues []gitlab.Issue, pc planComment) (created, updated, skipped int, gaps map[string]companionGap, err error) {
 	wf := spec.Workflow
 	byIID := map[int64]*gitlab.Issue{}
 	keyToIID := map[string]int64{}
@@ -275,10 +284,6 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 		iid  int64
 	}
 	var unresolved []pending
-	var targets []aiv1.CrossRepoTarget
-	if spec.CrossRepo != nil {
-		targets = spec.CrossRepo.Targets
-	}
 	for _, item := range plan.Issues {
 		item.Key = slugKey(item.Key, item.Title)
 		release, why := releaseDecision(item)
@@ -292,7 +297,10 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			iid = keyToIID[item.Key]
 		}
 		var notes []string
-		note, gap := resolveRepo(&item, companions, targets, wf.CommandPrefix)
+		note, gap, err := repos.resolveRepo(ctx, gl, &item)
+		if err != nil {
+			return created, updated, skipped, gaps, err
+		}
 		if note != "" {
 			notes = append(notes, note)
 			log.Info("dropped the plan's companion repository", "key", item.Key, "note", note)

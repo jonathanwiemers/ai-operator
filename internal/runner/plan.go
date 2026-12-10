@@ -97,7 +97,7 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 			}
 		})
 	}()
-	out, sha, call, webCalls, errStr := p.ask(turnCtx, &st, plan, project.Spec.WithDefaults(), msg, left)
+	out, sha, call, webCalls, errStr := p.ask(turnCtx, &st, plan, project.Spec.WithDefaults(), p.CrossRepo.listed(project.Spec.GitLab.Project, project.Status.CompanionProjects), msg, left)
 	close(stop)
 	<-watched // the watcher reads p's fields: it must not outlive the turn
 	if err := p.saveState(st); err != nil {
@@ -119,7 +119,7 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 		answers = nil // a failed or interrupted turn applies no answers: the owner sends them again
 	}
 	return p.answer(ctx, &st, func(s *aiv1.AgentPlanStatus) []aiv1.ChatReply {
-		notes, refused := applyPlanDrafts(s, base, out.Drafts, sha, crossTargets(project.Spec))
+		notes, refused := applyPlanDrafts(s, base, out.Drafts, sha, p.CrossRepo, project.Spec.GitLab.Project)
 		note := textutil.Truncate(strings.Join(append([]string{""}, notes...), "\n\n"), 2048)
 		text := textutil.Truncate(notify.Inert(out.Reply), maxChatReplyBytes-128-len(note)) + note
 		// The list follows the drafts: not applied when every changed draft
@@ -257,7 +257,7 @@ func (p *PlanRun) answer(ctx context.Context, st *state, mutate func(*aiv1.Agent
 // answer; out.Reply then holds the engine's raw text, if any. call is the
 // engine call, nil when the engine did not run. webCalls are the call's web
 // tool uses, set only when the turn answered.
-func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, msg aiv1.ChatMessage, left float64) (out PlanTurn, sha string, call *aiv1.AgentCall, webCalls []WebCall, errStr string) {
+func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, companions []planTarget, msg aiv1.ChatMessage, left float64) (out PlanTurn, sha string, call *aiv1.AgentCall, webCalls []WebCall, errStr string) {
 	proj, err := p.GitLab.GetProject(ctx, spec.GitLab.Project)
 	if err == nil {
 		err = p.syncWorkspace(ctx, proj.HTTPURLToRepo, proj.DefaultBranch, proj.DefaultBranch, nil)
@@ -280,7 +280,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	inv.Prompt = buildPlanPrompt(planTurnInput{Message: msg.Text, Refs: planRefList(refs, milestones), Branch: proj.DefaultBranch, SHA: sha, GitLab: gl,
 		FirstTurn: inv.Resume == "", Title: plan.Spec.Title, Drafts: lines, Attachments: files,
 		Untitled:   plan.Spec.Title == "" && plan.Status.Title == "",
-		MaxMRLines: spec.MaxMRLines(), Constraints: spec.HouseConstraints(), Targets: crossTargets(spec),
+		MaxMRLines: spec.MaxMRLines(), Constraints: spec.HouseConstraints(), Companions: companions,
 		DecisionIDs: planDecisionIDs(plan.Status.Decisions), NextDecisionID: int(plan.Status.DecisionSeq) + 1,
 		Answers: msg.Decisions, Decisions: plan.Status.Decisions})
 	inv = p.planWebResearch(role, spec.Agents.Spec.WebResearch, inv)
@@ -368,12 +368,4 @@ func (p *PlanRun) planWebResearch(role aiv1.RoleSpec, wr *aiv1.WebResearch, inv 
 		return inv
 	}
 	return out
-}
-
-// crossTargets are the project's companion targets, none without crossRepo.
-func crossTargets(spec aiv1.AgentProjectSpec) []aiv1.CrossRepoTarget {
-	if spec.CrossRepo == nil {
-		return nil
-	}
-	return spec.CrossRepo.Targets
 }
