@@ -133,7 +133,7 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 	// passes like at home: its landing checks it again before its merge.
 	if c := run.FirstCompanion(); c != nil && c.PushedSHA != "" {
 		ref := companionRef(c)
-		switch cc := task.Status.CI.Companion; {
+		switch cc := task.Status.CI.CompanionCI(c.Project); {
 		case cc == nil || cc.SHA != c.PushedSHA || !cc.State.Final():
 			return gateResult{state: gateCIUnfinished}
 		case cc.State == aiv1.CIStateCanceled:
@@ -185,12 +185,17 @@ func companionRef(c *aiv1.CompanionRun) string {
 }
 
 // companionCIRed is the reason a companion pipeline that stayed red after
-// the fix rounds holds the issue, "" if it did not.
+// the fix rounds holds the issue, naming the first such companion in label
+// order, "" if none did.
 func companionCIRed(task *aiv1.AgentTask) string {
-	c, ci := task.Status.Run.FirstCompanion(), task.Status.CI
-	if c == nil || c.PushedSHA == "" || ci == nil || ci.SHA != task.Status.Run.PushedSHA || ci.State == aiv1.CIStateFailed ||
-		ci.Companion == nil || ci.Companion.SHA != c.PushedSHA || ci.Companion.State != aiv1.CIStateFailed {
+	ci := task.Status.CI
+	if ci == nil || ci.SHA != task.Status.Run.PushedSHA || ci.State == aiv1.CIStateFailed {
 		return ""
 	}
-	return fmt.Sprintf("CI of the companion %s is still red after %d fix rounds (%s)", companionRef(c), task.Status.Run.CIRound, jobList(ci.Companion.FailedJobs))
+	for _, c := range pushedCompanions(task) {
+		if cc := ci.CompanionCI(c.Project); cc != nil && cc.SHA == c.PushedSHA && cc.State == aiv1.CIStateFailed {
+			return fmt.Sprintf("CI of the companion %s is still red after %d fix rounds (%s)", companionRef(&c), task.Status.Run.CIRound, jobList(cc.FailedJobs))
+		}
+	}
+	return ""
 }

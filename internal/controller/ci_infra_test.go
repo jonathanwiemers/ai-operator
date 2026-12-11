@@ -188,7 +188,7 @@ func TestCIInfraCompanion(t *testing.T) {
 	ipid := infraJobs(infra, "isha1", "agent/app-42-add-paypal-button", []gitlab.Job{failedJob("plan", "script_failure")},
 		"dial tcp: lookup registry.terraform.io: Temporary failure in name resolution")
 	e.reconcile()
-	cc := e.ciTask().Status.CI.Companion
+	cc := e.ciTask().Status.CI.CompanionCI("group/infra")
 	if cc.Infra == nil || cc.Infra.DueAt == nil || len(infra.Retried) != 0 {
 		t.Fatalf("the companion's infra retry waits: %+v retried=%v", cc, infra.Retried)
 	}

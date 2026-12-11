@@ -29,11 +29,12 @@ import (
 //	canceled                        -> review, with a note
 //	no pipeline after a timeout     -> review (no CI for this commit)
 //
-// With a pushed companion (status.run.companion) the loop follows the
-// companion's pipeline of its pushed head too, by the same rules except the
-// default-branch check, and ends once both trees are done. Both share the
-// fix rounds (status.run.ciRound); a red home pipeline is fixed first, then
-// the companion's (spec.source.ciFixProject names the tree).
+// With pushed companions (status.run.companions) the loop follows each
+// companion's pipeline of its pushed head too (status.ci.companions), by the
+// same rules except the default-branch check, and ends once every tree is
+// done. All share the fix rounds (status.run.ciRound), and a round fixes one
+// red tree: home first, then the companions in label order
+// (spec.source.ciFixProject names the tree).
 //
 // Pipelines can start after the loop is done: in projects that skip
 // pipelines for drafts, one started after the MR was marked ready; and people
@@ -64,7 +65,7 @@ func (r *AgentProjectReconciler) syncCI(ctx context.Context, gl gitlab.API, spec
 	}
 	// The states before this poll: finishCI keeps them while it pings.
 	open := ci.DeepCopy()
-	cc := ci.Companion
+	comps := pushedCompanions(task) // ci.Companions[i] is comps[i]'s
 
 	// A fix run was requested and is done, but it pushed nothing new.
 	if ci.State == aiv1.CIStateFixing {
@@ -73,67 +74,71 @@ func (r *AgentProjectReconciler) syncCI(ctx context.Context, gl gitlab.API, spec
 			fmt.Sprintf("🤖 The agent could not fix the failing pipeline (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
 				ci.PipelineURL, jobList(ci.FailedJobs), spec.Workflow.CommandPrefix))
 	}
-	if cc != nil && cc.State == aiv1.CIStateFixing {
-		cc.State = aiv1.CIStateFailed
-		return r.finishCI(ctx, gl, spec, is, task, mr, open, ci,
-			fmt.Sprintf("🤖 The agent could not fix the failing pipeline of the companion repository %s (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
-				run.FirstCompanion().Project, cc.PipelineURL, jobList(cc.FailedJobs), spec.Workflow.CommandPrefix))
+	for i := range ci.Companions {
+		if cc := &ci.Companions[i]; cc.State == aiv1.CIStateFixing {
+			cc.State = aiv1.CIStateFailed
+			return r.finishCI(ctx, gl, spec, is, task, mr, open, ci,
+				fmt.Sprintf("🤖 The agent could not fix the failing pipeline of the companion repository %s (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
+					comps[i].Project, cc.PipelineURL, jobList(cc.FailedJobs), spec.Workflow.CommandPrefix))
+		}
 	}
 
-	homeRed, homeNote, err := r.followHomeCI(ctx, gl, spec, mh, is, ci, head, run)
-	if err != nil {
+	// The trees in the order they are fixed: home first, then the companions
+	// in label order.
+	type tree struct {
+		state *aiv1.CIState
+		red   bool
+		note  string
+	}
+	trees := make([]tree, 1+len(comps))
+	trees[0].state = &ci.State
+	var err error
+	if trees[0].red, trees[0].note, err = r.followHomeCI(ctx, gl, spec, mh, is, ci, head, run); err != nil {
 		return err
 	}
-	compRed, compNote, err := r.followCompanionCI(ctx, gl, spec, run.FirstCompanion(), cc)
-	if err != nil {
+	for i := range comps {
+		t := &trees[i+1]
+		t.state = &ci.Companions[i].State
+		if t.red, t.note, err = r.followCompanionCI(ctx, gl, spec, &comps[i], &ci.Companions[i]); err != nil {
+			return err
+		}
+	}
+	if err := infraRetryNotes(ctx, gl, spec, is, open, ci); err != nil {
 		return err
 	}
-	if err := infraRetryNotes(ctx, gl, spec, is, open, ci, run); err != nil {
-		return err
-	}
-	homeFinal, compFinal := ci.State.Final(), cc == nil || cc.State.Final()
-	// A final state with a note stays open until the other tree is done too,
-	// so the note goes out once, with the loop's end.
-	keepOpen := func(state *aiv1.CIState, note *string) {
-		if *note != "" {
-			*state, *note = aiv1.CIStateRunning, ""
+	// The first tree that is red or not final decides: a red one is fixed,
+	// one still running is waited for. Every other tree with a note stays
+	// open (Running) until the loop ends, so its note goes out once, with
+	// the loop's end. A tree held for the runner (Failed, with its note)
+	// stays open the same way, so the others are still followed and fixed;
+	// its judged pipeline is not read again (redPipeline).
+	for i, t := range trees {
+		if !t.red && t.state.Final() {
+			continue
 		}
-	}
-	// A tree held for the runner (Failed, with its note) stays open the same
-	// way, so the other tree is still followed and fixed; its judged pipeline
-	// is not read again (redPipeline).
-	switch {
-	case homeRed:
-		if cc != nil && cc.State == aiv1.CIStateFailed {
-			keepOpen(&cc.State, &compNote)
+		for j := range trees {
+			if o := &trees[j]; j != i && o.note != "" {
+				*o.state, o.note = aiv1.CIStateRunning, ""
+			}
 		}
-		return r.ciRed(ctx, gl, spec, is, task, mr, open, ci, "")
-	case !homeFinal:
-		if cc != nil {
-			keepOpen(&cc.State, &compNote)
+		if t.red {
+			return r.ciRed(ctx, gl, spec, is, task, mr, open, ci, i-1)
 		}
-		return r.patchCI(ctx, task, ci)
-	case compRed:
-		// Home first: its pipeline is done, now the companion's is fixed.
-		keepOpen(&ci.State, &homeNote)
-		return r.ciRed(ctx, gl, spec, is, task, mr, open, ci, run.FirstCompanion().Project)
-	case !compFinal:
-		keepOpen(&ci.State, &homeNote)
 		return r.patchCI(ctx, task, ci)
 	}
 	var notes []string
-	for _, n := range []string{homeNote, compNote} {
-		if n != "" {
-			notes = append(notes, n)
+	for _, t := range trees {
+		if t.note != "" {
+			notes = append(notes, t.note)
 		}
 	}
 	return r.finishCI(ctx, gl, spec, is, task, mr, open, ci, strings.Join(notes, "\n\n"))
 }
 
 // currentCI is the task's CI status for its pushed heads: the recorded one
-// for the pushed home head, else a new one, with the companion's for its
-// pushed head (companionCI). A new head in one tree reopens a Fixing or
-// Failed state of the other: its pipeline is checked again, with the fix
+// for the pushed home head, else a new one, with the companions' for their
+// pushed heads (companionCIs). A new head in one tree reopens a Fixing or
+// Failed state of every other: its pipeline is checked again, with the fix
 // rounds the new push left.
 func (r *AgentProjectReconciler) currentCI(task *aiv1.AgentTask) *aiv1.CIStatus {
 	run := task.Status.Run
@@ -142,33 +147,69 @@ func (r *AgentProjectReconciler) currentCI(task *aiv1.AgentTask) *aiv1.CIStatus 
 	if cur := task.Status.CI; cur != nil && cur.SHA == run.PushedSHA {
 		ci, homeNew = cur.DeepCopy(), false
 	}
-	var compNew bool
-	ci.Companion, compNew = r.companionCI(task)
+	var fresh map[string]bool
+	ci.Companions, fresh = r.companionCIs(task)
+	ci.Companion = nil // only the list is written
+	if !homeNew && len(fresh) == 0 {
+		return ci
+	}
 	reopen := func(s *aiv1.CIState) {
 		if *s == aiv1.CIStateFixing || *s == aiv1.CIStateFailed {
 			*s = aiv1.CIStateRunning
 		}
 	}
-	if compNew && !homeNew {
+	if !homeNew {
 		reopen(&ci.State)
 	}
-	if homeNew && !compNew && ci.Companion != nil {
-		reopen(&ci.Companion.State)
+	for i := range ci.Companions {
+		if cc := &ci.Companions[i]; !fresh[cc.Project] {
+			reopen(&cc.State)
+		}
 	}
 	return ci
 }
 
-// companionCI is the CI status of the companion's pushed head: the
-// recorded one, or a new one (fresh); nil without a pushed companion head.
-func (r *AgentProjectReconciler) companionCI(task *aiv1.AgentTask) (cc *aiv1.CompanionCI, fresh bool) {
-	c := task.Status.Run.FirstCompanion()
-	if c == nil || c.PushedSHA == "" {
-		return nil, false
+// pushedCompanions are the companions of the run with a pushed head, in
+// label order (spec.companions); one the spec no longer names goes last.
+func pushedCompanions(task *aiv1.AgentTask) []aiv1.CompanionRun {
+	var out []aiv1.CompanionRun
+	for _, c := range task.Status.Run.CompanionList() {
+		if c.PushedSHA != "" {
+			out = append(out, c)
+		}
 	}
-	if cur := task.Status.CI; cur != nil && cur.Companion != nil && cur.Companion.SHA == c.PushedSHA {
-		return cur.Companion.DeepCopy(), false
+	specs := task.Spec.CompanionList()
+	rank := func(c aiv1.CompanionRun) int {
+		i := slices.IndexFunc(specs, func(s aiv1.CompanionSpec) bool {
+			return aiv1.NormalizeProject(s.Project) == aiv1.NormalizeProject(c.Project)
+		})
+		if i < 0 {
+			return len(specs)
+		}
+		return i
 	}
-	return &aiv1.CompanionCI{SHA: c.PushedSHA, State: aiv1.CIStatePending, Since: &metav1.Time{Time: r.now()}}, true
+	slices.SortStableFunc(out, func(a, b aiv1.CompanionRun) int { return cmp.Compare(rank(a), rank(b)) })
+	return out
+}
+
+// companionCIs is the CI status of each pushed companion head, in the order
+// of pushedCompanions: the recorded one, or a new one, whose project is in
+// fresh. A new head of one companion resets only its own entry.
+func (r *AgentProjectReconciler) companionCIs(task *aiv1.AgentTask) (list []aiv1.CompanionCI, fresh map[string]bool) {
+	for _, c := range pushedCompanions(task) {
+		if cur := task.Status.CI.CompanionCI(c.Project); cur != nil && cur.SHA == c.PushedSHA {
+			cc := cur.DeepCopy()
+			cc.Project = c.Project // empty in the deprecated single field
+			list = append(list, *cc)
+			continue
+		}
+		if fresh == nil {
+			fresh = map[string]bool{}
+		}
+		fresh[c.Project] = true
+		list = append(list, aiv1.CompanionCI{Project: c.Project, SHA: c.PushedSHA, State: aiv1.CIStatePending, Since: &metav1.Time{Time: r.now()}})
+	}
+	return list, fresh
 }
 
 // followHomeCI follows the home pipeline of ci.SHA one step, unless its
@@ -377,15 +418,16 @@ func (r *AgentProjectReconciler) redPipeline(ctx context.Context, gl gitlab.API,
 	return "", nil
 }
 
-// ciRed asks the agent to fix a red pipeline, of the home project (project
-// "") or the companion's, if fix rounds are left; else the loop ends
-// failed.
+// ciRed asks the agent to fix a red pipeline, of the home project (comp
+// -1) or of the companion ci.Companions[comp], if fix rounds are left; else
+// the loop ends failed.
 func (r *AgentProjectReconciler) ciRed(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, is gitlab.Issue, task *aiv1.AgentTask, mr *gitlab.MergeRequest,
-	open, ci *aiv1.CIStatus, project string) error {
+	open, ci *aiv1.CIStatus, comp int) error {
 	run := task.Status.Run
-	state, pipelineID, url, jobs, of := &ci.State, ci.PipelineID, ci.PipelineURL, ci.FailedJobs, ""
-	if project != "" {
-		cc := ci.Companion
+	state, pipelineID, url, jobs, of, project := &ci.State, ci.PipelineID, ci.PipelineURL, ci.FailedJobs, "", ""
+	if comp >= 0 {
+		cc := &ci.Companions[comp]
+		project = cc.Project
 		state, pipelineID, url, jobs, of = &cc.State, cc.PipelineID, cc.PipelineURL, cc.FailedJobs, " of the companion repository "+project
 	}
 	if run.CIRound >= *spec.CI.MaxFixRounds {
@@ -420,7 +462,8 @@ func (r *AgentProjectReconciler) syncReviewCI(ctx context.Context, gl gitlab.API
 		return nil
 	}
 	cur := task.Status.CI.DeepCopy()
-	cur.Companion, _ = r.companionCI(task)
+	cur.Companions, _ = r.companionCIs(task)
+	cur.Companion = nil
 	if !cur.Done() {
 		return r.backToWorking(ctx, gl, spec, is.IID)
 	}
@@ -442,45 +485,49 @@ func (r *AgentProjectReconciler) syncReviewCI(ctx context.Context, gl gitlab.API
 	log.FromContext(ctx).Info("new pipeline for the pushed commit, following it", "task", task.Name, "pipeline", head.ID, "status", head.Status)
 	// The status first: if the label move fails, the next poll retries it.
 	if err := r.patchCI(ctx, task, &aiv1.CIStatus{SHA: cur.SHA, State: aiv1.CIStatePending, PipelineID: head.ID, PipelineURL: head.WebURL,
-		PingedFor: cur.PingedFor, Companion: cur.Companion}); err != nil {
+		PingedFor: cur.PingedFor, Companions: cur.Companions}); err != nil {
 		return err
 	}
 	return r.backToWorking(ctx, gl, spec, is.IID)
 }
 
-// syncReviewCompanionCI follows a companion pipeline of an issue in review
-// whose loop ended canceled or without one: a new head pipeline of the
+// syncReviewCompanionCI follows the companion pipelines of an issue in
+// review whose loop ended canceled or without one: a new head pipeline of a
 // companion's pushed head (a retry, one started by hand) is recorded when
-// green and otherwise sends the issue back to working.
+// green and otherwise sends the issue back to working. cur.Companions are in
+// the order of pushedCompanions.
 func (r *AgentProjectReconciler) syncReviewCompanionCI(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, is gitlab.Issue, task *aiv1.AgentTask, cur *aiv1.CIStatus) error {
-	c, cc := task.Status.Run.FirstCompanion(), cur.Companion
-	if cc == nil || c.MRIID == 0 || (cc.State != aiv1.CIStateCanceled && cc.State != aiv1.CIStateNone) {
-		return nil
+	ci, back := cur.DeepCopy(), false
+	for i, c := range pushedCompanions(task) {
+		cc := &ci.Companions[i]
+		if c.MRIID == 0 || (cc.State != aiv1.CIStateCanceled && cc.State != aiv1.CIStateNone) {
+			continue
+		}
+		cmr, err := gl.GetMergeRequest(ctx, c.Project, c.MRIID)
+		switch {
+		case gitlab.IsNotFound(err):
+			continue
+		case err != nil:
+			return fmt.Errorf("getting the companion merge request %s!%d: %w", c.Project, c.MRIID, err)
+		}
+		p := cmr.HeadPipeline
+		if cmr.State != "opened" || cmr.SHA != cc.SHA || p == nil || p.Status == "skipped" || !pipelineChanged(cc.PipelineID, cc.State, p) {
+			continue
+		}
+		cc.PipelineID, cc.PipelineURL = p.ID, p.WebURL
+		switch p.Status {
+		case "success", "manual":
+			cc.State, cc.FailedJobs = aiv1.CIStateSuccess, nil
+		case "canceled":
+			cc.State = aiv1.CIStateCanceled
+		default:
+			log.FromContext(ctx).Info("new pipeline for a companion's pushed commit, following it", "task", task.Name, "project", c.Project, "pipeline", p.ID, "status", p.Status)
+			*cc = aiv1.CompanionCI{Project: c.Project, SHA: cc.SHA, State: aiv1.CIStatePending, PipelineID: p.ID, PipelineURL: p.WebURL, Since: &metav1.Time{Time: r.now()}}
+			back = true
+		}
 	}
-	cmr, err := gl.GetMergeRequest(ctx, c.Project, c.MRIID)
-	switch {
-	case gitlab.IsNotFound(err):
-		return nil
-	case err != nil:
-		return fmt.Errorf("getting the companion merge request %s!%d: %w", c.Project, c.MRIID, err)
-	}
-	p := cmr.HeadPipeline
-	if cmr.State != "opened" || cmr.SHA != cc.SHA || p == nil || p.Status == "skipped" || !pipelineChanged(cc.PipelineID, cc.State, p) {
-		return nil
-	}
-	ci := cur.DeepCopy()
-	ci.Companion.PipelineID, ci.Companion.PipelineURL = p.ID, p.WebURL
-	switch p.Status {
-	case "success", "manual":
-		ci.Companion.State, ci.Companion.FailedJobs = aiv1.CIStateSuccess, nil
-		return r.patchCI(ctx, task, ci)
-	case "canceled":
-		ci.Companion.State = aiv1.CIStateCanceled
-		return r.patchCI(ctx, task, ci)
-	}
-	log.FromContext(ctx).Info("new pipeline for the companion's pushed commit, following it", "task", task.Name, "project", c.Project, "pipeline", p.ID, "status", p.Status)
-	ci.Companion = &aiv1.CompanionCI{SHA: cc.SHA, State: aiv1.CIStatePending, PipelineID: p.ID, PipelineURL: p.WebURL, Since: &metav1.Time{Time: r.now()}}
-	if err := r.patchCI(ctx, task, ci); err != nil {
+	// The status first: if the label move fails, the next poll retries it.
+	if err := r.patchCI(ctx, task, ci); err != nil || !back {
 		return err
 	}
 	return r.backToWorking(ctx, gl, spec, is.IID)
@@ -555,15 +602,19 @@ func (r *AgentProjectReconciler) baseFailing(ctx context.Context, gl gitlab.API,
 // asked to review.
 func (r *AgentProjectReconciler) finishCI(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, is gitlab.Issue, task *aiv1.AgentTask, mr *gitlab.MergeRequest, open, ci *aiv1.CIStatus, note string) error {
 	wf := spec.Workflow
-	failed := ci.State == aiv1.CIStateFailed || ci.Companion != nil && ci.Companion.State == aiv1.CIStateFailed
+	failed := ci.State == aiv1.CIStateFailed || companionFailed(ci)
 	next := wf.ReviewLabel
 	if failed {
 		next = wf.NeedsInputLabel
 	}
 	logger := log.FromContext(ctx)
 	kv := []any{"task", task.Name, "state", ci.State, "label", next}
-	if ci.Companion != nil {
-		kv = append(kv, "companionState", ci.Companion.State)
+	if cs := ci.CompanionList(); len(cs) > 0 {
+		states := make([]string, len(cs))
+		for i, cc := range cs {
+			states[i] = cc.Project + "=" + string(cc.State)
+		}
+		kv = append(kv, "companionStates", states)
 	}
 	logger.Info("CI loop finished", kv...)
 	// Autopilot merges what reaches review; nobody needs to look. Nor at a
@@ -589,8 +640,10 @@ func (r *AgentProjectReconciler) finishCI(ctx context.Context, gl gitlab.API, sp
 		ci.PingedFor = event
 		pinged := ci.DeepCopy()
 		pinged.State = open.State
-		if pinged.Companion != nil && open.Companion != nil {
-			pinged.Companion.State = open.Companion.State
+		for i := range pinged.Companions {
+			if o := open.CompanionCI(pinged.Companions[i].Project); o != nil {
+				pinged.Companions[i].State = o.State
+			}
 		}
 		if err := r.patchCI(ctx, task, pinged); err != nil {
 			return err

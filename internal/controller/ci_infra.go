@@ -69,14 +69,14 @@ func infraSignature(ctx context.Context, gl gitlab.API, spec aiv1.CIInfraSpec, p
 
 // infraRetryNotes posts the note on the first infra retry of a tree's head
 // (open: the status before this poll); later retries are only logged.
-func infraRetryNotes(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, is gitlab.Issue, open, ci *aiv1.CIStatus, run aiv1.RunStatus) error {
+func infraRetryNotes(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, is gitlab.Issue, open, ci *aiv1.CIStatus) error {
 	notes := []string{infraRetryNote(spec, open.Infra, ci.Infra, ci.PipelineURL, "")}
-	if cc := ci.Companion; cc != nil {
+	for _, cc := range ci.Companions {
 		var before *aiv1.CIInfraRetry
-		if open.Companion != nil {
-			before = open.Companion.Infra
+		if o := open.CompanionCI(cc.Project); o != nil {
+			before = o.Infra
 		}
-		notes = append(notes, infraRetryNote(spec, before, cc.Infra, cc.PipelineURL, " of the companion repository "+run.FirstCompanion().Project))
+		notes = append(notes, infraRetryNote(spec, before, cc.Infra, cc.PipelineURL, " of the companion repository "+cc.Project))
 	}
 	for _, n := range notes {
 		if n == "" {

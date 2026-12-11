@@ -31,14 +31,14 @@ func (e *projectEnv) companionPushed(name, sha string, mrIID int64, reviewed boo
 		if reviewed {
 			c.ReviewedSHA = sha
 		}
-		s.Run.Companion = c
+		s.Run.SetCompanionRun(c.Project, c)
 	})
 }
 
 func (e *projectEnv) companionCIState() aiv1.CIState {
 	e.t.Helper()
-	if ci := e.ciTask().Status.CI; ci != nil && ci.Companion != nil {
-		return ci.Companion.State
+	if cc := e.ciTask().Status.CI.CompanionCI("group/infra"); cc != nil {
+		return cc.State
 	}
 	return ""
 }
@@ -60,8 +60,8 @@ func TestCICompanionGreenWithHome(t *testing.T) {
 	}
 	infra.SetPipelineStatus(ipid, "success")
 	e.reconcile()
-	if e.companionCIState() != aiv1.CIStateSuccess || e.ciTask().Status.CI.Companion.PipelineID != ipid {
-		t.Fatalf("the companion's pipeline is recorded green: %+v", e.ciTask().Status.CI.Companion)
+	if e.companionCIState() != aiv1.CIStateSuccess || e.ciTask().Status.CI.CompanionCI("group/infra").PipelineID != ipid {
+		t.Fatalf("the companion's pipeline is recorded green: %+v", e.ciTask().Status.CI.CompanionCI("group/infra"))
 	}
 	if labels := e.gl.Labels(42); !slices.Equal(labels, []string{"agent::review"}) {
 		t.Fatalf("both green: review, has %v", labels)
@@ -163,7 +163,7 @@ func TestCICompanionCanceledThenRetried(t *testing.T) {
 	ipid2 := infra.AddPipeline("isha1", "agent/app-42-add-paypal-button", "success")
 	infra.MRs[cmr.IID].HeadPipeline = &gitlab.Pipeline{ID: ipid2}
 	e.reconcile()
-	if cc := e.ciTask().Status.CI.Companion; cc.State != aiv1.CIStateSuccess || cc.PipelineID != ipid2 {
+	if cc := e.ciTask().Status.CI.CompanionCI("group/infra"); cc.State != aiv1.CIStateSuccess || cc.PipelineID != ipid2 {
 		t.Fatalf("the retried companion pipeline is recorded: %+v", cc)
 	}
 }
@@ -185,7 +185,7 @@ func (e *projectEnv) finishCompanionRun(infra *gitlabfake.Fake, iid int64, sha, 
 		}
 	})
 	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) {
-		s.CI.Companion = &aiv1.CompanionCI{SHA: csha, State: ci}
+		s.CI.Companions = []aiv1.CompanionCI{{Project: "group/infra", SHA: csha, State: ci}}
 	})
 	return name, infra.MRs[cmr.IID]
 }
@@ -348,7 +348,7 @@ func TestCompanionGateMergeOverrideKeepsCompanionCI(t *testing.T) {
 	expectPause(t, e, aiv1.PauseCIRed, "CI of the companion group/infra!1 is red")
 
 	// Green: the pause ends by itself and the head merges unreviewed.
-	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.CI.Companion.State = aiv1.CIStateSuccess })
+	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.CI.Companions[0].State = aiv1.CIStateSuccess })
 	for range 3 {
 		e.reconcile()
 	}

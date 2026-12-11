@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -33,24 +34,37 @@ func (r *AgentProjectReconciler) syncHeldCI(ctx context.Context, gl gitlab.API, 
 			return err
 		}
 	}
-	cc, c := ci.Companion, run.FirstCompanion()
-	if cc != nil && heldTreeRed(cc.State) && c != nil && c.MRIID != 0 && c.PushedSHA == cc.SHA {
-		cmr, err := gl.GetMergeRequest(ctx, c.Project, c.MRIID)
-		if err != nil && !gitlab.IsNotFound(err) {
-			return fmt.Errorf("getting the companion merge request %s!%d: %w", c.Project, c.MRIID, err)
+	ci.Companions, ci.Companion = heldCompanions(ci, run), nil
+	stillRed, url := heldTreeRed(ci.State), ci.PipelineURL
+	for i := range ci.Companions {
+		cc := &ci.Companions[i]
+		if !heldTreeRed(cc.State) {
+			continue
 		}
-		if err == nil && cmr.State == "opened" && cmr.SHA == cc.SHA && cmr.HeadPipeline != nil && cmr.HeadPipeline.Status != "skipped" {
-			if err := r.followHeldPipeline(ctx, gl, c.Project, *cmr.HeadPipeline, &cc.State, &cc.PipelineID, &cc.PipelineURL, &cc.FailedJobs); err != nil {
-				return err
+		if c := run.CompanionRun(cc.Project); c != nil && c.MRIID != 0 && c.PushedSHA == cc.SHA {
+			cmr, err := gl.GetMergeRequest(ctx, c.Project, c.MRIID)
+			if err != nil && !gitlab.IsNotFound(err) {
+				return fmt.Errorf("getting the companion merge request %s!%d: %w", c.Project, c.MRIID, err)
+			}
+			if err == nil && cmr.State == "opened" && cmr.SHA == cc.SHA && cmr.HeadPipeline != nil && cmr.HeadPipeline.Status != "skipped" {
+				if err := r.followHeldPipeline(ctx, gl, c.Project, *cmr.HeadPipeline, &cc.State, &cc.PipelineID, &cc.PipelineURL, &cc.FailedJobs); err != nil {
+					return err
+				}
 			}
 		}
+		stillRed = stillRed || heldTreeRed(cc.State)
 	}
-	if heldTreeRed(ci.State) || cc != nil && heldTreeRed(cc.State) {
+	if stillRed {
 		return r.patchCI(ctx, task, ci) // still held; no write without news
 	}
-	url := ci.PipelineURL
 	if !homeRed {
-		url = cc.PipelineURL // only the companion was red
+		// Only companions were red: the first one's pipeline.
+		for _, cc := range ci.Companions {
+			if o := open.CompanionCI(cc.Project); o != nil && heldTreeRed(o.State) {
+				url = cc.PipelineURL
+				break
+			}
+		}
 	}
 	log.FromContext(ctx).Info("CI of a held issue is green again, lifting the hold", "task", task.Name, "pipeline", url)
 	ci.RecoveredAt = &metav1.Time{Time: r.now()}
@@ -67,9 +81,28 @@ func ciRedHold(cause aiv1.NeedsInputCause, ci *aiv1.CIStatus) bool {
 	case aiv1.NeedsInputCIRed:
 		return true
 	case "":
-		return ci.State == aiv1.CIStateFailed || ci.Companion != nil && ci.Companion.State == aiv1.CIStateFailed
+		return ci.State == aiv1.CIStateFailed || companionFailed(ci)
 	}
 	return false
+}
+
+// companionFailed reports whether the pipeline of any companion failed for
+// good.
+func companionFailed(ci *aiv1.CIStatus) bool {
+	return slices.ContainsFunc(ci.CompanionList(), func(cc aiv1.CompanionCI) bool { return cc.State == aiv1.CIStateFailed })
+}
+
+// heldCompanions is a copy of ci's companion list, each entry with its
+// project: an entry of the deprecated single field gets the run's first
+// companion's.
+func heldCompanions(ci *aiv1.CIStatus, run aiv1.RunStatus) []aiv1.CompanionCI {
+	list := slices.Clone(ci.CompanionList())
+	for i := range list {
+		if c := run.FirstCompanion(); list[i].Project == "" && c != nil {
+			list[i].Project = c.Project
+		}
+	}
+	return list
 }
 
 // heldTreeRed reports whether a tree of a held issue is not green yet: failed,

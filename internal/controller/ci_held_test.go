@@ -145,7 +145,7 @@ func heldCompanion(t *testing.T, home aiv1.CIState) (*projectEnv, *gitlabfake.Fa
 	e.patchStatus(ciTask, func(s *aiv1.AgentTaskStatus) {
 		s.Run.NeedsInputCause = aiv1.NeedsInputCIRed
 		s.CI = &aiv1.CIStatus{SHA: "sha1", State: home, PipelineID: 1, FailedJobs: []string{"test"},
-			Companion: &aiv1.CompanionCI{SHA: "isha1", State: aiv1.CIStateFailed, PipelineID: ipid, FailedJobs: []string{"test"}}}
+			Companions: []aiv1.CompanionCI{{Project: "group/infra", SHA: "isha1", State: aiv1.CIStateFailed, PipelineID: ipid, FailedJobs: []string{"test"}}}}
 		if home == aiv1.CIStateSuccess {
 			s.CI.FailedJobs = nil
 		}
@@ -164,7 +164,7 @@ func TestHeldCIGreenCompanionLiftsTheHold(t *testing.T) {
 	e.reconcile()
 	e.wantLifted("companion green", 1, fmt.Sprintf("https://gitlab.example/group/app/-/pipelines/%d", ipid))
 	if e.companionCIState() != aiv1.CIStateSuccess {
-		t.Fatalf("companion %+v", e.ciTask().Status.CI.Companion)
+		t.Fatalf("companion %+v", e.ciTask().Status.CI.Companions)
 	}
 }
 
@@ -172,7 +172,7 @@ func TestHeldCIGreenHomeWithARedCompanionStaysHeld(t *testing.T) {
 	e, _, _ := heldCompanion(t, aiv1.CIStateFailed)
 	e.reconcile()
 	ci := e.ciTask().Status.CI
-	if !e.wantHeldCI() || ci.State != aiv1.CIStateSuccess || ci.Companion.State != aiv1.CIStateFailed || e.notes() != "" {
+	if !e.wantHeldCI() || ci.State != aiv1.CIStateSuccess || ci.CompanionCI("group/infra").State != aiv1.CIStateFailed || e.notes() != "" {
 		t.Fatalf("home green, companion red: held: %+v labels %v notes %q", ci, e.gl.Labels(42), e.notes())
 	}
 }

@@ -455,7 +455,7 @@ func TestAutopilotMergeGate(t *testing.T) {
 			// A companion's pipeline is green: the CI loop is done.
 			e.patchStatus(name, func(s *aiv1.AgentTaskStatus) {
 				if cr := s.Run.Companion; cr != nil && s.CI != nil {
-					s.CI.Companion = &aiv1.CompanionCI{SHA: cr.PushedSHA, State: aiv1.CIStateSuccess}
+					s.CI.Companions = []aiv1.CompanionCI{{Project: cr.Project, SHA: cr.PushedSHA, State: aiv1.CIStateSuccess}}
 				}
 			})
 			if c.mr != nil {

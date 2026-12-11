@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -176,8 +177,16 @@ func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, 
 	from := c.PushedSHA
 	c.PushedSHA = mr.SHA
 	task.Status.Run.SetCompanionRun(c.Project, &c)
-	if task.Status.CI != nil {
-		task.Status.CI.Companion = nil
+	if ci := task.Status.CI; ci != nil {
+		// The loop follows the new head from scratch; the other companions'
+		// entries stay.
+		ci.Companions = slices.DeleteFunc(slices.Clone(ci.Companions), func(cc aiv1.CompanionCI) bool {
+			return aiv1.NormalizeProject(cc.Project) == aiv1.NormalizeProject(c.Project)
+		})
+		if len(ci.Companions) == 0 {
+			ci.Companions = nil
+		}
+		ci.Companion = nil
 	}
 	if err := a.r.Status().Patch(ctx, task, client.MergeFrom(orig)); err != nil {
 		return err
@@ -189,10 +198,11 @@ func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, 
 
 // homeCIReset is the CI status after the home head changed under the
 // autopilot (a rebase, a pipeline it started): the loop follows home again,
-// the companion's status stays.
+// the companions' statuses stay.
 func homeCIReset(ci *aiv1.CIStatus, sha string) *aiv1.CIStatus {
-	if ci == nil || ci.Companion == nil {
+	if len(ci.CompanionList()) == 0 {
 		return nil
 	}
-	return &aiv1.CIStatus{SHA: sha, State: aiv1.CIStatePending, Companion: ci.Companion.DeepCopy()}
+	ci = ci.DeepCopy()
+	return &aiv1.CIStatus{SHA: sha, State: aiv1.CIStatePending, Companion: ci.Companion, Companions: ci.Companions}
 }
