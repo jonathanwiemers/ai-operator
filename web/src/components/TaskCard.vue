@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Badge from './Badge.vue'
+import { companionRef } from '../companion'
 import CompanionChip from './CompanionChip.vue'
 import StageBadge from './StageBadge.vue'
 import RelTime from './RelTime.vue'
@@ -46,8 +47,8 @@ const to = computed(() => ({
       </Badge>
       <Badge v-else-if="task.status.ci" :tone="ciTone(task.status.ci.state)">CI: {{ ciLabel[task.status.ci.state] }}</Badge>
       <Badge v-if="run.mergeRequestIID" tone="neutral">!{{ run.mergeRequestIID }}</Badge>
-      <!-- The card is a link itself: the task page and the milestone panel link the companion MR. -->
-      <CompanionChip v-if="task.companion" :companion="task.companion" plain />
+      <!-- The card is a link itself: the task page and the milestone panel link the companion MRs. -->
+      <CompanionChip v-for="c in task.companions ?? []" :key="companionRef(c)" :companion="c" plain :named="(task.companions?.length ?? 0) > 1 || !c.mrIID" />
       <Badge v-if="(run.blockingFindings ?? 0) > 0" tone="danger">{{ run.blockingFindings }} findings</Badge>
       <Badge v-if="task.status.phase === 'Waiting' && deferringEngine(run)" tone="warning">{{ deferringEngine(run) }} limit</Badge>
       <span class="ml-auto text-xs whitespace-nowrap text-(--text-3)">{{ cost(run.costUSD) }} · <RelTime :time="run.lastActivityTime ?? task.createdAt" /></span>

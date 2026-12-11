@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -96,42 +97,75 @@ func sameCompanion(c *aiv1.CompanionStatus, run *aiv1.CompanionRun) bool {
 	return aiv1.NormalizeProject(c.Project) == aiv1.NormalizeProject(run.Project) && c.MRIID == run.MRIID
 }
 
-// taskCompanion is the companion of t: the project's landing entry for the
-// task's companion merge request (or, without one in the run, the newest
-// entry of the issue), else the run's draft. nil without a companion.
-func taskCompanion(t *aiv1.AgentTask, p *aiv1.AgentProject) *CompanionView {
+// taskCompanions are the companions of t in label order (spec.companions),
+// each with its landing chip: per companion of the run, the project's
+// landing entry for its merge request, else the run's draft. Before a push
+// (no companion in the run) they are the issue's newest landing entry per
+// project, then the spec's companions without a merge request yet. nil
+// without a companion.
+func taskCompanions(t *aiv1.AgentTask, p *aiv1.AgentProject) []CompanionView {
 	if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil {
 		return nil
 	}
-	run := t.Status.Run.FirstCompanion()
-	var entry *aiv1.CompanionStatus
+	var entries []*aiv1.CompanionStatus
 	if p != nil {
 		for i := range p.Status.Companions {
-			c := &p.Status.Companions[i]
-			if c.HomeIssueIID != t.Spec.Issue.IID {
+			if c := &p.Status.Companions[i]; c.HomeIssueIID == t.Spec.Issue.IID {
+				entries = append(entries, c)
+			}
+		}
+	}
+	var out []CompanionView
+	runs := t.Status.Run.CompanionList()
+	for i := range runs {
+		run := &runs[i]
+		if j := slices.IndexFunc(entries, func(c *aiv1.CompanionStatus) bool { return sameCompanion(c, run) }); j >= 0 {
+			v := companionEntryView(entries[j])
+			if v.MRURL == "" {
+				v.MRURL = run.MRURL
+			}
+			out = append(out, v)
+			continue
+		}
+		out = append(out, draftCompanion(t, run.Project, run.MRIID, run.MRURL))
+	}
+	if len(runs) == 0 {
+		at := map[string]int{}
+		for _, c := range entries { // the newest entry of a project wins
+			k := aiv1.NormalizeProject(c.Project)
+			if i, ok := at[k]; ok {
+				out[i] = companionEntryView(c)
 				continue
 			}
-			if run != nil && sameCompanion(c, run) {
-				entry = c
-				break
-			}
-			if run == nil {
-				entry = c // the newest entry of the issue wins
+			at[k] = len(out)
+			out = append(out, companionEntryView(c))
+		}
+		for _, s := range t.Spec.CompanionList() {
+			if _, ok := at[aiv1.NormalizeProject(s.Project)]; !ok && s.Project != "" {
+				at[aiv1.NormalizeProject(s.Project)] = len(out)
+				out = append(out, draftCompanion(t, s.Project, 0, ""))
 			}
 		}
 	}
-	if entry != nil {
-		v := companionEntryView(entry)
-		if v.MRURL == "" && run != nil {
-			v.MRURL = run.MRURL
+	order := t.Spec.CompanionList()
+	rank := func(project string) int {
+		i := slices.IndexFunc(order, func(s aiv1.CompanionSpec) bool {
+			return aiv1.NormalizeProject(s.Project) == aiv1.NormalizeProject(project)
+		})
+		if i < 0 {
+			return len(order)
 		}
-		return &v
+		return i
 	}
-	if run == nil {
-		return nil
-	}
-	return &CompanionView{HomeIssueIID: t.Spec.Issue.IID, Project: run.Project, MRIID: run.MRIID, MRURL: run.MRURL,
-		Chip: CompanionChipDraft, AutoMerge: t.Spec.CompanionSpecFor(run.Project) != nil && t.Spec.CompanionSpecFor(run.Project).AutoMerge}
+	sort.SliceStable(out, func(i, j int) bool { return rank(out[i].Project) < rank(out[j].Project) })
+	return out
+}
+
+// draftCompanion is the view of a companion of t before the home merge.
+func draftCompanion(t *aiv1.AgentTask, project string, mrIID int64, mrURL string) CompanionView {
+	spec := t.Spec.CompanionSpecFor(project)
+	return CompanionView{HomeIssueIID: t.Spec.Issue.IID, Project: project, MRIID: mrIID, MRURL: mrURL,
+		Chip: CompanionChipDraft, AutoMerge: spec != nil && spec.AutoMerge}
 }
 
 // milestoneCompanions lists the companions of the milestone with the IID:
@@ -150,9 +184,12 @@ func milestoneCompanions(p *aiv1.AgentProject, tasks []aiv1.AgentTask, iid int64
 			continue
 		}
 		issues[t.Spec.Issue.IID] = true
-		if v := taskCompanion(t, p); v != nil && !seen[key(*v)] {
-			seen[key(*v)] = true
-			out = append(out, *v)
+		for _, v := range taskCompanions(t, p) {
+			// A companion without a merge request yet has no row.
+			if !seen[key(v)] && (v.MRIID != 0 || v.State != "") {
+				seen[key(v)] = true
+				out = append(out, v)
+			}
 		}
 	}
 	for i := range p.Status.Companions {
@@ -177,28 +214,34 @@ func companionRef(project string, mrIID int64) string {
 	return fmt.Sprintf("%s!%d", project, mrIID)
 }
 
-// issueCompanions maps the issues of p that have a companion repository to
-// its project: the landing entry's, else the run's, else the task's
-// spec.companion (the issue opted in, its calls edit both trees).
-func issueCompanions(p *aiv1.AgentProject, tasks []aiv1.AgentTask) map[int64]string {
-	out := map[int64]string{}
+// issueCompanions maps the issues of p that have companion repositories to
+// their projects: the task's spec.companions in label order (the issue
+// opted in, its calls edit every tree), then the run's and the landing
+// entries' projects not among them, each project once.
+func issueCompanions(p *aiv1.AgentProject, tasks []aiv1.AgentTask) map[int64][]string {
+	out := map[int64][]string{}
+	add := func(iid int64, project string) {
+		if project != "" && !slices.ContainsFunc(out[iid], func(q string) bool {
+			return aiv1.NormalizeProject(q) == aiv1.NormalizeProject(project)
+		}) {
+			out[iid] = append(out[iid], project)
+		}
+	}
 	for i := range tasks {
 		t := &tasks[i]
 		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil {
 			continue
 		}
-		switch run := t.Status.Run.FirstCompanion(); {
-		case run != nil && run.Project != "":
-			out[t.Spec.Issue.IID] = run.Project
-		case len(t.Spec.CompanionList()) > 0 && t.Spec.CompanionList()[0].Project != "":
-			out[t.Spec.Issue.IID] = t.Spec.CompanionList()[0].Project
+		for _, s := range t.Spec.CompanionList() {
+			add(t.Spec.Issue.IID, s.Project)
+		}
+		for _, run := range t.Status.Run.CompanionList() {
+			add(t.Spec.Issue.IID, run.Project)
 		}
 	}
 	if p != nil {
 		for _, c := range p.Status.Companions {
-			if c.Project != "" {
-				out[c.HomeIssueIID] = c.Project
-			}
+			add(c.HomeIssueIID, c.Project)
 		}
 	}
 	return out

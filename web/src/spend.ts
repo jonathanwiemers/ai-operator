@@ -577,12 +577,19 @@ export const checkpointsNote =
   'and saved without a call (budget stop, lost pod, OOM kill)'
 
 // companionNote is the tooltip of an issue row's companion marker: the
-// companion project whose changes its calls made too (they count to the
+// companion projects whose changes its calls made too (they count to the
 // home issue); '' for other rows and issues without a companion.
-export function companionNote(c: Pick<SpendChild, 'level' | 'companion'>): string {
-  const project = (c.companion || '').trim()
-  if (c.level !== 'issue' || !project) return ''
-  return `Also changes ${project}: its calls count to this issue`
+export function companionNote(c: Pick<SpendChild, 'level' | 'companions'>): string {
+  const projects = (c.companions || []).map((p) => p.trim()).filter(Boolean)
+  if (c.level !== 'issue' || projects.length === 0) return ''
+  return `Also changes ${projects.join(', ')}: its calls count to this issue`
+}
+
+// companionMark is the text of an issue row's companion marker:
+// "companion", or the count with several ("2 companions").
+export function companionMark(c: Pick<SpendChild, 'companions'>): string {
+  const n = (c.companions || []).filter((p) => p.trim()).length
+  return n > 1 ? `${n} companions` : 'companion'
 }
 
 // perMillion is a total's cost per 1M tokens (all token types), "n/a" when

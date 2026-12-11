@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +64,12 @@ func companionTask(name string, iid int64, run *aiv1.CompanionRun) aiv1.AgentTas
 // The task view takes the landing entry of the same merge request, else
 // the run's draft.
 func TestTaskCompanion(t *testing.T) {
+	first := func(vs []CompanionView) *CompanionView {
+		if len(vs) != 1 {
+			return nil
+		}
+		return &vs[0]
+	}
 	ready := metav1.NewTime(time.Now().Truncate(time.Second))
 	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
 	p.Status.Companions = []aiv1.CompanionStatus{
@@ -71,26 +78,26 @@ func TestTaskCompanion(t *testing.T) {
 			State: aiv1.LandingReady, Release: "v2026.11.3", ReadyAt: &ready},
 	}
 	landing := companionTask("shop-1", 1, &aiv1.CompanionRun{Project: "acme/infra", MRIID: 8})
-	v := taskView(&landing, p, time.Now()).Companion
+	v := first(taskView(&landing, p, time.Now()).Companions)
 	if v == nil || v.MRIID != 8 || v.Chip != CompanionChipReady || v.State != aiv1.LandingReady || v.Release != "v2026.11.3" ||
 		v.ReadyAt == nil || v.MRURL == "" || v.HomeIssueIID != 1 {
 		t.Errorf("landing companion = %+v", v)
 	}
 
 	draft := companionTask("shop-2", 2, &aiv1.CompanionRun{Project: "acme/infra", MRIID: 9, MRURL: "https://gl/acme/infra/-/merge_requests/9"})
-	v = taskView(&draft, p, time.Now()).Companion
+	v = first(taskView(&draft, p, time.Now()).Companions)
 	if v == nil || v.Chip != CompanionChipDraft || v.State != "" || v.MRIID != 9 || v.MRURL == "" || !v.AutoMerge {
 		t.Errorf("draft companion = %+v", v)
 	}
 
 	none := companionTask("shop-4", 4, nil)
-	if v := taskView(&none, p, time.Now()).Companion; v != nil {
+	if v := taskView(&none, p, time.Now()).Companions; v != nil {
 		t.Errorf("a task without a companion: %+v", v)
 	}
 
 	// The run's companion was cleared: the issue's newest entry.
 	gone := companionTask("shop-1", 1, nil)
-	if v := taskView(&gone, p, time.Now()).Companion; v == nil || v.MRIID != 8 {
+	if v := first(taskView(&gone, p, time.Now()).Companions); v == nil || v.MRIID != 8 {
 		t.Errorf("without the run's companion: %+v", v)
 	}
 }
@@ -122,8 +129,8 @@ func TestMilestoneCompanions(t *testing.T) {
 		t.Errorf("companions = %v, want %v", got, want)
 	}
 	for _, task := range v.Tasks {
-		if (task.Companion != nil) != (task.Name != "shop-4") {
-			t.Errorf("task %s companion = %+v", task.Name, task.Companion)
+		if (len(task.Companions) == 1) != (task.Name != "shop-4") {
+			t.Errorf("task %s companions = %+v", task.Name, task.Companions)
 		}
 	}
 	if v := milestoneView(&aiv1.AgentProject{}, tasks[:1], &tasks[0], nil, time.Now()); v.Companions == nil || len(v.Companions) != 0 {
@@ -195,10 +202,53 @@ func TestSpendCompanionMarker(t *testing.T) {
 	markCompanions(&v, issueCompanions(p, tasks))
 	var got []string
 	for _, c := range v.Children {
-		got = append(got, c.Key+"="+c.Companion)
+		got = append(got, c.Key+"="+strings.Join(c.Companions, ","))
 	}
 	want := []string{"2=acme/infra", "3=acme/docs", "4=", "5=acme/infra", "=", "shop-2/1="}
 	if !slices.Equal(got, want) {
 		t.Errorf("markers = %v, want %v", got, want)
+	}
+}
+
+// A task with two companions shows both in label order, each with its own
+// chip; before a push the spec's companions show as drafts without a merge
+// request, which the milestone's list leaves out.
+func TestTaskCompanionsTwo(t *testing.T) {
+	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p.Status.Companions = []aiv1.CompanionStatus{{HomeIssueIID: 1, MilestoneIID: 3, Project: "acme/b", MRIID: 4, State: aiv1.LandingMerged}}
+	task := companionTask("shop-1", 1, nil)
+	task.Spec.Companions = []aiv1.CompanionSpec{{Project: "acme/a", AutoMerge: true}, {Project: "acme/b"}}
+	task.Status.Run.Companions = []aiv1.CompanionRun{{Project: "acme/b", MRIID: 4}, {Project: "acme/a", MRIID: 9}}
+	refs := func(vs []CompanionView) []string {
+		var out []string
+		for _, v := range vs {
+			out = append(out, companionRef(v.Project, v.MRIID)+" "+string(v.Chip))
+		}
+		return out
+	}
+	if got, want := refs(taskView(&task, p, time.Now()).Companions), []string{"acme/a!9 draft", "acme/b!4 merged"}; !slices.Equal(got, want) {
+		t.Errorf("companions = %v, want %v", got, want)
+	}
+	if got, want := refs(milestoneCompanions(p, []aiv1.AgentTask{task}, 3)), []string{"acme/a!9 draft", "acme/b!4 merged"}; !slices.Equal(got, want) {
+		t.Errorf("milestone companions = %v, want %v", got, want)
+	}
+
+	task.Status.Run.Companions = nil
+	if got, want := refs(taskView(&task, p, time.Now()).Companions), []string{"acme/a draft", "acme/b!4 merged"}; !slices.Equal(got, want) {
+		t.Errorf("before a push = %v, want %v", got, want)
+	}
+	if got, want := refs(milestoneCompanions(p, []aiv1.AgentTask{task}, 3)), []string{"acme/b!4 merged"}; !slices.Equal(got, want) {
+		t.Errorf("milestone companions before a push = %v, want %v", got, want)
+	}
+}
+
+// An issue row marks every companion project once.
+func TestSpendCompanionMarkerTwo(t *testing.T) {
+	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p.Status.Companions = []aiv1.CompanionStatus{{HomeIssueIID: 2, Project: "Acme/B", MRIID: 11}, {HomeIssueIID: 2, Project: "acme/c", MRIID: 12}}
+	task := companionTask("shop-2", 2, nil)
+	task.Spec.Companions = []aiv1.CompanionSpec{{Project: "acme/a"}, {Project: "acme/b"}}
+	if got, want := issueCompanions(p, []aiv1.AgentTask{task})[2], []string{"acme/a", "acme/b", "acme/c"}; !slices.Equal(got, want) {
+		t.Errorf("companions = %v, want %v", got, want)
 	}
 }

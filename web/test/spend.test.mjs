@@ -15,6 +15,7 @@ import {
   checkpointsLine,
   childLabel,
   childRef,
+  companionMark,
   companionNote,
   childScope,
   costSourceLabel,
@@ -493,11 +494,20 @@ test('checkpointsLine counts the checkpoints with their reasons', () => {
   )
 })
 
-test('companionNote: issue rows with a companion project only', () => {
-  assert.equal(companionNote({ level: 'issue', companion: 'group/infra' }), 'Also changes group/infra: its calls count to this issue')
+test('companionNote: issue rows with companion projects only', () => {
+  assert.equal(companionNote({ level: 'issue', companions: ['group/infra'] }), 'Also changes group/infra: its calls count to this issue')
+  assert.equal(
+    companionNote({ level: 'issue', companions: ['group/a', 'group/b'] }),
+    'Also changes group/a, group/b: its calls count to this issue',
+  )
   assert.equal(companionNote({ level: 'issue' }), '')
-  assert.equal(companionNote({ level: 'issue', companion: ' ' }), '')
-  assert.equal(companionNote({ level: 'run', companion: 'group/infra' }), '')
+  assert.equal(companionNote({ level: 'issue', companions: [' '] }), '')
+  assert.equal(companionNote({ level: 'run', companions: ['group/infra'] }), '')
+})
+
+test('companionMark: one companion as today, several by count', () => {
+  assert.equal(companionMark({ companions: ['group/infra'] }), 'companion')
+  assert.equal(companionMark({ companions: ['group/a', 'group/b'] }), '2 companions')
 })
 
 test('callNudges counts the step-size gate nudges of a call', () => {

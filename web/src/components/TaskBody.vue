@@ -22,6 +22,7 @@ import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import Badge from './Badge.vue'
 import HeaderActions from './HeaderActions.vue'
 import CostChip from './CostChip.vue'
+import { companionRef } from '../companion'
 import CompanionChip from './CompanionChip.vue'
 import ExtLink from './ExtLink.vue'
 import RelTime from './RelTime.vue'
@@ -184,7 +185,7 @@ const actions = computed(() => [
           Stalled<template v-if="health.stalledReason"> · <LocalText :text="health.stalledReason" /></template>
         </Badge>
         <CostChip :cost="data.cost" />
-        <CompanionChip v-if="t.companion" :companion="t.companion" />
+        <CompanionChip v-for="c in t.companions ?? []" :key="companionRef(c)" :companion="c" :named="(t.companions?.length ?? 0) > 1 || !c.mrIID" />
       </div>
     </template>
     <!-- Restart run (owners) is the secondary action beside the merge

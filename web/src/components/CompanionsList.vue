@@ -19,7 +19,7 @@ const issueURL = (iid: number) => milestoneIssueURL(props.milestone.webURL, iid)
 
 <template>
   <!-- One minmax(0, 1fr) column: the one-line reason is cut at the column, it does not set its width. -->
-  <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2.5 p-0 text-[13px]">
+  <ul data-companions class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2.5 p-0 text-[13px]">
     <li v-for="c in milestone.companions" :key="`${c.homeIssueIID}/${companionRef(c)}`">
       <div class="row">
         <ExtLink :href="c.mrURL" class="mono min-w-0 wrap-anywhere">{{ companionRef(c) }}</ExtLink>

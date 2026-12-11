@@ -96,7 +96,7 @@ export const milestoneSpend = spend(
   written(totals('9.85', 1_870_000, 31, 7_400_000), 1_240, 310),
   [
     { ...child('issue', '279', 'Refund reasons in the order history', '2.30', 410_000, 7) },
-    { ...child('issue', '280', 'Provider SDK 4 with refund support', '4.13', 820_000, 12), companion: 'team-a/payments-sdk' },
+    { ...child('issue', '280', 'Provider SDK 4 with refund support', '4.13', 820_000, 12), companions: ['team-a/payments-sdk'] },
     child('issue', '281', 'Support refunds through the payment provider', '3.42', 640_000, 12),
   ],
   {

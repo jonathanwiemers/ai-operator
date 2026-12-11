@@ -2335,10 +2335,11 @@ export interface SpendChildView extends Partial<SpendCallView> {
   totals: store.SpendTotals;
   models: ModelSplitView[];
   /**
-   * Companion is the companion project of an issue that has one (issue
-   * rows only): its calls edit both trees and count to the home issue.
+   * Companions are the companion projects of an issue that has some
+   * (issue rows only): its calls edit every tree and count to the home
+   * issue.
    */
-  companion?: string;
+  companions?: string[];
 }
 /**
  * SpendBreakdownView sums the calls of one kind, role or model. Count is
@@ -2903,11 +2904,11 @@ export interface Task {
   createdAt: string;
   status: aiv1.AgentTaskStatus;
   /**
-   * Companion is the issue's companion merge request, with the landing
-   * state of the project's status once the home change is merged; the
-   * issue and merge request cards show it as a chip.
+   * Companions are the issue's companion merge requests in label order,
+   * each with the landing state of the project's status once the home
+   * change is merged; the issue and merge request cards show them as chips.
    */
-  companion?: CompanionView;
+  companions?: CompanionView[];
   /**
    * CIGreenSinceHold: the issue is still held while its pipeline turned
    * green since the hold (ciGreenSinceHold); the CI card shows it.

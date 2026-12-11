@@ -240,10 +240,10 @@ type Task struct {
 	Stage      Stage                `json:"stage"`
 	CreatedAt  metav1.Time          `json:"createdAt"`
 	Status     aiv1.AgentTaskStatus `json:"status"`
-	// Companion is the issue's companion merge request, with the landing
-	// state of the project's status once the home change is merged; the
-	// issue and merge request cards show it as a chip.
-	Companion *CompanionView `json:"companion,omitempty"`
+	// Companions are the issue's companion merge requests in label order,
+	// each with the landing state of the project's status once the home
+	// change is merged; the issue and merge request cards show them as chips.
+	Companions []CompanionView `json:"companions,omitempty"`
 	// CIGreenSinceHold: the issue is still held while its pipeline turned
 	// green since the hold (ciGreenSinceHold); the CI card shows it.
 	CIGreenSinceHold bool `json:"ciGreenSinceHold,omitempty"`
@@ -290,7 +290,7 @@ func taskView(t *aiv1.AgentTask, p *aiv1.AgentProject, now time.Time) Task {
 		Stage:      StageOf(t, ciWindow(p), now),
 		CreatedAt:  t.CreationTimestamp,
 		Status:     t.Status,
-		Companion:  taskCompanion(t, p),
+		Companions: taskCompanions(t, p),
 	}
 }
 

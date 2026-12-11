@@ -24,6 +24,7 @@ import {
   callCost,
   childLabel,
   childRef,
+  companionMark,
   companionNote,
   childScope,
   checkpointsLine,
@@ -434,7 +435,7 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
                   :class="mark"
                   class="bg-(--tone-info-bg) text-(--tone-info-fg)"
                   :title="companionNote(row)"
-                  >companion</span
+                  >{{ companionMark(row) }}</span
                 >
                 <span
                   v-if="row.level === 'milestone' && basisNote(row.totals)"

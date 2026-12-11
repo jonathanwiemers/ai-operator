@@ -64,9 +64,10 @@ type SpendChildView struct {
 	At     time.Time         `json:"at"`
 	Totals store.SpendTotals `json:"totals"`
 	Models []ModelSplitView  `json:"models"`
-	// Companion is the companion project of an issue that has one (issue
-	// rows only): its calls edit both trees and count to the home issue.
-	Companion      string `json:"companion,omitempty"`
+	// Companions are the companion projects of an issue that has some
+	// (issue rows only): its calls edit every tree and count to the home
+	// issue.
+	Companions     []string `json:"companions,omitempty"`
 	*SpendCallView `tstype:",extends"`
 }
 
@@ -197,15 +198,15 @@ func (s *Server) markCompanions(ctx context.Context, sc store.SpendScope, v *Spe
 	markCompanions(v, issueCompanions(&ap, projectTasks(list.Items, &ap)))
 }
 
-// markCompanions sets the companion of each issue row from byIssue.
-func markCompanions(v *SpendView, byIssue map[int64]string) {
+// markCompanions sets the companions of each issue row from byIssue.
+func markCompanions(v *SpendView, byIssue map[int64][]string) {
 	for i := range v.Children {
 		c := &v.Children[i]
 		if c.Level != store.SpendIssue {
 			continue
 		}
 		if iid, err := strconv.ParseInt(c.Key, 10, 64); err == nil {
-			c.Companion = byIssue[iid]
+			c.Companions = byIssue[iid]
 		}
 	}
 }
