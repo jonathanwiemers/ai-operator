@@ -51,11 +51,9 @@ func (r *Runner) runSteps(ctx context.Context, gl gitlab.API, glProject string, 
 		if err := r.commit(ctx, branch, base, commitMessage(answer.CommitMessage, issue, types)); err != nil {
 			return res, seen, err
 		}
-		// The companion's step commit: the push below checks it.
-		if c := r.companion; c != nil {
-			if err := r.commitCompanion(ctx, c, commitMessage(answer.CommitMessage, issue, types)); err != nil {
-				return res, seen, err
-			}
+		// The companions' step commits: the push below checks them.
+		if err := r.commitCompanions(ctx, r.companions, commitMessage(answer.CommitMessage, issue, types)); err != nil {
+			return res, seen, err
 		}
 		if pushSteps {
 			s := r.step(ctx, fmt.Sprintf("push step %d", step), "branch", branch)

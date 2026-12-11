@@ -26,7 +26,7 @@ func (run *implementRun) report(ctx context.Context) error {
 	reported := *answer
 	if !spec.Agents.Describe.Disabled {
 		first, notice, err := r.describe(ctx, spec.Agents.Describe, issue, answer.Summary, describeTarget{
-			gl: gl, project: glProject, mrIID: mr.IID, repo: homeTree, base: run.base, described: &run.state.DescribedDiff, links: []string{run.homeLink},
+			gl: gl, project: glProject, mrIID: mr.IID, repo: homeTree, base: run.base, described: &run.state.DescribedDiff, links: run.homeLinks(),
 			types: run.types, title: &run.state.MRTitle,
 		}, run.state, out)
 		if err != nil {
@@ -35,11 +35,10 @@ func (run *implementRun) report(ctx context.Context) error {
 		if notice != "" {
 			run.notices = append(run.notices, notice)
 		}
-		if notice, err = run.describeCompanion(ctx); err != nil {
+		notices, err := run.describeCompanions(ctx)
+		run.notices = append(run.notices, notices...)
+		if err != nil {
 			return err
-		}
-		if notice != "" {
-			run.notices = append(run.notices, notice)
 		}
 		// A run that stops for input keeps saying why.
 		if first && answer.Status != "needs_input" && !answer.asks() {

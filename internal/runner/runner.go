@@ -100,10 +100,10 @@ type Runner struct {
 	// for it. leftLines are those a failed run left unsaved (endCut).
 	implLeft, leftLines int64
 	implCut             bool
-	// companion is the current implement run's companion once its mirror
-	// and checkout are synced: every push of the home branch checks it
-	// first (publish, checkCompanion). nil without one.
-	companion *companionTree
+	// companions are the current implement run's companion trees, in label
+	// order, once their mirrors and checkouts are synced: every push of the
+	// home branch checks all of them first (publish, checkCompanions).
+	companions []*companionTree
 	// lostAttempt is why the run's previous attempt ended without finishing
 	// (cutPodLost, cutOOMKill), or "": its pod's implementer call may have
 	// left work in the workspace (checkpointLostAttempt).
@@ -207,8 +207,9 @@ type state struct {
 	// DescribedDiff is the hash of the diff the merge request description
 	// was last written for.
 	DescribedDiff string `json:"describedDiff,omitempty"`
-	// DescribedCompanionDiff is the same for the companion's merge request.
-	DescribedCompanionDiff string `json:"describedCompanionDiff,omitempty"`
+	// DescribedCompanionDiffs is the same for each companion's merge
+	// request, by project.
+	DescribedCompanionDiffs map[string]string `json:"describedCompanionDiffs,omitempty"`
 	// MRTitle is the merge request title the runner last set from the
 	// describer, without the draft prefix. A title that is neither it nor
 	// the issue's is a human's rename and stays.
@@ -402,9 +403,9 @@ func (r *Runner) prepareTree(ctx context.Context, m *Mirror, repo, branch, base 
 
 // publish moves the agent's new commits on branch to the remote. It reports
 // whether anything was pushed. With a companion, its change is imported and
-// checked first: a violation pushes nothing (checkCompanion).
+// checked first: a violation pushes nothing (checkCompanions).
 func (r *Runner) publish(ctx context.Context, branch, base string, skipCI bool) (bool, error) {
-	if err := r.checkCompanion(ctx); err != nil {
+	if err := r.checkCompanions(ctx); err != nil {
 		return false, err
 	}
 	if imported, err := r.importTree(ctx, r.Mirror, homeTree, branch, base); err != nil || !imported {
@@ -594,7 +595,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 	r.usage, r.routed, r.sessionEngines = task.Status.Run.EngineUsage, task.Status.Run.UsageLimits, nil
 	request := task.Spec.RunRequest
 	r.run = newRunLog(r.Log, task)
-	r.blamedRestarts, r.pushedHead, r.checkpointHead, r.changedPins, r.cut, r.companion = 0, "", "", nil, nil, nil
+	r.blamedRestarts, r.pushedHead, r.checkpointHead, r.changedPins, r.cut, r.companions = 0, "", "", nil, nil, nil
 	r.implLeft, r.leftLines, r.implCut = 0, 0, false
 	r.foldLease, r.foldCommit = "", ""
 	r.runNumber = int64(task.Status.Run.RunCount) + 1

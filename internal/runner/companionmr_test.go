@@ -161,8 +161,8 @@ func TestImplementCompanionPushAndMergeRequest(t *testing.T) {
 
 	st := e.taskStatus(t)
 	want := aiv1.CompanionRun{Project: "group/infra", MRIID: 1, MRURL: cmr.WebURL, Branch: companionBranch, PushedSHA: pushed, ReviewedSHA: pushed}
-	if st.Companion == nil || *st.Companion != want {
-		t.Fatalf("status.run.companion = %+v, want %+v", st.Companion, want)
+	if st.Companion != nil || st.FirstCompanion() == nil || *st.FirstCompanion() != want {
+		t.Fatalf("status.run.companions[0] = %+v (single field must be cleared), want %+v", st.FirstCompanion(), want)
 	}
 	if !strings.Contains(e.allNotes(), "Opened the companion merge request group/infra!1 as a draft") {
 		t.Fatalf("the report must say the companion MR was opened:\n%s", e.allNotes())
@@ -192,8 +192,8 @@ func TestImplementCompanionPushAndMergeRequest(t *testing.T) {
 	if again == pushed {
 		t.Fatal("the second run must push the companion again")
 	}
-	if st := e.taskStatus(t); st.Companion == nil || st.Companion.PushedSHA != again || st.Companion.MRIID != 1 {
-		t.Fatalf("status.run.companion after the second run: %+v", st.Companion)
+	if st := e.taskStatus(t); st.FirstCompanion() == nil || st.FirstCompanion().PushedSHA != again || st.FirstCompanion().MRIID != 1 {
+		t.Fatalf("status.run.companion after the second run: %+v", st.FirstCompanion())
 	}
 	if body, _ := managedDescription(e.implementEnv.gl.MRs[1].Description); strings.Count(body, "Companion: group/infra!1") != 1 {
 		t.Fatalf("the home MR keeps one Companion line:\n%s", e.implementEnv.gl.MRs[1].Description)
@@ -218,8 +218,8 @@ func TestImplementWithoutCompanionChangeOpensNoMergeRequest(t *testing.T) {
 	if heads := remoteHeads(t, e.tmp, e.infraOrigin); strings.Contains(heads, companionBranch) {
 		t.Fatalf("nothing is pushed to the companion: %s", heads)
 	}
-	if st := e.taskStatus(t); st.Companion != nil {
-		t.Fatalf("no status.run.companion: %+v", st.Companion)
+	if st := e.taskStatus(t); st.FirstCompanion() != nil {
+		t.Fatalf("no status.run.companion: %+v", st.FirstCompanion())
 	}
 	if strings.Contains(e.implementEnv.gl.MRs[1].Description, "Companion:") {
 		t.Fatalf("no Companion line:\n%s", e.implementEnv.gl.MRs[1].Description)
@@ -249,7 +249,7 @@ func TestImplementCompanionRemovalClosesMergeRequest(t *testing.T) {
 				t.Fatalf("ran=%v err=%v", ran, err)
 			}
 			infra := e.infra()
-			if len(infra.MRs) != 1 || e.taskStatus(t).Companion == nil {
+			if len(infra.MRs) != 1 || e.taskStatus(t).FirstCompanion() == nil {
 				t.Fatalf("the first run opens the companion MR: %d", len(infra.MRs))
 			}
 
@@ -264,8 +264,8 @@ func TestImplementCompanionRemovalClosesMergeRequest(t *testing.T) {
 			if !slices.Equal(infra.DeletedBranches, []string{companionBranch}) {
 				t.Fatalf("deleted branches %v", infra.DeletedBranches)
 			}
-			if st := e.taskStatus(t); st.Companion != nil {
-				t.Fatalf("status.run.companion must be cleared: %+v", st.Companion)
+			if st := e.taskStatus(t); st.FirstCompanion() != nil {
+				t.Fatalf("status.run.companion must be cleared: %+v", st.FirstCompanion())
 			}
 			hmr := e.implementEnv.gl.MRs[1]
 			if _, ok := managedDescription(hmr.Description); !ok || strings.Contains(hmr.Description, "Companion:") {
@@ -301,8 +301,8 @@ func TestImplementCompanionPushFailureFailsTheRun(t *testing.T) {
 	if st.PushedSHA == "" {
 		t.Fatal("the home branch was pushed first and is recorded")
 	}
-	if st.Companion != nil {
-		t.Fatalf("nothing recorded for the companion: %+v", st.Companion)
+	if st.FirstCompanion() != nil {
+		t.Fatalf("nothing recorded for the companion: %+v", st.FirstCompanion())
 	}
 	if len(e.infra().MRs) != 0 {
 		t.Fatal("no companion merge request without its push")
@@ -320,8 +320,8 @@ func TestImplementCompanionPushFailureFailsTheRun(t *testing.T) {
 	if failed := failedRunSteps(r); len(failed) > 0 {
 		t.Fatalf("retry: failed steps %v", failed)
 	}
-	if st := e.taskStatus(t); st.Companion == nil || st.Companion.MRIID != 1 || st.Companion.PushedSHA == "" {
-		t.Fatalf("the retry pushes the companion and opens its MR: %+v", st.Companion)
+	if st := e.taskStatus(t); st.FirstCompanion() == nil || st.FirstCompanion().MRIID != 1 || st.FirstCompanion().PushedSHA == "" {
+		t.Fatalf("the retry pushes the companion and opens its MR: %+v", st.FirstCompanion())
 	}
 }
 

@@ -33,7 +33,7 @@ func (r *AgentProjectReconciler) syncHeldCI(ctx context.Context, gl gitlab.API, 
 			return err
 		}
 	}
-	cc, c := ci.Companion, run.Companion
+	cc, c := ci.Companion, run.FirstCompanion()
 	if cc != nil && heldTreeRed(cc.State) && c != nil && c.MRIID != 0 && c.PushedSHA == cc.SHA {
 		cmr, err := gl.GetMergeRequest(ctx, c.Project, c.MRIID)
 		if err != nil && !gitlab.IsNotFound(err) {

@@ -77,14 +77,14 @@ func (r *AgentProjectReconciler) syncCI(ctx context.Context, gl gitlab.API, spec
 		cc.State = aiv1.CIStateFailed
 		return r.finishCI(ctx, gl, spec, is, task, mr, open, ci,
 			fmt.Sprintf("🤖 The agent could not fix the failing pipeline of the companion repository %s (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
-				run.Companion.Project, cc.PipelineURL, jobList(cc.FailedJobs), spec.Workflow.CommandPrefix))
+				run.FirstCompanion().Project, cc.PipelineURL, jobList(cc.FailedJobs), spec.Workflow.CommandPrefix))
 	}
 
 	homeRed, homeNote, err := r.followHomeCI(ctx, gl, spec, mh, is, ci, head, run)
 	if err != nil {
 		return err
 	}
-	compRed, compNote, err := r.followCompanionCI(ctx, gl, spec, run.Companion, cc)
+	compRed, compNote, err := r.followCompanionCI(ctx, gl, spec, run.FirstCompanion(), cc)
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func (r *AgentProjectReconciler) syncCI(ctx context.Context, gl gitlab.API, spec
 	case compRed:
 		// Home first: its pipeline is done, now the companion's is fixed.
 		keepOpen(&ci.State, &homeNote)
-		return r.ciRed(ctx, gl, spec, is, task, mr, open, ci, run.Companion.Project)
+		return r.ciRed(ctx, gl, spec, is, task, mr, open, ci, run.FirstCompanion().Project)
 	case !compFinal:
 		keepOpen(&ci.State, &homeNote)
 		return r.patchCI(ctx, task, ci)
@@ -161,7 +161,7 @@ func (r *AgentProjectReconciler) currentCI(task *aiv1.AgentTask) *aiv1.CIStatus 
 // companionCI is the CI status of the companion's pushed head: the
 // recorded one, or a new one (fresh); nil without a pushed companion head.
 func (r *AgentProjectReconciler) companionCI(task *aiv1.AgentTask) (cc *aiv1.CompanionCI, fresh bool) {
-	c := task.Status.Run.Companion
+	c := task.Status.Run.FirstCompanion()
 	if c == nil || c.PushedSHA == "" {
 		return nil, false
 	}
@@ -453,7 +453,7 @@ func (r *AgentProjectReconciler) syncReviewCI(ctx context.Context, gl gitlab.API
 // companion's pushed head (a retry, one started by hand) is recorded when
 // green and otherwise sends the issue back to working.
 func (r *AgentProjectReconciler) syncReviewCompanionCI(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, is gitlab.Issue, task *aiv1.AgentTask, cur *aiv1.CIStatus) error {
-	c, cc := task.Status.Run.Companion, cur.Companion
+	c, cc := task.Status.Run.FirstCompanion(), cur.Companion
 	if cc == nil || c.MRIID == 0 || (cc.State != aiv1.CIStateCanceled && cc.State != aiv1.CIStateNone) {
 		return nil
 	}

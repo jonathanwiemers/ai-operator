@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/command"
@@ -58,14 +59,12 @@ type implementRun struct {
 	base        string
 	branch      string
 	mr          *gitlab.MergeRequest
-	// companion is the task's companion repository; nil without one, or
-	// when the pod has no token for it.
-	companion *companionTree
-	// companionMR is the companion's merge request once the push found or
-	// opened it; homeLink is the home merge request's companion line, ""
-	// without one.
-	companionMR *gitlab.MergeRequest
-	homeLink    string
+	// companions are the task's companion trees in label order
+	// (spec.companions); empty without any, or when the pod has no token
+	// for them. keptLinks are the home merge request's lines of removed
+	// companions that could not be closed yet.
+	companions []*companionTree
+	keptLinks  []string
 
 	// The thread: all comments, those the agent has not seen yet, its notes
 	// from earlier runs and the decisions to revisit.
@@ -119,13 +118,10 @@ type implementRun struct {
 	outOfSteps  bool
 	remaining   []Finding
 	reviewNotes []string
-	// reviewedLast is false when a fix round came after the last review;
-	// reviewedCompanion is set when the last review covered a companion
-	// change as well.
-	reviewedLast      bool
-	reviewedCompanion bool
-	pushed            bool
-	needsInput        bool
+	// reviewedLast is false when a fix round came after the last review.
+	reviewedLast bool
+	pushed       bool
+	needsInput   bool
 	// checkpointHead is set when the branch head after the push is a
 	// checkpoint: nobody is asked to review it.
 	checkpointHead bool
@@ -171,7 +167,7 @@ func (run *implementRun) prepare(ctx context.Context) (closed bool, err error) {
 	run.base = run.proj.DefaultBranch
 	r.Mirror.Policy = homePushPolicy(glProject, run.proj)
 	s.done("default branch "+run.base, "defaultBranch", run.base)
-	return false, run.readCompanion(ctx)
+	return false, run.readCompanions(ctx)
 }
 
 // syncBranch brings the workspace to the work branch and finds its merge
@@ -191,13 +187,13 @@ func (run *implementRun) syncBranch(ctx context.Context) error {
 	if err := r.syncWorkspace(ctx, run.proj.HTTPURLToRepo, branch, base, run.checkpointLostAttempt); err != nil {
 		return err
 	}
-	if run.companion != nil {
-		if err := r.syncCompanion(ctx, run.companion); err != nil {
+	for _, c := range run.companions {
+		if err := r.syncCompanion(ctx, c); err != nil {
 			return err
 		}
-		// From here on every home push checks the companion first.
-		r.companion = run.companion
 	}
+	// From here on every home push checks every companion first.
+	r.companions = run.companions
 
 	s := r.step(ctx, "find merge request", "branch", branch)
 	mr, err := gl.FindOpenMergeRequest(ctx, glProject, branch)
@@ -314,8 +310,8 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 	roleNotes = append(routeNotes, roleNotes...)
 	inv := roleInvocation(role, implementSystemPrompt, implementTools, implementSchemaFor(run.types, task.Spec.DependencyUpdate != nil), false)
 	inv.Role, inv.Kind = "implement", aiv1.CallKindImplement
-	if run.companion != nil {
-		inv.Companion = run.companion.slug
+	if c := run.firstCompanion(); c != nil {
+		inv.Companion = c.slug
 	}
 	// The notes after the role's system prompt, which a conflict call on its
 	// own role gets as well.
@@ -520,11 +516,17 @@ func (run *implementRun) mergeBase(ctx context.Context) error {
 	if run.reviewAsked {
 		prefix := run.wf.CommandPrefix
 		head, _ := r.Mirror.resolve(ctx, "refs/remotes/origin/"+branch)
-		if c := run.companion; c != nil {
-			// A re-review covers both trees as they are pushed.
-			companion, _ := c.mirror.resolve(ctx, "refs/remotes/origin/"+c.spec.Branch)
-			head = aiv1.ReviewHeads(head, companion)
+		// A re-review covers every tree as it is pushed, the companion
+		// heads sorted by project (RunStatus.ReviewKey).
+		byProject := slices.Clone(run.companions)
+		slices.SortStableFunc(byProject, func(a, b *companionTree) int {
+			return strings.Compare(aiv1.NormalizeProject(a.spec.Project), aiv1.NormalizeProject(b.spec.Project))
+		})
+		heads := make([]string, len(byProject))
+		for i, c := range byProject {
+			heads[i], _ = c.mirror.resolve(ctx, "refs/remotes/origin/"+c.spec.Branch)
 		}
+		head = aiv1.ReviewHeads(head, heads...)
 		forImplementer := humanNotes(command.WithoutRouting(run.newIssueNotes, prefix), botID) + humanNotes(command.WithoutRouting(run.newMRNotes, prefix), botID)
 		run.reReview = head == run.reviewFor && forImplementer == 0 && !run.ciFix && !mergeBase && len(run.revisits) == 0 && pilotInstruction(task) == "" && len(run.answers) == 0 &&
 			len(task.PendingOwnerMessages()) == 0
@@ -647,7 +649,7 @@ func (run *implementRun) conflictCall(ctx context.Context) (role aiv1.RoleSpec, 
 	if !ok {
 		return aiv1.RoleSpec{}, Invocation{}, "", false, false
 	}
-	if run.companion != nil {
+	if len(run.companions) > 0 {
 		if !role.Engine.ClaudeCLI() {
 			run.r.log().Info("conflict role ignored: the companion needs claude", "engine", role.Engine, "model", role.Model)
 			return aiv1.RoleSpec{}, Invocation{}, "", false, false
@@ -673,8 +675,8 @@ func (run *implementRun) conflictCall(ctx context.Context) (role aiv1.RoleSpec, 
 		run.r.log().Info("conflict prompt without the diff stat", "error", err.Error())
 	}
 	prompt := buildConflictFreshPrompt(run.issue, run.prior.Text, stat, run.conflictPrompt)
-	if run.companion != nil {
-		prompt = companionPrompt(run.companion) + "\n\n" + prompt
+	if c := run.firstCompanion(); c != nil {
+		prompt = companionPrompt(c) + "\n\n" + prompt
 	}
 	inv.Resume, inv.Prompt = "", prompt
 	return role, inv, prompt, true, true
@@ -798,9 +800,9 @@ func (run *implementRun) push(ctx context.Context) error {
 			out.ReviewedSHA = ""
 		}
 	}
-	// The companion goes after the home branch (D157-P1); the merge gate
-	// holds the home merge request until the companion is green anyway.
-	return run.pushCompanion(ctx)
+	// The companions go after the home branch (D157-P1); the merge gate
+	// holds the home merge request until they are green anyway.
+	return run.pushCompanions(ctx)
 }
 
 // isCheckpoint reports whether sha is a checkpoint: the one this run pushed,

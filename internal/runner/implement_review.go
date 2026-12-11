@@ -53,13 +53,21 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 			}
 		}
 		out.Reviewed, out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds = true, int32(len(errs)), len(errs) > 0 && transient == len(errs), kinds // #nosec G115 -- at most one error per configured reviewer
-		run.reviewedLast, run.reviewedCompanion = true, in.companion != nil
+		run.reviewedLast = true
 		// Reviewers are read-only; discard anything they touched anyway.
 		if err := r.Agent.Reset(ctx, homeTree); err != nil {
 			return s.fail(err)
 		}
-		if in.companion != nil {
-			if err := r.Agent.Reset(ctx, run.companion.slug); err != nil {
+		for _, c := range run.companions {
+			// Only a tree the reviewers saw counts as reviewed. The review
+			// input still carries the first tree alone, so a further
+			// changed tree stays unreviewed (the gate pauses notReviewed)
+			// until the review covers every tree.
+			c.reviewed = in.companion != nil && in.companion.project == c.spec.Project
+			if !c.reviewed {
+				continue
+			}
+			if err := r.Agent.Reset(ctx, c.slug); err != nil {
 				return s.fail(err)
 			}
 		}
@@ -120,11 +128,9 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 		if err := r.commit(ctx, run.branch, run.base, commitMessage(fixed.CommitMessage, issue, run.types)); err != nil {
 			return err
 		}
-		if c := run.companion; c != nil {
-			// The next round, and the push, see the companion's fixes too.
-			if err := r.commitCompanion(ctx, c, commitMessage(fixed.CommitMessage, issue, run.types)); err != nil {
-				return err
-			}
+		// The next round, and the push, see the companions' fixes too.
+		if err := r.commitCompanions(ctx, run.companions, commitMessage(fixed.CommitMessage, issue, run.types)); err != nil {
+			return err
 		}
 		run.reviewedLast = false
 	}

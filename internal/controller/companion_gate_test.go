@@ -311,7 +311,7 @@ func TestCompanionGateRebaseKeepsTheReview(t *testing.T) {
 	e.reconcile() // rebased
 	cmr.DetailedMergeStatus = "draft_status"
 	e.reconcile() // the new head is taken over
-	c := e.tasks()[name].Status.Run.Companion
+	c := e.tasks()[name].Status.Run.FirstCompanion()
 	if c.PushedSHA != "sha-infra-rebased" || c.ReviewedSHA != "sha-infra-rebased" {
 		t.Fatalf("the rebased companion head keeps its review: %+v", c)
 	}

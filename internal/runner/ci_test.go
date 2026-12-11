@@ -134,12 +134,12 @@ func TestCIFixRunOfTheCompanion(t *testing.T) {
 		t.Fatalf("ran=%v err=%v", ran, err)
 	}
 	first := e.taskStatus(t)
-	if first.PushedSHA == "" || first.Companion == nil || first.Companion.PushedSHA == "" {
+	if first.PushedSHA == "" || first.FirstCompanion() == nil || first.FirstCompanion().PushedSHA == "" {
 		t.Fatalf("the first run pushes both trees: %+v", first)
 	}
 
 	infra := e.infra()
-	pid := infra.AddPipeline(first.Companion.PushedSHA, companionBranch, "failed", gitlab.Job{Name: "kustomize", Stage: "build", Status: "failed"})
+	pid := infra.AddPipeline(first.FirstCompanion().PushedSHA, companionBranch, "failed", gitlab.Job{Name: "kustomize", Stage: "build", Status: "failed"})
 	for _, j := range infra.Jobs[pid] {
 		infra.Traces[j.ID] = "error: accumulating resources: paypal.yaml: unknown field"
 	}
@@ -177,8 +177,8 @@ func TestCIFixRunOfTheCompanion(t *testing.T) {
 	}
 
 	run := e.taskStatus(t)
-	if run.PushedSHA != first.PushedSHA || run.Companion.PushedSHA == first.Companion.PushedSHA {
-		t.Fatalf("the fix pushes the companion only: home %s -> %s, companion %s -> %s", first.PushedSHA, run.PushedSHA, first.Companion.PushedSHA, run.Companion.PushedSHA)
+	if run.PushedSHA != first.PushedSHA || run.FirstCompanion().PushedSHA == first.FirstCompanion().PushedSHA {
+		t.Fatalf("the fix pushes the companion only: home %s -> %s, companion %s -> %s", first.PushedSHA, run.PushedSHA, first.FirstCompanion().PushedSHA, run.FirstCompanion().PushedSHA)
 	}
 	if run.CIRound != 1 || run.CIFixedPipelineID != pid {
 		t.Fatalf("the companion's fix counts a shared round: %+v", run)

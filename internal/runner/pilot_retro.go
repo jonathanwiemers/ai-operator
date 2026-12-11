@@ -270,14 +270,15 @@ func retroCompanions(entries []aiv1.CompanionStatus, mIID int64, items []aiv1.Au
 	}
 	for _, it := range items {
 		t := byIID[it.IID]
-		if t == nil || t.Status.Run.Companion == nil || t.Status.Run.Companion.MRIID == 0 {
+		if t == nil {
 			continue
 		}
-		rc := t.Status.Run.Companion
-		if recorded[key(rc.Project, rc.MRIID)] {
-			continue
+		for _, rc := range t.Status.Run.CompanionList() {
+			if rc.MRIID == 0 || recorded[key(rc.Project, rc.MRIID)] {
+				continue
+			}
+			out = append(out, retroCompanion{HomeIssue: it.IID, Project: rc.Project, MergeRequest: rc.MRIID, URL: rc.MRURL, State: "homeNotMerged"})
 		}
-		out = append(out, retroCompanion{HomeIssue: it.IID, Project: rc.Project, MergeRequest: rc.MRIID, URL: rc.MRURL, State: "homeNotMerged"})
 	}
 	return out
 }

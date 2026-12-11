@@ -43,7 +43,7 @@ func (run *implementRun) reviewInput(ctx context.Context) (reviewInput, error) {
 		return reviewInput{}, err
 	}
 	in := reviewInput{project: run.glProject, base: run.base, stat: stat, diff: diff}
-	c := run.companion
+	c := run.firstCompanion()
 	if c == nil {
 		return in, nil
 	}

@@ -112,7 +112,7 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 		return failed(true, aiv1.PauseNotReviewed, "the head of !%d (%s) was not reviewed (the last review saw %s)", it.MergeRequestIID, short(run.PushedSHA), short(run.ReviewedSHA))
 	case reviewed && run.CompanionUnreviewed():
 		// A companion-only push (a run without reviewers) after the review.
-		c := run.Companion
+		c := run.CompanionRun(run.UnreviewedCompanion())
 		return failed(true, aiv1.PauseNotReviewed, "the companion head of #%d (%s, %s) was not reviewed (the last review saw %s)",
 			it.IID, c.Project, short(c.PushedSHA), cmp.Or(short(c.ReviewedSHA), "none"))
 	}
@@ -131,7 +131,7 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 	}
 	// The companion must be green on its pushed head too. No pipeline (None)
 	// passes like at home: its landing checks it again before its merge.
-	if c := run.Companion; c != nil && c.PushedSHA != "" {
+	if c := run.FirstCompanion(); c != nil && c.PushedSHA != "" {
 		ref := companionRef(c)
 		switch cc := task.Status.CI.Companion; {
 		case cc == nil || cc.SHA != c.PushedSHA || !cc.State.Final():
@@ -187,7 +187,7 @@ func companionRef(c *aiv1.CompanionRun) string {
 // companionCIRed is the reason a companion pipeline that stayed red after
 // the fix rounds holds the issue, "" if it did not.
 func companionCIRed(task *aiv1.AgentTask) string {
-	c, ci := task.Status.Run.Companion, task.Status.CI
+	c, ci := task.Status.Run.FirstCompanion(), task.Status.CI
 	if c == nil || c.PushedSHA == "" || ci == nil || ci.SHA != task.Status.Run.PushedSHA || ci.State == aiv1.CIStateFailed ||
 		ci.Companion == nil || ci.Companion.SHA != c.PushedSHA || ci.Companion.State != aiv1.CIStateFailed {
 		return ""

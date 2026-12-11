@@ -33,6 +33,12 @@ type companionTree struct {
 	// mirror, "" before the first import; checked is the last head
 	// checkCompanion passed.
 	head, checked string
+	// mr is the companion's merge request once the push found or opened
+	// it; link is the home merge request's line for it, "" without one.
+	mr   *gitlab.MergeRequest
+	link string
+	// reviewed is set when the last review covered this tree's change.
+	reviewed bool
 }
 
 // CompanionMirror returns the runner's mirror of the companion with the
@@ -57,42 +63,64 @@ func (r *Runner) companionGitLab(spec aiv1.AgentProjectSpec, task *aiv1.AgentTas
 	return r.guardedGitLabWith(spec, task, r.CompanionToken)
 }
 
-// readCompanion reads the task's companion project and sets up its mirror.
-// Without the companion token the operator left the companion out of the
-// pod (its target is no longer valid): the run goes on without it, with a
-// notice.
-func (run *implementRun) readCompanion(ctx context.Context) error {
-	// One companion tree per run until the runner keeps one per project.
-	cs := run.task.Spec.CompanionList()
-	if len(cs) == 0 {
+// readCompanions reads the task's companion projects and sets up one tree
+// each, in the order of spec.companions. Without the companion token the
+// operator left the companions out of the pod (their targets are no longer
+// valid): the run goes on without them, with a notice each.
+func (run *implementRun) readCompanions(ctx context.Context) error {
+	r, cs := run.r, run.task.Spec.CompanionList()
+	for i := range cs {
+		c := &cs[i]
+		if r.CompanionToken == "" {
+			r.log().Info("companion left out: this pod has no companion token", "project", c.Project)
+			run.notices = append(run.notices, fmt.Sprintf("The companion repository `%s` is left out of this run: it is no longer a valid target of the project, so the agent pod has no token for it.",
+				c.Project))
+			continue
+		}
+		tree, err := run.readCompanion(ctx, c)
+		if err != nil {
+			return err
+		}
+		run.companions = append(run.companions, tree)
+	}
+	return nil
+}
+
+// firstCompanion is the tree the agent session and the review still cover
+// alone, nil without a companion.
+func (run *implementRun) firstCompanion() *companionTree {
+	if len(run.companions) == 0 {
 		return nil
 	}
-	r, c := run.r, &cs[0]
-	if r.CompanionToken == "" {
-		r.log().Info("companion left out: this pod has no companion token", "project", c.Project)
-		run.notices = append(run.notices, fmt.Sprintf("The companion repository `%s` is left out of this run: it is no longer a valid target of the project, so the agent pod has no token for it.",
-			c.Project))
-		return nil
-	}
+	return run.companions[0]
+}
+
+// readCompanion reads the companion project c and sets up its mirror. The
+// tree's home merge request line starts as the one an earlier run linked.
+func (run *implementRun) readCompanion(ctx context.Context, c *aiv1.CompanionSpec) (*companionTree, error) {
+	r := run.r
 	slug := naming.ProjectSlug(c.Project)
 	s := r.step(ctx, "read companion project", "project", c.Project, "repo", slug)
 	if !gitlab.IsAgentBranch(c.Branch) {
-		return s.fail(fmt.Errorf("companion %s: branch %q is not an %s branch", c.Project, c.Branch, gitlab.AgentBranchPrefix))
+		return nil, s.fail(fmt.Errorf("companion %s: branch %q is not an %s branch", c.Project, c.Branch, gitlab.AgentBranchPrefix))
 	}
 	proj, err := r.companionGitLab(run.spec, run.task).GetProject(ctx, c.Project)
 	if err != nil {
-		return s.fail(fmt.Errorf("getting companion project %s: %w", c.Project, err))
+		return nil, s.fail(fmt.Errorf("getting companion project %s: %w", c.Project, err))
 	}
 	if proj.DefaultBranch == "" {
-		return s.fail(fmt.Errorf("companion project %s has no default branch", c.Project))
+		return nil, s.fail(fmt.Errorf("companion project %s has no default branch", c.Project))
 	}
 	m, err := r.CompanionMirror(slug, &PushPolicy{Project: c.Project, DefaultBranch: proj.DefaultBranch, URL: proj.HTTPURLToRepo})
 	if err != nil {
-		return s.fail(err)
+		return nil, s.fail(err)
 	}
-	run.companion = &companionTree{spec: *c, slug: slug, proj: proj, mirror: m, base: proj.DefaultBranch}
+	tree := &companionTree{spec: *c, slug: slug, proj: proj, mirror: m, base: proj.DefaultBranch}
+	if prev := run.task.Status.Run.CompanionRun(c.Project); prev != nil && prev.MRIID != 0 {
+		tree.link = companionLink(prev.Project, prev.MRIID)
+	}
 	s.done(fmt.Sprintf("%s, default branch %s", c.Project, proj.DefaultBranch), "defaultBranch", proj.DefaultBranch)
-	return nil
+	return tree, nil
 }
 
 // syncCompanion brings the companion mirror up to date with the companion
@@ -158,18 +186,25 @@ func (r *Runner) importCompanion(ctx context.Context, c *companionTree) (string,
 	return head, nil
 }
 
+// checkCompanions imports and checks every companion tree (checkCompanion),
+// in label order. Every push of the home branch of a companion task runs it
+// first (publish): steps, the final push, CI-fix and merge-base runs,
+// checkpoints. The first violation, a *CompanionViolation naming its
+// project, fails the run before any tree is pushed (all or nothing).
+func (r *Runner) checkCompanions(ctx context.Context) error {
+	for _, c := range r.companions {
+		if err := r.checkCompanion(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // checkCompanion imports the companion checkout's commits into the
 // companion mirror and checks the companion branch there
-// (Mirror.CheckCompanion). Every push of the home branch of a companion
-// task runs it first (publish): steps, the final push, CI-fix and
-// merge-base runs, checkpoints. A violation is a *CompanionViolation, which
-// fails the run before either tree is pushed. Without a companion, or
-// without a companion change in this run, it does nothing.
-func (r *Runner) checkCompanion(ctx context.Context) error {
-	c := r.companion
-	if c == nil {
-		return nil
-	}
+// (Mirror.CheckCompanion). Without a change of the tree in this run it does
+// nothing.
+func (r *Runner) checkCompanion(ctx context.Context, c *companionTree) error {
 	head, err := r.importCompanion(ctx, c)
 	if err != nil || head == "" || head == c.checked {
 		return err
@@ -183,7 +218,7 @@ func (r *Runner) checkCompanion(ctx context.Context) error {
 		if v, ok := AsCompanionViolation(err); ok {
 			r.log().Info("companion change refused", "project", c.spec.Project, "path", v.Path, "reason", v.Reason, "commit", v.Commit)
 		}
-		return s.fail(err)
+		return s.fail(fmt.Errorf("companion %s: %w", c.spec.Project, err))
 	}
 	c.checked = head
 	within := "the allowed paths"
@@ -220,15 +255,21 @@ func companionPathsText(paths []string) string {
 	return inlineCodeList(paths)
 }
 
-// companionChange commits the companion's work of the run. The push of
-// the home branch right after it imports and checks it (checkCompanion);
-// pushing the companion is not part of this phase.
+// companionChange commits the companions' work of the run. The push of
+// the home branch right after it imports and checks them
+// (checkCompanions); pushing them is not part of this phase.
 func (run *implementRun) companionChange(ctx context.Context) error {
-	c := run.companion
-	if c == nil {
-		return nil
+	return run.r.commitCompanions(ctx, run.companions, commitMessage(run.answer.CommitMessage, run.issue, run.types))
+}
+
+// commitCompanions commits the agent's changes in each companion checkout.
+func (r *Runner) commitCompanions(ctx context.Context, cs []*companionTree, message agentMessage) error {
+	for _, c := range cs {
+		if err := r.commitCompanion(ctx, c, message); err != nil {
+			return err
+		}
 	}
-	return run.r.commitCompanion(ctx, c, commitMessage(run.answer.CommitMessage, run.issue, run.types))
+	return nil
 }
 
 // agentWorkspaceRoot is the agent container's workspace mount
@@ -267,10 +308,10 @@ func companionPrompt(c *companionTree) string {
 // turn replaces the turn's prompt. Fix rounds and steps that start fresh
 // get it with the full prompt.
 func (run *implementRun) withCompanionPrompt() {
-	if run.companion == nil {
+	if run.firstCompanion() == nil {
 		return
 	}
-	section := companionPrompt(run.companion)
+	section := companionPrompt(run.firstCompanion())
 	run.fullPrompt = section + "\n\n" + run.fullPrompt
 	run.inv.Prompt = section + "\n\n" + run.inv.Prompt
 }
@@ -281,7 +322,7 @@ func (run *implementRun) withCompanionPrompt() {
 // names the engine and model. Without a claude option the run fails before
 // any agent call.
 func (run *implementRun) routeForCompanion(ctx context.Context, role aiv1.RoleSpec) (aiv1.RoleSpec, []string, error) {
-	c := run.companion
+	c := run.firstCompanion()
 	if c == nil {
 		return role, nil, nil
 	}

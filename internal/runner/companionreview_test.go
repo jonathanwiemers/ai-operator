@@ -158,8 +158,8 @@ func TestImplementCompanionReviewCoversBothTrees(t *testing.T) {
 	}
 	st := e.taskStatus(t)
 	pushed := gitCmd(t, e.tmp, "--git-dir", e.infraOrigin, "rev-parse", companionBranch)
-	if st.Companion == nil || st.Companion.ReviewedSHA != pushed || st.Companion.PushedSHA != pushed || st.ReviewedSHA != st.PushedSHA {
-		t.Fatalf("both trees reviewed at their pushed heads (%s): %+v, home %s/%s", pushed, st.Companion, st.ReviewedSHA, st.PushedSHA)
+	if st.FirstCompanion() == nil || st.FirstCompanion().ReviewedSHA != pushed || st.FirstCompanion().PushedSHA != pushed || st.ReviewedSHA != st.PushedSHA {
+		t.Fatalf("both trees reviewed at their pushed heads (%s): %+v, home %s/%s", pushed, st.FirstCompanion(), st.ReviewedSHA, st.PushedSHA)
 	}
 	if st.CompanionUnreviewed() {
 		t.Fatal("the companion is reviewed")
@@ -177,8 +177,8 @@ func TestCompanionOnlyPushNeedsAReReview(t *testing.T) {
 		t.Fatalf("ran=%v err=%v", ran, err)
 	}
 	first := e.taskStatus(t)
-	if first.Companion == nil || first.Companion.ReviewedSHA == "" {
-		t.Fatalf("the first run reviews the companion: %+v", first.Companion)
+	if first.FirstCompanion() == nil || first.FirstCompanion().ReviewedSHA == "" {
+		t.Fatalf("the first run reviews the companion: %+v", first.FirstCompanion())
 	}
 
 	// The companion moves on alone, as a CI fix run without reviewers
@@ -195,7 +195,7 @@ func TestCompanionOnlyPushNeedsAReReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	orig := task.DeepCopy()
-	task.Status.Run.Companion.PushedSHA = head
+	task.Status.Run.Companions[0].PushedSHA = head
 	if err := e.k8s.Status().Patch(ctx, &task, client.MergeFrom(orig)); err != nil {
 		t.Fatal(err)
 	}
@@ -231,8 +231,8 @@ func TestCompanionOnlyPushNeedsAReReview(t *testing.T) {
 		t.Fatalf("the re-review sees the new companion head with the home tree: %v", prompts)
 	}
 	st := e.taskStatus(t)
-	if st.PushedSHA != first.PushedSHA || st.Companion.PushedSHA != head || st.Companion.ReviewedSHA != head || st.ReviewedFor != key || st.CompanionUnreviewed() {
-		t.Fatalf("the re-review records the companion head as reviewed: %+v companion %+v", st, st.Companion)
+	if st.PushedSHA != first.PushedSHA || st.FirstCompanion().PushedSHA != head || st.FirstCompanion().ReviewedSHA != head || st.ReviewedFor != key || st.CompanionUnreviewed() {
+		t.Fatalf("the re-review records the companion head as reviewed: %+v companion %+v", st, st.FirstCompanion())
 	}
 	if !strings.Contains(e.allNotes(), "Reviewed `"+shortSHA(first.PushedSHA)+"` and the companion's `"+shortSHA(head)+"` again") {
 		t.Fatalf("the report names both heads:\n%s", e.allNotes())

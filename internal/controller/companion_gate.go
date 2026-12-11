@@ -47,7 +47,7 @@ type companionVerdict struct {
 // companionCheck reads the task's companion merge request and says where
 // it stands. It changes nothing, so autoResume asks it too.
 func (a *autopilot) companionCheck(ctx context.Context, task *aiv1.AgentTask) (companionVerdict, error) {
-	c := task.Status.Run.Companion
+	c := task.Status.Run.FirstCompanion()
 	if c == nil || c.PushedSHA == "" {
 		return companionVerdict{state: companionOK}, nil
 	}
@@ -143,7 +143,7 @@ func (a *autopilot) companionGate(ctx context.Context, it *aiv1.AutopilotItem, t
 // rebased head; the rebase is recorded before it is asked for, so its new
 // head is never taken for someone's push.
 func (a *autopilot) rebaseCompanion(ctx context.Context, it *aiv1.AutopilotItem, task *aiv1.AgentTask, mr *gitlab.MergeRequest) error {
-	c := task.Status.Run.Companion
+	c := task.Status.Run.FirstCompanion()
 	diff, err := diffHash(ctx, a.gl, c.Project, mr.IID)
 	if err != nil {
 		return err
@@ -163,7 +163,7 @@ func (a *autopilot) rebaseCompanion(ctx context.Context, it *aiv1.AutopilotItem,
 // one. The review holds if the change hashes as it did before the rebase;
 // the CI loop follows the new head's pipeline (gateCheck hands it back).
 func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, mr *gitlab.MergeRequest) error {
-	c := *task.Status.Run.Companion
+	c := *task.Status.Run.FirstCompanion()
 	diff, err := diffHash(ctx, a.gl, c.Project, mr.IID)
 	if err != nil {
 		return err
@@ -175,7 +175,7 @@ func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, 
 	}
 	from := c.PushedSHA
 	c.PushedSHA = mr.SHA
-	task.Status.Run.Companion = &c
+	task.Status.Run.SetCompanionRun(c.Project, &c)
 	if task.Status.CI != nil {
 		task.Status.CI.Companion = nil
 	}

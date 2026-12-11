@@ -296,7 +296,10 @@ func pilotCompanions(project *aiv1.AgentProject, byIID map[int64]*aiv1.AgentTask
 		}
 	}
 	for iid, t := range byIID {
-		if c := t.Status.Run.Companion; c != nil && !landing[iid] {
+		if landing[iid] {
+			continue
+		}
+		for _, c := range t.Status.Run.CompanionList() {
 			out = append(out, pilotCompanion{HomeIssueIID: iid, Project: c.Project, MRIID: c.MRIID, State: "draft",
 				Reason: "lands after the home merge request is merged"})
 		}

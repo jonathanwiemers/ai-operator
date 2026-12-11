@@ -103,7 +103,7 @@ func taskCompanion(t *aiv1.AgentTask, p *aiv1.AgentProject) *CompanionView {
 	if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil {
 		return nil
 	}
-	run := t.Status.Run.Companion
+	run := t.Status.Run.FirstCompanion()
 	var entry *aiv1.CompanionStatus
 	if p != nil {
 		for i := range p.Status.Companions {
@@ -187,9 +187,9 @@ func issueCompanions(p *aiv1.AgentProject, tasks []aiv1.AgentTask) map[int64]str
 		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil {
 			continue
 		}
-		switch {
-		case t.Status.Run.Companion != nil && t.Status.Run.Companion.Project != "":
-			out[t.Spec.Issue.IID] = t.Status.Run.Companion.Project
+		switch run := t.Status.Run.FirstCompanion(); {
+		case run != nil && run.Project != "":
+			out[t.Spec.Issue.IID] = run.Project
 		case len(t.Spec.CompanionList()) > 0 && t.Spec.CompanionList()[0].Project != "":
 			out[t.Spec.Issue.IID] = t.Spec.CompanionList()[0].Project
 		}

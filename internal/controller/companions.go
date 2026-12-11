@@ -65,7 +65,7 @@ func (r *AgentProjectReconciler) syncCompanions(ctx context.Context, gl gitlab.A
 	for i := range tasks {
 		t := &tasks[i]
 		run := t.Status.Run
-		c := run.Companion
+		c := run.FirstCompanion()
 		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || c == nil || c.MRIID == 0 || run.MergeRequestIID == 0 ||
 			findCompanion(st.Companions, c.Project, c.MRIID) != nil || queued[t.Spec.Issue.IID] {
 			continue
@@ -135,7 +135,7 @@ func (r *AgentProjectReconciler) syncCompanions(ctx context.Context, gl gitlab.A
 // newCompanion is the entry of task's companion after its home merge
 // request mr was merged.
 func (r *AgentProjectReconciler) newCompanion(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, t *aiv1.AgentTask, mr *gitlab.MergeRequest) (aiv1.CompanionStatus, error) {
-	c := t.Status.Run.Companion
+	c := t.Status.Run.FirstCompanion()
 	now := metav1.NewTime(r.now())
 	e := aiv1.CompanionStatus{
 		HomeIssueIID: t.Spec.Issue.IID, HomeMRIID: mr.IID,

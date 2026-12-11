@@ -48,10 +48,13 @@ func (a *autopilot) openCompanions(ctx context.Context) ([]openCompanion, error)
 	}
 	for _, it := range a.ap.Items {
 		t := a.tasks[it.IID]
-		if t == nil || t.Status.Run.Companion == nil || t.Status.Run.Companion.MRIID == 0 {
+		var c *aiv1.CompanionRun
+		if t != nil {
+			c = t.Status.Run.FirstCompanion()
+		}
+		if c == nil || c.MRIID == 0 {
 			continue
 		}
-		c := t.Status.Run.Companion
 		if findCompanion(entries, c.Project, c.MRIID) != nil {
 			continue // its entry above says whether it is open
 		}

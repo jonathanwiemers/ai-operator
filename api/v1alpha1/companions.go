@@ -1,6 +1,9 @@
 package v1alpha1
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // The companion lists (spec.companions, status.run.companions,
 // status.ci.companions, the plan's missingCompanions) replace single fields
@@ -33,6 +36,39 @@ func (s RunStatus) CompanionList() []CompanionRun {
 // project (NormalizeProject), or nil.
 func (s RunStatus) CompanionRun(project string) *CompanionRun {
 	return findCompanion(s.CompanionList(), project, func(c CompanionRun) string { return c.Project })
+}
+
+// FirstCompanion returns a copy of the first entry of CompanionList, or
+// nil: the companion that code following only one companion reads.
+func (s RunStatus) FirstCompanion() *CompanionRun {
+	cs := s.CompanionList()
+	if len(cs) == 0 {
+		return nil
+	}
+	c := cs[0]
+	return &c
+}
+
+// SetCompanionRun sets the entry of project in status.run.companions to
+// rec (appended when the list has none), or removes it when rec is nil. It
+// clears the deprecated status.run.companion; an entry it held moves to the
+// list first, so a patch of the result writes only the list.
+func (s *RunStatus) SetCompanionRun(project string, rec *CompanionRun) {
+	list := slices.Clone(s.CompanionList())
+	want := NormalizeProject(project)
+	i := slices.IndexFunc(list, func(c CompanionRun) bool { return NormalizeProject(c.Project) == want })
+	switch {
+	case rec == nil && i >= 0:
+		list = slices.Delete(list, i, i+1)
+	case rec != nil && i >= 0:
+		list[i] = *rec
+	case rec != nil:
+		list = append(list, *rec)
+	}
+	if len(list) == 0 {
+		list = nil
+	}
+	s.Companions, s.Companion = list, nil
 }
 
 // CompanionList returns status.ci.companions, or else the deprecated

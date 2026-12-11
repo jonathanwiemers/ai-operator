@@ -123,7 +123,7 @@ func (a *autopilot) rebased(ctx context.Context, it *aiv1.AutopilotItem, mr *git
 			}
 		}
 		var companion string
-		if c := task.Status.Run.Companion; c != nil {
+		if c := task.Status.Run.FirstCompanion(); c != nil {
 			companion = c.PushedSHA
 		}
 		if reReview {

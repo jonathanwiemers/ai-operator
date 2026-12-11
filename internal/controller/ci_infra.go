@@ -76,7 +76,7 @@ func infraRetryNotes(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectS
 		if open.Companion != nil {
 			before = open.Companion.Infra
 		}
-		notes = append(notes, infraRetryNote(spec, before, cc.Infra, cc.PipelineURL, " of the companion repository "+run.Companion.Project))
+		notes = append(notes, infraRetryNote(spec, before, cc.Infra, cc.PipelineURL, " of the companion repository "+run.FirstCompanion().Project))
 	}
 	for _, n := range notes {
 		if n == "" {

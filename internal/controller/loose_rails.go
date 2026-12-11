@@ -63,7 +63,7 @@ func frozenLine(issue int64) string {
 // repository (a companion run, or a cross-repo target), before any companion
 // step of the gate; it reports whether it is held.
 func (a *autopilot) looseCompanionHold(ctx context.Context, it *aiv1.AutopilotItem, task *aiv1.AgentTask) (bool, error) {
-	if !a.loose || task == nil || len(task.Spec.CompanionList()) == 0 && task.Status.Run.Companion == nil {
+	if !a.loose || task == nil || len(task.Spec.CompanionList()) == 0 && len(task.Status.Run.CompanionList()) == 0 {
 		return false, nil
 	}
 	return true, a.hold(ctx, it, aiv1.PauseConfig, looseCompanion)

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -10,13 +11,13 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
-// The companion's push and draft merge request
+// The companions' pushes and draft merge requests, one per changed tree
 // (docs/specs/cross-repo-changes.spec.md, decision 6). The home branch is
-// pushed first; a run with a companion change then pushes the companion
-// branch, opens its draft merge request once (later runs find it again) and
-// links the two merge requests both ways inside the runner's description
-// block. A run that ends without a companion change closes the merge request
-// and deletes its branch. status.run.companion records it all.
+// pushed first; each companion tree with a change then pushes its
+// branch, opens its draft merge request once (later runs find it again), and
+// the merge requests link each other inside the runner's description
+// block. A tree a run ends without a change in has its merge request closed
+// and its branch deleted. status.run.companions records it all.
 
 // linkMarker ends the runner's link lines at the head of the description
 // block ("Companion: …", "Lands after: …"), so they are found again and
@@ -98,29 +99,51 @@ func (run *implementRun) companionGL() gitlab.API {
 	return run.r.companionGitLab(run.spec, run.task)
 }
 
-// pushCompanion runs after the home push. With a companion change it pushes
-// the companion branch (a normal push: its CI runs), finds or opens its draft
-// merge request and links the home merge request to it. Without one it
-// removes what an earlier run left (removeCompanion). A failed push or a
-// merge request GitLab refuses fails the run: the home branch is pushed
-// already, and the next run tries both again.
-func (run *implementRun) pushCompanion(ctx context.Context) error {
-	r, c, prev := run.r, run.companion, run.task.Status.Run.Companion
-	if prev != nil && (c == nil || aiv1.NormalizeProject(prev.Project) != aiv1.NormalizeProject(c.spec.Project)) {
-		run.removeCompanion(ctx, *prev, "the issue has no companion repository in it any more")
-	}
-	if c == nil {
+// pushCompanions runs after the home push. It removes the records of
+// companions no longer in the spec, then pushes each companion tree in
+// label order (pushCompanion), and writes the home merge request's
+// companion lines once at the end. The first failed push or merge request
+// fails the run: the home branch is pushed already, and the next run tries
+// again.
+func (run *implementRun) pushCompanions(ctx context.Context) error {
+	prevs := slices.Clone(run.task.Status.Run.CompanionList())
+	if len(run.companions) == 0 && len(prevs) == 0 {
 		return nil
 	}
+	defer run.linkHome(ctx)
+	for _, prev := range prevs {
+		if !slices.ContainsFunc(run.companions, func(c *companionTree) bool { return sameProject(c.spec.Project, prev.Project) }) {
+			run.removeCompanion(ctx, prev, nil, "the issue has no companion repository in it any more")
+		}
+	}
+	for _, c := range run.companions {
+		if err := run.pushCompanion(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sameProject reports whether two project paths name the same project.
+func sameProject(a, b string) bool {
+	return aiv1.NormalizeProject(a) == aiv1.NormalizeProject(b)
+}
+
+// pushCompanion pushes one companion tree. With a change it pushes the
+// companion branch (a normal push: its CI runs) and finds or opens its draft
+// merge request. Without one it gets no branch and no merge request, and
+// what an earlier run left is removed (removeCompanion).
+func (run *implementRun) pushCompanion(ctx context.Context, c *companionTree) error {
+	r, prev := run.r, run.task.Status.Run.CompanionRun(c.spec.Project)
 	head, remote := c.companionHead(ctx)
 	if head == "" || !c.mirror.HasChanges(ctx, c.base, head) {
-		if prev != nil && aiv1.NormalizeProject(prev.Project) == aiv1.NormalizeProject(c.spec.Project) {
-			run.removeCompanion(ctx, *prev, "this run ends without a change in it")
+		if prev != nil {
+			run.removeCompanion(ctx, *prev, c, "this run ends without a change in it")
 		}
 		return nil
 	}
 	rec := aiv1.CompanionRun{Project: c.spec.Project, Branch: c.spec.Branch}
-	if prev != nil && aiv1.NormalizeProject(prev.Project) == aiv1.NormalizeProject(c.spec.Project) {
+	if prev != nil {
 		rec = *prev
 		rec.Branch = c.spec.Branch
 	}
@@ -144,10 +167,10 @@ func (run *implementRun) pushCompanion(ctx context.Context) error {
 		}
 	}
 	rec.PushedSHA = head
-	if run.out.ReviewedSHA != "" && run.reviewedCompanion {
-		// The last review saw both trees as they are pushed now: the
-		// companion head with the home ReviewedSHA. A run without a review
-		// keeps the earlier one, so a new head stays unreviewed.
+	if run.out.ReviewedSHA != "" && c.reviewed {
+		// The last review saw this tree as it is pushed now: the companion
+		// head with the home ReviewedSHA. A run without a review of it keeps
+		// the earlier one, so a new head stays unreviewed.
 		rec.ReviewedSHA = head
 	}
 	gl := run.companionGL()
@@ -155,16 +178,15 @@ func (run *implementRun) pushCompanion(ctx context.Context) error {
 	if err != nil {
 		// The push is recorded; the next run opens the merge request.
 		rec.MRIID, rec.MRURL = 0, ""
-		run.recordCompanion(ctx, &rec) // #nosec G104 -- best effort: the run fails with err either way, and without the record the next run pushes again and finds or opens the merge request by branch
+		c.link = ""
+		run.recordCompanion(ctx, c.spec.Project, &rec) // #nosec G104 -- best effort: the run fails with err either way, and without the record the next run pushes again and finds or opens the merge request by branch
 		return err
 	}
 	rec.MRIID, rec.MRURL = mr.IID, mr.WebURL
-	if err := run.recordCompanion(ctx, &rec); err != nil {
+	if err := run.recordCompanion(ctx, c.spec.Project, &rec); err != nil {
 		return err
 	}
-	run.companionMR = mr
-	run.homeLink = companionLink(c.spec.Project, mr.IID)
-	run.linkHome(ctx)
+	c.mr, c.link = mr, companionLink(c.spec.Project, mr.IID)
 	if opened {
 		run.notices = append(run.notices, fmt.Sprintf("🔗 Opened the companion merge request %s as a draft. It stays a draft until this merge request is merged and live.",
 			companionRef(c.spec.Project, mr.IID)))
@@ -172,13 +194,14 @@ func (run *implementRun) pushCompanion(ctx context.Context) error {
 	return nil
 }
 
-// recordCompanion writes status.run.companion (nil clears it), also into
-// the run's copy of the task.
-func (run *implementRun) recordCompanion(ctx context.Context, rec *aiv1.CompanionRun) error {
-	if err := run.r.patchRun(ctx, func(s *aiv1.RunStatus) { s.Companion = rec }); err != nil {
+// recordCompanion writes project's entry of status.run.companions (nil
+// removes it) and clears the deprecated status.run.companion in the same
+// patch (RunStatus.SetCompanionRun), also into the run's copy of the task.
+func (run *implementRun) recordCompanion(ctx context.Context, project string, rec *aiv1.CompanionRun) error {
+	if err := run.r.patchRun(ctx, func(s *aiv1.RunStatus) { s.SetCompanionRun(project, rec) }); err != nil {
 		return fmt.Errorf("recording the companion in the task status: %w", err)
 	}
-	run.task.Status.Run.Companion = rec
+	run.task.Status.Run.SetCompanionRun(project, rec)
 	return nil
 }
 
@@ -227,9 +250,9 @@ func (run *implementRun) companionMergeRequest(ctx context.Context, gl gitlab.AP
 	return mr, true, nil
 }
 
-// linkHome writes the home merge request's link line (run.homeLink, none
-// when it is empty) into the runner's block of its description. A failure
-// is a notice: the describer's next rewrite writes the line too.
+// linkHome writes the home merge request's companion lines (homeLinks, none
+// when there are none) into the runner's block of its description. A failure
+// is a notice: the describer's next rewrite writes the lines too.
 func (run *implementRun) linkHome(ctx context.Context) {
 	r, gl := run.r, run.gl
 	s := r.step(ctx, "link merge requests", "mr", run.mr.IID)
@@ -243,7 +266,8 @@ func (run *implementRun) linkHome(ctx context.Context) {
 	if !ok {
 		body = descriptionPlaceholder
 	}
-	next := withDescription(mr.Description, withLinks(body, run.homeLink), run.issue.IID)
+	links := run.homeLinks()
+	next := withDescription(mr.Description, withLinks(body, links...), run.issue.IID)
 	if next == mr.Description {
 		s.done("up to date")
 		return
@@ -253,21 +277,36 @@ func (run *implementRun) linkHome(ctx context.Context) {
 		run.notices = append(run.notices, "The companion line of the merge request description was not updated: GitLab refused it.")
 		return
 	}
-	if run.homeLink == "" {
+	if len(links) == 0 {
 		s.done("companion line removed")
 	} else {
-		s.done(run.homeLink)
+		s.done(strings.Join(links, "; "))
 	}
 }
 
+// homeLinks are the home merge request's companion lines: one per
+// companion tree with a merge request, in label order, then those of
+// removed companions that could not be closed yet.
+func (run *implementRun) homeLinks() []string {
+	var links []string
+	for _, c := range run.companions {
+		if c.link != "" {
+			links = append(links, c.link)
+		}
+	}
+	return append(links, run.keptLinks...)
+}
+
 // removeCompanion closes what an earlier run left in the companion project
-// once a run ends without a companion change: it closes the merge request,
-// deletes the branch, removes the home merge request's companion line and
-// clears status.run.companion, and says so in the report. It never fails
-// the run. A transient GitLab error keeps the record for the next run;
-// anything else (no token, the guard, a merge request merged by hand) clears
-// it and asks for a hand.
-func (run *implementRun) removeCompanion(ctx context.Context, prev aiv1.CompanionRun, why string) {
+// prev.Project once a run ends without a change in it (c is its tree), or
+// the issue no longer names it (c is nil): it closes the merge request,
+// deletes the branch, drops its line from the home merge request
+// (pushCompanions writes the lines) and removes its status.run.companions
+// entry, and says so in the report. It never fails the run. A transient
+// GitLab error keeps the record and the line for the next run; anything else
+// (no token, the guard, a merge request merged by hand) clears it and asks
+// for a hand.
+func (run *implementRun) removeCompanion(ctx context.Context, prev aiv1.CompanionRun, c *companionTree, why string) {
 	r := run.r
 	ref := prev.Project
 	if prev.MRIID != 0 {
@@ -275,23 +314,21 @@ func (run *implementRun) removeCompanion(ctx context.Context, prev aiv1.Companio
 	}
 	s := r.step(ctx, "close companion", "project", prev.Project, "mr", prev.MRIID, "branch", prev.Branch)
 	clear := func() bool {
-		if err := run.recordCompanion(ctx, nil); err != nil {
+		if err := run.recordCompanion(ctx, prev.Project, nil); err != nil {
 			_ = s.fail(err)
 			return false
 		}
-		run.state.DescribedCompanionDiff = ""
-		if err := r.saveState(*run.state); err != nil {
-			r.log().Error(err, "saving the state after removing the companion")
+		run.setDescribedCompanion(prev.Project, "")
+		if c != nil {
+			c.link = ""
 		}
-		run.homeLink = ""
-		run.linkHome(ctx)
 		return true
 	}
 	byHand := func(what string, err error) {
 		if gitlab.IsTransient(err) {
 			// Kept: the next run tries again.
-			if prev.MRIID != 0 {
-				run.homeLink = companionLink(prev.Project, prev.MRIID)
+			if c == nil && prev.MRIID != 0 {
+				run.keptLinks = append(run.keptLinks, companionLink(prev.Project, prev.MRIID))
 			}
 			s.done("not closed, tried again with the next run: "+what, "error", err.Error())
 			run.notices = append(run.notices, fmt.Sprintf("The companion %s was not closed (%s); the next run tries again.", ref, what))
@@ -353,21 +390,50 @@ func (run *implementRun) removeCompanion(ctx context.Context, prev aiv1.Companio
 	run.notices = append(run.notices, fmt.Sprintf("🗑️ The companion %s is no longer part of this issue (%s): %s.", ref, why, what))
 }
 
-// describeCompanion writes the companion merge request's description: the
-// describer's text for the companion diff with the "Lands after" line.
-func (run *implementRun) describeCompanion(ctx context.Context) (string, error) {
-	c, mr := run.companion, run.companionMR
-	if c == nil || mr == nil {
-		return "", nil
-	}
+// describeCompanions writes each companion merge request's description:
+// the describer's text for that tree's diff with its "Lands after" line.
+// It returns the describer's notices.
+func (run *implementRun) describeCompanions(ctx context.Context) ([]string, error) {
 	gl := run.companionGL()
 	if gl == nil {
-		return "", nil
+		return nil, nil
 	}
-	_, notice, err := run.r.describe(ctx, run.spec.Agents.Describe, run.issue, run.answer.Summary, describeTarget{
-		gl: gl, project: c.spec.Project, mrIID: mr.IID, repo: c.slug, base: c.base,
-		described: &run.state.DescribedCompanionDiff, links: []string{landsAfterLink(run.glProject, run.mr.IID)},
-		companionOf: companionRef(run.glProject, run.mr.IID),
-	}, run.state, run.out)
-	return notice, err
+	var notices []string
+	for _, c := range run.companions {
+		if c.mr == nil {
+			continue
+		}
+		described := run.state.DescribedCompanionDiffs[c.spec.Project]
+		_, notice, err := run.r.describe(ctx, run.spec.Agents.Describe, run.issue, run.answer.Summary, describeTarget{
+			gl: gl, project: c.spec.Project, mrIID: c.mr.IID, repo: c.slug, base: c.base,
+			described: &described, links: []string{landsAfterLink(run.glProject, run.mr.IID)},
+			companionOf: companionRef(run.glProject, run.mr.IID),
+		}, run.state, run.out)
+		if described != run.state.DescribedCompanionDiffs[c.spec.Project] {
+			run.setDescribedCompanion(c.spec.Project, described)
+		}
+		if err != nil {
+			return notices, err
+		}
+		if notice != "" {
+			notices = append(notices, notice)
+		}
+	}
+	return notices, nil
+}
+
+// setDescribedCompanion records the hash of project's described diff ("" to
+// forget it) in the state and saves it.
+func (run *implementRun) setDescribedCompanion(project, hash string) {
+	if hash == "" {
+		delete(run.state.DescribedCompanionDiffs, project)
+	} else {
+		if run.state.DescribedCompanionDiffs == nil {
+			run.state.DescribedCompanionDiffs = map[string]string{}
+		}
+		run.state.DescribedCompanionDiffs[project] = hash
+	}
+	if err := run.r.saveState(*run.state); err != nil {
+		run.r.log().Error(err, "saving the described companion diff")
+	}
 }

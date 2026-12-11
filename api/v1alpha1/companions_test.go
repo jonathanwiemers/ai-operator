@@ -66,6 +66,40 @@ func TestRunStatusCompanionList(t *testing.T) {
 	}
 }
 
+func TestSetCompanionRun(t *testing.T) {
+	old := CompanionRun{Project: "group/old", PushedSHA: "o1"}
+	a := CompanionRun{Project: "group/a", PushedSHA: "a1"}
+	s := RunStatus{Companion: &old}
+	if c := s.FirstCompanion(); c == nil || c.Project != "group/old" {
+		t.Fatalf("FirstCompanion(single) = %+v", c)
+	}
+	s.SetCompanionRun("group/a", &a)
+	if s.Companion != nil || !reflect.DeepEqual(s.Companions, []CompanionRun{old, a}) {
+		t.Fatalf("add: single %+v, list %+v; want the single entry moved to the list", s.Companion, s.Companions)
+	}
+	a2 := CompanionRun{Project: "group/a", PushedSHA: "a2"}
+	s.SetCompanionRun("GROUP/A", &a2)
+	if !reflect.DeepEqual(s.Companions, []CompanionRun{old, a2}) {
+		t.Fatalf("replace: %+v", s.Companions)
+	}
+	s.SetCompanionRun("group/old", nil)
+	if !reflect.DeepEqual(s.Companions, []CompanionRun{a2}) {
+		t.Fatalf("remove: %+v", s.Companions)
+	}
+	if c := s.FirstCompanion(); c == nil || c.PushedSHA != "a2" {
+		t.Fatalf("FirstCompanion = %+v", c)
+	}
+	s.SetCompanionRun("group/a", nil)
+	if s.Companions != nil || s.Companion != nil || s.FirstCompanion() != nil {
+		t.Fatalf("remove last: %+v", s)
+	}
+	s = RunStatus{Companion: &old}
+	s.SetCompanionRun("group/old", nil)
+	if s.Companion != nil || s.Companions != nil {
+		t.Fatalf("remove single: %+v", s)
+	}
+}
+
 func TestCIStatusCompanionList(t *testing.T) {
 	var nilStatus *CIStatus
 	if nilStatus.CompanionList() != nil || nilStatus.CompanionCI("group/a") != nil {
