@@ -2,10 +2,12 @@ package controller
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -56,7 +58,7 @@ func gitlabPacedSeconds(p gitlab.Priority) prometheus.CounterFunc {
 
 func init() {
 	metrics.Registry.MustRegister(taskStalled, gitlabRequests, projectSyncs, gitlabRateLimitRemaining,
-		gitlabPacedSeconds(gitlab.Background), gitlabPacedSeconds(gitlab.Work))
+		gitlabPacedSeconds(gitlab.Background), gitlabPacedSeconds(gitlab.Work), queuedForRoom, fitRefusals)
 }
 
 // countGitLabRequests adds what a client sent to the counter. Call it once
@@ -109,4 +111,67 @@ func syncTaskStalledMetric(task *aiv1.AgentTask) {
 		return
 	}
 	clearTaskStalled(task.Namespace, task.Name)
+}
+
+// queuedForRoom is the number of tasks whose last room check refused them,
+// by node ("" when no node matches the agents' selector and tolerations).
+// A node's series is deleted when it drops to 0.
+var queuedForRoom = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+	Name: "ai_operator_queued_for_room",
+	Help: "Agent tasks queued because no node has room for their pod, by node",
+}, []string{"node"})
+
+// fitRefusals counts the room checks that kept a task queued, by node.
+var fitRefusals = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Name: "ai_operator_fit_refusals_total",
+	Help: "Room checks that kept an agent run queued, by node",
+}, []string{"node"})
+
+// roomWaits maps each task refused for room (namespace/name) to its node;
+// it drives queuedForRoom. After a restart it refills within one queueRetry.
+var roomWaits = struct {
+	sync.Mutex
+	nodes map[types.NamespacedName]string
+}{nodes: map[types.NamespacedName]string{}}
+
+// setQueuedForRoom records a refused room check of the task on node.
+func setQueuedForRoom(task types.NamespacedName, node string) {
+	fitRefusals.WithLabelValues(node).Inc()
+	updateRoomWait(task, node, true)
+}
+
+// clearQueuedForRoom forgets the task's wait for room, if any.
+func clearQueuedForRoom(task types.NamespacedName) {
+	updateRoomWait(task, "", false)
+}
+
+func updateRoomWait(task types.NamespacedName, node string, waiting bool) {
+	roomWaits.Lock()
+	defer roomWaits.Unlock()
+	old, had := roomWaits.nodes[task]
+	if waiting {
+		roomWaits.nodes[task] = node
+	} else {
+		delete(roomWaits.nodes, task)
+	}
+	var affected []string
+	if had {
+		affected = append(affected, old)
+	}
+	if waiting && (!had || node != old) {
+		affected = append(affected, node)
+	}
+	for _, n := range affected {
+		count := 0
+		for _, v := range roomWaits.nodes {
+			if v == n {
+				count++
+			}
+		}
+		if count == 0 {
+			queuedForRoom.DeleteLabelValues(n)
+		} else {
+			queuedForRoom.WithLabelValues(n).Set(float64(count))
+		}
+	}
 }

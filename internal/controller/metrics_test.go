@@ -12,6 +12,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/clock"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
@@ -196,5 +197,76 @@ func TestPollCountsGitLabRequests(t *testing.T) {
 	}
 	if n := testutil.CollectAndCount(gitlabRequests, "ai_operator_gitlab_requests_total"); n < 1 {
 		t.Fatalf("no series")
+	}
+}
+
+// roomGauge returns the queued-for-room gauge of the node, and whether the
+// series exists.
+func roomGauge(t *testing.T, node string) (float64, bool) {
+	t.Helper()
+	families, err := metrics.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mf := range families {
+		if mf.GetName() != "ai_operator_queued_for_room" {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() == "node" && l.GetValue() == node {
+					return m.GetGauge().GetValue(), true
+				}
+			}
+		}
+	}
+	return 0, false
+}
+
+func TestQueuedForRoomGauge(t *testing.T) {
+	a := types.NamespacedName{Namespace: "gauge", Name: "a"}
+	b := types.NamespacedName{Namespace: "gauge", Name: "b"}
+	refused := testutil.ToFloat64(fitRefusals.WithLabelValues("gauge-n1"))
+	setQueuedForRoom(a, "gauge-n1")
+	setQueuedForRoom(b, "gauge-n1")
+	setQueuedForRoom(b, "gauge-n1")
+	if v, _ := roomGauge(t, "gauge-n1"); v != 2 {
+		t.Fatalf("gauge-n1 = %v, want 2", v)
+	}
+	if got := testutil.ToFloat64(fitRefusals.WithLabelValues("gauge-n1")) - refused; got != 3 {
+		t.Fatalf("refusals rose by %v, want 3", got)
+	}
+	// b now waits for another node.
+	setQueuedForRoom(b, "gauge-n2")
+	if v1, _ := roomGauge(t, "gauge-n1"); v1 != 1 {
+		t.Fatalf("gauge-n1 = %v, want 1", v1)
+	}
+	if v2, _ := roomGauge(t, "gauge-n2"); v2 != 1 {
+		t.Fatalf("gauge-n2 = %v, want 1", v2)
+	}
+	clearQueuedForRoom(a)
+	clearQueuedForRoom(b)
+	clearQueuedForRoom(b)
+	for _, n := range []string{"gauge-n1", "gauge-n2"} {
+		if _, ok := roomGauge(t, n); ok {
+			t.Fatalf("%s: series must be deleted at 0", n)
+		}
+	}
+	// Both metrics are registered.
+	families, err := metrics.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, mf := range families {
+		found[mf.GetName()] = true
+	}
+	if !found["ai_operator_fit_refusals_total"] {
+		t.Fatal("ai_operator_fit_refusals_total is not registered")
+	}
+	setQueuedForRoom(a, "")
+	defer clearQueuedForRoom(a)
+	if v, ok := roomGauge(t, ""); !ok || v < 1 {
+		t.Fatal("a task without an eligible node counts under node \"\"")
 	}
 }

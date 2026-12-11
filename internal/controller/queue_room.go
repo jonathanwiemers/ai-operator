@@ -22,27 +22,36 @@ const selectedNodeAnnotation = "volume.kubernetes.io/selected-node"
 const roomReadTimeout = 10 * time.Second
 
 // roomCheck reports whether the task's new pod fits a node it may run on,
-// and the queue message if it does not. Without the nodes permission
-// (NodeFit off) or when a read fails, it lets the pod start: the project cap
-// alone applies then, as before the check existed.
-func (r *AgentTaskReconciler) roomCheck(ctx context.Context, pvc *corev1.PersistentVolumeClaim, pod *corev1.Pod) (bool, string) {
+// and the queue message and node if it does not. Better-ranked candidates
+// of every project (betterCandidates) hold their room first, so a small task
+// cannot take what a larger one ahead of it waits for. Without the nodes
+// permission (NodeFit off) or when a read fails, it lets the pod start: the
+// project cap alone applies then, as before the check existed.
+func (r *AgentTaskReconciler) roomCheck(ctx context.Context, task *aiv1.AgentTask, pvc *corev1.PersistentVolumeClaim, pod *corev1.Pod) (ok bool, msg, node string) {
 	if !r.NodeFit {
-		return true, ""
+		return true, "", ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, roomReadTimeout)
 	defer cancel()
 	nodes, podsByNode, err := r.roomData(ctx, pvc)
+	var better []roomClaim
+	if err == nil {
+		better, err = r.betterCandidates(ctx, task, r.now())
+	}
 	if err != nil {
 		if !r.roomFallbackLogged.Swap(true) {
-			log.FromContext(ctx).Error(err, "node fit check off: cannot read nodes or pods, project caps only")
+			log.FromContext(ctx).Error(err, "node fit check off: cannot read nodes, pods or tasks, project caps only")
 		}
-		return true, ""
+		return true, "", ""
 	}
 	node, free, ok := nodeFit(pod, nodes, podsByNode)
-	if ok {
-		return true, ""
+	if !ok {
+		return false, roomMessage(node, podRequests(pod), free, free), node
 	}
-	return false, roomMessage(node, podRequests(pod), free)
+	if msg, blocked := behindClaims(pod, nodes, podsByNode, better, node, free); blocked {
+		return false, msg, node
+	}
+	return true, "", ""
 }
 
 // roomData reads the candidate nodes (only the workspace's node once it has

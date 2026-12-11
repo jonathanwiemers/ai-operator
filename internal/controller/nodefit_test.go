@@ -148,7 +148,7 @@ func TestNodeFit(t *testing.T) {
 			continue
 		}
 		if !ok {
-			if msg := roomMessage(node, podRequests(&pod), free); msg != tc.wantMsg {
+			if msg := roomMessage(node, podRequests(&pod), free, free); msg != tc.wantMsg {
 				t.Errorf("%s: message %q, want %q", tc.name, msg, tc.wantMsg)
 			}
 		}
@@ -156,7 +156,7 @@ func TestNodeFit(t *testing.T) {
 }
 
 func TestRoomMessageClampsOvercommittedNode(t *testing.T) {
-	if got := roomMessage("mbp", res("1", "3Gi"), res("-1", "-1Gi")); got != "waiting for room on mbp (needs 3Gi memory, 0Gi free; needs 1000m cpu, 0m free)" {
+	if got := roomMessage("mbp", res("1", "3Gi"), res("-1", "-1Gi"), res("-1", "-1Gi")); got != "waiting for room on mbp (needs 3Gi memory, 0Gi free; needs 1000m cpu, 0m free)" {
 		t.Fatal(got)
 	}
 }

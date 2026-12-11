@@ -45,15 +45,7 @@ func (r *AgentTaskReconciler) queueCheck(ctx context.Context, task *aiv1.AgentTa
 			q.ahead = append(q.ahead, t)
 		}
 	}
-	slices.SortFunc(q.ahead, func(a, b *aiv1.AgentTask) int {
-		switch {
-		case aiv1.QueueLess(a, b):
-			return -1
-		case aiv1.QueueLess(b, a):
-			return 1
-		}
-		return 0
-	})
+	slices.SortFunc(q.ahead, queueCmp(aiv1.QueueLess))
 	return q, nil
 }
 

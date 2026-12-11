@@ -164,16 +164,18 @@ func nodeFit(pod *corev1.Pod, nodes []corev1.Node, podsByNode map[string][]corev
 	return node, free, ok
 }
 
-// roomMessage is the queue message of a task whose pod fits no node.
-func roomMessage(node string, need, free corev1.ResourceList) string {
+// roomMessage is the queue message of a task whose pod fits no node: it
+// shows the node's free room for each resource where need exceeds left,
+// which is free minus the room better-ranked tasks wait for.
+func roomMessage(node string, need, free, left corev1.ResourceList) string {
 	if node == "" {
 		return "waiting for a node that matches agents.nodeSelector and tolerations"
 	}
 	var parts []string
-	if n, f := need[corev1.ResourceMemory], free[corev1.ResourceMemory]; n.Cmp(f) > 0 {
+	if n, f := need[corev1.ResourceMemory], free[corev1.ResourceMemory]; n.Cmp(left[corev1.ResourceMemory]) > 0 {
 		parts = append(parts, fmt.Sprintf("needs %s memory, %s free", gibibytes(n), gibibytes(f)))
 	}
-	if n, f := need[corev1.ResourceCPU], free[corev1.ResourceCPU]; n.Cmp(f) > 0 {
+	if n, f := need[corev1.ResourceCPU], free[corev1.ResourceCPU]; n.Cmp(left[corev1.ResourceCPU]) > 0 {
 		parts = append(parts, fmt.Sprintf("needs %dm cpu, %dm free", n.MilliValue(), max(f.MilliValue(), 0)))
 	}
 	return fmt.Sprintf("waiting for room on %s (%s)", node, strings.Join(parts, "; "))

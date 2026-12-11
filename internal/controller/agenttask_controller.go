@@ -96,11 +96,13 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if err := r.Get(ctx, req.NamespacedName, &task); err != nil {
 		if apierrors.IsNotFound(err) {
 			clearTaskStalled(req.Namespace, req.Name)
+			clearQueuedForRoom(req.NamespacedName)
 		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	if !task.DeletionTimestamp.IsZero() {
 		clearTaskStalled(task.Namespace, task.Name)
+		clearQueuedForRoom(req.NamespacedName)
 		return ctrl.Result{}, nil
 	}
 	orig := task.DeepCopy()
@@ -113,13 +115,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 		return ctrl.Result{}, err
 	}
-	spec := project.Spec.WithDefaults()
-	if spec.Agents.Image == "" {
-		spec.Agents.Image = r.DefaultAgentImage
-	}
-	if spec.Agents.LogLevel == "" {
-		spec.Agents.LogLevel = r.DefaultAgentLogLevel
-	}
+	spec := r.projectSpec(&project)
 	lc := spec.Lifecycle
 
 	pod, err := r.getPod(ctx, &task)
@@ -204,6 +200,8 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	var result ctrl.Result
+	// roomRefused is set when the fit check keeps the task waiting for room.
+	roomRefused := false
 	switch {
 	case (needsPod || warm && pod == nil) && !blocked && !waiting && !task.Spec.Suspend:
 		if pvc == nil {
@@ -247,7 +245,9 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			newPod := buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project))
 			// Pilots stay outside the fit check, as outside the queue.
 			if task.Spec.Type != aiv1.TaskTypeCoordinate {
-				if ok, msg := r.roomCheck(ctx, pvc, newPod); !ok {
+				if ok, msg, node := r.roomCheck(ctx, &task, pvc, newPod); !ok {
+					setQueuedForRoom(req.NamespacedName, node)
+					roomRefused = true
 					// A task that keeps its place stays Running, so it still
 					// holds its slot while it waits for room.
 					task.Status.Phase = aiv1.TaskPhaseQueued
@@ -428,12 +428,28 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if pvc != nil {
 		task.Status.WorkspaceClaimName = pvc.Name
 	}
+	if !roomRefused {
+		clearQueuedForRoom(req.NamespacedName)
+	}
 	if task.Status.Phase != aiv1.TaskPhaseQueued {
 		task.Status.QueuedAt = nil
 	} else if task.Status.QueuedAt == nil {
 		task.Status.QueuedAt = &metav1.Time{Time: now}
 	}
 	return result, r.patchStatus(ctx, &task, orig)
+}
+
+// projectSpec is the project's spec with defaults and the operator's agent image
+// and log level filled in.
+func (r *AgentTaskReconciler) projectSpec(project *aiv1.AgentProject) aiv1.AgentProjectSpec {
+	spec := project.Spec.WithDefaults()
+	if spec.Agents.Image == "" {
+		spec.Agents.Image = r.DefaultAgentImage
+	}
+	if spec.Agents.LogLevel == "" {
+		spec.Agents.LogLevel = r.DefaultAgentLogLevel
+	}
+	return spec
 }
 
 func (r *AgentTaskReconciler) now() time.Time { return nowOr(r.Now) }

@@ -34,3 +34,30 @@ func (t *AgentTask) reviewOnly() bool {
 	f := t.Spec.Source.ReviewFor
 	return f != "" && f == t.Status.Run.ReviewKey() && f != t.Status.Run.ReviewedFor
 }
+
+// RoomLess reports whether task a goes ahead of task b when queued tasks of
+// all projects compete for free node room: the urgent lane first, then runs
+// that only review, then the task queued earliest (status.queuedAt; a task
+// without one ranks last), then the name and namespace, so the order is
+// total. Milestones are not compared: their iids are per project.
+func RoomLess(a, b *AgentTask) bool {
+	if ua, ub := a.Spec.QueueLane == QueueLaneUrgent, b.Spec.QueueLane == QueueLaneUrgent; ua != ub {
+		return ua
+	}
+	if ra, rb := a.reviewOnly(), b.reviewOnly(); ra != rb {
+		return ra
+	}
+	qa, qb := a.Status.QueuedAt, b.Status.QueuedAt
+	switch {
+	case qa != nil && qb == nil:
+		return true
+	case qa == nil && qb != nil:
+		return false
+	case qa != nil && !qa.Equal(qb):
+		return qa.Before(qb)
+	}
+	if a.Name != b.Name {
+		return a.Name < b.Name
+	}
+	return a.Namespace < b.Namespace
+}
