@@ -12,10 +12,10 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
-// The home merge gate's checks of the companion's merge request
-// (docs/specs/cross-repo-changes.spec.md, decision 7). Its CI and review
-// are checked with the home ones (gateCheck); here it must be open and
-// mergeable. It stays a draft until it lands, so draft_status counts as
+// The home merge gate's checks of the companions' merge requests
+// (docs/specs/cross-repo-changes.spec.md, decision 7). Their CI and review
+// are checked with the home ones (gateCheck); here each must be open and
+// mergeable, in label order, and the first that is not names the pause. It stays a draft until it lands, so draft_status counts as
 // mergeable. need_rebase or a conflict gets one rebase per companion head
 // (spec.source.companionRebase); anything else that blocks it pauses with
 // kind companion.
@@ -43,15 +43,59 @@ type companionVerdict struct {
 	state  companionState
 	reason string
 	mr     *gitlab.MergeRequest
+	// companion is the one the verdict is about; empty when all are OK.
+	companion aiv1.CompanionRun
 }
 
-// companionCheck reads the task's companion merge request and says where
-// it stands. It changes nothing, so autoResume asks it too.
+// companionCheck checks every pushed companion merge request of the task,
+// in label order, and returns the verdict of the first that is not OK; its
+// companion names the project. A companion whose rebase is in flight goes
+// first, so a second rebase waits for it (one per task). It changes
+// nothing, so autoResume asks it too.
 func (a *autopilot) companionCheck(ctx context.Context, task *aiv1.AgentTask) (companionVerdict, error) {
-	c := task.Status.Run.FirstCompanion()
-	if c == nil || c.PushedSHA == "" {
-		return companionVerdict{state: companionOK}, nil
+	cs := pushedCompanions(task)
+	if i := slices.IndexFunc(cs, func(c aiv1.CompanionRun) bool { return rebasing(task, c) }); i > 0 {
+		cs = append(append([]aiv1.CompanionRun{cs[i]}, cs[:i]...), cs[i+1:]...)
 	}
+	for _, c := range cs {
+		v, err := a.companionCheckOne(ctx, task, c)
+		if err != nil || v.state != companionOK {
+			v.companion = c
+			return v, err
+		}
+	}
+	return companionVerdict{state: companionOK}, nil
+}
+
+// companionRebaseOf is the task's companion rebase record if it is of
+// project (an empty record project means the first companion in label
+// order), else nil.
+func companionRebaseOf(task *aiv1.AgentTask, project string) *aiv1.CompanionRebase {
+	rb := task.Spec.Source.CompanionRebase
+	if rb == nil {
+		return nil
+	}
+	of := rb.Project
+	if of == "" {
+		if cs := pushedCompanions(task); len(cs) > 0 {
+			of = cs[0].Project
+		}
+	}
+	if aiv1.NormalizeProject(of) != aiv1.NormalizeProject(project) {
+		return nil
+	}
+	return rb
+}
+
+// rebasing reports whether the autopilot's rebase of companion c is not
+// taken over yet: the record names c, and c's pushed head is the rebased one.
+func rebasing(task *aiv1.AgentTask, c aiv1.CompanionRun) bool {
+	rb := companionRebaseOf(task, c.Project)
+	return rb != nil && rb.From == c.PushedSHA
+}
+
+// companionCheckOne says where companion c's merge request stands.
+func (a *autopilot) companionCheckOne(ctx context.Context, task *aiv1.AgentTask, c aiv1.CompanionRun) (companionVerdict, error) {
 	iid := task.Spec.Issue.IID
 	blocked := func(format string, args ...any) (companionVerdict, error) {
 		return companionVerdict{state: companionBlocked, reason: fmt.Sprintf(format, args...)}, nil
@@ -59,7 +103,7 @@ func (a *autopilot) companionCheck(ctx context.Context, task *aiv1.AgentTask) (c
 	if c.MRIID == 0 {
 		return blocked("the companion change of #%d in %s has no merge request (opening it failed); a run of #%d opens it", iid, c.Project, iid)
 	}
-	ref := companionRef(c)
+	ref := companionRef(&c)
 	mr, err := a.gl.GetMergeRequest(ctx, c.Project, c.MRIID)
 	switch {
 	case gitlab.IsNotFound(err):
@@ -68,8 +112,8 @@ func (a *autopilot) companionCheck(ctx context.Context, task *aiv1.AgentTask) (c
 		return companionVerdict{}, fmt.Errorf("getting the companion merge request %s: %w", ref, err)
 	}
 	v := companionVerdict{mr: mr}
-	rb := task.Spec.Source.CompanionRebase
-	rebased := rb != nil && rb.From == c.PushedSHA
+	rb := companionRebaseOf(task, c.Project)
+	rebased := rebasing(task, c)
 	switch {
 	case mr.State == "merged":
 		a.log.Info("the companion merge request was merged by hand", "issue", iid, "companion", ref)
@@ -132,9 +176,9 @@ func (a *autopilot) companionGate(ctx context.Context, it *aiv1.AutopilotItem, t
 	case companionWait:
 		return false, nil
 	case companionRebase:
-		return false, a.rebaseCompanion(ctx, it, task, v.mr)
+		return false, a.rebaseCompanion(ctx, it, task, v.companion, v.mr)
 	case companionRebased:
-		return false, a.companionRebased(ctx, task, v.mr)
+		return false, a.companionRebased(ctx, task, v.companion, v.mr)
 	}
 	return false, a.pauseActive(ctx, it, aiv1.PauseCompanion, v.reason)
 }
@@ -143,28 +187,26 @@ func (a *autopilot) companionGate(ctx context.Context, it *aiv1.AutopilotItem, t
 // per head. Its change is hashed first, so the review can hold on the
 // rebased head; the rebase is recorded before it is asked for, so its new
 // head is never taken for someone's push.
-func (a *autopilot) rebaseCompanion(ctx context.Context, it *aiv1.AutopilotItem, task *aiv1.AgentTask, mr *gitlab.MergeRequest) error {
-	c := task.Status.Run.FirstCompanion()
+func (a *autopilot) rebaseCompanion(ctx context.Context, it *aiv1.AutopilotItem, task *aiv1.AgentTask, c aiv1.CompanionRun, mr *gitlab.MergeRequest) error {
 	diff, err := diffHash(ctx, a.gl, c.Project, mr.IID)
 	if err != nil {
 		return err
 	}
-	task.Spec.Source.CompanionRebase = &aiv1.CompanionRebase{From: mr.SHA, Diff: diff, At: &metav1.Time{Time: a.r.now()}}
+	task.Spec.Source.CompanionRebase = &aiv1.CompanionRebase{Project: c.Project, From: mr.SHA, Diff: diff, At: &metav1.Time{Time: a.r.now()}}
 	if err := a.r.Update(ctx, task); err != nil {
 		return err
 	}
 	if err := a.gl.RebaseMergeRequest(ctx, c.Project, mr.IID); err != nil {
-		return a.pauseActive(ctx, it, aiv1.PauseCompanion, fmt.Sprintf("GitLab could not rebase the companion merge request %s (%v)", companionRef(c), err))
+		return a.pauseActive(ctx, it, aiv1.PauseCompanion, fmt.Sprintf("GitLab could not rebase the companion merge request %s (%v)", companionRef(&c), err))
 	}
-	a.log.Info("autopilot rebases the companion merge request", "issue", it.IID, "companion", companionRef(c), "from", mr.SHA)
+	a.log.Info("autopilot rebases the companion merge request", "issue", it.IID, "companion", companionRef(&c), "from", mr.SHA)
 	return nil
 }
 
 // companionRebased takes over the companion's rebased head as its pushed
 // one. The review holds if the change hashes as it did before the rebase;
 // the CI loop follows the new head's pipeline (gateCheck hands it back).
-func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, mr *gitlab.MergeRequest) error {
-	c := *task.Status.Run.FirstCompanion()
+func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, c aiv1.CompanionRun, mr *gitlab.MergeRequest) error {
 	diff, err := diffHash(ctx, a.gl, c.Project, mr.IID)
 	if err != nil {
 		return err

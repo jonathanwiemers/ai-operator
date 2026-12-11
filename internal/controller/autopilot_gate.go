@@ -111,10 +111,14 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 	case reviewed && run.ReviewedSHA != run.PushedSHA:
 		return failed(true, aiv1.PauseNotReviewed, "the head of !%d (%s) was not reviewed (the last review saw %s)", it.MergeRequestIID, short(run.PushedSHA), short(run.ReviewedSHA))
 	case reviewed && run.CompanionUnreviewed():
-		// A companion-only push (a run without reviewers) after the review.
-		c := run.CompanionRun(run.UnreviewedCompanion())
-		return failed(true, aiv1.PauseNotReviewed, "the companion head of #%d (%s, %s) was not reviewed (the last review saw %s)",
-			it.IID, c.Project, short(c.PushedSHA), cmp.Or(short(c.ReviewedSHA), "none"))
+		// A companion-only push (a run without reviewers) after the review;
+		// the first unreviewed companion in label order names the pause.
+		for _, c := range pushedCompanions(task) {
+			if c.ReviewedSHA != c.PushedSHA {
+				return failed(true, aiv1.PauseNotReviewed, "the companion head of #%d (%s, %s) was not reviewed (the last review saw %s)",
+					it.IID, c.Project, short(c.PushedSHA), cmp.Or(short(c.ReviewedSHA), "none"))
+			}
+		}
 	}
 	if a.spec.CI.Disabled {
 		return gateResult{state: gatePassed}
@@ -129,10 +133,11 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 	case ci.State == aiv1.CIStateFailed:
 		return failed(true, aiv1.PauseCIRed, "CI of !%d is red (%s)", it.MergeRequestIID, jobList(ci.FailedJobs))
 	}
-	// The companion must be green on its pushed head too. No pipeline (None)
-	// passes like at home: its landing checks it again before its merge.
-	if c := run.FirstCompanion(); c != nil && c.PushedSHA != "" {
-		ref := companionRef(c)
+	// Every companion must be green on its pushed head too, checked in label
+	// order. No pipeline (None) passes like at home: its landing checks it
+	// again before its merge.
+	for _, c := range pushedCompanions(task) {
+		ref := companionRef(&c)
 		switch cc := task.Status.CI.CompanionCI(c.Project); {
 		case cc == nil || cc.SHA != c.PushedSHA || !cc.State.Final():
 			return gateResult{state: gateCIUnfinished}

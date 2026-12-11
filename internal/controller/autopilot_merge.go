@@ -122,12 +122,12 @@ func (a *autopilot) rebased(ctx context.Context, it *aiv1.AutopilotItem, mr *git
 				return fmt.Errorf("posting the interdiff on !%d: %w", mr.IID, err)
 			}
 		}
-		var companion string
-		if c := task.Status.Run.FirstCompanion(); c != nil {
-			companion = c.PushedSHA
-		}
+		// The re-review covers the rebased home head and every companion head.
+		heads := task.Status.Run
+		heads.PushedSHA = mr.SHA
+		review := heads.ReviewKey()
 		if reReview {
-			return a.reReviewRebased(ctx, it, mr, task, check, companion)
+			return a.reReviewRebased(ctx, it, mr, task, check, review)
 		}
 		why := ""
 		switch {
@@ -141,7 +141,7 @@ func (a *autopilot) rebased(ctx context.Context, it *aiv1.AutopilotItem, mr *git
 			"or comment `%s …` on #%d so the agent takes it over, or merge by hand", mr.IID, why, a.spec.Workflow.CommandPrefix, it.IID)); err != nil {
 			return err
 		}
-		if err := a.r.askReview(ctx, task, aiv1.ReviewHeads(mr.SHA, companion)); err != nil {
+		if err := a.r.askReview(ctx, task, review); err != nil {
 			return err
 		}
 		if err := a.r.requestRun(ctx, a.gl, a.spec, task, it.IID); err != nil {

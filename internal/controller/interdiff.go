@@ -137,7 +137,7 @@ func (a *autopilot) checkRebase(ctx context.Context, it *aiv1.AutopilotItem, mr 
 // (so the gate never takes it for someone's push), but it stays unreviewed
 // (ReviewedSHA is the old head) until the review-only run asked for here
 // lands. Findings then go the usual way, a clean review and green CI merge.
-func (a *autopilot) reReviewRebased(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask, check rebaseCheck, companion string) error {
+func (a *autopilot) reReviewRebased(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask, check rebaseCheck, review string) error {
 	a.log.Info("autopilot re-reviews the rebased head", "issue", it.IID, "mr", mr.IID, "from", it.RebasedFrom, "to", mr.SHA,
 		"interdiffLines", check.diff.Lines, "reReview", it.AutoReReviews+1, "why", check.why)
 	orig := task.DeepCopy()
@@ -147,7 +147,7 @@ func (a *autopilot) reReviewRebased(ctx context.Context, it *aiv1.AutopilotItem,
 	if err := a.r.Status().Patch(ctx, task, client.MergeFrom(orig)); err != nil {
 		return err
 	}
-	if err := a.r.askReview(ctx, task, aiv1.ReviewHeads(mr.SHA, companion)); err != nil {
+	if err := a.r.askReview(ctx, task, review); err != nil {
 		return err
 	}
 	if err := a.r.requestRun(ctx, a.gl, a.spec, task, it.IID); err != nil {
