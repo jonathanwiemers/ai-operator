@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Badge from './Badge.vue'
+import RelTime from './RelTime.vue'
 import UProgress from '@nuxt/ui/components/Progress.vue'
 import { costTooltip } from '../format'
 import { measuredLabel, totalsLabel, totalsTooltip } from '../lines'
@@ -20,8 +21,9 @@ import type { MilestoneRow } from '../types'
 // Lines (the trail column); below, a full-width line under the row. Below
 // desktop width lead sits first in the wrapping row and trail at its end.
 // Extra attributes (data-queue-entry) land on the li. stack: the row stacks
-// at every width (its list is too narrow for the columns).
-const props = defineProps<{ row: MilestoneRow; showProject?: boolean; stack?: boolean }>()
+// at every width (its list is too narrow for the columns). done: a Done
+// cell after State, when the milestone was done (MilestoneList's done).
+const props = defineProps<{ row: MilestoneRow; showProject?: boolean; stack?: boolean; done?: boolean }>()
 // dk drops a desktop class while the row stacks.
 const dk = (c: string) => (props.stack ? '' : c)
 
@@ -64,6 +66,9 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
       </slot>
     </span>
     <span class="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5" :class="dk('desktop:contents')">
+      <span v-if="done" class="whitespace-nowrap text-(--text-2)" data-done>
+        <span class="text-(--text-3)" :class="dk('desktop:hidden')">done </span><RelTime short :time="row.doneAt" />
+      </span>
       <span class="flex flex-[1_1_10rem] items-center gap-2">
         <UProgress v-bind="progressUI" :model-value="bar.value" :max="bar.max" :get-value-label="() => bar.label" />
         <span class="min-w-9 text-right whitespace-nowrap text-(--text-2) tabular-nums">{{ row.progress.merged }}/{{ row.progress.total }}</span>

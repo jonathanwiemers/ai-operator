@@ -106,9 +106,12 @@ export function sortInProgress<T extends Pick<MilestoneRow, 'needsYou' | 'state'
 // take their content's width and the progress bar 72 to 160 px. Optional
 // tracks: the project (5rem to 134 px) when the rows span projects, a lead
 // column (handle and number) before Milestone and a trail column (actions)
-// after Lines, both as wide as their content.
-export function milestoneColumns(o: { showProject?: boolean; lead?: boolean; trail?: boolean }): { '--mc': string } {
-  const t = ['minmax(8rem,1fr) auto minmax(4.5rem,160px) auto auto auto auto']
+// after Lines, both as wide as their content, and with done (only done
+// lists) a Done column right after State, as wide as its content.
+export function milestoneColumns(o: { showProject?: boolean; lead?: boolean; trail?: boolean; done?: boolean }): { '--mc': string } {
+  // Milestone, State, Merged (progress bar), Open, Cost, Tokens, Lines.
+  const t = ['minmax(8rem,1fr)', 'auto', 'minmax(4.5rem,160px)', 'auto', 'auto', 'auto', 'auto']
+  if (o.done) t.splice(2, 0, 'auto')
   if (o.lead) t.unshift('auto')
   if (o.showProject) t.unshift('minmax(5rem,134px)')
   if (o.trail) t.push('auto')

@@ -127,7 +127,7 @@ const selectable = { enableRowSelection: (row: { original: LooseIssue }) => !row
             <ExtLink v-if="row.original.mergeRequestURL" :href="row.original.mergeRequestURL" class="font-mono text-xs">!{{ row.original.mergeRequestIID }}</ExtLink>
           </template>
           <template #mergedAt-cell="{ row }">
-            <RelTime v-if="row.original.mergedAt" :time="row.original.mergedAt" />
+            <RelTime v-if="row.original.mergedAt" short :time="row.original.mergedAt" />
           </template>
           <template #actions-header><span class="sr-only">Actions</span></template>
           <template #actions-cell="{ row }">

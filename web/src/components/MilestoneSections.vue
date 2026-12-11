@@ -69,7 +69,7 @@ const doneTitle = computed(() => props.title ?? 'Recently done')
     <p v-else-if="done.data.value && !history" class="muted">Done milestones need the research database.</p>
     <UEmpty v-else-if="done.data.value && !doneRows.length" icon="i-lucide-flag" title="No milestone is done yet." size="sm" />
     <template v-else-if="doneRows.length">
-      <MilestoneList :rows="doneRows" :show-project="!perProject" :label="doneTitle" />
+      <MilestoneList :rows="doneRows" :show-project="!perProject" :label="doneTitle" done />
       <div v-if="moreInHistory && moreTo" class="mt-2.5 text-center">
         <UButton color="neutral" variant="outline" label="All in History" :to="moreTo" />
       </div>

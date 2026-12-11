@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { absTime, relTime } from '../format'
+import { absTime, doneTime, relTime } from '../format'
 import { useNow } from '../live'
 
-defineProps<{ time: string | undefined | null }>()
+// short writes the done form ("10m ago", "8 Dec", doneTime) instead of
+// relTime's long one.
+defineProps<{ time: string | undefined | null; short?: boolean }>()
 const now = useNow()
 </script>
 
 <template>
-  <time v-if="time" :datetime="time" :title="absTime(time)">{{ relTime(time, now) }}</time>
+  <time v-if="time" :datetime="time" :title="absTime(time)">{{ short ? doneTime(time, now) : relTime(time, now) }}</time>
   <span v-else class="faint">—</span>
 </template>

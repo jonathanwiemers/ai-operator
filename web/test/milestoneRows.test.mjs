@@ -138,6 +138,16 @@ test('milestoneColumns: lead and trail add an auto column around the title and f
   assert.equal(cols({ showProject: true, lead: true, trail: true }), `${project} auto ${core} auto`)
 })
 
+test('milestoneColumns: done adds an auto track right after State', () => {
+  const cols = (o) => milestoneColumns(o)['--mc']
+  const withDone = 'minmax(8rem,1fr) auto auto minmax(4.5rem,160px) auto auto auto auto'
+  assert.equal(cols({ done: true }), withDone)
+  const project = 'minmax(5rem,134px)'
+  assert.equal(cols({ done: true, showProject: true }), `${project} ${withDone}`)
+  assert.equal(cols({ done: true, lead: true, trail: true }), `auto ${withDone} auto`)
+  assert.equal(cols({ done: true, showProject: true, lead: true, trail: true }), `${project} auto ${withDone} auto`)
+})
+
 test('milestonesSummary: each count in order, zero counts left out, an empty project', () => {
   const q = (state) => ({ state })
   const parts = milestonesSummary(

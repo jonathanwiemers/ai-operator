@@ -90,7 +90,7 @@ const num = 'whitespace-nowrap tabular-nums text-(--text-2) desktop:text-right'
 const tap = 'min-h-11 tablet:min-h-0'
 // The edge tracks are 14 px wider than their content: a subgrid's padding
 // (px-3.5) is taken from them.
-const columns = 'desktop:grid-cols-[minmax(0,1fr)_90px_64px_64px_64px_64px_72px_64px_84px_112px]'
+const columns = 'desktop:grid-cols-[minmax(0,1fr)_90px_64px_96px_64px_64px_64px_72px_64px_84px_112px]'
 const headText = 'h3 m-0 flex text-[11.5px] font-semibold tracking-[0.06em] text-(--text-3) uppercase'
 const sectionHead = `${headText} mb-2 justify-between`
 const viewHead = `${headText} gap-2`
@@ -135,6 +135,7 @@ const viewHead = `${headText} gap-2`
         <span role="columnheader">Issue</span>
         <span role="columnheader">State</span>
         <span role="columnheader">MR</span>
+        <span role="columnheader">Done</span>
         <span role="columnheader" class="text-right">Wall</span>
         <span role="columnheader" class="text-right">Agent</span>
         <span role="columnheader" class="text-right">Paused</span>
@@ -241,6 +242,9 @@ const viewHead = `${headText} gap-2`
                 !{{ row.issue.mergeRequestIID }}
               </ExtLink>
               <span v-else class="text-(--text-3)">—</span>
+            </span>
+            <span class="whitespace-nowrap text-(--text-2)" role="cell" data-done>
+              <span class="text-(--text-3) desktop:hidden">done </span><RelTime short :time="row.issue.mergedAt" />
             </span>
             <span :class="num" role="cell">
               <span class="text-(--text-3) desktop:hidden">wall </span>{{ issueTime(row.issue, 'wallSec') }}

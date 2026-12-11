@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
-import { absTime, cost, costChip, dateLabel, costTooltip, deferringEngine, deskTitle, durationShort, errorMessage, plural, fullTime, loginLasts, milestoneIssueURL, relTime, researchRoute, resetLabel, tokenCount } from '../src/format.ts'
+import { absTime, cost, costChip, dateLabel, costTooltip, deferringEngine, deskTitle, doneTime, durationShort, errorMessage, plural, fullTime, loginLasts, milestoneIssueURL, relTime, researchRoute, resetLabel, tokenCount } from '../src/format.ts'
 import { cronText } from '../src/cron.ts'
 import { localMinute, nextRunTitle } from '../src/localTime.ts'
 
@@ -268,4 +268,41 @@ test('dateLabel is the local date, empty for a missing or invalid time', () => {
   assert.equal(dateLabel('2026-11-02T13:59:00Z'), new Date('2026-11-02T13:59:00Z').toLocaleDateString())
   assert.equal(dateLabel(undefined), '')
   assert.equal(dateLabel('not a time'), '')
+})
+
+test('doneTime: just now, minutes and hours rounded down, then the date', () => {
+  inBerlin(() => {
+    const now = Date.parse('2026-12-10T12:00:00Z')
+    const ago = (s) => doneTime(new Date(now - s * 1000).toISOString(), now)
+    assert.equal(ago(30), 'just now')
+    assert.equal(ago(-120), 'just now')
+    assert.equal(ago(59), 'just now')
+    assert.equal(ago(60), '1m ago')
+    assert.equal(ago(10 * 60), '10m ago')
+    assert.equal(ago(59 * 60 + 59), '59m ago')
+    assert.equal(ago(3600), '1h ago')
+    assert.equal(ago(95 * 60), '1h ago')
+    assert.equal(ago(23 * 3600 + 59 * 60), '23h ago')
+    const day = new Date(now - 86400 * 1000)
+    assert.equal(ago(86400), day.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))
+  })
+})
+
+test('doneTime: the year only when it is not now\'s local year', () => {
+  inBerlin(() => {
+    const now = Date.parse('2026-12-10T12:00:00Z')
+    const same = '2026-12-08T10:00:00Z'
+    const earlier = '2025-12-08T10:00:00Z'
+    assert.equal(doneTime(same, now), new Date(same).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))
+    assert.equal(doneTime(earlier, now), new Date(earlier).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))
+    assert.match(doneTime(earlier, now), /2025/)
+    assert.doesNotMatch(doneTime(same, now), /2026/)
+    // 23:30 UTC on 31 Dec is already 1 Jan in Berlin: local years differ.
+    const newYear = Date.parse('2025-12-31T23:30:00Z')
+    assert.match(doneTime('2025-12-29T12:00:00Z', newYear), /2025/)
+  })
+})
+
+test('doneTime is empty for a missing or invalid time', () => {
+  for (const none of [undefined, null, '', 'not a time']) assert.equal(doneTime(none, Date.now()), '')
 })

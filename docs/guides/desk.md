@@ -207,8 +207,8 @@ and leftovers. Old `?tab=overview` links open *Projects*; `activity` and `stream
 
 A project page has the tabs *Milestones | History | Cockpit | Decisions | Metrics*, and *Plans* with Desk chat. It opens on *Milestones*:
 
-- **Milestones**: a *Queue | Issues* switch. *Queue* starts with a summary line ("1 running · 3 queued · 1 finishing · 2 planned"). Then comes the *In progress* table: the [run-order queue](milestone-order-and-timeline.md#the-queue) first, numbered, which owners drag into order, then the other open milestones. *Recently done* shows the newest 5, with *All in History*. *Issues* shows one board per milestone, plus the issues without one (`?view=issues`).
-- **History**: the [milestones that are finishing](steer-from-the-desk.md#the-queue-and-finishing), with *Close issue*, then every done milestone, newest first, up to 200.
+- **Milestones**: a *Queue | Issues* switch. *Queue* starts with a summary line ("1 running · 3 queued · 1 finishing · 2 planned"). Then comes the *In progress* table: the [run-order queue](milestone-order-and-timeline.md#the-queue) first, numbered, which owners drag into order, then the other open milestones. *Recently done* shows the newest 5 and when each was done, with *All in History*. *Issues* shows one board per milestone, plus the issues without one (`?view=issues`).
+- **History**: the [milestones that are finishing](steer-from-the-desk.md#the-queue-and-finishing), with *Close issue*, then every done milestone with when it was done, newest first, up to 200.
 - **Cockpit**: the stream of all the project's milestones. On top is a [*Where it stands*](#where-it-stands) card for every milestone that waits for you, each under the milestone's name, answered there.
   *Talk to the pilot* opens that milestone's Cockpit, which has the message box; the project page has none.
   Below come a line per running issue that links to its milestone, a search, and one [feed of steps](#the-feed), newest first, each with its milestone chip.
@@ -253,7 +253,7 @@ The newest message sits right under the text box, and an answer sits above the m
 ![Paused milestone with its issue table, release rows and the pause banner](../assets/screenshots/milestone-issues.webp)
 
 The milestone's state, progress and cost, then one row per issue: its
-title, state, merge request, wall time (first run to merge), agent time,
+title, state, merge request, when it merged (minutes or hours ago, then the date), wall time (first run to merge), agent time,
 time paused, cost, tokens, and written and merged lines (see [Lines of
 code](lines-of-code.md)). An issue that shipped shows its version. A planned issue shows its
 [tier](../concepts/glossary.md#tier) as a badge such as `balanced · Sonnet · high`; hover it for the planner's reason.

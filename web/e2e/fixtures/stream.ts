@@ -235,6 +235,8 @@ export const paymentsMilestone: MilestoneView = {
       state: 'merged',
       mergeRequestIID: 302,
       mergeRequestURL: mrURL(302),
+      // Merged three days ago: the Done column shows the date.
+      mergedAt: ago(60 * 24 * 3),
       // A partial count: one file's diff was too large.
       figures: figures('2.30', 410_000, 95, 31, 0, [164, 31], {
         mergedLines: { production: lc(118, 20), tests: lc(42, 3), docs: lc(0, 0), generated: lc(0, 0), partial: true },
@@ -247,6 +249,8 @@ export const paymentsMilestone: MilestoneView = {
       state: 'merged',
       mergeRequestIID: 303,
       mergeRequestURL: mrURL(303),
+      // Merged ten minutes ago: the Done column reads "10m ago".
+      mergedAt: ago(10),
       task: 'shop-280-implement',
       // Home +40/−5 production, +60 tests, +10 docs; the companion in
       // group/infra +12/−3 production.

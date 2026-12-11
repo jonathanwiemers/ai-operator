@@ -253,6 +253,8 @@ for (const width of [375, 1280]) {
     const s = server(loosePilot)
     await open(page, baseURL, s, width)
     await expect(page.locator('[data-loose-round]')).toHaveText(/^Round 2 · started .+ · 1 of 5 issues · \$0\.85$/)
+    // Merged in the short done form: #58 merged 95 minutes ago.
+    await expect(queueRows(page).filter({ hasText: 'Flaky e2e: checkout timeout' }).locator('time')).toHaveText('1h ago')
     const card = problemCard(page, 421)
     await expect(card).toHaveAttribute('id', 'loose-421')
     await expect(card).toContainText('Runner timeout in the e2e job')

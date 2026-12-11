@@ -63,6 +63,24 @@ export function relTime(iso: string | undefined | null, now: number): string {
   return rtf.format(Math.round(diff / (86400 * 365)), 'year')
 }
 
+// doneTime is the short form of a done time (issue merged, milestone done)
+// from elapsed = now − time: "just now" under 60 s or in the future, "<m>m
+// ago" under an hour and "<h>h ago" under a day (rounded down), then the
+// local date ("8 Dec"), with the year when it is not now's local year ("8
+// Dec 2025"). '' for a missing or invalid time.
+export function doneTime(iso: string | undefined | null, now: number): string {
+  if (!iso) return ''
+  const t = new Date(iso)
+  if (Number.isNaN(t.getTime())) return ''
+  const secs = Math.floor((now - t.getTime()) / 1000)
+  if (secs < 60) return 'just now'
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`
+  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
+  if (t.getFullYear() !== new Date(now).getFullYear()) opts.year = 'numeric'
+  return t.toLocaleDateString(undefined, opts)
+}
+
 // absTime is the local date and time to the second with the time zone ("21
 // Nov 2026, 15:05:12 CET"), for the tooltip of a relative time. Not
 // dateStyle and timeStyle: together with timeZoneName they throw.

@@ -21,7 +21,9 @@ import type { MilestoneRow } from '../types'
 // stack keeps the stacked rows at every width, without heads: a caller
 // whose columns do not fit its width (the project queue beside the context
 // panel) sets it, and its own rows and row groups follow (no rowGroupClass).
-const props = defineProps<{ rows?: MilestoneRow[]; showProject?: boolean; label?: string; lead?: boolean; trail?: boolean; stack?: boolean }>()
+// done (only done lists) adds a Done column after State: when each
+// milestone was done (doneTime).
+const props = defineProps<{ rows?: MilestoneRow[]; showProject?: boolean; label?: string; lead?: boolean; trail?: boolean; stack?: boolean; done?: boolean }>()
 </script>
 
 <template>
@@ -36,6 +38,7 @@ const props = defineProps<{ rows?: MilestoneRow[]; showProject?: boolean; label?
       <span v-if="lead" />
       <span>Milestone</span>
       <span>State</span>
+      <span v-if="done">Done</span>
       <span>Merged</span>
       <span class="text-right">Open</span>
       <span class="text-right">Cost</span>
@@ -45,7 +48,7 @@ const props = defineProps<{ rows?: MilestoneRow[]; showProject?: boolean; label?
     </div>
     <slot>
       <ul :class="stack ? stackGroupClass : rowGroupClass" :aria-label="label">
-        <MilestoneRowItem v-for="r in rows" :key="milestoneRowKey(r)" :row="r" :show-project="showProject" :stack="stack" />
+        <MilestoneRowItem v-for="r in rows" :key="milestoneRowKey(r)" :row="r" :show-project="showProject" :stack="stack" :done="done" />
       </ul>
     </slot>
   </div>

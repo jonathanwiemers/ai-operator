@@ -159,7 +159,7 @@ export const doneMilestones: MilestoneList = {
         measured: 7,
       },
       startedAt: ago(60 * 24 * 12),
-      doneAt: ago(60 * 24 * 9),
+      doneAt: ago(120),
       needsYou: false,
       stored: true,
     },

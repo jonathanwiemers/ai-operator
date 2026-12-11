@@ -4,9 +4,12 @@
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { now } from './fixtures'
+import { ago } from './fixtures/clock'
 import { overview } from './fixtures/overview'
 import { paymentsMilestone } from './fixtures/stream'
-import { widths, edgeWidths, milestoneReady, routes, type Problems, mockAPI, watch } from './desk'
+import AxeBuilder from '@axe-core/playwright'
+import { widths, edgeWidths, a11yTags, milestoneReady, openRoute, routes, type Problems, mockAPI, watch } from './desk'
+import { journeyAt } from './journey'
 
 // Milestone rows (MilestoneList.vue, R11): from desktop width each row is a
 // subgrid of the list's one column grid, so its cells start where the
@@ -16,8 +19,9 @@ import { widths, edgeWidths, milestoneReady, routes, type Problems, mockAPI, wat
 // state on one line, the figures below.
 test.describe('milestone rows', () => {
   const pages = [
-    // Across projects: the Overview's Recently done, below its project cards.
-    { name: 'overview', list: 'Recently done', columns: 8 },
+    // Across projects: the Overview's Recently done, below its project
+    // cards, with its Done column after State.
+    { name: 'overview', list: 'Recently done', columns: 9 },
     // A project's In progress table: the queued rows add a lead (handle and
     // number) and a trail (actions) column, so it also stacks while its
     // section is narrower than QUEUE_TABLE_PX (beside the context panel).
@@ -226,7 +230,7 @@ test.describe('milestone issues', () => {
         for (const r of layout.rows) expect(r.stateBelowTitle).toBe(true)
       } else {
         expect(layout.headsShown).toBe(true)
-        expect(layout.heads).toHaveLength(10)
+        expect(layout.heads).toHaveLength(11)
         await expect(table.locator('[data-heads]')).toContainText('Written')
         await expect(table.locator('[data-heads]')).toContainText('Merged')
         for (const r of layout.rows) expect(r.lefts).toEqual(layout.heads)
@@ -392,3 +396,55 @@ test.describe('milestone retrospective', () => {
     })
   }
 })
+
+// Done times (docs/specs/desk-done-times.spec.md): the Issues tab's Done
+// column after MR (merged issues, "—" for the others), and the done
+// milestone lists' Done column after State; the queue has none. On a phone
+// the issue's time wraps with the label "done ".
+test.describe('done times', () => {
+  for (const size of [widths[0]!, { width: 1280, height: 900 }]) {
+    const phone = size.width < 760
+    test(`issues and done milestones show when they were done@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
+      const at = (name: string) => routes.find((r) => r.name === name)!
+      let problems = await openRoute(page, baseURL, at('stream-milestone-issues'), size)
+      await at('stream-milestone-issues').ready(page)
+      const table = page.locator('main [role="table"][aria-label="Issues"]')
+      const done = (iid: number) => table.locator('[data-issue]').filter({ hasText: `#${iid}` }).locator('[data-done]')
+      // #280 merged ten minutes ago, #279 three days ago (the local date,
+      // this year: no year), #281 is still active.
+      const date = await page.evaluate((iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), ago(60 * 24 * 3))
+      await expect(done(280)).toHaveText(phone ? 'done 10m ago' : '10m ago', { useInnerText: true })
+      await expect(done(280).locator('time')).toHaveAttribute('title', /\d{2}:\d{2}:\d{2}/)
+      await expect(done(279).locator('time')).toHaveText(date)
+      await expect(done(281)).toContainText('—')
+      if (!phone) await expect(table.locator('[data-heads]')).toContainText('Done')
+      expect(await axeMain(page)).toEqual([])
+      expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+      // The project's History tab: the done milestone, done two hours ago.
+      problems = await openRoute(page, baseURL, at('stream-project-history'), size, 'dark')
+      await at('stream-project-history').ready(page)
+      const list = page.locator('main ul[aria-label="Done"]')
+      await expect(list.locator('[data-done]').first()).toHaveText(phone ? 'done 2h ago' : '2h ago', { useInnerText: true })
+      if (!phone) await expect(list.locator('xpath=preceding-sibling::*[@data-heads]')).toContainText('Done')
+      expect(await axeMain(page)).toEqual([])
+      expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+      // The run-order queue lists open milestones: no Done column.
+      await openRoute(page, baseURL, at('stream-project-dark'), size)
+      await at('stream-project-dark').ready(page)
+      const queue = page.locator('main section[aria-labelledby="project-queue"]')
+      await expect(queue.locator('[data-queue-entry]').first()).toBeVisible()
+      await expect(queue.locator('[data-done]')).toHaveCount(0)
+      await expect(queue.locator('[data-heads]', { hasText: 'Done' })).toHaveCount(0)
+    })
+  }
+})
+
+// axeMain runs axe on main without color-contrast and target-size: both
+// pages fail them today, listed for the route checks in known-a11y.ts
+// (R6, #641); this check guards the rest.
+async function axeMain(page: Page): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page }).include('main').withTags(a11yTags).disableRules(['color-contrast', 'target-size']).analyze()
+  return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+}

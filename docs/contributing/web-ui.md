@@ -1589,6 +1589,12 @@ milestone lists on the overview (*In progress*, *Recently done*, with a
   from `src/milestoneRows.ts` as before. `milestoneColumns` there builds
   the column template, which the list sets as its `--mc` variable
   (`desktop:grid-cols-(--mc)`).
+- Done lists only (`MilestoneSections`' done list: *Recently done* and
+  History's *Done*) set `MilestoneList`'s `done` prop. It passes `done` to
+  `milestoneColumns`, which adds an `auto` track right after *State*'s, and
+  to each `MilestoneRow`, which renders `<RelTime short :time="row.doneAt">`
+  there (`doneTime` in `src/format.ts`), labelled `done ` when stacked.
+  *In progress* and the run-order queue have no Done column.
 - Optional slots, for the project queue's rows: `MilestoneRow` has `lead`
   (a cell before the title), `state` (replaces the state badge), `trail` (a
   cell after *Lines*) and `below` (a full-width line under the row). Each
@@ -1900,14 +1906,19 @@ Tailwind utilities and Nuxt UI tokens, without scoped CSS.
   issue row are subgrids of it, so the cells line up with the heads as
   before; a release row spans all columns.
 - On phones and tablets the heads are hidden (beside the rail a tablet has
-  about 460 px, too little for ten columns). An issue row shows its number and title
+  about 460 px, too little for eleven columns). An issue row shows its number and title
   (and the version it shipped in) on the first line, then its state, merge
-  request and labelled figures as a wrapping line. Issue numbers never
+  request, done time and labelled figures as a wrapping line. Issue numbers never
   wrap.
 - *Written* and *Merged* (`web/src/lines.ts`) show `+added/−deleted`:
   the issue's written lines, and its merged production lines with the
   categories and each companion's share in the tooltip. A partial count
   shows `≥`, an unmeasured one `—`.
+- *Done*, after *MR* in a fixed 96 px track, is when the issue merged
+  (`mergedAt`): `<RelTime short>`, so `doneTime` in `src/format.ts` writes
+  it ("10m ago", "3h ago", then "8 Dec"), with `absTime` in the tooltip and
+  `—` for an issue that has not merged. On phones and tablets it is
+  labelled `done `.
 - Release rows (`releaseRows.ts`) sit between the issues in the same order
   and with the same content at every width.
 - Links in rows (issue title, merge request, release, pipeline) are at
@@ -1926,7 +1937,9 @@ The e2e cases `milestone issues › issues and releases@<width>` at 375, 768
 and 1280 px check the order of issues and releases, that numbers stay on
 one line, the column alignment from desktop width, the stacking below it and
 the link heights on a phone (`milestone-issues@<width>.png`); the route checks cover
-`stream-milestone-issues` at the three widths.
+`stream-milestone-issues` at the three widths. `done times › issues and done
+milestones show when they were done@<width>` (375 and 1280 px, journey) reads
+the Done cells on the Issues tab and History and finds none in the queue.
 
 ### Milestone Decisions
 
