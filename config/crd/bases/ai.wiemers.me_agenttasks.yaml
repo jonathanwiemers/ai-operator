@@ -4686,14 +4686,14 @@ spec:
                       description: |-
                         MissingCompanion is the companion project the plan gave this issue
                         although the milestone has no `/agent repo` line for it (as the
-                        project's crossRepo target names it, or as the plan wrote it when it is
-                        no target). Autopilot holds the pending issue (companionMissing) while
+                        cluster's list names it, or as the plan wrote it when it is not
+                        listed). Autopilot holds the pending issue (companionMissing) while
                         it is set.
                       type: string
                     missingCompanionTarget:
                       description: |-
                         MissingCompanionTarget: MissingCompanion is one of the project's
-                        spec.crossRepo.targets, so a repo line on the milestone would give it.
+                        companion projects, so a repo line on the milestone would give it.
                       type: boolean
                     profile:
                       description: |-

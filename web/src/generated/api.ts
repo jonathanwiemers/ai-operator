@@ -349,8 +349,8 @@ export interface PlanDraft {
    */
   pendingRefs?: PlanDraftRef[];
   /**
-   * Companions are the projects of the spec.crossRepo.targets the draft
-   * changes, as the targets name them.
+   * Companions are the allowed projects the draft
+   * changes, as the cluster's list names them.
    * +optional
    * +listType=atomic
    * +kubebuilder:validation:MaxItems=10
@@ -1624,13 +1624,6 @@ export interface AgentProjectSpec {
    * +optional
    */
   budget?: BudgetSpec;
-  /**
-   * CrossRepo lets the project's issues change a companion repository in
-   * the same run (see docs/specs/cross-repo-changes.spec.md). Needs the
-   * cluster's allow-list (--cross-repo-allowed-projects).
-   * +optional
-   */
-  crossRepo?: CrossRepoSpec;
   /**
    * Autopilot is the project's autopilot settings.
    * +optional
@@ -2938,13 +2931,6 @@ export interface AgentProjectSetStatus {
    */
   projects?: ProjectSetProjectStatus[];
   /**
-   * DroppedTargets stays empty: crossRepo in the template is ignored, and
-   * the set copies it to its children unchanged. The field goes with
-   * spec.crossRepo.
-   * +optional
-   */
-  droppedTargets?: string[];
-  /**
    * +optional
    */
   complexity?: ProjectSetComplexity;
@@ -3473,15 +3459,15 @@ export interface PlannedIssue {
   /**
    * MissingCompanion is the companion project the plan gave this issue
    * although the milestone has no `/agent repo` line for it (as the
-   * project's crossRepo target names it, or as the plan wrote it when it is
-   * no target). Autopilot holds the pending issue (companionMissing) while
+   * cluster's list names it, or as the plan wrote it when it is not
+   * listed). Autopilot holds the pending issue (companionMissing) while
    * it is set.
    * +optional
    */
   missingCompanion?: string;
   /**
    * MissingCompanionTarget: MissingCompanion is one of the project's
-   * spec.crossRepo.targets, so a repo line on the milestone would give it.
+   * companion projects, so a repo line on the milestone would give it.
    * +optional
    */
   missingCompanionTarget?: boolean;
@@ -7602,63 +7588,6 @@ export interface AgentTaskList extends metav1.TypeMeta {
 // source: crossrepo.go
 
 /**
- * CrossRepoSpec lets the project's issues change a companion repository in
- * the same run as their home change (docs/specs/cross-repo-changes.spec.md).
- * The operator ignores it: companions come from the cluster's lists alone
- * (ResolveCompanion), and condition CrossRepoReady (reason Ignored) asks to
- * delete the field. The next milestone removes the type from the CRD.
- */
-export interface CrossRepoSpec {
-  /**
-   * Targets are the companion repositories the project's issues may
-   * change.
-   * +kubebuilder:validation:MinItems=1
-   */
-  targets: CrossRepoTarget[];
-}
-/**
- * CrossRepoTarget is one companion repository and what may change in it.
- */
-export interface CrossRepoTarget {
-  /**
-   * Project is the companion's full path, e.g. "my-group/infra/cluster".
-   * It must be in the cluster's allow-list, not in its never-list and
-   * must not be the home project.
-   * +kubebuilder:validation:MinLength=1
-   */
-  project: string;
-  /**
-   * Paths is the gitignore-style allow-list of the paths a companion
-   * change may touch: "*" and "?" within a segment, "**" for any number
-   * of segments, a trailing "/" for a directory, a leading or inner "/"
-   * anchors to the root. No "!" negation. A pattern must not match
-   * .gitlab-ci.yml, anything under .gitlab/ or the whole tree.
-   * +kubebuilder:validation:MinItems=1
-   */
-  paths: string[];
-  /**
-   * AutoMerge is the ceiling for autopilot: only with it may a milestone
-   * line "/agent repo <project> merge" let autopilot merge the companion
-   * MR. Otherwise the owners are asked to merge.
-   * +kubebuilder:default=false
-   * +optional
-   */
-  autoMerge?: boolean;
-  /**
-   * TokenSecretRef points to the token for the companion project.
-   * Default: spec.gitlab.tokenSecretRef.
-   * +optional
-   */
-  tokenSecretRef?: unknown;
-}
-/**
- * ConditionCrossRepoReady is the AgentProject condition that tells that
- * spec.crossRepo is ignored: False, reason Ignored, while the spec still has
- * the field, absent without it. Companions come from the cluster's lists
- * alone (ResolveCompanion).
- */
-export const ConditionCrossRepoReady = "CrossRepoReady";
-/**
  * PathLimit narrows what a companion change may touch in the projects its
  * Project glob matches, in every home project: the cluster's
  * crossRepo.pathLimits (--cross-repo-path-limits, a JSON list). It is a plain
@@ -7670,7 +7599,7 @@ export interface PathLimit {
    */
   project: string;
   /**
-   * Paths are gitignore-style patterns, as CrossRepoTarget.Paths: none
+   * Paths are gitignore-style patterns, as every path pattern: none
    * may match .gitlab-ci.yml, anything under .gitlab/ or the whole tree.
    */
   paths: string[];

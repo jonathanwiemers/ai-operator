@@ -60,9 +60,8 @@ func runCompanionSpec(t *testing.T, gate CrossRepo, repos []aiv1.MilestoneRepo) 
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
 		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"},
-			CrossRepo: &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}},
-		Status: aiv1.AgentProjectStatus{CompanionProjects: []string{"group/infra", "group/docs", "group/secrets"}},
+		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
+		Status:     aiv1.AgentProjectStatus{CompanionProjects: []string{"group/infra", "group/docs", "group/secrets"}},
 	}
 	task := &aiv1.AgentTask{
 		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-turn-it-on", Namespace: "agents"},

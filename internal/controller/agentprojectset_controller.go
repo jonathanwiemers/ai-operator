@@ -175,7 +175,6 @@ func (r *AgentProjectSetReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	stamp := metav1.NewTime(now)
 	set.Status.Projects = plan.Entries
 	set.Status.Counts = plan.Counts
-	set.Status.DroppedTargets = nil // spec.crossRepo is ignored: nothing is dropped
 	set.Status.Complexity = &aiv1.ProjectSetComplexity{Score: clampInt32(disc.Complexity.Score), Limit: clampInt32(disc.Complexity.Limit)}
 	set.Status.LastDiscoveryTime = &stamp
 	set.Status.ObservedGeneration = set.Generation

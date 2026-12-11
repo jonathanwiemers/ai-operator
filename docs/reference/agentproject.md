@@ -326,18 +326,12 @@ and on an AgentProject it lists as `explicit`. Between full syncs the polls then
 The receiver itself is a chart setting (`webhook.*`, see the
 [chart values](../../charts/ai-operator/README.md#gitlab-webhooks)).
 
-## `spec.crossRepo`
+## Companion repositories
 
-Ignored, and removed in a later release: delete it. The cluster alone decides
-which [companion repositories](../concepts/glossary.md#companion-repository)
+The cluster alone decides which [companion repositories](../concepts/glossary.md#companion-repository)
 an issue may change, see
-[Cross-repo changes](../guides/cross-repo-changes.md).
-
-An AgentProject that still has `spec.crossRepo` shows the condition
-`CrossRepoReady=False`, reason `Ignored`, message
-`spec.crossRepo is ignored and will be removed: delete it`. Its `targets`,
-`paths`, `autoMerge` and `tokenSecretRef` change nothing. Without the field
-there is no such condition.
+[Cross-repo changes](../guides/cross-repo-changes.md). There is no field for
+it on the AgentProject.
 
 The cluster's side is set in the chart: `crossRepo.allowedProjects` (empty turns cross-repo changes off), `crossRepo.neverProjects`, `crossRepo.pathLimits` and `selfProject`, see the [chart values](../../charts/ai-operator/README.md#values). The two lists (the operator's `--cross-repo-allowed-projects` and `--cross-repo-never-projects` flags) take full paths or globs, `*` within a path segment and `**` across segments, like the `include` of an [AgentProjectSet](agentprojectset.md); the never-list wins.
 

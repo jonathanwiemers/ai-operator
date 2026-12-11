@@ -130,9 +130,7 @@ func TestReviewPromptInlineDiffCapPerReviewer(t *testing.T) {
 func TestPlanTargetsFromRepoLinesAndCompanionProjects(t *testing.T) {
 	gate := CrossRepo{Allowed: []string{"group/**"}, Never: []string{"group/secrets"},
 		Limits: []aiv1.PathLimit{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}
-	project := &aiv1.AgentProject{Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"},
-		// Ignored: the cluster is the only gate.
-		CrossRepo: &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/old", Paths: []string{"x/"}}}}}}
+	project := &aiv1.AgentProject{Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}}}
 	project.Status.CompanionProjects = []string{"group/docs", "group/secrets", "group/infra", "group/app", "other/x"}
 	task := &aiv1.AgentTask{}
 	task.Spec.Repos = []aiv1.MilestoneRepo{

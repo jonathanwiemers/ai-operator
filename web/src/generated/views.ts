@@ -1951,7 +1951,6 @@ export interface ProjectSetSummary {
   lastDiscoveryTime?: string;
   counts: aiv1.ProjectSetCounts;
   projects: aiv1.ProjectSetProjectStatus[];
-  droppedTargets?: string[];
   conditions?: aiv1.Condition[];
 }
 

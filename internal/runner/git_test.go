@@ -184,10 +184,7 @@ func TestGuardedGitLab(t *testing.T) {
 		f.MRs[1] = &gitlab.MergeRequest{IID: 1, State: "opened", SHA: "s", DetailedMergeStatus: "mergeable"}
 	}
 	r := &Runner{NewGitLab: func(string, string) gitlab.API { return all }, Log: logr.Discard()}
-	spec := aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}, CrossRepo: &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{
-		{Project: "group/infra", Paths: []string{"apps/"}, AutoMerge: true},
-		{Project: "group/docs", Paths: []string{"docs/"}, AutoMerge: true},
-	}}}
+	spec := aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}}
 	merge := func(task *aiv1.AgentTask, project string) error {
 		_, err := r.guardedGitLab(spec, task).MergeMergeRequest(ctx, project, 1, gitlab.MergeOptions{SHA: "s"})
 		return err

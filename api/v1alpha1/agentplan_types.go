@@ -225,8 +225,8 @@ type PlanDraft struct {
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=5
 	PendingRefs []PlanDraftRef `json:"pendingRefs,omitempty"`
-	// Companions are the projects of the spec.crossRepo.targets the draft
-	// changes, as the targets name them.
+	// Companions are the allowed projects the draft
+	// changes, as the cluster's list names them.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=10

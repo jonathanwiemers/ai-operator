@@ -8,59 +8,11 @@ import (
 	"strings"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/jonathanwiemers/ai-operator/internal/pathspec"
 	"github.com/jonathanwiemers/ai-operator/internal/projectglob"
 )
-
-// CrossRepoSpec lets the project's issues change a companion repository in
-// the same run as their home change (docs/specs/cross-repo-changes.spec.md).
-// The operator ignores it: companions come from the cluster's lists alone
-// (ResolveCompanion), and condition CrossRepoReady (reason Ignored) asks to
-// delete the field. The next milestone removes the type from the CRD.
-type CrossRepoSpec struct {
-	// Targets are the companion repositories the project's issues may
-	// change.
-	// +kubebuilder:validation:MinItems=1
-	Targets []CrossRepoTarget `json:"targets"`
-}
-
-// CrossRepoTarget is one companion repository and what may change in it.
-type CrossRepoTarget struct {
-	// Project is the companion's full path, e.g. "my-group/infra/cluster".
-	// It must be in the cluster's allow-list, not in its never-list and
-	// must not be the home project.
-	// +kubebuilder:validation:MinLength=1
-	Project string `json:"project"`
-
-	// Paths is the gitignore-style allow-list of the paths a companion
-	// change may touch: "*" and "?" within a segment, "**" for any number
-	// of segments, a trailing "/" for a directory, a leading or inner "/"
-	// anchors to the root. No "!" negation. A pattern must not match
-	// .gitlab-ci.yml, anything under .gitlab/ or the whole tree.
-	// +kubebuilder:validation:MinItems=1
-	Paths []string `json:"paths"`
-
-	// AutoMerge is the ceiling for autopilot: only with it may a milestone
-	// line "/agent repo <project> merge" let autopilot merge the companion
-	// MR. Otherwise the owners are asked to merge.
-	// +kubebuilder:default=false
-	// +optional
-	AutoMerge bool `json:"autoMerge,omitempty"`
-
-	// TokenSecretRef points to the token for the companion project.
-	// Default: spec.gitlab.tokenSecretRef.
-	// +optional
-	TokenSecretRef *corev1.SecretKeySelector `json:"tokenSecretRef,omitempty"`
-}
-
-// ConditionCrossRepoReady is the AgentProject condition that tells that
-// spec.crossRepo is ignored: False, reason Ignored, while the spec still has
-// the field, absent without it. Companions come from the cluster's lists
-// alone (ResolveCompanion).
-const ConditionCrossRepoReady = "CrossRepoReady"
 
 // crossRepoProbes are the paths no companion pattern may match, with the
 // reason a match gives: the CI configuration, and the whole tree (a
@@ -109,7 +61,7 @@ func crossRepoPathProblems(paths []string) []string {
 type PathLimit struct {
 	// Project is a full path or a project glob (internal/projectglob).
 	Project string `json:"project"`
-	// Paths are gitignore-style patterns, as CrossRepoTarget.Paths: none
+	// Paths are gitignore-style patterns, as every path pattern: none
 	// may match .gitlab-ci.yml, anything under .gitlab/ or the whole tree.
 	Paths []string `json:"paths"`
 }

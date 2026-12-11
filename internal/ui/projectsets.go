@@ -23,7 +23,6 @@ type ProjectSetSummary struct {
 	LastDiscoveryTime *metav1.Time                   `json:"lastDiscoveryTime,omitempty"`
 	Counts            aiv1.ProjectSetCounts          `json:"counts"`
 	Projects          []aiv1.ProjectSetProjectStatus `json:"projects"`
-	DroppedTargets    []string                       `json:"droppedTargets,omitempty"`
 	Conditions        []metav1.Condition             `json:"conditions,omitempty"`
 }
 
@@ -43,7 +42,6 @@ func summarizeSet(set *aiv1.AgentProjectSet) ProjectSetSummary {
 		LastDiscoveryTime: set.Status.LastDiscoveryTime,
 		Counts:            set.Status.Counts,
 		Projects:          projects,
-		DroppedTargets:    set.Status.DroppedTargets,
 		Conditions:        set.Status.Conditions,
 	}
 }

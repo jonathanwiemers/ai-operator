@@ -251,11 +251,6 @@ func TestProjectSetPlanChildSpec(t *testing.T) {
 	set := planSet()
 	tmpl := aiv1.AgentProjectSpec{
 		MaxConcurrentRuns: 2,
-		CrossRepo: &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{
-			{Project: "jo.wiemers/infra/cluster", Paths: []string{"apps/"}},
-			{Project: "jo.wiemers/archived/old", Paths: []string{"a/"}},
-			{Project: "Jo.Wiemers/Archived/Old", Paths: []string{"b/"}},
-		}},
 	}
 	in := projectSetInput{
 		Set:      set,
@@ -275,12 +270,6 @@ func TestProjectSetPlanChildSpec(t *testing.T) {
 	want := aiv1.GitLabSpec{URL: "https://gitlab.example", Project: "jo.wiemers/Shop", TokenSecretRef: set.Spec.GitLab.TokenSecretRef}
 	if c.Spec.GitLab != want || c.Path != "jo.wiemers/Shop" || c.Spec.MaxConcurrentRuns != 2 {
 		t.Errorf("child spec = %+v", c.Spec)
-	}
-	if got := c.Spec.CrossRepo.Targets; len(got) != 3 || got[0].Project != "jo.wiemers/infra/cluster" {
-		t.Errorf("targets = %+v, want the template's as they are", got)
-	}
-	if len(tmpl.CrossRepo.Targets) != 3 {
-		t.Errorf("template was changed: %+v", tmpl.CrossRepo.Targets)
 	}
 	if len(c.Hash) != 64 || c.Hash == plan.Children[0].Hash {
 		t.Errorf("hash = %q, other %q", c.Hash, plan.Children[0].Hash)
@@ -616,33 +605,5 @@ func TestProjectSetPlanAdoption(t *testing.T) {
 				t.Errorf("child = %+v, want an adoption of %s with the entry's merged spec", c, tc.want.Child)
 			}
 		})
-	}
-}
-
-// spec.crossRepo is ignored: exclude drops no target of the template or an
-// entry, and the plan reports none.
-func TestProjectSetPlanKeepsCrossRepoTargets(t *testing.T) {
-	targets := func(ps ...string) *aiv1.CrossRepoSpec {
-		c := &aiv1.CrossRepoSpec{}
-		for _, p := range ps {
-			c.Targets = append(c.Targets, aiv1.CrossRepoTarget{Project: p})
-		}
-		return c
-	}
-	tmpl := aiv1.AgentProjectSpec{CrossRepo: targets("jo.wiemers/infra", "jo.wiemers/archived/z")}
-	merged := aiv1.AgentProjectSpec{CrossRepo: targets("jo.wiemers/infra", "jo.wiemers/archived/z", "jo.wiemers/archived/a")}
-	plan := planProjectSet(entriesInput(tmpl, &merged))
-	want := map[string]int{"shop": 3, "other": 2}
-	for _, c := range plan.Children {
-		if got := c.Spec.CrossRepo.Targets; len(got) != want[c.Name] {
-			t.Errorf("%s targets = %+v, want %d", c.Name, got, want[c.Name])
-		}
-	}
-	if len(plan.Children) != 2 {
-		t.Fatalf("children = %+v", plan.Children)
-	}
-	plan.Children[0].Spec.CrossRepo.Targets[0].Project = "changed"
-	if tmpl.CrossRepo.Targets[0].Project != "jo.wiemers/infra" || merged.CrossRepo.Targets[0].Project != "jo.wiemers/infra" {
-		t.Errorf("the input specs were changed: %+v, %+v", tmpl.CrossRepo, merged.CrossRepo)
 	}
 }

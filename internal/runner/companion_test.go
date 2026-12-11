@@ -159,7 +159,6 @@ func newCompanionEnv(t *testing.T) *companionEnv {
 	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: task.Spec.ProjectRef}, &project); err != nil {
 		t.Fatal(err)
 	}
-	project.Spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}}}}
 	if err := e.k8s.Update(ctx, &project); err != nil {
 		t.Fatal(err)
 	}

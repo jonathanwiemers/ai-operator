@@ -88,8 +88,7 @@ const namedReason = "named in spec.projects"
 func planProjectSet(in projectSetInput) projectSetPlan {
 	set := in.Set
 	spec := set.Spec.WithDefaults()
-	// The template and entries are copied as they are: spec.crossRepo is
-	// ignored, so exclude drops none of its targets.
+	// The template and entries are copied as they are.
 	tmpl := *in.Template.DeepCopy()
 	named := make(map[string]aiv1.AgentProjectSpec, len(in.Entries))
 	for path, entry := range in.Entries {

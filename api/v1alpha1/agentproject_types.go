@@ -74,12 +74,6 @@ type AgentProjectSpec struct {
 	// +optional
 	Budget *BudgetSpec `json:"budget,omitempty"`
 
-	// CrossRepo lets the project's issues change a companion repository in
-	// the same run (see docs/specs/cross-repo-changes.spec.md). Needs the
-	// cluster's allow-list (--cross-repo-allowed-projects).
-	// +optional
-	CrossRepo *CrossRepoSpec `json:"crossRepo,omitempty"`
-
 	// Autopilot is the project's autopilot settings.
 	// +optional
 	Autopilot *AutopilotSpec `json:"autopilot,omitempty"`

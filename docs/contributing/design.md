@@ -3826,11 +3826,9 @@ the runner's fixed guard. Every operator and runner user (`milestoneRepos`,
 prompt, `buildPod`, `resolveRepo`, the plan chat and the GitLab guard's
 `Policy`) resolves through it.
 
-`spec.crossRepo` on AgentProjects and set templates is ignored:
-`CrossRepoReady=False`, reason `Ignored`, while the field is set, no
-condition otherwise; sets drop no target (`droppedTargets` stays empty).
-The CRD types stay until the next milestone removes them, so manifests that
-still carry the field keep applying.
+`spec.crossRepo` is gone from the AgentProject and project set template CRDs,
+with `droppedTargets` and the `CrossRepoReady` condition; a manifest that
+still carries it fails to apply.
 
 The issue gets a companion from:
 
@@ -4824,7 +4822,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `hack/research-migrate`, `hack/research-seed.sql` | `make research-seed`: a local database with seeded results for the UI's research pages |
 | `internal/gitlab` | minimal REST client with retries; `gitlabfake` for tests |
 | `internal/gitlab/guard.go` | the merge/push guard around the GitLab client |
-| `api/v1alpha1/crossrepo.go`, `internal/pathspec` | cross-repo: `ResolveCompanion` (allow-list, never-list, path limits), `PathLimit`/`ParsePathLimits`, the ignored `spec.crossRepo` types, the `status.companions` types; the gitignore-style matcher of `paths` |
+| `api/v1alpha1/crossrepo.go`, `internal/pathspec` | cross-repo: `ResolveCompanion` (allow-list, never-list, path limits), `PathLimit`/`ParsePathLimits`, the `status.companions` types; the gitignore-style matcher of `paths` |
 | `internal/rules/repo.go`, `internal/command/routing.go`, `internal/controller/repos.go` | the `/agent repo` milestone line, the owner command, the `agent-repo::` label rule and `AgentTask.spec.companion` |
 | `internal/runner/companion*.go` | the companion mirror and checkout, the path check, the companion push and merge request, the combined reviewer diff |
 | `internal/controller/companion_gate.go`, `companions.go`, `companions_merge.go`, `companions_queue.go` | the companion in the home merge gate, landing by rule, who merges, the queue rule |

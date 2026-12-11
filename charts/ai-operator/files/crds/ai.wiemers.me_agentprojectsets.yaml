@@ -283,14 +283,6 @@ spec:
                     format: int32
                     type: integer
                 type: object
-              droppedTargets:
-                description: |-
-                  DroppedTargets stays empty: crossRepo in the template is ignored, and
-                  the set copies it to its children unchanged. The field goes with
-                  spec.crossRepo.
-                items:
-                  type: string
-                type: array
               lastDiscoveryTime:
                 description: LastDiscoveryTime is when the set last listed the group's
                   projects.

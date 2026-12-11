@@ -223,7 +223,6 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	reportDeliveries(&project, spec, prevDelivery, liveDelivery, receiving, viaSet)
 	reportFallbacks(&project, spec)
 	reportExperiment(&project, spec)
-	reportCrossRepo(&project, spec)
 	if err := r.Status().Patch(ctx, &project, client.MergeFrom(orig)); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -504,22 +503,6 @@ func reportExperiment(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
 		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "InvalidExperiment", textutil.Truncate(strings.Join(errs, "; "), 1024)
 	}
 	meta.SetStatusCondition(&project.Status.Conditions, cond)
-}
-
-// crossRepoIgnored is the message of CrossRepoReady while the spec still has
-// spec.crossRepo.
-const crossRepoIgnored = "spec.crossRepo is ignored and will be removed: delete it"
-
-// reportCrossRepo sets CrossRepoReady: False, reason Ignored, while the spec
-// has spec.crossRepo (companions come from the cluster's lists alone),
-// absent without it.
-func reportCrossRepo(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
-	if spec.CrossRepo == nil {
-		meta.RemoveStatusCondition(&project.Status.Conditions, aiv1.ConditionCrossRepoReady)
-		return
-	}
-	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: aiv1.ConditionCrossRepoReady,
-		Status: metav1.ConditionFalse, Reason: "Ignored", Message: crossRepoIgnored, ObservedGeneration: project.Generation})
 }
 
 // resolveCompanion decides whether project may be a companion of the spec's

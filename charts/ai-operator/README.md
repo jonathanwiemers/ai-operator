@@ -30,6 +30,8 @@ Available versions are listed on the [releases page](https://github.com/jonathan
 Upgrade with `helm upgrade ai-operator oci://ghcr.io/jonathanwiemers/charts/ai-operator --version <new>`.
 The CRDs are part of the templates, so they are upgraded too.
 
+**Upgrade note:** from this release on, the AgentProject and AgentProjectSet CRDs have no `spec.crossRepo`, no template `crossRepo`, no `status.droppedTargets` and no `CrossRepoReady` condition. A manifest that still carries `spec.crossRepo` (on an AgentProject or in an AgentProjectSet template) fails to apply, so remove the field first. Companions come from `crossRepo.allowedProjects` (`--cross-repo-allowed-projects`) and `crossRepo.pathLimits` (`--cross-repo-path-limits`).
+
 ## Values
 
 | Key | Default | Description |

@@ -33,13 +33,13 @@ type PlannedIssue struct {
 	ProfileWhy string `json:"profileWhy,omitempty"`
 	// MissingCompanion is the companion project the plan gave this issue
 	// although the milestone has no `/agent repo` line for it (as the
-	// project's crossRepo target names it, or as the plan wrote it when it is
-	// no target). Autopilot holds the pending issue (companionMissing) while
+	// cluster's list names it, or as the plan wrote it when it is not
+	// listed). Autopilot holds the pending issue (companionMissing) while
 	// it is set.
 	// +optional
 	MissingCompanion string `json:"missingCompanion,omitempty"`
 	// MissingCompanionTarget: MissingCompanion is one of the project's
-	// spec.crossRepo.targets, so a repo line on the milestone would give it.
+	// companion projects, so a repo line on the milestone would give it.
 	// +optional
 	MissingCompanionTarget bool `json:"missingCompanionTarget,omitempty"`
 }

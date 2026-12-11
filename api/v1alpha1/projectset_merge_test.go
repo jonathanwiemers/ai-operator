@@ -68,9 +68,9 @@ func TestProjectSetEntrySpec(t *testing.T) {
 	raw := func(s string) *runtime.RawExtension { return &runtime.RawExtension{Raw: []byte(s)} }
 	spec := AgentProjectSetSpec{
 		Template: raw(`{"maxConcurrentRuns":2,"agents":{"image":"agent:1","imagePullPolicy":"Always"},` +
-			`"webhook":{"enabled":true,"url":"https://h/hooks/gitlab"},"crossRepo":{"targets":[{"project":"g/a"},{"project":"g/b"}]}}`),
+			`"webhook":{"enabled":true,"url":"https://h/hooks/gitlab"}}`),
 		Projects: []ProjectSetEntry{
-			{Path: "g/merged", Spec: raw(`{"maxConcurrentRuns":3,"agents":{"imagePullPolicy":null},"crossRepo":{"targets":[{"project":"g/c"}]}}`)},
+			{Path: "g/merged", Spec: raw(`{"maxConcurrentRuns":3,"agents":{"imagePullPolicy":null}}`)},
 			{Path: "g/plain"},
 			{Path: "g/unknown", Spec: raw(`{"agents":{"imag":"x"}}`)},
 			{Path: "g/gitlab", Spec: raw(`{"gitlab":{"project":"x"}}`)},
@@ -81,9 +81,8 @@ func TestProjectSetEntrySpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Objects merge, null deletes, arrays and scalars replace.
-	if got.MaxConcurrentRuns != 3 || got.Agents.Image != "agent:1" || got.Agents.ImagePullPolicy != "" || !got.Webhook.Enabled ||
-		got.CrossRepo == nil || len(got.CrossRepo.Targets) != 1 || got.CrossRepo.Targets[0].Project != "g/c" {
+	// Objects merge, null deletes, scalars replace.
+	if got.MaxConcurrentRuns != 3 || got.Agents.Image != "agent:1" || got.Agents.ImagePullPolicy != "" || !got.Webhook.Enabled {
 		t.Errorf("merged = %+v", got)
 	}
 	tmpl, err := spec.DecodeTemplate()

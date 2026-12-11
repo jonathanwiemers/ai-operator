@@ -10,13 +10,10 @@ import (
 
 // TestCompanionTokenOnlyInTheRunner: a task with spec.companion gets
 // GITLAB_COMPANION_TOKEN from the home token, in the runner container only,
-// even when spec.crossRepo still names a target with its own secret; without
-// a companion, or with a project the cluster refuses, there is none.
+// without a companion, or with a project the cluster refuses, there is none.
 func TestCompanionTokenOnlyInTheRunner(t *testing.T) {
 	cr := crossRepoLists{allowed: []string{"group/**"}, never: []string{"group/secrets"}}
-	own := &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "infra-token"}, Key: "token"}
 	spec := testProject().Spec.WithDefaults()
-	spec.CrossRepo = &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: "group/infra", Paths: []string{"clusters/app/"}, TokenSecretRef: own}}}
 	withCompanion := func(project string) *aiv1.AgentTask {
 		task := newImplTask("x", 1)
 		task.Spec.Companion = &aiv1.CompanionSpec{Project: project, Branch: "agent/app-1-x"}

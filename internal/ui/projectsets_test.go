@@ -34,8 +34,7 @@ func testProjectSet(namespace, name string) *aiv1.AgentProjectSet {
 				{Path: "acme/web", State: aiv1.ProjectSetActive, Child: "web"},
 				{Path: "acme/archived/old", State: aiv1.ProjectSetExcluded, Reason: "matches exclude acme/archived/**"},
 			},
-			DroppedTargets: []string{"acme/archived/old"},
-			Conditions:     []metav1.Condition{{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Discovered"}},
+			Conditions: []metav1.Condition{{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Discovered"}},
 		},
 	}
 }
@@ -73,8 +72,8 @@ func TestProjectSetsVisibleAndMapped(t *testing.T) {
 	if len(s.Projects) != 2 || s.Projects[0].Child != "web" || s.Projects[1].State != aiv1.ProjectSetExcluded {
 		t.Errorf("projects = %+v", s.Projects)
 	}
-	if len(s.DroppedTargets) != 1 || len(s.Conditions) != 1 {
-		t.Errorf("dropped %v, conditions %v", s.DroppedTargets, s.Conditions)
+	if len(s.Conditions) != 1 {
+		t.Errorf("conditions %v", s.Conditions)
 	}
 }
 

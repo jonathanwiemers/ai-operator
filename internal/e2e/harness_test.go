@@ -266,9 +266,6 @@ func newEnv(t *testing.T, sc scenario) *env {
 		Spec: aiv1.AgentProjectSpec{
 			GitLab: aiv1.GitLabSpec{Project: homeProject, TokenSecretRef: ref},
 			Agents: aiv1.AgentsSpec{Image: "agent:latest", CredentialsSecretName: "agent-creds"},
-			// Read by the runner's planner only until it reads the cluster lists;
-			// the operator gates the companion by CrossRepoAllowed and the path limit.
-			CrossRepo: &aiv1.CrossRepoSpec{Targets: []aiv1.CrossRepoTarget{{Project: infraProject, Paths: []string{allowedPaths}}}},
 		},
 	}
 	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: ns}, Data: map[string][]byte{"token": []byte("glpat-test")}}

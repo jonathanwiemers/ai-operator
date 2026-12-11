@@ -60,8 +60,8 @@ it. A project may be a companion of an issue when:
 An empty allow-list turns cross-repo changes off. See the
 [chart values](../../charts/ai-operator/README.md#values) for the defaults.
 No `AgentProject` and no milestone has to name the project. The
-`AgentProject` field `spec.crossRepo` is ignored, see
-[below](#speccrossrepo-is-ignored).
+`AgentProject` field `spec.crossRepo` is removed, see
+[below](#speccrossrepo-is-removed).
 
 The operator keeps the allowed projects in
 [`status.companionProjects`](../reference/agentproject.md#statuscompanionprojects)
@@ -287,15 +287,13 @@ let them start, or to clean it up.
 The [retrospective](pilot.md#the-retrospective) lists each companion with
 its merge request, state, release and who merged it.
 
-## `spec.crossRepo` is ignored
+## `spec.crossRepo` is removed
 
 Earlier releases listed companions in the `AgentProject` field
-`spec.crossRepo.targets`, with `paths`, `autoMerge` and a token per target.
-That field, and `crossRepo` in a project set's template, is now ignored and
-will be removed in a later release. An object that still has it shows the
-condition `CrossRepoReady=False` with the reason `Ignored`. Delete the field,
-and move any paths you want to keep into `crossRepo.pathLimits`. See
-[`spec.crossRepo`](../reference/agentproject.md#speccrossrepo).
+`spec.crossRepo.targets`, and in `crossRepo` of a project set's template.
+Both fields are gone from the CRDs: a manifest that still has one fails to
+apply, so delete it first, and move any paths you want to keep into
+`crossRepo.pathLimits`.
 
 ## Next
 

@@ -63,8 +63,7 @@ always skipped. A glob that does not parse makes the set `Ready=False` with
 the reason `InvalidSpec`.
 
 The same globs work in the cluster's cross-repo allow-list, see
-[Cross-repo changes](cross-repo-changes.md#the-cluster-gate). A template
-`crossRepo` is ignored: delete it.
+[Cross-repo changes](cross-repo-changes.md#the-cluster-gate).
 
 ## Active and dormant
 
