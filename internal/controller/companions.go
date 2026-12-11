@@ -65,9 +65,16 @@ func (r *AgentProjectReconciler) syncCompanions(ctx context.Context, gl gitlab.A
 	for i := range tasks {
 		t := &tasks[i]
 		run := t.Status.Run
-		c := run.FirstCompanion()
-		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || c == nil || c.MRIID == 0 || run.MergeRequestIID == 0 ||
-			findCompanion(st.Companions, c.Project, c.MRIID) != nil || queued[t.Spec.Issue.IID] {
+		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || run.MergeRequestIID == 0 || queued[t.Spec.Issue.IID] {
+			continue
+		}
+		var todo []aiv1.CompanionRun // the companions with a merge request and no entry yet
+		for _, c := range run.CompanionList() {
+			if c.MRIID != 0 && findCompanion(st.Companions, c.Project, c.MRIID) == nil {
+				todo = append(todo, c)
+			}
+		}
+		if len(todo) == 0 {
 			continue
 		}
 		mr, ok := homeMRs[t.Name]
@@ -85,15 +92,25 @@ func (r *AgentProjectReconciler) syncCompanions(ctx context.Context, gl gitlab.A
 		if mr.State != "merged" {
 			continue
 		}
-		e, err := r.newCompanion(ctx, gl, spec, t, mr)
+		diffs, err := gl.ListMergeRequestDiffs(ctx, spec.GitLab.Project, mr.IID)
 		if err != nil {
 			keep[t.Name] = true
-			errs = append(errs, fmt.Errorf("issue #%d: recording its companion %s: %w", t.Spec.Issue.IID, companionRef(c), err))
+			errs = append(errs, fmt.Errorf("issue #%d: listing the diffs of !%d: %w", t.Spec.Issue.IID, mr.IID, err))
 			continue
 		}
-		logger.Info("home merge request merged, the companion waits to land", "issue", e.HomeIssueIID, "mr", e.HomeMRIID,
-			"companion", companionRef(c), "sha", e.HomeMergeSHA, "docsOnly", e.DocsOnly)
-		st.Companions = append(st.Companions, e)
+		// Each companion gets its own entry and lands on its own; one that
+		// cannot be recorded now is on a later poll.
+		for _, c := range todo {
+			e, err := r.newCompanion(ctx, gl, t, mr, &c, docsOnly(diffs))
+			if err != nil {
+				keep[t.Name] = true
+				errs = append(errs, fmt.Errorf("issue #%d: recording its companion %s: %w", t.Spec.Issue.IID, companionRef(&c), err))
+				continue
+			}
+			logger.Info("home merge request merged, the companion waits to land", "issue", e.HomeIssueIID, "mr", e.HomeMRIID,
+				"companion", companionRef(&c), "sha", e.HomeMergeSHA, "docsOnly", e.DocsOnly)
+			st.Companions = append(st.Companions, e)
+		}
 	}
 	now := r.now()
 	kept := st.Companions[:0]
@@ -132,17 +149,16 @@ func (r *AgentProjectReconciler) syncCompanions(ctx context.Context, gl gitlab.A
 	return errors.Join(errs...)
 }
 
-// newCompanion is the entry of task's companion after its home merge
-// request mr was merged.
-func (r *AgentProjectReconciler) newCompanion(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, t *aiv1.AgentTask, mr *gitlab.MergeRequest) (aiv1.CompanionStatus, error) {
-	c := t.Status.Run.FirstCompanion()
+// newCompanion is the entry of task's companion c after its home merge
+// request mr was merged; docs says whether mr changed docs only.
+func (r *AgentProjectReconciler) newCompanion(ctx context.Context, gl gitlab.API, t *aiv1.AgentTask, mr *gitlab.MergeRequest, c *aiv1.CompanionRun, docs bool) (aiv1.CompanionStatus, error) {
 	now := metav1.NewTime(r.now())
 	e := aiv1.CompanionStatus{
 		HomeIssueIID: t.Spec.Issue.IID, HomeMRIID: mr.IID,
 		HomeMergeSHA: cmp.Or(mr.MergeCommitSHA, mr.SquashCommitSHA, mr.SHA),
 		Project:      c.Project, MRIID: c.MRIID, MRURL: c.MRURL,
 		HeadSHA: c.PushedSHA, HeadSince: &now,
-		State: aiv1.LandingWaitingRelease, Owners: slices.Clone(t.Spec.Owners),
+		State: aiv1.LandingWaitingRelease, Owners: slices.Clone(t.Spec.Owners), DocsOnly: docs,
 	}
 	if m := t.Spec.Milestone; m != nil {
 		e.MilestoneIID, e.MilestoneID, e.MilestoneTitle = m.IID, m.ID, m.Title
@@ -150,11 +166,6 @@ func (r *AgentProjectReconciler) newCompanion(ctx context.Context, gl gitlab.API
 	if sc := t.Spec.CompanionSpecFor(c.Project); sc != nil {
 		e.AutoMerge = sc.AutoMerge
 	}
-	diffs, err := gl.ListMergeRequestDiffs(ctx, spec.GitLab.Project, mr.IID)
-	if err != nil {
-		return e, fmt.Errorf("listing the diffs of !%d: %w", mr.IID, err)
-	}
-	e.DocsOnly = docsOnly(diffs)
 	cmr, err := gl.GetMergeRequest(ctx, c.Project, c.MRIID)
 	switch {
 	case gitlab.IsNotFound(err):

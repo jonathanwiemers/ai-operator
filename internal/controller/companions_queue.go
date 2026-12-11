@@ -48,23 +48,21 @@ func (a *autopilot) openCompanions(ctx context.Context) ([]openCompanion, error)
 	}
 	for _, it := range a.ap.Items {
 		t := a.tasks[it.IID]
-		var c *aiv1.CompanionRun
-		if t != nil {
-			c = t.Status.Run.FirstCompanion()
-		}
-		if c == nil || c.MRIID == 0 {
+		if t == nil {
 			continue
 		}
-		if findCompanion(entries, c.Project, c.MRIID) != nil {
-			continue // its entry above says whether it is open
-		}
-		open, err := a.companionMROpen(ctx, c)
-		if err != nil {
-			return nil, err
-		}
-		if open {
-			landing := it.State == aiv1.AutopilotItemActive || it.State == aiv1.AutopilotItemMerged
-			out = append(out, openCompanion{ref: companionRef(c), project: aiv1.NormalizeProject(c.Project), home: it.IID, landing: landing})
+		for _, c := range t.Status.Run.CompanionList() {
+			if c.MRIID == 0 || findCompanion(entries, c.Project, c.MRIID) != nil {
+				continue // none yet, or its entry above says whether it is open
+			}
+			open, err := a.companionMROpen(ctx, &c)
+			if err != nil {
+				return nil, err
+			}
+			if open {
+				landing := it.State == aiv1.AutopilotItemActive || it.State == aiv1.AutopilotItemMerged
+				out = append(out, openCompanion{ref: companionRef(&c), project: aiv1.NormalizeProject(c.Project), home: it.IID, landing: landing})
+			}
 		}
 	}
 	return out, nil
@@ -110,16 +108,26 @@ func (a *autopilot) landingCompanions(ctx context.Context) ([]string, error) {
 	return refs, nil
 }
 
-// companionOf is the normalized companion project of a queued issue: its
-// task's spec.companion, else the issue's agent-repo label if one of the
-// milestone's repo lines names that project; "" for none.
-func (a *autopilot) companionOf(iid int64) string {
+// companionsOf are the normalized companion projects of a queued issue, in
+// label order: its task's spec.companions, else each of the issue's
+// agent-repo labels that one of the milestone's repo lines names; nil for
+// none.
+func (a *autopilot) companionsOf(iid int64) []string {
+	var out []string
+	add := func(p string) {
+		if p = aiv1.NormalizeProject(p); !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
 	if t := a.tasks[iid]; t != nil && len(t.Spec.CompanionList()) > 0 {
-		return aiv1.NormalizeProject(t.Spec.CompanionList()[0].Project)
+		for _, c := range t.Spec.CompanionList() {
+			add(c.Project)
+		}
+		return out
 	}
 	is, ok := a.issues[iid]
 	if !ok {
-		return ""
+		return nil
 	}
 	for _, l := range is.Labels {
 		lp, ok := aiv1.RepoLabelProject(l)
@@ -129,28 +137,32 @@ func (a *autopilot) companionOf(iid int64) string {
 		p := aiv1.NormalizeProject(lp)
 		for _, rp := range a.st.Spec.Repos {
 			if rp.Problem == "" && aiv1.NormalizeProject(rp.Project) == p {
-				return p
+				add(p)
+				break
 			}
 		}
-		return "" // scoped: an issue has at most one
 	}
-	return ""
+	return out
 }
 
-// companionHold is the open companion of another issue of the milestone on
-// the companion project of it, which holds it back; nil if there is none.
+// companionHold is the first open companion of another issue of the
+// milestone on any of its companion projects (in their order), which holds
+// it back; nil if there is none. An issue with companions on P and Q so
+// waits for both projects.
 func (a *autopilot) companionHold(ctx context.Context, it *aiv1.AutopilotItem) (*openCompanion, error) {
-	p := a.companionOf(it.IID)
-	if p == "" {
+	projects := a.companionsOf(it.IID)
+	if len(projects) == 0 {
 		return nil, nil
 	}
 	open, err := a.openCompanions(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for i := range open {
-		if c := &open[i]; c.project == p && c.home != it.IID {
-			return c, nil
+	for _, p := range projects {
+		for i := range open {
+			if c := &open[i]; c.project == p && c.home != it.IID {
+				return c, nil
+			}
 		}
 	}
 	return nil, nil
