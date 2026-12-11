@@ -135,7 +135,6 @@ spec:
                     type: string
                 required:
                 - branch
-                - paths
                 - project
                 type: object
               dependencyUpdate:

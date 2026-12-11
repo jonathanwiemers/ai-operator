@@ -196,7 +196,8 @@ type CompanionSpec struct {
 	// cluster's path limits that match the project. Empty means the whole
 	// tree minus the runner's fixed guard (.gitlab-ci.yml, .gitlab/,
 	// .gitmodules, symlinks, submodules, merge commits, 1 MiB).
-	Paths []string `json:"paths"`
+	// +optional
+	Paths []string `json:"paths,omitempty"`
 	// Branch is the work branch in the companion project,
 	// "agent/<home-slug>-<iid>-<slug>".
 	Branch string `json:"branch"`

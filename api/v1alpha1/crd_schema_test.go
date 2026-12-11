@@ -355,6 +355,16 @@ func TestAutopilotItemHealedOnAdmitted(t *testing.T) {
 	}
 }
 
+// A companion without cluster path limits has no paths (the whole tree);
+// the schema must admit it (issue #1060 was rejected for it).
+func TestCompanionWithoutPathsAdmitted(t *testing.T) {
+	crd := loadCRD(t, "agenttasks")
+	companion := map[string]any{"project": "jo.wiemers/infra/cluster", "branch": "agent/1060"}
+	if _, errs := crd.admit(map[string]any{"spec": map[string]any{"projectRef": "ai-operator", "type": "Implement", "companion": companion}}); len(errs) > 0 {
+		t.Fatalf("companion without paths rejected: %v", errs)
+	}
+}
+
 // An owner's startAnyway is recorded on the waiting queue item; the schema
 // must keep it.
 func TestAutopilotItemStartAnywayAdmitted(t *testing.T) {
