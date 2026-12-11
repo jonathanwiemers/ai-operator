@@ -209,7 +209,7 @@ func TestCompanionPromptPaths(t *testing.T) {
 		"Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), " +
 		"or one that adds a symlink or a submodule fails the run, and neither repository is pushed.\n\n" +
 		"The companion's merge request lands only after"
-	if got := companionPrompt(c); !strings.Contains(got, withPaths) {
+	if got := companionPrompt([]*companionTree{c}); !strings.Contains(got, withPaths) {
 		t.Fatalf("the section with paths changed:\n%s", got)
 	}
 	c.spec.Paths = nil
@@ -217,7 +217,7 @@ func TestCompanionPromptPaths(t *testing.T) {
 		"A change to CI configuration (`.gitlab-ci.yml`, `.gitlab/`) or `.gitmodules`, one that adds a symlink or a submodule, " +
 		"a merge commit, or more than 1 MiB of new files fails the run, and neither repository is pushed.\n\n" +
 		"The companion's merge request lands only after"
-	got := companionPrompt(c)
+	got := companionPrompt([]*companionTree{c})
 	if !strings.Contains(got, whole) || strings.Contains(got, "Change only files under these paths") {
 		t.Fatalf("the whole-tree section:\n%s", got)
 	}
@@ -232,7 +232,7 @@ func TestReviewPromptWholeTreeCompanion(t *testing.T) {
 	if !strings.Contains(with.String(), "## Tree: companion (group/infra, allowed paths: `clusters/app/`, `apps/*.yaml`; lands after") {
 		t.Fatalf("header with paths changed:\n%s", with.String())
 	}
-	in.companion.paths = nil
+	in.companions[0].paths = nil
 	buildTreesReviewPrompt(&without, in, defaultInlineDiff)
 	want := "## Tree: companion (group/infra, allowed paths: the whole repository except `.gitlab-ci.yml`, `.gitlab/`, `.gitmodules`, symlinks and submodules; lands after the home change is released)\n\n"
 	if !strings.Contains(without.String(), want) {

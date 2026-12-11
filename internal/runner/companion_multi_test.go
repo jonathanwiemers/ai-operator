@@ -8,13 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
 )
 
 // Two companions: group/infra (paths clusters/app/) and group/docs (the
-// whole tree), in that label order. The agent session still gets only the
-// first checkout (--add-dir), so the test engine edits both checkouts
+// whole tree), in that label order. The test engine edits both checkouts
 // directly.
 
 // twoCompanionEnv is a companionEnv with a second companion, group/docs.
@@ -203,5 +205,104 @@ func TestImplementTwoCompanionsRevertClosesOnlyItsMergeRequest(t *testing.T) {
 	desc := e.implementEnv.gl.MRs[1].Description
 	if !strings.Contains(desc, "Companion: group/infra!1") || strings.Contains(desc, "group/docs") {
 		t.Fatalf("only the docs line goes:\n%s", desc)
+	}
+}
+
+// TestImplementTwoCompanionsSession: the implementer's calls name both
+// companions, so claude gets both checkouts (--add-dir) next to home, and
+// the prompt has one companion section per tree in label order.
+func TestImplementTwoCompanionsSession(t *testing.T) {
+	e := newTwoCompanionEnv(t)
+	_, engine := e.companionRunner(t, e.twoEdits(companionEdits(), docsEdit))
+	rec := &recordedEngine{next: engine}
+	r := newTestRunner(t, e.tmp, e.k8s, e.gl, rec, e.task.Name)
+	r.CompanionToken = "companion-token"
+	if ran, err := r.Step(context.Background()); err != nil || !ran {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	calls := implementCalls(rec)
+	if len(calls) == 0 {
+		t.Fatal("no implementer call")
+	}
+	dirs := []string{CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra"), e.docsDir()}
+	for i, c := range calls {
+		if !slices.Equal(c.Companions, []string{"group-infra", "group-docs"}) || !slices.Equal(c.AddDirs, dirs) {
+			t.Errorf("call %d: companions %v, add dirs %v", i, c.Companions, c.AddDirs)
+		}
+	}
+	p := calls[0].Prompt
+	i, j := strings.Index(p, "### Companion `group/infra`"), strings.Index(p, "### Companion `group/docs`")
+	if !strings.HasPrefix(p, "## Companion repositories\n\nThis issue also changes the companion repositories `group/infra`, `group/docs`") ||
+		i < 0 || j < i || strings.Count(p, "### Companion `") != 2 {
+		t.Fatalf("two companion sections in label order:\n%s", p)
+	}
+	for _, want := range []string{"Its checkout is `/workspace/repos/group-docs`", "Allowed paths (gitignore-style): `clusters/app/`", "Allowed paths: " + companionWholeTreeText} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+}
+
+// TestCIFixRunOfTheSecondCompanion: a CI fix of group/docs's pipeline
+// reads its jobs in group/docs, names its checkout, and pushes only the
+// docs tree; home and group/infra keep their heads.
+func TestCIFixRunOfTheSecondCompanion(t *testing.T) {
+	e := newTwoCompanionEnv(t)
+	engine := &companionEngine{dir: CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: e.twoEdits(companionEdits(), docsEdit)}
+	r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionFixEngine{companionEngine: engine}, e.task.Name)
+	r.CompanionToken = "companion-token"
+	ctx := context.Background()
+	if ran, err := r.Step(ctx); err != nil || !ran {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	first := e.taskStatus(t)
+	docsRun, infraRun := first.CompanionRun("group/docs"), first.CompanionRun("group/infra")
+	if first.PushedSHA == "" || docsRun == nil || infraRun == nil {
+		t.Fatalf("the first run pushes all three trees: %+v", first)
+	}
+	docs := e.docs()
+	pid := docs.AddPipeline(docsRun.PushedSHA, companionBranch, "failed", gitlab.Job{Name: "markdownlint", Stage: "lint", Status: "failed"})
+	for _, j := range docs.Jobs[pid] {
+		docs.Traces[j.ID] = "paypal.md:1 MD041 first line should be a top-level heading"
+	}
+	var task aiv1.AgentTask
+	if err := e.k8s.Get(ctx, client.ObjectKey{Namespace: "agents", Name: e.task.Name}, &task); err != nil {
+		t.Fatal(err)
+	}
+	orig := task.DeepCopy()
+	task.Spec.RunRequest++
+	task.Spec.Source.CIFixPipelineID, task.Spec.Source.CIFixProject = pid, "group/docs"
+	if err := e.k8s.Patch(ctx, &task, client.MergeFrom(orig)); err != nil {
+		t.Fatal(err)
+	}
+	engine.calls = nil
+	engine.dir = e.docsDir()
+	engine.edit = func(dir string) {
+		_ = os.WriteFile(filepath.Join(dir, "paypal.md"), []byte("# PayPal\n\nFixed.\n"), 0o644)
+	}
+	if ran, err := r.Step(ctx); err != nil || !ran {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	if failed := failedRunSteps(r); len(failed) > 0 {
+		t.Fatalf("failed steps %v", failed)
+	}
+	var prompt string
+	for _, c := range engine.calls {
+		if !c.ReadOnly && c.JSONSchema != describeSchema {
+			prompt = c.Prompt
+			break
+		}
+	}
+	for _, want := range []string{"The companion repository's pipeline failed (group/docs, pipeline", "checkout /workspace/repos/group-docs", "Job `markdownlint`", "MD041"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("CI prompt misses %q:\n%s", want, prompt)
+		}
+	}
+	run := e.taskStatus(t)
+	if run.PushedSHA != first.PushedSHA || run.CompanionRun("group/infra").PushedSHA != infraRun.PushedSHA || run.CompanionRun("group/docs").PushedSHA == docsRun.PushedSHA {
+		t.Fatalf("the fix pushes the docs tree only: %+v", run)
+	}
+	if run.CIRound != 1 || run.CIFixedPipelineID != pid {
+		t.Fatalf("the docs fix counts a shared round: %+v", run)
 	}
 }

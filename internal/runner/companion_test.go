@@ -386,7 +386,7 @@ func TestImplementCompanionPromptAndAddDir(t *testing.T) {
 	}
 	plainCalls := implementCalls(plainRec)
 	for _, c := range plainCalls {
-		if strings.Contains(c.Prompt, "Companion repository") || c.Companion != "" || len(c.AddDirs) > 0 {
+		if strings.Contains(c.Prompt, "Companion repository") || len(c.Companions) > 0 || len(c.AddDirs) > 0 {
 			t.Fatalf("no companion, no section and no extra dir: %+v", c)
 		}
 	}
@@ -417,8 +417,8 @@ func TestImplementCompanionPromptAndAddDir(t *testing.T) {
 		}
 	}
 	for i, c := range calls {
-		if c.Companion != "group-infra" || !slices.Equal(c.AddDirs, []string{companionDir}) {
-			t.Errorf("call %d: companion %q, add dirs %v", i, c.Companion, c.AddDirs)
+		if !slices.Equal(c.Companions, []string{"group-infra"}) || !slices.Equal(c.AddDirs, []string{companionDir}) {
+			t.Errorf("call %d: companions %q, add dirs %v", i, c.Companions, c.AddDirs)
 		}
 		if c.SystemPrompt != plainCalls[i].SystemPrompt {
 			t.Errorf("call %d: the system prompt changed with the companion:\n%s\n---\n%s", i, c.SystemPrompt, plainCalls[i].SystemPrompt)
@@ -430,7 +430,7 @@ func TestImplementCompanionPromptAndAddDir(t *testing.T) {
 	}
 	rec.mu.Lock()
 	for _, c := range rec.calls {
-		if c.Role != "implement" && (c.Companion != "" || len(c.AddDirs) > 0) {
+		if c.Role != "implement" && (len(c.Companions) > 0 || len(c.AddDirs) > 0) {
 			t.Errorf("%s got the companion", c.Role)
 		}
 	}
@@ -498,13 +498,66 @@ func TestImplementCompanionRoutesCursorToClaude(t *testing.T) {
 				t.Fatalf("err=%v, %d implementer calls", err, len(calls))
 			}
 			for _, c := range calls {
-				if c.Model != tc.models || c.Companion != "group-infra" {
-					t.Errorf("implementer ran on %q with companion %q, want %q", c.Model, c.Companion, tc.models)
+				if c.Model != tc.models || !slices.Equal(c.Companions, []string{"group-infra"}) {
+					t.Errorf("implementer ran on %q with companions %q, want %q", c.Model, c.Companions, tc.models)
 				}
 			}
 			if notes := e.allNotes(); !strings.Contains(notes, tc.notice) {
 				t.Fatalf("the report must carry the notice %q:\n%s", tc.notice, notes)
 			}
 		})
+	}
+}
+
+// TestAgentSessionAddsEveryCompanionDir: the agent side gives a claude
+// session one --add-dir per companion slug, in order, with the single
+// field of an older runner merged in once; one slug that does not resolve
+// refuses the call.
+func TestAgentSessionAddsEveryCompanionDir(t *testing.T) {
+	bin := sessionFake(t, `#!/bin/sh
+printf '%s\n' "$@" > "$(dirname "$0")/args.tmp"
+mv "$(dirname "$0")/args.tmp" "$(dirname "$0")/args"
+while read -r line; do :; done
+`)
+	root := t.TempDir()
+	local := &LocalAgent{Workspace: &Workspace{Dir: filepath.Join(root, "repo")}, Workspaces: root, Exchange: filepath.Join(root, "exchange"),
+		Engines: map[aiv1.Engine]Engine{aiv1.EngineClaude: &ClaudeCLI{Binary: bin, Env: os.Environ()}, aiv1.EngineCursor: &CursorCLI{Binary: bin}}}
+	client := serveAgent(t, &AgentServer{Agent: local, Log: logr.Discard()})
+	ctx := context.Background()
+
+	inv := Invocation{Companions: []string{"group-infra", "group-docs"}, Companion: "group-old"}
+	if _, err := client.OpenSession(ctx, aiv1.EngineClaude, inv); err != nil {
+		t.Fatal(err)
+	}
+	defer local.CloseSession(ctx)
+	argsFile := filepath.Join(filepath.Dir(bin), "args")
+	var raw []byte
+	for range 200 {
+		if b, err := os.ReadFile(argsFile); err == nil {
+			raw = b
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	var dirs []string
+	args := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	for i, a := range args {
+		if a == "--add-dir" && i+1 < len(args) {
+			dirs = append(dirs, args[i+1])
+		}
+	}
+	want := []string{filepath.Join(root, "repos", "group-infra"), filepath.Join(root, "repos", "group-docs"), filepath.Join(root, "repos", "group-old")}
+	if !slices.Equal(dirs, want) {
+		t.Fatalf("one --add-dir per companion: %v, want %v", dirs, want)
+	}
+	if got := invocationCompanions(Invocation{Companions: []string{"a"}, Companion: "a"}); !slices.Equal(got, []string{"a"}) {
+		t.Fatalf("the single field is merged once: %v", got)
+	}
+
+	if _, err := client.OpenSession(ctx, aiv1.EngineCursor, Invocation{Companions: []string{"group-infra", "group-docs"}}); err == nil || !strings.Contains(err.Error(), "only claude") {
+		t.Fatalf("cursor must refuse companions: %v", err)
+	}
+	if _, err := client.Run(ctx, aiv1.EngineClaude, Invocation{Companions: []string{"group-infra", "../x"}}); err == nil {
+		t.Fatal("a list with one invalid slug must be refused")
 	}
 }

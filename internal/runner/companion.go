@@ -86,8 +86,8 @@ func (run *implementRun) readCompanions(ctx context.Context) error {
 	return nil
 }
 
-// firstCompanion is the tree the agent session and the review still cover
-// alone, nil without a companion.
+// firstCompanion is the first tree in label order, which the implementer
+// routing names; nil without a companion.
 func (run *implementRun) firstCompanion() *companionTree {
 	if len(run.companions) == 0 {
 		return nil
@@ -278,28 +278,60 @@ func (r *Runner) commitCompanions(ctx context.Context, cs []*companionTree, mess
 const agentWorkspaceRoot = "/workspace"
 
 // companionPrompt is the "Companion repository" section of the
-// implementer's user prompt. The system prompts stay the same with and
-// without a companion (prompt cache).
-func companionPrompt(c *companionTree) string {
+// implementer's user prompt, or with several companions the "Companion
+// repositories" section with one subsection per tree in label order. The
+// system prompts stay the same with and without companions (prompt cache).
+func companionPrompt(cs []*companionTree) string {
+	if len(cs) == 1 {
+		return oneCompanionPrompt(cs[0])
+	}
+	var b strings.Builder
+	projects := make([]string, len(cs))
+	for i, c := range cs {
+		projects[i] = c.spec.Project
+	}
+	b.WriteString("## Companion repositories\n\n")
+	fmt.Fprintf(&b, "This issue also changes the companion repositories %s, in this run and this session. "+
+		"Edit each in its checkout, next to this repository.\n\n", inlineCodeList(projects))
+	for _, c := range cs {
+		fmt.Fprintf(&b, "### Companion `%s`\n\n", c.spec.Project)
+		fmt.Fprintf(&b, "Its checkout is `%s`, on the branch `%s`.\n\n", CompanionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
+		companionRules(&b, c, "no repository")
+	}
+	b.WriteString("Each companion's merge request lands only after the change in this repository is merged and released, " +
+		"so the companion changes may rely on it.\n\n")
+	b.WriteString("Commit, push and open merge requests in no checkout: the runner commits and pushes all of them, " +
+		"as it does for this repository. If the issue needs no change in a companion, leave its checkout as it is.")
+	return b.String()
+}
+
+// oneCompanionPrompt is the section of a run with a single companion.
+func oneCompanionPrompt(c *companionTree) string {
 	var b strings.Builder
 	b.WriteString("## Companion repository\n\n")
 	fmt.Fprintf(&b, "This issue also changes the companion repository `%s`, in this run and this session. "+
 		"Its checkout is `%s`, on the branch `%s`; edit it there, next to this repository.\n\n",
 		c.spec.Project, CompanionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
-	if len(c.spec.Paths) == 0 {
-		fmt.Fprintf(&b, "Allowed paths: %s.\n\n", companionWholeTreeText)
-		b.WriteString("A change to CI configuration (`.gitlab-ci.yml`, `.gitlab/`) or `.gitmodules`, one that adds a symlink or a submodule, " +
-			"a merge commit, or more than 1 MiB of new files fails the run, and neither repository is pushed.\n\n")
-	} else {
-		fmt.Fprintf(&b, "Allowed paths (gitignore-style): %s\n\n", inlineCodeList(c.spec.Paths))
-		b.WriteString("Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), " +
-			"or one that adds a symlink or a submodule fails the run, and neither repository is pushed.\n\n")
-	}
+	companionRules(&b, c, "neither repository")
 	b.WriteString("The companion's merge request lands only after the change in this repository is merged and released, " +
 		"so the companion change may rely on it.\n\n")
 	b.WriteString("Commit, push and open merge requests in neither checkout: the runner commits and pushes both, " +
 		"as it does for this repository. If the issue needs no change in the companion, leave its checkout as it is.")
 	return b.String()
+}
+
+// companionRules writes a companion's allowed paths and what fails the run;
+// unpushed names the repositories left unpushed then.
+func companionRules(b *strings.Builder, c *companionTree, unpushed string) {
+	if len(c.spec.Paths) == 0 {
+		fmt.Fprintf(b, "Allowed paths: %s.\n\n", companionWholeTreeText)
+		fmt.Fprintf(b, "A change to CI configuration (`.gitlab-ci.yml`, `.gitlab/`) or `.gitmodules`, one that adds a symlink or a submodule, "+
+			"a merge commit, or more than 1 MiB of new files fails the run, and %s is pushed.\n\n", unpushed)
+		return
+	}
+	fmt.Fprintf(b, "Allowed paths (gitignore-style): %s\n\n", inlineCodeList(c.spec.Paths))
+	fmt.Fprintf(b, "Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), "+
+		"or one that adds a symlink or a submodule fails the run, and %s is pushed.\n\n", unpushed)
 }
 
 // withCompanionPrompt puts the companion section at the head of the
@@ -308,10 +340,10 @@ func companionPrompt(c *companionTree) string {
 // turn replaces the turn's prompt. Fix rounds and steps that start fresh
 // get it with the full prompt.
 func (run *implementRun) withCompanionPrompt() {
-	if run.firstCompanion() == nil {
+	if len(run.companions) == 0 {
 		return
 	}
-	section := companionPrompt(run.firstCompanion())
+	section := companionPrompt(run.companions)
 	run.fullPrompt = section + "\n\n" + run.fullPrompt
 	run.inv.Prompt = section + "\n\n" + run.inv.Prompt
 }

@@ -34,14 +34,19 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 		if err != nil {
 			return s.fail(err)
 		}
-		if strings.TrimSpace(in.diff) == "" && in.companion == nil {
+		if strings.TrimSpace(in.diff) == "" && len(in.companions) == 0 {
 			out.Reviewed, out.BlockingFindings, out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds = true, 0, 0, false, nil
 			s.done("no changes to review")
 			break
 		}
 		summary := diffSummary(in.stat)
-		if in.companion != nil {
-			summary = fmt.Sprintf("%s; companion: %s", cmp.Or(summary, "no home changes"), diffSummary(in.companion.stat))
+		if len(in.companions) == 1 {
+			summary = fmt.Sprintf("%s; companion: %s", cmp.Or(summary, "no home changes"), diffSummary(in.companions[0].stat))
+		} else if len(in.companions) > 1 {
+			summary = cmp.Or(summary, "no home changes")
+			for _, c := range in.companions {
+				summary += fmt.Sprintf("; companion %s: %s", c.project, diffSummary(c.stat))
+			}
 		}
 		findings, cost, errs, kinds := r.review(ctx, review, issue, planDecisionsText(run.issueNotes, run.botID), in, run.ownersRules)
 		out.CostUSD += cost
@@ -59,11 +64,9 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 			return s.fail(err)
 		}
 		for _, c := range run.companions {
-			// Only a tree the reviewers saw counts as reviewed. The review
-			// input still carries the first tree alone, so a further
-			// changed tree stays unreviewed (the gate pauses notReviewed)
-			// until the review covers every tree.
-			c.reviewed = in.companion != nil && in.companion.project == c.spec.Project
+			// Only a tree the reviewers saw counts as reviewed: every
+			// changed tree is in the input, a tree without a change is not.
+			c.reviewed = in.reviews(c.spec.Project)
 			if !c.reviewed {
 				continue
 			}

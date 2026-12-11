@@ -31,9 +31,14 @@ type Invocation struct {
 	// Dir is the working directory (the repository checkout). It is set by
 	// the agent side, never by the runner.
 	Dir string
-	// Companion is the project slug of the companion checkout the call may
-	// work on too (implement runs with a companion). The runner sends only
-	// the slug; the agent side validates it and turns it into AddDirs.
+	// Companions are the project slugs of the companion checkouts the call
+	// may work on too (implement runs with companions), in label order. The
+	// runner sends only the slugs; the agent side validates each and turns
+	// them into AddDirs, one per checkout.
+	Companions []string `json:"companions,omitempty"`
+	// Companion is the single slug an older runner sends. The agent side
+	// merges it into Companions; the runner no longer sets it. Kept for one
+	// release, removed with the single companion fields of the API.
 	Companion string `json:"companion,omitempty"`
 	// AddDirs are more directories the engine may work in, claude's
 	// --add-dir (claude only). Set by the agent side, like Dir; it never

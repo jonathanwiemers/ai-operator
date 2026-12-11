@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -230,19 +231,22 @@ func statusSink(ctx context.Context) func(string) {
 }
 
 // prepareInvocation sets Dir, AddDirs and Env and appends the language rule like Run, for one-shot calls
-// and sessions. The companion slug resolves to its checkout like the repo
-// of a tree call; only claude can work on a second checkout.
+// and sessions. Each companion slug resolves to its checkout like the repo
+// of a tree call, one --add-dir each; only claude can work on more
+// checkouts. One slug that does not resolve refuses the call.
 func (a *LocalAgent) prepareInvocation(ctx context.Context, engine aiv1.Engine, inv *Invocation) error {
 	inv.AddDirs = nil
-	if inv.Companion != "" {
+	inv.Companions = invocationCompanions(*inv)
+	inv.Companion = ""
+	for _, slug := range inv.Companions {
 		if !engine.ClaudeCLI() {
-			return fmt.Errorf("engine %q cannot work on the companion checkout %q: only claude can (--add-dir)", engine, inv.Companion)
+			return fmt.Errorf("engine %q cannot work on the companion checkout %q: only claude can (--add-dir)", engine, slug)
 		}
-		w, err := a.tree(inv.Companion)
+		w, err := a.tree(slug)
 		if err != nil {
 			return fmt.Errorf("companion: %w", err)
 		}
-		inv.AddDirs = []string{w.Dir}
+		inv.AddDirs = append(inv.AddDirs, w.Dir)
 	}
 	if err := os.MkdirAll(a.Workspace.Dir, 0o755); err != nil { // #nosec G301 -- the checkout, git's own mode for a work tree; the pod runs every container as uid/gid 1000
 		return err
@@ -261,6 +265,16 @@ func (a *LocalAgent) prepareInvocation(ctx context.Context, engine aiv1.Engine, 
 	inv.SystemPrompt = agentlanguage.WithLanguageRule(inv.SystemPrompt, a.Language)
 	inv.Env = env
 	return nil
+}
+
+// invocationCompanions are the companion slugs of a call: Companions, then
+// the single Companion field of an older runner unless listed already.
+func invocationCompanions(inv Invocation) []string {
+	slugs := slices.Clone(inv.Companions)
+	if inv.Companion != "" && !slices.Contains(slugs, inv.Companion) {
+		slugs = append(slugs, inv.Companion)
+	}
+	return slugs
 }
 
 // OpenSession starts an engine session in the workspace. Engines without
@@ -722,7 +736,7 @@ func (s *AgentServer) Handler() http.Handler {
 		inv := req.Invocation
 		log := logr.FromContextOrDiscard(ctx)
 		log.Info("agent CLI started", "role", inv.Role, "engine", req.Engine, "model", inv.Model,
-			"readOnly", inv.ReadOnly, "resume", inv.Resume != "", "promptBytes", len(inv.Prompt), "perRunToolchains", inv.PerRunToolchains, "companion", inv.Companion)
+			"readOnly", inv.ReadOnly, "resume", inv.Resume != "", "promptBytes", len(inv.Prompt), "perRunToolchains", inv.PerRunToolchains, "companions", invocationCompanions(inv))
 		if inv.LogPrompt {
 			// agents.logPrompts: what the agent is told, for the web UI.
 			log.Info("agent prompt", "role", inv.Role, "engine", req.Engine, "model", inv.Model,

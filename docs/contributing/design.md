@@ -4220,10 +4220,16 @@ flowchart LR
   it only while `ResolveCompanion` grants the companion's project; a pod whose companion changed is replaced between
   runs (annotation `ai.wiemers.me/companion`). A run whose pod has no token
   for its companion leaves the companion out and says so in its report.
-* The implementer call names the companion by its slug
-  (`Invocation.Companion`); the agent server resolves it like a tree's
-  `repo` and passes the checkout to claude as `--add-dir` (`AddDirs`,
-  never sent over the socket). Any other engine is refused a companion.
+* The implementer call names every companion by its slug, in label order
+  (`Invocation.Companions`; the single `Companion` field of an older
+  runner is merged in for one release); the agent server resolves each
+  like a tree's `repo` and passes one `--add-dir` per checkout to claude
+  (`AddDirs`, never sent over the socket). One slug that does not resolve
+  refuses the call, and any other engine is refused companions.
+* The reviewers see the home diff, then each changed companion in label
+  order. When the diffs together exceed the reviewer's inline cap, every
+  tree, home included, is listed by its changed files only. Each companion
+  in the input is recorded as reviewed at its pushed head.
 * The companion change is checked in the runner's mirror, by trusted git
   only (`Mirror.CheckCompanion`, `internal/runner/companioncheck.go`), before
   every push of the home branch (`publish`: steps, final, CI-fix,

@@ -310,8 +310,8 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 	roleNotes = append(routeNotes, roleNotes...)
 	inv := roleInvocation(role, implementSystemPrompt, implementTools, implementSchemaFor(run.types, task.Spec.DependencyUpdate != nil), false)
 	inv.Role, inv.Kind = "implement", aiv1.CallKindImplement
-	if c := run.firstCompanion(); c != nil {
-		inv.Companion = c.slug
+	for _, c := range run.companions {
+		inv.Companions = append(inv.Companions, c.slug)
 	}
 	// The notes after the role's system prompt, which a conflict call on its
 	// own role gets as well.
@@ -675,8 +675,8 @@ func (run *implementRun) conflictCall(ctx context.Context) (role aiv1.RoleSpec, 
 		run.r.log().Info("conflict prompt without the diff stat", "error", err.Error())
 	}
 	prompt := buildConflictFreshPrompt(run.issue, run.prior.Text, stat, run.conflictPrompt)
-	if c := run.firstCompanion(); c != nil {
-		prompt = companionPrompt(c) + "\n\n" + prompt
+	if len(run.companions) > 0 {
+		prompt = companionPrompt(run.companions) + "\n\n" + prompt
 	}
 	inv.Resume, inv.Prompt = "", prompt
 	return role, inv, prompt, true, true

@@ -16,8 +16,8 @@ import (
 
 func companionInput(diff, cdiff string) reviewInput {
 	return reviewInput{project: "group/app", base: "main", stat: " a.go | 1 +\n", diff: diff,
-		companion: &companionReview{project: "group/infra", paths: []string{"clusters/app/", "apps/*.yaml"},
-			dir: "/workspace/repos/group-infra", base: "trunk", stat: " clusters/app/x.yaml | 1 +\n", diff: cdiff}}
+		companions: []*companionReview{{project: "group/infra", paths: []string{"clusters/app/", "apps/*.yaml"},
+			dir: "/workspace/repos/group-infra", base: "trunk", stat: " clusters/app/x.yaml | 1 +\n", diff: cdiff}}}
 }
 
 // TestReviewPromptWithoutCompanionIsUnchanged pins the reviewer input of a
@@ -236,5 +236,79 @@ func TestCompanionOnlyPushNeedsAReReview(t *testing.T) {
 	}
 	if !strings.Contains(e.allNotes(), "Reviewed `"+shortSHA(first.PushedSHA)+"` and the companion's `"+shortSHA(head)+"` again") {
 		t.Fatalf("the report names both heads:\n%s", e.allNotes())
+	}
+}
+
+// twoCompanionInput is companionInput with a second companion, group/docs.
+func twoCompanionInput(diff, cdiff, ddiff string) reviewInput {
+	in := companionInput(diff, cdiff)
+	in.companions = append(in.companions, &companionReview{project: "group/docs", dir: "/workspace/repos/group-docs", base: "main",
+		stat: " paypal.md | 1 +\n", diff: ddiff})
+	return in
+}
+
+// TestReviewPromptTwoCompanionsInLabelOrder: home first, then each
+// companion in label order; when all diffs together exceed the cap, every
+// tree is listed by its files only.
+func TestReviewPromptTwoCompanionsInLabelOrder(t *testing.T) {
+	is := &gitlab.Issue{IID: 7, Title: "Add it"}
+	in := twoCompanionInput(strings.Repeat("h", 20), strings.Repeat("c", 20), strings.Repeat("d", 20))
+	got := buildReviewPrompt(is, "", in, 60)
+	home, infra, docs := strings.Index(got, "## Tree: home (group/app)"), strings.Index(got, "## Tree: companion (group/infra"), strings.Index(got, "## Tree: companion (group/docs")
+	if home < 0 || infra < home || docs < infra || strings.Count(got, "### Diff") != 3 {
+		t.Fatalf("home, infra, docs, all inline:\n%s", got)
+	}
+	if !strings.Contains(got[docs:], "Its checkout is `/workspace/repos/group-docs`") || !strings.Contains(got[docs:], "+\n\n```\n\n### Diff\n\n```diff\nddd") {
+		t.Fatalf("docs tree section:\n%s", got[docs:])
+	}
+	got = buildReviewPrompt(is, "", in, 59)
+	if strings.Contains(got, "### Diff") || strings.Contains(got, "hhh") || strings.Contains(got, "ccc") || strings.Contains(got, "ddd") {
+		t.Fatalf("over the cap no diff is inline:\n%s", got)
+	}
+	for _, want := range []string{"a.go | 1 +", "clusters/app/x.yaml | 1 +", "paypal.md | 1 +",
+		"The diffs of all trees are too large to include. Inspect this one with `git diff origin/main...HEAD -- <file>`",
+		"Inspect this one with `git -C /workspace/repos/group-infra diff origin/trunk...HEAD -- <file>`",
+		"Inspect this one with `git -C /workspace/repos/group-docs diff origin/main...HEAD -- <file>`"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("file-list fallback lacks %q:\n%s", want, got)
+		}
+	}
+	note := reviewerNote(aiv1.ReviewerSecurity, in)
+	if !strings.Contains(note, "## Companion repositories") || !strings.Contains(note, "`group/infra`, `group/docs` are applied to production by Flux") {
+		t.Fatalf("the note names both companions: %s", note)
+	}
+	if got := reviewedHeads(aiv1.ReviewHeads("0123456789", "abcdefabcd", "fedcbafedc")); got != "`01234567` and the companions' `abcdefab`, `fedcbafe`" {
+		t.Fatal(got)
+	}
+}
+
+// TestImplementTwoCompanionsReviewCoversEveryTree: the reviewers see both
+// companions after home, and both companion records end reviewed at their
+// pushed heads, so the run is fully reviewed.
+func TestImplementTwoCompanionsReviewCoversEveryTree(t *testing.T) {
+	e := newTwoCompanionEnv(t)
+	r, engine := e.companionRunner(t, e.twoEdits(companionEdits(), docsEdit))
+	if ran, err := r.Step(context.Background()); err != nil || !ran {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	if failed := failedRunSteps(r); len(failed) > 0 {
+		t.Fatalf("failed steps %v", failed)
+	}
+	for kind, ps := range reviewerPrompts(&engine.scriptedEngine) {
+		for _, p := range ps {
+			home, infra, docs := strings.Index(p, "## Tree: home (group/app)"), strings.Index(p, "## Tree: companion (group/infra"), strings.Index(p, "## Tree: companion (group/docs")
+			if home < 0 || infra < home || docs < infra || !strings.Contains(p[docs:], "+# PayPal") {
+				t.Fatalf("%s: home, infra, docs:\n%s", kind, p)
+			}
+		}
+	}
+	st := e.taskStatus(t)
+	for _, c := range []string{"group/infra", "group/docs"} {
+		if run := st.CompanionRun(c); run == nil || run.PushedSHA == "" || run.ReviewedSHA != run.PushedSHA {
+			t.Fatalf("%s reviewed at its pushed head: %+v", c, run)
+		}
+	}
+	if !st.FullyReviewed() {
+		t.Fatalf("fully reviewed: %+v", st)
 	}
 }

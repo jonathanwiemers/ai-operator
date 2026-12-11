@@ -709,7 +709,7 @@ func buildReviewPrompt(issue *gitlab.Issue, planDecisions string, in reviewInput
 	if planDecisions != "" {
 		fmt.Fprintf(&b, "## Decisions of the planning agent\n\n%s\n\n", planDecisions)
 	}
-	if in.companion != nil {
+	if len(in.companions) > 0 {
 		buildTreesReviewPrompt(&b, in, maxInline)
 		return b.String()
 	}
