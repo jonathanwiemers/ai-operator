@@ -10,7 +10,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
-const infraLabel = "agent-repo::group/infra"
+const infraLabel = "agent-repo:group/infra"
 
 // withInfraTarget allows group/infra and group/other in the cluster, with a
 // path limit for group/infra; the project has no spec.crossRepo.
@@ -34,10 +34,86 @@ func newRepoEnv(t *testing.T, description string, labels ...string) *projectEnv 
 	return e
 }
 
+// companion is the issue task's only companion, nil without one; it fails
+// the test with more than one or with the deprecated single field set.
 func (e *projectEnv) companion() *aiv1.CompanionSpec {
 	e.t.Helper()
+	cs := e.companions()
+	if len(cs) > 1 {
+		e.t.Fatalf("want at most one companion, got %+v", cs)
+	}
+	if len(cs) == 0 {
+		return nil
+	}
+	return &cs[0]
+}
+
+func (e *projectEnv) companions() []aiv1.CompanionSpec {
+	e.t.Helper()
 	task := e.tasks()[issueTaskName]
-	return task.Spec.Companion
+	if task.Spec.Companion != nil {
+		e.t.Fatalf("the deprecated spec.companion is written: %+v", task.Spec.Companion)
+	}
+	return task.Spec.Companions
+}
+
+func companionProjects(cs []aiv1.CompanionSpec) []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.Project)
+	}
+	return out
+}
+
+// TestSeveralCompanionLabels: every agent-repo label counts on its own, the
+// legacy scoped one too, in label order with one branch name; a non-owner's
+// label without a line is ignored on its own and told once.
+func TestSeveralCompanionLabels(t *testing.T) {
+	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\nBuild it.")
+	e.r.CrossRepoAllowed = []string{"group/**"}
+	e.gl.LabelBy(42, alice, "agent-repo:group/a")
+	e.gl.LabelBy(42, alice, "agent-repo:group/b")
+	e.gl.LabelBy(42, alice, "agent-repo::group/c")
+	e.gl.LabelBy(42, alice, "agent-repo:Group/A") // the same project again
+	e.gl.LabelBy(42, mallory, "agent-repo:group/d")
+	e.gl.LabelBy(42, mallory, "agent-repo:group/e")
+	e.reconcile()
+	e.reconcile()
+	cs := e.companions()
+	if got := companionProjects(cs); !slices.Equal(got, []string{"group/a", "group/b", "group/c"}) {
+		t.Fatalf("companions %v", got)
+	}
+	for _, c := range cs {
+		if c.Branch != "agent/app-42-add-paypal-button" {
+			t.Fatalf("every companion has the issue's branch: %+v", c)
+		}
+	}
+	notes := e.gl.IssueNotes[42]
+	if got := notesWith(notes, "is ignored"); got != 1 {
+		t.Fatalf("want one comment naming both ignored labels, got %d", got)
+	}
+	if body := lastNoteWith(notes, "is ignored"); !strings.Contains(body, "`agent-repo:group/d`") || !strings.Contains(body, "`agent-repo:group/e`") {
+		t.Fatalf("the comment names both: %q", body)
+	}
+	if task := e.tasks()[issueTaskName]; task.Spec.Source.CompanionNotice != "agent-repo:group/d\nagent-repo:group/e" {
+		t.Fatalf("notice %q", task.Spec.Source.CompanionNotice)
+	}
+
+	// The owner adds group/d again: it counts, group/e stays told, and a
+	// new ignored label is told on its own.
+	e.gl.LabelBy(42, alice, "agent-repo:group/d")
+	e.gl.LabelBy(42, mallory, "agent-repo:group/f")
+	e.reconcile()
+	if got := companionProjects(e.companions()); !slices.Equal(got, []string{"group/a", "group/b", "group/c", "group/d"}) {
+		t.Fatalf("companions %v", got)
+	}
+	notes = e.gl.IssueNotes[42]
+	if body := lastNoteWith(notes, "is ignored"); notesWith(notes, "is ignored") != 2 || !strings.Contains(body, "group/f") || strings.Contains(body, "group/e") {
+		t.Fatalf("only the new label is told: %q", body)
+	}
+	if task := e.tasks()[issueTaskName]; task.Spec.Source.CompanionNotice != "agent-repo:group/e\nagent-repo:group/f" {
+		t.Fatalf("notice %q", task.Spec.Source.CompanionNotice)
+	}
 }
 
 func TestCompanionFromMilestoneLine(t *testing.T) {
@@ -271,5 +347,54 @@ func TestCompanionFromPlanLabelWithoutLine(t *testing.T) {
 	e.reconcile()
 	if e.companion() != nil || !strings.Contains(lastNote(e, 42), "is never a valid target") {
 		t.Fatalf("a never-listed project is ignored with the reason: %+v %q", e.companion(), lastNote(e, 42))
+	}
+}
+
+// notesWith counts the notes that contain s.
+func notesWith(notes []gitlab.Note, s string) int {
+	n := 0
+	for _, note := range notes {
+		if strings.Contains(note.Body, s) {
+			n++
+		}
+	}
+	return n
+}
+
+// TestCompanionsFromOwnerCommandList: "/agent repo A B" replaces every
+// agent-repo label, the legacy scoped one too, and gives two companions;
+// "/agent repo none" removes them all.
+func TestCompanionsFromOwnerCommandList(t *testing.T) {
+	e := newRepoEnv(t, "/agent spec\n/agent owners @alice\nBuild it.")
+	e.r.CrossRepoAllowed = []string{"group/**"}
+	e.patchProject(commandsFromOwners)
+	e.gl.LabelBy(42, alice, "agent-repo::group/c")
+	e.reconcile()
+	e.gl.AddNote(42, alice, "/agent repo group/a other/x group/b")
+	e.reconcile()
+	var repos []string
+	for _, l := range e.gl.Labels(42) {
+		if _, ok := aiv1.RepoLabelProject(l); ok {
+			repos = append(repos, l)
+		}
+	}
+	if !slices.Equal(repos, []string{"agent-repo:group/a", "agent-repo:group/b"}) {
+		t.Fatalf("exactly the two labels stay: %v", e.gl.Labels(42))
+	}
+	if got := companionProjects(e.companions()); !slices.Equal(got, []string{"group/a", "group/b"}) {
+		t.Fatalf("companions %v", got)
+	}
+	if !strings.Contains(lastNote(e, 42), "`/agent repo other/x` is refused") {
+		t.Fatalf("the refused project is named: %q", lastNote(e, 42))
+	}
+	e.gl.AddNote(42, alice, "/agent repo none")
+	e.reconcile()
+	for _, l := range e.gl.Labels(42) {
+		if _, ok := aiv1.RepoLabelProject(l); ok {
+			t.Fatalf("none removes every agent-repo label: %v", e.gl.Labels(42))
+		}
+	}
+	if len(e.companions()) != 0 {
+		t.Fatalf("no companion left: %+v", e.companions())
 	}
 }

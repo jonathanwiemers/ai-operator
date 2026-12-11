@@ -307,12 +307,12 @@ func (e *env) planAndImplement() *aiv1.AgentTask {
 	e.reconcile() // the queue hands #2 over
 	e.reconcile() // its task
 	impl := e.task(aiv1.TaskTypeImplement, 2)
-	if impl == nil || impl.Spec.Companion == nil {
+	if impl == nil || len(impl.Spec.CompanionList()) != 1 {
 		t.Fatalf("#2 gets an implement task with its companion: %+v", impl)
 	}
 	want := aiv1.CompanionSpec{Project: infraProject, Paths: []string{allowedPaths}, Branch: companionBranch, AutoMerge: true}
-	if c := impl.Spec.Companion; c.Project != want.Project || !slices.Equal(c.Paths, want.Paths) || c.Branch != want.Branch || c.AutoMerge != want.AutoMerge {
-		t.Fatalf("spec.companion = %+v, want %+v", *c, want)
+	if c := impl.Spec.CompanionList()[0]; c.Project != want.Project || !slices.Equal(c.Paths, want.Paths) || c.Branch != want.Branch || c.AutoMerge != want.AutoMerge {
+		t.Fatalf("spec.companions[0] = %+v, want %+v", c, want)
 	}
 	e.run(impl)
 	impl = e.task(aiv1.TaskTypeImplement, 2)

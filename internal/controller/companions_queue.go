@@ -111,18 +111,19 @@ func (a *autopilot) landingCompanions(ctx context.Context) ([]string, error) {
 // task's spec.companion, else the issue's agent-repo label if one of the
 // milestone's repo lines names that project; "" for none.
 func (a *autopilot) companionOf(iid int64) string {
-	if t := a.tasks[iid]; t != nil && t.Spec.Companion != nil {
-		return aiv1.NormalizeProject(t.Spec.Companion.Project)
+	if t := a.tasks[iid]; t != nil && len(t.Spec.CompanionList()) > 0 {
+		return aiv1.NormalizeProject(t.Spec.CompanionList()[0].Project)
 	}
 	is, ok := a.issues[iid]
 	if !ok {
 		return ""
 	}
 	for _, l := range is.Labels {
-		if !strings.HasPrefix(l, aiv1.RepoLabelPrefix) {
+		lp, ok := aiv1.RepoLabelProject(l)
+		if !ok {
 			continue
 		}
-		p := aiv1.NormalizeProject(strings.TrimPrefix(l, aiv1.RepoLabelPrefix))
+		p := aiv1.NormalizeProject(lp)
 		for _, rp := range a.st.Spec.Repos {
 			if rp.Problem == "" && aiv1.NormalizeProject(rp.Project) == p {
 				return p

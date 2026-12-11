@@ -131,7 +131,7 @@ func taskCompanion(t *aiv1.AgentTask, p *aiv1.AgentProject) *CompanionView {
 		return nil
 	}
 	return &CompanionView{HomeIssueIID: t.Spec.Issue.IID, Project: run.Project, MRIID: run.MRIID, MRURL: run.MRURL,
-		Chip: CompanionChipDraft, AutoMerge: t.Spec.Companion != nil && t.Spec.Companion.AutoMerge}
+		Chip: CompanionChipDraft, AutoMerge: t.Spec.CompanionSpecFor(run.Project) != nil && t.Spec.CompanionSpecFor(run.Project).AutoMerge}
 }
 
 // milestoneCompanions lists the companions of the milestone with the IID:
@@ -190,8 +190,8 @@ func issueCompanions(p *aiv1.AgentProject, tasks []aiv1.AgentTask) map[int64]str
 		switch {
 		case t.Status.Run.Companion != nil && t.Status.Run.Companion.Project != "":
 			out[t.Spec.Issue.IID] = t.Status.Run.Companion.Project
-		case t.Spec.Companion != nil && t.Spec.Companion.Project != "":
-			out[t.Spec.Issue.IID] = t.Spec.Companion.Project
+		case len(t.Spec.CompanionList()) > 0 && t.Spec.CompanionList()[0].Project != "":
+			out[t.Spec.Issue.IID] = t.Spec.CompanionList()[0].Project
 		}
 	}
 	if p != nil {

@@ -175,7 +175,8 @@ func TestParseRoutingRepo(t *testing.T) {
 		{"/agent repo NONE", true, []string{"none"}},
 		{"/agent repo `a/b`", true, []string{"a/b"}},
 		{"/agent repo example/infra merge", false, nil}, // merge is the milestone's
-		{"/agent repo a/b c/d", false, nil},
+		{"/agent repo a/b c/d", true, []string{"a/b", "c/d"}},
+		{"/agent repo a/b cleanup", false, nil},
 		{"/agent repo cleanup", false, nil}, // an instruction for the agent
 		{"/agent repo", false, nil},
 		{"/agent repo " + strings.Repeat("a/", 200) + "b", false, nil},
@@ -198,11 +199,11 @@ func TestApplyRepo(t *testing.T) {
 		return c.Project, why
 	}
 	ch := Apply(testSpec(), targets, []string{"agent::ready", "agent-repo::example/orbit"}, []Routing{repo("example/infra")})
-	if !slices.Equal(ch.Add, []string{"agent-repo::example/infra"}) || !slices.Equal(ch.Remove, []string{"agent-repo::example/orbit"}) ||
+	if !slices.Equal(ch.Add, []string{"agent-repo:example/infra"}) || !slices.Equal(ch.Remove, []string{"agent-repo::example/orbit"}) ||
 		len(ch.Lines) != 1 || !strings.Contains(ch.Lines[0], "`example/infra`") {
 		t.Fatalf("the label replaces the other agent-repo label: %+v", ch)
 	}
-	if ch := Apply(testSpec(), targets, []string{"agent-repo::example/infra"}, []Routing{repo("example/infra")}); len(ch.Add)+len(ch.Remove) != 0 {
+	if ch := Apply(testSpec(), targets, []string{"agent-repo:example/infra"}, []Routing{repo("example/infra")}); len(ch.Add)+len(ch.Remove) != 0 {
 		t.Fatalf("a set label stays: %+v", ch)
 	}
 	ch = Apply(testSpec(), targets, []string{"agent-repo::example/infra", "agent::ready"}, []Routing{repo("none")})
@@ -218,14 +219,36 @@ func TestApplyRepo(t *testing.T) {
 	if len(ch.Add) != 0 || !strings.Contains(ch.Lines[0], "is the home project") {
 		t.Fatalf("the home project is refused: %+v", ch)
 	}
-	if ch := Apply(testSpec(), targets, nil, []Routing{repo("Example/Some-App/")}); !slices.Equal(ch.Add, []string{"agent-repo::example/some-app"}) {
+	if ch := Apply(testSpec(), targets, nil, []Routing{repo("Example/Some-App/")}); !slices.Equal(ch.Add, []string{"agent-repo:example/some-app"}) {
 		t.Fatalf("any allowed project is normalized into the label: %+v", ch)
 	}
 	if ch := Apply(testSpec(), nil, nil, []Routing{repo("a/b")}); len(ch.Add) != 0 || !strings.Contains(ch.Lines[0], "off") {
 		t.Fatalf("without a resolver cross-repo changes are off: %+v", ch)
 	}
 	ch = Apply(testSpec(), targets, nil, []Routing{repo("example/orbit"), repo("unknown/x"), repo("EXAMPLE/infra")})
-	if !slices.Equal(ch.Add, []string{"agent-repo::example/infra"}) || len(ch.Lines) != 2 {
+	if !slices.Equal(ch.Add, []string{"agent-repo:example/infra"}) || len(ch.Lines) != 2 {
 		t.Fatalf("the last valid command wins: %+v", ch)
+	}
+
+	repos := func(args ...string) Routing { return Routing{Verb: "repo", Args: args, Only: true} }
+	labels := []string{"agent::ready", "agent-repo::example/c", "agent-repo:example/d"}
+	ch = Apply(testSpec(), targets, labels, []Routing{repos("example/a", "example/b")})
+	if !slices.Equal(ch.Add, []string{"agent-repo:example/a", "agent-repo:example/b"}) ||
+		!slices.Equal(ch.Remove, []string{"agent-repo::example/c", "agent-repo:example/d"}) || !strings.Contains(ch.Lines[0], "`example/a`, `example/b`") {
+		t.Fatalf("the list replaces every agent-repo label: %+v", ch)
+	}
+	ch = Apply(testSpec(), targets, labels, []Routing{repos("example/c", "example/secrets", "example/a", "example/c")})
+	if !slices.Equal(ch.Add, []string{"agent-repo:example/c", "agent-repo:example/a"}) ||
+		!slices.Equal(ch.Remove, []string{"agent-repo::example/c", "agent-repo:example/d"}) ||
+		len(ch.Lines) != 2 || !strings.Contains(ch.Lines[0], "`/agent repo example/secrets` is refused") {
+		t.Fatalf("a refused project is named, the granted ones are set, the legacy label rewritten: %+v", ch)
+	}
+	ch = Apply(testSpec(), targets, labels, []Routing{repos("example/secrets", "example/app")})
+	if len(ch.Add)+len(ch.Remove) != 0 || len(ch.Lines) != 2 {
+		t.Fatalf("all refused: nothing changes: %+v", ch)
+	}
+	ch = Apply(testSpec(), targets, labels, []Routing{repo("none")})
+	if len(ch.Add) != 0 || !slices.Equal(ch.Remove, []string{"agent-repo::example/c", "agent-repo:example/d"}) {
+		t.Fatalf("none removes every agent-repo label: %+v", ch)
 	}
 }

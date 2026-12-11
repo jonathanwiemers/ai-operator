@@ -134,11 +134,35 @@ func ResolveCompanion(home, project string, allowed, never []string, limits []Pa
 	return CompanionSpec{Project: p, Paths: paths}, ""
 }
 
-// RepoLabelPrefix is the scoped label that gives an issue its companion
+// RepoLabelPrefix is the legacy scoped label that gives an issue a companion
 // repository: "agent-repo::<project>", e.g.
 // "agent-repo::my-group/infra/cluster". Being scoped, an issue has at most
-// one.
+// one. It still counts, as one more companion; nothing writes it any more.
 const RepoLabelPrefix = "agent-repo::"
+
+// RepoLabelPrefixUnscoped is the label that gives an issue a companion
+// repository: "agent-repo:<project>". Being unscoped, an issue may carry
+// several, one per companion.
+const RepoLabelPrefixUnscoped = "agent-repo:"
+
+// RepoLabelProject returns the project a companion label names, in either
+// form ("agent-repo::<project>" checked first, then "agent-repo:<project>"),
+// as written (not normalized), and whether label is one.
+func RepoLabelProject(label string) (string, bool) {
+	if p, ok := strings.CutPrefix(label, RepoLabelPrefix); ok {
+		return p, true
+	}
+	if p, ok := strings.CutPrefix(label, RepoLabelPrefixUnscoped); ok {
+		return p, true
+	}
+	return "", false
+}
+
+// RepoLabel is the label that gives an issue project as a companion: the
+// unscoped "agent-repo:<project>".
+func RepoLabel(project string) string {
+	return RepoLabelPrefixUnscoped + project
+}
 
 // CompanionMRLabel marks the merge request the runner opens in a companion
 // project.

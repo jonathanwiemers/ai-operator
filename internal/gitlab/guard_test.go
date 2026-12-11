@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,7 +91,7 @@ func TestPolicyFollowsClusterLists(t *testing.T) {
 	}
 }
 
-func TestPolicyForCompanion(t *testing.T) {
+func TestPolicyForCompanions(t *testing.T) {
 	h, allowed := guardLists()
 	p := gitlab.NewPolicy(h, allowed, never)
 	for _, tc := range []struct {
@@ -107,7 +108,7 @@ func TestPolicyForCompanion(t *testing.T) {
 		{"not allowed", &aiv1.CompanionSpec{Project: unrelated, AutoMerge: true}, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := p.ForCompanion(tc.c)
+			got := p.ForCompanions(companionList(tc.c))
 			if got.Home() != home {
 				t.Fatalf("home %q", got.Home())
 			}
@@ -286,7 +287,7 @@ func TestGuardWithCompanionPolicy(t *testing.T) {
 				}
 				all := guardFake()
 				inner := project(t, all, tc.project)
-				api := gitlab.Guard(all, p.ForCompanion(tc.c), logr.Discard())
+				api := gitlab.Guard(all, p.ForCompanions(companionList(tc.c)), logr.Discard())
 				for _, step := range []struct {
 					name string
 					call func(gitlab.API, string) error
@@ -303,6 +304,48 @@ func TestGuardWithCompanionPolicy(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// companionList is c as the list ForCompanions takes, nil for nil.
+func companionList(c *aiv1.CompanionSpec) []aiv1.CompanionSpec {
+	if c == nil {
+		return nil
+	}
+	return []aiv1.CompanionSpec{*c}
+}
+
+// A policy narrowed to two companions allows merge request writes in both,
+// merges only where that entry's autoMerge is set, and refuses any other
+// project, allowed or not. The runner builds it from the companions alone.
+func TestGuardWithSeveralCompanions(t *testing.T) {
+	ctx := context.Background()
+	h, _ := guardLists()
+	cs := []aiv1.CompanionSpec{{Project: infra, AutoMerge: true}, {Project: docs}}
+	p := gitlab.NewPolicy(h, []string{infra, docs}, nil).ForCompanions(cs)
+	if got := p.Targets(); !slices.Equal(got, []string{docs, infra}) {
+		t.Fatalf("targets %v", got)
+	}
+	all := guardFake()
+	api := gitlab.Guard(all, p, logr.Discard())
+	for _, tc := range []struct {
+		project       string
+		create, merge bool
+	}{{infra, true, true}, {docs, true, false}, {unrelated, false, false}} {
+		_, err := api.CreateMergeRequest(ctx, tc.project, gitlab.CreateMergeRequestOptions{SourceBranch: "agent/1-x", TargetBranch: "main", Title: "T"})
+		if tc.create != (err == nil) {
+			t.Errorf("create in %s: %v", tc.project, err)
+		}
+		_, err = api.MergeMergeRequest(ctx, tc.project, 1, gitlab.MergeOptions{SHA: "s1"})
+		var ge *gitlab.GuardError
+		if tc.merge != (err == nil) || !tc.merge && !errors.As(err, &ge) {
+			t.Errorf("merge in %s: %v", tc.project, err)
+		}
+	}
+	// A project listed twice merges only when every entry allows it.
+	twice := gitlab.NewPolicy(h, []string{infra}, nil).ForCompanions([]aiv1.CompanionSpec{{Project: infra, AutoMerge: true}, {Project: "Group/Infra/Cluster"}})
+	if tp, ok := twice.Target(infra); !ok || tp.AutoMerge {
+		t.Fatalf("twice: %+v %v", tp, ok)
 	}
 }
 

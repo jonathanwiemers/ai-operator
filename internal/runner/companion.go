@@ -62,10 +62,12 @@ func (r *Runner) companionGitLab(spec aiv1.AgentProjectSpec, task *aiv1.AgentTas
 // pod (its target is no longer valid): the run goes on without it, with a
 // notice.
 func (run *implementRun) readCompanion(ctx context.Context) error {
-	r, c := run.r, run.task.Spec.Companion
-	if c == nil {
+	// One companion tree per run until the runner keeps one per project.
+	cs := run.task.Spec.CompanionList()
+	if len(cs) == 0 {
 		return nil
 	}
+	r, c := run.r, &cs[0]
 	if r.CompanionToken == "" {
 		r.log().Info("companion left out: this pod has no companion token", "project", c.Project)
 		run.notices = append(run.notices, fmt.Sprintf("The companion repository `%s` is left out of this run: it is no longer a valid target of the project, so the agent pod has no token for it.",

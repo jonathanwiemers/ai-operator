@@ -158,3 +158,40 @@ func TestCompanionTokenKeptForTheRecordedCompanion(t *testing.T) {
 		t.Fatal("no token once the record is cleared")
 	}
 }
+
+// TestCompanionTokenForSeveralCompanions: one GITLAB_COMPANION_TOKEN, in the
+// runner only, for every granted companion of the spec plus a recorded one
+// no longer in it; the annotation lists them sorted, without the refused one.
+func TestCompanionTokenForSeveralCompanions(t *testing.T) {
+	spec := testProject().Spec.WithDefaults()
+	cr := crossRepoLists{allowed: []string{"group/**"}, never: []string{"group/secrets"}}
+	task := newImplTask("x", 1)
+	task.Spec.Companions = []aiv1.CompanionSpec{{Project: "group/b"}, {Project: "group/secrets"}, {Project: "group/a"}}
+	task.Status.Run.Companions = []aiv1.CompanionRun{{Project: "group/a", MRIID: 1}, {Project: "group/c", MRIID: 2}}
+	pod := buildPod(task, spec, "", cr, "", gitIdentity{})
+	if got := pod.Annotations[AnnotationCompanion]; got != "group/a,group/b,group/c" {
+		t.Fatalf("annotation %q", got)
+	}
+	n := 0
+	for _, c := range append(pod.Spec.Containers, pod.Spec.InitContainers...) {
+		for _, e := range c.Env {
+			if e.Name == "GITLAB_COMPANION_TOKEN" {
+				if c.Name != RunnerContainer {
+					t.Fatalf("container %s has the companion token", c.Name)
+				}
+				n++
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("want exactly one GITLAB_COMPANION_TOKEN, got %d", n)
+	}
+	if podOutdated(pod, task, spec, cr) {
+		t.Fatal("the pod is current")
+	}
+	// group/a stays for its recorded merge request; group/b goes.
+	task.Spec.Companions = task.Spec.Companions[2:]
+	if !podOutdated(pod, task, spec, cr) {
+		t.Fatal("a removed companion needs a new pod")
+	}
+}

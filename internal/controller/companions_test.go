@@ -796,7 +796,7 @@ func TestCompanionAutopilotMergeAndRedDefaultBranch(t *testing.T) {
 	_, cmr := e.finishCompanionRun(infra, 1, "sha-api", "sha-infra", aiv1.CIStateSuccess, nil)
 	e.gl.SetLabels(1, "ai-generated", "agent::review", "agent-repo::group/infra")
 	e.reconcile() // marked ready
-	if c := e.implTaskOf(1).Spec.Companion; c == nil || !c.AutoMerge {
+	if c := e.implTaskOf(1).Spec.CompanionSpecFor("group/infra"); c == nil || !c.AutoMerge {
 		t.Fatalf("the issue's companion may be merged by autopilot: %+v", c)
 	}
 	e.reconcile() // merged

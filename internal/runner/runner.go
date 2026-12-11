@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -451,10 +452,10 @@ func (r *Runner) exchangePath(name, repo string) string {
 }
 
 // guardedGitLab is the GitLab client of the task's runs, behind the
-// merge/push guard: the home project and, if the task has one, its
-// companion as the only target. The operator wrote spec.companion only for
-// a project the cluster allows (aiv1.ResolveCompanion), so its project is
-// the allow-list here and the runner needs no cluster lists; the home
+// merge/push guard: the home project and the task's companions as
+// the only targets (guardCompanions). The operator writes spec.companions
+// only for projects the cluster allows (aiv1.ResolveCompanion), so their
+// projects are the allow-list here and the runner needs no cluster lists; the home
 // project is still refused as a companion.
 func (r *Runner) guardedGitLab(spec aiv1.AgentProjectSpec, task *aiv1.AgentTask) gitlab.API {
 	return r.guardedGitLabWith(spec, task, r.GitLabToken)
@@ -462,22 +463,31 @@ func (r *Runner) guardedGitLab(spec aiv1.AgentProjectSpec, task *aiv1.AgentTask)
 
 // guardedGitLabWith is guardedGitLab with another token (the companion's).
 func (r *Runner) guardedGitLabWith(spec aiv1.AgentProjectSpec, task *aiv1.AgentTask, token string) gitlab.API {
-	var allowed []string
-	var companion *aiv1.CompanionSpec
-	switch {
-	case task == nil:
-	case task.Spec.Companion != nil:
-		companion = task.Spec.Companion
-		allowed = []string{companion.Project}
-	case task.Status.Run.Companion != nil:
-		// The companion was removed from the issue: the run closes its
-		// merge request and deletes its branch (removeCompanion), while the
-		// project is still the companion. Never merged.
-		companion = &aiv1.CompanionSpec{Project: task.Status.Run.Companion.Project}
-		allowed = []string{companion.Project}
+	companions := guardCompanions(task)
+	allowed := make([]string, len(companions))
+	for i, c := range companions {
+		allowed[i] = c.Project
 	}
-	policy := gitlab.NewPolicy(spec.GitLab.Project, allowed, nil).ForCompanion(companion)
+	policy := gitlab.NewPolicy(spec.GitLab.Project, allowed, nil).ForCompanions(companions)
 	return gitlab.Guard(r.NewGitLab(spec.GitLab.URL, token), policy, r.Log.WithName("guard"))
+}
+
+// guardCompanions are the companions the guard allows writes in: the
+// task's spec.companions, then each companion the run still records that
+// is no longer in the spec. Such a companion was removed from the issue:
+// the run closes its merge request and deletes its branch
+// (removeCompanion), while the project is still a companion. Never merged.
+func guardCompanions(task *aiv1.AgentTask) []aiv1.CompanionSpec {
+	if task == nil {
+		return nil
+	}
+	cs := slices.Clone(task.Spec.CompanionList())
+	for _, run := range task.Status.Run.CompanionList() {
+		if task.Spec.CompanionSpecFor(run.Project) == nil {
+			cs = append(cs, aiv1.CompanionSpec{Project: run.Project})
+		}
+	}
+	return cs
 }
 
 // Loop processes chat turns and run requests until ctx is cancelled.

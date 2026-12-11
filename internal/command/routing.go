@@ -20,7 +20,7 @@ import (
 // "/agent repo …".
 type Routing struct {
 	Verb string // "use", "effort", "budget" or "repo"
-	// Args are the arguments; for "repo" the project's normalized path or
+	// Args are the arguments; for "repo" the projects' normalized paths or
 	// "none".
 	Args []string
 	// Only: the comment is nothing but the command. It starts no run and is
@@ -54,14 +54,16 @@ func ParseRouting(body, prefix string) (Routing, bool) {
 	case verb == "budget" && len(args) == 1:
 	case verb == "repo" && len(args) == 1 && strings.EqualFold(args[0], "none"):
 		args[0] = "none"
-	case verb == "repo" && len(args) == 1:
-		// A path or a GitLab URL, kept as the path: a URL may be longer than
-		// an echoed argument.
-		p, ok := rules.ProjectPath(args[0])
-		if !ok || len(p) > maxProject {
-			return Routing{}, false // "/agent repo cleanup" is an instruction
+	case verb == "repo" && len(args) > 0:
+		// Each a path or a GitLab URL, kept as the path: a URL may be longer
+		// than an echoed argument.
+		for i, a := range args {
+			p, ok := rules.ProjectPath(a)
+			if !ok || len(p) > maxProject {
+				return Routing{}, false // "/agent repo cleanup" is an instruction
+			}
+			args[i] = p
 		}
-		args[0] = p
 	default:
 		return Routing{}, false
 	}
@@ -129,7 +131,9 @@ func Apply(spec aiv1.AgentProjectSpec, resolve Resolver, labels []string, cmds [
 	efforts := strings.Join(aiv1.Efforts, "|")
 	usage := fmt.Sprintf("`%s use <engine> <model> [effort]`, `%s use default` or `%s effort <%s|default>`", prefix, prefix, prefix, efforts)
 	// nil: unchanged, "": back to the profile.
-	var model, effort, repo *string
+	var model, effort *string
+	// nil: unchanged, empty: no companion.
+	var repo *[]string
 	var ch Change
 	for _, c := range cmds {
 		text := strings.TrimSpace(fmt.Sprintf("%s %s %s", prefix, c.Verb, strings.Join(c.Args, " ")))
@@ -171,18 +175,11 @@ func Apply(spec aiv1.AgentProjectSpec, resolve Resolver, labels []string, cmds [
 			}
 			ch.Budget = &b
 		case c.Verb == "repo" && len(c.Args) == 1 && c.Args[0] == "none":
-			v := ""
-			repo = &v
-		case c.Verb == "repo" && len(c.Args) == 1:
-			p, why := "", "cross-repo changes are off"
-			if resolve != nil {
-				p, why = resolve(c.Args[0])
+			repo = &[]string{}
+		case c.Verb == "repo" && len(c.Args) > 0:
+			if granted := resolveRepos(prefix, resolve, c.Args, &ch); len(granted) > 0 {
+				repo = &granted
 			}
-			if why != "" {
-				ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` is refused: %s. %s", strings.ReplaceAll(text, "`", ""), why, companionRule(prefix)))
-				continue
-			}
-			repo = &p
 		default:
 			ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` is not understood; use %s.", text, usage))
 		}
@@ -234,13 +231,17 @@ func Apply(spec aiv1.AgentProjectSpec, resolve Resolver, labels []string, cmds [
 	}
 	switch {
 	case repo == nil:
-	case *repo == "":
-		swap(aiv1.RepoLabelPrefix, "")
+	case len(*repo) == 0:
+		setRepoLabels(labels, nil, &ch)
 		ch.Lines = append(ch.Lines, "The issue has no companion repository from the next run on.")
-	default:
-		swap(aiv1.RepoLabelPrefix, *repo)
+	case len(*repo) == 1:
+		setRepoLabels(labels, *repo, &ch)
 		ch.Lines = append(ch.Lines, fmt.Sprintf("The issue changes the companion repository `%s` too, from the next run on. "+
-			"On an autopilot milestone, autopilot merges its merge request; otherwise the owners are asked to.", *repo))
+			"On an autopilot milestone, autopilot merges its merge request; otherwise the owners are asked to.", (*repo)[0]))
+	default:
+		setRepoLabels(labels, *repo, &ch)
+		ch.Lines = append(ch.Lines, fmt.Sprintf("The issue changes the companion repositories `%s` too, from the next run on. "+
+			"On an autopilot milestone, autopilot merges their merge requests; otherwise the owners are asked to.", strings.Join(*repo, "`, `")))
 	}
 	return ch
 }
@@ -268,4 +269,47 @@ func allowed(spec aiv1.AgentProjectSpec) string {
 func companionRule(prefix string) string {
 	return fmt.Sprintf("A companion repository can be any project the cluster allows (`--cross-repo-allowed-projects`, "+
 		"minus `--cross-repo-never-projects`) other than this one; `%s repo none` removes it.", prefix)
+}
+
+// resolveRepos resolves each project of "/agent repo A B …" and returns the
+// granted ones, normalized, without duplicates, in the given order. Each
+// refused project is named in ch.Lines with the reason.
+func resolveRepos(prefix string, resolve Resolver, projects []string, ch *Change) []string {
+	var granted []string
+	for _, a := range projects {
+		p, why := "", "cross-repo changes are off"
+		if resolve != nil {
+			p, why = resolve(a)
+		}
+		if why != "" {
+			text := fmt.Sprintf("%s repo %s", prefix, a)
+			ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` is refused: %s. %s", strings.ReplaceAll(text, "`", ""), why, companionRule(prefix)))
+			continue
+		}
+		if !slices.Contains(granted, p) {
+			granted = append(granted, p)
+		}
+	}
+	return granted
+}
+
+// setRepoLabels makes the issue's companion labels exactly the unscoped
+// "agent-repo:<project>" of each of projects: every agent-repo label (either
+// form) not among them goes, a legacy scoped one of a kept project too, and
+// each missing one is added.
+func setRepoLabels(labels, projects []string, ch *Change) {
+	want := make([]string, len(projects))
+	for i, p := range projects {
+		want[i] = aiv1.RepoLabel(p)
+	}
+	for _, l := range labels {
+		if _, ok := aiv1.RepoLabelProject(l); ok && !slices.Contains(want, l) {
+			ch.Remove = append(ch.Remove, l)
+		}
+	}
+	for _, l := range want {
+		if !slices.Contains(labels, l) {
+			ch.Add = append(ch.Add, l)
+		}
+	}
 }

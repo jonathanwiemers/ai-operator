@@ -6845,9 +6845,9 @@ export interface SourceState {
    */
   autopilotPause?: string;
   /**
-   * CompanionNotice is the agent-repo label the operator told the issue
-   * it ignores (Implement tasks), so it is told once per label. Cleared
-   * when the label goes or counts.
+   * CompanionNotice is the agent-repo labels the operator told the issue
+   * it ignores (Implement tasks), sorted and joined with newlines, so it
+   * is told once per label. A label leaves it when it goes or counts.
    * +optional
    */
   companionNotice?: string;
@@ -7686,12 +7686,18 @@ export interface PathLimit {
   paths: string[];
 }
 /**
- * RepoLabelPrefix is the scoped label that gives an issue its companion
+ * RepoLabelPrefix is the legacy scoped label that gives an issue a companion
  * repository: "agent-repo::<project>", e.g.
  * "agent-repo::my-group/infra/cluster". Being scoped, an issue has at most
- * one.
+ * one. It still counts, as one more companion; nothing writes it any more.
  */
 export const RepoLabelPrefix = "agent-repo::";
+/**
+ * RepoLabelPrefixUnscoped is the label that gives an issue a companion
+ * repository: "agent-repo:<project>". Being unscoped, an issue may carry
+ * several, one per companion.
+ */
+export const RepoLabelPrefixUnscoped = "agent-repo:";
 /**
  * CompanionMRLabel marks the merge request the runner opens in a companion
  * project.

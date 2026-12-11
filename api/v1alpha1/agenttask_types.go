@@ -355,9 +355,9 @@ type SourceState struct {
 	// +optional
 	AutopilotPause string `json:"autopilotPause,omitempty"`
 
-	// CompanionNotice is the agent-repo label the operator told the issue
-	// it ignores (Implement tasks), so it is told once per label. Cleared
-	// when the label goes or counts.
+	// CompanionNotice is the agent-repo labels the operator told the issue
+	// it ignores (Implement tasks), sorted and joined with newlines, so it
+	// is told once per label. A label leaves it when it goes or counts.
 	// +optional
 	CompanionNotice string `json:"companionNotice,omitempty"`
 

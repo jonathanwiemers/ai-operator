@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -97,65 +98,80 @@ type issueMilestone struct {
 	autopilot bool
 }
 
-// syncCompanion sets task.spec.companion from the issue's agent-repo label.
-// The label counts for a project the cluster grants (resolveCompanion) when
-// the milestone has a repo line for it, or when an owner or the bot added it
+// syncIssueCompanions sets task.spec.companions from the issue's agent-repo
+// labels, "agent-repo:<project>" and the legacy "agent-repo::<project>", in
+// label order, one entry per project. Each label counts on its own, for a
+// project the cluster grants (resolveCompanion), when the milestone has a
+// repo line for that project, or when an owner or the bot added that label
 // (its label event; the bot adds it only on an owner's "/agent repo" or from
-// the plan). A label that
-// does not count is ignored, and the issue is told once: the returned
-// notice is to be posted once the task is saved.
-func (r *AgentProjectReconciler) syncCompanion(ctx context.Context, gl gitlab.API, gate *commandGate, spec aiv1.AgentProjectSpec,
+// the plan). A label that does not count is ignored, and the issue is told
+// once: the returned notice, naming every newly ignored label, is to be
+// posted once the task is saved. The deprecated spec.companion is cleared.
+func (r *AgentProjectReconciler) syncIssueCompanions(ctx context.Context, gl gitlab.API, gate *commandGate, spec aiv1.AgentProjectSpec,
 	is gitlab.Issue, task *aiv1.AgentTask, ms issueMilestone, owners []string) (string, error) {
 	src := &task.Spec.Source
-	label := ""
-	for _, l := range is.Labels {
-		if strings.HasPrefix(l, aiv1.RepoLabelPrefix) {
-			label = l
-			break
-		}
-	}
-	if label == "" {
-		task.Spec.Companion, src.CompanionNotice = nil, ""
-		return "", nil
-	}
 	prefix := spec.Workflow.CommandPrefix
-	project := strings.TrimPrefix(label, aiv1.RepoLabelPrefix)
-	ignore := func(why string) string {
-		task.Spec.Companion = nil
-		if src.CompanionNotice == label {
-			return ""
+	told := map[string]bool{}
+	for _, l := range strings.Split(src.CompanionNotice, "\n") {
+		if l != "" {
+			told[l] = true
 		}
-		src.CompanionNotice = label
+	}
+	var (
+		companions []aiv1.CompanionSpec
+		ignored    []string
+		notices    []string
+		seen       = map[string]bool{}
+	)
+	ignore := func(label, why string) {
+		ignored = append(ignored, label)
+		if told[label] {
+			return
+		}
 		log.FromContext(ctx).Info("ignoring the issue's companion label", "issue", is.IID, "label", label, "reason", why)
-		return fmt.Sprintf("🤖 The label `%s` is ignored, the issue gets no companion repository from it: %s.", strings.ReplaceAll(label, "`", ""), why)
+		notices = append(notices, fmt.Sprintf("🤖 The label `%s` is ignored, the issue gets no companion repository from it: %s.",
+			strings.ReplaceAll(label, "`", ""), why))
 	}
-	c, why := r.resolveCompanion(spec, project)
-	if why != "" {
-		return ignore(refusedCompanion(project, why)), nil
-	}
-	line := slices.ContainsFunc(rules.Repos(ms.description, prefix), func(l rules.RepoLine) bool {
-		return l.Problem == "" && l.Project == c.Project
-	})
-	if !line {
-		by, err := r.labelAddedByOwner(ctx, gl, gate, spec, is.IID, label, owners)
-		if err != nil {
-			return "", err
+	for _, label := range is.Labels {
+		project, ok := aiv1.RepoLabelProject(label)
+		if !ok || seen[aiv1.NormalizeProject(project)] {
+			continue
 		}
-		if !by {
-			return ignore(fmt.Sprintf("only an owner, the plan or a milestone line `%s repo %s` can give an issue a companion repository. "+
-				"An owner can write `%s repo %s`, or set the label by hand", prefix, c.Project, prefix, c.Project)), nil
+		seen[aiv1.NormalizeProject(project)] = true
+		c, why := r.resolveCompanion(spec, project)
+		if why != "" {
+			ignore(label, refusedCompanion(project, why))
+			continue
 		}
+		line := slices.ContainsFunc(rules.Repos(ms.description, prefix), func(l rules.RepoLine) bool {
+			return l.Problem == "" && l.Project == c.Project
+		})
+		if !line {
+			by, err := r.labelAddedByOwner(ctx, gl, gate, spec, is.IID, label, owners)
+			if err != nil {
+				return "", err
+			}
+			if !by {
+				ignore(label, fmt.Sprintf("only an owner, the plan or a milestone line `%s repo %s` can give an issue a companion repository. "+
+					"An owner can write `%s repo %s`, or set the label by hand", prefix, c.Project, prefix, c.Project))
+				continue
+			}
+		}
+		companions = append(companions, aiv1.CompanionSpec{
+			Project: c.Project,
+			Paths:   c.Paths, // nil: the whole tree minus the runner's fixed guard
+			// Every companion of the issue gets the same branch name.
+			Branch: naming.CompanionBranch(spec.GitLab.Project, is.IID, is.Title),
+			// Autopilot merges every companion of an autopilot milestone;
+			// mergeSwitches checks again at merge time.
+			AutoMerge: ms.autopilot,
+		})
 	}
-	src.CompanionNotice = ""
-	task.Spec.Companion = &aiv1.CompanionSpec{
-		Project: c.Project,
-		Paths:   c.Paths, // nil: the whole tree minus the runner's fixed guard
-		Branch:  naming.CompanionBranch(spec.GitLab.Project, is.IID, is.Title),
-		// Autopilot merges every companion of an autopilot milestone;
-		// mergeSwitches checks again at merge time.
-		AutoMerge: ms.autopilot,
-	}
-	return "", nil
+	// A label that goes or counts leaves the set: ignored again, it is told again.
+	sort.Strings(ignored)
+	src.CompanionNotice = strings.Join(ignored, "\n")
+	task.Spec.Companion, task.Spec.Companions = nil, companions
+	return strings.Join(notices, "\n\n"), nil
 }
 
 // labelAddedByOwner reports whether the last time label was added to the

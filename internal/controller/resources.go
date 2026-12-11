@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -376,33 +378,39 @@ func resourcesHash(r corev1.ResourceRequirements) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// AnnotationCompanion on a task's pod is the companion project whose token
-// the pod has; absent without one.
+// AnnotationCompanion on a task's pod is the companion projects its
+// companion token is for, sorted and joined with ","; absent without one.
 const AnnotationCompanion = "ai.wiemers.me/companion"
 
-// companionToken is the secret of the task's companion token and the
-// companion's project: always the home token (spec.gitlab.tokenSecretRef).
-// Nil without spec.companion, and when cr no longer grants its project
-// (aiv1.ResolveCompanion): the pod then has no companion token, and the
-// runner leaves the companion out of the run with a notice. Without
-// spec.companion, a companion the runner still records (status.run.companion)
-// keeps its token, so the next run can close its merge request and delete its
-// branch.
+// companionToken is the secret of the task's companion token, always the
+// home token (spec.gitlab.tokenSecretRef), and the companion projects it is
+// for, sorted and joined with ",": those of spec.companions, and each one
+// the runner still records (status.run.companions) that is no longer in the
+// spec, so the next run can close its merge request and delete its branch.
+// Only the projects cr still grants (aiv1.ResolveCompanion) count; the runner
+// leaves the others out of the run with a notice. Nil when none is granted:
+// the pod then has no companion token.
 func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists) (*corev1.SecretKeySelector, string) {
-	project := ""
-	switch {
-	case task.Spec.Companion != nil:
-		project = task.Spec.Companion.Project
-	case task.Status.Run.Companion != nil:
-		project = task.Status.Run.Companion.Project
-	default:
+	var projects []string
+	for _, c := range task.Spec.CompanionList() {
+		projects = append(projects, c.Project)
+	}
+	for _, run := range task.Status.Run.CompanionList() {
+		if task.Spec.CompanionSpecFor(run.Project) == nil {
+			projects = append(projects, run.Project)
+		}
+	}
+	var granted []string
+	for _, p := range projects {
+		if c, why := cr.resolve(spec.GitLab.Project, p); why == "" && !slices.Contains(granted, c.Project) {
+			granted = append(granted, c.Project)
+		}
+	}
+	if len(granted) == 0 {
 		return nil, ""
 	}
-	c, why := cr.resolve(spec.GitLab.Project, project)
-	if why != "" {
-		return nil, ""
-	}
-	return spec.GitLab.TokenSecretRef.DeepCopy(), c.Project
+	slices.Sort(granted)
+	return spec.GitLab.TokenSecretRef.DeepCopy(), strings.Join(granted, ",")
 }
 
 // podOutdated reports whether pod was started with other agent resources than

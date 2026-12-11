@@ -26,14 +26,14 @@ const AgentBranchPrefix = "agent/"
 
 // Policy is what the guard allows: the home project and, by normalized path
 // (aiv1.NormalizeProject), the companion projects. Its fields are
-// unexported on purpose: NewPolicy and ForCompanion are the only ways to
+// unexported on purpose: NewPolicy and ForCompanions are the only ways to
 // build one with targets.
 type Policy struct {
 	home string
 	// allowed and never are the cluster's lists: an unnarrowed policy
 	// grants every project aiv1.ResolveCompanion grants under them.
 	allowed, never []string
-	// narrowed: built by ForCompanion, targets are the only targets.
+	// narrowed: built by ForCompanions, targets are the only targets.
 	narrowed bool
 	targets  map[string]TargetPolicy
 }
@@ -49,22 +49,29 @@ type TargetPolicy struct {
 // agent-branch deletes at home and in every project aiv1.ResolveCompanion
 // grants, so a project the cluster does not allow, or one on the
 // never-list, is refused. Merging there is the operator's own decision
-// (mergeSwitches); ForCompanion narrows the policy for a task's runs.
+// (mergeSwitches); ForCompanions narrows the policy for a task's runs.
 func NewPolicy(home string, allowed, never []string) Policy {
 	return Policy{home: aiv1.NormalizeProject(home), allowed: slices.Clone(allowed), never: slices.Clone(never)}
 }
 
-// ForCompanion narrows p to a task's companion: it stays the only target,
-// and merges in it are allowed only when the task's autoMerge is set (and p
-// allows them). Without a companion, or one p does not grant, no target is
-// left.
-func (p Policy) ForCompanion(c *aiv1.CompanionSpec) Policy {
+// ForCompanions narrows p to a task's companions: every one p grants is a
+// target, and the only ones; merges in one are allowed only when its entry's
+// autoMerge is set (and p allows them). Without companions, or none p
+// grants, no target is left. A project listed twice is merged only when
+// every entry for it allows it.
+func (p Policy) ForCompanions(cs []aiv1.CompanionSpec) Policy {
 	out := Policy{home: p.home, narrowed: true, targets: map[string]TargetPolicy{}}
-	if c == nil {
-		return out
-	}
-	if t, ok := p.Target(c.Project); ok {
-		out.targets[aiv1.NormalizeProject(c.Project)] = TargetPolicy{AutoMerge: t.AutoMerge && c.AutoMerge}
+	for _, c := range cs {
+		t, ok := p.Target(c.Project)
+		if !ok {
+			continue
+		}
+		n := aiv1.NormalizeProject(c.Project)
+		merge := t.AutoMerge && c.AutoMerge
+		if prev, seen := out.targets[n]; seen {
+			merge = merge && prev.AutoMerge
+		}
+		out.targets[n] = TargetPolicy{AutoMerge: merge}
 	}
 	return out
 }

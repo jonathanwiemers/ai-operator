@@ -147,7 +147,7 @@ func (r *AgentProjectReconciler) newCompanion(ctx context.Context, gl gitlab.API
 	if m := t.Spec.Milestone; m != nil {
 		e.MilestoneIID, e.MilestoneID, e.MilestoneTitle = m.IID, m.ID, m.Title
 	}
-	if sc := t.Spec.Companion; sc != nil && aiv1.NormalizeProject(sc.Project) == aiv1.NormalizeProject(c.Project) {
+	if sc := t.Spec.CompanionSpecFor(c.Project); sc != nil {
 		e.AutoMerge = sc.AutoMerge
 	}
 	diffs, err := gl.ListMergeRequestDiffs(ctx, spec.GitLab.Project, mr.IID)

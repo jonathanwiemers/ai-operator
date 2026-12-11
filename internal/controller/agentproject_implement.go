@@ -142,7 +142,7 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 
 	// The companion repository, from the labels as the commands left them.
 	// It requests no run by itself.
-	companionNotice, err := r.syncCompanion(ctx, gl, gate, spec, is, task, ms, owners)
+	companionNotice, err := r.syncIssueCompanions(ctx, gl, gate, spec, is, task, ms, owners)
 	if err != nil {
 		return nil, nil, err
 	}
