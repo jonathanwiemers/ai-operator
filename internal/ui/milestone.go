@@ -86,8 +86,28 @@ type MilestoneIssueRow struct {
 	Version string `json:"version,omitempty"`
 	// Tier is the planner's tier of the issue; absent without one.
 	Tier *TierView `json:"tier,omitempty"`
+	// MergedAt is when the issue merged: the autopilot item's MergedAt for a
+	// live milestone, the latest merged event for a stored one. Absent unless
+	// State is merged and the time was recorded.
+	MergedAt *time.Time `json:"mergedAt,omitempty"`
 	// The task's deferral, while its run request is pending and deferred.
 	Deferral `tstype:",extends"`
+}
+
+// mergedTimes are the merge times of the autopilot items of st by IID; items
+// without one are left out.
+func mergedTimes(st *aiv1.AgentTask) map[int64]*time.Time {
+	out := map[int64]*time.Time{}
+	if st.Status.Autopilot == nil {
+		return out
+	}
+	for _, it := range st.Status.Autopilot.Items {
+		if it.MergedAt != nil {
+			t := it.MergedAt.Time
+			out[it.IID] = &t
+		}
+	}
+	return out
 }
 
 // Deferral is why a pending run waits (usage or GitLab limit) and until when.
@@ -183,9 +203,14 @@ func issueRows(spec *aiv1.AgentProjectSpec, st *aiv1.AgentTask, byIssue map[int6
 		tiers[st.Status.Plan[i].IID] = tierView(spec, &st.Status.Plan[i])
 	}
 	snap, _ := history.Snapshot(st, "", now)
+	merged := mergedTimes(st)
 	for _, is := range snap.Issues {
-		rows = append(rows, MilestoneIssueRow{IID: is.IID, Title: is.Title, State: is.State,
-			MergeRequestIID: is.MergeRequestIID, MergeRequestURL: is.MergeRequestURL, Task: byIssue[is.IID], Tier: tiers[is.IID]})
+		r := MilestoneIssueRow{IID: is.IID, Title: is.Title, State: is.State,
+			MergeRequestIID: is.MergeRequestIID, MergeRequestURL: is.MergeRequestURL, Task: byIssue[is.IID], Tier: tiers[is.IID]}
+		if is.State == "merged" {
+			r.MergedAt = merged[is.IID]
+		}
+		rows = append(rows, r)
 	}
 	setIssueVersions(rows, liveReleases(st))
 	return rows
@@ -299,8 +324,12 @@ func storedMilestoneView(p *aiv1.AgentProject, d store.MilestoneDetail) Mileston
 		State: storedMilestoneState(d.MilestoneRow), Stored: true, Issues: []MilestoneIssueRow{}, Problems: []problem.Facts{}, Prompts: []PromptView{},
 		Tasks: []Task{}, Companions: []CompanionView{}, Cost: callsCost(d.Spend), Releases: storedReleases(d.Releases)}
 	for _, f := range d.Issues {
-		v.Issues = append(v.Issues, MilestoneIssueRow{IID: f.IID, Title: f.Title, State: f.State,
-			MergeRequestIID: f.MRIID, MergeRequestURL: f.MRURL, Figures: issueFiguresView(f)})
+		r := MilestoneIssueRow{IID: f.IID, Title: f.Title, State: f.State,
+			MergeRequestIID: f.MRIID, MergeRequestURL: f.MRURL, Figures: issueFiguresView(f)}
+		if f.State == "merged" {
+			r.MergedAt = f.MergedAt
+		}
+		v.Issues = append(v.Issues, r)
 	}
 	setIssueVersions(v.Issues, v.Releases)
 	if d.TrackingIID != 0 {

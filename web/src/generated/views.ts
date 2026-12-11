@@ -1122,6 +1122,12 @@ export interface MilestoneIssueRow extends Deferral {
    * Tier is the planner's tier of the issue; absent without one.
    */
   tier?: TierView;
+  /**
+   * MergedAt is when the issue merged: the autopilot item's MergedAt for a
+   * live milestone, the latest merged event for a stored one. Absent unless
+   * State is merged and the time was recorded.
+   */
+  mergedAt?: string;
 }
 /**
  * Deferral is why a pending run waits (usage or GitLab limit) and until when.
