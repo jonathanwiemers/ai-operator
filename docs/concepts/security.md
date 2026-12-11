@@ -78,7 +78,7 @@ GitLab has wider rights:
 
 ### Companion repositories
 
-An issue may change one other project, its companion. Only the cluster
+An issue may change other projects, its companions, as many as it needs. Only the cluster
 decides which projects can be one, in the chart, never an agent or a
 project's configuration:
 
@@ -97,9 +97,10 @@ project's configuration:
   checks every commit before any push.
 
 In another project, the runner and the operator write merge requests,
-pipelines and branches only for the issue's own companion, and refuse any
-project the cluster does not allow. A companion uses the home project's
-token, held by the runner; the agent container holds no token. Autopilot
+pipelines and branches only for the issue's own companions, and refuse any
+project the cluster does not allow. The runner checks every companion tree
+before it pushes any: one violation pushes nothing. All companions use the
+one home project's token, held by the runner; the agent container holds no token. Autopilot
 merges a companion only while its milestone is on autopilot, and only after
 the home change is live. Otherwise the owners merge it.
 

@@ -249,7 +249,7 @@ the Metrics page for the project.
   Click a row to go one level down; the crumbs lead back. The position is
   in the address, so you can send a link to it. An issue with a
   [companion](cross-repo-changes.md) has a *companion* marker: its calls
-  edit both trees and count to the home issue.
+  edit all trees (home plus every companion) and count to the home issue.
 - **A run's calls:** time, kind, role, engine, model and effort, whether
   the session was resumed, the engine it fell back from, tokens, and the
   cost with its source: reported, estimated (`~`) or *n/a*.

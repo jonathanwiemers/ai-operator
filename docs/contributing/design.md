@@ -2103,9 +2103,10 @@ moves it. Conflicts are resolved by the agent, with git doing the mechanics:
   cannot resolve does not loop. Autopilot uses the same request when GitLab
   cannot rebase an MR.
 * **Re-review.** `spec.source.reviewFor` (set by `/agent review` when the
-  MR head is the agent's `pushedSHA`; with a companion it names both heads,
-  `<home>+<companion>`) asks the next run to only review: the
-  implementer is skipped if the remote branch (and companion branch) is still at that head, no
+  MR head is the agent's `pushedSHA`; with companions it names the home head
+  and every companion head, sorted by project, `<home>+<companion>+…`) asks
+  the next run to only review: the
+  implementer is skipped if the remote branch (and every companion branch) is still at that head, no
   human commented since the last run (other than `/agent review` and
   routing commands) and the run has no CI fix, merge or revisit to do. The review loop then runs as usual (blocking findings go to
   the implementer, whose fix is pushed). The run records the head as
@@ -3793,20 +3794,24 @@ the second checkout (`--add-dir`).
 
 ## Cross-repo
 
-An issue can change one **companion repository** besides its home project
-(the AgentProject's `spec.gitlab.project`) in the same run and the same
-agent session: typically a feature here plus the infra config that turns it
-on. The spec with the options and trade-offs is
+An issue can change any number of **companion repositories** besides its home
+project (the AgentProject's `spec.gitlab.project`) in the same run and the
+same agent session: typically a feature here plus the infra config that turns
+it on. The current decisions are in
+[specs/several-companions.spec.md](../specs/several-companions.spec.md); the
+original one-companion options and trade-offs (history) are in
 [specs/cross-repo-changes.spec.md](../specs/cross-repo-changes.spec.md); how
 it is used: [Cross-repo changes](../guides/cross-repo-changes.md).
 
 **The companion checkout in the home task (option A).** The issue's pod
-gets a second mirror and checkout, the one implementer session edits both
-trees, and the reviewers see both diffs. The companion project has no
+gets a mirror and a checkout per companion, the one implementer session
+edits all trees, and the reviewers see every diff. A companion project has no
 AgentProject and no runs of its own: an infra repository whose `main` Flux
 applies to production should not get one. Big two-sided work keeps using
 two AgentProjects with issues linked `is_blocked_by`; there is no
-coordinator across AgentProjects. **One companion per issue.**
+coordinator across AgentProjects. **An issue has any number of companions**
+(spec [Several companions](../specs/several-companions.spec.md)): each is
+resolved on its own and a refused one gives its own gap.
 
 **One gate: the cluster.** Nothing about a companion is decided by a
 model, and no AgentProject or milestone line is needed (spec
@@ -3837,32 +3842,46 @@ The issue gets a companion from:
    not a gate) and the file trees of projects pinned by a milestone line
    `/agent repo <path|url> [merge]` (`rules.Repos`, `internal/rules/repo.go`;
    part of the description hash, so a change re-plans; `merge` is parsed and
-   ignored). It sets `repo` on the plan items that need one; `resolveRepo`
-   grants any project the gate allows and `applyPlan` writes the scoped
-   label `agent-repo::<project>`. A refused project is a `companionGap`:
+   ignored). It sets `repos` on the plan items that need any; `resolveRepo`
+   grants each project the gate allows and `applyPlan` writes one label
+   `agent-repo:<project>` per granted project. Each refused project is its
+   own `companionGap`:
    the plan comment names the reason and autopilot holds the issue
    `companionMissing` (prompt: *Do it by hand*, *Drop the issues*, *Decide
    later*);
-2. an owner's `/agent repo <project>` or `/agent repo none` (a routing
-   command like `/agent use`, `internal/command/routing.go`, through
-   `commandGate`), which sets or clears the label.
+2. an owner's `/agent repo <project> [<project>…]` or `/agent repo none` (a
+   routing command like `/agent use`, `internal/command/routing.go`, through
+   `commandGate`), which sets exactly that list of labels or clears them.
 
 A label counts for a granted project when an owner or the bot added it
 (the issue's label events, `syncCompanion` in
 `internal/controller/repos.go`), or under a milestone line for its project;
 otherwise the issue is told once, with the reason, and the label is ignored.
 
-From a label that counts the operator writes `AgentTask.spec.companion`
-(`project`, `paths`, `branch` `agent/<home-slug>-<iid>-<slug>`,
-`autoMerge`); the runner only reads it. `autoMerge` is true exactly when
+From each label that counts the operator writes an entry of
+`AgentTask.spec.companions` (`project`, `paths`, `branch`
+`agent/<home-slug>-<iid>-<slug>`, `autoMerge`); the runner only reads them.
+`autoMerge` is true exactly when
 the home issue's milestone is on autopilot; `mergeSwitches` checks again at
 merge time that the milestone is still on autopilot and the project still
 allowed. Every companion uses the home token (`spec.gitlab.tokenSecretRef`,
 `GITLAB_COMPANION_TOKEN` in the runner only).
 
-**Two trees, one trust model.** The runner keeps a second bare mirror
-(`/runner/mirrors/<slug>.git`) and the agent a second checkout
-(`/workspace/repos/<slug>`), moved by git bundle like the home tree; the
+**Companion lists.** The lists are `spec.companions` (map by `project`),
+`status.run.companions` and `status.ci.companions`, and the plan's
+`PlannedItem.Repos` and `PlannedIssue.MissingCompanions`. The single fields
+(`spec.companion`, `status.run.companion`, `status.ci.companion`,
+`PlannedItem.Repo`, `MissingCompanion*`) are read as a one-entry list for one
+release, so a task running at the upgrade goes on; the operator and the runner
+write only the lists. The label is `agent-repo:<project>`, one per companion;
+`agent-repo::<project>` still counts as one more entry, and `/agent repo A B`
+sets exactly that list. `Policy.ForCompanions` allows writes in each of the
+task's companions, and `AnnotationCompanion` lists all their projects.
+
+**One tree per companion, one trust model.** The runner keeps a bare mirror
+per companion (`/runner/mirrors/<slug>.git`) and the agent a checkout
+(`/workspace/repos/<slug>`), each moved by git bundle like the home tree, and
+claude gets one `--add-dir` for each; the
 agent server accepts only `/workspace/repo` and `/workspace/repos/<valid
 slug>` (details under [Security](#security)). The implementer's user
 prompt gets a "Companion repository" section, the system prompts are
@@ -3870,11 +3889,12 @@ unchanged (prompt cache). claude gets `--add-dir`; a cursor implementer is
 routed to the role's claude fallback, else `agents.implement`, with a
 notice (see [Agents and models](../reference/agents-and-models.md#fallback-engine)).
 
-**The path check.** Before any push of either tree the runner checks the
+**The path check.** Before any push of any tree the runner checks every
 companion range in its own mirror: every path within `paths`, no CI
 configuration, no symlink or submodule, at most 1 MiB of new blobs. A
-violation fails the run and pushes neither tree (details under
-[Security](#security)).
+violation in any tree fails the run and pushes no tree (all or nothing;
+details under [Security](#security)). A tree without a change in the run gets
+no branch and no merge request.
 
 **The companion merge request and the links.**
 
@@ -3886,29 +3906,32 @@ violation fails the run and pushes neither tree (details under
   ending in `<!-- ai-operator:link -->`; agent prose escapes `<!--`, so it
   cannot forge or remove one. The companion's description never gets a
   closing pattern: `#<iid>` there is another project's issue.
-* The reviewers get one input for both trees (`internal/runner/companionreview.go`),
-  with tree headers; the companion is committed before the review loop and
-  after each fix round, and both checkouts are reset after each review. The
-  inline-diff cap applies to the sum of both diffs (both trees fall back to
+* The reviewers get one input for all trees (`internal/runner/companionreview.go`),
+  with tree headers, home first, then each companion in label order; each
+  companion is committed before the review loop and after each fix round,
+  and all checkouts are reset after each review. The
+  inline-diff cap applies to the sum of all diffs (all trees fall back to
   their stat together). The security reviewer's companion note is in its user
-  prompt; system prompts are unchanged. `status.run.companion.reviewedSHA`
-  is set with `status.run.reviewedSHA` when the last review covered the
+  prompt; system prompts are unchanged. Each `status.run.companions[].reviewedSHA`
+  is set with `status.run.reviewedSHA` when the last review covered that
   companion. A re-review key (`spec.source.reviewFor`,
-  `RunStatus.ReviewKey`) is `<home>+<companion>` with a pushed companion
-  head; the runner compares it with both remote heads.
+  `RunStatus.ReviewKey`) is the home head plus each pushed companion head,
+  sorted by project; the runner compares it with every remote head.
 
 **CI and the home gate.**
 
-* The operator follows the companion's pipeline with its guarded client
-  (`internal/controller/ci.go`, `status.ci.companion`) and checks the
+* The operator follows every companion's pipeline with its guarded client
+  (`internal/controller/ci.go`, `status.ci.companions`) and checks each
   companion's merge request in the home merge gate
   (`internal/controller/companion_gate.go`): green, reviewed, open and
   mergeable, `draft_status` counting as mergeable; one GitLab rebase per
   companion head (`spec.source.companionRebase`, with the diff hash the
   review is carried over by), else pause kind `companion`. A rebase in the
   companion project is a merge request write the guard allows only for a
-  valid target. The fix rounds are shared; `spec.source.ciFixProject` tells
-  the runner which project's jobs to read.
+  valid target. The fix rounds are shared, home first, then the companions
+  in label order; `spec.source.ciFixProject` tells the runner which
+  project's jobs to read. The first blocking companion names the pause
+  (`ciRed`, `notReviewed`, `companion`).
 
 **Landing by rule.** There is no ordering knob: a companion lands after
 its home change is merged and live, decided by operator rules alone
@@ -3979,11 +4002,12 @@ merge cannot be checked is kept for the next poll.
 
 * The queue (`internal/controller/companions_queue.go`): the next issue
   does not wait for a companion to land, except that `startable` holds an
-  issue whose companion is on project P (its task's `spec.companion`, else
-  its `agent-repo::P` label under a milestone line for P) while another
-  companion on P from the same milestone is open: an entry of the
+  issue with a companion on project P (its task's `spec.companions`, else
+  its `agent-repo:P` or `agent-repo::P` label under a milestone line for P;
+  the check runs per project, so companions on P and Q wait for both) while
+  another companion on P from the same milestone is open: an entry of the
   milestone that has not ended, or another queued issue's
-  `status.run.companion` merge request that is not recorded yet and open
+  `status.run.companions` merge request that is not recorded yet and open
   in GitLab. The hold is named on the pending issue's line of the tracking
   issue (`<project>!<iid>`). One that lands by rule (an entry, or the
   companion of the active or a merged issue) is a wait, not a pause: with
@@ -4036,10 +4060,10 @@ leaves out, from the old usage page:
   operator log and the spec task's `spec.repos[].problem` say so. The
   planner reads at most 200 files of the pinned projects together (through
   the GitLab API): under the path limit when one matches, else the top two
-  levels. The plan's `agent-repo::<project>` label is recorded in the issue
-  description; a `repo` the cluster refuses gives no label, and the issue's
+  levels. The plan's `agent-repo:<project>` labels are recorded in the issue
+  description; a `repos` entry the cluster refuses gives no label, and the issue's
   plan comment names the reason. On a re-plan a label the plan set follows
-  the plan (replaced, or removed when the item drops `repo`); a label an
+  the plan (replaced, or removed when the item drops that project from `repos`; the deprecated `repo` is read as a one-entry list for one release); a label an
   owner set stays. With an empty allow-list the planner's prompt is
   unchanged.
 * **The checkout.** The companion branch is checked out on its remote head
@@ -4055,11 +4079,11 @@ leaves out, from the old usage page:
   merged and live.` Later runs find it again and rewrite its description
   when the companion diff changed. The home merge request gets
   `Companion: <project>!<iid>` inside the runner's part of its description.
-  `status.run.companion` holds `project`, `mrIID`, `mrURL`, `branch`,
+  `status.run.companions` holds, per companion, `project`, `mrIID`, `mrURL`, `branch`,
   `pushedSHA` and `reviewedSHA`. A later run that ends without a companion
-  change (reverted, or the issue lost its label) closes the merge request,
-  deletes its branch, removes the `Companion:` line and clears
-  `status.run.companion`; a merge request merged by hand meanwhile is left
+  change (reverted, or the issue lost its label) closes only that merge
+  request, deletes its branch, removes its `Companion:` line and drops its
+  `status.run.companions` entry; a merge request merged by hand meanwhile is left
   as it is, and without a token for the companion the report asks to close
   it by hand.
 * **Prompts.** The reviewers' input has `## Tree: home (<project>)` and
@@ -4081,15 +4105,16 @@ leaves out, from the old usage page:
   the home rules: failed jobs retried once, a canceled pipeline goes to
   review with a comment, none within `ci.noPipelineTimeout` counts as no
   CI. The default-branch check is the home project's only. The state is in
-  `status.ci.companion` (`sha`, `state`, `pipelineID`, `failedJobs`,
-  `since`). A red companion gets a CI fix run with
-  `spec.source.ciFixProject` naming it; both trees share
-  `status.run.ciRound` against `ci.maxFixRounds`, home is fixed first, and
+  `status.ci.companions` (per companion: `sha`, `state`, `pipelineID`,
+  `failedJobs`, `since`). A red companion gets a CI fix run with
+  `spec.source.ciFixProject` naming it; all trees share
+  `status.run.ciRound` against `ci.maxFixRounds`, home is fixed first, then
+  the companions in label order, and
   a companion still red after the rounds moves the issue to
   `agent::needs-input` with a comment naming it. `ciRed` and `notReviewed`
-  pauses name the companion. `/agent merge #N <sha>` skips the review
-  checks of both trees; CI and the companion's open and mergeable checks
-  still apply.
+  pauses name the first blocking companion. `/agent merge #N <sha>` skips the
+  review checks of all trees; CI and each companion's open and mergeable
+  checks still apply.
 * **Landing fields.** A `status.companions` entry records `homeMergeSHA`,
   the pushed `headSHA` with the hash of its change, `rebasedSHA` (one
   rebase per entry), `pipelineStartedAt`, `mergeStartedAt`, `mergeSHA`,
@@ -4205,7 +4230,7 @@ flowchart LR
   (RPC: run an agent CLI, prepare / commit / diff / reset / bundle). Bundle
   paths outside `/exchange` are rejected. Everything the agent returns
   (results, diffs) is treated as untrusted data.
-* A task with `spec.companion` has a second tree with the same trust model:
+* A task with companions has one more tree per companion with the same trust model:
   the runner's mirror `/runner/mirrors/<slug>.git` and the agent's checkout
   `/workspace/repos/<slug>`, where the slug is `naming.ProjectSlug` of the
   companion's path (e.g. `example-infra`). Its bundles are
@@ -4245,12 +4270,12 @@ flowchart LR
   no new mode may be `120000` (symlink) or `160000` (submodule). The new
   blobs of all commits (`git cat-file --batch-check`) may add up to 1 MiB
   (`companionMaxBytes`). A refusal is a `*CompanionViolation` (path,
-  reason, commit) and fails the run before either tree is pushed; a check
+  reason, commit) and fails the run before any tree is pushed; a check
   that cannot run refuses too. Only the head this run imported is checked,
   so a `refs/heads/<branch>` an earlier run left in the mirror does not
   count.
-* A task that lost `spec.companion` while `status.run.companion` still
-  records its merge request keeps the companion token and the guard's
+* A task that lost a companion from `spec.companions` while
+  `status.run.companions` still records its merge request keeps the companion token and the guard's
   permission (merges refused) until a run has closed it, if the project is
   still granted.
 
@@ -4279,15 +4304,15 @@ runner, which restrict themselves (`internal/gitlab/guard.go`):
 
 * Their GitLab clients are wrapped by `gitlab.Guard` with a policy built
   only from `spec.gitlab.project` and the cluster's allow and never lists
-  (`NewPolicy`). The runner narrows it to the task's `spec.companion`
-  (`ForCompanion`; without one, to the companion `status.run.companion`
+  (`NewPolicy`). The runner narrows it to the task's `spec.companions`
+  (`ForCompanions`; without any, to the companions `status.run.companions`
   records, merges refused). A project on the never-list is never allowed.
-  * A merge is allowed in the home project, or in the task's companion when
-    its `autoMerge` is set.
+  * A merge is allowed in the home project, or in one of the task's
+    companions when its `autoMerge` is set.
   * Creating, updating or rebasing a merge request, starting or retrying a
     pipeline, and creating a release (its tag), are allowed in the home
     project and the allowed projects; the runner allows only its own
-    companion.
+    companions.
   * Deleting a branch is allowed only for `agent/` branches there, and never
     for the project's default branch.
   * Reads and issue and note writes are not guarded: links and comments in
@@ -4303,7 +4328,7 @@ runner, which restrict themselves (`internal/gitlab/guard.go`):
 A refusal is a `*gitlab.GuardError`, which is not retried, and is logged at
 info with `project`, `op` and `reason`. Every refusal has a unit test
 (`internal/gitlab/guard_test.go` for the wrapper,
-`TestMirrorRefusesPushes` in `internal/runner/git_test.go` for the mirror): a merge in a project that is not allowed or not the task's companion,
+`TestMirrorRefusesPushes` in `internal/runner/git_test.go` for the mirror): a merge in a project that is not allowed or not one of the task's companions,
 a companion merge without `autoMerge`, a push to a default branch or to a
 branch outside `agent/`.
 
@@ -4829,7 +4854,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/gitlab` | minimal REST client with retries; `gitlabfake` for tests |
 | `internal/gitlab/guard.go` | the merge/push guard around the GitLab client |
 | `api/v1alpha1/crossrepo.go`, `internal/pathspec` | cross-repo: `ResolveCompanion` (allow-list, never-list, path limits), `PathLimit`/`ParsePathLimits`, the `status.companions` types; the gitignore-style matcher of `paths` |
-| `internal/rules/repo.go`, `internal/command/routing.go`, `internal/controller/repos.go` | the `/agent repo` milestone line, the owner command, the `agent-repo::` label rule and `AgentTask.spec.companion` |
+| `internal/rules/repo.go`, `internal/command/routing.go`, `internal/controller/repos.go` | the `/agent repo` milestone line, the owner command, the `agent-repo:` label rule and `AgentTask.spec.companions` |
 | `internal/runner/companion*.go` | the companion mirror and checkout, the path check, the companion push and merge request, the combined reviewer diff |
 | `internal/controller/companion_gate.go`, `companions.go`, `companions_merge.go`, `companions_queue.go` | the companion in the home merge gate, landing by rule, who merges, the queue rule |
 | `internal/e2e` | end-to-end tests over the exported operator, runner and UI APIs: fake Kubernetes, `gitlabfake.Projects` with local bare git remotes, a scripted engine and a fake clock, stepped poll by poll (a companion milestone with and without `merge`, a path violation) |

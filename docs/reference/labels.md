@@ -92,7 +92,7 @@ Each of these has a command too, so you can also set it with a comment.
 | `agent-profile::<name>` | Implement with that [tier](../concepts/glossary.md#tier), for example `agent-profile::strong`. An unknown name falls back to the project's implementer. | — |
 | `agent-model::<engine>/<model>` | Implement with that engine and model, for example `agent-model::claude/opus`. It must be allowed in the `AgentProject`. | `/agent use` |
 | `agent-effort::<level>` | Implement with that effort: `low`, `medium`, `high`, `xhigh` or `max`. It is lowered to `agents.maxEffort` (default `high`). | `/agent effort` |
-| `agent-repo::<project>` | Change that [companion repository](../concepts/glossary.md#companion-repository) too. | `/agent repo` |
+| `agent-repo:<project>` | Change that [companion repository](../concepts/glossary.md#companion-repository) too. One label per project; an issue may carry several. The older scoped label `agent-repo::<project>` still counts, as one more entry. | `/agent repo` |
 
 - **Precedence:** the model and effort labels override the profile. The
   profile overrides the project's implementer. See
@@ -101,13 +101,13 @@ Each of these has a command too, so you can also set it with a comment.
   profile, model or effort label that a human set, also on a re-plan. On a
   draft it replaces its own profile label with its new pick. See
   [tier](../concepts/glossary.md#tier).
-- **Companion labels need a reason:** an `agent-repo::` label counts for a
+- **Companion labels need a reason:** an `agent-repo:` (or `agent-repo::`) label counts for a
   project the cluster allows when an [owner](../concepts/glossary.md#owner)
   or the operator set it, with or without a milestone line. Anyone else's
   label counts only when the milestone has a line `/agent repo <project>`.
-  Otherwise, or for a project the cluster refuses, it is ignored with one
-  notice. A companion label the planner set is replaced
-  on a re-plan; one an owner set stays.
+  Each label counts on its own. Otherwise, or for a project the cluster
+  refuses, it is ignored with one notice. A companion label the planner set
+  follows the new plan on a re-plan (one no longer in it is removed); one an owner set stays.
 
 ## Labels the operator sets
 

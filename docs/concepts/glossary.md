@@ -44,11 +44,11 @@ The main view of a milestone, a project and the Overview in the [Desk](#desk). A
 
 ### Companion repository
 
-A second GitLab project an issue may change in the same run, for example an
-infrastructure repository. The cluster allows it with the chart value
-`crossRepo.allowedProjects` (minus `crossRepo.neverProjects`), the planner or
-an owner gives it to an issue with the label `agent-repo::<project>`, and it
-gets its own merge request; see
+Another GitLab project an issue may change in the same run, for example an
+infrastructure repository. An issue can have several. The cluster allows a
+project with the chart value `crossRepo.allowedProjects` (minus
+`crossRepo.neverProjects`), the planner or an owner gives it to an issue with
+one label `agent-repo:<project>` each, and each gets its own merge request; see
 [Cross-repo changes](../guides/cross-repo-changes.md).
 
 ### Decision

@@ -171,8 +171,9 @@ when all of these hold, the [merge gate](../concepts/glossary.md#merge-gate):
   run that continues the work;
 - the default branch is not red
   ([merge freeze](while-the-agent-works.md#main-health));
-- with a [companion repository](../concepts/glossary.md#companion-repository),
-  its merge request is green, reviewed at its head, open and mergeable.
+- with [companion repositories](../concepts/glossary.md#companion-repository),
+  every companion merge request is green at its pushed head, reviewed at that
+  head, open and mergeable.
 
 The merge passes the checked commit to GitLab, so GitLab refuses to merge
 anything else. A draft merge request is marked ready once. If no pipeline

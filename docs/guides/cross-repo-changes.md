@@ -2,10 +2,10 @@
 
 Some changes span two repositories: a feature in your application, and the
 configuration in an infrastructure repository that turns it on. An issue can
-change one [companion repository](../concepts/glossary.md#companion-repository)
+change any number of [companion repositories](../concepts/glossary.md#companion-repository)
 besides its own project, in the same run and the same agent session. This
-page shows how the cluster allows companions, how an issue gets one, what
-the agent may change there, and how the companion's merge request lands
+page shows how the cluster allows companions, how an issue gets them, what
+the agent may change there, and how each companion's merge request lands
 after the home change.
 
 ## An example
@@ -40,9 +40,10 @@ Your milestone needs no extra line:
 
 When its spec needs the cluster configuration, the planner gives the
 issue the companion. The issue gets the label
-`agent-repo::my-group/infra/cluster`, its own branch in the companion, and a
+`agent-repo:my-group/infra/cluster`, its own branch in the companion, and a
 draft merge request there. On autopilot, that merge request merges by itself
-once the shop's change is released.
+once the shop's change is released. An issue that needs two projects gets
+one label for each, and one branch and one draft merge request in each.
 
 ## The cluster gate
 
@@ -86,25 +87,33 @@ name, `**` across folders, a trailing `/` for a folder.
 
 ## Which issues get a companion
 
-- **The planner** sees the allowed projects. It gives an issue any allowed
-  project that its change needs, and the issue gets the label
-  `agent-repo::<project>`. On a re-plan, a label the planner set follows the
-  new plan.
+- **The planner** sees the allowed projects. It gives an issue every allowed
+  project that its change needs (`repos` in the plan item), and the issue
+  gets one label `agent-repo:<project>` for each. On a re-plan, a label the
+  planner set follows the new plan: one that is no longer in the list is
+  removed.
 - **The milestone line** `/agent repo <project>` (a full path such as
   `my-group/infra/cluster`, or its GitLab URL) is optional. It pins the
   project into the planner's list, with the files under its path limit, or
   the top two levels of its tree. It is part of the spec, so changing it
   plans the milestone again. A trailing `merge` is accepted and ignored.
-- **You**, as an owner, give one issue a companion with
-  `/agent repo <project>` on the issue, and take it away with
-  `/agent repo none`. You can also set the label by hand. A label you set
-  stays on a re-plan.
+- **You**, as an owner, set the companions of one issue with
+  `/agent repo <project> [<project>…]` on the issue, for example
+  `/agent repo my-group/app-a my-group/app-b`. The projects the cluster
+  grants become the new list, and a project you do not name loses its label.
+  The reply names each refused project; if none is granted, the labels stay
+  as they are. `/agent repo none` clears all of them. You can also set the labels by hand. A label you set stays on a
+  re-plan.
 
-A label counts for an allowed project when an owner or the bot added it.
-Anyone else's `agent-repo::` label counts only under a milestone line for
-that project. Any other label, and a label for a project the cluster
-refuses, is ignored, and the issue is told once with the reason. An issue
-has at most one companion. Changing it starts no run. See
+The label has one colon, `agent-repo:<project>`, so GitLab lets an issue
+carry several. An older `agent-repo::<project>` label still counts, as one
+more companion.
+
+Each label counts on its own for an allowed project when an owner or the bot
+added it. Anyone else's label counts only under a milestone line for that
+project. Any other label, and a label for a project the cluster refuses, is
+ignored, and the issue is told once with the reason. The issue's other
+labels still count. Changing the list starts no run. See
 [Labels](../reference/labels.md) and [Commands](../reference/commands.md).
 
 ## When the plan names a refused project
@@ -112,12 +121,13 @@ has at most one companion. Changing it starts no run. See
 Sometimes the planner gives an issue a project the cluster refuses: one
 that is not allowed or is never-listed, the home project, or one GitLab
 does not find. The issue is still created, with the plan's text but no
-`agent-repo::` label, and the plan comment names the reason:
+`agent-repo:` label for it, and the plan comment names the reason. Each
+refused project gets its own line:
 
 ```text
 The plan gives this issue the companion `my-group/secrets`, but the cluster
 refuses it. Reason: is never a valid target (--cross-repo-never-projects).
-The issue gets no companion. Do the change by hand (then close the issue with
+The issue does not get this companion. Do the change by hand (then close the issue with
 the done label) or drop the issue; autopilot holds it until then.
 ```
 
@@ -155,12 +165,12 @@ project in the chart and re-plan, close the issue with `agent::done`, or
 
 **In the Desk**, a milestone with companion merge requests lists them under
 *Companions* on its *Issues* tab, also after the issue's task is gone. A
-task's header links its companion merge request. A companion that is ready
+task's header links the merge request of every companion. A companion that is ready
 for you to merge is an Inbox item, with a [browser notification](notifications.md). On the
-*Metrics* tab, an issue with a companion has a *companion* marker: its calls
-edit both trees and count to the home issue. See [The Desk](desk.md).
+*Metrics* tab, an issue with companions has a *companion* marker: its calls
+edit all trees and count to the home issue. See [The Desk](desk.md).
 
-**In GitLab**, the companion's merge request:
+**In GitLab**, each companion's merge request:
 
 - is opened as a **draft** in the companion project, titled
   `<home title> (companion of <home project>#<iid>)`, with the label
@@ -168,15 +178,17 @@ edit both trees and count to the home issue. See [The Desk](desk.md).
 - says `Lands after: <home project>!<home MR> is merged and live.`;
 - stays a draft until it can land: the operator marks it ready then.
 
-The home merge request's description gets a line
-`Companion: <project>!<iid>`. If a later run ends without a companion change
-(the agent reverted it, or the issue lost its label), the companion's merge
-request is closed and its branch deleted, and the run report says so.
+The home merge request's description gets one line
+`Companion: <project>!<iid>` for each companion. A companion without a
+change in a run gets no branch and no merge request. If a later run ends
+without a change in a companion that had one (the agent reverted it, or the
+issue lost its label), only that merge request is closed and its branch
+deleted, and the run report says so.
 
 ## What the agent does
 
-The agent gets a checkout of the companion on the companion branch, next to
-its own project, and edits both in one session. Its prompt names what it may
+The agent gets a checkout of every companion on its companion branch, next
+to its own project, and edits all of them in one session. Its prompt names what it may
 change there: the paths of the matching path limits, or the whole repository
 except `.gitlab-ci.yml`, `.gitlab/`, `.gitmodules`, symlinks and submodules.
 The companion uses the home project's GitLab token, which stays in the
@@ -184,8 +196,9 @@ trusted runner; the agent never sees it. An implementer on cursor runs on
 claude for such a run (see
 [Fallback engine](../reference/agents-and-models.md#fallback-engine)).
 
-Before every push, the runner checks every commit of the companion branch.
-The run fails, and neither repository is pushed, when a commit:
+Before any push, the runner checks every commit of every companion branch.
+It is all or nothing: one violation in any tree fails the run, and no
+repository is pushed, not even a clean one. The check fails when a commit:
 
 - changes a file outside the path limit, when one matches (also a deletion
   or a rename);
@@ -201,31 +214,35 @@ the path and the reason.
 
 ## Review and CI
 
-**The reviewers see both trees** in one input, the home change first, then
-the companion's. When the two diffs together are too big to show inline,
-both are listed by their changed files, so the companion is never cut off.
+**The reviewers see every tree** in one input, the home change first, then
+each companion in label order. When the diffs together are too big to show
+inline, every tree is listed by its changed files, so no companion is cut
+off.
 The security reviewer is told that the companion goes to production on
 merge, and looks for secrets, wider permissions and changes that break when
 they apply before the home release.
 
-**CI follows both.** The companion's pipeline gets the same rules as the
-home one: failed jobs are retried once, and a red pipeline gets a CI fix
-run. Both trees share the fix rounds; if both are red, home is fixed first.
-The issue stays in `agent::working` until both are green. A companion still
-red after the rounds needs your input, with a comment naming it. See
+**CI follows every companion.** Each companion's pipeline gets the same
+rules as the home one: failed jobs are retried once, and a red pipeline gets
+a CI fix run. All trees share the fix rounds: home is fixed first, then the
+companions in label order. The issue stays in `agent::working` until all are
+green. A companion still red after the rounds needs your input, with a
+comment naming it. See
 [CI feedback](while-the-agent-works.md#ci-feedback).
 
 **Before the home merge**, the [merge gate](autopilot.md#the-merge-gate)
-also needs the companion green, reviewed at its head, open and mergeable.
-Autopilot asks GitLab to rebase it once when it needs one. A red companion
-pauses as [`ciRed`](pauses.md#cired), an unreviewed one as
-[`notReviewed`](pauses.md#notreviewed), anything else that blocks it as
+needs every companion green at its pushed head, reviewed at that head, open
+and mergeable. Autopilot asks GitLab to rebase one once when it needs one.
+The first companion that blocks names the pause: a red one pauses as
+[`ciRed`](pauses.md#cired), an unreviewed one as
+[`notReviewed`](pauses.md#notreviewed), anything else as
 [`companion`](pauses.md#companion).
 
 ## How a companion lands
 
-After the home merge, the operator checks the companion's merge request on
-every poll, by fixed rules:
+Each companion lands on its own, in no fixed order among them. After the
+home merge, the operator checks every companion's merge request on every
+poll, by fixed rules:
 
 1. **The home change must be live.**
    - A home merge of docs only (`docs/` and Markdown files) is live at
@@ -243,7 +260,8 @@ every poll, by fixed rules:
 
 Then it is ready, and someone merges it.
 
-**Autopilot merges every companion** of an autopilot milestone. At that
+**Autopilot merges every companion** of an autopilot milestone, one by
+one. At that
 moment, the milestone must still be on autopilot and the cluster must still
 allow the project. Remove the autopilot marker and autopilot stops. It marks
 the merge request ready, waits for its pipeline, merges the checked head,
@@ -269,12 +287,13 @@ point is recorded and ends the pause about it.
 
 The next issue does not wait for a companion to land, with one exception:
 an issue with a companion on project P does not start while another
-companion on P from the same milestone is open. So two changes to the same
-companion land one after the other. The tracking issue says what it waits
+companion on P from the same milestone is open. The wait is per project, so
+an issue with companions on P and Q waits for an open companion on either.
+Two changes to the same companion land one after the other. The tracking issue says what it waits
 for (`waits for the companion my-group/infra/cluster!12 of #4 to land`).
 This is a wait, not a pause.
 
-The milestone is done only once its companions have landed, after its
+The milestone is done only once all its companions have landed, after its
 [final release](releases.md#the-final-release). Until then the tracking
 issue names the companions it waits for.
 
