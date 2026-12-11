@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -16,15 +17,28 @@ func companionMissingHeld(it *aiv1.AutopilotItem) bool {
 	return it.Hold != nil && it.Hold.Kind == aiv1.PauseCompanionMissing
 }
 
-// missingCompanion is the companion the plan gives issue iid although the
-// milestone has no repo line for it, "" for none.
-func (a *autopilot) missingCompanion(iid int64) string {
+// missingCompanions are the companions the plan gives issue iid although
+// the milestone has no repo line for them, nil for none.
+func (a *autopilot) missingCompanions(iid int64) []string {
 	for _, p := range a.st.Status.Plan {
 		if p.IID == iid {
-			return p.MissingCompanion
+			return p.MissingCompanionList()
 		}
 	}
-	return ""
+	return nil
+}
+
+// companionsText names projects in backticks: "the companion `a`" for one,
+// "the companions `a`, `b`" for several.
+func companionsText(projects []string) string {
+	quoted := make([]string, len(projects))
+	for i, p := range projects {
+		quoted[i] = "`" + p + "`"
+	}
+	if len(projects) == 1 {
+		return "the companion " + quoted[0]
+	}
+	return "the companions " + strings.Join(quoted, ", ")
 }
 
 // companionMissing holds each pending item whose plan entry names a
@@ -42,9 +56,9 @@ func (a *autopilot) companionMissing(ctx context.Context) error {
 			}
 			continue
 		}
-		switch project := a.missingCompanion(it.IID); {
-		case project != "":
-			reason := fmt.Sprintf("the plan gives it the companion `%s`, which the milestone has no `%s repo` line for", project, prefix)
+		switch projects := a.missingCompanions(it.IID); {
+		case len(projects) > 0:
+			reason := fmt.Sprintf("the plan gives it %s, which the milestone has no `%s repo` line for", companionsText(projects), prefix)
 			if err := a.hold(ctx, it, aiv1.PauseCompanionMissing, reason); err != nil {
 				return err
 			}

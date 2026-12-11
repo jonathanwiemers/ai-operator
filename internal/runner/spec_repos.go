@@ -241,9 +241,9 @@ func literalDir(p string) string {
 func companionSection(trees []targetTree, others []planTarget) string {
 	var b strings.Builder
 	b.WriteString("## Companion repositories\n\n")
-	b.WriteString("Besides this project, an issue of this milestone may change one companion repository, in the same run. " +
-		"Set `repo` on an item to the companion's project only when that issue must change the companion; leave it empty otherwise. " +
-		"`repo` may be any project named below, or another project you are sure the cluster allows; " +
+	b.WriteString("Besides this project, an issue of this milestone may change any number of companion repositories, in the same run. " +
+		"Put one entry in `repos` on an item for each companion's project, only when that issue really needs to change it; leave `repos` empty otherwise. " +
+		"An entry may be any project named below, or another project you are sure the cluster allows; " +
 		"a project the cluster refuses leaves the issue held for an owner. The companion change lands after the home change is released.\n")
 	for _, t := range trees {
 		fmt.Fprintf(&b, "\n### %s\n\nAllowed paths: %s\n", t.Project, companionPathsText(t.Paths))
@@ -308,12 +308,29 @@ func inertText(s string) string {
 	return oneLine(strings.ReplaceAll(s, "`", ""))
 }
 
-// planRepoMarker records in a planned issue's description the companion
-// the plan gave it, so a re-plan tells its own label from an owner's.
+// planRepoMarker records in a planned issue's description the companions
+// the plan gave it, comma-separated, so a re-plan tells its own labels from
+// an owner's. An old marker holds one project.
 var planRepoMarker = regexp.MustCompile(`<!-- ai-operator:plan-repo=(\S+) -->`)
 
+// planRepoProjects returns the normalized projects of description's
+// plan-repo marker, nil without one.
+func planRepoProjects(description string) []string {
+	m := planRepoMarker.FindStringSubmatch(description)
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for p := range strings.SplitSeq(m[1], ",") {
+		if p = aiv1.NormalizeProject(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // companionGap is a companion the plan gave an issue that the cluster
-// refuses (aiv1.PlannedIssue.MissingCompanion).
+// refuses (aiv1.PlannedIssue.MissingCompanions).
 type companionGap struct {
 	// Project is the project, normalized, or as the plan wrote it when it is
 	// no project path.
@@ -330,19 +347,50 @@ type planRepos struct {
 	refused map[string]string
 }
 
-// resolveRepo grants the item's repo when the gate allows it and GitLab
-// finds it, and sets it to the normalized path. Otherwise it clears it, and
-// the returned line for the plan comment names the project and the reason,
-// and the gap the project. A transient GitLab error that outlasts the
-// retries is the error.
-func (r *planRepos) resolveRepo(ctx context.Context, gl gitlab.API, item *PlannedItem) (string, *companionGap, error) {
+// resolveRepos resolves each of the item's repos, and the deprecated repo
+// when it is set, on its own, and keeps the granted ones in item.Repos,
+// normalized and without duplicates; item.Repo is cleared. Each refused
+// project gives a line for the plan comment, naming it and the reason, and a
+// gap. A transient GitLab error that outlasts the retries is the error.
+func (r *planRepos) resolveRepos(ctx context.Context, gl gitlab.API, item *PlannedItem) (notes []string, gaps []companionGap, err error) {
+	raw := slices.Clone(item.Repos)
+	if item.Repo != "" {
+		raw = append(raw, item.Repo)
+	}
+	item.Repo, item.Repos = "", nil
+	seen := map[string]bool{}
+	for _, repo := range raw {
+		granted, note, gap, err := r.resolveRepo(ctx, gl, repo)
+		if err != nil {
+			return notes, gaps, err
+		}
+		key := granted
+		if gap != nil {
+			key = gap.Project
+		}
+		if key = strings.ToLower(key); key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if gap != nil {
+			notes, gaps = append(notes, note), append(gaps, *gap)
+		} else {
+			item.Repos = append(item.Repos, granted)
+		}
+	}
+	return notes, gaps, nil
+}
+
+// resolveRepo grants repo when the gate allows it and GitLab finds it, and
+// returns its normalized path. Otherwise the returned line for the plan
+// comment names the project and the reason, and the gap the project.
+func (r *planRepos) resolveRepo(ctx context.Context, gl gitlab.API, repo string) (string, string, *companionGap, error) {
 	if r == nil {
 		r = &planRepos{} // no gate: every repo is refused
 	}
-	repo := strings.TrimSpace(item.Repo)
-	item.Repo = ""
+	repo = strings.TrimSpace(repo)
 	if repo == "" {
-		return "", nil, nil
+		return "", "", nil, nil
 	}
 	named, reason := textutil.Truncate(inertText(repo), 100), "is no project path"
 	if p, ok := rules.ProjectPath(repo); ok {
@@ -352,15 +400,14 @@ func (r *planRepos) resolveRepo(ctx context.Context, gl gitlab.API, item *Planne
 			named = comp.Project
 			var err error
 			if reason, err = r.lookup(ctx, gl, comp.Project); err != nil {
-				return "", nil, err
+				return "", "", nil, err
 			}
 		}
 	}
 	if reason == "" {
-		item.Repo = named
-		return "", nil, nil
+		return named, "", nil, nil
 	}
-	return fmt.Sprintf("⚠️ The plan gives this issue the companion `%s`, but the cluster refuses it. Reason: %s. The issue gets no companion. "+
+	return "", fmt.Sprintf("⚠️ The plan gives this issue the companion `%s`, but the cluster refuses it. Reason: %s. The issue does not get this companion. "+
 		"Do the change by hand (then close the issue with the done label) or drop the issue; autopilot holds it until then.",
 		named, reason), &companionGap{Project: named}, nil
 }
@@ -393,44 +440,50 @@ func (r *planRepos) lookup(ctx context.Context, gl gitlab.API, project string) (
 
 // markCompanionGaps records applyPlan's gaps on the plan entries, by key, so
 // autopilot holds those issues (companionMissing).
-func markCompanionGaps(plan []aiv1.PlannedIssue, gaps map[string]companionGap) {
+func markCompanionGaps(plan []aiv1.PlannedIssue, gaps map[string][]companionGap) {
 	for i := range plan {
-		if g, ok := gaps[plan[i].Key]; ok {
-			plan[i].MissingCompanion = g.Project
+		for _, g := range gaps[plan[i].Key] {
+			plan[i].MissingCompanions = append(plan[i].MissingCompanions, aiv1.MissingCompanion{Project: g.Project})
 		}
 	}
 }
 
-// repoLabel returns the issue's agent-repo label, "" without one.
-func repoLabel(labels []string) string {
-	for _, l := range labels {
-		if strings.HasPrefix(l, aiv1.RepoLabelPrefix) {
-			return l
-		}
+// repoLabels are the labels of the plan item's companions, for a new issue.
+func repoLabels(item PlannedItem) []string {
+	out := make([]string, 0, len(item.Repos))
+	for _, p := range item.Repos {
+		out = append(out, aiv1.RepoLabel(p))
 	}
-	return ""
+	return out
 }
 
-// planSetRepoLabel reports whether label is the agent-repo label the plan
-// gave the issue (its description's plan-repo marker), and no human added
-// it again since: the last time the label was added, the bot added it.
-func planSetRepoLabel(ctx context.Context, gl gitlab.API, glProject string, is *gitlab.Issue, label string, botID int64) (bool, error) {
-	m := planRepoMarker.FindStringSubmatch(is.Description)
-	if m == nil || aiv1.NormalizeProject(m[1]) != aiv1.NormalizeProject(strings.TrimPrefix(label, aiv1.RepoLabelPrefix)) {
-		return false, nil
-	}
+// labelAdders tells who last added each label of an issue, loading its
+// label events once, when first asked.
+type labelAdders struct {
+	gl        gitlab.API
+	glProject string
+	iid       int64
+	events    []gitlab.LabelEvent
+	loaded    bool
+}
+
+// byBot reports whether botID added label last: no human added it again
+// since the bot did. Without a botID (0) it is true.
+func (a *labelAdders) byBot(ctx context.Context, label string, botID int64) (bool, error) {
 	if botID == 0 {
 		return true, nil // the marker is all there is to go by
 	}
-	var events []gitlab.LabelEvent
-	if err := gitlab.RetryTransient(ctx, func() (err error) {
-		events, err = gl.ListIssueLabelEvents(ctx, glProject, is.IID)
-		return err
-	}); err != nil {
-		return false, fmt.Errorf("listing the label events of #%d: %w", is.IID, err)
+	if !a.loaded {
+		if err := gitlab.RetryTransient(ctx, func() (err error) {
+			a.events, err = a.gl.ListIssueLabelEvents(ctx, a.glProject, a.iid)
+			return err
+		}); err != nil {
+			return false, fmt.Errorf("listing the label events of #%d: %w", a.iid, err)
+		}
+		a.loaded = true
 	}
 	var by int64
-	for _, ev := range events {
+	for _, ev := range a.events {
 		if ev.Action == "add" && strings.EqualFold(ev.LabelName(), label) {
 			by = ev.User.ID
 		}
@@ -438,41 +491,47 @@ func planSetRepoLabel(ctx context.Context, gl gitlab.API, glProject string, is *
 	return by == 0 || by == botID, nil
 }
 
-// repoLabels is the label of the plan item's companion, for a new issue.
-func repoLabels(item PlannedItem) []string {
-	if item.Repo == "" {
-		return nil
-	}
-	return []string{aiv1.RepoLabelPrefix + item.Repo}
-}
-
 // repoLabelChange returns the labels to add and remove on a planned draft
-// so its agent-repo label follows the plan's repo: a label the plan set is
-// replaced or removed, a label an owner set stays. planOwned reports
-// whether the issue's label afterwards is the plan's: its description
-// records it.
-func repoLabelChange(ctx context.Context, gl gitlab.API, glProject string, is *gitlab.Issue, repo string, botID int64) (add, remove []string, planOwned bool, err error) {
-	want := ""
-	if repo != "" {
-		want = aiv1.RepoLabelPrefix + repo
+// so its agent-repo labels follow the plan's repos (normalized). A label the
+// plan set (its project is in the description's plan-repo marker and the
+// bot added it last) is removed when its project left the list; a label an
+// owner set stays. planOwned are the repos whose label afterwards is the
+// plan's, for the marker; ownerSet the projects of the other labels that
+// stay.
+func repoLabelChange(ctx context.Context, gl gitlab.API, glProject string, is *gitlab.Issue, repos []string, botID int64) (add, remove, planOwned, ownerSet []string, err error) {
+	marked := planRepoProjects(is.Description)
+	adders := &labelAdders{gl: gl, glProject: glProject, iid: is.IID}
+	labelled, owned := map[string]bool{}, map[string]bool{}
+	for _, l := range is.Labels {
+		p, ok := aiv1.RepoLabelProject(l)
+		if !ok {
+			continue
+		}
+		p = aiv1.NormalizeProject(p)
+		planSet := false
+		if slices.Contains(marked, p) {
+			if planSet, err = adders.byBot(ctx, l, botID); err != nil {
+				return nil, nil, nil, nil, err
+			}
+		}
+		switch {
+		case slices.Contains(repos, p):
+			labelled[p] = true
+			owned[p] = owned[p] || planSet
+		case planSet:
+			remove = append(remove, l)
+		default:
+			ownerSet = append(ownerSet, p) // an owner's label stays
+		}
 	}
-	cur := repoLabel(is.Labels)
-	switch {
-	case cur == "" && want == "":
-		return nil, nil, false, nil
-	case cur == "":
-		return []string{want}, nil, true, nil
+	for _, p := range repos {
+		if !labelled[p] {
+			add = append(add, aiv1.RepoLabel(p))
+			owned[p] = true
+		}
+		if owned[p] {
+			planOwned = append(planOwned, p)
+		}
 	}
-	planSet, err := planSetRepoLabel(ctx, gl, glProject, is, cur, botID)
-	switch {
-	case err != nil:
-		return nil, nil, false, err
-	case strings.EqualFold(cur, want):
-		return nil, nil, planSet, nil
-	case !planSet:
-		return nil, nil, false, nil // an owner's label stays
-	case want == "":
-		return nil, []string{cur}, false, nil
-	}
-	return []string{want}, []string{cur}, true, nil
+	return add, remove, planOwned, ownerSet, nil
 }

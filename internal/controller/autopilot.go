@@ -565,7 +565,7 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 			return startCheck{it: it, closed: true, done: done, mr: mr}, nil
 		}
 		if companionMissingHeld(it) {
-			waits[it.IID] = fmt.Sprintf("#%d waits for its companion `%s`, which the milestone lacks", it.IID, a.missingCompanion(it.IID))
+			waits[it.IID] = fmt.Sprintf("#%d waits for %s, which the milestone lacks", it.IID, companionsText(a.missingCompanions(it.IID)))
 			continue
 		}
 		hold, err := a.companionHold(ctx, it)

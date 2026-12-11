@@ -146,3 +146,48 @@ func (e *projectEnv) hasTask(iid int64) bool {
 	}
 	return false
 }
+
+func (e *projectEnv) setMissingCompanions(iid int64, projects ...string) {
+	e.t.Helper()
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+		for i := range s.Plan {
+			if s.Plan[i].IID == iid {
+				s.Plan[i].MissingCompanions = nil
+				for _, p := range projects {
+					s.Plan[i].MissingCompanions = append(s.Plan[i].MissingCompanions, aiv1.MissingCompanion{Project: p})
+				}
+			}
+		}
+	})
+}
+
+// The hold names every missing companion of the list and lifts only when
+// none is missing any more.
+func TestCompanionMissingSeveral(t *testing.T) {
+	e := newParallelEnv(t, 2, false)
+	e.setMissingCompanions(4, "group/a", "group/b")
+	e.reconcile()
+	e.reconcile()
+	if h := e.pendingHold(4); h == nil || h.Kind != aiv1.PauseCompanionMissing || !strings.Contains(h.Reason, "the companions `group/a`, `group/b`") {
+		t.Fatalf("hold: %+v", h)
+	}
+	st := e.tasks()[specTaskName]
+	items := (&autopilot{st: &st, ap: st.Status.Autopilot}).companionMissingItems()
+	if k := companionMissingKey(items); k != "4:group/a+group/b" {
+		t.Fatalf("prompt key %q", k)
+	}
+	e.mergeItem(1)
+	e.mergeItem(2)
+	e.setMissingCompanions(4, "group/b")
+	e.reconcile()
+	e.reconcile()
+	if h := e.pendingHold(4); h == nil || !strings.Contains(h.Reason, "the companion `group/b`") {
+		t.Fatalf("one missing companion still holds: %+v", h)
+	}
+	e.setMissingCompanions(4)
+	e.reconcile()
+	e.reconcile()
+	if s := e.states()[4]; s != active {
+		t.Fatalf("#4 starts once none is missing: %s", s)
+	}
+}

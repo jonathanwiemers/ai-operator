@@ -15,12 +15,12 @@ import (
 // milestone lacks (aiv1.PauseCompanionMissing): one prompt for all of them,
 // asked once per set of issues and companions.
 
-// missingCompanionItem is one held issue with the companion its plan entry
+// missingCompanionItem is one held issue with the companions its plan entry
 // names.
 type missingCompanionItem struct {
-	iid     int64
-	title   string
-	project string
+	iid      int64
+	title    string
+	projects []string
 }
 
 // companionMissingItems are the pending issues held for a missing companion,
@@ -31,13 +31,13 @@ func (a *autopilot) companionMissingItems() []missingCompanionItem {
 		if it.State != aiv1.AutopilotItemPending || !companionMissingHeld(&it) {
 			continue
 		}
-		m := missingCompanionItem{iid: it.IID, project: a.missingCompanion(it.IID)}
+		m := missingCompanionItem{iid: it.IID, projects: a.missingCompanions(it.IID)}
 		for _, p := range a.st.Status.Plan {
 			if p.IID == it.IID {
 				m.title = p.Title
 			}
 		}
-		if m.project != "" {
+		if len(m.projects) > 0 {
 			out = append(out, m)
 		}
 	}
@@ -46,11 +46,12 @@ func (a *autopilot) companionMissingItems() []missingCompanionItem {
 }
 
 // companionMissingKey is the prompt key of a set of held issues: its sorted
-// "iid:project" pairs. "" for none.
+// "iid:project" pairs, several projects of one issue joined by "+". "" for
+// none.
 func companionMissingKey(items []missingCompanionItem) string {
 	keys := make([]string, 0, len(items))
 	for _, m := range items {
-		keys = append(keys, fmt.Sprintf("%d:%s", m.iid, m.project))
+		keys = append(keys, fmt.Sprintf("%d:%s", m.iid, strings.Join(m.projects, "+")))
 	}
 	return strings.Join(keys, ",")
 }
@@ -82,11 +83,15 @@ func (a *autopilot) buildCompanionMissingPrompt(items []missingCompanionItem, ke
 	var list []string
 	var skip, drop []aiv1.PilotAction
 	for _, m := range items {
-		line := fmt.Sprintf("- #%d %s: needs `%s`", m.iid, inertLine(m.title, 200), inertLine(m.project, 200))
-		if _, why := a.r.resolveCompanion(a.spec, m.project); why != "" {
-			line += " (" + inertLine(why, 300) + ")"
+		needs := make([]string, 0, len(m.projects))
+		for _, project := range m.projects {
+			n := fmt.Sprintf("`%s`", inertLine(project, 200))
+			if _, why := a.r.resolveCompanion(a.spec, project); why != "" {
+				n += " (" + inertLine(why, 300) + ")"
+			}
+			needs = append(needs, n)
 		}
-		list = append(list, line)
+		list = append(list, fmt.Sprintf("- #%d %s: needs %s", m.iid, inertLine(m.title, 200), strings.Join(needs, ", ")))
 		skip = append(skip, aiv1.PilotAction{Tool: "skip", IssueIID: m.iid, Note: "done by hand"})
 		drop = append(drop, aiv1.PilotAction{Tool: "dropIssue", IssueIID: m.iid})
 	}

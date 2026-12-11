@@ -102,7 +102,7 @@ func TestSpecGivesThePlannerTheCompanionAndLabelsItsItems(t *testing.T) {
 		t.Errorf("steps: %v", stepNames(r.run))
 	}
 	home := gl.Default
-	if !home.Issues[1].HasLabel(infraLabel) || repoLabel(home.Issues[2].Labels) != "" {
+	if !home.Issues[1].HasLabel(infraLabel) || len(repoLabelsOf(home.Issues[2].Labels)) != 0 {
 		t.Fatalf("labels: #1 %v, #2 %v", home.Issues[1].Labels, home.Issues[2].Labels)
 	}
 }
@@ -134,7 +134,7 @@ func TestSpecPromptWithoutAllowListIsUnchanged(t *testing.T) {
 			if prompt != want {
 				t.Fatalf("prompt changed:\n got %q\nwant %q", prompt, want)
 			}
-			if l := repoLabel(gl.Default.Issues[1].Labels); l != "" {
+			if l := repoLabelsOf(gl.Default.Issues[1].Labels); len(l) != 0 {
 				t.Fatalf("without an allow-list a repo gave label %q", l)
 			}
 		})

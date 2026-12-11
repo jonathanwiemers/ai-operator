@@ -235,7 +235,8 @@ func TestCompanionSectionCapsTheTree(t *testing.T) {
 	section := companionSection(trees, []planTarget{{Project: "group/listed"}, {Project: "group/limited", Paths: []string{"a/"}}})
 	for _, want := range []string{
 		"## Companion repositories",
-		"Set `repo` on an item to the companion's project only when that issue must change the companion",
+		"may change any number of companion repositories, in the same run",
+		"Put one entry in `repos` on an item for each companion's project, only when that issue really needs to change it",
 		"or another project you are sure the cluster allows",
 		"### Other allowed projects\n\nNo files are shown of these.\n\n- `group/listed`\n- `group/limited` (allowed paths: `a/`)\n",
 		"lands after the home change is released",
@@ -256,7 +257,7 @@ func TestCompanionSectionCapsTheTree(t *testing.T) {
 	}
 }
 
-func TestSpecSchemaHasRepo(t *testing.T) {
+func TestSpecSchemaHasRepos(t *testing.T) {
 	var v struct {
 		Properties struct {
 			Issues struct {
@@ -271,8 +272,9 @@ func TestSpecSchemaHasRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := v.Properties.Issues.Items
-	if _, ok := items.Properties["repo"]; !ok || slices.Contains(items.Required, "repo") {
-		t.Fatalf("repo is an optional item property: %+v", items)
+	repos, ok := items.Properties["repos"].(map[string]any)
+	if _, old := items.Properties["repo"]; !ok || old || repos["type"] != "array" || slices.Contains(items.Required, "repos") {
+		t.Fatalf("repos is an optional array item property, and repo is gone: %+v", items)
 	}
 	b, _ := json.Marshal(PlannedItem{Key: "k"})
 	if strings.Contains(string(b), `"repo"`) {

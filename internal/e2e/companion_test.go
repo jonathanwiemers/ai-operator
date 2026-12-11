@@ -301,7 +301,7 @@ func (e *env) planAndImplement() *aiv1.AgentTask {
 		t.Fatalf("the planner sees the target and the tree of its paths:\n%s", p)
 	}
 	issue := e.home.Issues[2]
-	if issue == nil || !slices.Contains(issue.Labels, "agent-repo::"+infraProject) {
+	if issue == nil || !slices.Contains(issue.Labels, aiv1.RepoLabel(infraProject)) {
 		t.Fatalf("the plan writes #2 with the companion's label: %+v", issue)
 	}
 	e.reconcile() // the queue hands #2 over

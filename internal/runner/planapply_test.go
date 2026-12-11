@@ -156,7 +156,7 @@ func statusOf(err error) int {
 	return 0
 }
 
-const infraLabel = "agent-repo::group/infra"
+const infraLabel = "agent-repo:group/infra"
 
 // testCrossRepo allows group/** except group/secrets.
 var testCrossRepo = CrossRepo{Allowed: []string{"group/**"}, Never: []string{"group/secrets"}}
@@ -183,7 +183,7 @@ func applyRepoPlan(t *testing.T, gl *countingGL, m gitlab.Milestone, spec aiv1.A
 func TestPlanApplySetsTheRepoLabelOnCreateAndUpdate(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
 	applyRepoPlan(t, gl, m, spec, repoPlan("https://gitlab.com/Group/Infra"), "s#1")
-	if !gl.Issues[1].HasLabel(infraLabel) || repoLabel(gl.Issues[2].Labels) != "" {
+	if !gl.Issues[1].HasLabel(infraLabel) || len(repoLabelsOf(gl.Issues[2].Labels)) != 0 {
 		t.Fatalf("created: #1 %v, #2 %v", gl.Issues[1].Labels, gl.Issues[2].Labels)
 	}
 	if !strings.Contains(gl.Issues[1].Description, "<!-- ai-operator:plan-repo=group/infra -->") || strings.Contains(gl.Issues[2].Description, "plan-repo") {
@@ -194,7 +194,7 @@ func TestPlanApplySetsTheRepoLabelOnCreateAndUpdate(t *testing.T) {
 	plan := repoPlan("")
 	plan.Issues[1].Repo = "group/infra"
 	applyRepoPlan(t, gl, m, spec, plan, "s#2")
-	if repoLabel(gl.Issues[1].Labels) != "" || strings.Contains(gl.Issues[1].Description, "plan-repo") {
+	if len(repoLabelsOf(gl.Issues[1].Labels)) != 0 || strings.Contains(gl.Issues[1].Description, "plan-repo") {
 		t.Fatalf("the plan-set label is removed with repo: %v\n%s", gl.Issues[1].Labels, gl.Issues[1].Description)
 	}
 	if !gl.Issues[2].HasLabel(infraLabel) || !strings.Contains(gl.Issues[2].Description, "plan-repo=group/infra") {
@@ -233,7 +233,7 @@ func TestPlanApplyKeepsAnOwnersRepoLabel(t *testing.T) {
 func TestPlanApplyDropsAnUnknownRepo(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
 	applyRepoPlan(t, gl, m, spec, repoPlan("group/secrets"), "s#1")
-	if l := repoLabel(gl.Issues[1].Labels); l != "" || strings.Contains(gl.Issues[1].Description, "plan-repo") {
+	if l := repoLabelsOf(gl.Issues[1].Labels); len(l) != 0 || strings.Contains(gl.Issues[1].Description, "plan-repo") {
 		t.Fatalf("an unknown repo gives no label: %q", l)
 	}
 	var plan *gitlab.Note
@@ -254,7 +254,7 @@ func TestPlanApplyDropsAnUnknownRepo(t *testing.T) {
 	if _, _, _, _, err := applyPlan(context.Background(), logr.Discard(), gl, "g/p", &m, spec, nil, repoPlan("group/infra"), nil, planComment{botID: gl.Bot.ID, runID: "s#1"}); err != nil {
 		t.Fatal(err)
 	}
-	if repoLabel(gl.Issues[1].Labels) != "" || !strings.Contains(gl.IssueNotes[1][0].Body, "cross-repo changes are off") {
+	if len(repoLabelsOf(gl.Issues[1].Labels)) != 0 || !strings.Contains(gl.IssueNotes[1][0].Body, "cross-repo changes are off") {
 		t.Fatalf("no companion without an allow-list: %v %+v", gl.Issues[1].Labels, gl.IssueNotes[1])
 	}
 }
@@ -302,4 +302,15 @@ func TestPlanApplyWritesTheReleaseLineOnce(t *testing.T) {
 	if !strings.HasPrefix(gl.Issues[2].Description, "Build the API.\n\n**Release:**") {
 		t.Fatalf("the planner's line is dropped:\n%s", gl.Issues[2].Description)
 	}
+}
+
+// repoLabelsOf returns the agent-repo labels among labels, in either form.
+func repoLabelsOf(labels []string) []string {
+	var out []string
+	for _, l := range labels {
+		if _, ok := aiv1.RepoLabelProject(l); ok {
+			out = append(out, l)
+		}
+	}
+	return out
 }

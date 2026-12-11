@@ -267,7 +267,7 @@ func keepReleases(plan, prev []aiv1.PlannedIssue, issues []gitlab.Issue, wf aiv1
 // The planner's decisions for an issue go into a comment of the bot on it
 // (planComment), with the reasons and alternatives, so they are discussed and
 // revisited where the rest of the conversation is.
-func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject string, m *gitlab.Milestone, spec aiv1.AgentProjectSpec, repos *planRepos, plan SpecPlan, issues []gitlab.Issue, pc planComment) (created, updated, skipped int, gaps map[string]companionGap, err error) {
+func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject string, m *gitlab.Milestone, spec aiv1.AgentProjectSpec, repos *planRepos, plan SpecPlan, issues []gitlab.Issue, pc planComment) (created, updated, skipped int, gaps map[string][]companionGap, err error) {
 	wf := spec.Workflow
 	byIID := map[int64]*gitlab.Issue{}
 	keyToIID := map[string]int64{}
@@ -296,14 +296,12 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			// No IID, or one not in the milestone: the key decides.
 			iid = keyToIID[item.Key]
 		}
-		var notes []string
-		note, gap, err := repos.resolveRepo(ctx, gl, &item)
+		notes, itemGaps, err := repos.resolveRepos(ctx, gl, &item)
 		if err != nil {
 			return created, updated, skipped, gaps, err
 		}
-		if note != "" {
-			notes = append(notes, note)
-			log.Info("dropped the plan's companion repository", "key", item.Key, "note", note)
+		for _, note := range notes {
+			log.Info("dropped a companion repository of the plan", "key", item.Key, "note", note)
 		}
 		var desc string
 		var missing bool
@@ -319,17 +317,15 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 				continue
 			}
 			add, remove := tierLabelChange(spec, ex, item)
-			repoAdd, repoRemove, planOwned, err := repoLabelChange(ctx, gl, glProject, ex, item.Repo, pc.botID)
+			repoAdd, repoRemove, planOwned, ownerSet, err := repoLabelChange(ctx, gl, glProject, ex, item.Repos, pc.botID)
 			if err != nil {
 				return created, updated, skipped, gaps, err
 			}
 			add = append(add, repoAdd...)
-			if !planOwned {
-				item.Repo = "" // the description records only a label the plan set
-			}
-			if cur := repoLabel(ex.Labels); cur != "" && !slices.Contains(repoRemove, cur) {
-				gap = nil // an owner's label gives the issue its companion
-			}
+			item.Repos = planOwned // the description records only labels the plan set
+			itemGaps = slices.DeleteFunc(itemGaps, func(g companionGap) bool {
+				return slices.Contains(ownerSet, aiv1.NormalizeProject(g.Project)) // an owner's label gives the issue that companion
+			})
 			desc, missing = renderIssue(spec, item, keyToIID)
 			if err := gitlab.RetryTransient(ctx, func() error {
 				_, err := gl.UpdateIssue(ctx, glProject, iid, gitlab.UpdateIssueOptions{Title: item.Title, Description: desc, AddLabels: add, RemoveLabels: append(remove, repoRemove...)})
@@ -338,7 +334,7 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 				return created, updated, skipped, gaps, fmt.Errorf("updating issue #%d: %w", iid, err)
 			}
 			updated++
-			log.Info("issue updated", "iid", iid, "key", item.Key, "repo", item.Repo)
+			log.Info("issue updated", "iid", iid, "key", item.Key, "repos", item.Repos)
 		} else {
 			desc, missing = renderIssue(spec, item, keyToIID)
 			var is *gitlab.Issue
@@ -365,7 +361,7 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			}
 			iid = is.IID
 			created++
-			log.Info("issue created", "iid", iid, "key", item.Key, "profile", item.Profile, "repo", item.Repo)
+			log.Info("issue created", "iid", iid, "key", item.Key, "profile", item.Profile, "repos", item.Repos)
 		}
 		// Decision IDs carry the IID, which is known now. A post that failed
 		// transiently may have been stored: a retry looks for the note.
@@ -377,11 +373,11 @@ func applyPlan(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 			return created, updated, skipped, gaps, err
 		}
 		keyToIID[item.Key] = iid
-		if gap != nil {
+		if len(itemGaps) > 0 {
 			if gaps == nil {
-				gaps = map[string]companionGap{}
+				gaps = map[string][]companionGap{}
 			}
-			gaps[item.Key] = *gap
+			gaps[item.Key] = itemGaps
 		}
 		if missing {
 			unresolved = append(unresolved, pending{item, iid})
@@ -540,8 +536,8 @@ func renderIssue(spec aiv1.AgentProjectSpec, item PlannedItem, keyToIID map[stri
 	if len(item.Decisions) > 0 {
 		b.WriteString("\n_The planning agent's decisions are in a comment below._\n")
 	}
-	if item.Repo != "" {
-		fmt.Fprintf(&b, "\n<!-- ai-operator:plan-repo=%s -->", item.Repo)
+	if len(item.Repos) > 0 {
+		fmt.Fprintf(&b, "\n<!-- ai-operator:plan-repo=%s -->", strings.Join(item.Repos, ","))
 	}
 	// The profile label the plan computed, so an experiment and a re-plan
 	// tell it from labels a human or a command set (plannedLabels).

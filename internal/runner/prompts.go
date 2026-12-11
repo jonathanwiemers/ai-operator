@@ -300,7 +300,7 @@ const specSchemaTemplate = `{
           "dependsOn": {"type": "array", "items": {"type": "string"}, "description": "Keys of issues that must be merged first."},
           "release": {"type": "boolean", "description": "Whether the operator releases the default branch after this issue is merged."},
           "releaseWhy": {"type": "string", "description": "One line: why a release after this issue; empty when release is false."},
-          "repo": {"type": "string", "description": "Companion repository the issue also changes, see the prompt; empty for none."}
+          "repos": {"type": "array", "items": {"type": "string"}, "description": "Other projects the issue also changes, see the prompt; empty for none."}
         }
       }
     }
@@ -425,8 +425,13 @@ type PlannedItem struct {
 	// merged; ReleaseWhy is the one-line reason it needs.
 	Release    bool   `json:"release"`
 	ReleaseWhy string `json:"releaseWhy,omitempty"`
-	// Repo is the companion repository the issue changes too, one of the
-	// milestone's; empty for none.
+	// Repos are the companion repositories the issue changes too; empty for
+	// none.
+	Repos []string `json:"repos,omitempty"`
+	// Repo is one companion repository, as plans wrote it before repos.
+	// applyPlan reads it as one more entry of Repos.
+	//
+	// Deprecated: removed after one release.
 	Repo string `json:"repo,omitempty"`
 }
 
