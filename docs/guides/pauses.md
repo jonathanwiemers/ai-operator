@@ -349,23 +349,23 @@ With interventions left, the pilot restarts the run itself and the milestone doe
 #### `companionMissing`
 
 The plan gives an issue a [companion](../concepts/glossary.md#companion-repository)
-that the milestone has no `/agent repo` line for. The issue is created but
-held before it starts, at any limit, and the milestone does not pause:
-issues that wait only for it wait too, and the others go on. `/agent resume`
-does not lift this hold. See
-[When the plan needs a companion the milestone lacks](cross-repo-changes.md#when-the-plan-needs-a-companion-the-milestone-lacks).
+that the cluster refuses: it is not allowed or never-listed, it is the
+home project, or GitLab does not find it. A plan that names an allowed
+project creates no hold. The issue is created but held before it starts,
+at any limit, and the milestone does not pause: issues that wait only for
+it wait too, and the others go on. `/agent resume` does not lift this hold.
+See
+[When the plan names a refused project](cross-repo-changes.md#when-the-plan-names-a-refused-project).
 
-It ends by itself once the milestone has the companion's repo line and the
-new plan gives the issue its companion: it then runs as a companion change.
+It ends by itself once a new plan gives the issue a companion the cluster
+allows, for example after you allowed the project in the chart and the
+milestone was planned again. The issue then runs as a companion change.
 
-The operator asks the owners once, in one prompt for all held issues:
-*Add `/agent repo <project>` and re-plan*, *Do it by hand* (the issues are
-skipped), *Drop the issues* (closed with a comment and skipped) or *Decide
-later*. Only owners can answer. You can also:
+The operator asks the owners once, in one prompt for all held issues, with
+three answers: *Do it by hand* (recommended; the issues are skipped),
+*Drop the issues* (closed with a comment and skipped) or *Decide later*.
+Only owners can answer. You can also:
 
-- Add `/agent repo <project>` (with `merge` to let autopilot merge it) to
-  the milestone description: the milestone is planned again. This works only
-  for one of the project's `spec.crossRepo.targets`.
 - Make the change by hand, set `agent::done` on the issue and close it: it
   counts as merged. Closed otherwise, it counts as skipped.
 - `/agent skip #N`, or *Skip*: the issue is skipped and autopilot goes on.

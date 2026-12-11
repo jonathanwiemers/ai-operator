@@ -3808,43 +3808,59 @@ applies to production should not get one. Big two-sided work keeps using
 two AgentProjects with issues linked `is_blocked_by`; there is no
 coordinator across AgentProjects. **One companion per issue.**
 
-**Three gates, all required.** Nothing about a companion is decided by a
-model.
+**One gate: the cluster.** Nothing about a companion is decided by a
+model, and no AgentProject or milestone line is needed (spec
+[Agents change any allowed project](../specs/any-allowed-project.spec.md)).
+`aiv1.ResolveCompanion` (`api/v1alpha1/crossrepo.go`) grants a project
+when `--cross-repo-allowed-projects` (Helm `crossRepo.allowedProjects`,
+empty by default, which turns the feature off) matches it,
+`--cross-repo-never-projects` does not (the never-list wins), and it is
+not the home project; the planner also asks GitLab whether it exists. It
+returns the companion's effective `paths`: the union of the matching
+`--cross-repo-path-limits` entries (`aiv1.PathLimit`, JSON
+`[{project, paths}]`, parsed and checked by `ParsePathLimits` at startup,
+each pattern through `crossRepoPathProblems`: no `.gitlab-ci.yml`, no
+`.gitlab/`, not the whole tree), or empty, which means the whole tree minus
+the runner's fixed guard. Every operator and runner user (`milestoneRepos`,
+`syncCompanion`, `command.Apply`, `mergeSwitches`, the `companionMissing`
+prompt, `buildPod`, `resolveRepo`, the plan chat and the GitLab guard's
+`Policy`) resolves through it.
 
-1. The cluster: `--cross-repo-allowed-projects` (Helm
-   `crossRepo.allowedProjects`), empty by default, which turns the feature
-   off.
-2. The AgentProject: `spec.crossRepo.targets[]` with `project`, `paths`
-   (the allow-list), `autoMerge` (the ceiling for autopilot, default
-   `false`) and `tokenSecretRef`. `ValidateCrossRepo`
-   (`api/v1alpha1/crossrepo.go`) drops a target outside the allow-list, the
-   home project, one on the never-list (`--cross-repo-never-projects`), a
-   repeated one, and one whose `paths` is empty or matches
-   `.gitlab-ci.yml`, `.gitlab/` or the whole tree (`internal/pathspec`);
-   condition `CrossRepoReady` names them (see
-   [AgentProject reference](../reference/agentproject.md#speccrossrepo)). Every use of the
-   targets goes through `crossRepoTargets`, so a dropped target counts
-   nowhere.
-3. The issue: a milestone line `/agent repo <path|url> [merge]`
-   (`rules.Repos`, `internal/rules/repo.go`; part of the description hash,
-   so a change re-plans; an ignored line is named once on the tracking
-   issue, `status.autopilot.repoNotices`). The planner sees the lines'
-   targets with their paths and a short tree of the files under them, and
-   sets `repo` on the plan items that need one; `applyPlan` writes the
-   scoped label `agent-repo::<project>`. Outside such a milestone an owner's
-   `/agent repo <project>` or `/agent repo none` (a routing command like
-   `/agent use`, `internal/command/routing.go`, through `commandGate`) sets
-   or clears the label. A label counts under a milestone line for its
-   project, or when an owner or the bot added it (the issue's label events,
-   `syncCompanion` in `internal/controller/repos.go`); otherwise the issue
-   is told once and the label is ignored.
+`spec.crossRepo` on AgentProjects and set templates is ignored:
+`CrossRepoReady=False`, reason `Ignored`, while the field is set, no
+condition otherwise; sets drop no target (`droppedTargets` stays empty).
+The CRD types stay until the next milestone removes them, so manifests that
+still carry the field keep applying.
+
+The issue gets a companion from:
+
+1. the planner: it sees `status.companionProjects` (the allowed projects,
+   refreshed at most every 15 minutes, at most 200, newest activity first;
+   not a gate) and the file trees of projects pinned by a milestone line
+   `/agent repo <path|url> [merge]` (`rules.Repos`, `internal/rules/repo.go`;
+   part of the description hash, so a change re-plans; `merge` is parsed and
+   ignored). It sets `repo` on the plan items that need one; `resolveRepo`
+   grants any project the gate allows and `applyPlan` writes the scoped
+   label `agent-repo::<project>`. A refused project is a `companionGap`:
+   the plan comment names the reason and autopilot holds the issue
+   `companionMissing` (prompt: *Do it by hand*, *Drop the issues*, *Decide
+   later*);
+2. an owner's `/agent repo <project>` or `/agent repo none` (a routing
+   command like `/agent use`, `internal/command/routing.go`, through
+   `commandGate`), which sets or clears the label.
+
+A label counts for a granted project when an owner or the bot added it
+(the issue's label events, `syncCompanion` in
+`internal/controller/repos.go`), or under a milestone line for its project;
+otherwise the issue is told once, with the reason, and the label is ignored.
 
 From a label that counts the operator writes `AgentTask.spec.companion`
 (`project`, `paths`, `branch` `agent/<home-slug>-<iid>-<slug>`,
-`autoMerge`); the runner only reads it. `autoMerge` is set only when the
-milestone line has `merge`, the milestone is on autopilot and the target
-has `autoMerge: true`, so a companion an owner gave an issue by command is
-never merged by autopilot.
+`autoMerge`); the runner only reads it. `autoMerge` is true exactly when
+the home issue's milestone is on autopilot; `mergeSwitches` checks again at
+merge time that the milestone is still on autopilot and the project still
+allowed. Every companion uses the home token (`spec.gitlab.tokenSecretRef`,
+`GITLAB_COMPANION_TOKEN` in the runner only).
 
 **Two trees, one trust model.** The runner keeps a second bare mirror
 (`/runner/mirrors/<slug>.git`) and the agent a second checkout
@@ -3934,11 +3950,11 @@ merge cannot be checked is kept for the next poll.
 
 * Who merges a ready entry (`internal/controller/companions_merge.go`):
   `mergeSwitches` re-reads the milestone (`GetMilestone` by the entry's
-  `milestoneID`) and needs the entry's `autoMerge`, the milestone's
-  `/agent repo <project> merge` line, its autopilot marker
-  (`milestoneSelection`) and a valid target with `autoMerge`, the same
-  check the guard's policy is built from, so the guard never refuses in
-  normal operation. With all of them the entry is `merging`: mark ready,
+  `milestoneID`) and needs the entry's `autoMerge`, a milestone that is
+  still open and on autopilot (`milestoneSelection`), and a project
+  `ResolveCompanion` still grants, the same gate the guard's policy is
+  built from, so the guard never refuses in normal operation. The
+  milestone line's `merge` word plays no part. With all of them the entry is `merging`: mark ready,
   one merge request pipeline if the head has none (only a 400/422 answer
   counts as "none possible", and even then it waits
   `ci.noPipelineTimeout`; 401/403 go to the owners, anything else is
@@ -3985,25 +4001,23 @@ merge cannot be checked is kept for the next poll.
   again (one recorded after done, its issue finished by hand) and does not
   close the milestone while there are any.
 
-**Target rules behind `spec.crossRepo`** (user side in
-[`spec.crossRepo`](../reference/agentproject.md#speccrossrepo)). `project`
-is compared case-insensitively, without leading or trailing `/`. In
-`paths` a leading or inner `/` anchors a pattern to the root, and one
-without matches a name at any depth; refused are `!`, absolute paths, `.`
-and `..`, character classes, backslashes, a leading `#` and surrounding
-whitespace. A pattern covers the whole tree when it matches a top-level
-file or a file in any top-level directory (`*`, `**`). `CrossRepoReady` is
-`True` (`TargetsValid`) or `False` (`InvalidTargets`, message
-`dropped: <project>: <why>; …`), and absent without `spec.crossRepo`. A
-dropped target counts for no milestone line, label, token or guard
-permission. The companion token goes into the runner only, as
-`GITLAB_COMPANION_TOKEN`. The cluster lists are the operator flags
-`--cross-repo-allowed-projects` and `--cross-repo-never-projects` (comma
-separated), set from the chart's `crossRepo.*`. Their entries are full paths or
-globs of `internal/projectglob` (`*` within a segment, `**` across segments,
-anchored, case-insensitive), matched by `ValidateCrossRepo`; the operator
-refuses to start on an invalid glob, and an invalid entry that still reaches
-`ValidateCrossRepo` is compared as an exact path.
+**Gate and path-limit rules** (user side in the
+[chart values](../../charts/ai-operator/README.md#values)). A project is
+compared case-insensitively, without leading or trailing `/`. The cluster
+lists are the operator flags `--cross-repo-allowed-projects` and
+`--cross-repo-never-projects` (comma separated), set from the chart's
+`crossRepo.*`. Their entries are full paths or globs of
+`internal/projectglob` (`*` within a segment, `**` across segments,
+anchored, case-insensitive), matched by `ResolveCompanion`; the operator
+refuses to start on an invalid glob. `--cross-repo-path-limits` is JSON
+(`crossRepo.pathLimits`, rendered only when not empty); the runner reads it
+as `AI_CROSS_REPO_PATH_LIMITS`. In a limit's `paths` a leading or inner `/`
+anchors a pattern to the root, and one without matches a name at any
+depth; refused are `!`, absolute paths, `.` and `..`, character classes,
+backslashes, a leading `#` and surrounding whitespace. A pattern covers the
+whole tree when it matches a top-level file or a file in any top-level
+directory (`*`, `**`). The companion token (the home token) goes into the
+runner only, as `GITLAB_COMPANION_TOKEN`.
 
 **The build version.** The operator knows its release from the build: the
 Dockerfile's `ARG VERSION` (default `dev`) is linked in as `main.version`
@@ -4019,16 +4033,17 @@ What the user guide ([Cross-repo changes](../guides/cross-repo-changes.md))
 leaves out, from the old usage page:
 
 * **Lines and labels.** A malformed `/agent repo` line, or one whose project
-  is no valid target, is named once on the tracking issue
+  the cluster refuses, is named once on the tracking issue
   (`status.autopilot.repoNotices`) when there is one; otherwise only the
   operator log and the spec task's `spec.repos[].problem` say so. The
-  planner reads at most 200 files under the allowed `paths` of all the
-  milestone's companions together (through the GitLab API). The plan's
-  `agent-repo::<project>` label is recorded in the issue description; a
-  `repo` that is none of the milestone's companions gives no label, and the
-  issue's plan comment says so. On a re-plan a label the plan set follows
+  planner reads at most 200 files of the pinned projects together (through
+  the GitLab API): under the path limit when one matches, else the top two
+  levels. The plan's `agent-repo::<project>` label is recorded in the issue
+  description; a `repo` the cluster refuses gives no label, and the issue's
+  plan comment names the reason. On a re-plan a label the plan set follows
   the plan (replaced, or removed when the item drops `repo`); a label an
-  owner set stays. Without such lines the planner's prompt is unchanged.
+  owner set stays. With an empty allow-list the planner's prompt is
+  unchanged.
 * **The checkout.** The companion branch is checked out on its remote head
   if it exists, else on the companion's default branch. The companion's
   changes are committed after the implementer and each fix round, and with
@@ -4202,10 +4217,9 @@ flowchart LR
   to `/workspace/repos/<slug>` itself. Any other value (a path, `..`, an
   invalid slug) is refused, and merging the base is refused for a
   companion. The runner never sends a directory.
-* The companion's token (the target's `tokenSecretRef`, default
-  `spec.gitlab.tokenSecretRef`) is `GITLAB_COMPANION_TOKEN` in the runner
-  container only. The operator sets it only while the companion's project
-  is a valid target; a pod whose companion changed is replaced between
+* The companion's token (`spec.gitlab.tokenSecretRef`, the home token) is
+  `GITLAB_COMPANION_TOKEN` in the runner container only. The operator sets
+  it only while `ResolveCompanion` grants the companion's project; a pod whose companion changed is replaced between
   runs (annotation `ai.wiemers.me/companion`). A run whose pod has no token
   for its companion leaves the companion out and says so in its report.
 * The implementer call names the companion by its slug
@@ -4221,7 +4235,8 @@ flowchart LR
   `merge-base(origin/<default>, head)..head`; a merge commit in it is
   refused. Each commit and the net diff are listed with
   `git diff-tree -r -z --raw --no-renames`, so a rename shows both paths.
-  Every path must match the target's `paths` (`internal/pathspec`), no
+  Every path must match the companion's `paths` (`internal/pathspec`) when
+  it has any (empty: the whole tree), no
   path may be or lie in `.gitlab-ci.yml`, `.gitlab/` or `.gitmodules`, and
   no new mode may be `120000` (symlink) or `160000` (submodule). The new
   blobs of all commits (`git cat-file --batch-check`) may add up to 1 MiB
@@ -4231,21 +4246,21 @@ flowchart LR
   so a `refs/heads/<branch>` an earlier run left in the mirror does not
   count.
 * A task that lost `spec.companion` while `status.run.companion` still
-  records its merge request keeps the companion token and the guard's target
-  (merges refused) until a run has closed it, if the project is still a
-  valid target.
+  records its merge request keeps the companion token and the guard's
+  permission (merges refused) until a run has closed it, if the project is
+  still granted.
 
 **What the agent can read across repositories.** With a companion, the
 agent container holds a full checkout of the companion's default branch and
 branch, and the reviewers read its diff. That is accepted only for
 repositories without plaintext secrets: an infra repository with
 SealedSecrets (encrypted, decryptable only in the cluster) and the public
-sealing certificate qualifies. A target's `paths` limit what the agent may
+sealing certificate qualifies. A path limit narrows what the agent may
 **change**, not what it can read: the whole checkout is in the container.
 A project on the cluster's never-list (`--cross-repo-never-projects`, Helm
 `crossRepo.neverProjects`, e.g. a repository whose files hold plaintext
-secrets) is never a valid target, even when the allow-list names it, so no
-pod ever gets a checkout or a token for it. The agent container still
+secrets) is never granted, even when the allow-list names it, so no pod,
+planner tree, prompt list or `status.companionProjects` ever gets it. The agent container still
 gets no GitLab token for either project, and companion trees move by git
 bundle only. Agent prose in a merge request description cannot forge or
 remove the links between home and companion merge requests (see
@@ -4259,15 +4274,16 @@ not options on the Free plan, so the gates live in the operator and the
 runner, which restrict themselves (`internal/gitlab/guard.go`):
 
 * Their GitLab clients are wrapped by `gitlab.Guard` with a policy built
-  only from `spec.gitlab.project` and the targets `ValidateCrossRepo`
-  accepts. The runner narrows it to the task's `spec.companion` (without
-  one, to the companion `status.run.companion` records, merges refused).
-  A project on the never-list is never a target.
-  * A merge is allowed in the home project, or in a target with `autoMerge`.
-    In the runner, the task's resolved `autoMerge` must allow it too.
+  only from `spec.gitlab.project` and the cluster's allow and never lists
+  (`NewPolicy`). The runner narrows it to the task's `spec.companion`
+  (`ForCompanion`; without one, to the companion `status.run.companion`
+  records, merges refused). A project on the never-list is never allowed.
+  * A merge is allowed in the home project, or in the task's companion when
+    its `autoMerge` is set.
   * Creating, updating or rebasing a merge request, starting or retrying a
     pipeline, and creating a release (its tag), are allowed in the home
-    project and its targets.
+    project and the allowed projects; the runner allows only its own
+    companion.
   * Deleting a branch is allowed only for `agent/` branches there, and never
     for the project's default branch.
   * Reads and issue and note writes are not guarded: links and comments in
@@ -4283,8 +4299,8 @@ runner, which restrict themselves (`internal/gitlab/guard.go`):
 A refusal is a `*gitlab.GuardError`, which is not retried, and is logged at
 info with `project`, `op` and `reason`. Every refusal has a unit test
 (`internal/gitlab/guard_test.go` for the wrapper,
-`TestMirrorRefusesPushes` in `internal/runner/git_test.go` for the mirror): a merge in a project that is no target,
-a merge in a target without `autoMerge`, a push to a default branch or to a
+`TestMirrorRefusesPushes` in `internal/runner/git_test.go` for the mirror): a merge in a project that is not allowed or not the task's companion,
+a companion merge without `autoMerge`, a push to a default branch or to a
 branch outside `agent/`.
 
 **Read-only roles are no sandbox.** Reviewers, the planner and the describer
@@ -4808,7 +4824,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `hack/research-migrate`, `hack/research-seed.sql` | `make research-seed`: a local database with seeded results for the UI's research pages |
 | `internal/gitlab` | minimal REST client with retries; `gitlabfake` for tests |
 | `internal/gitlab/guard.go` | the merge/push guard around the GitLab client |
-| `api/v1alpha1/crossrepo.go`, `internal/pathspec` | cross-repo: `spec.crossRepo` targets, `ValidateCrossRepo` (allow-list and never-list), the `status.companions` types; the gitignore-style matcher of `paths` |
+| `api/v1alpha1/crossrepo.go`, `internal/pathspec` | cross-repo: `ResolveCompanion` (allow-list, never-list, path limits), `PathLimit`/`ParsePathLimits`, the ignored `spec.crossRepo` types, the `status.companions` types; the gitignore-style matcher of `paths` |
 | `internal/rules/repo.go`, `internal/command/routing.go`, `internal/controller/repos.go` | the `/agent repo` milestone line, the owner command, the `agent-repo::` label rule and `AgentTask.spec.companion` |
 | `internal/runner/companion*.go` | the companion mirror and checkout, the path check, the companion push and merge request, the combined reviewer diff |
 | `internal/controller/companion_gate.go`, `companions.go`, `companions_merge.go`, `companions_queue.go` | the companion in the home merge gate, landing by rule, who merges, the queue rule |

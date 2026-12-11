@@ -69,12 +69,39 @@ GitLab has wider rights:
   default branch, never with force, and no tags. (One exception: the runner
   may fold the agent's own checkpoint commits on its branch.) The only tags
   are the releases the operator creates through the GitLab API.
-- They merge only in your project, or in a
-  [companion repository](glossary.md#companion-repository) you allowed to
-  merge, and on autopilot only after the merge gate.
+- They merge only in your project, after the merge gate on autopilot, or
+  in the issue's [companion repository](glossary.md#companion-repository),
+  as below.
 - They delete only `agent/` branches.
 - A model never decides to merge. The operator merges by rule: CI green,
   review clean, the head unchanged.
+
+### Companion repositories
+
+An issue may change one other project, its companion. Only the cluster
+decides which projects can be one, in the chart, never an agent or a
+project's configuration:
+
+- **The allow-list** `crossRepo.allowedProjects` names them, by full path or
+  glob. Empty, it turns cross-repo changes off.
+- **The never-list** `crossRepo.neverProjects` wins over the allow-list. Put
+  every repository there whose content must stay out of agent pods, for
+  example one that holds live secrets. A never-listed project reaches no
+  pod, no planner prompt and no project list.
+- **Path limits** `crossRepo.pathLimits` keep changes in a matching project
+  inside the folders you list. Without one, a change may touch the whole
+  tree except the fixed guard.
+- **The fixed guard** holds for every companion: no change to
+  `.gitlab-ci.yml`, `.gitlab/` or `.gitmodules`, no symlink, no submodule,
+  no merge commit, at most 1 MiB of added or changed files. The runner
+  checks every commit before any push.
+
+In another project, the runner and the operator write merge requests,
+pipelines and branches only for the issue's own companion, and refuse any
+project the cluster does not allow. A companion uses the home project's
+token, held by the runner; the agent container holds no token. Autopilot
+merges a companion only while its milestone is on autopilot, and only after
+the home change is live. Otherwise the owners merge it.
 
 The [pilot](glossary.md#pilot) runs in a pod with the same two containers,
 and it cannot merge, push or close issues either. Its actions go through the
@@ -164,10 +191,9 @@ All secrets are Kubernetes Secrets in your cluster. You name them in the
 
 | Secret | Named in | Who gets it |
 |--------|----------|-------------|
-| GitLab token | `spec.gitlab.tokenSecretRef` | the operator and the runner |
+| GitLab token | `spec.gitlab.tokenSecretRef` | the operator and the runner, also for a [companion repository](glossary.md#companion-repository) |
 | Model credentials | `spec.agents.credentialsSecretName` | the agent container |
 | Webhook secret | `spec.webhook.secretRef` | the operator |
-| Token of a companion repository | `tokenSecretRef` of the target in `spec.crossRepo.targets` | the runner, only while the target is allowed |
 | Desk login (OIDC client, session key) | `ui.oidc.existingSecret` | the Desk |
 | Desk's GitLab app, or a fixed token for one user | `ui.gitlab.existingSecret` | the Desk |
 | Research database logins | `spec.research.writerSecret`, chart values under `research.database` and `ui.chat` | the runner of a research pod, the operator, the Desk |
@@ -198,7 +224,7 @@ to the user.
 The identity is not a secret. It reaches the agent container as environment
 variables, but no token does. A
 [companion repository](glossary.md#companion-repository) gets commits with
-the home project's identity, also when its token belongs to another user.
+the home project's identity and token.
 To see the identity, run `kubectl get agentproject -o yaml` and read
 `status.botGitName` and `status.botGitEmail`.
 

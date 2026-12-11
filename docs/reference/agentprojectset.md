@@ -111,7 +111,12 @@ The set merges `spec` onto `template` as a JSON Merge Patch (RFC 7386):
 - Objects merge key by key, at every depth.
 - `null` deletes the template's key.
 - Lists and plain values replace the template's: an entry's
-  `crossRepo.targets` is the whole list.
+  `agents.credits` is the whole list.
+
+A template's or entry's `crossRepo` is ignored, like
+[`spec.crossRepo`](agentproject.md#speccrossrepo) on an AgentProject, and
+will be removed: delete it. The cluster alone decides which projects an issue
+may change.
 
 The set then decodes the result as strictly as the template. The merged
 spec still needs `webhook.enabled`, `webhook.secretRef` and `webhook.url`.
@@ -139,7 +144,7 @@ then on the dormant rules apply: without work it goes after `dormantAfter`.
 | `lastDiscoveryTime` | When the set last listed the group. |
 | `counts` | Projects per state: `active`, `dormant`, `excluded`, `explicit`, `nameTaken`. |
 | `projects` | One entry per matched project: `path`, `state`, `child`, `reason`, `lastActiveTime`, the hash of its active `milestones`, `milestonesTruncated` (20 or more active milestones: the hash may miss a change, so its AgentProject lists them itself), and `hookID` and `hookCheckedAt` of the set's own hook on a dormant project. |
-| `droppedTargets` | Template `crossRepo` targets that `exclude` matches. The set leaves them out of its children. |
+| `droppedTargets` | Always empty: the template's `crossRepo` is ignored, so the set drops no target. The field will be removed with `crossRepo`. |
 | `complexity` | `score` and `limit` of the last GraphQL query. |
 
 Entry states:

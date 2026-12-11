@@ -73,7 +73,7 @@ In the Desk, the issue's task page has a chat with the agent and buttons for
 | `/agent effort default` | Back to the effort of the issue's profile. |
 | `/agent budget <usd>` | The issue's [budget](../concepts/glossary.md#budget) in USD on an autopilot milestone, in place of the project's `budget.perIssueUSD`. Example: `/agent budget 40`. Once the issue's calls cost that much, autopilot pauses. Raising it above the spend resumes it on the next poll. |
 | `/agent budget default` | Back to the project's `budget.perIssueUSD`. |
-| `/agent repo <project>` | The issue changes a [companion repository](../concepts/glossary.md#companion-repository) too. Example: `/agent repo my-group/infra/cluster` (a path or a GitLab URL). It sets the label `agent-repo::<project>`. The project must be one of the `AgentProject`'s `spec.crossRepo.targets`; otherwise the reply lists them. Autopilot merges such a companion only with a milestone line `/agent repo <project> merge`. |
+| `/agent repo <project>` | The issue changes a [companion repository](../concepts/glossary.md#companion-repository) too. Example: `/agent repo my-group/infra/cluster` (a path or a GitLab URL). It sets the label `agent-repo::<project>`, with or without a milestone line. The project must be one the cluster allows (`crossRepo.allowedProjects`, minus `crossRepo.neverProjects`), other than this one; otherwise the reply names the reason. On an autopilot milestone, autopilot merges the companion's merge request; otherwise the owners are asked to. |
 | `/agent repo none` | The issue has no companion repository. |
 
 `use`, `effort`, `budget` and `repo` start no run of their own. The operator
@@ -345,7 +345,7 @@ line. The operator reads them on every poll. See
 | `/agent budget 5` | The milestone's budget in USD (decimals allowed, above 0). Once its calls cost that much, autopilot pauses; a running call finishes. Raising it above the spend, or removing the line, resumes on the next poll. An invalid value means no budget. It needs the research database. At 80 % and at the pause the owners get a budget prompt in the Desk. |
 | `/agent parallel 2` | Up to 2 issues run at the same time (1 to 10), in place of the project's `autopilot.maxParallel` (default 3). With `1`, a problem of an issue pauses the milestone instead of holding the issue. Only the first such line counts. |
 | `/agent followup-of 12 1 3` | This milestone takes over follow-ups 1 and 3 of milestone %12's retrospective (`%12` works too; numbers 1 to 9). The first milestone to name a follow-up keeps it. A bad line or number gets one comment on the tracking issue. |
-| `/agent repo my-group/infra/cluster [merge]` | The milestone's issues may change this companion repository, one line per project. With `merge`, autopilot may merge the companion's merge request, if its target has `autoMerge: true`. A bad line is named once on the tracking issue. |
+| `/agent repo my-group/infra/cluster [merge]` | Optional: pins this [companion repository](../concepts/glossary.md#companion-repository) into the planner's list, with its file tree, one line per project. Issues may change any project the cluster allows without a line. A label anyone but an owner or the bot set counts only under a line. `merge` is accepted and ignored: autopilot merges every companion of an autopilot milestone. A bad line is named once on the tracking issue. |
 
 Changing `owners`, `owner-subjects`, `rule`, `budget`, `parallel` or
 `followup-of` does not re-plan. `spec` changes and `repo` lines are part of

@@ -104,17 +104,17 @@ milestone.
 
 ### Companion repositories
 
-When the project allows [companion repositories](../concepts/glossary.md#companion-repository),
-the agent names in each draft the companions whose files it changes. The
-draft's tab shows them as badges, for example `jo.wiemers/infra/cluster`.
+When the cluster allows [companion repositories](../concepts/glossary.md#companion-repository),
+the plan chat sees the projects an issue may change. The agent names in
+each draft the companions whose files it changes, and the draft's tab shows
+them as badges, for example `jo.wiemers/infra/cluster`.
 
-*Create milestone* lists the project's companions, each with a checkbox and
-a *merge* switch. The draft's companions are checked, and *merge* starts as
-the companion's `autoMerge`. Each checked one adds a line such as
-`/agent repo jo.wiemers/infra/cluster merge`, which replaces a repo line
-for it in your text. **Create all** adds each draft's companions the same
-way, without switches. A project without companions shows none of this.
-See [Cross-repo changes](cross-repo-changes.md).
+Your milestone needs no line for them: the planner gives an issue any
+allowed project its change needs. *Create milestone* and **Create all** add
+no repo lines. If you want the planner to see a project's files, pin it
+with a line such as `/agent repo jo.wiemers/infra/cluster`: the planner then
+gets its file tree, under its path limit or the top two levels. See
+[Cross-repo changes](cross-repo-changes.md).
 
 ### Build on the queue
 

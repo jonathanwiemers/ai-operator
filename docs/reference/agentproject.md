@@ -328,43 +328,30 @@ The receiver itself is a chart setting (`webhook.*`, see the
 
 ## `spec.crossRepo`
 
-The [companion repositories](../concepts/glossary.md#companion-repository)
-an issue may change in the same run as its own project. See
-[Cross-repo changes](../guides/cross-repo-changes.md). Three gates must
-agree: the cluster allows the project, the AgentProject names it here, and
-a milestone line `/agent repo <project> [merge]` (or an owner's
-`/agent repo <project>` on the issue) gives it to an issue.
+Ignored, and removed in a later release: delete it. The cluster alone decides
+which [companion repositories](../concepts/glossary.md#companion-repository)
+an issue may change, see
+[Cross-repo changes](../guides/cross-repo-changes.md).
 
-```yaml
-spec:
-  crossRepo:
-    targets:
-      - project: my-group/infra/cluster
-        paths:
-          - clusters/my-cluster/applications/shop/
-        autoMerge: true
-        # tokenSecretRef: {name: gitlab-infra, key: token}
-```
+An AgentProject that still has `spec.crossRepo` shows the condition
+`CrossRepoReady=False`, reason `Ignored`, message
+`spec.crossRepo is ignored and will be removed: delete it`. Its `targets`,
+`paths`, `autoMerge` and `tokenSecretRef` change nothing. Without the field
+there is no such condition.
 
-`targets` (at least one):
+The cluster's side is set in the chart: `crossRepo.allowedProjects` (empty turns cross-repo changes off), `crossRepo.neverProjects`, `crossRepo.pathLimits` and `selfProject`, see the [chart values](../../charts/ai-operator/README.md#values). The two lists (the operator's `--cross-repo-allowed-projects` and `--cross-repo-never-projects` flags) take full paths or globs, `*` within a path segment and `**` across segments, like the `include` of an [AgentProjectSet](agentprojectset.md); the never-list wins.
 
-| Field | Meaning | Default |
-|-------|---------|---------|
-| `project` | The companion's full path, compared without case. | – |
-| `paths` | The paths a companion change may touch, at least one, written like `.gitignore` lines: `*` and `?` within a name, `**` across folders, a trailing `/` for a folder. No `!`, no `[ ]`, no `..`, no absolute paths. | – |
-| `autoMerge` | Only with it may a milestone's `/agent repo <project> merge` let autopilot merge the companion's merge request. Otherwise the owners are asked to merge it. | `false` |
-| `tokenSecretRef` | `{name, key}` of a Secret with a token for the companion project. The agent never sees it. | `spec.gitlab.tokenSecretRef` |
+### `status.companionProjects`
 
-A target is dropped, and used nowhere, when the cluster does not allow its
-project, when it is the home project or on the cluster's never-list, when
-it repeats an earlier target, or when `paths` is empty, does not compile,
-or covers `.gitlab-ci.yml`, `.gitlab/` or the whole tree. The condition
-`CrossRepoReady` names each dropped target and why. The runner also refuses
-a companion change outside `paths`, in `.gitlab-ci.yml`, `.gitlab/` or
-`.gitmodules`, with a symlink or submodule, or with more than 1 MiB of new
-files.
+Status, read only: the projects an issue of this project may change, by
+full path, newest activity first, at most 200. The operator lists the
+allowed projects, leaves out archived projects, the home project and
+never-listed projects, and refreshes the list at most every 15 minutes
+(`status.companionProjectsAt`, the time of the last refresh). With an empty
+allow-list the list is empty.
 
-The cluster's side is set in the chart: `crossRepo.allowedProjects` (empty turns cross-repo changes off), `crossRepo.neverProjects` and `selfProject`, see the [chart values](../../charts/ai-operator/README.md#values). The two lists (the operator's `--cross-repo-allowed-projects` and `--cross-repo-never-projects` flags) take full paths or globs, `*` within a path segment and `**` across segments, like the `include` of an [AgentProjectSet](agentprojectset.md); the never-list wins.
+The planner, the plan chat and the Desk read it. It is not a gate: a project
+the cluster allows counts even when the list misses it.
 
 ## Other `spec` fields
 

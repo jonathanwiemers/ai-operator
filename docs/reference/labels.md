@@ -101,10 +101,12 @@ Each of these has a command too, so you can also set it with a comment.
   profile, model or effort label that a human set, also on a re-plan. On a
   draft it replaces its own profile label with its new pick. See
   [tier](../concepts/glossary.md#tier).
-- **Companion labels need a reason:** an `agent-repo::` label counts only
-  when the milestone has a line `/agent repo <project>`, or when an
-  [owner](../concepts/glossary.md#owner) or the operator set it. Otherwise it
-  is ignored with one notice. A companion label the planner set is replaced
+- **Companion labels need a reason:** an `agent-repo::` label counts for a
+  project the cluster allows when an [owner](../concepts/glossary.md#owner)
+  or the operator set it, with or without a milestone line. Anyone else's
+  label counts only when the milestone has a line `/agent repo <project>`.
+  Otherwise, or for a project the cluster refuses, it is ignored with one
+  notice. A companion label the planner set is replaced
   on a re-plan; one an owner set stays.
 
 ## Labels the operator sets
