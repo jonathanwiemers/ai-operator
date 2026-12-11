@@ -108,6 +108,9 @@ spec:
                   (Implement tasks), written by the operator from the issue's
                   agent-repo label once it counts; unset without one. The runner only
                   reads it. Changing it requests no run.
+
+                  Deprecated: read through CompanionList(); removed after one release.
+                  It is read as a one-entry list while Companions is empty.
                 properties:
                   autoMerge:
                     description: |-
@@ -137,6 +140,50 @@ spec:
                 - branch
                 - project
                 type: object
+              companions:
+                description: |-
+                  Companions are the companion repositories the issue changes too
+                  (Implement tasks), one per project, written by the operator from the
+                  issue's agent-repo labels that count; empty without one. The runner
+                  only reads them. Changing them requests no run. Read them through
+                  CompanionList, which falls back to the deprecated Companion.
+                items:
+                  description: |-
+                    CompanionSpec is the companion repository an implement task changes in
+                    the same run as its home project (docs/specs/cross-repo-changes.spec.md).
+                  properties:
+                    autoMerge:
+                      description: |-
+                        AutoMerge: autopilot may merge the companion's merge request. True
+                        exactly when the home issue's milestone is on autopilot.
+                      type: boolean
+                    branch:
+                      description: |-
+                        Branch is the work branch in the companion project,
+                        "agent/<home-slug>-<iid>-<slug>".
+                      type: string
+                    paths:
+                      description: |-
+                        Paths is the allow-list of the paths the change may touch: the
+                        cluster's path limits that match the project. Empty means the whole
+                        tree minus the runner's fixed guard (.gitlab-ci.yml, .gitlab/,
+                        .gitmodules, symlinks, submodules, merge commits, 1 MiB).
+                      items:
+                        type: string
+                      type: array
+                    project:
+                      description: |-
+                        Project is the companion's full path, normalized
+                        (ResolveCompanion).
+                      type: string
+                  required:
+                  - branch
+                  - project
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - project
+                x-kubernetes-list-type: map
               dependencyUpdate:
                 description: |-
                   DependencyUpdate is set by the operator on the implement task of a
@@ -681,6 +728,12 @@ spec:
                         type: string
                       from:
                         description: From is the companion head that was rebased.
+                        type: string
+                      project:
+                        description: |-
+                          Project is the companion whose merge request was rebased. Empty means
+                          the task's only or first companion (a status written before
+                          spec.companions).
                         type: string
                     required:
                     - from
@@ -2685,6 +2738,10 @@ spec:
                     description: |-
                       Companion is the pipeline of the companion's pushed head
                       (status.run.companion.pushedSHA); unset without a pushed companion.
+                      Its project may be empty: it is the task's only companion.
+
+                      Deprecated: read through CompanionList(); removed after one release.
+                      It is read as a one-entry list while Companions is empty.
                     properties:
                       failedJobs:
                         description: FailedJobs of the latest failed pipeline.
@@ -2722,6 +2779,11 @@ spec:
                         type: integer
                       pipelineURL:
                         type: string
+                      project:
+                        description: |-
+                          Project is the companion's full path. It is empty in the deprecated
+                          CIStatus.Companion written before CIStatus.Companions.
+                        type: string
                       retried:
                         description: Retried is set once the failed jobs of the pipeline
                           were retried.
@@ -2749,9 +2811,97 @@ spec:
                         - None
                         type: string
                     required:
+                    - project
                     - sha
                     - state
                     type: object
+                  companions:
+                    description: |-
+                      Companions are the pipelines of the companions' pushed heads
+                      (status.run.companions[].pushedSHA), one per project. Read them through
+                      CompanionList or CompanionCI, which fall back to the deprecated
+                      Companion.
+                    items:
+                      description: |-
+                        CompanionCI tracks the pipeline of the companion's pushed head, with the
+                        rules of the home pipeline except the default-branch check (BaseFailing).
+                      properties:
+                        failedJobs:
+                          description: FailedJobs of the latest failed pipeline.
+                          items:
+                            type: string
+                          type: array
+                        infra:
+                          description: |-
+                            Infra records the retries of a pipeline that failed because of the
+                            runner (spec.ci.infraFailures).
+                          properties:
+                            dueAt:
+                              description: |-
+                                DueAt is when the failed jobs of the judged pipeline are retried;
+                                unset when no retry waits.
+                              format: date-time
+                              type: string
+                            pipelineID:
+                              description: |-
+                                PipelineID is the failed pipeline judged a runner failure; unset once
+                                it was retried or runs again.
+                              format: int64
+                              type: integer
+                            retries:
+                              description: Retries done for this head.
+                              format: int32
+                              type: integer
+                            signature:
+                              description: 'Signature is what matched, e.g. "build:client:
+                                EAI_AGAIN".'
+                              type: string
+                          type: object
+                        pipelineID:
+                          format: int64
+                          type: integer
+                        pipelineURL:
+                          type: string
+                        project:
+                          description: |-
+                            Project is the companion's full path. It is empty in the deprecated
+                            CIStatus.Companion written before CIStatus.Companions.
+                          type: string
+                        retried:
+                          description: Retried is set once the failed jobs of the
+                            pipeline were retried.
+                          type: boolean
+                        sha:
+                          description: SHA is the companion head this status is about.
+                          type: string
+                        since:
+                          description: |-
+                            Since is when the operator first followed SHA: without a pipeline
+                            after ci.noPipelineTimeout it counts as no CI (None).
+                          format: date-time
+                          type: string
+                        state:
+                          description: CIState is the state of the pipeline of the
+                            agent's last push.
+                          enum:
+                          - Pending
+                          - Running
+                          - Fixing
+                          - Success
+                          - Failed
+                          - BaseFailing
+                          - Canceled
+                          - None
+                          type: string
+                      required:
+                      - project
+                      - sha
+                      - state
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - project
+                    x-kubernetes-list-type: map
                   failedJobs:
                     description: FailedJobs of the latest failed pipeline.
                     items:
@@ -4689,12 +4839,46 @@ spec:
                         cluster's list names it, or as the plan wrote it when it is not
                         listed). Autopilot holds the pending issue (companionMissing) while
                         it is set.
+
+                        Deprecated: read through MissingCompanionList(); removed after one
+                        release.
                       type: string
                     missingCompanionTarget:
                       description: |-
                         MissingCompanionTarget: MissingCompanion is one of the project's
                         companion projects, so a repo line on the milestone would give it.
+
+                        Deprecated: read MissingCompanions[].Target; removed after one release.
                       type: boolean
+                    missingCompanions:
+                      description: |-
+                        MissingCompanions are the companion projects the plan gave this issue
+                        although the milestone has no `/agent repo` line for them, one per
+                        project. Autopilot holds the pending issue (companionMissing) while one
+                        is set. Read them through MissingCompanionList, which falls back to the
+                        deprecated MissingCompanion.
+                      items:
+                        description: |-
+                          MissingCompanion is a companion project the plan gave an issue without a
+                          milestone line for it.
+                        properties:
+                          project:
+                            description: |-
+                              Project is the companion as the cluster's list names it, or as the plan
+                              wrote it when it is not listed.
+                            type: string
+                          target:
+                            description: |-
+                              Target: Project is one of the project's companion projects, so a repo
+                              line on the milestone would give it.
+                            type: boolean
+                        required:
+                        - project
+                        type: object
+                      type: array
+                      x-kubernetes-list-map-keys:
+                      - project
+                      x-kubernetes-list-type: map
                     profile:
                       description: |-
                         Profile is the agent profile (tier) the planner picked for the issue;
@@ -5382,6 +5566,9 @@ spec:
                       (spec.companion): its branch, last push and draft merge request. Set
                       by the run that first pushes a companion change, cleared (and the
                       merge request closed) by a run that ends without one.
+
+                      Deprecated: read through CompanionList(); removed after one release.
+                      It is read as a one-entry list while Companions is empty.
                     properties:
                       branch:
                         description: Branch is the companion branch (spec.companion.branch).
@@ -5407,6 +5594,45 @@ spec:
                     required:
                     - project
                     type: object
+                  companions:
+                    description: |-
+                      Companions are the companion repositories' sides of the run
+                      (spec.companions), one per project: branch, last push and draft merge
+                      request. Read them through CompanionList, which falls back to the
+                      deprecated Companion.
+                    items:
+                      description: |-
+                        CompanionRun is what the runner pushed and opened in the companion
+                        project (docs/specs/cross-repo-changes.spec.md, decision 6).
+                      properties:
+                        branch:
+                          description: Branch is the companion branch (spec.companion.branch).
+                          type: string
+                        mrIID:
+                          description: MRIID is the companion's draft merge request;
+                            MRURL its web URL.
+                          format: int64
+                          type: integer
+                        mrURL:
+                          type: string
+                        project:
+                          description: Project is the companion's full path (spec.companion.project).
+                          type: string
+                        pushedSHA:
+                          description: PushedSHA is the companion branch head the
+                            last push left.
+                          type: string
+                        reviewedSHA:
+                          description: ReviewedSHA is the companion head the last
+                            review saw.
+                          type: string
+                      required:
+                      - project
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - project
+                    x-kubernetes-list-type: map
                   costUSD:
                     description: CostUSD is the accumulated model spend of this task,
                       as a decimal string.

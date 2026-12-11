@@ -153,8 +153,21 @@ type AgentTaskSpec struct {
 	// (Implement tasks), written by the operator from the issue's
 	// agent-repo label once it counts; unset without one. The runner only
 	// reads it. Changing it requests no run.
+	//
+	// Deprecated: read through CompanionList(); removed after one release.
+	// It is read as a one-entry list while Companions is empty.
 	// +optional
 	Companion *CompanionSpec `json:"companion,omitempty"`
+
+	// Companions are the companion repositories the issue changes too
+	// (Implement tasks), one per project, written by the operator from the
+	// issue's agent-repo labels that count; empty without one. The runner
+	// only reads them. Changing them requests no run. Read them through
+	// CompanionList, which falls back to the deprecated Companion.
+	// +optional
+	// +listType=map
+	// +listMapKey=project
+	Companions []CompanionSpec `json:"companions,omitempty"`
 
 	// QueueLane is set by the operator while the task carries the fix of a
 	// red default branch (urgent). Empty: the task queues by its milestone.
@@ -210,6 +223,11 @@ type CompanionSpec struct {
 // CompanionRebase is a rebase of the companion's merge request the
 // autopilot asked GitLab for.
 type CompanionRebase struct {
+	// Project is the companion whose merge request was rebased. Empty means
+	// the task's only or first companion (a status written before
+	// spec.companions).
+	// +optional
+	Project string `json:"project,omitempty"`
 	// From is the companion head that was rebased.
 	From string `json:"from"`
 	// Diff is the hash of the companion's change at From: the review holds
@@ -937,8 +955,20 @@ type RunStatus struct {
 	// (spec.companion): its branch, last push and draft merge request. Set
 	// by the run that first pushes a companion change, cleared (and the
 	// merge request closed) by a run that ends without one.
+	//
+	// Deprecated: read through CompanionList(); removed after one release.
+	// It is read as a one-entry list while Companions is empty.
 	// +optional
 	Companion *CompanionRun `json:"companion,omitempty"`
+
+	// Companions are the companion repositories' sides of the run
+	// (spec.companions), one per project: branch, last push and draft merge
+	// request. Read them through CompanionList, which falls back to the
+	// deprecated Companion.
+	// +optional
+	// +listType=map
+	// +listMapKey=project
+	Companions []CompanionRun `json:"companions,omitempty"`
 
 	// Calls are the task's newest engine calls, oldest first (AppendCalls
 	// keeps the last MaxCalls). The operator writes each call it has not

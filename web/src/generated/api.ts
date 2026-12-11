@@ -3462,15 +3462,46 @@ export interface PlannedIssue {
    * cluster's list names it, or as the plan wrote it when it is not
    * listed). Autopilot holds the pending issue (companionMissing) while
    * it is set.
+   * Deprecated: read through MissingCompanionList(); removed after one
+   * release.
    * +optional
    */
   missingCompanion?: string;
   /**
    * MissingCompanionTarget: MissingCompanion is one of the project's
    * companion projects, so a repo line on the milestone would give it.
+   * Deprecated: read MissingCompanions[].Target; removed after one release.
    * +optional
    */
   missingCompanionTarget?: boolean;
+  /**
+   * MissingCompanions are the companion projects the plan gave this issue
+   * although the milestone has no `/agent repo` line for them, one per
+   * project. Autopilot holds the pending issue (companionMissing) while one
+   * is set. Read them through MissingCompanionList, which falls back to the
+   * deprecated MissingCompanion.
+   * +optional
+   * +listType=map
+   * +listMapKey=project
+   */
+  missingCompanions?: MissingCompanion[];
+}
+/**
+ * MissingCompanion is a companion project the plan gave an issue without a
+ * milestone line for it.
+ */
+export interface MissingCompanion {
+  /**
+   * Project is the companion as the cluster's list names it, or as the plan
+   * wrote it when it is not listed.
+   */
+  project: string;
+  /**
+   * Target: Project is one of the project's companion projects, so a repo
+   * line on the milestone would give it.
+   * +optional
+   */
+  target?: boolean;
 }
 /**
  * AutopilotPhase is the state of an autopilot milestone.
@@ -5002,15 +5033,33 @@ export interface CIStatus {
   /**
    * Companion is the pipeline of the companion's pushed head
    * (status.run.companion.pushedSHA); unset without a pushed companion.
+   * Its project may be empty: it is the task's only companion.
+   * Deprecated: read through CompanionList(); removed after one release.
+   * It is read as a one-entry list while Companions is empty.
    * +optional
    */
   companion?: CompanionCI;
+  /**
+   * Companions are the pipelines of the companions' pushed heads
+   * (status.run.companions[].pushedSHA), one per project. Read them through
+   * CompanionList or CompanionCI, which fall back to the deprecated
+   * Companion.
+   * +optional
+   * +listType=map
+   * +listMapKey=project
+   */
+  companions?: CompanionCI[];
 }
 /**
  * CompanionCI tracks the pipeline of the companion's pushed head, with the
  * rules of the home pipeline except the default-branch check (BaseFailing).
  */
 export interface CompanionCI {
+  /**
+   * Project is the companion's full path. It is empty in the deprecated
+   * CIStatus.Companion written before CIStatus.Companions.
+   */
+  project: string;
   /**
    * SHA is the companion head this status is about.
    */
@@ -6530,9 +6579,22 @@ export interface AgentTaskSpec {
    * (Implement tasks), written by the operator from the issue's
    * agent-repo label once it counts; unset without one. The runner only
    * reads it. Changing it requests no run.
+   * Deprecated: read through CompanionList(); removed after one release.
+   * It is read as a one-entry list while Companions is empty.
    * +optional
    */
   companion?: CompanionSpec;
+  /**
+   * Companions are the companion repositories the issue changes too
+   * (Implement tasks), one per project, written by the operator from the
+   * issue's agent-repo labels that count; empty without one. The runner
+   * only reads them. Changing them requests no run. Read them through
+   * CompanionList, which falls back to the deprecated Companion.
+   * +optional
+   * +listType=map
+   * +listMapKey=project
+   */
+  companions?: CompanionSpec[];
   /**
    * QueueLane is set by the operator while the task carries the fix of a
    * red default branch (urgent). Empty: the task queues by its milestone.
@@ -6609,6 +6671,13 @@ export interface CompanionSpec {
  * autopilot asked GitLab for.
  */
 export interface CompanionRebase {
+  /**
+   * Project is the companion whose merge request was rebased. Empty means
+   * the task's only or first companion (a status written before
+   * spec.companions).
+   * +optional
+   */
+  project?: string;
   /**
    * From is the companion head that was rebased.
    */
@@ -7520,9 +7589,21 @@ export interface RunStatus {
    * (spec.companion): its branch, last push and draft merge request. Set
    * by the run that first pushes a companion change, cleared (and the
    * merge request closed) by a run that ends without one.
+   * Deprecated: read through CompanionList(); removed after one release.
+   * It is read as a one-entry list while Companions is empty.
    * +optional
    */
   companion?: CompanionRun;
+  /**
+   * Companions are the companion repositories' sides of the run
+   * (spec.companions), one per project: branch, last push and draft merge
+   * request. Read them through CompanionList, which falls back to the
+   * deprecated Companion.
+   * +optional
+   * +listType=map
+   * +listMapKey=project
+   */
+  companions?: CompanionRun[];
   /**
    * Calls are the task's newest engine calls, oldest first (AppendCalls
    * keeps the last MaxCalls). The operator writes each call it has not

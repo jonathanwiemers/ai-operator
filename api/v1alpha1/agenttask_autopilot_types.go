@@ -36,12 +36,38 @@ type PlannedIssue struct {
 	// cluster's list names it, or as the plan wrote it when it is not
 	// listed). Autopilot holds the pending issue (companionMissing) while
 	// it is set.
+	//
+	// Deprecated: read through MissingCompanionList(); removed after one
+	// release.
 	// +optional
 	MissingCompanion string `json:"missingCompanion,omitempty"`
 	// MissingCompanionTarget: MissingCompanion is one of the project's
 	// companion projects, so a repo line on the milestone would give it.
+	//
+	// Deprecated: read MissingCompanions[].Target; removed after one release.
 	// +optional
 	MissingCompanionTarget bool `json:"missingCompanionTarget,omitempty"`
+	// MissingCompanions are the companion projects the plan gave this issue
+	// although the milestone has no `/agent repo` line for them, one per
+	// project. Autopilot holds the pending issue (companionMissing) while one
+	// is set. Read them through MissingCompanionList, which falls back to the
+	// deprecated MissingCompanion.
+	// +optional
+	// +listType=map
+	// +listMapKey=project
+	MissingCompanions []MissingCompanion `json:"missingCompanions,omitempty"`
+}
+
+// MissingCompanion is a companion project the plan gave an issue without a
+// milestone line for it.
+type MissingCompanion struct {
+	// Project is the companion as the cluster's list names it, or as the plan
+	// wrote it when it is not listed.
+	Project string `json:"project"`
+	// Target: Project is one of the project's companion projects, so a repo
+	// line on the milestone would give it.
+	// +optional
+	Target bool `json:"target,omitempty"`
 }
 
 // AutopilotPhase is the state of an autopilot milestone.

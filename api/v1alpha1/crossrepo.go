@@ -145,24 +145,30 @@ const RepoLabelPrefix = "agent-repo::"
 const CompanionMRLabel = "agent::companion"
 
 // ReviewHeads is what spec.source.reviewFor names for a re-review: the
-// pushed home head, and with a companion that has a pushed head
-// "<home>+<companion>". A new companion head with the home head unchanged
-// is a new review key, so it is reviewed again (also by "/agent review").
-func ReviewHeads(home, companion string) string {
-	if companion == "" {
-		return home
+// pushed home head, then "+<head>" for each non-empty companion head in the
+// order given: "<home>+<companion>" with one companion. A new companion head
+// with the home head unchanged is a new review key, so it is reviewed again
+// (also by "/agent review").
+func ReviewHeads(home string, companions ...string) string {
+	key := home
+	for _, c := range companions {
+		if c != "" {
+			key += "+" + c
+		}
 	}
-	return home + "+" + companion
+	return key
 }
 
-// ReviewKey is ReviewHeads of the pushed heads in the status: the review
-// key a re-review of the task's current change asks for.
+// ReviewKey is ReviewHeads of the pushed heads in the status, the companion
+// heads sorted by project: the review key a re-review of the task's current
+// change asks for.
 func (s RunStatus) ReviewKey() string {
-	var companion string
-	if c := s.Companion; c != nil {
-		companion = c.PushedSHA
+	cs := s.companionsByProject()
+	heads := make([]string, len(cs))
+	for i, c := range cs {
+		heads[i] = c.PushedSHA
 	}
-	return ReviewHeads(s.PushedSHA, companion)
+	return ReviewHeads(s.PushedSHA, heads...)
 }
 
 // FullyReviewed reports whether the last review saw the pushed head and left
@@ -172,11 +178,32 @@ func (s RunStatus) FullyReviewed() bool {
 		s.ReviewErrors == 0 && s.BlockingFindings == 0 && !s.CompanionUnreviewed()
 }
 
-// CompanionUnreviewed reports whether the companion's pushed head is not
+// CompanionUnreviewed reports whether any companion's pushed head is not
 // the one the last review saw. Without a pushed companion head it is false.
 func (s RunStatus) CompanionUnreviewed() bool {
-	c := s.Companion
-	return c != nil && c.PushedSHA != "" && c.ReviewedSHA != c.PushedSHA
+	for _, c := range s.CompanionList() {
+		if c.unreviewed() {
+			return true
+		}
+	}
+	return false
+}
+
+// UnreviewedCompanion returns the project of the first companion in
+// CompanionList whose pushed head the last review did not see, or "".
+func (s RunStatus) UnreviewedCompanion() string {
+	for _, c := range s.CompanionList() {
+		if c.unreviewed() {
+			return c.Project
+		}
+	}
+	return ""
+}
+
+// unreviewed reports whether the companion has a pushed head the last
+// review did not see.
+func (c CompanionRun) unreviewed() bool {
+	return c.PushedSHA != "" && c.ReviewedSHA != c.PushedSHA
 }
 
 // LandingState is where a companion merge request stands after its home

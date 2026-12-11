@@ -67,13 +67,28 @@ type CIStatus struct {
 	Infra *CIInfraRetry `json:"infra,omitempty"`
 	// Companion is the pipeline of the companion's pushed head
 	// (status.run.companion.pushedSHA); unset without a pushed companion.
+	// Its project may be empty: it is the task's only companion.
+	//
+	// Deprecated: read through CompanionList(); removed after one release.
+	// It is read as a one-entry list while Companions is empty.
 	// +optional
 	Companion *CompanionCI `json:"companion,omitempty"`
+	// Companions are the pipelines of the companions' pushed heads
+	// (status.run.companions[].pushedSHA), one per project. Read them through
+	// CompanionList or CompanionCI, which fall back to the deprecated
+	// Companion.
+	// +optional
+	// +listType=map
+	// +listMapKey=project
+	Companions []CompanionCI `json:"companions,omitempty"`
 }
 
 // CompanionCI tracks the pipeline of the companion's pushed head, with the
 // rules of the home pipeline except the default-branch check (BaseFailing).
 type CompanionCI struct {
+	// Project is the companion's full path. It is empty in the deprecated
+	// CIStatus.Companion written before CIStatus.Companions.
+	Project string `json:"project"`
 	// SHA is the companion head this status is about.
 	SHA   string  `json:"sha"`
 	State CIState `json:"state"`
@@ -117,14 +132,21 @@ type CIInfraRetry struct {
 }
 
 // Done reports whether the CI loop is done with the pushed heads: one tree
-// failed (handed to a human), or both are final.
+// failed (handed to a human), or all are final.
 func (s *CIStatus) Done() bool {
-	c := s.Companion
-	switch {
-	case s.State == CIStateFailed || c != nil && c.State == CIStateFailed:
+	if s.State == CIStateFailed {
 		return true
-	case c != nil && !c.State.Final():
-		return false
+	}
+	cs := s.CompanionList()
+	for _, c := range cs {
+		if c.State == CIStateFailed {
+			return true
+		}
+	}
+	for _, c := range cs {
+		if !c.State.Final() {
+			return false
+		}
 	}
 	return s.State.Final()
 }
