@@ -510,6 +510,12 @@ type AgentTaskStatus struct {
 	// +optional
 	Message string `json:"message,omitempty"`
 
+	// QueuedAt is when the task first became Queued, waiting for a run slot
+	// of its project or for room on a node. It is cleared when the task
+	// leaves Queued (its pod is created or it no longer waits).
+	// +optional
+	QueuedAt *metav1.Time `json:"queuedAt,omitempty"`
+
 	// AgentTermination is the last time the agent container stopped while
 	// its pod ran (it is restarted in place), e.g. killed for using more than
 	// its memory limit. The runner names it when a run loses the agent.

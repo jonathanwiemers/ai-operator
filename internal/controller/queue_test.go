@@ -179,12 +179,17 @@ func TestRunThatLostItsPodKeepsItsPlace(t *testing.T) {
 
 func TestQueuedTaskThatFailsToStartLeavesTheQueue(t *testing.T) {
 	stray := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "m6", Namespace: ns}}
-	e := newTaskEnv(t, queueTask("m6", 6, 60, aiv1.TaskPhaseQueued), queueTask("m9", 9, 90, ""), stray)
+	queued := queueTask("m6", 6, 60, aiv1.TaskPhaseQueued)
+	queued.Status.QueuedAt = &metav1.Time{Time: t0}
+	e := newTaskEnv(t, queued, queueTask("m9", 9, 90, ""), stray)
 	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "m6"}}); err == nil {
 		t.Fatal("a pod the task does not own is an error")
 	}
 	if got := e.task("m6").Status.Phase; got != aiv1.TaskPhasePending {
 		t.Fatalf("m6 is %s, want it out of the queue", got)
+	}
+	if got := e.task("m6").Status.QueuedAt; got != nil {
+		t.Fatalf("queuedAt %v, want it cleared on leaving the queue", got)
 	}
 	e.reconcile("m9")
 	if !e.hasPod("m9") {
@@ -277,5 +282,24 @@ func TestQueueMessage(t *testing.T) {
 		if got := queueMessage(1, 1, tt.ahead); got != tt.want {
 			t.Errorf("got %q, want %q", got, tt.want)
 		}
+	}
+}
+
+func TestQueuedAtIsSetOnceAndClearedWhenThePodStarts(t *testing.T) {
+	e := newTaskEnv(t, holder(), queueTask("m9", 9, 90, ""))
+	e.reconcile("m9")
+	if got := e.task("m9").Status.QueuedAt; got == nil || !got.Time.Equal(t0) {
+		t.Fatalf("queuedAt %v, want %v", got, t0)
+	}
+	// A later check keeps the first queue time.
+	e.now = t0.Add(time.Minute)
+	e.reconcile("m9")
+	if got := e.task("m9").Status.QueuedAt; got == nil || !got.Time.Equal(t0) {
+		t.Fatalf("queuedAt %v, want it kept at %v", got, t0)
+	}
+	e.setPhase("hold", aiv1.TaskPhaseIdle)
+	e.reconcile("m9")
+	if !e.hasPod("m9") || e.task("m9").Status.QueuedAt != nil {
+		t.Fatalf("m9 must start and clear queuedAt, got %v", e.task("m9").Status.QueuedAt)
 	}
 }

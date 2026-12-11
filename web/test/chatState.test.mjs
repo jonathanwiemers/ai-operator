@@ -67,6 +67,17 @@ test('chatWaiting: starting without a pod', () => {
   })
   assert.equal(runningNoPod?.kind, 'starting')
   assert.equal(runningNoPod?.canInterrupt, false)
+
+  const room = chatWaiting({
+    pending: true,
+    delivered: true,
+    phase: 'Running',
+    message: 'waiting for room on mbp (needs 3Gi memory, 1.2Gi free)',
+    podName: '',
+  })
+  assert.equal(room?.kind, 'capacity')
+  assert.equal(room?.label, 'waiting for room on mbp (needs 3Gi memory, 1.2Gi free)')
+  assert.equal(room?.canInterrupt, false)
 })
 
 test('chatWaiting: answering only Running/Idle with a pod', () => {

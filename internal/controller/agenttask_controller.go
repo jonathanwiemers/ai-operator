@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -72,6 +73,11 @@ type AgentTaskReconciler struct {
 	CrossRepoPathLimits []aiv1.PathLimit
 	// Logs reads the agent pods' logs for the stall check. Nil: no checks.
 	Logs containerLogs
+	// NodeFit turns on the node fit check at admission: set when the
+	// operator may list and watch nodes (NodeAccess).
+	NodeFit bool
+	// roomFallbackLogged is set once a failed fit check was logged.
+	roomFallbackLogged atomic.Bool
 	// stallChecked holds the time of each task's last stall check by UID.
 	stallChecked sync.Map
 }
@@ -79,6 +85,7 @@ type AgentTaskReconciler struct {
 // +kubebuilder:rbac:groups=ai.wiemers.me,resources=agenttasks,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=ai.wiemers.me,resources=agenttasks/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;create;delete
+// +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods/log,verbs=get
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;create;delete
 
@@ -215,6 +222,9 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			result.RequeueAfter = time.Minute
 			break
 		}
+		// A run that lost its pod keeps its place, and somebody is waiting
+		// for a chat turn: they only need a free slot.
+		keepsPlace := inProgress || (hasChat || warm) && !pending
 		if pod == nil {
 			// Pilots are outside the run capacity: one per planned
 			// milestone, light model, no builds or pushes, and an answer
@@ -224,9 +234,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				if err != nil {
 					return ctrl.Result{}, err
 				}
-				// A run that lost its pod keeps its place, and somebody is
-				// waiting for a chat turn: they only need a free slot.
-				if inProgress || (hasChat || warm) && !pending {
+				if keepsPlace {
 					q.ahead = nil
 				}
 				if !q.admit(int(spec.MaxConcurrentRuns)) {
@@ -236,7 +244,22 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 					break
 				}
 			}
-			pod = buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project))
+			newPod := buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project))
+			// Pilots stay outside the fit check, as outside the queue.
+			if task.Spec.Type != aiv1.TaskTypeCoordinate {
+				if ok, msg := r.roomCheck(ctx, pvc, newPod); !ok {
+					// A task that keeps its place stays Running, so it still
+					// holds its slot while it waits for room.
+					task.Status.Phase = aiv1.TaskPhaseQueued
+					if keepsPlace {
+						task.Status.Phase = aiv1.TaskPhaseRunning
+					}
+					task.Status.Message = msg
+					result.RequeueAfter = queueRetry
+					break
+				}
+			}
+			pod = newPod
 			if err := controllerutil.SetControllerReference(&task, pod, r.Scheme); err != nil {
 				return ctrl.Result{}, err
 			}
@@ -405,6 +428,11 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if pvc != nil {
 		task.Status.WorkspaceClaimName = pvc.Name
 	}
+	if task.Status.Phase != aiv1.TaskPhaseQueued {
+		task.Status.QueuedAt = nil
+	} else if task.Status.QueuedAt == nil {
+		task.Status.QueuedAt = &metav1.Time{Time: now}
+	}
 	return result, r.patchStatus(ctx, &task, orig)
 }
 
@@ -530,6 +558,10 @@ func (r *AgentTaskReconciler) tasksOfProject(ctx context.Context, obj client.Obj
 
 // SetupWithManager registers the controller.
 func (r *AgentTaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	// The fit check reads the pods of a node (and the unbound ones, "").
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &corev1.Pod{}, podNodeNameField, indexPodNodeName); err != nil {
+		return err
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&aiv1.AgentTask{}).
 		Owns(&corev1.Pod{}).

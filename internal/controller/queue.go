@@ -65,6 +65,7 @@ func (r *AgentTaskReconciler) leaveQueue(ctx context.Context, task, orig *aiv1.A
 		return cause
 	}
 	task.Status.Phase = aiv1.TaskPhasePending
+	task.Status.QueuedAt = nil
 	task.Status.Message = cause.Error()
 	return errors.Join(cause, r.patchStatus(ctx, task, orig))
 }

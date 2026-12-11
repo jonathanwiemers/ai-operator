@@ -21,8 +21,9 @@ export interface ChatWaiting {
 
 // chatWaiting describes the honest status chip while a user turn is open.
 // Queued/Pending/Blocked use the task's status message (capacity, blocked, …);
-// a cold start without a pod says "starting the agent…"; only Running/Idle
-// with a pod is "the agent is answering…" (and Interrupt).
+// a Running task without a pod that waits for room on a node shows that
+// message; any other cold start without a pod says "starting the agent…";
+// only Running/Idle with a pod is "the agent is answering…" (and Interrupt).
 export function chatWaiting(input: ChatWaitingInput): ChatWaiting | null {
   if (!input.pending) return null
   const phase = input.phase
@@ -35,6 +36,12 @@ export function chatWaiting(input: ChatWaitingInput): ChatWaiting | null {
       label: msg || (phase === 'Blocked' ? 'blocked' : 'waiting for capacity'),
       canInterrupt: false,
     }
+  }
+
+  // A task that keeps its run slot stays Running without a pod while its
+  // node has no room; the operator says so in the message.
+  if (!pod && phase === 'Running' && /^waiting for (room on |a node )/.test(msg)) {
+    return { kind: 'capacity', label: msg, canInterrupt: false }
   }
 
   if (!pod) {

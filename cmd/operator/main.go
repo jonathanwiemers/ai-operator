@@ -245,6 +245,12 @@ func main() {
 		setupLog.Error(err, "unable to create controller", "controller", "AgentProjectSet")
 		os.Exit(1)
 	}
+	// The fit check reads nodes from the cache; a List on a type the operator
+	// may not watch would block until its informer syncs, so ask first.
+	nodeFit, err := controller.NodeAccess(ctx, mgr.GetClient())
+	if !nodeFit {
+		setupLog.Info("node fit check off: no permission to list nodes, project caps only", "error", err)
+	}
 	if err := (&controller.AgentTaskReconciler{
 		Client:               mgr.GetClient(),
 		Scheme:               mgr.GetScheme(),
@@ -257,6 +263,7 @@ func main() {
 		CrossRepoNever:       projectList(crossRepoNever),
 		CrossRepoPathLimits:  pathLimits,
 		Logs:                 podLogs,
+		NodeFit:              nodeFit,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "AgentTask")
 		os.Exit(1)
