@@ -325,6 +325,14 @@ status:
 | `recoveredAt` | When the pipeline turned green while the issue was held for red CI (`needsInputCause: ciRed`), and the hold lifted. |
 | `companion` | The same for the companion's pushed head. |
 
+## AgentTask queue status
+
+`status.queuedAt` is when a task first became `Queued` (run slot or node room). It is cleared
+when the task leaves the queue. Across projects the earlier one runs first, after the urgent lane
+and review-only runs. A shortfall reads `waiting for room on mbp (needs 3Gi memory, 1.2Gi free)`;
+a better-ranked task's claim adds `, behind bloop #12` to a pod that would fit.
+CPU reads `needs 1200m cpu, …`. [Metrics](agentprojectset.md#metrics).
+
 ## AgentPlan status
 
 An AgentPlan is a [plan](../concepts/glossary.md#plan-draft) of the Desk.

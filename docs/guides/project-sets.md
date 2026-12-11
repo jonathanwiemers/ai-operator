@@ -223,6 +223,25 @@ template without the entry's settings. From then on it follows the
 [dormant rules](#active-and-dormant): without work it goes after
 `dormantAfter`, with an open task or a plan it stays.
 
+## Share a node
+
+The projects of a set run their agents on the same nodes, so node room is
+shared too: an agent pod starts only when its requests fit, and the task
+that has queued longest goes first across projects (see
+[Node room](autopilot.md#node-room)). Put realistic requests in the
+template, and keep the limit above them:
+
+```yaml
+spec:
+  template:
+    agents:
+      resources:
+        requests:
+          memory: 3Gi
+        limits:
+          memory: 4Gi
+```
+
 ## Next
 
 - [AgentProjectSet reference](../reference/agentprojectset.md): every field,

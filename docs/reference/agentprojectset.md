@@ -248,6 +248,12 @@ set watches the milestones). `ai_operator_webhook_deliveries_total{event,
 result}` counts deliveries: `accepted`, `heartbeat`, `set` (a set was woken)
 or `refused`.
 
+`ai_operator_queued_for_room{node}` is a gauge: the agent tasks that wait
+because no node has room for their pod, by node (`node` is empty when no node
+matches the agents' selector and tolerations).
+`ai_operator_fit_refusals_total{node}` counts the room checks that kept a run
+queued. See [Node room](../guides/autopilot.md#node-room).
+
 ## Next
 
 - [Project sets guide](../guides/project-sets.md): an example and the rules.

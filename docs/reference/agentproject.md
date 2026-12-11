@@ -131,6 +131,11 @@ fix runs. When a milestone's limit is above `maxConcurrentRuns`, the
 tracking issue warns you, and the extra runs wait in the project's queue.
 Set `maxConcurrentRuns` to at least `maxParallel` plus one.
 
+A free slot is not enough: the agent pod is created only when its CPU and
+memory requests fit on a node it may run on
+([node room](../guides/autopilot.md#node-room)). Until then the task stays
+`Queued`, with [`status.queuedAt`](status-and-history.md#agenttask-queue-status) set.
+
 ## `spec.houseRules`
 
 The rules the Desk [planner](../concepts/glossary.md#planner) writes into a
@@ -352,7 +357,7 @@ the cluster allows counts even when the list misses it.
 | Field | Meaning | Default |
 |-------|---------|---------|
 | `pollInterval` | How often GitLab is polled. While webhooks arrive, most polls only list the milestones, see [`spec.webhook`](#specwebhook). | `1m` |
-| `maxConcurrentRuns` | Runs in flight per project, at least 1. More runs queue: the main-red fix first, then review-only runs, then issues without a milestone, then the oldest milestone. Pilots do not count. Keep it low on subscriptions, and above `autopilot.maxParallel`. | `3` |
+| `maxConcurrentRuns` | Runs in flight per project, at least 1. More runs queue: the main-red fix first, then review-only runs, then issues without a milestone, then the oldest milestone. Pilots do not count. [Node room](../guides/autopilot.md#node-room) applies after it, with no setting. Keep it low on subscriptions, and above `autopilot.maxParallel`. | `3` |
 | `status.activeMilestones` | Status, read only: the number of tracked milestones, done ones that are still open included. | – |
 | `status.companions` | Status, read only: the companion merge requests of the project's issues. A merged entry carries `mergedLines`, the lines it merged by category, which count to the home issue, see [`mergedLines`](status-and-history.md#mergedlines). | – |
 | `status.gitLab.rateLimit` | Status, read only: the bot token's GitLab usage this minute and `limitedUntil` while runs wait for it, see [GitLab rate limit](status-and-history.md#gitlab-rate-limit). | – |

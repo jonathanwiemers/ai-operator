@@ -2,6 +2,10 @@
 
 Installs the ai-operator, its CRDs and RBAC, and (optionally) the service
 accounts that agent pods use in the namespaces hosting your `AgentProject`s.
+The operator ClusterRole includes cluster-wide `get;list;watch` on `nodes`.
+The operator reads them to create an agent pod only when its CPU and memory
+requests fit on a node. Without the permission it falls back to the project
+caps (`maxConcurrentRuns`) only and logs this once.
 The operator ClusterRole includes `get` on `pods/log` (stall checks and
 pilot evidence for hung runs; see
 [Stall detection](../../docs/contributing/design.md#stall-detection)); the UI role stays

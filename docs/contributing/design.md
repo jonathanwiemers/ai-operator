@@ -570,6 +570,16 @@ stateDiagram-v2
   skip the rank check and only need a free slot. A queued task whose start
   fails with an error leaves the queue (`Pending`), so it holds nobody back.
   The `Queued` message names the place and the task ahead.
+  After the project's cap, `nodeFit` (`internal/controller/nodefit.go`,
+  `queue_room.go`) checks the pod's requests against the nodes. It reads
+  only the manager's cache: nodes, and pods through a field index on
+  `spec.nodeName`. A SelfSubjectAccessReview probe at start decides whether
+  nodes may be listed; without it the check is off and logged once. The
+  workspace's node is the PVC's `volume.kubernetes.io/selected-node`. A pod
+  without a node counts against a node only if an existing AgentTask controls
+  it and it could run there. Two tasks may pass in the same instant; the
+  scheduler leaves one `Pending`, which is not deleted and counts as used
+  room. `status.queuedAt` orders the queue across projects.
   Pilots (`Coordinate` tasks) neither count toward it nor wait for it: one
   per planned milestone, light model, no builds or pushes, capped by
   `pilot.maxBudgetUSD`.

@@ -149,6 +149,49 @@ a slot frees up, the waiting run that ranks first takes it:
 4. an issue of the oldest milestone;
 5. within one rank, the older run.
 
+### Node room
+
+A slot is not the only limit. The operator creates an agent pod only when
+its CPU and memory requests fit on a node it may run on, by the scheduler's
+rules:
+
+- The pod's request is the larger of its containers' sum and its largest init
+  container.
+- The node matches `agents.nodeSelector`, its taints are tolerated, and it is
+  Ready and not cordoned.
+- Free room is the node's allocatable minus the requests of every unfinished
+  pod on it, CI and warm pods included.
+
+Until then the task stays `Queued` and is checked again every 30 seconds:
+
+```text
+waiting for room on mbp (needs 3Gi memory, 1.2Gi free)
+waiting for room on mbp (needs 1.1Gi memory, 4Gi free), behind bloop #12
+```
+
+A task whose workspace is already bound is checked only against its node.
+`maxConcurrentRuns` still applies first; the node's size and the agent
+requests set the real cap, and there is no new setting. Across projects the
+order is the urgent lane, then review-only runs, then the task queued
+longest ([`status.queuedAt`](../reference/status-and-history.md#agenttask-queue-status)),
+then its name. A smaller task does not take room a better-ranked task needs.
+
+Set `agents.resources.requests` to what the agents really use. With 1Gi
+requests and a 4Gi limit, about 15 pods fit on a 15GiB node, and they get
+OOMKilled together:
+
+```yaml
+agents:
+  resources:
+    requests:
+      memory: 3Gi
+    limits:
+      memory: 4Gi
+```
+
+The operator needs to read nodes for this. Without that permission it uses
+the project caps only. See the [chart README](../../charts/ai-operator/README.md).
+
 A running run is never stopped for a higher rank. A chat turn needs a free
 slot but does not wait for higher ranks. The pilot does not take a slot. A
 waiting run says who is ahead of it, for example *waiting for capacity (1/1
