@@ -5,6 +5,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openRoute, routes } from './desk'
 import { journeyAt } from './journey'
+import { planAPI } from './fixtures/plans'
+import type { PlanDecision } from '../src/generated/api'
+import type { PlanView } from '../src/generated/views'
 
 const size = { width: 1280, height: 900 }
 const at = (name: string) => routes.find((r) => r.name === name)!
@@ -454,4 +457,61 @@ test('look: task calls and logs flat, task and issue pages quiet@1280', async ({
     await quiet(page, name)
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   }
+})
+
+// The plan pages (R1 of "Desk: the quiet look on plans, Metrics, research and
+// dependencies"): the plan list is flat with dense rows and dividers; a plan
+// and New plan are quiet, and a plan decision card stays a bordered card with
+// 6 px corners and no shadow. plan-wait has no decisions, so the check adds
+// one to its view.
+test('look: plans flat and quiet, the decision card a card@1280', async ({ page, baseURL }) => {
+  let problems = await openRoute(page, baseURL, at('all-plans'), size, 'light')
+  await at('all-plans').ready(page)
+  const border = await token(page, '--border')
+  const none = '0px 0px 0px rgba(0, 0, 0, 0) 0px none'
+  const rows = await flatRows(page, 'main [data-plan-row]')
+  expect(rows.length, 'plan rows').toBeGreaterThan(1)
+  expect(rows.filter((r) => r.divider).length, 'adjacent plan rows').toBeGreaterThan(0)
+  for (const r of rows) {
+    expect(r.list, 'a plan list without a card').toBe(none)
+    expect(r.wrapper, 'a plan section without a box').toBe(none)
+    if (r.divider) expect(r.divider, 'a divider').toBe(`1px solid ${border}`)
+    expect(r.chrome, `row padding and divider (cells ${r.cells})`).toBeLessThanOrEqual(13.5)
+    if (r.oneLine) expect(r.height, `one-line row height (cells ${r.cells})`).toBeLessThanOrEqual(34)
+  }
+  await quiet(page, 'all-plans')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  const wait = at('plan-waiting')
+  const viewPath = '/api/v1/projects/team-a/tools-foo/plans/plan-wait'
+  const decision: PlanDecision = {
+    id: 'D1',
+    title: 'Export format',
+    question: 'Which format does the export write?',
+    options: ['CSV', 'JSON'],
+    recommended: 0,
+    why: 'Spreadsheets open CSV.',
+    state: 'open',
+    version: 1,
+    decidedBy: 'planner',
+    decidedAt: '2026-12-12T09:00:00Z',
+  }
+  problems = await openRoute(page, baseURL, { ...wait, path: `${wait.path}?tab=decisions` }, size, 'light')
+  await wait.ready(page)
+  await page.route((url) => url.pathname === viewPath, (r) =>
+    r.fulfill({ status: 200, json: { ...(planAPI['/projects/team-a/tools-foo/plans/plan-wait'] as PlanView), decisions: [decision], decisionsPending: 1 } }),
+  )
+  await page.reload()
+  const card = page.locator('main [data-plan-decision]')
+  await expect(card).toBeVisible()
+  await expect(card).toHaveCSS('border-top-width', '1px')
+  await expect(card).toHaveCSS('border-top-left-radius', '6px')
+  await expect(card).toHaveCSS('box-shadow', 'none')
+  await quiet(page, 'plan-waiting')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  problems = await openRoute(page, baseURL, at('plan-new'), size, 'light')
+  await at('plan-new').ready(page)
+  await quiet(page, 'plan-new')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })

@@ -24,7 +24,7 @@ const shown = computed(() => props.webSources.slice(0, limit.value))
     <header class="flex min-h-11 items-center"><h2 class="m-0 text-base">Sources</h2></header>
     <UEmpty v-if="!webSources.length" icon="i-lucide-globe" variant="naked" size="sm" data-sources-empty
       title="No web sources yet. The planner looks things up on the web when the project turns on web research." />
-    <ol v-else class="m-0 flex list-none flex-col gap-3 p-0 text-[13px]">
+    <ol v-else class="m-0 flex list-none flex-col gap-3 p-0 text-meta">
       <li v-for="(s, i) in shown" :key="s.url" class="flex min-w-0 gap-2" data-plan-source>
         <span class="w-6 flex-none text-right tabular-nums text-dimmed">{{ i + 1 }}.</span>
         <div class="flex min-w-0 flex-col gap-0.5">

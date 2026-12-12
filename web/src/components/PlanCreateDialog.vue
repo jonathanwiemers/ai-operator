@@ -71,7 +71,7 @@ async function create() {
         <UAlert v-if="ahead" role="status" data-forward-refs :color="alertColor('info')" variant="subtle"
           :description="`Refers to later drafts: ${ahead}. Their titles are used until they are created.`" />
         <UInput v-model="title" :maxlength="255" aria-label="Title" placeholder="Title" />
-        <UTextarea v-model="text" :rows="14" spellcheck="true" aria-label="Description" :ui="{ base: 'font-mono text-base/5 tablet:text-[13px]/5' }" />
+        <UTextarea v-model="text" :rows="14" spellcheck="true" aria-label="Description" :ui="{ base: 'font-mono text-base/5 tablet:text-meta/5' }" />
         <div class="flex gap-4"><USwitch v-model="spec" label="Spec" /><USwitch v-model="autopilot" label="Autopilot" /></div>
         <pre class="m-0 text-xs text-(--text-2) [overflow-wrap:anywhere] whitespace-pre-wrap" aria-label="Lines the operator appends">{{ planHeaderLines(spec, autopilot).join('\n') }}</pre>
         <span data-estimate>Estimate: {{ estimate }}</span>

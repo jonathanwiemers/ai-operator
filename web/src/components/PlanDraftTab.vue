@@ -126,7 +126,7 @@ function remove() {
       </template>
     </UAlert>
     <UTextarea v-if="canEdit && mode === 'edit'" :model-value="editor.text" :rows="20" autoresize spellcheck="true"
-      :ui="{ root: 'w-full', base: 'font-mono text-base/5 tablet:text-[13px]/5' }" aria-label="Draft"
+      :ui="{ root: 'w-full', base: 'font-mono text-base/5 tablet:text-meta/5' }" aria-label="Draft"
       @update:model-value="(t: string) => (editor = { ...editor, text: t, dirty: true })" />
     <Markdown v-else :uploads="rewrite" :text="(canEdit ? editor.text : draft.draft) || 'No draft yet.'" />
   </div>

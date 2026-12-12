@@ -44,7 +44,7 @@ async function toggle() {
 </script>
 
 <template>
-  <article :id="decision.id" class="card min-w-0 scroll-mt-3 px-3.5 py-3 text-[13px]" data-plan-decision>
+  <article :id="decision.id" class="card min-w-0 scroll-mt-3 px-3.5 py-3 text-meta" data-plan-decision>
     <header class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
       <h3 class="m-0 min-w-0 text-sm font-semibold tracking-normal text-inherit normal-case [overflow-wrap:anywhere]" data-decision-title>
         <Markdown :text="decision.title || decision.id" mode="inline" />
@@ -66,10 +66,10 @@ async function toggle() {
       </li>
     </ul>
     <div v-if="decision.why" class="mt-2" data-decision-why>
-      <span class="text-[11.5px] font-semibold tracking-[0.04em] text-(--text-3) uppercase">Why</span>
+      <span class="text-xs font-semibold text-(--text-3)">Why</span>
       <Markdown :text="decision.why" />
     </div>
-    <footer class="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-(--text-3)">
+    <footer class="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-(--text-3)">
       <span class="min-w-0 [overflow-wrap:anywhere]" data-who-line>
         {{ whoLine(decision) }} · <RelTime :time="decision.signedOffAt || decision.decidedAt" />
       </span>
@@ -77,7 +77,7 @@ async function toggle() {
         :icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" :aria-expanded="open" label="History"
         data-history-toggle @click="toggle" />
     </footer>
-    <section v-if="open" class="mt-2 border-t border-(--border) pt-2 text-[12.5px]" aria-label="History" data-history>
+    <section v-if="open" class="mt-2 border-t border-(--border) pt-2 text-meta" aria-label="History" data-history>
       <div v-if="loading" class="text-(--text-3)">Loading…</div>
       <UAlert v-else-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
       <div v-else-if="unavailable" class="text-(--text-3)">The history is not available.</div>

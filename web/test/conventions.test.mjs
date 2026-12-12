@@ -59,16 +59,8 @@ const RULES = [
     'components/MetricsFlow.vue',
     'components/MetricsPauses.vue',
     'components/MostExpensive.vue',
-    'components/PlanCreateDialog.vue',
-    'components/PlanDecisionCard.vue',
-    'components/PlanDraftTab.vue',
-    'components/PlanList.vue',
-    'components/PlanRow.vue',
-    'components/PlanSources.vue',
-    'components/PlanUsage.vue',
     'components/ResearchResult.vue',
     'components/SpendPanel.vue',
-    'components/TurnSources.vue',
     'components/WhereItGoes.vue',
     'components/blocks/HeadingBlock.vue',
     'components/blocks/ItemsBlock.vue',
@@ -76,7 +68,6 @@ const RULES = [
     'ui/charts/ChartLegend.vue',
     'views/Dependency.vue',
     'views/Metrics.vue',
-    'views/PlanNew.vue',
     'views/Research.vue',
     'views/ResearchNew.vue',
     'views/ResearchRun.vue',
@@ -97,7 +88,6 @@ const RULES = [
   { name: 'uppercase', enforce: true, find: uppercaseUses, skip: [
     'style.css',
     'components/Composer.vue',
-    'components/PlanDecisionCard.vue',
   ] },
 ]
 const QUIET = ['raw-font-size', 'raw-radius', 'raw-shadow', 'uppercase']

@@ -76,14 +76,14 @@ watch(() => (props.project ? `${props.project.namespace}/${props.project.name}` 
     <UEmpty v-else-if="!overview.plans.length" icon="i-lucide-map" title="No plans yet." class="section" />
     <template v-else>
       <section v-if="sections.drafting.length" class="section">
-        <h2 class="text-[15px]">Drafting</h2>
-        <ul class="card m-0 list-none overflow-hidden p-0" aria-label="Drafting">
+        <h2 class="text-base">Drafting</h2>
+        <ul class="m-0 list-none p-0" aria-label="Drafting">
           <PlanRow v-for="p in sections.drafting" :key="`${p.namespace}/${p.name}`" :item="p" :show-project="!project" :milestone-title="milestoneTitle(p.createdMilestoneIID)" />
         </ul>
       </section>
       <section v-if="sections.created.length" class="section">
-        <h2 class="text-[15px]">Milestones created</h2>
-        <ul class="card m-0 list-none overflow-hidden p-0" aria-label="Milestones created">
+        <h2 class="text-base">Milestones created</h2>
+        <ul class="m-0 list-none p-0" aria-label="Milestones created">
           <PlanRow v-for="p in sections.created" :key="`${p.namespace}/${p.name}`" :item="p" :show-project="!project" :milestone-title="milestoneTitle(p.createdMilestoneIID)" />
         </ul>
       </section>

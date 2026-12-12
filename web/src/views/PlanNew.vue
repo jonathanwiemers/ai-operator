@@ -149,7 +149,7 @@ async function submit() {
 
 // Shared looks with the research form: 16 px and 44 px on phones, the
 // app's 14 px from a tablet on.
-const fieldUI = { label: 'font-semibold text-[13px]', hint: 'text-[13px]', error: 'text-[13px] [overflow-wrap:anywhere]', help: 'text-[13px]' }
+const fieldUI = { label: 'font-semibold text-meta', hint: 'text-meta', error: 'text-meta [overflow-wrap:anywhere]', help: 'text-meta' }
 const control = 'text-base/5 tablet:text-sm/5'
 </script>
 

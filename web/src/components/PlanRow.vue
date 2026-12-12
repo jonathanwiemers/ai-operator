@@ -33,7 +33,7 @@ const project = computed(() => ({
 </script>
 
 <template>
-  <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border) px-3.5 py-[9px] text-[13px] first:border-t-0" data-plan-row>
+  <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border) min-h-11 px-3 py-1.5 text-meta first:border-t-0 tablet:min-h-0" data-plan-row>
     <RouterLink
       v-if="showProject"
       class="basis-full truncate text-xs font-semibold text-(--text-3)"

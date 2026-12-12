@@ -21,7 +21,7 @@ defineProps<{ usage: PlanUsageView[] }>()
     <div v-else class="grid grid-cols-1 gap-3 tablet:grid-cols-2">
       <div v-for="u in usage" :key="u.usage.engine" class="card flex min-w-0 flex-col gap-1 p-3" :data-plan="u.usage.engine">
         <EngineUsage :usage="u.usage" />
-        <div class="faint text-[13px] [overflow-wrap:anywhere]">
+        <div class="faint text-meta [overflow-wrap:anywhere]">
           from
           <RouterLink :to="`/projects/${u.namespace}/${u.project}`" class="underline">{{ u.namespace }}/{{ u.project }}</RouterLink>,
           <RelTime :time="u.usage.observedAt" />

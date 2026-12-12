@@ -23,7 +23,7 @@ const sources = computed(() => sortedSources(props.web.sources))
         :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="-ml-2 w-fit" data-turn-sources-toggle />
     </template>
     <template #content>
-      <div class="flex flex-col gap-2 pt-1 text-[13px]">
+      <div class="flex flex-col gap-2 pt-1 text-meta">
         <ul v-if="sources.length" class="m-0 flex list-none flex-col gap-2 p-0" aria-label="Sources">
           <li v-for="(s, i) in sources" :key="`${i}-${s.url}`" class="flex min-w-0 flex-col gap-0.5" data-source-row>
             <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
