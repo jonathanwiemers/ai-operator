@@ -176,3 +176,15 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   the Spend panel's tables sit flat on the page (D11). Legends, Where it
   goes' legend included, and chart tables are `text-xs`. No bundle cap was
   raised (`costs` measured 177.9 kB, initial 131.3 kB).
+
+- Milestone 4, research, dependencies, sign-in and Not found (R3, #1104):
+  these files left the skip lists. `raw-font-size` (7 files):
+  `ResearchResult`, `DependenciesTable`, `Dependency`, `Research`,
+  `ResearchNew`, `ResearchRun` and `Researches`. `raw-radius` (1):
+  `SignIn`, whose logo now takes `--radius`. The research list and a
+  research's run history are flat, rows split by 1 px `--border` dividers
+  with a `--surface-2` hover, the row still one link (D11). The research
+  form, a research's pending block, the sign-in panel and the Not found box
+  keep a bordered card with `--radius` and no shadow. `Researches` and
+  `NotFound` no longer use `--shadow` or `--shadow-hover`. No bundle cap was
+  raised (`costs` measured 177.9 kB, initial 131.2 kB).

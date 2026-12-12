@@ -31,7 +31,7 @@ const href = loginURL()
 <template>
   <div class="signin">
     <div class="box card">
-      <img src="/logo.svg" alt="" width="56" height="56" />
+      <img src="/logo.svg" alt="" width="56" height="56" class="rounded-(--radius)" />
       <h1>ai-operator</h1>
       <p class="muted">Coding agents that work through your GitLab board. Sign in to follow their work.</p>
       <UAlert v-if="error" role="alert" color="error" variant="subtle" class="w-full text-left" :description="error" />
@@ -68,10 +68,6 @@ const href = loginURL()
   flex-direction: column;
   align-items: center;
   gap: 12px;
-}
-
-.box img {
-  border-radius: 14px;
 }
 
 .box p {

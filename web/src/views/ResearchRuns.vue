@@ -117,7 +117,7 @@ watch(
       description="This research has not stored a run."
     />
 
-    <div v-else-if="runs.length" class="card">
+    <div v-else-if="runs.length">
       <DataList :columns="columns" :rows="runs" :row-key="(r) => r.id">
         <template #cell-startedAt="{ row: r }">
           <RouterLink

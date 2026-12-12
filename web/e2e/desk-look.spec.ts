@@ -6,6 +6,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openRoute, routes } from './desk'
 import { journeyAt } from './journey'
 import { planAPI } from './fixtures/plans'
+import { dependencies } from './fixtures/dependencies'
+import { features } from './fixtures/session'
 import type { PlanDecision } from '../src/generated/api'
 import type { PlanView } from '../src/generated/views'
 
@@ -544,5 +546,49 @@ test('look: Metrics tiles and charts in flat cards, legends at 12 px@1280', asyn
   const legend = page.locator('main').getByText('main model', { exact: true }).locator('..')
   if (await legend.count()) await expect(legend.first()).toHaveCSS('font-size', '12px')
   await quiet(page, 'stream-project-metrics')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Research, dependencies, sign-in and Not found (R3 of "Desk: the quiet look
+// on plans, Metrics, research and dependencies"): the research list is flat,
+// its rows split by 1 px dividers; the other pages are quiet. The sign-in has
+// no main, so its check scans the body.
+test('look: research, dependencies, sign-in and Not found quiet@1280', async ({ page, baseURL }) => {
+  let problems = await openRoute(page, baseURL, at('researches'), size, 'light')
+  await at('researches').ready(page)
+  const border = await token(page, '--border')
+  const first = page.locator('main [data-research]').first()
+  await expect(first).toHaveCSS('box-shadow', 'none')
+  await expect(first).toHaveCSS('border-top-left-radius', '0px')
+  const rows = await flatRows(page, 'main [data-research]')
+  expect(rows.length, 'research rows').toBeGreaterThan(1)
+  for (const r of rows.filter((r) => r.divider)) expect(r.divider, 'a divider').toBe(`1px solid ${border}`)
+  expect(rows.filter((r) => r.divider).length, 'adjacent research rows').toBe(rows.length - 1)
+  await quiet(page, 'researches')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  for (const name of ['research-new', 'research', 'research-report', 'research-runs', 'research-run', 'sign-in']) {
+    problems = await openRoute(page, baseURL, at(name), size, 'light')
+    await at(name).ready(page)
+    await quiet(page, name, name === 'sign-in' ? 'body' : 'main')
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  }
+
+  // Not found first, then the Dependencies pages with their own answers:
+  // the fixtures have no dependencies view.
+  const notFound = { ...at('not-found'), features: [...features.features, { name: 'dependencies' as const }] }
+  problems = await openRoute(page, baseURL, notFound, size, 'light')
+  await notFound.ready(page)
+  await quiet(page, 'not-found')
+  await page.route('**/api/v1/dependencies*', (r) => r.fulfill({ status: 200, json: dependencies }))
+  await page.route('**/api/v1/projects/team-a/shop/dependencies/45', (r) =>
+    r.fulfill({ status: 200, json: { row: dependencies.rows.find((x) => x.project === 'shop' && x.mr === 45), project: dependencies.projects[1] } }),
+  )
+  await page.goto('/dependencies')
+  await expect(page.locator('main [data-dependency-open="45"]')).toBeVisible()
+  await quiet(page, 'dependencies')
+  await page.goto('/projects/team-a/shop/dependencies/45')
+  await expect(page.locator('main [data-dependency-eyebrow]')).toBeVisible()
+  await quiet(page, 'dependency')
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })

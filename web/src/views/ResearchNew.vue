@@ -121,7 +121,7 @@ async function submit() {
 
 // Shared looks: 16 px and 44 px on phones (style.css's phone rule does the
 // same; these keep it explicit), the app's 14 px from a tablet on.
-const fieldUI = { label: 'font-semibold text-[13px]', hint: 'text-[13px]', error: 'text-[13px] [overflow-wrap:anywhere]', help: 'text-[13px]' }
+const fieldUI = { label: 'font-semibold text-meta', hint: 'text-meta', error: 'text-meta [overflow-wrap:anywhere]', help: 'text-meta' }
 const control = 'text-base/5 tablet:text-sm/5'
 const selectProps = {
   trailingIcon: 'i-lucide-chevron-down',
@@ -140,7 +140,7 @@ const selectProps = {
 
     <form
       v-if="form"
-      class="card mt-[18px] flex max-w-[820px] min-w-0 flex-col gap-[18px] px-4 py-4 tablet:px-5 tablet:py-[18px]"
+      class="card mt-4 flex max-w-[820px] min-w-0 flex-col gap-4 px-4 py-4 tablet:px-5 tablet:py-5"
       data-research-form
       novalidate
       @submit.prevent="submit"
@@ -164,7 +164,7 @@ const selectProps = {
 
       <!-- No label: the radio group is named by its legend. The field ties the
            error to the group (aria-describedby, aria-invalid). -->
-      <UFormField name="depth" :error="errors.depth" :ui="{ ...fieldUI, root: 'min-w-0', error: 'mt-1.5 text-[13px] text-(--tone-danger-fg) [overflow-wrap:anywhere]' }" data-field="depth">
+      <UFormField name="depth" :error="errors.depth" :ui="{ ...fieldUI, root: 'min-w-0', error: 'mt-1.5 text-meta text-(--tone-danger-fg) [overflow-wrap:anywhere]' }" data-field="depth">
         <!-- The item is the 44 px hit area on phones; the radio keeps its size. -->
         <URadioGroup
           v-model="depth"
@@ -172,7 +172,7 @@ const selectProps = {
           name="depth"
           :items="form.depths.map((d) => ({ label: d, value: d }))"
           :ui="{
-            legend: 'mb-1.5 p-0 text-[13px] font-semibold text-(--text)',
+            legend: 'mb-1.5 p-0 text-meta font-semibold text-(--text)',
             fieldset: 'flex flex-col tablet:flex-row tablet:flex-wrap tablet:gap-x-3.5',
             item: 'min-h-11 items-center tablet:min-h-0',
             label: 'cursor-pointer font-normal text-(--text)',
@@ -214,11 +214,11 @@ const selectProps = {
         The project {{ selected.name }} cannot run researches: <LocalText :text="selected.reason" />.
         </template>
       </UAlert>
-      <p v-else-if="errors.project" class="m-0 text-[13px] text-(--tone-danger-fg) [overflow-wrap:anywhere]" role="alert">
+      <p v-else-if="errors.project" class="m-0 text-meta text-(--tone-danger-fg) [overflow-wrap:anywhere]" role="alert">
         {{ errors.project }}
       </p>
 
-      <div class="flex min-w-0 flex-col gap-[18px] tablet:flex-row tablet:flex-wrap tablet:gap-3">
+      <div class="flex min-w-0 flex-col gap-4 tablet:flex-row tablet:flex-wrap tablet:gap-3">
         <UFormField label="Agent" name="agent" :error="errors.agent" :ui="fieldUI" class="min-w-0">
           <USelect v-model="agent" :items="agentItems" v-bind="selectProps" />
         </UFormField>
@@ -228,7 +228,7 @@ const selectProps = {
       </div>
 
       <div class="flex flex-col gap-3 tablet:flex-row tablet:flex-wrap tablet:items-center">
-        <p v-if="formError" class="m-0 text-[13px] text-(--tone-danger-fg) [overflow-wrap:anywhere]" role="alert">{{ formError }}</p>
+        <p v-if="formError" class="m-0 text-meta text-(--tone-danger-fg) [overflow-wrap:anywhere]" role="alert">{{ formError }}</p>
         <span class="text-(--text-3) tablet:ms-auto">Runs in <code>{{ form.namespace }}</code></span>
         <UButton
           type="submit"

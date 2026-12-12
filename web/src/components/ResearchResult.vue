@@ -35,7 +35,7 @@ const flash = computed(() =>
 </script>
 
 <template>
-  <article class="flex max-w-[920px] min-w-0 flex-col gap-[18px]">
+  <article class="flex max-w-[920px] min-w-0 flex-col gap-4">
     <UAlert v-if="result.warnings?.length" :color="alertColor('warning')" variant="subtle" class="mt-3 [overflow-wrap:anywhere]">
       <template #description>
         <span v-for="(w, i) in result.warnings" :key="i" class="block">{{ w }}</span>
@@ -43,7 +43,7 @@ const flash = computed(() =>
     </UAlert>
     <header class="flex flex-col gap-1">
       <h2 class="text-xl [overflow-wrap:anywhere]">{{ result.title }}</h2>
-      <div v-if="line" class="text-[13px] text-(--text-3)" data-run-line>
+      <div v-if="line" class="text-meta text-(--text-3)" data-run-line>
         <UTooltip v-if="runLink && run" :text="run.choiceReason" :disabled="!run.choiceReason">
           <RouterLink
             :to="`${researchRoute(research.namespace, research.name)}/runs/${encodeURIComponent(run.id)}`"
@@ -55,7 +55,7 @@ const flash = computed(() =>
         <span v-else>{{ line }}</span>
         <span v-if="run && run.status !== 'succeeded'"> · {{ run.status }}</span>
       </div>
-      <Markdown v-if="result.summary" class="mt-1.5 text-[15px] text-(--text-2)" :text="result.summary" />
+      <Markdown v-if="result.summary" class="mt-1.5 text-base text-(--text-2)" :text="result.summary" />
     </header>
 
     <template v-if="flash">

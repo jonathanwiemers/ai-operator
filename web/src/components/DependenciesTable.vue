@@ -47,7 +47,7 @@ const columns = computed((): TableColumn<DependencyRow>[] => [
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-2 text-[13px]">
+  <div class="grid min-w-0 gap-2 text-meta">
     <UAlert v-if="note" :color="alertColor('neutral')" variant="subtle" icon="i-lucide-info" :title="note" data-dependencies-needs-queue />
     <UTable :data="view.items" :columns="columns" :get-row-id="key" empty="No open Renovate merge requests" data-dependencies>
       <template #mr-cell="{ row }">

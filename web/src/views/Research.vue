@@ -41,7 +41,7 @@ const agent = computed(() => {
 })
 const showPrompt = ref(false)
 // note: a reason under the live line, on a line of its own.
-const note = 'basis-full text-[13px] text-(--text-2) [overflow-wrap:anywhere]'
+const note = 'basis-full text-meta text-(--text-2) [overflow-wrap:anywhere]'
 
 const feedHost = (u: string) => {
   const s = safeURL(u)
@@ -111,7 +111,7 @@ async function remove() {
         <UPageHeader :title="r.name" :ui="pageHeaderUi">
           <template #headline>{{ r.view === 'newsflash' ? 'News flash' : 'Report' }} · {{ r.depth }}</template>
           <template #description>
-            <span class="flex flex-col gap-1.5 tablet:flex-row tablet:flex-wrap tablet:gap-x-[18px]" data-research-facts>
+            <span class="flex flex-col gap-1.5 tablet:flex-row tablet:flex-wrap tablet:gap-x-4" data-research-facts>
               <span class="[overflow-wrap:anywhere]">{{ r.namespace }}</span>
               <CronSchedule v-if="r.schedule" :schedule="r.schedule" :time-zone="r.timeZone" />
               <span v-else>one-off<template v-if="r.createdBy"> by {{ r.createdBy }}</template></span>
@@ -147,12 +147,12 @@ async function remove() {
           color="neutral"
           variant="link"
           size="sm"
-          class="min-h-11 self-start p-0 text-[13px] text-(--link) tablet:min-h-0"
+          class="min-h-11 self-start p-0 text-meta text-(--link) tablet:min-h-0"
           :aria-expanded="showPrompt"
           :label="showPrompt ? 'Show less' : 'Show the whole prompt'"
           @click="showPrompt = !showPrompt"
         />
-        <div v-if="r.sources?.length" class="flex flex-wrap items-center gap-x-2 text-[13px] text-(--text-2)" data-research-feeds>
+        <div v-if="r.sources?.length" class="flex flex-wrap items-center gap-x-2 text-meta text-(--text-2)" data-research-feeds>
           <span>Feeds:</span>
           <template v-for="(s, i) in r.sources" :key="s.url">
             <span v-if="i" aria-hidden="true">·</span>
@@ -168,7 +168,7 @@ async function remove() {
           </template>
         </div>
         <UAlert v-if="deleteError" role="alert" :color="alertColor('danger')" variant="subtle" class="mt-3 [overflow-wrap:anywhere]" :description="deleteError" />
-        <div v-if="!pending && (r.waiting || r.skippedReason)" class="flex flex-wrap items-center gap-2 text-[13px]">
+        <div v-if="!pending && (r.waiting || r.skippedReason)" class="flex flex-wrap items-center gap-2 text-meta">
           <Badge v-if="r.waiting" tone="warning">
             waiting for <code>{{ r.waiting.engine }}</code> until {{ clockTime(r.waiting.until, now) }}
           </Badge>
@@ -179,7 +179,7 @@ async function remove() {
         </UAlert>
       </header>
 
-      <div v-if="pending" class="card section flex flex-wrap items-center gap-x-3 gap-y-1.5 px-[18px] py-4">
+      <div v-if="pending" class="card section flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-4">
         <template v-if="pending === 'waiting'">
           <Badge tone="warning" dot>Waiting</Badge>
           <span v-if="r.waiting">
@@ -198,7 +198,7 @@ async function remove() {
           <Badge tone="muted" dot pulse>Starting</Badge>
           <span class="text-(--text-2)">The operator is choosing an agent for the run.</span>
         </template>
-        <span class="basis-full text-[13px] text-(--text-3)">The result appears when the run is done, without a reload.</span>
+        <span class="basis-full text-meta text-(--text-3)">The result appears when the run is done, without a reload.</span>
       </div>
 
       <ResearchResult v-if="data.result" :research="r" :run="data.run" :result="data.result" run-link class="section" />

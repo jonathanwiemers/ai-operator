@@ -73,7 +73,7 @@ const costText = computed(() => (r.value?.costUSD ? cost(r.value.costUSD) : '—
         </template>
       </UPageHeader>
 
-      <div class="grid gap-1 text-[13px] text-(--text-2) [overflow-wrap:anywhere]" data-dependency-notes>
+      <div class="grid gap-1 text-meta text-(--text-2) [overflow-wrap:anywhere]" data-dependency-notes>
         <p v-if="assessed && verdict.hint" class="m-0">{{ verdict.hint }}</p>
         <p v-if="state.hint || (r.state === 'left' && r.leftAt)" class="m-0" data-dependency-state-hint>
           <template v-if="state.hint">{{ state.hint }}</template><template v-if="r.state === 'left' && r.leftAt">{{ state.hint ? ', left' : 'Left' }} <RelTime :time="r.leftAt" /></template>
@@ -96,7 +96,7 @@ const costText = computed(() => (r.value?.costUSD ? cost(r.value.costUSD) : '—
 
       <section class="section">
         <h2>Details</h2>
-        <dl class="dl-grid" data-dependency-details>
+        <dl class="dl-grid text-meta" data-dependency-details>
           <div><dt>Author</dt><dd>{{ r.author || '—' }}</dd></div>
           <div><dt>Branch</dt><dd class="font-mono">{{ r.sourceBranch || '—' }}</dd></div>
           <div><dt>Head</dt><dd class="font-mono">{{ shortSHA(r.headSHA) }}</dd></div>
@@ -128,7 +128,7 @@ const costText = computed(() => (r.value?.costUSD ? cost(r.value.costUSD) : '—
 
       <section v-if="r.handedOver" class="section">
         <h2>Queue fix</h2>
-        <dl class="dl-grid" data-dependency-queue>
+        <dl class="dl-grid text-meta" data-dependency-queue>
           <div>
             <dt>Queue issue</dt>
             <dd>
@@ -157,7 +157,6 @@ const costText = computed(() => (r.value?.costUSD ? cost(r.value.costUSD) : '—
   display: grid;
   gap: 12px 24px;
   margin: 0;
-  font-size: 13px;
   overflow-wrap: anywhere;
 }
 @media (min-width: 760px) {

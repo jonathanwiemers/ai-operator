@@ -16,9 +16,9 @@ import LocalText from '../components/LocalText.vue'
 import RelTime from '../components/RelTime.vue'
 import type { ResearchPhase, ResearchSummary } from '../types'
 
-// The researches as cards, one per row at every width; the name's link covers
-// the card. Utilities only (docs/contributing/web-ui.md, "Research list and form"): lines wrap
-// on phones, where *New research* and the cards are 44 px high or more.
+// The researches as a flat list split by dividers; the name's link covers
+// the row. Utilities only (docs/contributing/web-ui.md, "Research list and form"): lines wrap
+// on phones, where *New research* and the rows are 44 px high or more.
 const { data: researches, error, loading } = useResource(() => 'researches', () => getResearches(), ['research'])
 const now = useNow()
 
@@ -58,18 +58,18 @@ function lastRunLine(r: ResearchSummary): string {
       description="There are no AgentResearches, or none your roles may read."
     />
 
-    <ul v-else class="m-0 flex list-none flex-col gap-3 p-0" data-researches>
+    <ul v-else class="m-0 flex list-none flex-col divide-y divide-(--border) p-0" data-researches>
       <li
         v-for="r in researches"
         :key="r.namespace + '/' + r.name"
-        class="relative flex min-w-0 rounded-(--radius) border border-(--border) bg-(--surface) shadow-(--shadow) flex-col gap-2 px-4 py-3.5 transition-[box-shadow,border-color] duration-150 hover:border-(--border-strong) hover:shadow-(--shadow-hover) tablet:px-[18px]"
+        class="relative flex min-h-11 min-w-0 flex-col gap-1.5 px-3 py-2.5 hover:bg-(--surface-2)"
         data-research
       >
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
             <RouterLink
               :to="researchRoute(r.namespace, r.name)"
-              class="text-base font-[650] text-(--text) [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-(--radius) hover:no-underline"
+              class="text-base font-[650] text-(--text) [overflow-wrap:anywhere] after:absolute after:inset-0 hover:no-underline"
             >
               {{ r.name }}
             </RouterLink>
@@ -83,18 +83,18 @@ function lastRunLine(r: ResearchSummary): string {
             </Badge>
           </div>
         </div>
-        <div class="flex flex-wrap gap-x-[18px] gap-y-1.5 text-[13px] text-(--text-2)">
+        <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-meta text-(--text-2)">
           <CronSchedule v-if="r.schedule" :schedule="r.schedule" :time-zone="r.timeZone" />
           <span v-else>one-off<template v-if="r.createdBy"> by {{ r.createdBy }}</template></span>
           <span>last run <RelTime :time="r.lastRun" /></span>
           <span v-if="r.nextRun">next run <time :datetime="r.nextRun" :title="nextRunTitle(r.nextRun, now)">{{ localMinute(r.nextRun, now) }}</time></span>
         </div>
-        <div v-if="lastRunLine(r)" class="text-[13px] text-(--text-3) [overflow-wrap:anywhere]">
+        <div v-if="lastRunLine(r)" class="text-meta text-(--text-3) [overflow-wrap:anywhere]">
           {{ lastRunLine(r) }}
           <template v-if="r.run?.outcome && r.run.outcome !== 'succeeded'"> · {{ r.run.outcome }}</template>
           <span v-if="r.run?.reason" class="block"><LocalText :text="r.run.reason" /></span>
         </div>
-        <div v-if="r.waiting || r.skippedReason" class="flex flex-wrap items-center gap-2 text-[13px]">
+        <div v-if="r.waiting || r.skippedReason" class="flex flex-wrap items-center gap-2 text-meta">
           <Badge v-if="r.waiting" tone="warning">
             waiting for <code>{{ r.waiting.engine }}</code> until {{ clockTime(r.waiting.until, now) }}
           </Badge>

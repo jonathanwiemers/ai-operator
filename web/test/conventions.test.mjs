@@ -49,23 +49,15 @@ const RULES = [
   { name: 'raw-font-size', enforce: true, find: rawFontSizes, skip: [
     'style.css',
     'components/Composer.vue',
-    'components/DependenciesTable.vue',
     'components/Markdown.vue',
-    'components/ResearchResult.vue',
     'components/blocks/HeadingBlock.vue',
     'components/blocks/ItemsBlock.vue',
     'ui/SwipeTabs.vue',
-    'views/Dependency.vue',
-    'views/Research.vue',
-    'views/ResearchNew.vue',
-    'views/ResearchRun.vue',
-    'views/Researches.vue',
   ] },
   { name: 'raw-radius', enforce: true, find: rawRadii, skip: [
     'style.css',
     'components/Composer.vue',
     'components/Markdown.vue',
-    'views/SignIn.vue',
   ] },
   { name: 'raw-shadow', enforce: true, find: rawShadows, skip: [
     'style.css',

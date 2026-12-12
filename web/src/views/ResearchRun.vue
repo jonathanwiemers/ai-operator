@@ -67,7 +67,7 @@ const duration = computed(() => {
       <UAlert v-if="run.error" :color="alertColor('danger')" variant="subtle" class="mt-3 [overflow-wrap:anywhere]" :description="run.error" />
       <UAlert v-if="run.warnings?.length" :color="alertColor('warning')" variant="subtle" class="mt-3" title="Warnings">
         <template #description>
-          <ul class="m-0 ps-[18px] [overflow-wrap:anywhere]">
+          <ul class="m-0 ps-4.5 [overflow-wrap:anywhere]">
             <li v-for="(w, i) in run.warnings" :key="i">{{ w }}</li>
           </ul>
         </template>
@@ -82,7 +82,7 @@ const duration = computed(() => {
         <StatTile label="Model spend" :value="cost(run.costUSD)" />
         <StatTile label="Kept until"><RelTime :time="run.expiresAt" /></StatTile>
       </div>
-      <p v-if="run.choiceReason" class="mt-2.5 mb-0 text-[13px] text-(--text-2) [overflow-wrap:anywhere]"><LocalText :text="run.choiceReason" /></p>
+      <p v-if="run.choiceReason" class="mt-2.5 mb-0 text-meta text-(--text-2) [overflow-wrap:anywhere]"><LocalText :text="run.choiceReason" /></p>
 
       <ResearchResult v-if="data.result" :research="data.research" :run="null" :result="data.result" class="section" />
       <UEmpty

@@ -2880,8 +2880,9 @@ routes.
 The research list and the one-off form (`web/src/views/Researches.vue`,
 `ResearchNew.vue`) are Tailwind utilities and Nuxt UI, without scoped CSS.
 
-- The list is one card per research at every width. The name's link covers
-  the card; its lines wrap on phones (the badges go below the name). The
+- The list is flat, one row per research at every width, split by 1 px
+  `--border` dividers with a `--surface-2` hover. The name's link covers
+  the row; its lines wrap on phones (the badges go below the name). The
   last run's reason, a hover title before, is a line of its own.
 - The form's fields are `UFormField` with `UTextarea`, `UInput` and
   `USelect`; *Depth* is a `URadioGroup` whose items are 44 px high on

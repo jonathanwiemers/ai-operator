@@ -367,7 +367,7 @@ merge request. A project in a namespace the chart does not list in
 ## Research
 
 With the research database and a research rule, the rail (and on a phone the
-bottom bar) has *Research*: one card per research with its view (news flash
+bottom bar) has *Research*: one row per research with its view (news flash
 or report), schedule or *one-off*, last and next run, and agent. A research's
 page shows its prompt, feeds and latest result: a news flash groups items by
 topic, important and new ones first; a report shows its blocks in order. *Run
