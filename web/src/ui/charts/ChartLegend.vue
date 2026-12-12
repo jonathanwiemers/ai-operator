@@ -33,7 +33,7 @@ const format = computed(() => unitFormat(props.unit))
 </script>
 
 <template>
-  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px]" aria-label="Legend" data-chart-legend>
+  <ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs" aria-label="Legend" data-chart-legend>
     <li v-for="s in chart.series" :key="s.key" class="flex min-w-0 items-baseline gap-1.5" :data-legend-key="s.key">
       <i v-if="s.dashed" class="inline-block w-4 shrink-0 self-center border-t-2 border-dashed" :class="dash[s.token]" aria-hidden="true" />
       <i v-else class="inline-block size-2.5 shrink-0 rounded-xs" :class="swatch[s.token]" aria-hidden="true" />

@@ -84,7 +84,7 @@ const keyOf = (r: BreakdownRow) => (r.key === '\u0000other' ? 'other' : r.key)
         </template>
       </UDashboardToolbar>
       <HorizontalBars :rows="rows" :summary="summary" @select="open" />
-      <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[13px]" aria-label="Legend" data-chart-legend>
+      <ul class="m-0 flex list-none flex-col gap-1 p-0 text-xs" aria-label="Legend" data-chart-legend>
         <li v-for="r in rows" :key="r.key" class="flex min-w-0 items-baseline gap-1.5" :data-legend-key="keyOf(r)">
           <i class="inline-block size-2.5 shrink-0 self-center rounded-xs" :class="swatch[r.token]" aria-hidden="true" />
           <RouterLink v-if="r.link" :to="r.link" :class="['row-link underline-offset-2 hover:underline', 'min-w-0 [overflow-wrap:anywhere]']">{{ r.label }}</RouterLink>

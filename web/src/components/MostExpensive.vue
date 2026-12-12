@@ -38,9 +38,9 @@ const link = 'row-link underline-offset-2 hover:underline [overflow-wrap:anywher
       <span class="faint">By known cost in the range; a row opens its Spend drill-down</span>
     </div>
     <div class="grid min-w-0 gap-3 desktop:grid-cols-3">
-      <div v-for="l in lists" :key="l.level" class="card min-w-0 overflow-hidden" :data-top="l.level">
-        <h3 class="m-0 px-3.5 pt-3 text-[13px] font-semibold">{{ l.title }}</h3>
-        <p v-if="!top[l.key].length" class="faint m-0 px-3.5 py-3">None in this range.</p>
+      <div v-for="l in lists" :key="l.level" class="min-w-0" :data-top="l.level">
+        <h3 class="m-0 pb-1 text-meta font-semibold">{{ l.title }}</h3>
+        <p v-if="!top[l.key].length" class="faint m-0 py-2">None in this range.</p>
         <DataList v-else :columns="columns(l.level)" :rows="top[l.key]" :row-key="rowKey">
           <template #cell-label="{ row }">
             <RouterLink :to="topRowLocation(l.level, row)" :class="link">{{ row.label }}</RouterLink>

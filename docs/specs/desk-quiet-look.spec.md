@@ -165,3 +165,14 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   and pause cards keep a bordered card with `--radius` and no shadow; the
   Retrospective's sections are flat lists. No bundle cap was raised, and no
   requirement was narrowed, so no follow-up issue was opened.
+
+- Milestone 4, Metrics (R2, #1103): these files left the skip lists.
+  `raw-font-size` (12 files): `Metrics`, `MetricsBreakdown`, `MetricsCode`,
+  `MetricsContext`, `MetricsFlow`, `MetricsPauses`, `SpendPanel`,
+  `MostExpensive`, `BudgetsSection`, `WhereItGoes`, `EngineUsage` and
+  `ui/charts/ChartLegend`. `raw-radius` (2): `ModelBar` and `SpendPanel`,
+  whose bars now take `--radius-sm`. Stat tiles and charts keep their
+  bordered card; the Metrics tables, Most expensive, the budget rows and
+  the Spend panel's tables sit flat on the page (D11). Legends, Where it
+  goes' legend included, and chart tables are `text-xs`. No bundle cap was
+  raised (`costs` measured 177.9 kB, initial 131.3 kB).

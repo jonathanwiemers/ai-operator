@@ -223,7 +223,7 @@ const rangeLine = computed(() => {
   return `${d.from} to ${d.to}, ${d.tz}${loading.value ? ' · Loading…' : ''}`
 })
 
-const fieldUI = { label: 'font-semibold text-[13px]' }
+const fieldUI = { label: 'font-semibold text-meta' }
 const control = 'text-base/5 tablet:text-sm/5'
 const selectProps = {
   trailingIcon: 'i-lucide-chevron-down',
@@ -323,7 +323,7 @@ const menuProps = {
       :ui="{
         content: 'pb-[env(safe-area-inset-bottom)]',
         header: 'min-h-0 gap-2 py-1 ps-4 pe-1 sm:ps-4 sm:pe-1',
-        title: 'text-[15px] font-bold',
+        title: 'text-base font-bold',
         description: 'sr-only',
         close: 'static ms-auto',
         body: 'flex flex-col gap-3',

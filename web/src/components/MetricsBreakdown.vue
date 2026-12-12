@@ -41,9 +41,9 @@ const dim = (r: MetricsGroup) => (r.low ? 'text-(--text-3)' : '')
       </span>
     </div>
     <div class="grid min-w-0 gap-3">
-      <div v-for="t in tables" :key="t.id" class="card min-w-0 overflow-hidden" :data-metrics-table="t.id">
-        <h3 class="m-0 px-3.5 pt-3 text-[13px] font-semibold [overflow-wrap:anywhere]">{{ t.title }}</h3>
-        <p v-if="!t.rows.length" class="faint m-0 px-3.5 py-3">No issues in this range.</p>
+      <div v-for="t in tables" :key="t.id" class="min-w-0" :data-metrics-table="t.id">
+        <h3 class="m-0 pb-1 text-meta font-semibold [overflow-wrap:anywhere]">{{ t.title }}</h3>
+        <p v-if="!t.rows.length" class="faint m-0 py-2">No issues in this range.</p>
         <DataList v-else :columns="columns(t.keyLabel)" :rows="t.rows" :row-key="rowKey">
           <template #cell-key="{ row }">
             <span :class="dim(row)" class="[overflow-wrap:anywhere]" :data-low="row.low || undefined">{{ keyLabel(row.key) }}</span>

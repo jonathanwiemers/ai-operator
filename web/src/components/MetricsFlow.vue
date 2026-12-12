@@ -34,7 +34,7 @@ const tiles = computed(() => flowTiles(props.flow.totals))
 
     <UEmpty v-if="!flow.totals.mergedIssues" icon="i-lucide-git-pull-request" title="No issue merged in this range." size="sm" class="mt-3" data-flow-empty />
     <div v-else class="card mt-3 flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="flow">
-      <h3 class="m-0 text-[13px] font-semibold">{{ title }}</h3>
+      <h3 class="m-0 text-meta font-semibold">{{ title }}</h3>
       <StackedBars :chart="chart" :summary="pausesChartSummary(title, chart, 'count')" unit="count" />
       <ChartLegend :chart="chart" unit="count" />
       <ChartTable :chart="chart" unit="count" :label="`${title}, as a table`" />

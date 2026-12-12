@@ -39,11 +39,11 @@ const key = (b: BudgetRowView) => `${b.namespace}/${b.project}/${b.milestoneIID}
     </div>
     <UEmpty v-if="!budgets.length" icon="i-lucide-wallet" title="No unfinished milestone has a budget." size="sm" data-budgets-empty />
     <template v-else>
-      <ul class="card m-0 flex list-none flex-col divide-y divide-(--border) p-0">
-        <li v-for="b in rows" :key="key(b)" class="flex min-w-0 flex-col gap-1.5 px-3.5 py-3" :data-budget="key(b)" :data-warn="warn(b) || undefined">
+      <ul class="m-0 flex list-none flex-col divide-y divide-(--border) p-0">
+        <li v-for="b in rows" :key="key(b)" class="flex min-w-0 flex-col gap-1.5 py-2.5" :data-budget="key(b)" :data-warn="warn(b) || undefined">
           <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <RouterLink :to="to(b)" class="row-link min-w-0 underline-offset-2 hover:underline [overflow-wrap:anywhere]">{{ title(b) }}</RouterLink>
-            <span class="whitespace-nowrap text-[13px] tabular-nums" :class="{ italic: !known(b) }">{{ amount(b) }}</span>
+            <span class="whitespace-nowrap text-meta tabular-nums" :class="{ italic: !known(b) }">{{ amount(b) }}</span>
           </div>
           <span
             v-if="known(b)"
@@ -56,7 +56,7 @@ const key = (b: BudgetRowView) => `${b.namespace}/${b.project}/${b.milestoneIID}
           >
             <span class="block h-full" :class="warn(b) ? 'bg-(--tone-warning-fg)' : 'bg-(--tone-progress-fg)'" :style="{ width: `${pct(b)}%` }" />
           </span>
-          <div class="faint text-[13px] [overflow-wrap:anywhere]">
+          <div class="faint text-meta [overflow-wrap:anywhere]">
             {{ kind(b) }} · {{ b.namespace }}/{{ b.project }}<template v-if="known(b)"> · {{ pct(b) }}% used</template>
             <template v-else> · spend unknown</template>
             <template v-if="warn(b)"> · at 80 % or more</template>

@@ -20,7 +20,7 @@ function reset(w: UsageWindow) {
 </script>
 
 <template>
-  <div class="flex flex-wrap gap-x-1.5 gap-y-1 text-[13px] text-(--text-2)">
+  <div class="flex flex-wrap gap-x-1.5 gap-y-1 text-meta text-(--text-2)">
     <span class="font-semibold text-(--text)">{{ usage.engine }}:</span>
     <span
       v-for="(w, i) in usage.windows"

@@ -2,7 +2,7 @@
 // the page body on the card surface, flat stat tiles with 6 px corners, the
 // 20 px page title and dense table rows. The page milestones of the series
 // add their pages' look here. Shared routes and helpers are in e2e/desk.ts.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openRoute, routes } from './desk'
 import { journeyAt } from './journey'
 import { planAPI } from './fixtures/plans'
@@ -513,5 +513,36 @@ test('look: plans flat and quiet, the decision card a card@1280', async ({ page,
   problems = await openRoute(page, baseURL, at('plan-new'), size, 'light')
   await at('plan-new').ready(page)
   await quiet(page, 'plan-new')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Metrics (R2 of "Desk: the quiet look on plans, Metrics, research and
+// dependencies"): stat tiles and charts keep their card (D11), 1 px border,
+// 6 px corners and no shadow; legends and chart tables are 12 px; main is
+// quiet. The project's Metrics tab is the Spend panel: its tiles keep their
+// card, its model legend is 12 px, and it has no chart.
+test('look: Metrics tiles and charts in flat cards, legends at 12 px@1280', async ({ page, baseURL }) => {
+  const cardLook = async (name: string, what: string, card: Locator) => {
+    await expect(card, `${name}: a ${what}`).toBeVisible()
+    await expect(card, `${name}: the ${what}'s border`).toHaveCSS('border-top-width', '1px')
+    await expect(card, `${name}: the ${what}'s corners`).toHaveCSS('border-top-left-radius', '6px')
+    await expect(card, `${name}: the ${what} without shadow`).toHaveCSS('box-shadow', 'none')
+  }
+
+  let problems = await openRoute(page, baseURL, at('metrics-filtered'), size, 'light')
+  await at('metrics-filtered').ready(page)
+  await cardLook('metrics-filtered', 'tile', page.locator('main [data-stat-tile]').first())
+  await cardLook('metrics-filtered', 'chart', page.locator('main :is(.card[data-chart], [data-chart] .card)').first())
+  await expect(page.locator('main [data-chart-legend]').first()).toHaveCSS('font-size', '12px')
+  await expect(page.locator('main [data-chart] [role="group"] td').first()).toHaveCSS('font-size', '12px')
+  await quiet(page, 'metrics-filtered')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  problems = await openRoute(page, baseURL, at('stream-project-metrics'), size, 'light')
+  await at('stream-project-metrics').ready(page)
+  await cardLook('stream-project-metrics', 'tile', page.locator('main [data-stat-tile]').first())
+  const legend = page.locator('main').getByText('main model', { exact: true }).locator('..')
+  if (await legend.count()) await expect(legend.first()).toHaveCSS('font-size', '12px')
+  await quiet(page, 'stream-project-metrics')
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })

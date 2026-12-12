@@ -75,8 +75,8 @@ const projectKey = (r: PauseProjectRow) => r.project
 const longKey = (r: LongPauseRow) => r.id
 
 const link = 'row-link underline-offset-2 hover:underline'
-const tableCard = 'card min-w-0 overflow-hidden'
-const tableTitle = 'm-0 px-3.5 pt-3 pb-2 text-[13px] font-semibold'
+const tableCard = 'min-w-0'
+const tableTitle = 'm-0 pb-1 text-meta font-semibold'
 </script>
 
 <template>
@@ -95,13 +95,13 @@ const tableTitle = 'm-0 px-3.5 pt-3 pb-2 text-[13px] font-semibold'
     <UEmpty v-if="!pauses.totals.count" icon="i-lucide-flag" title="No milestone paused in this range." size="sm" class="mt-3" data-pauses-empty />
     <div v-else class="mt-3 grid min-w-0 gap-3">
       <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="pauses">
-        <h3 class="m-0 text-[13px] font-semibold">{{ kindsTitle }}</h3>
+        <h3 class="m-0 text-meta font-semibold">{{ kindsTitle }}</h3>
         <StackedBars :chart="kinds" :summary="pausesChartSummary(kindsTitle, kinds, 'count')" unit="count" />
         <ChartLegend :chart="kinds" unit="count" />
         <ChartTable :chart="kinds" unit="count" :label="`${kindsTitle}, as a table`" />
       </div>
       <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="paused-hours">
-        <h3 class="m-0 text-[13px] font-semibold">{{ hoursTitle }}</h3>
+        <h3 class="m-0 text-meta font-semibold">{{ hoursTitle }}</h3>
         <StackedBars :chart="hours" :summary="pausesChartSummary(hoursTitle, hours, 'hours')" unit="hours" />
         <ChartTable :chart="hours" unit="hours" :label="`${hoursTitle}, as a table`" />
       </div>
@@ -113,12 +113,12 @@ const tableTitle = 'm-0 px-3.5 pt-3 pb-2 text-[13px] font-semibold'
         </div>
         <div :class="tableCard" data-pauses-table="resolver">
           <h3 :class="tableTitle">By resolver</h3>
-          <p v-if="!tables.resolvers.length" class="faint m-0 px-3.5 pb-3">None resumed yet.</p>
+          <p v-if="!tables.resolvers.length" class="faint m-0 py-2">None resumed yet.</p>
           <DataList v-else :columns="resolverColumns" :rows="tables.resolvers" :row-key="resolverKey" />
         </div>
         <div :class="tableCard" data-pauses-table="via">
           <h3 :class="tableTitle">By via</h3>
-          <p v-if="!tables.vias.length" class="faint m-0 px-3.5 pb-3">None resumed yet.</p>
+          <p v-if="!tables.vias.length" class="faint m-0 py-2">None resumed yet.</p>
           <DataList v-else :columns="viaColumns" :rows="tables.vias" :row-key="viaKey" />
         </div>
       </div>

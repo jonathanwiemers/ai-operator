@@ -287,12 +287,12 @@ function rowKey(b: SpendBreakdown): string {
   return b.key || '—'
 }
 
-// A section's heading, a card around each table, and the drill-down links
+// A section's heading, each table flat on the page (D11), and the drill-down links
 // (crumbs, unit, a row's level), 44 px high on phones.
 const heading = 'h3 mb-2 text-sm font-semibold'
-const tableCard = 'card overflow-hidden'
+const tableCard = 'min-w-0'
 const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
-const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
+const mark = 'ms-1.5 rounded-full px-1.5 text-xs font-semibold'
 </script>
 
 <template>
@@ -301,7 +301,7 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
          unit and the link to the Metrics page right. -->
     <UDashboardToolbar :ui="toolbarUi" data-tab-toolbar>
       <template #left>
-        <nav class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px]" aria-label="Spend drill-down" data-spend-crumbs>
+        <nav class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-meta" aria-label="Spend drill-down" data-spend-crumbs>
           <template v-for="(c, i) in crumbs" :key="i">
             <span v-if="i > 0" class="text-(--text-3)">›</span>
             <RouterLink v-if="i < crumbs.length - 1" :to="to(c.scope)" :class="tap">{{ c.label }}</RouterLink>
@@ -326,7 +326,7 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
         <RouterLink
           :to="{ path: '/metrics', query: { project: `${namespace}/${name}` } }"
           :class="tap"
-          class="text-[13px]"
+          class="text-meta"
           data-spend-costs
         >
           Metrics across projects
@@ -379,13 +379,13 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
             </StatTile>
           </template>
         </div>
-        <p v-if="legacyNote(totals)" class="faint mt-2.5 text-[12.5px]">{{ legacyNote(totals) }}</p>
+        <p v-if="legacyNote(totals)" class="faint mt-2.5 text-meta">{{ legacyNote(totals) }}</p>
       </section>
 
       <section class="mt-5">
         <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <h2 class="h3 text-sm font-semibold">{{ level.title }}</h2>
-          <div v-if="children.length" class="flex flex-wrap gap-3 text-[11.5px] text-(--text-3)">
+          <div v-if="children.length" class="flex flex-wrap gap-3 text-xs text-(--text-3)">
             <span><i class="me-1 inline-block size-2 rounded-xs align-[-1px]" :style="{ background: barColors[0] }" />main model</span>
             <span v-for="[m, slot] in subagents" :key="m">
               <i class="me-1 inline-block size-2 rounded-xs align-[-1px]" :style="{ background: barColors[slot] }" />{{ m }} (subagent)
@@ -458,7 +458,7 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
             </template>
             <template #cell-share="{ row }">
               <div class="flex w-32 items-center gap-2">
-                <span class="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-(--surface-3)">
+                <span class="h-1.5 flex-1 overflow-hidden rounded-(--radius-sm) bg-(--surface-3)">
                   <i class="block h-full bg-(--tone-progress-fg)" :style="{ width: `${childShares.pct[row.i] ?? 0}%` }" />
                 </span>
                 <span class="w-[3.5em] text-right text-xs text-(--text-2) tabular-nums">{{ pctLabel(childShares.pct[row.i] ?? null) }}</span>
@@ -486,7 +486,7 @@ const mark = 'ms-1.5 rounded-full px-1.5 text-[11px] font-semibold'
               <template #cell-lines="{ row }"><span title="Written lines: the step commits of the calls">{{ kindLines(row) }}</span></template>
               <template #cell-share="{ row }">
                 <div class="flex w-28 items-center gap-2" :title="`Share of ${b.basis}`">
-                  <span class="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-(--surface-3)">
+                  <span class="h-1.5 flex-1 overflow-hidden rounded-(--radius-sm) bg-(--surface-3)">
                     <i class="block h-full bg-(--tone-progress-fg)" :style="{ width: `${row.pct ?? 0}%` }" />
                   </span>
                   <span class="w-[3.5em] text-right text-xs text-(--text-2) tabular-nums">{{ pctLabel(row.pct) }}</span>

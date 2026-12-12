@@ -9,7 +9,7 @@ defineProps<{ bar: ModelBarData }>()
 <template>
   <div class="flex min-w-35 items-center gap-2" :title="bar.title || undefined">
     <svg
-      class="block h-2.5 flex-1 rounded-[3px]"
+      class="block h-2.5 flex-1 rounded-(--radius-sm)"
       viewBox="0 0 100 10"
       preserveAspectRatio="none"
       role="img"

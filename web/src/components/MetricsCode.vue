@@ -43,13 +43,13 @@ const projectKey = (r: CodeProjectRow) => r.project
 
     <div class="mt-3 grid min-w-0 gap-3">
       <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="code">
-        <h3 class="m-0 text-[13px] font-semibold">{{ title }}</h3>
+        <h3 class="m-0 text-meta font-semibold">{{ title }}</h3>
         <StackedBars :chart="chart" :summary="pausesChartSummary(title, chart, 'count')" unit="count" grouped />
         <ChartLegend :chart="chart" unit="count" />
         <ChartTable :chart="chart" unit="count" :sum="false" :label="`${title}, as a table`" />
       </div>
-      <div v-if="projects.length" class="card min-w-0 overflow-hidden" data-code-table="project">
-        <h3 class="m-0 px-3.5 pt-3 pb-2 text-[13px] font-semibold">Per project</h3>
+      <div v-if="projects.length" class="min-w-0" data-code-table="project">
+        <h3 class="m-0 pb-1 text-meta font-semibold">Per project</h3>
         <DataList :columns="projectColumns" :rows="projects" :row-key="projectKey" />
       </div>
     </div>

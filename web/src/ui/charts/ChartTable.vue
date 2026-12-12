@@ -60,7 +60,7 @@ const rows = computed(() => (open.value && !more.value ? allRows.value.slice(0, 
     />
     <!-- Closed, the table is for screen readers only: it does not scroll
          and takes no keyboard stop. -->
-    <div :class="open ? 'mt-3' : 'sr-only [&>div]:overflow-visible'" role="group" :aria-label="label">
+    <div class="text-xs" :class="open ? 'mt-3' : 'sr-only [&>div]:overflow-visible'" role="group" :aria-label="label">
       <DataList :columns="columns" :rows="rows" :row-key="(r) => r.id!" scroll :tabbable="open" />
       <UButton v-if="open && !more && allRows.length > 20" label="Show more" variant="link" @click="more = true" />
     </div>
