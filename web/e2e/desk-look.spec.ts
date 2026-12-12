@@ -180,3 +180,83 @@ test('look: Cockpit pinned cards and events@1280', async ({ page, baseURL }) => 
   expect(upper, 'no uppercase').toEqual([])
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
+
+
+// flatRows measures the rows a selector finds (R3 of "Desk: the quiet look
+// on the Overview, Inbox and project pages"): the box of each row's list and
+// of the list's parent (border, background, corners, shadow); the divider
+// above a row that follows another (its top border or the previous row's
+// bottom one); and the row's chrome, its height less its content (the span
+// of its cells, a row's grid items through display: contents), so padding
+// and divider. A row whose content is one line (at most 22 px: a line of
+// text or a badge) is also measured whole. An Inbox item's li holds one grid,
+// its row.
+async function flatRows(page: Page, selector: string) {
+  return page.locator(selector).evaluateAll((rows) => {
+    const box = (e: Element) => {
+      const s = getComputedStyle(e)
+      return `${s.borderLeftWidth} ${s.borderRightWidth} ${s.borderBottomWidth} ${s.backgroundColor} ${s.borderTopLeftRadius} ${s.boxShadow}`
+    }
+    const line = (e: Element, side: 'Top' | 'Bottom') => {
+      const s = getComputedStyle(e)
+      return `${s[`border${side}Width`]} ${s[`border${side}Style`]} ${s[`border${side}Color`]}`
+    }
+    const cellsOf = (e: Element): Element[] =>
+      [...e.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? cellsOf(c) : [c]))
+    return rows.map((r) => {
+      const prev = r.previousElementSibling
+      const divider = !prev ? null : getComputedStyle(r).borderTopWidth !== '0px' ? line(r, 'Top') : line(prev, 'Bottom')
+      const grid = r.children.length === 1 ? r.children[0]! : r
+      const cells = cellsOf(grid).map((c) => c.getBoundingClientRect()).filter((b) => b.height > 0)
+      const content = Math.max(...cells.map((b) => b.bottom)) - Math.min(...cells.map((b) => b.top))
+      const height = r.getBoundingClientRect().height
+      return {
+        list: box(r.parentElement!),
+        wrapper: box(r.parentElement!.parentElement!),
+        divider,
+        height,
+        chrome: height - content,
+        oneLine: content <= 22,
+        cells: cells.map((b) => Math.round(b.height)).join(' '),
+      }
+    })
+  })
+}
+
+// A project's Milestones tab and the Inbox (R3 of "Desk: the quiet look on the
+// Overview, Inbox and project pages"): the queue, the done milestones and the
+// Inbox's items are flat lists of dense rows with dividers, without
+// uppercase. The History tab's done rows keep their Done column.
+test('look: project Milestones, Queue and Inbox as flat lists@1280', async ({ page, baseURL }) => {
+  const check = async (route: string, selector: string, scope: string) => {
+    const problems = await openRoute(page, baseURL, at(route), size, at(route).colorScheme ?? 'light')
+    await at(route).ready(page)
+    const border = await token(page, '--border')
+    const none = '0px 0px 0px rgba(0, 0, 0, 0) 0px none'
+    const rows = await flatRows(page, selector)
+    expect(rows.length, `${route}: rows`).toBeGreaterThan(1)
+    expect(rows.filter((r) => r.divider).length, `${route}: adjacent rows`).toBeGreaterThan(0)
+    for (const r of rows) {
+      expect(r.list, `${route}: a list without a box`).toBe(none)
+      expect(r.wrapper, `${route}: a list's parent without a box`).toBe(none)
+      if (r.divider) expect(r.divider, `${route}: a divider`).toBe(`1px solid ${border}`)
+      expect(r.chrome, `${route}: row padding and divider (cells ${r.cells})`).toBeLessThanOrEqual(13.5)
+      if (r.oneLine) expect(r.height, `${route}: one-line row height (cells ${r.cells})`).toBeLessThanOrEqual(34)
+    }
+    const upper = await page.locator(scope).evaluateAll((roots) =>
+      roots.flatMap((r) => [r, ...r.querySelectorAll('*')]).filter((e) => getComputedStyle(e).textTransform === 'uppercase').map((e) => e.outerHTML.slice(0, 80)),
+    )
+    expect(upper, `${route}: no uppercase`).toEqual([])
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  }
+  // The tab's sections only: the page frame (Stream.vue) is R4's.
+  await check('stream-project-dark', 'main li:has([data-done]), main [data-queue-entry]', 'main section:has([data-done], [data-queue-entry])')
+  await check('inbox', 'main li[data-inbox-kind]:not([data-inbox-kind="pause"])', 'main')
+
+  await openRoute(page, baseURL, at('stream-project-history'), size, 'light')
+  await at('stream-project-history').ready(page)
+  const done = page.locator('main [data-done]')
+  expect(await done.count(), 'done rows').toBeGreaterThan(0)
+  await expect(done.first()).toBeVisible()
+  await expect(page.locator('main [data-heads]').filter({ hasText: 'Done' }).first()).toBeVisible()
+})

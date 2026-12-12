@@ -115,9 +115,9 @@ const issueURL = (iid: number) => milestoneIssueURL(props.milestone.webURL, iid)
 
 // tap: a link in a row, at least 44 px high on phones.
 const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
-const note = 'text-[13px] text-(--text-3)'
+const note = 'text-meta text-(--text-3)'
 // laneHead: a lane's heading (h3, below the section's h2), spaced from the lane above it.
-const laneHead = 'm-0 mb-1 px-1.5 text-xs font-semibold tracking-normal text-(--text-2) normal-case'
+const laneHead = 'm-0 mb-1 px-3 text-xs font-semibold tracking-normal text-(--text-2) normal-case'
 </script>
 
 <template>
@@ -161,17 +161,17 @@ const laneHead = 'm-0 mb-1 px-1.5 text-xs font-semibold tracking-normal text-(--
     <h3 v-else-if="g.label" :class="[laneHead, n ? 'mt-3' : 'mt-0']" data-lane-head>{{ g.label }}</h3>
     <ol
       v-if="g.items.length || !g.label"
-      class="m-0 grid list-none gap-0.5 p-0 text-[13px]"
+      class="m-0 list-none divide-y divide-(--border) p-0 text-meta"
       :aria-label="g.label || 'Queue'"
       :data-lane="g.lane || undefined"
     >
-      <li v-for="q in g.items" :key="q.iid" class="rounded-md px-1.5 py-1 hover:bg-(--surface-2)" data-queue-item>
+      <li v-for="q in g.items" :key="q.iid" class="px-3 py-1.5 hover:bg-(--surface-2)" data-queue-item>
         <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span class="w-5 shrink-0 text-right tabular-nums text-(--text-3)" data-position>{{ q.position }}</span>
           <ExtLink :href="issueURL(q.iid)" class="font-mono text-xs whitespace-nowrap" :class="tap" data-iid>#{{ q.iid }}</ExtLink>
           <span
             v-if="waveChip(q.wave)"
-            class="rounded-full bg-(--surface-3) px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap tabular-nums text-(--text-2)"
+            class="rounded-full bg-(--surface-3) px-1.5 text-xs leading-[18px] font-semibold whitespace-nowrap tabular-nums text-(--text-2)"
             :title="`Wave ${q.wave} of the plan`"
             data-wave
           >{{ waveChip(q.wave) }}</span>

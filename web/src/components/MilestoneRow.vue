@@ -46,7 +46,7 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
        list's column gap (a subgrid's own gap moves its lines off the heads');
        below it title and state on one line, the figures wrapping below. -->
   <li
-    class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border) px-3.5 py-[9px] text-[13px] first:border-t-0"
+    class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--border) px-3 py-1.5 text-meta first:border-t-0"
     :class="dk('desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:gap-x-2')"
   >
     <RouterLink v-if="showProject" class="min-w-0 basis-full truncate text-xs font-semibold text-(--text-3)" :to="project">
@@ -82,7 +82,7 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
       </span>
       <span :class="num" :title="totalsTooltip(row.mergedLines)" data-merged>
         <span class="text-(--text-3)" :class="dk('desktop:hidden')">merged </span>{{ totalsLabel(row.mergedLines) }}
-        <small v-if="measured" class="text-[11px] text-(--text-3)" :class="dk('desktop:block desktop:whitespace-normal')">{{ measured }}</small>
+        <small v-if="measured" class="text-xs text-(--text-3)" :class="dk('desktop:block desktop:whitespace-normal')">{{ measured }}</small>
       </span>
     </span>
     <span v-if="$slots.trail" class="ms-auto flex shrink-0 items-center gap-1.5" :class="dk('desktop:ms-0')"><slot name="trail" /></span>

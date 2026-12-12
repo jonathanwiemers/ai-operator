@@ -13,7 +13,7 @@ import LocalText from './LocalText.vue'
 defineProps<{ sent: Sent | null; answer: CommandAnswer; error: string; prompt: string; promptTo?: RouteLocationRaw }>()
 
 const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
-const note = 'text-[13px] text-(--text-3)'
+const note = 'text-meta text-(--text-3)'
 </script>
 
 <template>

@@ -56,14 +56,14 @@ const doneTitle = computed(() => props.title ?? 'Recently done')
 
 <template>
   <section v-if="!doneOnly" class="section">
-    <h2 class="text-[15px]">In progress</h2>
+    <h2 class="text-base">In progress</h2>
     <UAlert v-if="open.error.value" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="open.error.value" />
     <p v-if="open.loading.value && !open.data.value" class="muted">Loading…</p>
     <UEmpty v-else-if="open.data.value && !inProgress.length" icon="i-lucide-flag" title="No milestone is in work." size="sm" />
     <MilestoneList v-else-if="inProgress.length" :rows="inProgress" :show-project="!perProject" label="In progress" />
   </section>
   <section class="section">
-    <h2 class="text-[15px]">{{ doneTitle }}</h2>
+    <h2 class="text-base">{{ doneTitle }}</h2>
     <UAlert v-if="done.error.value" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="done.error.value" />
     <p v-if="done.loading.value && !done.data.value" class="muted">Loading…</p>
     <p v-else-if="done.data.value && !history" class="muted">Done milestones need the research database.</p>

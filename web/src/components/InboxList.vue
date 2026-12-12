@@ -18,13 +18,13 @@ import RelTime from './RelTime.vue'
 defineProps<{ items: InboxItem[] }>()
 
 const row =
-  'relative grid min-h-11 gap-1 px-4 py-3 hover:bg-(--surface-2) tablet:grid-cols-[120px_1fr_minmax(120px,0.6fr)_auto] tablet:items-baseline tablet:gap-3'
+  'relative grid min-h-11 gap-1 px-3 py-1.5 hover:bg-(--surface-2) tablet:min-h-0 tablet:grid-cols-[120px_1fr_minmax(120px,0.6fr)_auto] tablet:items-baseline tablet:gap-3'
 const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
-const reason = 'muted min-w-0 text-[13px] [&[role=button]]:relative [&[role=button]]:z-1'
+const reason = 'muted min-w-0 text-meta [&[role=button]]:relative [&[role=button]]:z-1'
 </script>
 
 <template>
-  <ul class="m-0 list-none divide-y divide-(--border) overflow-hidden rounded-(--radius) border border-(--border) bg-(--surface) p-0">
+  <ul class="m-0 list-none divide-y divide-(--border) p-0">
     <li v-for="(item, i) in items" :key="i" :data-inbox-kind="item.kind">
       <PauseCardCompact
         v-if="item.kind === 'pause'"

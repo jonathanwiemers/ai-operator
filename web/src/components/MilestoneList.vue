@@ -10,7 +10,7 @@ import type { MilestoneRow } from '../types'
 // desktop width the column heads and every MilestoneRow are subgrids of it.
 // milestoneColumns gives the tracks (the --mc variable): only the title's
 // grows (at least 8rem beside the context panel), so the heads never run
-// into each other. A subgrid's padding (px-3.5) adds to its edge tracks. Below desktop width
+// into each other. A subgrid's padding (px-3) adds to its edge tracks. Below desktop width
 // the heads are hidden and the rows stack, labelling their figures: a
 // tablet's content pane is too narrow for eight columns.
 //
@@ -27,10 +27,10 @@ const props = defineProps<{ rows?: MilestoneRow[]; showProject?: boolean; label?
 </script>
 
 <template>
-  <div class="card overflow-hidden p-0" :class="stack ? '' : 'desktop:grid desktop:grid-cols-(--mc) desktop:gap-x-2'" :style="milestoneColumns(props)">
+  <div class="overflow-hidden" :class="stack ? '' : 'desktop:grid desktop:grid-cols-(--mc) desktop:gap-x-2'" :style="milestoneColumns(props)">
     <div
       v-if="!stack"
-      class="hidden border-b border-(--border) bg-(--surface-2) px-3.5 py-[7px] text-[11px] font-semibold tracking-[0.04em] text-(--text-3) uppercase desktop:col-span-full desktop:grid desktop:grid-cols-subgrid"
+      class="hidden border-b border-(--border) px-3 py-1.5 text-xs font-medium text-(--text-3) desktop:col-span-full desktop:grid desktop:grid-cols-subgrid"
       aria-hidden="true"
       data-heads
     >

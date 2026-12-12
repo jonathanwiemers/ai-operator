@@ -53,7 +53,7 @@ onMounted(refreshPermission)
 // A handled row is a list item whose title link covers it (after:absolute),
 // so a tap anywhere opens the item; the open items are InboxList's rows.
 const handledRow =
-  'relative grid min-h-11 gap-1 px-4 py-3 hover:bg-(--surface-2) tablet:grid-cols-[90px_minmax(120px,0.5fr)_1fr_auto] tablet:items-baseline tablet:gap-3'
+  'relative grid min-h-11 gap-1 px-3 py-1.5 hover:bg-(--surface-2) tablet:min-h-0 tablet:grid-cols-[90px_minmax(120px,0.5fr)_1fr_auto] tablet:items-baseline tablet:gap-3'
 const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
 </script>
 
@@ -110,19 +110,19 @@ const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
       </template>
     </UAlert>
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
-    <div v-if="loading && !data" class="card empty">Loading…</div>
-    <UEmpty v-else-if="data && view === 'open' && !data.items.length" icon="i-lucide-inbox" title="Nothing waiting." class="mt-[18px]" />
+    <div v-if="loading && !data" class="empty">Loading…</div>
+    <UEmpty v-else-if="data && view === 'open' && !data.items.length" icon="i-lucide-inbox" title="Nothing waiting." class="mt-4" />
     <template v-else-if="data && view === 'open'">
-      <InboxList class="mt-[18px]" :items="open.items" />
+      <InboxList class="mt-4" :items="open.items" />
       <div v-if="open.hidden" class="mt-3 flex justify-center">
         <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-history" data-list-older @click="shownOpen += PAGE_SIZE">Show older</UButton>
       </div>
     </template>
     <template v-else-if="data">
-      <UEmpty v-if="!handled.length" icon="i-lucide-inbox" title="Nothing handled in the last 7 days." class="mt-[18px]" />
+      <UEmpty v-if="!handled.length" icon="i-lucide-inbox" title="Nothing handled in the last 7 days." class="mt-4" />
       <ul
         v-else
-        class="m-0 mt-[18px] list-none divide-y divide-(--border) overflow-hidden rounded-(--radius) border border-(--border) bg-(--surface) p-0"
+        class="m-0 mt-4 list-none divide-y divide-(--border) p-0"
         data-handled
       >
         <li v-for="(item, i) in handled" :key="i" :class="handledRow" :data-handled-kind="item.kind">

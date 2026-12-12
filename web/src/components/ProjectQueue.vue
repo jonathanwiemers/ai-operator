@@ -165,7 +165,7 @@ const section = ref<HTMLElement | null>(null)
 
 // stack: the section is too narrow for the table's columns, so the rows
 // stack at every width. Columns that did not fit would be clipped by the
-// card, and focusing a clipped menu button would scroll the card sideways.
+// list, and focusing a clipped menu button would scroll the list sideways.
 const stack = ref(false)
 let fit: ResizeObserver | null = null
 watch(
@@ -248,7 +248,7 @@ onBeforeUnmount(stopDrag)
 
 <template>
   <section ref="section" class="section" aria-labelledby="project-queue">
-    <h2 id="project-queue" class="text-[15px]">In progress</h2>
+    <h2 id="project-queue" class="text-base">In progress</h2>
     <UAlert v-if="loadError" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="loadError" />
     <!-- Until the open milestones first load, no placeholder rows. -->
     <p v-if="loading" class="muted">Loading…</p>
@@ -308,14 +308,18 @@ onBeforeUnmount(stopDrag)
       <!-- The open milestones without a queue place: no number, handle or
            actions, outside the draggable group. The empty lead keeps the
            row's cells in the grid's columns. -->
-      <ul v-if="table.rest.length" :class="stack ? stackGroupClass : rowGroupClass" aria-label="Not queued">
+      <ul
+        v-if="table.rest.length"
+        :class="[stack ? stackGroupClass : rowGroupClass, table.queued.length ? 'border-t border-(--border)' : '']"
+        aria-label="Not queued"
+      >
         <MilestoneRowItem v-for="r in table.rest" :key="milestoneRowKey(r)" :row="r" :stack="stack">
           <template #lead />
         </MilestoneRowItem>
       </ul>
     </MilestoneList>
-    <div v-if="error" class="mt-2 text-[13px] [overflow-wrap:anywhere] text-(--text-3)" role="alert">{{ error }}</div>
-    <div v-else-if="sent" class="mt-2 text-[13px] [overflow-wrap:anywhere] text-(--text-3)" role="status">
+    <div v-if="error" class="mt-2 text-meta [overflow-wrap:anywhere] text-(--text-3)" role="alert">{{ error }}</div>
+    <div v-else-if="sent" class="mt-2 text-meta [overflow-wrap:anywhere] text-(--text-3)" role="status">
       <LocalText v-if="answer.state === 'failed'" :text="answer.reason" />
       <template v-else>{{ answer.state === 'pending' ? 'Sent…' : answer.redacted ? 'Done.' : answer.text }}</template>
     </div>
