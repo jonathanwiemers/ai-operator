@@ -288,7 +288,7 @@ const skipSelect = {
   trailingIcon: 'i-lucide-chevron-down',
   selectedIcon: 'i-lucide-check',
   class: 'min-h-11 max-w-full min-w-0 tablet:min-h-0 tablet:max-w-[28ch]',
-  ui: { base: 'text-base tablet:text-[13px]', item: 'min-h-11 tablet:min-h-0' },
+  ui: { base: 'text-base tablet:text-meta', item: 'min-h-11 tablet:min-h-0' },
 } as const
 // stack: a row of controls, a column on phones.
 const stack = 'flex min-w-0 flex-col items-stretch gap-1.5 tablet:flex-row tablet:flex-wrap tablet:items-center tablet:gap-2'
@@ -298,7 +298,7 @@ const wrap = '[overflow-wrap:anywhere]'
 <template>
   <section
     v-if="ap"
-    class="mt-3 flex min-w-0 flex-col gap-2 rounded-(--radius) border border-l-3 border-(--border) border-l-(--tone-warning-fg) bg-(--surface) px-4 py-3.5 shadow-(--shadow) [&>p]:m-0"
+    class="mt-3 flex min-w-0 flex-col gap-2 rounded-(--radius) border border-l-3 border-(--border) border-l-(--tone-warning-fg) bg-(--surface) px-4 py-3.5 [&>p]:m-0"
     data-pause-card
     :data-hold="hold?.iid"
   >

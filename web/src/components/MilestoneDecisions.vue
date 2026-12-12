@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
 
 // An issue's group is a section (h2) with the look it had as an h3.
 const sectionHead =
-  'm-0 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold tracking-[0.04em] text-(--text-2) uppercase'
+  'm-0 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold text-(--text-2)'
 </script>
 
 <template>

@@ -31,7 +31,7 @@ const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
 <template>
   <ol v-if="steps.length" class="m-0 mt-3 flex list-none flex-col gap-2 border-l-2 border-(--border) p-0 pl-3" aria-label="Revisits" data-chain>
     <li v-for="(s, n) in steps" :key="n" class="min-w-0" data-chain-step>
-      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-(--text-3)">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-(--text-3)">
         <span class="font-medium text-(--text-2)" data-requested-by>{{ s.request.requestedBy || 'Someone' }}</span>
         <span>asked to revisit <span class="tabular-nums">{{ s.decision }}</span></span>
         <template v-if="followUpLabel(s.request)">
@@ -44,7 +44,7 @@ const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
         <RelTime :time="s.request.at" />
       </div>
       <Markdown v-if="s.request.instruction" class="mt-0.5 [overflow-wrap:anywhere]" :text="s.request.instruction" data-instruction />
-      <p v-if="s.successor" class="m-0 mt-0.5 text-[12.5px]" data-replaced-by>
+      <p v-if="s.successor" class="m-0 mt-0.5 text-meta" data-replaced-by>
         Replaced by
         <RouterLink :to="cardTo(s.successor)" class="tabular-nums" :class="tap">{{ s.successor }}</RouterLink>
         <template v-if="s.successorTitle">

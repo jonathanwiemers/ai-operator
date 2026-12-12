@@ -86,12 +86,12 @@ const followUpTo = computed(() => {
 })
 
 const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
-const note = 'text-[13px] text-(--text-3)'
+const note = 'text-meta text-(--text-3)'
 </script>
 
 <template>
   <div v-if="r.text" class="mt-3 flex min-w-0 flex-col gap-2 border-t border-(--border) pt-2.5" data-revisit :data-mode="r.mode || undefined">
-    <p class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 text-[12.5px] text-(--text-2)">
+    <p class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 text-meta text-(--text-2)">
       <span class="min-w-0 [overflow-wrap:anywhere]" data-revisit-text>{{ r.text }}</span>
       <template v-if="r.mode === 'none'">
         <RouterLink v-if="decision.supersededBy" :to="successorTo" class="tabular-nums" :class="tap" data-revisit-link>
@@ -148,7 +148,7 @@ const note = 'text-[13px] text-(--text-3)'
     <div v-else-if="action === 'copy'" class="flex min-w-0 flex-col gap-1.5">
       <div class="flex min-w-0 items-start gap-2">
         <pre
-          class="m-0 min-w-0 flex-1 rounded-(--radius-sm) bg-(--surface-2) px-2.5 py-1.5 font-mono text-[12.5px] whitespace-pre-wrap [overflow-wrap:anywhere]"
+          class="m-0 min-w-0 flex-1 rounded-(--radius-sm) bg-(--surface-2) px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere]"
           data-revisit-command
         >{{ command }}</pre>
         <UButton
@@ -161,7 +161,7 @@ const note = 'text-[13px] text-(--text-3)'
           @click="copy"
         />
       </div>
-      <ExtLink v-if="decision.url" :href="decision.url" class="text-[12.5px]" :class="tap">Comment on GitLab</ExtLink>
+      <ExtLink v-if="decision.url" :href="decision.url" class="text-meta" :class="tap">Comment on GitLab</ExtLink>
     </div>
   </div>
 </template>

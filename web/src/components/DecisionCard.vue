@@ -34,7 +34,7 @@ const successorTo = computed(() => ({ query: route.query, hash: `#${props.decisi
 <template>
   <article
     :id="decision.id"
-    class="decision card min-w-0 scroll-mt-3 px-3.5 py-3 text-[13px]"
+    class="decision card min-w-0 scroll-mt-3 px-3.5 py-3 text-meta"
     :class="{ superseded: decision.superseded, linked }"
     tabindex="-1"
     data-decision
@@ -66,10 +66,10 @@ const successorTo = computed(() => ({ query: route.query, hash: `#${props.decisi
       </li>
     </ul>
     <div v-if="decision.why" class="mt-2" data-decision-why>
-      <span class="text-[11.5px] font-semibold tracking-[0.04em] text-(--text-3) uppercase">Why</span>
+      <span class="text-xs font-semibold text-(--text-3)">Why</span>
       <Markdown :text="decision.why" />
     </div>
-    <footer class="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-(--text-3)">
+    <footer class="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-(--text-3)">
       <span v-if="decision.runID" class="min-w-0 [overflow-wrap:anywhere]">run {{ decision.runID }}</span>
       <RelTime :time="decision.postedAt" />
       <ExtLink v-if="decision.url" :href="decision.url" class="min-h-11 tablet:min-h-0">on GitLab</ExtLink>
@@ -81,19 +81,20 @@ const successorTo = computed(() => ({ query: route.query, hash: `#${props.decisi
 
 <style scoped>
 .decision {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   transition:
-    box-shadow 0.4s,
+    outline-color 0.4s,
     background-color 0.4s;
 }
 .decision.superseded {
   background: var(--surface-2);
-  box-shadow: none;
   color: var(--text-2);
 }
-/* A #<id> link opened this card: a short ring (MilestoneDecisions.vue
+/* A #<id> link opened this card: a short outline (MilestoneDecisions.vue
    removes the class again). */
 .decision.linked {
-  box-shadow: 0 0 0 2px var(--focus);
+  outline-color: var(--focus);
   background: var(--tone-progress-bg);
 }
 </style>

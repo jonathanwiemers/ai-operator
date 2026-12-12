@@ -255,22 +255,23 @@ const act = { color: 'neutral', variant: 'outline', size: 'sm', class: 'min-h-11
 // stack: a row of controls and their hint, a column on phones.
 const stack =
   'mt-3 flex min-w-0 flex-col items-stretch gap-1.5 tablet:flex-row tablet:flex-wrap tablet:items-center tablet:gap-x-3 tablet:gap-y-2'
-const hint = 'text-[13px] text-(--text-2) [overflow-wrap:anywhere]'
-const waitNote = 'text-[13px] text-(--text-2) italic'
+const hint = 'text-meta text-(--text-2) [overflow-wrap:anywhere]'
+const waitNote = 'text-meta text-(--text-2) italic'
 // tap: a link, at least 44 px high on phones.
 const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
+// box: the editor's preview frame; the sections themselves are flat lists.
 const box = 'rounded-(--radius-sm) border border-(--border) bg-(--surface)'
-const fieldLabel = 'text-[12.5px] font-semibold text-(--text-2)'
+const fieldLabel = 'text-meta font-semibold text-(--text-2)'
 // The editor's fields: 16 px on phones, so iOS does not zoom on focus.
 const titleUI = { root: 'w-full', base: 'text-base/5 tablet:text-sm/5' }
-const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono text-base/5 tablet:text-[13px]/5' }
+const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono text-base/5 tablet:text-meta/5' }
 </script>
 
 <template>
   <section>
     <UEmpty v-if="!r" icon="i-lucide-file-text" title="The retrospective is written when the autopilot is done." variant="naked" size="sm" />
     <template v-else>
-      <div v-if="r.postedAt || r.noteURL" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-(--text-2)" data-retro-facts>
+      <div v-if="r.postedAt || r.noteURL" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-(--text-2)" data-retro-facts>
         <span v-if="r.postedAt">Posted <RelTime :time="r.postedAt" /></span>
         <ExtLink v-if="r.noteURL" :href="r.noteURL" :class="tap">Comment on GitLab</ExtLink>
       </div>
@@ -278,12 +279,12 @@ const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono 
         <template #description>No retrospective: {{ r.failed }}</template>
       </UAlert>
 
-      <div v-if="r.text" class="mt-4 px-4 py-3.5 text-sm" :class="box"><Markdown variant="doc" :text="r.text" /></div>
-      <p v-else-if="!r.failed" class="mt-3 mb-0 text-[13px] text-(--text-3)">The text of this retrospective is not stored.</p>
+      <div v-if="r.text" class="mt-4 text-sm"><Markdown variant="doc" :text="r.text" /></div>
+      <p v-else-if="!r.failed" class="mt-3 mb-0 text-meta text-(--text-3)">The text of this retrospective is not stored.</p>
 
       <div v-if="drivers.length" class="mt-4" data-drivers>
         <h2 class="h3">Cost drivers</h2>
-        <div class="overflow-hidden text-[13px]" :class="box">
+        <div class="text-meta">
           <DataList :columns="driverColumns" :rows="driverRows" :row-key="(d) => d.key">
             <template #cell-kind="{ row }"><Badge tone="muted">{{ row.kind }}</Badge></template>
             <template #cell-cost="{ row }">{{ row.costKnown ? cost(row.costUSD) : 'n/a' }}</template>
@@ -294,11 +295,11 @@ const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono 
 
       <div v-if="followUps.length" class="mt-4">
         <h2 class="h3">Leftovers <span>{{ followUps.length }}</span></h2>
-        <ul class="m-0 list-none p-0" :class="box">
+        <ul class="m-0 list-none p-0">
           <li
             v-for="f in followUps"
             :key="f.number"
-            class="border-t border-(--border) px-3.5 py-2 text-[13px] first:border-t-0"
+            class="border-t border-(--border) px-3.5 py-2 text-meta first:border-t-0"
             data-followup
           >
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 tablet:flex-nowrap tablet:items-baseline">
@@ -319,7 +320,7 @@ const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono 
             </div>
             <details v-if="f.body" class="group ms-[22px] mt-1.5 mb-0.5">
               <summary
-                class="min-h-11 cursor-pointer py-3 text-[12.5px] text-(--text-3) group-open:mb-1.5 tablet:min-h-0 tablet:py-0"
+                class="min-h-11 cursor-pointer py-3 text-meta text-(--text-3) group-open:mb-1.5 tablet:min-h-0 tablet:py-0"
               >
                 Details
               </summary>
@@ -390,7 +391,7 @@ const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono 
               </div>
             </div>
           </div>
-          <p class="mt-3 mb-0 text-[13px] font-semibold text-(--text)">
+          <p class="mt-3 mb-0 text-meta font-semibold text-(--text)">
             Autopilot starts at once: the new milestone is planned and its issues are worked on without further confirmation.
           </p>
           <!-- mousedown.prevent: a press keeps the focus in the field, so the
@@ -424,7 +425,7 @@ const descriptionUI = { root: 'w-full', base: 'min-h-[220px] resize-y font-mono 
       :ui="{
         overlay: 'z-40',
         content: 'z-40',
-        title: 'text-[15px] font-bold',
+        title: 'text-base font-bold',
         footer: 'flex-col-reverse items-stretch gap-2 tablet:flex-row tablet:justify-end',
       }"
     >

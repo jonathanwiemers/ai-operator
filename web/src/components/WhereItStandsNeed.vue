@@ -50,10 +50,10 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
     <PauseCard v-else-if="need.problem.hold" :namespace="namespace" :name="name" :milestone="milestone" :hold="need.problem.hold" unanchored />
     <PromptCard v-for="q in need.problem.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" unanchored />
   </div>
-  <div v-else class="grid min-w-0 gap-2 text-[13.5px]" :data-need="need.key" :data-proposal="need.proposal.id">
+  <div v-else class="grid min-w-0 gap-2 text-meta" :data-need="need.key" :data-proposal="need.proposal.id">
     <div class="flex flex-wrap items-baseline gap-x-2">
       <b>🧭 P{{ need.proposal.id }}</b>
-      <RelTime v-if="need.proposal.postedAt" class="faint ml-auto text-[12px]" :time="need.proposal.postedAt" />
+      <RelTime v-if="need.proposal.postedAt" class="faint ml-auto text-xs" :time="need.proposal.postedAt" />
     </div>
     <!-- The summary is the pilot's untrusted text: markdown without HTML. -->
     <Markdown class="min-w-0 wrap-anywhere" :text="need.proposal.summary" />

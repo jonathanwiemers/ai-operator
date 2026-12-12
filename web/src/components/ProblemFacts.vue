@@ -16,7 +16,7 @@ const rows = computed(() => factRows(props.facts, { namespace: props.namespace, 
 </script>
 
 <template>
-  <ul class="grid min-w-0 gap-1 text-[12.5px] text-(--text-2)" data-problem-facts>
+  <ul class="grid min-w-0 gap-1 text-meta text-(--text-2)" data-problem-facts>
     <li v-for="r in rows" :key="r.key" class="min-w-0 wrap-anywhere" :data-fact="r.key">
       <template v-for="(p, i) in r.parts" :key="i">
         <span v-if="i" aria-hidden="true" class="text-(--text-3)"> · </span>

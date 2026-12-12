@@ -109,7 +109,7 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
         </div>
         <p v-if="cause" class="m-0 min-w-0 font-medium wrap-anywhere" data-problem-cause>{{ cause }}</p>
         <ProblemFacts v-if="facts" :namespace="namespace" :name="name" :facts="facts" />
-        <p v-if="!thread.history" class="m-0 text-[12.5px] text-(--text-3)" data-history-off>
+        <p v-if="!thread.history" class="m-0 text-meta text-(--text-3)" data-history-off>
           History is off: the history database is not set up, so this shows the questions only.
         </p>
       </header>

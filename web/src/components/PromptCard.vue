@@ -145,7 +145,7 @@ const replacedTo = computed(() =>
   status.value.replacedBy ? { hash: `#${promptAnchor(status.value.replacedBy)}` } : undefined,
 )
 
-const small = 'text-[13px]'
+const small = 'text-meta'
 
 // A long context is clamped to six lines; the button opens it in place.
 const contextEl = ref<HTMLElement | null>(null)
@@ -157,7 +157,7 @@ function measureContext(): void {
 }
 onMounted(measureContext)
 watch(() => [props.prompt.context, open.value], () => nextTick(measureContext), { flush: 'post' })
-const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
+const err = 'm-0 text-meta text-(--tone-danger-fg)'
 </script>
 
 <template>
@@ -198,7 +198,7 @@ const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
     </template>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2 text-[12.5px]">
+      <div class="flex flex-wrap items-center gap-2 text-meta">
         <code>{{ prompt.id }}</code>
         <Badge :tone="status.tone">{{ badge }}</Badge>
         <span v-if="prompt.issueIID" class="text-(--text-3)">#{{ prompt.issueIID }}</span>
@@ -247,13 +247,13 @@ const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
             <span v-else class="max-w-full rounded-(--radius-sm) border border-(--border-strong) px-2.5 py-1.5 font-medium wrap-anywhere">
               {{ o.label }}
             </span>
-            <span v-for="(t, i) in o.tags" :key="t" class="text-[11.5px] text-(--text-3)">{{ i ? `· ${t}` : t }}</span>
-            <p v-if="o.consequence" class="m-0 basis-full text-[12.5px] text-(--text-2) wrap-anywhere" data-consequence>{{ o.consequence }}</p>
-            <p v-if="retryWarning(o, facts)" class="m-0 basis-full text-[12.5px] font-medium text-(--tone-warning-fg) wrap-anywhere" data-retry-warning>
+            <span v-for="(t, i) in o.tags" :key="t" class="text-xs text-(--text-3)">{{ i ? `· ${t}` : t }}</span>
+            <p v-if="o.consequence" class="m-0 basis-full text-meta text-(--text-2) wrap-anywhere" data-consequence>{{ o.consequence }}</p>
+            <p v-if="retryWarning(o, facts)" class="m-0 basis-full text-meta font-medium text-(--tone-warning-fg) wrap-anywhere" data-retry-warning>
               {{ retryWarning(o, facts) }}
             </p>
-            <Markdown v-if="o.detail" class="basis-full text-[12.5px] text-(--text-2) wrap-anywhere" :text="o.detail" />
-            <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-[12.5px] text-(--text-3) wrap-anywhere">
+            <Markdown v-if="o.detail" class="basis-full text-meta text-(--text-2) wrap-anywhere" :text="o.detail" />
+            <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>
           </li>
@@ -285,7 +285,7 @@ const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
             <span class="max-w-full rounded-(--radius-sm) border border-(--tone-success-fg) px-2.5 py-1.5 font-[650] wrap-anywhere">
               <span aria-label="chosen">✓ </span>{{ o.label }}
             </span>
-            <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-[12.5px] text-(--text-3) wrap-anywhere">
+            <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>
           </li>
@@ -309,9 +309,9 @@ const err = 'm-0 text-[13px] text-(--tone-danger-fg)'
             <span class="max-w-full rounded-(--radius-sm) border border-(--border-strong) px-2.5 py-1.5 font-medium wrap-anywhere">
               {{ o.label }}
             </span>
-            <span v-for="(t, i) in o.tags" :key="t" class="text-[11.5px] text-(--text-3)">{{ i ? `· ${t}` : t }}</span>
-            <Markdown v-if="o.detail" class="basis-full text-[12.5px] text-(--text-2) wrap-anywhere" :text="o.detail" />
-            <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-[12.5px] text-(--text-3) wrap-anywhere">
+            <span v-for="(t, i) in o.tags" :key="t" class="text-xs text-(--text-3)">{{ i ? `· ${t}` : t }}</span>
+            <Markdown v-if="o.detail" class="basis-full text-meta text-(--text-2) wrap-anywhere" :text="o.detail" />
+            <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>
           </li>

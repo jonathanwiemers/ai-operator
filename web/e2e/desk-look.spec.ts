@@ -266,30 +266,32 @@ test('look: project Milestones, Queue and Inbox as flat lists@1280', async ({ pa
   await expect(page.locator('main [data-heads]').filter({ hasText: 'Done' }).first()).toBeVisible()
 })
 
+// quiet: nothing in root (main by default) is uppercase or casts a shadow,
+// except inside `skip`. A Nuxt UI ring (an inset or transparent box-shadow)
+// draws a border, not a lift.
+async function quiet(page: Page, route: string, root = 'main', skip = '') {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  const found = await page.locator(root).evaluateAll((roots, skip) => {
+    const all = roots.flatMap((r) => [r, ...r.querySelectorAll('*')]).filter((e) => !skip || !e.closest(skip))
+    const html = (e: Element) => e.outerHTML.slice(0, 80)
+    const lift = (e: Element) =>
+      getComputedStyle(e)
+        .boxShadow.split(/,(?![^(]*\))/)
+        .some((p) => p.trim() !== 'none' && !/inset/.test(p) && !/rgba\([^)]*,\s*0\)/.test(p))
+    return {
+      upper: all.filter((e) => getComputedStyle(e).textTransform === 'uppercase').map(html),
+      shadow: all.filter(lift).map(html),
+    }
+  }, skip)
+  expect(found.upper, `${route}: no uppercase`).toEqual([])
+  expect(found.shadow, `${route}: no shadow`).toEqual([])
+}
+
 // A project's History, Boards and the page frame (R4 of "Desk: the quiet look
 // on the Overview, Inbox and project pages"): History's parts and totals are a
 // flat list split by 1 px dividers, the board's lane heads are in sentence
-// case, and nothing in main is uppercase or casts a shadow. A Nuxt UI ring
-// (an inset or transparent box-shadow) draws a border, not a lift.
+// case, and main is quiet.
 test('look: project History flat, Boards and frame quiet@1280', async ({ page, baseURL }) => {
-  const quiet = async (route: string) => {
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    const found = await page.locator('main').evaluateAll((roots) => {
-      const all = roots.flatMap((r) => [r, ...r.querySelectorAll('*')])
-      const html = (e: Element) => e.outerHTML.slice(0, 80)
-      const lift = (e: Element) =>
-        getComputedStyle(e)
-          .boxShadow.split(/,(?![^(]*\))/)
-          .some((p) => p.trim() !== 'none' && !/inset/.test(p) && !/rgba\([^)]*,\s*0\)/.test(p))
-      return {
-        upper: all.filter((e) => getComputedStyle(e).textTransform === 'uppercase').map(html),
-        shadow: all.filter(lift).map(html),
-      }
-    })
-    expect(found.upper, `${route}: no uppercase`).toEqual([])
-    expect(found.shadow, `${route}: no shadow`).toEqual([])
-  }
-
   let problems = await openRoute(page, baseURL, at('stream-project-history'), size, 'light')
   await at('stream-project-history').ready(page)
   const border = await token(page, '--border')
@@ -311,7 +313,7 @@ test('look: project History flat, Boards and frame quiet@1280', async ({ page, b
   const head = history.locator('h3').filter({ hasText: 'Last 30 days' })
   await expect(head).toHaveCSS('font-size', '13px')
   await expect(head).toHaveCSS('text-transform', 'none')
-  await quiet('stream-project-history')
+  await quiet(page, 'stream-project-history')
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 
   problems = await openRoute(page, baseURL, at('stream-project-board'), size, 'light')
@@ -324,7 +326,7 @@ test('look: project History flat, Boards and frame quiet@1280', async ({ page, b
     await expect(plan.first()).toHaveCSS('border-radius', '6px')
     await expect(plan.first()).toHaveCSS('border-top-width', '1px')
   }
-  await quiet('stream-project-board')
+  await quiet(page, 'stream-project-board')
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
 
@@ -370,6 +372,38 @@ test('look: the Timeline\'s key and labels at 12 px, bars in their colours@1280'
     }
     const hatch = await timeline.locator('[data-segment="waiting"]').first().evaluate((el) => getComputedStyle(el).backgroundImage)
     expect(hatch, `${route.name} waiting hatched`).toContain('repeating-linear-gradient')
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  }
+})
+
+// Decisions, Retrospective and the problem page (R3 and R4 of "Desk: the quiet
+// look on milestone, issue and task pages"): main is quiet, and the pause card
+// on #284's problem page is a bordered card with 6 px corners and no shadow.
+// On the problem page only its thread is checked, without the chat's text box:
+// the Cockpit frame around it (%98's, its Expand all switch) and the
+// composer (the plans and research milestone) are not this slice's files.
+test('look: Decisions, Retrospective and the problem page quiet, the pause card a card@1280', async ({ page, baseURL }) => {
+  const decisions = {
+    name: 'stream-milestone-decisions',
+    path: '/projects/team-a/shop?milestone=14&tab=decisions',
+    ready: (p: Page) => expect(p.locator('main [data-decisions] [data-decision]').first()).toBeVisible(),
+  }
+  const problem = {
+    name: 'stream-milestone-problem',
+    path: '/projects/team-a/shop/milestones/14/problems/issue-284',
+    ready: (p: Page) => expect(p.locator('main [data-pause-card][data-hold="284"]')).toBeVisible(),
+  }
+  for (const route of [decisions, at('stream-milestone-retrospective'), problem]) {
+    const problems = await openRoute(page, baseURL, route, size, 'light')
+    await route.ready(page)
+    if (route === problem) {
+      const pause = page.locator('main [data-pause-card][data-hold="284"]')
+      await expect(pause).toHaveCSS('border-top-width', '1px')
+      await expect(pause).toHaveCSS('border-top-left-radius', '6px')
+      await expect(pause).toHaveCSS('box-shadow', 'none')
+    }
+    if (route === problem) await quiet(page, route.name, 'main [data-problem-thread]', '.prompt')
+    else await quiet(page, route.name)
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   }
 })
