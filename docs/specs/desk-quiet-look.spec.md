@@ -139,17 +139,29 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   `uppercase`. No bundle cap was raised in this milestone, and no
   requirement was narrowed, so no follow-up issue was opened.
 
-- Milestone 3, Issues tab and Timeline (#1097): `CompanionsList`,
-  `MilestoneIssues`, `MilestonePanel` and `ui/Timeline` left
-  `raw-font-size`; `MilestoneIssues` and `ui/Timeline` left `uppercase`.
-  The Issues table lost its outer card; its head has a bottom border, its
-  cells take `px-3 py-1.5` and its column gap is `gap-x-2`. The ten fixed
-  tracks stay (D16), so at 1280 px with the rail and Now & next open the
-  title column is still a few px wide and the fixtures' titles wrap. The
-  look check therefore keeps measuring each row's padding and divider plus
-  a one-line cell, and measures whole only the rows that are one line; it
-  now also checks that the table has no card and the head a bottom border.
-  The Timeline's key, row labels, wave heads and axis are `text-xs`, its
-  wave heads in sentence case; a new look check covers the milestone's and
-  the Overview's Timeline. The bundle stayed within its caps (initial
-  131.3 kB, `costs` 177.9 kB); no cap was raised.
+- Milestone 3, the milestone, issue and task pages: these files left the
+  skip lists. `raw-font-size` (28 files): `CompanionsList`,
+  `MilestoneIssues`, `MilestonePanel`, `ui/Timeline`, `DecisionCard`,
+  `DecisionChain`, `DecisionRevisit`, `MilestoneRetro`, `NoteThread`,
+  `PauseCard`, `PauseCardCompact`, `ProblemFacts`, `ProblemThread`,
+  `PromptCard`, `WhereItStands`, `WhereItStandsNeed`, `ChatAnswers`,
+  `ChatTurn`, `ContextChart`, `ContextLayout`, `Conversation`,
+  `IssueStream`, `LiveTranscript`, `TaskBody`, `TaskCard`, `TaskLogs`,
+  `TranscriptLine` and `Issue`. `raw-radius` (2): `ContextChart` and
+  `TranscriptLine`. `raw-shadow` (1): `DecisionCard`. `uppercase` (5):
+  `MilestoneIssues`, `ui/Timeline`, `DecisionCard`, `MilestoneDecisions`
+  and `IssueStream`. Left, besides `style.css`: 33 files on
+  `raw-font-size`, 5 on `raw-radius` (`Composer`, `Markdown`, `ModelBar`,
+  `SpendPanel`, `SignIn`), 1 on `raw-shadow` (`Composer`) and 2 on
+  `uppercase` (`Composer`, `PlanDecisionCard`). The Issues table is a flat
+  grid (no outer card, `px-3 py-1.5` cells, a quiet `text-xs` head with a
+  bottom border); its ten fixed tracks stay (D16), so at 1280 px with the
+  rail and Now & next open the title column is still a few px wide and the
+  fixtures' titles wrap. The look check therefore keeps measuring each
+  row's padding and divider plus a one-line cell, and measures whole only
+  the rows that are one line (the Milestone 1 title-column follow-up stays
+  open). The Timeline's key, row labels, wave heads and axis are `text-xs`
+  in sentence case; segment colours, hatching and bar heights stay. Prompt
+  and pause cards keep a bordered card with `--radius` and no shadow; the
+  Retrospective's sections are flat lists. No bundle cap was raised, and no
+  requirement was narrowed, so no follow-up issue was opened.

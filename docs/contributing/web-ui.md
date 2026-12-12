@@ -1375,14 +1375,16 @@ Tailwind utilities, from the pure layout module `web/src/timeline.ts`
   and milestones get `--chart-1` … `--chart-6`, then `--chart-other`.
   `nowPct` places the now line (null outside the window); `ticks` labels
   whole hours (`HH:00`) up to 36 h and local midnights beyond.
-- **Look.** Segments are absolutely placed spans with `data-segment` of
-  five kinds (`segmentKey`, in key order): running, review, CI, waiting
-  and held. The fill is the kind's tone bg on the Issues tab (`progress`,
-  `info`, `neutral`, `muted`, `warning`), and on the Overview the
-  milestone's chart colour mixed into `--surface` (40 % running, review and
-  CI, 12 % waiting, 25 % held). On both, the 3 px bottom stripe is the
-  kind's token, `--segment-running|review|ci|waiting|held` in `style.css`:
-  aliases of those tones' fgs, each at 3:1 on `--surface` in light and dark
+- **Look.** The key, row labels, wave heads and axis are `text-xs` in
+  sentence case. Segment colours, hatching and bar heights stay. Segments
+  are absolutely placed spans with `data-segment` of five kinds
+  (`segmentKey`, in key order): running, review, CI, waiting and held. The
+  fill is the kind's tone bg on the Issues tab (`progress`, `info`,
+  `neutral`, `muted`, `warning`), and on the Overview the milestone's chart
+  colour mixed into `--surface` (40 % running, review and CI, 12 % waiting,
+  25 % held). On both, the 3 px bottom stripe is the kind's token,
+  `--segment-running|review|ci|waiting|held` in `style.css`: aliases of
+  those tones' fgs, each at 3:1 on `--surface` in light and dark
   (`web/test/contrast.test.mjs`). Waiting also gets a 45° hatch, a
   `repeating-linear-gradient` in `--segment-waiting` at 30 % over its fill,
   set inline so it adds nothing to the global stylesheet. A diamond marks
@@ -1536,6 +1538,9 @@ pause card. Stream rows never show it (below).
   (neutral). Prompts closed before the operator recorded a reason keep the
   texts by state.
 
+**Where cards stay.** Full and compact keep a bordered card with
+`--radius` corners and no shadow.
+
 A `prompt.posted` stream row (`EventCard.vue`) is one line without
 buttons: "Q12 asked:" linked to the card (`#prompt-Q12` without `?tab=`,
 so `milestoneTabFromRoute` picks the tab that holds it), the question
@@ -1575,6 +1580,9 @@ stream's grouped notes.
 - Replying stays with the caller: the conversation's form (thread tabs,
   command chips, *Post comment*), the stream's composer. Its controls are
   44 px on phones (the global rule).
+
+**Where cards stay.** Each note bubble keeps a bordered surface with
+`--radius` corners and no shadow; meta lines are `text-meta`.
 
 The e2e cases `note thread …` at 375 and 1280 px open the task's *Chat*
 tab, switch to the MR's thread and post a command through the route mock,
@@ -1964,6 +1972,11 @@ Tailwind utilities and Nuxt UI tokens, without scoped CSS.
   Issues, so the time axis has the full width. `?view=timeline` becomes
   `?tab=timeline` in `milestoneAlias`; without history the page shows Issues.
 
+**Where cards stay.** The Issues table is a flat grid: no outer card,
+`px-3 py-1.5` cells, a quiet `text-xs` head with a bottom border (no band).
+Its columns and the **Done** column stay. One-line rows are at most 34 px
+high at 1280 px when their cells stay on one line.
+
 The e2e cases `milestone issues › issues and releases@<width>` at 375, 768
 and 1280 px check the order of issues and releases, that numbers stay on
 one line, the column alignment from desktop width, the stacking below it and
@@ -2018,6 +2031,10 @@ history database only, never GitLab.
 - `decisions.ts` holds the pure parts: the URL state (`stateFromQuery`,
   `searchFromQuery`, `milestoneFromQuery`, `decisionsQuery`), the API
   query (`decisionsSearch`), the grouping, the card's options and the chain.
+
+**Where cards stay.** A decision card keeps a bordered card with `--radius`
+corners and no shadow. Heads and labels are sentence case in the five text
+sizes ([conventions check](#conventions-check)).
 
 The queue's decision IDs (`QueueList.vue` on the Issues tab) link through
 `decisionHref` (`milestoneQueue.ts`): with the `history` feature to the
@@ -2342,6 +2359,10 @@ scrolls with the page.
 - **Old links.** `Stream.vue` replaces `#problem-<iid>` and
   `#prompt-Q<n>` (`problemFromHash`) with their problem page.
 
+**Where cards stay.** Pause and prompt cards in the bar keep a bordered
+card with `--radius` corners and no shadow. The other needs are flat
+`UCollapsible` rows.
+
 The unit tests are in `web/test/whereItStands.test.mjs`. The e2e cases in
 `web/e2e/needs-you.spec.ts` at 375 and 1280 px check the card's line and
 a remedy on a milestone paused on red CI, the other needs as rows, the
@@ -2361,6 +2382,9 @@ stream) are Tailwind utilities and Nuxt UI tokens, without scoped CSS.
   (`pauseCard.ts`).
 - The compact card's reason is inline markdown clamped in `Truncated`
   (two lines): a tap opens the rest in place. No `title` holds their text.
+
+**Where cards stay.** Full and compact keep a bordered card with
+`--radius` corners and no shadow.
 
 The e2e case `milestone pilot › pause cards: reason opens on tap, Skip
 posts@<width>` at 375 and 1280 px opens a clipped history reason on a
@@ -2426,6 +2450,9 @@ shows only once the milestone has a retrospective (`milestoneTabsFor` in
   by its scrim, its button, Escape and the browser's back button
   (`useBackClose`, as the sheets), except while the reply is being sent.
   *Dismiss them* posts as before.
+
+**Where cards stay.** The tab's sections are flat lists (posted facts,
+leftovers, cost drivers as a `DataList`); no card wraps the sections.
 
 The e2e case `milestone retrospective › follow-ups: create and dismiss@<width>`
 at 375, 768 and 1280 px checks the sideways scroll, the stacked cost
@@ -3325,6 +3352,10 @@ marks a call whose end saved a checkpoint commit; the totals also count the
 checkpoints saved without a call (`budget-stop`, `pod-lost`, `oom-kill`).
 Without the research database (404 or 503) the section is left out.
 
+**Where cards stay.** Runs and calls are dense flat `DataList` rows
+(`px-3 py-1.5`, at most 34 px high at 1280 px when one line); no outer
+card wraps the lists.
+
 The **context-growth chart** above an expanded run's calls plots the
 context tokens (input + cache) of each main-thread turn, one line per
 implementer step on one shared scale, fainter for older steps; an orange
@@ -3577,6 +3608,9 @@ and are shown as text only. The chart lets the UI's service account read
 `pods` and `pods/log` in each namespace of `agent.namespaces` (Roles,
 nothing cluster-wide); a project elsewhere gets "pod not available".
 Prompts (`spec.agents.logPrompts`) are cut at 64 KiB each.
+
+**Where cards stay.** The transcript is a flat `divide-y` list in
+`text-meta` (code lines stay mono); no card wraps it.
 
 ### GitLab steering
 
