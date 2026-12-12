@@ -70,7 +70,7 @@ function rowTo(p: OverviewProjectNow) {
     data-scroll="panel"
     data-overview-panel
   >
-    <h2 v-if="!sheet" class="m-0 text-[15px]">Now &amp; next</h2>
+    <h2 v-if="!sheet" class="m-0 text-base">Now &amp; next</h2>
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" :description="error" />
     <div v-if="loading && !overview" class="empty">Loading…</div>
     <template v-else-if="overview">
@@ -78,11 +78,11 @@ function rowTo(p: OverviewProjectNow) {
       <section
         v-for="p in nn.projects"
         :key="p.key"
-        class="card grid min-w-0 gap-2 px-3.5 py-3"
+        class="grid min-w-0 gap-2 border-t border-(--border) pt-3 first-of-type:border-t-0 first-of-type:pt-0"
         :aria-labelledby="`now-project-${p.key}`"
         :data-overview-project="p.key"
       >
-        <h3 :id="`now-project-${p.key}`" class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px]">
+        <h3 :id="`now-project-${p.key}`" class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <RouterLink :to="project(p)" class="wrap-anywhere" @click="emit('follow')">{{ p.project }}</RouterLink>
           <RouterLink
             v-if="finishingLabel(p.finishing)"
@@ -111,11 +111,11 @@ function rowTo(p: OverviewProjectNow) {
           <StatTile :label="c.label" :value="c.value" :warn="c.warn" :to="chipLink(c)" :data-chip-costs="c.costs || undefined" />
         </li>
       </ul>
-      <section v-if="engines.length" class="grid min-w-0 gap-3" aria-labelledby="overview-engines-head" data-overview-engines>
-        <h2 id="overview-engines-head" class="m-0 text-[15px]">Engine usage</h2>
-        <article v-for="e in engines" :key="e.key" class="card flex min-w-0 flex-col gap-1.5 px-3.5 py-3" :data-overview-engine="e.key">
+      <section v-if="engines.length" class="grid min-w-0 gap-3 border-t border-(--border) pt-3 first-of-type:border-t-0 first-of-type:pt-0" aria-labelledby="overview-engines-head" data-overview-engines>
+        <h2 id="overview-engines-head" class="m-0 text-base">Engine usage</h2>
+        <article v-for="e in engines" :key="e.key" class="flex min-w-0 flex-col gap-1.5 border-t border-(--border) pt-3 first-of-type:border-t-0 first-of-type:pt-0" :data-overview-engine="e.key">
           <RouterLink class="text-xs font-semibold text-(--text-3)" :to="project(e.w)">{{ e.w.project }}</RouterLink>
-          <span v-for="l in e.limits" :key="l.engine" class="text-[13px] text-(--tone-warning-fg)">
+          <span v-for="l in e.limits" :key="l.engine" class="text-meta text-(--tone-warning-fg)">
             {{ l.engine }} limited until {{ clockTime(l.until, now) }}
           </span>
           <EngineUsage v-for="u in e.w.engineUsage ?? []" :key="u.engine" :usage="u" />

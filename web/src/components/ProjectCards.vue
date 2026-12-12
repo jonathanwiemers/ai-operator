@@ -49,11 +49,11 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
 
 <template>
   <div class="grid gap-4 desktop:grid-cols-2" data-project-cards>
-    <UCard v-for="c in cards" :key="`${c.namespace}/${c.name}`" :ui="{ root: 'flex h-full flex-col', body: 'flex flex-1 flex-col gap-3' }" :data-project-card="`${c.namespace}/${c.name}`">
+    <UCard v-for="c in cards" :key="`${c.namespace}/${c.name}`" variant="soft" :ui="{ root: 'flex h-full flex-col rounded-(--radius) border border-(--border) bg-(--surface)', body: 'flex flex-1 flex-col gap-3' }" :data-project-card="`${c.namespace}/${c.name}`">
       <template #header>
         <div class="flex flex-wrap items-center gap-2">
-          <h3 class="m-0 min-w-0 flex-1 text-[15px] font-semibold tracking-normal text-(--text) normal-case [overflow-wrap:anywhere]">
-            <UButton v-bind="link" :to="projectTo(c)" class="text-[15px] font-semibold tracking-normal text-(--text) normal-case" data-card-project>
+          <h3 class="m-0 min-w-0 flex-1 text-base font-semibold tracking-normal text-(--text) normal-case [overflow-wrap:anywhere]">
+            <UButton v-bind="link" :to="projectTo(c)" class="text-base font-semibold tracking-normal text-(--text) normal-case" data-card-project>
               <span class="[overflow-wrap:anywhere]">{{ c.name }}</span>
             </UButton>
           </h3>
@@ -77,7 +77,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
         <div v-for="g in groups(c)" :key="g.key" class="flex flex-col gap-1" :data-card-milestone="g.iid">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <UButton v-if="g.iid" v-bind="link" :to="milestoneTo(c, g.iid)" class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ g.title }}</UButton>
-            <span v-else class="text-[13px] font-semibold">{{ g.title }}</span>
+            <span v-else class="text-meta font-semibold">{{ g.title }}</span>
             <template v-if="g.milestone">
               <Badge :tone="stateTone(g.milestone.state)">{{ label(g.milestone.state) }}</Badge>
               <span class="flex min-w-32 flex-1 items-center gap-2">
@@ -88,7 +88,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
           </div>
           <ul v-if="g.issues.length" class="m-0 flex flex-col p-0 ps-4">
             <li v-for="i in g.issues" :key="i.iid">
-              <UButton v-bind="link" :to="issueTo(c, g.iid, i.iid)" class="text-[13px] font-normal" :data-card-issue="i.iid">
+              <UButton v-bind="link" :to="issueTo(c, g.iid, i.iid)" class="text-meta! font-normal" :data-card-issue="i.iid">
                 <span class="[overflow-wrap:anywhere]">#{{ i.iid }} {{ i.title }}<template v-if="i.step"> · {{ i.step }}</template><template v-if="i.stepSince"> · <RelTime :time="i.stepSince" /></template></span>
               </UButton>
             </li>
@@ -100,23 +100,23 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
         <h4 :class="head">Up next</h4>
         <ol class="m-0 flex list-none flex-col p-0">
           <li v-for="m in c.upNext" :key="m.iid" class="flex items-baseline gap-2">
-            <span data-card-position class="w-4 shrink-0 text-right text-[13px] text-(--text-3) tabular-nums">{{ m.queuePosition }}</span>
-            <UButton v-bind="link" :to="milestoneTo(c, m.iid)" class="min-w-0 text-[13px] font-normal">
+            <span data-card-position class="w-4 shrink-0 text-right text-meta text-(--text-3) tabular-nums">{{ m.queuePosition }}</span>
+            <UButton v-bind="link" :to="milestoneTo(c, m.iid)" class="min-w-0 text-meta! font-normal">
               <span class="[overflow-wrap:anywhere]">{{ m.title || `%${m.iid}` }}</span>
             </UButton>
           </li>
         </ol>
-        <UButton v-if="c.moreQueued" v-bind="link" :to="projectTo(c)" class="text-[13px]" :label="`${c.moreQueued} more`" data-card-more />
+        <UButton v-if="c.moreQueued" v-bind="link" :to="projectTo(c)" class="text-meta!" :label="`${c.moreQueued} more`" data-card-more />
       </section>
 
       <template v-if="c.planned" #footer>
-        <div class="flex flex-wrap gap-x-4 text-[13px]" data-card-footer>
-          <UButton v-bind="link" :to="projectTo(c)" class="text-[13px]" :label="`${c.planned} planned without autopilot`" />
+        <div class="flex flex-wrap gap-x-4 text-meta" data-card-footer>
+          <UButton v-bind="link" :to="projectTo(c)" class="text-meta!" :label="`${c.planned} planned without autopilot`" />
         </div>
       </template>
     </UCard>
   </div>
-  <p v-if="idle.length" class="muted mt-3 mb-0 flex flex-wrap items-center gap-x-1 text-[13px]" data-projects-idle>
+  <p v-if="idle.length" class="muted mt-3 mb-0 flex flex-wrap items-center gap-x-1 text-meta" data-projects-idle>
     <span>Idle:</span>
     <span v-for="(p, n) in idle" :key="`${p.namespace}/${p.name}`" class="inline-flex max-w-full items-center">
       <UButton v-bind="link" :to="projectTo(p)"><span class="[overflow-wrap:anywhere]">{{ p.name }}</span></UButton>{{ n < idle.length - 1 ? ',' : '' }}

@@ -119,10 +119,10 @@ for (const width of [1280, 390]) {
     await expect(footer.nth(0)).toHaveCSS('font-size', '13px')
     await expect(card.getByRole('link', { name: /finishing/ })).toHaveCount(0)
 
-    // The title: the name as written, 15 px semibold.
+    // The title: the name as written, 16 px (text-base) semibold.
     const title = card.locator('[data-card-project]')
     await expect(title).toHaveCSS('text-transform', 'none')
-    await expect(title).toHaveCSS('font-size', '15px')
+    await expect(title).toHaveCSS('font-size', '16px')
     expect(Number(await title.evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(600)
 
     // The first card starts 16 px under the tab strip.

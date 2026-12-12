@@ -18,7 +18,7 @@ const rows = computed(() => [
 
 <template>
   <ul class="rail" aria-label="Now & next counts" data-now-rail>
-    <li v-for="r in rows" :key="r.id" :class="{ zero: r.n === 0 }" :data-now-count="r.id">
+    <li v-for="r in rows" :key="r.id" class="text-xs" :class="{ zero: r.n === 0 }" :data-now-count="r.id">
       <UIcon :name="r.icon" class="size-4" aria-hidden="true" />
       <span aria-hidden="true">{{ r.n }}</span>
       <span class="sr-only">{{ r.label }}</span>
@@ -40,7 +40,6 @@ li {
   display: grid;
   justify-items: center;
   gap: 2px;
-  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);

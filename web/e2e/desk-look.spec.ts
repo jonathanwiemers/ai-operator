@@ -80,3 +80,55 @@ test('look: flat cards, dense rows and the type scale@1280', journeyAt(1280), as
   }
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
+
+// The Overview's Projects tab (R1 of "Desk: the quiet look on the Overview,
+// Inbox and project pages"): a project card keeps its card (a thin border,
+// 6 px corners, no shadow); Now & next beside it is flat, each project's
+// block and each part a plain list whose rows a 1 px divider splits; no
+// uppercase in the cards or the panel.
+test('look: the Overview\'s project cards and Now & next@1280', async ({ page, baseURL }) => {
+  const problems = await openRoute(page, baseURL, at('overview'), size, 'light')
+  await at('overview').ready(page)
+  const border = await token(page, '--border')
+
+  const card = page.locator('main [data-project-card]').first()
+  await expect(card).toHaveCSS('border-top-width', '1px')
+  await expect(card).toHaveCSS('border-top-color', border)
+  await expect(card).toHaveCSS('border-radius', '6px')
+  await expect(card).toHaveCSS('box-shadow', 'none')
+
+  const panel = page.locator('main [data-overview-panel]')
+  const flat = panel.locator('[data-overview-project], [data-now-section]')
+  expect(await flat.count(), 'project blocks and parts').toBeGreaterThan(2)
+  for (const box of await flat.evaluateAll((els) =>
+    els.map((e) => {
+      const s = getComputedStyle(e)
+      return { name: e.getAttribute('data-overview-project') ?? e.getAttribute('data-now-section'), shadow: s.boxShadow, radius: s.borderTopLeftRadius, bg: s.backgroundColor }
+    }),
+  )) {
+    expect(box.shadow, `${box.name}: no shadow`).toBe('none')
+    expect(box.radius, `${box.name}: no rounded border`).toBe('0px')
+    expect(box.bg, `${box.name}: no background`).toBe('rgba(0, 0, 0, 0)')
+  }
+
+  // Rows that follow another row in the same list sit under a 1 px divider.
+  const dividers = await panel.locator('[data-now-row]').evaluateAll((rows) =>
+    rows
+      .map((r) => r.closest('li')!)
+      .filter((li) => li.previousElementSibling)
+      .map((li) => {
+        const s = getComputedStyle(li)
+        return `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`
+      }),
+  )
+  expect(dividers.length, 'adjacent rows').toBeGreaterThan(0)
+  for (const d of dividers) expect(d).toBe(`1px solid ${border}`)
+
+  // R1's parts only: the milestone table under the cards (MilestoneList) is
+  // R3's, still on the uppercase skip list.
+  const upper = await page.locator('main [data-project-cards], main [data-projects-idle], main [data-overview-panel]').evaluateAll((roots) =>
+    roots.flatMap((r) => [r, ...r.querySelectorAll('*')]).filter((e) => getComputedStyle(e).textTransform === 'uppercase').map((e) => e.outerHTML.slice(0, 80)),
+  )
+  expect(upper, 'no uppercase').toEqual([])
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})

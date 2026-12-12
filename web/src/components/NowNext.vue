@@ -46,11 +46,11 @@ const empty = computed(() => !sections.value.length && !props.next.length)
     <UEmpty v-if="empty" icon="i-lucide-inbox" title="Nothing running" variant="naked" size="xs" data-now-empty />
 
     <section v-for="s in sections" :key="s.id" :aria-labelledby="id(s.id)" :data-now-section="s.id">
-      <h3 :id="id(s.id)">
+      <h3 :id="id(s.id)" class="text-meta">
         <span>{{ s.label }}</span><Badge>{{ s.count }}</Badge>
       </h3>
       <template v-for="g in s.groups" :key="g.key">
-        <h4 v-if="g.heading && g.rows.length">{{ g.heading }}</h4>
+        <h4 v-if="g.heading && g.rows.length" class="text-xs">{{ g.heading }}</h4>
         <ul v-if="g.rows.length">
           <li v-for="r in g.rows" :key="r.iid">
             <UButton
@@ -62,8 +62,8 @@ const empty = computed(() => !sections.value.length && !props.next.length)
               :data-now-row="r.iid"
               @click="emit('follow')"
             >
-              <span class="text">{{ r.text }}</span>
-              <span class="faint">{{ r.title }}</span>
+              <span class="text text-meta">{{ r.text }}</span>
+              <span class="faint text-xs">{{ r.title }}</span>
             </UButton>
           </li>
         </ul>
@@ -71,13 +71,13 @@ const empty = computed(() => !sections.value.length && !props.next.length)
     </section>
 
     <section v-if="next.length" :aria-labelledby="id('next')" data-now-section="next">
-      <h3 :id="id('next')">
+      <h3 :id="id('next')" class="text-meta">
         <span>Up next</span><Badge>{{ next.length + moreNext }}</Badge>
       </h3>
       <ul>
-        <li v-for="r in next" :key="r.iid" class="item" :data-now-row="r.iid">
-          <span class="text">{{ r.text }}</span>
-          <span class="faint">{{ r.title }}</span>
+        <li v-for="r in next" :key="r.iid" class="item text-meta" :data-now-row="r.iid">
+          <span class="text text-meta">{{ r.text }}</span>
+          <span class="faint text-xs">{{ r.title }}</span>
         </li>
       </ul>
       <UButton
@@ -94,7 +94,7 @@ const empty = computed(() => !sections.value.length && !props.next.length)
     </section>
 
     <section v-if="milestones.length" :aria-labelledby="id('milestones')" data-now-section="milestones">
-      <h3 :id="id('milestones')"><span>Milestones</span></h3>
+      <h3 :id="id('milestones')" class="text-meta"><span>Milestones</span></h3>
       <ul>
         <li v-for="m in milestones" :key="m.iid" :data-now-milestone="m.iid">
           <UButton
@@ -106,8 +106,8 @@ const empty = computed(() => !sections.value.length && !props.next.length)
             :aria-current="m.current ? 'page' : undefined"
             @click="emit('follow')"
           >
-            <span class="text"><span class="ref">%{{ m.iid }}</span> {{ m.title }}</span>
-            <span class="faint">{{ m.current ? `This milestone · ${m.text}` : m.text }}</span>
+            <span class="text text-meta"><span class="ref text-xs">%{{ m.iid }}</span> {{ m.title }}</span>
+            <span class="faint text-xs">{{ m.current ? `This milestone · ${m.text}` : m.text }}</span>
           </UButton>
         </li>
       </ul>
@@ -134,24 +134,24 @@ h3 {
   justify-content: space-between;
   gap: 8px;
   margin: 0 0 2px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-h4 {
-  margin: 6px 0 0;
-  font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
 }
+h4 {
+  margin: 6px 0 0;
+  font-weight: 600;
+  color: var(--text-2);
+}
+/* Flat lists (D11 of docs/specs/desk-quiet-look.spec.md): no box, a 1 px
+   divider between rows. */
 ul {
   display: grid;
-  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+li + li {
+  border-top: 1px solid var(--border);
 }
 .row {
   flex-wrap: wrap;
@@ -172,25 +172,21 @@ ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
-  padding: 4px 10px;
-  font-size: 13px;
+  padding: 6px 10px;
 }
 .text {
-  font-size: 13px;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 .faint {
   flex-basis: 100%;
   min-width: 0;
-  font-size: 12px;
   font-weight: 400;
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
 .ref {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
   color: var(--text-3);
 }
 .more {

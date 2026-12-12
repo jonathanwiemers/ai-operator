@@ -138,7 +138,7 @@ function followPanel() {
 
           <div v-else-if="tab === 'timeline'" data-scroll="page" class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 tablet:px-7">
             <section class="section" aria-labelledby="overview-timeline-head">
-              <h2 id="overview-timeline-head" class="text-[15px]">Timeline</h2>
+              <h2 id="overview-timeline-head" class="text-base">Timeline</h2>
               <!-- The load error shows here too: below 1180 px the panel's copy is in a closed sheet. -->
               <UAlert v-if="overview.error.value" :color="alertColor('danger')" variant="subtle" :description="overview.error.value" />
               <div v-if="overview.loading.value && !overview.data.value" class="empty">Loading…</div>
