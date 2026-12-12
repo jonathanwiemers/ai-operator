@@ -66,9 +66,9 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
     <template #content>
       <div class="grid min-w-0 gap-1.5 pt-1">
         <UAlert v-if="failed && !thread" :color="alertColor('danger')" variant="subtle" :description="`The history could not be loaded: ${failed}`" />
-        <p v-else-if="!thread" class="m-0 text-[13px] text-(--text-3)">Loading…</p>
+        <p v-else-if="!thread" class="m-0 text-meta text-(--text-3)">Loading…</p>
         <template v-else>
-          <p v-if="!thread.history" class="m-0 text-[12.5px] text-(--text-3)" data-history-off>
+          <p v-if="!thread.history" class="m-0 text-meta text-(--text-3)" data-history-off>
             History is not available: the history database is not set up.
           </p>
           <DeskChat

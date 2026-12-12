@@ -260,3 +260,65 @@ test('look: project Milestones, Queue and Inbox as flat lists@1280', async ({ pa
   await expect(done.first()).toBeVisible()
   await expect(page.locator('main [data-heads]').filter({ hasText: 'Done' }).first()).toBeVisible()
 })
+
+// A project's History, Boards and the page frame (R4 of "Desk: the quiet look
+// on the Overview, Inbox and project pages"): History's parts and totals are a
+// flat list split by 1 px dividers, the board's lane heads are in sentence
+// case, and nothing in main is uppercase or casts a shadow. A Nuxt UI ring
+// (an inset or transparent box-shadow) draws a border, not a lift.
+test('look: project History flat, Boards and frame quiet@1280', async ({ page, baseURL }) => {
+  const quiet = async (route: string) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    const found = await page.locator('main').evaluateAll((roots) => {
+      const all = roots.flatMap((r) => [r, ...r.querySelectorAll('*')])
+      const html = (e: Element) => e.outerHTML.slice(0, 80)
+      const lift = (e: Element) =>
+        getComputedStyle(e)
+          .boxShadow.split(/,(?![^(]*\))/)
+          .some((p) => p.trim() !== 'none' && !/inset/.test(p) && !/rgba\([^)]*,\s*0\)/.test(p))
+      return {
+        upper: all.filter((e) => getComputedStyle(e).textTransform === 'uppercase').map(html),
+        shadow: all.filter(lift).map(html),
+      }
+    })
+    expect(found.upper, `${route}: no uppercase`).toEqual([])
+    expect(found.shadow, `${route}: no shadow`).toEqual([])
+  }
+
+  let problems = await openRoute(page, baseURL, at('stream-project-history'), size, 'light')
+  await at('stream-project-history').ready(page)
+  const border = await token(page, '--border')
+  const history = page.locator('[data-project-panel] [data-project-history]')
+  await history.locator('[data-project-history-toggle]').click()
+  const stats = history.locator('[data-history-stat]')
+  await expect(stats).toHaveCount(4)
+  await expect(history).toHaveCSS('box-shadow', 'none')
+  await expect(history).toHaveCSS('border-left-width', '0px')
+  await expect(history).toHaveCSS('border-top', `1px solid ${border}`)
+  for (const s of await stats.all()) {
+    await expect(s).toHaveCSS('box-shadow', 'none')
+    await expect(s).toHaveCSS('border-radius', '0px')
+    await expect(s).toHaveCSS('border-left-width', '0px')
+    await expect(s).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(s).toHaveCSS('border-top', `1px solid ${border}`)
+  }
+  // The headings take the h3 look: 13 px, 600, sentence case.
+  const head = history.locator('h3').filter({ hasText: 'Last 30 days' })
+  await expect(head).toHaveCSS('font-size', '13px')
+  await expect(head).toHaveCSS('text-transform', 'none')
+  await quiet('stream-project-history')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  problems = await openRoute(page, baseURL, at('stream-project-board'), size, 'light')
+  await at('stream-project-board').ready(page)
+  const heads = page.locator('main [data-column] > header')
+  expect(await heads.count(), 'lane heads').toBeGreaterThan(0)
+  for (const h of await heads.all()) await expect(h).toHaveCSS('text-transform', 'none')
+  const plan = page.locator('main [data-plan]')
+  if (await plan.count()) {
+    await expect(plan.first()).toHaveCSS('border-radius', '6px')
+    await expect(plan.first()).toHaveCSS('border-top-width', '1px')
+  }
+  await quiet('stream-project-board')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})

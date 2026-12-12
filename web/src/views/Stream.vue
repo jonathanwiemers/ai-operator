@@ -588,10 +588,10 @@ watch(
         <div v-else-if="namespace && name" class="milestones">
           <!-- D6: the summary line, the In progress table (the queue on
                top), then Recently done: the newest 5, All in History. -->
-          <p v-if="summary.length" class="muted mb-3 text-[13px]" data-milestones-summary>
+          <p v-if="summary.length" class="muted mb-3 text-meta" data-milestones-summary>
             <template v-for="(p, i) in summary" :key="p.key">
               <span v-if="i > 0" aria-hidden="true"> · </span>
-              <UButton v-if="p.key === 'finishing'" color="neutral" variant="link" class="min-h-11 px-0 text-[13px] tablet:min-h-0" :to="historyTo" :label="p.label" />
+              <UButton v-if="p.key === 'finishing'" color="neutral" variant="link" class="min-h-11 px-0 text-meta tablet:min-h-0" :to="historyTo" :label="p.label" />
               <template v-else>{{ p.label }}</template>
             </template>
           </p>
@@ -700,7 +700,7 @@ watch(
         <!-- The Timeline of the issues' runs (D2 of "Desk: Milestones and
              Issues first"), with the history feature only. -->
         <section v-if="namespace && name && milestoneIID && hasFeature('history')" aria-labelledby="milestone-timeline-head" data-milestone-timeline-tab>
-          <h2 id="milestone-timeline-head" class="h3 m-0 mb-2 text-[11.5px] font-semibold tracking-[0.06em] text-(--text-3) uppercase">Timeline</h2>
+          <h2 id="milestone-timeline-head" class="h3 m-0 mb-2">Timeline</h2>
           <MilestoneTimeline :namespace="namespace" :name="name" :milestone="milestoneIID" />
         </section>
       </div>

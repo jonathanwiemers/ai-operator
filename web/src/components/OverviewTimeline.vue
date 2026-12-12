@@ -69,7 +69,7 @@ function setWindow(v: string | number) {
     />
     <template v-else-if="layout">
       <Timeline :groups="groups" :ticks="layout.ticks" :now-pct="layout.nowPct" :legend="legend" />
-      <p v-if="data?.truncated" class="muted mt-1.5 text-[12px]" data-timeline-truncated>
+      <p v-if="data?.truncated" class="muted mt-1.5 text-xs" data-timeline-truncated>
         More issues ran in this window than the timeline shows.
       </p>
     </template>

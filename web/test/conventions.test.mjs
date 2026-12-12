@@ -48,7 +48,6 @@ const RULES = [
   // `skip entries still have hits`.
   { name: 'raw-font-size', enforce: true, find: rawFontSizes, skip: [
     'style.css',
-    'components/Board.vue',
     'components/BudgetsSection.vue',
     'components/ChatAnswers.vue',
     'components/ChatTurn.vue',
@@ -64,10 +63,6 @@ const RULES = [
     'components/EngineUsage.vue',
     'components/IssueStream.vue',
     'components/LiveTranscript.vue',
-    'components/LooseIssues.vue',
-    'components/LooseNeeds.vue',
-    'components/LoosePilotChat.vue',
-    'components/LooseProblemHistory.vue',
     'components/Markdown.vue',
     'components/MetricsBreakdown.vue',
     'components/MetricsCode.vue',
@@ -79,7 +74,6 @@ const RULES = [
     'components/MilestoneRetro.vue',
     'components/MostExpensive.vue',
     'components/NoteThread.vue',
-    'components/OverviewTimeline.vue',
     'components/PauseCard.vue',
     'components/PauseCardCompact.vue',
     'components/PlanCreateDialog.vue',
@@ -91,8 +85,6 @@ const RULES = [
     'components/PlanUsage.vue',
     'components/ProblemFacts.vue',
     'components/ProblemThread.vue',
-    'components/ProjectHistory.vue',
-    'components/ProjectPanel.vue',
     'components/PromptCard.vue',
     'components/ResearchResult.vue',
     'components/SpendPanel.vue',
@@ -117,7 +109,6 @@ const RULES = [
     'views/ResearchNew.vue',
     'views/ResearchRun.vue',
     'views/Researches.vue',
-    'views/Stream.vue',
   ] },
   { name: 'raw-radius', enforce: true, find: rawRadii, skip: [
     'style.css',
@@ -125,7 +116,6 @@ const RULES = [
     'components/ContextChart.vue',
     'components/Markdown.vue',
     'components/ModelBar.vue',
-    'components/ProjectHistory.vue',
     'components/SpendPanel.vue',
     'components/TranscriptLine.vue',
     'views/SignIn.vue',
@@ -137,16 +127,13 @@ const RULES = [
   ] },
   { name: 'uppercase', enforce: true, find: uppercaseUses, skip: [
     'style.css',
-    'components/Board.vue',
     'components/Composer.vue',
     'components/DecisionCard.vue',
     'components/IssueStream.vue',
     'components/MilestoneDecisions.vue',
     'components/MilestoneIssues.vue',
     'components/PlanDecisionCard.vue',
-    'components/ProjectHistory.vue',
     'ui/Timeline.vue',
-    'views/Stream.vue',
   ] },
 ]
 const QUIET = ['raw-font-size', 'raw-radius', 'raw-shadow', 'uppercase']

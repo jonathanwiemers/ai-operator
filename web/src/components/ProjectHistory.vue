@@ -103,7 +103,7 @@ function spendDelta(cur: number, prev: number) {
         <div v-if="history" class="panel">
           <h3>
             <span>Last 30 days</span>
-            <UButton v-if="jumped" color="neutral" variant="link" size="xs" class="p-0 text-[11.5px] text-(--link)" label="Back to now" data-heat-clear @click="emit('clear')" />
+            <UButton v-if="jumped" color="neutral" variant="link" size="xs" class="p-0 text-xs text-(--link)" label="Back to now" data-heat-clear @click="emit('clear')" />
           </h3>
           <p v-if="heatDays.length" class="sr-only" data-heat-summary>{{ heatDescription }}</p>
           <div v-if="heatDays.length" class="cells" title="Events per day; pick one to page the Cockpit back to it" @pointerover="showHeatHint" @focusin="showHeatHint" @pointerleave="heatHint = null" @focusout="heatHint = null">
@@ -117,6 +117,7 @@ function spendDelta(cur: number, prev: number) {
               :data-heat-day="d.day"
               :aria-label="d.label"
               :aria-pressed="jumped === dayEndCursor(d.day)"
+              class="rounded-(--radius-sm)"
               :class="{ sel: jumped === dayEndCursor(d.day) }"
               @click="emit('day', d.day)"
             />
@@ -126,36 +127,36 @@ function spendDelta(cur: number, prev: number) {
             <rect v-for="(b, i) in chart.bars" :key="i" :x="b.x" :y="b.y" :width="b.w" :height="b.h" rx="1.5" fill="var(--tone-progress-fg)" opacity=".55" />
             <polyline v-if="chart.line" fill="none" stroke="var(--accent-2)" stroke-width="2" vector-effect="non-scaling-stroke" :points="chart.line" />
           </svg>
-          <div class="legend">
-            <span><i class="runs" />runs / day</span>
-            <span><i class="spend" />spend</span>
+          <div class="legend text-xs">
+            <span><i class="runs rounded-full" />runs / day</span>
+            <span><i class="spend rounded-full" />spend</span>
           </div>
           <div class="stats">
-            <div class="stat">
-              <div class="v">{{ history.totals.runs }}</div>
-              <div class="l">runs</div>
-              <div class="d" :class="delta(history.totals.runs, history.previous.runs).cls">
+            <div class="stat" data-history-stat>
+              <div class="v text-base">{{ history.totals.runs }}</div>
+              <div class="l text-xs">runs</div>
+              <div class="d text-xs" :class="delta(history.totals.runs, history.previous.runs).cls">
                 {{ delta(history.totals.runs, history.previous.runs).text }}
               </div>
             </div>
-            <div class="stat">
-              <div class="v">{{ history.totals.merged }}</div>
-              <div class="l">MRs merged</div>
-              <div class="d" :class="delta(history.totals.merged, history.previous.merged).cls">
+            <div class="stat" data-history-stat>
+              <div class="v text-base">{{ history.totals.merged }}</div>
+              <div class="l text-xs">MRs merged</div>
+              <div class="d text-xs" :class="delta(history.totals.merged, history.previous.merged).cls">
                 {{ delta(history.totals.merged, history.previous.merged).text }}
               </div>
             </div>
-            <div class="stat">
-              <div class="v">{{ cost(String(history.totals.costUSD)) }}</div>
-              <div class="l">model spend</div>
-              <div class="d" :class="spendDelta(history.totals.costUSD, history.previous.costUSD).cls">
+            <div class="stat" data-history-stat>
+              <div class="v text-base">{{ cost(String(history.totals.costUSD)) }}</div>
+              <div class="l text-xs">model spend</div>
+              <div class="d text-xs" :class="spendDelta(history.totals.costUSD, history.previous.costUSD).cls">
                 {{ spendDelta(history.totals.costUSD, history.previous.costUSD).text }}
               </div>
             </div>
-            <div class="stat">
-              <div class="v">{{ history.totals.events }}</div>
-              <div class="l">events</div>
-              <div class="d" :class="delta(history.totals.events, history.previous.events).cls">
+            <div class="stat" data-history-stat>
+              <div class="v text-base">{{ history.totals.events }}</div>
+              <div class="l text-xs">events</div>
+              <div class="d text-xs" :class="delta(history.totals.events, history.previous.events).cls">
                 {{ delta(history.totals.events, history.previous.events).text }}
               </div>
             </div>
@@ -184,10 +185,6 @@ function spendDelta(cur: number, prev: number) {
 }
 .panel h3 {
   gap: 8px;
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
   margin: 0 0 8px;
   display: flex;
   justify-content: space-between;
@@ -213,7 +210,6 @@ function spendDelta(cur: number, prev: number) {
 .cells button {
   min-width: 24px;
   height: 24px;
-  border-radius: 3px;
   background: var(--surface-3);
   border: 0;
   cursor: pointer;
@@ -242,30 +238,26 @@ function spendDelta(cur: number, prev: number) {
     height: 44px;
   }
 }
+/* The four totals: a flat list in two columns, split by 1 px dividers. */
 .stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  column-gap: 12px;
   margin-top: 10px;
 }
 .stat {
   min-width: 0;
   overflow-wrap: anywhere;
-  background: var(--surface-2);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  padding: 6px 0;
 }
 .stat .v {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 600;
 }
 .stat .l {
-  font-size: 11.5px;
   color: var(--text-3);
 }
 .stat .d {
-  font-size: 11.5px;
   font-weight: 600;
 }
 .up {
@@ -283,7 +275,6 @@ function spendDelta(cur: number, prev: number) {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 11.5px;
   color: var(--text-3);
   margin-top: 4px;
 }
@@ -291,7 +282,6 @@ function spendDelta(cur: number, prev: number) {
   display: inline-block;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
   margin-right: 4px;
   vertical-align: -1px;
 }

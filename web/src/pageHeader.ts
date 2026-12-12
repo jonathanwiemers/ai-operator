@@ -34,12 +34,13 @@ export const searchToolbarUi = { ...toolbarUi, right: `${toolbarUi.right} basis-
 // --reka-tabs-indicator-* from the selected pill, is inset 4 px on every
 // side (inset-y-1 is Nuxt UI's). Pills never shrink below their label, and
 // the switch may shrink in its toolbar: both change nothing where the pills
-// fit, as at 760 px and up; the rest is phone-only. The bundle budget left
+// fit, as at 760 px and up; the rest is phone-only. The highlight casts no
+// shadow (the quiet look). The bundle budget left
 // no room for more phone classes. Checked in e2e/toggles.spec.ts.
 export const pillTabsUi = {
   root: 'min-w-0',
   list: 'max-tablet:overflow-x-auto max-tablet:p-0',
-  indicator: 'max-tablet:left-1 max-tablet:w-[calc(var(--reka-tabs-indicator-size)-8px)]',
+  indicator: 'shadow-none max-tablet:left-1 max-tablet:w-[calc(var(--reka-tabs-indicator-size)-8px)]',
   trigger: 'shrink-0',
   label: 'max-tablet:overflow-visible',
 }

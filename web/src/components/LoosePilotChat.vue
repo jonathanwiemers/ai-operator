@@ -143,7 +143,7 @@ defineExpose({ reload: loadNewest })
   <section class="grid min-w-0 gap-1.5" aria-labelledby="loose-pilot-chat" data-loose-pilot-chat>
     <div class="flex flex-wrap items-center gap-x-2">
       <h2 id="loose-pilot-chat" class="m-0 text-sm font-semibold">Conversation with the queue's pilot</h2>
-      <RouterLink class="ml-auto inline-flex min-h-11 items-center text-[13px] tablet:min-h-0" :to="{ name: 'task', params: { namespace, name, task: pilot } }">Pilot task</RouterLink>
+      <RouterLink class="ml-auto inline-flex min-h-11 items-center text-meta tablet:min-h-0" :to="{ name: 'task', params: { namespace, name, task: pilot } }">Pilot task</RouterLink>
     </div>
     <UAlert v-if="failed" :color="alertColor('danger')" variant="subtle" :description="`The conversation could not be loaded: ${failed}`" />
     <DeskChat
@@ -168,7 +168,7 @@ defineExpose({ reload: loadNewest })
           :error="sendError"
           @send="onSend"
         />
-        <p v-else class="m-0 text-[13px] text-(--text-3)" data-loose-pilot-hint>Read-only: only the queue's owners can message the pilot.</p>
+        <p v-else class="m-0 text-meta text-(--text-3)" data-loose-pilot-hint>Read-only: only the queue's owners can message the pilot.</p>
       </template>
     </DeskChat>
   </section>

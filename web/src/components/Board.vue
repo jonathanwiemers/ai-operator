@@ -35,11 +35,11 @@ const filled = computed(() =>
       :data-column="c.key"
     >
       <header
-        class="flex items-center justify-between px-1 pt-0.5 text-xs font-[650] tracking-[0.04em] text-(--text-2) uppercase"
+        class="flex items-center justify-between px-1 pt-0.5 text-xs font-semibold text-(--text-2)"
         :class="c.tasks.length ? 'pb-2.5' : 'pb-0.5 tablet:pb-2.5'"
       >
         <span>{{ c.title }}</span>
-        <span class="rounded-full border border-(--border) bg-(--surface) px-2 text-[11px] tabular-nums" data-count>
+        <span class="rounded-full border border-(--border) bg-(--surface) px-2 text-xs tabular-nums" data-count>
           {{ c.tasks.length }}
         </span>
       </header>

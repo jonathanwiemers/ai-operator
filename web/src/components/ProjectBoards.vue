@@ -82,10 +82,10 @@ const section = 'mt-9 min-w-0 first:mt-0'
     <RouterLink
       v-if="m.spec"
       :to="{ name: 'task', params: { namespace: m.spec.namespace, name: m.spec.project, task: m.spec.name } }"
-      class="mb-3 flex min-h-11 rounded-(--radius) border border-(--border) bg-(--surface) shadow-(--shadow) flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5 text-inherit hover:border-(--border-strong) hover:no-underline hover:shadow-(--shadow-hover)"
+      class="mb-3 flex min-h-11 rounded-(--radius) border border-(--border) bg-(--surface) flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5 text-inherit hover:border-(--border-strong) hover:no-underline"
       data-plan
     >
-      <span class="font-[650]">Plan</span>
+      <span class="font-semibold">Plan</span>
       <StageBadge :stage="m.spec.stage" />
       <span v-if="m.spec.status.run?.currentStep" class="muted min-w-0 [overflow-wrap:anywhere]">{{ m.spec.status.run.currentStep }}</span>
       <span v-else-if="m.spec.status.plan" class="muted">{{ m.spec.status.plan.length }} planned issues</span>

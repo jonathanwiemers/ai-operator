@@ -87,7 +87,7 @@ const selectable = { enableRowSelection: (row: { original: LooseIssue }) => !row
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-6 text-[13px]">
+  <div class="grid min-w-0 gap-6 text-meta">
     <div v-if="error" class="text-(--text-3)" role="alert">{{ error }}</div>
     <div v-else-if="loading && !data" class="empty">Loading…</div>
     <template v-else-if="data">

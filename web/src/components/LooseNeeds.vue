@@ -93,7 +93,7 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
         v-for="p in needs.problems"
         :id="looseAnchor({ issue: p.iid })"
         :key="p.iid"
-        class="card grid min-w-0 gap-2 px-3.5 py-3 text-[13.5px]"
+        class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
         :aria-label="p.iid ? `#${p.iid} ${p.title}` : p.title"
         :data-loose-problem="p.iid"
       >
@@ -110,13 +110,13 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
         v-for="p in needs.proposals"
         :id="looseAnchor({ proposal: p.id })"
         :key="`P${p.id}`"
-        class="card grid min-w-0 gap-2 px-3.5 py-3 text-[13.5px]"
+        class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
         :aria-label="`Proposal P${p.id}`"
         :data-proposal="p.id"
       >
         <div class="flex flex-wrap items-baseline gap-x-2">
           <b>🧭 P{{ p.id }}</b>
-          <RelTime v-if="p.postedAt" class="faint ml-auto text-[12px]" :time="p.postedAt" />
+          <RelTime v-if="p.postedAt" class="faint ml-auto text-xs" :time="p.postedAt" />
         </div>
         <!-- The summary is the pilot's untrusted text: markdown without HTML. -->
         <Markdown class="min-w-0 wrap-anywhere" :text="p.summary" />
