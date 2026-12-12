@@ -164,6 +164,12 @@ the agent image of the same version, builds it for amd64 and publishes
 `:latest`. The image is the agent image plus Chromium at the Playwright
 version of `web/package.json`, its libraries and fonts, and `cwebp`.
 
+The agent image installs an exact `claude` CLI version, the build argument
+`CLAUDE_CODE_VERSION` in `Dockerfile.agent`. Renovate opens a merge request
+in its own group ("claude code CLI") for each npm release. To update by
+hand, change the argument. The new CLI ships with the agent image of the
+next release; check it with `claude --version` in that image.
+
 A failure of `image:agent-web` never blocks the operator image, the agent
 image, the chart or the release notes. To retry it, use the job's Retry
 button in the tag pipeline.

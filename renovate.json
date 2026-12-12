@@ -9,6 +9,20 @@
       "matchStrings": ["ARG PLAYWRIGHT_VERSION=(?<currentValue>\\S+)"],
       "datasourceTemplate": "npm",
       "depNameTemplate": "@playwright/test"
+    },
+    {
+      "customType": "regex",
+      "description": "The claude CLI of Dockerfile.agent",
+      "managerFilePatterns": ["/(^|/)Dockerfile\\.agent$/"],
+      "matchStrings": ["ARG CLAUDE_CODE_VERSION=(?<currentValue>\\S+)"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "@anthropic-ai/claude-code"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["@anthropic-ai/claude-code"],
+      "groupName": "claude code CLI"
     }
   ]
 }

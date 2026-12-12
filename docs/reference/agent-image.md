@@ -31,7 +31,9 @@ installed release (see [`spec.agents`](agents-and-models.md#specagents)).
 
 - The runner, git, `make`, a C compiler and linker (`gcc`, `libc6-dev`),
   and the `claude` and `cursor-agent` CLIs. The build
-  arguments `INSTALL_CLAUDE` and `INSTALL_CURSOR` leave a CLI out.
+  arguments `INSTALL_CLAUDE` and `INSTALL_CURSOR` leave a CLI out. The
+  `claude` CLI is pinned to an exact version (build argument
+  `CLAUDE_CODE_VERSION`).
 - `mise` and `rustup`, pinned and checksum-checked (build arguments
   `MISE_VERSION` and `RUSTUP_VERSION`). With them the agent installs the
   toolchains your default branch pins in `.mise.toml`, `.tool-versions` or
