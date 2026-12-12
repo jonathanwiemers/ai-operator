@@ -4611,11 +4611,42 @@ the same names; a token missing from `.dark` is the same in both schemes.
 Colours outside `style.css` are flagged by the conventions check
 ([web-ui.md](web-ui.md#conventions-check)).
 
+**The quiet look.** Quiet and dense, like a tool (the
+[quiet-look spec](../specs/desk-quiet-look.spec.md)):
+
+- **Neutral palette.** The nine neutrals (`--bg`, `--surface`,
+  `--surface-2`, `--surface-3`, `--border`, `--border-strong`, `--text`,
+  `--text-2`, `--text-3`) are pure greys, equal R, G and B, in both
+  schemes. `--bg` equals `--surface`: the page is white in light and the
+  surface grey (`#1c1c1c`) in dark, and a card stands out by its 1 px
+  `--border`, not by a lighter fill. The rail sits on `--surface-2`, and
+  `--surface-2` is also the hover of a linked card or row. Every other
+  colour (primary, accent, link, focus, tones, segments, charts) keeps its
+  hue.
+- **Corners.** `--radius` is 6 px (cards, tiles, panels) and
+  `--radius-sm` 4 px (badges, chips, code). Buttons and inputs are 6 px
+  through `--ui-radius`.
+- **No shadows at rest.** `--shadow` and `--shadow-hover` are `none` in
+  both schemes; the tokens go once no file uses them. Nuxt UI's overlays
+  (menus, dialogs, sheets, tooltips) keep their own shadows.
+- **Type scale.** Five sizes, all Tailwind utilities: `text-xs` 12 px
+  (table heads, eyebrows, captions, the rail's sub lines, chart legends),
+  `text-meta` 13 px (meta lines, secondary text, breadcrumb, code; defined
+  as `--text-meta` in the `@theme` block), `text-sm` 14 px (body),
+  `text-base` 16 px (`h2`) and `text-xl` 20 px (`h1`, a stat tile's
+  value). Weights are 400, 500 and 600. Text is in sentence case: `h3` and
+  `.h3` are 13 px, 600, `--text-2`, with no uppercase and no letter
+  spacing.
+- **Density.** A one-line `DataList` row is at most 34 px high at
+  1280 px, with `px-3 py-1.5` cells. `.page` pads 20 px on top, 24 px at
+  the sides and 48 px at the bottom; `.section` puts 24 px between
+  sections. The phone's 44 px hit areas and the widths stay.
+
 **Colour tokens.** What each colour is for (decision 9 of the
 [one-look spec](../specs/desk-one-look.spec.md)):
 
 - **Text.** `--text` for body and titles, `--text-2` for meta lines and
-  descriptions, `--text-3` (light `#67627f`, dark `#958fac`) for the
+  descriptions, `--text-3` (light `#666666`, dark `#959595`) for the
   quietest text: eyebrows, table heads, the rail's sub lines. Nuxt UI's
   `text-dimmed`, `text-muted` and `text-highlighted` name these three (see
   the table below).
@@ -4646,6 +4677,7 @@ light and dark:
 | each of `--chart-1` … `--chart-6` and `--chart-other` on `--surface` | 3:1 (WCAG non-text) | `each chart series reaches 3:1 on --surface` |
 | each chart series to `--primary` and to the danger tone | OKLab distance ≥ 0.1 | `no chart series sits near --primary or the danger tone` |
 | `--chart-other` against `--text-3` | a different colour | `Other is a grey of its own` |
+| the nine neutrals, and `--bg` against `--surface` | equal R, G and B; the same colour | `the neutrals are greys` |
 
 A new colour token that text sits on, or a new chart token, joins the
 test's lists. Colours outside `style.css` are flagged by the `raw-colour`
@@ -4810,7 +4842,7 @@ in Nuxt UI's `theme` layer). Each names a palette token, so it follows
 | `--ui-bg`, `-muted`, `-elevated`, `-accented`, `-inverted` | `--surface`, `--surface-2`, `--surface-2`, `--surface-3`, `--text` |
 | `--ui-text-dimmed`, `-muted`, `-toned`, `--ui-text`, `-highlighted`, `-inverted` | `--text-3`, `--text-2`, `--text-2`, `--text`, `--text`, `--surface` |
 | `--ui-border`, `-muted`, `-accented`, `-inverted` | `--border`, `--border`, `--border-strong`, `--text` |
-| `--ui-radius` | 4 px, so `rounded-md` (buttons, inputs) is `--radius-sm` |
+| `--ui-radius` | 4 px, so `rounded-md` (buttons, inputs) is 6 px, as `--radius` |
 
 The page background stays `--bg` (the base layer's `body` rule comes after
 Nuxt UI's). In utilities, the tokens are `bg-default`, `text-muted`,

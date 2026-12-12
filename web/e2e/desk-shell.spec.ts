@@ -240,10 +240,10 @@ test('theme: auto follows the system, a choice holds over a reload@1280', async 
   await expect(await tab('Auto')).toHaveAttribute('aria-checked', 'true')
   await expect(await tab('Dark')).toHaveAttribute('aria-checked', 'false')
   await expect(html).not.toHaveClass(/\bdark\b/)
-  expect(await bodyBackground(), '--bg light').toBe('rgb(246, 246, 248)')
+  expect(await bodyBackground(), '--bg light').toBe('rgb(255, 255, 255)')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(html).toHaveClass(/\bdark\b/)
-  expect(await bodyBackground(), '--bg dark').toBe('rgb(19, 17, 25)')
+  expect(await bodyBackground(), '--bg dark').toBe('rgb(28, 28, 28)')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(html).not.toHaveClass(/\bdark\b/)
 
@@ -279,7 +279,7 @@ test('theme: auto follows the system, a choice holds over a reload@1280', async 
   await page.reload()
   await route.ready(page)
   await expect(html).not.toHaveClass(/\bdark\b/)
-  expect(await bodyBackground(), '--bg light under a dark system').toBe('rgb(246, 246, 248)')
+  expect(await bodyBackground(), '--bg light under a dark system').toBe('rgb(255, 255, 255)')
 
   // Auto follows the system again, at once.
   await (await tab('Auto')).click()

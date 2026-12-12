@@ -1,0 +1,101 @@
+# Desk: the quiet look
+
+Status: the spec of a series of four milestones, run by autopilot. The
+milestone descriptions in GitLab hold the full text; this file keeps the
+goal, the decisions, the series and the [Steering log](#steering-log). The
+styles are in [Desk styles](../contributing/design.md#desk-styles).
+
+## Goal
+
+1. The Desk's greys are neutral greys with no purple tint, in light and
+   dark. The page body has the same colour as the card surface. The rail
+   sits on a light grey of its own.
+2. Cards and tiles have 6 px corners and no shadow at rest. A linked card or
+   tile shows the `--surface-2` background on hover instead of a lift.
+3. Text uses one type scale of five sizes: 12, 13, 14, 16 and 20 px. Page
+   titles are 20 px. Section and card headings are in sentence case, never
+   uppercase.
+4. Tables are dense: a one-line row of a `DataList` table is at most 34 px
+   high at 1280 px. The table head is quiet: 12 px grey text, no background
+   band.
+5. Every page shows this look. A check in `npm test` lists which files still
+   use their own sizes, corners, shadows or uppercase, and fails when a new
+   file starts to. The lists shrink to empty over the series.
+
+## Decisions
+
+- **D1 The look changes, the structure does not.** No route, tab, heading
+  text, order, breadcrumb, data attribute or behaviour changes. Rejected:
+  reworking navigation again.
+- **D2 Quiet and dense, like a tool.** Neutral greys, one accent, tighter
+  rows, smaller corners, fewer card borders. Rejected: airy and card-based,
+  and fixing inconsistencies only.
+- **D3 A series of four milestones.** The foundation first, then three page
+  groups. The docs screenshots are the last requirement of the last
+  milestone. Rejected: one milestone for the whole Desk.
+- **D4 Only the greys change colour.** `--primary`, `--accent`,
+  `--accent-2`, `--link`, `--focus`, `--brand-ink`, `--me-*`, `--pilot-*`,
+  every `--tone-*`, `--segment-*` and `--chart-*` stay, in both schemes.
+  Rejected: a new or neutral primary.
+- **D5 System fonts.** `--font` and `--mono` stay. Rejected: a bundled
+  typeface, for bundle and CSP cost.
+- D6 is not used.
+- **D7 Neutral palette.** `--bg`, `--surface`, `--surface-2`, `--surface-3`,
+  `--border`, `--border-strong`, `--text`, `--text-2` and `--text-3` are
+  pure greys in both schemes. `--bg` equals `--surface`: cards stand out by
+  their border. The rail sits on `--surface-2`; its active item uses Nuxt
+  UI's own highlight. The contrast tests decide the exact greys: `--text-3`
+  keeps 4.5:1 on `--bg`, `--surface` and `--surface-2`. Rejected:
+  Tailwind's slightly blue zinc scale, and a grey page under white cards.
+- **D8 Corners and shadows.** `--radius` 6 px (cards, tiles, panels),
+  `--radius-sm` 4 px (badges, chips, code), `--ui-radius` stays 4 px so
+  buttons and inputs are 6 px. `--shadow` and `--shadow-hover` are `none`,
+  and are deleted in the last milestone once no file uses them. Nuxt UI
+  overlays keep their shadows. Rejected: a faint resting shadow.
+- **D9 Type scale.** `text-xs` 12 px (table heads, eyebrows, captions, rail
+  sub lines, chart legends), `text-meta` 13 px (meta lines, secondary text,
+  breadcrumb, code; new in `@theme`), `text-sm` 14 px (body), `text-base`
+  16 px (`h2`), `text-xl` 20 px (`h1`, a stat tile's value). `h3` and `.h3`
+  are 13 px, 600, `--text-2`, sentence case, no letter spacing. Nothing is
+  uppercase. Weights are 400, 500 and 600. Rejected: keeping 11 and
+  11.5 px.
+- **D10 Density.** A one-line `DataList` row is at most 34 px at 1280 px
+  (`px-3 py-1.5` cells). The table head has no band: `text-xs` `--text-3`
+  with a bottom border. `.page` pads 20/24/48 px, `.section` 24 px. Phone
+  hit areas (44 px) and the widths 760/1180 px stay.
+- **D11 Where cards stay.** Only for an object that stands alone: a stat
+  tile, a pause, prompt or decision card, a project card, a Cockpit event, a
+  chart, a dialog or sheet. A list or table sits on the page without a card,
+  its rows split by 1 px `--border` dividers.
+- **D12 Checks that shrink to zero.** Four conventions rules, all enforced:
+  `raw-font-size`, `raw-radius`, `raw-shadow` and `uppercase`. Each skips
+  `style.css` and starts with a skip list of the files that still have a
+  hit; `skip entries still have hits` keeps the lists shrinking. Each page
+  milestone removes its files; the last ends with all four lists empty.
+  Rejected: report-only rules, which drift.
+- **D13 Bundle caps rise as needed.** In this series, a merge request may
+  raise any cap in `web/bundle-budget.json` to the new measurement plus
+  0.1 kB. It logs the raise, with the measured value and the reason, in the
+  budget's `note` and in the steering log below. Rejected: a fixed 0.3 kB
+  allowance on the initial cap only.
+
+## Milestones
+
+1. **Desk: a quiet, dense look in the shell and the shared building
+   blocks.** Tokens and element rules, the conventions rules, the shell,
+   rail and bottom bar, the page header, stat tiles, `DataList`, badges and
+   cost chips.
+2. **Desk: the quiet look on the Overview, Inbox and project pages.**
+3. **Desk: the quiet look on milestone, issue and task pages.**
+4. **Desk: the quiet look on plans, Metrics, research and dependencies, with
+   new docs screenshots.**
+
+## Steering log
+
+- Milestone 1, tokens: the greys are light `#ffffff` (page and surface),
+  `#f2f2f2`, `#e9e9e9`, `#e3e3e3`, `#cfcfcf`, text `#1c1c1c`, `#5c5c5c`,
+  `#666666`; dark `#1c1c1c` (page and surface), `#252525`, `#2d2d2d`,
+  `#303030`, `#444444`, text `#ececec`, `#b0b0b0`, `#959595`. Each is the
+  grey nearest the old tinted value in luminance. `.section` was 28 px on
+  main and is now 24 px, per D10. The bundle stayed within its caps
+  (initial 131.0 kB, `costs` 177.9 kB); no cap was raised.

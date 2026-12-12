@@ -1,6 +1,6 @@
 // Contrast of the colour tokens in src/style.css, light and dark: npm test
 // (node --test, no extra dependencies). Text reaches WCAG AA (4.5:1) on the
-// three surfaces, white on --primary too; chart series reach 3:1 on --surface
+// three surfaces, white on --primary too; the neutrals are pure greys; chart series reach 3:1 on --surface
 // and keep an OKLab distance from --primary and the danger tone, so no
 // series reads as a button or an error (docs/contributing/design.md, "Desk styles").
 import assert from 'node:assert/strict'
@@ -70,6 +70,8 @@ const color = (vars, name) => resolve(vars, `var(${name})`)
 
 const texts = ['--text', '--text-2', '--text-3']
 const surfaces = ['--bg', '--surface', '--surface-2']
+// The nine neutrals: pure greys, the page the card surface (docs/specs/desk-quiet-look.spec.md, D7).
+const neutrals = [...surfaces, '--surface-3', '--border', '--border-strong', ...texts]
 const segments = ['--segment-running', '--segment-review', '--segment-ci', '--segment-waiting', '--segment-held']
 const charts = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6', '--chart-other']
 
@@ -95,6 +97,14 @@ for (const [mode, vars] of Object.entries(modes)) {
         const r = contrast(color(vars, t), color(vars, s))
         assert.ok(r >= 4.5, `${t} on ${s}: ${r.toFixed(2)}:1`)
       }
+  })
+
+  test(`${mode}: the neutrals are greys`, () => {
+    for (const n of neutrals) {
+      const [r, g, b] = channels(color(vars, n))
+      assert.ok(r === g && g === b, `${n} is ${color(vars, n)}, not a grey`)
+    }
+    assert.equal(color(vars, '--bg'), color(vars, '--surface'), '--bg differs from --surface')
   })
 
   test(`${mode}: white reaches 4.5:1 on --primary, the colour of the main buttons`, () => {
