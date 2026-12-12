@@ -96,6 +96,15 @@ In the Desk, open the plan chat or a spec run and its
 folded row with its name, model and tokens. Open it to see its searches and
 the pages it fetched.
 
+The planner waits for the `web` subagent's report before it answers. A plan
+chat turn that looks something up ends with the full answer: the reply,
+the open decisions and the drafts. You never get a "waiting for the web
+lookup" note in its place.
+
+If a turn still ends without an answer, the chat shows *No answer after web
+research; send your message again.* Send your message again. The chat keeps
+what the planner wrote so far in the reply.
+
 ## See what the planner read
 
 The plan chat shows which web pages each answer used. Under a

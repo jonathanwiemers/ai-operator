@@ -43,30 +43,65 @@ func TestClaudeEnvKeepsOneCredential(t *testing.T) {
 	if !slices.Equal(in, []string{"PATH=/bin", "CLAUDE_CODE_OAUTH_TOKEN=oauth", "ANTHROPIC_API_KEY=key", "CURSOR_API_KEY=cur"}) {
 		t.Errorf("the shared env was changed: %v", in)
 	}
-	// The real CLI process gets it too, one-shot and as a session.
+	// The real CLI process gets it too, one-shot and as a session, and
+	// waits for its subagents in both.
 	dir := t.TempDir()
 	bin := fakeEnvClaude(t, dir)
 	for _, engine := range []aiv1.Engine{aiv1.EngineClaude, aiv1.EngineClaudeAPI} {
 		c := &ClaudeCLI{Binary: bin, Engine: engine, Env: in}
+		want := map[aiv1.Engine]string{aiv1.EngineClaude: "oauth||1", aiv1.EngineClaudeAPI: "|key|1"}[engine]
 		res, err := c.Run(context.Background(), Invocation{Dir: dir, Prompt: "hi"})
 		if err != nil {
 			t.Fatalf("%s: %v", engine, err)
 		}
-		want := map[aiv1.Engine]string{aiv1.EngineClaude: "oauth|", aiv1.EngineClaudeAPI: "|key"}[engine]
 		if res.Text != want {
 			t.Errorf("%s: the CLI saw %q, want %q", engine, res.Text, want)
+		}
+		sess, err := c.StartSession(context.Background(), Invocation{Dir: dir})
+		if err != nil {
+			t.Fatalf("%s session: %v", engine, err)
+		}
+		res, err = sess.Prompt(context.Background(), "hi", nil)
+		_ = sess.Close()
+		if err != nil {
+			t.Fatalf("%s session: %v", engine, err)
+		}
+		if res.Text != want {
+			t.Errorf("%s session: the CLI saw %q, want %q", engine, res.Text, want)
+		}
+	}
+	// A cursor call keeps its background tasks.
+	res, err := (&CursorCLI{Binary: bin, Env: in}).Run(context.Background(), Invocation{Dir: dir, Prompt: "hi"})
+	if err != nil || res.Text != "oauth|key|" {
+		t.Errorf("cursor saw %+v (%v), want no %s", res, err, disableBackgroundTasks)
+	}
+}
+
+// An explicit CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is kept, once.
+func TestClaudeEnvKeepsBackgroundTasksSetting(t *testing.T) {
+	for _, tc := range []struct{ shared, call []string }{
+		{[]string{disableBackgroundTasks + "=0"}, nil},
+		{nil, []string{disableBackgroundTasks + "=0"}},
+	} {
+		env, err := (&ClaudeCLI{Env: tc.shared}).env(Invocation{Env: tc.call})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(env, []string{disableBackgroundTasks + "=0"}) {
+			t.Errorf("env %v, want only the preset value", env)
 		}
 	}
 }
 
-// fakeEnvClaude is a claude that answers with its two Claude credentials,
-// "<oauth token>|<api key>".
+// fakeEnvClaude is a claude that answers its first prompt with its two
+// Claude credentials and the background-task switch,
+// "<oauth token>|<api key>|<switch>".
 func fakeEnvClaude(t *testing.T, dir string) string {
 	t.Helper()
 	bin := filepath.Join(dir, "claude")
 	script := `#!/bin/sh
-cat >/dev/null
-printf '{"type":"result","subtype":"success","is_error":false,"result":"%s|%s","session_id":"s1","total_cost_usd":0.01}\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$ANTHROPIC_API_KEY"
+IFS= read -r _ || true
+printf '{"type":"result","subtype":"success","is_error":false,"result":"%s|%s|%s","session_id":"s1","total_cost_usd":0.01}\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$ANTHROPIC_API_KEY" "$CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil { // #nosec G306 -- a test's fake binary
 		t.Fatal(err)

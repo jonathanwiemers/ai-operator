@@ -238,11 +238,33 @@ func TestPlanTurnInvalidAnswer(t *testing.T) {
 	p := e.turn(t, 10, "draft it")
 
 	rep := lastReply(t, p, 10)
-	if rep.Error != "the agent's answer was not valid" || rep.Text != "I think the draft should" {
+	if rep.Error != "The agent gave no answer; send your message again." || rep.Text != "I think the draft should" {
 		t.Fatalf("reply: %+v", rep)
 	}
 	if len(p.Status.Drafts) != 0 || p.Status.Draft != "" || p.Status.Phase != aiv1.AgentPlanReady {
 		t.Fatalf("status: %+v", p.Status)
+	}
+}
+
+// A turn without an answer names web research only when it had the web
+// subagent: a cursor role with webResearch runs without it.
+func TestPlanTurnNoAnswerAfterWebResearch(t *testing.T) {
+	for _, tc := range []struct {
+		engine aiv1.Engine
+		want   string
+	}{
+		{aiv1.EngineClaude, "No answer after web research; send your message again."},
+		{aiv1.EngineClaudeAPI, "No answer after web research; send your message again."},
+		{aiv1.EngineCursor, "The agent gave no answer; send your message again."},
+	} {
+		e := newPlanEnv(t, func(Invocation) (*Result, error) {
+			return &Result{SessionID: "s", Text: "Waiting for web"}, nil
+		})
+		e.project.Spec.Agents.Spec = aiv1.SpecRoleSpec{RoleSpec: aiv1.RoleSpec{Engine: tc.engine, Model: "m"}, WebResearch: &aiv1.WebResearch{}}
+		rep := lastReply(t, e.turn(t, 10, "look it up"), 10)
+		if rep.Error != tc.want || rep.Text != "Waiting for web" {
+			t.Errorf("%s: reply %+v, want error %q", tc.engine, rep, tc.want)
+		}
 	}
 }
 

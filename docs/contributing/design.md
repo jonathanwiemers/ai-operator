@@ -3681,6 +3681,24 @@ run must end with the answer. If a one-shot run still prints several result
 lines, the runner keeps the last successful one with structured output (an
 error after it fails the run) and adds up the usage of every line.
 
+Every claude call, one-shot or session, on `claude` and `claude-api`, also
+runs with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` unless its environment
+already sets that variable
+([env vars](https://code.claude.com/docs/en/env-vars)). Since CLI 2.1.198
+subagents run in the background by default. In `claude -p` the CLI then
+forces the structured answer while a subagent still runs, and the
+subagent's notification starts another turn with another result line
+([anthropics/claude-code#103157](https://github.com/anthropics/claude-code/issues/103157)).
+A plan turn with the `web` subagent then ended on the early answer, on a
+later emptier one, or on none. The variable removes `run_in_background`
+from the subagent and Bash tools, so the CLI waits for its subagents and
+shells; the call timeouts still bound it. The last-answer rule above and
+the 60 s grace after the first answer are unchanged. Cursor calls do not
+get the variable. A plan turn that still ends without a structured answer
+says *No answer after web research; send your message again.* when it had
+the `web` subagent, and *The agent gave no answer; send your message
+again.* otherwise.
+
 **Model routing.** Strong models are expensive, so they are only used where
 they pay off:
 

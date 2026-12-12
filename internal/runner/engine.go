@@ -297,17 +297,26 @@ type ClaudeCLI struct {
 // counts as limited: a key added later is picked up after it.
 const missingKeyRetry = time.Hour
 
+// disableBackgroundTasks makes every claude call wait for its subagents and
+// shells: with background subagents (CLI 2.1.198 on), claude -p forces the
+// structured answer before a subagent reports, and its notification starts
+// another turn with another result
+// (https://code.claude.com/docs/en/env-vars,
+// https://github.com/anthropics/claude-code/issues/103157).
+const disableBackgroundTasks = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
+
 // env is the process environment with only the engine's Claude credential:
 // claude drops ANTHROPIC_API_KEY (the CLI would prefer it over the
 // subscription), claude-api drops CLAUDE_CODE_OAUTH_TOKEN. A claude-api
 // call without a key fails as a usage limit, so the role's fallback runs.
+// It sets disableBackgroundTasks to 1 unless the environment already sets it.
 func (c *ClaudeCLI) env(inv Invocation) ([]string, error) {
 	drop, need := "ANTHROPIC_API_KEY", ""
 	if c.Engine == aiv1.EngineClaudeAPI {
 		drop, need = "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"
 	}
 	var env []string
-	found := false
+	found, background := false, false
 	for _, kv := range append(slices.Clip(c.Env), inv.Env...) {
 		k, v, _ := strings.Cut(kv, "=")
 		if k == drop {
@@ -316,10 +325,14 @@ func (c *ClaudeCLI) env(inv Invocation) ([]string, error) {
 		if k == need {
 			found = v != ""
 		}
+		background = background || k == disableBackgroundTasks
 		env = append(env, kv)
 	}
 	if need != "" && !found {
 		return nil, &UsageLimitError{Engine: c.Engine, ResetAt: time.Now().Add(missingKeyRetry), Message: need + " is not set"}
+	}
+	if !background {
+		env = append(env, disableBackgroundTasks+"=1")
 	}
 	return env, nil
 }
