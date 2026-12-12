@@ -13,9 +13,13 @@ import {
   rawControls,
   rawColours,
   rawScrolls,
+  rawFontSizes,
+  rawRadii,
+  rawShadows,
   silentDots,
   stripComments,
   strayBreakpoints,
+  uppercaseUses,
 } from './conventions.mjs'
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
@@ -39,7 +43,136 @@ const RULES = [
   // One vertical scroller, the page body (docs/contributing/web-ui.md,
   // "Scrolling and order"): a scroller outside the allow-list fails.
   { name: 'raw-scroll', enforce: true, find: rawScrolls, skip: [] },
+  // The quiet look (docs/contributing/web-ui.md#conventions-check, Decision 12
+  // of docs/specs/desk-quiet-look.spec.md): the skip lists only shrink, see
+  // `skip entries still have hits`.
+  { name: 'raw-font-size', enforce: true, find: rawFontSizes, skip: [
+    'style.css',
+    'components/Board.vue',
+    'components/BudgetsSection.vue',
+    'components/ChatAnswers.vue',
+    'components/ChatTurn.vue',
+    'components/CommandStatus.vue',
+    'components/CompanionsList.vue',
+    'components/Composer.vue',
+    'components/ContextChart.vue',
+    'components/ContextLayout.vue',
+    'components/Conversation.vue',
+    'components/DecisionCard.vue',
+    'components/DecisionChain.vue',
+    'components/DecisionRevisit.vue',
+    'components/DependenciesTable.vue',
+    'components/EngineUsage.vue',
+    'components/InboxList.vue',
+    'components/IssueStream.vue',
+    'components/LiveTranscript.vue',
+    'components/LooseIssues.vue',
+    'components/LooseNeeds.vue',
+    'components/LoosePilotChat.vue',
+    'components/LooseProblemHistory.vue',
+    'components/Markdown.vue',
+    'components/MetricsBreakdown.vue',
+    'components/MetricsCode.vue',
+    'components/MetricsContext.vue',
+    'components/MetricsFlow.vue',
+    'components/MetricsPauses.vue',
+    'components/MilestoneIssues.vue',
+    'components/MilestoneList.vue',
+    'components/MilestonePanel.vue',
+    'components/MilestoneRetro.vue',
+    'components/MilestoneRow.vue',
+    'components/MilestoneSections.vue',
+    'components/MostExpensive.vue',
+    'components/NoteThread.vue',
+    'components/NowNext.vue',
+    'components/NowRail.vue',
+    'components/OverviewPanel.vue',
+    'components/OverviewTimeline.vue',
+    'components/PauseCard.vue',
+    'components/PauseCardCompact.vue',
+    'components/PlanCreateDialog.vue',
+    'components/PlanDecisionCard.vue',
+    'components/PlanDraftTab.vue',
+    'components/PlanList.vue',
+    'components/PlanRow.vue',
+    'components/PlanSources.vue',
+    'components/PlanUsage.vue',
+    'components/ProblemFacts.vue',
+    'components/ProblemThread.vue',
+    'components/ProjectCards.vue',
+    'components/ProjectFinishing.vue',
+    'components/ProjectHistory.vue',
+    'components/ProjectPanel.vue',
+    'components/ProjectQueue.vue',
+    'components/PromptCard.vue',
+    'components/QueueList.vue',
+    'components/ResearchResult.vue',
+    'components/SpendPanel.vue',
+    'components/TaskBody.vue',
+    'components/TaskCard.vue',
+    'components/TaskLogs.vue',
+    'components/TranscriptLine.vue',
+    'components/TurnSources.vue',
+    'components/WhereItGoes.vue',
+    'components/WhereItStands.vue',
+    'components/WhereItStandsNeed.vue',
+    'components/blocks/HeadingBlock.vue',
+    'components/blocks/ItemsBlock.vue',
+    'components/cockpit/CockpitComposer.vue',
+    'components/cockpit/CockpitDecision.vue',
+    'components/cockpit/CockpitPart.vue',
+    'components/cockpit/CockpitStep.vue',
+    'components/cockpit/ProjectPinned.vue',
+    'components/stream/EventCard.vue',
+    'ui/SwipeTabs.vue',
+    'ui/Timeline.vue',
+    'ui/charts/ChartLegend.vue',
+    'views/Dashboard.vue',
+    'views/Dependency.vue',
+    'views/Issue.vue',
+    'views/Metrics.vue',
+    'views/PlanNew.vue',
+    'views/Research.vue',
+    'views/ResearchNew.vue',
+    'views/ResearchRun.vue',
+    'views/Researches.vue',
+    'views/Stream.vue',
+  ] },
+  { name: 'raw-radius', enforce: true, find: rawRadii, skip: [
+    'style.css',
+    'components/Composer.vue',
+    'components/ContextChart.vue',
+    'components/Markdown.vue',
+    'components/ModelBar.vue',
+    'components/ProjectHistory.vue',
+    'components/SpendPanel.vue',
+    'components/TranscriptLine.vue',
+    'components/stream/EventCard.vue',
+    'views/SignIn.vue',
+  ] },
+  { name: 'raw-shadow', enforce: true, find: rawShadows, skip: [
+    'style.css',
+    'components/Composer.vue',
+    'components/DecisionCard.vue',
+  ] },
+  { name: 'uppercase', enforce: true, find: uppercaseUses, skip: [
+    'style.css',
+    'components/Board.vue',
+    'components/Composer.vue',
+    'components/DecisionCard.vue',
+    'components/IssueStream.vue',
+    'components/MilestoneDecisions.vue',
+    'components/MilestoneIssues.vue',
+    'components/MilestoneList.vue',
+    'components/NowNext.vue',
+    'components/PlanDecisionCard.vue',
+    'components/ProjectHistory.vue',
+    'components/cockpit/CockpitDecision.vue',
+    'ui/Timeline.vue',
+    'views/Stream.vue',
+  ] },
 ]
+const QUIET = ['raw-font-size', 'raw-radius', 'raw-shadow', 'uppercase']
 
 const HINTS = { 'raw-scroll': ' (see docs/contributing/web-ui.md#scrolling-and-order)' }
 
@@ -54,22 +187,27 @@ function files(dir) {
   return out
 }
 
+// Line numbers of the rule's hits in one file, or null when the rule does not
+// scan that kind of file. Shared by hitsOf and the skip-list check.
+function fileHits(rule, f) {
+    const ext = f.slice(f.lastIndexOf('.') + 1)
+    // Colours and breakpoints are a CSS matter, calls and HTML a script one.
+    if (rule.name === 'raw-colour' || rule.name === 'breakpoint') {
+      if (ext === 'ts') return null
+    } else if (rule.name === 'raw-control') {
+      if (ext !== 'vue') return null
+    } else if (rule.name === 'raw-scroll') {
+      if (ext === 'ts') return null
+    } else if (!QUIET.includes(rule.name) && ext === 'css') return null
+    return rule.find(stripComments(readFileSync(f, 'utf8'), ext))
+}
+
 function hitsOf(rule) {
   const hits = []
   for (const f of files(SRC)) {
     const rel = relative(SRC, f).split(sep).join('/')
     if (rule.skip.includes(rel)) continue
-    const ext = f.slice(f.lastIndexOf('.') + 1)
-    // Colours and breakpoints are a CSS matter, calls and HTML a script one.
-    if (rule.name === 'raw-colour' || rule.name === 'breakpoint') {
-      if (ext === 'ts') continue
-    } else if (rule.name === 'raw-control') {
-      if (ext !== 'vue') continue
-    } else if (rule.name === 'raw-scroll') {
-      if (ext === 'ts') continue
-    } else if (ext === 'css') continue
-    const src = stripComments(readFileSync(f, 'utf8'), ext)
-    for (const line of rule.find(src)) hits.push(`${rel}:${line} ${rule.name}${HINTS[rule.name] ?? ''}`)
+    for (const line of fileHits(rule, f) ?? []) hits.push(`${rel}:${line} ${rule.name}${HINTS[rule.name] ?? ''}`)
   }
   return hits
 }
@@ -90,6 +228,35 @@ test('conventions: skip entries exist', () => {
   for (const rule of RULES) {
     for (const rel of rule.skip) assert.ok(existsSync(join(SRC, ...rel.split('/'))), `${rule.name} skips a missing file: ${rel}`)
   }
+})
+
+// A skip list of the quiet-look rules only shrinks: a skipped file with no
+// hit left must leave the list.
+test('conventions: skip entries still have hits', () => {
+  for (const name of QUIET) {
+    const rule = RULES.find((r) => r.name === name)
+    for (const rel of rule.skip) {
+      if (rel === 'style.css') continue
+      const n = fileHits(rule, join(SRC, ...rel.split('/')))?.length ?? 0
+      assert.ok(n > 0, `${rule.name}: ${rel} has no hit left, remove the entry from its skip list`)
+    }
+  }
+})
+
+test('conventions: the quiet-look rules are enforced', () => {
+  for (const name of QUIET) {
+    const rule = RULES.find((r) => r.name === name)
+    assert.equal(rule.enforce, true)
+    assert.ok(rule.skip.includes('style.css'), `${name} skips style.css`)
+  }
+})
+
+// A new text-[11px] in a file not on the list fails npm test.
+test('conventions: raw-font-size catches a new file', () => {
+  const rule = RULES.find((r) => r.name === 'raw-font-size')
+  assert.equal(rule.enforce, true)
+  assert.ok(!rule.skip.includes('views/NewPage.vue'))
+  assert.deepEqual(rule.find('<template>\n  <p class="text-[11px]">x</p>\n</template>'), [2])
 })
 
 // A raw <button> in a view fails npm test.
@@ -198,4 +365,32 @@ test('matchers: raw scrolls', () => {
   assert.deepEqual(rawScrolls('.a { color: red }\n.b[data-scroll=page] {\n  overflow-y: auto;\n}\n.c { overflow-y: auto }'), [5])
   assert.deepEqual(rawScrolls("<style>\n.x :deep([class*='overflow-y-auto']) { touch-action: pan-y }\n</style>"), [])
   assert.deepEqual(rawScrolls(stripComments('<!-- overflow-y-auto -->\n/* overflow: auto */', 'vue')), [])
+})
+
+test('matchers: font sizes', () => {
+  assert.deepEqual(rawFontSizes('<p class="text-[11px] text-[0.8rem] text-[1.2em] text-[90%] text-[12] text-[length:var(--s)]">'), [1, 1, 1, 1, 1, 1])
+  assert.deepEqual(rawFontSizes('a\n<p class="tablet:text-[11.5px]">\n<p class="hover:text-[13px]">'), [2, 3])
+  assert.deepEqual(rawFontSizes('.a { font-size: 12px }\n.b {\n  font-size:1rem\n}'), [1, 3])
+  assert.deepEqual(rawFontSizes('<p class="text-[var(--x)] text-(--x) text-[color:var(--x)] text-xs text-meta">'), [])
+  assert.deepEqual(rawFontSizes(stripComments('/* font-size: 1px */\n<!-- text-[11px] -->', 'vue')), [])
+})
+
+test('matchers: radii', () => {
+  assert.deepEqual(rawRadii('.a { border-radius: 4px }\n<p class="rounded-[3px] rounded-t-[2px] rounded-xl rounded-2xl rounded-3xl">'), [1, 2, 2, 2, 2, 2])
+  assert.deepEqual(rawRadii('<p class="rounded-xl2">\n<p class="rounded-md rounded-full rounded rounded-lg">\n<p class="x-rounded-xl">'), [])
+  assert.deepEqual(rawRadii('a\n<p class="tablet:rounded-xl">'), [2])
+  assert.deepEqual(rawRadii(stripComments('/* border-radius: 1px */', 'vue')), [])
+})
+
+test('matchers: shadows', () => {
+  assert.deepEqual(rawShadows('.a { box-shadow: 0 0 1px red }\n<p class="shadow-sm shadow-md shadow-lg shadow-xl shadow-2xl shadow-[0_0_1px]">'), [1, 2, 2, 2, 2, 2, 2])
+  assert.deepEqual(rawShadows('<p class="shadow-none shadow-xs shadow-md2">\n.a { box-shadow: var(--shadow) }'), [2])
+  assert.deepEqual(rawShadows('--shadow: none;\nbox: var(--shadow);\n<UCard :ui="{ shadow: 1 }" shadow />'), [])
+  assert.deepEqual(rawShadows(stripComments('/* box-shadow: x */', 'vue')), [])
+})
+
+test('matchers: uppercase', () => {
+  assert.deepEqual(uppercaseUses('<p class="uppercase tracking-wide">\n.a { text-transform: uppercase }'), [1, 2])
+  assert.deepEqual(uppercaseUses('s.toUpperCase()\nconst uppercased = 1\nnot-uppercase\nUPPERCASE'), [])
+  assert.deepEqual(uppercaseUses(stripComments('/* uppercase */\n<!-- uppercase -->', 'vue')), [])
 })

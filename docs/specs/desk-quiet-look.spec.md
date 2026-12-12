@@ -92,6 +92,11 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
 
 ## Steering log
 
+- Milestone 1, conventions rules: the skip lists start at 89 files for
+  `raw-font-size`, 9 for `raw-radius`, 2 for `raw-shadow` and 13 for
+  `uppercase` (besides `style.css`). The shell and the shared building
+  blocks are on none of them.
+
 - Milestone 1, tokens: the greys are light `#ffffff` (page and surface),
   `#f2f2f2`, `#e9e9e9`, `#e3e3e3`, `#cfcfcf`, text `#1c1c1c`, `#5c5c5c`,
   `#666666`; dark `#1c1c1c` (page and surface), `#252525`, `#2d2d2d`,

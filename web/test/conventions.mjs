@@ -179,3 +179,27 @@ export function rawScrolls(src) {
   }
   return hits
 }
+
+// The quiet look (docs/contributing/web-ui.md#conventions-check, Decision 12 of
+// docs/specs/desk-quiet-look.spec.md): the type scale, the corners, the
+// shadows and the case come from style.css. Run them on stripComments output.
+const FONT_SIZE = /(?<![\w-])text-\[(?:length:[^\]]*|\d*\.?\d+(?:px|rem|em|%)?)\]|(?<![\w-])font-size\s*:/g
+const RADIUS = /(?<![\w-])border-radius\s*:|(?<![\w-])rounded(?:-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-(?:\[|(?:xl|2xl|3xl)(?![\w-]))/g
+const SHADOW = /(?<![\w-])box-shadow\s*:|(?<![\w-])shadow-(?:(?:sm|md|lg|xl|2xl)(?![\w-])|\[)/g
+const UPPERCASE = /(?<![\w-])uppercase(?![\w-])/g
+
+export function rawFontSizes(src) {
+  return scan(src, FONT_SIZE)
+}
+
+export function rawRadii(src) {
+  return scan(src, RADIUS)
+}
+
+export function rawShadows(src) {
+  return scan(src, SHADOW)
+}
+
+export function uppercaseUses(src) {
+  return scan(src, UPPERCASE)
+}
