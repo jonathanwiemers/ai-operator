@@ -34,8 +34,8 @@ const text = (s: string) => (page: Page) => expect(page.locator('main').getByTex
 
 const shots: Shot[] = [
   // The Overview's Cockpit (R16 of "Desk: the Cockpit"): the Inbox's items pinned, Now & next per project in the sidebar.
-  { name: 'dashboard', path: '/', ready: text('Support refunds through the payment provider') },
-  { name: 'dashboard-dark', path: '/', colorScheme: 'dark', ready: text('Support refunds through the payment provider') },
+  { name: 'dashboard', path: '/?tab=cockpit', ready: text('Support refunds through the payment provider') },
+  { name: 'dashboard-dark', path: '/?tab=cockpit', colorScheme: 'dark', ready: text('Support refunds through the payment provider') },
   // The project's Cockpit (R15 of "Desk: the Cockpit"): %14's pinned cards, the stream, the panel.
   { name: 'project-stream', path: `${shop}?tab=cockpit`, ready: (page) => expect(page.locator('main [data-pinned-milestone="14"] [data-where-it-stands]').first()).toBeVisible() },
   { name: 'milestone-issues', path: `${shop}/milestones/14?tab=issues`, ready: text('Document the refund flow for support') },
@@ -58,7 +58,7 @@ const shots: Shot[] = [
   // login, Appearance (Light/Dark/Auto), version and Sign out.
   {
     name: 'account-menu',
-    path: '/',
+    path: '/?tab=cockpit',
     phone: true,
     ready: text('Support refunds through the payment provider'),
     open: async (page) => {

@@ -64,7 +64,7 @@ you ([Steer from the Desk](docs/guides/steer-from-the-desk.md)).
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dashboard-dark.webp">
-    <img src="docs/assets/screenshots/dashboard.webp" alt="Desk overview: running and paused milestones across two projects with progress, cost and tokens" width="880">
+    <img src="docs/assets/screenshots/dashboard.webp" alt="Desk Overview, Cockpit tab: what needs you across projects, the agent input card, the activity feed and the Now & next sidebar per project" width="880">
   </picture>
 </p>
 

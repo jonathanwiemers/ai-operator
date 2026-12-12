@@ -202,3 +202,33 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   swipe panel label to `text-base`. `--shadow` and `--shadow-hover` are
   deleted, and `.card` lost its `box-shadow`. No bundle cap was raised
   (initial 131.2 kB, `costs` 177.9 kB).
+
+- Milestone 4, plans, Metrics, research and dependencies, with new docs
+  screenshots: these files left the skip lists. `raw-font-size` (33 files):
+  `PlanCreateDialog`, `PlanDecisionCard`, `PlanDraftTab`, `PlanList`,
+  `PlanRow`, `PlanSources`, `PlanUsage`, `TurnSources` and `PlanNew` (R1);
+  `Metrics`, `MetricsBreakdown`, `MetricsCode`, `MetricsContext`,
+  `MetricsFlow`, `MetricsPauses`, `SpendPanel`, `MostExpensive`,
+  `BudgetsSection`, `WhereItGoes`, `EngineUsage` and
+  `ui/charts/ChartLegend` (R2); `ResearchResult`, `DependenciesTable`,
+  `Dependency`, `Research`, `ResearchNew`, `ResearchRun` and `Researches`
+  (R3); `Composer`, `Markdown`, `blocks/HeadingBlock`, `blocks/ItemsBlock`
+  and `ui/SwipeTabs` (R4). `raw-radius` (5): `ModelBar`, `SpendPanel`,
+  `SignIn`, `Composer` and `Markdown`. `raw-shadow` (1): `Composer`.
+  `uppercase` (2): `PlanDecisionCard` and `Composer`. All four lists now
+  hold `style.css` only, where the tokens and the type scale live, and
+  `conventions: the look rules skip nothing` keeps them so. `--shadow` and
+  `--shadow-hover` are deleted from `style.css`. The plan list (Drafting,
+  Milestones created) and the research list are flat, dense rows with
+  dividers and no card; a plan decision card, the stat tiles and charts,
+  the research form and pending block, the sign-in panel and the Not found
+  box stay bordered cards with `--radius` and no shadow. No bundle cap was
+  raised (initial at most 131.3 kB, `costs` 177.9 kB), and no requirement
+  was narrowed, so no follow-up issue was opened. The docs screenshots were
+  retaken with `make docs-screenshots` (#677, #678): all nine, with
+  `account-menu` and `metrics-filters` committed for the first time, and
+  `project-stream` and `milestone-pilot` back on their guide pages. The
+  Overview shots now open `?tab=cockpit`, since the Overview opens on
+  *Projects*.
+
+The log is closed: the quiet-look series is done.

@@ -108,6 +108,8 @@ Inbox shows *Pilot write rejected* for a day.
 
 ### When it pauses
 
+![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
+
 Commands go on the tracking issue unless they say "on the issue". Every
 pause over an issue also ends when its merge request is merged by hand or
 the issue is closed. For a kind that holds an issue, `/agent resume #N` lifts

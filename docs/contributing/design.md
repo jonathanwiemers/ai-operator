@@ -4626,9 +4626,10 @@ Colours outside `style.css` are flagged by the conventions check
 - **Corners.** `--radius` is 6 px (cards, tiles, panels) and
   `--radius-sm` 4 px (badges, chips, code). Buttons and inputs are 6 px
   through `--ui-radius`.
-- **No shadows at rest.** There is no shadow token, and the conventions
-  check flags a hand-written shadow. Nuxt UI's overlays
-  (menus, dialogs, sheets, tooltips) keep their own shadows.
+- **No shadows at rest.** There are no shadow tokens: cards, tiles and
+  panels have no shadow, and the conventions check flags a hand-written
+  one. Nuxt UI's overlays (menus, dialogs, sheets, tooltips) keep their
+  own shadows.
 - **Type scale.** Five sizes, all Tailwind utilities: `text-xs` 12 px
   (table heads, eyebrows, captions, the rail's sub lines, chart legends),
   `text-meta` 13 px (meta lines, secondary text, breadcrumb, code; defined

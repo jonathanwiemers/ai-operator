@@ -1,9 +1,7 @@
 # Steer from the Desk
 
-The [Desk](../concepts/glossary.md#desk) is where you steer a milestone. You
-read its [Cockpit](../concepts/glossary.md#cockpit), talk to the
-[pilot](../concepts/glossary.md#pilot), tell a running agent something,
-answer [prompts](../concepts/glossary.md#prompt), change a decision, end a
+The [Desk](../concepts/glossary.md#desk) is where you steer a milestone. You read its [Cockpit](../concepts/glossary.md#cockpit), talk to the
+[pilot](../concepts/glossary.md#pilot), tell a running agent something, answer [prompts](../concepts/glossary.md#prompt), change a decision, end a
 pause, order the queue and plan the next milestone. This page shows each of
 these. What the views show is in [The Desk](desk.md).
 
@@ -17,6 +15,8 @@ Everything you do here, you can also do with a comment in GitLab; the
 [commands](../reference/commands.md) list both.
 
 ## The Cockpit
+
+![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
 
 A milestone page has a *Cockpit* tab, after *Issues* and *Timeline*: everything about the milestone,
 read from the top like a pull request.

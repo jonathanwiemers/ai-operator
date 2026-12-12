@@ -582,6 +582,12 @@ loads anyway.
   requires the Cockpit there, so the cap was raised to 179.0 kB and the raise
   reported on its merge request.
 
+The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
+four milestones, 2026-12) raised no cap. Across its merge requests the
+initial set measured 131.0 to 131.3 kB against the 144.8 kB cap, and
+`costs` 177.9 kB against 179.0 kB, so `web/bundle-budget.json` has no
+note from it.
+
 ## UI kit
 
 The Desk's controls are [Nuxt UI](https://ui.nuxt.com) 4 components with
@@ -3833,7 +3839,7 @@ table at its top; the matchers are in `web/test/conventions.mjs`:
 
   The other skip lists exist for a few custom components. The quiet-look
   series emptied these four of every other file, and the test
-  `the look rules skip nothing` keeps them at `style.css`. A new size,
+  `conventions: the look rules skip nothing` keeps them at `style.css`. A new size,
   corner, shadow or uppercase goes on the scale or into `style.css`, never
   on a skip list.
 

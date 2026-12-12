@@ -38,6 +38,8 @@ inert: no mentions besides the owners', no quick actions.
 
 ## Talk to it in the Desk
 
+![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
+
 Open the milestone and its *Cockpit* tab: it starts with *Message the pilot*, the
 message box, under the pilot's autonomy, cost and a link to its task. Your
 message is the top step of the feed and the pilot's answer lands under it;
@@ -321,7 +323,7 @@ It is written once, from the operator's facts, by the implementer's model
 rest of the pilot's budget. Without budget it lists the facts only. A failed one is not
 tried again.
 
-![Retrospective tab on the Desk: cost drivers by issue and model, and the numbered follow-ups](../assets/screenshots/milestone-retrospective.webp)
+![Retrospective tab on the Desk: cost drivers by issue and role, and the numbered leftovers](../assets/screenshots/milestone-retrospective.webp)
 
 **In the Desk**, the milestone's *Retrospective* tab shows the text, the
 cost drivers, and each follow-up with what came of it: *open*, *opened as

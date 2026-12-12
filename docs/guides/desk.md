@@ -1,17 +1,13 @@
 # The Desk
 
-The [Desk](../concepts/glossary.md#desk) is the web UI where you steer ai-operator. You see
-what needs you, follow every [milestone](../concepts/glossary.md#milestone) and
-[task](../concepts/glossary.md#task), and act on them: answer prompts, talk to the
-[pilot](../concepts/glossary.md#pilot), tell a running agent something, resume a pause. This page
-shows how you get in, who sees what, and what each view shows. What you do is in
-[Steer from the Desk](steer-from-the-desk.md); to turn the Desk on, see
+The [Desk](../concepts/glossary.md#desk) is the web UI where you steer ai-operator. You see what needs you, follow every [milestone](../concepts/glossary.md#milestone) and
+[task](../concepts/glossary.md#task), and act on them: answer prompts, talk to the [pilot](../concepts/glossary.md#pilot), tell a running agent something, resume a pause. This page
+shows how you get in, who sees what, and what each view shows. What you do is in [Steer from the Desk](steer-from-the-desk.md); to turn the Desk on, see
 [Turn on the Desk](../getting-started/turn-on-the-desk.md).
 
 ## Log in
 
-Open the Desk's address and sign in at your identity provider. The Desk opens
-on *Overview*; the [account menu](#the-account-menu) shows your roles. Your login
+Open the Desk's address and sign in at your identity provider. The Desk opens on *Overview*; the [account menu](#the-account-menu) shows your roles. Your login
 renews itself while you use it, and your roles are read again each time: a
 role you lose is gone within minutes. If the login ends while a page is open,
 the Desk signs you in again and puts back text you had not sent yet.
@@ -205,6 +201,8 @@ and leftovers. Old `?tab=overview` links open *Projects*; `activity` and `stream
 
 ## A project
 
+![Project Cockpit: the paused milestone's Where it stands card with its remedies and open question, and the Now & next sidebar](../assets/screenshots/project-stream.webp)
+
 A project page has the tabs *Milestones | History | Cockpit | Decisions | Metrics*, and *Plans* with Desk chat. It opens on *Milestones*:
 
 - **Milestones**: a *Queue | Issues* switch. *Queue* starts with a summary line ("1 running · 3 queued · 1 finishing · 2 planned"). Then comes the *In progress* table: the [run-order queue](milestone-order-and-timeline.md#the-queue) first, numbered, which owners drag into order, then the other open milestones. *Recently done* shows the newest 5 and when each was done, with *All in History*. *Issues* shows one board per milestone, plus the issues without one (`?view=issues`).
@@ -241,6 +239,8 @@ The Cockpit is one list of **steps**, newest first. A step is one line: who acte
 The feed shows 20 steps; *Show older* shows 20 more. When a step arrives while you read further down, the page stays put and *N new* jumps back to the top. Your message and the pilot's answer are one step with a state line: *Sent*, *Pilot picked it up*, *Answered*.
 
 ### Where it stands
+
+![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
 
 A card under the message box says in one line what the milestone does, for example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When nothing needs you, it says what the milestone waits for (`#920 ready to land`). The top need follows with its buttons: the pause or hold with its remedies (*Retry*, *Skip*, *Resume*), a question with its options, or a
 pilot proposal with *Accept* and *Reject*. The other needs are rows you expand; the *Cockpit* tab counts them all.
@@ -296,7 +296,7 @@ no box. See [Talk to the pilot](steer-from-the-desk.md#talk-to-the-pilot).
 
 ### Retrospective
 
-![Retrospective with cost drivers by issue and model, and numbered leftovers](../assets/screenshots/milestone-retrospective.webp)
+![Retrospective with what went well and what did not, cost drivers by issue and role, and numbered leftovers](../assets/screenshots/milestone-retrospective.webp)
 
 Once the milestone is done: the pilot's [retrospective](../concepts/glossary.md#retrospective),
 the cost drivers (the issues and roles that cost most), and the leftovers
