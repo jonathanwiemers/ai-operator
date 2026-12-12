@@ -20,13 +20,13 @@ withDefaults(defineProps<{ tone?: Tone; dot?: boolean; pulse?: boolean; title?: 
   <UBadge
     :color="badgeLook[tone].color"
     :variant="badgeLook[tone].variant"
-    :class="['h-[22px] gap-1.5 rounded-full px-2 text-xs font-semibold whitespace-nowrap', badgeLook[tone].class]"
+    :class="['h-5 gap-1.5 rounded-(--radius-sm) px-2 text-xs font-semibold whitespace-nowrap', badgeLook[tone].class]"
     :title="title"
   >
     <span
       v-if="dot"
       aria-hidden="true"
-      class="size-[7px] rounded-full bg-current"
+      class="size-1.5 rounded-full bg-current"
       :class="{ 'animate-pulse motion-reduce:animate-none': pulse }"
     />
     <slot>

@@ -24,15 +24,15 @@ const props = withDefaults(
 
 const toneClass = { up: 'text-(--tone-success-fg)', down: 'text-(--tone-danger-fg)', neutral: 'text-(--text-3)' }
 const ui = computed(() => ({
-  root: ['min-w-0', props.to ? 'hover:bg-(--surface-2) hover:no-underline' : ''].join(' '),
-  body: 'px-4 py-3',
+  root: ['min-w-0 rounded-(--radius) border border-(--border) bg-(--surface)', props.to ? 'hover:bg-(--surface-2) hover:no-underline' : ''].join(' '),
+  body: 'px-3 py-2.5',
 }))
 </script>
 
 <template>
-  <UCard :as="to ? RouterLink : 'div'" :to="to" :ui="ui" data-stat-tile>
+  <UCard variant="soft" :as="to ? RouterLink : 'div'" :to="to" :ui="ui" data-stat-tile>
     <dl class="m-0 flex min-w-0 flex-col gap-1">
-      <dt class="text-[11.5px] text-(--text-3)">{{ label }}</dt>
+      <dt class="text-xs text-(--text-3)">{{ label }}</dt>
       <dd
         class="m-0 text-xl font-semibold tabular-nums [overflow-wrap:anywhere]"
         :class="warn ? 'text-(--tone-warning-fg)' : 'text-(--text)'"
@@ -40,7 +40,7 @@ const ui = computed(() => ({
         <slot>{{ value }}</slot>
       </dd>
       <dd v-if="delta" class="m-0 text-xs font-semibold" :class="toneClass[tone]">{{ delta }}</dd>
-      <dd v-if="sub || $slots.sub" class="m-0 text-[13px] text-(--text-2) [overflow-wrap:anywhere]">
+      <dd v-if="sub || $slots.sub" class="m-0 text-meta text-(--text-2) [overflow-wrap:anywhere]">
         <slot name="sub">{{ sub }}</slot>
       </dd>
     </dl>

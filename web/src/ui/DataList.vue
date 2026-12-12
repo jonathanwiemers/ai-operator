@@ -51,7 +51,7 @@ function value(row: T, key: string): unknown {
             v-for="c in columns"
             :key="c.key"
             scope="col"
-            class="border-b border-(--border) bg-(--surface-2) px-3.5 py-2 text-xs font-semibold text-(--text-3)"
+            class="border-b border-(--border) px-3 py-1.5 text-xs font-medium text-(--text-3)"
             :class="c.numeric ? 'text-right' : 'text-left'"
           >
             {{ c.label }}
@@ -62,7 +62,7 @@ function value(row: T, key: string): unknown {
         <template v-for="row in rows" :key="rowKey(row)">
           <tr
             class="relative border-b border-(--border) last:border-b-0"
-            :class="stack ? 'block px-3.5 py-2 tablet:table-row tablet:p-0' : ''"
+            :class="stack ? 'block px-3 py-2 tablet:table-row tablet:p-0' : ''"
           >
             <td
               v-for="c in columns"
@@ -70,8 +70,8 @@ function value(row: T, key: string): unknown {
               class="align-top"
               :class="[
                 stack
-                  ? 'grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 py-1 tablet:table-cell tablet:px-3.5 tablet:py-2.5'
-                  : 'px-3.5 py-2.5',
+                  ? 'grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 py-1 tablet:table-cell tablet:px-3 tablet:py-1.5'
+                  : 'px-3 py-1.5',
                 c.numeric && (stack ? 'tabular-nums tablet:text-right' : 'tabular-nums text-right'),
                 c.class,
               ]"
@@ -87,7 +87,7 @@ function value(row: T, key: string): unknown {
             class="border-b border-(--border) bg-(--surface-2) last:border-b-0"
             :class="stack ? 'block tablet:table-row' : ''"
           >
-            <td :colspan="columns.length" class="px-3.5 py-2" :class="stack ? 'block tablet:table-cell' : ''">
+            <td :colspan="columns.length" class="px-3 py-1.5" :class="stack ? 'block tablet:table-cell' : ''">
               <!-- w-0 min-w-full: the detail never widens the table, wide content scrolls inside it. -->
               <div class="w-0 min-w-full">
                 <slot name="detail" :row="row" />

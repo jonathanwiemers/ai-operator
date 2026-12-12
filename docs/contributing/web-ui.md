@@ -658,10 +658,10 @@ Every page has the same frame, from the outside in (decisions 3 to 6 of
    ```
 
    - `headline`, the eyebrow: the page's status, once, coloured by its
-     tone (`toneText` of `src/badgeTone.ts`). No badge row or second
-     "Running" line repeats it.
-   - `title`; then one meta line as `description` (cost chip, dates,
-     step).
+     tone (`toneText` of `src/badgeTone.ts`), `text-xs`. No badge row or
+     second "Running" line repeats it.
+   - `title`, `text-xl` (20 px) at weight 600; then one meta line as
+     `description` (cost chip, dates, step), `text-meta` (13 px).
    - `links`: one primary action (a task's merge request) and the rest in ⋯;
      `components/HeaderActions.vue` shows the first `shown` (2) of its
      `actions` as buttons and puts the rest in a ⋯ `UDropdownMenu`.
@@ -703,7 +703,22 @@ one `h1`, and no heading more than one level below the one before it.
   block) are `components/StatTile.vue`, one `UCard` with a label, the value
   and an optional delta (tone up, down or neutral), sub line or link (`to`,
   the whole tile). A row of tiles is a `stat-tiles` grid (`style.css`):
-  columns of at least 9rem, so a row wraps to two tiles at 375 px.
+  columns of at least 9rem, so a row wraps to two tiles at 375 px. The
+  tile is flat: a `soft` `UCard` (no ring, which would be a box-shadow) with
+  a 1 px `--border`, no shadow, `--radius` (6 px) corners, `px-3 py-2.5`, a
+  `text-xs` label and a `text-xl` value at weight 600. A linked tile turns
+  `--surface-2` on hover, with no lift.
+- **Tables.** Dense: `DataList` cells are `px-3 py-1.5`, so a one-line row
+  is at most 34 px high at 1280 px. The head is quiet, `text-xs`
+  `--text-3` on the surface with no band, over a 1 px `--border`. Rows are
+  separated by 1 px `--border` dividers, and no card is drawn around a
+  table. Badges and cost chips are 20 px high with `--radius-sm` (4 px)
+  corners and `text-xs`.
+- **Cards.** A border-and-surface card stays only around an object that
+  stands alone (decision 10 of the
+  [quiet look spec](../specs/desk-quiet-look.spec.md)): a stat tile; a
+  pause, prompt or decision card; a project card; an event in the Cockpit;
+  a chart; a dialog or sheet. A list or table sits on the page.
 - **Progress.** `UProgress`, with an `aria-label` such as "3 of 5 merged"
   (`getValueLabel`). `web/test/buildingBlocks.test.mjs` fails on a
   `ProgressBar` in `web/src`.
@@ -949,7 +964,9 @@ a label and the value; from 760 px up it is a plain table with a header row.
 It renders one `<table>`, restyled by utilities, so there is one DOM for
 screen readers and find-in-page. The label is a real `<span data-label
 aria-hidden>` hidden from the tablet width up (never `content: attr()`), so it
-stays selectable.
+stays selectable. Head and body cells are `px-3 py-1.5`; the head is
+`text-xs` `--text-3` without a background, and rows are split by 1 px
+`--border` lines (see [Building blocks](#building-blocks)).
 
 ```vue
 <DataList :columns="[{ key: 'status', label: 'Status' }]" :rows="runs" :row-key="(r) => r.id">

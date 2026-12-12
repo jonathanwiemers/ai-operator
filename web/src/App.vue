@@ -290,7 +290,7 @@ watch(notifyActive, (on) => {
     <a
       v-if="!session.loginRequired"
       href="#main"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-md focus:border focus:border-(--border) focus:bg-(--surface) focus:px-4 focus:font-semibold focus:text-(--text) focus:shadow-lg"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-md focus:border focus:border-(--border) focus:bg-(--surface) focus:px-4 focus:font-semibold focus:text-(--text)"
       @click.prevent="skipToMain"
       >Skip to content</a
     >
@@ -313,7 +313,7 @@ watch(notifyActive, (on) => {
     >
       <!-- Phones: the brand and search on top, the navigation in the bottom bar. -->
       <header
-        class="mobilebar sticky top-0 z-10 flex items-center gap-2.5 border-b border-(--border) bg-(--surface) ps-[max(16px,env(safe-area-inset-left))] pe-[max(16px,env(safe-area-inset-right))] pt-[calc(6px+env(safe-area-inset-top))] pb-1.5 font-bold tablet:hidden"
+        class="mobilebar sticky top-0 z-10 flex items-center gap-2.5 border-b border-(--border) bg-(--surface) ps-[max(16px,env(safe-area-inset-left))] pe-[max(16px,env(safe-area-inset-right))] pt-[calc(6px+env(safe-area-inset-top))] pb-1.5 font-semibold tablet:hidden"
       >
         <!-- A link styled as a control: 44 px, like the buttons (style.css, "Hit areas"). -->
         <RouterLink to="/" class="brand-m flex min-h-11 items-center gap-2 text-(--text) hover:no-underline">
@@ -347,7 +347,9 @@ watch(notifyActive, (on) => {
         :menu="{ title: 'ai-operator', description: 'Projects, research and engines' }"
         :ui="{
           // Nuxt UI switches at lg (1024 px); the Desk at 760 (tablet:).
-          root: 'group z-20 min-h-0 w-62 bg-(--surface) pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] tablet:flex data-[collapsed=true]:w-16',
+          // The rail sits on --surface-2, Nuxt UI's elevated grey: its active
+          // and hover highlight take --surface-3 in here so they still show.
+          root: 'group z-20 min-h-0 w-62 bg-(--surface-2) [--ui-bg-elevated:var(--surface-3)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] tablet:flex data-[collapsed=true]:w-16',
           header: 'h-auto gap-1 px-0 pe-2.5 sm:px-0 sm:pe-2.5 group-data-[collapsed=true]:flex-col group-data-[collapsed=true]:pe-0 group-data-[collapsed=true]:pb-2',
           body: 'min-h-0 gap-0 overflow-hidden p-0 sm:p-0',
           // Above the sticky mobile bar and the bottom bar (z-index 10).
@@ -358,10 +360,10 @@ watch(notifyActive, (on) => {
         <template #header="{ collapsed }">
           <RouterLink
             to="/"
-            class="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5 text-[15px] font-bold text-(--text) hover:no-underline"
+            class="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5 text-base font-semibold text-(--text) hover:no-underline"
             :aria-label="collapsed ? 'ai-operator' : undefined"
           >
-            <img src="/logo.svg" alt="" width="24" height="24" class="rounded-[7px]" />
+            <img src="/logo.svg" alt="" width="24" height="24" class="rounded-(--radius)" />
             <span v-if="!collapsed">ai-operator</span>
           </RouterLink>
           <template v-if="!isPhone">
@@ -414,7 +416,7 @@ watch(notifyActive, (on) => {
             <!-- One line: phones show the first and the last crumb; each label is cut at 28ch. -->
             <UBreadcrumb
               :items="crumbs"
-              :ui="{ list: 'min-w-0 gap-1', link: 'text-[13px]', linkLabel: 'max-w-[28ch]', separatorIcon: 'size-4' }"
+              :ui="{ list: 'min-w-0 gap-1', link: 'text-meta', linkLabel: 'max-w-[28ch]', separatorIcon: 'size-4' }"
             />
           </div>
           <RouterView />

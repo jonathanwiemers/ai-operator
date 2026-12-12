@@ -5,38 +5,19 @@ import type { Cost } from '../types'
 
 // CostChip shows what a project, milestone or task cost: "$12.34 · 1.2M
 // tok", "n/a" when the cost is unknown, with the breakdown as its tooltip.
+// On the type scale: 12 px (text-xs), --radius-sm corners, no shadow.
 const props = defineProps<{ cost?: Cost | null; small?: boolean }>()
 
 const text = computed(() => costChip(props.cost))
 </script>
 
 <template>
-  <span v-if="cost && text" class="cost-chip" :class="{ small, unknown: !cost.costKnown }" :title="costTooltip(cost)">
+  <span
+    v-if="cost && text"
+    class="inline-flex cursor-default items-center rounded-(--radius-sm) bg-(--surface-3) text-xs font-medium whitespace-nowrap text-(--text-2) tabular-nums"
+    :class="[small ? 'h-4.5 px-1.5' : 'h-5 px-2', { italic: !cost.costKnown }]"
+    :title="costTooltip(cost)"
+  >
     {{ text }}
   </span>
 </template>
-
-<style scoped>
-.cost-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: default;
-}
-.cost-chip.small {
-  height: 18px;
-  padding: 0 6px;
-  font-size: 11px;
-}
-.cost-chip.unknown {
-  font-style: italic;
-}
-</style>

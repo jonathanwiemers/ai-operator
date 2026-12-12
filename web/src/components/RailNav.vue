@@ -179,7 +179,7 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
       :class="['min-h-0 flex-1 gap-0 overflow-y-auto pb-3', collapsed ? 'px-2 pt-1' : 'px-2']"
       :ui="{
         separator: 'hidden',
-        label: 'px-2.5 pt-3.5 pb-1.5 text-[11px] uppercase tracking-[0.06em] text-(--text-3)',
+        label: 'px-2.5 pt-3.5 pb-1.5 text-xs font-medium text-(--text-3)',
         link: ['max-tablet:min-h-11', collapsed && 'justify-center'],
         linkLabel: 'min-w-0 flex-1',
         childList: 'ms-4',
@@ -190,7 +190,7 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
       <template #item-label="{ item }">
         <span class="block truncate">{{ item.label }}</span>
         <UTooltip v-if="item.description" :text="item.hint" :disabled="!item.hint">
-          <span class="block truncate text-[11.5px] font-normal text-(--text-3)">{{ item.description }}</span>
+          <span class="block truncate text-xs font-normal text-(--text-3)">{{ item.description }}</span>
         </UTooltip>
       </template>
       <!-- A set's header: name, counts and last discovery; the warning tone
@@ -200,7 +200,7 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
         <UTooltip :text="item.problem ?? undefined" :disabled="!item.problem">
           <span data-rail-set class="block text-start" :class="item.problem ? 'text-(--tone-warning-fg)' : undefined">
             <span class="block truncate">{{ item.label }}</span>
-            <span class="block text-[11.5px] font-normal whitespace-normal" :class="item.problem ? undefined : 'text-(--text-3)'">
+            <span class="block text-xs font-normal whitespace-normal" :class="item.problem ? undefined : 'text-(--text-3)'">
               <span data-set-counts>{{ item.description }}</span>
               <span v-if="item.discoveredAt"> · discovered <RelTime :time="item.discoveredAt" /></span>
               <span v-else> · not discovered yet</span>
@@ -213,20 +213,20 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
 
 
     <div v-if="!collapsed && (engineMeters.length || creditRows.length)" class="rail-foot grid gap-1.5 border-t border-(--border) px-3.5 py-2.5 text-xs text-(--text-2)">
-      <div v-for="m in engineMeters" :key="m.key" data-usage-meter class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-[11.5px] whitespace-nowrap">
+      <div v-for="m in engineMeters" :key="m.key" data-usage-meter class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap">
         <span>{{ m.label }}</span>
         <UProgress :model-value="Math.min(100, m.percent)" size="xs" :color="m.percent >= 80 ? 'warning' : 'info'" :aria-label="m.label" />
         <span>{{ m.percent }}%</span>
         <!-- When the window resets, under the bar; muted once past (the
              EngineUsage.vue rule). -->
-        <span v-if="m.reset" data-usage-reset class="col-span-2 col-start-2 text-[11px]" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
+        <span v-if="m.reset" data-usage-reset class="col-span-2 col-start-2 text-xs" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
       </div>
       <!-- One row per engine credit: the amount left where the usage rows show the percent. -->
-      <div v-for="m in creditRows" :key="m.key" data-credit-meter class="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 text-[11.5px] whitespace-nowrap">
+      <div v-for="m in creditRows" :key="m.key" data-credit-meter class="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap">
         <span class="min-w-0 truncate">{{ m.label }}</span>
         <span>{{ m.left }}</span>
         <UProgress :model-value="m.percent" size="xs" :color="m.percent >= 80 ? 'warning' : 'info'" :aria-label="m.label" class="col-span-2" />
-        <span v-if="m.reset" class="col-span-2 text-[11px]" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
+        <span v-if="m.reset" class="col-span-2 text-xs" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
       </div>
     </div>
 
@@ -252,10 +252,10 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
           >
             <span class="relative inline-flex shrink-0">
               <UAvatar :text="initials(username)" size="xs" aria-hidden="true" />
-              <span v-if="collapsed" :class="['absolute -end-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-(--surface)', dot]" />
+              <span v-if="collapsed" :class="['absolute -end-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-(--surface-2)', dot]" />
             </span>
             <template v-if="!collapsed">
-              <span class="min-w-0 flex-1 truncate text-start font-[550]">{{ username }}</span>
+              <span class="min-w-0 flex-1 truncate text-start font-medium">{{ username }}</span>
               <UTooltip :text="liveHint">
                 <span :class="['me-1 size-2 shrink-0 rounded-full', dot, live.connected && 'ring-3 ring-(--tone-success-bg)']" />
               </UTooltip>

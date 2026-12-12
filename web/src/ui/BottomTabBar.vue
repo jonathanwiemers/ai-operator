@@ -30,7 +30,7 @@ const current = (s: string) => (section.value === s ? 'page' : undefined)
 // Each item fills its share of the bar, the whole height a hit area; the
 // bar's top border takes the last pixel of --bottombar (set by App.vue).
 const tab =
-  'flex h-[calc(var(--bottombar)-1px)] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-(--text-2) hover:no-underline aria-[current=page]:text-(--accent)'
+  'flex h-[calc(var(--bottombar)-1px)] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold text-(--text-2) hover:no-underline aria-[current=page]:text-(--accent)'
 </script>
 
 <template>
@@ -44,7 +44,7 @@ const tab =
         <!-- Counts take the danger tone, never the primary colour of the buttons. -->
         <span
           v-if="inboxCount"
-          class="absolute -top-1.5 left-3 min-w-[18px] rounded-[9px] bg-(--tone-danger-bg) px-1.5 py-px text-center text-[11px] font-bold text-(--tone-danger-fg)"
+          class="absolute -top-1.5 left-3 min-w-4.5 rounded-full bg-(--tone-danger-bg) px-1.5 py-px text-center text-xs font-semibold text-(--tone-danger-fg)"
           >{{ inboxCount }}</span
         >
       </span>

@@ -128,7 +128,7 @@ const viewHead = `${headText} gap-2`
       aria-label="Issues"
     >
       <div
-        class="hidden px-3.5 py-[9px] text-[11.5px] font-semibold tracking-[0.04em] text-(--text-3) uppercase desktop:col-span-full desktop:grid desktop:grid-cols-subgrid"
+        class="hidden px-3.5 py-1.5 text-xs font-medium text-(--text-3) desktop:col-span-full desktop:grid desktop:grid-cols-subgrid"
         role="row"
         data-heads
       >
@@ -150,7 +150,7 @@ const viewHead = `${headText} gap-2`
              line. It wraps and keeps state and version first. -->
         <div
           v-if="row.kind === 'release'"
-          class="border-(--border) bg-(--surface-2) px-3.5 py-[9px] desktop:col-span-full desktop:border-t"
+          class="border-(--border) bg-(--surface-2) px-3.5 py-1.5 desktop:col-span-full desktop:border-t"
           :class="{ 'border-t': n > 0 }"
           role="row"
           data-release
@@ -200,7 +200,7 @@ const viewHead = `${headText} gap-2`
         </div>
         <div
           v-else
-          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-(--border) px-3.5 py-[9px] desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:border-t"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-(--border) px-3.5 py-1.5 desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:border-t"
           :class="{ 'border-t': n > 0 }"
           role="row"
           data-issue

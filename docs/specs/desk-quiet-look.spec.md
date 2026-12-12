@@ -99,3 +99,20 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   grey nearest the old tinted value in luminance. `.section` was 28 px on
   main and is now 24 px, per D10. The bundle stayed within its caps
   (initial 131.0 kB, `costs` 177.9 kB); no cap was raised.
+- Milestone 1, shell and building blocks: a milestone's Issues tab is not a
+  `DataList` but its own grid table. To keep its one-line rows within 34 px,
+  its head and rows take `py-1.5` and its head `text-xs` without uppercase,
+  and badges are 20 px high; its card and other sizes stay for the milestone
+  pages. The rail on `--surface-2` would hide Nuxt UI's active highlight
+  (`bg-elevated` is `--surface-2`), so the rail sets `--ui-bg-elevated` to
+  `--surface-3`. The bundle stayed within its caps (initial 131.0 kB,
+  `costs` 177.9 kB); no cap was raised.
+- Milestone 1, look check (narrowed): at 1280 px with the rail and Now &
+  next open, the Issues tab's ten fixed columns leave its title column a few
+  px wide, so titles wrap and those rows are taller than 34 px. The e2e look
+  check therefore measures each row's padding and divider and adds a
+  one-line cell (at most 34 px together), and measures whole only the rows
+  that are one line. The Overview has no table, so its part checks the
+  body, the stat tiles and the title. A follow-up for the milestone pages
+  milestone: give the Issues table's title column room at 1280 px, then
+  measure whole rows.

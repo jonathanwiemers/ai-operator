@@ -8,9 +8,9 @@ export const pageHeaderUi = {
   root: 'border-0 py-0 mb-3',
   headline: 'mb-1 text-xs font-semibold text-(--text-3)',
   wrapper: 'flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2',
-  title: 'min-w-0 text-[22px] leading-tight font-[650] tracking-[-0.01em] text-(--text) [overflow-wrap:anywhere]',
+  title: 'min-w-0 text-xl leading-tight font-semibold text-(--text) [overflow-wrap:anywhere]',
   links: 'flex flex-wrap items-center gap-2',
-  description: 'mt-1 text-[13px] text-(--text-2) [overflow-wrap:anywhere]',
+  description: 'mt-1 text-meta text-(--text-2) [overflow-wrap:anywhere]',
 }
 
 // toolbarUi is the :ui of the UDashboardToolbar at the top of a tab's content
