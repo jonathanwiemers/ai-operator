@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
     <div ref="track" class="track">
       <slot />
       <div v-if="side" class="panel" :class="side" aria-hidden="true" data-swipe-panel>
-        <p class="label">{{ panelLabel }}</p>
+        <p class="label text-base">{{ panelLabel }}</p>
         <USkeleton v-for="w in lines" :key="w" class="line" :style="{ width: w }" />
       </div>
     </div>
@@ -287,7 +287,6 @@ onBeforeUnmount(() => {
 }
 .label {
   margin-bottom: 16px;
-  font-size: 1.125rem;
   font-weight: 600;
   color: var(--text);
 }

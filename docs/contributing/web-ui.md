@@ -3817,8 +3817,8 @@ table at its top; the matchers are in `web/test/conventions.mjs`:
   or mark an allow-listed element with its `data-scroll` kind.
 - The four rules of the quiet look (Decision 12 of
   [desk-quiet-look.spec.md](../specs/desk-quiet-look.spec.md)) scan `.vue`,
-  `.ts` and `.css` files. **Enforced**, with a skip list that starts with
-  `style.css`, where the tokens and the type scale live:
+  `.ts` and `.css` files. **Enforced**, with a skip list of `style.css` only, where the tokens,
+  the type scale and the element rules (Markdown's too) live:
   - `raw-font-size`: `text-[…]` with a size (a number with `px`, `rem`, `em`
     or `%`, a bare number, or `length:…`, also after a variant such as
     `tablet:`) and `font-size:`. Use `text-xs`, `text-meta`, `text-sm`,
@@ -3827,16 +3827,15 @@ table at its top; the matchers are in `web/test/conventions.mjs`:
     `rounded-xl`, `rounded-2xl` and `rounded-3xl`. Use the card or badge
     radius from `style.css`.
   - `raw-shadow`: `box-shadow:`, `shadow-sm|md|lg|xl|2xl` and `shadow-[…]`.
-    `shadow-none` and the token name `--shadow` pass.
+    `shadow-none` passes.
   - `uppercase`: the class `uppercase` and `text-transform: uppercase`. A
     script's `toUpperCase()` passes.
 
-  The other skip lists exist for a few custom components. These four hold
-  every file that still has a hit, and they only shrink: the test
-  `skip entries still have hits` fails when a skipped file has no hit left,
-  until you remove its entry. Each page milestone of the quiet-look series
-  removes its files, and the last one ends with all four lists empty. The
-  shell and the shared building blocks are on none of them.
+  The other skip lists exist for a few custom components. The quiet-look
+  series emptied these four of every other file, and the test
+  `the look rules skip nothing` keeps them at `style.css`. A new size,
+  corner, shadow or uppercase goes on the scale or into `style.css`, never
+  on a skip list.
 
 An enforced rule fails `npm test` on any hit. A rule with
 `enforce: false` in its `RULES` entry prints each hit as `file:line rule` (a

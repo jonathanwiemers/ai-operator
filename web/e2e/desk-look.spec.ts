@@ -8,6 +8,7 @@ import { journeyAt } from './journey'
 import { planAPI } from './fixtures/plans'
 import { dependencies } from './fixtures/dependencies'
 import { features } from './fixtures/session'
+import { paymentsMilestone } from './fixtures/stream'
 import type { PlanDecision } from '../src/generated/api'
 import type { PlanView } from '../src/generated/views'
 
@@ -590,5 +591,51 @@ test('look: research, dependencies, sign-in and Not found quiet@1280', async ({ 
   await page.goto('/projects/team-a/shop/dependencies/45')
   await expect(page.locator('main [data-dependency-eyebrow]')).toBeVisible()
   await quiet(page, 'dependency')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// The shared widgets (R4 of "Desk: the quiet look on plans, Metrics, research
+// and dependencies"): the composer's text box has 6 px corners and no shadow,
+// its commands menu is flat with sentence-case heads, and Markdown is quiet
+// with code on the 13 px meta size.
+test('look: the composer and Markdown quiet@1280', async ({ page, baseURL }) => {
+  // A milestone's Cockpit: the chat composer, then (steer without the chat
+  // grant) the note composer, which offers the commands on "/".
+  const cockpit = at('stream-milestone-cockpit')
+  let problems = await openRoute(page, baseURL, cockpit, size, 'light')
+  await cockpit.ready(page)
+  const frameOf = (composer: Locator) => composer.locator('div[class*="focus-within:ring"]').filter({ has: page.locator('textarea') })
+  const chat = page.locator('main .composer.chat')
+  await expect(chat.locator('textarea')).toBeVisible()
+  await expect(frameOf(chat)).toHaveCSS('border-top-left-radius', '6px')
+  await expect(frameOf(chat)).toHaveCSS('box-shadow', 'none')
+  await quiet(page, 'stream-milestone-cockpit', 'main .composer')
+
+  await page.route((url) => url.pathname === '/api/v1/projects/team-a/shop/milestones/14', (r) =>
+    r.fulfill({ status: 200, json: { ...paymentsMilestone, permissions: { ...paymentsMilestone.permissions!, chat: false } } }),
+  )
+  await page.reload()
+  const note = page.locator('main .composer.note')
+  const text = note.locator('textarea')
+  await expect(text).toBeVisible()
+  await expect(frameOf(note)).toHaveCSS('border-top-left-radius', '6px')
+  await expect(frameOf(note)).toHaveCSS('box-shadow', 'none')
+  // Typed key by key: the menu opens as a /word is typed.
+  await text.pressSequentially('/pi')
+  const menu = note.locator('div.absolute').filter({ hasText: 'Commands' })
+  await expect(menu).toBeVisible()
+  await expect(menu).toHaveCSS('border-top-left-radius', '6px')
+  await expect(menu).toHaveCSS('box-shadow', 'none')
+  await expect(menu.getByText('Commands', { exact: true })).toHaveCSS('font-size', '12px')
+  await quiet(page, 'stream-milestone-cockpit (note)', 'main .composer')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  problems = await openRoute(page, baseURL, at('research-report'), size, 'light')
+  await at('research-report').ready(page)
+  const md = page.locator('main .md').first()
+  await expect(md).toBeVisible()
+  const code = md.locator('code').first()
+  if (await code.count()) await expect(code).toHaveCSS('font-size', '13px')
+  await quiet(page, 'research-report', 'main .md')
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })

@@ -85,12 +85,10 @@
   --chart-6: #6800d6;
   --chart-other: #7c7987;
 
-  /* Flat: no shadow at rest. The shadow tokens stay until no file uses
-     them (docs/specs/desk-quiet-look.spec.md). */
+  /* Flat: no shadow at rest, and two corners
+     (docs/specs/desk-quiet-look.spec.md). */
   --radius: 6px;
   --radius-sm: 4px;
-  --shadow: none;
-  --shadow-hover: none;
   --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
@@ -141,8 +139,6 @@
   --chart-6: #8a53b0;
   --chart-other: #8b8797;
 
-  --shadow: none;
-  --shadow-hover: none;
   color-scheme: dark;
 }
 
@@ -537,7 +533,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
 }
 
 .section {
@@ -628,9 +623,59 @@
 .md kbd {
   padding: 1px 5px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-family: var(--mono);
   font-size: 12px;
+}
+
+/* The sizes and corners of the Markdown variants (components/Markdown.vue)
+   live here, on the type scale (docs/contributing/design.md, "Desk styles");
+   code takes the 13 px of the code element rule. */
+.md-note pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.md-doc h3,
+.md-doc h4,
+.md-doc h5,
+.md-doc h6 {
+  margin: 14px 0 6px;
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+}
+
+.md-doc h4 {
+  font-size: 14px;
+}
+
+.md-doc h5,
+.md-doc h6 {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.md-doc code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.md-doc pre {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.md-doc pre code {
+  padding: 0;
+  background: none;
 }
 
 .md li.task {

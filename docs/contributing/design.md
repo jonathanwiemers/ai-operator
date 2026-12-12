@@ -4605,7 +4605,7 @@ the kit use utilities, the others add scoped CSS on top.
 `--accent-2`, `--primary`, `--brand-ink`, `--link`, `--focus`, `--me-*`,
 `--pilot-*`, `--tone-<tone>-bg`/`-fg` (neutral, muted, info, progress,
 success, warning, danger), `--chart-1` … `--chart-6`, `--chart-other`,
-`--radius`, `--radius-sm`, `--shadow`, `--shadow-hover`, `--font` and
+`--radius`, `--radius-sm`, `--font` and
 `--mono`. The light values are on `:root`, the dark ones on `.dark`, with
 the same names; a token missing from `.dark` is the same in both schemes.
 Colours outside `style.css` are flagged by the conventions check
@@ -4626,8 +4626,8 @@ Colours outside `style.css` are flagged by the conventions check
 - **Corners.** `--radius` is 6 px (cards, tiles, panels) and
   `--radius-sm` 4 px (badges, chips, code). Buttons and inputs are 6 px
   through `--ui-radius`.
-- **No shadows at rest.** `--shadow` and `--shadow-hover` are `none` in
-  both schemes; the tokens go once no file uses them. Nuxt UI's overlays
+- **No shadows at rest.** There is no shadow token, and the conventions
+  check flags a hand-written shadow. Nuxt UI's overlays
   (menus, dialogs, sheets, tooltips) keep their own shadows.
 - **Type scale.** Five sizes, all Tailwind utilities: `text-xs` 12 px
   (table heads, eyebrows, captions, the rail's sub lines, chart legends),

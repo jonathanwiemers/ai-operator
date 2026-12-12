@@ -224,8 +224,8 @@ onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 const menu =
-  'absolute top-[calc(100%+6px)] left-2.5 z-20 w-[min(340px,calc(100%-20px))] rounded-[10px] border border-(--border-strong) bg-(--surface) p-1.5 shadow-lg'
-const option = 'flex w-full items-baseline gap-2.5 rounded-[7px] px-2 py-1.5 text-left font-normal text-(--text)'
+  'absolute top-[calc(100%+6px)] left-2.5 z-20 w-[min(340px,calc(100%-20px))] rounded-(--radius) border border-(--border-strong) bg-(--surface) p-1.5'
+const option = 'flex w-full items-baseline gap-2.5 rounded-(--radius-sm) px-2 py-1.5 text-left font-normal text-(--text)'
 // The chat's composer sits at the bottom of its card: its % menu opens up.
 const refMenu = menu.replace('top-[calc(100%+6px)]', 'bottom-[calc(100%+6px)]')
 // The text is the % menu's combobox, only where there is one.
@@ -250,13 +250,13 @@ const refAttrs = computed(() =>
       <UButton v-if="connectUrl" :href="connectUrl" color="primary" label="Connect GitLab" />
     </div>
     <!-- The field ties the error line to the text (aria-describedby and
-         aria-invalid); its root keeps the composer's own type size. Its
+         aria-invalid); its root has the body size, text-sm. Its
          error prop is Boolean or String, so Vue casts "" (no error) to true:
          pass undefined instead. -->
-    <UFormField v-else :error="error || undefined" :ui="{ root: 'text-[length:inherit]', error: 'mt-1.5 text-[13px] text-(--tone-danger-fg)' }">
+    <UFormField v-else :error="error || undefined" :ui="{ root: 'text-sm', error: 'mt-1.5 text-meta text-(--tone-danger-fg)' }">
       <div
         ref="box"
-        class="relative rounded-xl border border-(--border-strong) bg-(--surface) shadow-(--shadow) focus-within:border-(--focus) focus-within:ring-3 focus-within:ring-(--focus)/20"
+        class="relative rounded-(--radius) border border-(--border-strong) bg-(--surface) focus-within:border-(--focus) focus-within:ring-3 focus-within:ring-(--focus)/20"
         :class="dragging && 'border-dashed bg-(--surface-2)'"
         :data-dragging="dragging || undefined"
         @dragover="onDragover"
@@ -290,7 +290,7 @@ const refAttrs = computed(() =>
             variant="outline"
             size="sm"
             trailing-icon="i-lucide-chevron-down"
-            class="max-w-[46%] rounded-full bg-(--pilot-bg) text-[12.5px] font-semibold text-(--text) ring-(--pilot-border)"
+            class="max-w-[46%] rounded-full bg-(--pilot-bg) text-meta font-semibold text-(--text) ring-(--pilot-border)"
             :disabled="disabled"
             :aria-expanded="targetOpen"
             @click.stop="targetOpen = !targetOpen"
@@ -317,7 +317,7 @@ const refAttrs = computed(() =>
           />
         </div>
         <div v-if="targetOpen" :class="menu" @click.stop>
-          <div class="px-2 pt-1.5 pb-0.5 text-[11px] tracking-[0.05em] text-(--text-3) uppercase">Send to</div>
+          <div class="px-2 pt-1.5 pb-0.5 text-xs text-(--text-3)">Send to</div>
           <UButton
             v-for="(t, i) in targets"
             :key="i"
@@ -326,14 +326,14 @@ const refAttrs = computed(() =>
             :class="option"
             @click="pickTarget(t)"
           >
-            <b class="font-mono text-[12.5px] font-semibold whitespace-nowrap">
+            <b class="font-mono text-meta font-semibold whitespace-nowrap">
               {{ t.type === 'pilot' ? `Pilot · %${t.milestoneIID}` : `#${t.issueIID}` }}
             </b>
             <span class="truncate text-xs text-(--text-3)">{{ t.title }}</span>
           </UButton>
         </div>
         <div v-if="slashOpen" :class="menu" @click.stop>
-          <div class="px-2 pt-1.5 pb-0.5 text-[11px] tracking-[0.05em] text-(--text-3) uppercase">Commands</div>
+          <div class="px-2 pt-1.5 pb-0.5 text-xs text-(--text-3)">Commands</div>
           <UButton
             v-for="s in suggestions"
             :key="s.cmd"
@@ -342,14 +342,14 @@ const refAttrs = computed(() =>
             :class="option"
             @click="pickSlash(s.cmd)"
           >
-            <b class="font-mono text-[12.5px] font-semibold whitespace-nowrap">{{ s.cmd }}</b>
+            <b class="font-mono text-meta font-semibold whitespace-nowrap">{{ s.cmd }}</b>
             <span class="truncate text-xs text-(--text-3)">{{ s.hint }}</span>
           </UButton>
         </div>
         <!-- The options keep the focus in the text (mousedown.prevent); the
              keys move through them (aria-activedescendant). -->
         <div v-if="refAt" :class="refMenu" @click.stop>
-          <div :id="`${refId}-label`" class="px-2 pt-1.5 pb-0.5 text-[11px] tracking-[0.05em] text-(--text-3) uppercase">
+          <div :id="`${refId}-label`" class="px-2 pt-1.5 pb-0.5 text-xs text-(--text-3)">
             Milestones and drafts
           </div>
           <div v-if="refOpen" :id="refId" role="listbox" data-scroll="listbox" :aria-labelledby="`${refId}-label`" class="max-h-[264px] overflow-y-auto">
@@ -364,9 +364,9 @@ const refAttrs = computed(() =>
               @mousemove="refActive = i"
               @click="pickRef(r)"
             >
-              <b class="font-mono text-[12.5px] font-semibold whitespace-nowrap">{{ r.ref }}</b>
+              <b class="font-mono text-meta font-semibold whitespace-nowrap">{{ r.ref }}</b>
               <span class="min-w-0 flex-1 truncate text-xs">{{ r.label }}</span>
-              <span class="text-[11px] whitespace-nowrap text-(--text-3)">{{ r.state }}</span>
+              <span class="text-xs whitespace-nowrap text-(--text-3)">{{ r.state }}</span>
             </div>
           </div>
           <p v-else class="m-0 px-2 py-1.5 text-xs text-(--text-3)">No milestone or draft matches.</p>

@@ -46,27 +46,11 @@ const RULES = [
   // The quiet look (docs/contributing/web-ui.md#conventions-check, Decision 12
   // of docs/specs/desk-quiet-look.spec.md): the skip lists only shrink, see
   // `skip entries still have hits`.
-  { name: 'raw-font-size', enforce: true, find: rawFontSizes, skip: [
-    'style.css',
-    'components/Composer.vue',
-    'components/Markdown.vue',
-    'components/blocks/HeadingBlock.vue',
-    'components/blocks/ItemsBlock.vue',
-    'ui/SwipeTabs.vue',
-  ] },
-  { name: 'raw-radius', enforce: true, find: rawRadii, skip: [
-    'style.css',
-    'components/Composer.vue',
-    'components/Markdown.vue',
-  ] },
-  { name: 'raw-shadow', enforce: true, find: rawShadows, skip: [
-    'style.css',
-    'components/Composer.vue',
-  ] },
-  { name: 'uppercase', enforce: true, find: uppercaseUses, skip: [
-    'style.css',
-    'components/Composer.vue',
-  ] },
+  // style.css defines the type scale and the radius tokens: it is the only skip.
+  { name: 'raw-font-size', enforce: true, find: rawFontSizes, skip: ['style.css'] },
+  { name: 'raw-radius', enforce: true, find: rawRadii, skip: ['style.css'] },
+  { name: 'raw-shadow', enforce: true, find: rawShadows, skip: ['style.css'] },
+  { name: 'uppercase', enforce: true, find: uppercaseUses, skip: ['style.css'] },
 ]
 const QUIET = ['raw-font-size', 'raw-radius', 'raw-shadow', 'uppercase']
 
@@ -144,6 +128,15 @@ test('conventions: the quiet-look rules are enforced', () => {
     const rule = RULES.find((r) => r.name === name)
     assert.equal(rule.enforce, true)
     assert.ok(rule.skip.includes('style.css'), `${name} skips style.css`)
+  }
+})
+
+// The quiet look is complete (Decision 1 of the last milestone of
+// docs/specs/desk-quiet-look.spec.md): no file but style.css is skipped.
+test('conventions: the look rules skip nothing', () => {
+  for (const name of QUIET) {
+    const rule = RULES.find((r) => r.name === name)
+    assert.deepEqual(rule.skip, ['style.css'], `${name} skips no file but style.css`)
   }
 })
 

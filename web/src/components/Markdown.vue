@@ -35,6 +35,8 @@ const Rendered = () =>
 </template>
 
 <style scoped>
+/* Sizes and corners are in style.css, next to the other .md rules. */
+
 /* Refs, URLs and code tokens break anywhere rather than widen their row. */
 .md,
 .md-inline {
@@ -47,17 +49,6 @@ const Rendered = () =>
 }
 .md-note :deep(p:last-child) {
   margin-bottom: 0;
-}
-.md-note :deep(pre) {
-  margin: 8px 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  overflow-x: auto;
-}
-.md-note :deep(code) {
-  font-family: var(--mono);
-  font-size: 12.5px;
 }
 .md-note :deep(ul),
 .md-note :deep(ol) {
@@ -91,49 +82,10 @@ const Rendered = () =>
   padding-left: 22px;
 }
 
-.md-doc :deep(h3),
-.md-doc :deep(h4),
-.md-doc :deep(h5),
-.md-doc :deep(h6) {
-  margin: 14px 0 6px;
-  font-size: 15px;
-  text-transform: none;
-  letter-spacing: normal;
-  color: var(--text);
-}
-
-.md-doc :deep(h4) {
-  font-size: 14px;
-}
-
-.md-doc :deep(h5),
-.md-doc :deep(h6) {
-  font-size: 13px;
-  color: var(--text-2);
-}
-
 .md-doc :deep(blockquote) {
   padding-left: 12px;
   border-left: 3px solid var(--border-strong);
   color: var(--text-2);
-}
-
-.md-doc :deep(code) {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--surface-2);
-}
-
-.md-doc :deep(pre) {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  overflow-x: auto;
-}
-
-.md-doc :deep(pre code) {
-  padding: 0;
-  background: none;
 }
 
 .md-doc :deep(.ext) {

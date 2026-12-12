@@ -188,3 +188,17 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   keep a bordered card with `--radius` and no shadow. `Researches` and
   `NotFound` no longer use `--shadow` or `--shadow-hover`. No bundle cap was
   raised (`costs` measured 177.9 kB, initial 131.2 kB).
+
+- Milestone 4, shared widgets and the end of the skip lists (R4, #1105):
+  `Composer`, `Markdown`, `blocks/HeadingBlock`, `blocks/ItemsBlock` and
+  `ui/SwipeTabs` left the lists; `ui/DeskChat` had no hit. The four lists
+  are `style.css` only, and `conventions: the look rules skip nothing`
+  asserts it. The composer's text box and its menus take `--radius`, no
+  shadow, `text-xs` group heads in sentence case. Markdown's sizes and
+  corners moved to `style.css` beside the other `.md` rules, since its
+  elements come from the renderer and take no classes: code is 13 px, the
+  doc headings 16/14/13 px, code, `pre` and `kbd` `--radius-sm`. The two
+  18 px sizes went to the scale: the top heading block to `text-xl`, the
+  swipe panel label to `text-base`. `--shadow` and `--shadow-hover` are
+  deleted, and `.card` lost its `box-shadow`. No bundle cap was raised
+  (initial 131.2 kB, `costs` 177.9 kB).

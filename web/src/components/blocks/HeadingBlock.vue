@@ -14,11 +14,11 @@ const tag = computed(() => (props.base ? `h${Math.min(props.base + (props.level 
   <component
     :is="tag"
     v-if="level === 3"
-    class="mt-2 mb-0 text-[15px] leading-[1.25] font-[650] tracking-normal text-(--text) normal-case [overflow-wrap:anywhere]"
+    class="mt-2 mb-0 text-base leading-[1.25] font-[650] tracking-normal text-(--text) normal-case [overflow-wrap:anywhere]"
   >
     {{ text }}
   </component>
-  <component :is="tag" v-else class="mt-2 mb-0 text-lg font-[650] tracking-normal text-inherit normal-case [overflow-wrap:anywhere]">
+  <component :is="tag" v-else class="mt-2 mb-0 text-xl font-[650] tracking-normal text-inherit normal-case [overflow-wrap:anywhere]">
     {{ text }}
   </component>
 </template>

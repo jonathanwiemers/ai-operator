@@ -25,7 +25,7 @@ const importance: Record<number, { label: string; tone: 'warning' | 'muted' } | 
       :class="it.importance === 3 ? 'border-s-(--accent)' : 'border-s-transparent'"
     >
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 tablet:items-baseline">
-        <ExtLink :href="it.url" nofollow class="min-h-11 text-[15px] font-semibold [overflow-wrap:anywhere] tablet:min-h-0">{{ it.title }}</ExtLink>
+        <ExtLink :href="it.url" nofollow class="min-h-11 text-base font-semibold [overflow-wrap:anywhere] tablet:min-h-0">{{ it.title }}</ExtLink>
         <Badge v-if="it.new" tone="info">new</Badge>
         <Badge v-if="importance[it.importance]" :tone="importance[it.importance]!.tone">
           {{ importance[it.importance]!.label }}
