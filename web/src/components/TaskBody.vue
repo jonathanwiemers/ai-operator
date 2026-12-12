@@ -79,9 +79,9 @@ const h3 = 'h3 mb-2.5'
 // tablet width. The phone's one column is minmax(0, 1fr), so a nowrap value
 // (the kubectl command) scrolls inside its own box instead of widening it.
 const dl = 'm-0 grid grid-cols-[minmax(0,1fr)] items-center gap-x-4.5 tablet:grid-cols-[max-content_minmax(0,1fr)] tablet:gap-y-2.5'
-const dt = 'text-[13px] text-(--text-3)'
+const dt = 'text-meta text-(--text-3)'
 const dd = 'ms-0 mb-2.5 min-w-0 break-words last:mb-0 tablet:mb-0'
-const chip = 'mr-1.5 mb-1 inline-block rounded bg-(--surface-2) px-1.5 py-px'
+const chip = 'mr-1.5 mb-1 inline-block rounded-(--radius-sm) bg-(--surface-2) px-1.5 py-px'
 
 const planColumns: DataListColumn[] = [
   { key: 'iid', label: 'Issue' },
@@ -379,7 +379,7 @@ const actions = computed(() => [
               <dt :class="dt">Logs</dt>
               <dd :class="dd">
                 <!-- Scrolls inside its own box; the page never does. -->
-                <code class="block overflow-x-auto rounded bg-(--surface-2) px-2 py-1.5 whitespace-nowrap"
+                <code class="block overflow-x-auto rounded-(--radius-sm) bg-(--surface-2) px-2 py-1.5 whitespace-nowrap"
                   >kubectl -n {{ t.namespace }} logs -f {{ t.status.podName }} -c runner</code
                 >
               </dd>

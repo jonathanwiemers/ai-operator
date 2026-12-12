@@ -113,7 +113,7 @@ async function toggle(r: SpendChild) {
     <component :is="`h${level ?? 3}`" class="h3">Agent calls</component>
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
     <template v-if="data">
-      <div v-if="data.totals.calls || data.totals.checkpoints" class="card mb-2.5 flex flex-wrap gap-x-4.5 gap-y-1.5 px-4 py-2.5">
+      <div v-if="data.totals.calls || data.totals.checkpoints" class="mb-2.5 flex flex-wrap gap-x-4.5 gap-y-1.5 border-b border-(--border) px-3 py-1.5">
         <span><strong>{{ spendUSD(data.totals) }}</strong></span>
         <span :title="tokenBreakdown(data.totals)">{{ tokenCount(spendTokens(data.totals)) }} tokens</span>
         <span>{{ data.totals.calls }} calls</span>
@@ -123,7 +123,7 @@ async function toggle(r: SpendChild) {
         <span v-if="checkpoints" :title="checkpointsNote">💾 {{ checkpoints }}</span>
       </div>
       <UEmpty v-if="!runs.length" icon="i-lucide-receipt" title="No agent calls recorded for this task." size="sm" />
-      <div v-else class="card">
+      <div v-else class="border-t border-(--border)">
         <DataList :columns="runColumns" :rows="runs" :row-key="(r) => r.key" :expanded="(r) => !!open[r.key]">
           <template #cell-run="{ row: r }">
             <!-- The button covers its row, so the row toggles; the hints sit above it (z-1). 44 px high on a phone. -->

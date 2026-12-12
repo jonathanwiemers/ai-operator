@@ -22,7 +22,7 @@ const to = computed(() => ({
 <template>
   <RouterLink
     :to="to"
-    class="flex min-h-11 min-w-0 flex-col rounded-(--radius) border border-(--border) bg-(--surface) shadow-(--shadow) gap-2 p-3 text-inherit transition-[box-shadow,border-color] duration-150 hover:border-(--border-strong) hover:no-underline hover:shadow-(--shadow-hover)"
+    class="flex min-h-11 min-w-0 flex-col rounded-(--radius) border border-(--border) bg-(--surface) gap-2 p-3 text-inherit transition-[border-color] duration-150 hover:border-(--border-strong) hover:no-underline"
     data-task-card
   >
     <div class="flex items-center gap-2">
@@ -32,7 +32,7 @@ const to = computed(() => ({
     <div class="leading-[1.35] font-semibold [overflow-wrap:anywhere]" data-title>
       {{ task.issue?.title || task.milestone?.title || task.name }}
     </div>
-    <div v-if="run.currentStep" class="flex items-center gap-2 text-[12.5px] text-(--tone-progress-fg)">
+    <div v-if="run.currentStep" class="flex items-center gap-2 text-meta text-(--tone-progress-fg)">
       <span
         class="size-2.5 flex-none animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
         aria-hidden="true"

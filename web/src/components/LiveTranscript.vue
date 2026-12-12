@@ -102,7 +102,7 @@ const endText = computed(() => {
 </script>
 
 <template>
-  <div class="card live">
+  <div class="live border-t border-(--border)">
     <div class="row bar">
       <Badge :tone="state === 'live' ? 'progress' : state === 'error' ? 'danger' : 'muted'">
         {{ state === 'live' ? 'Live' : state === 'error' ? 'Not available' : 'Stopped' }}
@@ -112,7 +112,7 @@ const endText = computed(() => {
       <span class="spacer" />
       <UButton v-if="state !== 'live' && pod" color="neutral" variant="outline" size="xs" label="Reconnect" @click="open" />
     </div>
-    <div ref="list" class="entries">
+    <div ref="list" class="entries divide-y divide-(--border) text-meta">
       <div v-if="!entries.length" class="empty">
         {{ state === 'live' ? 'Waiting for the run…' : state === 'error' ? 'The transcript could not be loaded.' : endText }}
       </div>
@@ -123,7 +123,7 @@ const endText = computed(() => {
         <TranscriptLine v-if="r.kind === 'entry'" :e="r.entry" />
         <details v-else class="fold">
           <summary class="entry">
-            <span class="t faint mono">{{ time(r.tool.time) }}</span>
+            <span class="t faint mono text-xs">{{ time(r.tool.time) }}</span>
             <span class="who sub faint">subagent</span>
             <span>
               <strong>{{ foldName(r) }}</strong>
@@ -140,7 +140,7 @@ const endText = computed(() => {
         </details>
       </template>
     </div>
-    <div v-if="state === 'ended' && entries.length" class="foot faint">{{ endText }}</div>
+    <div v-if="state === 'ended' && entries.length" class="foot faint text-meta">{{ endText }}</div>
   </div>
 </template>
 
@@ -157,7 +157,6 @@ const endText = computed(() => {
 
 .entries {
   padding: 8px 0;
-  font-size: 13px;
 }
 
 .more {
@@ -174,7 +173,6 @@ const endText = computed(() => {
 .t {
   flex: none;
   width: 72px;
-  font-size: 12px;
 }
 
 .who {
@@ -222,6 +220,5 @@ const endText = computed(() => {
 .foot {
   padding: 8px 14px;
   border-top: 1px solid var(--border);
-  font-size: 13px;
 }
 </style>

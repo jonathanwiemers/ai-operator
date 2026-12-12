@@ -108,7 +108,7 @@ const actions = computed(() => {
         <StatTile label="Tokens" :value="v.figures ? rowTokens(v.figures) : '—'" />
       </div>
 
-      <p v-if="gone" class="note">{{ gone }}</p>
+      <p v-if="gone" class="note text-meta">{{ gone }}</p>
 
       <section v-if="v.task" class="section">
         <h2>Task</h2>
@@ -134,7 +134,6 @@ const actions = computed(() => {
 <style scoped>
 .note {
   margin: 14px 0 0;
-  font-size: 13px;
   color: var(--text-3);
 }
 </style>

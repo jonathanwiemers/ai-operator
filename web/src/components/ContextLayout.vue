@@ -127,7 +127,7 @@ onBeforeUnmount(() => narrowQuery.removeEventListener('change', onWidth))
         content:
           'z-40 w-[min(360px,88vw)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]',
         header: 'min-h-0 gap-2 py-1 ps-4 pe-1 sm:ps-4 sm:pe-1',
-        title: 'text-[15px] font-bold',
+        title: 'text-base font-bold',
         description: 'sr-only',
         close: 'static ms-auto',
         body: 'min-h-0 min-w-0 p-0 sm:p-0',

@@ -407,3 +407,51 @@ test('look: Decisions, Retrospective and the problem page quiet, the pause card 
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   }
 })
+
+// The task and issue pages (R5 of "Desk: the quiet look on milestone, issue
+// and task pages"): the Agent calls and the log sit flat on the page, without
+// a card's corners, shadow or surface; a one-line call row is at most 34 px
+// high, and main is quiet on the task and the issue page.
+test('look: task calls and logs flat, task and issue pages quiet@1280', async ({ page, baseURL }) => {
+  const flat = (sel: string) =>
+    page.locator(sel).first().evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { radius: s.borderTopLeftRadius, shadow: s.boxShadow, background: s.backgroundColor }
+    })
+  const none = { radius: '0px', shadow: 'none', background: 'rgba(0, 0, 0, 0)' }
+
+  let problems = await openRoute(page, baseURL, at('task-calls'), size, 'light')
+  await at('task-calls').ready(page)
+  const calls = page.locator('main').getByRole('heading', { name: 'Agent calls', exact: true }).locator('xpath=..')
+  const rows = calls.locator('table').first().locator('tbody > tr')
+  await expect(rows.first()).toBeVisible()
+  // The section, its strips and every box between it and the table.
+  const boxes = await calls.evaluate((sec) => {
+    const out = [sec, ...sec.children]
+    for (let e = sec.querySelector('table')?.parentElement; e && e !== sec; e = e.parentElement) out.push(e)
+    return out.map((e) => {
+      const s = getComputedStyle(e)
+      return { radius: s.borderTopLeftRadius, shadow: s.boxShadow, background: s.backgroundColor }
+    })
+  })
+  for (const b of boxes) expect(b, 'calls without a card').toEqual(none)
+  for (const h of await rows.evaluateAll((rs) => rs.map((r) => r.getBoundingClientRect().height))) {
+    expect(h, 'one-line call row').toBeLessThanOrEqual(34)
+  }
+  await quiet(page, 'task-calls')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  problems = await openRoute(page, baseURL, at('task-logs'), size, 'light')
+  await at('task-logs').ready(page)
+  expect(await flat('main [data-task-logs]'), 'log without a card').toEqual(none)
+  await expect(page.locator('main [data-task-logs]')).toHaveCSS('font-size', '12px')
+  await quiet(page, 'task-logs')
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+
+  for (const name of ['task', 'task-live', 'issue']) {
+    problems = await openRoute(page, baseURL, at(name), size, 'light')
+    await at(name).ready(page)
+    await quiet(page, name)
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  }
+})

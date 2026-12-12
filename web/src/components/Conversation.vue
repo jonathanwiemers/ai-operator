@@ -166,7 +166,7 @@ watch(() => props.stamp, loadThread)
     </div>
     <div v-else-if="status && !status.connected" class="empty">GitLab is not set up for your user here.</div>
     <template v-else-if="status?.connected">
-      <div class="flex flex-wrap items-center gap-2 border-b border-(--border) px-3 py-2 text-[13px]">
+      <div class="flex flex-wrap items-center gap-2 border-b border-(--border) px-3 py-2 text-meta">
         <UButton
           v-for="p in parts"
           :key="p.target"
@@ -210,7 +210,7 @@ watch(() => props.stamp, loadThread)
                 @click="insert(c)"
               />
             </div>
-            <p v-if="chat" class="faint m-0 text-[13px]">
+            <p v-if="chat" class="faint m-0 text-meta">
               Messages go to the pilot on {{ label(current) }} as <code>/pilot …</code>, in your name. Only the milestone
               owners' instructions count; post <code>/agent</code> commands in GitLab.
             </p>
@@ -230,8 +230,8 @@ watch(() => props.stamp, loadThread)
               @keydown.ctrl.enter="send"
             />
             <div class="flex items-center gap-2">
-              <span v-if="sendError" role="alert" class="text-[13px] text-(--tone-danger-fg)">{{ sendError }}</span>
-              <span v-else-if="sent" role="status" class="text-[13px] text-(--text-2)">{{ sent }}</span>
+              <span v-if="sendError" role="alert" class="text-meta text-(--tone-danger-fg)">{{ sendError }}</span>
+              <span v-else-if="sent" role="status" class="text-meta text-(--text-2)">{{ sent }}</span>
               <span class="flex-1" />
               <UButton
                 type="submit"

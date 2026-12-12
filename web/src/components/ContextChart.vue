@@ -17,7 +17,7 @@ const b = chartBox
       <g class="grid">
         <line v-for="t in chart.yTicks" :key="`y${t.label}`" :x1="b.left" :x2="b.width - b.right" :y1="t.pos" :y2="t.pos" />
       </g>
-      <g class="axis">
+      <g class="axis text-xs">
         <text v-for="t in chart.yTicks" :key="`yl${t.label}`" :x="b.left - 6" :y="t.pos" text-anchor="end" dominant-baseline="middle">
           {{ t.label }}
         </text>
@@ -52,10 +52,10 @@ const b = chartBox
         </circle>
       </g>
     </svg>
-    <figcaption class="legend">
+    <figcaption class="legend text-xs">
       <span class="faint">Context tokens per turn</span>
-      <span v-for="s in chart.series" :key="s.key"><i :style="{ background: lineColor, opacity: s.opacity }" />{{ s.label }}</span>
-      <span v-if="chart.series.some((s) => s.markers.length)"><i class="dot" :style="{ background: markerColor }" />subagent ran</span>
+      <span v-for="s in chart.series" :key="s.key"><i class="rounded-(--radius-sm)" :style="{ background: lineColor, opacity: s.opacity }" />{{ s.label }}</span>
+      <span v-if="chart.series.some((s) => s.markers.length)"><i class="dot rounded-full" :style="{ background: markerColor }" />subagent ran</span>
     </figcaption>
   </figure>
 </template>
@@ -75,7 +75,6 @@ const b = chartBox
   stroke-width: 1;
 }
 .axis text {
-  font-size: 11px;
   fill: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -83,20 +82,17 @@ const b = chartBox
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font-size: 12px;
   color: var(--text-2);
 }
 .legend i {
   display: inline-block;
   width: 12px;
   height: 3px;
-  border-radius: 2px;
   margin-right: 5px;
   vertical-align: middle;
 }
 .legend i.dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
 }
 </style>

@@ -15,7 +15,7 @@ const lines = computed(() => changedLines(props.answers, props.decisions))
 <template>
   <div data-chat-answers>
     <p class="m-0 text-sm font-semibold">{{ summary.label }}</p>
-    <ul v-if="lines.length" class="m-0 mt-1 list-none p-0 text-[13px]">
+    <ul v-if="lines.length" class="m-0 mt-1 list-none p-0 text-meta">
       <li v-for="l in lines" :key="l.id" class="truncate" :title="l.full">{{ l.text }}</li>
     </ul>
     <Markdown v-if="body" class="mt-2" :text="body" />

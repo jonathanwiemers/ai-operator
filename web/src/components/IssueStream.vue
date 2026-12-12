@@ -148,7 +148,7 @@ watch(
       @older="loadOlder"
     >
       <template #content="{ message }">
-        <div v-if="message.metadata.day" class="day">{{ message.metadata.day }}</div>
+        <div v-if="message.metadata.day" class="day text-xs">{{ message.metadata.day }}</div>
         <EventCard v-if="message.metadata.notes" :notes="message.metadata.notes" :can-steer="canSteer" @posted="loadInitial" />
         <EventCard v-else-if="message.metadata.event" :event="message.metadata.event" :can-steer="canSteer" :prompts="prompts" @posted="loadInitial" />
       </template>
@@ -161,11 +161,8 @@ watch(
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   margin: 14px 0 10px;
 }
 .day::after {

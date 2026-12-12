@@ -45,8 +45,8 @@ const locked = computed(() => props.attachments?.connected === false)
         {{ stateLabel(message.state).text }}
       </Badge>
     </div>
-    <p v-if="message.redacted && !message.body" class="m-0 text-[13px] text-(--text-3)">message hidden</p>
-    <p v-else-if="message.kind === 'command'" class="m-0 font-mono text-[13px]">{{ commandLabel(message.body) }}</p>
+    <p v-if="message.redacted && !message.body" class="m-0 text-meta text-(--text-3)">message hidden</p>
+    <p v-else-if="message.kind === 'command'" class="m-0 font-mono text-meta">{{ commandLabel(message.body) }}</p>
     <ChatAnswers
       v-else-if="message.role === 'user' && message.decisions?.length"
       :answers="message.decisions"
@@ -60,7 +60,7 @@ const locked = computed(() => props.attachments?.connected === false)
         <UButton v-if="locked" :href="attachments?.connect" :disabled="!attachments?.connect" color="neutral" variant="outline" size="sm"
           icon="i-lucide-lock" :label="`${f.name}: Connect GitLab to view`" data-attachment-locked />
         <a v-else-if="f.image && attachments?.connected" :href="f.href" target="_blank" rel="noopener" class="block rounded-(--radius-sm)" data-attachment-image>
-          <img :src="f.href" :alt="f.name" loading="lazy" class="block max-h-40 min-h-12 min-w-12 max-w-full rounded object-contain-(--radius-sm) border border-(--border)" />
+          <img :src="f.href" :alt="f.name" loading="lazy" class="block max-h-40 min-h-12 min-w-12 max-w-full rounded-(--radius-sm) object-contain border border-(--border)" />
         </a>
         <UButton v-else :href="f.href" target="_blank" rel="noopener" color="neutral" variant="outline" size="sm"
           icon="i-lucide-paperclip" :label="f.name" data-attachment-file />
@@ -69,7 +69,7 @@ const locked = computed(() => props.attachments?.connected === false)
     <!-- Every state's reason is text, not the badge's title: a title cannot be read on touch. -->
     <p
       v-if="message.role === 'user' && message.state && message.reason"
-      class="m-0 text-[13px]"
+      class="m-0 text-meta"
       :class="message.state === 'failed' ? 'text-(--tone-danger-fg)' : 'text-(--text-3)'"
     >
       <LocalText :text="message.reason" />

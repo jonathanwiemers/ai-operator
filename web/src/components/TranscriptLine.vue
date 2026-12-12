@@ -24,7 +24,7 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 
 <template>
   <div class="entry" :class="e.kind">
-    <span class="t faint mono">{{ time(e.time) }}</span>
+    <span class="t faint mono text-xs">{{ time(e.time) }}</span>
     <template v-if="e.kind === 'step'">
       <Badge :tone="stepTone(e.status)">{{ e.status }}</Badge>
       <span class="step">{{ e.stepNo }} {{ e.step }}</span>
@@ -60,8 +60,8 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
     </template>
     <template v-else-if="e.kind === 'tool'">
       <span class="who faint">tool</span>
-      <code class="tool">{{ e.tool }}</code>
-      <span class="mono input">{{ e.input }}</span>
+      <code class="tool rounded-(--radius-sm) text-meta">{{ e.tool }}</code>
+      <span class="mono input text-meta">{{ e.input }}</span>
     </template>
     <template v-else-if="e.kind === 'answers'">
       <span class="who">answers</span>
@@ -72,10 +72,10 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
         Prompt to <strong>{{ e.role || 'agent' }}</strong>
         <span class="mono faint">{{ e.engine }}/{{ e.model || 'default' }}</span>
       </summary>
-      <p v-if="e.system" class="prompt-label">System prompt</p>
-      <pre v-if="e.system">{{ clamped(e.system) }}</pre>
-      <p class="prompt-label">Prompt</p>
-      <pre>{{ clamped(e.prompt) }}</pre>
+      <p v-if="e.system" class="prompt-label text-xs">System prompt</p>
+      <pre v-if="e.system" class="rounded-(--radius-sm) text-meta">{{ clamped(e.system) }}</pre>
+      <p class="prompt-label text-xs">Prompt</p>
+      <pre class="rounded-(--radius-sm) text-meta">{{ clamped(e.prompt) }}</pre>
       <UButton
         v-if="long(e.system) || long(e.prompt)"
         color="neutral"
@@ -105,7 +105,6 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 .t {
   flex: none;
   width: 72px;
-  font-size: 12px;
 }
 
 .who {
@@ -150,7 +149,6 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 
 .tool {
   padding: 0 5px;
-  border-radius: 4px;
   background: var(--surface-2);
 }
 
@@ -170,17 +168,14 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 
 .prompt .prompt-label {
   margin: 10px 0 4px;
-  font-size: 12px;
   color: var(--text-3);
 }
 
 .prompt pre {
   margin: 0;
   padding: 8px 10px;
-  border-radius: var(--radius-sm);
   background: var(--surface-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
 }
 </style>

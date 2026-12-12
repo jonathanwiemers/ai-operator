@@ -124,7 +124,7 @@ function download() {
   <section class="section">
     <!-- The tab's toolbar (decision 3): the container pills left, the log
          actions right. -->
-    <UDashboardToolbar class="text-[13px]" :ui="toolbarUi" data-tab-toolbar>
+    <UDashboardToolbar class="text-meta" :ui="toolbarUi" data-tab-toolbar>
       <template #left>
         <UTabs
           v-model="container"
@@ -154,6 +154,6 @@ function download() {
       :label="`Show earlier lines (${win.earlier})`"
       @click="showEarlier"
     />
-    <pre v-if="text" ref="pre" data-task-logs class="card m-0 p-3 font-mono text-xs break-words whitespace-pre-wrap">{{ visible }}</pre>
+    <pre v-if="text" ref="pre" data-task-logs class="m-0 border-t border-(--border) px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap">{{ visible }}</pre>
   </section>
 </template>
