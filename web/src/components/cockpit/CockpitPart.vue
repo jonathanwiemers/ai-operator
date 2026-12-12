@@ -36,7 +36,7 @@ const clock = useNow()
 </script>
 
 <template>
-  <li class="part" data-cockpit-part :data-kind="event.kind">
+  <li class="part border-t border-(--border) first:border-t-0" data-cockpit-part :data-kind="event.kind">
     <UCollapsible v-model:open="open">
       <UButton
         color="neutral"
@@ -52,10 +52,10 @@ const clock = useNow()
         <span class="actor">{{ line.actorLabel }}</span>
         <span class="summary">{{ line.summary }}</span>
         <Badge :tone="line.badge.tone" class="shrink-0" data-cockpit-part-state>{{ line.badge.label }}</Badge>
-        <time class="faint time" :datetime="line.at" :title="fullTime(line.at)">{{ clockTime(line.at, clock) }}</time>
+        <time class="faint time text-xs" :datetime="line.at" :title="fullTime(line.at)">{{ clockTime(line.at, clock) }}</time>
       </UButton>
       <template #content>
-        <div class="card" data-cockpit-part-body>
+        <div class="body" data-cockpit-part-body>
           <EventCard :event="event" :project="project" :prompts="prompts" :can-steer="canSteer" @posted="emit('posted')" />
         </div>
       </template>
@@ -85,9 +85,9 @@ const clock = useNow()
 }
 .time {
   flex-shrink: 0;
-  font-size: 12px;
 }
-.card {
+/* Flat, not the global .card: the EventCard in it is the card. */
+.body {
   padding: 4px 0 8px 16px;
 }
 </style>

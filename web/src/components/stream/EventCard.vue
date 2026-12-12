@@ -100,8 +100,8 @@ function taskLink(ev: StreamEvent) {
 <template>
   <NoteThread v-if="notes" compact :notes="threadNotes" />
   <!-- Chat ids are their own id space: only history events are #event-<id> targets. -->
-  <div v-else-if="e" :id="anchor" tabindex="-1" class="ev" :class="{ warn: e.kind === 'needs' }">
-    <div class="av sys">
+  <div v-else-if="e" :id="anchor" tabindex="-1" class="ev rounded-(--radius)" :class="{ warn: e.kind === 'needs' }">
+    <div class="av sys rounded-full text-sm">
       <template v-if="e.kind === 'run.started' || e.kind === 'run.finished'">▶</template>
       <template v-else-if="e.kind === 'ci'">✕</template>
       <template v-else-if="e.kind === 'ci.started'">◌</template>
@@ -121,10 +121,10 @@ function taskLink(ev: StreamEvent) {
     <!-- Long URLs, branches and SHAs break anywhere (overflow-wrap is
          inherited), so a row never widens the stream on a phone. -->
     <div class="min-w-0 wrap-anywhere">
-      <div class="meta">
-        <b v-if="isRelease && releaseEventTitle(e)">{{ releaseEventTitle(e) }}</b>
-        <b v-else-if="e.kind === 'decision.recorded'">Decision</b>
-        <b v-else><LocalText :text="e.summary || e.kind" /></b>
+      <div class="meta text-meta">
+        <b v-if="isRelease && releaseEventTitle(e)" class="text-sm">{{ releaseEventTitle(e) }}</b>
+        <b v-else-if="e.kind === 'decision.recorded'" class="text-sm">Decision</b>
+        <b v-else class="text-sm"><LocalText :text="e.summary || e.kind" /></b>
         <span v-if="e.issueIID" class="ctx">#{{ e.issueIID }}</span>
         <span v-else-if="e.mergeRequestIID" class="ctx">!{{ e.mergeRequestIID }}</span>
         <time :datetime="e.at" :title="fullTime(e.at)">{{ clockTime(e.at, now) }}</time>
@@ -132,7 +132,7 @@ function taskLink(ev: StreamEvent) {
       </div>
 
       <!-- run.finished -->
-      <div v-if="e.kind === 'run.finished'" class="compact">
+      <div v-if="e.kind === 'run.finished'" class="compact rounded-(--radius) text-sm">
         <Badge :tone="runResultTone(e.data.result)">{{ e.data.result || 'done' }}</Badge>
         <span v-if="e.data.runSummary"><Markdown mode="inline" :text="e.data.runSummary" /></span>
         <span class="muted">
@@ -141,25 +141,25 @@ function taskLink(ev: StreamEvent) {
             · {{ duration(e.data.durationSec * 1000) }}
           </template>
         </span>
-        <RouterLink v-if="taskLink(e)" class="t" :to="taskLink(e)!">task</RouterLink>
+        <RouterLink v-if="taskLink(e)" class="t text-xs" :to="taskLink(e)!">task</RouterLink>
       </div>
 
       <!-- run.started -->
-      <div v-else-if="e.kind === 'run.started'" class="compact">
+      <div v-else-if="e.kind === 'run.started'" class="compact rounded-(--radius) text-sm">
         <Badge tone="progress">started</Badge>
         <span v-if="e.data.request != null">request {{ e.data.request }}</span>
-        <RouterLink v-if="taskLink(e)" class="t" :to="taskLink(e)!">Open live</RouterLink>
+        <RouterLink v-if="taskLink(e)" class="t text-xs" :to="taskLink(e)!">Open live</RouterLink>
       </div>
 
       <!-- push -->
-      <div v-else-if="e.kind === 'push'" class="compact">
+      <div v-else-if="e.kind === 'push'" class="compact rounded-(--radius) text-sm">
         <Badge tone="info">push</Badge>
         <code class="mono">{{ shortSHA(e.data.sha) }}</code>
         <span v-if="e.data.branch" class="muted">{{ e.data.branch }}</span>
       </div>
 
       <!-- checkpoint: one no call carries (budget stop, lost pod) -->
-      <div v-else-if="e.kind === 'checkpoint'" class="compact">
+      <div v-else-if="e.kind === 'checkpoint'" class="compact rounded-(--radius) text-sm">
         <Badge tone="warning">{{ e.data.reason || 'checkpoint' }}</Badge>
         <code class="mono">{{ shortSHA(e.data.sha) }}</code>
         <span class="muted">
@@ -167,11 +167,11 @@ function taskLink(ev: StreamEvent) {
           <template v-if="e.data.step"> step {{ e.data.step }}</template>
           · +{{ e.data.added ?? 0 }}/−{{ e.data.deleted ?? 0 }}
         </span>
-        <RouterLink v-if="taskLink(e)" class="t" :to="taskLink(e)!">task</RouterLink>
+        <RouterLink v-if="taskLink(e)" class="t text-xs" :to="taskLink(e)!">task</RouterLink>
       </div>
 
       <!-- ci -->
-      <div v-else-if="e.kind === 'ci'" class="compact">
+      <div v-else-if="e.kind === 'ci'" class="compact rounded-(--radius) text-sm">
         <Badge :tone="ciTone(e.data.state as CIState | undefined)">
           {{ e.data.state ? (ciLabel[e.data.state as CIState] ?? e.data.state) : 'CI' }}
         </Badge>
@@ -179,13 +179,13 @@ function taskLink(ev: StreamEvent) {
           <Badge v-for="j in e.data.failedJobs" :key="j" tone="danger">{{ j }}</Badge>
         </span>
         <Badge v-if="e.data.round" tone="progress">fix round {{ e.data.round }}</Badge>
-        <ExtLink v-if="e.data.pipelineURL" :href="e.data.pipelineURL" class="t">
+        <ExtLink v-if="e.data.pipelineURL" :href="e.data.pipelineURL" class="t text-xs">
           pipeline{{ e.data.pipelineID ? ` #${e.data.pipelineID}` : '' }}
         </ExtLink>
       </div>
 
       <!-- ci.started: a new pipeline, also one a rebase started -->
-      <div v-else-if="e.kind === 'ci.started'" class="compact">
+      <div v-else-if="e.kind === 'ci.started'" class="compact rounded-(--radius) text-sm">
         <Badge tone="progress">CI started</Badge>
         <code v-if="e.data.sha" class="mono">{{ shortSHA(e.data.sha) }}</code>
         <span v-if="e.data.pipelineID" class="muted">pipeline #{{ e.data.pipelineID }}</span>
@@ -216,13 +216,13 @@ function taskLink(ev: StreamEvent) {
       </div>
 
       <!-- merged / closed / item.skipped -->
-      <div v-else-if="e.kind === 'merged' || e.kind === 'closed' || e.kind === 'item.skipped'" class="compact">
+      <div v-else-if="e.kind === 'merged' || e.kind === 'closed' || e.kind === 'item.skipped'" class="compact rounded-(--radius) text-sm">
         <Badge :tone="e.kind === 'merged' ? 'success' : 'muted'">{{ e.kind === 'item.skipped' ? 'skipped' : e.kind }}</Badge>
-        <ExtLink v-if="e.data.mergeRequestURL" :href="e.data.mergeRequestURL" class="t">MR</ExtLink>
+        <ExtLink v-if="e.data.mergeRequestURL" :href="e.data.mergeRequestURL" class="t text-xs">MR</ExtLink>
       </div>
 
       <!-- autopilot -->
-      <div v-else-if="e.kind === 'autopilot'" class="compact">
+      <div v-else-if="e.kind === 'autopilot'" class="compact rounded-(--radius) text-sm">
         <Badge tone="progress">{{ e.data.phase || 'autopilot' }}</Badge>
         <span v-if="e.data.reason" class="muted"><Markdown mode="inline" :text="e.data.reason" /></span>
       </div>
@@ -249,11 +249,11 @@ function taskLink(ev: StreamEvent) {
             @click="decide(false)"
           />
         </div>
-        <p v-if="sendError" class="mt-1.5 text-[13px] text-(--tone-danger-fg)">{{ sendError }}</p>
+        <p v-if="sendError" class="mt-1.5 text-meta text-(--tone-danger-fg)">{{ sendError }}</p>
       </div>
 
       <!-- retrospective: links to the milestone's Retrospective tab -->
-      <div v-else-if="e.kind === 'retrospective'" class="compact">
+      <div v-else-if="e.kind === 'retrospective'" class="compact rounded-(--radius) text-sm">
         <Badge tone="info">retrospective</Badge>
         <RouterLink v-if="e.milestoneIID" :to="retroTo(e)">Open the retrospective</RouterLink>
         <span v-if="e.data.followUps" class="muted">
@@ -262,7 +262,7 @@ function taskLink(ev: StreamEvent) {
       </div>
 
       <!-- release.decided / started / ended: why and reason are untrusted, as text -->
-      <div v-else-if="isRelease" class="compact">
+      <div v-else-if="isRelease" class="compact rounded-(--radius) text-sm">
         <Badge v-if="e.kind === 'release.decided'" tone="neutral">decided</Badge>
         <Badge v-else-if="e.kind === 'release.started'" tone="progress">
           started{{ (e.data.attempt ?? 0) > 1 ? ` · attempt ${e.data.attempt}` : '' }}
@@ -275,24 +275,24 @@ function taskLink(ev: StreamEvent) {
         <span v-if="e.kind === 'release.started' && releaseEventIssues(e)" class="muted">
           contains {{ releaseEventIssues(e) }}
         </span>
-        <ExtLink v-if="e.kind === 'release.started' && e.data.pipelineURL" :href="e.data.pipelineURL" class="t">
+        <ExtLink v-if="e.kind === 'release.started' && e.data.pipelineURL" :href="e.data.pipelineURL" class="t text-xs">
           pipeline{{ e.data.pipelineID ? ` #${e.data.pipelineID}` : '' }}
         </ExtLink>
-        <ExtLink v-if="e.kind === 'release.ended' && e.data.releaseURL" :href="e.data.releaseURL" class="t">
+        <ExtLink v-if="e.kind === 'release.ended' && e.data.releaseURL" :href="e.data.releaseURL" class="t text-xs">
           release{{ e.data.version ? ` ${e.data.version}` : '' }}
         </ExtLink>
       </div>
 
       <!-- prompt.posted: one line, no buttons: "Q12 asked: …", the prompt's
            state while status has it, and a link to its card (D528-P2) -->
-      <div v-else-if="e.kind === 'prompt.posted' && e.data.promptID" class="compact" data-prompt-row>
+      <div v-else-if="e.kind === 'prompt.posted' && e.data.promptID" class="compact rounded-(--radius) text-sm" data-prompt-row>
         <RouterLink :to="promptTo(e)" class="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap tablet:min-h-0">{{ e.data.promptID }} asked:</RouterLink>
         <span class="min-w-0 flex-1 truncate"><Markdown mode="inline" :text="question" /></span>
         <Badge v-if="prompt" :tone="promptStatus(prompt).tone">{{ shortStatus(prompt) }}</Badge>
       </div>
 
       <!-- prompt.answered, prompt.closed: one line -->
-      <div v-else-if="isPrompt" class="compact">
+      <div v-else-if="isPrompt" class="compact rounded-(--radius) text-sm">
         <span><LocalText :text="e.summary" /></span>
       </div>
 
@@ -309,10 +309,10 @@ function taskLink(ev: StreamEvent) {
         </div>
         <Markdown v-if="e.data.body" :text="e.data.body" />
         <p v-else-if="e.redacted" class="muted">message hidden</p>
-        <RouterLink v-if="taskLink(e)" class="t chat-link" :to="taskLink(e)!">Open chat</RouterLink>
+        <RouterLink v-if="taskLink(e)" class="t chat-link text-xs" :to="taskLink(e)!">Open chat</RouterLink>
       </div>
 
-      <div v-else class="compact">
+      <div v-else class="compact rounded-(--radius) text-sm">
         <span><LocalText :text="e.summary" /></span>
       </div>
     </div>
@@ -325,7 +325,6 @@ function taskLink(ev: StreamEvent) {
   grid-template-columns: 34px minmax(0, 1fr);
   gap: 10px;
   margin-bottom: 14px;
-  border-radius: var(--radius);
 }
 /* The card an #event-<id> link opened (cockpitEventLink.ts): a primary ring
    that fades out over about 2 s; static with reduced motion. */
@@ -351,11 +350,9 @@ function taskLink(ev: StreamEvent) {
 .av {
   width: 30px;
   height: 30px;
-  border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   background: var(--surface-3);
   color: var(--text-2);
 }
@@ -364,14 +361,12 @@ function taskLink(ev: StreamEvent) {
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 12.5px;
   color: var(--text-3);
   margin-bottom: 4px;
 }
 .meta b {
   color: var(--text);
   font-weight: 600;
-  font-size: 13.5px;
 }
 .ctx {
   color: var(--text-2);
@@ -384,8 +379,6 @@ function taskLink(ev: StreamEvent) {
   padding: 8px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 13.5px;
 }
 /* The global .card, with its padding. */
 .card {
@@ -421,7 +414,6 @@ function taskLink(ev: StreamEvent) {
 }
 .t {
   margin-left: auto;
-  font-size: 12px;
 }
 .chat-link {
   display: inline-block;

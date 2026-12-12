@@ -62,10 +62,10 @@ const cockpitTo = (m: MilestoneView) => ({
       :data-pinned-milestone="m.iid"
     >
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 :id="`pinned-milestone-${m.iid}`" class="m-0 min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">
+        <h2 :id="`pinned-milestone-${m.iid}`" class="m-0 min-w-0 text-base font-semibold [overflow-wrap:anywhere]">
           {{ m.title || `%${m.iid}` }}
         </h2>
-        <span class="faint text-[12.5px] whitespace-nowrap">%{{ m.iid }}</span>
+        <span class="faint text-meta whitespace-nowrap">%{{ m.iid }}</span>
         <UButton
           :to="cockpitTo(m)"
           color="neutral"

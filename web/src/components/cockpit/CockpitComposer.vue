@@ -54,7 +54,7 @@ const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
 
 <template>
   <section class="dock" aria-label="Message the pilot" data-cockpit-composer>
-    <div v-if="pilot" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" data-pilot>
+    <div v-if="pilot" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta" data-pilot>
       <span class="faint">Pilot</span>
       <Badge :tone="pilot.autonomy === 'managed' ? 'progress' : 'neutral'">{{ pilot.autonomy }}</Badge>
       <span class="faint tabular-nums">{{ cost(pilot.costUSD) }}</span>
@@ -91,7 +91,7 @@ const tap = 'inline-flex min-h-11 items-center tablet:min-h-0'
       :error="sendError"
       @send="onSend"
     />
-    <p v-else class="m-0 py-2 text-[13px] text-(--text-3)">Read-only: only the milestone's owners can message the pilot.</p>
+    <p v-else class="m-0 py-2 text-meta text-(--text-3)">Read-only: only the milestone's owners can message the pilot.</p>
   </section>
 </template>
 

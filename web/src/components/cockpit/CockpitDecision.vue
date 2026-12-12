@@ -30,14 +30,14 @@ const href = computed(() => {
 </script>
 
 <template>
-  <div class="decision" data-cockpit-decision>
+  <div class="decision text-meta" data-cockpit-decision>
     <p class="head">
       <RouterLink v-if="href" :to="href" class="id" data-cockpit-decision-id>{{ item.id }}</RouterLink>
       <span v-else class="id">{{ item.id }}</span>
       <Markdown v-if="item.title" class="title" :text="item.title" mode="inline" />
     </p>
     <p v-if="item.choice" class="choice" data-cockpit-decision-choice>
-      <span class="label">Chosen</span> <Markdown :text="item.choice" mode="inline" />
+      <span class="label text-xs">Chosen</span> <Markdown :text="item.choice" mode="inline" />
     </p>
     <p v-if="item.superseded" class="superseded" data-superseded>
       <template v-if="item.supersededBy">Superseded by {{ item.supersededBy }}</template>
@@ -52,7 +52,6 @@ const href = computed(() => {
   display: grid;
   gap: 4px;
   margin-top: 4px;
-  font-size: 13px;
 }
 .decision p {
   margin: 0;
@@ -63,10 +62,7 @@ const href = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .label {
-  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-3);
 }
 .superseded {

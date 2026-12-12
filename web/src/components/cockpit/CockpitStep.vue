@@ -115,7 +115,7 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
         data-cockpit-chip
         @click="emit('filter', step.issueIID)"
       />
-      <span v-else-if="step.issueIID != null" class="faint ref">#{{ step.issueIID }}</span>
+      <span v-else-if="step.issueIID != null" class="faint ref text-xs">#{{ step.issueIID }}</span>
       <UButton
         v-if="scopeKind === 'all'"
         :to="projectTo"
@@ -140,9 +140,9 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
         :data-cockpit-loose-chip="c.to.query.tab === 'loose' || undefined"
       />
       <Badge v-for="(b, i) in badges" :key="i" :tone="b.tone" data-cockpit-step-state>{{ b.label }}</Badge>
-      <time class="faint time" :datetime="step.at" :title="fullTime(step.at)">{{ clockTime(step.at, clock) }}</time>
+      <time class="faint time text-xs" :datetime="step.at" :title="fullTime(step.at)">{{ clockTime(step.at, clock) }}</time>
     </div>
-    <p v-if="state" class="state faint" data-cockpit-message-state>{{ state }}</p>
+    <p v-if="state" class="state faint text-xs" data-cockpit-message-state>{{ state }}</p>
     <ol v-if="step.type === 'message' && step.answers.length" class="cards answers" data-cockpit-answers>
       <li v-for="a in step.answers" :key="`${a.kind}:${a.id}`"><EventCard :event="a" /></li>
     </ol>
@@ -227,11 +227,9 @@ const state = computed(() => (message.value ? stateLine(message.value, answered.
 .ref,
 .time {
   flex-shrink: 0;
-  font-size: 12px;
 }
 .state {
   margin: 0 0 0 34px;
-  font-size: 12px;
 }
 .cards {
   display: grid;

@@ -29,7 +29,7 @@ const problemTo = (n: Need) => ({
 </script>
 
 <template>
-  <UCard :ui="{ body: 'grid min-w-0 gap-3 p-3.5 sm:p-4' }" aria-label="Where it stands" role="region" data-where-it-stands>
+  <UCard variant="soft" :ui="{ root: 'rounded-(--radius) border border-(--border) bg-(--surface)', body: 'grid min-w-0 gap-3 p-3.5 sm:p-4' }" aria-label="Where it stands" role="region" data-where-it-stands>
     <p class="m-0 min-w-0 text-[14px] font-semibold wrap-anywhere" data-where-line><LocalText :text="stands.line" /></p>
     <template v-if="stands.top">
       <WhereItStandsNeed :namespace="namespace" :name="name" :milestone="milestone" :need="stands.top" />

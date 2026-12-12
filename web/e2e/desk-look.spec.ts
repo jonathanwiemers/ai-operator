@@ -132,3 +132,51 @@ test('look: the Overview\'s project cards and Now & next@1280', async ({ page, b
   expect(upper, 'no uppercase').toEqual([])
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
+
+// A project's Cockpit (R2 of "Desk: the quiet look on the Overview, Inbox and
+// project pages"): the pinned milestone's card and an event keep a card (a
+// thin border, 6 px corners, no shadow); the steps and their folded parts
+// are flat rows; no uppercase anywhere on the page.
+test('look: Cockpit pinned cards and events@1280', async ({ page, baseURL }) => {
+  const problems = await openRoute(page, baseURL, at('stream-project-cockpit'), size, 'light')
+  await at('stream-project-cockpit').ready(page)
+  const border = await token(page, '--border')
+  // card: a thin border, 6 px corners, no shadow. An event's border keeps
+  // its pilot or warn tint, so its colour is checked on the pinned card only.
+  const card = async (el: ReturnType<Page['locator']>) => {
+    await expect(el).toBeVisible()
+    await expect(el).toHaveCSS('border-top-width', '1px')
+    await expect(el).toHaveCSS('border-top-style', 'solid')
+    await expect(el).toHaveCSS('border-radius', '6px')
+    await expect(el).toHaveCSS('box-shadow', 'none')
+  }
+  const pinned = page.locator('main [data-project-pinned] [data-pinned-milestone] [data-where-it-stands]').first()
+  await card(pinned)
+  await expect(pinned).toHaveCSS('border-top-color', border)
+
+  // A step row is flat: no corners, no shadow, a divider under it.
+  const step = page.locator('main [data-cockpit-stream] [data-cockpit-step]').first()
+  await expect(step).toHaveCSS('border-radius', '0px')
+  await expect(step).toHaveCSS('box-shadow', 'none')
+  await expect(step).toHaveCSS('border-bottom-width', '1px')
+  await expect(step).toHaveCSS('border-bottom-color', border)
+
+  // Expand all opens the steps, and a round's first part opens too; an
+  // event's body is a card, a part's frame around it is not.
+  const stream = page.locator('main [data-cockpit-stream]')
+  await stream.getByRole('switch', { name: 'Expand all' }).click()
+  const parts = stream.locator('[data-cockpit-part-toggle]')
+  if (await parts.count()) {
+    await parts.first().click()
+    const body = stream.locator('[data-cockpit-part-body]').first()
+    await expect(body).toHaveCSS('border-top-width', '0px')
+    await expect(body).toHaveCSS('border-radius', '0px')
+  }
+  await card(page.locator('main [data-cockpit-stream] [id^="event-"] :is(.compact, .card)').first())
+
+  const upper = await page.locator('main').evaluateAll((roots) =>
+    roots.flatMap((r) => [r, ...r.querySelectorAll('*')]).filter((e) => getComputedStyle(e).textTransform === 'uppercase').map((e) => e.outerHTML.slice(0, 80)),
+  )
+  expect(upper, 'no uppercase').toEqual([])
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
