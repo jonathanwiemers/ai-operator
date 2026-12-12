@@ -121,3 +121,20 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   body, the stat tiles and the title. A follow-up for the milestone pages
   milestone: give the Issues table's title column room at 1280 px, then
   measure whole rows.
+
+- Milestone 2, the Overview, Inbox and project pages: these files left the
+  skip lists. `raw-font-size` (28 files): `NowNext`, `NowRail`,
+  `OverviewPanel`, `ProjectCards`, `Dashboard`, `CockpitComposer`,
+  `CockpitDecision`, `CockpitPart`, `CockpitStep`, `ProjectPinned`,
+  `EventCard`, `CommandStatus`, `InboxList`, `MilestoneList`, `MilestoneRow`,
+  `MilestoneSections`, `ProjectFinishing`, `ProjectQueue`, `QueueList`,
+  `Board`, `LooseIssues`, `LooseNeeds`, `LoosePilotChat`,
+  `LooseProblemHistory`, `OverviewTimeline`, `ProjectHistory`,
+  `ProjectPanel` and `Stream`. `raw-radius` (2): `EventCard` and
+  `ProjectHistory`. `raw-shadow`: no entry of this milestone's files was
+  left to drop (the list stays at `Composer` and `DecisionCard`).
+  `uppercase` (6): `NowNext`, `CockpitDecision`, `MilestoneList`, `Board`,
+  `ProjectHistory` and `Stream`. Left, besides `style.css`: 61 files on
+  `raw-font-size`, 7 on `raw-radius`, 2 on `raw-shadow` and 7 on
+  `uppercase`. No bundle cap was raised in this milestone, and no
+  requirement was narrowed, so no follow-up issue was opened.

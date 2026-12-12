@@ -1736,11 +1736,11 @@ Tailwind utilities and Nuxt UI, without scoped CSS. It is a
   then building, then queued or paused, each by name; the rest come back as an
   `idle` list for the "Idle:" line. `ProjectCards` is built from `UCard` (not
   `UPageCard`), `UBadge` and `UButton` links; titles render as text. The card
-  title is the name in normal case, 15 px semibold in `--text`, overriding the
+  title is the name in normal case, `text-base` semibold in `--text`, overriding the
   global `h3` look with utilities. *Up next* is an `ol` with no browser
   markers: a muted, right-aligned `tabular-nums` position column
   (`data-card-position`), then the link. The card is a full-height column with
-  its footer on the bottom edge, and the footer links are 13 px. The cards
+  its footer on the bottom edge, and the footer links are `text-meta`. The cards
   start 16 px under the tabs because the section loses its top margin on this
   tab (`!mt-0`).
   (`MilestoneSections`, which leaves *In progress* out here) sits below the
@@ -1793,6 +1793,14 @@ and 1280 px check the panel's one column and the Inbox tile's height
 (`overview-cards@<width>.png`); the route checks cover `overview`,
 `overview-dark` and `overview-timeline` at the three widths.
 
+**Where cards stay.** The project cards and the stat tiles keep their card:
+a thin `--border`, `--radius` corners and no shadow. Nothing else on the
+Overview is a card in a card. Now & next's parts (Running, Up next and
+Milestones) are flat lists, and the panel's per-project blocks and the
+*Engine usage* blocks are flat sections separated by `border-t` dividers.
+Heads are sentence case in the five text sizes
+([conventions check](#conventions-check)).
+
 ### Project Queue and Finishing
 
 On a project's *Milestones* tab, Queue view (`web/src/views/Stream.vue`),
@@ -1816,6 +1824,12 @@ live in `projectQueue.ts` and `finishing.ts`; *Close issue* calls
 `waiting`/`holding` rows with no spend for
 `GET …/estimate?milestone=` (see [Planner](#planner)). Tailwind utilities
 and Nuxt UI, without scoped CSS; light and dark, readable at 375 px.
+
+**Where cards stay.** The Milestones, Queue, Finishing and Inbox lists
+(`MilestoneList`, `QueueList`, `ProjectFinishing`, `InboxList`) are flat:
+no card around them, rows separated by `divide-y` or `border-t` dividers,
+and dense rows (`px-3 py-1.5`, at most 34 px high at 1280 px). Lane heads
+are `text-xs` in sentence case. The *Done* column of *Recently done* stays.
 
 **Drag and menu.** With `queueCommands` each row has a drag handle
 (`i-lucide-grip-vertical`, `data-queue-handle`) and, with more than one
@@ -2085,6 +2099,9 @@ toolbar, the issue filter's chip, "N new", the steps newest first, and
   [Where it stands](#where-it-stands-and-the-problem-page) card, and on the
   `problem` route that problem's thread under it. The
   `#problem-`/`#prompt-` links open that route.
+- **Where cards stay.** A pinned card and an event (`EventCard.vue`) keep
+  a bordered card with `--radius` corners and no shadow. Folded groups and
+  live lines are flat rows, separated by dividers.
 - **Toolbar.** An *Expand all* `USwitch` on the left, the search
   (`UInput`, run on Enter as `q`) on the right.
 - **Stream.** `useCockpitStream` (`web/src/useCockpitStream.ts`) loads
@@ -2367,6 +2384,10 @@ tokens, without scoped CSS.
 - On the project's board a milestone's heading wraps; on phones its links
   (the milestone, and the link to the milestone page, which
   `ProjectBoards.vue` still labels *Stream*; it opens the milestone's Issues tab) and the *Plan* card are 44 px high.
+
+**Where cards stay.** Lane heads are `text-xs` sentence case (*In progress*,
+*Needs you*), never uppercase. A task card and a milestone link on the
+project's board keep a `--border` and `--radius` and have no shadow.
 
 The e2e cases `board › stream-project-board columns and cards@<width>` and
 `board › stream-milestone-board columns and cards@<width>` at 375, 768 and
