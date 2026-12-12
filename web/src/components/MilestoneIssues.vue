@@ -88,17 +88,18 @@ function issueTo(i: MilestoneIssueRow) {
 const num = 'whitespace-nowrap tabular-nums text-(--text-2) desktop:text-right'
 // tap: a link in a row, at least 44 px high on phones.
 const tap = 'min-h-11 tablet:min-h-0'
-// The edge tracks are 14 px wider than their content: a subgrid's padding
-// (px-3.5) is taken from them.
+// The edge tracks are 12 px wider than their content: a subgrid's padding
+// (px-3) is taken from them. The column gap is gap-x-2 on the table and on
+// every row, so the subgrids line up with the heads.
 const columns = 'desktop:grid-cols-[minmax(0,1fr)_90px_64px_96px_64px_64px_64px_72px_64px_84px_112px]'
-const headText = 'h3 m-0 flex text-[11.5px] font-semibold tracking-[0.06em] text-(--text-3) uppercase'
+const headText = 'h3 m-0 flex'
 const sectionHead = `${headText} mb-2 justify-between`
 const viewHead = `${headText} gap-2`
 </script>
 
 <template>
   <section>
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]" data-milestone-summary>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-meta" data-milestone-summary>
       <span class="flex min-w-[200px] items-center gap-2" :title="`${pct}% merged`">
         <span
           class="h-1.5 flex-1 overflow-hidden rounded-full bg-(--surface-3)"
@@ -115,20 +116,20 @@ const viewHead = `${headText} gap-2`
       <span class="whitespace-nowrap tabular-nums text-(--text-2)" :title="costTooltip(milestone)">{{ rowCost(milestone) }}</span>
       <span class="whitespace-nowrap tabular-nums text-(--text-2)">{{ rowTokens(milestone) }} tok</span>
     </div>
-    <p v-if="milestone.stored" class="mt-2.5 mb-0 text-[13px] text-(--text-3)">
+    <p v-if="milestone.stored" class="mt-2.5 mb-0 text-meta text-(--text-3)">
       From history: the tasks of this milestone are gone.
     </p>
 
     <UEmpty v-if="!milestone.issues?.length" icon="i-lucide-list" title="No issues planned yet." variant="naked" size="sm" />
     <div
       v-else
-      class="mt-3.5 overflow-hidden rounded-(--radius-sm) border border-(--border) bg-(--surface) text-[13px] desktop:grid desktop:gap-x-3"
+      class="mt-3.5 text-meta desktop:grid desktop:gap-x-2"
       :class="columns"
       role="table"
       aria-label="Issues"
     >
       <div
-        class="hidden px-3.5 py-1.5 text-xs font-medium text-(--text-3) desktop:col-span-full desktop:grid desktop:grid-cols-subgrid"
+        class="hidden border-b border-(--border) px-3 py-1.5 text-xs font-medium text-(--text-3) desktop:col-span-full desktop:grid desktop:grid-cols-subgrid"
         role="row"
         data-heads
       >
@@ -150,7 +151,7 @@ const viewHead = `${headText} gap-2`
              line. It wraps and keeps state and version first. -->
         <div
           v-if="row.kind === 'release'"
-          class="border-(--border) bg-(--surface-2) px-3.5 py-1.5 desktop:col-span-full desktop:border-t"
+          class="border-(--border) bg-(--surface-2) px-3 py-1.5 desktop:col-span-full"
           :class="{ 'border-t': n > 0 }"
           role="row"
           data-release
@@ -193,14 +194,14 @@ const viewHead = `${headText} gap-2`
             <span v-if="releaseTime(row.release)" class="whitespace-nowrap text-(--text-3)">
               <RelTime :time="releaseTime(row.release)" />
             </span>
-            <span v-if="releaseNote(row.release)" class="basis-full text-[12.5px] [overflow-wrap:anywhere] text-(--text-3)">
+            <span v-if="releaseNote(row.release)" class="basis-full text-meta [overflow-wrap:anywhere] text-(--text-3)">
               {{ releaseNote(row.release) }}
             </span>
           </span>
         </div>
         <div
           v-else
-          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-(--border) px-3.5 py-1.5 desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:border-t"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-(--border) px-3 py-1.5 desktop:col-span-full desktop:grid desktop:grid-cols-subgrid desktop:gap-x-2"
           :class="{ 'border-t': n > 0 }"
           role="row"
           data-issue
@@ -282,7 +283,7 @@ const viewHead = `${headText} gap-2`
     </div>
 
     <template v-if="!milestone.stored">
-      <p v-if="waiting" class="mt-3 mb-0 rounded-lg bg-(--tone-progress-bg) px-2.5 py-2">
+      <p v-if="waiting" class="mt-3 mb-0 rounded-(--radius-sm) bg-(--tone-progress-bg) px-2.5 py-2">
         ⏳ {{ waiting }}.
         <small class="block text-xs text-(--text-2)">
           Comment <code>/agent start</code> on the tracking issue to plan it now (owners).

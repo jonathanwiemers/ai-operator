@@ -56,10 +56,15 @@ test('look: flat cards, dense rows and the type scale@1280', journeyAt(1280), as
   await expect(heads).toHaveCSS('text-transform', 'none')
   await expect(heads).toHaveCSS('color', await token(page, '--text-3'))
   await expect(heads).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(heads).toHaveCSS('border-bottom-width', '1px')
+  // A flat list (D11, D1097-P1): no outer card around the table.
+  await expect(table).toHaveCSS('border-top-width', '0px')
+  await expect(table).toHaveCSS('border-radius', '0px')
+  await expect(table).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   // Dense rows. At 1280 px, with the rail and Now & next beside it, the
-  // table's ten fixed columns leave the title column a few px wide, so the
-  // fixtures' titles wrap (the column widths are the milestone pages' work,
-  // steering log of docs/specs/desk-quiet-look.spec.md). So the check takes
+  // table's ten fixed columns (D16 keeps them) leave the title column a few
+  // px wide even with the narrower gap, so the fixtures' titles wrap
+  // (steering log of docs/specs/desk-quiet-look.spec.md). So the check takes
   // each row apart: its chrome (padding and divider) is the row's height
   // less its tallest cell, and a one-line row is that chrome plus a one-line
   // cell (the State badge, the MR link). A row whose cells are all one line
@@ -321,4 +326,50 @@ test('look: project History flat, Boards and frame quiet@1280', async ({ page, b
   }
   await quiet('stream-project-board')
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// The Timeline (R2 and D15 of "Desk: the quiet look on milestone, issue and
+// task pages"), a milestone's and the Overview's: the key, the row labels,
+// the wave heads and the axis are 12 px in sentence case; the stripes keep
+// their segment tokens and the waiting segment its hatching.
+test('look: the Timeline\'s key and labels at 12 px, bars in their colours@1280', async ({ page, baseURL }) => {
+  const milestoneTimeline = {
+    name: 'stream-milestone-timeline',
+    path: '/projects/team-a/shop/milestones/14?tab=timeline',
+    ready: (p: Page) => expect(p.locator('main [data-timeline]')).toBeVisible(),
+  }
+  for (const route of [milestoneTimeline, at('overview-timeline')]) {
+    const problems = await openRoute(page, baseURL, route, size, 'light')
+    await route.ready(page)
+    const timeline = page.locator('main [data-timeline]')
+    await expect(timeline.locator('[data-timeline-row]').first()).toBeVisible()
+    const key = page.locator('main [data-timeline-key]')
+    await expect(key, `${route.name} key`).toHaveCSS('font-size', '12px')
+    await expect(key, `${route.name} key`).toHaveCSS('text-transform', 'none')
+    const text = await timeline.evaluate((t) => {
+      const sizes = (sel: string) => [...t.querySelectorAll(sel)].map((e) => getComputedStyle(e).fontSize)
+      return {
+        labels: sizes('[data-timeline-row] > :first-child'),
+        heads: sizes('[data-wave]'),
+        ticks: sizes('[data-axis] span'),
+        upper: [...t.querySelectorAll('*')].filter((e) => getComputedStyle(e).textTransform === 'uppercase').length,
+      }
+    })
+    expect(text.labels.length, `${route.name} row labels`).toBeGreaterThan(0)
+    for (const s of [...text.labels, ...text.heads, ...text.ticks]) expect(s, `${route.name} label size`).toBe('12px')
+    expect(text.upper, `${route.name} uppercase elements`).toBe(0)
+    if (route === milestoneTimeline) {
+      await expect(timeline.locator('[data-wave]').first()).toHaveCSS('text-transform', 'none')
+      await expect(timeline.locator('[data-wave]').first()).toHaveCSS('color', await token(page, '--text-3'))
+    }
+    for (const kind of ['running', 'waiting']) {
+      const seg = timeline.locator(`[data-segment="${kind}"]`).first()
+      expect(await seg.evaluate((el) => getComputedStyle(el).borderBottomColor), `${route.name} ${kind} stripe`).toBe(
+        await token(page, `--segment-${kind}`),
+      )
+    }
+    const hatch = await timeline.locator('[data-segment="waiting"]').first().evaluate((el) => getComputedStyle(el).backgroundImage)
+    expect(hatch, `${route.name} waiting hatched`).toContain('repeating-linear-gradient')
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  }
 })

@@ -75,7 +75,7 @@ function segStyle(s: SegmentLayout, token?: ChartToken) {
             <span
               v-for="t in ticks"
               :key="t.pct"
-              class="absolute top-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap text-(--text-3) tabular-nums"
+              class="absolute top-1.5 -translate-x-1/2 text-xs whitespace-nowrap text-(--text-3) tabular-nums"
               :style="{ left: `${t.pct}%` }"
             >
               {{ t.label }}
@@ -85,14 +85,14 @@ function segStyle(s: SegmentLayout, token?: ChartToken) {
         <template v-for="g in groups" :key="g.key">
           <div v-if="g.heading" class="flex">
             <h3
-              class="sticky left-0 z-10 m-0 bg-(--surface) px-3 pt-2.5 pb-0.5 text-[11.5px] font-semibold tracking-[0.06em] text-(--text-3) uppercase"
+              class="sticky left-0 z-10 m-0 bg-(--surface) px-3 pt-2.5 pb-0.5 text-xs font-semibold text-(--text-3)"
               data-wave
             >
               {{ g.heading }}
             </h3>
           </div>
           <div v-for="r in g.rows" :key="r.key" class="flex" data-timeline-row>
-            <div :class="labelCol" class="flex min-w-0 items-baseline gap-1.5 px-3 pt-2 text-[12.5px]" :title="r.sub || (r.to ? r.label : undefined)">
+            <div :class="labelCol" class="flex min-w-0 items-baseline gap-1.5 px-3 pt-2 text-xs" :title="r.sub || (r.to ? r.label : undefined)">
               <RouterLink v-if="r.to" :to="r.to" class="truncate font-medium" data-timeline-row-link>{{ r.label }}</RouterLink>
               <template v-else>
                 <span class="font-medium whitespace-nowrap text-(--text-3) tabular-nums">{{ r.label }}</span>
@@ -125,7 +125,7 @@ function segStyle(s: SegmentLayout, token?: ChartToken) {
                       :data-segment="s.kind"
                       aria-hidden="true"
                     />
-                    <span class="relative px-1 text-[11px] font-medium whitespace-nowrap tabular-nums">{{ b.label }}</span>
+                    <span class="relative px-1 text-xs font-medium whitespace-nowrap tabular-nums">{{ b.label }}</span>
                     <span
                       v-if="b.bar.marker"
                       class="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 border-(--surface)"
@@ -143,7 +143,7 @@ function segStyle(s: SegmentLayout, token?: ChartToken) {
       </div>
     </div>
     <ul
-      class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[12px] text-(--text-2)"
+      class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-(--text-2)"
       :class="legend?.length ? 'order-first mb-2' : 'mt-2'"
       data-timeline-key
     >

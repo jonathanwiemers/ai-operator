@@ -138,3 +138,18 @@ styles are in [Desk styles](../contributing/design.md#desk-styles).
   `raw-font-size`, 7 on `raw-radius`, 2 on `raw-shadow` and 7 on
   `uppercase`. No bundle cap was raised in this milestone, and no
   requirement was narrowed, so no follow-up issue was opened.
+
+- Milestone 3, Issues tab and Timeline (#1097): `CompanionsList`,
+  `MilestoneIssues`, `MilestonePanel` and `ui/Timeline` left
+  `raw-font-size`; `MilestoneIssues` and `ui/Timeline` left `uppercase`.
+  The Issues table lost its outer card; its head has a bottom border, its
+  cells take `px-3 py-1.5` and its column gap is `gap-x-2`. The ten fixed
+  tracks stay (D16), so at 1280 px with the rail and Now & next open the
+  title column is still a few px wide and the fixtures' titles wrap. The
+  look check therefore keeps measuring each row's padding and divider plus
+  a one-line cell, and measures whole only the rows that are one line; it
+  now also checks that the table has no card and the head a bottom border.
+  The Timeline's key, row labels, wave heads and axis are `text-xs`, its
+  wave heads in sentence case; a new look check covers the milestone's and
+  the Overview's Timeline. The bundle stayed within its caps (initial
+  131.3 kB, `costs` 177.9 kB); no cap was raised.

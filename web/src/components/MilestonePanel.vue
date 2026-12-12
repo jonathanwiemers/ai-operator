@@ -55,8 +55,8 @@ const moreTo = computed(() => ({ ...milestoneTo(props.iid), query: tabQuery(rout
 
 <template>
   <aside class="mpanel" :class="{ column: !sheet }" data-scroll="panel" aria-label="Now & next" data-milestone-panel>
-    <h2 v-if="!sheet">Now &amp; next</h2>
-    <div v-if="!milestone" class="faint">Loading…</div>
+    <h2 v-if="!sheet" class="text-base font-semibold">Now &amp; next</h2>
+    <div v-if="!milestone" class="faint text-xs">Loading…</div>
     <NowNext
       v-else
       :running="group(nn.running)"
@@ -91,11 +91,8 @@ const moreTo = computed(() => ({ ...milestoneTo(props.iid), query: tabQuery(rout
 }
 h2 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
 }
 .faint {
-  font-size: 12px;
   color: var(--text-3);
 }
 </style>
