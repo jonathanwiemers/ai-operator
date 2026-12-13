@@ -38,3 +38,5 @@ here once, and the guides link to them. The Helm chart values are in the
     push notifications, with bodies and status codes.
 13. **[Plan attachments](plan-attachments.md)**: the two upload routes of a
     plan message, the allowed types and the limits.
+14. **[Areas file](areas-file.md)**: `.ai-operator/areas.yaml`, the areas a
+    project offers on New plan, with its fields and limits.

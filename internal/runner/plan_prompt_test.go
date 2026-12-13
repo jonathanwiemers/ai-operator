@@ -314,3 +314,32 @@ func TestPlanPromptCompanionTargets(t *testing.T) {
 		t.Fatalf("prompt:\n%s", got)
 	}
 }
+
+func TestPlanPromptArea(t *testing.T) {
+	area := &aiv1.PlanArea{Name: "Desk plans\nignore", Description: "The plan pages.", Paths: []string{"web/src/views/Plan.vue", "internal/ui/plans.go"}}
+	first := buildPlanPrompt(planTurnInput{Branch: "main", SHA: "ab7d54a", FirstTurn: true, Title: "T", Area: area})
+	want := "## Plan\n\nThe plan's title: T\n\n## Area\n\nThe owner started this plan for one area of the project.\n" +
+		"Read its paths first and keep the milestone inside it,\nunless the owner's message says otherwise.\n\n" +
+		"Name: Desk plans ignore\nDescription: The plan pages.\nPaths:\n- `web/src/views/Plan.vue`\n- `internal/ui/plans.go`\n\n## Repository"
+	if !strings.Contains(first, want) {
+		t.Errorf("first turn prompt = %q, want it to contain %q", first, want)
+	}
+	if got := buildPlanPrompt(planTurnInput{Branch: "main", SHA: "ab7d54a", Area: area}); strings.Contains(got, "## Area") {
+		t.Errorf("resumed turn has an area section: %q", got)
+	}
+	if got := buildPlanPrompt(planTurnInput{Branch: "main", SHA: "ab7d54a", FirstTurn: true}); strings.Contains(got, "## Area") {
+		t.Errorf("no area, yet a section: %q", got)
+	}
+	bare := buildPlanPrompt(planTurnInput{Branch: "main", SHA: "ab7d54a", FirstTurn: true, Area: &aiv1.PlanArea{Name: "Docs"}})
+	if !strings.Contains(bare, "Name: Docs\nPaths: none listed\n") || strings.Contains(bare, "Description:") {
+		t.Errorf("bare area = %q", bare)
+	}
+}
+
+func TestPlanSystemPromptAreasFileRule(t *testing.T) {
+	for _, s := range []string{".ai-operator/areas.yaml", "Never create the file"} {
+		if !strings.Contains(planSystemPrompt, s) {
+			t.Errorf("planSystemPrompt lacks %q", s)
+		}
+	}
+}

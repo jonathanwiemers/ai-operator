@@ -60,6 +60,11 @@ named, and leave it empty otherwise.
 
 Put the project's house rules, which the turn lists, into Constraints.
 
+When the checkout has .ai-operator/areas.yaml and the milestone adds a
+user-visible feature or moves the code of one, add a requirement that updates
+that file (the area's name, description and paths). Never create the file
+unless the owner asks for it.
+
 You only read and write text. Never create, push, comment on or change
 anything (no commits, no issues, no milestones, no GitLab calls that write):
 you cannot, and you must never claim you did. The owner creates the
@@ -195,6 +200,7 @@ type planTurnInput struct {
 	GitLab      string          // read-only GitLab context (milestones, issues, MRs)
 	FirstTurn   bool            // first turn of the engine session
 	Title       string          // the plan's title, sent on the first turn
+	Area        *aiv1.PlanArea  // the area the plan was started for, sent on the first turn
 	Untitled    bool            // the plan has no title yet: ask for one
 	Drafts      []planDraftLine // the plan's drafts, in list order
 	MaxMRLines  int             // the project's size budget per MR, 0 for none
@@ -240,12 +246,44 @@ func renderPlanTargets(targets []planTarget) string {
 		"Name one in a draft's companions only when a requirement changes a file in it:\n\n" + companionList(targets) + "\n"
 }
 
+// renderPlanArea renders the prompt's ## Area section. The area comes from a
+// repo file, so its fields appear only as values.
+func renderPlanArea(a aiv1.PlanArea) string {
+	var b strings.Builder
+	b.WriteString("## Area\n\nThe owner started this plan for one area of the project.\n" +
+		"Read its paths first and keep the milestone inside it,\n" +
+		"unless the owner's message says otherwise.\n\n")
+	fmt.Fprintf(&b, "Name: %s\n", oneLine(a.Name))
+	if d := oneLine(a.Description); d != "" {
+		fmt.Fprintf(&b, "Description: %s\n", d)
+	}
+	var paths []string
+	for _, p := range a.Paths {
+		if p = oneLine(p); p != "" {
+			paths = append(paths, p)
+		}
+	}
+	if len(paths) == 0 {
+		b.WriteString("Paths: none listed\n\n")
+		return b.String()
+	}
+	b.WriteString("Paths:\n")
+	for _, p := range paths {
+		fmt.Fprintf(&b, "- `%s`\n", strings.ReplaceAll(p, "`", "'"))
+	}
+	b.WriteString("\n")
+	return b.String()
+}
+
 // buildPlanPrompt builds a plan turn's prompt; the GitLab context is
 // untrusted data between tags it cannot close.
 func buildPlanPrompt(in planTurnInput) string {
 	var b strings.Builder
 	if title := strings.TrimSpace(in.Title); in.FirstTurn && title != "" {
 		fmt.Fprintf(&b, "## Plan\n\nThe plan's title: %s\n\n", title)
+	}
+	if in.FirstTurn && in.Area != nil {
+		b.WriteString(renderPlanArea(*in.Area))
 	}
 	fmt.Fprintf(&b, "## Repository\n\nThe checkout is the default branch %s at %s, fetched just now. Cite file refs at this SHA.\n\n", in.Branch, in.SHA)
 	b.WriteString(houseRules(in.MaxMRLines, in.Constraints))

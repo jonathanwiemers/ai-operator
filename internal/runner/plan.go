@@ -278,7 +278,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	inv := roleInvocation(role, planSystemPrompt, planTools, planTurnSchema, true)
 	inv.Role, inv.Kind, inv.Resume, inv.LogPrompt = "plan", aiv1.CallKindPlan, st.session("plan", role.Engine), spec.Agents.LogPrompts
 	inv.Prompt = buildPlanPrompt(planTurnInput{Message: msg.Text, Refs: planRefList(refs, milestones), Branch: proj.DefaultBranch, SHA: sha, GitLab: gl,
-		FirstTurn: inv.Resume == "", Title: plan.Spec.Title, Drafts: lines, Attachments: files,
+		FirstTurn: inv.Resume == "", Title: plan.Spec.Title, Area: plan.Spec.Area, Drafts: lines, Attachments: files,
 		Untitled:   plan.Spec.Title == "" && plan.Status.Title == "",
 		MaxMRLines: spec.MaxMRLines(), Constraints: spec.HouseConstraints(), Companions: companions,
 		DecisionIDs: planDecisionIDs(plan.Status.Decisions), NextDecisionID: int(plan.Status.DecisionSeq) + 1,
