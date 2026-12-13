@@ -1,0 +1,138 @@
+# The parts of ai-operator a plan can be about. The Desk's New plan page
+# offers them; internal/planarea's TestAreasFile keeps every path real.
+areas:
+  - name: Desk plans
+    description: New plan, the plan page, drafts, the decision wizard, and the plan agent that writes the milestone.
+    paths:
+      - web/src/views/PlanNew.vue
+      - web/src/views/Plan.vue
+      - web/src/views/AllPlans.vue
+      - web/src/components/Plan*.vue
+      - web/src/plan*.ts
+      - internal/ui/plans.go
+      - internal/ui/plan_*.go
+      - internal/planarea
+      - internal/runner/plan.go
+      - internal/runner/plan_*.go
+      - internal/controller/agentplan_*.go
+      - api/v1alpha1/agentplan_types.go
+
+  - name: Desk milestones and issues
+    description: The milestone and issue pages, their queue, timeline, decisions and notes.
+    paths:
+      - web/src/views/Issue.vue
+      - web/src/views/Task.vue
+      - web/src/components/Milestone*.vue
+      - web/src/components/Issue*.vue
+      - web/src/components/Task*.vue
+      - web/src/milestone*.ts
+      - internal/ui/milestone*.go
+      - internal/ui/issue*.go
+      - internal/ui/timeline.go
+      - internal/ui/decisions.go
+
+  - name: Desk Overview and Inbox
+    description: The Overview with its project cards and the Inbox of what needs you.
+    paths:
+      - web/src/views/Dashboard.vue
+      - web/src/views/Inbox.vue
+      - web/src/components/Overview*.vue
+      - web/src/components/Inbox*.vue
+      - web/src/components/Project*.vue
+      - web/src/components/Now*.vue
+      - web/src/overview.ts
+      - web/src/inbox*.ts
+      - internal/ui/overview.go
+      - internal/ui/plan_inbox.go
+      - internal/ui/problems.go
+
+  - name: Metrics and spend
+    description: The Metrics page, the Costs page and the spend you see per project, plan and issue.
+    paths:
+      - web/src/views/Metrics.vue
+      - web/src/components/Metrics*.vue
+      - web/src/components/Spend*.vue
+      - web/src/components/Cost*.vue
+      - web/src/metrics*.ts
+      - web/src/spend.ts
+      - web/src/costs.ts
+      - internal/ui/metrics*.go
+      - internal/ui/spend.go
+      - internal/ui/cost*.go
+      - internal/pricing
+
+  - name: Research
+    description: Research runs you start on the Desk, their sources, results and schedules.
+    paths:
+      - web/src/views/Research*.vue
+      - web/src/components/ResearchResult.vue
+      - internal/ui/research.go
+      - internal/research
+      - internal/runner/research*.go
+      - internal/controller/agentresearch_controller.go
+      - internal/controller/research_resources.go
+      - api/v1alpha1/agentresearch_types.go
+
+  - name: Dependency updates
+    description: Renovate merge requests the operator assesses, merges or hands to a plan.
+    paths:
+      - web/src/views/Dependenc*.vue
+      - web/src/components/Dependenc*.vue
+      - web/src/dependencies.ts
+      - internal/ui/dependenc*.go
+      - internal/controller/dependencies*.go
+      - internal/runner/implement_dependency*.go
+      - internal/runner/plan_dependency.go
+      - api/v1alpha1/agentproject_dependencies_types.go
+      - api/v1alpha1/agenttask_dependencies_types.go
+
+  - name: Autopilot and the runner
+    description: How the operator takes a milestone's issues through implementation, review, CI and merge.
+    paths:
+      - internal/controller/autopilot*.go
+      - internal/controller/agenttask_controller.go
+      - internal/controller/agentproject_controller.go
+      - internal/controller/agentproject_implement.go
+      - internal/controller/queue*.go
+      - internal/controller/ci*.go
+      - internal/runner/implement*.go
+      - internal/runner/runner.go
+      - internal/runner/engine.go
+      - internal/runner/session*.go
+      - api/v1alpha1/agenttask_autopilot_types.go
+      - api/v1alpha1/agenttask_types.go
+      - api/v1alpha1/agentproject_types.go
+
+  - name: Pilot
+    description: The pilot that watches a project, answers your questions and acts on its milestones.
+    paths:
+      - internal/controller/pilot*.go
+      - internal/runner/pilot*.go
+      - internal/runner/prompts_pilot.go
+      - internal/ui/chat.go
+      - web/src/pilotCommandLine.ts
+      - web/src/components/LoosePilotChat.vue
+      - web/src/components/cockpit
+      - api/v1alpha1/pilot.go
+      - api/v1alpha1/agenttask_pilot_types.go
+
+  - name: Helm chart
+    description: Installing and configuring the operator and the Desk with Helm.
+    paths:
+      - charts/ai-operator/Chart.yaml
+      - charts/ai-operator/values.yaml
+      - charts/ai-operator/README.md
+      - charts/ai-operator/templates
+      - charts/ai-operator/files
+
+  - name: Docs
+    description: "The documentation: getting started, guides, reference, concepts and specs."
+    paths:
+      - docs/README.md
+      - docs/getting-started
+      - docs/guides
+      - docs/reference
+      - docs/concepts
+      - docs/contributing
+      - docs/specs
+      - internal/docscheck
