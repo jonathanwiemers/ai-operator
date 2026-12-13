@@ -58,6 +58,15 @@ create the project*. After 10 minutes without it, the plan fails with "The
 project set did not create *name*: *reason*". The project stays active
 while it has a plan, see [Project sets](project-sets.md#active-and-dormant).
 
+### Start from an area
+
+The optional *Area* field under *Project* lists the
+[areas](../concepts/glossary.md#area) the project names in its repo.
+*General* is the default and has no area. Pick one, and the plan agent
+reads that part first and keeps the milestone inside it; the plan page
+shows an *Area: name* badge. Without the
+[areas file](../reference/areas-file.md), only *General* shows.
+
 ### Draft a series of milestones
 
 One plan can draft several milestones that build on each other, for

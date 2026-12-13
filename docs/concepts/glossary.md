@@ -14,6 +14,10 @@ The Kubernetes resource you write once per GitLab project: which project, which 
 
 A prepaid amount an [engine](#engine)'s credential gets each month, such as the $100 of Claude API credit of a plan. See [Use a monthly API credit](../guides/budgets-and-spend.md#use-a-monthly-api-credit).
 
+### Area
+
+A named part of a project, such as "Billing", that a plan can be about. A project lists its areas in `.ai-operator/areas.yaml`, and New plan offers them in the *Area* field. Not the same as the Desk sections you may see. See [Areas file](../reference/areas-file.md).
+
 ### Arm
 
 One variant of an [experiment](#experiment): a name and the implementer

@@ -138,7 +138,8 @@ exists in GitLab.
 |-----------------|---------|-------|
 | `GET /api/v1/plans` | The plans of every project you may see, last active first, and those projects, plus the dormant projects of your sets, with whether you may start plans in them. `?project=namespace/name` narrows both to one project. | see, Desk chat |
 | `GET /api/v1/projects/{namespace}/{name}/plans/{plan}` | One plan with its drafts. | see, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans` | Start a plan with `{"message": "…", "title": "…", "source": {…}}`. `message` is required and becomes the plan's first chat message; `title` and `source` are optional. | `steer`, Desk chat |
+| `POST /api/v1/projects/{namespace}/{name}/plans` | Start a plan with `{"message": "…", "title": "…", "source": {…}, "area": {…}}`. `message` is required and becomes the plan's first chat message; `title`, `source` and `area` are optional. | `steer`, Desk chat |
+| `GET /api/v1/projects/{namespace}/{name}/plans/areas` | The areas the project offers in its [areas file](areas-file.md): `{areas, file, found, warning?}`. It reads the file with your own GitLab token each time. `found` is false without the file; `warning` names the first error of a broken file, and `areas` is then empty. | `steer`, Desk chat, GitLab connected |
 | `DELETE /api/v1/projects/{namespace}/{name}/plans/{plan}` | Delete a plan. | `steer`, Desk chat |
 | `PUT /api/v1/projects/{namespace}/{name}/plans/{plan}/draft` | Save your edit of the draft `key`. | `steer`, Desk chat |
 | `DELETE /api/v1/projects/{namespace}/{name}/plans/{plan}/drafts/{key}` | Remove a draft that has no milestone. | `steer`, Desk chat |
@@ -168,6 +169,8 @@ will get, and the plan endpoints work as for any project. A plan has
 create the project". Until the set creates the project, only `GET` plan,
 `GET` and `POST` chat, `DELETE` plan and `POST …/plans` work; every other
 plan endpoint answers `409` with "waiting for the project set to create the project".
+
+`area: {"name": "…", "description": "…", "paths": […]}` starts a plan in one [area](../concepts/glossary.md#area). The plan keeps a copy that never changes. A missing or `null` area means General. An area that breaks the limits of the [areas file](areas-file.md) answers `400` with `field: area`.
 
 `source: {"dependencyUpdate": {"mr": 750}}` starts a plan from a Renovate merge request: the plan keeps `mr`, `sourceBranch` and `assessedSHA`, and the link never changes. The merge request must be an assessed entry of the project's Dependencies page without a queue fix, or the answer is `400` with `field: source`. While another live plan links it, the answer is `409` naming that plan. A plan then has `source.dependencyUpdate` with `mr`, plus `title` and `url` in `GET …/plans/{plan}`. On `GET /api/v1/dependencies`, each project has `canPlan`: whether you may start plans in it, whatever its `agents.chat` says, and `chatOff`: you could otherwise check now and act on its rows, but the project has `agents.chat: false`.
 

@@ -1,8 +1,8 @@
 # Areas file
 
 This page describes `.ai-operator/areas.yaml`, the file a project adds to
-its default branch to name the areas of the project a
-[plan](../concepts/glossary.md) can be about. On the Desk's **New
+its default branch to name the [areas](../concepts/glossary.md#area) of the project a
+[plan](../concepts/glossary.md#milestone) can be about. On the Desk's **New
 plan** page the **Area** field lists them. General, the default, stores no
 area.
 
@@ -11,15 +11,18 @@ area.
 ```yaml
 areas:
   - name: Billing
-    description: Invoices, payments and the customer's billing page.
+    description: Invoices, payments and the billing page.
     paths:
-      - src/billing
-      - src/billing-page
-      - docs/billing.md
+      - app/billing
+      - app/pages/billing*.vue
   - name: Search
     description: The search box and its index.
     paths:
-      - src/search
+      - app/search
+  - name: Docs
+    description: The user guides and reference.
+    paths:
+      - docs
 ```
 
 ## Fields and limits
