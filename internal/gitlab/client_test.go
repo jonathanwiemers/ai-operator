@@ -668,6 +668,56 @@ func TestListRepositoryTree(t *testing.T) {
 	}
 }
 
+func TestGetRawFile(t *testing.T) {
+	var got string
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.EscapedPath()
+		if r.URL.RawQuery != "" {
+			got += "?" + r.URL.RawQuery
+		}
+		if r.URL.EscapedPath() != "/api/v4/projects/group%2Fapp/repository/files/.ai-operator%2Fareas.yaml/raw" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"404 File Not Found"}`))
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "tok")
+	ctx := context.Background()
+
+	body = []byte("areas: []")
+	b, err := c.GetRawFile(ctx, "group/app", ".ai-operator/areas.yaml", "", 64)
+	if err != nil || string(b) != "areas: []" {
+		t.Fatalf("empty ref: %q %v", b, err)
+	}
+	if got != "/api/v4/projects/group%2Fapp/repository/files/.ai-operator%2Fareas.yaml/raw" {
+		t.Fatalf("empty ref request %s", got)
+	}
+
+	body = []byte("ok")
+	if _, err := c.GetRawFile(ctx, "group/app", ".ai-operator/areas.yaml", "main", 64); err != nil {
+		t.Fatalf("with ref: %v", err)
+	}
+	if got != "/api/v4/projects/group%2Fapp/repository/files/.ai-operator%2Fareas.yaml/raw?ref=main" {
+		t.Fatalf("ref request %s", got)
+	}
+
+	body = bytes.Repeat([]byte("x"), 10)
+	if b, err := c.GetRawFile(ctx, "group/app", ".ai-operator/areas.yaml", "", 10); err != nil || len(b) != 10 {
+		t.Fatalf("exactly max: %d %v", len(b), err)
+	}
+	body = bytes.Repeat([]byte("x"), 11)
+	if _, err := c.GetRawFile(ctx, "group/app", ".ai-operator/areas.yaml", "", 10); !errors.Is(err, ErrFileTooLarge) {
+		t.Fatalf("want ErrFileTooLarge, got %v", err)
+	}
+
+	if _, err := c.GetRawFile(ctx, "group/app", "missing.yaml", "", 64); StatusCode(err) != 404 {
+		t.Fatalf("want 404, got %v", err)
+	}
+}
+
 func TestListTags(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

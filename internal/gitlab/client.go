@@ -68,6 +68,9 @@ type API interface {
 	ListIssueStateEvents(ctx context.Context, project string, iid int64) ([]StateEvent, error)
 	ListIssueLabelEvents(ctx context.Context, project string, iid int64) ([]LabelEvent, error)
 	ListRepositoryTree(ctx context.Context, project, path, ref string, recursive bool) ([]TreeEntry, error)
+	// GetRawFile returns the content of the file at path on ref ("" means the
+	// project's default branch). A file larger than max bytes is an error.
+	GetRawFile(ctx context.Context, project, path, ref string, max int64) ([]byte, error)
 	ListTags(ctx context.Context, project string, opts ListTagsOptions) ([]Tag, error)
 	ListCommitRefs(ctx context.Context, project, sha, refType string) ([]CommitRef, error)
 	ListIssueLinks(ctx context.Context, project string, iid int64) ([]LinkedIssue, error)
@@ -333,6 +336,10 @@ type request struct {
 // ErrTooLarge is returned by DownloadUpload when the file is larger than
 // the caller's limit.
 var ErrTooLarge = errors.New("gitlab: download exceeds the size limit")
+
+// ErrFileTooLarge is returned by GetRawFile when the file is larger than
+// the caller's limit.
+var ErrFileTooLarge = errors.New("gitlab: file exceeds the size limit")
 
 // call sends r, retrying as retryState.next says, and decodes a 2xx body
 // into out.
@@ -818,6 +825,28 @@ func (c *Client) ListRepositoryTree(ctx context.Context, project, path, ref stri
 		q.Set("recursive", "true")
 	}
 	return list[TreeEntry](ctx, c, projectPath(project)+"/repository/tree", q)
+}
+
+// GetRawFile returns the content of the file at path on ref. An empty ref
+// omits the query parameter so GitLab uses the project's default branch. A
+// file larger than max bytes fails with an error wrapping ErrFileTooLarge.
+func (c *Client) GetRawFile(ctx context.Context, project, path, ref string, max int64) ([]byte, error) {
+	if max <= 0 {
+		return nil, errors.New("gitlab: GetRawFile needs a positive limit")
+	}
+	// PathEscape keeps "." and encodes "/" as %2F; concatenate so url.URL
+	// does not decode the escapes again (same as projectPath).
+	filePath := projectPath(project) + "/repository/files/" + url.PathEscape(path) + "/raw"
+	u := c.baseURL + filePath
+	if ref != "" {
+		u += "?" + url.Values{"ref": {ref}}.Encode()
+	}
+	var data []byte
+	_, err := c.call(ctx, request{method: http.MethodGet, url: u, path: filePath, safe: true, maxBody: max}, &data)
+	if errors.Is(err, ErrTooLarge) {
+		return nil, fmt.Errorf("%w", ErrFileTooLarge)
+	}
+	return data, err
 }
 
 // ListTags lists the newest tags of the project's repository (by update),

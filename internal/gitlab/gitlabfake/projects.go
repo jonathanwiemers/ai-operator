@@ -539,6 +539,14 @@ func (p *Projects) ListRepositoryTree(ctx context.Context, project, path, ref st
 	return f.ListRepositoryTree(ctx, project, path, ref, recursive)
 }
 
+func (p *Projects) GetRawFile(ctx context.Context, project, path, ref string, max int64) ([]byte, error) {
+	f, err := p.route(project)
+	if err != nil {
+		return nil, err
+	}
+	return f.GetRawFile(ctx, project, path, ref, max)
+}
+
 func (p *Projects) ListTags(ctx context.Context, project string, opts gitlab.ListTagsOptions) ([]gitlab.Tag, error) {
 	f, err := p.route(project)
 	if err != nil {

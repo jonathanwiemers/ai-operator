@@ -145,6 +145,13 @@ type Fake struct {
 	Files     []string
 	TreeError error
 	TreeLists []string
+	// FileContents is the raw content GetRawFile returns for a path. A path
+	// listed in Files without an entry here reads as empty; any other path
+	// is a 404. RawFileError makes GetRawFile fail (TreeError is unused
+	// there). RawFileReads records the paths GetRawFile was called for.
+	FileContents map[string][]byte
+	RawFileError error
+	RawFileReads []string
 	// Hooks are the project hooks, oldest first; HookWrites records every
 	// write ("add 1001", "edit 1001", "delete 1001"); HookError makes every
 	// hook call fail, e.g. a 403 for a bot without the Maintainer role;

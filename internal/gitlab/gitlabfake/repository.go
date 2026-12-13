@@ -8,6 +8,27 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
+// GetRawFile returns the content of path. ref is ignored. RawFileError, when
+// set, is returned first so callers can make the read fail like GitLab.
+func (f *Fake) GetRawFile(_ context.Context, _, path, _ string, max int64) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.RawFileReads = append(f.RawFileReads, path)
+	if f.RawFileError != nil {
+		return nil, f.RawFileError
+	}
+	if data, ok := f.FileContents[path]; ok {
+		if int64(len(data)) > max {
+			return nil, gitlab.ErrFileTooLarge
+		}
+		return slices.Clone(data), nil
+	}
+	if slices.Contains(f.Files, path) {
+		return []byte{}, nil
+	}
+	return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: "repository/files/…/raw", Body: `{"message":"404 File Not Found"}`}
+}
+
 // labelEvent records a label change by a user; f.mu is held.
 func (f *Fake) labelEvent(iid int64, by gitlab.User, label, action string) {
 	if f.LabelEvents == nil {
