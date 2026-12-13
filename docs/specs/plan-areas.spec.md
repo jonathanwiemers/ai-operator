@@ -46,3 +46,4 @@ Milestone: Desk: start a plan from an area of the project. Ran on autopilot.
 
 ## Steering log
 
+- 2026-12-13, R7 (#1114): companion merge requests in `jo.wiemers/bloop` and `jo.wiemers/lintel` add `.ai-operator/areas.yaml` and nothing else, each checked with `TestAreasFile` against its checkout. Bloop has 15 areas (one per game, plus the client, lobby and tables, protocol and networking, deployment and docs); lintel has 12, one per feature plus deployment and docs. The merge requests are opened with this issue, so their numbers are not known here.
