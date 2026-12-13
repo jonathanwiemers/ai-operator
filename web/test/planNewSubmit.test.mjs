@@ -66,3 +66,14 @@ test("source is passed through to create", async () => {
   const r = await startPlan({ files: [], message: "m", title: "", source, upload: async () => ({ markdown: "" }), create: async (b) => b });
   assert.deepEqual(r.plan, { message: "m", source });
 });
+
+test("an area is sent when one is picked, and no area key without one", async () => {
+  const area = { name: "Desk plans", description: "New plan and the plan page", paths: ["web/src/views/Plan.vue"] };
+  const create = async (b) => b;
+  const upload = async () => ({ markdown: "" });
+  const withArea = await startPlan({ files: [], message: "m", title: "", area, upload, create });
+  assert.deepEqual(withArea.plan, { message: "m", area });
+  const general = await startPlan({ files: [], message: "m", title: "", area: undefined, upload, create });
+  assert.deepEqual(general.plan, { message: "m" });
+  assert.equal("area" in general.plan, false);
+});

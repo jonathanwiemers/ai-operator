@@ -2,6 +2,7 @@
 // and files", R8): the files upload first, in order, then the plan is created
 // with their links in the first message. A failed upload creates no plan.
 import { bodyTooLong, uploadAll, withAttachments } from "./attachments.ts";
+import type { PlanArea } from "./generated/api.ts";
 
 // PlanSourceBody is the source of a create: a Renovate merge request.
 type PlanSourceBody = { dependencyUpdate: { mr: number } };
@@ -16,13 +17,16 @@ export async function startPlan<P>(args: {
   upload: (f: File) => Promise<{ markdown: string }>;
   // source links the plan to a Renovate merge request (POST …/plans).
   source?: PlanSourceBody;
+  // area is the part of the project the plan is about; unset is General.
+  area?: PlanArea;
   create: (body: {
     message: string;
     title?: string;
     source?: PlanSourceBody;
+    area?: PlanArea;
   }) => Promise<P>;
 }): Promise<StartPlanResult<P>> {
-  const { files, message, upload, create, source } = args;
+  const { files, message, upload, create, source, area } = args;
   const title = args.title.trim();
   let body = message;
   if (files.length) {
@@ -42,6 +46,7 @@ export async function startPlan<P>(args: {
       message: body,
       ...(title ? { title } : {}),
       ...(source ? { source } : {}),
+      ...(area ? { area } : {}),
     }),
   };
 }

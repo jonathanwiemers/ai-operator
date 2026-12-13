@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { deletePlan, getPlan, LoginRequiredError, NotFoundError, raisePlanBudget } from '../client'
 import { planPhaseTone, planSpendLabel, planStatusMessage, planTitle, raiseBudgetError } from '../planRows'
 import { planPaneTab, planPaneTabs, planTabs, tabFromQuery, tabQuery, type PlanPaneTab, type PlanTab } from '../streamTabs'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
@@ -129,6 +130,18 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
         </template>
         <span v-if="view.source?.dependencyUpdate" class="block" data-plan-from>
           From <ExtLink :href="view.source.dependencyUpdate.url">Renovate !{{ view.source.dependencyUpdate.mr }}</ExtLink>
+        </span>
+        <!-- The area the plan was started for (spec plan-areas, R4); its text is plain. -->
+        <span v-if="view.area" class="mt-1 block">
+          <UBadge
+            color="neutral"
+            variant="subtle"
+            size="sm"
+            :label="`Area: ${view.area.name}`"
+            :title="view.area.description"
+            :ui="{ label: '[overflow-wrap:anywhere] whitespace-normal' }"
+            data-plan-area
+          />
         </span>
       </template>
       <!-- Raise budget is the one action; Delete is in ⋯. -->

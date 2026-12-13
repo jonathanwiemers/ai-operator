@@ -6,12 +6,14 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
+import ULink from '@nuxt/ui/components/Link.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, createPlan, getDependencies, getPlans } from '../client'
+import { ApiError, createPlan, getDependencies, getPlans, planAreas } from '../client'
+import type { PlanArea } from '../generated/api'
 import { plannable, projectKey } from '../dependencies'
 import { planPrefill } from '../planFromDependency'
 import ExtLink from '../components/ExtLink.vue'
@@ -34,7 +36,7 @@ import { planStartGroups, planStartMenuItems } from '../planStart'
 // The server's limit of a chat message (internal/ui/chat.go); it checks it again.
 const maxMessage = 16384
 // The fields the server may name in a 400; other errors show by the button.
-const fields = ['project', 'message', 'title', 'source'] as const
+const fields = ['project', 'message', 'title', 'source', 'area'] as const
 type Field = (typeof fields)[number]
 
 const route = useRoute()
@@ -97,6 +99,52 @@ watch(project, (p) => {
   if (p && source.value && p !== source.value.project) dropSource()
 })
 
+// The Area field (spec plan-areas, R4): General, which sends no area, or
+// one area of the picked project's areas file. Picking a project loads its
+// areas and resets the field; only the answer for the project still picked
+// is applied. No file, a broken one or a failed load offer General only.
+const general = 'General'
+const areasDoc = 'https://github.com/jonathanwiemers/ai-operator/blob/main/docs/reference/areas-file.md'
+const areas = ref<PlanArea[]>([])
+const areaName = ref<string | undefined>(general)
+const areasLoading = ref(false)
+const areasMissing = ref(false)
+const areasNote = ref<string | null>(null)
+const areaItems = computed(() => [
+  { label: general, value: general },
+  ...areas.value.map((a) => ({ label: a.name, value: a.name, description: a.description })),
+])
+const area = computed(() => areas.value.find((a) => a.name === areaName.value))
+let areasFor: string | undefined
+async function loadAreas(key: string) {
+  const p = offered.value.find((i) => i.value === key)
+  areasFor = key
+  areas.value = []
+  areasMissing.value = false
+  areasNote.value = null
+  delete errors.area
+  if (!p) return
+  areaName.value = undefined
+  areasLoading.value = true
+  try {
+    const v = await planAreas(p.namespace, p.name)
+    if (areasFor !== key) return
+    areas.value = v.areas ?? []
+    areasMissing.value = !v.found
+    areasNote.value = v.warning || null
+  } catch (e) {
+    if (areasFor === key) areasNote.value = errorMessage(e)
+  } finally {
+    if (areasFor === key) {
+      areasLoading.value = false
+      areaName.value = general
+    }
+  }
+}
+watch(project, (p) => {
+  if (p) void loadAreas(p)
+})
+
 // Paste and drop on the message field add files, as in the plan chat's composer.
 function onPaste(ev: ClipboardEvent) {
   const list = [...(ev.clipboardData?.files ?? [])]
@@ -130,6 +178,7 @@ async function submit() {
       message: message.value,
       title: title.value,
       source: source.value ? { dependencyUpdate: { mr: source.value.mr } } : undefined,
+      area: area.value,
       upload: (f) => uploadPlanFile(p.namespace, p.name, f),
       create: (body) => createPlan(p.namespace, p.name, body),
     })
@@ -188,6 +237,30 @@ const control = 'text-base/5 tablet:text-sm/5'
           :ui="{ base: control, item: 'min-h-11 tablet:min-h-0' }"
           data-plan-project
         />
+      </UFormField>
+
+      <UFormField label="Area" name="area" hint="Optional; the part of the project this plan is about" :error="errors.area" :ui="fieldUI">
+        <USelectMenu
+          v-model="areaName"
+          :items="areaItems"
+          value-key="value"
+          :filter-fields="['label', 'description']"
+          :disabled="areasLoading"
+          :placeholder="areasLoading ? 'Loading areas…' : general"
+          :search-input="{ placeholder: 'Search areas…', ui: { base: control } }"
+          trailing-icon="i-lucide-chevron-down"
+          selected-icon="i-lucide-check"
+          class="min-h-11 w-full tablet:min-h-0"
+          :ui="{ base: control, item: 'min-h-11 tablet:min-h-0', itemDescription: '[overflow-wrap:anywhere] whitespace-normal' }"
+          data-plan-area-select
+        />
+        <template v-if="areasMissing || areasNote" #help>
+          <span v-if="areasMissing" data-plan-area-hint>
+            This project offers no areas yet. Add <code>.ai-operator/areas.yaml</code> to its default branch.
+            <ULink :to="areasDoc" target="_blank" external class="underline">How to add areas</ULink>
+          </span>
+          <span v-else class="[overflow-wrap:anywhere]" data-plan-area-note>{{ areasNote }}</span>
+        </template>
       </UFormField>
 
       <UAlert

@@ -1,4 +1,5 @@
-import type { ChatPage, InboxItem, PlanListItem, PlanOverview, PlanView } from '../../src/generated/views'
+import type { PlanArea } from '../../src/generated/api'
+import type { ChatPage, InboxItem, PlanAreasView, PlanListItem, PlanOverview, PlanView } from '../../src/generated/views'
 import { ago } from './clock'
 
 // GET /api/v1/plans?project=team-a/shop: one plan per kind of row, with a
@@ -148,7 +149,38 @@ const webChat: ChatPage = {
     },
   ],
 }
+// GET …/plans/areas of the New plan projects: shop offers areas (one without
+// a description, one whose text must stay text), tools-foo has no areas
+// file, and tools-pnpm's file is broken.
+const areasFile = '.ai-operator/areas.yaml'
+export const shopAreas: PlanArea[] = [
+  { name: 'Checkout', description: 'Cart, payment and the confirmation mail', paths: ['src/checkout', 'mail/confirm.tmpl'] },
+  { name: 'Search', description: 'Search box, typo tolerance and the results page', paths: ['src/search'] },
+  { name: 'Refunds', paths: ['src/refunds'] },
+  { name: 'Admin **tools**', description: 'Back office <b>reports</b> and exports', paths: ['admin/*'] },
+]
+const areasAPI: Record<string, PlanAreasView> = {
+  '/projects/team-a/shop/plans/areas': { areas: shopAreas, file: areasFile, found: true },
+  '/projects/team-a/tools-foo/plans/areas': { areas: [], file: areasFile, found: false },
+  '/projects/team-a/tools-pnpm/plans/areas': { areas: [], file: areasFile, found: true, warning: 'areas[3].name is empty' },
+}
+
+// createdPlan is the plan the fixture create (POST …/plans) answers, with
+// the area of its body echoed as the server stores it.
+export function createdPlan(project: string, name: string, body: { message: string; title?: string; area?: PlanArea }): PlanView {
+  return {
+    ...plan({ name, project, title: body.title ?? '', phase: 'Starting', lastActivityAt: ago(0), createdAt: ago(0), spendUSD: '0', tokens: 0 }),
+    ...(body.area ? { area: body.area } : {}),
+    drafts: [],
+    decisions: [],
+    decisionsPending: 0,
+    webSources: [],
+    companionProjects: [],
+  }
+}
+
 export const planAPI: Record<string, unknown> = {
+  ...areasAPI,
   [waitPath]: waitingPlan,
   [`${waitPath}/chat`]: waitingChat,
   [webPath]: webPlan,

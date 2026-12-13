@@ -32,6 +32,7 @@ import type {
   ProblemThread,
   NoteView,
   OverviewView,
+  PlanAreasView,
   PlanOverview,
   PlanDecisionHistoryView,
   PlanMilestoneView,
@@ -54,7 +55,7 @@ import type {
   ThreadResponse,
   TimelineView,
 } from './generated/views'
-import type { ResearchAgent, ResearchDepth, ResearchView } from './generated/api'
+import type { PlanArea, ResearchAgent, ResearchDepth, ResearchView } from './generated/api'
 import type { NoteCommandsResponse } from './generated/views'
 
 // NotePosted answers a posted comment: the note, or the Desk commands it
@@ -103,7 +104,8 @@ function loginRequired(): never {
 
 // get, post and del are the transport, private to this file: a new route
 // gets a function below.
-async function get<T>(path: string): Promise<T> {
+// With serverMessage, a failed answer's {error} becomes the ApiError's message.
+async function get<T>(path: string, opts: { serverMessage?: boolean } = {}): Promise<T> {
   const resp = await fetch(`/api/v1${path}`, {
     headers: { Accept: 'application/json' },
     credentials: 'same-origin',
@@ -113,7 +115,8 @@ async function get<T>(path: string): Promise<T> {
     throw new NotFoundError('not found')
   }
   if (!resp.ok) {
-    throw new ApiError(`The server answered ${resp.status}.`, resp.status)
+    const data = opts.serverMessage ? ((await resp.json().catch(() => ({}))) as { error?: string }) : {}
+    throw new ApiError(data.error || `The server answered ${resp.status}.`, resp.status)
   }
   return (await resp.json()) as T
 }
@@ -416,9 +419,15 @@ export function getPlanDecisionHistory(namespace: string, name: string, plan: st
 export function createPlan(
   namespace: string,
   name: string,
-  body: { title?: string; message: string; source?: { dependencyUpdate: { mr: number } } },
+  body: { title?: string; message: string; source?: { dependencyUpdate: { mr: number } }; area?: PlanArea },
 ): Promise<PlanView> {
   return post(planPath(namespace, name), body)
+}
+// planAreas: GET …/plans/areas, the areas New plan offers for a project
+// (its areas file on the default branch). A failure carries the server's
+// reason (e.g. connect your GitLab account first), shown under the field.
+export function planAreas(namespace: string, name: string): Promise<PlanAreasView> {
+  return get(`${planPath(namespace, name)}/areas`, { serverMessage: true })
 }
 export function deletePlan(namespace: string, name: string, plan: string): Promise<void> {
   return del(planPath(namespace, name, plan))
