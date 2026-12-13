@@ -455,3 +455,66 @@ func TestCreatePlanMessage(t *testing.T) {
 		t.Errorf("plans: %d %v", len(list.Items), err)
 	}
 }
+
+func TestCreatePlanArea(t *testing.T) {
+	env := planCreateEnv(t, "leads")
+	area := map[string]any{"name": " Desk plans ", "description": "The plan pages", "paths": []string{"web/src/views", "internal/ui/plans*.go"}}
+	code, out := env.postJSON(t, shopPlans, map[string]any{"message": "plan", "area": area})
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	want := map[string]any{"name": "Desk plans", "description": "The plan pages", "paths": []any{"web/src/views", "internal/ui/plans*.go"}}
+	if !reflect.DeepEqual(out["area"], want) {
+		t.Errorf("view area: %v", out["area"])
+	}
+	var pl aiv1.AgentPlan
+	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: out["name"].(string)}, &pl); err != nil {
+		t.Fatal(err)
+	}
+	if a := pl.Spec.Area; a == nil || a.Name != "Desk plans" || len(a.Paths) != 2 {
+		t.Errorf("stored area: %+v", a)
+	}
+
+	// General: no area or null stores nil, and the view has no area key.
+	for name, body := range map[string]map[string]any{"missing": {"message": "plan"}, "null": {"message": "plan", "area": nil}} {
+		code, out := env.postJSON(t, shopPlans, body)
+		if code != http.StatusCreated {
+			t.Fatalf("%s: %d %v", name, code, out)
+		}
+		if _, has := out["area"]; has {
+			t.Errorf("%s: view has an area: %v", name, out["area"])
+		}
+		var pl aiv1.AgentPlan
+		if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: out["name"].(string)}, &pl); err != nil {
+			t.Fatal(err)
+		}
+		if pl.Spec.Area != nil {
+			t.Errorf("%s: stored %+v", name, pl.Spec.Area)
+		}
+	}
+
+	var plans aiv1.AgentPlanList
+	if err := env.reader.List(context.Background(), &plans); err != nil {
+		t.Fatal(err)
+	}
+	before := len(plans.Items)
+	for name, a := range map[string]map[string]any{
+		"empty name":  {"name": " "},
+		"general":     {"name": "General"},
+		"dot dot":     {"name": "A", "paths": []string{"a/../b"}},
+		"21 paths":    {"name": "A", "paths": make([]string, 21)},
+		"long name":   {"name": strings.Repeat("a", 61)},
+		"two lines":   {"name": "A", "description": "x\ny"},
+		"leading dir": {"name": "A", "paths": []string{"/etc"}},
+	} {
+		if code, out := env.postJSON(t, shopPlans, map[string]any{"message": "plan", "area": a}); code != http.StatusBadRequest || out["field"] != "area" {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+	}
+	if err := env.reader.List(context.Background(), &plans); err != nil {
+		t.Fatal(err)
+	}
+	if len(plans.Items) != before {
+		t.Errorf("plans after refusals: %d, want %d", len(plans.Items), before)
+	}
+}

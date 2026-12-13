@@ -8,6 +8,7 @@ import (
 
 // AgentPlanSpec is one milestone-planning conversation the Desk started.
 // +kubebuilder:validation:XValidation:rule="has(self.source) == has(oldSelf.source) && (!has(self.source) || self.source == oldSelf.source)",message="spec.source is immutable"
+// +kubebuilder:validation:XValidation:rule="has(self.area) == has(oldSelf.area) && (!has(self.area) || self.area == oldSelf.area)",message="spec.area is immutable"
 type AgentPlanSpec struct {
 	// ProjectRef names the AgentProject in the same namespace.
 	// +kubebuilder:validation:MinLength=1
@@ -31,6 +32,10 @@ type AgentPlanSpec struct {
 	// Source is what the plan was started from; immutable.
 	// +optional
 	Source *PlanSource `json:"source,omitempty"`
+	// Area is the area of the project the plan was started for; nil is
+	// General. Immutable.
+	// +optional
+	Area *PlanArea `json:"area,omitempty"`
 }
 
 // PlanSource is what a plan was started from. Exactly one kind is set.

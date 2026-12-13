@@ -36,6 +36,7 @@ export interface Condition {
 /**
  * AgentPlanSpec is one milestone-planning conversation the Desk started.
  * +kubebuilder:validation:XValidation:rule="has(self.source) == has(oldSelf.source) && (!has(self.source) || self.source == oldSelf.source)",message="spec.source is immutable"
+ * +kubebuilder:validation:XValidation:rule="has(self.area) == has(oldSelf.area) && (!has(self.area) || self.area == oldSelf.area)",message="spec.area is immutable"
  */
 export interface AgentPlanSpec {
   /**
@@ -72,6 +73,12 @@ export interface AgentPlanSpec {
    * +optional
    */
   source?: PlanSource;
+  /**
+   * Area is the area of the project the plan was started for; nil is
+   * General. Immutable.
+   * +optional
+   */
+  area?: PlanArea;
 }
 /**
  * PlanSource is what a plan was started from. Exactly one kind is set.

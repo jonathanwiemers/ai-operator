@@ -57,7 +57,7 @@ func TestPlanSourceSchema(t *testing.T) {
 // the API server does on update.
 func TestPlanSourceImmutable(t *testing.T) {
 	crd := loadCRD(t, "agentplans")
-	if v := crd.structural.Properties["spec"].XValidations; len(v) != 1 || v[0].Message != "spec.source is immutable" {
+	if v := crd.structural.Properties["spec"].XValidations; len(v) != 2 || v[0].Message != "spec.source is immutable" {
 		t.Fatalf("rule: %+v", v)
 	}
 	validator := cel.NewValidator(crd.structural, true, 1_000_000)
@@ -97,6 +97,60 @@ func TestPlanSourceImmutable(t *testing.T) {
 	obj, _ := crd.admit(planObj(src))
 	if celErrs, _ := validator.Validate(context.Background(), field.NewPath(""), crd.structural, obj, nil, 10_000_000); len(celErrs) > 0 {
 		t.Errorf("create: %v", celErrs)
+	}
+}
+
+// TestPlanAreaImmutable evaluates the area rule of AgentPlanSpec like the API
+// server does on update.
+func TestPlanAreaImmutable(t *testing.T) {
+	crd := loadCRD(t, "agentplans")
+	found := false
+	for _, v := range crd.structural.Properties["spec"].XValidations {
+		found = found || v.Message == "spec.area is immutable"
+	}
+	if !found {
+		t.Fatalf("rule missing: %+v", crd.structural.Properties["spec"].XValidations)
+	}
+	validator := cel.NewValidator(crd.structural, true, 1_000_000)
+	if validator == nil {
+		t.Fatal("no CEL validator for the CRD")
+	}
+	withArea := func(a map[string]any, msgs ...string) map[string]any {
+		o := planObj(nil, msgs...)
+		if a != nil {
+			o["spec"].(map[string]any)["area"] = a
+		}
+		return o
+	}
+	desk := map[string]any{"name": "Desk plans", "description": "The plan pages", "paths": []any{"web/src/views"}}
+	other := map[string]any{"name": "Docs", "paths": []any{"docs"}}
+	for _, tc := range []struct {
+		name     string
+		old, new map[string]any
+		reject   bool
+	}{
+		{"add", withArea(nil), withArea(desk), true},
+		{"remove", withArea(desk), withArea(nil), true},
+		{"change", withArea(desk), withArea(other), true},
+		{"change paths", withArea(desk), withArea(map[string]any{"name": "Desk plans", "description": "The plan pages", "paths": []any{"web"}}), true},
+		{"keep, chat changes", withArea(desk), withArea(desk, "hello"), false},
+		{"none, chat changes", withArea(nil), withArea(nil, "hello"), false},
+	} {
+		oldObj, errs := crd.admit(tc.old)
+		if len(errs) > 0 {
+			t.Fatalf("%s: old: %v", tc.name, errs)
+		}
+		newObj, errs := crd.admit(tc.new)
+		if len(errs) > 0 {
+			t.Fatalf("%s: new: %v", tc.name, errs)
+		}
+		celErrs, _ := validator.Validate(context.Background(), field.NewPath(""), crd.structural, newObj, oldObj, 10_000_000)
+		if rejected := len(celErrs) > 0; rejected != tc.reject {
+			t.Errorf("%s: errors %v, want rejected %v", tc.name, celErrs, tc.reject)
+		}
+		if tc.reject && (len(celErrs) != 1 || !strings.Contains(celErrs[0].Error(), "spec.area is immutable")) {
+			t.Errorf("%s: message %v", tc.name, celErrs)
+		}
 	}
 }
 

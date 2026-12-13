@@ -55,6 +55,32 @@ spec:
             description: AgentPlanSpec is one milestone-planning conversation the
               Desk started.
             properties:
+              area:
+                description: |-
+                  Area is the area of the project the plan was started for; nil is
+                  General. Immutable.
+                properties:
+                  description:
+                    description: Description is the area's one-line description.
+                    maxLength: 200
+                    type: string
+                  name:
+                    description: Name is the area's one-line name, unique in the file.
+                    maxLength: 60
+                    minLength: 1
+                    type: string
+                  paths:
+                    description: |-
+                      Paths are the repo-relative files and folders the area lives in; they
+                      may use path.Match patterns within one segment.
+                    items:
+                      maxLength: 200
+                      type: string
+                    maxItems: 20
+                    type: array
+                required:
+                - name
+                type: object
               chatMessages:
                 description: |-
                   ChatMessages are the Desk messages the operator handed to the plan's
@@ -201,6 +227,9 @@ spec:
             - message: spec.source is immutable
               rule: has(self.source) == has(oldSelf.source) && (!has(self.source)
                 || self.source == oldSelf.source)
+            - message: spec.area is immutable
+              rule: has(self.area) == has(oldSelf.area) && (!has(self.area) || self.area
+                == oldSelf.area)
           status:
             description: |-
               AgentPlanStatus is the plan's drafts, their milestones once created, and

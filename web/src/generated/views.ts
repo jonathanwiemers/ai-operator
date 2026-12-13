@@ -1804,6 +1804,10 @@ export interface PlanListItem {
    * Source is what the plan was started from, nil for a plain plan.
    */
   source?: PlanSourceView;
+  /**
+   * Area is the area the plan was started for, nil for General.
+   */
+  area?: aiv1.PlanArea;
 }
 /**
  * PlanCreatedMilestone is a milestone created from one of a plan's drafts.
