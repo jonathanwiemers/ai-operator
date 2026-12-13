@@ -41,6 +41,24 @@ type PlanSource struct {
 	DependencyUpdate *PlanDependencyUpdate `json:"dependencyUpdate,omitempty"`
 }
 
+// PlanArea is one area of a project, from its .ai-operator/areas.yaml.
+type PlanArea struct {
+	// Name is the area's one-line name, unique in the file.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=60
+	Name string `json:"name"`
+	// Description is the area's one-line description.
+	// +kubebuilder:validation:MaxLength=200
+	// +optional
+	Description string `json:"description,omitempty"`
+	// Paths are the repo-relative files and folders the area lives in; they
+	// may use path.Match patterns within one segment.
+	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MaxLength=200
+	// +optional
+	Paths []string `json:"paths,omitempty"`
+}
+
 // PlanDependencyUpdate is the Renovate merge request a plan was started from,
 // as assessed when the plan was created.
 type PlanDependencyUpdate struct {

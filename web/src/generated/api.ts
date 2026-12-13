@@ -85,6 +85,31 @@ export interface PlanSource {
   dependencyUpdate?: PlanDependencyUpdate;
 }
 /**
+ * PlanArea is one area of a project, from its .ai-operator/areas.yaml.
+ */
+export interface PlanArea {
+  /**
+   * Name is the area's one-line name, unique in the file.
+   * +kubebuilder:validation:MinLength=1
+   * +kubebuilder:validation:MaxLength=60
+   */
+  name: string;
+  /**
+   * Description is the area's one-line description.
+   * +kubebuilder:validation:MaxLength=200
+   * +optional
+   */
+  description?: string;
+  /**
+   * Paths are the repo-relative files and folders the area lives in; they
+   * may use path.Match patterns within one segment.
+   * +kubebuilder:validation:MaxItems=20
+   * +kubebuilder:validation:items:MaxLength=200
+   * +optional
+   */
+  paths?: string[];
+}
+/**
  * PlanDependencyUpdate is the Renovate merge request a plan was started from,
  * as assessed when the plan was created.
  */

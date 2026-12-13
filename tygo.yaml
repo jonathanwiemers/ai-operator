@@ -120,6 +120,7 @@ packages:
       - oneoff.go
       - overview.go
       - pause_exits.go
+      - plan_areas.go
       - plan_decisions.go
       - plan_refs.go
       - plan_source.go
@@ -169,6 +170,7 @@ packages:
       aiv1.PauseResolver: aiv1.PauseResolver
       aiv1.PauseResumeVia: aiv1.PauseResumeVia
       aiv1.PilotActed: aiv1.PilotActed
+      aiv1.PlanArea: aiv1.PlanArea
       aiv1.PlanDecision: aiv1.PlanDecision
       aiv1.PlanDecisionState: aiv1.PlanDecisionState
       aiv1.PlanWebSource: aiv1.PlanWebSource

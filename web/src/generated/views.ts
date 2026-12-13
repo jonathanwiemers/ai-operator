@@ -1627,6 +1627,32 @@ export interface ExitView extends aiv1.PauseExit {
 }
 
 //////////
+// source: plan_areas.go
+
+/**
+ * PlanAreasView is what New plan offers for a project: the areas of its
+ * areas file on the default branch, in file order.
+ */
+export interface PlanAreasView {
+  /**
+   * Areas is empty when the file is missing or broken; never null.
+   */
+  areas: aiv1.PlanArea[];
+  /**
+   * File is the areas file's path in the repo.
+   */
+  file: string;
+  /**
+   * Found is whether the file exists.
+   */
+  found: boolean;
+  /**
+   * Warning is why a file that exists offers no areas: the first error.
+   */
+  warning?: string;
+}
+
+//////////
 // source: plan_decisions.go
 
 /**

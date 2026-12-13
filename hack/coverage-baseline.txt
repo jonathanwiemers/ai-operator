@@ -1,4 +1,5 @@
 internal/attachments 100.0
 internal/cursorusage 100.0
+internal/planarea 100.0
 internal/streamjson 100.0
 internal/writefail 100.0
