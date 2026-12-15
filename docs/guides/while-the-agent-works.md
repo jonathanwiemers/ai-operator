@@ -171,7 +171,7 @@ this `.mise.toml` the agent installs Node and Go before it runs your tests:
 ```toml
 [tools]
 node = "22"
-go = "1.26"
+go = "1.27"
 ```
 
 | Pin file | Installed with | For example |

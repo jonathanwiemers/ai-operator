@@ -7,7 +7,7 @@
   (`.gitlab-ci.yml`) must be green before merge. GitHub mirrors `main`.
   Both GitLab (release jobs, registry.gitlab.com, what the cluster runs) and
   GitHub (`release.yml`, ghcr.io) build releases; see `docs/contributing/releasing.md`.
-- Go 1.26. After changing types or kubebuilder markers in `api/` or
+- Go 1.27. After changing types or kubebuilder markers in `api/` or
   `internal/controller/`, run `make generate manifests`. CI fails if the
   generated files (deepcopy, CRDs, RBAC, the chart's `files/`) are out of date.
 - Before pushing: `gofmt`, `go vet ./...`, `make helm-lint`, and the tests of

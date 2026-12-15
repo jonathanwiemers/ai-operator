@@ -1,6 +1,7 @@
 # Toolchains for work on this repository: the agent image installs them (mise),
 # and CI runs on an image with them baked in (devops/ci mise component).
-# go must equal the go directive in go.mod; node must equal the Node major of
+# go pins the exact toolchain release: it equals the toolchain line in go.mod
+# and is at least its go line; node must equal the Node major of
 # .github/workflows/ci.yml, .gitlab-ci.yml and the Dockerfiles (node:22);
 # helm must equal the helm-lint image in .gitlab-ci.yml.
 # mise.lock pins exact versions, URLs and checksums for linux-x64,
