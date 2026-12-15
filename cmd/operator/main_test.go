@@ -18,6 +18,14 @@ func TestValidAgentLanguage(t *testing.T) {
 	}
 }
 
+func TestValidPercent(t *testing.T) {
+	for v, want := range map[int]bool{0: false, 1: true, 80: true, 100: true, 101: false} {
+		if got := validPercent(v); got != want {
+			t.Errorf("validPercent(%d) = %v, want %v", v, got, want)
+		}
+	}
+}
+
 func TestCrossRepoConfig(t *testing.T) {
 	limits, err := crossRepoConfig("my-group/**", "my-group/secrets", `[{"project":"my-group/infra/cluster","paths":["clusters/a/"]}]`)
 	if err != nil || len(limits) != 1 || limits[0].Project != "my-group/infra/cluster" {

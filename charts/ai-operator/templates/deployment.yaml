@@ -60,6 +60,11 @@ spec:
             {{- fail "agent.language must be a language tag such as en, de or pt-BR (or \"\" to turn the rule off)" }}
             {{- end }}
             - --agent-language={{ $agentLanguage }}
+            {{- $maxUsage := int .Values.agent.maxUsagePercent }}
+            {{- if or (lt $maxUsage 1) (gt $maxUsage 100) }}
+            {{- fail "agent.maxUsagePercent must be 1 to 100" }}
+            {{- end }}
+            - --agent-max-usage-percent={{ $maxUsage }}
             {{- if .Values.leaderElection }}
             - --leader-elect
             {{- end }}

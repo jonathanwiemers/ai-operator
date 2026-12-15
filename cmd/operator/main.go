@@ -77,6 +77,8 @@ func main() {
 	flag.StringVar(&quickCandidates, "research-candidates-quick", "claude/claude-sonnet-5-5,cursor/auto", "Agents quick research runs without spec.agent try in order, comma separated engine/model[@effort]. AgentProject spec.research.candidates overrides them.")
 	flag.StringVar(&deepCandidates, "research-candidates-deep", "claude/claude-opus-5-5@high,claude/claude-sonnet-5-5,cursor/auto", "Agents deep research runs without spec.agent try in order, like --research-candidates-quick.")
 	flag.IntVar(&maxUsagePercent, "research-max-usage-percent", aiv1.DefaultResearchMaxUsagePercent, "Research runs on an agent only while every usage window of its engine is below this percentage (1-100); the rest is left to the factory.")
+	var agentMaxUsagePercent int
+	flag.IntVar(&agentMaxUsagePercent, "agent-max-usage-percent", int(aiv1.DefaultMaxUsagePercent), "Usage cap (1-100): no new autonomous agent run starts while a usage window of the claude engine is at or over this percentage. 100 turns the cap off; an AgentProject's spec.agents.maxUsagePercent overrides it.")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	var historyRetention time.Duration
@@ -114,6 +116,10 @@ func main() {
 	}
 	if err := validAgentLanguage(agentLanguage); err != nil {
 		setupLog.Error(err, "invalid --agent-language, want a BCP 47 language tag such as en or de, or empty", "value", agentLanguage)
+		os.Exit(1)
+	}
+	if !validPercent(agentMaxUsagePercent) {
+		setupLog.Error(nil, "invalid --agent-max-usage-percent, want 1 to 100", "value", agentMaxUsagePercent)
 		os.Exit(1)
 	}
 	var prices *pricing.Table
@@ -185,6 +191,7 @@ func main() {
 		SelfProject:         aiv1.NormalizeProject(selfProject),
 		Version:             version,
 		Research:            researchDB.Host != "",
+		MaxUsagePercent:     int32(agentMaxUsagePercent), // #nosec G115 -- checked to be 1 to 100 at start
 		DeskURL:             deskURL,
 		Logs:                podLogs,
 	}
@@ -351,6 +358,9 @@ func validAgentLanguage(s string) error {
 	_, err := language.Parse(s)
 	return err
 }
+
+// validPercent reports whether v is a usable usage cap: 1 to 100.
+func validPercent(v int) bool { return v >= 1 && v <= 100 }
 
 // crossRepoConfig checks the cross-repo flags: every entry of
 // --cross-repo-allowed-projects and --cross-repo-never-projects is a valid

@@ -38,6 +38,7 @@ packages:
       - pause.go
       - prompt.go
       - release.go
+      - usagecap.go
     type_mappings:
       metav1.Condition: Condition
       metav1.ObjectMeta: ObjectMeta

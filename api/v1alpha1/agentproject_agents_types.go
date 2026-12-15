@@ -154,6 +154,14 @@ type AgentsSpec struct {
 	// +optional
 	FallbackAtPercent *int32 `json:"fallbackAtPercent,omitempty"`
 
+	// MaxUsagePercent is the usage cap: autonomous runs wait while a usage
+	// window of the claude engine is at or over it. It overrides the
+	// install's agent.maxUsagePercent; 100 switches the cap off.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	// +optional
+	MaxUsagePercent *int32 `json:"maxUsagePercent,omitempty"`
+
 	// Credits are prepaid monthly amounts of an engine's credential, e.g. the
 	// API credit of a Claude plan on ANTHROPIC_API_KEY. The operator counts
 	// the engine's spend since the last reset day, across all projects, and

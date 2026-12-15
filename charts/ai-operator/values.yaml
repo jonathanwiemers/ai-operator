@@ -88,6 +88,11 @@ agent:
   # starts. Helm checks the tag's shape; the operator also refuses to start
   # with subtags that do not exist (xx).
   language: en
+  # Usage cap, 1 to 100: while a usage window of the Claude subscription
+  # (claude engine) is at or over this percentage, no new autonomous agent
+  # run starts; runs already going finish. 100 turns the cap off. An
+  # AgentProject overrides it with spec.agents.maxUsagePercent.
+  maxUsagePercent: 80
   # Service account the agent pods use. Must match spec.agents.serviceAccountName
   # of your AgentProjects (default "ai-operator-agent").
   serviceAccountName: ai-operator-agent

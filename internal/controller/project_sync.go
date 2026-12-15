@@ -545,6 +545,9 @@ func (ph cleanupPhase) run(ctx context.Context) error {
 			addResearchUsage(&project.Status, project.Name, researches)
 		}
 	}
+	if err := r.applyUsageCap(ctx, project, spec.Agents); err != nil {
+		ph.errs = append(ph.errs, err)
+	}
 	// The runners read the limits from the project status, so a limit one
 	// run hit makes the others wait or fall back instead of hitting it again.
 	project.Status.UsageLimits = aiv1.ProjectUsageLimits(tasks.Items, researches, project.Name, r.now())

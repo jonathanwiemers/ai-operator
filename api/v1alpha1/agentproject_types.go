@@ -819,6 +819,12 @@ type AgentProjectStatus struct {
 	// +optional
 	EngineUsage []EngineUsage `json:"engineUsage,omitempty"`
 
+	// UsageCap is set while a claude usage window of the install's freshest
+	// reading is at or over the project's usage cap (agents.maxUsagePercent):
+	// new autonomous runs wait until its until.
+	// +optional
+	UsageCap *UsageCap `json:"usageCap,omitempty"`
+
 	// EngineCredits is the state of each credit of agents.credits: what the
 	// engine spent since the last reset day and when the credit resets.
 	// +optional

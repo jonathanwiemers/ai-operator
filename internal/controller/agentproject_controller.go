@@ -94,6 +94,9 @@ type AgentProjectReconciler struct {
 	// Research, set with a research database, adds the usage readings and
 	// limits of the project's AgentResearch runs to its status.
 	Research bool
+	// MaxUsagePercent is the install's usage cap (--agent-max-usage-percent),
+	// which a project's spec.agents.maxUsagePercent overrides. 0: the default.
+	MaxUsagePercent int32
 	// Spend, set with a research database, is the milestone spend the
 	// pilot's retrospective reports. Nil: it sums the live tasks.
 	Spend SpendSource

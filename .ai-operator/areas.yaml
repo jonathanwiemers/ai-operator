@@ -87,7 +87,7 @@ areas:
       - api/v1alpha1/agenttask_dependencies_types.go
 
   - name: Autopilot and the runner
-    description: How the operator takes a milestone's issues through implementation, review, CI and merge.
+    description: How the operator takes a milestone's issues through implementation, review, CI and merge, and how the usage cap holds new runs while the Claude subscription is near its limit.
     paths:
       - internal/controller/autopilot*.go
       - internal/controller/agenttask_controller.go
@@ -102,6 +102,8 @@ areas:
       - api/v1alpha1/agenttask_autopilot_types.go
       - api/v1alpha1/agenttask_types.go
       - api/v1alpha1/agentproject_types.go
+      - api/v1alpha1/usagecap*.go
+      - internal/controller/usage_cap*.go
 
   - name: Pilot
     description: The pilot that watches a project, answers your questions and acts on its milestones.

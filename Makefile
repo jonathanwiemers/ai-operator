@@ -146,6 +146,9 @@ helm-lint: ## Lint and render the chart.
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.language=pt-BR | grep -q -- '- --agent-language=pt-BR$$'
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.language=zh-Hant-TW > /dev/null
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.language="not a tag" 2>&1 | grep -q 'agent.language must be'
+	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system | grep -q -- '- --agent-max-usage-percent=80$$'
+	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.maxUsagePercent=0 > /dev/null 2>&1
+	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.maxUsagePercent=101 > /dev/null 2>&1
 
 .PHONY: helm-package
 helm-package: ## Package the chart as dist/ai-operator-$(VERSION).tgz.

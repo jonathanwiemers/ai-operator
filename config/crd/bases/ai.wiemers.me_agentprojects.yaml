@@ -956,6 +956,15 @@ spec:
                       nothing is raised.
                     pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                     x-kubernetes-int-or-string: true
+                  maxUsagePercent:
+                    description: |-
+                      MaxUsagePercent is the usage cap: autonomous runs wait while a usage
+                      window of the claude engine is at or over it. It overrides the
+                      install's agent.maxUsagePercent; 100 switches the cap off.
+                    format: int32
+                    maximum: 100
+                    minimum: 1
+                    type: integer
                   models:
                     description: |-
                       Models an issue may switch its implementer to, with "/agent use
@@ -3661,6 +3670,45 @@ spec:
                   - state
                   type: object
                 type: array
+              usageCap:
+                description: |-
+                  UsageCap is set while a claude usage window of the install's freshest
+                  reading is at or over the project's usage cap (agents.maxUsagePercent):
+                  new autonomous runs wait until its until.
+                properties:
+                  capPercent:
+                    description: CapPercent is the project's effective cap.
+                    format: int32
+                    type: integer
+                  engine:
+                    description: Engine whose window is over the cap; always claude.
+                    enum:
+                    - claude
+                    - claude-api
+                    - cursor
+                    type: string
+                  percent:
+                    description: Percent of the window that is used.
+                    format: int32
+                    type: integer
+                  until:
+                    description: |-
+                      Until is when the hold ends: the latest reset among the windows at or
+                      over the cap.
+                    format: date-time
+                    type: string
+                  window:
+                    description: |-
+                      Window is the name of the window that holds longest, e.g. five_hour or
+                      seven_day.
+                    type: string
+                required:
+                - capPercent
+                - engine
+                - percent
+                - until
+                - window
+                type: object
               usageLimits:
                 description: |-
                   UsageLimits lists engines that currently hit a usage or rate limit.

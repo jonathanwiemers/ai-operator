@@ -62,6 +62,7 @@ The CRDs are part of the templates, so they are upgraded too.
 | `agent.image.tag` | chart `appVersion` | |
 | `agent.logLevel` | `logLevel` if it is `debug`, `info` or `error`, else `info` | `debug`, `info`, `error` for the agent pods; `spec.agents.logLevel` overrides it per project |
 | `agent.language` | `en` | a language tag (`en`, `de`, `pt-BR`); every agent writes in it. `""` turns the rule off. Pods pick up a change when they next start |
+| `agent.maxUsagePercent` | `80` | usage cap, 1 to 100: no new autonomous agent run starts while a `claude` usage window is at or over it. `100` turns it off; `spec.agents.maxUsagePercent` overrides it per project |
 | `agent.serviceAccountName` | `ai-operator-agent` | must match `spec.agents.serviceAccountName` of your AgentProjects |
 | `agent.namespaces` | `[]` | namespaces that host AgentProjects; the chart creates the agent service account and RoleBinding there |
 | `agent.createNamespaces` | `false` | also create those namespaces |

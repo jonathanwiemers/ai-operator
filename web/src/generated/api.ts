@@ -694,6 +694,15 @@ export interface AgentsSpec {
    */
   fallbackAtPercent?: number /* int32 */;
   /**
+   * MaxUsagePercent is the usage cap: autonomous runs wait while a usage
+   * window of the claude engine is at or over it. It overrides the
+   * install's agent.maxUsagePercent; 100 switches the cap off.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=100
+   * +optional
+   */
+  maxUsagePercent?: number /* int32 */;
+  /**
    * Credits are prepaid monthly amounts of an engine's credential, e.g. the
    * API credit of a Claude plan on ANTHROPIC_API_KEY. The operator counts
    * the engine's spend since the last reset day, across all projects, and
@@ -2502,6 +2511,13 @@ export interface AgentProjectStatus {
    * +optional
    */
   engineUsage?: EngineUsage[];
+  /**
+   * UsageCap is set while a claude usage window of the install's freshest
+   * reading is at or over the project's usage cap (agents.maxUsagePercent):
+   * new autonomous runs wait until its until.
+   * +optional
+   */
+  usageCap?: UsageCap;
   /**
    * EngineCredits is the state of each credit of agents.credits: what the
    * engine spent since the last reset day and when the credit resets.
@@ -8786,4 +8802,42 @@ export interface ReleaseRecord {
    * +optional
    */
   announced?: ReleaseState;
+}
+
+//////////
+// source: usagecap.go
+
+/**
+ * DefaultMaxUsagePercent is the usage cap of an install that sets no
+ * --agent-max-usage-percent: autonomous runs wait while a usage window of the
+ * claude engine is at or over it.
+ */
+export const DefaultMaxUsagePercent: number /* int32 */ = 80;
+/**
+ * UsageCap is a usage cap that holds: a window of the Claude subscription is
+ * at or over the project's effective cap, so new autonomous runs wait.
+ */
+export interface UsageCap {
+  /**
+   * Engine whose window is over the cap; always claude.
+   */
+  engine: Engine;
+  /**
+   * Window is the name of the window that holds longest, e.g. five_hour or
+   * seven_day.
+   */
+  window: string;
+  /**
+   * Percent of the window that is used.
+   */
+  percent: number /* int32 */;
+  /**
+   * CapPercent is the project's effective cap.
+   */
+  capPercent: number /* int32 */;
+  /**
+   * Until is when the hold ends: the latest reset among the windows at or
+   * over the cap.
+   */
+  until: string;
 }
