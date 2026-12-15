@@ -3709,6 +3709,13 @@ spec:
                 - until
                 - window
                 type: object
+              usageCapPercent:
+                description: |-
+                  UsageCapPercent is the project's effective usage cap: agents.maxUsagePercent,
+                  else the install's agent.maxUsagePercent. 100 means the cap is off.
+                  The project sync always sets it, so the Desk can show the cap.
+                format: int32
+                type: integer
               usageLimits:
                 description: |-
                   UsageLimits lists engines that currently hit a usage or rate limit.

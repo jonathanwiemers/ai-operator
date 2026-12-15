@@ -10,9 +10,9 @@ import (
 // applyUsageCap merges the usage readings of every other AgentProject of the
 // install, in all namespaces, into the project's, so the freshest reading per
 // engine counts everywhere: the install is one subscription. It then sets
-// status.usageCap from the project's effective cap. When the list fails, the
-// cap comes from the project's own readings and the error is returned for
-// the sync's errors.
+// status.usageCapPercent to the project's effective cap and status.usageCap
+// from that cap. When the list fails, both fields still come from the
+// project's own readings and the error is returned for the sync's errors.
 func (r *AgentProjectReconciler) applyUsageCap(ctx context.Context, project *aiv1.AgentProject, agents aiv1.AgentsSpec) error {
 	var list aiv1.AgentProjectList
 	err := r.List(ctx, &list)
@@ -27,7 +27,8 @@ func (r *AgentProjectReconciler) applyUsageCap(ctx context.Context, project *aiv
 			project.Status.EngineUsage = aiv1.MergeEngineUsage(project.Status.EngineUsage, u)
 		}
 	}
-	project.Status.UsageCap = aiv1.ComputeUsageCap(project.Status.EngineUsage,
-		agents.EffectiveMaxUsagePercent(r.MaxUsagePercent), r.now())
+	capPct := agents.EffectiveMaxUsagePercent(r.MaxUsagePercent)
+	project.Status.UsageCapPercent = capPct
+	project.Status.UsageCap = aiv1.ComputeUsageCap(project.Status.EngineUsage, capPct, r.now())
 	return err
 }

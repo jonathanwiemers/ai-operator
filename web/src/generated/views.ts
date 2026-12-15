@@ -2783,6 +2783,14 @@ export interface ProjectSummary extends Cost {
   usageLimits?: aiv1.UsageLimit[];
   engineUsage?: aiv1.EngineUsage[];
   engineCredits?: aiv1.EngineCredit[];
+  /**
+   * UsageCapPercent is status.usageCapPercent, the project's effective usage cap (100: off).
+   */
+  usageCapPercent?: number /* int32 */;
+  /**
+   * UsageCap is the project's usage-cap hold while it is ahead of now.
+   */
+  usageCap?: aiv1.UsageCap;
   conditions?: aiv1.Condition[];
   tasks: number /* int */;
   stages: { [key in Stage]?: number };

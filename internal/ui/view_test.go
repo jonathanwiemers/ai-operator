@@ -151,6 +151,30 @@ func TestSummarizeMilestoneCounts(t *testing.T) {
 	}
 }
 
+// TestSummarizeUsageCap: the summary carries status.usageCapPercent and the
+// hold only while UsageCapHold reports it ahead of now.
+func TestSummarizeUsageCap(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	until := metav1.NewTime(now.Add(2 * time.Hour))
+	cap := &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour", Percent: 82, CapPercent: 80, Until: until}
+	p := &aiv1.AgentProject{Status: aiv1.AgentProjectStatus{UsageCapPercent: 80, UsageCap: cap}}
+	s := summarize(p, nil, now)
+	if s.UsageCapPercent != 80 {
+		t.Fatalf("usageCapPercent = %d, want 80", s.UsageCapPercent)
+	}
+	if s.UsageCap == nil || s.UsageCap.Window != "five_hour" || s.UsageCap.Percent != 82 ||
+		s.UsageCap.CapPercent != 80 || !s.UsageCap.Until.Equal(&until) {
+		t.Fatalf("usageCap = %+v, want the hold", s.UsageCap)
+	}
+	s = summarize(p, nil, until.Add(time.Minute))
+	if s.UsageCap != nil {
+		t.Fatalf("usageCap = %+v after until, want nil", s.UsageCap)
+	}
+	if s.UsageCapPercent != 80 {
+		t.Fatalf("usageCapPercent = %d after until, want 80", s.UsageCapPercent)
+	}
+}
+
 func TestDetailHidesTheQueueTask(t *testing.T) {
 	p := &aiv1.AgentProject{}
 	p.Name = "shop"

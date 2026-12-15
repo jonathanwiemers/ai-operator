@@ -61,11 +61,14 @@ func TestApplyUsageCap(t *testing.T) {
 		install  int32
 		pct      int32
 		want     bool
+		wantPct  int32
 	}{
-		{"default holds at 85", nil, 0, 85, true},
-		{"project 90 runs at 85", ptr.To[int32](90), 0, 85, false},
-		{"install 90 runs at 85", nil, 90, 85, false},
-		{"below the cap", nil, 0, 70, false},
+		{"default holds at 85", nil, 0, 85, true, aiv1.DefaultMaxUsagePercent},
+		{"project 90 runs at 85", ptr.To[int32](90), 0, 85, false, 90},
+		{"install 90 runs at 85", nil, 90, 85, false, 90},
+		{"below the cap", nil, 0, 70, false, aiv1.DefaultMaxUsagePercent},
+		{"install override percent", nil, 75, 70, false, 75},
+		{"project override 60", ptr.To[int32](60), 90, 50, false, 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := fake.NewClientBuilder().WithScheme(s).WithObjects(otherProject(tc.pct)).Build()
@@ -77,6 +80,9 @@ func TestApplyUsageCap(t *testing.T) {
 			}
 			if got := p.Status.UsageCap != nil; got != tc.want {
 				t.Fatalf("usageCap = %+v, want held %v", p.Status.UsageCap, tc.want)
+			}
+			if p.Status.UsageCapPercent != tc.wantPct {
+				t.Fatalf("usageCapPercent = %d, want %d", p.Status.UsageCapPercent, tc.wantPct)
 			}
 		})
 	}
@@ -95,5 +101,8 @@ func TestApplyUsageCapListError(t *testing.T) {
 	}
 	if p.Status.UsageCap == nil || p.Status.UsageCap.Percent != 90 {
 		t.Fatalf("usageCap = %+v, want it from the own reading", p.Status.UsageCap)
+	}
+	if p.Status.UsageCapPercent != aiv1.DefaultMaxUsagePercent {
+		t.Fatalf("usageCapPercent = %d, want %d despite the list error", p.Status.UsageCapPercent, aiv1.DefaultMaxUsagePercent)
 	}
 }

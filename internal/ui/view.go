@@ -112,11 +112,15 @@ type ProjectSummary struct {
 	UsageLimits       []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
 	EngineUsage       []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
 	EngineCredits     []aiv1.EngineCredit `json:"engineCredits,omitempty"`
-	Conditions        []metav1.Condition  `json:"conditions,omitempty"`
-	Tasks             int                 `json:"tasks"`
-	Stages            map[Stage]int       `json:"stages" tstype:"{ [key in Stage]?: number }"`
-	CreatedAt         metav1.Time         `json:"createdAt"`
-	Autopilots        []AutopilotOverview `json:"autopilots,omitempty"`
+	// UsageCapPercent is status.usageCapPercent, the project's effective usage cap (100: off).
+	UsageCapPercent int32 `json:"usageCapPercent,omitempty"`
+	// UsageCap is the project's usage-cap hold while it is ahead of now.
+	UsageCap   *aiv1.UsageCap      `json:"usageCap,omitempty"`
+	Conditions []metav1.Condition  `json:"conditions,omitempty"`
+	Tasks      int                 `json:"tasks"`
+	Stages     map[Stage]int       `json:"stages" tstype:"{ [key in Stage]?: number }"`
+	CreatedAt  metav1.Time         `json:"createdAt"`
+	Autopilots []AutopilotOverview `json:"autopilots,omitempty"`
 	// ActiveMilestones comes from the project status: every tracked milestone.
 	ActiveMilestones int32 `json:"activeMilestones,omitempty"`
 	// Set is the AgentProjectSet the project is a child of, empty for an
@@ -325,6 +329,7 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		UsageLimits:       p.Status.UsageLimits,
 		EngineUsage:       p.Status.EngineUsage,
 		EngineCredits:     p.Status.EngineCredits,
+		UsageCapPercent:   p.Status.UsageCapPercent,
 		Conditions:        p.Status.Conditions,
 		Tasks:             len(tasks),
 		Stages:            map[Stage]int{},
@@ -333,6 +338,9 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		ActiveMilestones:  p.Status.ActiveMilestones,
 		GitLabStatus:      p.Status.GitLab,
 		GitLabReserve:     gitlab.RateLimitReserve(),
+	}
+	if c, ok := p.Status.UsageCapHold(now); ok {
+		s.UsageCap = &c
 	}
 	var cost float64
 	for i := range tasks {

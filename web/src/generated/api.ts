@@ -2519,6 +2519,13 @@ export interface AgentProjectStatus {
    */
   usageCap?: UsageCap;
   /**
+   * UsageCapPercent is the project's effective usage cap: agents.maxUsagePercent,
+   * else the install's agent.maxUsagePercent. 100 means the cap is off.
+   * The project sync always sets it, so the Desk can show the cap.
+   * +optional
+   */
+  usageCapPercent?: number /* int32 */;
+  /**
    * EngineCredits is the state of each credit of agents.credits: what the
    * engine spent since the last reset day and when the credit resets.
    * +optional
