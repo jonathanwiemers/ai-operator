@@ -3800,7 +3800,16 @@ Things to keep in mind with subscriptions:
   (`deferForUsageCap` in `internal/runner/usage_cap.go`). A hold records
   `deferredUntil` and `blockReason: quota` without a deferring limit,
   `status.usageLimits` entry, deferral count or GitLab comment, and is
-  released early when the cap is lifted. User-facing behaviour is in
+  released early when the cap is lifted. The same sync always sets
+  `status.usageCapPercent` to the effective cap, also without a hold and
+  when listing the projects fails, so the Desk never hard-codes 80 or
+  reads the operator's flag: the sidebar's usage meters (`usageMeters` and
+  `usageCapInfo` in `web/src/railMeters.ts`) draw the lowest cap of the
+  listed projects as a tick on the `claude` bars and a line below them.
+  Nothing polls the usage: a window whose reset passed keeps its last
+  reading in `status.engineUsage` until the next `claude` call, so the
+  sidebar shows it muted with its reset time instead of fetching a new
+  one. User-facing behaviour is in
   [Usage cap](../reference/agents-and-models.md#usage-cap).
 * **Every engine call is recorded** in `status.run.calls`: kind (spec,
   implement, review, fix, ci, conflict, describe, pilot, retro, chat), role,

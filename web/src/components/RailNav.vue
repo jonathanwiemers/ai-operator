@@ -18,12 +18,12 @@ import { aboutLine } from '../about'
 import { accountItems, initials } from '../accountMenu'
 import { reloadDesk } from '../signInAgain'
 import { themeInjectionKey, type Theme } from '../colorScheme'
-import { absTime, loginLasts, resetLabel, windowLabel } from '../format'
+import { absTime, clockTime, loginLasts } from '../format'
 import { live, useNow } from '../live'
 import { notify, openNotifyDialog } from '../notify'
 import { openSets, railItems, railNewPlan } from '../railItems'
-import { creditMeters } from '../railMeters'
-import type { EngineUsage, ProjectSummary, ResearchSummary } from '../types'
+import { creditMeters, usageCapInfo, usageMeters, type UsageMeter } from '../railMeters'
+import type { ProjectSummary, ResearchSummary } from '../types'
 import type { ProjectSetSummary } from '../generated/views'
 import UAvatar from '@nuxt/ui/components/Avatar.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
@@ -123,24 +123,26 @@ function onOpen(v: string | string[] | undefined) {
   if (Array.isArray(v)) open.value = v
 }
 
-const engineMeters = computed(() => {
-  const byEngine = new Map<string, EngineUsage>()
-  for (const p of props.projects ?? []) {
-    for (const u of p.engineUsage ?? []) {
-      const prev = byEngine.get(u.engine)
-      if (!prev || Date.parse(u.observedAt) > Date.parse(prev.observedAt)) byEngine.set(u.engine, u)
-    }
-  }
-  return [...byEngine.values()].flatMap((u) =>
-    (u.windows ?? []).map((w) => ({
-      key: `${u.engine} ${w.name}`,
-      label: `${u.engine} ${windowLabel(w.name)}`,
-      percent: w.percent,
-      reset: resetLabel(w.resetsAt, now.value),
-      resetTitle: absTime(w.resetsAt),
-    })),
-  )
+const engineMeters = computed(() => usageMeters(props.projects, now.value))
+// The usage cap (status.usageCapPercent): a tick on the claude bars, amber at
+// the cap, and one line after the last claude meter; the line turns back
+// once the hold's until passes (now ticks).
+const capInfo = computed(() => usageCapInfo(props.projects, now.value))
+const lastClaude = computed(() => engineMeters.value.map((m) => m.engine).lastIndexOf('claude'))
+const capLine = computed(() => {
+  const c = capInfo.value
+  if (!c || lastClaude.value < 0) return null
+  if (c.until) return { text: `cap reached · runs wait until ${clockTime(c.until, now.value)}`, held: true, title: absTime(c.until) }
+  return { text: c.off ? 'usage cap off' : `usage cap ${c.cap} %`, held: false, title: undefined }
 })
+// A past reading is neutral; a claude bar is amber at the cap, other
+// engines and an off or unknown cap at 80.
+function meterColor(m: UsageMeter): 'neutral' | 'warning' | 'info' {
+  if (m.past) return 'neutral'
+  const c = capInfo.value
+  const limit = m.engine === 'claude' && c && !c.off ? c.cap : 80
+  return m.percent >= limit ? 'warning' : 'info'
+}
 const creditRows = computed(() => creditMeters(props.projects, now.value))
 </script>
 
@@ -213,14 +215,30 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
 
 
     <div v-if="!collapsed && (engineMeters.length || creditRows.length)" class="rail-foot grid gap-1.5 border-t border-(--border) px-3.5 py-2.5 text-xs text-(--text-2)">
-      <div v-for="m in engineMeters" :key="m.key" data-usage-meter class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap">
-        <span>{{ m.label }}</span>
-        <UProgress :model-value="Math.min(100, m.percent)" size="xs" :color="m.percent >= 80 ? 'warning' : 'info'" :aria-label="m.label" />
-        <span>{{ m.percent }}%</span>
-        <!-- When the window resets, under the bar; muted once past (the
-             EngineUsage.vue rule). -->
-        <span v-if="m.reset" data-usage-reset class="col-span-2 col-start-2 text-xs" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
-      </div>
+      <template v-for="(m, i) in engineMeters" :key="m.key">
+        <!-- A past window's reading is from before its reset (nothing polls):
+             neutral bar, muted percent, and the row's tooltip says so. -->
+        <div data-usage-meter :data-past="m.past || undefined" class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap" :title="m.title || undefined">
+          <span>{{ m.label }}</span>
+          <!-- The cap's tick: decorative, UProgress has no marker slot. -->
+          <div class="relative">
+            <UProgress :model-value="Math.min(100, m.percent)" size="xs" :color="meterColor(m)" :aria-label="m.label" />
+            <span
+              v-if="m.engine === 'claude' && capInfo && !capInfo.off"
+              aria-hidden="true"
+              data-usage-cap-tick
+              class="absolute inset-y-0 w-px bg-(--text-3)"
+              :style="{ left: `${capInfo.cap}%` }"
+            />
+          </div>
+          <span :class="m.past && 'text-(--text-3)'">{{ m.percent }}%</span>
+          <!-- When the window resets, under the bar; muted once past. -->
+          <span v-if="m.reset" data-usage-reset class="col-span-2 col-start-2 text-xs" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
+        </div>
+        <UTooltip v-if="capLine && i === lastClaude" :text="capInfo?.title" :disabled="!capInfo?.title">
+          <span data-usage-cap class="text-xs" :class="capLine.held ? 'text-(--tone-warning-fg)' : 'text-(--text-3)'" :title="capLine.title">{{ capLine.text }}</span>
+        </UTooltip>
+      </template>
       <!-- One row per engine credit: the amount left where the usage rows show the percent. -->
       <div v-for="m in creditRows" :key="m.key" data-credit-meter class="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap">
         <span class="min-w-0 truncate">{{ m.label }}</span>

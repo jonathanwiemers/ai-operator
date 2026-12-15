@@ -129,12 +129,13 @@ export function clockTime(iso: string | undefined | null, now: number): string {
 }
 
 // resetLabel is the line under a usage meter (RailNav.vue): "resets 14:05"
-// while the window's reset is ahead, "reset" (past, shown muted) once it has
-// passed, and null without a time.
+// while the window's reset is ahead, "reset 14:05" (past, shown muted: the
+// reading is from before the reset) once it has passed, and null without a
+// time.
 export function resetLabel(resetsAt: string | undefined | null, now: number): { text: string; past: boolean } | null {
   const at = clockTime(resetsAt, now)
   if (!at) return null
-  if (Date.parse(resetsAt!) <= now) return { text: 'reset', past: true }
+  if (Date.parse(resetsAt!) <= now) return { text: `reset ${at}`, past: true }
   return { text: `resets ${at}`, past: false }
 }
 

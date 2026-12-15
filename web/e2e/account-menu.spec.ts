@@ -1,5 +1,5 @@
 // The rail's footer (RailNav.vue, accountMenu.ts, #670): the usage meters with
-// their reset line, and the account menu (keyboard, auth off, collapsed,
+// their reset line and the usage cap, and the account menu (keyboard, auth off, collapsed,
 // theme, axe) with its Notifications dialog (NotifySettings.vue, notify.ts).
 // The fixture's clock is 2026-11-10 12:00 UTC.
 // Run with npm run e2e (built UI, Chromium).
@@ -14,24 +14,31 @@ import { openAccountMenu, themeChoice } from './account'
 
 test.use({ timezoneId: 'UTC' })
 
-// shop's Claude windows reset later today and on Saturday; the cursor
-// window of the other project reset an hour ago.
+// shop's Claude five-hour window reset at 11:05 with no call since (its 85 %
+// is stale), its seven-day window resets on Saturday; the cursor window of
+// the other project resets later today. Every project has the default cap.
 const withUsage: ProjectSummary[] = projects.map((p, i) => ({
   ...p,
+  usageCapPercent: 80,
   engineUsage:
     i === 0
       ? [
           {
             engine: 'claude',
             windows: [
-              { name: 'five_hour', percent: 42, resetsAt: '2026-11-10T14:05:00Z' },
-              { name: 'seven_day', percent: 83, resetsAt: '2026-11-14T09:00:00Z' },
+              { name: 'five_hour', percent: 85, resetsAt: '2026-11-10T11:05:00Z' },
+              { name: 'seven_day', percent: 82, resetsAt: '2026-11-14T09:00:00Z' },
             ],
-            observedAt: '2026-11-10T11:50:00Z',
+            observedAt: '2026-11-10T10:50:00Z',
           },
         ]
-      : [{ engine: 'cursor', windows: [{ name: 'seven_day', percent: 12, resetsAt: '2026-11-10T11:00:00Z' }], observedAt: '2026-11-09T08:00:00Z' }],
+      : [{ engine: 'cursor', windows: [{ name: 'seven_day', percent: 12, resetsAt: '2026-11-10T14:05:00Z' }], observedAt: '2026-11-09T08:00:00Z' }],
 }))
+
+// The other project's cap holds until 18:00.
+const held: ProjectSummary[] = withUsage.map((p, i) =>
+  i === 1 ? { ...p, usageCap: { engine: 'claude', window: 'five_hour', percent: 81, capPercent: 80, until: '2026-11-10T18:00:00Z' } } : p,
+)
 
 interface Opts {
   width?: number
@@ -42,6 +49,8 @@ interface Opts {
   permission?: NotificationPermission
   // The answer to the dialog's /stream request.
   stream?: StreamPage
+  // The /projects answer, withUsage by default.
+  projects?: ProjectSummary[]
 }
 
 async function open(page: Page, baseURL: string | undefined, opts: Opts = {}) {
@@ -66,7 +75,7 @@ async function open(page: Page, baseURL: string | undefined, opts: Opts = {}) {
     if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     if (r.request().method() === 'POST' && p.endsWith('/warm')) return r.fulfill({ status: 204 })
     let body = answer(p, url.searchParams)
-    if (p === '/projects') body = withUsage
+    if (p === '/projects') body = opts.projects ?? withUsage
     if (p === '/me' && opts.me) body = { ...(body as Me), ...opts.me }
     // The dialog asks whether the history database is there.
     if (p === '/stream' && opts.stream && url.searchParams.get('kinds') === 'autopilot' && url.searchParams.get('limit') === '1') body = opts.stream
@@ -88,12 +97,44 @@ test('each usage meter says when its window resets, muted once past@1280', async
   const meters = page.locator('[data-usage-meter]')
   await expect(meters).toHaveCount(3)
   const reset = (i: number) => meters.nth(i).locator('[data-usage-reset]')
-  await expect(reset(0)).toHaveText(/^resets (14:05|0?2:05\s?PM)$/)
+  await expect(reset(0)).toHaveText(/^reset (11:05|0?11:05\s?AM)$/)
   await expect(reset(1)).toHaveText(/^resets Sat (09:00|0?9:00\s?AM)$/)
-  await expect(reset(2)).toHaveText('reset')
-  await expect(reset(0)).toHaveAttribute('title', /2026/)
+  await expect(reset(2)).toHaveText(/^resets (14:05|0?2:05\s?PM)$/)
+  await expect(reset(2)).toHaveAttribute('title', /2026/)
   const color = (i: number) => reset(i).evaluate((e) => getComputedStyle(e).color)
-  expect(await color(2), 'past is muted').not.toBe(await color(0))
+  expect(await color(0), 'past is muted').not.toBe(await color(2))
+  // The past reading over the cap is neutral, not amber, and says why.
+  const bar = (i: number) => meters.nth(i).locator('[data-slot=indicator]')
+  await expect(bar(0)).not.toHaveClass(/bg-warning/)
+  await expect(meters.nth(0)).toHaveAttribute('title', /^85 % before the reset at .*; the next claude call brings a new reading$/)
+  // A current claude window at 82 % is amber with the cap at 80.
+  await expect(bar(1)).toHaveClass(/bg-warning/)
+  await expect(bar(2)).not.toHaveClass(/bg-warning/)
+  expect(problems).toEqual([])
+})
+
+// The usage cap: a tick at 80 % on each claude bar (none on cursor), and a
+// muted line after the claude meters.
+test('the claude meters mark the usage cap@1280', async ({ page, baseURL }) => {
+  const { problems } = await open(page, baseURL)
+  const meters = page.locator('[data-usage-meter]')
+  await expect(meters.nth(0).locator('[data-usage-cap-tick]')).toHaveAttribute('style', /left: 80%/)
+  await expect(meters.nth(1).locator('[data-usage-cap-tick]')).toHaveCount(1)
+  await expect(meters.nth(2).locator('[data-usage-cap-tick]')).toHaveCount(0)
+  const line = page.locator('[data-usage-cap]')
+  await expect(line).toHaveText('usage cap 80 %')
+  // After the last claude meter, before the cursor one.
+  expect(await line.evaluate((e) => e.previousElementSibling?.textContent ?? '')).toContain('claude 7 days')
+  expect(problems).toEqual([])
+})
+
+test('while a cap holds the line says until when, in amber@1280', async ({ page, baseURL }) => {
+  const { problems } = await open(page, baseURL, { projects: held })
+  const line = page.locator('[data-usage-cap]')
+  await expect(line).toHaveText(/^cap reached · runs wait until (18:00|0?6:00\s?PM)$/)
+  await expect(line).toHaveAttribute('title', /2026/)
+  const muted = await page.locator('[data-usage-reset]').first().evaluate((e) => getComputedStyle(e).color)
+  expect(await line.evaluate((e) => getComputedStyle(e).color)).not.toBe(muted)
   expect(problems).toEqual([])
 })
 

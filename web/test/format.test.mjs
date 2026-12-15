@@ -233,14 +233,14 @@ test('loginLasts: renewing names the date, fixed the time', () => {
   assert.equal(loginLasts({ renewing: false }, now), null)
 })
 
-test('resetLabel: the reset time while ahead, "reset" once past, null without a time', () => {
+test('resetLabel: the reset time while ahead, "reset <time>" once past, null without a time', () => {
   const now = new Date('2026-11-12T10:00:00').getTime()
   const hm = (s) => new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
   const wd = (s) => new Date(s).toLocaleDateString(undefined, { weekday: 'short' })
   assert.deepEqual(resetLabel('2026-11-12T14:05:00', now), { text: `resets ${hm('2026-11-12T14:05:00')}`, past: false })
   assert.deepEqual(resetLabel('2026-11-17T09:00:00', now), { text: `resets ${wd('2026-11-17T09:00:00')} ${hm('2026-11-17T09:00:00')}`, past: false })
-  assert.deepEqual(resetLabel('2026-11-12T09:59:00', now), { text: 'reset', past: true })
-  assert.deepEqual(resetLabel('2026-11-12T10:00:00', now), { text: 'reset', past: true })
+  assert.deepEqual(resetLabel('2026-11-12T09:59:00', now), { text: `reset ${hm('2026-11-12T09:59:00')}`, past: true })
+  assert.deepEqual(resetLabel('2026-11-12T10:00:00', now), { text: `reset ${hm('2026-11-12T10:00:00')}`, past: true })
   for (const none of [undefined, null, '', 'not a time']) assert.equal(resetLabel(none, now), null)
 })
 
