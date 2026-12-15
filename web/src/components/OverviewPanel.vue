@@ -6,8 +6,8 @@ import { alertColor } from '../badgeTone'
 import { clockTime } from '../format'
 import { useNow } from '../live'
 import { overviewNowAndNext, type NowGroup, type NowRow, type OverviewProjectNow } from '../nowAndNext'
-import { activeLimits, finishingLabel, overviewStrip, type StripChip } from '../overview'
-import type { OverviewView, WorkingNow } from '../types'
+import { finishingLabel, overviewEngines, overviewStrip, usageCapLine, type StripChip } from '../overview'
+import type { OverviewView } from '../types'
 import EngineUsage from './EngineUsage.vue'
 import NowNext from './NowNext.vue'
 import StatTile from './StatTile.vue'
@@ -28,16 +28,9 @@ const now = useNow()
 const strip = computed(() => (props.overview ? overviewStrip(props.overview) : []))
 const nn = computed(() => overviewNowAndNext(props.overview?.working, now.value))
 
-// engines: the projects' engine limits and usage, once per project (each
-// of its entries repeats them), those with any.
-const engines = computed(() => {
-  const seen = new Map<string, WorkingNow>()
-  for (const w of props.overview?.working ?? []) {
-    const key = `${w.namespace}/${w.project}`
-    if (!seen.has(key) && (w.engineUsage?.length || activeLimits(w.usageLimits, now.value).length)) seen.set(key, w)
-  }
-  return [...seen.entries()].map(([key, w]) => ({ key, w, limits: activeLimits(w.usageLimits, now.value) }))
-})
+// engines: the projects' engine limits, usage and usage cap, once per
+// project (each of its entries repeats them), those with any.
+const engines = computed(() => overviewEngines(props.overview?.working, now.value))
 
 // chipLink is where a tile leads: the Inbox, or the Metrics page's last 7
 // days for the spend tiles.
@@ -115,6 +108,9 @@ function rowTo(p: OverviewProjectNow) {
         <h2 id="overview-engines-head" class="m-0 text-base">Engine usage</h2>
         <article v-for="e in engines" :key="e.key" class="flex min-w-0 flex-col gap-1.5 border-t border-(--border) pt-3 first-of-type:border-t-0 first-of-type:pt-0" :data-overview-engine="e.key">
           <RouterLink class="text-xs font-semibold text-(--text-3)" :to="project(e.w)">{{ e.w.project }}</RouterLink>
+          <span v-if="e.usageCap" class="text-meta text-(--tone-warning-fg)" data-overview-usage-cap>
+            {{ usageCapLine(e.usageCap, clockTime(e.usageCap.until, now)) }}
+          </span>
           <span v-for="l in e.limits" :key="l.engine" class="text-meta text-(--tone-warning-fg)">
             {{ l.engine }} limited until {{ clockTime(l.until, now) }}
           </span>

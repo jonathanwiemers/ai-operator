@@ -70,6 +70,7 @@ export type {
 
 export type {
   UsageLimit,
+  UsageCap,
   UsageWindow,
   EngineUsage,
   TaskPhase,

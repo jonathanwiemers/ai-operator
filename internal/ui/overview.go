@@ -77,6 +77,7 @@ type WorkingNow struct {
 	Milestones   []OverviewMilestone `json:"milestones,omitempty"`
 	UsageLimits  []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
 	EngineUsage  []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
+	UsageCap     *aiv1.UsageCap      `json:"usageCap,omitempty"`
 }
 
 // spendSincer sums the spend of projects from a time on (the history
@@ -163,6 +164,9 @@ func workingNow(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, 
 			Finishing: len(finishing(pt, gitLabRef(ap).WebURL)), Held: heldItems(pt),
 			CIWaits: ciWaits(pt), Milestones: overviewMilestones(queue(ap.Status.MilestoneOrder, pt, nil)),
 			UsageLimits: ap.Status.UsageLimits, EngineUsage: ap.Status.EngineUsage}
+		if c, ok := ap.Status.UsageCapHold(now); ok {
+			base.UsageCap = &c
+		}
 		active := base.Next != nil || base.Finishing > 0 || len(base.CIWaits) > 0
 		running := 0
 		for i := range pt {

@@ -197,6 +197,38 @@ func TestOverviewNowAndNext(t *testing.T) {
 	}
 }
 
+// TestOverviewUsageCap: WorkingNow carries status.usageCap only while the
+// hold is still ahead of now (UsageCapHold).
+func TestOverviewUsageCap(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	until := metav1.NewTime(now.Add(2 * time.Hour))
+	cap := &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour", Percent: 82, CapPercent: 80, Until: until}
+	held := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "held"},
+		Status: aiv1.AgentProjectStatus{UsageCap: cap}}
+	passed := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "passed"},
+		Status: aiv1.AgentProjectStatus{UsageCap: &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour",
+			Percent: 90, CapPercent: 80, Until: metav1.NewTime(now.Add(-time.Minute))}}}
+	// A running autopilot keeps both projects in Working even without a
+	// running implement task.
+	spec := func(project string) aiv1.AgentTask {
+		return *specTask("team-a", project, 1, 0, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning,
+			Items: []aiv1.AutopilotItem{{IID: 10, State: aiv1.AutopilotItemPending}}})
+	}
+	got := workingNow(map[string]*aiv1.AgentProject{"team-a/held": held, "team-a/passed": passed},
+		[]aiv1.AgentTask{spec("held"), spec("passed")}, now)
+	by := map[string]WorkingNow{}
+	for _, w := range got {
+		by[w.Project] = w
+	}
+	if w := by["held"]; w.UsageCap == nil || w.UsageCap.Window != "five_hour" || w.UsageCap.Percent != 82 ||
+		w.UsageCap.CapPercent != 80 || !w.UsageCap.Until.Equal(&until) {
+		t.Errorf("held = %+v", w.UsageCap)
+	}
+	if w := by["passed"]; w.UsageCap != nil {
+		t.Errorf("passed until must drop usageCap: %+v", w.UsageCap)
+	}
+}
+
 func TestOverviewDays(t *testing.T) {
 	now := time.Date(2026, 11, 21, 23, 30, 0, 0, time.UTC)
 	utcDay := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)

@@ -1585,6 +1585,7 @@ export interface WorkingNow {
   milestones?: OverviewMilestone[];
   usageLimits?: aiv1.UsageLimit[];
   engineUsage?: aiv1.EngineUsage[];
+  usageCap?: aiv1.UsageCap;
 }
 
 //////////

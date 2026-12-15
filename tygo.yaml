@@ -194,6 +194,7 @@ packages:
       aiv1.TaskPhase: aiv1.TaskPhase
       aiv1.TaskType: aiv1.TaskType
       aiv1.UsageLimit: aiv1.UsageLimit
+      aiv1.UsageCap: aiv1.UsageCap
       problem.Facts: problem.Facts
       store.ChatMessage: store.ChatMessage
       store.FollowUpRow: store.FollowUpRow

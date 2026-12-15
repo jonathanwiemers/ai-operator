@@ -1,7 +1,15 @@
 // Tests of src/overview.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activeLimits, finishingLabel, overviewStrip } from '../src/overview.ts'
+import { clockTime } from '../src/format.ts'
+import {
+  activeLimits,
+  activeUsageCap,
+  finishingLabel,
+  overviewEngines,
+  overviewStrip,
+  usageCapLine,
+} from '../src/overview.ts'
 
 const base = { running: 2, paused: 1, waiting: 0, needsYou: 3, working: [], history: true }
 const spend = (usd, tokens) => ({ costUSD: usd, costKnown: true, tokens, costFrom: 'calls' })
@@ -50,4 +58,59 @@ test('finishingLabel: N finishing when held open, nothing for 0 or absent', () =
   assert.equal(finishingLabel(2), '2 finishing')
   assert.equal(finishingLabel(0), undefined)
   assert.equal(finishingLabel(undefined), undefined)
+})
+
+const cap = (until, extra = {}) => ({
+  engine: 'claude',
+  window: 'five_hour',
+  percent: 82,
+  capPercent: 80,
+  until,
+  ...extra,
+})
+
+test('usageCapLine: window, percent, cap and until label', () => {
+  assert.equal(
+    usageCapLine(cap('2026-11-07T17:00:00Z'), '18:00'),
+    'Usage cap reached (claude five_hour 82 % of 80 %) until 18:00',
+  )
+})
+
+test('activeUsageCap: only while until is ahead', () => {
+  const now = Date.parse('2026-11-07T12:00:00Z')
+  assert.equal(activeUsageCap(cap('2026-11-07T15:00:00Z'), now)?.window, 'five_hour')
+  assert.equal(activeUsageCap(cap('2026-11-07T11:00:00Z'), now), undefined)
+  assert.equal(activeUsageCap(undefined, now), undefined)
+})
+
+test('overviewEngines: lists a cap-only project and hides the line after until', () => {
+  const now = Date.parse('2026-11-07T12:00:00Z')
+  const held = {
+    namespace: 'team-a',
+    project: 'held',
+    usageCap: cap('2026-11-07T17:00:00Z'),
+  }
+  const expired = {
+    namespace: 'team-a',
+    project: 'expired',
+    usageCap: cap('2026-11-07T11:00:00Z'),
+  }
+  const withMeters = {
+    namespace: 'team-a',
+    project: 'meters',
+    engineUsage: [{ engine: 'claude', windows: [] }],
+  }
+  const engines = overviewEngines([held, expired, withMeters, { ...held, issueIID: 1 }], now)
+  assert.deepEqual(
+    engines.map((e) => [e.key, !!e.usageCap, !!e.w.engineUsage?.length]),
+    [
+      ['team-a/held', true, false],
+      ['team-a/meters', false, true],
+    ],
+  )
+  assert.equal(
+    usageCapLine(engines[0].usageCap, clockTime(engines[0].usageCap.until, now)),
+    `Usage cap reached (claude five_hour 82 % of 80 %) until ${clockTime('2026-11-07T17:00:00Z', now)}`,
+  )
+  assert.equal(overviewEngines([held], Date.parse('2026-11-07T18:00:00Z')).length, 0)
 })

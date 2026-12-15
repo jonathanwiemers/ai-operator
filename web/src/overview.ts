@@ -1,5 +1,5 @@
 import { costChip } from './format.ts'
-import type { OverviewView, UsageLimit } from './types'
+import type { OverviewView, UsageCap, UsageLimit, WorkingNow } from './types'
 
 // StripChip is one figure of the dashboard's summary strip (decision 4).
 // inbox: the chip links to the Inbox.
@@ -41,4 +41,43 @@ export function activeLimits(limits: UsageLimit[] | undefined, now: number): Usa
   return (limits ?? [])
     .filter((l) => Date.parse(l.until) > now)
     .sort((a, b) => Date.parse(a.until) - Date.parse(b.until))
+}
+
+// activeUsageCap is the project's usage cap while until is still ahead of
+// now: the panel hides the line between polls without a reload.
+export function activeUsageCap(cap: UsageCap | undefined, now: number): UsageCap | undefined {
+  return cap && Date.parse(cap.until) > now ? cap : undefined
+}
+
+// usageCapLine is the Overview Engine usage warning: window, used percent,
+// cap and the local clock time of until.
+export function usageCapLine(cap: UsageCap, untilLabel: string): string {
+  return `Usage cap reached (${cap.engine} ${cap.window} ${cap.percent} % of ${cap.capPercent} %) until ${untilLabel}`
+}
+
+// OverviewEngine is one project in the Overview's Engine usage section.
+export interface OverviewEngine {
+  key: string
+  w: WorkingNow
+  limits: UsageLimit[]
+  usageCap?: UsageCap
+}
+
+// overviewEngines lists each project once that has engine usage, an active
+// limit or an active usage cap (a cap alone is enough).
+export function overviewEngines(working: readonly WorkingNow[] | undefined, now: number): OverviewEngine[] {
+  const seen = new Map<string, WorkingNow>()
+  for (const w of working ?? []) {
+    const key = `${w.namespace}/${w.project}`
+    const cap = activeUsageCap(w.usageCap, now)
+    if (!seen.has(key) && (w.engineUsage?.length || activeLimits(w.usageLimits, now).length || cap)) {
+      seen.set(key, w)
+    }
+  }
+  return [...seen.entries()].map(([key, w]) => ({
+    key,
+    w,
+    limits: activeLimits(w.usageLimits, now),
+    usageCap: activeUsageCap(w.usageCap, now),
+  }))
 }
