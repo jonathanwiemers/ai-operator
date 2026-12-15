@@ -131,12 +131,7 @@ func (w WorkflowSpec) Takes(in InputSource) bool {
 	if len(w.Inputs) == 0 {
 		return true
 	}
-	for _, i := range w.Inputs {
-		if i == in {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(w.Inputs, in)
 }
 
 // Autopilot returns the effective autopilot marker; empty disables autopilot.
@@ -340,22 +335,22 @@ func DefaultProfiles() []AgentProfile {
 		{
 			Name:        "fast",
 			Description: "Follows an existing pattern, touches a few files, adds no new API, type or migration, leaves no decision open (docs, config, tests of existing code, small UI changes).",
-			RoleSpec:    RoleSpec{Engine: EngineClaude, Model: DefaultLightModel, Effort: "medium"},
+			Engine:      EngineClaude, Model: DefaultLightModel, Effort: "medium",
 		},
 		{
 			Name:        "balanced",
 			Description: "New logic in one package or one area of the UI, with a clear spec and some edge cases.",
-			RoleSpec:    RoleSpec{Engine: EngineClaude, Model: DefaultLightModel, Effort: "high"},
+			Engine:      EngineClaude, Model: DefaultLightModel, Effort: "high",
 		},
 		{
 			Name:        "strong",
 			Description: "Crosses layers (for example API, controller and Desk), changes a CRD or the store schema, or needs design within the issue.",
-			RoleSpec:    RoleSpec{Engine: EngineClaude, Model: DefaultModel, Effort: "medium"},
+			Engine:      EngineClaude, Model: DefaultModel, Effort: "medium",
 		},
 		{
 			Name:        "deep",
 			Description: "Concurrency, reconcile or state-machine logic, security, spend accounting, stream parsing, changes that can lose data, or work whose earlier attempt failed.",
-			RoleSpec:    RoleSpec{Engine: EngineClaude, Model: DefaultModel, Effort: "high"},
+			Engine:      EngineClaude, Model: DefaultModel, Effort: "high",
 		},
 	}
 }

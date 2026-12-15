@@ -22,7 +22,7 @@ func TestEffectiveMaxUsagePercent(t *testing.T) {
 
 func TestComputeUsageCap(t *testing.T) {
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
-	at := func(h int) *metav1.Time { return ptr.To(metav1.NewTime(now.Add(time.Duration(h) * time.Hour))) }
+	at := func(h int) *metav1.Time { return new(metav1.NewTime(now.Add(time.Duration(h) * time.Hour))) }
 	win := func(name string, pct int32, resets *metav1.Time) UsageWindow {
 		return UsageWindow{Name: name, Percent: pct, ResetsAt: resets}
 	}

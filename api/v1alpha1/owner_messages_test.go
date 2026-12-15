@@ -51,7 +51,7 @@ func TestOwnerMessageSchema(t *testing.T) {
 		_, errs := crd.admit(obj)
 		var out []string
 		for _, e := range errs {
-			for _, line := range strings.Split(e, "\n") {
+			for line := range strings.SplitSeq(e, "\n") {
 				if strings.Contains(line, field) {
 					out = append(out, line)
 				}

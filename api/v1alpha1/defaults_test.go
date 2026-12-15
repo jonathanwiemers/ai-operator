@@ -24,7 +24,7 @@ func TestRoleDefaults(t *testing.T) {
 
 func TestImplementRoleRouting(t *testing.T) {
 	spec := AgentProjectSpec{Agents: AgentsSpec{Profiles: []AgentProfile{
-		{Name: "fast", RoleSpec: RoleSpec{Engine: EngineCursor, Model: "auto"}},
+		{Name: "fast", Engine: EngineCursor, Model: "auto"},
 		{Name: "strong"},
 	}}}.WithDefaults()
 
@@ -239,7 +239,7 @@ func TestConflictDefaults(t *testing.T) {
 		t.Fatalf("no conflict role unless set: %+v", spec.Agents.Implement.Conflict)
 	}
 	in := AgentProjectSpec{}
-	in.Agents.Implement.Conflict = &ConflictRoleSpec{RoleSpec: RoleSpec{Model: "claude-sonnet-5-5"}}
+	in.Agents.Implement.Conflict = &ConflictRoleSpec{Model: "claude-sonnet-5-5"}
 	spec := in.WithDefaults()
 	if c := spec.Agents.Implement.Conflict; c.FreshSession == nil || !*c.FreshSession || !c.Fresh() {
 		t.Fatalf("freshSession defaults to true: %+v", c)

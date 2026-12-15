@@ -94,7 +94,7 @@ func readGate(args []string) {
 		return
 	}
 	var names []string
-	for _, name := range strings.Split(*subagents, ",") {
+	for name := range strings.SplitSeq(*subagents, ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			names = append(names, name)
 		}

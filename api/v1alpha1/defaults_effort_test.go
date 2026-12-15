@@ -30,13 +30,13 @@ func TestRoleEffortDefaults(t *testing.T) {
 func TestDefaultProfilesTiers(t *testing.T) {
 	want := []AgentProfile{
 		{Name: "fast", Description: "Follows an existing pattern, touches a few files, adds no new API, type or migration, leaves no decision open (docs, config, tests of existing code, small UI changes).",
-			RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "medium"}},
+			Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "medium"},
 		{Name: "balanced", Description: "New logic in one package or one area of the UI, with a clear spec and some edge cases.",
-			RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "high"}},
+			Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "high"},
 		{Name: "strong", Description: "Crosses layers (for example API, controller and Desk), changes a CRD or the store schema, or needs design within the issue.",
-			RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "medium"}},
+			Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "medium"},
 		{Name: "deep", Description: "Concurrency, reconcile or state-machine logic, security, spend accounting, stream parsing, changes that can lose data, or work whose earlier attempt failed.",
-			RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "high"}},
+			Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "high"},
 	}
 	if got := DefaultProfiles(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DefaultProfiles() = %+v", got)
@@ -57,8 +57,8 @@ func TestRoleEffortOverrides(t *testing.T) {
 		}},
 		Profiles: []AgentProfile{
 			{Name: "own"},
-			{Name: "cursor", RoleSpec: RoleSpec{Engine: EngineCursor, Model: "auto"}},
-			{Name: "set", RoleSpec: RoleSpec{Effort: "xhigh"}},
+			{Name: "cursor", Engine: EngineCursor, Model: "auto"},
+			{Name: "set", Effort: "xhigh"},
 		},
 	}}.WithDefaults()
 	if e := spec.Agents.Spec.Effort; e != "max" {
@@ -109,7 +109,7 @@ func TestIssueRoleTiers(t *testing.T) {
 func TestConflictRoleUnchangedByEffortDefaults(t *testing.T) {
 	spec := AgentProjectSpec{Agents: AgentsSpec{Implement: ImplementSpec{
 		RoleSpec: RoleSpec{Engine: EngineCursor, Model: "auto"},
-		Conflict: &ConflictRoleSpec{RoleSpec: RoleSpec{Engine: EngineClaude}},
+		Conflict: &ConflictRoleSpec{Engine: EngineClaude},
 	}}}.WithDefaults()
 	impl, _, _ := spec.IssueRole(nil)
 	if impl.Effort != "" {
@@ -126,10 +126,10 @@ func TestProfileSetting(t *testing.T) {
 		p    AgentProfile
 		want string
 	}{
-		{AgentProfile{RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "high"}}, "claude-opus-5-5, effort high"},
-		{AgentProfile{RoleSpec: RoleSpec{Model: "claude-opus-5-5"}}, "claude-opus-5-5"},
-		{AgentProfile{RoleSpec: RoleSpec{Engine: EngineCursor, Model: "auto", Effort: "high"}}, "cursor, auto"},
-		{AgentProfile{RoleSpec: RoleSpec{Engine: EngineCursor}}, "cursor"},
+		{AgentProfile{Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "high"}, "claude-opus-5-5, effort high"},
+		{AgentProfile{Model: "claude-opus-5-5"}, "claude-opus-5-5"},
+		{AgentProfile{Engine: EngineCursor, Model: "auto", Effort: "high"}, "cursor, auto"},
+		{AgentProfile{Engine: EngineCursor}, "cursor"},
 	} {
 		if got := c.p.Setting(); got != c.want {
 			t.Errorf("Setting(%+v) = %q, want %q", c.p.RoleSpec, got, c.want)

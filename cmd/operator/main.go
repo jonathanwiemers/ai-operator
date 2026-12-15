@@ -140,7 +140,7 @@ func main() {
 			setupLog.Error(err, "invalid research database configuration (--research-db-*, AI_RESEARCH_DB_USER, AI_RESEARCH_DB_PASSWORD)")
 			os.Exit(1)
 		}
-		for _, w := range strings.Split(researchWriters, ",") {
+		for w := range strings.SplitSeq(researchWriters, ",") {
 			if w = strings.TrimSpace(w); w != "" {
 				researchGrants.Writers = append(researchGrants.Writers, w)
 			}
@@ -342,7 +342,7 @@ func main() {
 // blanks and empty entries.
 func projectList(s string) []string {
 	var out []string
-	for _, p := range strings.Split(s, ",") {
+	for p := range strings.SplitSeq(s, ",") {
 		if p = strings.Trim(strings.TrimSpace(p), "/"); p != "" {
 			out = append(out, p)
 		}

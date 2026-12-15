@@ -1,6 +1,7 @@
 package v1alpha1
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -101,9 +102,7 @@ func TestDependencyHandoverSchema(t *testing.T) {
 	crd := loadCRD(t, "agenttasks")
 	entry := func(extra map[string]any) map[string]any {
 		e := map[string]any{"mr": int64(4), "state": "assessed"}
-		for k, v := range extra {
-			e[k] = v
-		}
+		maps.Copy(e, extra)
 		return map[string]any{
 			"spec":   map[string]any{"projectRef": "shop", "type": "Dependencies"},
 			"status": map[string]any{"dependencies": map[string]any{"entries": []any{e}}},

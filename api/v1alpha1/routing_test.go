@@ -8,8 +8,8 @@ import (
 func routingSpec() AgentProjectSpec {
 	s := AgentProjectSpec{}
 	s.Agents.Profiles = []AgentProfile{
-		{Name: "fast", RoleSpec: RoleSpec{Engine: EngineCursor, Model: "auto"}},
-		{Name: "strong", RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "medium"}},
+		{Name: "fast", Engine: EngineCursor, Model: "auto"},
+		{Name: "strong", Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "medium"},
 	}
 	return s.WithDefaults()
 }
@@ -147,7 +147,7 @@ func TestConflictRole(t *testing.T) {
 	}
 
 	// The model alone: the rest is the implementer's, in a fresh session.
-	s.Agents.Implement.Conflict = &ConflictRoleSpec{RoleSpec: RoleSpec{Model: "claude-sonnet-5-5"}}
+	s.Agents.Implement.Conflict = &ConflictRoleSpec{Model: "claude-sonnet-5-5"}
 	s = s.WithDefaults()
 	got, fresh, ok := s.ConflictRole(impl)
 	if !ok || !fresh || got.Engine != EngineClaude || got.Model != "claude-sonnet-5-5" || got.Effort != "high" ||
@@ -157,8 +157,8 @@ func TestConflictRole(t *testing.T) {
 
 	// Set fields win; freshSession false resumes.
 	no := false
-	s.Agents.Implement.Conflict = &ConflictRoleSpec{FreshSession: &no, RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-haiku-5-5",
-		Effort: "low", MaxBudgetUSD: "1", Instructions: "merge only", Fallback: &RoleFallback{Engine: EngineCursor, Model: "gpt-5"}}}
+	s.Agents.Implement.Conflict = &ConflictRoleSpec{FreshSession: &no, Engine: EngineClaude, Model: "claude-haiku-5-5",
+		Effort: "low", MaxBudgetUSD: "1", Instructions: "merge only", Fallback: &RoleFallback{Engine: EngineCursor, Model: "gpt-5"}}
 	got, fresh, _ = s.ConflictRole(impl)
 	if fresh || got.Model != "claude-haiku-5-5" || got.Effort != "low" || got.MaxBudgetUSD != "1" || got.Instructions != "merge only" || got.Fallback.Model != "gpt-5" {
 		t.Fatalf("the conflict role's fields win: %+v fresh=%v", got, fresh)
@@ -179,11 +179,11 @@ func TestConflictRole(t *testing.T) {
 	// Another engine: the implementer's model, effort and same-engine
 	// fallback are not inherited; claude gets the default model.
 	cursorImpl := RoleSpec{Engine: EngineCursor, Model: "auto", Fallback: &RoleFallback{Engine: EngineClaude, Model: "sonnet"}}
-	s.Agents.Implement.Conflict = &ConflictRoleSpec{RoleSpec: RoleSpec{Engine: EngineClaude, Effort: "low"}}
+	s.Agents.Implement.Conflict = &ConflictRoleSpec{Engine: EngineClaude, Effort: "low"}
 	if got, _, _ := s.ConflictRole(cursorImpl); got.Engine != EngineClaude || got.Model != DefaultModel || got.Effort != "low" || got.Fallback != nil {
 		t.Fatalf("expected claude with the default model and no claude fallback: %+v", got)
 	}
-	s.Agents.Implement.Conflict = &ConflictRoleSpec{RoleSpec: RoleSpec{Engine: EngineCursor}}
+	s.Agents.Implement.Conflict = &ConflictRoleSpec{Engine: EngineCursor}
 	if got, _, _ := s.ConflictRole(impl); got.Engine != EngineCursor || got.Model != "" || got.Effort != "" || got.Fallback != nil {
 		t.Fatalf("expected cursor with its own default model, no effort, no cursor fallback: %+v", got)
 	}
@@ -191,8 +191,8 @@ func TestConflictRole(t *testing.T) {
 
 func TestConflictFallbackErrors(t *testing.T) {
 	s := routingSpec()
-	s.Agents.Implement.Conflict = &ConflictRoleSpec{RoleSpec: RoleSpec{Engine: EngineClaude, Model: "claude-sonnet-5-5",
-		Fallback: &RoleFallback{Engine: EngineClaude, Model: "haiku"}}}
+	s.Agents.Implement.Conflict = &ConflictRoleSpec{Engine: EngineClaude, Model: "claude-sonnet-5-5",
+		Fallback: &RoleFallback{Engine: EngineClaude, Model: "haiku"}}
 	if errs := s.FallbackErrors(); len(errs) != 1 || !strings.HasPrefix(errs[0], "implement.conflict: ") {
 		t.Fatalf("expected the conflict role's fallback on its own engine, got %v", errs)
 	}
@@ -238,7 +238,7 @@ func TestClaudeAPIRoleDefaults(t *testing.T) {
 	if r := s.Agents.Review.RoleSpec; r.Model != DefaultLightModel || r.Effort != DefaultReviewEffort {
 		t.Errorf("review on claude-api: %s, effort %s", r.Model, r.Effort)
 	}
-	p := AgentProfile{RoleSpec: RoleSpec{Engine: EngineClaudeAPI, Model: "claude-sonnet-5-5", Effort: "high"}}
+	p := AgentProfile{Engine: EngineClaudeAPI, Model: "claude-sonnet-5-5", Effort: "high"}
 	if got := p.Setting(); got != "claude-api, claude-sonnet-5-5, effort high" {
 		t.Errorf("Setting() = %q", got)
 	}

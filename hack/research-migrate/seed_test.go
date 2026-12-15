@@ -211,7 +211,7 @@ func TestDevResearches(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := map[string]bool{}
-	for _, doc := range bytes.Split(raw, []byte("\n---\n")) {
+	for doc := range bytes.SplitSeq(raw, []byte("\n---\n")) {
 		var ar aiv1.AgentResearch
 		if err := yaml.UnmarshalStrict(doc, &ar); err != nil {
 			t.Fatal(err)

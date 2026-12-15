@@ -10,7 +10,7 @@ import (
 func TestQueueLess(t *testing.T) {
 	base := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	task := func(name string, lane QueueLane, milestone int64, age time.Duration) *AgentTask {
-		t := &AgentTask{ObjectMeta: metav1.ObjectMeta{Name: name, CreationTimestamp: metav1.NewTime(base.Add(age))}}
+		t := &AgentTask{Name: name, CreationTimestamp: metav1.NewTime(base.Add(age))}
 		t.Spec.QueueLane = lane
 		if milestone != 0 {
 			t.Spec.Milestone = &MilestoneRef{IID: milestone}
@@ -57,7 +57,7 @@ func TestQueueLess(t *testing.T) {
 func TestRoomLess(t *testing.T) {
 	base := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 	task := func(ns, name string, lane QueueLane, milestone int64, queued time.Duration) *AgentTask {
-		t := &AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}}
+		t := &AgentTask{Namespace: ns, Name: name}
 		t.Spec.QueueLane = lane
 		if milestone != 0 {
 			t.Spec.Milestone = &MilestoneRef{IID: milestone}

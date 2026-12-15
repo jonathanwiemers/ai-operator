@@ -174,13 +174,14 @@ const CompanionMRLabel = "agent::companion"
 // with the home head unchanged is a new review key, so it is reviewed again
 // (also by "/agent review").
 func ReviewHeads(home string, companions ...string) string {
-	key := home
+	var key strings.Builder
+	key.WriteString(home)
 	for _, c := range companions {
 		if c != "" {
-			key += "+" + c
+			key.WriteString("+" + c)
 		}
 	}
-	return key
+	return key.String()
 }
 
 // ReviewKey is ReviewHeads of the pushed heads in the status, the companion
