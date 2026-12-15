@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -502,6 +503,50 @@ func TestResearchChoosesNextCandidateOverThreshold(t *testing.T) {
 	e.reconcile("q")
 	if len(e.db.runs) != 1 || e.db.runs[0].ChoiceReason != want {
 		t.Errorf("the choice reason is stored with the run: %+v", e.db.runs)
+	}
+}
+
+// TestResearchRespectsProjectUsageCap: with project cap 60 and research 70,
+// a claude candidate at 65 % is passed over; at 55 % it is chosen.
+func TestResearchRespectsProjectUsageCap(t *testing.T) {
+	p := usageProject(65, t0.Add(2*time.Hour))
+	p.Spec.Agents.MaxUsagePercent = ptr.To[int32](60)
+	e := newChoiceEnv(t, p, newResearch("q", ""))
+	e.reconcile("q")
+	run := e.research("q").Status.Run
+	if run == nil || run.Engine != aiv1.EngineCursor || run.Model != "auto" {
+		t.Fatalf("65 %% with project cap 60 skips claude: %+v", run)
+	}
+
+	p = usageProject(55, t0.Add(2*time.Hour))
+	p.Spec.Agents.MaxUsagePercent = ptr.To[int32](60)
+	e = newChoiceEnv(t, p, newResearch("q", ""))
+	e.reconcile("q")
+	run = e.research("q").Status.Run
+	if run == nil || run.Engine != aiv1.EngineClaude || run.Model != "claude-sonnet-5-5" {
+		t.Fatalf("55 %% with project cap 60 chooses claude: %+v", run)
+	}
+}
+
+// TestResearchCapUsesLowerOfResearchAndProject: when the project's effective
+// cap is above research.maxUsagePercent, the research limit still applies.
+func TestResearchCapUsesLowerOfResearchAndProject(t *testing.T) {
+	p := usageProject(75, t0.Add(2*time.Hour))
+	p.Spec.Agents.MaxUsagePercent = ptr.To[int32](90)
+	e := newChoiceEnv(t, p, newResearch("q", ""))
+	e.reconcile("q")
+	run := e.research("q").Status.Run
+	if run == nil || run.Engine != aiv1.EngineCursor || run.Model != "auto" {
+		t.Fatalf("75 %% with research 70 and project 90 still skips claude: %+v", run)
+	}
+
+	// Default project cap (install 80) with research 70: research wins.
+	e = newChoiceEnv(t, usageProject(70, t0.Add(2*time.Hour)), newResearch("q", ""))
+	e.r.AgentMaxUsagePercent = 80
+	e.reconcile("q")
+	run = e.research("q").Status.Run
+	if run == nil || run.Engine != aiv1.EngineCursor || run.Model != "auto" {
+		t.Fatalf("70 %% with research 70 and install 80 still skips claude: %+v", run)
 	}
 }
 

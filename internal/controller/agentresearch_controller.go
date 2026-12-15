@@ -100,6 +100,11 @@ type AgentResearchReconciler struct {
 	// MaxUsagePercent is the usage at which a candidate is passed over;
 	// 0 means aiv1.DefaultResearchMaxUsagePercent.
 	MaxUsagePercent int32
+	// AgentMaxUsagePercent is the install's usage cap
+	// (--agent-max-usage-percent); a project's spec.agents.maxUsagePercent
+	// overrides it. Choose uses the lower of MaxUsagePercent and the
+	// project's effective cap. 0 means aiv1.DefaultMaxUsagePercent.
+	AgentMaxUsagePercent int32
 	// HistoryRetention is how long a run's agent calls are kept; 0 means
 	// history.DefaultRetention.
 	HistoryRetention time.Duration
@@ -316,7 +321,7 @@ func (r *AgentResearchReconciler) validate(ctx context.Context, res *aiv1.AgentR
 	for _, l := range aiv1.ProjectUsageLimits(nil, own, project.Name, now) {
 		usage.Status.UsageLimits = aiv1.MergeUsageLimit(usage.Status.UsageLimits, l)
 	}
-	plan.choice = research.Choose(usage, candidates, r.maxUsagePercent(), now)
+	plan.choice = research.Choose(usage, candidates, r.chooseMaxUsagePercent(&project), now)
 	if plan.choice.Agent == nil && plan.choice.WaitUntil.IsZero() {
 		return plan, "NoAgent", plan.choice.Reason, nil
 	}
@@ -493,6 +498,12 @@ func (r *AgentResearchReconciler) maxUsagePercent() int32 {
 		return r.MaxUsagePercent
 	}
 	return aiv1.DefaultResearchMaxUsagePercent
+}
+
+// chooseMaxUsagePercent is the lower of the research threshold and the
+// referenced project's effective usage cap (D8).
+func (r *AgentResearchReconciler) chooseMaxUsagePercent(project *aiv1.AgentProject) int32 {
+	return min(r.maxUsagePercent(), project.Spec.Agents.EffectiveMaxUsagePercent(r.AgentMaxUsagePercent))
 }
 
 func (r *AgentResearchReconciler) now() time.Time { return nowOr(r.Now) }
