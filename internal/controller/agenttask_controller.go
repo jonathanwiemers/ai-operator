@@ -147,7 +147,12 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	idleFor := now.Sub(lastActivity)
 	idleTimeout := lc.IdleTimeout.Duration
+	// The usage cap holds a new autonomous run (deferredUntil, blockReason
+	// quota): for the pod and the queue it is not pending, so chat turns and
+	// warm requests still get a pod; the runner does not start the run.
+	capHeld := holdForUsageCap(&task, project.Status, now)
 	pending := task.RunPending()
+	podPending := pending && !capHeld
 	hasChat := task.HasChatTurns()
 	// The runner bumps RunCount when a run finishes, so a run in progress is
 	// never cut off by the limit.
@@ -163,7 +168,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// it, also not for a chat message sent to it. The Dependencies task gets
 	// one for an assessment, never for chat.
 	deps := task.Spec.Type == aiv1.TaskTypeDependencies
-	needsPod := (pending && !budgetWait || hasChat && !deps) && task.Spec.Type != aiv1.TaskTypeQueue
+	needsPod := (podPending && !budgetWait || hasChat && !deps) && task.Spec.Type != aiv1.TaskTypeQueue
 	// The pilot answers many messages; pilot.maxBudgetUSD bounds it. Each
 	// assessment has a budget of its own.
 	blocked := pending && !inProgress && task.Status.Run.RunCount >= lc.MaxRunsPerTask && task.Spec.Type != aiv1.TaskTypeCoordinate && !deps
@@ -203,7 +208,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// roomRefused is set when the fit check keeps the task waiting for room.
 	roomRefused := false
 	switch {
-	case (needsPod || warm && pod == nil) && !blocked && !waiting && !task.Spec.Suspend:
+	case (needsPod || warm && pod == nil) && !blocked && (!waiting || capHeld) && !task.Spec.Suspend:
 		if pvc == nil {
 			pvc = buildWorkspaceClaim(&task, spec)
 			if err := controllerutil.SetControllerReference(&task, pvc, r.Scheme); err != nil {
@@ -222,7 +227,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 		// A run that lost its pod keeps its place, and somebody is waiting
 		// for a chat turn: they only need a free slot.
-		keepsPlace := inProgress || (hasChat || warm) && !pending
+		keepsPlace := inProgress || (hasChat || warm) && !podPending
 		if pod == nil {
 			// Pilots are outside the run capacity: one per planned
 			// milestone, light model, no builds or pushes, and an answer
@@ -269,7 +274,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			}
 		}
 		task.Status.Phase = aiv1.TaskPhaseRunning
-		if pending && !budgetWait {
+		if podPending && !budgetWait {
 			task.Status.Message = fmt.Sprintf("run %d requested", task.Spec.RunRequest)
 		} else if hasChat {
 			task.Status.Message = "answering chat"
@@ -295,7 +300,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		if !blocked && !task.Spec.Suspend && idleExpired {
 			// The cache can lag behind a run request or chat message that
 			// came in just now: check the API server before stopping the pod.
-			if fresh, err := r.freshNeedsPod(ctx, &task, now, lc.ChatIdleTimeout.Duration); err != nil {
+			if fresh, err := r.freshNeedsPod(ctx, &task, now, lc.ChatIdleTimeout.Duration, capHeld); err != nil {
 				return ctrl.Result{}, err
 			} else if fresh {
 				return ctrl.Result{RequeueAfter: time.Second}, nil
@@ -366,12 +371,11 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			reason = "GitLab rate limit"
 		} else if l, limited := task.Status.Run.DeferringLimit(); limited {
 			reason = fmt.Sprintf("%s usage limit", l.Engine)
-		} else if task.Status.Run.BlockReason == aiv1.BlockQuota {
-			// Deferred by a release that kept the engine in a field that is
-			// gone: still a usage limit, only its engine is unknown.
-			reason = "usage limit"
 		}
 		task.Status.Message = fmt.Sprintf("%s; retrying at %s", reason, task.Status.Run.DeferredUntil.UTC().Format(time.RFC3339))
+		if c, held := project.Status.UsageCapHold(now); capHeld && held {
+			task.Status.Message = usageCapMessage(c)
+		}
 		if retry := waitFor + time.Second; result.RequeueAfter == 0 || retry < result.RequeueAfter {
 			result.RequeueAfter = retry
 		}
@@ -529,8 +533,9 @@ func (r *AgentTaskReconciler) getClaim(ctx context.Context, task *aiv1.AgentTask
 }
 
 // freshNeedsPod reports whether the task, read from the API server, needs its
-// pod for a pending run, an in-progress run, or unanswered chat messages.
-func (r *AgentTaskReconciler) freshNeedsPod(ctx context.Context, task *aiv1.AgentTask, now time.Time, chatIdleTimeout time.Duration) (bool, error) {
+// pod for a pending run, an in-progress run, or unanswered chat messages. A
+// run the usage cap holds (capHeld) needs no pod.
+func (r *AgentTaskReconciler) freshNeedsPod(ctx context.Context, task *aiv1.AgentTask, now time.Time, chatIdleTimeout time.Duration, capHeld bool) (bool, error) {
 	if r.APIReader == nil {
 		return false, nil
 	}
@@ -538,7 +543,7 @@ func (r *AgentTaskReconciler) freshNeedsPod(ctx context.Context, task *aiv1.Agen
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(task), &fresh); err != nil {
 		return false, client.IgnoreNotFound(err)
 	}
-	return fresh.RunPending() && !fresh.Spec.BudgetStop ||
+	return fresh.RunPending() && !fresh.Spec.BudgetStop && !capHeld ||
 		fresh.Status.Run.ActiveRunRequest > fresh.Status.Run.ObservedRunRequest ||
 		fresh.HasChatTurns() ||
 		now.Before(fresh.WarmUntil(chatIdleTimeout)), nil

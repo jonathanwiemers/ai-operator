@@ -104,6 +104,7 @@ areas:
       - api/v1alpha1/agentproject_types.go
       - api/v1alpha1/usagecap*.go
       - internal/controller/usage_cap*.go
+      - internal/runner/usage_cap*.go
 
   - name: Pilot
     description: The pilot that watches a project, answers your questions and acts on its milestones.

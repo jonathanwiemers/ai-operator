@@ -579,6 +579,9 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 	if d := task.Status.Run.DeferredUntil; d != nil && d.After(r.now()) {
 		return false, nil // waiting for a usage limit to reset
 	}
+	if hold, held := aiv1.UsageCapHolds(task, project.Status, r.now()); held {
+		return false, r.deferForUsageCap(ctx, hold) // the usage cap holds new runs
+	}
 	if task.Status.Run.OOMRetries > 0 && r.AgentMemoryBytes > 0 {
 		// Started again after an OOM kill: only in a pod with the raised
 		// limit, which the operator starts in place of this one.

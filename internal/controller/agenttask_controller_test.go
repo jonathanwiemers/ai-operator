@@ -567,22 +567,17 @@ func TestDeferredTaskWaits(t *testing.T) {
 }
 
 // A task an older release deferred has no marked usage limit (it kept the
-// engine in a field that is gone): it still waits for DeferredUntil.
-func TestOldDeferralWaitsWithoutItsEngine(t *testing.T) {
-	until := t0.Add(30 * time.Minute)
-	task := deferredTask("x", until)
+// engine in a field that is gone). Like a usage cap hold that no longer
+// holds, it is released at once: without a limit it cannot be told apart.
+func TestOldDeferralWithoutItsEngineIsReleased(t *testing.T) {
+	task := deferredTask("x", t0.Add(30*time.Minute))
 	task.Status.Run.UsageLimits = nil
 	e := newTaskEnv(t, task)
 
 	e.reconcile("x")
 	var pod corev1.Pod
-	if got := e.task("x").Status; got.Phase != aiv1.TaskPhaseWaiting || !strings.HasPrefix(got.Message, "usage limit; retrying at ") || e.exists(&pod, "x") {
-		t.Fatalf("the task waits without a pod: phase %s, %q", got.Phase, got.Message)
-	}
-	e.now = until.Add(time.Second)
-	e.reconcile("x")
-	if got := e.task("x").Status.Phase; got != aiv1.TaskPhaseRunning || !e.exists(&pod, "x") {
-		t.Fatalf("the task runs after DeferredUntil, phase %s", got)
+	if got := e.task("x").Status; got.Phase != aiv1.TaskPhaseRunning || got.Run.DeferredUntil != nil || !e.exists(&pod, "x") {
+		t.Fatalf("the run starts: phase %s, deferredUntil %v", got.Phase, got.Run.DeferredUntil)
 	}
 }
 
