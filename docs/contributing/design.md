@@ -3784,6 +3784,24 @@ Things to keep in mind with subscriptions:
   reports no usage. A
   limit during a review fix round publishes the work done so far. Deferred
   runs don't count towards `maxRunsPerTask`.
+* **Usage cap.** After the project's own and research readings, project
+  sync merges every AgentProject's `status.engineUsage` install-wide
+  (`applyUsageCap` in `internal/controller/usage_cap.go`, via
+  `MergeEngineUsage`), then sets `status.usageCap` from
+  `ComputeUsageCap` over the `claude` windows whose reset is still ahead
+  and whose percent is at or over the effective cap
+  (`AgentsSpec.EffectiveMaxUsagePercent` of chart
+  `agent.maxUsagePercent` / `--agent-max-usage-percent`, overridden by
+  `spec.agents.maxUsagePercent`; `100` clears it). Types and the shared
+  hold rule live in `api/v1alpha1/usagecap.go`. `UsageCapHolds` decides
+  whether a pending Spec, Implement, Dependencies or non-owner pilot run
+  waits; the operator calls it before a pod (`holdForUsageCap` in
+  `internal/controller/usage_cap_task.go`) and the runner in `Step`
+  (`deferForUsageCap` in `internal/runner/usage_cap.go`). A hold records
+  `deferredUntil` and `blockReason: quota` without a deferring limit,
+  `status.usageLimits` entry, deferral count or GitLab comment, and is
+  released early when the cap is lifted. User-facing behaviour is in
+  [Usage cap](../reference/agents-and-models.md#usage-cap).
 * **Every engine call is recorded** in `status.run.calls`: kind (spec,
   implement, review, fix, ci, conflict, describe, pilot, retro, chat), role,
   engine, model (the configured one, else the reported main model), effort,
@@ -3802,9 +3820,10 @@ Things to keep in mind with subscriptions:
   per project), with the same freshest-reading logic as
   `agents.fallbackAtPercent` (`AgentProjectStatus.FullestWindow`): the first
   candidate whose engine is not limited and whose windows are all below
-  `research.maxUsagePercent` (default 70) runs. With none, a one-off waits
-  and a scheduled run is skipped until the earliest reset, so the factory
-  keeps the rest of every window. See
+  the lower of `research.maxUsagePercent` (default 70) and the project's
+  effective usage cap runs. With none, a one-off waits and a scheduled run
+  is skipped until the earliest reset, so the factory keeps the rest of
+  every window. See
   [Choosing agents in detail](research.md#choosing-agents-in-detail).
 * The plans are meant for your own use. Check the terms of your plan before
   running agents for a team on a personal subscription; use API keys for that.

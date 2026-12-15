@@ -220,8 +220,9 @@ research cannot run (`NoAgent`, see [Troubleshooting](#troubleshooting)).
 The candidates are tried in order. The first one runs unless
 
 - its engine has hit a usage limit, or
-- its engine has used `research.maxUsagePercent` or more of a usage window
-  that has not reset yet.
+- a usage window that has not reset yet is at or over the lower of
+  `research.maxUsagePercent` and the project's
+  [usage cap](../reference/agents-and-models.md#usage-cap).
 
 This guard holds for every run, a fixed `spec.agent` and one-offs included:
 research never takes the last part of a subscription that your milestones

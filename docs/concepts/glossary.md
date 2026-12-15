@@ -363,10 +363,11 @@ it as a badge. See [Profiles](../reference/agents-and-models.md#profiles).
 
 ### Tracking issue
 
-The issue the operator opens for an autopilot milestone (or for a pilot
-started with `/pilot coordinate`). It shows the queue and its state, takes
-commands such as `/agent pause`, and is where the pilot posts. See
-[The tracking issue](../guides/autopilot.md#the-tracking-issue).
+The issue the operator opens for an autopilot milestone (or for a pilot started with `/pilot coordinate`). It shows the queue and its state, takes commands such as `/agent pause`, and is where the pilot posts. See [The tracking issue](../guides/autopilot.md#the-tracking-issue).
+
+### Usage cap
+
+A percent of a `claude` usage window at which the operator holds new autonomous runs until the window resets. See [Usage cap](../reference/agents-and-models.md#usage-cap).
 
 ### Watchdog
 
@@ -387,8 +388,7 @@ The subagent named `web` that the planner and the Desk plan chat get when `agent
 
 ### Writer
 
-An optional subagent that writes boilerplate, such as tests that follow an
-existing file, for a role. See [Roles](roles.md#scout-and-writer).
+An optional subagent that writes boilerplate, such as tests that follow an existing file, for a role. See [Roles](roles.md#scout-and-writer).
 
 ### Written lines
 

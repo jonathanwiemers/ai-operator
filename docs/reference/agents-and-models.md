@@ -1,12 +1,6 @@
 # Agents and models
 
-`spec.agents` of an [AgentProject](agentproject.md) decides who does the
-work and on which model: the pod the agents run in, the
-[roles](../concepts/roles.md) (planner, implementer, reviewer, describer,
-pilot), the [profiles](../concepts/glossary.md#profile) an issue picks
-from, and what happens when an [engine](../concepts/glossary.md#engine) is
-at its usage limit. `spec.agents` itself is required, and so is its
-`credentialsSecretName`; every other field is optional.
+`spec.agents` of an [AgentProject](agentproject.md) decides who does the work and on which model: the pod the agents run in, the [roles](../concepts/roles.md) (planner, implementer, reviewer, describer, pilot), the [profiles](../concepts/glossary.md#profile) an issue picks from, and what happens when an [engine](../concepts/glossary.md#engine) is at its usage limit. `spec.agents` itself is required, and so is its `credentialsSecretName`; every other field is optional.
 
 ## Example
 
@@ -71,12 +65,10 @@ The pod and the settings that apply to every role:
 | `models` | The models an issue may switch to, see [Per-issue model and effort](#per-issue-model-and-effort). | opus, sonnet and haiku |
 | `maxEffort` | The highest effort an issue may ask for; higher values are lowered. A role's own `effort` is not capped. | `high` |
 | `fallbackAtPercent` | 1 to 100: switch a role to its [fallback](#fallback-engine) once a usage window of its engine is this full, e.g. `90`. | – |
+| `maxUsagePercent` | 1 to 100: hold new autonomous runs while a `claude` usage window is this full. `100` turns the hold off. See [Usage cap](#usage-cap). | `80` (chart `agent.maxUsagePercent`) |
 | `credits` | A monthly [API credit](../concepts/glossary.md#api-credit) per engine, see [API credit](#api-credit). | – |
 
-When `resources` sets a memory limit or CPUs, the implementer is told them
-and asked to stay within them: few test workers, one heavy command at a
-time, no watch modes. Build tools size themselves by the node, not the
-container, and a container over its memory limit is killed with the run.
+When `resources` sets a memory limit or CPUs, the implementer is told them and asked to stay within them: few test workers, one heavy command at a time, no watch modes. Build tools size themselves by the node, not the container, and a container over its memory limit is killed with the run.
 
 The roles, each a block under `spec.agents`:
 
@@ -116,10 +108,7 @@ Every role and profile has these fields:
 | `retryAfter` | How long [autopilot](../guides/pauses.md#when-it-pauses) waits before it asks for one more review of a head whose reviewers all failed that way. | `15m` |
 | `reviewerSettings` | Per reviewer, by `name`: `maxInlineDiff`, the largest diff in characters pasted into its prompt. A larger diff is only referenced and read through git. `0` never pastes it. | `150000` |
 
-A lower `maxInlineDiff` saves input tokens, but the reviewer then reads
-files itself. Compare the *Review rounds* in the
-[Metrics tab](../guides/budgets-and-spend.md#the-metrics-tab); go back up if
-the cost per call or the rounds rise.
+A lower `maxInlineDiff` saves input tokens, but the reviewer then reads files itself. Compare the *Review rounds* in the [Metrics tab](../guides/budgets-and-spend.md#the-metrics-tab); go back up if the cost per call or the rounds rise.
 
 `implement` and every profile also have:
 
@@ -318,6 +307,19 @@ its fallback if that is claude, else on `implement` if that is claude, and
 the run report says so. Without either, the run fails before any agent
 call. A companion run never falls back to cursor: at a claude limit it
 waits.
+
+## Usage cap
+
+While any `claude` usage window with a reset still ahead is at or over the [usage cap](../concepts/glossary.md#usage-cap), the operator starts no new autonomous run: issue runs (including CI-fix and conflict runs), Spec runs, Dependencies assessments, and pilot runs that only assess events or write the retrospective. Runs already going finish. Fallbacks and `fallbackAtPercent` act inside runs as before. Task chat turns, Desk plan turns and pilot runs that answer an owner's message, refine a prompt or draft a follow-up still run. An interrupted run restarts. The hold ends at the latest reset among the windows at or over the cap. All projects share the freshest `claude` reading of the install; usage outside the operator is only seen after its next call. Set `100` to turn the cap off: only hard limits then defer.
+
+```yaml
+spec:
+  agents:
+    credentialsSecretName: agent-credentials
+    maxUsagePercent: 90
+    implement:
+      model: claude-opus-5-5
+```
 
 ## Engines
 

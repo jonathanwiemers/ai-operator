@@ -133,8 +133,10 @@ depth:
 A candidate whose engine or model the project does not allow is skipped.
 Each run uses a candidate only while its engine has no usage limit and has
 used less than `research.maxUsagePercent` (default `70`) of every usage
-window that has not reset yet. The effort is capped at the project's
-`agents.maxEffort`; cursor runs get no effort.
+window that has not reset yet, and also less than the project's
+[usage cap](agents-and-models.md#usage-cap) (the lower of the two applies).
+The effort is capped at the project's `agents.maxEffort`; cursor runs get
+no effort.
 
 The database values, the candidates, `research.maxUsagePercent`,
 `research.historyRetention` and `ui.research.*` are in the
