@@ -334,14 +334,7 @@ func (r *Runner) describe(ctx context.Context, role aiv1.DescribeSpec, issue *gi
 	inv := roleInvocation(role.RoleSpec, describeSystemPrompt, readOnlyTools, schema, true)
 	inv.Role, inv.Kind = "describe", aiv1.CallKindDescribe
 	inv.NoPersistence = true
-	res, err := r.invoke(ctx, role.RoleSpec, inv, prompt)
-	if res != nil {
-		out.CostUSD += res.CostUSD
-	}
-	var answer DescribeAnswer
-	if err == nil {
-		err = res.Decode(&answer)
-	}
+	answer, res, err := invokeAs[DescribeAnswer](ctx, r, role.RoleSpec, inv, prompt, &out.CostUSD)
 	if err != nil {
 		return skip("the describer failed: "+textutil.Truncate(err.Error(), 300), err)
 	}

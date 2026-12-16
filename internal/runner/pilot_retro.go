@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -77,14 +76,9 @@ func (r *Runner) runRetrospective(ctx context.Context, gl gitlab.API, task *aiv1
 		prompt := buildRetroPrompt(facts)
 		inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "retrospective", aiv1.CallKindRetro, aiv1.ShowCost(left), prompt
 		s := r.step(ctx, "run retrospective", "engine", role.Engine, "model", role.Model)
-		res, err := r.invoke(ctx, role, inv, prompt)
-		if res != nil {
-			out.CostUSD += res.CostUSD
-		}
-		a = RetroAnswer{}
-		if err == nil {
-			err = res.Decode(&a)
-		}
+		var res *Result
+		var err error
+		a, res, err = invokeAs[RetroAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
 		if err == nil && strings.TrimSpace(a.Summary) == "" {
 			err = fmt.Errorf("the retrospective has no summary")
 		}
@@ -155,18 +149,7 @@ func (r *Runner) retroFailed(ctx context.Context, task *aiv1.AgentTask, err erro
 // recordRetro sets status.pilot.retrospective, where the operator copies it
 // from before it deletes the pilot.
 func (r *Runner) recordRetro(ctx context.Context, task *aiv1.AgentTask, retro *aiv1.PilotRetrospective) error {
-	return r.writeFailed(ctx, task, "recordRetro", retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		var t aiv1.AgentTask
-		if err := r.K8s.Get(ctx, client.ObjectKeyFromObject(task), &t); err != nil {
-			return err
-		}
-		orig := t.DeepCopy()
-		if t.Status.Pilot == nil {
-			t.Status.Pilot = &aiv1.PilotStatus{}
-		}
-		t.Status.Pilot.Retrospective = retro
-		return r.K8s.Status().Patch(ctx, &t, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
-	}))
+	return r.patchPilot(ctx, task, "recordRetro", func(p *aiv1.PilotStatus) { p.Retrospective = retro })
 }
 
 func metaTime(t *time.Time) *metav1.Time {

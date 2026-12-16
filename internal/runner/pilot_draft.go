@@ -6,8 +6,6 @@ import (
 	"fmt"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/util/retry"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/rules"
@@ -45,14 +43,7 @@ func (r *Runner) runFollowUpDraft(ctx context.Context, task *aiv1.AgentTask, spe
 	prompt := buildDraftPrompt(input)
 	inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindFollowUpDraft, aiv1.ShowCost(left), prompt
 	s := r.step(ctx, "run follow-up draft", "engine", role.Engine, "model", role.Model, "followUps", req.Numbers)
-	res, err := r.invoke(ctx, role, inv, prompt)
-	if res != nil {
-		out.CostUSD += res.CostUSD
-	}
-	var a DraftAnswer
-	if err == nil {
-		err = res.Decode(&a)
-	}
+	a, res, err := invokeAs[DraftAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
 	if _, limited := AsUsageLimit(err); limited {
 		return out, s.fail(err) // the run is deferred and writes it then
 	}
@@ -109,18 +100,7 @@ func draftInput(task *aiv1.AgentTask, numbers []int) (string, error) {
 
 // recordDraft sets status.pilot.followUpDraft.
 func (r *Runner) recordDraft(ctx context.Context, task *aiv1.AgentTask, draft *aiv1.PilotFollowUpDraft) error {
-	return r.writeFailed(ctx, task, "recordDraft", retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		var t aiv1.AgentTask
-		if err := r.K8s.Get(ctx, client.ObjectKeyFromObject(task), &t); err != nil {
-			return err
-		}
-		orig := t.DeepCopy()
-		if t.Status.Pilot == nil {
-			t.Status.Pilot = &aiv1.PilotStatus{}
-		}
-		t.Status.Pilot.FollowUpDraft = draft
-		return r.K8s.Status().Patch(ctx, &t, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
-	}))
+	return r.patchPilot(ctx, task, "recordDraft", func(p *aiv1.PilotStatus) { p.FollowUpDraft = draft })
 }
 
 const draftSchema = `{

@@ -70,14 +70,7 @@ func (r *Runner) runAssess(ctx context.Context, gl gitlab.API, task *aiv1.AgentT
 	inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindAssess, spec.DependencyUpdates.Budget(), prompt
 	inv.DisallowedTools = implementDenied
 	s = r.step(ctx, "assess", "engine", role.Engine, "model", role.Model, "mr", e.MR)
-	res, err := r.invoke(ctx, role, inv, prompt)
-	if res != nil {
-		out.CostUSD += res.CostUSD
-	}
-	var a dependencyAssessment
-	if err == nil {
-		err = res.Decode(&a)
-	}
+	a, res, err := invokeAs[dependencyAssessment](ctx, r, role, inv, prompt, &out.CostUSD)
 	if err != nil {
 		if budget := aiv1.CostOf(inv.MaxBudgetUSD); res != nil && budget > 0 && res.CostUSD >= budget {
 			err = fmt.Errorf("stopped at the $%s assessment budget (dependencyUpdates.maxAssessmentUSD)", aiv1.ShowCost(budget))

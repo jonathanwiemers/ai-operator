@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"k8s.io/client-go/util/retry"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
@@ -126,14 +123,7 @@ func (r *Runner) roundNote(ctx context.Context, gl gitlab.API, task *aiv1.AgentT
 	inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindPilot, aiv1.ShowCost(left), prompt
 	inv.Resume = st.session("pilot", role.Engine)
 	s = r.step(ctx, "run round note", "engine", role.Engine, "model", role.Model, "resume", inv.Resume != "")
-	res, err := r.invoke(ctx, role, inv, prompt)
-	if res != nil {
-		out.CostUSD += res.CostUSD
-	}
-	var a RoundNoteAnswer
-	if err == nil {
-		err = res.Decode(&a)
-	}
+	a, res, err := invokeAs[RoundNoteAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
 	if _, limited := AsUsageLimit(err); limited {
 		// Not deferred: the operator posts the facts and starts the next
 		// round. Not wrapped, so the run is not deferred either.
@@ -156,16 +146,5 @@ func (r *Runner) roundNote(ctx context.Context, gl gitlab.API, task *aiv1.AgentT
 
 // recordRoundNote sets status.pilot.roundNote.
 func (r *Runner) recordRoundNote(ctx context.Context, task *aiv1.AgentTask, note *aiv1.PilotRoundNote) error {
-	return r.writeFailed(ctx, task, "recordRoundNote", retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		var t aiv1.AgentTask
-		if err := r.K8s.Get(ctx, client.ObjectKeyFromObject(task), &t); err != nil {
-			return err
-		}
-		orig := t.DeepCopy()
-		if t.Status.Pilot == nil {
-			t.Status.Pilot = &aiv1.PilotStatus{}
-		}
-		t.Status.Pilot.RoundNote = note
-		return r.K8s.Status().Patch(ctx, &t, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
-	}))
+	return r.patchPilot(ctx, task, "recordRoundNote", func(p *aiv1.PilotStatus) { p.RoundNote = note })
 }

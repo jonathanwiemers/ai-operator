@@ -44,6 +44,20 @@ func (r *Runner) invoke(ctx context.Context, role aiv1.RoleSpec, inv Invocation,
 	return res, err
 }
 
+// invokeAs runs inv like invoke, adds its cost to *cost and decodes the
+// answer into a T; the T is as Decode left it, also on an error.
+func invokeAs[T any](ctx context.Context, r *Runner, role aiv1.RoleSpec, inv Invocation, prompt string, cost *float64) (T, *Result, error) {
+	var a T
+	res, err := r.invoke(ctx, role, inv, prompt)
+	if res != nil {
+		*cost += res.CostUSD
+	}
+	if err == nil {
+		err = res.Decode(&a)
+	}
+	return a, res, err
+}
+
 // invokeOn runs a role on its own engine (see invoke). The result says
 // which engine and model ran.
 func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocation, fullPrompt string) (*Result, error) {

@@ -131,14 +131,7 @@ func (r *Runner) runPilot(ctx context.Context, gl gitlab.API, task *aiv1.AgentTa
 			prompt := buildPilotPrompt(task, m, state)
 			inv.Prompt = prompt
 			s := r.step(ctx, "run pilot", "engine", role.Engine, "model", role.Model, "note", m.NoteID, "resume", inv.Resume != "")
-			res, err := r.invoke(ctx, role, inv, prompt)
-			if res != nil {
-				out.CostUSD += res.CostUSD
-			}
-			var a PilotAnswer
-			if err == nil {
-				err = res.Decode(&a)
-			}
+			a, res, err := invokeAs[PilotAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
 			switch _, limited := AsUsageLimit(err); {
 			case limited:
 				return out, s.fail(err) // the run is deferred and answers the rest
@@ -652,6 +645,23 @@ func (r *Runner) writeFailed(ctx context.Context, task *aiv1.AgentTask, source s
 		r.log().Error(rerr, "reporting a rejected status write", "source", source)
 	}
 	return err
+}
+
+// patchPilot applies set to the task's status.pilot (created if missing)
+// with an optimistic-lock status patch, retried on conflict.
+func (r *Runner) patchPilot(ctx context.Context, task *aiv1.AgentTask, source string, set func(*aiv1.PilotStatus)) error {
+	return r.writeFailed(ctx, task, source, retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		var t aiv1.AgentTask
+		if err := r.K8s.Get(ctx, client.ObjectKeyFromObject(task), &t); err != nil {
+			return err
+		}
+		orig := t.DeepCopy()
+		if t.Status.Pilot == nil {
+			t.Status.Pilot = &aiv1.PilotStatus{}
+		}
+		set(t.Status.Pilot)
+		return r.K8s.Status().Patch(ctx, &t, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+	}))
 }
 
 // followsOn says what becomes of the pilot's proposal: a pilot that

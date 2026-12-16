@@ -174,13 +174,7 @@ func (r *Runner) review(ctx context.Context, spec aiv1.ReviewSpec, issue *gitlab
 			}
 			for {
 				attempts++
-				res, err = r.invoke(ctx, spec.RoleSpec, inv, prompt)
-				if res != nil {
-					spent += res.CostUSD
-				}
-				if err == nil {
-					err = res.Decode(&answer)
-				}
+				answer, res, err = invokeAs[ReviewAnswer](ctx, r, spec.RoleSpec, inv, prompt, &spent)
 				if attempts > retries || !isTransient(err) {
 					break
 				}
