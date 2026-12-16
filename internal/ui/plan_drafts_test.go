@@ -15,15 +15,13 @@ import (
 // removed).
 func withDrafts(t *testing.T, env *testEnv) {
 	t.Helper()
-	pl := env.getPlan(t, "shop-plan-new")
-	pl.Status.Drafts, pl.Status.DraftSeq, pl.Status.CreatedMilestoneIID = []aiv1.PlanDraft{
-		{Key: 1, Title: "One", Draft: "## One", Revision: 2, By: "agent", CreatedMilestoneIID: 41, CreatedMilestoneURL: "https://gitlab.example.com/m/41"},
-		{Key: 2, Title: "Two", Draft: "- **R1** a\n- **R2** b\n", Revision: 3, By: "agent", SHA: "abc"},
-		{Key: 4, Title: "Four", Draft: "## Four", Revision: 1, By: "owner"},
-	}, 4, 41
-	if err := env.reader.Status().Update(context.Background(), pl); err != nil {
-		t.Fatal(err)
-	}
+	updateStatus(t, env, "shop-plan-new", func(pl *aiv1.AgentPlan) {
+		pl.Status.Drafts, pl.Status.DraftSeq, pl.Status.CreatedMilestoneIID = []aiv1.PlanDraft{
+			{Key: 1, Title: "One", Draft: "## One", Revision: 2, By: "agent", CreatedMilestoneIID: 41, CreatedMilestoneURL: "https://gitlab.example.com/m/41"},
+			{Key: 2, Title: "Two", Draft: "- **R1** a\n- **R2** b\n", Revision: 3, By: "agent", SHA: "abc"},
+			{Key: 4, Title: "Four", Draft: "## Four", Revision: 1, By: "owner"},
+		}, 4, 41
+	})
 }
 
 type keyedEdit struct {

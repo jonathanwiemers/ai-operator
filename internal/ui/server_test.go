@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -239,6 +240,47 @@ func newTestEnv(t *testing.T, cfg *Config) *testEnv {
 		},
 	}
 	return env
+}
+
+// get fetches the team-a object name from env's fake client, or fails the test.
+func get[T any, P interface {
+	*T
+	client.Object
+}](t *testing.T, env *testEnv, name string) P {
+	t.Helper()
+	obj := P(new(T))
+	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: name}, obj); err != nil {
+		t.Fatal(err)
+	}
+	return obj
+}
+
+// update gets the team-a object name, runs mutate, then Update, or fails the test.
+func update[T any, P interface {
+	*T
+	client.Object
+}](t *testing.T, env *testEnv, name string, mutate func(P)) P {
+	t.Helper()
+	obj := get[T, P](t, env, name)
+	mutate(obj)
+	if err := env.reader.Update(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+	return obj
+}
+
+// updateStatus gets the team-a object name, runs mutate, then Status().Update, or fails the test.
+func updateStatus[T any, P interface {
+	*T
+	client.Object
+}](t *testing.T, env *testEnv, name string, mutate func(P)) P {
+	t.Helper()
+	obj := get[T, P](t, env, name)
+	mutate(obj)
+	if err := env.reader.Status().Update(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+	return obj
 }
 
 func oidcConfig(rules ...Rule) *Config {

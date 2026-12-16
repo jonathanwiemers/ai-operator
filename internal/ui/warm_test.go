@@ -42,11 +42,7 @@ func warmEnv(t *testing.T, role string, patches *int) *testEnv {
 
 func (e *testEnv) warmRequested(t *testing.T, task string) *metav1.Time {
 	t.Helper()
-	var got aiv1.AgentTask
-	if err := e.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: task}, &got); err != nil {
-		t.Fatal(err)
-	}
-	return got.Spec.WarmRequestedAt
+	return get[aiv1.AgentTask](t, e, task).Spec.WarmRequestedAt
 }
 
 func TestWarmTask(t *testing.T) {

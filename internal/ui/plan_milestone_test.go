@@ -42,14 +42,9 @@ func planSteerer(t *testing.T) (*testEnv, *gitlabfake.Fake) {
 // specOwners gives shop's live Spec task the owners and owner subjects.
 func specOwners(t *testing.T, env *testEnv, owners, subjects []string) {
 	t.Helper()
-	var st aiv1.AgentTask
-	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: "shop-spec-m3-checkout"}, &st); err != nil {
-		t.Fatal(err)
-	}
-	st.Spec.Owners, st.Spec.OwnerSubjects = owners, subjects
-	if err := env.reader.Update(context.Background(), &st); err != nil {
-		t.Fatal(err)
-	}
+	update(t, env, "shop-spec-m3-checkout", func(st *aiv1.AgentTask) {
+		st.Spec.Owners, st.Spec.OwnerSubjects = owners, subjects
+	})
 }
 
 func planMilestoneBody(spec, autopilot bool) map[string]any {

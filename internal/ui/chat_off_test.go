@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"testing"
 
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
@@ -14,16 +12,9 @@ import (
 // setShopChat sets team-a/shop's spec.agents.chat and returns the project.
 func setShopChat(t *testing.T, env *testEnv, chat *bool) *aiv1.AgentProject {
 	t.Helper()
-	ctx := context.Background()
-	var ap aiv1.AgentProject
-	if err := env.reader.Get(ctx, client.ObjectKey{Namespace: "team-a", Name: "shop"}, &ap); err != nil {
-		t.Fatal(err)
-	}
-	ap.Spec.Agents.Chat = chat
-	if err := env.reader.Update(ctx, &ap); err != nil {
-		t.Fatal(err)
-	}
-	return &ap
+	return update(t, env, "shop", func(ap *aiv1.AgentProject) {
+		ap.Spec.Agents.Chat = chat
+	})
 }
 
 // TestProjectChatFollowsAgentsChat: every chat-driven permission is off on a

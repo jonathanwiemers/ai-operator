@@ -7,22 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
 // withCompanionProjects gives shop two companion projects in its status.
 func withCompanionProjects(t *testing.T, env *testEnv) {
 	t.Helper()
-	var ap aiv1.AgentProject
-	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: "shop"}, &ap); err != nil {
-		t.Fatal(err)
-	}
-	ap.Status.CompanionProjects = []string{"jo.wiemers/infra/cluster", "acme/docs"}
-	if err := env.reader.Update(context.Background(), &ap); err != nil {
-		t.Fatal(err)
-	}
+	update(t, env, "shop", func(ap *aiv1.AgentProject) {
+		ap.Status.CompanionProjects = []string{"jo.wiemers/infra/cluster", "acme/docs"}
+	})
 }
 
 func TestPlanViewCompanions(t *testing.T) {

@@ -17,11 +17,7 @@ import (
 
 func (e *testEnv) getPlan(t *testing.T, name string) *aiv1.AgentPlan {
 	t.Helper()
-	var pl aiv1.AgentPlan
-	if err := e.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: name}, &pl); err != nil {
-		t.Fatal(err)
-	}
-	return &pl
+	return get[aiv1.AgentPlan](t, e, name)
 }
 
 // send sends body as JSON with method and decodes the answer into out.

@@ -1,11 +1,8 @@
 package ui
 
 import (
-	"context"
 	"net/http"
 	"testing"
-
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
@@ -16,14 +13,9 @@ const shopMR = "/api/v1/projects/team-a/shop/dependencies/45/"
 // enableQueue turns team-a/shop's loose issues queue on.
 func enableQueue(t *testing.T, env *testEnv) {
 	t.Helper()
-	var ap aiv1.AgentProject
-	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: "shop"}, &ap); err != nil {
-		t.Fatal(err)
-	}
-	ap.Spec.LooseIssues.Enabled = true
-	if err := env.reader.Update(context.Background(), &ap); err != nil {
-		t.Fatal(err)
-	}
+	update(t, env, "shop", func(ap *aiv1.AgentProject) {
+		ap.Spec.LooseIssues.Enabled = true
+	})
 }
 
 func TestDependencyActionsInsertCommand(t *testing.T) {

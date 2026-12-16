@@ -810,15 +810,9 @@ const retroText = "## Retrospective\n\nCI was red twice."
 // milestone 3.
 func withRetrospective(t *testing.T, env *testEnv, r *aiv1.PilotRetrospective) {
 	t.Helper()
-	ctx := context.Background()
-	var st aiv1.AgentTask
-	if err := env.reader.Get(ctx, client.ObjectKey{Namespace: "team-a", Name: "shop-spec-m3-checkout"}, &st); err != nil {
-		t.Fatal(err)
-	}
-	st.Status.Pilot = &aiv1.PilotStatus{Retrospective: r}
-	if err := env.reader.Update(ctx, &st); err != nil {
-		t.Fatal(err)
-	}
+	update(t, env, "shop-spec-m3-checkout", func(st *aiv1.AgentTask) {
+		st.Status.Pilot = &aiv1.PilotStatus{Retrospective: r}
+	})
 }
 
 func TestMilestoneRetrospective(t *testing.T) {
@@ -946,15 +940,9 @@ func TestCostDrivers(t *testing.T) {
 // withDraft sets the pilot's draft request and its status draft.
 func withDraft(t *testing.T, env *testEnv, req *aiv1.FollowUpDraftRequest, d *aiv1.PilotFollowUpDraft) {
 	t.Helper()
-	ctx := context.Background()
-	var coord aiv1.AgentTask
-	if err := env.reader.Get(ctx, client.ObjectKey{Namespace: "team-a", Name: "shop-pilot-m3-checkout"}, &coord); err != nil {
-		t.Fatal(err)
-	}
-	coord.Spec.Source.FollowUpDraft, coord.Status.Pilot.FollowUpDraft = req, d
-	if err := env.reader.Update(ctx, &coord); err != nil {
-		t.Fatal(err)
-	}
+	update(t, env, "shop-pilot-m3-checkout", func(coord *aiv1.AgentTask) {
+		coord.Spec.Source.FollowUpDraft, coord.Status.Pilot.FollowUpDraft = req, d
+	})
 }
 
 func TestMilestoneFollowUpDraft(t *testing.T) {
@@ -1020,14 +1008,9 @@ func TestMilestoneFollowUpDraft(t *testing.T) {
 // setOwners sets the owner subjects of milestone 3.
 func setOwners(t *testing.T, env *testEnv, subjects ...string) {
 	t.Helper()
-	var st aiv1.AgentTask
-	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: "shop-spec-m3-checkout"}, &st); err != nil {
-		t.Fatal(err)
-	}
-	st.Spec.OwnerSubjects = subjects
-	if err := env.reader.Update(context.Background(), &st); err != nil {
-		t.Fatal(err)
-	}
+	update(t, env, "shop-spec-m3-checkout", func(st *aiv1.AgentTask) {
+		st.Spec.OwnerSubjects = subjects
+	})
 }
 
 // checkoutReleases are milestone 3's release decisions, out of ID order:
