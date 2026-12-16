@@ -18,7 +18,7 @@ func TestCIExcerpt(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("section_start:1700000000:step_script\r\x1b[0K\x1b[32;1m$ npm test\x1b[0;m\n")
 	b.WriteString("downloading 10%\rdownloading 100%\n")
-	for i := 0; i < 300; i++ {
+	for range 300 {
 		b.WriteString("ok line\n")
 	}
 	b.WriteString("\x1b[31mFAIL test/store.test.js\x1b[0m\n  expected 400, got 500\n")

@@ -149,8 +149,7 @@ func TestPlanApplyResumesAfterAFailedRun(t *testing.T) {
 }
 
 func statusOf(err error) int {
-	var ge *gitlab.Error
-	if errors.As(err, &ge) {
+	if ge, ok := errors.AsType[*gitlab.Error](err); ok {
 		return ge.StatusCode
 	}
 	return 0

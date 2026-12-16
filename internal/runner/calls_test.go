@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -262,7 +261,7 @@ func TestCallTokensAreTheSumOfItsModels(t *testing.T) {
 func TestCallsStayPendingWhenThePatchFails(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
-	task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "t", Namespace: "agents"},
+	task := &aiv1.AgentTask{Name: "t", Namespace: "agents",
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{LastCallSeq: 4}}}
 	fails := 1
 	k8s := interceptor.NewClient(fake.NewClientBuilder().WithScheme(scheme).WithObjects(task).WithStatusSubresource(task).Build(), interceptor.Funcs{

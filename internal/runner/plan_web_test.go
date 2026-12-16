@@ -217,8 +217,7 @@ func TestPlanFailedTurnStoresNoWebSources(t *testing.T) {
 // An interrupted turn stores no sources, even when the engine still answered.
 func TestPlanInterruptedTurnStoresNoWebSources(t *testing.T) {
 	e := newPlanEnv(t, nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	e.run.wake = e.run.watchObject(ctx, &aiv1.AgentPlanList{}, "shop-plan-1")
 	e.engine.answers[0] = func(inv Invocation) (*Result, error) {
 		e.engine.mu.Lock()

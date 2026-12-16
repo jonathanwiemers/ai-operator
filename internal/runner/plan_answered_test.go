@@ -31,8 +31,7 @@ func TestPlanAnsweredForEveryTurn(t *testing.T) {
 	}
 
 	// An interrupted turn answers its own author, not the interrupter.
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	e.run.wake = e.run.watchObject(ctx, &aiv1.AgentPlanList{}, "shop-plan-1")
 	started := e.blockTurn(2)
 	e.post(t, chatMsg(12, "message", "once more", "alice"))

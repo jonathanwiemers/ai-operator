@@ -22,7 +22,7 @@ import (
 // planSpecTask is milestone iid's spec task; ap nil: no autopilot.
 func planSpecTask(iid int64, ap *aiv1.AutopilotStatus) aiv1.AgentTask {
 	return aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("shop-spec-m%d", iid), Namespace: "agents", Labels: map[string]string{labelProject: "shop"}},
+		Name: fmt.Sprintf("shop-spec-m%d", iid), Namespace: "agents", Labels: map[string]string{labelProject: "shop"},
 		Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeSpec, ProjectRef: "shop", Autopilot: ap != nil,
 			Milestone: &aiv1.MilestoneRef{IID: iid, Title: fmt.Sprintf("M%d", iid)}},
 		Status: aiv1.AgentTaskStatus{Autopilot: ap},

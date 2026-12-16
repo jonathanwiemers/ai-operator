@@ -106,7 +106,7 @@ func (m *Mirror) CheckCompanion(ctx context.Context, base, head string, paths *p
 		}
 		return nil
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		f := strings.Fields(line)
 		switch {
 		case len(f) == 0:
@@ -208,7 +208,7 @@ func (m *Mirror) blobBytes(ctx context.Context, shas map[string]bool) (int64, er
 		return 0, err
 	}
 	var total int64
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		f := strings.Fields(line)
 		if len(f) != 3 {
 			return 0, fmt.Errorf("companion check: object %s: %s", strings.TrimSpace(line), "missing in the mirror")

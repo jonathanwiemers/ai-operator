@@ -90,7 +90,7 @@ func basisFixture(t *testing.T, name, source string) (path string, lines []basis
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, raw := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for raw := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		var l basisLine
 		if err := json.Unmarshal([]byte(raw), &l); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -301,7 +301,7 @@ func rawResults(t *testing.T, path string) []*Result {
 		t.Fatal(err)
 	}
 	var out []*Result
-	for _, raw := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for raw := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		var l basisLine
 		if err := json.Unmarshal([]byte(raw), &l); err != nil || l.Type != "result" {
 			continue

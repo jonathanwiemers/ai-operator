@@ -72,8 +72,7 @@ func replyFor(p *aiv1.AgentPlan, id int64) (aiv1.ChatReply, bool) {
 
 func TestPlanInterruptCancelsTurn(t *testing.T) {
 	e := newPlanEnv(t, nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	e.run.wake = e.run.watchObject(ctx, &aiv1.AgentPlanList{}, "shop-plan-1")
 	started := e.blockTurn(0)
 	e.post(t, chatMsg(10, "message", "draft it", "alice"))

@@ -450,7 +450,7 @@ func TestRetroFactsOfALongMilestoneFit(t *testing.T) {
 		}
 		items = append(items, it)
 		impl := &aiv1.AgentTask{
-			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("shop-%d-x", iid), Namespace: "agents", Labels: map[string]string{labelProject: "shop"}},
+			Name: fmt.Sprintf("shop-%d-x", iid), Namespace: "agents", Labels: map[string]string{labelProject: "shop"},
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: &aiv1.MilestoneRef{ID: 11, IID: 3},
 				Issue: &aiv1.IssueRef{IID: iid}},
 		}

@@ -104,7 +104,7 @@ func (c *ClaudeCLI) Start(_ context.Context, inv Invocation) (*ClaudeSession, er
 			}
 		}
 	}()
-	return &ClaudeSession{bin: bin, stdin: stdin, lines: lines, errBuf: errBuf, sessionProc: sessionProc{cmd: cmd}}, nil
+	return &ClaudeSession{bin: bin, stdin: stdin, lines: lines, errBuf: errBuf, cmd: cmd}, nil
 }
 
 func (s *ClaudeSession) ID() string {

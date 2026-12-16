@@ -220,7 +220,7 @@ func (m *Mirror) Sync(ctx context.Context, url string, branches ...string) error
 	}
 	remote := map[string]bool{}
 	var refspecs []string
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if _, ref, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok {
 			b := strings.TrimPrefix(ref, "refs/heads/")
 			remote[b] = true

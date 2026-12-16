@@ -88,7 +88,7 @@ func (e *limitEnv) recordPushes() string {
 func pushOf(t *testing.T, log, sha string) string {
 	t.Helper()
 	b, _ := os.ReadFile(log)
-	for _, line := range strings.Split(string(b), "\n") {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		if strings.Contains(line, " "+sha+" refs/heads/"+cpBranch) {
 			return line
 		}

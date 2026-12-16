@@ -174,7 +174,7 @@ func TestRunConventionalCommits(t *testing.T) {
 	branch := "agent/42-add-paypal-button"
 	bodies := gitCmd(t, e.tmp, "--git-dir", e.origin, "log", "--reverse", "--format=%B%x00", "main.."+branch)
 	var msgs []string
-	for _, m := range strings.Split(bodies, "\x00") {
+	for m := range strings.SplitSeq(bodies, "\x00") {
 		if m = strings.TrimSpace(m); m != "" {
 			msgs = append(msgs, m)
 		}

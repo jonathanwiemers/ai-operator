@@ -476,12 +476,7 @@ func decisionsOf(body string) string {
 }
 
 func hasAnyLabel(is *gitlab.Issue, labels []string) bool {
-	for _, l := range labels {
-		if is.HasLabel(l) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(labels, is.HasLabel)
 }
 
 // releaseLine is a line of an issue description that states its release
@@ -745,10 +740,5 @@ func plannedDraft(is gitlab.Issue, wf aiv1.WorkflowSpec) bool {
 	if is.State != "opened" || !is.HasLabel(wf.DraftLabel) || marker.RevisitOf.MatchString(is.Description) {
 		return false
 	}
-	for _, l := range wf.ActiveLabels() {
-		if is.HasLabel(l) {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(wf.ActiveLabels(), is.HasLabel)
 }

@@ -69,8 +69,7 @@ func TestPlanGitLabIsReadOnly(t *testing.T) {
 	if typ.NumMethod() == 0 {
 		t.Fatal("planGitLab has no methods")
 	}
-	for i := range typ.NumMethod() {
-		m := typ.Method(i)
+	for m := range typ.Methods() {
 		if !strings.HasPrefix(m.Name, "Get") && !strings.HasPrefix(m.Name, "List") && !strings.HasPrefix(m.Name, "Download") {
 			t.Errorf("planGitLab.%s is not a read (Get, List or Download)", m.Name)
 		}

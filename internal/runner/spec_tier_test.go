@@ -101,8 +101,8 @@ func TestTierLabelChange(t *testing.T) {
 func TestTierLineAndPromptOnCursor(t *testing.T) {
 	spec := aiv1.AgentProjectSpec{}
 	spec.Agents.Profiles = []aiv1.AgentProfile{
-		{Name: "fast", Description: "simple", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineCursor, Model: "auto"}},
-		{Name: "balanced", Description: "more", RoleSpec: aiv1.RoleSpec{Model: "claude-sonnet-5-5", Effort: "high"}},
+		{Name: "fast", Description: "simple", Engine: aiv1.EngineCursor, Model: "auto"},
+		{Name: "balanced", Description: "more", Model: "claude-sonnet-5-5", Effort: "high"},
 	}
 	spec = spec.WithDefaults()
 	desc, _ := renderIssue(spec, PlannedItem{Key: "k", Description: "Body\nTier: **deep** (x)\n**Tier:** deep", Profile: "fast"}, nil)

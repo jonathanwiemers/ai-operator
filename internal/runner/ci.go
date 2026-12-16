@@ -35,7 +35,7 @@ func ciTail(trace string, maxLines, maxBytes int) string {
 	trace = ansiEscape.ReplaceAllString(trace, "")
 	trace = sectionMarkers.ReplaceAllString(trace, "")
 	var lines []string
-	for _, line := range strings.Split(strings.ReplaceAll(trace, "\r\n", "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.ReplaceAll(trace, "\r\n", "\n"), "\n") {
 		if i := strings.LastIndex(line, "\r"); i >= 0 {
 			line = line[i+1:]
 		}

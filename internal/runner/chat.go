@@ -180,8 +180,7 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 	if r.chatSessionKey != key {
 		id, err := r.Agent.OpenSession(ctx, role.Engine, inv)
 		if err != nil {
-			var ce *agentConnError
-			if errors.As(err, &ce) {
+			if _, ok := errors.AsType[*agentConnError](err); ok {
 				return err // keep ChatInFlight
 			}
 			return r.finishChatTurn(ctx, &st, msg, "", textutil.Truncate(err.Error(), 200), nil, nil, start, false)
@@ -271,8 +270,7 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 	if interrupted {
 		return r.finishChatTurn(ctx, &st, msg, text, "interrupted", call, nil, start, false)
 	}
-	var ce *agentConnError
-	if errors.As(err, &ce) {
+	if _, ok := errors.AsType[*agentConnError](err); ok {
 		r.Log.Info("chat turn lost the agent, will retry", "messageID", msg.ID, "error", err.Error())
 		return err // keep ChatInFlight
 	}

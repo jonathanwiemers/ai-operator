@@ -9,8 +9,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
@@ -175,9 +173,9 @@ func TestPlanTurnDependencyUpdate(t *testing.T) {
 
 	ctx := context.Background()
 	task := aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: naming.DependenciesTask("shop"), Namespace: "agents", Labels: map[string]string{labelProject: "shop"}},
-		Spec:       aiv1.AgentTaskSpec{Type: aiv1.TaskTypeDependencies, ProjectRef: "shop"},
-		Status:     aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: []aiv1.DependencyEntry{depRisky()}}},
+		Name: naming.DependenciesTask("shop"), Namespace: "agents", Labels: map[string]string{labelProject: "shop"},
+		Spec:   aiv1.AgentTaskSpec{Type: aiv1.TaskTypeDependencies, ProjectRef: "shop"},
+		Status: aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: []aiv1.DependencyEntry{depRisky()}}},
 	}
 	if err := e.k8s.Create(ctx, &task); err != nil {
 		t.Fatal(err)

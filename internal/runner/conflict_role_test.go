@@ -91,7 +91,7 @@ func TestConflictWithoutConflictRoleResumesTheImplementer(t *testing.T) {
 
 func TestConflictRoleRunsInAFreshSession(t *testing.T) {
 	engine := &sessionsEngine{next: &conflictEngine{resolution: "package app // both\n"}}
-	e, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{RoleSpec: aiv1.RoleSpec{Model: "claude-sonnet-5-5"}}))
+	e, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{Model: "claude-sonnet-5-5"}))
 	if got := task.Status.Run.LastResult; got != aiv1.RunResultSucceeded {
 		t.Fatalf("the conflicts are resolved: %s", got)
 	}
@@ -141,7 +141,7 @@ func TestConflictRoleRunsInAFreshSession(t *testing.T) {
 func TestConflictRoleResumesWithoutFreshSession(t *testing.T) {
 	engine := &sessionsEngine{next: &conflictEngine{resolution: "package app // both\n"}}
 	no := false
-	_, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{FreshSession: &no, RoleSpec: aiv1.RoleSpec{Model: "claude-sonnet-5-5"}}))
+	_, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{FreshSession: &no, Model: "claude-sonnet-5-5"}))
 	calls := engine.implementCalls()
 	if len(calls) != 2 || calls[1].Model != "claude-sonnet-5-5" || calls[1].Resume != "sess-1" {
 		t.Fatalf("freshSession false resumes the implementer's session on sonnet: %+v", calls)
@@ -157,8 +157,8 @@ func TestConflictRoleResumesWithoutFreshSession(t *testing.T) {
 func TestConflictRoleFallsBackWhileItsEngineIsLimited(t *testing.T) {
 	sessions := &sessionsEngine{next: &conflictEngine{resolution: "package app // both\n"}}
 	engine := &limitingEngine{next: sessions, message: cursorLimit, limitIf: func(inv Invocation) bool { return inv.Model == "auto" }}
-	_, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{RoleSpec: aiv1.RoleSpec{
-		Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}))
+	_, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{
+		Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}))
 	if got := task.Status.Run.LastResult; got != aiv1.RunResultSucceeded {
 		t.Fatalf("the fallback resolves the conflicts: %s %+v", got, task.Status.Run)
 	}
@@ -184,7 +184,7 @@ func TestConflictRoleCutOffLeavesACheckpoint(t *testing.T) {
 	sessions := &sessionsEngine{next: &conflictEngine{resolution: "package app // both\n"}}
 	engine := &cutEngine{next: sessions, cutIf: func(_ int, inv Invocation) bool { return strings.Contains(inv.Prompt, "## Merge conflicts") },
 		fail: errors.New("claude reported an error: Claude AI usage limit reached|" + strconv.FormatInt(reset.Unix(), 10))}
-	e, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{RoleSpec: aiv1.RoleSpec{Model: "claude-sonnet-5-5"}}))
+	e, task, r := conflictRunWith(t, engine, true, withConflictRole(&aiv1.ConflictRoleSpec{Model: "claude-sonnet-5-5"}))
 	run := task.Status.Run
 	if run.LastResult != aiv1.RunResultDeferred {
 		t.Fatalf("the usage limit defers the run: %+v", run)
@@ -215,7 +215,7 @@ func TestConflictRoleCutOffLeavesACheckpoint(t *testing.T) {
 func TestConflictRoleNotForRunsWithMoreInput(t *testing.T) {
 	ctx := context.Background()
 	_, run := conflictPhaseRun(t, &conflictEngine{resolution: "package app // both\n"})
-	run.spec.Agents.Implement.Conflict = &aiv1.ConflictRoleSpec{RoleSpec: aiv1.RoleSpec{Model: "claude-sonnet-5-5"}}
+	run.spec.Agents.Implement.Conflict = &aiv1.ConflictRoleSpec{Model: "claude-sonnet-5-5"}
 	phases(t, run, upToPrompt(run)...)
 	if _, _, _, _, ok := run.conflictCall(ctx); !ok {
 		t.Fatal("a conflict-only run uses the conflict role")

@@ -171,7 +171,7 @@ func TestNextDecisionNumberTrustsOnlyDecisionComments(t *testing.T) {
 
 func TestDecisionCommentsSplitWithoutCutting(t *testing.T) {
 	var ds []Decision
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		ds = append(ds, Decision{Title: fmt.Sprintf("decision %d", i), Choice: strings.Repeat("x", 1500)})
 	}
 	bodies := renderDecisionsComments("x#1", "/agent", numberDecisions(ds, 4, false, 1))

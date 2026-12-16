@@ -7,7 +7,7 @@ import (
 
 func TestCheckpointLines(t *testing.T) {
 	saved := func(reason string) checkpointNote {
-		return checkpointNote{Reason: reason, CheckpointResult: CheckpointResult{SHA: "abc1234def5678", Files: 3, Added: 120, Deleted: 8}}
+		return checkpointNote{Reason: reason, SHA: "abc1234def5678", Files: 3, Added: 120, Deleted: 8}
 	}
 	line := func(why string) string {
 		return "💾 Saved a checkpoint (`abc1234d`, 3 files, +120/−8) because " + why + "."
@@ -26,15 +26,15 @@ func TestCheckpointLines(t *testing.T) {
 		{"restart", []checkpointNote{saved(cutContainerRestart)}, []string{line("the agent container restarted")}},
 		{"pod lost", []checkpointNote{saved(cutPodLost)}, []string{line("the pod was lost")}},
 		{"oom", []checkpointNote{saved(cutOOMKill)}, []string{line("the agent container ran out of memory")}},
-		{"skipped", []checkpointNote{{Reason: cutUsageLimit, CheckpointResult: CheckpointResult{SHA: "abc1234def5678", Files: 3, Added: 120, Deleted: 8,
-			Skipped: []CheckpointSkip{{Path: "big.bin", Why: "12.3 MB, over checkpoint.maxFileBytes"}, {Path: ".env", Why: "may hold secrets"}}}}},
+		{"skipped", []checkpointNote{{Reason: cutUsageLimit, SHA: "abc1234def5678", Files: 3, Added: 120, Deleted: 8,
+			Skipped: []CheckpointSkip{{Path: "big.bin", Why: "12.3 MB, over checkpoint.maxFileBytes"}, {Path: ".env", Why: "may hold secrets"}}}},
 			[]string{line("the usage limit was reached"),
 				"Left out of the checkpoint (still in the workspace): `big.bin` (12.3 MB, over checkpoint.maxFileBytes), `.env` (may hold secrets)."}},
-		{"aborted", []checkpointNote{{Reason: cutEngineError, CheckpointResult: CheckpointResult{Aborted: "merge"}}},
+		{"aborted", []checkpointNote{{Reason: cutEngineError, Aborted: "merge"}},
 			[]string{"A merge was in progress; it was aborted and nothing was saved, half-resolved conflicts are never committed."}},
-		{"refused", []checkpointNote{{Reason: cutEngineError, CheckpointResult: CheckpointResult{Refused: "the workspace is on main"}}},
+		{"refused", []checkpointNote{{Reason: cutEngineError, Refused: "the workspace is on main"}},
 			[]string{"No checkpoint: the workspace is on main."}},
-		{"defused", []checkpointNote{{Reason: cutEngineError, CheckpointResult: CheckpointResult{Refused: "on\n/close"}}},
+		{"defused", []checkpointNote{{Reason: cutEngineError, Refused: "on\n/close"}},
 			[]string{"No checkpoint: on\n​/close."}},
 	}
 	for _, tc := range tests {

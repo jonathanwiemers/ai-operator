@@ -71,7 +71,7 @@ func (w *Workspace) RemoteRefs(ctx context.Context) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if name, sha, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
 			refs[name] = sha
 		}
@@ -303,8 +303,8 @@ const checkpointLogFormat = "%H %P%x00%(trailers:key=Agent-Checkpoint,valueonly,
 // last one. all reports whether every line was such a checkpoint.
 func checkpointRun(out, tip string) (keep string, n int, all bool) {
 	keep = tip
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	for _, line := range lines {
+	lines := strings.SplitSeq(strings.TrimSpace(out), "\n")
+	for line := range lines {
 		commit, trailer, _ := strings.Cut(line, "\x00")
 		f := strings.Fields(commit)
 		if len(f) != 2 || f[0] != keep || strings.TrimSpace(trailer) == "" {
@@ -342,7 +342,7 @@ func (w *Workspace) Unfold(ctx context.Context, req UnfoldRequest) (string, erro
 		return "", err
 	}
 	head, prev := req.Tip, keep
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		// The commits from the fold to HEAD, each on the one before.
 		f := strings.Fields(line)
 		if len(f) != 2 || f[1] != prev || prev == keep && f[0] != req.Fold {
@@ -381,7 +381,7 @@ func (w *Workspace) UncommittedLines(ctx context.Context) (added, deleted int64,
 		if err != nil {
 			return 0, 0, err
 		}
-		for _, line := range strings.Split(out, "\n") {
+		for line := range strings.SplitSeq(out, "\n") {
 			f := strings.Fields(line)
 			if len(f) < 3 {
 				continue
@@ -395,7 +395,7 @@ func (w *Workspace) UncommittedLines(ctx context.Context) (added, deleted int64,
 	if err != nil {
 		return 0, 0, err
 	}
-	for _, path := range strings.Split(out, "\x00") {
+	for path := range strings.SplitSeq(out, "\x00") {
 		if path != "" {
 			added += textLines(filepath.Join(w.Dir, path))
 		}
@@ -639,7 +639,7 @@ func (w *Workspace) Checkpoint(ctx context.Context, req CheckpointRequest) (Chec
 	if res.Stat, err = w.git(ctx, "diff", "--cached", "--stat", "--no-renames"); err != nil {
 		return res, err
 	}
-	for _, line := range strings.Split(numstat, "\n") {
+	for line := range strings.SplitSeq(numstat, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 3 {
 			continue
@@ -775,7 +775,7 @@ func checkpointMessage(req CheckpointRequest, stat string) string {
 // trailer (in its last paragraph).
 func IsCheckpoint(message string) bool {
 	paras := strings.Split(strings.TrimSpace(strings.ReplaceAll(message, "\r\n", "\n")), "\n\n")
-	for _, line := range strings.Split(paras[len(paras)-1], "\n") {
+	for line := range strings.SplitSeq(paras[len(paras)-1], "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), checkpointTrailer) {
 			return true
 		}
@@ -790,7 +790,7 @@ func (w *Workspace) unmerged(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	var files []string
-	for _, f := range strings.Split(out, "\n") {
+	for f := range strings.SplitSeq(out, "\n") {
 		if f = strings.TrimSpace(f); f != "" {
 			files = append(files, f)
 		}
@@ -806,7 +806,7 @@ func (w *Workspace) withMarkers(files []string) []string {
 		if err != nil {
 			continue // deleted as the resolution
 		}
-		for _, line := range strings.Split(string(data), "\n") {
+		for line := range strings.SplitSeq(string(data), "\n") {
 			if strings.HasPrefix(line, "<<<<<<< ") || strings.HasPrefix(line, ">>>>>>> ") {
 				out = append(out, f)
 				break

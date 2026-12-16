@@ -7,7 +7,6 @@ import (
 
 	"github.com/go-logr/logr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -26,7 +25,7 @@ import (
 func TestRecordProposalRejectedReported(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
-	task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "shop-pilot", Namespace: "agents"},
+	task := &aiv1.AgentTask{Name: "shop-pilot", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, Issue: &aiv1.IssueRef{IID: 5}}}
 	k8s := interceptor.NewClient(fake.NewClientBuilder().WithScheme(scheme).WithObjects(task).WithStatusSubresource(task).Build(), interceptor.Funcs{
 		SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {

@@ -281,7 +281,7 @@ func TestSubagentLinesAreLinked(t *testing.T) {
 	}
 	var lines []string
 	tr := &turnReader{log: funcr.New(func(_, args string) { lines = append(lines, args) }, funcr.Options{})}
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		tr.consume([]byte(line))
 	}
 	all := strings.Join(lines, "\n")

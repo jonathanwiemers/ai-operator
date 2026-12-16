@@ -195,7 +195,7 @@ func TestStepsStopAtACommand(t *testing.T) {
 func TestCurrentStepPublished(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
-	task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "t", Namespace: "ns"}}
+	task := &aiv1.AgentTask{Name: "t", Namespace: "ns"}
 	k8s := fake.NewClientBuilder().WithScheme(scheme).WithObjects(task).
 		WithStatusSubresource(&aiv1.AgentTask{}).Build()
 	r := &Runner{K8s: k8s, Namespace: "ns", TaskName: "t", Log: logr.Discard()}

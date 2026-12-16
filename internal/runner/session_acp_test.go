@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -544,7 +545,7 @@ func runACPFake() {
 	var fixture [][]byte
 	if mode == "fixture" {
 		b, _ := os.ReadFile(os.Getenv("AIO_TEST_ACP_FIXTURE"))
-		for _, l := range bytes.Split(b, []byte("\n")) {
+		for l := range bytes.SplitSeq(b, []byte("\n")) {
 			if l = bytes.TrimSpace(l); len(l) > 0 && !bytes.HasPrefix(l, []byte(`{"type":"fixture"`)) {
 				fixture = append(fixture, l)
 			}
@@ -563,9 +564,7 @@ func runACPFake() {
 	}
 	update := func(kind string, extra map[string]any) {
 		u := map[string]any{"sessionUpdate": kind}
-		for k, v := range extra {
-			u[k] = v
-		}
+		maps.Copy(u, extra)
 		write(map[string]any{
 			"jsonrpc": "2.0",
 			"method":  "session/update",
@@ -653,7 +652,7 @@ func runACPFake() {
 					}
 				case "flood":
 					// Far more updates than any buffer, then the answer.
-					for i := 0; i < 200; i++ {
+					for range 200 {
 						write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
 							"sessionId": sessionID,
 							"update":    map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]any{"type": "text", "text": "x"}},

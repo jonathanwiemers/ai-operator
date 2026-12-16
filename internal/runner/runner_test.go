@@ -19,7 +19,6 @@ import (
 	"github.com/go-logr/logr/funcr"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -457,7 +456,7 @@ func newImplementEnv(t *testing.T) *implementEnv {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
+		Name: "shop", Namespace: "agents",
 		Spec: aiv1.AgentProjectSpec{
 			GitLab: aiv1.GitLabSpec{Project: "group/app", TokenSecretRef: corev1.SecretKeySelector{Key: "t"}},
 			Agents: aiv1.AgentsSpec{Image: "x"},
@@ -465,7 +464,7 @@ func newImplementEnv(t *testing.T) *implementEnv {
 		Status: aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-42-add-paypal-button", Namespace: "agents"},
+		Name: "shop-42-add-paypal-button", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: 1,
 			Issue: &aiv1.IssueRef{IID: 42, Title: "Add PayPal button"}},
 	}
@@ -891,11 +890,11 @@ func TestSpecEndToEnd(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
+		Name: "shop", Namespace: "agents",
+		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-checkout-v2", Namespace: "agents"},
+		Name: "shop-spec-m3-checkout-v2", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, RunRequest: 1,
 			Milestone: &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Checkout v2"}},
 	}

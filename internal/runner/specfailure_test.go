@@ -56,12 +56,12 @@ func newSpecFailEnv(t *testing.T, mutate func(*aiv1.AgentTask)) *specFailEnv {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
+		Name: "shop", Namespace: "agents",
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"},
 			Lifecycle: aiv1.LifecycleSpec{InfraRetryAfter: metav1.Duration{Duration: 30 * time.Minute}}},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-checkout-v2", Namespace: "agents"},
+		Name: "shop-spec-m3-checkout-v2", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, RunRequest: 1, Autopilot: true, Owners: []string{"alice"},
 			Milestone: &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Checkout v2"}},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, TrackingIssueIID: trackingIID}},

@@ -236,7 +236,7 @@ func planDescription(s string) string {
 // planGoal is the first text line under the description's Goal heading.
 func planGoal(desc string) string {
 	in := false
-	for _, l := range strings.Split(planDescription(desc), "\n") {
+	for l := range strings.SplitSeq(planDescription(desc), "\n") {
 		l = strings.TrimSpace(l)
 		if h, ok := strings.CutPrefix(l, "#"); ok {
 			in = strings.EqualFold(strings.Trim(h, "# "), "goal")
@@ -302,7 +302,7 @@ func gitExclude(dir, name string) error {
 		return err
 	}
 	line := "/" + name + "/"
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if strings.TrimSpace(l) == line {
 			return nil
 		}

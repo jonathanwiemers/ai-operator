@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -92,11 +91,11 @@ func runAttachmentsSpec(t *testing.T, desc string, seed func(*gitlabfake.Fake), 
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
+		Name: "shop", Namespace: "agents",
+		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-show-it", Namespace: "agents"},
+		Name: "shop-spec-m3-show-it", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, RunRequest: 1,
 			Milestone: &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Show it"}},
 	}

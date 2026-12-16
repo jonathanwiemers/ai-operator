@@ -87,23 +87,23 @@ func newPilotEnv(t *testing.T, costUSD string) *pilotEnv {
 	labels := map[string]string{labelProject: "shop"}
 	ms := &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Checkout v2"}
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
-		Status:     aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID, MainHealth: &aiv1.MainHealthStatus{State: "red"}},
+		Name: "shop", Namespace: "agents",
+		Spec:   aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
+		Status: aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID, MainHealth: &aiv1.MainHealthStatus{State: "red"}},
 	}
 	specTask := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-checkout-v2", Namespace: "agents", Labels: labels},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, Milestone: ms},
+		Name: "shop-spec-m3-checkout-v2", Namespace: "agents", Labels: labels,
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, Milestone: ms},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PausedFor: 1,
 			PausedReason: "both reviewers of #1 failed", PauseKind: aiv1.PauseReviewErrors, TrackingIssueIID: 5}},
 	}
 	implTask := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-1-api", Namespace: "agents", Labels: labels},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: ms, Issue: &aiv1.IssueRef{IID: 1}},
-		Status:     aiv1.AgentTaskStatus{Blocked: &aiv1.BlockedStatus{Reason: "infra"}, Run: aiv1.RunStatus{Summary: "cursor-agent unavailable"}},
+		Name: "shop-1-api", Namespace: "agents", Labels: labels,
+		Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: ms, Issue: &aiv1.IssueRef{IID: 1}},
+		Status: aiv1.AgentTaskStatus{Blocked: &aiv1.BlockedStatus{Reason: "infra"}, Run: aiv1.RunStatus{Summary: "cursor-agent unavailable"}},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-pilot-m3-checkout-v2", Namespace: "agents", Labels: labels},
+		Name: "shop-pilot-m3-checkout-v2", Namespace: "agents", Labels: labels,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, RunRequest: 1, Milestone: ms,
 			Issue: &aiv1.IssueRef{IID: 5}, Owners: []string{"alice"},
 			Source: aiv1.SourceState{PilotMessages: []aiv1.PilotMessage{{NoteID: 2000, IssueIID: 5, Author: "alice", Body: "why are we paused?", Request: 1}}}},
@@ -296,7 +296,7 @@ func TestPilotStateHasTheCompanions(t *testing.T) {
 	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop"}, &project); err != nil {
 		t.Fatal(err)
 	}
-	state, _, _, err := e.r.pilotState(ctx, e.gl, ptr(e.task(t)), &project, project.Spec)
+	state, _, _, err := e.r.pilotState(ctx, e.gl, new(e.task(t)), &project, project.Spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestPilotStateHasTheCompanions(t *testing.T) {
 		{HomeIssueIID: 1, MilestoneIID: 3, Project: "acme/infra", MRIID: 8, State: aiv1.LandingWaitingRelease, Reason: "no tag contains abc yet"},
 		{HomeIssueIID: 9, MilestoneIID: 4, Project: "acme/infra", MRIID: 9, State: aiv1.LandingReady},
 	}
-	state, _, _, err = e.r.pilotState(ctx, e.gl, ptr(e.task(t)), &project, project.Spec)
+	state, _, _, err = e.r.pilotState(ctx, e.gl, new(e.task(t)), &project, project.Spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,8 +323,6 @@ func TestPilotStateHasTheCompanions(t *testing.T) {
 		t.Errorf("companions = %+v, want %+v", v.Companions, want)
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func TestPilotBudgetStopsAnswers(t *testing.T) {
 	e := newPilotEnv(t, "20.0000")

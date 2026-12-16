@@ -47,8 +47,6 @@ func TestStepsNote(t *testing.T) {
 	}
 }
 
-func stepLines(n int32) *int32 { return &n }
-
 // stepwiseCalls splits the implementer's calls into the stepwise ones (with
 // the steps note) and the others (fix rounds).
 func stepwiseCalls(t *testing.T, rec *recordedEngine) (steps, others []Invocation) {
@@ -68,7 +66,7 @@ func stepwiseCalls(t *testing.T, rec *recordedEngine) (steps, others []Invocatio
 
 func TestStepGateOnStepwiseCalls(t *testing.T) {
 	rec, _ := subagentEnv(t, func(a *aiv1.AgentsSpec) {
-		a.Implement.ReadGate, a.Implement.MaxStepLines = gate(), stepLines(400)
+		a.Implement.ReadGate, a.Implement.MaxStepLines = gate(), new(int32(400))
 	}, nil)
 	steps, others := stepwiseCalls(t, rec)
 	want := stepGateSettings(gateSettings(""), 400)
@@ -93,7 +91,7 @@ func TestStepGateOnStepwiseCalls(t *testing.T) {
 // Without maxStepLines the calls are what they were before the gate.
 func TestNoStepGateIsUnchanged(t *testing.T) {
 	plainRec, _ := subagentEnv(t, func(a *aiv1.AgentsSpec) {}, nil)
-	gatedRec, _ := subagentEnv(t, func(a *aiv1.AgentsSpec) { a.Implement.MaxStepLines = stepLines(400) }, nil)
+	gatedRec, _ := subagentEnv(t, func(a *aiv1.AgentsSpec) { a.Implement.MaxStepLines = new(int32(400)) }, nil)
 	plainSteps, _ := stepwiseCalls(t, plainRec)
 	gatedSteps, _ := stepwiseCalls(t, gatedRec)
 	plain, gated := plainSteps[0], gatedSteps[0]
@@ -115,13 +113,13 @@ func TestStepGateProfileOverridesImplement(t *testing.T) {
 		profile *int32
 		want    string
 	}{
-		"profile value wins":     {stepLines(400), "400"},
+		"profile value wins":     {new(int32(400)), "400"},
 		"unset profile inherits": {nil, "900"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, engine, rec := cursorLimitedEnv(t, func(a *aiv1.AgentsSpec) {
-				a.Implement.MaxStepLines = stepLines(900)
-				a.Profiles = []aiv1.AgentProfile{{Name: "fast", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineClaude, Model: "sonnet"}, MaxStepLines: tc.profile}}
+				a.Implement.MaxStepLines = new(int32(900))
+				a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineClaude, Model: "sonnet", MaxStepLines: tc.profile}}
 			}, nil)
 			engine.limitIf = func(Invocation) bool { return false }
 			e.gl.SetLabels(42, "agent::working", "agent-profile::fast")
@@ -142,7 +140,7 @@ func TestStepGateProfileOverridesImplement(t *testing.T) {
 
 func TestCursorImplementerIgnoresStepGateWithAWarning(t *testing.T) {
 	rec, logs := subagentEnv(t, func(a *aiv1.AgentsSpec) {
-		a.Implement.Engine, a.Implement.Model, a.Implement.MaxStepLines = aiv1.EngineCursor, "auto", stepLines(400)
+		a.Implement.Engine, a.Implement.Model, a.Implement.MaxStepLines = aiv1.EngineCursor, "auto", new(int32(400))
 	}, nil)
 	steps, _ := stepwiseCalls(t, rec)
 	for _, c := range steps {
@@ -159,7 +157,7 @@ func TestImplementStepGate(t *testing.T) {
 	withGate := func(t *testing.T) *implementRun {
 		e := newImplementEnv(t)
 		run := phaseRun(t, e, &scriptedEngine{})
-		run.spec.Agents.Implement.MaxStepLines = stepLines(400)
+		run.spec.Agents.Implement.MaxStepLines = new(int32(400))
 		return run
 	}
 	t.Run("a stepwise run has the gate, a fix round has none", func(t *testing.T) {

@@ -43,7 +43,7 @@ func branchProblem(name string) string {
 			return fmt.Sprintf("it contains %q", r)
 		}
 	}
-	for _, seg := range strings.Split(name, "/") {
+	for seg := range strings.SplitSeq(name, "/") {
 		if strings.HasPrefix(seg, ".") || strings.HasSuffix(seg, ".lock") {
 			return "a component starts with . or ends with .lock"
 		}

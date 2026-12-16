@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -60,13 +59,13 @@ func newPlanEnv(t *testing.T, answers ...func(Invocation) (*Result, error)) *pla
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}, Agents: aiv1.AgentsSpec{Image: "x"}},
+		Name: "shop", Namespace: "agents",
+		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}, Agents: aiv1.AgentsSpec{Image: "x"}},
 	}
 	plan := &aiv1.AgentPlan{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-plan-1", Namespace: "agents"},
-		Spec:       aiv1.AgentPlanSpec{ProjectRef: "shop", Title: "Show the version", CreatedBy: "alice"},
-		Status:     aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanReady},
+		Name: "shop-plan-1", Namespace: "agents",
+		Spec:   aiv1.AgentPlanSpec{ProjectRef: "shop", Title: "Show the version", CreatedBy: "alice"},
+		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanReady},
 	}
 	k8s := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, plan).
 		WithStatusSubresource(&aiv1.AgentPlan{}).Build()
@@ -260,7 +259,7 @@ func TestPlanTurnNoAnswerAfterWebResearch(t *testing.T) {
 		e := newPlanEnv(t, func(Invocation) (*Result, error) {
 			return &Result{SessionID: "s", Text: "Waiting for web"}, nil
 		})
-		e.project.Spec.Agents.Spec = aiv1.SpecRoleSpec{RoleSpec: aiv1.RoleSpec{Engine: tc.engine, Model: "m"}, WebResearch: &aiv1.WebResearch{}}
+		e.project.Spec.Agents.Spec = aiv1.SpecRoleSpec{Engine: tc.engine, Model: "m", WebResearch: &aiv1.WebResearch{}}
 		rep := lastReply(t, e.turn(t, 10, "look it up"), 10)
 		if rep.Error != tc.want || rep.Text != "Waiting for web" {
 			t.Errorf("%s: reply %+v, want error %q", tc.engine, rep, tc.want)
@@ -377,8 +376,7 @@ func TestPlanTitleFrom(t *testing.T) {
 // An interrupted turn writes no title, even when the engine still answered.
 func TestPlanInterruptedTurnWritesNoTitle(t *testing.T) {
 	e := newPlanEnv(t, nil).untitled(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	e.run.wake = e.run.watchObject(ctx, &aiv1.AgentPlanList{}, "shop-plan-1")
 	e.engine.answers[0] = func(inv Invocation) (*Result, error) {
 		e.engine.mu.Lock()
@@ -528,8 +526,7 @@ func TestPlanTurnDecisionsFollowTheDraft(t *testing.T) {
 // An interrupted turn stores no decisions, even when the engine still answered.
 func TestPlanInterruptedTurnStoresNoDecisions(t *testing.T) {
 	e := newPlanEnv(t, nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	e.run.wake = e.run.watchObject(ctx, &aiv1.AgentPlanList{}, "shop-plan-1")
 	e.engine.answers[0] = func(inv Invocation) (*Result, error) {
 		e.engine.mu.Lock()
@@ -620,8 +617,7 @@ func TestPlanFailedTurnSignsOffNothing(t *testing.T) {
 func TestPlanInterruptedTurnSignsOffNothing(t *testing.T) {
 	d1 := decisionsJSON(decisionJSON("D1", "Placement", "locked", 0, "Rail", "Footer"))
 	e := newPlanEnv(t, planDecided("One.", "", d1), nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	// Set before any turn: a turn's interrupt watcher reads it.
 	e.run.wake = e.run.watchObject(ctx, &aiv1.AgentPlanList{}, "shop-plan-1")
 	e.turn(t, 10, "go")

@@ -451,20 +451,20 @@ func TestImplementCompanionRoutesCursorToClaude(t *testing.T) {
 	}{
 		{name: "profile fallback",
 			agents: func(a *aiv1.AgentsSpec) {
-				a.Profiles = []aiv1.AgentProfile{{Name: "fast", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}}
+				a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}
 			},
 			models: "claude-sonnet-5-5",
 			notice: "↪️ The implementer runs on `claude/claude-sonnet-5-5` (its fallback) instead of `cursor/auto`: the companion repository `group/infra` needs claude."},
 		{name: "agents.implement",
 			agents: func(a *aiv1.AgentsSpec) {
-				a.Profiles = []aiv1.AgentProfile{{Name: "fast", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineCursor, Model: "auto"}}}
+				a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto"}}
 			},
 			models: aiv1.DefaultModel,
 			notice: "↪️ The implementer runs on `claude/" + aiv1.DefaultModel + "` (`agents.implement`) instead of `cursor/auto`: the companion repository `group/infra` needs claude."},
 		{name: "no claude",
 			agents: func(a *aiv1.AgentsSpec) {
 				a.Implement.Engine, a.Implement.Model = aiv1.EngineCursor, "auto"
-				a.Profiles = []aiv1.AgentProfile{{Name: "fast", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineCursor, Model: "auto", Fallback: &aiv1.RoleFallback{Engine: aiv1.EngineCursor, Model: "gpt-5"}}}}
+				a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto", Fallback: &aiv1.RoleFallback{Engine: aiv1.EngineCursor, Model: "gpt-5"}}}
 			},
 			failure: "the companion repository group/infra needs a claude implementer"},
 	} {

@@ -40,7 +40,7 @@ func fakeGit(t *testing.T) func() [][]string {
 	return func() [][]string {
 		b, _ := os.ReadFile(log) // #nosec G304 -- the test's own file
 		var calls [][]string
-		for _, c := range strings.Split(string(b), "--end-of-call--\n") {
+		for c := range strings.SplitSeq(string(b), "--end-of-call--\n") {
 			if c != "" {
 				calls = append(calls, strings.Split(strings.TrimSuffix(c, "\n"), "\n"))
 			}

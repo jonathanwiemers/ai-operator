@@ -134,12 +134,12 @@ func runWebSpec(t *testing.T, agents aiv1.AgentsSpec, status aiv1.AgentProjectSt
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}, Agents: agents},
-		Status:     status,
+		Name: "shop", Namespace: "agents",
+		Spec:   aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}, Agents: agents},
+		Status: status,
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-look-it-up", Namespace: "agents"},
+		Name: "shop-spec-m3-look-it-up", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, RunRequest: 1,
 			Milestone: &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Look it up"}},
 	}

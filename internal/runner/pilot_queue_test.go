@@ -39,16 +39,16 @@ func newQueuePilotEnv(t *testing.T, mutate func(pilot *aiv1.AgentTask)) *pilotEn
 	_ = aiv1.AddToScheme(scheme)
 	labels := map[string]string{labelProject: "shop"}
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
-		Status:     aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID},
+		Name: "shop", Namespace: "agents",
+		Spec:   aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app"}},
+		Status: aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID},
 	}
 	since := metav1.NewTime(time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC))
 	merged := metav1.NewTime(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC))
 	left := metav1.NewTime(time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC))
 	queue := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-queue", Namespace: "agents", Labels: labels},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue},
+		Name: "shop-queue", Namespace: "agents", Labels: labels,
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, TrackingIssueIID: 7, Items: []aiv1.AutopilotItem{
 			{IID: 421, State: aiv1.AutopilotItemActive, MergeRequestIID: 900,
 				Hold: &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "CI of #421 is still red after the fix rounds", Since: since}},
@@ -58,8 +58,8 @@ func newQueuePilotEnv(t *testing.T, mutate func(pilot *aiv1.AgentTask)) *pilotEn
 		}}},
 	}
 	impl := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-421-fix-login", Namespace: "agents", Labels: labels},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 421}},
+		Name: "shop-421-fix-login", Namespace: "agents", Labels: labels,
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 421}},
 		Status: aiv1.AgentTaskStatus{
 			CI: &aiv1.CIStatus{SHA: "abc123", State: aiv1.CIStateFailed, PipelineID: 77, FailedJobs: []string{"lint"}},
 			Run: aiv1.RunStatus{RunCount: 2, LastResult: aiv1.RunResultSucceeded, MergeRequestIID: 900, PushedSHA: "abc123",
@@ -67,13 +67,13 @@ func newQueuePilotEnv(t *testing.T, mutate func(pilot *aiv1.AgentTask)) *pilotEn
 	}
 	// A task of the milestone's #1: not in the queue's state.
 	other := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-1-api", Namespace: "agents", Labels: labels},
+		Name: "shop-1-api", Namespace: "agents", Labels: labels,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 1},
 			Milestone: &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Checkout v2"}},
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{Summary: "milestone work"}},
 	}
 	pilot := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: queuePilotTask, Namespace: "agents", Labels: labels},
+		Name: queuePilotTask, Namespace: "agents", Labels: labels,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, RunRequest: 1, QueueTask: "shop-queue",
 			Issue: &aiv1.IssueRef{IID: 7}, Owners: []string{"alice"},
 			Source: aiv1.SourceState{
@@ -191,7 +191,7 @@ func TestQueuePilotStateOfAMissingQueueTask(t *testing.T) {
 
 func TestCoordinateTaskWithNeitherMilestoneNorQueueIsRefused(t *testing.T) {
 	e := newQueuePilotEnv(t, func(p *aiv1.AgentTask) { p.Spec.QueueTask = "" })
-	_, err := e.r.runPilot(context.Background(), e.gl, ptr(e.queuePilot(t)), &aiv1.AgentProject{}, aiv1.AgentProjectSpec{})
+	_, err := e.r.runPilot(context.Background(), e.gl, new(e.queuePilot(t)), &aiv1.AgentProject{}, aiv1.AgentProjectSpec{})
 	if err == nil || err.Error() != "coordinate task has neither a milestone nor a queue" {
 		t.Fatalf("err = %v", err)
 	}

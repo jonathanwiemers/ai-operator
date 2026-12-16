@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -137,16 +138,16 @@ func descriptionBlock(body string) string {
 // managedDescription returns the text of the runner's block in a
 // description, and whether there is one.
 func managedDescription(desc string) (string, bool) {
-	i := strings.Index(desc, descriptionBegin)
-	if i < 0 {
+	_, after, ok := strings.Cut(desc, descriptionBegin)
+	if !ok {
 		return "", false
 	}
-	rest := desc[i+len(descriptionBegin):]
-	j := strings.Index(rest, descriptionEnd)
-	if j < 0 {
+	rest := after
+	before0, _, ok0 := strings.Cut(rest, descriptionEnd)
+	if !ok0 {
 		return "", false
 	}
-	return strings.TrimSpace(rest[:j]), true
+	return strings.TrimSpace(before0), true
 }
 
 // withDescription puts body into the runner's block of desc. Without a
@@ -206,10 +207,8 @@ func cleanDiagram(d string) string {
 		return ""
 	}
 	first := strings.Fields(d)[0]
-	for _, t := range mermaidTypes {
-		if first == t {
-			return d
-		}
+	if slices.Contains(mermaidTypes, first) {
+		return d
 	}
 	return ""
 }

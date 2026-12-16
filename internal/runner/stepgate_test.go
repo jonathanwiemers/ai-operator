@@ -179,7 +179,7 @@ func TestStepGateBelowLimitCountsCalls(t *testing.T) {
 	}
 	gitCmd(t, repo, "add", ".")
 	gitCmd(t, repo, "commit", "--quiet", "-m", "step")
-	for i := 0; i < stepGateEvery; i++ {
+	for range stepGateEvery {
 		if got := call(); got != "" {
 			t.Fatalf("clean tree: %q", got)
 		}

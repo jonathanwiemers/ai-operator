@@ -135,7 +135,7 @@ func TestCursorLimitedReviewContinuesOnClaude(t *testing.T) {
 
 func TestFastProfileImplementsOnClaudeWhileCursorIsLimited(t *testing.T) {
 	e, _, rec := cursorLimitedEnv(t, func(a *aiv1.AgentsSpec) {
-		a.Profiles = []aiv1.AgentProfile{{Name: "fast", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}}
+		a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}
 	}, nil)
 	e.gl.SetLabels(42, "agent::working", "agent-profile::fast")
 	// An earlier run left a cursor session; claude cannot resume it.

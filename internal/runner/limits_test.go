@@ -160,14 +160,14 @@ func newLimitEnv(t *testing.T, engine Engine) *limitEnv {
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
+		Name: "shop", Namespace: "agents",
 		Spec: aiv1.AgentProjectSpec{
 			GitLab: aiv1.GitLabSpec{Project: "group/app", TokenSecretRef: corev1.SecretKeySelector{Key: "t"}},
 		},
 		Status: aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-42-add-paypal-button", Namespace: "agents"},
+		Name: "shop-42-add-paypal-button", Namespace: "agents",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: 1,
 			Issue: &aiv1.IssueRef{IID: 42, Title: "Add PayPal button"}},
 	}

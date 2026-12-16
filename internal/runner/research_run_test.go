@@ -44,7 +44,7 @@ func newResearchRunEnv(t *testing.T, db bool, agent Agent, opts ...interceptor.F
 	runID := uuid.NewString()
 	started := metav1.Time{Time: researchNow.Add(-time.Minute)}
 	res := &aiv1.AgentResearch{
-		ObjectMeta: metav1.ObjectMeta{Name: "news", Namespace: "agents"},
+		Name: "news", Namespace: "agents",
 		Spec: aiv1.AgentResearchSpec{ProjectRef: "shop", Prompt: "The latest news.", Topics: []string{"Go"},
 			View: aiv1.ResearchViewNewsflash, Depth: aiv1.ResearchDepthQuick},
 		Status: aiv1.AgentResearchStatus{Phase: aiv1.ResearchPhaseRunning, Run: &aiv1.ResearchRunStatus{

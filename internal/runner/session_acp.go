@@ -107,13 +107,13 @@ func (c *CursorCLI) Start(_ context.Context, inv Invocation) (*CursorSession, er
 		return nil, fmt.Errorf("%s failed: %w", filepath.Base(bin), err)
 	}
 	s := &CursorSession{
-		bin:         bin,
-		stdin:       stdin,
-		errBuf:      errBuf,
-		readOnly:    inv.ReadOnly,
-		pending:     make(map[uint64]chan acpResponse),
-		updSignal:   make(chan struct{}, 1),
-		sessionProc: sessionProc{cmd: cmd},
+		bin:       bin,
+		stdin:     stdin,
+		errBuf:    errBuf,
+		readOnly:  inv.ReadOnly,
+		pending:   make(map[uint64]chan acpResponse),
+		updSignal: make(chan struct{}, 1),
+		cmd:       cmd,
 	}
 	go s.readLoop(stdout)
 

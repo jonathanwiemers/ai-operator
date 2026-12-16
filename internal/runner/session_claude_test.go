@@ -74,7 +74,7 @@ done
 		t.Fatal(err)
 	}
 	var got []string
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
 		var msg struct {
 			Type    string `json:"type"`
 			Message struct {
@@ -243,11 +243,9 @@ done
 	defer s.Close()
 
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		_, _ = s.Prompt(context.Background(), "first", nil)
-	}()
+	})
 	busy := filepath.Join(filepath.Dir(bin), "busy")
 	deadline := time.Now().Add(2 * time.Second)
 	for {

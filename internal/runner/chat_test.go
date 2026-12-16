@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -248,7 +249,7 @@ func TestChatTwoMessagesInOrder(t *testing.T) {
 		chatMsg(5, "message", "one", "a"),
 		chatMsg(6, "message", "two", "a"))
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		did, err := r.tick(context.Background(), nil)
 		if err != nil || !did {
 			t.Fatalf("turn %d: did=%v err=%v", i, did, err)
@@ -297,8 +298,7 @@ func TestChatAgentLostKeepsInFlight(t *testing.T) {
 	if did || err == nil {
 		t.Fatalf("did=%v err=%v", did, err)
 	}
-	var ce *agentConnError
-	if !errors.As(err, &ce) {
+	if _, ok := errors.AsType[*agentConnError](err); !ok {
 		t.Fatalf("want agentConnError, got %v", err)
 	}
 	task := getTask(t, e.k8s, e.task.Name)
@@ -351,7 +351,7 @@ func TestChatInterruptCancelsThenAnswersInterrupt(t *testing.T) {
 	setChatMessages(t, e.k8s, e.task.Name, chatMsg(20, "message", "long question", "alice"))
 	wake := make(chan struct{}, 2)
 	go func() {
-		for i := 0; i < 100; i++ {
+		for range 100 {
 			if savedState(t, r).ChatInFlight != nil {
 				break
 			}
@@ -474,12 +474,7 @@ func TestChatWritableTurnPushes(t *testing.T) {
 }
 
 func containsInt64(s []int64, v int64) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, v)
 }
 
 func TestBuildChatPrompt(t *testing.T) {

@@ -33,8 +33,8 @@ func messageEnv(t *testing.T, engine Engine, start time.Time) (*Runner, client.C
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: messageTask, Namespace: "agents"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: 1, Issue: &aiv1.IssueRef{IID: 42}},
+		Name: messageTask, Namespace: "agents",
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: 1, Issue: &aiv1.IssueRef{IID: 42}},
 	}
 	k8s := fake.NewClientBuilder().WithScheme(scheme).WithObjects(task).WithStatusSubresource(&aiv1.AgentTask{}).Build()
 	r := newTestRunner(t, t.TempDir(), k8s, gitlabfake.New(), engine, messageTask)

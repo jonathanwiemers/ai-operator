@@ -317,8 +317,7 @@ func TestAgentSessionStreamEndsEarly(t *testing.T) {
 
 	client := NewAgentClient(socket)
 	_, err = client.PromptSession(context.Background(), "x", nil)
-	var ce *agentConnError
-	if !errors.As(err, &ce) {
+	if _, ok := errors.AsType[*agentConnError](err); !ok {
 		t.Fatalf("want agentConnError, got %v", err)
 	}
 }

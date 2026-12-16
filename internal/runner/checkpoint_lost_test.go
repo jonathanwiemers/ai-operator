@@ -81,7 +81,7 @@ func (k *killEngine) Run(ctx context.Context, inv Invocation) (*Result, error) {
 func (e *limitEnv) checkpointCommit(subject string) (string, string) {
 	e.t.Helper()
 	lines := strings.Split(e.origin1("log", "--format=%H %s", cpBranch), "\n")
-	for _, line := range strings.Split(e.origin1("fsck", "--unreachable", "--no-reflogs", "--no-progress"), "\n") {
+	for line := range strings.SplitSeq(e.origin1("fsck", "--unreachable", "--no-reflogs", "--no-progress"), "\n") {
 		if sha, ok := strings.CutPrefix(line, "unreachable commit "); ok {
 			lines = append(lines, e.origin1("log", "-1", "--format=%H %s", sha))
 		}

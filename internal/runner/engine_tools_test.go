@@ -23,7 +23,7 @@ func replayStream(t *testing.T, name string) *Result {
 		t.Fatal(err)
 	}
 	tr := &turnReader{log: logr.Discard()}
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		tr.consume([]byte(line))
 	}
 	res, err := ParseResult(tr.result)
@@ -154,7 +154,7 @@ func TestWebCalls(t *testing.T) {
 
 func TestWebCallsCap(t *testing.T) {
 	tr := &turnReader{log: logr.Discard()}
-	for i := 0; i < maxWebCalls+1; i++ {
+	for i := range maxWebCalls + 1 {
 		tr.consume([]byte(webUse("s"+strconv.Itoa(i), "WebSearch", `{"query":"q`+strconv.Itoa(i)+`"}`, "")))
 	}
 	res := &Result{}

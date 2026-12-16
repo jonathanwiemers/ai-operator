@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -138,15 +137,15 @@ func newAssessDepsEnv(t *testing.T) *assessEnv {
 	_ = aiv1.AddToScheme(scheme)
 	lines := int32(300)
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: "agents"},
+		Name: "shop", Namespace: "agents",
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app", TokenSecretRef: corev1.SecretKeySelector{Key: "t"}},
 			Agents: aiv1.AgentsSpec{Image: "x"}, HouseRules: &aiv1.HouseRulesSpec{MaxMRLines: &lines},
 			DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true, MaxAssessmentUSD: "0.50"}},
 		Status: aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID},
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-dependencies", Namespace: "agents"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeDependencies, RunRequest: 1},
+		Name: "shop-dependencies", Namespace: "agents",
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeDependencies, RunRequest: 1},
 		Status: aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: []aiv1.DependencyEntry{
 			{MR: 45, Title: "Update zod to v4", SourceBranch: "renovate/zod-4.x", HeadSHA: head, State: aiv1.DependencyAssessing},
 			{MR: 46, Title: "Update react", SourceBranch: "renovate/react-19.x", HeadSHA: "def", State: aiv1.DependencyPending},
