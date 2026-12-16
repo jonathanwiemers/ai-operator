@@ -143,22 +143,29 @@ func random(t testing.TB, n int) string {
 	return hex.EncodeToString(b)
 }
 
-// Count returns the rows of run id in table (research_results or
-// research_items) of the schema of New.
-func Count(t testing.TB, table, id string) int {
+// queryRow scans the one row of SELECT cols FROM schema.table WHERE where
+// into a T, failing t as storetest.name.
+func queryRow[T any](t testing.TB, name, cols, table, where string, args ...any) T {
 	t.Helper()
 	mu.Lock()
 	db, found := dbs[t]
 	mu.Unlock()
 	if !found {
-		t.Fatal("storetest.Count needs storetest.New first")
+		t.Fatalf("storetest.%s needs storetest.New first", name)
 	}
-	var n int
-	if err := db.admin.QueryRow(t.Context(), "SELECT count(*) FROM "+pgx.Identifier{db.schema, table}.Sanitize()+
-		" WHERE run_id = $1", id).Scan(&n); err != nil {
+	var v T
+	if err := db.admin.QueryRow(t.Context(), "SELECT "+cols+" FROM "+pgx.Identifier{db.schema, table}.Sanitize()+
+		" WHERE "+where, args...).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	return n
+	return v
+}
+
+// Count returns the rows of run id in table (research_results or
+// research_items) of the schema of New.
+func Count(t testing.TB, table, id string) int {
+	t.Helper()
+	return queryRow[int](t, "Count", "count(*)", table, "run_id = $1", id)
 }
 
 // Exec runs sql as the URL's user in the schema of New, e.g. to change a row
@@ -207,18 +214,7 @@ func RunStatus(t testing.TB, id string) (status, errMsg string, ok bool) {
 // Warnings returns the warnings of run id in the schema of New.
 func Warnings(t testing.TB, id string) []string {
 	t.Helper()
-	mu.Lock()
-	db, found := dbs[t]
-	mu.Unlock()
-	if !found {
-		t.Fatal("storetest.Warnings needs storetest.New first")
-	}
-	var w []string
-	if err := db.admin.QueryRow(t.Context(), "SELECT warnings FROM "+pgx.Identifier{db.schema, "research_runs"}.Sanitize()+
-		" WHERE id = $1", id).Scan(&w); err != nil {
-		t.Fatal(err)
-	}
-	return w
+	return queryRow[[]string](t, "Warnings", "warnings", "research_runs", "id = $1", id)
 }
 
 // Rows runs the query sql as the URL's user in the schema of New and
