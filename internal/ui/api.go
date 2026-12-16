@@ -181,30 +181,43 @@ func (s *Server) taskHealth(ctx context.Context, t *aiv1.AgentTask) *TaskHealth 
 	return h
 }
 
-// loadProject reads the project of the request path and its tasks. A
-// project the user may not see is reported as not found, so the API does
-// not reveal which projects exist.
-func (s *Server) loadProject(w http.ResponseWriter, r *http.Request) (*aiv1.AgentProject, []aiv1.AgentTask, bool) {
+// loadObject reads the object of the request path. One the user may not
+// see (can) is reported as not found, like a missing one.
+func loadObject[T any, P interface {
+	*T
+	client.Object
+}](s *Server, w http.ResponseWriter, r *http.Request, can func(Principal, string, string) bool) (P, bool) {
 	ns, name := r.PathValue("namespace"), r.PathValue("name")
-	if !s.authz.CanView(principalOf(r), ns, name) {
+	if !can(principalOf(r), ns, name) {
 		notFound(w)
-		return nil, nil, false
+		return nil, false
 	}
-	var ap aiv1.AgentProject
-	if err := s.reader.Get(r.Context(), client.ObjectKey{Namespace: ns, Name: name}, &ap); err != nil {
+	obj := P(new(T))
+	if err := s.reader.Get(r.Context(), client.ObjectKey{Namespace: ns, Name: name}, obj); err != nil {
 		if apierrors.IsNotFound(err) {
 			notFound(w)
 		} else {
 			s.internalError(w, err)
 		}
+		return nil, false
+	}
+	return obj, true
+}
+
+// loadProject reads the project of the request path and its tasks. A
+// project the user may not see is reported as not found, so the API does
+// not reveal which projects exist.
+func (s *Server) loadProject(w http.ResponseWriter, r *http.Request) (*aiv1.AgentProject, []aiv1.AgentTask, bool) {
+	ap, ok := loadObject[aiv1.AgentProject](s, w, r, s.authz.CanView)
+	if !ok {
 		return nil, nil, false
 	}
-	tasks, err := s.projectTasks(r.Context(), ns, name)
+	tasks, err := s.projectTasks(r.Context(), ap.Namespace, ap.Name)
 	if err != nil {
 		s.internalError(w, err)
 		return nil, nil, false
 	}
-	return &ap, tasks, true
+	return ap, tasks, true
 }
 
 // projectTasks lists the tasks of the project ns/name.

@@ -10,9 +10,7 @@ import (
 	"strings"
 	"time"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/research/blocks"
@@ -208,21 +206,7 @@ func (s *Server) readableResearches(w http.ResponseWriter, r *http.Request) ([]a
 // loadResearch reads the research of the request path. One the user may not
 // read is reported as not found, like a project.
 func (s *Server) loadResearch(w http.ResponseWriter, r *http.Request) (*aiv1.AgentResearch, bool) {
-	ns, name := r.PathValue("namespace"), r.PathValue("name")
-	if !s.authz.CanReadResearch(principalOf(r), ns, name) {
-		notFound(w)
-		return nil, false
-	}
-	var ar aiv1.AgentResearch
-	if err := s.reader.Get(r.Context(), client.ObjectKey{Namespace: ns, Name: name}, &ar); err != nil {
-		if apierrors.IsNotFound(err) {
-			notFound(w)
-		} else {
-			s.internalError(w, err)
-		}
-		return nil, false
-	}
-	return &ar, true
+	return loadObject[aiv1.AgentResearch](s, w, r, s.authz.CanReadResearch)
 }
 
 // researches lists the researches the user may read.
