@@ -151,7 +151,7 @@ func TestSweepAddsNothing(t *testing.T) {
 		// unreleased since its merge.
 		"a branch merged recently": func(e *sweepEnv) {
 			e.compare("2026.11.1", []gitlab.Commit{e.commit("b1", "t1", 72*time.Hour), {ID: "h1", ParentIDs: []string{"t1", "b1"},
-				CommittedDate: ptrTime(e.now.Add(-2 * time.Hour))}})
+				CommittedDate: new(e.now.Add(-2 * time.Hour))}})
 		},
 	}
 	for name, setup := range cases {
@@ -166,8 +166,6 @@ func TestSweepAddsNothing(t *testing.T) {
 		})
 	}
 }
-
-func ptrTime(t time.Time) *time.Time { return &t }
 
 // A sweep release that failed is not tried again for the same head; a new
 // merge moves the head and the sweep decides again.

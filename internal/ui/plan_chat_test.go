@@ -177,8 +177,6 @@ func withDecisions(t *testing.T, env *testEnv) {
 	}
 }
 
-func opt(i int32) *int32 { return &i }
-
 func TestPostPlanChatDecisions(t *testing.T) {
 	env, owner := planChatEnv(t, "leads", "readers")
 	withDecisions(t, env)
@@ -243,15 +241,15 @@ func TestPostPlanChatDecisionsRefused(t *testing.T) {
 		{"empty without answers", map[string]any{"body": "  "}, http.StatusBadRequest, "the message must not be empty"},
 		{"other too long", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D1", Version: 2, Other: long}}}, http.StatusBadRequest,
 			"decision answer 1 is longer than 2000 characters"},
-		{"option out of range", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D1", Version: 2, Keep: true}, {ID: "D3", Version: 1, Option: opt(2)}}},
+		{"option out of range", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D1", Version: 2, Keep: true}, {ID: "D3", Version: 1, Option: new(int32(2))}}},
 			http.StatusBadRequest, "decision answer 2 picks an option the decision does not have"},
-		{"negative option", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Option: opt(-1)}}},
+		{"negative option", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Option: new(int32(-1))}}},
 			http.StatusBadRequest, "decision answer 1 picks an option the decision does not have"},
-		{"two answers in one", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Keep: true, Option: opt(0)}}},
+		{"two answers in one", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Keep: true, Option: new(int32(0))}}},
 			http.StatusBadRequest, "decision answer 1 must set exactly one of keep, option and other"},
 		{"blank other", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Other: "   "}}},
 			http.StatusBadRequest, "decision answer 1 must set exactly one of keep, option and other"},
-		{"repeated id", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Keep: true}, {ID: "D3", Version: 1, Option: opt(1)}}},
+		{"repeated id", map[string]any{"decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Keep: true}, {ID: "D3", Version: 1, Option: new(int32(1))}}},
 			http.StatusBadRequest, "decision answer 2 answers a decision twice"},
 		{"interrupt", map[string]any{"kind": "interrupt", "decisions": []store.DecisionAnswer{{ID: "D3", Version: 1, Keep: true}}},
 			http.StatusBadRequest, "decisions are answered with a message"},

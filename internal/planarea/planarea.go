@@ -117,7 +117,7 @@ func checkPath(p string) error {
 	case strings.Contains(p, "**"):
 		return errors.New("contains **, which is not supported")
 	}
-	for _, seg := range strings.Split(p, "/") {
+	for seg := range strings.SplitSeq(p, "/") {
 		if seg == ".." {
 			return errors.New("contains ..")
 		}

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -22,8 +21,8 @@ func TestLoadObject(t *testing.T) {
 	if err := aiv1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	project := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop"}}
-	research := &aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "news"}}
+	project := &aiv1.AgentProject{Namespace: "team-a", Name: "shop"}
+	research := &aiv1.AgentResearch{Namespace: "agents", Name: "news"}
 	allow := func(Principal, string, string) bool { return true }
 	deny := func(Principal, string, string) bool { return false }
 	boom := errors.New("get failed")
