@@ -351,7 +351,7 @@ func TestPromptSchema(t *testing.T) {
 
 func lookup(m map[string]any, path string) any {
 	var v any = m
-	for _, key := range strings.Split(path, ".") {
+	for key := range strings.SplitSeq(path, ".") {
 		obj, _ := v.(map[string]any)
 		v = obj[key]
 	}

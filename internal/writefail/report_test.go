@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -30,9 +29,9 @@ func reportEnv(t *testing.T, funcs *interceptor.Funcs) (client.Client, *aiv1.Age
 		t.Fatal(err)
 	}
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-1-api", Namespace: "agents"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Issue: &aiv1.IssueRef{IID: tracking}},
-		Status:     aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning},
+		Name: "shop-1-api", Namespace: "agents",
+		Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Issue: &aiv1.IssueRef{IID: tracking}},
+		Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning},
 	}
 	b := fake.NewClientBuilder().WithScheme(scheme).WithObjects(task).WithStatusSubresource(&aiv1.AgentTask{})
 	if funcs != nil {

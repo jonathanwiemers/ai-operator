@@ -50,8 +50,8 @@ func (f *Fake) ListMergeRequestVersions(_ context.Context, _ string, iid int64) 
 	f.syncVersions(iid)
 	vs := f.versions[iid]
 	out := make([]gitlab.MergeRequestVersion, 0, len(vs))
-	for i := len(vs) - 1; i >= 0; i-- {
-		out = append(out, vs[i].MergeRequestVersion)
+	for _, v := range slices.Backward(vs) {
+		out = append(out, v.MergeRequestVersion)
 	}
 	return out, nil
 }

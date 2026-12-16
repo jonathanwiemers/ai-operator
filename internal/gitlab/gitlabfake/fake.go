@@ -778,7 +778,7 @@ func (f *Fake) CreateMergeRequest(_ context.Context, _ string, opts gitlab.Creat
 	mr := &gitlab.MergeRequest{ID: f.id(), IID: iid, Title: opts.Title, Description: opts.Description, State: "opened", SourceBranch: opts.SourceBranch,
 		TargetBranch: opts.TargetBranch, WebURL: fmt.Sprintf("https://gitlab.example/%s/-/merge_requests/%d", f.Project.PathWithNamespace, iid), UpdatedAt: f.tick(),
 		Draft: strings.HasPrefix(opts.Title, "Draft:"), DetailedMergeStatus: "mergeable"}
-	for _, l := range strings.Split(opts.Labels, ",") {
+	for l := range strings.SplitSeq(opts.Labels, ",") {
 		if l = strings.TrimSpace(l); l != "" {
 			mr.Labels = append(mr.Labels, l)
 		}

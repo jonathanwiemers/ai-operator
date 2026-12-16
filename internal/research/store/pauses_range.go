@@ -111,8 +111,8 @@ func pauseRange(events []Event, q CostQuery, bucket string, now time.Time) Pause
 	}
 	groups := map[milestone][]Event{}
 	var order []milestone
-	for i := len(events) - 1; i >= 0; i-- { // oldest first
-		e := events[i]
+	for _, e := range slices.Backward(events) { // oldest first
+
 		m := milestone{e.Namespace, e.Project, e.MilestoneIID}
 		if _, ok := groups[m]; !ok {
 			order = append(order, m)

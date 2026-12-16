@@ -287,11 +287,9 @@ func TestListenChat(t *testing.T) {
 	defer cancel()
 	got := make(chan int64, 1)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		_ = s.ListenChat(ctx, func(id int64) { got <- id })
-	}()
+	})
 	// Give LISTEN time to register before the insert.
 	time.Sleep(100 * time.Millisecond)
 	id, _, err := s.InsertUserMessage(t.Context(), store.ChatMessage{

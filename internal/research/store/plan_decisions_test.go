@@ -16,11 +16,10 @@ var roadmap = store.PlanKey{Namespace: "agents", Project: "orbit", Plan: "orbit-
 // derived from both.
 func planDecision(id string, v int64) store.PlanDecisionRow {
 	at := posted.Add(time.Duration(v) * time.Hour)
-	return store.PlanDecisionRow{PlanDecision: store.PlanDecision{
+	return store.PlanDecisionRow{
 		ID: id, Version: v, Title: fmt.Sprintf("Title of %s v%d", id, v), Question: "Question of " + id,
 		Options: []string{"A of " + id, "B of " + id}, Recommended: 1, Why: "Why of " + id, State: "locked",
-		DecidedBy: "agent", DecidedAt: at,
-	}}
+		DecidedBy: "agent", DecidedAt: at}
 }
 
 // signedOff returns d signed off by owner at.

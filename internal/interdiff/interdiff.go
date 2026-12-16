@@ -54,7 +54,7 @@ func changeLines(diffs []gitlab.Diff) (files map[filePaths][]string, ok bool) {
 			return nil, false
 		}
 		var lines []string
-		for _, line := range strings.Split(d.Diff, "\n") {
+		for line := range strings.SplitSeq(d.Diff, "\n") {
 			if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") || strings.HasPrefix(line, "Binary") {
 				lines = append(lines, line)
 			}

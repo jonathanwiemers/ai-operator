@@ -23,7 +23,7 @@ func TestBuild(t *testing.T) {
 	issue := IssueFacts{IID: 558, Title: "Save work", URL: "https://gitlab.example/g/p/-/issues/558", Labels: []string{"agent::needs-input"}}
 	failed := func(summary string, cp *aiv1.CheckpointStatus) *aiv1.AgentTask {
 		at := metav1.NewTime(pushed)
-		return &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "p-implement-558"}, Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{
+		return &aiv1.AgentTask{Name: "p-implement-558", Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{
 			MergeRequestIID: 583, MergeRequestURL: mrURL, PushedSHA: "aaa111", PushedAt: &at, CommitsAhead: 2,
 			Checkpoint: cp, RunCount: 1, LastResult: aiv1.RunResultFailed, Summary: summary,
 			NeedsInputCause: aiv1.NeedsInputRunFailed, NeedsInputURL: noteURL}}}
@@ -45,7 +45,7 @@ func TestBuild(t *testing.T) {
 			MergeRequest: &MRFacts{IID: 583, URL: mrURL, HeadSHA: "bbb222", CommitsAhead: 2, PushedSHA: "aaa111", PushedAt: &pushed},
 			Run:          &RunFacts{Task: "p-implement-558", Number: 1, Result: "Failed", NoteURL: noteURL, Error: "boom", Cause: "the run failed: boom"},
 			Saved:        &SavedFacts{SHA: "bbb222"}}},
-		{"succeeded run has no error", &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "t"}, Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{
+		{"succeeded run has no error", &aiv1.AgentTask{Name: "t", Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{
 			RunCount: 3, LastResult: aiv1.RunResultSucceeded, Summary: "done"}}},
 			Facts{IID: 558, Issue: issue, Run: &RunFacts{Task: "t", Number: 3, Result: "Succeeded"}}},
 	} {

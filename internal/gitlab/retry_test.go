@@ -26,9 +26,7 @@ func flakyServer(t *testing.T, fails int, status int, header http.Header, ok str
 	var n atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if int(n.Add(1)) <= fails {
-			for k, v := range header {
-				w.Header()[k] = v
-			}
+			maps.Copy(w.Header(), header)
 			http.Error(w, `{"message":"try again"}`, status)
 			return
 		}

@@ -1057,7 +1057,7 @@ func TestSpendKindModel(t *testing.T) {
 	}
 	vars := map[string]string{"project": "kmx", "milestone": "50", "issue": "601"}
 	var script []string
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if l := strings.TrimSpace(line); !strings.HasPrefix(l, `\`) && !strings.HasPrefix(l, "--") {
 			script = append(script, line)
 		}
@@ -1070,7 +1070,7 @@ func TestSpendKindModel(t *testing.T) {
 		return "'" + v + "'"
 	})
 	stmts := 0
-	for _, stmt := range strings.Split(text, ";") {
+	for stmt := range strings.SplitSeq(text, ";") {
 		if strings.TrimSpace(stmt) != "" {
 			storetest.Exec(t, stmt)
 			stmts++

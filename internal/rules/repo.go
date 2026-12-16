@@ -86,7 +86,7 @@ func ProjectPath(s string) (string, bool) {
 	if !projectPathRE.MatchString(s) {
 		return "", false
 	}
-	for _, seg := range strings.Split(s, "/") {
+	for seg := range strings.SplitSeq(s, "/") {
 		if seg == "." || seg == ".." {
 			return "", false
 		}

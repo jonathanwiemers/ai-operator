@@ -45,7 +45,7 @@ func ParseDecision(section string) (ParsedDecision, bool) {
 
 	var field *string
 	var alts string
-	for _, line := range strings.Split(rest, "\n") {
+	for line := range strings.SplitSeq(rest, "\n") {
 		switch {
 		case strings.HasPrefix(line, "**Question:**"):
 			field, line = &d.Question, strings.TrimPrefix(line, "**Question:**")
@@ -78,7 +78,7 @@ func ParseDecision(section string) (ParsedDecision, bool) {
 	d.Question = strings.TrimSpace(d.Question)
 	d.Choice = strings.TrimSpace(d.Choice)
 	d.Why = strings.TrimSpace(d.Why)
-	for _, a := range strings.Split(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(alts), ";")), "; ") {
+	for a := range strings.SplitSeq(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(alts), ";")), "; ") {
 		if a = strings.TrimSpace(a); a != "" {
 			d.Alternatives = append(d.Alternatives, a)
 		}

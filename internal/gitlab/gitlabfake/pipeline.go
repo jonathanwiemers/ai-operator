@@ -119,8 +119,8 @@ func (f *Fake) ListPipelines(_ context.Context, _ string, opts gitlab.ListPipeli
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []gitlab.Pipeline
-	for i := len(f.Pipelines) - 1; i >= 0; i-- {
-		p := f.Pipelines[i]
+	for _, p := range slices.Backward(f.Pipelines) {
+
 		if opts.SHA != "" && p.SHA != opts.SHA {
 			continue
 		}

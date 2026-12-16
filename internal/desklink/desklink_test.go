@@ -3,14 +3,12 @@ package desklink
 import (
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
 func holder(t aiv1.TaskType) *aiv1.AgentTask {
 	return &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "impl-7"},
+		Namespace: "ns", Name: "impl-7",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "proj", Type: t,
 			Milestone: &aiv1.MilestoneRef{IID: 4}},
 	}

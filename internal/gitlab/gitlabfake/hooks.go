@@ -15,9 +15,9 @@ type Hook struct {
 }
 
 func hookFrom(id int64, opts gitlab.ProjectHookOptions) Hook {
-	return Hook{ProjectHook: gitlab.ProjectHook{ID: id, URL: opts.URL, IssuesEvents: opts.IssuesEvents, NoteEvents: opts.NoteEvents,
+	return Hook{ID: id, URL: opts.URL, IssuesEvents: opts.IssuesEvents, NoteEvents: opts.NoteEvents,
 		MergeRequestsEvents: opts.MergeRequestsEvents, PipelineEvents: opts.PipelineEvents, PushEvents: opts.PushEvents,
-		MilestoneEvents: opts.MilestoneEvents, EnableSSLVerification: opts.EnableSSLVerification}, Token: opts.Token}
+		MilestoneEvents: opts.MilestoneEvents, EnableSSLVerification: opts.EnableSSLVerification, Token: opts.Token}
 }
 
 func (f *Fake) ListProjectHooks(context.Context, string) ([]gitlab.ProjectHook, error) {

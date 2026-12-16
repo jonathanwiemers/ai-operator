@@ -485,11 +485,8 @@ func (g *genTrace) Read(p []byte) (int, error) {
 	if g.left == 0 {
 		return 0, io.EOF
 	}
-	n := len(p)
-	if n > g.left {
-		n = g.left
-	}
-	for i := 0; i < n; i++ {
+	n := min(len(p), g.left)
+	for i := range n {
 		p[i] = byte((g.pos + i) % 251)
 	}
 	g.pos += n

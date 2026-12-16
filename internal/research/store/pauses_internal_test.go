@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 )
@@ -20,9 +21,7 @@ func pauseEventOf(uid, kind string, min, start int, pk, by string, data map[stri
 		d["resolvedBy"] = by
 		d["pausedSec"] = float64((min - start) * 60)
 	}
-	for k, v := range data {
-		d[k] = v
-	}
+	maps.Copy(d, data)
 	startAt := pauseBase.Add(time.Duration(start) * time.Minute)
 	return Event{Key: fmt.Sprintf("task/%s/%s/%d/%s", uid, kind, startAt.Unix(), pk), Kind: kind,
 		At: pauseBase.Add(time.Duration(min) * time.Minute), Data: d}

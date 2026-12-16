@@ -25,7 +25,7 @@ func TestWebLimits(t *testing.T) {
 		return m[1]
 	}
 	product := 1
-	for _, f := range strings.Split(match(`export const maxFileBytes = ([0-9* ]+)\n`), "*") {
+	for f := range strings.SplitSeq(match(`export const maxFileBytes = ([0-9* ]+)\n`), "*") {
 		n, err := strconv.Atoi(strings.TrimSpace(f))
 		if err != nil {
 			t.Fatalf("maxFileBytes: %v", err)

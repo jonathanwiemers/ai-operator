@@ -103,7 +103,7 @@ func bucket(ml *aiv1.MergedLines, category string) *aiv1.LineCount {
 func countPatch(patch string) (added, deleted int64) {
 	var inHunk, sized bool
 	var oldLeft, newLeft int64
-	for _, line := range strings.Split(patch, "\n") {
+	for line := range strings.SplitSeq(patch, "\n") {
 		if strings.HasPrefix(line, "@@ ") {
 			oldLeft, newLeft, sized = hunkSize(line)
 			inHunk = true

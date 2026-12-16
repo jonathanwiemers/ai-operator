@@ -66,7 +66,7 @@ func TestApplyEffortOnCursor(t *testing.T) {
 
 func testSpec() aiv1.AgentProjectSpec {
 	s := aiv1.AgentProjectSpec{}
-	s.Agents.Profiles = []aiv1.AgentProfile{{Name: "fast", RoleSpec: aiv1.RoleSpec{Engine: aiv1.EngineCursor, Model: "auto"}}}
+	s.Agents.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto"}}
 	return s.WithDefaults()
 }
 

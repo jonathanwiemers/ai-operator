@@ -12,7 +12,6 @@ import (
 	"github.com/go-logr/logr/funcr"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -29,11 +28,11 @@ const (
 )
 
 func project(ns, name, path, secret string) *aiv1.AgentProject {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}}
+	p := &aiv1.AgentProject{Namespace: ns, Name: name}
 	p.Spec.GitLab.Project = path
 	if secret != "" {
 		p.Spec.Webhook.SecretRef = &corev1.SecretKeySelector{
-			LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: "token",
+			Name: secret, Key: "token",
 		}
 	}
 	return p
@@ -41,8 +40,8 @@ func project(ns, name, path, secret string) *aiv1.AgentProject {
 
 func secret(ns, name, value string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name},
-		Data:       map[string][]byte{"token": []byte(value)},
+		Namespace: ns, Name: name,
+		Data: map[string][]byte{"token": []byte(value)},
 	}
 }
 
@@ -363,7 +362,7 @@ func TestRefusedNoteIsNotRecorded(t *testing.T) {
 // secretName, with entries hooked on paths.
 func projectSet(t *testing.T, ns, name, secretName string, hooked ...string) *aiv1.AgentProjectSet {
 	t.Helper()
-	s := &aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}}
+	s := &aiv1.AgentProjectSet{Namespace: ns, Name: name}
 	s.Spec.Template = &runtime.RawExtension{Raw: []byte(`{"webhook":{"enabled":true,"url":"https://hooks.example","secretRef":{"name":"` + secretName + `","key":"token"}}}`)}
 	for i, p := range hooked {
 		s.Status.Projects = append(s.Status.Projects, aiv1.ProjectSetProjectStatus{Path: p, State: aiv1.ProjectSetDormant, HookID: int64(i + 1)})

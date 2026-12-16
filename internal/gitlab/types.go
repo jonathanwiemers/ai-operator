@@ -1,5 +1,7 @@
 package gitlab
 
+import "slices"
+
 import "time"
 
 // PipelineVariable is a variable passed to a new pipeline.
@@ -94,12 +96,7 @@ type Issue struct {
 
 // HasLabel reports whether the issue carries the label.
 func (i *Issue) HasLabel(label string) bool {
-	for _, l := range i.Labels {
-		if l == label {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(i.Labels, label)
 }
 
 // Note is a comment on an issue or merge request.

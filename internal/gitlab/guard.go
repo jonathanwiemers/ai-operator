@@ -279,7 +279,7 @@ func IsAgentBranch(branch string) bool {
 		strings.Contains(branch, "//") || strings.Contains(branch, "@{") {
 		return false
 	}
-	for _, seg := range strings.Split(rest, "/") {
+	for seg := range strings.SplitSeq(rest, "/") {
 		if seg == "" || strings.HasPrefix(seg, ".") {
 			return false
 		}

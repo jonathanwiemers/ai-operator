@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/clock"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -69,7 +68,7 @@ func (w *Waker) Wake(n types.NamespacedName) {
 // event is dropped.
 func (w *Waker) send(n types.NamespacedName) {
 	select {
-	case w.events <- event.GenericEvent{Object: &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: n.Namespace, Name: n.Name}}}:
+	case w.events <- event.GenericEvent{Object: &aiv1.AgentProject{Namespace: n.Namespace, Name: n.Name}}:
 	default:
 	}
 }

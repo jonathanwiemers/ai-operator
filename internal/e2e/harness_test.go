@@ -260,15 +260,15 @@ func newEnv(t *testing.T, sc scenario) *env {
 	if err := aiv1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	ref := corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "gitlab"}, Key: "token"}
+	ref := corev1.SecretKeySelector{Name: "gitlab", Key: "token"}
 	project := &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: ns, UID: "uid-ai-operator"},
+		Name: projectName, Namespace: ns, UID: "uid-ai-operator",
 		Spec: aiv1.AgentProjectSpec{
 			GitLab: aiv1.GitLabSpec{Project: homeProject, TokenSecretRef: ref},
 			Agents: aiv1.AgentsSpec{Image: "agent:latest", CredentialsSecretName: "agent-creds"},
 		},
 	}
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: ns}, Data: map[string][]byte{"token": []byte("glpat-test")}}
+	secret := &corev1.Secret{Name: "gitlab", Namespace: ns, Data: map[string][]byte{"token": []byte("glpat-test")}}
 	e.k8s = fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, secret).
 		WithStatusSubresource(&aiv1.AgentProject{}, &aiv1.AgentTask{}).Build()
 
@@ -332,7 +332,7 @@ func writeFile(t *testing.T, path, body string) {
 func (e *env) heads(origin string) map[string]string {
 	e.t.Helper()
 	out := map[string]string{}
-	for _, line := range strings.Split(e.git(e.tmp, "--git-dir", origin, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"), "\n") {
+	for line := range strings.SplitSeq(e.git(e.tmp, "--git-dir", origin, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"), "\n") {
 		if name, sha, ok := strings.Cut(line, " "); ok {
 			out[name] = sha
 		}
@@ -344,7 +344,7 @@ func (e *env) heads(origin string) map[string]string {
 func (e *env) reconcile() {
 	e.t.Helper()
 	e.clock.Advance(time.Minute)
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: projectName}}); err != nil {
+	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: projectName}); err != nil {
 		e.t.Fatal(err)
 	}
 	p := e.project()
@@ -511,9 +511,9 @@ type engine struct {
 func (g *engine) lastPrompt(role string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for i := len(g.calls) - 1; i >= 0; i-- {
-		if g.calls[i].Role == role {
-			return g.calls[i].Prompt
+	for _, v := range slices.Backward(g.calls) {
+		if v.Role == role {
+			return v.Prompt
 		}
 	}
 	return ""

@@ -127,7 +127,7 @@ func windowLabel(name string) string {
 // e.g. "claude/claude-opus-5-5@high,cursor/auto".
 func ParseCandidates(s string) ([]aiv1.ResearchAgent, error) {
 	var out []aiv1.ResearchAgent
-	for _, item := range strings.Split(s, ",") {
+	for item := range strings.SplitSeq(s, ",") {
 		if item = strings.TrimSpace(item); item == "" {
 			continue
 		}

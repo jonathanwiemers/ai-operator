@@ -248,20 +248,17 @@ func IsTransient(err error) bool {
 		}
 		return true
 	}
-	var pe *PacedError
-	if errors.As(err, &pe) {
+	if _, ok := errors.AsType[*PacedError](err); ok {
 		return true
 	}
-	var ge *Error
-	if errors.As(err, &ge) {
+	if ge, ok := errors.AsType[*Error](err); ok {
 		return ge.StatusCode == http.StatusTooManyRequests || ge.StatusCode >= 500
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		return true
 	}
-	var de *net.DNSError
-	if errors.As(err, &de) {
+	if de, ok := errors.AsType[*net.DNSError](err); ok {
 		return de.IsTimeout || de.IsTemporary
 	}
 	// A connection GitLab dropped; refused connections, TLS and proxy errors
@@ -1094,7 +1091,7 @@ func readTail(r io.Reader, max int) ([]byte, error) {
 	var filled bool
 	for {
 		n, err := r.Read(chunk)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			ring[off] = chunk[i]
 			off++
 			if off == max {

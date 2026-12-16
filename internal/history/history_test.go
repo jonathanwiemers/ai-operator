@@ -25,7 +25,7 @@ var now = time.Date(2026, 11, 2, 14, 0, 0, 0, time.UTC)
 
 func task(rv string, mut func(*aiv1.AgentTask)) *aiv1.AgentTask {
 	t := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "orbit-148", Namespace: "agents", UID: "u1", ResourceVersion: rv},
+		Name: "orbit-148", Namespace: "agents", UID: "u1", ResourceVersion: rv,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", RunRequest: 3,
 			Issue: &aiv1.IssueRef{IID: 148}, Milestone: &aiv1.MilestoneRef{IID: 20}},
 	}
