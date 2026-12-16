@@ -1,11 +1,25 @@
 package runner
 
 import (
+	"encoding/json"
+	"io"
 	"os/exec"
 	"sync"
 	"syscall"
 	"time"
 )
+
+// writeJSONLine writes v as one line of JSON to w, holding mu.
+func writeJSONLine(mu *sync.Mutex, w io.Writer, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	_, err = w.Write(append(b, '\n'))
+	return err
+}
 
 // Timeouts for Session implementations; tests shorten them.
 var (

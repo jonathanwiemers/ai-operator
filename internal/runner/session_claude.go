@@ -336,14 +336,7 @@ func claudeUserMessage(text string) map[string]any {
 }
 
 func (s *ClaudeSession) writeJSON(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	_, err = s.stdin.Write(append(b, '\n'))
-	return err
+	return writeJSONLine(&s.writeMu, s.stdin, v)
 }
 
 func (s *ClaudeSession) rememberID(line []byte) {
