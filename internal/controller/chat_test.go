@@ -118,11 +118,7 @@ func (e *chatEnv) msgState(id int64, task string) (string, string) {
 
 func (e *chatEnv) task(name string) *aiv1.AgentTask {
 	e.t.Helper()
-	var task aiv1.AgentTask
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &task); err != nil {
-		e.t.Fatal(err)
-	}
-	return &task
+	return mustGet[aiv1.AgentTask](e.t, e.c, types.NamespacedName{Namespace: ns, Name: name})
 }
 
 func TestChatDispatchDelivered(t *testing.T) {

@@ -39,6 +39,32 @@ func testScheme(t *testing.T) *runtime.Scheme {
 	return s
 }
 
+// mustGet fetches the object at key or fails the test.
+func mustGet[T any, P interface {
+	*T
+	client.Object
+}](t testing.TB, c client.Client, key types.NamespacedName) P {
+	t.Helper()
+	obj := P(new(T))
+	if err := c.Get(context.Background(), key, obj); err != nil {
+		t.Fatal(err)
+	}
+	return obj
+}
+
+// mustUpdate fetches the object at key, applies mutate, then Updates it.
+func mustUpdate[T any, P interface {
+	*T
+	client.Object
+}](t testing.TB, c client.Client, key types.NamespacedName, mutate func(P)) {
+	t.Helper()
+	obj := mustGet[T, P](t, c, key)
+	mutate(obj)
+	if err := c.Update(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func testProject() *aiv1.AgentProject {
 	return &aiv1.AgentProject{
 		Name: "shop", Namespace: ns, UID: "uid-shop",

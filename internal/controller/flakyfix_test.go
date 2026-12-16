@@ -37,11 +37,7 @@ func (e *projectEnv) flakyAgain(iid, pipeline int64) {
 // project returns the AgentProject.
 func (e *projectEnv) project() aiv1.AgentProject {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	return p
+	return *mustGet[aiv1.AgentProject](e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"})
 }
 
 // handedOver asserts that flaky issue #iid went to the agent with the

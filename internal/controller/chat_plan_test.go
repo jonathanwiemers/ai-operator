@@ -68,11 +68,7 @@ func (e *chatEnv) planMsgState(id int64, plan string) (string, string) {
 
 func (e *chatEnv) plan(name string) *aiv1.AgentPlan {
 	e.t.Helper()
-	var plan aiv1.AgentPlan
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &plan); err != nil {
-		e.t.Fatal(err)
-	}
-	return &plan
+	return mustGet[aiv1.AgentPlan](e.t, e.c, types.NamespacedName{Namespace: ns, Name: name})
 }
 
 func TestChatDispatchPlanDelivered(t *testing.T) {

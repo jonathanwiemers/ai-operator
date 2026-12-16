@@ -48,14 +48,9 @@ func (e *projectEnv) addPlan(name string, mr int64, age time.Duration) {
 // patchPlan changes the plan name's status.
 func (e *projectEnv) patchPlan(name string, mutate func(*aiv1.AgentPlanStatus)) {
 	e.t.Helper()
-	var pl aiv1.AgentPlan
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &pl); err != nil {
-		e.t.Fatal(err)
-	}
-	mutate(&pl.Status)
-	if err := e.c.Update(e.ctx, &pl); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: name}, func(pl *aiv1.AgentPlan) {
+		mutate(&pl.Status)
+	})
 }
 
 func (e *projectEnv) deletePlan(name string) {

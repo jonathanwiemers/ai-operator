@@ -126,11 +126,7 @@ func (e *researchEnv) reconcile(name string) ctrl.Result {
 
 func (e *researchEnv) research(name string) *aiv1.AgentResearch {
 	e.t.Helper()
-	var r aiv1.AgentResearch
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &r); err != nil {
-		e.t.Fatal(err)
-	}
-	return &r
+	return mustGet[aiv1.AgentResearch](e.t, e.c, types.NamespacedName{Namespace: ns, Name: name})
 }
 
 func (e *researchEnv) pods() []corev1.Pod {

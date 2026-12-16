@@ -141,14 +141,9 @@ func TestInvalidBudgetLineIsNoBudget(t *testing.T) {
 
 func (e *projectEnv) setPerIssueBudget(usd string) {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	p.Spec.Budget = &aiv1.BudgetSpec{PerIssueUSD: usd}
-	if err := e.c.Update(e.ctx, &p); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"}, func(p *aiv1.AgentProject) {
+		p.Spec.Budget = &aiv1.BudgetSpec{PerIssueUSD: usd}
+	})
 }
 
 // issueSpend is a milestone's spend with its own calls and the issues'.
@@ -350,14 +345,9 @@ func TestBudgetStopped(t *testing.T) {
 
 func (e *projectEnv) setBudgetSpec(b aiv1.BudgetSpec) {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	p.Spec.Budget = &b
-	if err := e.c.Update(e.ctx, &p); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"}, func(p *aiv1.AgentProject) {
+		p.Spec.Budget = &b
+	})
 }
 
 // withBreakdown gives issue iid of sp its kinds and models.

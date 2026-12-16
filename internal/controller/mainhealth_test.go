@@ -192,14 +192,9 @@ func TestMainHealthRedIssue(t *testing.T) {
 
 func (e *projectEnv) setMainHealth(m aiv1.MainHealthSpec) {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	p.Spec.MainHealth = m
-	if err := e.c.Update(e.ctx, &p); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"}, func(p *aiv1.AgentProject) {
+		p.Spec.MainHealth = m
+	})
 }
 
 func TestMainHealthInterval(t *testing.T) {

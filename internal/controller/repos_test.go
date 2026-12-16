@@ -350,15 +350,20 @@ func TestCompanionFromPlanLabelWithoutLine(t *testing.T) {
 	}
 }
 
-// notesWith counts the notes that contain s.
-func notesWith(notes []gitlab.Note, s string) int {
+// countWith counts the items whose text contains s.
+func countWith[T any](xs []T, s string, text func(T) string) int {
 	n := 0
-	for _, note := range notes {
-		if strings.Contains(note.Body, s) {
+	for _, x := range xs {
+		if strings.Contains(text(x), s) {
 			n++
 		}
 	}
 	return n
+}
+
+// notesWith counts the notes that contain s.
+func notesWith(notes []gitlab.Note, s string) int {
+	return countWith(notes, s, func(note gitlab.Note) string { return note.Body })
 }
 
 // TestCompanionsFromOwnerCommandList: "/agent repo A B" replaces every

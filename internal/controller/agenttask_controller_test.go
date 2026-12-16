@@ -65,11 +65,7 @@ func (e *taskEnv) reconcile(name string) ctrl.Result {
 
 func (e *taskEnv) task(name string) *aiv1.AgentTask {
 	e.t.Helper()
-	var task aiv1.AgentTask
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &task); err != nil {
-		e.t.Fatal(err)
-	}
-	return &task
+	return mustGet[aiv1.AgentTask](e.t, e.c, types.NamespacedName{Namespace: ns, Name: name})
 }
 
 func (e *taskEnv) exists(obj client.Object, name string) bool {

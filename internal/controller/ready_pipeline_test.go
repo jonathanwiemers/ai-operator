@@ -136,12 +136,7 @@ func TestMarkedReadyAndTheGateStartOnePipeline(t *testing.T) {
 
 func (e *projectEnv) setCI(f func(*aiv1.CISpec)) {
 	e.t.Helper()
-	var project aiv1.AgentProject
-	if err := e.c.Get(e.ctx, shop, &project); err != nil {
-		e.t.Fatal(err)
-	}
-	f(&project.Spec.CI)
-	if err := e.c.Update(e.ctx, &project); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, shop, func(project *aiv1.AgentProject) {
+		f(&project.Spec.CI)
+	})
 }

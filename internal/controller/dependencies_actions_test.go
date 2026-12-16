@@ -147,13 +147,7 @@ func TestRenovateCloseRetryPostsOneNote(t *testing.T) {
 }
 
 func countNotes(notes []string, sub string) int {
-	n := 0
-	for _, b := range notes {
-		if strings.Contains(b, sub) {
-			n++
-		}
-	}
-	return n
+	return countWith(notes, sub, func(b string) string { return b })
 }
 
 func TestRenovateGoAheadNeedsTheQueue(t *testing.T) {

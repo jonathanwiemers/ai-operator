@@ -30,11 +30,7 @@ func agentQuestion(iid int64) aiv1.Prompt {
 
 func (e *projectEnv) task(name string) *aiv1.AgentTask {
 	e.t.Helper()
-	var t aiv1.AgentTask
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &t); err != nil {
-		e.t.Fatal(err)
-	}
-	return &t
+	return mustGet[aiv1.AgentTask](e.t, e.c, types.NamespacedName{Namespace: ns, Name: name})
 }
 
 func (e *projectEnv) addPrompt(st, holder *aiv1.AgentTask, p aiv1.Prompt) aiv1.Prompt {

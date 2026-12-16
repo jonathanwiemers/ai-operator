@@ -106,11 +106,7 @@ func (e *setEnv) reconcile() ctrl.Result {
 
 func (e *setEnv) set() *aiv1.AgentProjectSet {
 	e.t.Helper()
-	var set aiv1.AgentProjectSet
-	if err := e.c.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "jo"}, &set); err != nil {
-		e.t.Fatal(err)
-	}
-	return &set
+	return mustGet[aiv1.AgentProjectSet](e.t, e.c, types.NamespacedName{Namespace: "agents", Name: "jo"})
 }
 
 func (e *setEnv) children() []aiv1.AgentProject {
@@ -124,11 +120,7 @@ func (e *setEnv) children() []aiv1.AgentProject {
 
 func (e *setEnv) child(name string) *aiv1.AgentProject {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: name}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	return &p
+	return mustGet[aiv1.AgentProject](e.t, e.c, types.NamespacedName{Namespace: "agents", Name: name})
 }
 
 func setEntry(set *aiv1.AgentProjectSet, path string) aiv1.ProjectSetProjectStatus {

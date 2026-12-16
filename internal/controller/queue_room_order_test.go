@@ -265,11 +265,7 @@ func TestRoomOrderMetrics(t *testing.T) {
 
 func (e *taskEnv) taskIn(namespace, name string) *aiv1.AgentTask {
 	e.t.Helper()
-	var task aiv1.AgentTask
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: namespace, Name: name}, &task); err != nil {
-		e.t.Fatal(err)
-	}
-	return &task
+	return mustGet[aiv1.AgentTask](e.t, e.c, types.NamespacedName{Namespace: namespace, Name: name})
 }
 
 func TestRoomOrderSiblingBehindByQueueLessDoesNotBlock(t *testing.T) {

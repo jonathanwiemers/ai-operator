@@ -30,17 +30,12 @@ func failedJob(name, reason string) gitlab.Job {
 // setInfra changes spec.ci.infraFailures of the project.
 func (e *projectEnv) setInfra(f func(*aiv1.CIInfraSpec)) {
 	e.t.Helper()
-	var project aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &project); err != nil {
-		e.t.Fatal(err)
-	}
-	if project.Spec.CI.InfraFailures == nil {
-		project.Spec.CI.InfraFailures = &aiv1.CIInfraSpec{}
-	}
-	f(project.Spec.CI.InfraFailures)
-	if err := e.c.Update(e.ctx, &project); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"}, func(project *aiv1.AgentProject) {
+		if project.Spec.CI.InfraFailures == nil {
+			project.Spec.CI.InfraFailures = &aiv1.CIInfraSpec{}
+		}
+		f(project.Spec.CI.InfraFailures)
+	})
 }
 
 func (e *projectEnv) after(d time.Duration) {

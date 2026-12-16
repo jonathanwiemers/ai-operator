@@ -251,14 +251,7 @@ func (e *projectEnv) releaseOff() {
 
 func (e *projectEnv) patchProject(mutate func(*aiv1.AgentProject)) {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	mutate(&p)
-	if err := e.c.Update(e.ctx, &p); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"}, mutate)
 }
 
 func TestPilotMovesToTheAutopilotsTrackingIssue(t *testing.T) {

@@ -39,14 +39,9 @@ func (e *projectEnv) implTaskOf(iid int64) *aiv1.AgentTask {
 
 func (e *projectEnv) setTitlePattern(pattern string) {
 	e.t.Helper()
-	var p aiv1.AgentProject
-	if err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: "shop"}, &p); err != nil {
-		e.t.Fatal(err)
-	}
-	p.Spec.Milestones.TitlePattern = pattern
-	if err := e.c.Update(e.ctx, &p); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"}, func(p *aiv1.AgentProject) {
+		p.Spec.Milestones.TitlePattern = pattern
+	})
 }
 
 func TestMainHealthAutoFixOff(t *testing.T) {

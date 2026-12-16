@@ -195,14 +195,9 @@ func TestSetChildWithOnlyDoneMilestonesSyncsEveryFallbackInterval(t *testing.T) 
 // setEntries replaces the set's status entries.
 func (c *childEnv) setEntries(entries ...aiv1.ProjectSetProjectStatus) {
 	c.t.Helper()
-	var set aiv1.AgentProjectSet
-	if err := c.c.Get(c.ctx, types.NamespacedName{Namespace: ns, Name: "jo"}, &set); err != nil {
-		c.t.Fatal(err)
-	}
-	set.Status.Projects = entries
-	if err := c.c.Update(c.ctx, &set); err != nil {
-		c.t.Fatal(err)
-	}
+	mustUpdate(c.t, c.c, types.NamespacedName{Namespace: ns, Name: "jo"}, func(set *aiv1.AgentProjectSet) {
+		set.Status.Projects = entries
+	})
 }
 
 func TestSetChildWithTruncatedMilestonesPollsOnItsOwn(t *testing.T) {
