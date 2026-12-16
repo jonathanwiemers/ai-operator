@@ -237,28 +237,30 @@ func (f *Fake) AddIssue(iid int64, title string, labels ...string) *gitlab.Issue
 	return is
 }
 
+// addNote appends n to notes[iid] (CreatedAt via tick first) and bumps the parent's UpdatedAt.
+func addNote[P any](f *Fake, notes map[int64][]gitlab.Note, parents map[int64]*P, iid int64, n gitlab.Note, setUpdatedAt func(*P, *time.Time)) gitlab.Note {
+	n.CreatedAt = f.tick()
+	notes[iid] = append(notes[iid], n)
+	if p := parents[iid]; p != nil {
+		setUpdatedAt(p, f.tick())
+	}
+	return n
+}
+
 // AddNote adds a human or bot note to an issue and bumps updated_at.
 func (f *Fake) AddNote(iid int64, author gitlab.User, body string) gitlab.Note {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	n := gitlab.Note{ID: f.id(), Body: body, Author: author, CreatedAt: f.tick()}
-	f.IssueNotes[iid] = append(f.IssueNotes[iid], n)
-	if is := f.Issues[iid]; is != nil {
-		is.UpdatedAt = f.tick()
-	}
-	return n
+	return addNote(f, f.IssueNotes, f.Issues, iid, gitlab.Note{ID: f.id(), Body: body, Author: author},
+		func(is *gitlab.Issue, t *time.Time) { is.UpdatedAt = t })
 }
 
 // AddMRNote adds a comment by author to a merge request.
 func (f *Fake) AddMRNote(iid int64, author gitlab.User, body string) gitlab.Note {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	n := gitlab.Note{ID: f.id(), Body: body, Author: author, CreatedAt: f.tick()}
-	f.MRNotes[iid] = append(f.MRNotes[iid], n)
-	if mr := f.MRs[iid]; mr != nil {
-		mr.UpdatedAt = f.tick()
-	}
-	return n
+	return addNote(f, f.MRNotes, f.MRs, iid, gitlab.Note{ID: f.id(), Body: body, Author: author},
+		func(mr *gitlab.MergeRequest, t *time.Time) { mr.UpdatedAt = t })
 }
 
 // SetLabels replaces the labels of an issue.
@@ -327,26 +329,26 @@ func (f *Fake) ListClosedMilestones(context.Context, string, int) ([]gitlab.Mile
 	return closed, nil
 }
 
+// findCopy returns a copy of the first item match accepts, or GitLab's 404 for path.
+func findCopy[T any](items []T, match func(T) bool, path string) (*T, error) {
+	for _, item := range items {
+		if match(item) {
+			return &item, nil
+		}
+	}
+	return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: path}
+}
+
 func (f *Fake) GetMilestone(_ context.Context, _ string, id int64) (*gitlab.Milestone, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, m := range f.Milestones {
-		if m.ID == id {
-			return &m, nil
-		}
-	}
-	return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: "milestone"}
+	return findCopy(f.Milestones, func(m gitlab.Milestone) bool { return m.ID == id }, "milestone")
 }
 
 func (f *Fake) GetMilestoneByIID(_ context.Context, _ string, iid int64) (*gitlab.Milestone, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, m := range f.Milestones {
-		if m.IID == iid {
-			return &m, nil
-		}
-	}
-	return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: "milestone"}
+	return findCopy(f.Milestones, func(m gitlab.Milestone) bool { return m.IID == iid }, "milestone")
 }
 
 func (f *Fake) UpdateMilestoneDescription(_ context.Context, _ string, id int64, description string) (*gitlab.Milestone, error) {

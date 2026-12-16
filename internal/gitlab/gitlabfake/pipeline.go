@@ -60,12 +60,7 @@ func (f *Fake) CreateRelease(_ context.Context, _ string, tag, ref, description 
 func (f *Fake) GetPipeline(_ context.Context, _ string, id int64) (*gitlab.Pipeline, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, p := range f.Pipelines {
-		if p.ID == id {
-			return &p, nil
-		}
-	}
-	return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: "pipelines"}
+	return findCopy(f.Pipelines, func(p gitlab.Pipeline) bool { return p.ID == id }, "pipelines")
 }
 
 func (f *Fake) CreateMergeRequestPipeline(_ context.Context, _ string, iid int64) error {
