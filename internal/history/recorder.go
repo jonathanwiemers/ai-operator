@@ -189,59 +189,42 @@ func (r *Recorder) Start(ctx context.Context) error {
 // writeExisting writes the calls existing returns, in batches; those
 // already stored are skipped by their key.
 func (r *Recorder) writeExisting(ctx context.Context) {
-	if r.existing == nil {
-		return
-	}
-	calls, err := r.existing(ctx)
-	if err != nil {
-		r.log.Error(err, "listing the agent calls of existing tasks")
-		return
-	}
-	var written int64
-	for chunk := range slices.Chunk(calls, batchSize) {
-		for i := range chunk {
-			r.prepare(&chunk[i])
-		}
-		n, err := r.db.Store().InsertCalls(ctx, chunk)
-		if err != nil {
-			if ctx.Err() == nil {
-				r.log.Error(err, "agent calls of existing tasks lost", "calls", len(calls))
-			}
-			return
-		}
-		written += n
-	}
-	if written > 0 {
-		r.log.Info("wrote agent calls of existing tasks", "calls", written)
-	}
+	writeExistingRows(ctx, r, r.existing, r.prepare, (*store.Store).InsertCalls, "agent calls", "calls")
 }
 
 // writeExistingEvents writes the events existingEvents returns, in batches;
 // those already stored are skipped by their key.
 func (r *Recorder) writeExistingEvents(ctx context.Context) {
-	if r.existingEvents == nil {
+	writeExistingRows(ctx, r, r.existingEvents, r.prepareEvent, (*store.Store).InsertEvents, "checkpoints", "events")
+}
+
+// writeExistingRows lists T rows of existing tasks, prepares each, and
+// inserts them in batches. noun and key build the log messages
+// ("agent calls"/"calls", "checkpoints"/"events").
+func writeExistingRows[T any](ctx context.Context, r *Recorder, list func(context.Context) ([]T, error), prepare func(*T), insert func(*store.Store, context.Context, []T) (int64, error), noun, key string) {
+	if list == nil {
 		return
 	}
-	events, err := r.existingEvents(ctx)
+	rows, err := list(ctx)
 	if err != nil {
-		r.log.Error(err, "listing the checkpoints of existing tasks")
+		r.log.Error(err, "listing the "+noun+" of existing tasks")
 		return
 	}
 	var written int64
-	for chunk := range slices.Chunk(events, batchSize) {
+	for chunk := range slices.Chunk(rows, batchSize) {
 		for i := range chunk {
-			r.prepareEvent(&chunk[i])
+			prepare(&chunk[i])
 		}
-		n, err := r.db.Store().InsertEvents(ctx, chunk)
+		n, err := insert(r.db.Store(), ctx, chunk)
 		if err != nil {
 			if ctx.Err() == nil {
-				r.log.Error(err, "checkpoints of existing tasks lost", "events", len(events))
+				r.log.Error(err, noun+" of existing tasks lost", key, len(rows))
 			}
 			return
 		}
 		written += n
 	}
 	if written > 0 {
-		r.log.Info("wrote checkpoints of existing tasks", "events", written)
+		r.log.Info("wrote "+noun+" of existing tasks", key, written)
 	}
 }
