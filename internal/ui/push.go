@@ -47,13 +47,7 @@ type pushStore interface {
 
 // pushStoreOf is the store of the push routes, nil until connected.
 func (s *Server) pushStoreOf() pushStore {
-	if s.pushes != nil {
-		return s.pushes
-	}
-	if st := s.research.Load(); st != nil {
-		return st
-	}
-	return nil
+	return storeOr(s.pushes, s.research.Load())
 }
 
 // pushOff is why push is off on this Desk, empty when it is on. The first

@@ -153,13 +153,7 @@ type costReader interface {
 
 // costStore is the reader of the costs, nil without the history database.
 func (s *Server) costStore() costReader {
-	if s.costReads != nil {
-		return s.costReads
-	}
-	if st := s.research.Load(); st != nil {
-		return st
-	}
-	return nil
+	return storeOr(s.costReads, s.research.Load())
 }
 
 // costParams is a costs request: the range of local dates first to last

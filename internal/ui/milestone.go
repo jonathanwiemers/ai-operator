@@ -184,13 +184,7 @@ type milestoneDetailReader interface {
 // milestoneDetailStore is the reader of milestone snapshots, nil without
 // the history database.
 func (s *Server) milestoneDetailStore() milestoneDetailReader {
-	if s.milestoneDetails != nil {
-		return s.milestoneDetails
-	}
-	if st := s.spendStore(); st != nil {
-		return st
-	}
-	return nil
+	return storeOr(s.milestoneDetails, s.spendStore())
 }
 
 // issueRows are the issues of the snapshot of the spec task st, with their
@@ -581,13 +575,7 @@ type pauseReader interface {
 
 // pauseStore is the reader of pauses, nil without the history database.
 func (s *Server) pauseStore() pauseReader {
-	if s.pauses != nil {
-		return s.pauses
-	}
-	if st := s.spendStore(); st != nil {
-		return st
-	}
-	return nil
+	return storeOr(s.pauses, s.spendStore())
 }
 
 // milestonePauses is the pause history of the milestone, nil without the

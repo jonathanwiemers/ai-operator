@@ -50,6 +50,31 @@ func (s *Server) spendStore() *store.Store {
 	return s.research.Load()
 }
 
+// storeOr returns override if set, else st as an R, else nil: a nil store
+// is a nil R, never an R holding a nil pointer, as handlers check == nil to
+// answer "history database off".
+func storeOr[R comparable](override R, st *store.Store) R {
+	var zero R
+	if override != zero {
+		return override
+	}
+	if st == nil {
+		return zero
+	}
+	return any(st).(R)
+}
+
+// The store implements every reader storeOr turns it into, so its type
+// assertion cannot fail.
+var (
+	_ costReader            = (*store.Store)(nil)
+	_ pushStore             = (*store.Store)(nil)
+	_ milestoneDetailReader = (*store.Store)(nil)
+	_ pauseReader           = (*store.Store)(nil)
+	_ milestoneLister       = (*store.Store)(nil)
+	_ spendReader           = (*store.Store)(nil)
+)
+
 // projectCosts sets the costs of the project d and its milestones from
 // agent_calls, in two queries. Without the history database, or when it
 // fails, they stay the sums over the live tasks.

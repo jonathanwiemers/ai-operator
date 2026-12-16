@@ -87,13 +87,7 @@ type milestoneLister interface {
 // milestoneStore is the reader of milestone rows, nil without the history
 // database.
 func (s *Server) milestoneStore() milestoneLister {
-	if s.milestoneRows != nil {
-		return s.milestoneRows
-	}
-	if st := s.spendStore(); st != nil {
-		return st
-	}
-	return nil
+	return storeOr(s.milestoneRows, s.spendStore())
 }
 
 // milestones lists the milestones of the projects the user may see: those

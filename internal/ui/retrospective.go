@@ -197,13 +197,7 @@ type spendReader interface {
 // retroSpendStore is the reader of cost drivers, nil without the history
 // database.
 func (s *Server) retroSpendStore() spendReader {
-	if s.retroSpend != nil {
-		return s.retroSpend
-	}
-	if st := s.spendStore(); st != nil {
-		return st
-	}
-	return nil
+	return storeOr(s.retroSpend, s.spendStore())
 }
 
 // addCostDrivers sets the cost drivers of the milestone's retrospective r
