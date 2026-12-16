@@ -37,7 +37,7 @@ func TestPlanWaves(t *testing.T) {
 // lanesSpec is a milestone with the plan #1, #2 (roots) and #3 (depends on
 // both) and the queue items.
 func lanesSpec(items ...aiv1.AutopilotItem) aiv1.AgentTask {
-	return aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop-spec-m9"},
+	return aiv1.AgentTask{Namespace: "agents", Name: "shop-spec-m9",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 9, Title: "Lanes"}},
 		Status: aiv1.AgentTaskStatus{
 			Plan:      []aiv1.PlannedIssue{{IID: 1, Title: "One"}, {IID: 2, Title: "Two"}, {IID: 3, Title: "Three", DependsOn: []int64{1, 2}}},
@@ -52,7 +52,7 @@ func lanesOf(v MilestoneView) (lanes []string, waves []int, waiting [][]int64) {
 }
 
 func TestMilestoneViewLanes(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	ready := metav1.NewTime(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
 	hold := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "job `lint` failed", Since: ready}
 

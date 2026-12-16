@@ -62,12 +62,12 @@ func TestInboxKeyAndCategory(t *testing.T) {
 
 func TestInboxOfSetsKeys(t *testing.T) {
 	posted := metav1.NewTime(time.Now().Add(-time.Minute).Truncate(time.Second))
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
 	assess := func(id string, iid int64) aiv1.Prompt {
 		return aiv1.Prompt{ID: id, State: aiv1.PromptOpen, Question: "Split?", PostedAt: &posted,
 			Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: iid}}
 	}
-	tasks := []aiv1.AgentTask{{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "spec"},
+	tasks := []aiv1.AgentTask{{Namespace: "agents", Name: "spec",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 5, Title: "Poker"}},
 		Status: aiv1.AgentTaskStatus{
 			Plan:    []aiv1.PlannedIssue{{IID: 7, Title: "Blinds"}, {IID: 8, Title: "Chips"}},
@@ -95,22 +95,22 @@ func TestInboxOfSetsKeys(t *testing.T) {
 // milestone's problem does not.
 func TestInboxOfQueueProblem(t *testing.T) {
 	since := metav1.NewTime(time.Now().Add(-time.Hour).Truncate(time.Second))
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
 	assess := aiv1.Prompt{ID: "Q1", State: aiv1.PromptOpen, Question: "Retry #421?", PostedAt: &since,
 		Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 421}}
 	tasks := []aiv1.AgentTask{
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit-queue"},
+		{Namespace: "agents", Name: "orbit-queue",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeQueue},
 			Status: aiv1.AgentTaskStatus{Prompts: []aiv1.Prompt{assess}, Autopilot: &aiv1.AutopilotStatus{Items: []aiv1.AutopilotItem{
 				{IID: 421, State: aiv1.AutopilotItemActive, Hold: &aiv1.ItemHold{Kind: aiv1.PauseStuck, Reason: "CI stays red", Since: since}},
 				{IID: 422, State: aiv1.AutopilotItemPending},
 			}}}},
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit-421-flaky"},
+		{Namespace: "agents", Name: "orbit-421-flaky",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 421, Title: "Flaky helm-lint"}}},
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit-pilot-queue"},
+		{Namespace: "agents", Name: "orbit-pilot-queue",
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeCoordinate, QueueTask: "orbit-queue"},
 			Status: aiv1.AgentTaskStatus{Pilot: &aiv1.PilotStatus{Proposals: []aiv1.PilotProposal{{ID: 3, Summary: "retry #421", PostedAt: &since}}}}},
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "spec"},
+		{Namespace: "agents", Name: "spec",
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 5, Title: "Poker"}},
 			Status: aiv1.AgentTaskStatus{Prompts: []aiv1.Prompt{{ID: "Q2", State: aiv1.PromptOpen, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 7}}}}},
 	}

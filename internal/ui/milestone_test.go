@@ -66,7 +66,7 @@ func withAutopilot(t *testing.T, env *testEnv, gl *fakeGitLab) {
 	}
 	posted := metav1.Now()
 	coord := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-pilot-m3-checkout"},
+		Namespace: "team-a", Name: "shop-pilot-m3-checkout",
 		Spec: aiv1.AgentTaskSpec{
 			ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, Autopilot: true,
 			Milestone: &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "Checkout"},
@@ -640,9 +640,9 @@ func paypalFigures() store.IssueFigures {
 // its tasks gone.
 func storedCheckout() store.MilestoneDetail {
 	return store.MilestoneDetail{
-		MilestoneRow: store.MilestoneRow{Project: store.ProjectKey{Namespace: "team-a", Name: "shop"}, IID: 4, Title: "Refunds",
-			WebURL: "https://gitlab.example.com/acme/shop/-/milestones/4", State: "closed", Phase: "done", TrackingIID: 80,
-			Spend: store.SpendTotals{CostUSD: store.USD(2.5), InputTokens: 2000, OutputTokens: 300, Calls: 5}},
+		Project: store.ProjectKey{Namespace: "team-a", Name: "shop"}, IID: 4, Title: "Refunds",
+		WebURL: "https://gitlab.example.com/acme/shop/-/milestones/4", State: "closed", Phase: "done", TrackingIID: 80,
+		Spend: store.SpendTotals{CostUSD: store.USD(2.5), InputTokens: 2000, OutputTokens: 300, Calls: 5},
 		Issues: []store.IssueFigures{
 			{IID: 50, Title: "Refund API", State: "merged", MRIID: 9, WallSec: 7200, AgentMS: 900_000,
 				Spend: store.SpendTotals{CostUSD: store.USD(2.5), InputTokens: 2000, OutputTokens: 300, Calls: 5}},
@@ -853,9 +853,9 @@ func TestMilestoneRetrospective(t *testing.T) {
 		t.Fatalf("live retrospective = %+v", r)
 	}
 	wantFollowUps := []FollowUpView{
-		{FollowUpRow: store.FollowUpRow{Number: 1, Title: "Retry CI", Body: "flaky lint", State: "issue", TargetIID: 60}, TargetURL: web + "/-/issues/60"},
-		{FollowUpRow: store.FollowUpRow{Number: 2, Title: "Docs", State: "open"}},
-		{FollowUpRow: store.FollowUpRow{Number: 3, Title: "Backfill", State: "milestone", TargetIID: 14}, TargetURL: web + "/-/milestones/14"},
+		{Number: 1, Title: "Retry CI", Body: "flaky lint", State: "issue", TargetIID: 60, TargetURL: web + "/-/issues/60"},
+		{Number: 2, Title: "Docs", State: "open"},
+		{Number: 3, Title: "Backfill", State: "milestone", TargetIID: 14, TargetURL: web + "/-/milestones/14"},
 	}
 	if !slices.Equal(r.FollowUps, wantFollowUps) {
 		t.Errorf("follow-ups = %+v", r.FollowUps)
@@ -893,9 +893,9 @@ func TestMilestoneRetrospective(t *testing.T) {
 		t.Fatalf("stored retrospective = %+v", r)
 	}
 	wantStored := []FollowUpView{
-		{FollowUpRow: store.FollowUpRow{Number: 1, Title: "Retry CI", State: "issue", TargetIID: 60}, TargetURL: web + "/-/issues/60"},
-		{FollowUpRow: store.FollowUpRow{Number: 2, Title: "Docs", State: "milestone", TargetIID: 7}, TargetURL: web + "/-/milestones/7"},
-		{FollowUpRow: store.FollowUpRow{Number: 3, Title: "Old", State: "dismissed"}},
+		{Number: 1, Title: "Retry CI", State: "issue", TargetIID: 60, TargetURL: web + "/-/issues/60"},
+		{Number: 2, Title: "Docs", State: "milestone", TargetIID: 7, TargetURL: web + "/-/milestones/7"},
+		{Number: 3, Title: "Old", State: "dismissed"},
 	}
 	if !slices.Equal(m.Retrospective.FollowUps, wantStored) {
 		t.Errorf("stored follow-ups = %+v", m.Retrospective.FollowUps)
@@ -1143,8 +1143,8 @@ func problemMilestone() (*aiv1.AgentProject, *aiv1.AgentTask, []aiv1.AgentTask) 
 	ms := &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "Checkout"}
 	since := metav1.Now()
 	st := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-spec-m3-checkout"},
-		Spec:       aiv1.AgentTaskSpec{Type: aiv1.TaskTypeSpec, Milestone: ms, Autopilot: true},
+		Name: "shop-spec-m3-checkout",
+		Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeSpec, Milestone: ms, Autopilot: true},
 		Status: aiv1.AgentTaskStatus{
 			Plan: []aiv1.PlannedIssue{{Key: "a", IID: 558, Title: "Save work"}, {Key: "b", IID: 559, Title: "Retry", DependsOn: []int64{558}},
 				{Key: "c", IID: 560, Title: "Facts", DependsOn: []int64{559}}, {Key: "d", IID: 561, Title: "Docs"}},
@@ -1157,7 +1157,7 @@ func problemMilestone() (*aiv1.AgentProject, *aiv1.AgentTask, []aiv1.AgentTask) 
 	}
 	pushed := metav1.NewTime(time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC))
 	task := func(name string, iid int64, run aiv1.RunStatus, ci *aiv1.CIStatus) aiv1.AgentTask {
-		return aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: name},
+		return aiv1.AgentTask{Name: name,
 			Spec:   aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, Milestone: ms, Issue: &aiv1.IssueRef{IID: iid}},
 			Status: aiv1.AgentTaskStatus{Run: run, CI: ci}}
 	}

@@ -15,7 +15,7 @@ func TestInboxDependency(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	since := metav1.NewTime(now.Add(-time.Hour))
 	before, after := metav1.NewTime(since.Add(-time.Minute)), metav1.NewTime(since.Add(time.Minute))
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	projects := map[string]*aiv1.AgentProject{"agents/shop": ap}
 	items := func(e aiv1.DependencyEntry) []InboxItem {
 		tasks := []aiv1.AgentTask{*depsTask("agents", "shop", nil, e)}

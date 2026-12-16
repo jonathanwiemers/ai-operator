@@ -2,13 +2,13 @@ package ui
 
 import (
 	"bufio"
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -23,7 +23,6 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-logr/logr"
 	"github.com/go-logr/logr/funcr"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -87,9 +86,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			"iss": idp.srv.URL, "aud": "ui-client", "nonce": pc.nonce,
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 		}
-		for k, v := range idp.user {
-			claims[k] = v
-		}
+		maps.Copy(claims, idp.user)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "at", "token_type": "Bearer", "expires_in": 3600, "id_token": idp.sign(t, claims),
@@ -101,9 +98,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			return
 		}
 		out := map[string]any{"sub": idp.user["sub"]}
-		for k, v := range idp.info {
-			out[k] = v
-		}
+		maps.Copy(out, idp.info)
 		_ = json.NewEncoder(w).Encode(out)
 	})
 	idp.srv = httptest.NewServer(mux)
@@ -151,15 +146,15 @@ func (idp *fakeIdP) authorize(t *testing.T, authURL string) string {
 func testObjects() []client.Object {
 	project := func(ns, name string) *aiv1.AgentProject {
 		return &aiv1.AgentProject{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name},
-			Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/" + name}},
+			Namespace: ns, Name: name,
+			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/" + name}},
 		}
 	}
 	return []client.Object{
 		project("team-a", "shop"),
 		project("team-b", "billing"),
 		&aiv1.AgentTask{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-spec-m3-checkout"},
+			Namespace: "team-a", Name: "shop-spec-m3-checkout",
 			Spec: aiv1.AgentTaskSpec{
 				ProjectRef: "shop", Type: aiv1.TaskTypeSpec, RunRequest: 1,
 				Milestone: &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "Checkout"},
@@ -170,7 +165,7 @@ func testObjects() []client.Object {
 			},
 		},
 		&aiv1.AgentTask{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-42-add-paypal"},
+			Namespace: "team-a", Name: "shop-42-add-paypal",
 			Spec: aiv1.AgentTaskSpec{
 				ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: 2,
 				Milestone: &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "Checkout"},
@@ -184,8 +179,8 @@ func testObjects() []client.Object {
 			},
 		},
 		&aiv1.AgentTask{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "team-b", Name: "billing-7-invoice"},
-			Spec:       aiv1.AgentTaskSpec{ProjectRef: "billing", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 7}},
+			Namespace: "team-b", Name: "billing-7-invoice",
+			Spec: aiv1.AgentTaskSpec{ProjectRef: "billing", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 7}},
 		},
 	}
 }
@@ -450,8 +445,7 @@ func TestEvents(t *testing.T) {
 	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}
 	env.login(t, "/")
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, env.srv.URL+"/api/v1/events", nil)
 	resp, err := env.client.Do(req)
 	if err != nil {
@@ -468,8 +462,8 @@ func TestEvents(t *testing.T) {
 			if err != nil {
 				t.Fatalf("stream ended: %v", err)
 			}
-			if strings.HasPrefix(l, prefix) {
-				return strings.TrimSpace(strings.TrimPrefix(l, prefix))
+			if after, ok := strings.CutPrefix(l, prefix); ok {
+				return strings.TrimSpace(after)
 			}
 		}
 	}
@@ -595,8 +589,7 @@ func TestEventStreamsPerUser(t *testing.T) {
 	env := newTestEnv(t, oidcConfig(Rule{Roles: []string{"*"}}))
 	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}
 	env.login(t, "/")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	open := func() *http.Response {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, env.srv.URL+"/api/v1/events", nil)
 		resp, err := env.client.Do(req)
@@ -605,7 +598,7 @@ func TestEventStreamsPerUser(t *testing.T) {
 		}
 		return resp
 	}
-	for i := 0; i < maxStreamsPerUser; i++ {
+	for i := range maxStreamsPerUser {
 		resp := open()
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {

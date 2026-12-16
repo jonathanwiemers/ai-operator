@@ -15,7 +15,7 @@ import (
 // message 7 with reply.
 func readyPlan(name string, reply aiv1.ChatReply) aiv1.AgentPlan {
 	turn := metav1.NewTime(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC))
-	return aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: name},
+	return aiv1.AgentPlan{Namespace: "team-a", Name: name,
 		Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", Title: "Spec title"},
 		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanReady, Title: "Refunds", AnsweredFor: "alice",
 			Chat: &aiv1.ChatStatus{LastTurnTime: &turn, Replies: []aiv1.ChatReply{reply}}}}

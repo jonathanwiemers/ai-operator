@@ -241,8 +241,7 @@ func readChat(w http.ResponseWriter, r *http.Request) (chatRequest, bool) {
 	// Room for the JSON envelope around a 16 KiB body and the answers.
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxChatBody+1024+maxPlanAnswers*maxAnswerBytes))
 	if err := dec.Decode(&req); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeError(w, http.StatusRequestEntityTooLarge, "the message is larger than 16 KiB")
 			return req, false
 		}

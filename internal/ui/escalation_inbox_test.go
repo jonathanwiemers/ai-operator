@@ -14,7 +14,7 @@ func TestInboxEscalation(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	paused := metav1.NewTime(now.Add(-3 * time.Hour))
 	sent := metav1.NewTime(now.Add(-time.Hour))
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
 	projects := map[string]*aiv1.AgentProject{"agents/orbit": ap}
 	task := func(f func(a *aiv1.AutopilotStatus)) []aiv1.AgentTask {
 		a := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PauseKind: aiv1.PauseStuck, PausedAt: &paused,
@@ -28,7 +28,7 @@ func TestInboxEscalation(t *testing.T) {
 		if f != nil {
 			f(a)
 		}
-		return []aiv1.AgentTask{{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "spec"},
+		return []aiv1.AgentTask{{Namespace: "agents", Name: "spec",
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 5, Title: "Poker"}},
 			Status: aiv1.AgentTaskStatus{Autopilot: a}}}
 	}

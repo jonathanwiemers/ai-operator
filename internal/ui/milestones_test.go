@@ -40,8 +40,8 @@ var t0 = time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC)
 // age hours.
 func specTask(ns, project string, iid int64, age int, ap *aiv1.AutopilotStatus) *aiv1.AgentTask {
 	return &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: project + "-spec-m" + string(rune('0'+iid)),
-			CreationTimestamp: metav1.NewTime(t0.Add(time.Duration(age) * time.Hour))},
+		Namespace: ns, Name: project + "-spec-m" + string(rune('0'+iid)),
+		CreationTimestamp: metav1.NewTime(t0.Add(time.Duration(age) * time.Hour)),
 		Spec: aiv1.AgentTaskSpec{ProjectRef: project, Type: aiv1.TaskTypeSpec, RunRequest: 1,
 			Milestone: &aiv1.MilestoneRef{ID: iid * 10, IID: iid, Title: "M" + string(rune('0'+iid))}},
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{ObservedRunRequest: 1, LastResult: aiv1.RunResultSucceeded, CostUSD: "1.00"},
@@ -256,7 +256,7 @@ func TestMilestonesLimitCapped(t *testing.T) {
 
 func TestMilestonesProjectFilter(t *testing.T) {
 	env := milestonesEnv(t)
-	blog := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "blog"},
+	blog := &aiv1.AgentProject{Namespace: "team-a", Name: "blog",
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/blog"}}}
 	for _, o := range []client.Object{blog, specTask("team-a", "blog", 2, 0, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning})} {
 		if err := env.reader.Create(context.Background(), o); err != nil {

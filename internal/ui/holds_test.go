@@ -14,7 +14,7 @@ import (
 )
 
 func TestMilestoneViewHolds(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	since := metav1.NewTime(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
 	red := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "job `lint` failed", Since: since, ResumeRemedy: "retryJobs"}
 	errs := &aiv1.ItemHold{Kind: aiv1.PauseReviewErrors, Reason: "1 reviewers failed on #3", Since: since, ResumeRefused: "no new push"}
@@ -24,7 +24,7 @@ func TestMilestoneViewHolds(t *testing.T) {
 		// A stale hold on a merged item is no hold.
 		aiv1.AutopilotItem{IID: 4, State: aiv1.AutopilotItemMerged, Hold: red})
 	reviewErrors := []aiv1.ReviewError{{Reviewer: aiv1.ReviewerBugbot, Kind: aiv1.ReviewErrorUsageLimit}}
-	impl := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop-3"},
+	impl := aiv1.AgentTask{Namespace: "agents", Name: "shop-3",
 		Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: st.Spec.Milestone, Issue: &aiv1.IssueRef{IID: 3}},
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "3a0e000", ReviewErrorKinds: reviewErrors}}}
 	v := milestoneView(p, []aiv1.AgentTask{st, impl}, &st, nil, time.Now())
@@ -131,12 +131,12 @@ func TestMilestoneViewHoldExits(t *testing.T) {
 }
 
 func TestInboxHolds(t *testing.T) {
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
 	pausedAt := metav1.NewTime(time.Now().Add(-3 * time.Hour).Truncate(time.Second))
 	heldAt := metav1.NewTime(time.Now().Add(-time.Hour).Truncate(time.Second))
 	hold := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "job `lint` failed", Since: heldAt}
 	spec := func(name string, iid int64, a *aiv1.AutopilotStatus) aiv1.AgentTask {
-		return aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: name},
+		return aiv1.AgentTask{Namespace: "agents", Name: name,
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: iid, Title: name}},
 			Status: aiv1.AgentTaskStatus{Autopilot: a}}
 	}
@@ -166,7 +166,7 @@ func TestInboxHolds(t *testing.T) {
 }
 
 func TestMilestoneViewResumeRefused(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	st := lanesSpec(aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemActive})
 	st.Status.Autopilot.Phase, st.Status.Autopilot.PauseKind, st.Status.Autopilot.PausedFor = aiv1.AutopilotPaused, aiv1.PauseNeedsInput, 1
 	st.Status.Autopilot.ResumeRefused = "#1 has no new push or instruction since it was held"

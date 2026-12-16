@@ -11,7 +11,7 @@ import (
 )
 
 func TestEventOfPlan(t *testing.T) {
-	e, ok := eventOf(&aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit-plan-1"},
+	e, ok := eventOf(&aiv1.AgentPlan{Namespace: "agents", Name: "orbit-plan-1",
 		Spec: aiv1.AgentPlanSpec{ProjectRef: "orbit"}})
 	if !ok || e != (Event{Kind: EventPlan, Namespace: "agents", Name: "orbit-plan-1", Project: "orbit"}) {
 		t.Errorf("event = %+v, %v", e, ok)
@@ -23,7 +23,7 @@ func TestPushSenderPlanReady(t *testing.T) {
 	env, pushes := senderEnv(t)
 	withChat(env.server.cfg)
 	turn := metav1.NewTime(time.Now().Add(-time.Minute))
-	plan := &aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit-plan-1"},
+	plan := &aiv1.AgentPlan{Namespace: "agents", Name: "orbit-plan-1",
 		Spec: aiv1.AgentPlanSpec{ProjectRef: "orbit", Title: "Poker"},
 		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanReady, AnsweredFor: "alice",
 			Chat: &aiv1.ChatStatus{LastTurnTime: &turn, Replies: []aiv1.ChatReply{{MessageID: 1, Text: "Here."}}}}}

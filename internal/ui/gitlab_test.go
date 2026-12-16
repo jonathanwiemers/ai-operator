@@ -257,7 +257,7 @@ func TestSteering(t *testing.T) {
 	if code, _ := env.postJSON(t, shopTask+"/notes", map[string]string{"target": "issue", "body": strings.Repeat("x", maxNoteBody+1)}); code != http.StatusBadRequest {
 		t.Fatalf("too long: %d", code)
 	}
-	for i := 0; i < notesPerWindow-1; i++ {
+	for range notesPerWindow - 1 {
 		env.postJSON(t, shopTask+"/notes", map[string]string{"target": "issue", "body": "x"})
 	}
 	if code, _ := env.postJSON(t, shopTask+"/notes", map[string]string{"target": "issue", "body": "x"}); code != http.StatusTooManyRequests {

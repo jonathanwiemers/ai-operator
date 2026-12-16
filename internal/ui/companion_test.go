@@ -51,7 +51,7 @@ func TestCompanionChip(t *testing.T) {
 }
 
 func companionTask(name string, iid int64, run *aiv1.CompanionRun) aiv1.AgentTask {
-	t := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: name},
+	t := aiv1.AgentTask{Namespace: "agents", Name: name,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: iid},
 			Milestone: &aiv1.MilestoneRef{IID: 3, Title: "Checkout"}}}
 	t.Status.Run.Companion = run
@@ -71,7 +71,7 @@ func TestTaskCompanion(t *testing.T) {
 		return &vs[0]
 	}
 	ready := metav1.NewTime(time.Now().Truncate(time.Second))
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	p.Status.Companions = []aiv1.CompanionStatus{
 		{HomeIssueIID: 1, MilestoneIID: 3, Project: "acme/infra", MRIID: 7, State: aiv1.LandingClosed, Reason: "closed by hand"},
 		{HomeIssueIID: 1, MilestoneIID: 3, Project: "Acme/Infra", MRIID: 8, MRURL: "https://gl/acme/infra/-/merge_requests/8",
@@ -105,13 +105,13 @@ func TestTaskCompanion(t *testing.T) {
 // The milestone lists its tasks' companions and the entries of tasks that
 // are gone, by home issue; other milestones' entries stay out.
 func TestMilestoneCompanions(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	p.Status.Companions = []aiv1.CompanionStatus{
 		{HomeIssueIID: 5, MilestoneIID: 3, Project: "acme/infra", MRIID: 11, State: aiv1.LandingMerged},
 		{HomeIssueIID: 1, MilestoneIID: 3, Project: "acme/infra", MRIID: 8, State: aiv1.LandingWaitingRelease},
 		{HomeIssueIID: 9, MilestoneIID: 4, Project: "acme/infra", MRIID: 12, State: aiv1.LandingReady},
 	}
-	spec := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop-spec"},
+	spec := aiv1.AgentTask{Namespace: "agents", Name: "shop-spec",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 3, Title: "Checkout"}}}
 	tasks := []aiv1.AgentTask{
 		spec,
@@ -142,7 +142,7 @@ func TestMilestoneCompanions(t *testing.T) {
 // merged by autopilot, the owners told. It leaves once merged or closed.
 func TestInboxCompanionReady(t *testing.T) {
 	notified := metav1.NewTime(time.Now().Add(-time.Hour).Truncate(time.Second))
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	ap.Status.Companions = []aiv1.CompanionStatus{
 		{HomeIssueIID: 1, MilestoneIID: 3, Project: "acme/infra", MRIID: 8, MRURL: "https://gl/acme/infra/-/merge_requests/8",
 			State: aiv1.LandingReady, Release: "v2026.11.3", NotifiedAt: &notified},
@@ -190,7 +190,7 @@ func TestExitViewsCompanionPause(t *testing.T) {
 
 // Issue rows of Spend carry the companion project of their issue.
 func TestSpendCompanionMarker(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	p.Status.Companions = []aiv1.CompanionStatus{{HomeIssueIID: 5, Project: "acme/infra", MRIID: 11, State: aiv1.LandingMerged}}
 	optedIn := companionTask("shop-3", 3, nil)
 	optedIn.Spec.Companion = &aiv1.CompanionSpec{Project: "acme/docs"}
@@ -214,7 +214,7 @@ func TestSpendCompanionMarker(t *testing.T) {
 // chip; before a push the spec's companions show as drafts without a merge
 // request, which the milestone's list leaves out.
 func TestTaskCompanionsTwo(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	p.Status.Companions = []aiv1.CompanionStatus{{HomeIssueIID: 1, MilestoneIID: 3, Project: "acme/b", MRIID: 4, State: aiv1.LandingMerged}}
 	task := companionTask("shop-1", 1, nil)
 	task.Spec.Companions = []aiv1.CompanionSpec{{Project: "acme/a", AutoMerge: true}, {Project: "acme/b"}}
@@ -244,7 +244,7 @@ func TestTaskCompanionsTwo(t *testing.T) {
 
 // An issue row marks every companion project once.
 func TestSpendCompanionMarkerTwo(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	p.Status.Companions = []aiv1.CompanionStatus{{HomeIssueIID: 2, Project: "Acme/B", MRIID: 11}, {HomeIssueIID: 2, Project: "acme/c", MRIID: 12}}
 	task := companionTask("shop-2", 2, nil)
 	task.Spec.Companions = []aiv1.CompanionSpec{{Project: "acme/a"}, {Project: "acme/b"}}

@@ -63,9 +63,8 @@ func (s *Server) uploadPlanFile(w http.ResponseWriter, r *http.Request) {
 	up, err := gl.UploadFile(r.Context(), ap.Spec.GitLab.Project, clean, content)
 	if err != nil {
 		// GitLab's answer may echo what it stored: only its status is logged.
-		var ge *gitlab.Error
 		status := 0
-		if errors.As(err, &ge) {
+		if ge, ok := errors.AsType[*gitlab.Error](err); ok {
 			status = ge.StatusCode
 		}
 		s.log.Info("plan upload failed", "user", principalOf(r).Username, "namespace", ap.Namespace, "project", ap.Name, "status", status)
@@ -82,8 +81,7 @@ func (s *Server) uploadPlanFile(w http.ResponseWriter, r *http.Request) {
 // (field file) or 413 itself.
 func readUploadPart(w http.ResponseWriter, r *http.Request) (string, []byte, bool) {
 	fail := func(err error, name, msg string) (string, []byte, bool) {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			msg = "the file is " + uploadTooLarge
 			if name != "" {
 				msg = name + ": " + uploadTooLarge

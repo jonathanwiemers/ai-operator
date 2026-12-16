@@ -46,7 +46,7 @@ func postsAsBot(ap *aiv1.AgentProject, tok *GitLabToken) bool {
 // command line.
 func noteCommands(body, prefix string) (words []string, commands, only bool) {
 	only = true
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

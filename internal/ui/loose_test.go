@@ -51,8 +51,8 @@ func withQueue(t *testing.T, env *testEnv, subjects ...string) {
 	ctx := context.Background()
 	merged := metav1.Now()
 	q := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: naming.QueueTask("shop")},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue, OwnerSubjects: subjects},
+		Namespace: "team-a", Name: naming.QueueTask("shop"),
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue, OwnerSubjects: subjects},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, FrozenAt: &merged, Items: []aiv1.AutopilotItem{
 			{IID: 50, State: aiv1.AutopilotItemPending},
 			{IID: 51, State: aiv1.AutopilotItemActive, MergeRequestIID: 7, MergeRequestURL: "https://gitlab.example/mr/7",
@@ -62,9 +62,9 @@ func withQueue(t *testing.T, env *testEnv, subjects ...string) {
 		}}},
 	}
 	impl := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-51-runner-timeout"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 51, Title: "Runner timeout"}},
-		Status:     aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "abc123"}},
+		Namespace: "team-a", Name: "shop-51-runner-timeout",
+		Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 51, Title: "Runner timeout"}},
+		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "abc123"}},
 	}
 	for _, o := range []*aiv1.AgentTask{q, impl} {
 		if err := env.reader.Create(ctx, o); err != nil {
@@ -214,8 +214,8 @@ func TestLooseIssuesPilot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := env.reader.Create(ctx, &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-pilot-queue"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: q.Name},
+		Namespace: "team-a", Name: "shop-pilot-queue",
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: q.Name},
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{CostUSD: "5.4000"},
 			Pilot: &aiv1.PilotStatus{Proposals: []aiv1.PilotProposal{{ID: 7, Summary: "retry the failed job of #51"}}}},
 	}); err != nil {

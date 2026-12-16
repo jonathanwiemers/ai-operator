@@ -13,9 +13,9 @@ import (
 func TestHandledOf(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 	at := func(ago time.Duration) *metav1.Time { m := metav1.NewTime(now.Add(-ago)); return &m }
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
 	tasks := []aiv1.AgentTask{
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "pilot"},
+		{Namespace: "agents", Name: "pilot",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeCoordinate, Milestone: &aiv1.MilestoneRef{IID: 5}},
 			Status: aiv1.AgentTaskStatus{
 				Prompts: []aiv1.Prompt{
@@ -31,7 +31,7 @@ func TestHandledOf(t *testing.T) {
 					{At: *at(9 * 24 * time.Hour), Summary: "too old"},
 				}},
 			}},
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "other", Name: "hidden"},
+		{Namespace: "other", Name: "hidden",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "secret", Type: aiv1.TaskTypeCoordinate, Milestone: &aiv1.MilestoneRef{IID: 1}},
 			Status: aiv1.AgentTaskStatus{
 				Prompts: []aiv1.Prompt{{ID: "Q1", Question: "secret", State: aiv1.PromptExpired, ClosedAt: at(time.Minute)}},
@@ -57,13 +57,13 @@ func TestHandledOf(t *testing.T) {
 
 func TestHandledOfKeepsNewest50(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
 	var prompts []aiv1.Prompt
 	for i := range 60 {
 		closed := metav1.NewTime(now.Add(-time.Duration(60-i) * time.Minute))
 		prompts = append(prompts, aiv1.Prompt{ID: fmt.Sprintf("Q%d", i), State: aiv1.PromptSuperseded, ClosedAt: &closed})
 	}
-	tasks := []aiv1.AgentTask{{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "spec"},
+	tasks := []aiv1.AgentTask{{Namespace: "agents", Name: "spec",
 		Spec:   aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 5}},
 		Status: aiv1.AgentTaskStatus{Prompts: prompts}}}
 	items := handledOf(map[string]*aiv1.AgentProject{"agents/orbit": ap}, tasks, now)

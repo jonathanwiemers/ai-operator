@@ -125,11 +125,11 @@ func TestPlanMilestoneState(t *testing.T) {
 func allPlansEnv(t *testing.T, chat bool, roles ...string) *testEnv {
 	t.Helper()
 	env := planEnv(t, chat, roles...)
-	blog := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "blog"},
+	blog := &aiv1.AgentProject{Namespace: "team-a", Name: "blog",
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/blog"}}}
-	plan := &aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "blog-plan",
-		CreationTimestamp: metav1.NewTime(time.Date(2026, 11, 10, 11, 0, 0, 0, time.UTC))},
-		Spec: aiv1.AgentPlanSpec{ProjectRef: "blog", CreatedBy: "bea"}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle}}
+	plan := &aiv1.AgentPlan{Namespace: "team-a", Name: "blog-plan",
+		CreationTimestamp: metav1.NewTime(time.Date(2026, 11, 10, 11, 0, 0, 0, time.UTC)),
+		Spec:              aiv1.AgentPlanSpec{ProjectRef: "blog", CreatedBy: "bea"}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle}}
 	for _, o := range []client.Object{blog, plan} {
 		if err := env.reader.Create(context.Background(), o); err != nil {
 			t.Fatal(err)
@@ -247,14 +247,14 @@ func setPlansEnvOf(t *testing.T, cfg *Config, roles ...string) *testEnv {
 	addPlans(t, env)
 	at := metav1.NewTime(time.Date(2026, 11, 10, 13, 0, 0, 0, time.UTC))
 	objects := []client.Object{
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "web", Labels: map[string]string{aiv1.LabelProjectSet: "acme"}},
+		&aiv1.AgentProject{Namespace: "team-a", Name: "web", Labels: map[string]string{aiv1.LabelProjectSet: "acme"},
 			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/web"}}},
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "legacy"},
+		&aiv1.AgentProject{Namespace: "team-a", Name: "legacy",
 			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "other/legacy"}}},
-		&aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "foo-plan", CreationTimestamp: at,
-			Labels: map[string]string{aiv1.LabelProjectSet: "acme"}},
-			Spec: aiv1.AgentPlanSpec{ProjectRef: "tools-foo", CreatedBy: "ada@example.com"}},
-		&aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "acme"},
+		&aiv1.AgentPlan{Namespace: "team-a", Name: "foo-plan", CreationTimestamp: at,
+			Labels: map[string]string{aiv1.LabelProjectSet: "acme"},
+			Spec:   aiv1.AgentPlanSpec{ProjectRef: "tools-foo", CreatedBy: "ada@example.com"}},
+		&aiv1.AgentProjectSet{Namespace: "team-a", Name: "acme",
 			Spec: aiv1.AgentProjectSetSpec{GitLab: aiv1.ProjectSetGitLab{Group: "acme"}},
 			Status: aiv1.AgentProjectSetStatus{Projects: []aiv1.ProjectSetProjectStatus{
 				{Path: "acme/web", State: aiv1.ProjectSetActive, Child: "web"},
@@ -264,7 +264,7 @@ func setPlansEnvOf(t *testing.T, cfg *Config, roles ...string) *testEnv {
 				{Path: "acme/old", State: aiv1.ProjectSetExcluded, Reason: "archived"},
 				{Path: "acme/taken", State: aiv1.ProjectSetNameTaken},
 			}}},
-		&aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Namespace: "team-b", Name: "hidden"},
+		&aiv1.AgentProjectSet{Namespace: "team-b", Name: "hidden",
 			Spec:   aiv1.AgentProjectSetSpec{GitLab: aiv1.ProjectSetGitLab{Group: "beta"}},
 			Status: aiv1.AgentProjectSetStatus{Projects: []aiv1.ProjectSetProjectStatus{{Path: "beta/api", State: aiv1.ProjectSetDormant}}}},
 	}

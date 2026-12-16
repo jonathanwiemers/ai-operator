@@ -62,14 +62,14 @@ func addPlans(t *testing.T, env *testEnv) {
 	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
 	turn := metav1.NewTime(at.Add(3 * time.Hour))
 	for _, pl := range []*aiv1.AgentPlan{
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-plan-old", CreationTimestamp: metav1.NewTime(at)},
+		{Namespace: "team-a", Name: "shop-plan-old", CreationTimestamp: metav1.NewTime(at),
 			Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", Title: "Refunds", CreatedBy: "ada@example.com", MaxBudgetUSD: "8"},
 			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanCreated, Draft: "# Refunds", DraftRevision: 4, DraftBy: "owner",
 				SpendUSD: "1.2000", Tokens: 900, CreatedMilestoneIID: 5, CreatedMilestoneURL: "https://gitlab.example.com/m/5",
 				Chat: &aiv1.ChatStatus{LastTurnTime: &turn}}},
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-plan-new", CreationTimestamp: metav1.NewTime(at.Add(time.Hour))},
+		{Namespace: "team-a", Name: "shop-plan-new", CreationTimestamp: metav1.NewTime(at.Add(time.Hour)),
 			Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "bea"}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle}},
-		{ObjectMeta: metav1.ObjectMeta{Namespace: "team-b", Name: "billing-plan"}, Spec: aiv1.AgentPlanSpec{ProjectRef: "billing", CreatedBy: "bea"}},
+		{Namespace: "team-b", Name: "billing-plan", Spec: aiv1.AgentPlanSpec{ProjectRef: "billing", CreatedBy: "bea"}},
 	} {
 		if err := env.reader.Create(context.Background(), pl); err != nil {
 			t.Fatal(err)

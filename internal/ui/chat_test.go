@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
@@ -95,7 +93,7 @@ const chatPilotTask = "shop-pilot-m3-checkout"
 func addChatPilot(t *testing.T, env *testEnv) {
 	t.Helper()
 	if err := env.reader.Create(t.Context(), &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: chatPilotTask},
+		Namespace: "team-a", Name: chatPilotTask,
 		Spec: aiv1.AgentTaskSpec{
 			ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate,
 			Milestone: &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "Checkout"},
@@ -112,8 +110,8 @@ func TestPostChatPilotOnly(t *testing.T) {
 	addChatPilot(t, env)
 	// The loose issues queue's pilot takes chat like a milestone's.
 	if err := env.reader.Create(t.Context(), &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-pilot-queue"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: "shop-queue"},
+		Namespace: "team-a", Name: "shop-pilot-queue",
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: "shop-queue"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,9 +242,9 @@ func TestPostChat(t *testing.T) {
 		queue := "/api/v1/projects/team-a/shop/tasks/" + naming.QueueTask("shop") + "/chat"
 		queuePilot := "/api/v1/projects/team-a/shop/tasks/shop-pilot-queue/chat"
 		for _, o := range []*aiv1.AgentTask{
-			{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: naming.QueueTask("shop")},
+			{Namespace: "team-a", Name: naming.QueueTask("shop"),
 				Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue}},
-			{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-pilot-queue"},
+			{Namespace: "team-a", Name: "shop-pilot-queue",
 				Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: naming.QueueTask("shop")}},
 		} {
 			if err := env.reader.Create(t.Context(), o); err != nil {

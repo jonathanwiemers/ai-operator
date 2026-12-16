@@ -13,16 +13,16 @@ import (
 )
 
 func TestMilestonePilotActedAndInterventions(t *testing.T) {
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"},
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop",
 		Spec: aiv1.AgentProjectSpec{Pilot: aiv1.PilotSpec{MaxInterventionsPerIssue: 3}}}
 	st := lanesSpec(aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemActive}, aiv1.AutopilotItem{IID: 2, State: aiv1.AutopilotItemActive})
 	impl := func(iid int64, sha string) aiv1.AgentTask {
-		return aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop-" + string(rune('0'+iid))},
+		return aiv1.AgentTask{Namespace: "agents", Name: "shop-" + string(rune('0'+iid)),
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: st.Spec.Milestone, Issue: &aiv1.IssueRef{IID: iid}},
 			Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: sha}}}
 	}
 	older, newer := metav1.NewTime(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)), metav1.NewTime(time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC))
-	coord := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop-pilot-m9"},
+	coord := aiv1.AgentTask{Namespace: "agents", Name: "shop-pilot-m9",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, Milestone: st.Spec.Milestone},
 		Status: aiv1.AgentTaskStatus{Pilot: &aiv1.PilotStatus{
 			// Oldest first, as in status.

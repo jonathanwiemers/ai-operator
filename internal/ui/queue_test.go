@@ -14,8 +14,8 @@ import (
 // not planned yet).
 func queueSpec(iid int64, ap *aiv1.AutopilotStatus) aiv1.AgentTask {
 	t := aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeSpec, Autopilot: true,
-		Milestone: &aiv1.MilestoneRef{IID: iid, Title: "M" + string(rune('0'+iid))}}}
-	t.Name = "shop-spec-m" + string(rune('0'+iid))
+		Milestone: &aiv1.MilestoneRef{IID: iid, Title: "M" + string(rune('0'+iid))}},
+		Name: "shop-spec-m" + string(rune('0'+iid))}
 	t.Status.Autopilot = ap
 	return t
 }

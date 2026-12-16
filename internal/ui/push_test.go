@@ -463,8 +463,8 @@ func createOrbit(t *testing.T, env *testEnv) {
 	t.Helper()
 	posted := metav1.NewTime(time.Now().Add(-time.Minute).Truncate(time.Second))
 	for _, o := range []client.Object{
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}},
-		&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit-spec"},
+		&aiv1.AgentProject{Namespace: "agents", Name: "orbit"},
+		&aiv1.AgentTask{Namespace: "agents", Name: "orbit-spec",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 5, Title: "Poker"}},
 			Status: aiv1.AgentTaskStatus{
 				Plan: []aiv1.PlannedIssue{{IID: 7, Title: "Blinds"}},

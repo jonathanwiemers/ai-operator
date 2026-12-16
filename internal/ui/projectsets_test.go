@@ -20,7 +20,7 @@ import (
 func testProjectSet(namespace, name string) *aiv1.AgentProjectSet {
 	discovered := metav1.NewTime(time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC))
 	return &aiv1.AgentProjectSet{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name},
+		Namespace: namespace, Name: name,
 		Spec: aiv1.AgentProjectSetSpec{
 			GitLab:       aiv1.ProjectSetGitLab{URL: "https://gitlab.example.com", Group: "acme"},
 			Include:      []string{"acme/**"},
@@ -128,22 +128,19 @@ func TestProjectsSetName(t *testing.T) {
 	env := newTestEnv(t, &Config{Auth: AuthConfig{Mode: AuthNone}})
 	controller := true
 	owner := metav1.OwnerReference{APIVersion: aiv1.GroupVersion.String(), Kind: "AgentProjectSet", Name: "acme", UID: "u1", Controller: &controller}
-	child := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{
+	child := &aiv1.AgentProject{
 		Namespace: "team-a", Name: "acme-web",
 		Labels:          map[string]string{aiv1.LabelProjectSet: "acme"},
-		OwnerReferences: []metav1.OwnerReference{owner},
-	}}
-	labelOnly := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{
+		OwnerReferences: []metav1.OwnerReference{owner}}
+	labelOnly := &aiv1.AgentProject{
 		Namespace: "team-a", Name: "acme-labelled",
-		Labels: map[string]string{aiv1.LabelProjectSet: "acme"},
-	}}
+		Labels: map[string]string{aiv1.LabelProjectSet: "acme"}}
 	other := owner
 	other.Name = "other"
-	wrongOwner := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{
+	wrongOwner := &aiv1.AgentProject{
 		Namespace: "team-a", Name: "acme-other",
 		Labels:          map[string]string{aiv1.LabelProjectSet: "acme"},
-		OwnerReferences: []metav1.OwnerReference{other},
-	}}
+		OwnerReferences: []metav1.OwnerReference{other}}
 	createAll(t, env, child, labelOnly, wrongOwner)
 
 	var projects []ProjectSummary

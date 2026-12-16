@@ -43,9 +43,9 @@ func depsEnv(t *testing.T, reader, chat *store.Store, owners ...string) *testEnv
 	}
 	seen := metav1.Now()
 	objs := []client.Object{
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "legacy"},
+		&aiv1.AgentProject{Namespace: "team-a", Name: "legacy",
 			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "acme/legacy"}}},
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-z", Name: "hidden"},
+		&aiv1.AgentProject{Namespace: "team-z", Name: "hidden",
 			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "acme/hidden"},
 				DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true}}},
 		depsTask("team-a", "shop", &seen,
@@ -70,9 +70,9 @@ func depsEnv(t *testing.T, reader, chat *store.Store, owners ...string) *testEnv
 
 func depsTask(ns, project string, lastCheck *metav1.Time, entries ...aiv1.DependencyEntry) *aiv1.AgentTask {
 	return &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: naming.DependenciesTask(project)},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: project, Type: aiv1.TaskTypeDependencies},
-		Status:     aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: entries, LastCheck: lastCheck}},
+		Namespace: ns, Name: naming.DependenciesTask(project),
+		Spec:   aiv1.AgentTaskSpec{ProjectRef: project, Type: aiv1.TaskTypeDependencies},
+		Status: aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: entries, LastCheck: lastCheck}},
 	}
 }
 

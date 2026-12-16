@@ -224,15 +224,13 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 	var failedMu sync.Mutex
 	failed := 0
 	for _, c := range transcriptContainers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if !s.followContainer(ctx, ns, pod, c, run, entries) {
 				failedMu.Lock()
 				failed++
 				failedMu.Unlock()
 			}
-		}()
+		})
 	}
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()

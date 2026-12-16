@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -158,26 +158,26 @@ func (f *storeSpy) PlanDecisionHistory(_ context.Context, namespace, project, _ 
 func secretObjects() []client.Object {
 	ms := &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "zq7 milestone"}
 	return []client.Object{
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p"},
+		&aiv1.AgentProject{Namespace: "ns", Name: "p",
 			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/zq7"},
 				Research:          &aiv1.ProjectResearch{WriterSecret: &aiv1.SecretLogin{Name: "writer"}},
 				LooseIssues:       aiv1.LooseIssuesSpec{OwnerSubjects: []string{"ada@example.com"}},
 				DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true}}},
-		&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p-dependencies"},
+		&aiv1.AgentTask{Namespace: "ns", Name: "p-dependencies",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "p", Type: aiv1.TaskTypeDependencies},
 			Status: aiv1.AgentTaskStatus{Dependencies: &aiv1.DependenciesStatus{Entries: []aiv1.DependencyEntry{
 				{MR: 5, Title: "zq7 update", State: aiv1.DependencyPending}}}}},
-		&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p-spec-m3-zq7"},
+		&aiv1.AgentTask{Namespace: "ns", Name: "p-spec-m3-zq7",
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "p", Type: aiv1.TaskTypeSpec, Milestone: ms},
 			Status: aiv1.AgentTaskStatus{Plan: []aiv1.PlannedIssue{{Key: "a", IID: 42, Title: "zq7 issue"}}}},
-		&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p-42-zq7"},
+		&aiv1.AgentTask{Namespace: "ns", Name: "p-42-zq7",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "p", Type: aiv1.TaskTypeImplement, Milestone: ms,
 				Issue: &aiv1.IssueRef{IID: 42, Title: "zq7 issue"}},
 			Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning, PodName: "p-42-zq7"}},
-		&aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "p-plan-zq7"},
+		&aiv1.AgentPlan{Namespace: "ns", Name: "p-plan-zq7",
 			Spec:   aiv1.AgentPlanSpec{ProjectRef: "p", Title: "zq7 plan", CreatedBy: "ada@example.com"},
 			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Draft: "# zq7"}},
-		&aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "visible"},
+		&aiv1.AgentProjectSet{Namespace: "ns", Name: "visible",
 			Status: aiv1.AgentProjectSetStatus{Projects: []aiv1.ProjectSetProjectStatus{
 				{Path: "acme/zq7", State: aiv1.ProjectSetActive, Child: "p"}}}},
 	}
@@ -223,9 +223,7 @@ func (e *testEnv) call(t *testing.T, method, path, body string, header http.Head
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, method, e.srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	c := *e.client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := c.Do(req)

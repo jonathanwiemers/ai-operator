@@ -44,7 +44,7 @@ func researchEnv(t *testing.T, cfg *Config, st *store.Store) *testEnv {
 	started := metav1.NewTime(time.Date(2026, 10, 29, 7, 0, 0, 0, time.UTC))
 	for _, ar := range []*aiv1.AgentResearch{
 		{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "news"},
+			Namespace: "agents", Name: "news",
 			Spec: aiv1.AgentResearchSpec{ProjectRef: "shop", Prompt: "News", Topics: []string{"tech", "world"},
 				Sources: []aiv1.ResearchSource{{URL: "https://www.tagesschau.de/index~rss2.xml", Name: "tagesschau", Topic: "Germany"}},
 				View:    aiv1.ResearchViewNewsflash, Depth: aiv1.ResearchDepthQuick, Schedule: "0 7 * * *", TimeZone: "Europe/Berlin"},
@@ -54,13 +54,13 @@ func researchEnv(t *testing.T, cfg *Config, st *store.Store) *testEnv {
 					EngineUsage: []aiv1.EngineUsage{{Engine: aiv1.EngineClaude}}}},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "report-1",
-				Annotations: map[string]string{aiv1.AnnotationCreatedBy: "ada@example.com"}},
-			Spec: aiv1.AgentResearchSpec{ProjectRef: "shop", Prompt: "Why?", View: aiv1.ResearchViewReport, Depth: aiv1.ResearchDepthDeep},
+			Namespace: "agents", Name: "report-1",
+			Annotations: map[string]string{aiv1.AnnotationCreatedBy: "ada@example.com"},
+			Spec:        aiv1.AgentResearchSpec{ProjectRef: "shop", Prompt: "Why?", View: aiv1.ResearchViewReport, Depth: aiv1.ResearchDepthDeep},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: "secret"},
-			Spec:       aiv1.AgentResearchSpec{ProjectRef: "billing", Prompt: "Secret", View: aiv1.ResearchViewReport},
+			Namespace: "team", Name: "secret",
+			Spec: aiv1.AgentResearchSpec{ProjectRef: "billing", Prompt: "Secret", View: aiv1.ResearchViewReport},
 		},
 	} {
 		if err := env.reader.Create(context.Background(), ar); err != nil {
@@ -172,7 +172,7 @@ func TestResearchOff(t *testing.T) {
 }
 
 func TestEventOfResearch(t *testing.T) {
-	e, ok := eventOf(&aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "news"}})
+	e, ok := eventOf(&aiv1.AgentResearch{Namespace: "agents", Name: "news"})
 	if !ok || e != (Event{Kind: EventResearch, Namespace: "agents", Name: "news"}) {
 		t.Errorf("event = %+v, %v", e, ok)
 	}
@@ -233,8 +233,8 @@ func openEvents(t *testing.T, env *testEnv) func() Event {
 			if err != nil {
 				t.Fatalf("stream ended: %v", err)
 			}
-			if strings.HasPrefix(l, prefix) {
-				return strings.TrimSpace(strings.TrimPrefix(l, prefix))
+			if after, ok := strings.CutPrefix(l, prefix); ok {
+				return strings.TrimSpace(after)
 			}
 		}
 	}

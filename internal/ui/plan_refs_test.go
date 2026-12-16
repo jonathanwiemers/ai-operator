@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
@@ -19,8 +17,8 @@ import (
 func specTaskOf(t *testing.T, env *testEnv, iid, runRequest int64) {
 	t.Helper()
 	if err := env.reader.Create(context.Background(), &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-spec-m1-part-1"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: iid}, RunRequest: runRequest},
+		Namespace: "team-a", Name: "shop-spec-m1-part-1",
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: iid}, RunRequest: runRequest},
 	}); err != nil {
 		t.Fatal(err)
 	}

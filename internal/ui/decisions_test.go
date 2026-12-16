@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -30,9 +29,9 @@ func (f *fakeDecisions) Decisions(_ context.Context, q store.DecisionQuery) ([]s
 // decisionEnvFake is a store with D42-1 of the open issue 42 in milestone 3,
 // revisited by a comment.
 func decisionEnvFake() (store.DecisionResult, *fakeDecisions) {
-	d := store.DecisionResult{DecisionRow: store.DecisionRow{MilestoneIID: 3, ID: "D42-1",
+	d := store.DecisionResult{MilestoneIID: 3, ID: "D42-1",
 		IssueIID: 42, Kind: store.DecisionImplementer, Title: "Currency", Question: "Which currency?", Choice: "EUR",
-		Why: "Shop is in the EU", IssueTitle: "Add PayPal", IssueState: "opened", PostedAt: time.Now()},
+		Why: "Shop is in the EU", IssueTitle: "Add PayPal", IssueState: "opened", PostedAt: time.Now(),
 		Revisits: []store.RevisitRequestRow{{DecisionID: "D42-1", Source: store.RevisitComment, RequestedBy: "ada",
 			Instruction: "use USD"}}}
 	return d, &fakeDecisions{rows: []store.DecisionResult{d}}
@@ -160,11 +159,11 @@ func TestDecisionsWithoutDatabase(t *testing.T) {
 
 func TestRevisitOf(t *testing.T) {
 	task := func(name string) *aiv1.AgentTask {
-		return &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: name}}
+		return &aiv1.AgentTask{Name: name}
 	}
 	pilot, impl := task("shop-pilot-m3"), task("shop-42-add-paypal")
 	base := func(state string) store.DecisionResult {
-		return store.DecisionResult{DecisionRow: store.DecisionRow{ID: "D42-3", IssueIID: 42, IssueState: state}}
+		return store.DecisionResult{ID: "D42-3", IssueIID: 42, IssueState: state}
 	}
 	with := func(d store.DecisionResult, f func(*store.DecisionResult)) store.DecisionResult {
 		f(&d)
@@ -229,12 +228,12 @@ func TestRevisitOf(t *testing.T) {
 
 func TestMilestoneTaskSetOf(t *testing.T) {
 	tasks := []aiv1.AgentTask{
-		{ObjectMeta: metav1.ObjectMeta{Name: "spec"}, Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeSpec, Autopilot: true,
+		{Name: "spec", Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeSpec, Autopilot: true,
 			Milestone: &aiv1.MilestoneRef{IID: 3}}, Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "pilot"}, Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeCoordinate, Milestone: &aiv1.MilestoneRef{IID: 3}}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "done"}, Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 41}},
+		{Name: "pilot", Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeCoordinate, Milestone: &aiv1.MilestoneRef{IID: 3}}},
+		{Name: "done", Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 41}},
 			Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseArchived}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "live"}, Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 42}},
+		{Name: "live", Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 42}},
 			Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseHibernated}},
 	}
 	if mt := milestoneTaskSetOf(tasks, 3); mt.spec.Name != "spec" || mt.pilot.Name != "pilot" || !mt.autopilot {

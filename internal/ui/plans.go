@@ -405,8 +405,8 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	ap := sc.Project
 	pl := &aiv1.AgentPlan{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ap.Namespace, Name: planName(time.Now())},
-		Spec:       aiv1.AgentPlanSpec{ProjectRef: ap.Name, Title: req.Title, CreatedBy: p.Username, Source: source, Area: req.Area},
+		Namespace: ap.Namespace, Name: planName(time.Now()),
+		Spec: aiv1.AgentPlanSpec{ProjectRef: ap.Name, Title: req.Title, CreatedBy: p.Username, Source: source, Area: req.Area},
 	}
 	if sc.Set != "" {
 		pl.Labels = map[string]string{aiv1.LabelProjectSet: sc.Set}

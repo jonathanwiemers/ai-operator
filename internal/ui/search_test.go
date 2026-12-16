@@ -17,7 +17,7 @@ import (
 func addSearchTask(t *testing.T, env *testEnv, name string, iid, mr int64, title string, created time.Time) {
 	t.Helper()
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: name, CreationTimestamp: metav1.NewTime(created)},
+		Namespace: "team-a", Name: name, CreationTimestamp: metav1.NewTime(created),
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement,
 			Issue: &aiv1.IssueRef{IID: iid, Title: title}},
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{MergeRequestIID: mr}},

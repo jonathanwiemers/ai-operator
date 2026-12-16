@@ -62,7 +62,7 @@ func TestCreatePlanSourceRefused(t *testing.T) {
 	enableDependencies(t, env, true)
 	// shop-plan-live links 749; a plan that failed without a milestone or is
 	// being deleted does not block (planLinksMR).
-	live := &aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-plan-live"},
+	live := &aiv1.AgentPlan{Namespace: "team-a", Name: "shop-plan-live",
 		Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", Title: "Plan typescript update", CreatedBy: "bea",
 			Source: &aiv1.PlanSource{DependencyUpdate: &aiv1.PlanDependencyUpdate{MR: 749, SourceBranch: "b", AssessedSHA: sourceSHA}}}}
 	if err := env.reader.Create(context.Background(), live); err != nil {
@@ -124,7 +124,7 @@ func TestPlanLinksMR(t *testing.T) {
 		"other MR":               {aiv1.AgentPlan{Spec: aiv1.AgentPlanSpec{Source: &aiv1.PlanSource{DependencyUpdate: &aiv1.PlanDependencyUpdate{MR: 1}}}}, false},
 		"no source":              {aiv1.AgentPlan{}, false},
 		"empty source":           {aiv1.AgentPlan{Spec: aiv1.AgentPlanSpec{Source: &aiv1.PlanSource{}}}, false},
-		"deleting":               {aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}, Spec: aiv1.AgentPlanSpec{Source: src}}, false},
+		"deleting":               {aiv1.AgentPlan{DeletionTimestamp: &now, Spec: aiv1.AgentPlanSpec{Source: src}}, false},
 		"failed":                 {aiv1.AgentPlan{Spec: aiv1.AgentPlanSpec{Source: src}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanFailed}}, false},
 		"failed after milestone": {aiv1.AgentPlan{Spec: aiv1.AgentPlanSpec{Source: src}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanFailed, Drafts: []aiv1.PlanDraft{{Key: 1}, {Key: 2, CreatedMilestoneIID: 9}}}}, true},
 		"failed, old milestone":  {aiv1.AgentPlan{Spec: aiv1.AgentPlanSpec{Source: src}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanFailed, CreatedMilestoneIID: 9}}, true},
@@ -138,7 +138,7 @@ func TestPlanLinksMR(t *testing.T) {
 
 func TestPlanSourceBuilt(t *testing.T) {
 	ap := &aiv1.AgentProject{Spec: aiv1.AgentProjectSpec{DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true}}}
-	failed := aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Name: "failed"}, Spec: aiv1.AgentPlanSpec{
+	failed := aiv1.AgentPlan{Name: "failed", Spec: aiv1.AgentPlanSpec{
 		Source: &aiv1.PlanSource{DependencyUpdate: &aiv1.PlanDependencyUpdate{MR: 750}}}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanFailed}}
 	sc := planScope{Project: ap, Tasks: []aiv1.AgentTask{*depsTask("team-a", "shop", nil, sourceEntries()...)}, Plans: []aiv1.AgentPlan{failed}}
 	for _, mr := range []int64{750, 749, 745} {

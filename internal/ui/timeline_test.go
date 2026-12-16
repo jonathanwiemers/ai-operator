@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -64,12 +63,12 @@ func timelineEnv(t *testing.T) (*testEnv, *fakeCosts) {
 	if err := env.reader.Update(ctx, &st); err != nil {
 		t.Fatal(err)
 	}
-	for _, o := range []*aiv1.AgentProject{{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "cart"}}} {
+	for _, o := range []*aiv1.AgentProject{{Namespace: "team-a", Name: "cart"}} {
 		if err := env.reader.Create(ctx, o); err != nil {
 			t.Fatal(err)
 		}
 	}
-	impl := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "cart-5-fix"},
+	impl := &aiv1.AgentTask{Namespace: "team-a", Name: "cart-5-fix",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "cart", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 5, Title: "Fix cart"}}}
 	if err := env.reader.Create(ctx, impl); err != nil {
 		t.Fatal(err)

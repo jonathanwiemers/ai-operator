@@ -14,7 +14,7 @@ import (
 func TestDeferralViews(t *testing.T) {
 	now := time.Now()
 	until := metav1.NewTime(now.Add(6 * time.Minute))
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	st := waitingSpec()
 	st.Spec.QueuedBehind = nil
 	st.Spec.RunRequest = 1
@@ -22,7 +22,7 @@ func TestDeferralViews(t *testing.T) {
 	st.Status.Autopilot.Items = []aiv1.AutopilotItem{
 		{IID: 5, State: aiv1.AutopilotItemActive}, {IID: 6, State: aiv1.AutopilotItemActive}}
 	impl := func(name string, iid, req, observed int64) aiv1.AgentTask {
-		return aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: name},
+		return aiv1.AgentTask{Namespace: "agents", Name: name,
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: st.Spec.Milestone, Issue: &aiv1.IssueRef{IID: iid}, RunRequest: req},
 			Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{ObservedRunRequest: observed, BlockReason: aiv1.BlockGitLab,
 				DeferredUntil: &until, Deferrals: 2}}}
@@ -51,12 +51,12 @@ func TestDeferralViews(t *testing.T) {
 // A project near its limit carries the rate limit and the UI server's reserve.
 func TestSummarizeGitLabRateLimit(t *testing.T) {
 	until := metav1.NewTime(time.Now().Add(time.Minute))
-	p := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop"}}
+	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	if s := summarize(p, nil, time.Now()); s.GitLabStatus != nil {
 		t.Fatalf("gitLab = %+v", s.GitLabStatus)
 	}
 	p.Status.GitLab = &aiv1.GitLabProjectStatus{RateLimit: &aiv1.GitLabRateLimitStatus{
-		GitLabRateLimitReading: aiv1.GitLabRateLimitReading{Remaining: 15, Limit: 100}, LimitedUntil: &until}}
+		Remaining: 15, Limit: 100, LimitedUntil: &until}}
 	s := summarize(p, nil, time.Now())
 	if rl := s.GitLabStatus.RateLimit; rl.Remaining != 15 || rl.LimitedUntil == nil || s.GitLabReserve != 20 {
 		t.Fatalf("summary = %+v reserve %d", s.GitLabStatus, s.GitLabReserve)

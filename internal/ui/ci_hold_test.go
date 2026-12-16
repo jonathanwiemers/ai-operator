@@ -12,7 +12,7 @@ import (
 // recoveredTask is the implement task of issue iid whose pipeline of the
 // pushed head turned green at recovered (nil: no recovery).
 func recoveredTask(iid int64, ms *aiv1.MilestoneRef, recovered *metav1.Time, cause aiv1.NeedsInputCause) aiv1.AgentTask {
-	return aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "shop-impl"},
+	return aiv1.AgentTask{Namespace: "agents", Name: "shop-impl",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: ms, Issue: &aiv1.IssueRef{IID: iid}},
 		Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "sha1", NeedsInputCause: cause},
 			CI: &aiv1.CIStatus{SHA: "sha1", State: aiv1.CIStateSuccess, RecoveredAt: recovered}}}

@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -141,8 +140,7 @@ func (s *Server) createResearch(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCreateBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeError(w, http.StatusRequestEntityTooLarge, "the request is larger than 32 KiB")
 			return
 		}
@@ -185,8 +183,8 @@ func (s *Server) createResearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ar := &aiv1.AgentResearch{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, Annotations: map[string]string{aiv1.AnnotationCreatedBy: p.Username}},
-		Spec:       aiv1.AgentResearchSpec{ProjectRef: ap.Name, Prompt: req.Prompt, Topics: req.Topics, View: req.View, Depth: req.Depth, Agent: req.Agent},
+		Namespace: ns, Name: name, Annotations: map[string]string{aiv1.AnnotationCreatedBy: p.Username},
+		Spec: aiv1.AgentResearchSpec{ProjectRef: ap.Name, Prompt: req.Prompt, Topics: req.Topics, View: req.View, Depth: req.Depth, Agent: req.Agent},
 	}
 	if err := s.writer.Create(r.Context(), ar); err != nil {
 		s.internalError(w, err)

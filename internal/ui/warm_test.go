@@ -22,8 +22,8 @@ func warmEnv(t *testing.T, role string, patches *int) *testEnv {
 		Rule{Roles: []string{"viewers"}, Projects: []string{"team-a/shop"}},
 	)))
 	pilot := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-pilot-m3"},
-		Spec:       aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate},
+		Namespace: "team-a", Name: "shop-pilot-m3",
+		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate},
 	}
 	if err := env.reader.Create(context.Background(), pilot); err != nil {
 		t.Fatal(err)

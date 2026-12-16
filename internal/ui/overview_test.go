@@ -45,7 +45,7 @@ func overviewEnv(t *testing.T) (*testEnv, time.Time) {
 	since := time.Now().Add(-time.Hour).Truncate(time.Second)
 	impl := func(ns, project string, ms, issue int64, phase aiv1.TaskPhase) *aiv1.AgentTask {
 		return &aiv1.AgentTask{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: project + "-" + string(rune('0'+issue%10)) + "-i"},
+			Namespace: ns, Name: project + "-" + string(rune('0'+issue%10)) + "-i",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: project, Type: aiv1.TaskTypeImplement, RunRequest: 1,
 				Milestone: &aiv1.MilestoneRef{IID: ms}, Issue: &aiv1.IssueRef{IID: issue, Title: "Issue " + string(rune('0'+issue%10))}},
 			Status: aiv1.AgentTaskStatus{Phase: phase},
@@ -54,10 +54,10 @@ func overviewEnv(t *testing.T) (*testEnv, time.Time) {
 	running := impl("team-a", "shop", 4, 43, aiv1.TaskPhaseRunning)
 	running.Status.Run.LastActivityTime = &metav1.Time{Time: since}
 	limit := []aiv1.UsageLimit{{Engine: "claude", Until: metav1.NewTime(since.Add(3 * time.Hour)), Message: "5-hour limit"}}
-	cart := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "cart"},
+	cart := &aiv1.AgentProject{Namespace: "team-a", Name: "cart",
 		Spec:   aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/cart"}},
 		Status: aiv1.AgentProjectStatus{UsageLimits: limit}}
-	empty := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "empty"}}
+	empty := &aiv1.AgentProject{Namespace: "team-a", Name: "empty"}
 	m2 := specTask("team-a", "cart", 2, 0, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: []aiv1.AutopilotItem{
 		{IID: 11, State: aiv1.AutopilotItemMerged}, {IID: 12, State: aiv1.AutopilotItemPending}, {IID: 13, State: aiv1.AutopilotItemPending}}})
 	m2.Status.Plan = []aiv1.PlannedIssue{{Key: "a", IID: 11}, {Key: "b", IID: 12, Title: "Coupons"}}
@@ -130,7 +130,7 @@ func TestOverviewWithoutDatabase(t *testing.T) {
 func TestOverviewNowAndNext(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	stepSince := now.Add(-4 * time.Minute)
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop"},
+	ap := &aiv1.AgentProject{Namespace: "team-a", Name: "shop",
 		Status: aiv1.AgentProjectStatus{MilestoneOrder: []int64{4, 5, 6}}}
 	spec := func(iid int64, ap *aiv1.AutopilotStatus) aiv1.AgentTask {
 		s := *specTask("team-a", "shop", iid, int(iid), ap)
@@ -150,7 +150,7 @@ func TestOverviewNowAndNext(t *testing.T) {
 		{IID: 51, State: aiv1.AutopilotItemActive, Hold: hold("paused anyway")}}})
 	m6 := spec(6, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning})
 	impl := func(name string, issue int64, step string, ci aiv1.CIState) aiv1.AgentTask {
-		t := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: name},
+		t := aiv1.AgentTask{Namespace: "team-a", Name: name,
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: &aiv1.MilestoneRef{IID: 4},
 				Issue: &aiv1.IssueRef{IID: issue, Title: "Issue"}},
 			Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning, CI: &aiv1.CIStatus{State: ci}}}
@@ -203,9 +203,9 @@ func TestOverviewUsageCap(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	until := metav1.NewTime(now.Add(2 * time.Hour))
 	cap := &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour", Percent: 82, CapPercent: 80, Until: until}
-	held := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "held"},
+	held := &aiv1.AgentProject{Namespace: "team-a", Name: "held",
 		Status: aiv1.AgentProjectStatus{UsageCap: cap}}
-	passed := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "passed"},
+	passed := &aiv1.AgentProject{Namespace: "team-a", Name: "passed",
 		Status: aiv1.AgentProjectStatus{UsageCap: &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour",
 			Percent: 90, CapPercent: 80, Until: metav1.NewTime(now.Add(-time.Minute))}}}
 	// A running autopilot keeps both projects in Working even without a
@@ -315,7 +315,7 @@ func compareKeys(a, b store.ProjectKey) int {
 func TestOverviewFinishing(t *testing.T) {
 	env, _ := overviewEnv(t)
 	// done-only: one done autopilot milestone held open, nothing else running.
-	doneOnly := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "done-only"},
+	doneOnly := &aiv1.AgentProject{Namespace: "team-a", Name: "done-only",
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: "https://gitlab.example.com", Project: "acme/done-only"}}}
 	m9 := specTask("team-a", "done-only", 9, 0, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, CloseWaitsFor: []int64{50}})
 	m9.Spec.Autopilot = true

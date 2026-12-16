@@ -269,8 +269,8 @@ func queuePositions(order []int64, tasks []aiv1.AgentTask) map[int64]int {
 // as the snapshot counts them.
 func liveMilestoneRow(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st *aiv1.AgentTask) MilestoneRow {
 	ms := st.Spec.Milestone
-	row := MilestoneRow{MilestoneRow: store.MilestoneRow{IID: ms.IID, Title: ms.Title,
-		WebURL: fmt.Sprintf("%s/-/milestones/%d", gitLabRef(p).WebURL, ms.IID), StartedAt: st.CreationTimestamp.Time},
+	row := MilestoneRow{IID: ms.IID, Title: ms.Title,
+		WebURL: fmt.Sprintf("%s/-/milestones/%d", gitLabRef(p).WebURL, ms.IID), StartedAt: st.CreationTimestamp.Time,
 		Namespace: p.Namespace, Project: p.Name, State: liveMilestoneState(st)}
 	issues := map[int64]bool{}
 	for _, pi := range st.Status.Plan {

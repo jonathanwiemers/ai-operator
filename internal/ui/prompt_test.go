@@ -17,8 +17,8 @@ import (
 func TestPromptViews(t *testing.T) {
 	posted := metav1.Now()
 	holder := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-spec-m3-checkout"},
-		Spec:       aiv1.AgentTaskSpec{OwnerSubjects: []string{"ada@example.com"}},
+		Namespace: "team-a", Name: "shop-spec-m3-checkout",
+		Spec: aiv1.AgentTaskSpec{OwnerSubjects: []string{"ada@example.com"}},
 	}
 	// Q1..Q12 closed, Q13 open, newest last as in status.
 	for i := 1; i <= 13; i++ {

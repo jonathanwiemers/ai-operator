@@ -5,8 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
@@ -86,7 +84,7 @@ func TestMetricsViewEmpty(t *testing.T) {
 // carries the experiment's name, an arm it no longer has none; projects
 // with only base context or only tools get a context block each.
 func TestMetricsViewExperiment(t *testing.T) {
-	shop := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop"}}
+	shop := &aiv1.AgentProject{Namespace: "team-a", Name: "shop"}
 	shop.Spec.Agents.Implement.Experiment = &aiv1.Experiment{Name: "cost-levers",
 		Arms: []aiv1.ExperimentArm{{Name: "baseline"}, {Name: "fresh", StepSession: "fresh"}}}
 	v := metricsView(store.Metrics{

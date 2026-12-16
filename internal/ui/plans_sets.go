@@ -8,7 +8,6 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -106,9 +105,9 @@ func (s *Server) planProject(w http.ResponseWriter, r *http.Request) (planScope,
 	case !ok:
 		notFound(w)
 	default:
-		return planScope{Project: &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name,
-			Labels: map[string]string{aiv1.LabelProjectSet: e.Set}},
-			Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: e.URL, Project: e.Path}}}, Set: e.Set}, true
+		return planScope{Project: &aiv1.AgentProject{Namespace: ns, Name: name,
+			Labels: map[string]string{aiv1.LabelProjectSet: e.Set},
+			Spec:   aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{URL: e.URL, Project: e.Path}}}, Set: e.Set}, true
 	}
 	return planScope{}, false
 }

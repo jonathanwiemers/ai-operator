@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -33,7 +32,7 @@ func withLooseQueue(t *testing.T, env *testEnv, enabled bool) {
 		t.Fatal(err)
 	}
 	withQueue(t, env, "ada@example.com")
-	pilot := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-queue-pilot"},
+	pilot := &aiv1.AgentTask{Namespace: "team-a", Name: "shop-queue-pilot",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: naming.QueueTask("shop")}}
 	if err := env.reader.Create(ctx, pilot); err != nil {
 		t.Fatal(err)

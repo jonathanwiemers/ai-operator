@@ -33,7 +33,7 @@ func withHold(t *testing.T, env *testEnv, since time.Time) {
 	if err := env.reader.Update(ctx, &st); err != nil {
 		t.Fatal(err)
 	}
-	pilot := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-pilot-m3"},
+	pilot := &aiv1.AgentTask{Namespace: "team-a", Name: "shop-pilot-m3",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, Milestone: &aiv1.MilestoneRef{ID: 30, IID: 3, Title: "Checkout"}}}
 	if err := env.reader.Create(ctx, pilot); err != nil {
 		t.Fatal(err)
@@ -263,8 +263,8 @@ func TestChatAbout(t *testing.T) {
 
 func TestInboxProblemQuestion(t *testing.T) {
 	posted := metav1.NewTime(time.Now().Add(-time.Minute).Truncate(time.Second))
-	ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "orbit"}}
-	tasks := []aiv1.AgentTask{{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "spec"},
+	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
+	tasks := []aiv1.AgentTask{{Namespace: "agents", Name: "spec",
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeSpec, Milestone: &aiv1.MilestoneRef{IID: 5, Title: "Poker"}},
 		Status: aiv1.AgentTaskStatus{
 			Plan: []aiv1.PlannedIssue{{IID: 7, Title: "Blinds"}},

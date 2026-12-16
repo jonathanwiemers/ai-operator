@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
@@ -43,7 +41,7 @@ func (f *fakeEstimates) MilestoneRequirements(_ context.Context, p store.Project
 func estimateEnv(t *testing.T) (*testEnv, *fakeEstimates) {
 	t.Helper()
 	env := planEnv(t, true, "devs")
-	pl := &aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-plan-r"},
+	pl := &aiv1.AgentPlan{Namespace: "team-a", Name: "shop-plan-r",
 		Spec:   aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "ada@example.com"},
 		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Draft: "## Requirements\n\n- **R1** one\n- **R2** two\n- **R3** three, see R1\n"}}
 	if err := env.reader.Create(context.Background(), pl); err != nil {

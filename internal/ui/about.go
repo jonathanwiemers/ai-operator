@@ -81,7 +81,7 @@ func (s *Server) about(w http.ResponseWriter, r *http.Request) {
 // segment that is not a number counts as 0, a missing one sorts first.
 func compareCalver(a, b string) int {
 	parts := func(v string) (out []int) {
-		for _, s := range strings.Split(v, ".") {
+		for s := range strings.SplitSeq(v, ".") {
 			n, _ := strconv.Atoi(s)
 			out = append(out, n)
 		}

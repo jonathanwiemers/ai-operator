@@ -56,9 +56,9 @@ func (f *fakePlanDecisions) PlanDecisionHistory(_ context.Context, namespace, pr
 func TestPlanDecisionHistory(t *testing.T) {
 	at := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	version := func(id string, v int64, by string, offs ...store.PlanDecisionSignOff) store.PlanDecisionVersion {
-		return store.PlanDecisionVersion{PlanDecision: store.PlanDecision{ID: id, Version: v, Title: id + " title",
+		return store.PlanDecisionVersion{ID: id, Version: v, Title: id + " title",
 			Question: "Q?", Options: []string{"a", "b"}, Recommended: 1, Why: "because", State: "locked",
-			DecidedBy: by, DecidedAt: at.Add(time.Duration(v) * time.Hour)}, SignOffs: offs}
+			DecidedBy: by, DecidedAt: at.Add(time.Duration(v) * time.Hour), SignOffs: offs}
 	}
 	fake := &fakePlanDecisions{rows: []store.PlanDecisionVersion{
 		version("D1", 2, "ada", store.PlanDecisionSignOff{By: "bea", ByName: "Bea", At: at.Add(5 * time.Hour)},

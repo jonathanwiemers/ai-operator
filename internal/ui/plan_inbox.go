@@ -63,9 +63,9 @@ func planInboxOf(projects map[string]*aiv1.AgentProject, plans []aiv1.AgentPlan,
 // turnReply is the newest reply with text or an error: the last turn's, not
 // an interrupt's own empty reply.
 func turnReply(replies []aiv1.ChatReply) (aiv1.ChatReply, bool) {
-	for i := len(replies) - 1; i >= 0; i-- {
-		if replies[i].Text != "" || replies[i].Error != "" {
-			return replies[i], true
+	for _, replie := range slices.Backward(replies) {
+		if replie.Text != "" || replie.Error != "" {
+			return replie, true
 		}
 	}
 	return aiv1.ChatReply{}, false

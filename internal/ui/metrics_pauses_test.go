@@ -32,9 +32,9 @@ func TestMetricsPauses(t *testing.T) {
 		ByProject: []store.PauseProject{{Namespace: "team-a", Project: "shop", Count: 3, PausedSec: 30600}},
 		Longest: []store.RangePause{
 			{Namespace: "team-a", Project: "shop", MilestoneIID: 3,
-				Pause: store.Pause{Kind: "budget", Reason: "over budget", Since: since.Add(4 * time.Hour), Seconds: 21600}},
+				Kind: "budget", Reason: "over budget", Since: since.Add(4 * time.Hour), Seconds: 21600},
 			{Namespace: "team-a", Project: "shop", MilestoneIID: 3,
-				Pause: store.Pause{Kind: "ciRed", Since: since, Until: &until, ResolvedBy: "owner", Seconds: 7200}},
+				Kind: "ciRed", Since: since, Until: &until, ResolvedBy: "owner", Seconds: 7200},
 		},
 		Truncated: true,
 	}

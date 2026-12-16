@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	"github.com/go-logr/logr/funcr"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -45,17 +45,17 @@ func oneOffEnv(t *testing.T, cfg *Config) *testEnv {
 	env.server.SetResearchStore(&store.Store{})
 	ada := map[string]string{aiv1.AnnotationCreatedBy: "ada@example.com"}
 	for _, obj := range []client.Object{
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "desk"},
+		&aiv1.AgentProject{Namespace: "agents", Name: "desk",
 			Spec: aiv1.AgentProjectSpec{Research: &aiv1.ProjectResearch{WriterSecret: &aiv1.SecretLogin{Name: "writer"}}}},
-		&aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "plain"}},
-		&aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "news", Annotations: ada},
+		&aiv1.AgentProject{Namespace: "agents", Name: "plain"},
+		&aiv1.AgentResearch{Namespace: "agents", Name: "news", Annotations: ada,
 			Spec: aiv1.AgentResearchSpec{ProjectRef: "desk", Prompt: "News", Schedule: "0 7 * * *"}},
-		&aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "q-mine", Annotations: ada},
+		&aiv1.AgentResearch{Namespace: "agents", Name: "q-mine", Annotations: ada,
 			Spec: aiv1.AgentResearchSpec{ProjectRef: "desk", Prompt: "Mine"}},
-		&aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "q-bob",
-			Annotations: map[string]string{aiv1.AnnotationCreatedBy: "bob@example.com"}},
-			Spec: aiv1.AgentResearchSpec{ProjectRef: "desk", Prompt: "Bob's"}},
-		&aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: "q-ada", Annotations: ada},
+		&aiv1.AgentResearch{Namespace: "agents", Name: "q-bob",
+			Annotations: map[string]string{aiv1.AnnotationCreatedBy: "bob@example.com"},
+			Spec:        aiv1.AgentResearchSpec{ProjectRef: "desk", Prompt: "Bob's"}},
+		&aiv1.AgentResearch{Namespace: "team", Name: "q-ada", Annotations: ada,
 			Spec: aiv1.AgentResearchSpec{ProjectRef: "billing", Prompt: "Elsewhere"}},
 	} {
 		if err := env.reader.Create(context.Background(), obj); err != nil {
@@ -69,9 +69,7 @@ func (e *testEnv) do(t *testing.T, method, path string, body []byte, header http
 	t.Helper()
 	req, _ := http.NewRequest(method, e.srv.URL+path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)

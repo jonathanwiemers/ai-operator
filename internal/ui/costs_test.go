@@ -399,7 +399,7 @@ func TestCostsTopErrors(t *testing.T) {
 func TestPlanUsage(t *testing.T) {
 	at := func(h int) metav1.Time { return metav1.NewTime(time.Date(2026, 11, 12, h, 0, 0, 0, time.UTC)) }
 	proj := func(ns, name string, usage ...aiv1.EngineUsage) *aiv1.AgentProject {
-		ap := &aiv1.AgentProject{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}}
+		ap := &aiv1.AgentProject{Namespace: ns, Name: name}
 		ap.Status.EngineUsage = usage
 		return ap
 	}
@@ -437,13 +437,13 @@ func TestPlanUsage(t *testing.T) {
 func TestBudgetRows(t *testing.T) {
 	visible := map[string]*aiv1.AgentProject{"team-a/shop": {ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop"}}}
 	milestone := func(ns, name string, iid int64, phase aiv1.AutopilotPhase, budget *aiv1.BudgetStatus, items ...aiv1.AutopilotItem) aiv1.AgentTask {
-		t := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: fmt.Sprintf("%s-m%d", name, iid)}}
+		t := aiv1.AgentTask{Namespace: ns, Name: fmt.Sprintf("%s-m%d", name, iid)}
 		t.Spec.Type, t.Spec.ProjectRef = aiv1.TaskTypeSpec, name
 		t.Spec.Milestone = &aiv1.MilestoneRef{IID: iid, Title: fmt.Sprintf("M%d", iid)}
 		t.Status.Autopilot = &aiv1.AutopilotStatus{Phase: phase, Budget: budget, Items: items}
 		return t
 	}
-	impl := aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "shop-7"}}
+	impl := aiv1.AgentTask{Namespace: "team-a", Name: "shop-7"}
 	impl.Spec.Type, impl.Spec.ProjectRef = aiv1.TaskTypeImplement, "shop"
 	impl.Spec.Issue = &aiv1.IssueRef{IID: 7, Title: "Checkout"}
 	tasks := []aiv1.AgentTask{
