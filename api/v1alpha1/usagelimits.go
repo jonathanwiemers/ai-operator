@@ -1,23 +1,30 @@
 package v1alpha1
 
 import (
+	"cmp"
 	"slices"
-	"strings"
 	"time"
 )
 
 // MergeUsageLimit returns limits with l merged into its engine's limit, the
 // one with the later until winning (l on a tie), sorted by engine.
 func MergeUsageLimit(limits []UsageLimit, l UsageLimit) []UsageLimit {
-	out := slices.Clone(limits)
-	if i := slices.IndexFunc(out, func(cur UsageLimit) bool { return cur.Engine == l.Engine }); i >= 0 {
-		if !out[i].Until.After(l.Until.Time) {
-			out[i] = l
+	return mergeByEngine(limits, l, func(e UsageLimit) Engine { return e.Engine },
+		func(cur, l UsageLimit) bool { return cur.Until.After(l.Until.Time) })
+}
+
+// mergeByEngine returns list with v in place of its engine's entry, unless
+// that one is newer, else appended and sorted by engine.
+func mergeByEngine[T any](list []T, v T, engine func(T) Engine, newer func(cur, v T) bool) []T {
+	out := slices.Clone(list)
+	if i := slices.IndexFunc(out, func(cur T) bool { return engine(cur) == engine(v) }); i >= 0 {
+		if !newer(out[i], v) {
+			out[i] = v
 		}
 		return out
 	}
-	out = append(out, l)
-	slices.SortFunc(out, func(a, b UsageLimit) int { return strings.Compare(string(a.Engine), string(b.Engine)) })
+	out = append(out, v)
+	slices.SortFunc(out, func(a, b T) int { return cmp.Compare(engine(a), engine(b)) })
 	return out
 }
 
