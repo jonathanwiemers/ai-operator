@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -151,5 +152,49 @@ func TestDeliveriesKeepTheNewestReady(t *testing.T) {
 	got := d.TakeReady(app)
 	if len(got) != MaxReady || got[0].IID != 2 || got[len(got)-1].IID != MaxReady+1 {
 		t.Errorf("kept %d, first %d, want the newest %d", len(got), got[0].IID, MaxReady)
+	}
+}
+
+func TestDeliveriesTakeOnce(t *testing.T) {
+	clk := clocktesting.NewFakeClock(time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC))
+	for _, c := range []struct {
+		name   string
+		record func(*Deliveries)
+		take   func(*Deliveries) any
+		want   any
+		empty  any
+	}{
+		{
+			name:   "ready",
+			record: func(d *Deliveries) { d.RecordReady(app, ReadyMR{IID: 3, UserID: 1}) },
+			take:   func(d *Deliveries) any { return d.TakeReady(app) },
+			want:   []ReadyMR{{IID: 3, UserID: 1}},
+			empty:  []ReadyMR(nil),
+		},
+		{
+			name:   "dependencies",
+			record: func(d *Deliveries) { d.RecordDependencies(app) },
+			take:   func(d *Deliveries) any { return d.TakeDependencies(app) },
+			want:   true,
+			empty:  false,
+		},
+		{
+			name:   "notes",
+			record: func(d *Deliveries) { d.RecordRenovateNote(app, 5) },
+			take:   func(d *Deliveries) any { return d.TakeRenovateNotes(app) },
+			want:   []int64{5},
+			empty:  []int64(nil),
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := NewDeliveries(clk)
+			c.record(d)
+			if got := c.take(d); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("first take = %#v, want %#v", got, c.want)
+			}
+			if got := c.take(d); !reflect.DeepEqual(got, c.empty) {
+				t.Errorf("second take = %#v, want %#v", got, c.empty)
+			}
+		})
 	}
 }

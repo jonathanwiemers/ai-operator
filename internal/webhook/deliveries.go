@@ -127,14 +127,20 @@ func (d *Deliveries) RecordRenovateNote(n types.NamespacedName, issueIID int64) 
 	}
 }
 
+// take returns the entry of n in m and deletes it, holding d.mu.
+// The maps are only assigned in NewDeliveries, so passing the map value is safe.
+func take[V any](d *Deliveries, m map[types.NamespacedName]V, n types.NamespacedName) V {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	v := m[n]
+	delete(m, n)
+	return v
+}
+
 // TakeRenovateNotes returns the issues RecordRenovateNote named for the
 // AgentProject n since the last take, in IID order, and forgets them.
 func (d *Deliveries) TakeRenovateNotes(n types.NamespacedName) []int64 {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	iids := slices.Sorted(maps.Keys(d.noted[n]))
-	delete(d.noted, n)
-	return iids
+	return slices.Sorted(maps.Keys(take(d, d.noted, n)))
 }
 
 // RecordReady notes that the merge request of m was marked ready in the
@@ -153,11 +159,7 @@ func (d *Deliveries) RecordReady(n types.NamespacedName, m ReadyMR) {
 // TakeReady returns the merge requests recorded ready for the AgentProject
 // n, oldest first, and forgets them.
 func (d *Deliveries) TakeReady(n types.NamespacedName) []ReadyMR {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	rs := d.ready[n]
-	delete(d.ready, n)
-	return rs
+	return take(d, d.ready, n)
 }
 
 // RecordDependencies notes a merge request delivery on a dependency update
@@ -172,9 +174,5 @@ func (d *Deliveries) RecordDependencies(n types.NamespacedName) {
 // TakeDependencies reports whether RecordDependencies was called for the
 // AgentProject n since the last take, and forgets it.
 func (d *Deliveries) TakeDependencies(n types.NamespacedName) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	ok := d.deps[n]
-	delete(d.deps, n)
-	return ok
+	return take(d, d.deps, n)
 }
