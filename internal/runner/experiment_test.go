@@ -164,11 +164,7 @@ func setExperiment(t *testing.T, e *implementEnv, arms ...aiv1.ExperimentArm) {
 
 func taskStatus(t *testing.T, e *implementEnv) aiv1.AgentTaskStatus {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), client.ObjectKeyFromObject(e.task), &task); err != nil {
-		t.Fatal(err)
-	}
-	return task.Status
+	return mustGet[aiv1.AgentTask](t, e.k8s, client.ObjectKeyFromObject(e.task)).Status
 }
 
 // TestExperimentRun: the first run assigns the arm and applies its effort;

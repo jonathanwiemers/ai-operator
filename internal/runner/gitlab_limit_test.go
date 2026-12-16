@@ -17,14 +17,9 @@ import (
 // setProjectLimit sets the project's shared GitLab limit.
 func (e *limitEnv) setProjectLimit(until time.Time) {
 	e.t.Helper()
-	var project aiv1.AgentProject
-	if err := e.k8s.Get(context.Background(), client.ObjectKey{Namespace: "agents", Name: "shop"}, &project); err != nil {
-		e.t.Fatal(err)
-	}
-	project.Status.GitLab = &aiv1.GitLabProjectStatus{RateLimit: &aiv1.GitLabRateLimitStatus{LimitedUntil: &metav1.Time{Time: until}}}
-	if err := e.k8s.Status().Update(context.Background(), &project); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdateStatus(e.t, e.k8s, client.ObjectKey{Namespace: "agents", Name: "shop"}, func(project *aiv1.AgentProject) {
+		project.Status.GitLab = &aiv1.GitLabProjectStatus{RateLimit: &aiv1.GitLabRateLimitStatus{LimitedUntil: &metav1.Time{Time: until}}}
+	})
 }
 
 // setLimitedAt marks the task as deferred on GitLab at at, earlier in its chain.

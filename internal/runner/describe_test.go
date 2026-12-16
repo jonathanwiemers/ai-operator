@@ -131,23 +131,12 @@ func (e *implementEnv) rerun(t *testing.T, r *Runner) {
 // configure changes the project and the task before a run.
 func (e *implementEnv) configure(t *testing.T, project func(*aiv1.AgentProjectSpec), task func(*aiv1.AgentTaskSpec)) {
 	t.Helper()
-	ctx := context.Background()
-	var p aiv1.AgentProject
-	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop"}, &p); err != nil {
-		t.Fatal(err)
-	}
-	project(&p.Spec)
-	if err := e.k8s.Update(ctx, &p); err != nil {
-		t.Fatal(err)
-	}
-	var tk aiv1.AgentTask
-	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: e.task.Name}, &tk); err != nil {
-		t.Fatal(err)
-	}
-	task(&tk.Spec)
-	if err := e.k8s.Update(ctx, &tk); err != nil {
-		t.Fatal(err)
-	}
+	mustUpdate(t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop"}, func(p *aiv1.AgentProject) {
+		project(&p.Spec)
+	})
+	mustUpdate(t, e.k8s, types.NamespacedName{Namespace: "agents", Name: e.task.Name}, func(tk *aiv1.AgentTask) {
+		task(&tk.Spec)
+	})
 }
 
 func TestDescribeSkipsAnUnchangedDiff(t *testing.T) {

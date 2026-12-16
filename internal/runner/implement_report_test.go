@@ -15,11 +15,7 @@ import (
 
 func (e *implementEnv) status(t *testing.T) aiv1.RunStatus {
 	t.Helper()
-	var got aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: e.task.Name}, &got); err != nil {
-		t.Fatal(err)
-	}
-	return got.Status.Run
+	return mustGet[aiv1.AgentTask](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: e.task.Name}).Status.Run
 }
 
 // A run that changes nothing on a merge request without a pushed head

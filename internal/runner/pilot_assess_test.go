@@ -215,14 +215,9 @@ func TestAssessOptionsKeepTheirConsequence(t *testing.T) {
 // patchTask changes the status of the task name of the pilot env.
 func (e *pilotEnv) patchTask(t *testing.T, name string, mutate func(*aiv1.AgentTaskStatus)) {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: name}, &task); err != nil {
-		t.Fatal(err)
-	}
-	mutate(&task.Status)
-	if err := e.k8s.Status().Update(context.Background(), &task); err != nil {
-		t.Fatal(err)
-	}
+	mustUpdateStatus(t, e.k8s, types.NamespacedName{Namespace: "agents", Name: name}, func(task *aiv1.AgentTask) {
+		mutate(&task.Status)
+	})
 }
 
 // setEvent makes ev the pilot's one event.

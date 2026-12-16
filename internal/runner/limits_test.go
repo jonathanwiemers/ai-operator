@@ -181,11 +181,7 @@ func newLimitEnv(t *testing.T, engine Engine) *limitEnv {
 
 func (e *limitEnv) task() aiv1.AgentTask {
 	e.t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "shop-42-add-paypal-button"}, &task); err != nil {
-		e.t.Fatal(err)
-	}
-	return task
+	return *mustGet[aiv1.AgentTask](e.t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop-42-add-paypal-button"})
 }
 
 func (e *limitEnv) step() bool {

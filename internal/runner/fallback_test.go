@@ -32,30 +32,27 @@ func (r *recordedEngine) Run(ctx context.Context, inv Invocation) (*Result, erro
 	return r.next.Run(ctx, inv)
 }
 
-// models returns the models the role ran with, in order.
-func (r *recordedEngine) models(role string) []string {
+// callsOf returns field(c) for every call of role, in order.
+func callsOf[T any](r *recordedEngine, role string, field func(Invocation) T) []T {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []string
+	var out []T
 	for _, c := range r.calls {
 		if c.Role == role {
-			out = append(out, c.Model)
+			out = append(out, field(c))
 		}
 	}
 	return out
 }
 
+// models returns the models the role ran with, in order.
+func (r *recordedEngine) models(role string) []string {
+	return callsOf(r, role, func(c Invocation) string { return c.Model })
+}
+
 // resumes returns the sessions the role's calls resumed, in order.
 func (r *recordedEngine) resumes(role string) []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []string
-	for _, c := range r.calls {
-		if c.Role == role {
-			out = append(out, c.Resume)
-		}
-	}
-	return out
+	return callsOf(r, role, func(c Invocation) string { return c.Resume })
 }
 
 // cursorLimitedEnv is a limit env whose engine refuses every cursor call

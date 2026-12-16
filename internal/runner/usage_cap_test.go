@@ -16,15 +16,10 @@ import (
 // until until.
 func (e *limitEnv) setUsageCap(percent int32, until time.Time) {
 	e.t.Helper()
-	var project aiv1.AgentProject
-	if err := e.k8s.Get(context.Background(), client.ObjectKey{Namespace: "agents", Name: "shop"}, &project); err != nil {
-		e.t.Fatal(err)
-	}
-	project.Status.UsageCap = &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour", Percent: percent,
-		CapPercent: 80, Until: metav1.Time{Time: until}}
-	if err := e.k8s.Status().Update(context.Background(), &project); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdateStatus(e.t, e.k8s, client.ObjectKey{Namespace: "agents", Name: "shop"}, func(project *aiv1.AgentProject) {
+		project.Status.UsageCap = &aiv1.UsageCap{Engine: aiv1.EngineClaude, Window: "five_hour", Percent: percent,
+			CapPercent: 80, Until: metav1.Time{Time: until}}
+	})
 }
 
 func TestUsageCapHoldsPendingRun(t *testing.T) {

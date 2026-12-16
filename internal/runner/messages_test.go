@@ -49,25 +49,16 @@ func ownerMessage(id string, at time.Time) aiv1.OwnerMessage {
 // addOwnerMessages appends msgs to the task, as the controller does.
 func addOwnerMessages(t *testing.T, k8s client.Client, msgs ...aiv1.OwnerMessage) {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := k8s.Get(context.Background(), client.ObjectKey{Namespace: "agents", Name: messageTask}, &task); err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range msgs {
-		task.Spec.Source.OwnerMessages = aiv1.AppendOwnerMessage(task.Spec.Source.OwnerMessages, m)
-	}
-	if err := k8s.Update(context.Background(), &task); err != nil {
-		t.Fatal(err)
-	}
+	mustUpdate(t, k8s, client.ObjectKey{Namespace: "agents", Name: messageTask}, func(task *aiv1.AgentTask) {
+		for _, m := range msgs {
+			task.Spec.Source.OwnerMessages = aiv1.AppendOwnerMessage(task.Spec.Source.OwnerMessages, m)
+		}
+	})
 }
 
 func messageTaskNow(t *testing.T, k8s client.Client) *aiv1.AgentTask {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := k8s.Get(context.Background(), client.ObjectKey{Namespace: "agents", Name: messageTask}, &task); err != nil {
-		t.Fatal(err)
-	}
-	return &task
+	return mustGet[aiv1.AgentTask](t, k8s, client.ObjectKey{Namespace: "agents", Name: messageTask})
 }
 
 // streamCall runs a claude implementer call through invoke; the channel

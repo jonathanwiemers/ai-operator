@@ -346,15 +346,7 @@ while read -r line; do :; done
 
 // implementCalls are the implementer's calls the engine saw.
 func implementCalls(rec *recordedEngine) []Invocation {
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	var out []Invocation
-	for _, c := range rec.calls {
-		if c.Role == "implement" {
-			out = append(out, c)
-		}
-	}
-	return out
+	return callsOf(rec, "implement", func(c Invocation) Invocation { return c })
 }
 
 // allNotes are the comments on the issue and the merge request.

@@ -68,15 +68,7 @@ func subagentEnv(t *testing.T, agents func(*aiv1.AgentsSpec), status func(*aiv1.
 }
 
 func (r *recordedEngine) roleCalls(role string) []Invocation {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []Invocation
-	for _, c := range r.calls {
-		if c.Role == role {
-			out = append(out, c)
-		}
-	}
-	return out
+	return callsOf(r, role, func(c Invocation) Invocation { return c })
 }
 
 func TestImplementWithSubagentsPassesAgentsAndTheLine(t *testing.T) {

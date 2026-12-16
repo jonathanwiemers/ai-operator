@@ -1319,3 +1319,42 @@ func TestKeepReleasesOfUntouchedIssues(t *testing.T) {
 		}
 	}
 }
+
+// mustGet fetches the object at key or fails the test.
+func mustGet[T any, P interface {
+	*T
+	client.Object
+}](t testing.TB, c client.Client, key client.ObjectKey) P {
+	t.Helper()
+	obj := P(new(T))
+	if err := c.Get(context.Background(), key, obj); err != nil {
+		t.Fatal(err)
+	}
+	return obj
+}
+
+// mustUpdate gets the object at key, runs mutate, then Update, or fails the test.
+func mustUpdate[T any, P interface {
+	*T
+	client.Object
+}](t testing.TB, c client.Client, key client.ObjectKey, mutate func(P)) {
+	t.Helper()
+	obj := mustGet[T, P](t, c, key)
+	mutate(obj)
+	if err := c.Update(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mustUpdateStatus gets the object at key, runs mutate, then Status().Update, or fails the test.
+func mustUpdateStatus[T any, P interface {
+	*T
+	client.Object
+}](t testing.TB, c client.Client, key client.ObjectKey, mutate func(P)) {
+	t.Helper()
+	obj := mustGet[T, P](t, c, key)
+	mutate(obj)
+	if err := c.Status().Update(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+}

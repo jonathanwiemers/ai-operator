@@ -69,11 +69,7 @@ func (e *companionEnv) infra() *gitlabfake.Fake { return e.gl.Add("group/infra")
 
 func (e *companionEnv) taskStatus(t *testing.T) aiv1.RunStatus {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: e.task.Name}, &task); err != nil {
-		t.Fatal(err)
-	}
-	return task.Status.Run
+	return mustGet[aiv1.AgentTask](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: e.task.Name}).Status.Run
 }
 
 func (e *companionEnv) companionRunner(t *testing.T, edit func(dir string)) (*Runner, *companionEngine) {

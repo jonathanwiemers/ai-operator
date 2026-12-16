@@ -124,11 +124,7 @@ func (e *pilotEnv) step(t *testing.T) {
 
 func (e *pilotEnv) task(t *testing.T) aiv1.AgentTask {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "shop-pilot-m3-checkout-v2"}, &task); err != nil {
-		t.Fatal(err)
-	}
-	return task
+	return *mustGet[aiv1.AgentTask](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop-pilot-m3-checkout-v2"})
 }
 
 // botNotes returns the bot's comments on an issue.
@@ -390,14 +386,7 @@ func TestPilotTurnKeepsTheRolesCap(t *testing.T) {
 
 func (e *pilotEnv) patchProject(t *testing.T, mutate func(*aiv1.AgentProject)) {
 	t.Helper()
-	var p aiv1.AgentProject
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "shop"}, &p); err != nil {
-		t.Fatal(err)
-	}
-	mutate(&p)
-	if err := e.k8s.Update(context.Background(), &p); err != nil {
-		t.Fatal(err)
-	}
+	mustUpdate(t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop"}, mutate)
 }
 
 func TestPilotSaysSoWhenTheStateCannotBeRead(t *testing.T) {

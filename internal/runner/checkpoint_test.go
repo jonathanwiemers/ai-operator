@@ -104,15 +104,7 @@ func (e *limitEnv) origin1(args ...string) string {
 
 func (e *limitEnv) updateProject(mutate func(*aiv1.AgentProject)) {
 	e.t.Helper()
-	var project aiv1.AgentProject
-	ctx := context.Background()
-	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop"}, &project); err != nil {
-		e.t.Fatal(err)
-	}
-	mutate(&project)
-	if err := e.k8s.Update(ctx, &project); err != nil {
-		e.t.Fatal(err)
-	}
+	mustUpdate(e.t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop"}, mutate)
 }
 
 // requestRun asks for the next run, with mutate applied to the task.

@@ -162,11 +162,8 @@ func newAssessDepsEnv(t *testing.T) *assessEnv {
 
 func (e *assessEnv) entry(t *testing.T) (aiv1.DependencyEntry, aiv1.AgentTask) {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "shop-dependencies"}, &task); err != nil {
-		t.Fatal(err)
-	}
-	return task.Status.Dependencies.Entries[0], task
+	task := mustGet[aiv1.AgentTask](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop-dependencies"})
+	return task.Status.Dependencies.Entries[0], *task
 }
 
 func (e *assessEnv) step(t *testing.T) {

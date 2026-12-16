@@ -37,11 +37,7 @@ func (c *causeAtLabel) UpdateIssue(ctx context.Context, project string, iid int6
 
 func (e *implementEnv) runStatus(t *testing.T) aiv1.RunStatus {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: e.task.Name}, &task); err != nil {
-		t.Fatal(err)
-	}
-	return task.Status.Run
+	return mustGet[aiv1.AgentTask](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: e.task.Name}).Status.Run
 }
 
 const issueURL = "https://gitlab.example/group/app/-/issues/42"
@@ -90,11 +86,7 @@ func TestBlockedFailureRecordsItsCauseButNoLabel(t *testing.T) {
 
 func (e *implementEnv) k8sProjectSpec(t *testing.T) aiv1.AgentProjectSpec {
 	t.Helper()
-	var p aiv1.AgentProject
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "shop"}, &p); err != nil {
-		t.Fatal(err)
-	}
-	return p.Spec.WithDefaults()
+	return mustGet[aiv1.AgentProject](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop"}).Spec.WithDefaults()
 }
 
 func TestSuccessfulRunClearsTheCause(t *testing.T) {

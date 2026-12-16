@@ -77,11 +77,7 @@ func newPlanEnv(t *testing.T, answers ...func(Invocation) (*Result, error)) *pla
 
 func (e *planEnv) plan(t *testing.T) *aiv1.AgentPlan {
 	t.Helper()
-	var p aiv1.AgentPlan
-	if err := e.k8s.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: "shop-plan-1"}, &p); err != nil {
-		t.Fatal(err)
-	}
-	return &p
+	return mustGet[aiv1.AgentPlan](t, e.k8s, types.NamespacedName{Namespace: "agents", Name: "shop-plan-1"})
 }
 
 func (e *planEnv) turn(t *testing.T, id int64, text string) *aiv1.AgentPlan {

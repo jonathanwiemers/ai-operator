@@ -175,11 +175,7 @@ func newChatEnv(t *testing.T) (*implementEnv, *Runner, *chatAgent) {
 
 func getTask(t *testing.T, c client.Client, name string) *aiv1.AgentTask {
 	t.Helper()
-	var task aiv1.AgentTask
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "agents", Name: name}, &task); err != nil {
-		t.Fatal(err)
-	}
-	return &task
+	return mustGet[aiv1.AgentTask](t, c, types.NamespacedName{Namespace: "agents", Name: name})
 }
 
 func setChatMessages(t *testing.T, c client.Client, name string, msgs ...aiv1.ChatMessage) {
