@@ -274,12 +274,10 @@ func dependencyUpdatesOn(tmpl aiv1.AgentProjectSpec, entries map[string]aiv1.Age
 func (r *AgentProjectSetReconciler) applyChild(ctx context.Context, set *aiv1.AgentProjectSet, c plannedChild, cur *aiv1.AgentProject) (taken bool, err error) {
 	if cur == nil {
 		p := &aiv1.AgentProject{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: c.Name, Namespace: set.Namespace,
-				Labels:      map[string]string{aiv1.LabelProjectSet: set.Name},
-				Annotations: map[string]string{aiv1.AnnotationTemplateHash: c.Hash},
-			},
-			Spec: c.Spec,
+			Name: c.Name, Namespace: set.Namespace,
+			Labels:      map[string]string{aiv1.LabelProjectSet: set.Name},
+			Annotations: map[string]string{aiv1.AnnotationTemplateHash: c.Hash},
+			Spec:        c.Spec,
 		}
 		if err := controllerutil.SetControllerReference(set, p, r.Scheme); err != nil {
 			return false, err

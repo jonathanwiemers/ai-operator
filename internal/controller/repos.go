@@ -112,7 +112,7 @@ func (r *AgentProjectReconciler) syncIssueCompanions(ctx context.Context, gl git
 	src := &task.Spec.Source
 	prefix := spec.Workflow.CommandPrefix
 	told := map[string]bool{}
-	for _, l := range strings.Split(src.CompanionNotice, "\n") {
+	for l := range strings.SplitSeq(src.CompanionNotice, "\n") {
 		if l != "" {
 			told[l] = true
 		}

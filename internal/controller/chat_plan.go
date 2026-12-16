@@ -59,11 +59,10 @@ func (c chatPlanReply) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Re
 func planDecisionRows(list []aiv1.PlanDecision) []store.PlanDecisionRow {
 	rows := make([]store.PlanDecisionRow, 0, len(list))
 	for _, d := range list {
-		r := store.PlanDecisionRow{PlanDecision: store.PlanDecision{
+		r := store.PlanDecisionRow{
 			ID: d.ID, Version: d.Version, Title: d.Title, Question: d.Question, Options: d.Options,
 			Recommended: int(d.Recommended), Why: d.Why, State: string(d.State),
-			DecidedBy: d.DecidedBy, DecidedByName: d.DecidedByName, DecidedAt: d.DecidedAt.Time,
-		}}
+			DecidedBy: d.DecidedBy, DecidedByName: d.DecidedByName, DecidedAt: d.DecidedAt.Time}
 		if d.SignedOffBy != "" && d.SignedOffAt != nil {
 			r.SignOff = &store.PlanDecisionSignOff{By: d.SignedOffBy, ByName: d.SignedOffByName, At: d.SignedOffAt.Time}
 		}

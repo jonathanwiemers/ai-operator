@@ -525,7 +525,7 @@ func (r *AgentResearchReconciler) researchesOfProject(ctx context.Context, obj c
 	var reqs []reconcile.Request
 	for _, res := range list.Items {
 		if res.Spec.ProjectRef == obj.GetName() {
-			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: res.Namespace, Name: res.Name}})
+			reqs = append(reqs, reconcile.Request{Namespace: res.Namespace, Name: res.Name})
 		}
 	}
 	return reqs

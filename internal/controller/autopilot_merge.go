@@ -195,7 +195,7 @@ func diffHash(ctx context.Context, gl gitlab.API, project string, iid int64) (st
 			return "", nil
 		}
 		fmt.Fprintf(&b, "%s\x00%s\x00%t%t%t\n", d.OldPath, d.NewPath, d.NewFile, d.RenamedFile, d.DeletedFile)
-		for _, line := range strings.Split(d.Diff, "\n") {
+		for line := range strings.SplitSeq(d.Diff, "\n") {
 			if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") || strings.HasPrefix(line, "Binary") {
 				b.WriteString(line + "\n")
 			}

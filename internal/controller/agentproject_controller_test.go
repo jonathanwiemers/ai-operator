@@ -41,7 +41,7 @@ func testScheme(t *testing.T) *runtime.Scheme {
 
 func testProject() *aiv1.AgentProject {
 	return &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop", Namespace: ns, UID: "uid-shop"},
+		Name: "shop", Namespace: ns, UID: "uid-shop",
 		Spec: aiv1.AgentProjectSpec{
 			GitLab: aiv1.GitLabSpec{
 				Project:        "group/app",
@@ -66,7 +66,7 @@ type projectEnv struct {
 
 func newProjectEnv(t *testing.T) *projectEnv {
 	s := testScheme(t)
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: ns}, Data: map[string][]byte{"token": []byte("tok")}}
+	secret := &corev1.Secret{Name: "gitlab", Namespace: ns, Data: map[string][]byte{"token": []byte("tok")}}
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(testProject(), secret).
 		WithStatusSubresource(&aiv1.AgentProject{}, &aiv1.AgentTask{}).
@@ -78,7 +78,7 @@ func newProjectEnv(t *testing.T) *projectEnv {
 
 func (e *projectEnv) reconcile() {
 	e.t.Helper()
-	res, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}})
+	res, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestResearchUsageReachesTheProject(t *testing.T) {
 			Windows: []aiv1.UsageWindow{{Name: "seven_day", Percent: percent}}}
 	}
 	research := func(name, project string, run *aiv1.ResearchRunStatus) *aiv1.AgentResearch {
-		return &aiv1.AgentResearch{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+		return &aiv1.AgentResearch{Name: name, Namespace: ns,
 			Spec:   aiv1.AgentResearchSpec{ProjectRef: project, Prompt: "news"},
 			Status: aiv1.AgentResearchStatus{Run: run}}
 	}
@@ -547,7 +547,7 @@ func TestReviewCommandClearsReviewedForBeforeTheRunRequest(t *testing.T) {
 	e.gl.SetLabels(42, "agent::review")
 	e.gl.AddMRNote(1, human, "/agent review")
 	failUpdate = true
-	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}})
+	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
 	if task = e.tasks()[name]; task.Spec.RunRequest != 1 || task.Status.Run.ReviewedFor != "" {
 		t.Fatalf("reviewedFor must be cleared before the run request: %+v %+v", task.Spec, task.Status.Run)
 	}
@@ -590,7 +590,7 @@ func TestFailingIssueDoesNotStopTheSync(t *testing.T) {
 	e.gl.ListNoteErrors = map[int64]error{8: &gitlab.Error{StatusCode: 404, Method: "GET", Path: "notes"}}
 	e.gl.SetLabels(8, "agent::working") // the notes are read again
 
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}}); err != nil {
+	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"}); err != nil {
 		t.Fatal(err)
 	}
 	var p aiv1.AgentProject

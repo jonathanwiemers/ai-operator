@@ -11,10 +11,8 @@ import (
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/clock"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/cache/informertest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -42,7 +40,7 @@ func (m *fakeManager) Add(r manager.Runnable) error {
 	return nil
 }
 func (m *fakeManager) GetControllerOptions() config.Controller {
-	return config.Controller{SkipNameValidation: ptr.To(true)}
+	return config.Controller{SkipNameValidation: new(true)}
 }
 
 // TestWebhookDeliverySyncsProject runs a delivery through the receiver and
@@ -53,11 +51,11 @@ func TestWebhookDeliverySyncsProject(t *testing.T) {
 	if err := e.c.Get(e.ctx, client.ObjectKeyFromObject(p), p); err != nil {
 		t.Fatal(err)
 	}
-	p.Spec.Webhook.SecretRef = &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "hook"}, Key: "token"}
+	p.Spec.Webhook.SecretRef = &corev1.SecretKeySelector{Name: "hook", Key: "token"}
 	if err := e.c.Update(e.ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	hook := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "hook", Namespace: ns}, Data: map[string][]byte{"token": []byte("hook-token")}}
+	hook := &corev1.Secret{Name: "hook", Namespace: ns, Data: map[string][]byte{"token": []byte("hook-token")}}
 	if err := e.c.Create(e.ctx, hook); err != nil {
 		t.Fatal(err)
 	}
@@ -73,8 +71,7 @@ func TestWebhookDeliverySyncsProject(t *testing.T) {
 	if len(mgr.runnables) != 1 {
 		t.Fatalf("SetupWithManager added %d runnables, want the controller", len(mgr.runnables))
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() { _ = mgr.runnables[0].Start(ctx) }()
 
 	receiver := &webhook.Receiver{Reader: e.c, Wake: waker.Wake, Log: logr.Discard()}

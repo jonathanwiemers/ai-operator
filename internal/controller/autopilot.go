@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -882,12 +883,7 @@ func (a *autopilot) base(ctx context.Context) (string, error) {
 }
 
 func hasAny(is gitlab.Issue, labels ...string) bool {
-	for _, l := range labels {
-		if is.HasLabel(l) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(labels, is.HasLabel)
 }
 
 // milestoneList renders milestone iids as GitLab references.

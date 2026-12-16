@@ -35,7 +35,7 @@ func newPlannedEnv(t *testing.T) (*projectEnv, *gitlab.MergeRequest) {
 func (e *projectEnv) addPlan(name string, mr int64, age time.Duration) {
 	e.t.Helper()
 	pl := &aiv1.AgentPlan{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, CreationTimestamp: metav1.NewTime(time.Now().Add(-age))},
+		Name: name, Namespace: ns, CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
 		Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", Source: &aiv1.PlanSource{DependencyUpdate: &aiv1.PlanDependencyUpdate{
 			MR: mr, SourceBranch: "renovate/zod-4.x", AssessedSHA: headA}}},
 		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle},
@@ -60,7 +60,7 @@ func (e *projectEnv) patchPlan(name string, mutate func(*aiv1.AgentPlanStatus)) 
 
 func (e *projectEnv) deletePlan(name string) {
 	e.t.Helper()
-	if err := e.c.Delete(e.ctx, &aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}}); err != nil {
+	if err := e.c.Delete(e.ctx, &aiv1.AgentPlan{Name: name, Namespace: ns}); err != nil {
 		e.t.Fatal(err)
 	}
 }

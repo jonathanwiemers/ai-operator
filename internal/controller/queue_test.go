@@ -6,7 +6,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -178,11 +177,11 @@ func TestRunThatLostItsPodKeepsItsPlace(t *testing.T) {
 }
 
 func TestQueuedTaskThatFailsToStartLeavesTheQueue(t *testing.T) {
-	stray := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "m6", Namespace: ns}}
+	stray := &corev1.Pod{Name: "m6", Namespace: ns}
 	queued := queueTask("m6", 6, 60, aiv1.TaskPhaseQueued)
 	queued.Status.QueuedAt = &metav1.Time{Time: t0}
 	e := newTaskEnv(t, queued, queueTask("m9", 9, 90, ""), stray)
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "m6"}}); err == nil {
+	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "m6"}); err == nil {
 		t.Fatal("a pod the task does not own is an error")
 	}
 	if got := e.task("m6").Status.Phase; got != aiv1.TaskPhasePending {

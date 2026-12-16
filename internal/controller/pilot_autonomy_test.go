@@ -442,7 +442,7 @@ func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 func (e *projectEnv) stallRun() types.UID {
 	e.t.Helper()
 	name := e.taskOf(1)
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, UID: "pod-uid-1"}}
+	pod := &corev1.Pod{Namespace: ns, Name: name, UID: "pod-uid-1"}
 	if err := e.c.Create(e.ctx, pod); err != nil {
 		e.t.Fatal(err)
 	}

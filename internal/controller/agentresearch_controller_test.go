@@ -85,14 +85,14 @@ func researchProject() *aiv1.AgentProject {
 }
 
 func writerSecret() *corev1.Secret {
-	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "writer", Namespace: ns},
+	return &corev1.Secret{Name: "writer", Namespace: ns,
 		Data: map[string][]byte{"username": []byte("agents.research_writer"), "password": []byte("pw")}}
 }
 
 func newResearch(name, schedule string) *aiv1.AgentResearch {
 	return &aiv1.AgentResearch{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, UID: types.UID("uid-" + name), Generation: 1,
-			CreationTimestamp: metav1.NewTime(t0)},
+		Name: name, Namespace: ns, UID: types.UID("uid-" + name), Generation: 1,
+		CreationTimestamp: metav1.NewTime(t0),
 		Spec: aiv1.AgentResearchSpec{ProjectRef: "shop", Prompt: "news", View: aiv1.ResearchViewNewsflash,
 			Depth: aiv1.ResearchDepthQuick, Schedule: schedule, TimeZone: map[bool]string{true: "Europe/Berlin"}[schedule != ""]},
 	}
@@ -117,7 +117,7 @@ func newResearchEnv(t *testing.T, objs ...client.Object) *researchEnv {
 
 func (e *researchEnv) reconcile(name string) ctrl.Result {
 	e.t.Helper()
-	res, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: name}})
+	res, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: name})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -723,7 +723,7 @@ func TestResearchFinishRunRecordsCalls(t *testing.T) {
 	// The first attempt fails at the calls: finishRun is retried.
 	e.db.callsErr = errors.New("connection reset")
 	e.endPod(corev1.PodSucceeded, "")
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "q"}}); err == nil ||
+	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "q"}); err == nil ||
 		!strings.Contains(err.Error(), "agent calls") {
 		t.Fatalf("the insert error must be returned, got %v", err)
 	}

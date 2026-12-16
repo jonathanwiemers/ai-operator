@@ -585,8 +585,8 @@ func TestDocsOnly(t *testing.T) {
 // companionTask is the implement task of #1 with its home merge request !1
 // and the companion group/infra!1 pushed at c1.
 func companionTask(autoMerge bool) aiv1.AgentTask {
-	t := aiv1.AgentTask{}
-	t.Name = "shop-1-api"
+	t := aiv1.AgentTask{
+		Name: "shop-1-api"}
 	t.Spec.Type = aiv1.TaskTypeImplement
 	t.Spec.Issue = &aiv1.IssueRef{IID: 1, Title: "API"}
 	t.Spec.Milestone = &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Checkout v2"}

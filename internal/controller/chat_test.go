@@ -10,7 +10,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -64,17 +63,15 @@ func newChatEnv(t *testing.T, objs ...client.Object) *chatEnv {
 
 func chatProject(enabled bool) *aiv1.AgentProject {
 	p := testProject()
-	p.Spec.Agents.Chat = ptr.To(enabled)
+	p.Spec.Agents.Chat = new(enabled)
 	return p
 }
 
 func chatTask(name string) *aiv1.AgentTask {
 	return &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: name, Namespace: ns, UID: types.UID("uid-" + name),
-			CreationTimestamp: metav1.NewTime(t0),
-			Labels:            map[string]string{LabelProject: "shop", LabelType: "implement"},
-		},
+		Name: name, Namespace: ns, UID: types.UID("uid-" + name),
+		CreationTimestamp: metav1.NewTime(t0),
+		Labels:            map[string]string{LabelProject: "shop", LabelType: "implement"},
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement,
 			Issue: &aiv1.IssueRef{IID: 42, Title: "Add PayPal"}},
 	}
@@ -301,7 +298,7 @@ func TestChatReplyCopiesAnswer(t *testing.T) {
 	if err := e.c.Update(e.ctx, task); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: chatTaskName}}); err != nil {
+	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: chatTaskName}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.task(chatTaskName)
@@ -379,7 +376,7 @@ func TestChatReplyCopied(t *testing.T) {
 	if err := e.c.Status().Patch(e.ctx, task, client.MergeFrom(orig)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: chatTaskName}}); err != nil {
+	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: chatTaskName}); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(e.task(chatTaskName).Spec.Source.ChatMessages); n != 0 {
@@ -421,7 +418,7 @@ func TestChatReplyError(t *testing.T) {
 	if err := e.c.Status().Patch(e.ctx, task, client.MergeFrom(orig)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: chatTaskName}}); err != nil {
+	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: chatTaskName}); err != nil {
 		t.Fatal(err)
 	}
 	msgs, err := e.store.ChatMessages(e.ctx, ns, "shop", chatTaskName, 0, 0, 10)
@@ -458,7 +455,7 @@ func TestChatReplyIdempotent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: chatTaskName}}); err != nil {
+	if _, err := e.chat.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: chatTaskName}); err != nil {
 		t.Fatal(err)
 	}
 	msgs, err := e.store.ChatMessages(e.ctx, ns, "shop", chatTaskName, 0, 0, 10)

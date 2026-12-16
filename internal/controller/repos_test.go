@@ -311,9 +311,9 @@ func TestUnknownRepoLineNamedOnceOnTheTrackingIssue(t *testing.T) {
 }
 
 func lastNoteWith(notes []gitlab.Note, s string) string {
-	for i := len(notes) - 1; i >= 0; i-- {
-		if strings.Contains(notes[i].Body, s) {
-			return notes[i].Body
+	for _, note := range slices.Backward(notes) {
+		if strings.Contains(note.Body, s) {
+			return note.Body
 		}
 	}
 	return ""

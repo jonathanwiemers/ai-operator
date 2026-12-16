@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -17,7 +15,7 @@ func TestApplyChatCommands(t *testing.T) {
 	e.gl.AddIssue(42, "Add PayPal button", "agent::working")
 	is := e.gl.Issues[42]
 	task := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{Name: "shop-42", Namespace: ns},
+		Name: "shop-42", Namespace: ns,
 		Spec: aiv1.AgentTaskSpec{
 			ProjectRef: "shop", Type: aiv1.TaskTypeImplement,
 			Issue: &aiv1.IssueRef{IID: 42},

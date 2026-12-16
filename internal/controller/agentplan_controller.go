@@ -9,7 +9,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -155,7 +154,7 @@ func (r *AgentPlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 // stopPod deletes the plan's pod, keeping its workspace claim, and sets
 // phase.
 func (r *AgentPlanReconciler) stopPod(ctx context.Context, plan, orig *aiv1.AgentPlan, phase aiv1.AgentPlanPhase) error {
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: plan.Namespace, Name: plan.Name}}
+	pod := &corev1.Pod{Namespace: plan.Namespace, Name: plan.Name}
 	if err := client.IgnoreNotFound(r.Delete(ctx, pod)); err != nil {
 		return err
 	}
@@ -216,7 +215,7 @@ func (r *AgentPlanReconciler) patchStatus(ctx context.Context, plan, orig *aiv1.
 // to it. It never blocks; a wake while the queue is full is dropped.
 func (r *AgentPlanReconciler) Wake(n types.NamespacedName) {
 	select {
-	case r.wakes <- event.GenericEvent{Object: &aiv1.AgentPlan{ObjectMeta: metav1.ObjectMeta{Namespace: n.Namespace, Name: n.Name}}}:
+	case r.wakes <- event.GenericEvent{Object: &aiv1.AgentPlan{Namespace: n.Namespace, Name: n.Name}}:
 	default:
 	}
 }

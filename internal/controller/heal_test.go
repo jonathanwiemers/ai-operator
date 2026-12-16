@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -217,7 +216,7 @@ func TestAutopilotHealSaysItOnce(t *testing.T) {
 
 // reconcileFailing polls once where the sync is expected to fail.
 func (e *projectEnv) reconcileFailing() {
-	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}})
+	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
 }
 
 // An owner's "/agent rebase #1" on the tracking issue rebases the active MR

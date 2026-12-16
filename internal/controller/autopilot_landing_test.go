@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -129,7 +128,7 @@ func TestAutopilotLandingRedAfterTheRebaseHoldsAndFreesTheLane(t *testing.T) {
 	// neither lands nor rebases.
 	tracking := e.autopilot().TrackingIssueIID
 	e.gl.NoteErrors = map[int64]error{tracking: &gitlab.Error{StatusCode: 500, Method: "POST", Path: "notes"}}
-	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}})
+	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
 	if ap := e.autopilot(); ap.Phase != aiv1.AutopilotRunning || ap.Landing != 1 || ap.Items[0].Hold != nil || !slices.Equal(e.gl.Rebased, []int64{mr1}) {
 		t.Fatalf("an unsaid hold keeps the lane: rebased %v, %+v", e.gl.Rebased, ap)
 	}

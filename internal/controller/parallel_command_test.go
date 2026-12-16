@@ -26,7 +26,7 @@ func ownedParallelEnv(t *testing.T, max int32) *projectEnv {
 
 // parallelLine is the milestone description's parallel line, "" without one.
 func (e *projectEnv) parallelLine() string {
-	for _, l := range strings.Split(e.gl.Milestones[0].Description, "\n") {
+	for l := range strings.SplitSeq(e.gl.Milestones[0].Description, "\n") {
 		if strings.HasPrefix(l, "/agent parallel") {
 			return l
 		}

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -647,7 +646,7 @@ func TestPilotProposalWaitsWhileTheOwnersCannotBeResolved(t *testing.T) {
 	e.propose("retry #1", aiv1.PilotAction{Tool: "retry", IssueIID: 1})
 	e.gl.FindUserError = errors.New("GitLab is down")
 	comments := len(botComments(e, tracking))
-	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}})
+	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
 	ps := e.tasks()[pilotTaskName].Status.Pilot
 	if len(ps.Proposed) != 1 || len(e.task(specTaskName).Status.Prompts) != 0 || len(botComments(e, tracking)) != comments {
 		t.Fatalf("nothing is recorded or posted: %+v", ps)

@@ -41,11 +41,9 @@ func taskLabels(task *aiv1.AgentTask) map[string]string {
 // buildWorkspaceClaim returns the per-task workspace PVC.
 func buildWorkspaceClaim(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec) *corev1.PersistentVolumeClaim {
 	return &corev1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      naming.Workspace(task.Name),
-			Namespace: task.Namespace,
-			Labels:    taskLabels(task),
-		},
+		Name:      naming.Workspace(task.Name),
+		Namespace: task.Namespace,
+		Labels:    taskLabels(task),
 		Spec: corev1.PersistentVolumeClaimSpec{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 			StorageClassName: spec.Agents.StorageClassName,
@@ -174,19 +172,17 @@ func workspacePod(meta metav1.ObjectMeta, spec aiv1.AgentProjectSpec, deskURL, l
 	}
 
 	volumes := []corev1.Volume{
-		{Name: "workspace", VolumeSource: corev1.VolumeSource{
-			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claim},
-		}},
-		{Name: "exchange", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
-		{Name: "runner-tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
-		{Name: "agent-tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
+		{Name: "workspace",
+			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claim}},
+		{Name: "exchange", EmptyDir: &corev1.EmptyDirVolumeSource{}},
+		{Name: "runner-tmp", EmptyDir: &corev1.EmptyDirVolumeSource{}},
+		{Name: "agent-tmp", EmptyDir: &corev1.EmptyDirVolumeSource{}},
 		serviceAccountTokenVolume(),
 	}
 	var cacheEnv []corev1.EnvVar
 	if agents.CacheClaimName != "" {
-		volumes = append(volumes, corev1.Volume{Name: "cache", VolumeSource: corev1.VolumeSource{
-			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: agents.CacheClaimName},
-		}})
+		volumes = append(volumes, corev1.Volume{Name: "cache",
+			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: agents.CacheClaimName}})
 		agentMounts = append(agentMounts, corev1.VolumeMount{Name: "cache", MountPath: CacheMountPath})
 		cacheEnv = []corev1.EnvVar{
 			{Name: "GOMODCACHE", Value: CacheMountPath + "/go/mod"},
@@ -208,7 +204,7 @@ func workspacePod(meta metav1.ObjectMeta, spec aiv1.AgentProjectSpec, deskURL, l
 	// The runner reads Cursor's usage with the agents' key (runner's
 	// cursorUsage); optional, the secret may have no Cursor key.
 	runnerEnv = append(runnerEnv, corev1.EnvVar{Name: "CURSOR_API_KEY", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-		LocalObjectReference: corev1.LocalObjectReference{Name: agents.CredentialsSecretName}, Key: "CURSOR_API_KEY", Optional: ptr.To(true)}}})
+		Name: agents.CredentialsSecretName, Key: "CURSOR_API_KEY", Optional: new(true)}}})
 
 	// The runner tells the implementer what the agent container may use.
 	if q, ok := agentRes.Limits[corev1.ResourceMemory]; ok {
@@ -254,14 +250,14 @@ func agentPodSpec(agents aiv1.AgentsSpec) corev1.PodSpec {
 	return corev1.PodSpec{
 		ServiceAccountName: agents.ServiceAccountName,
 		// The token is mounted explicitly into the runner container only.
-		AutomountServiceAccountToken:  ptr.To(false),
-		EnableServiceLinks:            ptr.To(false),
-		ShareProcessNamespace:         ptr.To(false),
+		AutomountServiceAccountToken:  new(false),
+		EnableServiceLinks:            new(false),
+		ShareProcessNamespace:         new(false),
 		TerminationGracePeriodSeconds: ptr.To[int64](60),
 		NodeSelector:                  agents.NodeSelector,
 		Tolerations:                   agents.Tolerations,
 		SecurityContext: &corev1.PodSecurityContext{
-			RunAsNonRoot: ptr.To(true),
+			RunAsNonRoot: new(true),
 			RunAsUser:    ptr.To[int64](AgentUID),
 			RunAsGroup:   ptr.To[int64](AgentUID),
 			FSGroup:      ptr.To[int64](AgentUID),
@@ -298,7 +294,7 @@ func agentContainer(agents aiv1.AgentsSpec, env []corev1.EnvVar, mounts []corev1
 		Command:         []string{"ai-runner", "agent-server"},
 		Env:             env,
 		EnvFrom: []corev1.EnvFromSource{{
-			SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: agents.CredentialsSecretName}},
+			SecretRef: &corev1.SecretEnvSource{Name: agents.CredentialsSecretName},
 		}},
 		Resources:       res,
 		VolumeMounts:    mounts,
@@ -341,8 +337,8 @@ func runnerResources(agents aiv1.AgentsSpec) corev1.ResourceRequirements {
 
 func containerSecurity(readOnlyRoot bool) *corev1.SecurityContext {
 	return &corev1.SecurityContext{
-		AllowPrivilegeEscalation: ptr.To(false),
-		ReadOnlyRootFilesystem:   ptr.To(readOnlyRoot),
+		AllowPrivilegeEscalation: new(false),
+		ReadOnlyRootFilesystem:   new(readOnlyRoot),
 		Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 	}
 }
@@ -350,21 +346,20 @@ func containerSecurity(readOnlyRoot bool) *corev1.SecurityContext {
 // serviceAccountTokenVolume is the equivalent of the automatically mounted
 // kube-api-access volume, so it can be mounted into one container only.
 func serviceAccountTokenVolume() corev1.Volume {
-	return corev1.Volume{Name: "kube-api-access", VolumeSource: corev1.VolumeSource{
+	return corev1.Volume{Name: "kube-api-access",
 		Projected: &corev1.ProjectedVolumeSource{
 			DefaultMode: ptr.To[int32](0o444),
 			Sources: []corev1.VolumeProjection{
 				{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token", ExpirationSeconds: ptr.To[int64](3607)}},
 				{ConfigMap: &corev1.ConfigMapProjection{
-					LocalObjectReference: corev1.LocalObjectReference{Name: "kube-root-ca.crt"},
-					Items:                []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}},
+					Name:  "kube-root-ca.crt",
+					Items: []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}},
 				}},
 				{DownwardAPI: &corev1.DownwardAPIProjection{Items: []corev1.DownwardAPIVolumeFile{{
 					Path: "namespace", FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"},
 				}}}},
 			},
-		},
-	}}
+		}}
 }
 
 // AnnotationAgentResources holds a hash of the agent container's resources,

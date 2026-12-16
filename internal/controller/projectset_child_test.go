@@ -33,7 +33,7 @@ func newChildEnv(t *testing.T) *childEnv {
 	e, clk, gl := newPollingEnv(t)
 	c := &childEnv{projectEnv: e, clk: clk, gl: gl}
 	e.r.NewGitLab = func(string, string) gitlab.API { c.clients++; return gl }
-	set := &aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Name: "jo", Namespace: ns, UID: "set-uid"}}
+	set := &aiv1.AgentProjectSet{Name: "jo", Namespace: ns, UID: "set-uid"}
 	set.Status.LastDiscoveryTime = &metav1.Time{Time: clk.Now()}
 	set.Status.Projects = []aiv1.ProjectSetProjectStatus{{Path: e.project().Spec.GitLab.Project, State: aiv1.ProjectSetActive, Child: "shop", Milestones: "hash"}}
 	if err := e.c.Create(e.ctx, set); err != nil {
@@ -150,7 +150,7 @@ func TestSetChildOfAnotherSetUIDPollsOnItsOwn(t *testing.T) {
 	if err := c.c.Delete(c.ctx, &set); err != nil {
 		t.Fatal(err)
 	}
-	fresh := &aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Name: "jo", Namespace: ns, UID: "other-uid"}}
+	fresh := &aiv1.AgentProjectSet{Name: "jo", Namespace: ns, UID: "other-uid"}
 	fresh.Status.LastDiscoveryTime = set.Status.LastDiscoveryTime
 	if err := c.c.Create(c.ctx, fresh); err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestSetChildOfAnotherSetUIDPollsOnItsOwn(t *testing.T) {
 
 func TestExplicitProjectNextToACurrentSetPollsAsBefore(t *testing.T) {
 	e, clk, gl := newPollingEnv(t)
-	set := &aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Name: "jo", Namespace: ns}}
+	set := &aiv1.AgentProjectSet{Name: "jo", Namespace: ns}
 	set.Status.LastDiscoveryTime = &metav1.Time{Time: clk.Now()}
 	if err := e.c.Create(e.ctx, set); err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestExplicitProjectWatchedByTheSetSkipsPolls(t *testing.T) {
 	e, clk, gl := newPollingEnv(t)
 	c := &childEnv{projectEnv: e, clk: clk, gl: gl}
 	e.r.NewGitLab = func(string, string) gitlab.API { c.clients++; return gl }
-	set := &aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Name: "jo", Namespace: ns, UID: "set-uid"}}
+	set := &aiv1.AgentProjectSet{Name: "jo", Namespace: ns, UID: "set-uid"}
 	set.Status.LastDiscoveryTime = &metav1.Time{Time: clk.Now()}
 	// The set normalizes paths: case does not matter.
 	set.Status.Projects = []aiv1.ProjectSetProjectStatus{{Path: strings.ToUpper(e.project().Spec.GitLab.Project),

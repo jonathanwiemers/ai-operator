@@ -10,7 +10,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -68,7 +67,7 @@ func (h *hookDiscoverer) DeleteProjectHook(_ context.Context, project string, id
 // discoverer manages hooks.
 func newHookEnv(t *testing.T) (*setEnv, *hookDiscoverer) {
 	t.Helper()
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "hook", Namespace: "agents"}, Data: map[string][]byte{"secret": []byte("s3cret\n")}}
+	secret := &corev1.Secret{Name: "hook", Namespace: "agents", Data: map[string][]byte{"secret": []byte("s3cret\n")}}
 	e := newSetEnv(t, nil, secret)
 	h := &hookDiscoverer{fakeDiscoverer: e.disc, hooks: map[string][]gitlab.ProjectHook{}, added: map[int64]gitlab.ProjectHookOptions{}}
 	e.r.NewDiscoverer = func(string, string) gitlab.Discoverer { return h }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -26,7 +25,7 @@ func TestProjectPollIsBackground(t *testing.T) {
 	var seen []gitlab.Priority
 	gl := priorityAPI{API: e.gl, seen: &seen}
 	e.r.NewGitLab = func(string, string) gitlab.API { return gl }
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}}); err != nil {
+	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) == 0 {

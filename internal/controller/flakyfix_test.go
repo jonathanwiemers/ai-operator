@@ -338,7 +338,7 @@ func TestAutoFixFlakyKeepsTheHandOversOfAFailedCheck(t *testing.T) {
 	e.setMainHealth(aiv1.MainHealthSpec{AutoFixFlaky: true})
 	poll := func() {
 		e.gl.Clock = e.gl.Clock.Add(aiv1.DefaultMainHealthInterval)
-		if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}}); err != nil {
+		if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"}); err != nil {
 			t.Fatal(err)
 		}
 	}

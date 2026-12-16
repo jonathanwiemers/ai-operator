@@ -44,7 +44,7 @@ func newPlanEnv(t *testing.T, objs ...client.Object) *planEnv {
 func (e *planEnv) reconcile() *aiv1.AgentPlan {
 	e.t.Helper()
 	var err error
-	if e.res, err = e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: testPlan().Name}}); err != nil {
+	if e.res, err = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: testPlan().Name}); err != nil {
 		e.t.Fatal(err)
 	}
 	var plan aiv1.AgentPlan
@@ -356,9 +356,9 @@ func setPlan() *aiv1.AgentPlan {
 
 func testSet(entries ...aiv1.ProjectSetProjectStatus) *aiv1.AgentProjectSet {
 	return &aiv1.AgentProjectSet{
-		ObjectMeta: metav1.ObjectMeta{Name: "jo-wiemers", Namespace: ns},
-		Spec:       aiv1.AgentProjectSetSpec{GitLab: aiv1.ProjectSetGitLab{Group: "jo.wiemers"}},
-		Status:     aiv1.AgentProjectSetStatus{Projects: entries},
+		Name: "jo-wiemers", Namespace: ns,
+		Spec:   aiv1.AgentProjectSetSpec{GitLab: aiv1.ProjectSetGitLab{Group: "jo.wiemers"}},
+		Status: aiv1.AgentProjectSetStatus{Projects: entries},
 	}
 }
 

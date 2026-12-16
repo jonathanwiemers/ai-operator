@@ -112,7 +112,7 @@ func TestPollWritesTheRateLimitFromHeadersOnce(t *testing.T) {
 
 	var statusWrites atomic.Int64
 	s := testScheme(t)
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: ns}, Data: map[string][]byte{"token": []byte("tok")}}
+	secret := &corev1.Secret{Name: "gitlab", Namespace: ns, Data: map[string][]byte{"token": []byte("tok")}}
 	countWrite := func(obj client.Object) {
 		if _, ok := obj.(*aiv1.AgentProject); ok {
 			statusWrites.Add(1)

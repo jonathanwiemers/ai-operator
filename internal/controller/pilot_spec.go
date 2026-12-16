@@ -28,7 +28,7 @@ const (
 // splitSpec splits a description into its text and its command lines.
 func splitSpec(description, prefix string) (string, []string) {
 	var text, lines []string
-	for _, l := range strings.Split(description, "\n") {
+	for l := range strings.SplitSeq(description, "\n") {
 		if strings.HasPrefix(strings.TrimLeft(l, " \t"), prefix) {
 			lines = append(lines, l)
 		} else {

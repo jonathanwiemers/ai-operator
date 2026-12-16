@@ -144,7 +144,7 @@ func titleNames(title, name string) bool {
 	if name == "" {
 		return false
 	}
-	for _, f := range strings.Fields(title) {
+	for f := range strings.FieldsSeq(title) {
 		if strings.EqualFold(strings.Trim(f, "`'\"()[]{},;:."), name) {
 			return true
 		}

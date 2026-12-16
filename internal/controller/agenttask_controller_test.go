@@ -46,11 +46,9 @@ func newTaskEnv(t *testing.T, objs ...client.Object) *taskEnv {
 
 func newImplTask(name string, runRequest int64) *aiv1.AgentTask {
 	return &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: name, Namespace: ns, UID: types.UID("uid-" + name),
-			CreationTimestamp: metav1.NewTime(t0),
-			Labels:            map[string]string{LabelProject: "shop", LabelType: "implement"},
-		},
+		Name: name, Namespace: ns, UID: types.UID("uid-" + name),
+		CreationTimestamp: metav1.NewTime(t0),
+		Labels:            map[string]string{LabelProject: "shop", LabelType: "implement"},
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: runRequest,
 			Issue: &aiv1.IssueRef{IID: 42, Title: "Add PayPal"}},
 	}
@@ -58,7 +56,7 @@ func newImplTask(name string, runRequest int64) *aiv1.AgentTask {
 
 func (e *taskEnv) reconcile(name string) ctrl.Result {
 	e.t.Helper()
-	res, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: name}})
+	res, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: name})
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -9,7 +9,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -92,7 +91,7 @@ func unboundAgentPod(owner *aiv1.AgentTask) *corev1.Pod {
 	if owner != nil {
 		p.Name = owner.Name
 		p.OwnerReferences = []metav1.OwnerReference{{APIVersion: aiv1.GroupVersion.String(), Kind: "AgentTask",
-			Name: owner.Name, UID: owner.UID, Controller: ptr.To(true)}}
+			Name: owner.Name, UID: owner.UID, Controller: new(true)}}
 	}
 	return &p
 }

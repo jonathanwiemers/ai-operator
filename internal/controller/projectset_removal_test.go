@@ -130,7 +130,7 @@ func TestProjectSetRemovalKeepsChildrenWithTasks(t *testing.T) {
 	e.discover(activeProject("jo.wiemers/shop"), activeProject("jo.wiemers/quiet"))
 	e.reconcile()
 	for _, name := range []string{"shop", "quiet"} {
-		task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: name + "-1", Namespace: "agents", Labels: map[string]string{LabelProject: name}}}
+		task := &aiv1.AgentTask{Name: name + "-1", Namespace: "agents", Labels: map[string]string{LabelProject: name}}
 		if err := e.c.Create(context.Background(), task); err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +166,7 @@ func TestProjectSetRemovalLiveTaskCheck(t *testing.T) {
 	e := dormantShop(t)
 	e.hook("shop", 0, "", "")
 	// The cache has no task yet, the API server has.
-	task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "shop-1", Namespace: "agents", Labels: map[string]string{LabelProject: "shop"}}}
+	task := &aiv1.AgentTask{Name: "shop-1", Namespace: "agents", Labels: map[string]string{LabelProject: "shop"}}
 	e.r.APIReader = fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(task).Build()
 	e.poll()
 	if e.gone("shop") {

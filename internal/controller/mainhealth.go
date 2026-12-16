@@ -461,7 +461,7 @@ func flakyOccurrence(pipeline int64, line string, rep aiv1.FlakyJobReport) strin
 func failingTests(trace string) []string {
 	trace = ansiEscape.ReplaceAllString(trace, "")
 	var out []string
-	for _, l := range strings.Split(strings.ReplaceAll(trace, "\r\n", "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.ReplaceAll(trace, "\r\n", "\n"), "\n") {
 		l = strings.TrimSpace(traceTimestamp.ReplaceAllString(l[strings.LastIndex(l, "\r")+1:], ""))
 		for _, re := range failingTest {
 			m := re.FindStringSubmatch(l)

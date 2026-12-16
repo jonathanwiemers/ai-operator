@@ -15,8 +15,8 @@ import (
 
 func testPlan() *aiv1.AgentPlan {
 	return &aiv1.AgentPlan{
-		ObjectMeta: metav1.ObjectMeta{Name: "plan-20261114-abc123", Namespace: ns, UID: "uid-plan", CreationTimestamp: metav1.NewTime(planT0)},
-		Spec:       aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "owner"},
+		Name: "plan-20261114-abc123", Namespace: ns, UID: "uid-plan", CreationTimestamp: metav1.NewTime(planT0),
+		Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "owner"},
 	}
 }
 

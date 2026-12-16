@@ -1406,7 +1406,7 @@ func TestAutopilotAnswersUnknownTrackingCommandsOnce(t *testing.T) {
 	e.gl.AddNote(tracking, human, "/agent investigate the root and fix it @someone\n/close")
 	// A failed answer is tried again on the next poll.
 	e.gl.NoteErrors = map[int64]error{tracking: errors.New("gitlab is down")}
-	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}})
+	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
 	e.gl.NoteErrors = nil
 	e.reconcile()
 	comments := trackingComments(e)

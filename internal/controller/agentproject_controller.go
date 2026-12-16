@@ -584,13 +584,11 @@ func hashString(s string) string {
 
 func (r *AgentProjectReconciler) newTask(project *aiv1.AgentProject, name string, typ aiv1.TaskType) (*aiv1.AgentTask, error) {
 	t := &aiv1.AgentTask{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: project.Namespace,
-			Labels: map[string]string{
-				LabelProject: project.Name,
-				LabelType:    strings.ToLower(string(typ)),
-			},
+		Name:      name,
+		Namespace: project.Namespace,
+		Labels: map[string]string{
+			LabelProject: project.Name,
+			LabelType:    strings.ToLower(string(typ)),
 		},
 		Spec: aiv1.AgentTaskSpec{ProjectRef: project.Name, Type: typ},
 	}

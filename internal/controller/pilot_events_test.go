@@ -536,7 +536,7 @@ func TestStallEvidenceOf(t *testing.T) {
 	e.gl.BranchHeads = map[string]string{"agent/7-x": "0badc0ffee11"}
 	start := metav1.NewTime(now.Add(-42 * time.Minute))
 	task := func(name string, stalled metav1.ConditionStatus) *aiv1.AgentTask {
-		return &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}, Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement},
+		return &aiv1.AgentTask{Name: name, Namespace: ns, Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement},
 			Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{Branch: "agent/7-x", PushedSHA: "1c46853abcdef0123"},
 				Conditions: []metav1.Condition{{Type: aiv1.ConditionStalled, Status: stalled, Reason: aiv1.StallReasonSilent, LastTransitionTime: start}}}}
 	}
@@ -546,7 +546,7 @@ func TestStallEvidenceOf(t *testing.T) {
 	term := func(reason string, at time.Time) corev1.ContainerState {
 		return corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: reason, FinishedAt: metav1.NewTime(at)}}
 	}
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "shop-7", Namespace: ns}, Status: corev1.PodStatus{Phase: corev1.PodRunning,
+	pod := &corev1.Pod{Name: "shop-7", Namespace: ns, Status: corev1.PodStatus{Phase: corev1.PodRunning,
 		ContainerStatuses: []corev1.ContainerStatus{
 			{Name: RunnerContainer, RestartCount: 1, LastTerminationState: term("Error", now.Add(-time.Hour))},
 			{Name: AgentContainer, RestartCount: 2, LastTerminationState: term("OOMKilled", now.Add(-30*time.Minute))}}}}

@@ -22,9 +22,9 @@ const chatPlanName = "shop-plan-1"
 
 func chatPlan(name string) *aiv1.AgentPlan {
 	return &aiv1.AgentPlan{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, CreationTimestamp: metav1.NewTime(t0)},
-		Spec:       aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "user-1"},
-		Status:     aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle},
+		Name: name, Namespace: ns, CreationTimestamp: metav1.NewTime(t0),
+		Spec:   aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "user-1"},
+		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle},
 	}
 }
 
@@ -311,7 +311,7 @@ func (e *chatEnv) reconcilePlanReply(c client.Client) error {
 	e.t.Helper()
 	chat := *e.chat
 	chat.Client = c
-	_, err := chatPlanReply{&chat}.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: chatPlanName}})
+	_, err := chatPlanReply{&chat}.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: chatPlanName})
 	return err
 }
 
@@ -516,12 +516,12 @@ func TestPlanDecisionRows(t *testing.T) {
 	noTime.SignedOffBy = "owner-x" // without a time: not a sign-off to store
 	got := planDecisionRows([]aiv1.PlanDecision{d, noTime})
 	want := []store.PlanDecisionRow{
-		{PlanDecision: store.PlanDecision{ID: "D3", Version: 2, Title: "Title of D3", Question: "Question of D3 v2",
+		{ID: "D3", Version: 2, Title: "Title of D3", Question: "Question of D3 v2",
 			Options: []string{"A", "B"}, Recommended: 1, Why: "because", State: "open", DecidedBy: "agent",
-			DecidedByName: "Agent", DecidedAt: at.Time},
+			DecidedByName: "Agent", DecidedAt: at.Time,
 			SignOff: &store.PlanDecisionSignOff{By: "owner-x", ByName: "Name of owner-x", At: t0.Add(time.Minute)}},
-		{PlanDecision: store.PlanDecision{ID: "D4", Version: 1, Title: "Title of D4", Question: "Question of D4 v1",
-			Options: []string{"A", "B"}, Recommended: 1, State: "locked", DecidedBy: "agent", DecidedAt: t0}},
+		{ID: "D4", Version: 1, Title: "Title of D4", Question: "Question of D4 v1",
+			Options: []string{"A", "B"}, Recommended: 1, State: "locked", DecidedBy: "agent", DecidedAt: t0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("planDecisionRows =\n%+v\nwant\n%+v", got, want)

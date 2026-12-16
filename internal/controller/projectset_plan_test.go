@@ -8,7 +8,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -18,7 +17,7 @@ var planNow = time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 
 func planSet() *aiv1.AgentProjectSet {
 	return &aiv1.AgentProjectSet{
-		ObjectMeta: metav1.ObjectMeta{Name: "jo", Namespace: "agents", UID: types.UID("set-uid")},
+		Name: "jo", Namespace: "agents", UID: types.UID("set-uid"),
 		Spec: aiv1.AgentProjectSetSpec{
 			GitLab: aiv1.ProjectSetGitLab{
 				URL:            "https://gitlab.example",
@@ -37,20 +36,20 @@ func specMilestone(desc string) gitlab.DiscoveredMilestone {
 
 func agentProject(ns, name, project string, owner *aiv1.AgentProjectSet) aiv1.AgentProject {
 	p := aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-		Spec:       aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: project}},
+		Name: name, Namespace: ns,
+		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: project}},
 	}
 	if owner != nil {
 		p.OwnerReferences = []metav1.OwnerReference{{
 			APIVersion: "ai.wiemers.me/v1alpha1", Kind: "AgentProjectSet",
-			Name: owner.Name, UID: owner.UID, Controller: ptr.To(true),
+			Name: owner.Name, UID: owner.UID, Controller: new(true),
 		}}
 	}
 	return p
 }
 
 func otherSet() *aiv1.AgentProjectSet {
-	return &aiv1.AgentProjectSet{ObjectMeta: metav1.ObjectMeta{Name: "other", Namespace: "agents", UID: "other-uid"}}
+	return &aiv1.AgentProjectSet{Name: "other", Namespace: "agents", UID: "other-uid"}
 }
 
 func ago(d time.Duration) *metav1.Time {
@@ -310,9 +309,9 @@ func TestProjectSetPlanTemplateSelection(t *testing.T) {
 		want aiv1.ProjectSetState
 	}{
 		{"default marker", aiv1.AgentProjectSpec{}, aiv1.ProjectSetDormant},
-		{"template marker", aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: ptr.To("/plan")}}, aiv1.ProjectSetActive},
-		{"title pattern misses", aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: ptr.To("/plan"), TitlePattern: "^M"}}, aiv1.ProjectSetDormant},
-		{"invalid title pattern", aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: ptr.To("/plan"), TitlePattern: "("}}, aiv1.ProjectSetDormant},
+		{"template marker", aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: new("/plan")}}, aiv1.ProjectSetActive},
+		{"title pattern misses", aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: new("/plan"), TitlePattern: "^M"}}, aiv1.ProjectSetDormant},
+		{"invalid title pattern", aiv1.AgentProjectSpec{Milestones: aiv1.MilestoneSelector{SpecMarker: new("/plan"), TitlePattern: "("}}, aiv1.ProjectSetDormant},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -20,7 +20,7 @@ func newRoundEnv(t *testing.T, issues, hours int32) (*projectEnv, int64) {
 		l.Pilot = aiv1.LooseIssuesPilotSpec{RoundIssues: &issues, RoundHours: &hours}
 	})
 	e.gl.Users = []gitlab.User{alice, bob, mallory}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if _, ok := e.tasks()[queuePilotName]; ok {
 			break
 		}

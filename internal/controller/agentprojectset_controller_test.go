@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"strings"
 	"testing"
@@ -16,7 +17,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -56,9 +56,7 @@ func setTemplate(extra map[string]any) *runtime.RawExtension {
 		},
 		"agents": map[string]any{"image": "agent:1"},
 	}
-	for k, v := range extra {
-		t[k] = v
-	}
+	maps.Copy(t, extra)
 	raw, err := json.Marshal(t)
 	if err != nil {
 		panic(err)
@@ -83,7 +81,7 @@ func newSetEnv(t *testing.T, mutate func(*aiv1.AgentProjectSet), objs ...client.
 	if mutate != nil {
 		mutate(set)
 	}
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: "agents"}, Data: map[string][]byte{"token": []byte(" tok\n")}}
+	secret := &corev1.Secret{Name: "gitlab", Namespace: "agents", Data: map[string][]byte{"token": []byte(" tok\n")}}
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(append([]client.Object{set, secret}, objs...)...).
 		WithStatusSubresource(&aiv1.AgentProjectSet{}, &aiv1.AgentProject{}).
@@ -99,7 +97,7 @@ func newSetEnv(t *testing.T, mutate func(*aiv1.AgentProjectSet), objs ...client.
 
 func (e *setEnv) reconcile() ctrl.Result {
 	e.t.Helper()
-	res, err := e.r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "agents", Name: "jo"}})
+	res, err := e.r.Reconcile(context.Background(), ctrl.Request{Namespace: "agents", Name: "jo"})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -474,7 +472,7 @@ func TestProjectSetReconcileIdleWithinPoll(t *testing.T) {
 }
 
 func TestProjectSetReconcileTaskKeepsActive(t *testing.T) {
-	task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "t1", Namespace: "agents", Labels: map[string]string{LabelProject: "quiet"}}}
+	task := &aiv1.AgentTask{Name: "t1", Namespace: "agents", Labels: map[string]string{LabelProject: "quiet"}}
 	e := newSetEnv(t, nil, task)
 	e.disc.disc = &gitlab.GroupDiscovery{Projects: []gitlab.DiscoveredProject{{FullPath: "jo.wiemers/quiet"}}}
 	e.reconcile()
@@ -492,8 +490,8 @@ func adoptEnv(t *testing.T) (*setEnv, *aiv1.AgentProject) {
 	own.UID = "shop-uid"
 	own.Spec.MaxConcurrentRuns = 7
 	own.Status.Webhook = &aiv1.WebhookStatus{HookID: 42}
-	task := &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "shop-1", Namespace: "agents", Labels: map[string]string{LabelProject: "shop"},
-		OwnerReferences: []metav1.OwnerReference{{APIVersion: "ai.wiemers.me/v1alpha1", Kind: "AgentProject", Name: "shop", UID: own.UID, Controller: ptr.To(true)}}}}
+	task := &aiv1.AgentTask{Name: "shop-1", Namespace: "agents", Labels: map[string]string{LabelProject: "shop"},
+		OwnerReferences: []metav1.OwnerReference{{APIVersion: "ai.wiemers.me/v1alpha1", Kind: "AgentProject", Name: "shop", UID: own.UID, Controller: new(true)}}}
 	e := newSetEnv(t, func(s *aiv1.AgentProjectSet) {
 		s.Spec.Projects = []aiv1.ProjectSetEntry{{Path: "jo.wiemers/shop", Spec: &runtime.RawExtension{Raw: []byte(`{"maxConcurrentRuns":3}`)}}}
 	}, &own, task)
@@ -583,7 +581,7 @@ func TestProjectSetReconcileEntryRemoved(t *testing.T) {
 	}
 
 	// Without the task the dormant rules remove it.
-	if err := e.c.Delete(context.Background(), &aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "shop-1", Namespace: "agents"}}); err != nil {
+	if err := e.c.Delete(context.Background(), &aiv1.AgentTask{Name: "shop-1", Namespace: "agents"}); err != nil {
 		t.Fatal(err)
 	}
 	e.poll()

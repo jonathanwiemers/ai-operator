@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -54,7 +53,7 @@ func (e *projectEnv) createTask(task *aiv1.AgentTask) *aiv1.AgentTask {
 // posted once on the tracking issue; the same failure again only counts.
 func TestRejectedStatusWriteRecordedOnce(t *testing.T) {
 	e := newProjectEnv(t)
-	st := e.createTask(&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: specTaskName, Namespace: ns},
+	st := e.createTask(&aiv1.AgentTask{Name: specTaskName, Namespace: ns,
 		Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{TrackingIssueIID: 7}}})
 	e.rejectStatus(invalidActions)
@@ -91,7 +90,7 @@ func TestRejectedStatusWriteRecordedOnce(t *testing.T) {
 // A Coordinate task's failure goes to its issue, the pilot's tracking issue.
 func TestRejectedProposalsPatchOnCoordinateIssue(t *testing.T) {
 	e := newProjectEnv(t)
-	coord := e.createTask(&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: "shop-pilot", Namespace: ns},
+	coord := e.createTask(&aiv1.AgentTask{Name: "shop-pilot", Namespace: ns,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, Issue: &aiv1.IssueRef{IID: 9}}})
 	e.rejectStatus(invalidActions)
 	if err := e.r.patchProposals(e.ctx, coord, func(ps *aiv1.PilotStatus) { ps.LastNoteID = 3 }); !apierrors.IsInvalid(err) {
@@ -105,7 +104,7 @@ func TestRejectedProposalsPatchOnCoordinateIssue(t *testing.T) {
 // Conflicts and missing tasks are retried or transient: not reported.
 func TestConflictNotReported(t *testing.T) {
 	e := newProjectEnv(t)
-	e.createTask(&aiv1.AgentTask{ObjectMeta: metav1.ObjectMeta{Name: specTaskName, Namespace: ns},
+	e.createTask(&aiv1.AgentTask{Name: specTaskName, Namespace: ns,
 		Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeSpec},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{TrackingIssueIID: 7}}})
 	e.rejectStatus(func() error {

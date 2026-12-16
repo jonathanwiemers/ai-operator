@@ -165,7 +165,7 @@ func parseDecision(section string) recordedDecision {
 		value  *string
 	}{{"**Question:** ", &d.Question}, {"**Chosen:** ", &d.Choice}, {"**Why:** ", &d.Why}, {"**Alternatives:** ", &alts}}
 	var field *string
-	for _, line := range strings.Split(section, "\n") {
+	for line := range strings.SplitSeq(section, "\n") {
 		starts := false
 		for _, f := range fields {
 			if rest, ok := strings.CutPrefix(line, f.prefix); ok {
@@ -182,7 +182,7 @@ func parseDecision(section string) recordedDecision {
 		}
 	}
 	d.Question, d.Choice, d.Why = strings.TrimSpace(d.Question), strings.TrimSpace(d.Choice), strings.TrimSpace(d.Why)
-	for _, a := range strings.Split(alts, "; ") {
+	for a := range strings.SplitSeq(alts, "; ") {
 		if a = strings.TrimSpace(a); a != "" {
 			d.Alternatives = append(d.Alternatives, a)
 		}

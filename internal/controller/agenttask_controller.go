@@ -469,10 +469,7 @@ func nowOr(now func() time.Time) time.Time {
 // remaining returns how long until limit is reached, with a small floor so the
 // controller never spins.
 func remaining(limit, elapsed time.Duration) time.Duration {
-	d := limit - elapsed
-	if d < 5*time.Second {
-		d = 5 * time.Second
-	}
+	d := max(limit-elapsed, 5*time.Second)
 	return d + time.Second
 }
 
@@ -572,7 +569,7 @@ func (r *AgentTaskReconciler) tasksOfProject(ctx context.Context, obj client.Obj
 	}
 	reqs := make([]reconcile.Request, 0, len(tasks.Items))
 	for _, t := range tasks.Items {
-		reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: t.Namespace, Name: t.Name}})
+		reqs = append(reqs, reconcile.Request{Namespace: t.Namespace, Name: t.Name})
 	}
 	return reqs
 }

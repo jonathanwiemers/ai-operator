@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -100,7 +99,7 @@ func TestMainHealthFlakyCommentsOncePerPipeline(t *testing.T) {
 	e.check(advance)
 	e.gl.SetPipelineStatus(pid, "success")
 	advance(aiv1.DefaultMainHealthInterval)
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: "shop"}}); err != nil {
+	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"}); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.mainHealth(); st.State != aiv1.MainHealthRetrying {

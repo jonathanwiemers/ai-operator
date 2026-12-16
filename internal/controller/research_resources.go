@@ -5,8 +5,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
@@ -42,7 +40,7 @@ func buildResearchPod(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID s
 	login := spec.Research.WriterSecret.WithDefaults()
 	secretKey := func(key string) *corev1.EnvVarSource {
 		return &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-			LocalObjectReference: corev1.LocalObjectReference{Name: login.Name}, Key: key,
+			Name: login.Name, Key: key,
 		}}
 	}
 	runnerEnv := []corev1.EnvVar{
@@ -75,12 +73,12 @@ func buildResearchPod(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID s
 		{Name: "agent-tmp", MountPath: "/tmp"},
 	}
 	emptyDir := func(name string) corev1.Volume {
-		return corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}
+		return corev1.Volume{Name: name, EmptyDir: &corev1.EmptyDirVolumeSource{}}
 	}
 
 	podSpec := agentPodSpec(agents)
 	podSpec.RestartPolicy = corev1.RestartPolicyNever
-	podSpec.ActiveDeadlineSeconds = ptr.To(int64((r.Spec.Timeout() + researchDeadlineSlack).Seconds()))
+	podSpec.ActiveDeadlineSeconds = new(int64((r.Spec.Timeout() + researchDeadlineSlack).Seconds()))
 	podSpec.Volumes = []corev1.Volume{
 		emptyDir("runner"), emptyDir("workspace"), emptyDir("exchange"),
 		emptyDir("runner-tmp"), emptyDir("agent-tmp"),
@@ -91,11 +89,9 @@ func buildResearchPod(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID s
 		agentContainer(agents, agentEnv(agents, language), agentMounts, *agents.Resources.DeepCopy()),
 	}
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      naming.ResearchPod(r.Name, runID),
-			Namespace: r.Namespace,
-			Labels:    researchLabels(r),
-		},
-		Spec: podSpec,
+		Name:      naming.ResearchPod(r.Name, runID),
+		Namespace: r.Namespace,
+		Labels:    researchLabels(r),
+		Spec:      podSpec,
 	}
 }

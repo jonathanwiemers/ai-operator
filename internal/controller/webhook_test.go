@@ -26,13 +26,13 @@ func newWebhookEnv(t *testing.T) (*projectEnv, *time.Time) {
 	e := newProjectEnv(t)
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	e.r.Now = func() time.Time { return now }
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "hook", Namespace: ns}, Data: map[string][]byte{"token": []byte("s3cret\n")}}
+	secret := &corev1.Secret{Name: "hook", Namespace: ns, Data: map[string][]byte{"token": []byte("s3cret\n")}}
 	if err := e.c.Create(e.ctx, secret); err != nil {
 		t.Fatal(err)
 	}
 	e.setWebhook(func(w *aiv1.WebhookSpec) {
 		*w = aiv1.WebhookSpec{Enabled: true, URL: hookURL,
-			SecretRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "hook"}, Key: "token"}}
+			SecretRef: &corev1.SecretKeySelector{Name: "hook", Key: "token"}}
 	})
 	return e, &now
 }
@@ -79,7 +79,7 @@ func (e *projectEnv) wantHookWrites(want ...string) {
 
 func TestWebhookRegisteredOnce(t *testing.T) {
 	e, now := newWebhookEnv(t)
-	foreign := gitlabfake.Hook{ProjectHook: gitlab.ProjectHook{ID: 7, URL: "https://ci.example/hook", PushEvents: true}, Token: "theirs"}
+	foreign := gitlabfake.Hook{ID: 7, URL: "https://ci.example/hook", PushEvents: true, Token: "theirs"}
 	e.gl.Hooks = []gitlabfake.Hook{foreign}
 
 	e.reconcile()
@@ -87,8 +87,8 @@ func TestWebhookRegisteredOnce(t *testing.T) {
 		t.Fatalf("hooks %+v", e.gl.Hooks)
 	}
 	ours := e.gl.Hooks[1]
-	want := gitlabfake.Hook{ProjectHook: gitlab.ProjectHook{ID: ours.ID, URL: hookURL, IssuesEvents: true, NoteEvents: true,
-		MergeRequestsEvents: true, PipelineEvents: true, PushEvents: true, MilestoneEvents: true, EnableSSLVerification: true}, Token: "s3cret"}
+	want := gitlabfake.Hook{ID: ours.ID, URL: hookURL, IssuesEvents: true, NoteEvents: true,
+		MergeRequestsEvents: true, PipelineEvents: true, PushEvents: true, MilestoneEvents: true, EnableSSLVerification: true, Token: "s3cret"}
 	if ours != want {
 		t.Fatalf("hook %+v, want %+v", ours, want)
 	}
@@ -145,7 +145,7 @@ func TestWebhookURLChangeEditsTheHook(t *testing.T) {
 
 func TestWebhookAdoptsTheHookForItsURL(t *testing.T) {
 	e, _ := newWebhookEnv(t)
-	e.gl.Hooks = []gitlabfake.Hook{{ProjectHook: gitlab.ProjectHook{ID: 7, URL: hookURL, PushEvents: true}, Token: "old"}}
+	e.gl.Hooks = []gitlabfake.Hook{{ID: 7, URL: hookURL, PushEvents: true, Token: "old"}}
 
 	e.reconcile()
 	if len(e.gl.Hooks) != 1 || e.gl.Hooks[0].Token != "s3cret" || !e.gl.Hooks[0].NoteEvents {
@@ -263,7 +263,7 @@ func TestWebhookInvalidWithoutURLOrSecret(t *testing.T) {
 
 func TestWebhookDisableDeletesOnlyOurHook(t *testing.T) {
 	e, now := newWebhookEnv(t)
-	foreign := gitlabfake.Hook{ProjectHook: gitlab.ProjectHook{ID: 7, URL: "https://ci.example/hook"}, Token: "theirs"}
+	foreign := gitlabfake.Hook{ID: 7, URL: "https://ci.example/hook", Token: "theirs"}
 	e.gl.Hooks = []gitlabfake.Hook{foreign}
 	e.reconcile()
 	id := e.gl.Hooks[1].ID

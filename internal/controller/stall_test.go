@@ -23,8 +23,8 @@ func TestStallOf(t *testing.T) {
 	ago := func(d time.Duration) *time.Time { t := now.Add(-d); return &t }
 	pod := func(phase corev1.PodPhase, created time.Duration, waiting ...string) *corev1.Pod {
 		p := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(*ago(created))},
-			Status:     corev1.PodStatus{Phase: phase},
+			CreationTimestamp: metav1.NewTime(*ago(created)),
+			Status:            corev1.PodStatus{Phase: phase},
 		}
 		for _, r := range waiting {
 			p.Status.ContainerStatuses = append(p.Status.ContainerStatuses, corev1.ContainerStatus{

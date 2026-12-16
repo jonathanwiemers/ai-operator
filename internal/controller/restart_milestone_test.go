@@ -18,7 +18,7 @@ import (
 // minutes, with its pod.
 func (e *projectEnv) startRun(name string) {
 	e.t.Helper()
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, UID: types.UID(name + "-uid")}}
+	pod := &corev1.Pod{Name: name, Namespace: ns, UID: types.UID(name + "-uid")}
 	if err := e.c.Create(e.ctx, pod); err != nil {
 		e.t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func checkRestart(t *testing.T, e *projectEnv, name, owner string, iid int64) {
 	if e.podExists(name) {
 		t.Fatal("the run's pod must be deleted")
 	}
-	who := strings.Split(owner, "@")[0]
+	who, _, _ := strings.Cut(owner, "@")
 	if iid == 0 {
 		return
 	}

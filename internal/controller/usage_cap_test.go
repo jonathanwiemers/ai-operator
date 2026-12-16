@@ -22,12 +22,12 @@ var capNow = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 // reading has five_hour at pct.
 func otherProject(pct int32) *aiv1.AgentProject {
 	return &aiv1.AgentProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "other"},
+		Name: "web", Namespace: "other",
 		Status: aiv1.AgentProjectStatus{EngineUsage: []aiv1.EngineUsage{{
 			Engine:     aiv1.EngineClaude,
 			ObservedAt: metav1.NewTime(capNow.Add(-time.Minute)),
 			Windows: []aiv1.UsageWindow{{Name: "five_hour", Percent: pct,
-				ResetsAt: ptr.To(metav1.NewTime(capNow.Add(2 * time.Hour)))}},
+				ResetsAt: new(metav1.NewTime(capNow.Add(2 * time.Hour)))}},
 		}}},
 	}
 }
@@ -48,7 +48,7 @@ func TestProjectSyncSharesUsageCap(t *testing.T) {
 	}
 	c := p.Status.UsageCap
 	if c == nil || c.Window != "five_hour" || c.Percent != 85 || c.CapPercent != aiv1.DefaultMaxUsagePercent ||
-		!c.Until.Equal(ptr.To(metav1.NewTime(capNow.Add(2*time.Hour)))) {
+		!c.Until.Equal(new(metav1.NewTime(capNow.Add(2*time.Hour)))) {
 		t.Fatalf("usageCap = %+v, want five_hour 85 of 80 until the reset", c)
 	}
 }

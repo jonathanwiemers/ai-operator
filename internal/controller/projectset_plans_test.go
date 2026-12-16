@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -17,8 +16,8 @@ import (
 
 func agentPlan(name, project, set string) *aiv1.AgentPlan {
 	p := &aiv1.AgentPlan{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "agents"},
-		Spec:       aiv1.AgentPlanSpec{ProjectRef: project, CreatedBy: "jo"},
+		Name: name, Namespace: "agents",
+		Spec: aiv1.AgentPlanSpec{ProjectRef: project, CreatedBy: "jo"},
 	}
 	if set != "" {
 		p.Labels = map[string]string{aiv1.LabelProjectSet: set}

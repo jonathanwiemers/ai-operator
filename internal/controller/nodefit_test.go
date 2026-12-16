@@ -7,7 +7,6 @@ import (
 	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -19,7 +18,7 @@ func res(cpu, mem string) corev1.ResourceList {
 
 func fitNode(name, cpu, mem string) corev1.Node {
 	return corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"kubernetes.io/arch": "amd64"}},
+		Name: name, Labels: map[string]string{"kubernetes.io/arch": "amd64"},
 		Status: corev1.NodeStatus{
 			Allocatable: res(cpu, mem),
 			Conditions:  []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}},
@@ -30,7 +29,7 @@ func fitNode(name, cpu, mem string) corev1.Node {
 // fitPod is a pod with one container requesting cpu and mem, bound to node.
 func fitPod(name, node, cpu, mem string) corev1.Pod {
 	return corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+		Name: name, Namespace: ns,
 		Spec: corev1.PodSpec{NodeName: node, Containers: []corev1.Container{
 			{Name: "c", Resources: corev1.ResourceRequirements{Requests: res(cpu, mem)}},
 		}},
