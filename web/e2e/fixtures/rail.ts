@@ -19,6 +19,7 @@ export const projects: ProjectSummary[] = [
     maxConcurrentRuns: 2,
     pollInterval: '1m',
     lastSyncTime: ago(1),
+    lastActivityAt: ago(2),
     tasks: 7,
     stages: { working: 1, review: 2, ci: 1, 'needs-input': 1, pending: 2 },
     createdAt: ago(60 * 24 * 40),
@@ -57,7 +58,7 @@ export const projects: ProjectSummary[] = [
 // "project sets in the rail" answers withSet and withSetProjects instead.
 export const projectSets: ProjectSetSummary[] = []
 
-const child = (name: string, path: string, stages: ProjectSummary['stages']): ProjectSummary => ({
+const child = (name: string, path: string, stages: ProjectSummary['stages'], lastActivityAt?: string): ProjectSummary => ({
   ...cost('0.90', 120_000),
   namespace: 'team-a',
   name,
@@ -69,16 +70,19 @@ const child = (name: string, path: string, stages: ProjectSummary['stages']): Pr
   lastSyncTime: ago(3),
   tasks: 1,
   stages,
+  lastActivityAt,
   createdAt: ago(60 * 24 * 2),
   set: 'team-a-group',
 })
 
-// One set in team-a with three children, for the check of the set group.
+// One set in team-a with three children, for the check of the set group:
+// one running, one idle that last ran 5 hours ago, one that never ran (it
+// needs you, which is no tier of its own), so the rail order is not by name.
 export const withSetProjects: ProjectSummary[] = [
   ...projects,
-  child('tools-pnpm', 'team-a/tools/pnpm', { working: 1 }),
+  child('tools-pnpm', 'team-a/tools/pnpm', { working: 1 }, ago(30)),
   child('docs', 'team-a/docs', { 'needs-input': 1 }),
-  child('infra-cluster', 'team-a/infra/cluster', {}),
+  child('infra-cluster', 'team-a/infra/cluster', {}, ago(60 * 5)),
 ]
 
 export const withSet: ProjectSetSummary[] = [

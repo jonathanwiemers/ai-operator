@@ -102,16 +102,18 @@ type GitLabRef struct {
 
 // ProjectSummary is an AgentProject with counts over its tasks.
 type ProjectSummary struct {
-	Namespace         string              `json:"namespace"`
-	Name              string              `json:"name"`
-	GitLab            GitLabRef           `json:"gitlab"`
-	Suspend           bool                `json:"suspend"`
-	MaxConcurrentRuns int32               `json:"maxConcurrentRuns"`
-	PollInterval      string              `json:"pollInterval"`
-	LastSyncTime      *metav1.Time        `json:"lastSyncTime,omitempty"`
-	UsageLimits       []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
-	EngineUsage       []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
-	EngineCredits     []aiv1.EngineCredit `json:"engineCredits,omitempty"`
+	Namespace         string       `json:"namespace"`
+	Name              string       `json:"name"`
+	GitLab            GitLabRef    `json:"gitlab"`
+	Suspend           bool         `json:"suspend"`
+	MaxConcurrentRuns int32        `json:"maxConcurrentRuns"`
+	PollInterval      string       `json:"pollInterval"`
+	LastSyncTime      *metav1.Time `json:"lastSyncTime,omitempty"`
+	// LastActivityAt is the newest status.run.lastActivityTime of the project's tasks.
+	LastActivityAt *metav1.Time        `json:"lastActivityAt,omitempty"`
+	UsageLimits    []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
+	EngineUsage    []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
+	EngineCredits  []aiv1.EngineCredit `json:"engineCredits,omitempty"`
 	// UsageCapPercent is status.usageCapPercent, the project's effective usage cap (100: off).
 	UsageCapPercent int32 `json:"usageCapPercent,omitempty"`
 	// UsageCap is the project's usage-cap hold while it is ahead of now.
@@ -347,6 +349,9 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		t := &tasks[i]
 		s.Stages[StageOf(t, ciWindow(p), now)]++
 		cost += aiv1.CostOf(t.Status.Run.CostUSD)
+		if at := t.Status.Run.LastActivityTime; at != nil && (s.LastActivityAt == nil || at.After(s.LastActivityAt.Time)) {
+			s.LastActivityAt = at
+		}
 		if ap := t.Status.Autopilot; ap != nil && t.Spec.Milestone != nil {
 			o := AutopilotOverview{
 				MilestoneIID: t.Spec.Milestone.IID,

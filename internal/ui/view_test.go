@@ -191,3 +191,32 @@ func TestDetailHidesTheQueueTask(t *testing.T) {
 		t.Fatalf("the Queue task is no milestone: %+v %+v", d.Milestones, d.Autopilots)
 	}
 }
+
+// TestSummarizeLastActivityAt: the newest status.run.lastActivityTime of the
+// tasks, a deferral's among them; nil without one.
+func TestSummarizeLastActivityAt(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	at := func(d time.Duration) *metav1.Time { m := metav1.NewTime(now.Add(-d)); return &m }
+	task := func(run aiv1.RunStatus) aiv1.AgentTask { return aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Run: run}} }
+	deferred := task(aiv1.RunStatus{LastActivityTime: at(time.Minute), DeferredUntil: at(-time.Hour), LastResult: aiv1.RunResultDeferred})
+	cases := []struct {
+		name  string
+		tasks []aiv1.AgentTask
+		want  *metav1.Time
+	}{
+		{"no tasks", nil, nil},
+		{"tasks without lastActivityTime", []aiv1.AgentTask{task(aiv1.RunStatus{}), task(aiv1.RunStatus{})}, nil},
+		{"the newest wins", []aiv1.AgentTask{task(aiv1.RunStatus{LastActivityTime: at(2 * time.Hour)}),
+			task(aiv1.RunStatus{LastActivityTime: at(time.Hour)}), task(aiv1.RunStatus{}),
+			task(aiv1.RunStatus{LastActivityTime: at(3 * time.Hour)})}, at(time.Hour)},
+		{"a deferral counts", []aiv1.AgentTask{task(aiv1.RunStatus{LastActivityTime: at(time.Hour)}), deferred}, at(time.Minute)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := summarize(&aiv1.AgentProject{}, c.tasks, now).LastActivityAt
+			if (got == nil) != (c.want == nil) || (got != nil && !got.Equal(c.want)) {
+				t.Fatalf("lastActivityAt = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

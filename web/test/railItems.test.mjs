@@ -117,6 +117,23 @@ test('railItems: a set is a trigger with its children, open when the route is in
   assert.deepEqual(openSets(inside), ['set:agents/jo'])
 })
 
+test('railItems: running first, then by last activity; active sets below, an empty set last', () => {
+  const at = (h) => new Date(Date.parse('2026-12-18T12:00:00Z') - h * 3600_000).toISOString()
+  const projects = [
+    project('aardvark'),
+    project('alpha', { lastActivityAt: at(24) }),
+    project('beta', { lastActivityAt: at(1) }),
+    project('gamma', { stages: { working: 1 }, lastActivityAt: at(30) }),
+    project('e1', { set: 'eta', lastActivityAt: at(24) }),
+    project('z1', { set: 'zeta', lastActivityAt: at(2) }),
+    project('z2', { set: 'zeta', stages: { working: 1 }, lastActivityAt: at(5) }),
+  ]
+  const sets = [set('alpha-set'), set('eta'), set('zeta')]
+  const g = railItems(input({ projects, projectSets: sets }))
+  assert.deepEqual(labels(g[1]), ['Projects', 'gamma', 'beta', 'alpha', 'aardvark', 'zeta', 'eta', 'alpha-set'])
+  assert.deepEqual(labels(find(g, 'zeta').children), ['z2', 'z1'])
+})
+
 test('railItems: a set with a False condition carries the problem', () => {
   const sets = [set('jo', { conditions: [{ type: 'Ready', status: 'False', reason: 'NoToken' }] })]
   assert.equal(find(railItems(input({ projectSets: sets })), 'jo').problem, 'NoToken')

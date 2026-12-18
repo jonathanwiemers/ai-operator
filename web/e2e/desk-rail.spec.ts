@@ -283,7 +283,8 @@ test.describe('project sets in the rail', () => {
       expect(Math.abs(geo.setGap - geo.rowGap)).toBeLessThanOrEqual(1)
       if (c.size.width < 760) expect(geo.height).toBeGreaterThanOrEqual(44)
 
-      // The order: explicit projects, the header, the children by name.
+      // The order: explicit projects, the header, the children running
+      // first, then by last activity, the one that never ran last.
       const order = await rail
         .locator('nav')
         .locator('[data-rail-set], a[href^="/projects/"]')
@@ -292,9 +293,9 @@ test.describe('project sets in the rail', () => {
         '/projects/team-a/shop',
         '/projects/team-b/a-project-with-a-rather-long-name.example',
         'set',
-        '/projects/team-a/docs',
-        '/projects/team-a/infra-cluster',
         '/projects/team-a/tools-pnpm',
+        '/projects/team-a/infra-cluster',
+        '/projects/team-a/docs',
       ])
       if (c.size.width < 760) {
         expect(await rail.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)

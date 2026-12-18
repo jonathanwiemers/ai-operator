@@ -32,7 +32,7 @@ areas:
       - internal/ui/decisions.go
 
   - name: Desk Overview and Inbox
-    description: The Overview with its project cards and the Inbox of what needs you.
+    description: The Overview with its project cards, the sidebar's project list and its order, and the Inbox of what needs you.
     paths:
       - web/src/views/Dashboard.vue
       - web/src/views/Inbox.vue
@@ -42,6 +42,10 @@ areas:
       - web/src/components/Now*.vue
       - web/src/overview.ts
       - web/src/inbox*.ts
+      - web/src/projectOrder.ts
+      - web/src/projectSets.ts
+      - web/src/railItems.ts
+      - web/src/projectCards.ts
       - internal/ui/overview.go
       - internal/ui/plan_inbox.go
       - internal/ui/problems.go

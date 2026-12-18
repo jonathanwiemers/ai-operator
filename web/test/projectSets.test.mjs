@@ -31,22 +31,62 @@ test('groupProjects: a set without children is kept', () => {
   assert.deepEqual(names(g.ungrouped), ['x'])
 })
 
-test('groupProjects: sets sorted by name, input order of ungrouped kept', () => {
+test('groupProjects: sets without activity by name, ungrouped by name', () => {
   const g = groupProjects(
     [project('z'), project('a'), project('y', { set: 'beta' }), project('x', { set: 'alpha' })],
     [set('beta'), set('alpha')],
   )
   assert.deepEqual(g.sets.map((s) => s.set.name), ['alpha', 'beta'])
-  assert.deepEqual(names(g.ungrouped), ['z', 'a'])
+  assert.deepEqual(names(g.ungrouped), ['a', 'z'])
   assert.deepEqual(names(g.sets[0].children), ['x'])
   assert.deepEqual(names(g.sets[1].children), ['y'])
 })
 
-test('groupProjects: no sets leaves the list as it is', () => {
+test('groupProjects: no sets keeps every project ungrouped', () => {
   const ps = [project('b'), project('a', { set: 'jo' })]
   const g = groupProjects(ps, [])
   assert.deepEqual(g.sets, [])
-  assert.deepEqual(g.ungrouped, ps)
+  assert.deepEqual(names(g.ungrouped), ['a', 'b'])
+})
+
+const hoursAgo = (h) => new Date(Date.parse('2026-12-18T12:00:00Z') - h * 3600_000).toISOString()
+
+test('groupProjects: running first, then by last activity, never ran last', () => {
+  const g = groupProjects(
+    [
+      project('aardvark'),
+      project('alpha', { lastActivityAt: hoursAgo(24) }),
+      project('beta', { lastActivityAt: hoursAgo(1) }),
+      project('delta', { stages: { failed: 1 }, lastActivityAt: hoursAgo(48) }),
+      project('gamma', { stages: { working: 1 }, lastActivityAt: hoursAgo(30) }),
+    ],
+    [],
+  )
+  assert.deepEqual(names(g.ungrouped), ['gamma', 'beta', 'alpha', 'delta', 'aardvark'])
+})
+
+test('groupProjects: a set with a running child before an earlier name, an empty set last', () => {
+  const g = groupProjects(
+    [
+      project('e1', { set: 'eta', lastActivityAt: hoursAgo(24) }),
+      project('e2', { set: 'eta', lastActivityAt: hoursAgo(20) }),
+      project('z1', { set: 'zeta', lastActivityAt: hoursAgo(2) }),
+      project('z2', { set: 'zeta', stages: { working: 1 }, lastActivityAt: hoursAgo(5) }),
+      project('n1', { set: 'never' }),
+    ],
+    [set('alpha'), set('eta'), set('never'), set('zeta')],
+  )
+  assert.deepEqual(g.sets.map((s) => s.set.name), ['zeta', 'eta', 'alpha', 'never'])
+  assert.deepEqual(names(g.sets[0].children), ['z2', 'z1'])
+  assert.deepEqual(names(g.sets[1].children), ['e2', 'e1'])
+})
+
+test('groupProjects: active sets by their first children', () => {
+  const g = groupProjects(
+    [project('a1', { set: 'a', lastActivityAt: hoursAgo(5) }), project('b1', { set: 'b', lastActivityAt: hoursAgo(1) })],
+    [set('a'), set('b')],
+  )
+  assert.deepEqual(g.sets.map((s) => s.set.name), ['b', 'a'])
 })
 
 test('setCountsLine: zero counts hidden but active', () => {

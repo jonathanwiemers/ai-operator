@@ -2780,6 +2780,10 @@ export interface ProjectSummary extends Cost {
   maxConcurrentRuns: number /* int32 */;
   pollInterval: string;
   lastSyncTime?: string;
+  /**
+   * LastActivityAt is the newest status.run.lastActivityTime of the project's tasks.
+   */
+  lastActivityAt?: string;
   usageLimits?: aiv1.UsageLimit[];
   engineUsage?: aiv1.EngineUsage[];
   engineCredits?: aiv1.EngineCredit[];
