@@ -55,22 +55,39 @@ test('running issues group under their milestone, loose last; unknown milestone 
   assert.deepEqual(cards[0].runningIssues[3].issues[0], { iid: 1, title: 'I1', step: 'build', stepSince: 't' })
 })
 
-test('three groups, each by name', () => {
-  const projects = ['d', 'c', 'b', 'a', 'z', 'y'].map((n) => proj(n))
-  const rows = [ms('c', 1, 'running'), ms('b', 1, 'running'), ms('z', 1, 'waiting', { queuePosition: 1 })]
-  const { cards, idle } = projectCards(projects, rows, [work('a', 1)], [inb('y'), inb('d')])
-  assert.deepEqual(names(cards), ['d', 'y', 'a', 'b', 'c', 'z'])
+test('cards: running first, then by lastActivityAt; needs-you is no tier', () => {
+  // gamma working now; delta needs you but ran two days ago; beta an hour
+  // ago; alpha yesterday — same cases as the milestone acceptance.
+  const projects = [
+    proj('alpha', { lastActivityAt: '2026-12-17T12:00:00Z' }),
+    proj('beta', { lastActivityAt: '2026-12-18T11:00:00Z' }),
+    proj('gamma', { stages: { working: 1 }, lastActivityAt: '2026-12-18T10:00:00Z' }),
+    proj('delta', { stages: { failed: 1 }, lastActivityAt: '2026-12-16T12:00:00Z' }),
+  ]
+  const rows = [
+    ms('gamma', 1, 'running'),
+    ms('alpha', 1, 'waiting', { queuePosition: 1 }),
+    ms('beta', 1, 'waiting', { queuePosition: 1 }),
+  ]
+  const { cards, idle } = projectCards(projects, rows, [], [inb('delta')])
+  assert.deepEqual(names(cards), ['gamma', 'beta', 'alpha', 'delta'])
+  assert.equal(cards[3].needsYou, 1)
   assert.deepEqual(names(idle), [])
 })
 
-test('idle: planned only and empty projects, no finishing count', () => {
-  const projects = [proj('c', { activeMilestones: 2 }), proj('b'), proj('a')]
+test('idle: by lastActivityAt, then name when none', () => {
+  const projects = [
+    proj('c', { activeMilestones: 2, lastActivityAt: '2026-12-17T12:00:00Z' }),
+    proj('b'),
+    proj('a', { lastActivityAt: '2026-12-18T08:00:00Z' }),
+    proj('aardvark'),
+  ]
   const { cards, idle } = projectCards(projects, [ms('a', 1, 'planned')], [], [inb('b', 'plan')])
   assert.deepEqual(cards, [])
-  assert.deepEqual(names(idle), ['a', 'b', 'c'])
+  assert.deepEqual(names(idle), ['a', 'c', 'aardvark', 'b'])
   assert.equal(idle[0].planned, 1)
   assert.equal('finishing' in idle[2], false)
-  assert.equal(idle[1].needsYou, 0)
+  assert.equal(idle[3].needsYou, 0)
 })
 
 test('suspended is kept', () => {

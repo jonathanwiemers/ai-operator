@@ -1,4 +1,5 @@
 import type { MilestoneProgress, MilestoneRow, MilestoneState, ProjectSummary, WorkingNow } from './generated/views.ts'
+import { compareProjects } from './projectOrder.ts'
 import type { InboxItem } from './types.ts'
 
 // Project cards (R4 of "Desk: Milestones and Issues first, a Timeline tab,
@@ -43,10 +44,6 @@ const UP_NEXT = 3
 const LOOSE = 'Loose issues'
 
 const key = (namespace: string, name: string) => `${namespace}/${name}`
-
-function byName(a: ProjectCard, b: ProjectCard): number {
-  return a.name.localeCompare(b.name) || a.namespace.localeCompare(b.namespace)
-}
 
 function group<T extends { namespace: string; project: string }>(rows: T[]): Map<string, T[]> {
   const out = new Map<string, T[]>()
@@ -93,11 +90,11 @@ export function projectCards(
   const ms = group(milestones)
   const ws = group(working)
   const ib = group(inbox)
-  const first: ProjectCard[] = []
-  const second: ProjectCard[] = []
-  const third: ProjectCard[] = []
+  const cards: ProjectCard[] = []
   const idle: ProjectCard[] = []
-  for (const p of projects) {
+  // Same order as the rail (projectOrder.ts): running first, then by
+  // lastActivityAt; which projects fold into Idle: is unchanged.
+  for (const p of [...projects].sort(compareProjects)) {
     const k = key(p.namespace, p.name)
     const rows = ms.get(k) ?? []
     const card = (m: MilestoneRow): CardMilestone => ({ iid: m.iid, title: m.title, state: m.state, progress: m.progress })
@@ -117,14 +114,11 @@ export function projectCards(
       planned: rows.filter((m) => m.state === 'planned').length,
       suspended: p.suspend,
     }
-    if (c.needsYou > 0) first.push(c)
-    else if (c.building.length > 0 || c.runningIssues.length > 0) second.push(c)
-    else if (c.upNext.length > 0 || c.moreQueued > 0) third.push(c)
-    else idle.push(c)
+    if (c.needsYou === 0 && c.building.length === 0 && c.runningIssues.length === 0 && c.upNext.length === 0 && c.moreQueued === 0) {
+      idle.push(c)
+    } else {
+      cards.push(c)
+    }
   }
-  first.sort(byName)
-  second.sort(byName)
-  third.sort(byName)
-  idle.sort(byName)
-  return { cards: [...first, ...second, ...third], idle }
+  return { cards, idle }
 }

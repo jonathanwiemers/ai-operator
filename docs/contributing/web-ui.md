@@ -1746,17 +1746,17 @@ Tailwind utilities and Nuxt UI, without scoped CSS. It is a
   `needsYou` (Inbox items without `kind: 'plan'`), `building` (running or
   paused milestones), `runningIssues` grouped under their milestone or
   *Loose issues*, `upNext` (waiting milestones by `queuePosition`, three, then
-  `moreQueued`), `planned`, `finishing` and `suspended`. Cards sort needs-you,
-  then building, then queued or paused, each by name; the rest come back as an
-  `idle` list for the "Idle:" line. `ProjectCards` is built from `UCard` (not
-  `UPageCard`), `UBadge` and `UButton` links; titles render as text. The card
-  title is the name in normal case, `text-base` semibold in `--text`, overriding the
-  global `h3` look with utilities. *Up next* is an `ol` with no browser
-  markers: a muted, right-aligned `tabular-nums` position column
-  (`data-card-position`), then the link. The card is a full-height column with
-  its footer on the bottom edge, and the footer links are `text-meta`. The cards
-  start 16 px under the tabs because the section loses its top margin on this
-  tab (`!mt-0`).
+  `moreQueued`), `planned`, `finishing` and `suspended`. Cards and the `idle`
+  list for the "Idle:" line follow `compareProjects` in `projectOrder.ts`
+  (running first, then by `lastActivityAt`); which projects go idle is
+  unchanged. `ProjectCards` is built from `UCard` (not `UPageCard`), `UBadge`
+  and `UButton` links; titles render as text. The card title is the name in
+  normal case, `text-base` semibold in `--text`, overriding the global `h3`
+  look with utilities. *Up next* is an `ol` with no browser markers: a muted,
+  right-aligned `tabular-nums` position column (`data-card-position`), then
+  the link. The card is a full-height column with its footer on the bottom
+  edge, and the footer links are `text-meta`. The cards start 16 px under the
+  tabs because the section loses its top margin on this tab (`!mt-0`).
   (`MilestoneSections`, which leaves *In progress* out here) sits below the
   cards. e2e: `overview-projects.spec.ts`; unit: `test/projectCards.test.mjs`.
 - *Cockpit* is `Cockpit.vue` with an empty scope, so `cockpitFeed`
@@ -3239,7 +3239,12 @@ The *Projects* group lists the explicit projects first, then each
 AgentProjectSet (`GET /api/v1/projectsets`, loaded with the projects) as
 an expandable item with its counts (active always, dormant, excluded and
 explicit when not zero) and last discovery under its name, its children
-inside it (`src/projectSets.ts`). A set is closed but on the pages of its
+inside it (`src/projectSets.ts`). Standalone projects, set children and
+the sets themselves are ordered by `compareProjects` in `projectOrder.ts`:
+running first (`projectDot` blue), then newer `lastActivityAt` (set in
+`summarize` from the tasks' `status.run.lastActivityTime`); projects
+without activity last by name. `GET /api/v1/projects` keeps its namespace
+and name order for other callers. A set is closed but on the pages of its
 children, where it opens by itself, also when the projects arrive after
 the menu (`openSets`); one the owner opened stays open. The set's header
 is a button (a `UNavigationMenu` trigger), and buttons centre their text

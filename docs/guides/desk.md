@@ -108,10 +108,9 @@ their own. Scheduled researches are managed with `kubectl`.
 
 - **The rail** on the left starts with [New plan](write-a-milestone.md#draft-it-in-the-desk)
   (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, code, flow and pauses across
-  projects, see [The Metrics page](budgets-and-spend.md#the-metrics-page); old `/costs` links open it), *Plans*, your projects with a status dot
-  (running, needs you, idle), a count of what needs you, the count of active
-  milestones, the researches, and how much
-  of each [engine's](../concepts/glossary.md#engine) usage window is used, with
+  projects, see [The Metrics page](budgets-and-spend.md#the-metrics-page); old `/costs` links open it), *Plans*, your projects
+  (running first, then by last activity; sets the same; each with a status dot, a needs-you count and active milestones),
+  the researches, and how much of each [engine's](../concepts/glossary.md#engine) usage window is used, with
   when it resets (*resets 14:05*, *resets Tue 09:00*, or *reset* once past). It ends in the
   [account menu](#the-account-menu).
 - **Breadcrumbs** lead back up from pages below the top level: *Overview* ›
@@ -167,8 +166,7 @@ see [Notifications and the Desk on your phone](notifications.md).
 
 ## Overview
 
-*Overview* (`/`) has the tabs *Projects | Timeline | Cockpit* and opens on *Projects*: one card per project. A card shows the project's name, a *Suspended* badge when it is, and *N need you* linking to its Cockpit. *Building now* lists the running or paused milestone with its progress and the issues running with their step; *Up next* the first three queued milestones, each with its place in the queue, and "N more"; the foot "N finishing" and "N planned without autopilot". Projects that
-need you come first, idle ones fold into one "Idle:" line, and *Recently done* sits below.
+*Overview* (`/`) has the tabs *Projects | Timeline | Cockpit* and opens on *Projects*: one card per project. A card shows the project's name, a *Suspended* badge when it is, and *N need you* linking to its Cockpit. *Building now* lists the running or paused milestone with its progress and the issues running with their step; *Up next* the first three queued milestones, each with its place in the queue, and "N more"; the foot "N finishing" and "N planned without autopilot". Cards list running projects first, then by last activity; idle ones fold into one "Idle:" line in that order, and *Recently done* sits below.
 
 The *Cockpit* tab is the [Cockpit](../concepts/glossary.md#cockpit) across all your projects:
 

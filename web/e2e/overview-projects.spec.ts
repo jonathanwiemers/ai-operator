@@ -1,9 +1,7 @@
-// The Overview's Projects tab (R5 of "Desk: Milestones and Issues first, a
-// Timeline tab, and what each project builds", D3 and D4): / opens on one
-// card per project that says what it builds now, what comes next and
-// whether it needs you; projects that need you first, then running ones,
-// then the rest with a queue; idle projects in one line
-// below, then Recently done across projects. Fixtures in
+// The Overview's Projects tab: / opens on one card per project that says
+// what it builds now, what comes next and whether it needs you; cards and
+// the Idle: line follow compareProjects (running first, then by
+// lastActivityAt); Recently done sits below. Fixtures in
 // e2e/fixtures/projectCards.ts. Run with npm run e2e (built UI, Chromium).
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -74,7 +72,7 @@ for (const width of [1280, 390]) {
     await expect(tabs(page).first()).toHaveAttribute('aria-current', 'page')
     await expect(page).toHaveURL(/:\d+\/$/)
 
-    // Needs you first, then the one with a queue; idle ones fold into a line.
+    // Running (shop) first, then by lastActivityAt (api); idle ones fold into a line.
     await expect(cards(page)).toHaveCount(2)
     await expect(cards(page).nth(0)).toHaveAttribute('data-project-card', 'team-a/shop')
     await expect(cards(page).nth(1)).toHaveAttribute('data-project-card', 'team-b/api')
@@ -140,11 +138,11 @@ for (const width of [1280, 390]) {
     }
     await expect(footer.nth(0)).toHaveAttribute('href', '/projects/team-a/shop')
 
-    // Idle: projects with nothing running or queued, each a link.
+    // Idle: newest activity first (docs an hour ago, blog yesterday), each a link.
     const idle = page.locator('main [data-projects-idle]')
-    await expect(idle).toHaveText(/^Idle:\s*blog,\s*docs$/)
-    await expect(idle.getByRole('link', { name: 'blog' })).toHaveAttribute('href', '/projects/team-c/blog')
+    await expect(idle).toHaveText(/^Idle:\s*docs,\s*blog$/)
     await expect(idle.getByRole('link', { name: 'docs' })).toHaveAttribute('href', '/projects/team-a/docs')
+    await expect(idle.getByRole('link', { name: 'blog' })).toHaveAttribute('href', '/projects/team-c/blog')
 
     // Recently done across projects, below the cards; In progress is not here.
     await expect(page.locator('main ul[aria-label="Recently done"]')).toContainText('Search')

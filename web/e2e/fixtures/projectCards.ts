@@ -3,11 +3,12 @@ import { ago } from './clock'
 import { openMilestones, overview } from './overview'
 import { inbox, projects } from './rail'
 
-// The Overview's Projects tab (overview-projects.spec.ts, R5 of "Desk:
-// Milestones and Issues first"): team-a/shop needs you (the default Inbox
-// is shop's), runs %12 with two issues running and has four milestones
-// queued; team-b/api has one queued only; team-a/docs is idle and
-// team-c/blog has only a done milestone still open.
+// The Overview's Projects tab (overview-projects.spec.ts): team-a/shop needs
+// you (the default Inbox is shop's), runs %12 with two issues running and
+// has four milestones queued; team-b/api has one queued only; team-a/docs
+// and team-c/blog are idle. stages and lastActivityAt are set per project
+// so the card order follows compareProjects (running first, then activity)
+// instead of inheriting shop's working stages from the rail fixture.
 
 const base = projects[0]!
 const project = (namespace: string, name: string, over: Partial<ProjectSummary> = {}): ProjectSummary => ({
@@ -18,14 +19,23 @@ const project = (namespace: string, name: string, over: Partial<ProjectSummary> 
   suspend: false,
   activeMilestones: 0,
   autopilots: [],
+  stages: {},
   ...over,
 })
 
 export const cardProjects: ProjectSummary[] = [
-  project('team-a', 'docs'),
-  project('team-c', 'blog', { activeMilestones: 1 }),
-  project('team-b', 'api', { suspend: true }),
-  project('team-a', 'shop', { activeMilestones: 2 }),
+  // Idle: docs last ran an hour ago, blog yesterday — Idle: line is docs, blog.
+  project('team-a', 'docs', { lastActivityAt: ago(60) }),
+  project('team-c', 'blog', { activeMilestones: 1, lastActivityAt: ago(60 * 24) }),
+  // Queued only; last activity five hours ago (after shop, before the idle ones).
+  project('team-b', 'api', { suspend: true, lastActivityAt: ago(60 * 5) }),
+  // Running now (blue dot); needs-you badge stays, but is no sort tier.
+  project('team-a', 'shop', {
+    activeMilestones: 2,
+    lastActivityAt: ago(2),
+    stages: { working: 1, review: 2, ci: 1, 'needs-input': 1, pending: 2 },
+    autopilots: base.autopilots,
+  }),
 ]
 
 const row = openMilestones.milestones[0]!
