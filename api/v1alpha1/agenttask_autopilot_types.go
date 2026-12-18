@@ -585,6 +585,12 @@ type AutopilotItem struct {
 	// +optional
 	ReadyAt *metav1.Time `json:"readyAt,omitempty"`
 
+	// MergeWaitSince is since when GitLab has not let the landing item merge
+	// though it passed the merge gate, with a status it should settle by
+	// itself (such as checking). After lifecycle.stallAfter it is held.
+	// +optional
+	MergeWaitSince *metav1.Time `json:"mergeWaitSince,omitempty"`
+
 	// AutoReReviews counts the rebases of this item that changed the
 	// reviewed change mechanically (the same commits, a small interdiff or
 	// one in files the default branch changed too), after which the

@@ -2194,7 +2194,12 @@ stateDiagram-v2
   is freed when the item merges or is skipped, when autopilot pauses over it,
   and when the agent merges the default branch into it (`mergeBase`): that
   head is reviewed and checked anew, and the item queues up again once it is
-  ready. The landing item does not count against `maxParallel` above a limit
+  ready. Waiting for GitLab in the lane has an end (`awaitMergeable`): with
+  CI state `None` and `ci_must_pass` nothing will start a pipeline, so the
+  item is held at once (`mergeRequest`); any other status GitLab should
+  settle by itself (`checking`, `ci_still_running`, …) is waited for at most
+  `lifecycle.stallAfter` since `items[].mergeWaitSince`, then held too. The
+  landing item does not count against `maxParallel` above a limit
   of 1, so a pending item can start while it lands; at 1 it counts, one issue
   at a time. The main-red fix does not use the lane. Owner `rebase` and
   `mergeBase` commands and the BaseFailing heal still act on any active item.

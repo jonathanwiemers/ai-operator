@@ -1702,6 +1702,13 @@ spec:
                           type: integer
                         mergeRequestURL:
                           type: string
+                        mergeWaitSince:
+                          description: |-
+                            MergeWaitSince is since when GitLab has not let the landing item merge
+                            though it passed the merge gate, with a status it should settle by
+                            itself (such as checking). After lifecycle.stallAfter it is held.
+                          format: date-time
+                          type: string
                         mergedAt:
                           description: |-
                             MergedAt is when autopilot recorded the merge; the newest one is the
@@ -2098,6 +2105,13 @@ spec:
                         format: int64
                         type: integer
                       mergeRequestURL:
+                        type: string
+                      mergeWaitSince:
+                        description: |-
+                          MergeWaitSince is since when GitLab has not let the landing item merge
+                          though it passed the merge gate, with a status it should settle by
+                          itself (such as checking). After lifecycle.stallAfter it is held.
+                        format: date-time
                         type: string
                       mergedAt:
                         description: |-

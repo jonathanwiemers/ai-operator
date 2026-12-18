@@ -247,11 +247,14 @@ The merge request's pipeline was canceled. It ends by itself like
 
 #### `mergeRequest`
 
-The merge request cannot be merged: someone pushed to the branch, it was closed or retargeted, it needs an approval, has unresolved discussions or conflicts, is a draft again, GitLab refused the merge, or a rebase changed more than a mechanical rebase may. The reason says which. For a rebase, the difference to the reviewed version is in a 🔁 note on the merge request.
+The merge request cannot be merged: someone pushed to the branch, it was closed or retargeted, it needs an approval, has unresolved discussions or conflicts, is a draft again, GitLab refused the merge, a rebase changed more than a mechanical rebase may, the project requires a pipeline but none ran for the change, or GitLab did not let it merge for [`lifecycle.stallAfter`](../reference/lifecycle-and-ci.md) though everything passed. The reason says which. For a rebase, the difference to the reviewed version is in a 🔁 note on the merge request.
 
 - Fix the merge request in GitLab (approve it, resolve its discussions or
   conflicts, mark it ready, let the bot merge), then `/agent resume`: the
   merge gate checks it again.
+- No pipeline ran: add a CI job that runs on every merge request, outside
+  the `.pre` and `.post` stages (GitLab creates no pipeline with only
+  those). Merge that, then `/agent rebase #N`.
 - `/agent rebase #N` or `/agent mergeBase #N`, as for `ciRed`.
 - `/agent skip #N`: the issue is skipped.
 

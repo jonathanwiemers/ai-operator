@@ -1076,6 +1076,10 @@ func (in *AutopilotItem) DeepCopyInto(out *AutopilotItem) {
 		in, out := &in.ReadyAt, &out.ReadyAt
 		*out = (*in).DeepCopy()
 	}
+	if in.MergeWaitSince != nil {
+		in, out := &in.MergeWaitSince, &out.MergeWaitSince
+		*out = (*in).DeepCopy()
+	}
 	if in.JobsRetry != nil {
 		in, out := &in.JobsRetry, &out.JobsRetry
 		*out = new(ItemJobsRetry)

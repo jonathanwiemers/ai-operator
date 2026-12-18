@@ -3,6 +3,7 @@ package controller
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,5 +143,75 @@ func TestAutopilotLandingRedAfterTheRebaseHoldsAndFreesTheLane(t *testing.T) {
 	e.wantLanding("#2 lands", 2, mr1, mr2)
 	if ap.PausedReason != "" {
 		t.Fatalf("the milestone is not paused: %+v", ap)
+	}
+}
+
+// A docs-only change whose CI rules leave no job: GitLab requires a pipeline
+// and none will start, so #1 must not keep the lane.
+func TestAutopilotLandingWithoutARequiredPipelineHoldsAndFreesTheLane(t *testing.T) {
+	e := newLaneEnv(t)
+	e.gl.NoMRPipelines = true
+	n1, mr1 := e.readyBehind(1, "ci_must_pass")
+	e.patchStatus(n1, func(s *aiv1.AgentTaskStatus) { s.CI = &aiv1.CIStatus{SHA: "sha-1", State: aiv1.CIStateNone} })
+	e.reconcile() // no pipeline can be started
+	_, mr2 := e.readyBehind(2, "mergeable")
+	e.reconcile()
+	h := e.wantHeld("no pipeline, but one is required", 1, aiv1.PauseMergeRequest)
+	if !strings.Contains(h.Reason, "no pipeline ran") || !strings.Contains(h.Reason, "`.pre`") {
+		t.Fatalf("the reason names the cause: %q", h.Reason)
+	}
+	e.reconcile()
+	if !slices.Equal(e.gl.Merged, []int64{mr2}) {
+		t.Fatalf("#2 lands while #1 is held, merged %v", e.gl.Merged)
+	}
+
+	// The CI rules are fixed and a pipeline passed: resume lands it.
+	e.patchStatus(n1, func(s *aiv1.AgentTaskStatus) { s.CI = &aiv1.CIStatus{SHA: "sha-1", State: aiv1.CIStateSuccess} })
+	e.gl.MRs[mr1].DetailedMergeStatus = "mergeable"
+	e.gl.AddNote(e.autopilot().TrackingIssueIID, gitlab.User{ID: 1, Username: "jonathan"}, "/agent resume #1")
+	e.reconcile()
+	e.reconcile()
+	if !slices.Equal(e.gl.Merged, []int64{mr2, mr1}) {
+		t.Fatalf("#1 lands after the resume, merged %v: %+v", e.gl.Merged, e.autopilot())
+	}
+}
+
+func TestAutopilotLandingWaitsForGitLabOnlyForAWhile(t *testing.T) {
+	e := newLaneEnv(t)
+	_, mr1 := e.readyBehind(1, "checking")
+	_, mr2 := e.readyBehind(2, "mergeable")
+	e.reconcile()
+	e.wantLanding("#1 waits for GitLab in the lane", 1)
+	e.gl.Clock = e.gl.Clock.Add(aiv1.DefaultStallAfter - time.Minute)
+	e.reconcile()
+	e.wantLanding("still within the limit", 1)
+
+	// GitLab settled and checks again later: the wait starts anew.
+	e.gl.MRs[mr1].DetailedMergeStatus = "need_rebase"
+	e.reconcile()
+	if it := e.autopilot().Items[0]; it.MergeWaitSince != nil {
+		t.Fatalf("a settled status ends the wait: %+v", it)
+	}
+	e.reconcile()
+	e.greenRebased(e.taskOf(1), 1)
+	e.gl.MRs[mr1].DetailedMergeStatus = "checking"
+	e.reconcile()
+	e.gl.Clock = e.gl.Clock.Add(2 * time.Minute)
+	e.reconcile()
+	e.wantLanding("a new wait", 1, mr1)
+
+	e.gl.Clock = e.gl.Clock.Add(aiv1.DefaultStallAfter)
+	tracking := e.autopilot().TrackingIssueIID
+	e.gl.NoteErrors = map[int64]error{tracking: &gitlab.Error{StatusCode: 500, Method: "POST", Path: "notes"}}
+	e.reconcileFailing()
+	e.wantLanding("the hold comment failed", 1, mr1)
+	e.gl.NoteErrors = nil
+	e.reconcile()
+	if h := e.wantHeld("GitLab never settled", 1, aiv1.PauseMergeRequest); !strings.Contains(h.Reason, `"checking"`) {
+		t.Fatalf("the reason names GitLab's status: %q", h.Reason)
+	}
+	e.reconcile()
+	if !slices.Equal(e.gl.Merged, []int64{mr2}) {
+		t.Fatalf("#2 lands, merged %v", e.gl.Merged)
 	}
 }

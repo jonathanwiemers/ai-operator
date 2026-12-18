@@ -290,3 +290,24 @@ func collectDecisions(is *gitlab.Issue, notes []gitlab.Note, botID int64) []aiv1
 	// Keep the newest (last) aiv1.MaxAutopilotItemDecisions.
 	return out[max(0, len(out)-aiv1.MaxAutopilotItemDecisions):]
 }
+
+// awaitMergeable handles a merge status GitLab should settle by itself,
+// though the gate passed. It reports whether to keep waiting. An item that
+// waits here holds the landing lane, so it is paused over at once when no
+// pipeline ran but GitLab requires one (nothing will start one), and else
+// after lifecycle.stallAfter.
+func (a *autopilot) awaitMergeable(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask) (bool, error) {
+	if ci := task.Status.CI; !a.spec.CI.Disabled && mr.DetailedMergeStatus == "ci_must_pass" && ci != nil && ci.State == aiv1.CIStateNone {
+		return false, a.pauseMR(ctx, it, fmt.Sprintf("no pipeline ran for the head of !%d (%s), but the project only merges with a successful one (\"Pipelines must succeed\"); "+
+			"the CI rules probably leave no job for this change. Add a job outside the `.pre` and `.post` stages that runs on every merge request, then rebase !%d", mr.IID, short(mr.SHA), mr.IID))
+	}
+	now, limit := a.r.now(), a.spec.Lifecycle.StallAfter.Duration
+	if it.MergeWaitSince == nil {
+		it.MergeWaitSince = &metav1.Time{Time: now}
+	}
+	if now.Sub(it.MergeWaitSince.Time) < limit {
+		return true, nil
+	}
+	err := a.pauseMR(ctx, it, fmt.Sprintf("!%d passed the merge gate, but GitLab has not let it merge for %s (it reports %q)", mr.IID, limit, mr.DetailedMergeStatus))
+	return err != nil, err // a failed pause is tried again on the next poll, not after another wait
+}

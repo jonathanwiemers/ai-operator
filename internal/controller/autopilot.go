@@ -655,8 +655,11 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 	glProject := a.spec.GitLab.Project
 	is, ok := a.issues[it.IID]
 	task := a.tasks[it.IID]
-	ready := false
+	ready, waits := false, false
 	defer func() {
+		if !waits {
+			it.MergeWaitSince = nil
+		}
 		// A new push or run, or a head that is not ready (any more): the
 		// item leaves the ready queue. The landing item keeps the lane while
 		// CI runs on its rebased head.
@@ -783,7 +786,9 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 	case "need_rebase":
 		return a.rebase(ctx, it, mr, task)
 	case "checking", "unchecked", "preparing", "approvals_syncing", "ci_still_running", "ci_must_pass":
-		return nil
+		var err error
+		waits, err = a.awaitMergeable(ctx, it, mr, task)
+		return err
 	case "conflict":
 		return a.mergeBase(ctx, it, mr, task, fmt.Sprintf("!%d has merge conflicts with the default branch", mr.IID))
 	case "not_approved":
@@ -846,8 +851,9 @@ func (a *autopilot) readyForCI(ctx context.Context, it *aiv1.AutopilotItem, mr *
 	} else if err := a.gl.CreateMergeRequestPipeline(ctx, glProject, mr.IID); err != nil {
 		if code := gitlab.StatusCode(err); code >= 400 && code < 500 {
 			// No merge request pipelines in this project (or no CI at all):
-			// nothing to wait for; the gate goes on with the ready MR.
-			a.log.Info("no merge request pipeline possible, merging without CI", "mr", mr.IID, "error", err.Error())
+			// nothing to wait for; the gate goes on with the ready MR. If the
+			// project requires a pipeline, awaitMergeable holds it.
+			a.log.Info("no merge request pipeline possible, going on without CI", "mr", mr.IID, "error", err.Error())
 			return nil
 		}
 		return fmt.Errorf("starting a pipeline for !%d: %w", mr.IID, err)
