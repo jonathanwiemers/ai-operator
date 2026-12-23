@@ -36,6 +36,7 @@ func TestInboxKeyAndCategory(t *testing.T) {
 		{"budgetWarning", with(func(it *InboxItem) {
 			it.Kind, it.Title, it.Reason = "budgetWarning", "Checkout", "80 % of the issue's budget of $20.00 spent"
 		}), "team/shop/budgetWarning/3/12/80 % of the issue's budget of $20.00 spent", "budget"},
+		{"lesson", with(func(it *InboxItem) { it.Kind, it.LessonID = "lesson", 7 }), "team/shop/lesson/7", ""},
 		{"open problem", with(func(it *InboxItem) { it.Kind, it.Reason = "problem", "question: Split #12?" }), "team/shop/problem/3/12/open", "problem"},
 		{"paused problem", with(func(it *InboxItem) { it.Kind, it.IssueIID, it.PauseKind = "problem", 0, aiv1.PauseKind("budget") }), "team/shop/problem/3//budget", "problem"},
 	}
@@ -53,9 +54,9 @@ func TestInboxKeyAndCategory(t *testing.T) {
 	if inboxKey(pause) == inboxKey(hold) {
 		t.Errorf("a hold and the milestone's pause over the issue share the key %q", inboxKey(hold))
 	}
-	reworded := cases[10].item
+	reworded := cases[11].item
 	reworded.Reason = "stuck: CI failed 3 times"
-	if inboxKey(reworded) != cases[10].key {
+	if inboxKey(reworded) != cases[11].key {
 		t.Errorf("a problem's key changed with its reason: %q", inboxKey(reworded))
 	}
 }

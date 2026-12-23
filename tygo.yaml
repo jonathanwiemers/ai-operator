@@ -111,6 +111,7 @@ packages:
       - followup.go
       - gitlab.go
       - issue.go
+      - lessons.go
       - loose.go
       - metrics.go
       - metrics_code.go

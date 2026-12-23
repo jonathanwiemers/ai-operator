@@ -346,4 +346,32 @@ FROM (VALUES
     (2, 32, 202, 1, 0, timestamptz '2026-10-29 07:00Z', 'security', 'minor', 'Theme name is not escaped', 'src/table/Table.vue', 9)
 ) AS f(ms, issue, mr, round, idx, at, reviewer, severity, title, file, line), shift;
 
+-- Proposals of the lessons runs: an open one of dev, and a dismissed and an
+-- accepted one of web. The accepted one became #40, so its metric after the
+-- merge is over #30 and #31: too early.
+DELETE FROM lesson_proposals WHERE namespace = 'research-dev';
+
+INSERT INTO lesson_proposals (namespace, project, run, created_at, title, target, files, change, why, evidence, metric,
+    state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid, expires_at)
+SELECT 'research-dev', project, 'seed', created + delta, title, target, files, change, why, evidence, metric,
+    state, by, decided + delta, reason, baseline, url, CASE WHEN issue > 0 THEN 'research-dev' ELSE '' END,
+    CASE WHEN issue > 0 THEN project ELSE '' END, issue, created + delta + interval '365 days'
+FROM (VALUES
+    ('web', timestamptz '2026-10-19 08:00Z', 'Handle errors of every API call', 'repo', ARRAY['CLAUDE.md'],
+     'Every call of the API client handles its error: show a message and keep the form.',
+     'Reviewers block on missing error handling in every milestone.',
+     '[{"ref": "E1", "kind": "finding", "text": "Missing error handling", "milestones": [1, 2, 3], "issues": [31, 40, 41]}]'::jsonb,
+     'blockingFindingsPerIssue', 'accepted', 'owner', timestamptz '2026-10-26 09:00Z', '',
+     '{"value": 1.8, "issues": 9, "milestones": 3}'::jsonb, 'https://gitlab.com/example/web/-/issues/40', 40),
+    ('web', '2026-10-19 08:00Z', 'Always ask before adding a dependency', 'operator', ARRAY['the implementer prompt'],
+     'Ask the owner before you add a dependency.', 'Three milestones had a question about a new package.',
+     '[{"ref": "E2", "kind": "question", "text": "May I add a date library?", "milestones": [1, 2, 3], "issues": [30]}]',
+     'needsInputPerMilestone', 'dismissed', 'owner', '2026-10-20 10:00Z', 'This would ask even more questions.', NULL, '', 0),
+    ('dev', '2026-10-28 08:00Z', 'Run the linter before each commit', 'repo', ARRAY['CLAUDE.md', 'README.md'],
+     'Run `make lint` before each commit and fix what it reports.', 'The lint job failed first in most red pipelines.',
+     '[{"ref": "E1", "kind": "ciJob", "text": "lint", "milestones": [3, 4, 5], "issues": [77, 78, 81]},
+       {"ref": "E4", "kind": "followUp", "text": "Lint in the pre-commit hook", "milestones": [4], "issues": []}]',
+     'fixCallsPerIssue', 'open', '', NULL, '', NULL, '', 0)
+) AS l(project, created, title, target, files, change, why, evidence, metric, state, by, decided, reason, baseline, url, issue), shift;
+
 COMMIT;

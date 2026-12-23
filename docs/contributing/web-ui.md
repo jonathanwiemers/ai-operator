@@ -146,6 +146,9 @@ The seed (namespace `research-dev`) has:
   (`…/projects/research-dev/web/milestones/2`). Running, paused and
   waiting rows, the strip's counts and *Working now* need spec tasks with
   autopilot status, e.g. an operator on a kind cluster.
+* lessons proposals (`lesson_proposals`): an open one in `dev`, and in `web`
+  a dismissed one and an accepted one that became #40, whose metric after the
+  merge is *too early*.
 
 The data is dated to the latest 08:00 UTC, so the pages look fresh, and
 `make research-seed` replaces it when run again. Apply
@@ -3415,7 +3418,9 @@ The server owns an Inbox item's identity and category: `InboxItem.key`
 (`inboxKey` in `internal/ui`, stable across loads) and `InboxItem.notify`
 (`notifyCategory`, empty for none). The web computes neither. A problem is
 keyed by milestone, issue and pause kind (`open` without one), never by its
-reason text. `pilotError` has no category and never notifies. The
+reason text. `pilotError` and `lesson` have no category and never notify. The `lesson`
+items come from the database, so only `GET /api/v1/inbox` has them, not the
+overview's count. The
 categories and their defaults are in
 [Notifications](../reference/notifications.md#categories).
 

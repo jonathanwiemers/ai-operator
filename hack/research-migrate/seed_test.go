@@ -280,3 +280,42 @@ func TestDevResearches(t *testing.T) {
 		t.Errorf("researches in research-dev.yaml %v, in the seed %v", names, seeded)
 	}
 }
+
+// The seed's lessons proposals: one open, one dismissed, and one accepted
+// whose issue has merged, with a baseline. Running it again replaces them.
+func TestSeedLessons(t *testing.T) {
+	st := storetest.New(t)
+	sql, err := os.ReadFile("../research-seed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, string(sql))
+	storetest.Exec(t, string(sql))
+	ctx, now := t.Context(), time.Now()
+	web := store.ProjectKey{Namespace: "research-dev", Name: "web"}
+	keys := []store.ProjectKey{{Namespace: "research-dev", Name: "dev"}, web}
+	open, err := st.OpenLessons(ctx, keys)
+	if err != nil || len(open) != 1 || len(open[0].Evidence) != 2 || now.Sub(open[0].CreatedAt) > store.LessonOpenFor {
+		t.Errorf("open: %+v, %v", open, err)
+	}
+	decided, err := st.DecidedLessons(ctx, keys, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]store.Lesson{}
+	for _, l := range decided {
+		states[l.State] = l
+	}
+	if d := states[store.LessonDismissed]; len(decided) != 2 || d.Reason == "" || d.DecidedBy == "" {
+		t.Fatalf("decided: %+v", decided)
+	}
+	a := states[store.LessonAccepted]
+	landed, err := st.LessonLanded(ctx, web, a.IssueIID, now)
+	if err != nil || landed == nil || len(a.Baseline) == 0 {
+		t.Fatalf("accepted: %+v, landed %v, %v", a, landed, err)
+	}
+	f, err := st.LessonFigure(ctx, web, a.Metric, landed.Add(time.Microsecond), now, now)
+	if err != nil || f.Issues != 2 || f.Value == nil || *f.Value != 0.5 {
+		t.Errorf("after: %+v, %v", f, err)
+	}
+}

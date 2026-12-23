@@ -66,6 +66,7 @@ const reason = 'muted min-w-0 text-meta [&[role=button]]:relative [&[role=button
             <b v-else-if="item.kind === 'pilotError'">Pilot write rejected</b>
             <b v-else-if="item.kind === 'escalation'">Milestone stuck</b>
             <b v-else-if="item.kind === 'dependency'">Renovate !{{ item.mr }}</b>
+            <b v-else-if="item.kind === 'lesson'">Lesson</b>
             <b v-else-if="item.issueIID">#{{ item.issueIID }}</b>
             {{ item.title }}
           </RouterLink>

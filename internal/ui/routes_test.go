@@ -162,6 +162,26 @@ func (f *storeSpy) PlanDecisionHistory(_ context.Context, namespace, project, _ 
 	return nil, nil
 }
 
+func (f *storeSpy) OpenLessons(_ context.Context, projects []store.ProjectKey) ([]store.Lesson, error) {
+	f.ask(projects...)
+	return nil, nil
+}
+
+func (f *storeSpy) DecidedLessons(_ context.Context, projects []store.ProjectKey, _ int64, _ int) ([]store.Lesson, error) {
+	f.ask(projects...)
+	return nil, nil
+}
+
+func (f *storeSpy) LessonLanded(_ context.Context, p store.ProjectKey, _ int64, _ time.Time) (*time.Time, error) {
+	f.ask(p)
+	return nil, nil
+}
+
+func (f *storeSpy) LessonFigure(_ context.Context, p store.ProjectKey, _ string, _, _, _ time.Time) (store.LessonFigure, error) {
+	f.ask(p)
+	return store.LessonFigure{}, nil
+}
+
 // secretObjects are the project ns/p with a milestone, an issue task, a plan
 // of the user's, and a set whose name the user may see but whose child ns/p
 // they may not.
@@ -216,7 +236,7 @@ func noGrantEnv(t *testing.T) (*testEnv, *storeSpy) {
 	spy := &storeSpy{}
 	s := env.server
 	s.costReads, s.milestoneRows, s.overviewSpend, s.milestoneDetails, s.pauses = spy, spy, spy, spy, spy
-	s.retroSpend, s.decisionReads, s.estimateReads, s.planDecisionReads = spy, spy, spy, spy
+	s.retroSpend, s.decisionReads, s.estimateReads, s.planDecisionReads, s.lessonReads = spy, spy, spy, spy, spy
 	s.SetResearchWriter(env.reader)
 	s.SetLogSource(fakeLogs{"ns/p-42-zq7/runner": "zq7 log\n", "ns/p-42-zq7/agent": "zq7 log\n"})
 	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}

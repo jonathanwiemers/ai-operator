@@ -542,9 +542,13 @@ export const FeatureNamePlans = "plans";
  */
 export const FeatureNameDependencies = "dependencies";
 /**
+ * FeatureNameLessons: the Lessons page, while a database is configured.
+ */
+export const FeatureNameLessons = "lessons";
+/**
  * Features of the UI.
  */
-export type FeatureName = typeof FeatureNameFactory | typeof FeatureNameResearch | typeof FeatureNameHistory | typeof FeatureNameChat | typeof FeatureNamePlans | typeof FeatureNameDependencies;
+export type FeatureName = typeof FeatureNameFactory | typeof FeatureNameResearch | typeof FeatureNameHistory | typeof FeatureNameChat | typeof FeatureNamePlans | typeof FeatureNameDependencies | typeof FeatureNameLessons;
 /**
  * FeaturesResponse is GET /api/v1/features.
  */
@@ -661,6 +665,139 @@ export interface IssueView extends MilestoneIssueRow {
   milestoneTitle: string;
   stored?: boolean;
   webURL: string;
+}
+
+//////////
+// source: lessons.go
+
+/**
+ * LessonsView is GET /api/v1/lessons: the proposals of the lessons runs of
+ * the projects the caller may see. Titles, changes, whys and evidence are
+ * untrusted agent text.
+ */
+export interface LessonsView {
+  /**
+   * Rows are the open proposals, then the decided ones, each newest first.
+   * A page after the first (?before=) has decided ones only.
+   */
+  rows: LessonRow[];
+  /**
+   * Older is the cursor of the next page, absent at the end.
+   */
+  older?: string;
+  /**
+   * Projects are the projects listed, sorted by namespace and name.
+   */
+  projects: LessonProject[];
+}
+/**
+ * LessonRow is one proposal.
+ */
+export interface LessonRow {
+  id: number /* int64 */;
+  namespace: string;
+  project: string;
+  createdAt: string;
+  title: string;
+  target: aiv1.LessonTarget;
+  /**
+   * Files are the files to change, or the AgentProject field.
+   */
+  files: string[];
+  change: string;
+  why: string;
+  evidence: LessonEvidence[];
+  metric: aiv1.LessonMetric;
+  state: 'open' | 'accepted' | 'dismissed' | 'expired';
+  /**
+   * DecidedBy is empty for an expired proposal.
+   */
+  decidedBy?: string;
+  decidedAt?: string;
+  reason?: string;
+  /**
+   * Issue is what an accepted proposal became, absent until it is created.
+   */
+  issue?: LessonIssue;
+  /**
+   * Baseline is the metric over the 30 days before the accept, After the
+   * one since the issue landed; accepted proposals only.
+   */
+  baseline?: LessonFigure;
+  after?: LessonAfter;
+}
+/**
+ * LessonEvidence is one item of the digest a proposal cites.
+ */
+export interface LessonEvidence {
+  ref: string;
+  kind: string;
+  text: string;
+  milestones: LessonLink[];
+  issues: LessonLink[];
+}
+/**
+ * LessonLink is a milestone or an issue of the proposal's project in GitLab.
+ */
+export interface LessonLink {
+  iid: number /* int64 */;
+  webURL: string;
+}
+/**
+ * LessonIssue is the issue of an accepted proposal. Namespace and Project
+ * name its AgentProject, absent when the caller may not see that one.
+ */
+export interface LessonIssue {
+  iid: number /* int64 */;
+  webURL: string;
+  namespace?: string;
+  project?: string;
+}
+/**
+ * LessonFigure is a proposal's metric over the issues merged in a range.
+ * Value is absent when there was nothing to divide by.
+ */
+export interface LessonFigure {
+  value?: number /* float64 */;
+  issues: number /* int64 */;
+  milestones: number /* int64 */;
+}
+/**
+ * LessonAfter is the metric since the proposal's issue landed: waiting until
+ * it does, tooEarly without a value while fewer than 5 issues have merged
+ * since, then measured.
+ */
+export interface LessonAfter extends LessonFigure {
+  state: 'waiting' | 'tooEarly' | 'measured';
+  landedAt?: string;
+}
+/**
+ * LessonProject is a project's lessons runs and what the caller may do.
+ */
+export interface LessonProject {
+  namespace: string;
+  name: string;
+  /**
+   * Enabled is spec.lessons.enabled.
+   */
+  enabled: boolean;
+  /**
+   * Running: a run is requested or going.
+   */
+  running: boolean;
+  lastRun?: string;
+  nextRun?: string;
+  lastOutcome?: string;
+  /**
+   * CanAct: the caller may accept and dismiss (a lessons owner with the
+   * steer grant).
+   */
+  canAct: boolean;
+  /**
+   * CanRun: the caller may start a run (CanAct, with chat), whether or not
+   * lessons are on or a run is going.
+   */
+  canRun: boolean;
 }
 
 //////////
@@ -2606,7 +2743,7 @@ export interface HistoryResponse {
 export interface InboxItem {
   namespace: string;
   project: string;
-  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency';
+  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency' | 'lesson';
   task?: string;
   /**
    * Plan is the ready plan's name (kind plan).
@@ -2619,6 +2756,10 @@ export interface InboxItem {
    * MR is the Renovate merge request's IID (kind dependency).
    */
   mr?: number /* int64 */;
+  /**
+   * LessonID is the open lessons proposal (kind lesson).
+   */
+  lessonID?: number /* int64 */;
   /**
    * PromptID is the open prompt (kind prompt); Reason is its kind.
    */

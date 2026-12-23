@@ -1201,6 +1201,14 @@ creates the issue and stores it (`SetLessonIssue`), or gives the claim back
 The UI may not write history, so the operator adds the `lesson.*` events
 (`SettleLessons`), keyed `lesson/<id>/<state>`, and expires proposals open
 for 30 days. An accepted one gets its event once it has its issue.
+`LessonFigure` (`store/lesson_metrics.go`) is a proposal's metric over the
+issues merged in a range, each measured whole; the baseline is that of the 30
+days before the accept. The figure after is of the proposal's own project from
+the landing of its issue (`LessonLanded`): its first `merged` event, or its
+`closed` event with a merge request when a human merged it. The UI computes it
+on each read of `GET /api/v1/lessons` and shows it from 5 merged issues on.
+Questions of issues without a milestone do not count in
+`needsInputPerMilestone`, as they are not in its divisor.
 
 **Review findings.** Every finding of a review round is one row of
 `review_findings`: for what (namespace, project, milestone, issue and MR

@@ -33,6 +33,8 @@ const (
 	// FeatureNameDependencies: the Dependencies page, while a project the
 	// user sees has spec.dependencyUpdates.enabled.
 	FeatureNameDependencies FeatureName = "dependencies"
+	// FeatureNameLessons: the Lessons page, while a database is configured.
+	FeatureNameLessons FeatureName = "lessons"
 )
 
 // FeaturesResponse is GET /api/v1/features.
@@ -41,8 +43,8 @@ type FeaturesResponse struct {
 }
 
 // features lists the sections the user may see: the factory with a factory
-// rule, research with a database and a research rule, chat with the writer
-// login and a chat grant.
+// rule, and with a database its history and lessons; research with a database
+// and a research rule; chat with the writer login and a chat grant.
 func (s *Server) features(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
 	out := []Feature{}
@@ -66,6 +68,9 @@ func (s *Server) features(w http.ResponseWriter, r *http.Request) {
 		}
 		if on {
 			out = append(out, Feature{Name: FeatureNameDependencies})
+		}
+		if s.cfg.Research.Enabled() {
+			out = append(out, Feature{Name: FeatureNameLessons})
 		}
 	}
 	if read, write := s.authz.ResearchAccess(p); read {

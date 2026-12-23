@@ -150,7 +150,9 @@ count also shows in the browser tab's title, as `(3) Desk`:
 - [companion](../concepts/glossary.md#companion-repository) merge requests
   ready for the owners to merge;
 - issues that spent 80 % of their own [budget](../concepts/glossary.md#budget);
-- a status write of the pilot that the cluster refused, for a day.
+- a status write of the pilot that the cluster refused, for a day;
+- open proposals of the lessons runs, until an owner decides or they expire.
+  They send no notification.
 
 A row opens where you act: the milestone's *Cockpit* with its card open and in view, or the task page.
 

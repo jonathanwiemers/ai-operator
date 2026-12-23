@@ -72,7 +72,7 @@ and leave out the cookie:
 |-----------------|---------|-------|
 | `GET /api/v1/me` | Your user name, your roles and the login mode. | login |
 | `GET /api/v1/about` | The Desk's version and the newest release of the operator's own project. | login |
-| `GET /api/v1/features` | The sections you may see: factory, history, chat, plans, research. | login |
+| `GET /api/v1/features` | The sections you may see: factory, history, chat, plans, dependencies, lessons, research. | login |
 | `GET /api/v1/gitlab` | Whether GitLab is set up and your account is connected. | login |
 | `GET /api/v1/push` and `PUT`, `DELETE /api/v1/push/subscription` | Whether push notifications are on, and a device's push subscription. See [Push API](push-api.md). | login |
 
@@ -254,7 +254,7 @@ the agent dropped. `available` is `false` without the history database.
 
 | Method and path | Purpose | Needs |
 |-----------------|---------|-------|
-| `GET /api/v1/inbox` | What needs you now: questions, prompts, proposals, pauses, failed runs, budget warnings. `handled` lists what closed in the last 7 days, at most 50 rows, newest first: closed prompts and the pilot's actions, with `kind` (`prompt` or `acted`), `closedReason`, `closedBy`, `by` and `at`. | see |
+| `GET /api/v1/inbox` | What needs you now: questions, prompts, proposals, pauses, failed runs, budget warnings and open lessons proposals (kind `lesson`, with `lessonID`; left out while the research database is not reachable). `handled` lists what closed in the last 7 days, at most 50 rows, newest first: closed prompts and the pilot's actions, with `kind` (`prompt` or `acted`), `closedReason`, `closedBy`, `by` and `at`. | see |
 | `GET /api/v1/events` | Server-sent events that say *what* changed (a project, a task, a research), without content. | login |
 | `GET /api/v1/stream` | The activity stream: comments, runs, pushes, CI, reviews, prompts, chat, decisions (`decision.recorded`), lesson proposals (`lesson.*`). `?project=`, `?milestone=`, `?issue=`, `?kinds=`, `?q=`. Comment bodies only with `conversation`. An event whose task is the Queue task or its pilot has `queue: true`; a chat event has `milestoneIID`, the milestone of its task. | see, research database |
 | `GET /api/v1/projects/{namespace}/{name}/history` | Activity per day: runs, merges, cost. `?days=` (1 to 90), `?tz=`. | see, research database |
@@ -267,6 +267,7 @@ the agent dropped. `available` is `false` without the history database.
 | `GET /api/v1/metrics/flow` | The issues merged in the range, each once at its latest merge: merged issues per bucket, the median wall time (first run start to merge) and median agent time (the sum of the issue's call durations), and the review and fix calls per merged issue. An issue counts whole, with its runs and calls before the range. It takes the parameters of `/api/v1/costs`; only the range and `?project=` apply. | see, research database |
 | `GET /api/v1/metrics/pauses` | The milestone pauses that started in the range: per bucket and kind, totals, open now, by kind, resolver and via, per project, and the ten longest with a link to the milestone (`?tab=pilot`, which opens its *Cockpit*). It takes the parameters of `/api/v1/costs`; only the range and `?project=` apply. `truncated` is set when more than 20000 pause events were found, and only the newest were read. | see, research database |
 | `GET /api/v1/metrics/versions` | How issues went under each prompt version (`prompts`, by project and role) and guide version (`guides`, by project) with a call in the range: first and last seen, issues and merged issues, review calls, blocking findings and fix calls per issue, and the cost per 100 merged lines. An issue counts under one version per role, the one that cost the most. `low` marks fewer than 5 merged issues. Newest first, at most 200 rows each. It takes the parameters of `/api/v1/costs`; only the range and `?project=` apply. | see, research database |
+| `GET /api/v1/lessons` | The proposals of the lessons runs in `rows`: open ones first, then the decided ones, newest first, 20 per page with `older` and `?before=`. `?project=<namespace>/<name>` narrows it. An accepted proposal has `issue`, `baseline` (its metric over the 30 days before) and `after` with `state`: `waiting` until the issue has merged, `tooEarly` while fewer than 5 issues have merged since, then `measured`. `value` is absent when there was nothing to divide by. `projects` has each project's `lastRun`, `nextRun`, `lastOutcome`, `enabled` and `running`, and whether you may decide (`canAct`: `steer` and an owner) and start a run (`canRun`: also `chat`). Without the research database `rows` is empty. | see |
 | `GET /api/v1/timeline` | When each issue ran, waited and was held, for one milestone or a time window. See [Timeline](#timeline). | see |
 
 The stream's `decision.recorded` event is a decision saved for an issue. It

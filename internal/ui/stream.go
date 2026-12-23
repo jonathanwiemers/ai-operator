@@ -591,7 +591,7 @@ func (t *HistoryTotals) add(d store.Day) {
 type InboxItem struct {
 	Namespace string `json:"namespace"`
 	Project   string `json:"project"`
-	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency'"`
+	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency' | 'lesson'"`
 	Task      string `json:"task,omitempty"`
 	// Plan is the ready plan's name (kind plan).
 	Plan         string `json:"plan,omitempty"`
@@ -600,6 +600,8 @@ type InboxItem struct {
 	ProposalID   int64  `json:"proposalID,omitempty"`
 	// MR is the Renovate merge request's IID (kind dependency).
 	MR int64 `json:"mr,omitempty"`
+	// LessonID is the open lessons proposal (kind lesson).
+	LessonID int64 `json:"lessonID,omitempty"`
 	// PromptID is the open prompt (kind prompt); Reason is its kind.
 	PromptID string     `json:"promptID,omitempty"`
 	Title    string     `json:"title"`
@@ -656,7 +658,8 @@ type HandledItem struct {
 
 // inbox lists what needs the user across the projects they may see: tasks
 // with questions, failed or blocked, the pilots' open proposals and paused
-// autopilots. It comes from the live state, not the history.
+// autopilots, from the live state, not the history. The open lessons
+// proposals come from the database.
 func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
 	visible, tasks, err := s.viewableInbox(r.Context(), p)
@@ -671,6 +674,7 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	items := append(inboxOf(visible, tasks, now), planInboxOf(visible, plans, p.Username)...)
+	items = append(items, s.lessonItems(r.Context(), visible)...)
 	writeJSON(w, http.StatusOK, InboxResponse{Items: items, Handled: handledOf(visible, tasks, now)})
 }
 
@@ -856,6 +860,8 @@ func inboxKey(it InboxItem) string {
 			at = strconv.FormatInt(it.At.Unix(), 10)
 		}
 		parts = append(parts, num(it.MR), at)
+	case "lesson":
+		parts = append(parts, num(it.LessonID))
 	case "problem":
 		kind := string(it.PauseKind)
 		if kind == "" {
@@ -867,7 +873,7 @@ func inboxKey(it InboxItem) string {
 }
 
 // notifyCategory is the notification category of it, empty for none
-// (pilotError).
+// (pilotError, lesson).
 func notifyCategory(it InboxItem) string {
 	switch it.Kind {
 	case "problem", "pause", "escalation", "dependency":
