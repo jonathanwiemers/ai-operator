@@ -441,6 +441,8 @@ func chatCommandAllowed(task aiv1.AgentTask, cmd chatcmd.Command) bool {
 		return true
 	case cmd.DependenciesCmd() && task.Spec.Type == aiv1.TaskTypeDependencies:
 		return true
+	case cmd.LessonsCmd() && task.Spec.Type == aiv1.TaskTypeLessons:
+		return true
 	case cmd.RestartCmd() && (task.Spec.Type == aiv1.TaskTypeImplement || task.Spec.Type == aiv1.TaskTypeSpec || task.Spec.Type == aiv1.TaskTypeCoordinate):
 		return true
 	default:

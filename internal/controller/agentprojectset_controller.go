@@ -138,10 +138,7 @@ func (r *AgentProjectSetReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	if err := r.List(ctx, &tasks, client.InNamespace(set.Namespace), client.HasLabels{LabelProject}); err != nil {
 		return ctrl.Result{}, err
 	}
-	counts := map[string]int{}
-	for _, t := range tasks.Items {
-		counts[t.Labels[LabelProject]]++
-	}
+	counts := countTasks(tasks.Items)
 	var plans aiv1.AgentPlanList
 	if err := r.List(ctx, &plans, client.InNamespace(set.Namespace)); err != nil {
 		return ctrl.Result{}, err

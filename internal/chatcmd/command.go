@@ -139,7 +139,7 @@ func Parse(body string) (Command, error) {
 		if (c.Action != "" || c.MR != 0) && (!slices.Contains(renovateActions, c.Action) || c.MR <= 0) {
 			return Command{}, fmt.Errorf("renovate takes nothing, or an action (%s) and mr > 0", strings.Join(renovateActions, ", "))
 		}
-	case "retry", "review", "pause", "start", "unstart", "endmilestone", "restart":
+	case "retry", "review", "pause", "start", "unstart", "endmilestone", "restart", "lessons":
 		if err := c.noArgs(); err != nil {
 			return Command{}, err
 		}
@@ -374,6 +374,12 @@ func (c Command) RestartCmd() bool {
 // it.
 func (c Command) DependenciesCmd() bool {
 	return c.Cmd == "renovate"
+}
+
+// LessonsCmd reports whether the command asks for a lessons run of the project
+// now (lessons); the Lessons task takes it.
+func (c Command) LessonsCmd() bool {
+	return c.Cmd == "lessons"
 }
 
 // Routing turns a use, effort or budget command into the GitLab routing

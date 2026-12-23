@@ -1716,6 +1716,39 @@ budget or answers without JSON fails the run and leaves `status.lessons` as
 it was, so `request` tells which run a result belongs to. A run that starts
 again after it wrote its result does not call again.
 
+### Lessons schedule
+
+`lessonsPhase` (`internal/controller/lessons.go`) runs in every full sync
+before the cleanup. Its errors go to the sync's errors and hold up nothing
+else; its database calls share 30 seconds (`lessonsDBTimeout`). In order:
+
+1. **Settle.** `SettleLessons` expires proposals and writes the missing
+   `lesson.*` events, also while lessons are off.
+2. **Off.** With `enabled: false` it clears `nextRun` and does not keep the
+   task, so the cleanup deletes it. Without a ready database it only keeps an
+   existing task.
+3. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
+4. **Record.** Once the run ended, it resolves the proposals' refs against the
+   digest, stores them with `InsertLessons` and clears the digest.
+5. **Schedule.** The first run is within 24 hours, at a hash of namespace and
+   name; each start, also a Run now or one with too little evidence, puts
+   `nextRun` 7 days later. A failed run waits for it too. A due run starts
+   when none is going and the usage cap does not hold.
+
+A digest in `spec.lessons` means the run is not recorded yet. It is cleared
+last, and a proposal is stored once per run (`<task UID>/<request>`) and
+title, so each step can repeat. The project's status is written after the
+phase: when that write is lost, `lastRun` and `nextRun` come from
+`requestedAt` and the outcome from the task. Writes to the task use an
+optimistic lock; on a conflict the next sync starts again.
+
+**Run now.** The Desk command `lessons` (`lessons_commands.go`) sets
+`nextRun` to now. The answer goes in the same write as the run request. While
+the cap holds, it names the end of the cap, and the run starts after it.
+
+`lessonsDue` turns a light poll into a full sync for a missing task, a
+waiting command, an ended run and a due one the cap does not hold.
+
 ## GitLab rate limit
 
 All GitLab API traffic of the operator, the runner pods and the UI server
@@ -4313,7 +4346,8 @@ behind, so a dormant child goes in three steps over later polls: the set sets
 child's next full sync deletes the hook and clears `WebhookRegistered`, and
 only then the set deletes the child, after a live check that it has no
 AgentTask. A hook that cannot be deleted keeps the child without a timeout.
-A child with a task is kept. A child whose project left the set's scope is
+A child with a task is kept; its Lessons task counts only while it has a run
+(`countTasks`), as a project keeps one for good. A child whose project left the set's scope is
 removed without waiting for `dormantAfter`. A done milestone
 closes on its next full sync, so it keeps the child active only until then.
 

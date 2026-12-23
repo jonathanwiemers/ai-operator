@@ -75,6 +75,12 @@ type AgentProjectReconciler struct {
 	// (--lessons-operator-project), normalized. Empty: lessons runs make no
 	// such proposals.
 	LessonsOperatorProject string
+	// LessonsDB, set with a research database, is where lessons runs get
+	// their evidence and keep their proposals. Nil: no project runs lessons.
+	LessonsDB LessonsDB
+	// HistoryRetention is how long the lessons' proposals and their history
+	// events are kept.
+	HistoryRetention time.Duration
 	// Version is the running operator's release (main.version); "dev" or
 	// empty is no release, so SelfProject's companions wait.
 	Version string
@@ -178,7 +184,8 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	// Steps that only time advances (infra retries, auto-resume, the main
 	// health interval, the hook recheck) run on full syncs, so at most
 	// webhook.fallbackInterval late then.
-	full := !receiving || r.fullSyncDue(&project, spec, lastDelivery, started) || r.dependenciesDue(ctx, &project, spec, started)
+	full := !receiving || r.fullSyncDue(&project, spec, lastDelivery, started) ||
+		r.dependenciesDue(ctx, &project, spec, started) || r.lessonsDue(ctx, &project, spec, started)
 
 	// A slow or rate-limiting GitLab must not hold the worker for long: the
 	// client's retries stop at this deadline, and the next poll goes on.
@@ -462,6 +469,7 @@ func (r *AgentProjectReconciler) sync(ctx context.Context, project *aiv1.AgentPr
 	dependenciesPhase{poll}.run(ctx)
 	releasePhase{poll}.run(ctx)
 	pilotPhase{poll}.run(ctx)
+	lessonsPhase{poll}.run(ctx)
 	if err := (cleanupPhase{poll}).run(ctx); err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 )
 
 // lessonsTask is a pending Lessons task far over maxRunsPerTask.
@@ -34,6 +35,16 @@ func TestLessonsTaskWaitsForTheUsageCap(t *testing.T) {
 	e.reconcile("shop-lessons")
 	if got := e.task("shop-lessons").Status; got.Phase != aiv1.TaskPhaseWaiting || e.hasPod("shop-lessons") {
 		t.Fatalf("phase %s: %s", got.Phase, got.Message)
+	}
+}
+
+func TestLessonsTaskTakesTheLessonsCommandOnly(t *testing.T) {
+	task := *lessonsTask()
+	if !chatCommandAllowed(task, chatcmd.Command{Cmd: "lessons"}) || chatCommandAllowed(task, chatcmd.Command{Cmd: "restart"}) {
+		t.Error("the Lessons task takes lessons only")
+	}
+	if task.Spec.Type = aiv1.TaskTypeDependencies; chatCommandAllowed(task, chatcmd.Command{Cmd: "lessons"}) {
+		t.Error("the Dependencies task does not take lessons")
 	}
 }
 

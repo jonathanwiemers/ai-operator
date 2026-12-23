@@ -177,6 +177,29 @@ func TestProjectSetRemovalLiveTaskCheck(t *testing.T) {
 	}
 }
 
+// A project keeps its Lessons task for good: only one with a run holds the
+// child.
+func TestProjectSetRemovalIgnoresAnIdleLessonsTask(t *testing.T) {
+	for name, tc := range map[string]struct {
+		request int64
+		gone    bool
+	}{"idle": {0, true}, "running": {1, false}} {
+		t.Run(name, func(t *testing.T) {
+			e := dormantShop(t)
+			e.hook("shop", 0, "", "")
+			task := &aiv1.AgentTask{Name: "shop-lessons", Namespace: "agents", Labels: map[string]string{LabelProject: "shop"},
+				Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeLessons, RunRequest: tc.request}}
+			if err := e.c.Create(context.Background(), task); err != nil {
+				t.Fatal(err)
+			}
+			e.poll()
+			if e.gone("shop") != tc.gone {
+				t.Fatalf("child gone = %v, want %v", !tc.gone, tc.gone)
+			}
+		})
+	}
+}
+
 func TestProjectSetRemovalConflictTriesAgain(t *testing.T) {
 	e := dormantShop(t)
 	e.hook("shop", 0, "", "")

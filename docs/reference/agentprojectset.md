@@ -155,6 +155,7 @@ A reason such as `removing: waiting for the project hook to be deleted` or
 `kept: 1 open task` says what the set does with a child it would remove.
 The set never removes a child that has an open task or a plan; a plan
 counts until it is deleted by hand or by the operator's plan retention. The
+project's `Lessons` task counts only while it has a run. The
 `kept:` reason names both, followed by why the set would remove the child:
 
 - `kept: 1 plan`: an active entry whose only work is its plan.

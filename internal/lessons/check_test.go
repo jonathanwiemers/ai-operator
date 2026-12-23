@@ -133,3 +133,19 @@ func TestLessonCheckTheAnswer(t *testing.T) {
 		t.Fatalf("an empty answer: %v %v", valid, dropped)
 	}
 }
+
+func TestSummary(t *testing.T) {
+	for want, res := range map[string]*aiv1.LessonsResult{
+		"0 proposals": {},
+		"1 proposal, 2 dropped: it has no title; it has no why": {Proposals: make([]aiv1.LessonProposal, 1),
+			Dropped: []string{"it has no title", "it has no why"}},
+		"3 proposals": {Proposals: make([]aiv1.LessonProposal, 3)},
+	} {
+		if got := Summary(res); got != want {
+			t.Errorf("Summary = %q, want %q", got, want)
+		}
+	}
+	if got := Summary(&aiv1.LessonsResult{Dropped: []string{strings.Repeat("ä", 2000)}}); len(got) > MaxOutcome+len("…") {
+		t.Errorf("%d bytes, status.lessons.lastOutcome would refuse it", len(got))
+	}
+}

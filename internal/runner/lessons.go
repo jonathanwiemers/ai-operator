@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/lessons"
-	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
 // maxLessonsDropped bounds the reasons in status.lessons.dropped: an answer
@@ -26,7 +24,7 @@ func (r *Runner) runLessons(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 	out := &Outcome{Result: aiv1.RunResultSucceeded}
 	if done := task.Status.Lessons; done != nil && done.Request == task.Spec.RunRequest {
 		// Cut off after the result was written: not paid for twice.
-		out.Summary = lessonsSummary(done)
+		out.Summary = lessons.Summary(done)
 		return out, nil
 	}
 	req := task.Spec.Lessons
@@ -70,7 +68,7 @@ func (r *Runner) runLessons(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 	if more := len(result.Dropped) - maxLessonsDropped; more > 0 {
 		result.Dropped = append(result.Dropped[:maxLessonsDropped], fmt.Sprintf("%d more", more))
 	}
-	out.Summary = lessonsSummary(result)
+	out.Summary = lessons.Summary(result)
 	s.done(agentResult(role, res, out.Summary), "costUSD", res.CostUSD, "proposals", len(result.Proposals), "dropped", len(result.Dropped))
 	return out, r.patchStatus(ctx, func(s *aiv1.AgentTaskStatus) { s.Lessons = result })
 }
@@ -93,16 +91,4 @@ func (r *Runner) lessonsCheckout(ctx context.Context, gl gitlab.API, glProject s
 		return "", err
 	}
 	return r.Mirror.run(ctx, false, "cat-file", "blob", ref+":CLAUDE.md")
-}
-
-// lessonsSummary is the run's outcome, e.g. "3 proposals, 1 dropped: …".
-func lessonsSummary(res *aiv1.LessonsResult) string {
-	out := fmt.Sprintf("%d proposals", len(res.Proposals))
-	if len(res.Proposals) == 1 {
-		out = "1 proposal"
-	}
-	if len(res.Dropped) > 0 {
-		out += fmt.Sprintf(", %d dropped: %s", len(res.Dropped), strings.Join(res.Dropped, "; "))
-	}
-	return textutil.Truncate(out, 990) // status.lessons.lastOutcome holds 1000
 }

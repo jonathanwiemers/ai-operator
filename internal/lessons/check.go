@@ -22,6 +22,10 @@ const (
 	MaxChange    = 2000
 	MaxWhy       = 1000
 
+	// MaxOutcome bounds an outcome in bytes: status.lessons.lastOutcome holds
+	// 1000 characters.
+	MaxOutcome = 990
+
 	maxFiles, maxPlace = 10, 255
 )
 
@@ -202,3 +206,15 @@ func unique(refs []string) []string {
 
 // quote shows a short piece of the agent's text in a reason.
 func quote(s string) string { return fmt.Sprintf("%q", textutil.Truncate(s, 80)) }
+
+// Summary is the outcome of a lessons run, e.g. "3 proposals, 1 dropped: …".
+func Summary(res *aiv1.LessonsResult) string {
+	out := fmt.Sprintf("%d proposals", len(res.Proposals))
+	if len(res.Proposals) == 1 {
+		out = "1 proposal"
+	}
+	if len(res.Dropped) > 0 {
+		out += fmt.Sprintf(", %d dropped: %s", len(res.Dropped), strings.Join(res.Dropped, "; "))
+	}
+	return textutil.Truncate(out, MaxOutcome)
+}

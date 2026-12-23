@@ -85,7 +85,7 @@ func (r *AgentProjectSetReconciler) removeChild(ctx context.Context, p *aiv1.Age
 	if err := r.APIReader.List(ctx, &plans, client.InNamespace(p.Namespace)); err != nil {
 		return false, fmt.Errorf("listing the plans of %s: %w", p.Name, err)
 	}
-	if n, m := len(tasks.Items), countPlans(plans.Items)[p.Name]; n > 0 || m > 0 {
+	if n, m := countTasks(tasks.Items)[p.Name], countPlans(plans.Items)[p.Name]; n > 0 || m > 0 {
 		e.Reason = keptReason(n, m, e.Reason)
 		return false, nil
 	}
@@ -102,6 +102,18 @@ func (r *AgentProjectSetReconciler) removeChild(ctx context.Context, p *aiv1.Age
 	}
 	log.FromContext(ctx).Info("Removed child AgentProject", "child", p.Name, "project", p.Spec.GitLab.Project)
 	return true, nil
+}
+
+// countTasks counts the tasks per project (LabelProject). An idle Lessons task
+// does not count: a project keeps one for good, so it is no work.
+func countTasks(tasks []aiv1.AgentTask) map[string]int {
+	counts := map[string]int{}
+	for i := range tasks {
+		if t := &tasks[i]; t.Spec.Type != aiv1.TaskTypeLessons || runBusy(t) {
+			counts[t.Labels[LabelProject]]++
+		}
+	}
+	return counts
 }
 
 // countPlans counts the plans per spec.projectRef. A plan being deleted

@@ -50,6 +50,10 @@ func TestParse(t *testing.T) {
 		{`{"cmd":"restart"}`, Command{Cmd: "restart"}, ""},
 		{`{"cmd":" Restart "}`, Command{Cmd: "restart"}, ""},
 		{`{"cmd":"restart","issue":3}`, Command{}, "restart takes no arguments"},
+		{`{"cmd":" Lessons "}`, Command{Cmd: "lessons"}, ""},
+		{`{"cmd":"lessons","issue":3}`, Command{}, "lessons takes no arguments"},
+		{`{"cmd":"lessons","text":"now"}`, Command{}, "lessons takes no prompt, option or text"},
+		{`{"cmd":"lessons","action":"go","mr":4}`, Command{}, "lessons takes no action or mr"},
 		{`{"cmd":" Renovate "}`, Command{Cmd: "renovate"}, ""},
 		{`{"cmd":"renovate","issue":3}`, Command{}, "renovate takes no arguments"},
 		{`{"cmd":"renovate","text":"foo"}`, Command{}, "renovate takes no prompt, option or text"},
@@ -284,6 +288,9 @@ func TestImplementOnlyAndRouting(t *testing.T) {
 	}
 	if c := (Command{Cmd: "renovate"}); !c.DependenciesCmd() || c.Queue() || c.ImplementOnly() || c.Autopilot() || c.ProposalOnly() || c.PromptCmd() || c.RevisitCmd() || c.DraftCmd() || c.RestartCmd() {
 		t.Error("renovate should be DependenciesCmd only")
+	}
+	if c := (Command{Cmd: "lessons"}); !c.LessonsCmd() || c.DependenciesCmd() || c.Queue() || c.ImplementOnly() || c.Autopilot() || c.ProposalOnly() || c.PromptCmd() || c.RevisitCmd() || c.DraftCmd() || c.RestartCmd() {
+		t.Error("lessons should be LessonsCmd only")
 	}
 	for _, cmd := range []string{"take", "pause", "restart"} {
 		if (Command{Cmd: cmd}).DependenciesCmd() {
