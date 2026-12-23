@@ -235,7 +235,8 @@ func (u *CallUsage) tokens() (in, out, cacheRead, cacheWrite int64) {
 }
 
 // MainModel is the model with the most output tokens, for calls whose
-// invocation set no model; "" if the engine reported no split.
+// configured model matches no reported one; "" if the engine reported no
+// split.
 func (u *CallUsage) MainModel() string {
 	if u == nil {
 		return ""

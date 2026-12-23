@@ -72,6 +72,17 @@ func (t *Table) Estimate(engine, model string, in, out, cacheRead, cacheWrite in
 	return aiv1.CostOf(aiv1.FormatCost(usd)), true
 }
 
+// Names reports whether the table prices model on engine by name, as
+// "<engine>/<model>" or the bare model, not by the engine's wildcard.
+func (t *Table) Names(engine, model string) bool {
+	if t == nil || model == "" {
+		return false
+	}
+	_, scoped := t.Models[engine+"/"+model]
+	_, bare := t.Models[model]
+	return scoped || bare
+}
+
 func (t *Table) lookup(engine, model string) (Price, bool) {
 	keys := []string{engine + "/" + model, model, engine + "/*"}
 	if model == "" {

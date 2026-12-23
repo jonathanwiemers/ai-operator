@@ -249,3 +249,35 @@ func TestCallCostLevers(t *testing.T) {
 		t.Errorf("empty row: %d NULL columns, %v; want 4", nulls, err)
 	}
 }
+
+// requested_model is stored as given, empty as NULL, and read back through
+// the spend read path of a run's calls.
+func TestCallRequestedModel(t *testing.T) {
+	s := storetest.New(t)
+	ctx := t.Context()
+	at, exp := time.Now().Add(-time.Hour).Truncate(time.Second), time.Now().Add(24*time.Hour)
+	mk := func(key string, seq int64, model, requested string) store.Call {
+		return store.Call{Key: key, At: at, Namespace: "agents", Project: "p", Task: "t", Run: 1, Seq: seq, Kind: "implement",
+			Engine: "claude", Model: model, RequestedModel: requested, CostSource: "unknown", ExpiresAt: exp}
+	}
+	if _, err := s.InsertCalls(ctx, []store.Call{mk("alias", 1, "claude-opus-5-6", "opus"), mk("pinned", 2, "claude-opus-5-5", "")}); err != nil {
+		t.Fatal(err)
+	}
+	var nulls int
+	if err := s.Pool().QueryRow(ctx, "SELECT count(*) FROM agent_calls WHERE requested_model IS NULL AND key = 'pinned'").Scan(&nulls); err != nil || nulls != 1 {
+		t.Errorf("pinned row: requested_model NULL rows %d, %v; want 1", nulls, err)
+	}
+	sp, err := s.Spend(ctx, store.SpendScope{Namespace: "agents", Project: "p", Task: "t", Run: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range sp.Children {
+		if c.Call != nil {
+			got[c.Call.Model] = c.Call.RequestedModel
+		}
+	}
+	if len(got) != 2 || got["claude-opus-5-6"] != "opus" || got["claude-opus-5-5"] != "" {
+		t.Errorf("requested models read back %v; want opus for claude-opus-5-6, none for claude-opus-5-5", got)
+	}
+}

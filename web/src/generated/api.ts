@@ -4578,11 +4578,18 @@ export interface AgentCall {
   role?: string;
   engine: Engine;
   /**
-   * Model is the configured model, or the reported main model when the
-   * engine picked it.
+   * Model is the model that ran, as the engine reports it; the configured
+   * model when the engine reports none.
    * +optional
    */
   model?: string;
+  /**
+   * RequestedModel is the configured model when it differs from Model,
+   * the model that ran, e.g. "opus". Empty when they agree or the engine
+   * reported no models.
+   * +optional
+   */
+  requestedModel?: string;
   /**
    * +optional
    */

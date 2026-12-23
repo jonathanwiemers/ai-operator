@@ -722,7 +722,7 @@ func Calls(old, cur *aiv1.AgentTask) []store.Call {
 func StoreCall(c aiv1.AgentCall) store.Call {
 	call := store.Call{At: c.At.Time,
 		Run: c.Run, Seq: c.Seq, Kind: c.Kind, Role: c.Role, Engine: string(c.Engine), Model: c.Model,
-		Effort: c.Effort, Resumed: c.Resumed, FallbackFrom: string(c.FallbackFrom),
+		RequestedModel: c.RequestedModel, Effort: c.Effort, Resumed: c.Resumed, FallbackFrom: string(c.FallbackFrom),
 		InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
 		CacheReadTokens: c.CacheReadTokens, CacheWriteTokens: c.CacheWriteTokens,
 		CostSource: c.CostSource, Turns: c.Turns, DurationMS: c.DurationMS,
@@ -758,11 +758,17 @@ func StoreCall(c aiv1.AgentCall) store.Call {
 // Estimate prices c from table when its cost is unknown and it has tokens:
 // the cost becomes the estimate, the source estimated. Reported costs and
 // calls without tokens or price stay as they are; a nil table prices none.
+// The table is keyed by configured models: a model that ran without a price
+// of its own is priced as the requested model when the table names that.
 func Estimate(c *store.Call, table *pricing.Table) {
 	if c.CostSource != aiv1.CostUnknown {
 		return
 	}
-	if usd, ok := table.Estimate(c.Engine, c.Model, c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens); ok {
+	model := c.Model
+	if !table.Names(c.Engine, model) && table.Names(c.Engine, c.RequestedModel) {
+		model = c.RequestedModel
+	}
+	if usd, ok := table.Estimate(c.Engine, model, c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens); ok {
 		c.CostUSD, c.CostSource = &usd, aiv1.CostEstimated
 	}
 }

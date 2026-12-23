@@ -991,3 +991,32 @@ func TestWrapGitLabKeepsStats(t *testing.T) {
 		t.Fatal("stats invented")
 	}
 }
+
+// StoreCall carries the requested model; Estimate prices a model that ran
+// without a price of its own as the requested model, and a priced model
+// that ran as itself.
+func TestRequestedModelStoreAndEstimate(t *testing.T) {
+	prices, err := pricing.Parse([]byte(`models: {"cursor/fast": {input: 1, output: 10}, "cursor/fast-2": {input: 2, output: 20}, "cursor/*": {input: 100, output: 100}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(model, requested string) store.Call {
+		c := StoreCall(aiv1.AgentCall{Engine: aiv1.EngineCursor, Model: model, RequestedModel: requested,
+			CostSource: aiv1.CostUnknown, InputTokens: 1e6, OutputTokens: 1e6})
+		Estimate(&c, prices)
+		return c
+	}
+	for _, tc := range []struct {
+		name, model, requested string
+		want                   float64
+	}{
+		{"unpriced model, priced request", "fast-2025-12", "fast", 11},
+		{"priced model", "fast-2", "fast", 22},
+		{"neither priced: the engine's wildcard", "slow-1", "slow", 200},
+	} {
+		c := call(tc.model, tc.requested)
+		if c.RequestedModel != tc.requested || c.CostSource != aiv1.CostEstimated || c.CostUSD == nil || *c.CostUSD != tc.want {
+			t.Errorf("%s: requested %q, %v %v; want %q, estimated %v", tc.name, c.RequestedModel, c.CostSource, c.CostUSD, tc.requested, tc.want)
+		}
+	}
+}

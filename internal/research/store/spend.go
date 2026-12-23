@@ -599,7 +599,8 @@ const callColumns = `id, key, at, namespace, project, coalesce(milestone_iid, 0)
 	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd::float8, cost_source,
 	turns, duration_ms, models, subagent_calls, context_series, subagent_turns, expires_at, read_gate_blocks,
 	checkpoint, checkpoint_sha, lines_added, lines_deleted, step_gate_nudges, token_basis,
-	coalesce(arm, ''), coalesce(step_session, ''), tool_results, coalesce(base_context_tokens, 0)`
+	coalesce(arm, ''), coalesce(step_session, ''), tool_results, coalesce(base_context_tokens, 0),
+	coalesce(requested_model, '')`
 
 func scanCall(row pgx.Row) (Call, error) {
 	var c Call
@@ -608,7 +609,7 @@ func scanCall(row pgx.Row) (Call, error) {
 		&c.FallbackFrom, &c.InputTokens, &c.OutputTokens, &c.CacheReadTokens, &c.CacheWriteTokens, &c.CostUSD,
 		&c.CostSource, &c.Turns, &c.DurationMS, &c.Models, &c.SubagentCalls, &c.ContextSeries, &c.SubagentTurns,
 		&c.ExpiresAt, &c.ReadGateBlocks, &c.Checkpoint, &c.CheckpointSHA, &c.LinesAdded, &c.LinesDeleted, &c.StepGateNudges, &c.TokenBasis,
-		&c.Arm, &c.StepSession, &c.ToolResults, &c.BaseContextTokens)
+		&c.Arm, &c.StepSession, &c.ToolResults, &c.BaseContextTokens, &c.RequestedModel)
 	return c, err
 }
 

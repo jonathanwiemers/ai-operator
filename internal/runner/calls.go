@@ -2,6 +2,8 @@ package runner
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -44,8 +46,11 @@ func agentCall(engine aiv1.Engine, inv Invocation, res *Result, start, end time.
 	if u == nil {
 		return c
 	}
-	if c.Model == "" {
-		c.Model = u.MainModel()
+	if ran := ranModel(inv.Model, u); ran != "" {
+		c.Model = ran
+		if inv.Model != "" && inv.Model != ran {
+			c.RequestedModel = inv.Model
+		}
 	}
 	// The sum of the models when there are any: one basis with c.Models.
 	// The cost stays total_cost_usd.
@@ -70,6 +75,31 @@ func agentCall(engine aiv1.Engine, inv Invocation, res *Result, start, end time.
 		}
 	}
 	return c
+}
+
+// ranModel is the reported model that ran for a call configured with
+// configured: the configured model when it was reported as is, else the
+// reported model that names it as a dash-separated token ("opus" in
+// "claude-opus-5-6"), else the main model. "" when the engine reported no
+// models.
+func ranModel(configured string, u *CallUsage) string {
+	for _, m := range u.Models {
+		if strings.EqualFold(m.Model, configured) {
+			return m.Model
+		}
+	}
+	want := strings.ToLower(configured)
+	if i := strings.IndexByte(want, '['); i >= 0 {
+		want = want[:i] // "opus[1m]": the context suffix names no model
+	}
+	if want != "" {
+		for _, m := range u.Models {
+			if slices.Contains(strings.Split(strings.ToLower(m.Model), "-"), want) {
+				return m.Model
+			}
+		}
+	}
+	return u.MainModel()
 }
 
 // recordCall adds a call to the pending ones and writes them to the status

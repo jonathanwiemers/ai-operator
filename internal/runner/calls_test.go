@@ -362,3 +362,34 @@ func TestAgentCallSetsTokenBasis(t *testing.T) {
 		}
 	}
 }
+
+// A call records the model that ran and, when it differs, the configured
+// one: an alias resolves to the reported model of its family, a pinned ID
+// stays as is even when a subagent wrote more, and a call without a split
+// keeps the configured model.
+func TestAgentCallRecordsModelThatRan(t *testing.T) {
+	start := time.Now()
+	split := func(models ...ModelUsage) *Result { return &Result{CallUsage: &CallUsage{Models: models}} }
+	opus6 := ModelUsage{Model: "claude-opus-5-6", OutputTokens: 10}
+	opus5 := ModelUsage{Model: "claude-opus-5-5", OutputTokens: 10}
+	haiku := ModelUsage{Model: "claude-haiku-5-5", OutputTokens: 500}
+	for _, tc := range []struct {
+		name, configured string
+		res              *Result
+		model, requested string
+	}{
+		{"alias", "opus", split(haiku, opus6), "claude-opus-5-6", "opus"},
+		{"alias with context suffix", "opus[1m]", split(haiku, opus6), "claude-opus-5-6", "opus[1m]"},
+		{"pinned ID", "claude-opus-5-5", split(opus5, haiku), "claude-opus-5-5", ""},
+		{"pinned ID other case", "Claude-Opus-5-5", split(haiku, opus5), "claude-opus-5-5", "Claude-Opus-5-5"},
+		{"no split", "opus", &Result{CallUsage: &CallUsage{OutputTokens: 5}}, "opus", ""},
+		{"no usage", "opus", &Result{}, "opus", ""},
+		{"no configured model", "", split(opus6, haiku), "claude-haiku-5-5", ""},
+		{"no match", "gpt-5", split(opus6, haiku), "claude-haiku-5-5", "gpt-5"},
+	} {
+		c := agentCall(aiv1.EngineClaude, Invocation{Kind: aiv1.CallKindImplement, Model: tc.configured}, tc.res, start, start)
+		if c.Model != tc.model || c.RequestedModel != tc.requested {
+			t.Errorf("%s: model %q, requested %q; want %q, %q", tc.name, c.Model, c.RequestedModel, tc.model, tc.requested)
+		}
+	}
+}

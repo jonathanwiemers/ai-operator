@@ -91,3 +91,18 @@ func TestParseIsStrict(t *testing.T) {
 		t.Errorf("a missing file loaded")
 	}
 }
+
+func TestNames(t *testing.T) {
+	tab, err := load(t, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for model, want := range map[string]bool{"auto": true, "gpt-5": true, "sonnet-5": false, "": false} {
+		if got := tab.Names("cursor", model); got != want {
+			t.Errorf("Names(cursor, %q) = %v, want %v", model, got, want)
+		}
+	}
+	if (*Table)(nil).Names("cursor", "auto") {
+		t.Error("a nil table names a model")
+	}
+}
