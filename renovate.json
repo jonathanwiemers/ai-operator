@@ -1,6 +1,26 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [":dependencyDashboard", ":semanticCommits", "group:allNonMajor"],
+  "packageRules": [
+    {
+      "description": "Hold the Kubernetes libraries on the minor of the released controller-runtime: 0.25 needs k8s.io 0.37 and structured-merge-diff v6, k8s.io 0.38 moved to v7 and does not compile with it. Raise the bound together with controller-runtime.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["k8s.io/api", "k8s.io/apiextensions-apiserver", "k8s.io/apimachinery", "k8s.io/client-go"],
+      "allowedVersions": "<0.38.0"
+    },
+    {
+      "description": "k8s.io/kube-openapi has no releases, only digests: it has to be the commit controller-runtime and k8s.io/* require, so go mod moves it with them.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["k8s.io/kube-openapi"],
+      "enabled": false
+    },
+    {
+      "description": "vue-tsc (3.4.4 and older) cannot run on the native TypeScript 7 (typescript/lib/tsc is not exported): hold typescript below 7 until a vue-tsc release supports it.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
