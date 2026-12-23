@@ -21,6 +21,7 @@ func TestStreamKindsPartition(t *testing.T) {
 		history.KindProblemOpened, history.KindProblemResolved, history.KindHoldSet, history.KindHoldCleared, history.KindPilotActed,
 		history.KindItemSkipped, history.KindMilestoneStarted,
 		history.KindDecisionRecorded,
+		history.KindLessonProposed, history.KindLessonAccepted, history.KindLessonDismissed, history.KindLessonExpired,
 	}
 	all = append(all, chatStreamKinds...)
 	for _, k := range pilotKinds {

@@ -1192,6 +1192,16 @@ tokens is stored with an unknown cost, never $0. Research calls expire with
 the history retention, not the research's own, so a research run's cost
 outlives its result in `research_runs`.
 
+**Lesson proposals.** `lesson_proposals` holds the proposals of the lessons
+runs (`store/lessons.go`). The UI decides them in the database itself, with a
+column-level right: each decision is one conditional `UPDATE`, so of two
+accepts one wins. An accept first claims the proposal (`AcceptLesson`), then
+creates the issue and stores it (`SetLessonIssue`), or gives the claim back
+(`ReopenLesson`). A claim without an issue can be taken over after a minute.
+The UI may not write history, so the operator adds the `lesson.*` events
+(`SettleLessons`), keyed `lesson/<id>/<state>`, and expires proposals open
+for 30 days. An accepted one gets its event once it has its issue.
+
 **Review findings.** Every finding of a review round is one row of
 `review_findings`: for what (namespace, project, milestone, issue and MR
 IIDs, task, run, round), who found it (`reviewer`), and what (`severity`,
@@ -4503,7 +4513,8 @@ after every read-only run); the boundary is the agent container itself.
 account that can only read AgentProjects and AgentTasks (and AgentResearches;
 with `ui.research.allowCreate` also create and delete them in one
 namespace), so a flaw in it exposes task status, not credentials. Its
-database login is the read-only reader. Users log in with OIDC (code flow with
+database login is the reader, which writes only the push tables and the
+decision on a lesson proposal. Users log in with OIDC (code flow with
 PKCE); their roles grant access per project, nothing is visible without a
 rule. Sessions are encrypted cookies: the user name and roles in one, the
 provider's refresh token in another ([session model](#desk-session-model)). Without

@@ -123,6 +123,10 @@ export type StreamKind =
   | 'hold.cleared'
   | 'pilot.acted'
   | 'decision.recorded'
+  | 'lesson.proposed'
+  | 'lesson.accepted'
+  | 'lesson.dismissed'
+  | 'lesson.expired'
 
 // StreamEventData is a stream event's data (Go: map[string]any): the keys
 // of all kinds.
@@ -200,6 +204,13 @@ export interface StreamEventData {
   id?: string
   choice?: string
   supersedes?: string
+  // lesson.*: the proposal, what it changes (repo or operator) and the metric
+  // it should move; lesson.accepted also by and issueURL, lesson.dismissed by
+  // and reason. Untrusted agent text.
+  lessonID?: number
+  target?: string
+  metric?: string
+  issueURL?: string
 }
 
 export type SpendLevel = 'milestone' | 'issue' | 'run' | 'call'

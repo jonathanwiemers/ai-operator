@@ -53,7 +53,7 @@ type StreamPage struct {
 
 // Every event kind belongs to one tab of a milestone: pilotKinds to Pilot
 // (questions, pauses, what the pilot did, the owners' messages, decisions,
-// the retrospective), runtimeKinds to Stream (runs, pushes, CI, reviews,
+// lessons, the retrospective), runtimeKinds to Stream (runs, pushes, CI, reviews,
 // merges). web/src/stream.ts mirrors both lists.
 var (
 	pilotKinds = []string{history.KindPromptPosted, history.KindPromptAnswered, history.KindPromptClosed,
@@ -62,7 +62,8 @@ var (
 		history.KindRetrospective, history.KindReleaseDecided, history.KindReleaseStarted, history.KindReleaseEnded,
 		history.KindProblemOpened, history.KindProblemResolved, history.KindHoldSet, history.KindHoldCleared,
 		history.KindPilotActed, history.KindMilestoneStarted,
-		history.KindDecisionRecorded}
+		history.KindDecisionRecorded, history.KindLessonProposed, history.KindLessonAccepted,
+		history.KindLessonDismissed, history.KindLessonExpired}
 	runtimeKinds = []string{history.KindRunStarted, history.KindRunFinished, history.KindPush, history.KindCI, history.KindCIStarted,
 		history.KindReview, history.KindMerged, history.KindClosed, history.KindItemSkipped, history.KindCheckpoint}
 )

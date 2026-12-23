@@ -1,6 +1,7 @@
 import { eventMessage, messagePhase } from './chatView.ts'
 import { ciLabel, ciTone, plural, type Tone } from './format.ts'
 import { promptOpen, promptStatus, shortStatus } from './promptCard.ts'
+import { lessonEventBadge } from './lessonEvents.ts'
 import { releaseEventBadge } from './releaseEvents.ts'
 import { groupSummary, promptForEvent, streamActor, type CockpitScope, type CockpitStep, type StepActor } from './stream.ts'
 import type { CIState, PromptView, StreamEvent, StreamKind } from './types.ts'
@@ -124,6 +125,7 @@ export type StepBadge = { label: string; tone: Tone }
 export type BadgeContext = { prompts?: PromptView[] }
 
 const badge = (label: string, tone: Tone): StepBadge => ({ label, tone })
+const lessonBadge = (e: StreamEvent): StepBadge => lessonEventBadge(e) ?? badge('lesson', 'neutral')
 
 // kindBadge is the badge of each kind, in the words and tone of its card
 // (EventCard), or the kind's name in neutral where it has no state. A
@@ -170,6 +172,10 @@ const kindBadge: Record<StreamKind, (e: StreamEvent, ctx: BadgeContext) => StepB
   'pilot.acted': () => badge('acted', 'info'),
   'pilot.writeFailed': () => badge('write failed', 'danger'),
   'decision.recorded': () => badge('decision', 'neutral'),
+  'lesson.proposed': lessonBadge,
+  'lesson.accepted': lessonBadge,
+  'lesson.dismissed': lessonBadge,
+  'lesson.expired': lessonBadge,
   proposal: () => badge('proposal', 'neutral'),
   retrospective: () => badge('retrospective', 'neutral'),
   note: () => badge('comment', 'neutral'),

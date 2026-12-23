@@ -15,6 +15,7 @@ import {
   releaseEventText,
   releaseEventTitle,
 } from '../../releaseEvents'
+import { lessonEventBadge } from '../../lessonEvents'
 import Badge from '../Badge.vue'
 import CockpitDecision from '../cockpit/CockpitDecision.vue'
 import ExtLink from '../ExtLink.vue'
@@ -46,6 +47,7 @@ const anchor = computed(() => (e.value && e.value.kind !== 'chat.user' && e.valu
 const isPrompt = computed(() => !!e.value?.kind.startsWith('prompt.'))
 const isRelease = computed(() => !!e.value && isReleaseEvent(e.value))
 const releaseBadge = computed(() => (e.value ? releaseEventBadge(e.value) : undefined))
+const lessonBadge = computed(() => (e.value ? lessonEventBadge(e.value) : undefined))
 
 // promptTo: the Cockpit of the prompt's milestone (or project), at its card.
 function promptTo(ev: StreamEvent) {
@@ -116,6 +118,7 @@ function taskLink(ev: StreamEvent) {
       <template v-else-if="isPrompt">?</template>
       <template v-else-if="e.kind === 'chat.user' || e.kind === 'chat.agent'">C</template>
       <template v-else-if="e.kind === 'decision.recorded'">D</template>
+      <template v-else-if="lessonBadge">L</template>
       <template v-else>·</template>
     </div>
     <!-- Long URLs, branches and SHAs break anywhere (overflow-wrap is
@@ -298,6 +301,13 @@ function taskLink(ev: StreamEvent) {
 
       <!-- decision.recorded (R5 of "Desk: the Cockpit newest first by issue") -->
       <CockpitDecision v-else-if="e.kind === 'decision.recorded'" :event="e" />
+
+      <!-- lesson.*: the title is the headline above -->
+      <div v-else-if="lessonBadge" class="compact rounded-(--radius) text-sm">
+        <Badge :tone="lessonBadge.tone">{{ lessonBadge.label }}</Badge>
+        <span v-if="e.data.reason"><LocalText :text="e.data.reason" /></span>
+        <ExtLink v-if="e.data.issueURL" :href="e.data.issueURL" class="t text-xs">issue</ExtLink>
+      </div>
 
       <!-- Desk chat -->
       <div v-else-if="e.kind === 'chat.user' || e.kind === 'chat.agent'" class="card">

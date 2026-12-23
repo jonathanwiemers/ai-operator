@@ -160,6 +160,11 @@ func (d *Database) deleteExpired(ctx context.Context) {
 		return
 	}
 	d.log.Info("deleted expired review findings", "findings", n)
+	if n, err = d.store.DeleteExpiredLessons(ctx, d.clock.Now()); err != nil {
+		d.log.Error(err, "deleting expired lesson proposals")
+		return
+	}
+	d.log.Info("deleted expired lesson proposals", "proposals", n)
 	if n, err = d.store.DeleteExpiredSnapshot(ctx, d.clock.Now()); err != nil {
 		d.log.Error(err, "deleting expired milestone snapshots")
 		return

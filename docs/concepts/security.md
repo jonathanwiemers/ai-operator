@@ -265,8 +265,11 @@ notifications to your devices while no Desk tab is open.
   A device you don't open for 30 days loses its subscription, and turning
   notifications off or signing out deletes it.
 - **The database login.** The Desk's database login reads every table and
-  writes only the three push tables. The research and chat writers cannot
-  touch them. The VAPID private key lives in the database, not in a
+  writes only the three push tables and the decision on a lesson proposal:
+  its state, who decided it and when, the reason, the metric before, and
+  the issue it became. It cannot change what a proposal says, nor add or
+  delete one. The research and chat writers cannot touch these tables. The
+  VAPID private key lives in the database, not in a
   Kubernetes Secret, so the Desk's account needs no write access to Secrets.
 - **Logs.** The server logs counts, never endpoints or keys.
 

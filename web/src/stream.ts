@@ -2,7 +2,7 @@ import { plural } from './format.ts'
 import type { GitLabStatus, ProjectDetail, PromptView, Stage, StreamEvent, StreamKind } from './types'
 
 // Every kind is in one of two lists: pilot kinds (questions, pauses,
-// what the pilot did, the owners' messages, decisions, the retrospective)
+// what the pilot did, the owners' messages, decisions, lessons, the retrospective)
 // or runtime kinds (runs, pushes, CI, reviews, merges). Mirrors internal/ui/stream.go.
 export const pilotStreamKinds = [
   'prompt.posted',
@@ -28,6 +28,10 @@ export const pilotStreamKinds = [
   'hold.cleared',
   'pilot.acted',
   'decision.recorded',
+  'lesson.proposed',
+  'lesson.accepted',
+  'lesson.dismissed',
+  'lesson.expired',
 ] as const satisfies readonly StreamKind[]
 
 export const runtimeStreamKinds = [
@@ -360,6 +364,10 @@ export const cockpitClass: Record<StreamKind, CockpitClass> = {
   'release.ended': 'shown',
   'milestone.started': 'shown',
   'decision.recorded': 'shown',
+  'lesson.proposed': 'shown',
+  'lesson.accepted': 'shown',
+  'lesson.dismissed': 'shown',
+  'lesson.expired': 'shown',
   retrospective: 'shown',
   'problem.resolved': 'shown',
   'prompt.answered': 'shown',
@@ -412,6 +420,10 @@ export const roundKind: Record<StreamKind, boolean> = {
   'release.started': false,
   'release.ended': false,
   'milestone.started': false,
+  'lesson.proposed': false,
+  'lesson.accepted': false,
+  'lesson.dismissed': false,
+  'lesson.expired': false,
   retrospective: false,
 }
 
@@ -515,6 +527,8 @@ export const streamActor: Record<StreamKind, StepActor> = {
   'chat.user': 'you',
   note: 'you',
   'prompt.answered': 'you',
+  'lesson.accepted': 'you',
+  'lesson.dismissed': 'you',
   'pilot.acted': 'pilot',
   'pilot.writeFailed': 'pilot',
   'chat.agent': 'pilot',
@@ -534,6 +548,8 @@ export const streamActor: Record<StreamKind, StepActor> = {
   'release.started': 'operator',
   'release.ended': 'operator',
   'milestone.started': 'operator',
+  'lesson.proposed': 'operator',
+  'lesson.expired': 'operator',
   retrospective: 'operator',
   'item.skipped': 'operator',
   'run.started': 'agent',

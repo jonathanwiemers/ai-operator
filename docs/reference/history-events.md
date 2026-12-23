@@ -49,9 +49,13 @@ numbers where they apply (`milestone_iid`, `issue_iid`, `mr_iid`), a
 | `milestone.started` | A milestone's issues are planned: its spec task's plan went from empty to non-empty. Written once; a later re-plan writes no second event. Summary "Milestone planned: N issues". | `issues` (the planned count) and `title`. |
 | `autopilot` | A milestone's autopilot changed its phase (`Running`, `Paused`, `Done`, `Off`). Recorded on the tracking issue. | `phase`, `reason` while paused, and `title`. |
 | `release.decided`, `release.started`, `release.ended` | A release of the milestone was decided, its pipeline started, or it ended. | `releaseID`, `by`, `afterIssue`, `final` and `title`; `release.ended` also `state` (`Released`, `Failed`, …), `version` and `reason`. |
+| `lesson.proposed` | A lessons run stored a proposal to improve the prompts or house rules. The summary of every `lesson.*` event is the proposal's title. Each is written once per proposal, keyed `lesson/<lessonID>/<state>`. | `lessonID`, `target` (`repo` or `operator`) and `metric`, the figure it should move. |
+| `lesson.accepted` | An owner accepted the proposal and its issue was created. Its time is the decision's; the operator writes the event on its next sync, a few minutes later. | The same, plus `by` and `issueURL`. |
+| `lesson.dismissed` | An owner dismissed the proposal. Its time is the decision's, as above. | The same as `lesson.proposed`, plus `by` and, when given, `reason`. |
+| `lesson.expired` | Nobody decided the proposal for 30 days. | The same as `lesson.proposed`. |
 
-`title` is the milestone's title. The Desk's
-[milestone and release notifications](notifications.md#categories) come
+In the milestone and release events, `title` is the milestone's title. The
+Desk's [milestone and release notifications](notifications.md#categories) come
 from `milestone.started`, `autopilot` with phase `Done`, and `release.ended`
 with state `Released` or `Failed`.
 

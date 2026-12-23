@@ -26,7 +26,8 @@ const migrateLock int64 = 0x61692d726573 // "ai-res"
 // role removed from the lists keeps its rights until revoked by hand.
 type Grants struct {
 	// Reader may read every table and write the push tables, push_keys,
-	// push_subscriptions and push_sent (the UI).
+	// push_subscriptions and push_sent, and the decision columns of
+	// lesson_proposals (the UI).
 	Reader string
 	// Writers may read, insert and update runs, results and items (the
 	// runners of research runs), and nothing else.
@@ -182,6 +183,12 @@ func parseVersion(base string) (int64, error) {
 	}
 }
 
+// lessonDecisionColumns are the columns of lesson_proposals the reader may
+// update: an owner decides a proposal in the Desk, but nobody there changes
+// what it says.
+const lessonDecisionColumns = "state, decided_by, decided_at, reason, baseline, " +
+	"issue_url, issue_namespace, issue_project, issue_iid"
+
 // grant gives the reader and the writers their rights in the current schema,
 // now and, by default privileges, on tables the owner creates later. Role
 // names are quoted identifiers ("agents.research_writer" has a dot).
@@ -209,7 +216,8 @@ func grant(ctx context.Context, tx pgx.Tx, g Grants) error {
 	pushTables := sc + ".push_keys, " + sc + ".push_subscriptions, " + sc + ".push_sent"
 	if err := to(g.Reader, "GRANT SELECT ON ALL TABLES IN SCHEMA "+sc, defaults+"SELECT ON TABLES",
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON "+pushTables,
-		"GRANT USAGE ON SEQUENCE "+sc+".push_subscriptions_id_seq"); err != nil {
+		"GRANT USAGE ON SEQUENCE "+sc+".push_subscriptions_id_seq",
+		"GRANT UPDATE ("+lessonDecisionColumns+") ON "+sc+".lesson_proposals"); err != nil {
 		return err
 	}
 	if err := to(g.ChatWriter,
@@ -220,7 +228,7 @@ func grant(ctx context.Context, tx pgx.Tx, g Grants) error {
 	// Writers get the research tables by name and nothing else: earlier
 	// versions granted them every future table by default privileges, which
 	// would have let research pods write the factory's history, chat,
-	// agent calls, review findings or the Desk's milestone snapshot and its backfill.
+	// agent calls, review findings, lesson proposals or the Desk's milestone snapshot and its backfill.
 	revokeDefaults := "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA " + sc + " REVOKE SELECT, INSERT, UPDATE ON TABLES FROM "
 	for _, w := range g.Writers {
 		if w == "" {
@@ -236,6 +244,7 @@ func grant(ctx context.Context, tx pgx.Tx, g Grants) error {
 			"REVOKE ALL ON " + sc + ".chat_messages FROM " + id,
 			"REVOKE ALL ON " + sc + ".agent_calls FROM " + id,
 			"REVOKE ALL ON " + sc + ".review_findings FROM " + id,
+			"REVOKE ALL ON " + sc + ".lesson_proposals FROM " + id,
 			"REVOKE ALL ON " + sc + ".desk_milestones, " + sc + ".desk_milestone_issues, " + sc + ".desk_follow_ups, " +
 				sc + ".desk_milestone_releases FROM " + id,
 			"REVOKE ALL ON " + sc + ".desk_backfill, " + sc + ".desk_backfill_projects FROM " + id,

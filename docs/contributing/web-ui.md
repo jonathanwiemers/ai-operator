@@ -2215,7 +2215,7 @@ check fails on a new kind without them:
 | Class | Kinds |
 |-------|-------|
 | `pinned` | `prompt.posted`, `proposal`, `problem.opened`, `needs` |
-| `shown` | `pilot.acted`, `pilot.writeFailed`, `chat.user`, `chat.agent`, `note`, `merged`, `closed`, `autopilot`, `autopilot.paused`, `autopilot.resumed`, `release.*`, `retrospective`, `problem.resolved`, `prompt.answered`, `prompt.closed`, `hold.set`, `hold.cleared`, `item.skipped` |
+| `shown` | `pilot.acted`, `pilot.writeFailed`, `chat.user`, `chat.agent`, `note`, `merged`, `closed`, `autopilot`, `autopilot.paused`, `autopilot.resumed`, `release.*`, `retrospective`, `problem.resolved`, `prompt.answered`, `prompt.closed`, `hold.set`, `hold.cleared`, `item.skipped`, `lesson.*` |
 | `folded` | `run.started`, `run.finished`, `push`, `ci`, `review`, `checkpoint` |
 
 The function only tells folded from the rest: a `pinned` event is a step
@@ -3771,7 +3771,7 @@ then `location.reload()`. The Desk never reloads by itself.
 - **Identity.** The UI's service account may `get`, `list` and `watch`
   AgentProjects, AgentTasks and AgentResearches and read pods and their
   logs in the agent namespaces. No Secrets, no GitLab token; the research
-  database only with the read-only reader login. The API returns views
+  database only with the reader login (reads, push tables, lesson decisions). The API returns views
   without the operator's bookkeeping and secret references. Its only write
   access, with `ui.research.allowCreate`, is `create`/`delete` on
   AgentResearches in `ui.research.namespace`.

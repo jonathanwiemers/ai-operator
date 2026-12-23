@@ -235,7 +235,10 @@ snapshot `desk_milestones`, `desk_milestone_issues`, `desk_follow_ups` and
 `desk_backfill_projects` and the decisions `desk_decisions` and
 `desk_decision_revisits` (see [Desk snapshot](design.md#desk-snapshot)),
 and the plans' decision history `plan_decision_versions` and
-`plan_decision_signoffs`. They expire with `research.historyRetention`; a backfill record goes with
+`plan_decision_signoffs`. The lessons runs' proposals are in
+`lesson_proposals`: the operator writes them, and the UI records the owners'
+decisions on them. They all expire with
+`research.historyRetention`; a backfill record goes with
 its milestone. The chart is set up for the way the Zalando
 postgres-operator provides a database: a host, and one Secret per login
 with the keys `username` and `password` (other key names with `usernameKey`
@@ -246,7 +249,7 @@ and `passwordKey`). There are no connection URIs.
 | Login | Secret | Where | Rights |
 |-------|--------|-------|--------|
 | owner | `research.database.ownerSecret` | the release's namespace | owns the database: migrations, grants, retention. Only the operator has it |
-| reader | `research.database.readerSecret` | the release's namespace | read only; the UI's login. Its role is `readerRole` |
+| reader | `research.database.readerSecret` | the release's namespace | read all tables; write the push tables and the decision columns of `lesson_proposals`; the UI's login. Its role is `readerRole` |
 | writer | `AgentProject.spec.research.writerSecret` | the project's namespace | read, insert, update; the runner container of research runs. Its role must be one of `writerRoles` |
 | chat writer | `ui.chat.writerSecret` | the release's namespace | select and insert user rows on `chat_messages`; its role is `chatWriterRole` |
 
@@ -263,11 +266,15 @@ use these; the runners get them from the operator.
 (table `schema_migrations`, under an advisory lock) and then grants, in the
 database's schema:
 
-* `readerRole`: `USAGE` on the schema and `SELECT` on all tables;
+* `readerRole`: `USAGE` on the schema, `SELECT` on all tables, all rows of
+  the push tables (`push_keys`, `push_subscriptions`, `push_sent`), and
+  `UPDATE` on the decision columns of `lesson_proposals` (`state`,
+  `decided_by`, `decided_at`, `reason`, `baseline` and the four `issue_*`),
+  so the UI cannot change what a proposal says;
 * each of `writerRoles`: `USAGE` on the schema and `SELECT`, `INSERT`,
   `UPDATE` on `research_runs`, `research_results` and `research_items`
   (and `REVOKE` on `history_events`, `chat_messages`, `agent_calls`,
-  `review_findings` and the
+  `review_findings`, `lesson_proposals` and the
   Desk snapshot tables `desk_milestones`, `desk_milestone_issues`,
   `desk_follow_ups`, `desk_milestone_releases`, `desk_backfill`,
   `desk_backfill_projects`, `desk_decisions` and `desk_decision_revisits`,

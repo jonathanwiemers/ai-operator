@@ -83,6 +83,14 @@ func TestDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	lesson := func(title string, expires time.Time) store.Lesson {
+		return store.Lesson{Namespace: "agents", Project: "p", Run: "r", CreatedAt: clk.Now(), Title: title, ExpiresAt: expires}
+	}
+	if _, err := owner.InsertLessons(ctx, []store.Lesson{
+		lesson("old", clk.Now().Add(-time.Minute)), lesson("kept", clk.Now().Add(2*time.Hour))}); err != nil {
+		t.Fatal(err)
+	}
+
 	d := NewDatabase(store.Config{}, store.Grants{Reader: readerRole, Writers: []string{writerRole}}, clk, testr.New(t))
 	d.SetHistoryRetention(24 * time.Hour)
 	var attempts int
@@ -120,6 +128,9 @@ func TestDatabase(t *testing.T) {
 	eventually(t, clk.HasWaiters)
 	if urls := previous(t, reader, "old"); len(urls) != 0 {
 		t.Errorf("expired run not deleted at start: %v", urls)
+	}
+	if left, err := owner.OpenLessons(ctx, []store.ProjectKey{{Namespace: "agents", Name: "p"}}); err != nil || len(left) != 1 || left[0].Title != "kept" {
+		t.Errorf("lesson proposals after the deletion: %+v, %v; want only kept", left, err)
 	}
 	// Inserting them again writes only the one the deletion took.
 	for key, want := range map[string]int64{"old": 1, "kept": 0} {
