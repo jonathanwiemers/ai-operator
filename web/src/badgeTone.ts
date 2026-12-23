@@ -19,6 +19,11 @@ export const badgeLook: Record<Tone, BadgeLook> = {
   danger: { color: 'error', variant: 'soft', class: 'bg-(--tone-danger-bg) text-(--tone-danger-fg)' },
 }
 
+// primaryButton is the :class of a solid primary UButton whose label must
+// reach 4.5:1: Nuxt UI's own label is 3.2:1 on the red in dark, and its
+// lighter hover is 3.6:1 in light.
+export const primaryButton = 'text-white hover:bg-(--ui-color-primary-600) active:bg-(--ui-color-primary-600)'
+
 // toneText is the text colour of a tone, as a Badge of that tone has it:
 // a page's status in the headline (decision 4: the status is stated once,
 // there) and a result in a meta line.

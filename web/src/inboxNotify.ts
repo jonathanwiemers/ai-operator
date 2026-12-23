@@ -83,6 +83,8 @@ export function notificationText(item: InboxItem): NotificationText {
     case 'dependency':
       // A Renovate merge request waiting for an owner; the reason says why.
       return { title: `Renovate !${item.mr ?? 0} waits for you · ${item.project}`, body: [item.title, item.reason].filter(Boolean).join('\n') }
+    case 'lesson':
+      return { title: `Lesson proposed · ${item.project}`, body: item.title }
     case 'plan':
       // A plan agent's finished turn: the reason is the start of its reply,
       // or why the turn did not finish.

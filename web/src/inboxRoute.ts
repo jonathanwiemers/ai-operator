@@ -31,7 +31,11 @@ type DependencyRoute = {
   params: { namespace: string; name: string; mr: string }
 }
 
+// LessonRoute is the Lessons page at a proposal's anchor.
+type LessonRoute = { name: 'lessons'; hash: string }
+
 export type InboxRoute =
+  | LessonRoute
   | { name: 'task'; params: { namespace: string; name: string; task: string }; hash?: string }
   | MilestoneRoute
   | ProblemRoute
@@ -66,11 +70,13 @@ export const pinnedAnchor = '#pinned'
 // opens its implement task, where the issue's budget is raised (chat
 // `budget <usd>`), without one its milestone. A ready plan opens its plan
 // page. A Renovate merge request waiting for an owner opens its
-// page (the dependency route).
+// page (the dependency route), an open lessons proposal the Lessons page at
+// its anchor.
 export function inboxRoute(item: InboxItem): InboxRoute {
   const base = { namespace: item.namespace, name: item.project }
   if (item.kind === 'plan' && item.plan) return { name: 'plans', params: { ...base, plan: item.plan } }
   if (item.kind === 'dependency') return { name: 'dependency', params: { ...base, mr: String(item.mr ?? 0) } }
+  if (item.kind === 'lesson') return { name: 'lessons', hash: `#lesson-${item.lessonID ?? 0}` }
   const promptHash = item.promptID ? `#prompt-${item.promptID}` : undefined
   // An agent's question sits on its task page, the others in the milestone.
   if (item.kind === 'prompt' && item.reason === 'needsInput' && item.task) return { name: 'task', params: { ...base, task: item.task }, hash: promptHash }

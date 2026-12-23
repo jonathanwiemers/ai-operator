@@ -21,6 +21,8 @@ import type {
   HistoryResponse,
   InboxResponse,
   IssueView,
+  LessonAccepted,
+  LessonsView,
   LooseIssues,
   Me,
   MetricsCodeView,
@@ -287,6 +289,26 @@ export function getLooseIssues(namespace: string, name: string): Promise<LooseIs
 // the enabled projects, or of one (namespace/name).
 export function getDependencies(project?: string): Promise<DependenciesView> {
   return get<DependenciesView>(project ? `/dependencies?project=${encodeURIComponent(project)}` : '/dependencies')
+}
+
+// getLessons: GET /lessons, a page of the lessons proposals of every project,
+// or of one (namespace/name); before is the older cursor of a page.
+export function getLessons(project?: string, before?: string): Promise<LessonsView> {
+  return get<LessonsView>(`/lessons?${new URLSearchParams({ ...(project && { project }), ...(before && { before }) })}`)
+}
+
+// acceptLesson, dismissLesson and runLessons: POST .../lessons/{id}/accept,
+// .../{id}/dismiss and .../lessons/run, for a lessons owner. 403 and 409
+// carry the reason.
+type LessonRef = { namespace: string; project: string; id: number }
+export function acceptLesson(l: LessonRef): Promise<LessonAccepted> {
+  return post<LessonAccepted>(`${projectPath(l.namespace, l.project)}/lessons/${l.id}/accept`, {})
+}
+export function dismissLesson(l: LessonRef, reason: string): Promise<unknown> {
+  return post<unknown>(`${projectPath(l.namespace, l.project)}/lessons/${l.id}/dismiss`, reason ? { reason } : {})
+}
+export function runLessons(namespace: string, name: string): Promise<ChatPostResponse> {
+  return post<ChatPostResponse>(`${projectPath(namespace, name)}/lessons/run`, {})
 }
 
 // getDependency: GET /projects/{namespace}/{name}/dependencies/{mr}, one

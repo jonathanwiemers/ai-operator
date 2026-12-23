@@ -21,7 +21,7 @@ export interface RailInput {
   // null when not loaded or the request failed: the flat list.
   projectSets?: ProjectSetSummary[] | null
   researches: ResearchSummary[] | null
-  features: { history: boolean; plans: boolean; research: boolean; dependencies?: boolean }
+  features: { history: boolean; plans: boolean; research: boolean; dependencies?: boolean; lessons?: boolean }
   // The sidebar is collapsed: the pages only, as icons, the counts as chips.
   collapsed?: boolean
   // Called when a link is selected (the phone sheet closes on it).
@@ -87,6 +87,8 @@ function pages(input: RailInput): RailItem[] {
   if (features.plans) items.push(link(input, { label: 'Plans', icon: 'i-lucide-map', to: '/plans', 'data-rail-plans': '' }))
   if (features.dependencies)
     items.push(link(input, { ...counted('Dependencies', input.waiting ?? 0, collapsed), icon: 'i-lucide-package', to: '/dependencies', 'data-rail-dependencies': '' }))
+  // No badge: the Inbox counts the open proposals (D1170-P3).
+  if (features.lessons) items.push(link(input, { label: 'Lessons', icon: 'i-lucide-lightbulb', to: '/lessons', 'data-rail-lessons': '' }))
   return items
 }
 

@@ -119,6 +119,9 @@ export function crumbsFor(route: CrumbRoute, names: CrumbNames = {}): Crumb[] {
     case 'dependencies':
       trail = [{ label: 'Dependencies' }]
       break
+    case 'lessons':
+      trail = [{ label: 'Lessons' }]
+      break
     case 'all-plans':
       trail = [{ label: 'Plans' }]
       break
@@ -210,6 +213,7 @@ export const topLevelRoutes: ReadonlySet<RouteName> = new Set<RouteName>([
   'metrics',
   'all-plans',
   'dependencies',
+  'lessons',
   'researches',
   'not-found',
 ])

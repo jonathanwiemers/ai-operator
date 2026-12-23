@@ -279,3 +279,7 @@ test('an escalation notifies once as a problem, a new one again', () => {
   assert.deepEqual(load([escalation(1)]), [])
   assert.deepEqual(load([escalation(2)]), ['team/shop/escalation/3/2'])
 })
+
+test('notificationText: a lessons proposal names its project and title', () => {
+  assert.deepEqual(notificationText({ kind: 'lesson', project: 'shop', title: 'Name the test command' }), { title: 'Lesson proposed · shop', body: 'Name the test command' })
+})

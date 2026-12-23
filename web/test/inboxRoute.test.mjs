@@ -54,8 +54,10 @@ test('inboxRoute: the rest opens the project stream', () => {
   assert.deepEqual(inboxRoute(item('task')), want)
   assert.deepEqual(inboxRoute(item('pause')), want)
   assert.deepEqual(inboxRoute(item('proposal', { task: 'shop-pilot' })), want)
-  // The Lessons page is not built yet.
-  assert.deepEqual(inboxRoute(item('lesson', { lessonID: 7 })), want)
+})
+
+test('inboxRoute: an open lessons proposal opens the Lessons page at its anchor', () => {
+  assert.deepEqual(inboxRoute(item('lesson', { lessonID: 7 })), { name: 'lessons', hash: '#lesson-7' })
 })
 
 test('inboxRoute: prompts open the Cockpit at their card, without an ID their problem thread, an agent question its task page', () => {

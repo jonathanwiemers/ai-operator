@@ -221,3 +221,13 @@ test('railItems: Dependencies carries the count of waiting merge requests like t
   assert.deepEqual(collapsed.chip, { text: 2, color: 'error', size: '3xl' })
   assert.equal(collapsed['aria-label'], 'Dependencies (2)')
 })
+
+test('railItems: Lessons right after Dependencies, without a badge, only with the feature', () => {
+  const features = { ...all, dependencies: true, lessons: true }
+  assert.deepEqual(labels(railItems(input({ features }))[0]), ['Inbox', 'Overview', 'Metrics', 'Plans', 'Dependencies', 'Lessons'])
+  const l = find(railItems(input({ path: '/lessons', inboxCount: 3, features })), 'Lessons')
+  assert.equal(l.to, '/lessons')
+  assert.equal(l.active, true)
+  assert.equal(l.badge, undefined)
+  assert.equal(find(railItems(input()), 'Lessons'), undefined)
+})

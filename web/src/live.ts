@@ -99,6 +99,12 @@ function bump(kind: string | null): void {
   }, 400)
 }
 
+// reloadViews reloads what shows kind, the rail's Inbox count too, after a
+// change the event stream does not report: one that is only in the database.
+export function reloadViews(kind: string): void {
+  bump(kind)
+}
+
 // useResource loads now, when its key changes, and on every change event, or
 // with kinds only on events of those kinds. The key holds what the load
 // reads: a string, number or boolean, or a flat array of them (resourceKey.ts);

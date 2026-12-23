@@ -3217,7 +3217,7 @@ the project. The `dependency` route
 lazy-loaded) is one Renovate merge request of the project's Dependencies
 task; like the `dependencies` page it is *Not found* without the
 `dependencies` feature. The top-level routes (`topLevelRoutes`: Overview, Inbox,
-Metrics, Plans at `/plans`, Dependencies, the research list and *Not found*) show no
+Metrics, Plans at `/plans`, Dependencies, Lessons, the research list and *Not found*) show no
 breadcrumb, since their page header already names them. Every crumb but the
 last links to that level's default tab, but the project crumb of a plan or
 a merge request, which opens the project's tab of that name; the
@@ -3411,6 +3411,34 @@ dot marks a turn after which a subagent ran. A series is at most 500
 points, spread over the call's real turn count. Cursor calls plot their ACP
 `usage_update` context sizes; calls without them and runs recorded before
 the series was tracked show no chart.
+
+### Lessons
+
+`/lessons` (`views/Lessons.vue`, helpers in `src/lessons.ts`) lists the
+proposals of the lessons runs. It is *Not found* without the `lessons`
+feature. The server filters (`?project=`) and pages the list.
+
+- **Paging.** A reload reads every page shown again (`loadLessons`), as a
+  decision moves a proposal from the open part into the middle of the
+  decided ones.
+- **Anchors.** `#lesson-<id>` is the link of the accepted issue and of the
+  Inbox entry. The page reads up to 10 pages to find it, else a notice says
+  whether it is further down.
+- **Text.** An owner approves the exact change, so it is preformatted plain
+  text with wrapped lines. No text of a proposal is rendered as Markdown.
+  Invisible characters (bidi, zero width, tags) could hide instructions:
+  `visible` writes them as `\u{…}`, and the card warns.
+- **Who may act.** `LessonProject` has no owner names and no queue state.
+  The page reads them from `GET …/loose-issues`: `take` for the *Accept*
+  dialog, `ownerSubjects` for the line others see, without names while the
+  queue is off. For target `operator` the dialog names no project, and the
+  toast says what happened.
+- **Reload.** A decision is only in the database and sends no live event:
+  `reloadViews` (`src/live.ts`) reloads the rail's Inbox count. A live reload
+  during *Accept* may show the claim already, so the actions of a proposal
+  whose dialog was opened stay mounted (`acted`).
+- **Contrast.** Solid primary buttons take `primaryButton`
+  (`src/badgeTone.ts`): Nuxt UI's label is under 4.5:1 in dark and on hover.
 
 ### Notifications
 
