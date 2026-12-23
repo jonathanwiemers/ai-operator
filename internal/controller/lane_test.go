@@ -172,17 +172,16 @@ func TestAutopilotLaneWaitsWhilePausedForTheFix(t *testing.T) {
 	if ap := e.autopilot(); ap.PausedFor != 99 || !strings.Contains(ap.PausedReason, "needs an approval") {
 		t.Fatalf("the fix's MR needs an approval: %+v", ap)
 	}
-	// Approved: still paused until "resume" (as for any MR pause), then merged.
-	e.gl.MRs[fix].DetailedMergeStatus = "mergeable"
 	e.reconcile()
 	if len(e.gl.Merged) != 0 {
 		t.Fatalf("a pause over the fix holds its merge, merged %v", e.gl.Merged)
 	}
-	e.gl.AddNote(e.autopilot().TrackingIssueIID, gitlab.User{ID: 1, Username: "jonathan"}, "/agent resume")
+	// Approved: the pause ends by itself, the fix is merged.
+	e.gl.MRs[fix].DetailedMergeStatus = "mergeable"
 	e.reconcile()
 	e.reconcile()
 	if !slices.Equal(e.gl.Merged, []int64{fix}) || e.autopilot().Phase != aiv1.AutopilotPaused || e.autopilot().PausedFor != 1 {
-		t.Fatalf("after resume the fix is merged and the freeze holds again: merged %v, %+v", e.gl.Merged, e.autopilot())
+		t.Fatalf("after the approval the fix is merged and the freeze holds again: merged %v, %+v", e.gl.Merged, e.autopilot())
 	}
 }
 

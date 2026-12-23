@@ -972,3 +972,22 @@ func TestEngineEnum(t *testing.T) {
 		}
 	}
 }
+
+// The API server keeps the merge cause of a pause and of a hold.
+func TestMergeCauseSchema(t *testing.T) {
+	crd := loadCRD(t, "agenttasks")
+	hold := map[string]any{"kind": "mergeRequest", "reason": "!1 needs an approval", "since": "2026-12-23T10:00:00Z", "mergeCause": "not_approved"}
+	ap := map[string]any{"phase": "Paused", "pauseKind": "mergeRequest", "mergeCause": "draft",
+		"items": []any{map[string]any{"iid": int64(5), "state": "Active", "hold": hold}}}
+	got, errs := crd.admit(map[string]any{"spec": map[string]any{"projectRef": "shop", "type": "Queue"}, "status": map[string]any{"autopilot": ap}})
+	for _, e := range errs {
+		if strings.Contains(e, "mergeCause") || strings.Contains(e, "hold") {
+			t.Errorf("rejected: %v", e)
+		}
+	}
+	kept := got["status"].(map[string]any)["autopilot"].(map[string]any)
+	item := kept["items"].([]any)[0].(map[string]any)
+	if kept["mergeCause"] != "draft" || item["hold"].(map[string]any)["mergeCause"] != "not_approved" {
+		t.Errorf("mergeCause was pruned: %v", kept)
+	}
+}

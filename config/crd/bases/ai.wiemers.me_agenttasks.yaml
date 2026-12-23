@@ -1632,6 +1632,10 @@ spec:
                               - stalled
                               - companionMissing
                               type: string
+                            mergeCause:
+                              description: MergeCause is AutopilotStatus.MergeCause
+                                for a mergeRequest hold.
+                              type: string
                             reason:
                               description: Reason says what holds the issue, for the
                                 tracking issue and the Desk.
@@ -2036,6 +2040,10 @@ spec:
                             - stalled
                             - companionMissing
                             type: string
+                          mergeCause:
+                            description: MergeCause is AutopilotStatus.MergeCause
+                              for a mergeRequest hold.
+                            type: string
                           reason:
                             description: Reason says what holds the issue, for the
                               tracking issue and the Desk.
@@ -2296,6 +2304,14 @@ spec:
                       milestone may run at the same time, as of the last poll.
                     format: int32
                     type: integer
+                  mergeCause:
+                    description: |-
+                      MergeCause is what blocks the merge request of a mergeRequest pause,
+                      when GitLab can be asked again whether it is gone: "closed", "target",
+                      "draft" or GitLab's detailed_merge_status. Autopilot continues by
+                      itself once it is. Empty for a merge GitLab refused or forbade, and for
+                      a pause from before it was recorded: those wait for a resume.
+                    type: string
                   mergeOverride:
                     description: |-
                       MergeOverride is an owner's decision to merge one head of an issue

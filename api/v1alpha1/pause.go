@@ -159,7 +159,9 @@ var pauseExits = map[PauseKind][]PauseExit{
 	PauseMergeRequest: {
 		exitMergedByHand,
 		exitClosed,
-		{ID: "fixInGitLab", GitLab: true, When: "fix the merge request (approve it, resolve its discussions or conflicts, mark it ready, let the bot merge)", Command: "resume",
+		{ID: "mergeable", Auto: true, When: "what GitLab showed as blocking the merge request is gone (it is approved, its discussions or conflicts are resolved, it is ready, open or on the default branch again)",
+			Does: "the merge gate checks it again and autopilot continues; someone's push needs an owner's comment on the issue first, so the agent takes it over"},
+		{ID: "fixInGitLab", GitLab: true, When: "fix what cannot be checked (let the bot merge, or clear what made GitLab refuse the merge)", Command: "resume",
 			Does: "the merge gate checks it again"},
 		exitRebase,
 		exitMergeBase,
@@ -175,8 +177,9 @@ var pauseExits = map[PauseKind][]PauseExit{
 	PauseConfig: {
 		exitMergedByHand,
 		exitClosed,
-		{ID: "resume", Command: "resume", Target: ExitTargetSpec, When: "after fixing the setup (the issue's workflow label, `agents.review.reviewers`, a pushed merge request)",
-			Does: "the merge gate checks the issue again"},
+		{ID: "setupFixed", Auto: true, When: "the setup is fixed (the issue's workflow label, `agents.review.reviewers`, a pushed merge request)",
+			Does: "the merge gate checks the issue again and autopilot continues"},
+		withDoes(exitResume, "the merge gate checks the issue again at once"),
 		exitSkip,
 	},
 	PauseBudget: {

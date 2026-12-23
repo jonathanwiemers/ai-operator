@@ -161,7 +161,7 @@ func (a *autopilot) exitLines(kind aiv1.PauseKind, iid int64, held bool) string 
 // for the history's autopilot.resumed event).
 func (a *autopilot) lift(by aiv1.PauseResolver, via aiv1.PauseResumeVia) {
 	a.ap.Phase, a.ap.PausedReason, a.ap.PauseKind = aiv1.AutopilotRunning, "", ""
-	a.ap.PausedFor, a.ap.ResumeWhenReady = 0, false
+	a.ap.PausedFor, a.ap.ResumeWhenReady, a.ap.MergeCause = 0, false, ""
 	a.ap.PausedAt, a.ap.ResumedBy, a.ap.ResumedVia = nil, by, via
 	a.ap.PauseRunBy, a.ap.PauseRunHead = "", ""
 	a.ap.Escalation = nil
@@ -285,6 +285,7 @@ func goOn(iids []int64) string {
 // from that issue's pushed head.
 func (a *autopilot) startPause(kind aiv1.PauseKind, iid int64) {
 	a.ap.ResumedBy, a.ap.ResumedVia = "", ""
+	a.ap.MergeCause = "" // pauseMR records the new one
 	if a.ap.Phase != aiv1.AutopilotPaused || a.ap.PausedFor != iid {
 		a.ap.PauseRunBy, a.ap.PauseRunHead = "", ""
 		if t := a.tasks[iid]; iid != 0 && t != nil {

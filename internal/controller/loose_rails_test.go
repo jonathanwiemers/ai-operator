@@ -177,3 +177,29 @@ func TestLooseCompanionHold(t *testing.T) {
 		t.Fatalf("no companion of a queue issue is recorded: %+v", cs)
 	}
 }
+
+// The merge gate does not see the companion: only the task without one ends
+// the hold, which is never lifted and set again.
+func TestLooseCompanionHoldEndsWithoutACompanion(t *testing.T) {
+	e, tracking := newLooseRunEnv(t, 0)
+	e.reconcile()
+	name := e.finishRun(350, "sha-350", func(r *aiv1.RunStatus) {
+		r.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, PushedSHA: "c-1", ReviewedSHA: "c-1"}
+	})
+	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) {
+		s.CI.Companions = []aiv1.CompanionCI{{Project: "group/infra", SHA: "c-1", State: aiv1.CIStateSuccess}}
+	})
+	for range 4 {
+		e.reconcile()
+	}
+	if it := e.looseItem(350); it.Hold == nil || it.Hold.Kind != aiv1.PauseConfig || it.Hold.Reason != looseCompanion {
+		t.Fatalf("held over polls: %+v", it)
+	}
+	e.wantNotes(tracking, "⏸️ #350 is held", 1)
+	e.wantNotes(tracking, "▶️ #350 goes on", 0)
+
+	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.Run.Companion, s.CI.Companions = nil, nil })
+	e.pollUntil(4, "#350 merges without a companion", func() bool { return e.looseItem(350).State == merged })
+	e.wantNotes(tracking, "⏸️ #350 is held", 1)
+	e.wantNotes(tracking, "▶️ #350 goes on: #350 has no companion any more", 1)
+}

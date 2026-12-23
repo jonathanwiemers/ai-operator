@@ -238,7 +238,7 @@ func (a *autopilot) looseOff(ctx context.Context) error {
 		a.ap.Phase = prev // tried again on the next poll
 		return err
 	}
-	a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady = "", "", 0, false
+	a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady, a.ap.MergeCause = "", "", 0, false, ""
 	return nil
 }
 

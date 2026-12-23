@@ -25,9 +25,9 @@ func (a *autopilot) mergeBase(ctx context.Context, it *aiv1.AutopilotItem, mr *g
 	wf := a.spec.Workflow
 	switch {
 	case !*wf.ResolveConflicts:
-		return a.pauseMR(ctx, it, why+"; resolve them on the branch (or merge the default branch into it), then `resume`")
+		return a.pauseMR(ctx, it, conflictCause(it, mr), why+"; resolve them on the branch (or merge the default branch into it), then `resume`")
 	case task.Spec.Source.MergeBaseFor == mr.SHA:
-		return a.pauseMR(ctx, it, why+", and merging the default branch did not resolve it; resolve the conflicts on the branch, then `resume`")
+		return a.pauseMR(ctx, it, conflictCause(it, mr), why+", and merging the default branch did not resolve it; resolve the conflicts on the branch, then `resume`")
 	}
 	a.log.Info("autopilot asks the agent to merge the default branch", "mr", mr.IID, "sha", mr.SHA, "reason", why)
 	if err := a.r.requestMergeBase(ctx, a.gl, a.spec, task, it.IID, mr.SHA); err != nil {
@@ -298,7 +298,7 @@ func collectDecisions(is *gitlab.Issue, notes []gitlab.Note, botID int64) []aiv1
 // after lifecycle.stallAfter.
 func (a *autopilot) awaitMergeable(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask) (bool, error) {
 	if ci := task.Status.CI; !a.spec.CI.Disabled && mr.DetailedMergeStatus == "ci_must_pass" && ci != nil && ci.State == aiv1.CIStateNone {
-		return false, a.pauseMR(ctx, it, fmt.Sprintf("no pipeline ran for the head of !%d (%s), but the project only merges with a successful one (\"Pipelines must succeed\"); "+
+		return false, a.pauseMR(ctx, it, mr.DetailedMergeStatus, fmt.Sprintf("no pipeline ran for the head of !%d (%s), but the project only merges with a successful one (\"Pipelines must succeed\"); "+
 			"the CI rules probably leave no job for this change. Add a job outside the `.pre` and `.post` stages that runs on every merge request, then rebase !%d", mr.IID, short(mr.SHA), mr.IID))
 	}
 	now, limit := a.r.now(), a.spec.Lifecycle.StallAfter.Duration
@@ -308,6 +308,6 @@ func (a *autopilot) awaitMergeable(ctx context.Context, it *aiv1.AutopilotItem, 
 	if now.Sub(it.MergeWaitSince.Time) < limit {
 		return true, nil
 	}
-	err := a.pauseMR(ctx, it, fmt.Sprintf("!%d passed the merge gate, but GitLab has not let it merge for %s (it reports %q)", mr.IID, limit, mr.DetailedMergeStatus))
+	err := a.pauseMR(ctx, it, mr.DetailedMergeStatus, fmt.Sprintf("!%d passed the merge gate, but GitLab has not let it merge for %s (it reports %q)", mr.IID, limit, mr.DetailedMergeStatus))
 	return err != nil, err // a failed pause is tried again on the next poll, not after another wait
 }

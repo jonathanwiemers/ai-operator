@@ -2272,6 +2272,7 @@ stateDiagram-v2
   `autoResume` share `resumeItem`, every poll, also while the milestone is
   paused): merged or closed by hand, a later run that passes the gate
   (`resumeWhenReady`; a moved head only after a run took it over), the
+  merge request's recorded cause or the setup problem is gone, the
   companion can go on, or the BaseFailing heal rebased it. The tracking
   issue says `▶️ #N goes on: <why> (<who and how>)`, the item's infra block
   is lifted and it is driven again; a later run failing for another reason
@@ -2380,7 +2381,22 @@ stateDiagram-v2
   that issue: merged or closed by hand, or (with `resumeWhenReady`) passing
   the merge gate's run, review and CI checks again, ends the pause. Holds
   keep the same fields on the item (`items[].hold`) and end the same way
-  (see *Holds*). `/agent pause` and every other pause wait for `resume`.
+  (see *Holds*).
+  A `mergeRequest` pause records what blocks the MR when GitLab can be asked
+  again (`mergeCause`: `closed`, `target`, `draft` or the
+  `detailed_merge_status`). It ends once the MR is open, on the default
+  branch, at the pushed head, no draft, and `mergeable` or `need_rebase`
+  (`mergeCauseGone`). After a rebase that did not help the cause is
+  `need_rebase`, which only `mergeable` ends: else autopilot would rebase and
+  pause in a loop. If the cause is gone at a
+  head someone else pushed (conflicts resolved on the branch), `foreignFix`
+  turns it into a `pauseHead` that says so once. It starts no run: only an
+  owner's comment brings foreign commits to a merge. A refused or forbidden merge records no cause, since such
+  an MR already reads as `mergeable`; it waits for `resume`, like a pause
+  from before the field existed. A `config` pause runs `gateCheck` again
+  (`resumeConfig`); a companion on the loose issues queue is checked by
+  `looseCompanionHold`, which sets that hold, because the gate does not see
+  it. `/agent pause` waits for `resume`.
 * **Failure safety.** The autopilot status is saved after every poll, also
   when a step failed, since GitLab side effects (a created tracking issue, a
   requested rebase) already happened. Comments are posted before the state

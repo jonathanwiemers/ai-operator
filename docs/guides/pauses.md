@@ -74,6 +74,8 @@ Most pauses over an issue end by themselves:
   skipped, and goes on;
 - a later run fixed the problem, for example after your `/agent fix the
   findings`: it ran, was reviewed and CI is green, so autopilot merges;
+- the merge request got its approval, or whatever else GitLab showed as
+  blocking it is gone, or the setup is fixed;
 - the default branch is green again after a merge freeze;
 - the budget was raised, a companion can go on, or an issue can start again.
 
@@ -249,9 +251,15 @@ The merge request's pipeline was canceled. It ends by itself like
 
 The merge request cannot be merged: someone pushed to the branch, it was closed or retargeted, it needs an approval, has unresolved discussions or conflicts, is a draft again, GitLab refused the merge, a rebase changed more than a mechanical rebase may, the project requires a pipeline but none ran for the change, or GitLab did not let it merge for [`lifecycle.stallAfter`](../reference/lifecycle-and-ci.md) though everything passed. The reason says which. For a rebase, the difference to the reviewed version is in a 🔁 note on the merge request.
 
-- Fix the merge request in GitLab (approve it, resolve its discussions or
-  conflicts, mark it ready, let the bot merge), then `/agent resume`: the
-  merge gate checks it again.
+It ends by itself once GitLab shows that the cause is gone: the merge
+request is approved, its discussions or conflicts are resolved, or it is
+ready, open or on the default branch again, and nothing else blocks it.
+If someone pushed to the branch, also to resolve conflicts, the reason says
+so and the pause stays. Comment `/agent …` on the issue, so the agent takes
+the push over. Autopilot goes on once it is reviewed and green.
+
+- GitLab refused the merge, or the bot may not merge: autopilot cannot see
+  when that is fixed. Fix it, then `/agent resume`, or merge by hand.
 - No pipeline ran: add a CI job that runs on every merge request, outside
   the `.pre` and `.post` stages (GitLab creates no pipeline with only
   those). Merge that, then `/agent rebase #N`.
@@ -281,10 +289,13 @@ It ends by itself when:
 The setup does not allow a merge: an issue lost its workflow label, no
 reviewers are configured, or there is no pushed merge request.
 
-- Fix the setup (the issue's workflow label,
-  [`agents.review.reviewers`](../reference/agents-and-models.md#roles), a
-  pushed merge request), then `/agent resume`: the merge gate checks the
-  issue again.
+It ends by itself once the setup is fixed: the issue has its workflow label,
+[`agents.review.reviewers`](../reference/agents-and-models.md#roles) names a
+reviewer, or there is a pushed merge request.
+
+- An issue without a workflow label lost its run. Set `agent::ready` to
+  start a new one.
+- `/agent resume`: the merge gate checks the issue again at once.
 - `/agent skip #N`: the issue is skipped.
 
 #### `budget`

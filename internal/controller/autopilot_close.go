@@ -190,7 +190,7 @@ func (a *autopilot) endMilestone(ctx context.Context, by string) error {
 		return nil
 	}
 	prev := *a.ap
-	a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady = "", "", 0, false
+	a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady, a.ap.MergeCause = "", "", 0, false, ""
 	if prev.Phase == aiv1.AutopilotPaused {
 		a.ap.ResumedBy, a.ap.ResumedVia = resolverOf(by), aiv1.ResumedViaCommand // the pause ends with the milestone
 	}
@@ -198,7 +198,7 @@ func (a *autopilot) endMilestone(ctx context.Context, by string) error {
 	a.dropFinalRelease(by) // a failed final release: ends without one
 	if err := a.done(ctx); err != nil {
 		a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady = prev.PausedReason, prev.PauseKind, prev.PausedFor, prev.ResumeWhenReady
-		a.ap.ResumedBy, a.ap.ResumedVia = prev.ResumedBy, prev.ResumedVia
+		a.ap.MergeCause, a.ap.ResumedBy, a.ap.ResumedVia = prev.MergeCause, prev.ResumedBy, prev.ResumedVia
 		a.ap.Releases = releases
 		return err
 	}

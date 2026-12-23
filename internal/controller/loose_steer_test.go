@@ -54,7 +54,7 @@ func TestLooseResumeLiftsHolds(t *testing.T) {
 	hold := func(iids ...int) {
 		e.patchStatus(queueTaskName, func(s *aiv1.AgentTaskStatus) {
 			for _, i := range iids {
-				s.Autopilot.Items[i].Hold = &aiv1.ItemHold{Kind: aiv1.PauseConfig, Reason: "the setup is broken"}
+				s.Autopilot.Items[i].Hold = &aiv1.ItemHold{Kind: aiv1.PauseMergeRequest, Reason: "GitLab refused the merge"}
 			}
 		})
 	}
@@ -146,7 +146,7 @@ func TestLooseDeskSteering(t *testing.T) {
 	}
 
 	e.patchStatus(queueTaskName, func(s *aiv1.AgentTaskStatus) {
-		s.Autopilot.Items[0].Hold = &aiv1.ItemHold{Kind: aiv1.PauseConfig, Reason: "the setup is broken"}
+		s.Autopilot.Items[0].Hold = &aiv1.ItemHold{Kind: aiv1.PauseMergeRequest, Reason: "GitLab refused the merge"}
 	})
 	e.sendCommand(queueTaskName, 3, "alice@example.com", `{"cmd":"resume","issue":350}`)
 	if got := chatAnswer(*e.queue(), 3); got != "#350 goes on." || e.looseItem(350).Hold != nil {

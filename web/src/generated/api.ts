@@ -3978,6 +3978,15 @@ export interface AutopilotStatus {
    */
   resumeWhenReady?: boolean;
   /**
+   * MergeCause is what blocks the merge request of a mergeRequest pause,
+   * when GitLab can be asked again whether it is gone: "closed", "target",
+   * "draft" or GitLab's detailed_merge_status. Autopilot continues by
+   * itself once it is. Empty for a merge GitLab refused or forbade, and for
+   * a pause from before it was recorded: those wait for a resume.
+   * +optional
+   */
+  mergeCause?: string;
+  /**
    * MergeOverride is an owner's decision to merge one head of an issue
    * without a full review (the `merge` command). A new head voids it.
    * +optional
@@ -4490,6 +4499,11 @@ export interface ItemHold {
    * +optional
    */
   resumeWhenReady?: boolean;
+  /**
+   * MergeCause is AutopilotStatus.MergeCause for a mergeRequest hold.
+   * +optional
+   */
+  mergeCause?: string;
   /**
    * RunBy and RunHead are AutopilotStatus.PauseRunBy and PauseRunHead for
    * this item: who asked for its newest run during the hold, and the

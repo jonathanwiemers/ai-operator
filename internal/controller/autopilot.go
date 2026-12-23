@@ -171,7 +171,7 @@ func (a *autopilot) off(ctx context.Context) error {
 		return err
 	}
 	// A pause does not outlive off: turned on again, it starts running.
-	a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady = "", "", 0, false
+	a.ap.PausedReason, a.ap.PauseKind, a.ap.PausedFor, a.ap.ResumeWhenReady, a.ap.MergeCause = "", "", 0, false, ""
 	return nil
 }
 
@@ -731,9 +731,9 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 	case mr.State == "merged":
 		return a.merged(ctx, it, mr)
 	case mr.State != "opened":
-		return a.pauseMR(ctx, it, fmt.Sprintf("!%d was %s without a merge", mr.IID, mr.State))
+		return a.pauseMR(ctx, it, mergeCauseClosed, fmt.Sprintf("!%d was %s without a merge", mr.IID, mr.State))
 	case mr.TargetBranch != "" && mr.TargetBranch != base:
-		return a.pauseMR(ctx, it, fmt.Sprintf("!%d targets `%s`, not the default branch `%s`", mr.IID, mr.TargetBranch, base))
+		return a.pauseMR(ctx, it, mergeCauseTarget, fmt.Sprintf("!%d targets `%s`, not the default branch `%s`", mr.IID, mr.TargetBranch, base))
 	case it.RebasedFrom != "":
 		return a.rebased(ctx, it, mr, task)
 	case run.CheckpointHead(mr.SHA):
@@ -771,14 +771,14 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 			return nil // never ready (see above)
 		}
 		if it.MarkedReady {
-			return a.pauseMR(ctx, it, fmt.Sprintf("!%d was marked draft again; mark it ready, or merge by hand", mr.IID))
+			return a.pauseMR(ctx, it, mergeCauseDraft, fmt.Sprintf("!%d was marked draft again; mark it ready, or merge by hand", mr.IID))
 		}
 		res, err := a.gl.UpdateMergeRequest(ctx, glProject, mr.IID, gitlab.UpdateMergeRequestOptions{Title: gitlab.ReadyTitle(mr.Title)})
 		switch {
 		case err != nil:
-			return a.pauseMR(ctx, it, fmt.Sprintf("could not mark !%d ready: %v", mr.IID, err))
+			return a.pauseMR(ctx, it, mergeCauseDraft, fmt.Sprintf("could not mark !%d ready: %v", mr.IID, err))
 		case res.Draft:
-			return a.pauseMR(ctx, it, fmt.Sprintf("could not mark !%d ready (title %q); mark it ready by hand", mr.IID, res.Title))
+			return a.pauseMR(ctx, it, mergeCauseDraft, fmt.Sprintf("could not mark !%d ready (title %q); mark it ready by hand", mr.IID, res.Title))
 		}
 		it.MarkedReady = true
 		a.log.Info("autopilot marked the merge request ready", "mr", mr.IID)
@@ -792,11 +792,11 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 	case "conflict":
 		return a.mergeBase(ctx, it, mr, task, fmt.Sprintf("!%d has merge conflicts with the default branch", mr.IID))
 	case "not_approved":
-		return a.pauseMR(ctx, it, fmt.Sprintf("!%d needs an approval before it can be merged", mr.IID))
+		return a.pauseMR(ctx, it, mr.DetailedMergeStatus, fmt.Sprintf("!%d needs an approval before it can be merged", mr.IID))
 	case "discussions_not_resolved":
-		return a.pauseMR(ctx, it, fmt.Sprintf("!%d has unresolved discussions", mr.IID))
+		return a.pauseMR(ctx, it, mr.DetailedMergeStatus, fmt.Sprintf("!%d has unresolved discussions", mr.IID))
 	default:
-		return a.pauseMR(ctx, it, fmt.Sprintf("GitLab reports !%d as %q", mr.IID, mr.DetailedMergeStatus))
+		return a.pauseMR(ctx, it, mr.DetailedMergeStatus, fmt.Sprintf("GitLab reports !%d as %q", mr.IID, mr.DetailedMergeStatus))
 	}
 
 	a.log.Info("autopilot merges", "mr", mr.IID, "sha", mr.SHA)
@@ -813,11 +813,11 @@ func (a *autopilot) drive(ctx context.Context, it *aiv1.AutopilotItem) error {
 		}
 		return a.merged(ctx, it, res)
 	case code == 401 || code == 403:
-		return a.pauseMR(ctx, it, fmt.Sprintf("the bot may not merge !%d into the default branch (HTTP %d); allow Developers to merge, or give the bot the Maintainer role", mr.IID, code))
+		return a.pauseMR(ctx, it, "", fmt.Sprintf("the bot may not merge !%d into the default branch (HTTP %d); allow Developers to merge, or give the bot the Maintainer role", mr.IID, code))
 	case code == 406:
 		return a.rebase(ctx, it, mr, task)
 	case code >= 400 && code < 500:
-		return a.pauseMR(ctx, it, fmt.Sprintf("GitLab refused to merge !%d: %v", mr.IID, err))
+		return a.pauseMR(ctx, it, "", fmt.Sprintf("GitLab refused to merge !%d: %v", mr.IID, err))
 	default:
 		return fmt.Errorf("merging !%d: %w", mr.IID, err)
 	}
@@ -835,9 +835,9 @@ func (a *autopilot) readyForCI(ctx context.Context, it *aiv1.AutopilotItem, mr *
 		res, err := a.gl.UpdateMergeRequest(ctx, glProject, mr.IID, gitlab.UpdateMergeRequestOptions{Title: gitlab.ReadyTitle(mr.Title)})
 		switch {
 		case err != nil:
-			return a.pauseMR(ctx, it, fmt.Sprintf("could not mark !%d ready: %v", mr.IID, err))
+			return a.pauseMR(ctx, it, mergeCauseDraft, fmt.Sprintf("could not mark !%d ready: %v", mr.IID, err))
 		case res.Draft:
-			return a.pauseMR(ctx, it, fmt.Sprintf("could not mark !%d ready (title %q); mark it ready by hand", mr.IID, res.Title))
+			return a.pauseMR(ctx, it, mergeCauseDraft, fmt.Sprintf("could not mark !%d ready (title %q); mark it ready by hand", mr.IID, res.Title))
 		}
 		a.log.Info("autopilot marked the merge request ready to run CI", "mr", mr.IID)
 	}
