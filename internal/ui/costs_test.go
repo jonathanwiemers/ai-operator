@@ -33,6 +33,8 @@ type fakeCosts struct {
 	flowCalls     []costSeriesCall
 	versions      store.VersionMetrics
 	versionCalls  []store.CostQuery
+	findings      store.FindingsRange
+	findingCalls  []store.CostQuery
 	code          store.CodeRange
 	codeCalls     []costSeriesCall
 	pausesCalls   []costSeriesCall

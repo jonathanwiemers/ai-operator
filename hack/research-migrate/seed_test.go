@@ -203,6 +203,51 @@ func TestSeedDeskMilestones(t *testing.T) {
 	}
 }
 
+// The seed, applied twice, fills the Metrics page's version and findings
+// sections: two prompt and guide versions of web with merged issues, and one
+// title in three spellings and two milestones.
+func TestSeedVersionsAndFindings(t *testing.T) {
+	st := storetest.New(t)
+	sql, err := os.ReadFile("../research-seed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, string(sql))
+	storetest.Exec(t, string(sql))
+	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "research-dev", Name: "web"}},
+		From: time.Now().AddDate(0, 0, -7), To: time.Now()}
+	v, err := st.VersionMetrics(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, gs := range map[string][]store.VersionGroup{"prompt": v.Prompts, "guide": v.Guides} {
+		if len(gs) != 2 {
+			t.Errorf("%d %s versions, want 2", len(gs), name)
+		}
+		for _, g := range gs {
+			if g.Issues == 0 || g.MergedIssues == 0 || g.MergedLines == 0 {
+				t.Errorf("%s version without merged issues: %+v", name, g)
+			}
+		}
+	}
+	f, err := st.FindingsInRange(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	reviewers := map[string]bool{}
+	for _, c := range f.Counts {
+		total += c.Count
+		reviewers[c.Reviewer] = true
+	}
+	if total != 10 || len(reviewers) != 2 {
+		t.Errorf("%d findings of %d reviewers, want 10 of 2", total, len(reviewers))
+	}
+	if want := (store.FindingTitle{Title: "MISSING ERROR HANDLING", Count: 4, Milestones: 2}); len(f.Titles) == 0 || f.Titles[0] != want {
+		t.Errorf("titles %+v, want first %+v", f.Titles, want)
+	}
+}
+
 // hack/research-dev.yaml has an AgentResearch for every research of the seed
 // in its namespace, with fields the CRD knows.
 func TestDevResearches(t *testing.T) {

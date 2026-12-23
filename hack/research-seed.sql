@@ -184,10 +184,12 @@ INSERT INTO seed_calls VALUES
 
 INSERT INTO agent_calls (key, at, namespace, project, milestone_iid, issue_iid, mr_iid, task, run, seq, kind, role,
     engine, model, effort, resumed, fallback_from, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-    cost_usd, cost_source, turns, duration_ms, models, subagent_calls, context_series, subagent_turns, expires_at)
+    cost_usd, cost_source, turns, duration_ms, models, subagent_calls, context_series, subagent_turns,
+    prompt_version, guide_version, expires_at)
 SELECT 'call/seed-' || task || '/' || seq, at + delta, 'research-dev', 'dev', milestone, issue, mr, task, run, seq, kind, role,
     engine, model, effort, resumed, fallback_from, input, output, cache_read, cache_write,
-    cost, source, turns, duration_ms, models, subagent_calls, context_series, subagent_turns, at + delta + interval '365 days'
+    cost, source, turns, duration_ms, models, subagent_calls, context_series, subagent_turns,
+    left(encode(sha256(convert_to('dev prompt ' || kind, 'UTF8')), 'hex'), 12), 'd0c5a1b2c3d4', at + delta + interval '365 days'
 FROM seed_calls, shift;
 
 INSERT INTO history_events (key, at, namespace, project, milestone_iid, issue_iid, task, kind, summary, data, expires_at)
@@ -308,16 +310,40 @@ FROM (VALUES
 
 INSERT INTO agent_calls (key, at, namespace, project, milestone_iid, issue_iid, mr_iid, task, run, seq, kind, role,
     engine, model, effort, resumed, fallback_from, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-    cost_usd, cost_source, turns, duration_ms, models, subagent_calls, context_series, subagent_turns, expires_at)
+    cost_usd, cost_source, turns, duration_ms, models, subagent_calls, context_series, subagent_turns,
+    lines_added, lines_deleted, prompt_version, guide_version, expires_at)
 SELECT 'call/seed-' || task || '/1', at + delta, 'research-dev', project, ms, issue, mr, task, 1, 1, 'implement', 'implement',
     'claude', 'claude-sonnet-5-5', 'medium', false, '', input, output, input * 6, input / 4,
-    cost, 'reported', 10, dur, '[]', 0, '[]', '[]', at + delta + interval '365 days'
+    cost, 'reported', 10, dur, '[]', 0, '[]', '[]', added, deleted, prompt, guide, at + delta + interval '365 days'
 FROM (VALUES
-    ('web', 2, 30, 200, 'web-issue-30', timestamptz '2026-10-28 09:10Z', 21000, 11000, 0.7400, 2400000),
-    ('web', 2, 31, 201, 'web-issue-31', timestamptz '2026-10-28 10:40Z', 30000, 15000, 1.1200, 3100000),
-    ('web', 2, 32, 202, 'web-issue-32', timestamptz '2026-10-29 06:10Z', 12000, 6000, 0.4300, 1200000),
-    ('web', 3, 40, 210, 'web-issue-40', timestamptz '2026-10-27 09:20Z', 25000, 12000, 0.9100, 2700000),
-    ('web', 3, 41, 211, 'web-issue-41', timestamptz '2026-10-27 14:20Z', 40000, 20000, 1.6500, 4200000)
-) AS c(project, ms, issue, mr, task, at, input, output, cost, dur), shift;
+    ('web', 2, 30, 200, 'web-issue-30', timestamptz '2026-10-28 09:10Z', 21000, 11000, 0.7400, 2400000, 180, 40, '9f8e7d6c5b4a', '1122aabb3344'),
+    ('web', 2, 31, 201, 'web-issue-31', timestamptz '2026-10-28 10:40Z', 30000, 15000, 1.1200, 3100000, 260, 90, '9f8e7d6c5b4a', '5566ccdd7788'),
+    ('web', 2, 32, 202, 'web-issue-32', timestamptz '2026-10-29 06:10Z', 12000, 6000, 0.4300, 1200000, 75, 10, '9f8e7d6c5b4a', '5566ccdd7788'),
+    ('web', 3, 40, 210, 'web-issue-40', timestamptz '2026-10-27 09:20Z', 25000, 12000, 0.9100, 2700000, 210, 35, '0a1b2c3d4e5f', '1122aabb3344'),
+    ('web', 3, 41, 211, 'web-issue-41', timestamptz '2026-10-27 14:20Z', 40000, 20000, 1.6500, 4200000, 340, 120, '0a1b2c3d4e5f', '1122aabb3344')
+) AS c(project, ms, issue, mr, task, at, input, output, cost, dur, added, deleted, prompt, guide), shift;
+
+-- Review findings of both reviewers in web's milestones 2 and 3, for the
+-- Metrics page. "Missing error handling" comes up in both, spelled in three
+-- ways, and in both rounds of #41.
+DELETE FROM review_findings WHERE namespace = 'research-dev';
+
+INSERT INTO review_findings (key, at, namespace, project, milestone_iid, issue_iid, mr_iid, task, run, round,
+    reviewer, severity, blocking, title, file, line, expires_at)
+SELECT 'finding/seed-web-issue-' || issue || '/1/' || round || '/' || idx, at + delta, 'research-dev', 'web', ms, issue, mr,
+    'web-issue-' || issue, 1, round, reviewer, severity, severity IN ('blocker', 'major'), title, file, line,
+    at + delta + interval '365 days'
+FROM (VALUES
+    (3, 40, 210, 1, 0, timestamptz '2026-10-27 11:00Z', 'bugbot', 'major', 'Missing error handling', 'src/cart/summary.ts', 42),
+    (3, 40, 210, 1, 1, timestamptz '2026-10-27 11:00Z', 'bugbot', 'nit', 'Unused import', 'src/cart/summary.ts', 3),
+    (3, 41, 211, 1, 0, timestamptz '2026-10-27 16:00Z', 'security', 'blocker', 'Card number is written to the log', 'src/payment/step.ts', 88),
+    (3, 41, 211, 1, 1, timestamptz '2026-10-27 16:00Z', 'bugbot', 'major', ' missing error handling ', 'src/payment/step.ts', 120),
+    (3, 41, 211, 2, 0, timestamptz '2026-10-27 18:00Z', 'bugbot', 'major', 'Missing error handling', 'src/payment/api.ts', 31),
+    (3, 41, 211, 2, 1, timestamptz '2026-10-27 18:00Z', 'security', 'minor', 'Token has no expiry', 'src/payment/api.ts', 12),
+    (2, 30, 200, 1, 0, timestamptz '2026-10-28 10:00Z', 'bugbot', 'minor', 'Colour contrast is too low', 'src/theme/tokens.css', 17),
+    (2, 31, 201, 1, 0, timestamptz '2026-10-28 12:00Z', 'bugbot', 'major', 'MISSING ERROR HANDLING', 'src/header/Theme.vue', 54),
+    (2, 31, 201, 1, 1, timestamptz '2026-10-28 12:00Z', 'bugbot', 'nit', 'unused import', 'src/header/Theme.vue', 5),
+    (2, 32, 202, 1, 0, timestamptz '2026-10-29 07:00Z', 'security', 'minor', 'Theme name is not escaped', 'src/table/Table.vue', 9)
+) AS f(ms, issue, mr, round, idx, at, reviewer, severity, title, file, line), shift;
 
 COMMIT;

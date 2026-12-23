@@ -67,6 +67,15 @@ func VersionMetricsQueries(q CostQuery) (sqls []string, args [][]any) {
 	return sqls, args
 }
 
+// FindingsQueries is the SQL and arguments of each statement FindingsInRange
+// runs, for EXPLAIN tests.
+func FindingsQueries(q CostQuery) (sqls []string, args [][]any) {
+	for _, st := range findingsSQL(q) {
+		sqls, args = append(sqls, st.sql), append(args, st.args)
+	}
+	return sqls, args
+}
+
 // PausesInRangeQuery is the SQL and arguments PausesInRange runs, for
 // EXPLAIN tests.
 func PausesInRangeQuery(q CostQuery, now time.Time) (string, []any) {

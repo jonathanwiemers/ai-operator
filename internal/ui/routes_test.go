@@ -85,6 +85,11 @@ func (f *storeSpy) VersionMetrics(_ context.Context, q store.CostQuery) (store.V
 	return store.VersionMetrics{}, nil
 }
 
+func (f *storeSpy) FindingsInRange(_ context.Context, q store.CostQuery) (store.FindingsRange, error) {
+	f.ask(q.Projects...)
+	return store.FindingsRange{}, nil
+}
+
 func (f *storeSpy) FlowInRange(_ context.Context, q store.CostQuery, _ string, _ time.Time) (store.FlowRange, error) {
 	f.ask(q.Projects...)
 	return store.FlowRange{}, nil

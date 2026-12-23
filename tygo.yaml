@@ -112,6 +112,7 @@ packages:
       - loose.go
       - metrics.go
       - metrics_code.go
+      - metrics_findings.go
       - metrics_flow.go
       - metrics_pauses.go
       - metrics_versions.go

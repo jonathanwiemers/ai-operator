@@ -920,6 +920,42 @@ export interface MetricsCodeView {
 }
 
 //////////
+// source: metrics_findings.go
+
+/**
+ * FindingCountView is how many findings of a severity a reviewer had in a
+ * project (namespace/name). Each review round's findings count.
+ */
+export interface FindingCountView {
+  project: string;
+  reviewer: string;
+  severity: string;
+  count: number /* int64 */;
+}
+/**
+ * FindingTitleView is a finding title, spelled as in its newest finding: how
+ * often it was found, whatever its case and outer spaces, and in how many
+ * distinct milestones (0 when only outside of milestones).
+ */
+export interface FindingTitleView {
+  title: string;
+  count: number /* int64 */;
+  milestones: number /* int64 */;
+}
+/**
+ * MetricsFindingsView is the answer of GET /api/v1/metrics/findings: the
+ * review findings of the range over the viewer's projects (or ?project=).
+ * Total is the sum of Counts, which are by project, reviewer and severity,
+ * most severe first. Titles are the 10 most frequent across the projects,
+ * ties by title. The kind and engine filters do not apply.
+ */
+export interface MetricsFindingsView {
+  total: number /* int64 */;
+  counts: FindingCountView[];
+  titles: FindingTitleView[];
+}
+
+//////////
 // source: metrics_flow.go
 
 /**
