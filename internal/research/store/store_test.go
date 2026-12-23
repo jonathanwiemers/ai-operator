@@ -69,7 +69,7 @@ func TestPoolConfig(t *testing.T) {
 func TestMigrateEmptyAndConcurrent(t *testing.T) {
 	s := storetest.New(t)
 	ctx := t.Context()
-	exec(t, s.Pool(), "DROP TABLE IF EXISTS lesson_proposals, push_sent, push_subscriptions, push_keys, desk_problems, plan_decision_signoffs, plan_decision_versions, desk_decision_revisits, desk_decisions, desk_backfill, desk_backfill_projects, desk_milestone_releases, desk_follow_ups, desk_milestone_issues, desk_milestones, review_findings, agent_calls, chat_messages, history_events, research_items, research_results, research_runs, schema_migrations CASCADE")
+	exec(t, s.Pool(), "DROP TABLE IF EXISTS lesson_proposals, push_sent, push_subscriptions, push_keys, desk_problems, plan_decision_signoffs, plan_decision_versions, desk_decision_revisits, desk_decisions, desk_backfill, desk_backfill_projects, desk_milestone_releases, desk_follow_ups, desk_milestone_issues, desk_milestones, pilot_case_actions, pilot_cases, review_findings, agent_calls, chat_messages, history_events, research_items, research_results, research_runs, schema_migrations CASCADE")
 	exec(t, s.Pool(), "DROP FUNCTION IF EXISTS chat_notify")
 
 	var wg sync.WaitGroup
@@ -83,7 +83,7 @@ func TestMigrateEmptyAndConcurrent(t *testing.T) {
 			t.Fatalf("concurrent Migrate: %v", err)
 		}
 	}
-	for _, table := range []string{"research_runs", "research_results", "research_items", "history_events", "chat_messages", "agent_calls", "review_findings", "lesson_proposals", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs", "desk_problems", "push_keys", "push_subscriptions", "push_sent", "schema_migrations"} {
+	for _, table := range []string{"research_runs", "research_results", "research_items", "history_events", "chat_messages", "agent_calls", "review_findings", "pilot_cases", "pilot_case_actions", "lesson_proposals", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs", "desk_problems", "push_keys", "push_subscriptions", "push_sent", "schema_migrations"} {
 		var exists bool
 		if err := s.Pool().QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil || !exists {
 			t.Errorf("table %s missing (%v)", table, err)
@@ -227,7 +227,7 @@ func TestGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, table := range []string{"research_runs", "research_results", "research_items", "schema_migrations", "agent_calls", "review_findings", "lesson_proposals", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs"} {
+	for _, table := range []string{"research_runs", "research_results", "research_items", "schema_migrations", "agent_calls", "review_findings", "pilot_cases", "pilot_case_actions", "lesson_proposals", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs"} {
 		exec(t, reader.Pool(), "SELECT * FROM "+table)
 	}
 	mustFail(t, reader.Pool(), "reader writes calls", insertCall)
@@ -268,6 +268,11 @@ func TestGrants(t *testing.T) {
 		VALUES ('n', 'p', 't', 'user', 'hi', now())`)
 	mustFail(t, writer.Pool(), "writer reads calls", "SELECT * FROM agent_calls")
 	mustFail(t, writer.Pool(), "writer reads findings", "SELECT * FROM review_findings")
+	for _, table := range []string{"pilot_cases", "pilot_case_actions"} {
+		mustFail(t, writer.Pool(), "writer reads the cases", "SELECT * FROM "+table)
+		mustFail(t, writer.Pool(), "writer writes the cases", "UPDATE "+table+" SET expires_at = now()")
+		mustFail(t, reader.Pool(), "reader writes the cases", "UPDATE "+table+" SET expires_at = now()")
+	}
 	mustFail(t, writer.Pool(), "writer writes calls", insertCall)
 	for _, table := range []string{"desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs"} {
 		mustFail(t, writer.Pool(), "writer reads the snapshot", "SELECT * FROM "+table)

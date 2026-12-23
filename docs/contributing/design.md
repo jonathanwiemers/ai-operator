@@ -1086,8 +1086,8 @@ copy.
 
 The web UI's streams need what happened, not only the current status. The
 operator appends it to the research database as the owner (tables
-`history_events`, `agent_calls` and `review_findings`; research run pods have no rights on
-them). Two sources of events:
+`history_events`, `agent_calls`, `review_findings`, `pilot_cases` and
+`pilot_case_actions`; research run pods have no rights on them). Two sources of events:
 
 * **Status diffs.** An informer handler compares every AgentTask's old and
   new status, whoever wrote it (the operator, or the runner from the agent
@@ -1209,6 +1209,28 @@ run without findings leaves the list of the run before it in the status,
 which writes nothing new. Findings expire with the history retention, and
 nothing is backfilled. The `review` history event stays as it is, with the
 number of blocking findings only.
+
+**Cases.** A case is a problem or question that stopped the work: one row of
+`pilot_cases` per issue (or milestone, without an issue IID) and kind
+(`problem.Kind`). `pilot_case_actions` holds what was done about it: by whom,
+the hint, and the result. Causes and hints are free text of users and agents,
+so untrusted. They are stored in these two tables only, cut to 500 and 2000
+characters.
+
+* `Store.SyncCases` takes a project's complete list of open cases and closes
+  what is missing, so the next list corrects a lost write. A case that comes
+  back less than 24 hours after it closed is the same row again, and its
+  `pending` and `worked` actions become `failed`; later it is a new row.
+* `Store.AddCaseActions` attaches an action to the newest open case of its
+  issue, else to one closed less than 24 hours before, else drops it.
+  `handled_by` rises from `operator` to `pilot` to `owner` and never falls. A
+  case that closes without an action was handled by the `operator`.
+* An action `worked` when its issue merged (`SyncCases`) or its case stayed
+  closed for 24 hours (`Store.SettleCases`).
+* `problem.Fingerprint` is the same for causes that differ only in SHAs,
+  numbers, URLs or quoted text.
+
+Nothing writes the two tables yet. Both expire with the history retention.
 
 `agent_calls_project_at_idx` (namespace, project, at) serves time ranges over
 several projects: `Store.SpendSince` (the dashboard's today and 7-day chips)

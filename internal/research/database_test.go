@@ -83,6 +83,13 @@ func TestDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	at := clk.Now()
+	if err := owner.SyncCases(ctx, store.CaseSet{Project: store.ProjectKey{Namespace: "agents", Name: "p"}, At: at, Open: []store.Case{
+		{Key: "old", Kind: "ciRed", CaseScope: store.CaseScope{IssueIID: 1}, OpenedAt: at, ExpiresAt: at.Add(-time.Minute)},
+		{Key: "kept", Kind: "ciRed", CaseScope: store.CaseScope{IssueIID: 2}, OpenedAt: at, ExpiresAt: at.Add(2 * time.Hour)}}}); err != nil {
+		t.Fatal(err)
+	}
+
 	lesson := func(title string, expires time.Time) store.Lesson {
 		return store.Lesson{Namespace: "agents", Project: "p", Run: "r", CreatedAt: clk.Now(), Title: title, ExpiresAt: expires}
 	}
@@ -131,6 +138,9 @@ func TestDatabase(t *testing.T) {
 	}
 	if left, err := owner.OpenLessons(ctx, []store.ProjectKey{{Namespace: "agents", Name: "p"}}); err != nil || len(left) != 1 || left[0].Title != "kept" {
 		t.Errorf("lesson proposals after the deletion: %+v, %v; want only kept", left, err)
+	}
+	if left := storetest.Rows(t, "SELECT key FROM pilot_cases"); len(left) != 1 || left[0][0] != "kept" {
+		t.Errorf("cases after the deletion: %v; want only kept", left)
 	}
 	// Inserting them again writes only the one the deletion took.
 	for key, want := range map[string]int64{"old": 1, "kept": 0} {
