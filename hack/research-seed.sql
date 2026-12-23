@@ -346,6 +346,52 @@ FROM (VALUES
     (2, 32, 202, 1, 0, timestamptz '2026-10-29 07:00Z', 'security', 'minor', 'Theme name is not escaped', 'src/table/Table.vue', 9)
 ) AS f(ms, issue, mr, round, idx, at, reviewer, severity, title, file, line), shift;
 
+-- Cases and what was done about them, for the Metrics page: web's milestones
+-- 2 and 3, dev's 4, and web's loose issues queue, handled by the owner, the
+-- pilot and the operator. The red lint job comes up four times with one
+-- fingerprint, three times for the owner. #41 is open and an owner acted on
+-- it; #32 is open and untouched, so it counts nowhere.
+DELETE FROM pilot_case_actions WHERE case_key LIKE 'seed/%';
+DELETE FROM pilot_cases WHERE namespace = 'research-dev';
+
+INSERT INTO pilot_cases (key, namespace, project, milestone_iid, queue, issue_iid, kind, cause, fingerprint, failed_jobs,
+    opened_at, closed_at, handled_by, expires_at)
+SELECT 'seed/' || key, 'research-dev', project, ms, ms IS NULL, issue, kind, cause, fingerprint, jobs, opened + delta,
+    closed + delta, by, opened + delta + interval '365 days'
+FROM (VALUES
+    ('dev-77', 'dev', 4, 77, 'ciRed', 'CI of !120 is red: lint', 'seed-lint', '["lint"]'::jsonb,
+     timestamptz '2026-10-27 11:00Z', timestamptz '2026-10-27 12:10Z', 'owner'),
+    ('dev-78', 'dev', 4, 78, 'runFailed', 'the run failed: no space left on device', 'seed-space', '[]',
+     '2026-10-26 16:00Z', '2026-10-26 16:20Z', 'operator'),
+    ('web-40', 'web', 3, 40, 'needsInput', 'Which currency does the cart show?', 'seed-currency', '[]',
+     '2026-10-27 12:00Z', '2026-10-27 13:30Z', 'owner'),
+    ('web-30', 'web', 2, 30, 'ciRed', 'CI of !200 is red: lint', 'seed-lint', '["lint"]',
+     '2026-10-28 09:40Z', '2026-10-28 10:05Z', 'pilot'),
+    ('web-31', 'web', 2, 31, 'ciRed', 'CI of !201 is red: lint', 'seed-lint', '["lint"]',
+     '2026-10-28 11:30Z', '2026-10-28 12:30Z', 'owner'),
+    ('web-31-conflict', 'web', 2, 31, 'mergeRequest', '!201 has conflicts with main', 'seed-conflict', '[]',
+     '2026-10-28 12:35Z', '2026-10-28 12:50Z', 'pilot'),
+    ('web-queue-12', 'web', NULL, 12, 'runFailed', 'the run failed: the API answered 529', 'seed-overload', '[]',
+     '2026-10-28 15:00Z', '2026-10-28 16:00Z', 'owner'),
+    ('web-41', 'web', 3, 41, 'ciRed', 'CI of !211 is red: lint', 'seed-lint', '["lint"]',
+     '2026-10-29 05:00Z', NULL, 'owner'),
+    ('web-32', 'web', 2, 32, 'stalled', '#32 has not moved for 30 minutes', 'seed-stalled', '[]',
+     '2026-10-29 07:20Z', NULL, '')
+) AS c(key, project, ms, issue, kind, cause, fingerprint, jobs, opened, closed, by), shift;
+
+INSERT INTO pilot_case_actions (key, case_key, at, by, actor, action, hint, result, expires_at)
+SELECT 'seed/' || c || '/' || n, 'seed/' || c, at + delta, by, actor, action, hint, result, at + delta + interval '365 days'
+FROM (VALUES
+    ('dev-77', 1, timestamptz '2026-10-27 11:20Z', 'pilot', '', 'retry', '', 'failed'),
+    ('dev-77', 2, '2026-10-27 11:50Z', 'owner', 'alice', 'instruct', 'Run make lint before you push.', 'worked'),
+    ('web-40', 1, '2026-10-27 13:30Z', 'owner', 'alice', 'answer', 'Show the currency of the shop.', 'worked'),
+    ('web-30', 1, '2026-10-28 09:50Z', 'pilot', '', 'instruct', 'Run make lint and fix what it reports.', 'worked'),
+    ('web-31', 1, '2026-10-28 12:00Z', 'owner', 'alice', 'instruct', 'Run make lint before you push.', 'worked'),
+    ('web-31-conflict', 1, '2026-10-28 12:40Z', 'pilot', '', 'rebase', '', 'worked'),
+    ('web-queue-12', 1, '2026-10-28 15:40Z', 'owner', 'alice', 'retry', '', 'worked'),
+    ('web-41', 1, '2026-10-29 05:30Z', 'owner', 'alice', 'instruct', 'Run make lint before you push.', 'pending')
+) AS a(c, n, at, by, actor, action, hint, result), shift;
+
 -- Proposals of the lessons runs: an open one of dev, and a dismissed and an
 -- accepted one of web. The accepted one became #40, so its metric after the
 -- merge is over #30 and #31: too early.

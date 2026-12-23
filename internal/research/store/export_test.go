@@ -76,6 +76,15 @@ func FindingsQueries(q CostQuery) (sqls []string, args [][]any) {
 	return sqls, args
 }
 
+// CasesQueries is the SQL and arguments of each statement CasesInRange runs,
+// for EXPLAIN tests.
+func CasesQueries(q CostQuery, bucket string) (sqls []string, args [][]any) {
+	for _, st := range casesSQL(q, bucket) {
+		sqls, args = append(sqls, st.sql), append(args, st.args)
+	}
+	return sqls, args
+}
+
 // LessonQueries is the SQL and arguments of each statement LessonEvidence
 // runs, for EXPLAIN tests.
 func LessonQueries(p ProjectKey, since time.Time) (sqls []string, args [][]any) {

@@ -1013,6 +1013,68 @@ export interface MetricsView {
 }
 
 //////////
+// source: metrics_cases.go
+
+/**
+ * CaseBucketView is the cases that opened in one bucket (its local start
+ * date, YYYY-MM-DD) by who handled them. A bucket without cases has zeros.
+ */
+export interface CaseBucketView {
+  bucket: string;
+  owner: number /* int64 */;
+  pilot: number /* int64 */;
+  operator: number /* int64 */;
+}
+/**
+ * CaseKindView is the closed cases of a kind: how many the pilot handled,
+ * and their share, 0 to 1.
+ */
+export interface CaseKindView {
+  kind: string;
+  closed: number /* int64 */;
+  pilot: number /* int64 */;
+  pilotShare: number /* float64 */;
+}
+/**
+ * CaseCauseView is a cause an owner handled, worded as in its newest case
+ * (empty when that has none): how many cases had it, whatever their numbers,
+ * SHAs, URLs and quoted text, and in how many distinct milestones (0 when
+ * only outside of milestones).
+ */
+export interface CaseCauseView {
+  kind: string;
+  cause: string;
+  count: number /* int64 */;
+  milestones: number /* int64 */;
+}
+/**
+ * MetricsCasesView is the answer of GET /api/v1/metrics/cases: how often an
+ * owner was needed in the viewer's projects (or ?project=). It is over the
+ * cases that first opened in the range of local dates in TZ, From to To
+ * inclusive; an open case counts once someone acted on it. Owner is the
+ * cases an owner handled, OwnerInMilestones those of a milestone,
+ * MergedMilestones the milestones with an issue merged in the range, and
+ * OwnerPerMilestone the ratio of the two, left out without such a milestone.
+ * Buckets has one entry per bucket start of the range. Kinds are most cases
+ * first, Causes the 10 most frequent across the projects, ties by text. The
+ * kind and engine filters do not apply.
+ */
+export interface MetricsCasesView {
+  range: '7d' | '30d' | '90d' | 'month' | 'lastMonth' | '12m' | 'custom';
+  from: string;
+  to: string;
+  bucket: 'day' | 'week' | 'month';
+  tz: string;
+  owner: number /* int64 */;
+  ownerInMilestones: number /* int64 */;
+  mergedMilestones: number /* int64 */;
+  ownerPerMilestone?: number /* float64 */;
+  buckets: CaseBucketView[];
+  kinds: CaseKindView[];
+  causes: CaseCauseView[];
+}
+
+//////////
 // source: metrics_code.go
 
 /**

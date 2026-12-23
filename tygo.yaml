@@ -114,6 +114,7 @@ packages:
       - lessons.go
       - loose.go
       - metrics.go
+      - metrics_cases.go
       - metrics_code.go
       - metrics_findings.go
       - metrics_flow.go

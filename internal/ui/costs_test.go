@@ -35,6 +35,8 @@ type fakeCosts struct {
 	versionCalls  []store.CostQuery
 	findings      store.FindingsRange
 	findingCalls  []store.CostQuery
+	cases         store.CasesRange
+	caseCalls     []costSeriesCall
 	code          store.CodeRange
 	codeCalls     []costSeriesCall
 	pausesCalls   []costSeriesCall

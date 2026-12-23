@@ -248,6 +248,47 @@ func TestSeedVersionsAndFindings(t *testing.T) {
 	}
 }
 
+// The seed, applied twice, fills the Metrics page's cases: every handler, a
+// cause that repeats across projects, the loose issues queue and an open
+// case nobody acted on, which counts nowhere.
+func TestSeedCases(t *testing.T) {
+	st := storetest.New(t)
+	sql, err := os.ReadFile("../research-seed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, string(sql))
+	storetest.Exec(t, string(sql))
+	c, err := st.CasesInRange(t.Context(), store.CostQuery{Projects: []store.ProjectKey{
+		{Namespace: "research-dev", Name: "dev"}, {Namespace: "research-dev", Name: "web"}},
+		From: time.Now().AddDate(0, 0, -7), To: time.Now()}, "day")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Issues merged in dev's milestones 4 and 5 and web's 2 and 3.
+	if want := (store.CaseTotals{Owner: 5, OwnerInMilestones: 4, MergedMilestones: 4}); c.Totals != want {
+		t.Errorf("totals %+v, want %+v", c.Totals, want)
+	}
+	var sum store.CaseBucket
+	for _, b := range c.Buckets {
+		sum.Owner, sum.Pilot, sum.Operator = sum.Owner+b.Owner, sum.Pilot+b.Pilot, sum.Operator+b.Operator
+	}
+	if want := (store.CaseBucket{Owner: 5, Pilot: 2, Operator: 1}); sum != want {
+		t.Errorf("buckets sum to %+v, want %+v", sum, want)
+	}
+	if want := (store.CaseKind{Kind: "ciRed", Closed: 3, Pilot: 1}); len(c.Kinds) != 4 || c.Kinds[0] != want {
+		t.Errorf("kinds %+v, want 4, first %+v", c.Kinds, want)
+	}
+	if want := (store.CaseCause{Kind: "ciRed", Cause: "CI of !211 is red: lint", Count: 3, Milestones: 3}); len(c.Causes) != 3 || c.Causes[0] != want {
+		t.Errorf("causes %+v, want 3, first %+v", c.Causes, want)
+	}
+	// Every action belongs to a case.
+	if rows := storetest.Rows(t, `SELECT count(*)::text, count(c.key)::text FROM pilot_case_actions a
+		LEFT JOIN pilot_cases c ON c.key = a.case_key`); rows[0][0] != "8" || rows[0][1] != "8" {
+		t.Errorf("actions, with a case: %v, want 8 and 8", rows[0])
+	}
+}
+
 // hack/research-dev.yaml has an AgentResearch for every research of the seed
 // in its namespace, with fields the CRD knows.
 func TestDevResearches(t *testing.T) {
