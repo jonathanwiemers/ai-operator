@@ -23,8 +23,8 @@ export interface FlowTile {
   value: string
 }
 
-// perIssue is a mean per merged issue to one decimal, "—" without merges.
-const perIssue = (n: number, issues: number) => (issues > 0 ? (Number.isFinite(n) ? n : 0).toFixed(1) : '—')
+// perIssue is a mean per issue to one decimal, "—" without issues.
+export const perIssue = (n: number, issues: number) => (issues > 0 ? (Number.isFinite(n) ? n : 0).toFixed(1) : '—')
 
 // flowTiles are the median wall and agent times ("—" without an issue to
 // take them from) and the review and fix calls per merged issue.

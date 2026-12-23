@@ -24,8 +24,10 @@ import type {
   LooseIssues,
   Me,
   MetricsCodeView,
+  MetricsFindingsView,
   MetricsFlowView,
   MetricsPausesView,
+  MetricsVersionsView,
   MetricsView,
   MilestoneList,
   MilestoneView,
@@ -582,6 +584,20 @@ export function getMetricsFlow(params: CostsParams = {}): Promise<MetricsFlowVie
 // ignored by the server).
 export function getMetricsPauses(params: CostsParams = {}): Promise<MetricsPausesView> {
   return get<MetricsPausesView>(`/metrics/pauses${costsQuery(params)}`)
+}
+
+// getMetricsVersions: GET /metrics/versions, how issues went under each prompt
+// and guide version with a call in the same range, of the same projects
+// (group, kind and engine are ignored by the server).
+export function getMetricsVersions(params: CostsParams = {}): Promise<MetricsVersionsView> {
+  return get<MetricsVersionsView>(`/metrics/versions${costsQuery(params)}`)
+}
+
+// getMetricsFindings: GET /metrics/findings, the review findings of the same
+// range and projects and their most frequent titles (group, kind and engine
+// are ignored by the server).
+export function getMetricsFindings(params: CostsParams = {}): Promise<MetricsFindingsView> {
+  return get<MetricsFindingsView>(`/metrics/findings${costsQuery(params)}`)
 }
 
 // TimelineParams selects the timeline: a milestone (project as

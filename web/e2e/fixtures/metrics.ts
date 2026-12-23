@@ -1,5 +1,5 @@
 import type { SpendTotals } from '../../src/generated/store'
-import type { CodeBucketView, CodeTotalsView, MetricsCodeView, MetricsFlowView, MetricsPausesView, PauseBucketView } from '../../src/generated/views'
+import type { CodeBucketView, CodeTotalsView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, PauseBucketView, VersionGroupView } from '../../src/generated/views'
 import { now } from './clock'
 
 // GET /api/v1/metrics/pauses?range=&from=&to=&project=&tz=: the milestone's
@@ -187,4 +187,67 @@ export function metricsFlow(q: URLSearchParams): MetricsFlowView {
       fixCallsPerIssue: one ? 0.5 : 0.71,
     },
   }
+}
+
+// GET /api/v1/metrics/versions: 23 prompt versions of shop, one a day back
+// from today, the implementer and the reviewer in turns, and two guide
+// versions. The newest prompt version has no issue yet, the second is low
+// (fewer than 5 merged issues). Without the project filter the long-named
+// project adds one of each, the oldest.
+const version = (i: number, over: Partial<VersionGroupView> = {}): VersionGroupView => {
+  const seen = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString()
+  return {
+    project: 'team-a/shop',
+    version: (0xa81d5e90c6f3 - i * 0x1b3c5d7e9f).toString(16).padStart(12, '0'),
+    firstSeen: seen(i),
+    lastSeen: seen(Math.max(0, i - 2)),
+    issues: 8,
+    mergedIssues: 6,
+    reviewCallsPerIssue: 1.5,
+    blockingPerIssue: 0.75,
+    fixCallsPerIssue: 0.5,
+    mergedLines: 2400,
+    costUSD: 101.04,
+    costPer100Lines: 4.21,
+    low: false,
+    ...over,
+  }
+}
+const unused = { issues: 0, mergedIssues: 0, reviewCallsPerIssue: 0, blockingPerIssue: 0, fixCallsPerIssue: 0, mergedLines: 0, costUSD: 0, costPer100Lines: 0, low: true }
+const prompts = Array.from({ length: 23 }, (_, i) =>
+  version(i, { role: i % 2 ? 'review' : 'implement', ...(i === 0 ? unused : i === 1 ? { issues: 3, mergedIssues: 2, low: true } : {}) }),
+)
+const guides = [version(4, { reviewCallsPerIssue: 1.1, blockingPerIssue: 0.4 }), version(25)]
+const longRef = `${long.namespace}/${long.project}`
+
+export function metricsVersions(q: URLSearchParams): MetricsVersionsView {
+  if (q.get('project') === 'team-a/shop') return { prompts, guides }
+  return {
+    prompts: [...prompts, version(40, { project: longRef, role: 'implement' })],
+    guides: [...guides, version(41, { project: longRef })],
+  }
+}
+
+// GET /api/v1/metrics/findings: two reviewers of shop, and one finding of
+// the long-named project without the project filter. The second title is as
+// long as a title gets and has a path without a break; the third is markup,
+// which must show as text.
+const shopFindings: MetricsFindingsView = {
+  total: 21,
+  counts: [
+    { project: 'team-a/shop', reviewer: 'bugbot', severity: 'blocker', count: 2 },
+    { project: 'team-a/shop', reviewer: 'bugbot', severity: 'major', count: 9 },
+    { project: 'team-a/shop', reviewer: 'security', severity: 'minor', count: 7 },
+    { project: 'team-a/shop', reviewer: 'security', severity: 'nit', count: 3 },
+  ],
+  titles: [
+    { title: 'Error is dropped without a log line', count: 6, milestones: 3 },
+    { title: `Refund is booked twice when the provider retries ${'payments/providers/refunds/'.repeat(5)}retry`, count: 4, milestones: 2 },
+    { title: '<b>Unescaped</b> title in the mail template', count: 1, milestones: 0 },
+  ],
+}
+
+export function metricsFindings(q: URLSearchParams): MetricsFindingsView {
+  if (q.get('project') === 'team-a/shop') return shopFindings
+  return { ...shopFindings, total: 22, counts: [...shopFindings.counts, { project: longRef, reviewer: 'bugbot', severity: 'major', count: 1 }] }
 }

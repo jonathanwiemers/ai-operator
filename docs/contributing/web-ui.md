@@ -581,6 +581,13 @@ loads anyway.
   formatters into chunks of their own, which compress worse. The milestone
   requires the Cockpit there, so the cap was raised to 179.0 kB and the raise
   reported on its merge request.
+  2026-12-23, with the *Prompt versions* and *Review findings* sections
+  (#1161, R4 and R5 of the milestone "Record review findings and prompt
+  versions to measure prompt changes", `MetricsVersions.vue`,
+  `MetricsFindings.vue` and their helpers): 179.7 kB, up from 177.8. Both
+  reuse components the route already loads. The milestone requires them
+  there, so the cap was raised to 179.8 kB and the raise reported on its
+  merge request.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -979,6 +986,9 @@ stays selectable. Head and body cells are `px-3 py-1.5`; the head is
   <template #cell-status="{ row }"><Badge>{{ row.status }}</Badge></template>
 </DataList>
 ```
+
+A table with many columns sets `wide`: its rows stay cards up to the
+`desktop` width (1180 px), so it never scrolls sideways on a tablet.
 
 - `columns`: `{ key, label, class?, numeric? }`; `class` goes on the column's
   cells, `numeric` right-aligns header and cells from the tablet width up,
@@ -2630,14 +2640,15 @@ follow live changes. *Metrics across projects* above its drill-down opens
 the [Metrics page](#metrics-page) filtered to the project.
 ### Metrics page
 
-The user side is [The Metrics page](../guides/budgets-and-spend.md#the-metrics-page)
-and [Lines of code](../guides/lines-of-code.md).
+The user side is [The Metrics page](../guides/budgets-and-spend.md#the-metrics-page),
+[Lines of code](../guides/lines-of-code.md) and
+[Measure a prompt change](../guides/prompt-versions.md).
 
 *Metrics* (`/metrics`, `web/src/views/Metrics.vue`, its own chunk; it was
 the Costs page at `/costs`) shows what agents cost across every project you
 may see, and research when you may read it, from `GET /api/v1/costs`, with
-the Code, Flow and Pauses sections from `GET /api/v1/metrics/code`,
-`/metrics/flow` and `/metrics/pauses`. `/costs` redirects to `/metrics`
+the sections below from `GET /api/v1/metrics/code`, `/metrics/flow`,
+`/metrics/pauses`, `/metrics/versions` and `/metrics/findings`. `/costs` redirects to `/metrics`
 with the same query and hash (`costsRedirect.ts`, a route without a name),
 so old links keep their filters. It is in the rail after *Overview*
 ("cost, code, flow and pauses, across projects"), and so in the phone's
@@ -2746,6 +2757,17 @@ median base context per role and the top five tools by result tokens, as
 `DataList` tables, so both stack into cards on phones. The kind and engine
 filters do not apply, which the section's subtitle says when one is set.
 
+*Prompt versions* (`MetricsVersions.vue`, `metricsVersions.ts`,
+`getMetricsVersions`) comes after *Context* and is left out when its request
+fails. It has two `DataList` tables, prompt versions by project and role and
+guide versions by project, newest first by first seen as the server sends
+them. Each shows `PAGE_SIZE` rows, then *Show older*; a new answer (range or
+filter) starts again. The project column goes with a project filter. The
+tables are `wide`, so they stay cards below 1180 px. Per-issue figures are
+`—` without issues, the cost per 100 without lines; a `low` row is greyed
+out with `lowHint`. The section links the guide on the GitHub mirror and
+shows `metricsFilterNote` while Kind or Engine is set.
+
 *Plan usage*: one card per engine with `EngineUsage.vue` (5 h and 7 day
 windows), the project the reading came from and its age (`RelTime`). It is
 live state (`status.engineUsage`, the freshest reading per engine among the
@@ -2775,6 +2797,13 @@ issues per bucket and tiles for the median wall and agent times
 `metricsFilterNote` while Kind or Engine is set. The per-arm table above
 them is *Cost per 100 written lines*: its `mergedLines` are the implement
 calls' lines of merged issues, not the merged lines of Code.
+
+*Review findings* (`MetricsFindings.vue`, `metricsFindings.ts`,
+`getMetricsFindings`) comes after *Flow* and is left out when its request
+fails: a table of counts by project (without a project filter), reviewer and
+severity, all rows, and one of the 10 most frequent titles with their count
+and milestones. Titles are untrusted agent text: rendered as text, and long
+ones wrap. It shows `metricsFilterNote` while Kind or Engine is set.
 
 *Pauses* (`MetricsPauses.vue`, `metricsPauses.ts`, `getMetricsPauses`)
 comes last and is left out when its request fails. It draws the pauses per

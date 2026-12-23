@@ -28,7 +28,8 @@ turn on [notifications and install the Desk](guides/notifications.md),
 [read and revisit decisions](guides/decisions.md) there,
 watch [budgets and spend](guides/budgets-and-spend.md) and
 [lines of code](guides/lines-of-code.md), try
-[cost levers](guides/cost-levers.md), ship
+[cost levers](guides/cost-levers.md),
+[measure a prompt change](guides/prompt-versions.md), ship
 [releases](guides/releases.md), make
 [cross-repo changes](guides/cross-repo-changes.md),
 [loose issues](guides/loose-issues.md) without a milestone,

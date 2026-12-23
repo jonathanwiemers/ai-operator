@@ -309,14 +309,13 @@ cache-read share, and the calls of unknown cost. Below them:
   Each opens its place in the Metrics tab.
 - **Cost per 100 written lines:** the issues of the range by experiment arm
   (per project, only when issues ran in an experiment), by model, by
-  effort and by step session. Each row shows the merged issues, the
-  written lines of their implement calls, the cost and tokens of all its
-  issues, and the cost per 100 of those lines. A row with fewer than 5
-  merged issues is greyed out: too few to compare. How to run an
-  experiment and read these tables is in [Cost levers](cost-levers.md).
+  effort and by step session. A row with fewer than 5 merged issues is
+  greyed out. How to read the tables is in [Cost levers](cost-levers.md).
 - **Context:** per project, the median base context per role (what a
   fresh session holds before the agent starts) and the five tools whose
   results put the most tokens into the context.
+- **Prompt versions:** how issues went under each version of a prompt and of
+  `CLAUDE.md`. See [Measure a prompt change](prompt-versions.md).
 - **Plan usage:** each engine's 5-hour and 7-day usage windows, live.
 - **Budgets:** the budgets of milestones still on autopilot and of their
   issues, by share used, in the warning colour from 80 %. The page only
@@ -328,11 +327,12 @@ cache-read share, and the calls of unknown cost. Below them:
 - **Flow:** the issues merged in the range per bucket, the median wall
   time (first run to merge), the median agent time (the sum of the issue's
   call times), and the review and fix calls per merged issue.
+- **Review findings:** what [reviewers find](prompt-versions.md#see-what-reviewers-find) most.
 - **Pauses:** see [Pauses on the Metrics page](#pauses-on-the-metrics-page).
 
-Code, Flow and Pauses follow the range and the project filter only. While
-Kind or Engine is set, they say "Kind and engine filter cost and tokens
-only".
+Prompt versions, Code, Flow, Review findings and Pauses follow the range and
+the project filter only. While Kind or Engine is set, they say "Kind and
+engine filter cost and tokens only".
 
 *Download CSV* saves the series or the breakdowns of the current filters as
 a spreadsheet file. An unknown cost is an empty cell, never 0.

@@ -73,6 +73,9 @@ In the order you need them for a milestone:
     `/agent renovate`, and project sets.
 27. [Web research](web-research.md): let the planner and the plan chat look
     things up on the web through a subagent, and what that risks.
+28. [Measure a prompt change](prompt-versions.md): compare how issues went
+    before and after you change a prompt or `CLAUDE.md`, and see what
+    reviewers find most often.
 
 ## Next
 

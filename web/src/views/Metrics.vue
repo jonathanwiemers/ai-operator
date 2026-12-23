@@ -10,7 +10,7 @@ import USelect from '@nuxt/ui/components/Select.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, getCosts, getCostsMetrics, getCostsTop, getMetricsCode, getMetricsFlow, getMetricsPauses, getProjects, LoginRequiredError, NotFoundError } from '../client'
+import { ApiError, getCosts, getCostsMetrics, getCostsTop, getMetricsCode, getMetricsFindings, getMetricsFlow, getMetricsPauses, getMetricsVersions, getProjects, LoginRequiredError, NotFoundError } from '../client'
 import {
   changeLabel,
   costChange,
@@ -33,13 +33,15 @@ import { cost, dateLabel, errorMessage, plural, tokenCount } from '../format'
 import { activeFilters, filtersLabel } from '../metrics'
 import { pageHeaderUi } from '../pageHeader'
 import { basisNote, basisTitle, shareLabel, spendTokens, spendUSD, tokenBreakdown, unmeteredNote } from '../spend'
-import type { CostsTopView, CostsView, MetricsCodeView, MetricsFlowView, MetricsPausesView, MetricsView } from '../generated/views'
+import type { CostsTopView, CostsView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, MetricsView } from '../generated/views'
 import BudgetsSection from '../components/BudgetsSection.vue'
 import MetricsBreakdown from '../components/MetricsBreakdown.vue'
 import MetricsCode from '../components/MetricsCode.vue'
 import MetricsContext from '../components/MetricsContext.vue'
+import MetricsFindings from '../components/MetricsFindings.vue'
 import MetricsFlow from '../components/MetricsFlow.vue'
 import MetricsPauses from '../components/MetricsPauses.vue'
+import MetricsVersions from '../components/MetricsVersions.vue'
 import MostExpensive from '../components/MostExpensive.vue'
 import PlanUsage from '../components/PlanUsage.vue'
 import StatTile from '../components/StatTile.vue'
@@ -68,6 +70,8 @@ const metrics = ref<MetricsView | null>(null)
 const code = ref<MetricsCodeView | null>(null)
 const flow = ref<MetricsFlowView | null>(null)
 const pauses = ref<MetricsPausesView | null>(null)
+const versions = ref<MetricsVersionsView | null>(null)
+const findings = ref<MetricsFindingsView | null>(null)
 const loading = ref(false)
 const error = ref('')
 let seq = 0
@@ -78,15 +82,17 @@ async function load() {
   error.value = ''
   try {
     const params = costParams(filters.value, tz)
-    // The top lists, the metrics, code, flow and pauses are side parts: their
-    // failure leaves the page standing (D606-P1).
-    const [v, t, m, c, fl, p] = await Promise.all([
+    // All but the costs are side parts: their failure leaves the page
+    // standing (D606-P1).
+    const [v, t, m, c, fl, p, vs, f] = await Promise.all([
       getCosts(params),
       getCostsTop(params).catch(() => null),
       getCostsMetrics(params).catch(() => null),
       getMetricsCode(params).catch(() => null),
       getMetricsFlow(params).catch(() => null),
       getMetricsPauses(params).catch(() => null),
+      getMetricsVersions(params).catch(() => null),
+      getMetricsFindings(params).catch(() => null),
     ])
     if (mine !== seq) return
     data.value = v
@@ -95,6 +101,8 @@ async function load() {
     code.value = c
     flow.value = fl
     pauses.value = p
+    versions.value = vs
+    findings.value = f
   } catch (e) {
     if (mine !== seq || e instanceof LoginRequiredError) return
     data.value = null
@@ -103,6 +111,8 @@ async function load() {
     code.value = null
     flow.value = null
     pauses.value = null
+    versions.value = null
+    findings.value = null
     if (e instanceof NotFoundError) {
       error.value = filters.value.project
         ? `There is no project ${filters.value.project} you may see.`
@@ -457,10 +467,12 @@ const menuProps = {
         <MetricsBreakdown :metrics="metrics" :filtered="!!(filters.kind || filters.engine)" />
         <MetricsContext :context="metrics.context" />
       </template>
+      <MetricsVersions v-if="versions" :versions="versions" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
       <PlanUsage :usage="data.planUsage" />
       <BudgetsSection :budgets="data.budgets" />
       <MetricsCode v-if="code" :code="code" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
       <MetricsFlow v-if="flow" :flow="flow" :filtered="!!(filters.kind || filters.engine)" />
+      <MetricsFindings v-if="findings" :findings="findings" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
       <MetricsPauses v-if="pauses" :pauses="pauses" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
     </template>
   </div>

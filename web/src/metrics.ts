@@ -22,7 +22,7 @@ export function issuesLabel(n: number): string {
 }
 
 // per100Label is the cost per 100 written lines, "—" without lines.
-export function per100Label(g: MetricsGroup): string {
+export function per100Label(g: Pick<MetricsGroup, 'mergedLines' | 'costPer100Lines'>): string {
   return g.mergedLines > 0 ? formatUSD(g.costPer100Lines) : '—'
 }
 

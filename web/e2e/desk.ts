@@ -96,6 +96,8 @@ export async function costsReady(page: Page): Promise<void> {
   await expect(page.locator('[data-costs-budgets] [data-budget]')).toHaveCount(3)
   await expect(page.locator('[data-costs-metrics] [data-metrics-table]')).toHaveCount(5)
   await expect(page.locator('[data-costs-context] [data-context-project]')).toHaveCount(2)
+  await expect(page.locator('[data-metrics-versions] [data-versions-table]')).toHaveCount(2)
+  await expect(page.locator('[data-metrics-findings] [data-findings-table]')).toHaveCount(2)
 }
 
 // Every named route has a case here, with a variant per tab.

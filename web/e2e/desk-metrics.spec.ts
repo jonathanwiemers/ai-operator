@@ -2,9 +2,14 @@
 // filters, charts, legends and tables.
 // Shared routes and helpers are in e2e/desk.ts.
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { now } from './fixtures'
 import { widths, routes, type Problems, mockAPI, watch } from './desk'
+import { journeyAt } from './journey'
+
+// sidewaysIn is how far the tables of a section scroll sideways, in px.
+const sidewaysIn = (section: Locator): Promise<number> =>
+  section.locator('.overflow-x-auto').evaluateAll((es) => Math.max(0, ...es.map((e) => e.scrollWidth - e.clientWidth)))
 
 // The Costs page (views/Metrics.vue, R7): the rail links to it, the filters
 // come from the URL, and a changed filter replaces the query and refetches
@@ -407,8 +412,9 @@ for (const { width, height } of [widths[0]!, widths[2]!]) {
     await page.goto(route.path)
     await route.ready(page)
 
-    // The sections in order: Tokens, Code, Flow, Pauses.
-    await expect(page.locator('main h2')).toContainText(['Tokens', 'Code', 'Flow', 'Pauses'])
+    // The sections in order: Tokens, Prompt versions, Code, Flow, Review
+    // findings, Pauses.
+    await expect(page.locator('main h2')).toContainText(['Tokens', 'Prompt versions', 'Code', 'Flow', 'Review findings', 'Pauses'])
     const code = page.locator('[data-metrics-code]')
     await code.scrollIntoViewIfNeeded()
     await expect(code.locator('[data-tile=written] dd').first()).toHaveText('+1200/−300')
@@ -437,7 +443,7 @@ for (const { width, height } of [widths[0]!, widths[2]!]) {
 
 // Without a project filter the Code table lists each project; the partial
 // count reads ≥ on the merged lines and ≤ on the cost per 100. Kind review
-// leaves Code, Flow and Pauses with the filter note.
+// leaves the sections it does not filter with the filter note.
 test('metrics Code per project and the filter note with kind=review@375', async ({ page, baseURL }) => {
   const route = routes.find((r) => r.name === 'metrics-filtered')!
   const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
@@ -459,13 +465,93 @@ test('metrics Code per project and the filter note with kind=review@375', async 
   await expect(rows.first()).toContainText('$4.32')
   await expect(rows.nth(1)).toContainText('≥ +12/−3')
   await expect(rows.nth(1)).toContainText('≤ $9.80')
-  for (const s of ['[data-metrics-code]', '[data-metrics-flow]', '[data-metrics-pauses]']) {
+  for (const s of ['[data-metrics-versions]', '[data-metrics-code]', '[data-metrics-flow]', '[data-metrics-findings]', '[data-metrics-pauses]']) {
     await expect(page.locator(`${s} [data-metrics-filter-note]`)).toHaveText('Kind and engine filter cost and tokens only')
   }
   await expect(page.locator('[data-metrics-flow] [data-tile=fix] dd')).toHaveText('0.7')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
   problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Prompt versions and Review findings (components/MetricsVersions.vue and
+// MetricsFindings.vue): prompt and guide versions newest first, 20 rows and
+// Show older; the findings' counts and titles, the long one wrapped; no
+// sideways scrolling on a phone.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`metrics Prompt versions and Review findings@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const versions = page.getByRole('region', { name: 'Prompt versions' })
+    const prompts = versions.locator('[data-versions-table=prompts]')
+    const guides = versions.locator('[data-versions-table=guides]')
+    const rows = prompts.locator('tbody tr')
+    await expect(rows).toHaveCount(20)
+    await expect(guides.locator('tbody tr')).toHaveCount(2)
+    // The project filter is set: no project column.
+    await expect(versions).not.toContainText('team-a/shop')
+    // Without issues every figure is missing; a low row is greyed out.
+    await expect(rows.first()).toContainText('0 · 0 merged')
+    await expect(rows.first().getByText('—', { exact: true })).toHaveCount(4)
+    await expect(prompts.locator('[data-low]')).toHaveCount(2)
+    await expect(rows.nth(1)).toContainText('fewer than 5 merged issues: too few to compare')
+    await expect(rows.nth(2)).toContainText('8 · 6 merged')
+    await expect(rows.nth(2)).toContainText('$4.21')
+    // Labelled figures in the phone's cards, a table from the tablet up.
+    if (width < 760) await expect(rows.first().locator('[data-label]').first()).toBeVisible()
+    else await expect(rows.first().locator('[data-label]').first()).toBeHidden()
+
+    await expect(guides.getByRole('button', { name: 'Show older' })).toHaveCount(0)
+    await prompts.getByRole('button', { name: 'Show older' }).click()
+    await expect(rows).toHaveCount(23)
+    await expect(prompts.getByRole('button', { name: 'Show older' })).toHaveCount(0)
+
+    const findings = page.getByRole('region', { name: 'Review findings' })
+    const counts = findings.locator('[data-findings-table=counts] tbody tr')
+    await expect(counts).toHaveCount(4)
+    await expect(counts.nth(1)).toContainText('bugbot')
+    await expect(counts.nth(1)).toContainText('major')
+    await expect(findings).not.toContainText('team-a/shop')
+    const titles = findings.locator('[data-findings-table=titles] tbody tr')
+    await expect(titles).toHaveCount(3)
+    await expect(titles.first()).toContainText('Error is dropped without a log line')
+    await expect(titles.nth(2)).toContainText('<b>Unescaped</b> title')
+
+    for (const s of [versions, findings]) expect(await sidewaysIn(s), 'the tables fit').toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Without data both sections show an empty state; a failed request leaves
+// only its section out.
+test('metrics Prompt versions and Review findings empty or failed@375', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  await page.route(/\/api\/v1\/metrics\/versions\?/, (r) => r.fulfill({ json: { prompts: [], guides: [] } }))
+  await page.route(/\/api\/v1\/metrics\/findings\?/, (r) => r.fulfill({ json: { total: 0, counts: [], titles: [] } }))
+  await page.goto(route.path)
+  await expect(page.locator('[data-versions-empty]')).toBeVisible()
+  await expect(page.locator('[data-findings-empty]')).toBeVisible()
+
+  await page.route(/\/api\/v1\/metrics\/versions\?/, (r) => r.fulfill({ status: 500, json: { error: 'boom' } }))
+  await page.reload()
+  await expect(page.locator('[data-findings-empty]')).toBeVisible()
+  await expect(page.locator('[data-metrics-flow]')).toBeVisible()
+  await expect(page.locator('[data-metrics-versions]')).toHaveCount(0)
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
 

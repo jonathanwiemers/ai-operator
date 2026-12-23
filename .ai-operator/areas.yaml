@@ -51,7 +51,7 @@ areas:
       - internal/ui/problems.go
 
   - name: Metrics and spend
-    description: The Metrics page, the Costs page, the spend you see per project, plan and issue, and the sidebar's usage and credit meters.
+    description: The Metrics page with its prompt versions and review findings, the Costs page, the spend you see per project, plan and issue, and the sidebar's usage and credit meters.
     paths:
       - web/src/railMeters.ts
       - web/src/components/RailNav.vue
@@ -65,6 +65,8 @@ areas:
       - internal/ui/metrics*.go
       - internal/ui/spend.go
       - internal/ui/cost*.go
+      - internal/research/store/metrics*.go
+      - internal/research/store/findings.go
       - internal/pricing
 
   - name: Research
