@@ -167,6 +167,8 @@ export interface StreamEventData {
   promptKind?: string
   optionLabel?: string
   by?: string
+  via?: string
+  after?: string
   // Desk chat (chat.user / chat.agent).
   role?: ChatRole
   kind?: ChatKind

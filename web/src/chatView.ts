@@ -1,5 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
 import { dayLabel, sameLocalDay, type StreamItem } from './stream.ts'
+import { promptAnsweredSummary } from './promptCard.ts'
 import type { ChatMessage, ChatState, StreamEvent } from './types'
 
 // The pure part of DeskChat (web/src/ui/DeskChat.vue): Desk events and chat
@@ -80,7 +81,8 @@ export function eventRole(e: Pick<StreamEvent, 'kind'>): DeskChatRole {
 export function eventMessage(e: StreamEvent, prefix?: string): DeskChatMessage {
   const role = eventRole(e)
   const body = typeof e.data?.body === 'string' && e.data.body ? e.data.body : ''
-  const text = role === 'system' || !body ? e.summary : stripPrefix(body, prefix)
+  const summary = e.kind === 'prompt.answered' ? promptAnsweredSummary(e) : e.summary
+  const text = role === 'system' || !body ? summary : stripPrefix(body, prefix)
   return {
     id: `${e.kind}:${e.id}`,
     role,

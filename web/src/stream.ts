@@ -523,6 +523,13 @@ export type CockpitScope = 'milestone' | 'project' | 'all'
 // person is another GitLab user, the author of a comment step (its author).
 export type StepActor = 'you' | 'pilot' | 'operator' | 'agent' | 'ci' | 'person'
 
+// eventActor is who acted in e: the operator when it took a timed answer,
+// else the kind's actor.
+export function eventActor(e: Pick<StreamEvent, 'kind' | 'data'>): StepActor {
+  if (e.kind === 'prompt.answered' && e.data?.via === 'timeout') return 'operator'
+  return streamActor[e.kind]
+}
+
 export const streamActor: Record<StreamKind, StepActor> = {
   'chat.user': 'you',
   note: 'you',
@@ -689,7 +696,7 @@ export function cockpitFeed(
       p.pos = pos(e)
       continue
     }
-    const s = { step: { type: 'story' as const, story: b.story, key: `story:${b.story}:${streamEventKey(e)}`, at: e.at, actor: streamActor[e.kind], ...stepPlace(e), parts: [e] }, pos: pos(e) }
+    const s = { step: { type: 'story' as const, story: b.story, key: `story:${b.story}:${streamEventKey(e)}`, at: e.at, actor: eventActor(e), ...stepPlace(e), parts: [e] }, pos: pos(e) }
     pairs.set(b.id, s)
     steps.push(s)
   }
@@ -745,7 +752,7 @@ export function cockpitFeed(
       }
       continue
     }
-    steps.push({ step: { type: 'event', key: streamEventKey(e), at: e.at, actor: streamActor[e.kind], ...stepPlace(e), event: e }, pos: pos(e) })
+    steps.push({ step: { type: 'event', key: streamEventKey(e), at: e.at, actor: eventActor(e), ...stepPlace(e), event: e }, pos: pos(e) })
   }
 
   for (const list of rounds.values()) numberRounds(list.map((r) => r.step))

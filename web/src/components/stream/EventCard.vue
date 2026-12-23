@@ -21,7 +21,7 @@ import CockpitDecision from '../cockpit/CockpitDecision.vue'
 import ExtLink from '../ExtLink.vue'
 import LocalText from '../LocalText.vue'
 import Markdown from '../Markdown.vue'
-import { askedQuestion, promptStatus, shortStatus } from '../../promptCard'
+import { askedQuestion, promptAnsweredSummary, promptOfAnswer, promptStatus, shortStatus } from '../../promptCard'
 import NoteThread from '../NoteThread.vue'
 import { fromStreamEvents } from '../../noteThread'
 
@@ -296,7 +296,7 @@ function taskLink(ev: StreamEvent) {
 
       <!-- prompt.answered, prompt.closed: one line -->
       <div v-else-if="isPrompt" class="compact rounded-(--radius) text-sm">
-        <span><LocalText :text="e.summary" /></span>
+        <span><LocalText :text="e.kind === 'prompt.answered' ? promptAnsweredSummary(e, promptOfAnswer(e, prompts)) : e.summary" /></span>
       </div>
 
       <!-- decision.recorded (R5 of "Desk: the Cockpit newest first by issue") -->

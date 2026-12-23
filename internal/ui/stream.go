@@ -651,9 +651,13 @@ type HandledItem struct {
 	ClosedBy     aiv1.PauseResolver      `json:"closedBy,omitempty"`
 	ReplacedBy   string                  `json:"replacedBy,omitempty"`
 	// By is who answered the prompt, or the owner who accepted the action
-	// (empty: the pilot on its own).
-	By string    `json:"by,omitempty"`
-	At time.Time `json:"at"`
+	// (empty: the pilot on its own, or the operator took a timed answer).
+	By string `json:"by,omitempty"`
+	// Via is the prompt answer's via (timeout: the operator took it).
+	Via string `json:"via,omitempty" tstype:"'desk' | 'gitlab' | 'timeout'"`
+	// After is how long no owner answered, for an answer via timeout.
+	After string    `json:"after,omitempty"`
+	At    time.Time `json:"at"`
 }
 
 // inbox lists what needs the user across the projects they may see: tasks
@@ -990,7 +994,7 @@ func handledOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, n
 			it.Title = truncateRunes(pr.Question, inboxTitleMax)
 			it.ClosedReason, it.ClosedBy, it.ReplacedBy, it.At = pr.ClosedReason, pr.ClosedBy, pr.ReplacedBy, pr.ClosedAt.Time
 			if pr.Answer != nil {
-				it.By = pr.Answer.By
+				it.By, it.Via, it.After = pr.Answer.By, pr.Answer.Via, durationJSON(pr.Answer.After)
 			}
 			items = append(items, it)
 		}

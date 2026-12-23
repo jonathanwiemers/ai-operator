@@ -60,6 +60,19 @@ test('promptMessage shows question, chosen answer and who chose', () => {
   assert.match(m.parts[0].text, /→ Retry \(@jo\)/)
 })
 
+test('promptMessage: a timeout names the operator, not an owner', () => {
+  const m = promptMessage({
+    id: 'Q3',
+    question: 'CI is red. What now?',
+    options: [{ id: 'retry', label: 'Retry' }],
+    state: 'answered',
+    answer: { optionID: 'retry', by: '', at: '2026-11-20T10:00:00Z', via: 'timeout', after: '2h0m0s' },
+    closedAt: '2026-11-20T10:00:00Z',
+  })
+  assert.match(m.parts[0].text, /→ Retry \(taken by the operator, no owner answered within 2 h\)/)
+  assert.doesNotMatch(m.parts[0].text, /@/)
+})
+
 test('a sent answer leaves once a newer event arrives', () => {
   assert.equal(answered(local('sent'), t0 + 1000), true)
   assert.equal(answered(local('sent'), t0 - 60_000), false)

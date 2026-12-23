@@ -1,5 +1,5 @@
 import { localMessage, type DeskChatMessage } from './chatView.ts'
-import { promptAnchor } from './promptCard.ts'
+import { promptAnchor, takenByOperator } from './promptCard.ts'
 import type { ProblemStatus, ProblemView, PromptView, StreamEvent } from './types'
 
 // The pure part of the problem thread (Needs you tab, spec
@@ -59,7 +59,11 @@ export function promptMessage(p: PromptView): DeskChatMessage {
   const chosen = p.answer?.optionID ? p.options.find((o) => o.id === p.answer?.optionID)?.label : undefined
   const answer = chosen ?? p.answer?.text
   const lines = [`**${p.id}** ${p.question}`]
-  if (answer) lines.push(`→ ${answer}${p.answer?.by ? ` (@${p.answer.by})` : ''}`)
+  if (answer) {
+    const who =
+      p.answer?.via === 'timeout' ? ` (${takenByOperator(p.answer.after)})` : p.answer?.by ? ` (@${p.answer.by})` : ''
+    lines.push(`→ ${answer}${who}`)
+  }
   else if (p.closedReason) lines.push(`→ ${p.closedReason}${p.closedBy ? ` (${p.closedBy})` : ''}`)
   if (p.answer?.outcome) lines.push(p.answer.outcome)
   return {

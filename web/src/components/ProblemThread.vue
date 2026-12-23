@@ -11,6 +11,7 @@ import { getProblem, postTaskChat, warmTask } from '../client'
 import { live, useNow } from '../live'
 import { needsOpen } from '../needsOpen'
 import { hidesReason, problemCause } from '../problemFacts'
+import { promptOfAnswer } from '../promptCard'
 import { localMessages, newestAt, promptMessage, problemSubject, statusColors, statusLine } from '../problemThread'
 import type { MilestoneView } from '../types'
 import { useProblemSend, useProblemThread } from '../useProblemThread'
@@ -51,7 +52,15 @@ const messages = computed((): DeskChatMessage[] => {
   const t = thread.value
   if (!t) return []
   const history = t.history
-    ? eventMessages(events.value, prefix.value)
+    ? eventMessages(
+        events.value.map((ev) => {
+          const p = promptOfAnswer(ev, props.milestone.prompts)
+          return p?.answer?.after && ev.data?.via === 'timeout' && !ev.data.after
+            ? { ...ev, data: { ...ev.data, after: p.answer.after } }
+            : ev
+        }),
+        prefix.value,
+      )
     : t.prompts
         .filter((p) => p.id !== t.prompt?.id)
         .map(promptMessage)

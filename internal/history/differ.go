@@ -655,19 +655,26 @@ func (d *Differ) prompts(t *aiv1.AgentTask, old, cur []aiv1.Prompt, now time.Tim
 					}
 				}
 				data["optionID"], data["optionLabel"], data["by"], data["via"] = a.OptionID, label, a.By, a.Via
+				if a.After != nil {
+					data["after"] = a.After.Duration.String()
+				}
 				e.Actor = a.By
 				if !a.At.IsZero() {
 					e.At = a.At.Time
 				}
 			}
-			by := ""
-			if a != nil && a.By != "" {
-				by = " by " + a.By
-			}
 			if label == "" {
 				label = "free text"
 			}
-			e.Summary = textutil.Truncate(fmt.Sprintf("%s answered%s: %s", p.ID, by, label), maxText)
+			if a != nil && a.Via == aiv1.AnsweredViaTimeout {
+				e.Summary = textutil.Truncate(fmt.Sprintf("%s %s: %s", p.ID, aiv1.TakenByOperator(a.After), label), maxText)
+			} else {
+				by := ""
+				if a != nil && a.By != "" {
+					by = " by " + a.By
+				}
+				e.Summary = textutil.Truncate(fmt.Sprintf("%s answered%s: %s", p.ID, by, label), maxText)
+			}
 		default:
 			e.Kind = KindPromptClosed
 			e.Summary = fmt.Sprintf("%s %s", p.ID, state)

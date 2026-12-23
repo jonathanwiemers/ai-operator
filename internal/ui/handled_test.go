@@ -21,7 +21,10 @@ func TestHandledOf(t *testing.T) {
 				Prompts: []aiv1.Prompt{
 					{ID: "Q1", Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 12}, Question: "Retry #12?",
 						State: aiv1.PromptAnswered, ClosedAt: at(time.Hour), ClosedReason: aiv1.ClosedAnswered, ClosedBy: aiv1.ResolvedByOwner,
-						Answer: &aiv1.PromptAnswer{OptionID: "retry", By: "jo"}},
+						Answer: &aiv1.PromptAnswer{OptionID: "retry", By: "jo", Via: "desk"}},
+					{ID: "Q4", Source: aiv1.PromptSource{Kind: aiv1.PromptNeedsInput, IssueIID: 13}, Question: "Which API?",
+						State: aiv1.PromptAnswered, ClosedAt: at(90 * time.Minute), ClosedReason: aiv1.ClosedAnswered, ClosedBy: aiv1.ResolvedByOperator,
+						Answer: &aiv1.PromptAnswer{OptionID: "A", Via: aiv1.AnsweredViaTimeout, After: &metav1.Duration{Duration: 2 * time.Hour}}},
 					{ID: "Q2", Question: "old", State: aiv1.PromptExpired, ClosedAt: at(8 * 24 * time.Hour)},
 					{ID: "Q3", Question: "open", State: aiv1.PromptOpen},
 				},
@@ -39,18 +42,21 @@ func TestHandledOf(t *testing.T) {
 			}},
 	}
 	items := handledOf(map[string]*aiv1.AgentProject{"agents/orbit": ap}, tasks, now)
-	if len(items) != 3 {
-		t.Fatalf("want Q1 and the two recent actions only (no old, open or hidden ones): %+v", items)
+	if len(items) != 4 {
+		t.Fatalf("want Q1, Q4 and the two recent actions only (no old, open or hidden ones): %+v", items)
 	}
 	q := items[0]
-	if q.Kind != "prompt" || q.PromptID != "Q1" || q.IssueIID != 12 || q.MilestoneIID != 5 || q.By != "jo" ||
+	if q.Kind != "prompt" || q.PromptID != "Q1" || q.IssueIID != 12 || q.MilestoneIID != 5 || q.By != "jo" || q.Via != "desk" || q.After != "" ||
 		q.ClosedReason != aiv1.ClosedAnswered || q.ClosedBy != aiv1.ResolvedByOwner || q.Title != "Retry #12?" || q.Namespace != "agents" || q.Project != "orbit" {
 		t.Errorf("answered prompt = %+v", q)
 	}
-	if a := items[1]; a.Kind != "acted" || a.IssueIID != 14 || a.By != "" || a.Title != "Retry #14 and #15" || a.MilestoneIID != 5 {
+	if tmo := items[1]; tmo.Kind != "prompt" || tmo.PromptID != "Q4" || tmo.By != "" || tmo.Via != aiv1.AnsweredViaTimeout || tmo.After != "2h0m0s" {
+		t.Errorf("timeout answer = %+v", tmo)
+	}
+	if a := items[2]; a.Kind != "acted" || a.IssueIID != 14 || a.By != "" || a.Title != "Retry #14 and #15" || a.MilestoneIID != 5 {
 		t.Errorf("action gets its first issue = %+v", a)
 	}
-	if a := items[2]; a.Kind != "acted" || a.IssueIID != 0 || a.By != "ann" {
+	if a := items[3]; a.Kind != "acted" || a.IssueIID != 0 || a.By != "ann" {
 		t.Errorf("milestone action = %+v", a)
 	}
 }

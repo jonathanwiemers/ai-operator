@@ -145,6 +145,29 @@ func TestDifferTransitions(t *testing.T) {
 	}
 }
 
+func TestDifferTimeoutAnswer(t *testing.T) {
+	old := task("1", func(t *aiv1.AgentTask) {
+		t.Status.Prompts = []aiv1.Prompt{{ID: "Q1", State: aiv1.PromptOpen}}
+	})
+	cur := task("2", func(t *aiv1.AgentTask) {
+		t.Status.Prompts = []aiv1.Prompt{{ID: "Q1", State: aiv1.PromptAnswered,
+			Options: []aiv1.PromptOption{{ID: "A", Label: "Yes"}},
+			Answer:  &aiv1.PromptAnswer{OptionID: "A", Via: aiv1.AnsweredViaTimeout, After: &metav1.Duration{Duration: 2 * time.Hour}}}}
+	})
+	var got store.Event
+	for _, e := range NewDiffer().Update(old, cur, now) {
+		if e.Kind == KindPromptAnswered {
+			got = e
+		}
+	}
+	if got.Kind != KindPromptAnswered || got.Actor != "" || got.Data["via"] != aiv1.AnsweredViaTimeout || got.Data["after"] != "2h0m0s" {
+		t.Fatalf("timeout answer event = %+v", got)
+	}
+	if got.Summary != "Q1 taken by the operator, no owner answered within 2 h: Yes" {
+		t.Errorf("summary = %q", got.Summary)
+	}
+}
+
 func TestDifferCIStarted(t *testing.T) {
 	ci := func(sha string, s aiv1.CIState, id int64) *aiv1.CIStatus {
 		return &aiv1.CIStatus{SHA: sha, State: s, PipelineID: id}

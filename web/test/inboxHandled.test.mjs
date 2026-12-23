@@ -21,10 +21,18 @@ test('handledLabel: prompts use the prompt card status', () => {
   assert.deepEqual(handledLabel(row({ closedReason: 'pauseOver', closedBy: 'pilot' })), { tone: 'progress', text: 'Handled by the pilot: the pause ended' })
   assert.deepEqual(handledLabel(row({ closedReason: 'replaced', replacedBy: 'Q14' })), { tone: 'neutral', text: 'Replaced by Q14' })
   assert.deepEqual(handledLabel(row({ closedReason: 'expired' })), { tone: 'neutral', text: 'Expired: nobody answered in time' })
+  assert.deepEqual(handledLabel(row({ closedReason: 'answered', closedBy: 'operator', via: 'timeout', after: '2h0m0s' })), {
+    tone: 'success',
+    text: 'taken by the operator, no owner answered within 2 h',
+  })
 })
 
 test('handledLabel: a prompt closed without a recorded reason keeps the old texts', () => {
   assert.deepEqual(handledLabel(row({ by: 'jo' })), { tone: 'success', text: 'Answered by jo' })
+  assert.deepEqual(handledLabel(row({ via: 'timeout', after: '2h0m0s' })), {
+    tone: 'success',
+    text: 'taken by the operator, no owner answered within 2 h',
+  })
   assert.equal(handledLabel(row()).text, 'Superseded: its cause resolved or a newer question replaced it')
 })
 

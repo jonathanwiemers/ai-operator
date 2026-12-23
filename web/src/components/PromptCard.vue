@@ -6,6 +6,8 @@ import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { usePromptAnswer } from '../promptAnswer'
 import { keepThroughSignIn } from '../signInDraft'
 import {
+  answerAtClock,
+  answerAtText,
   canAnswerText,
   closedOptions,
   promptAnchor,
@@ -18,6 +20,8 @@ import {
   shortStatus,
   textBox,
 } from '../promptCard'
+import { absTime } from '../format'
+import { useNow } from '../live'
 import type { Facts } from '../generated/problem'
 import type { AnswerEvent } from '../problemThread'
 import type { PromptView } from '../types'
@@ -39,7 +43,8 @@ import RelTime from './RelTime.vue'
 // actions, the outcome and who closed it why; the other options fold.
 //
 // compact (compact pause cards): the question on one line, the recommended
-// option as a button and "more…" to the full card (`to`).
+// option as a button, the take time when the operator will answer, and
+// "more…" to the full card (`to`).
 //
 // The question, context, options and answers are untrusted: text, or
 // markdown without HTML.
@@ -145,6 +150,11 @@ const replacedTo = computed(() =>
   status.value.replacedBy ? { hash: `#${promptAnchor(status.value.replacedBy)}` } : undefined,
 )
 
+const now = useNow()
+const takeAt = computed(() => answerAtText(props.prompt, now.value))
+const takeClock = computed(() => answerAtClock(props.prompt, now.value))
+const takeTitle = computed(() => absTime(props.prompt.answerAt))
+
 const small = 'text-meta'
 
 // A long context is clamped to six lines; the button opens it in place.
@@ -192,6 +202,12 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
         />
         <span v-else-if="!open" class="min-w-0 flex-1 truncate text-(--text-2)" :class="small">{{ status.text }}</span>
         <span v-else-if="readOnly" class="min-w-0 flex-1 truncate text-(--text-3)" :class="small">{{ readOnly }}</span>
+        <span
+          v-if="takeClock && clickable && recommended && !settling"
+          class="whitespace-nowrap text-(--text-3)"
+          :class="small"
+          :title="takeTitle"
+        >{{ takeClock }}</span>
         <span class="flex-1" />
         <RouterLink v-if="to" :to="to" class="whitespace-nowrap" :class="small">more…</RouterLink>
       </div>
@@ -258,6 +274,8 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
             </p>
           </li>
         </ul>
+
+        <p v-if="takeAt && !settling" class="text-(--text-2)" :class="small" :title="takeTitle">{{ takeAt }}</p>
 
         <form v-if="withText" class="grid gap-1.5" @submit.prevent="sendText">
           <UTextarea

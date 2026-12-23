@@ -1,9 +1,9 @@
 import { eventMessage, messagePhase } from './chatView.ts'
 import { ciLabel, ciTone, plural, type Tone } from './format.ts'
-import { promptOpen, promptStatus, shortStatus } from './promptCard.ts'
+import { promptAnsweredSummary, promptOfAnswer, promptOpen, promptStatus, shortStatus } from './promptCard.ts'
 import { lessonEventBadge } from './lessonEvents.ts'
 import { releaseEventBadge } from './releaseEvents.ts'
-import { groupSummary, promptForEvent, streamActor, type CockpitScope, type CockpitStep, type StepActor } from './stream.ts'
+import { eventActor, groupSummary, promptForEvent, type CockpitScope, type CockpitStep, type StepActor } from './stream.ts'
 import type { CIState, PromptView, StreamEvent, StreamKind } from './types.ts'
 
 // The one line of a Cockpit step (R7 of "Desk: one scroll, newest first",
@@ -343,13 +343,14 @@ export type PartLine = { actor: StepActor; actorLabel: string; icon: string; sum
 // author as Pilot, You or @user), the first line of its summary, its badge
 // and its time. Pure; the text is untrusted and stays plain text.
 export function partLine(e: StreamEvent, ctx: PartContext = {}): PartLine {
-  let actor = streamActor[e.kind]
+  let actor = eventActor(e)
   let actorLabel = actorLook[actor].label
   if (e.kind === 'note') {
     actor = e.data.bot ? 'pilot' : ctx.me && e.actor === ctx.me ? 'you' : 'person'
     actorLabel = actor === 'person' && e.actor ? `@${e.actor}` : actorLook[actor].label
   }
-  const summary = (e.kind === 'note' && commentLine(e.data.body ?? '')) || firstLine(e.summary) || e.kind
+  const answered = e.kind === 'prompt.answered' ? promptAnsweredSummary(e, promptOfAnswer(e, ctx.prompts)) : ''
+  const summary = (e.kind === 'note' && commentLine(e.data.body ?? '')) || firstLine(answered || e.summary) || e.kind
   return { actor, actorLabel, icon: actorLook[actor].icon, summary, badge: kindBadge[e.kind](e, ctx), at: e.at }
 }
 

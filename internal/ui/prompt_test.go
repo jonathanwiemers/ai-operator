@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -88,6 +89,59 @@ func TestPromptViews(t *testing.T) {
 		if v := promptViews(holder, tc.target, tc.user, tc.chat); v[0].CanAnswer {
 			t.Errorf("%s: canAnswer", tc.name)
 		}
+	}
+}
+
+func TestPromptViewAnswerAtAndTimeout(t *testing.T) {
+	posted := metav1.Now()
+	at := metav1.NewTime(posted.Add(2 * time.Hour))
+	open := aiv1.Prompt{ID: "Q1", Source: aiv1.PromptSource{Kind: aiv1.PromptNeedsInput}, Question: "Which API?",
+		State: aiv1.PromptOpen, PostedAt: &posted, AnswerAt: &at,
+		Options: []aiv1.PromptOption{{ID: "A", Label: "v2", Recommended: true}}}
+	v := promptView(open, false, PromptTarget{})
+	if v.AnswerAt == nil || !v.AnswerAt.Equal(&at) {
+		t.Errorf("open prompt answerAt = %v, want %v", v.AnswerAt, at)
+	}
+
+	closed := open
+	closed.State, closed.ClosedAt = aiv1.PromptAnswered, &posted
+	closed.Answer = &aiv1.PromptAnswer{OptionID: "A", At: posted, Via: aiv1.AnsweredViaTimeout, After: &metav1.Duration{Duration: 2 * time.Hour}}
+	v = promptView(closed, false, PromptTarget{})
+	if v.AnswerAt != nil {
+		t.Errorf("closed prompt still has answerAt %v", v.AnswerAt)
+	}
+	if a := v.Answer; a == nil || a.Via != aiv1.AnsweredViaTimeout || a.After != "2h0m0s" || a.By != "" {
+		t.Errorf("timeout answer = %+v", a)
+	}
+
+	owner := closed
+	owner.Answer = &aiv1.PromptAnswer{OptionID: "A", By: "ada", At: posted, Via: "desk"}
+	v = promptView(owner, false, PromptTarget{})
+	if a := v.Answer; a == nil || a.Via != "desk" || a.After != "" || a.By != "ada" {
+		t.Errorf("owner answer = %+v", a)
+	}
+
+	b, err := json.Marshal(promptView(open, false, PromptTarget{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m["answerAt"]; !ok {
+		t.Error("open prompt JSON omits answerAt")
+	}
+	b, err = json.Marshal(promptView(closed, false, PromptTarget{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = map[string]any{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m["answerAt"]; ok {
+		t.Error("closed prompt JSON has answerAt")
 	}
 }
 

@@ -1,13 +1,20 @@
 // Tests of src/promptCard.ts: npm test (node --test, no extra dependencies).
+// The answerAt line is in the zone of the run, fixed to Europe/Berlin.
+process.env.TZ = 'Europe/Berlin'
+
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  answerAtClock,
+  answerAtText,
   answerCommand,
   askedQuestion,
   canAnswerText,
   closedOptions,
   maxAnswerText,
   promptAnchor,
+  promptAnsweredSummary,
+  promptOfAnswer,
   promptOptions,
   promptStatus,
   readOnlyText,
@@ -15,8 +22,10 @@ import {
   retryWarning,
   shortStatus,
   splitPrompts,
+  takenByOperator,
   textBox,
 } from '../src/promptCard.ts'
+import { localMinute } from '../src/localTime.ts'
 
 const option = (id, label, extra = {}) => ({ id, label, actions: [], recommended: false, fromAnswer: false, ...extra })
 
@@ -83,6 +92,56 @@ test('promptStatus: open waits, with the posting time', () => {
   assert.equal(promptStatus(prompt({ state: undefined })).text, 'Waiting for an answer')
 })
 
+test('takenByOperator: the GitLab words, with the duration from after', () => {
+  assert.equal(takenByOperator('2h0m0s'), 'taken by the operator, no owner answered within 2 h')
+  assert.equal(takenByOperator('2h'), 'taken by the operator, no owner answered within 2 h')
+  assert.equal(takenByOperator('1h30m0s'), 'taken by the operator, no owner answered within 1 h 30 min')
+  assert.equal(takenByOperator('90s'), 'taken by the operator, no owner answered within 1 min 30 s')
+  assert.equal(takenByOperator(undefined), 'taken by the operator, no owner answered in time')
+  assert.equal(takenByOperator(''), 'taken by the operator, no owner answered in time')
+  assert.equal(takenByOperator('0s'), 'taken by the operator, no owner answered in time')
+})
+
+test('answerAtText: the recommended option and the local clock time', () => {
+  const now = Date.parse('2026-11-10T12:00:00Z')
+  const at = '2026-11-10T14:00:00Z'
+  const open = prompt({ answerAt: at })
+  assert.equal(answerAtText(open, now), `If nobody answers, Re-review #42 is taken at ${localMinute(at, now)}.`)
+  assert.equal(answerAtClock(open, now), localMinute(at, now))
+  // The clock is the viewer's, not UTC (14:00 UTC is 15:00 in Europe/Berlin).
+  const utc = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(at))
+  assert.notEqual(localMinute(at, now), utc)
+  assert.ok(answerAtText(open, now).includes(localMinute(at, now)))
+  assert.ok(!answerAtText(open, now).includes(utc))
+  assert.equal(answerAtText(prompt(), now), '')
+  assert.equal(answerAtText(prompt({ answerAt: at, state: 'answered' }), now), '')
+  assert.equal(answerAtText(prompt({ answerAt: at, options: [option('A', 'Do nothing')] }), now), '')
+  // The label is untrusted: shown as written, no markdown.
+  const labelled = prompt({ answerAt: at, options: [option('B', 'Use **v2**', { recommended: true })] })
+  assert.equal(answerAtText(labelled, now), `If nobody answers, Use **v2** is taken at ${localMinute(at, now)}.`)
+})
+
+test('promptAnsweredSummary: a timeout names the operator, else the event summary', () => {
+  const owner = { kind: 'prompt.answered', summary: 'Q3 answered by jo: Release SDK 4 first', data: { promptID: 'Q3', via: 'desk', by: 'jo' } }
+  assert.equal(promptAnsweredSummary(owner), owner.summary)
+  const timed = {
+    kind: 'prompt.answered',
+    summary: 'Q3 answered: Release SDK 4 first',
+    data: { promptID: 'Q3', optionLabel: 'Release SDK 4 first', via: 'timeout', after: '2h0m0s' },
+  }
+  assert.equal(promptAnsweredSummary(timed), 'Q3 taken by the operator, no owner answered within 2 h: Release SDK 4 first')
+  const fromPrompt = prompt({
+    id: 'Q3',
+    state: 'answered',
+    answer: { optionID: 'B', by: '', at: '2026-11-05T10:00:00Z', via: 'timeout', after: '2h0m0s' },
+  })
+  assert.equal(
+    promptAnsweredSummary({ kind: 'prompt.answered', summary: 'Q3 answered: Re-review #42', data: { promptID: 'Q3', optionLabel: 'Re-review #42', via: 'timeout' } }, fromPrompt),
+    'Q3 taken by the operator, no owner answered within 2 h: Re-review #42',
+  )
+  assert.equal(promptOfAnswer({ data: { promptID: 'Q3' } }, [fromPrompt]), fromPrompt)
+})
+
 test('promptStatus: answered names who, the option, where and when', () => {
   const at = '2026-11-05T10:00:00Z'
   assert.deepEqual(promptStatus(prompt({ state: 'answered', answer: { optionID: 'B', by: 'ada', at, via: 'desk' } })), {
@@ -103,6 +162,10 @@ test('promptStatus: answered names who, the option, where and when', () => {
   assert.ok(text.startsWith('Answered by ada in the Desk: "use the v2 API xx'), text)
   assert.ok(text.endsWith('…"'), text)
   assert.deepEqual(promptStatus(prompt({ state: 'answered', closedAt: at })), { tone: 'success', text: 'Answered', at })
+  assert.deepEqual(
+    promptStatus(prompt({ state: 'answered', answer: { optionID: 'B', by: '', at, via: 'timeout', after: '2h0m0s' } })),
+    { tone: 'success', text: 'taken by the operator, no owner answered within 2 h', at },
+  )
 })
 
 test('promptStatus: superseded and expired say why they closed', () => {

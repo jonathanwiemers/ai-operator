@@ -2311,6 +2311,11 @@ export interface PromptView {
   postedAt?: string;
   closedAt?: string;
   /**
+   * AnswerAt is when the operator takes the recommended option unless an
+   * owner answers first. Open prompts only; unset: the prompt waits.
+   */
+  answerAt?: string;
+  /**
    * ClosedReason, ClosedBy and ReplacedBy say why and by whom it closed;
    * prompts closed before the operator recorded them have none.
    */
@@ -2362,6 +2367,11 @@ export interface PromptAnswerView {
   by: string;
   at: string;
   via?: 'desk' | 'gitlab' | 'timeout';
+  /**
+   * After is how long no owner answered, for an answer via timeout
+   * (Go duration, as on the prompt: "2h0m0s").
+   */
+  after?: string;
   /**
    * Outcome is the operator's markdown of what the chosen actions did.
    */
@@ -2908,9 +2918,17 @@ export interface HandledItem {
   replacedBy?: string;
   /**
    * By is who answered the prompt, or the owner who accepted the action
-   * (empty: the pilot on its own).
+   * (empty: the pilot on its own, or the operator took a timed answer).
    */
   by?: string;
+  /**
+   * Via is the prompt answer's via (timeout: the operator took it).
+   */
+  via?: 'desk' | 'gitlab' | 'timeout';
+  /**
+   * After is how long no owner answered, for an answer via timeout.
+   */
+  after?: string;
   at: string;
 }
 

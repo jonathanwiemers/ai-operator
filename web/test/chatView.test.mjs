@@ -60,6 +60,14 @@ test('eventMessage shows a chat body without prefix, an event its summary', () =
 
   const redacted = eventMessage(ev(3, 'chat.agent', { summary: 'message' }))
   assert.deepEqual(redacted.parts, [{ type: 'text', text: 'message' }])
+
+  const timed = eventMessage(
+    ev(4, 'prompt.answered', {
+      summary: 'Q3 answered: Retry',
+      data: { promptID: 'Q3', optionLabel: 'Retry', via: 'timeout', after: '2h0m0s' },
+    }),
+  )
+  assert.deepEqual(timed.parts, [{ type: 'text', text: 'Q3 taken by the operator, no owner answered within 2 h: Retry' }])
 })
 
 test('eventMessages puts the oldest first', () => {

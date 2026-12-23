@@ -24,10 +24,13 @@ export function handledLabel(item: HandledItem): Pick<PromptStatus, 'tone' | 'te
 
 // promptOf is the part of a PromptView promptStatus reads. The state comes
 // from the close reason; a prompt closed before the operator recorded one
-// counts as answered when it has an answer's by.
+// counts as answered when it has an answer's by, or when the operator took
+// it (via timeout, by empty).
 function promptOf(item: HandledItem): PromptView {
   const r = item.closedReason
-  const state = r === 'answered' || (!r && item.by) ? 'answered' : r === 'expired' ? 'expired' : 'superseded'
+  const timed = item.via === 'timeout'
+  const answered = !!item.by || timed
+  const state = r === 'answered' || (!r && answered) ? 'answered' : r === 'expired' ? 'expired' : 'superseded'
   return {
     id: item.promptID ?? '',
     kind: 'assessment',
@@ -35,7 +38,7 @@ function promptOf(item: HandledItem): PromptView {
     options: [],
     allowFreeText: false,
     state,
-    answer: item.by ? { by: item.by, at: item.at } : undefined,
+    answer: answered ? { by: item.by ?? '', at: item.at, via: item.via, after: item.after } : undefined,
     closedAt: item.at,
     closedReason: item.closedReason,
     closedBy: item.closedBy,

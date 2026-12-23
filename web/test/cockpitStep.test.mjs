@@ -387,6 +387,13 @@ test('partLine: actor, first summary line, badge and time of one part', () => {
   assert.deepEqual([other.actor, other.actorLabel, other.icon], ['person', '@jo', actorLook.person.icon])
   const prompt = partLine(r(4, 'prompt.posted', { promptID: 'q1' }), { prompts: [{ id: 'q1', state: 'open' }] })
   assert.deepEqual([prompt.actor, prompt.badge], ['operator', b('open', 'warning')])
+  const timed = partLine(
+    r(5, 'prompt.answered', { promptID: 'q1', optionLabel: 'Retry', via: 'timeout', after: '2h0m0s' }, { summary: 'q1 answered: Retry' }),
+  )
+  assert.deepEqual(
+    [timed.actor, timed.actorLabel, timed.summary],
+    ['operator', 'Operator', 'q1 taken by the operator, no owner answered within 2 h: Retry'],
+  )
 })
 
 test('placeChips: Loose issues for the queue, %iid for a milestone, neither in a milestone Cockpit', () => {

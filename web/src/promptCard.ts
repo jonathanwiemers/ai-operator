@@ -1,5 +1,6 @@
 import type { ChatCommand } from './chatState'
 import type { Facts } from './generated/problem'
+import { localMinute } from './localTime.ts'
 import type { PromptOptionView, PromptView } from './types'
 
 // maxAnswerText bounds an answer's free text in bytes (api/v1alpha1
@@ -62,6 +63,80 @@ export function recommendedOption(view: PromptView): PromptOptionView | undefine
   return (view.options || []).find((o) => o.recommended)
 }
 
+// takenByOperator is the line for an answer the operator took because no
+// owner answered, the same words as the GitLab comment. after is a Go
+// duration ("2h0m0s"); missing or zero: "in time".
+export function takenByOperator(after?: string): string {
+  const taken = 'taken by the operator, no owner answered '
+  const parts = durationParts(after)
+  return parts ? `${taken}within ${parts}` : `${taken}in time`
+}
+
+// durationParts writes a Go duration as "2 h", "2 h 30 min", "45 s"; empty
+// when after is missing, unreadable or zero.
+function durationParts(after: string | undefined): string {
+  if (!after) return ''
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(after)
+  if (!m || (!m[1] && !m[2] && !m[3])) return ''
+  let sec = Math.round(Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0))
+  if (sec <= 0) return ''
+  const out: string[] = []
+  const h = Math.floor(sec / 3600)
+  if (h) {
+    out.push(`${h} h`)
+    sec %= 3600
+  }
+  const min = Math.floor(sec / 60)
+  if (min) {
+    out.push(`${min} min`)
+    sec %= 60
+  }
+  if (sec) out.push(`${sec} s`)
+  return out.join(' ')
+}
+
+// answerAtClock is the local clock time of an open prompt's answerAt, for
+// the compact card; empty when the prompt waits for an owner.
+export function answerAtClock(view: PromptView, now: number): string {
+  if (!promptOpen(view) || !view.answerAt) return ''
+  return localMinute(view.answerAt, now)
+}
+
+// answerAtText is the line under an open prompt's options while the
+// operator will take the recommended option; empty otherwise. The label is
+// untrusted and stays plain text.
+export function answerAtText(view: PromptView, now: number): string {
+  const when = answerAtClock(view, now)
+  const rec = recommendedOption(view)
+  if (!when || !rec) return ''
+  return `If nobody answers, ${rec.label} is taken at ${when}.`
+}
+
+// promptAnsweredSummary is a prompt.answered row: the event summary, or
+// when the operator took the answer, that line with the option. after
+// comes from the event, else from the prompt still in status.
+export function promptAnsweredSummary(
+  e: { kind?: string; summary?: string; data?: { promptID?: string; optionLabel?: string; via?: string; after?: string } },
+  prompt?: PromptView,
+): string {
+  const via = e.data?.via || prompt?.answer?.via
+  if (e.kind !== 'prompt.answered' || via !== 'timeout') return e.summary ?? ''
+  const after = e.data?.after || prompt?.answer?.after
+  const id = e.data?.promptID || prompt?.id || ''
+  const label = e.data?.optionLabel || ''
+  const taken = takenByOperator(after)
+  if (id && label) return `${id} ${taken}: ${label}`
+  if (id) return `${id} ${taken}`
+  return taken
+}
+
+// promptOfAnswer is the prompt a prompt.answered event names, if status
+// still has it.
+export function promptOfAnswer(e: { data?: { promptID?: string } }, prompts: PromptView[] | undefined): PromptView | undefined {
+  const id = e.data?.promptID
+  return id ? prompts?.find((p) => p.id === id) : undefined
+}
+
 // PromptStatus says where a prompt is: tone for the badge, text for the
 // line under the question, at for the time beside it, and for a replaced
 // prompt the ID of the one that replaced it (link it with promptAnchor).
@@ -120,6 +195,7 @@ function clip(text: string, max: number): string {
 function answeredStatus(view: PromptView): PromptStatus {
   const a = view.answer
   if (!a) return { tone: 'success', text: 'Answered', at: view.closedAt }
+  if (a.via === 'timeout') return { tone: 'success', text: takenByOperator(a.after), at: a.at || view.closedAt }
   const by = a.by ? ` by ${a.by}` : ''
   const option = a.optionID ? (view.options || []).find((o) => o.id === a.optionID) : undefined
   let what = ''

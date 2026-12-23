@@ -31,6 +31,9 @@ type PromptView struct {
 	Task     string       `json:"task,omitempty"`
 	PostedAt *metav1.Time `json:"postedAt,omitempty"`
 	ClosedAt *metav1.Time `json:"closedAt,omitempty"`
+	// AnswerAt is when the operator takes the recommended option unless an
+	// owner answers first. Open prompts only; unset: the prompt waits.
+	AnswerAt *metav1.Time `json:"answerAt,omitempty"`
 	// ClosedReason, ClosedBy and ReplacedBy say why and by whom it closed;
 	// prompts closed before the operator recorded them have none.
 	ClosedReason aiv1.PromptClosedReason `json:"closedReason,omitempty"`
@@ -74,6 +77,9 @@ type PromptAnswerView struct {
 	By       string      `json:"by"`
 	At       metav1.Time `json:"at"`
 	Via      string      `json:"via,omitempty" tstype:"'desk' | 'gitlab' | 'timeout'"`
+	// After is how long no owner answered, for an answer via timeout
+	// (Go duration, as on the prompt: "2h0m0s").
+	After string `json:"after,omitempty"`
 	// Outcome is the operator's markdown of what the chosen actions did.
 	Outcome string `json:"outcome,omitempty"`
 }
@@ -104,6 +110,9 @@ func promptView(p aiv1.Prompt, owner bool, target PromptTarget) PromptView {
 	v := PromptView{ID: p.ID, Kind: p.Source.Kind, Question: p.Question, Context: p.Context, Options: []PromptOptionView{},
 		AllowFreeText: p.AllowFreeText, State: state, IssueIID: p.Source.IssueIID, MRIID: p.Source.MRIID, Task: p.Source.Task,
 		PostedAt: p.PostedAt, ClosedAt: p.ClosedAt, ClosedReason: p.ClosedReason, ClosedBy: p.ClosedBy, ReplacedBy: p.ReplacedBy, CanAnswer: owner && !state.Closed(), Target: target}
+	if !state.Closed() {
+		v.AnswerAt = p.AnswerAt
+	}
 	for _, o := range p.Options {
 		ov := PromptOptionView{ID: o.ID, Label: o.Label, Detail: o.Detail, Consequence: o.Consequence, Actions: []string{}, Recommended: o.Recommended, FromAnswer: o.FromAnswer}
 		for _, a := range o.Actions {
@@ -123,9 +132,17 @@ func promptView(p aiv1.Prompt, owner bool, target PromptTarget) PromptView {
 		return 1
 	})
 	if a := p.Answer; a != nil {
-		v.Answer = &PromptAnswerView{OptionID: a.OptionID, Text: a.Text, By: a.By, At: a.At, Via: a.Via, Outcome: a.Outcome}
+		v.Answer = &PromptAnswerView{OptionID: a.OptionID, Text: a.Text, By: a.By, At: a.At, Via: a.Via, After: durationJSON(a.After), Outcome: a.Outcome}
 	}
 	return v
+}
+
+// durationJSON is d as JSON writes a metav1.Duration, "" when unset.
+func durationJSON(d *metav1.Duration) string {
+	if d == nil {
+		return ""
+	}
+	return d.Duration.String()
 }
 
 // actionText says in plain text what a pilot action does, like the
