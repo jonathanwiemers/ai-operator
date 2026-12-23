@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -511,49 +512,43 @@ type MilestonePilot struct {
 	// pilot's own actions and accepted proposals), newest first. Summary,
 	// why and lines are untrusted.
 	Acted []aiv1.PilotActed `json:"acted"`
-	// Interventions are the pilot's own actions per issue on its current
-	// head, by issue IID (0: the milestone).
+	// Interventions are the pilot's own actions per problem, by issue IID
+	// (0: the milestone) and kind.
 	Interventions []InterventionView `json:"interventions"`
 }
 
-// InterventionView is how many of its own actions the pilot used on an
-// issue's current head (0 for the milestone), of the project's
-// pilot.maxInterventionsPerIssue.
+// InterventionView is how many of its own actions the pilot used on a
+// problem, an issue (0 for the milestone) with a kind, of the project's
+// pilot.maxTriesPerProblem.
 type InterventionView struct {
-	IssueIID int64 `json:"issueIID"`
-	Used     int32 `json:"used"`
-	Max      int32 `json:"max"`
+	IssueIID int64  `json:"issueIID"`
+	Kind     string `json:"kind"`
+	Used     int32  `json:"used"`
+	Max      int32  `json:"max"`
 }
 
-// interventionViews are the pilot's intervention counts of coord by issue
-// IID. A count on another head than the issue's implement task's pushed
-// head counts 0, as the operator enforces it; the milestone (0) and an
-// issue without a task have the empty head.
-func interventionViews(p *aiv1.AgentProject, tasks []aiv1.AgentTask, ps *aiv1.PilotStatus) []InterventionView {
+// interventionViews are the tries of the pilot status ps by issue IID and
+// kind.
+func interventionViews(p *aiv1.AgentProject, ps *aiv1.PilotStatus) []InterventionView {
 	views := []InterventionView{}
 	if ps == nil {
 		return views
 	}
-	limit := p.Spec.Pilot.MaxInterventionsPerIssue
+	limit := p.Spec.Pilot.MaxTriesPerProblem
 	if limit <= 0 {
-		limit = aiv1.DefaultPilotInterventions
+		limit = aiv1.DefaultPilotTries
 	}
-	for key, c := range ps.Interventions {
-		iid, err := strconv.ParseInt(key, 10, 64)
+	for key, t := range ps.Tries {
+		issue, kind, _ := strings.Cut(key, "/")
+		iid, err := strconv.ParseInt(issue, 10, 64)
 		if err != nil {
 			continue
 		}
-		var head string
-		if t := issueTask(tasks, iid); t != nil {
-			head = t.Status.Run.PushedSHA
-		}
-		used := c.Count
-		if c.Head != head {
-			used = 0
-		}
-		views = append(views, InterventionView{IssueIID: iid, Used: used, Max: limit})
+		views = append(views, InterventionView{IssueIID: iid, Kind: kind, Used: t.Count, Max: limit})
 	}
-	slices.SortFunc(views, func(a, b InterventionView) int { return cmp.Compare(a.IssueIID, b.IssueIID) })
+	slices.SortFunc(views, func(a, b InterventionView) int {
+		return cmp.Or(cmp.Compare(a.IssueIID, b.IssueIID), cmp.Compare(a.Kind, b.Kind))
+	})
 	return views
 }
 
@@ -729,7 +724,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 	if coord != nil {
 		pv := &MilestonePilot{Task: coord.Name, Autonomy: p.Spec.Pilot.AutonomyOf(coord), Proposals: []ProposalView{},
 			CostUSD: aiv1.ShowCost(aiv1.CostOf(coord.Status.Run.CostUSD)), Phase: coord.Status.Phase, Message: coord.Status.Message, PodName: coord.Status.PodName,
-			Acted: []aiv1.PilotActed{}, Interventions: interventionViews(p, tasks, coord.Status.Pilot)}
+			Acted: []aiv1.PilotActed{}, Interventions: interventionViews(p, coord.Status.Pilot)}
 		if ps := coord.Status.Pilot; ps != nil {
 			for _, pr := range ps.Proposals {
 				pv.Proposals = append(pv.Proposals, ProposalView{ID: pr.ID, Summary: pr.Summary, PostedAt: pr.PostedAt})

@@ -124,6 +124,11 @@ type PilotProposal struct {
 	// against it.
 	// +optional
 	Trigger int64 `json:"trigger,omitempty"`
+	// Problems are the keys of status.pilot.tries the actions count
+	// against, by index; set by the operator on what the pilot runs on its
+	// own.
+	// +optional
+	Problems []string `json:"problems,omitempty"`
 	// ChatMessageID is the owner's chat message that asked for it; the
 	// operator checks the message and its author before it runs.
 	// +optional
@@ -251,10 +256,10 @@ type PilotStatus struct {
 	// +optional
 	AutonomyOverride *PilotAutonomyOverride `json:"autonomyOverride,omitempty"`
 
-	// Interventions count the pilot's own actions per issue on the issue's
-	// current head (Coordinate tasks), by issue IID; "0" is the milestone.
+	// Tries are the pilot's own actions per problem (Coordinate tasks), by
+	// "<issue IID>/<kind>" ("4/ciRed"); issue 0 is the milestone.
 	// +optional
-	Interventions map[string]PilotIntervention `json:"interventions,omitempty"`
+	Tries map[string]PilotTries `json:"tries,omitempty"`
 
 	// Acted are the proposals runAccepted ran without a prompt (Coordinate
 	// tasks): the pilot's own actions and the proposals owners accepted.
@@ -454,7 +459,7 @@ type PilotActed struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=8
 	Lines []string `json:"lines,omitempty"`
-	// Issues are the intervention keys it counted against; 0 is the
+	// Issues are the issues whose problems it counted against; 0 is the
 	// milestone.
 	// +optional
 	Issues []int64 `json:"issues,omitempty"`
@@ -463,11 +468,58 @@ type PilotActed struct {
 	Ran bool `json:"ran,omitempty"`
 }
 
-// PilotIntervention counts the pilot's own actions on an issue's head.
-type PilotIntervention struct {
+// Bounds of PilotTries.
+const (
+	// MaxPilotTriedActions bounds PilotTries.Actions (the newest are kept).
+	MaxPilotTriedActions = 20
+	// MaxPilotTriedHint bounds PilotTriedAction.Hint, in characters.
+	MaxPilotTriedHint = 300
+)
+
+// PilotTries are the pilot's own actions on one problem.
+type PilotTries struct {
+	// Count is how many tries it used.
+	Count int32 `json:"count"`
+	// LastAt is the time of the last try.
 	// +optional
-	Head  string `json:"head,omitempty"`
-	Count int32  `json:"count"`
+	LastAt *metav1.Time `json:"lastAt,omitempty"`
+	// GoneAt is since when the problem is over, unset while it is there.
+	// +optional
+	GoneAt *metav1.Time `json:"goneAt,omitempty"`
+	// Seq grows with each try, and when the tries start again.
+	// +optional
+	Seq int64 `json:"seq,omitempty"`
+	// ResetSeq is Seq when the tries last started again, 0 when they never
+	// did. It is part of the problem's event keys, so a problem that returns
+	// wakes the pilot.
+	// +optional
+	ResetSeq int64 `json:"resetSeq,omitempty"`
+	// Actions are those that ran for the problem, oldest first, the newest
+	// MaxPilotTriedActions: none of them runs again.
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Actions []PilotTriedAction `json:"actions,omitempty"`
+}
+
+// PilotTriedAction is an action the pilot ran for a problem.
+type PilotTriedAction struct {
+	Tool string `json:"tool"`
+	// Kind of an instruct, one of PilotInstructKinds.
+	// +optional
+	Kind string `json:"kind,omitempty"`
+	// Target is what a tool acts on besides the problem's issue: the flaky
+	// issue (fixFlaky), the pipeline (retryPipeline) or a key of the new
+	// issue's title (openIssue).
+	// +optional
+	Target string `json:"target,omitempty"`
+	// HintHash is a hash of an instruct's hint in lower case with its
+	// whitespace collapsed.
+	// +optional
+	HintHash string `json:"hintHash,omitempty"`
+	// Hint is the hint, cut to MaxPilotTriedHint characters. Untrusted.
+	// +optional
+	Hint string      `json:"hint,omitempty"`
+	At   metav1.Time `json:"at"`
 }
 
 // Limits of owner messages.

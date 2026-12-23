@@ -269,11 +269,11 @@ test('an escalation notifies once as a problem, a new one again', () => {
     task: 'shop-spec-m3',
     milestoneIID: 3,
     title: 'Checkout',
-    reason: 'No pilot interventions left: #912 ciRed',
+    reason: 'No pilot tries left: #912 ciRed',
     key: `team/shop/escalation/3/${at}`,
     notify: 'problem',
   })
-  assert.deepEqual(notificationText(escalation(1)), { title: 'Milestone stuck · Checkout', body: 'No pilot interventions left: #912 ciRed' })
+  assert.deepEqual(notificationText(escalation(1)), { title: 'Milestone stuck · Checkout', body: 'No pilot tries left: #912 ciRed' })
   const load = loader()
   assert.deepEqual(load([escalation(1)]), ['team/shop/escalation/3/1'])
   assert.deepEqual(load([escalation(1)]), [])

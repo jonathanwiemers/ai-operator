@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -14,9 +14,10 @@ import (
 )
 
 // A pilot that manages (pilot.autonomy) runs the counted tools of its
-// runs' proposals without a "yes", at most pilot.maxInterventionsPerIssue
-// per issue and head, and audits each on the tracking issue; the rest it
-// proposes, pinging the owners. An owner's "/pilot stop" makes it propose.
+// runs' proposals without a "yes", at most pilot.maxTriesPerProblem per
+// problem and never the same one twice (pilot_tries.go), and audits each on
+// the tracking issue; the rest it proposes, pinging the owners. An owner's
+// "/pilot stop" makes it propose.
 
 // countedTools run without a "yes" when the pilot manages; of the queue
 // tools only rebase, mergeBase and retryJobs; spec edits, rules and the
@@ -24,19 +25,20 @@ import (
 var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun"}
 
 // manage takes the actions the pilot runs on its own out of its runs'
-// proposals: valid, counted tools on issues with interventions left; of a
-// proposal with its own options, the recommended option or nothing; of the
-// assessment of a stuck pause (a stalled event), nothing. It
-// returns the proposals left to post, those to run (accepted by nobody)
-// and the new counts, nil when the pilot only proposes.
-func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, limit gitLabLimit, proposed []aiv1.PilotProposal,
-	opened *[]string) (rest, own []aiv1.PilotProposal, counts map[string]aiv1.PilotIntervention) {
+// proposals: valid, counted tools that did not run for their problem yet,
+// while it has tries left; of a proposal with its own options, the
+// recommended option or nothing; of the assessment of a stuck pause (a
+// stalled event), nothing. It returns the proposals left to post, with why a
+// try was refused in their context, those to run (accepted by nobody) and
+// the new tries, nil when the pilot only proposes.
+func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, limit gitLabLimit, now time.Time, proposed []aiv1.PilotProposal,
+	opened *[]string) (rest, own []aiv1.PilotProposal, tries map[string]aiv1.PilotTries) {
 	if spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged {
 		return proposed, nil, nil
 	}
-	counts = map[string]aiv1.PilotIntervention{}
+	tries = map[string]aiv1.PilotTries{}
 	if ps := coord.Status.Pilot; ps != nil {
-		maps.Copy(counts, ps.Interventions)
+		maps.Copy(tries, ps.Tries)
 	}
 	for _, p := range proposed {
 		if stalledSource(p.Source) {
@@ -56,34 +58,39 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 			rest = append(rest, p)
 			continue
 		}
-		try, tried := maps.Clone(counts), slices.Clone(*opened)
+		try, tried := maps.Clone(tries), slices.Clone(*opened)
 		var mine, left []aiv1.PilotAction
+		var problems, refused []string
 		for _, a := range actions {
 			a.Owner, a.Text = "", "" // only an owner's words are free text
-			key, head := interventionKey(a, p.Trigger, tasks)
-			c := try[key]
-			if c.Head != head {
-				c = aiv1.PilotIntervention{Head: head}
-			}
-			if !slices.Contains(countedTools, a.Tool) || validAction(a, st, tasks, tried) != nil || validRetry(a, tasks, limit) != nil || c.Count >= spec.Pilot.MaxInterventionsPerIssue {
+			if !slices.Contains(countedTools, a.Tool) || validAction(a, st, tasks, tried) != nil || validRetry(a, tasks, limit) != nil {
 				left = append(left, a)
 				continue
 			}
-			c.Count++
-			try[key] = c
+			key := problemOf(a, p, st, tasks)
+			if why := refuseTry(try[key], a, spec.Pilot.MaxTriesPerProblem); why != "" {
+				left, refused = append(left, a), append(refused, fmt.Sprintf("%s: %s", actionName(a), why))
+				continue
+			}
+			try[key] = addTry(try[key], a, now)
+			problems = append(problems, key)
 			if a.Tool == "openIssue" {
 				tried = append(tried, titleKey(a.Title))
 			}
 			mine = append(mine, a)
 		}
+		if len(refused) > 0 {
+			// First, so a cut never takes it.
+			p.Context = strings.TrimSpace("_The pilot does not run this on its own: " + strings.Join(refused, "; ") + "._\n\n" + p.Context)
+		}
 		if len(p.Options) > 0 && len(left) > 0 {
 			rest = append(rest, p)
 			continue
 		}
-		counts, *opened = try, tried
+		tries, *opened = try, tried
 		if len(mine) > 0 {
 			q := p
-			q.Actions, q.ID, q.AcceptedBy = mine, 0, ""
+			q.Actions, q.Problems, q.ID, q.AcceptedBy = mine, problems, 0, ""
 			q.Kind, q.Question, q.Context, q.Options = "", "", "", nil
 			own = append(own, q)
 		}
@@ -92,7 +99,7 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 			rest = append(rest, p)
 		}
 	}
-	return rest, own, counts
+	return rest, own, tries
 }
 
 // stalledSource reports whether a proposal's source is the assessment of a
@@ -109,28 +116,10 @@ func recommendedActions(options []aiv1.PromptOption) []aiv1.PilotAction {
 	return nil
 }
 
-// interventionKey is what an action counts against: its issue, an
-// openIssue the issue that triggered it ("0": the milestone), a fixFlaky
-// and a retryPipeline the milestone, and that issue's head.
-func interventionKey(a aiv1.PilotAction, trigger int64, tasks map[int64]*aiv1.AgentTask) (string, string) {
-	iid := a.IssueIID
-	switch a.Tool {
-	case "openIssue":
-		iid = trigger
-	case "fixFlaky", "retryPipeline":
-		iid = 0
-	}
-	var head string
-	if t := tasks[iid]; t != nil && iid != 0 {
-		head = t.Status.Run.PushedSHA
-	}
-	return strconv.FormatInt(iid, 10), head
-}
-
 // auditNote is the comment on the tracking issue for actions the pilot ran
-// on its own: what, why and the interventions left. Agent text is inert;
+// on its own: what, why and the tries left. Agent text is inert;
 // it pings nobody.
-func auditNote(spec aiv1.AgentProjectSpec, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p aiv1.PilotProposal, lines []string) string {
+func auditNote(spec aiv1.AgentProjectSpec, coord *aiv1.AgentTask, p aiv1.PilotProposal, lines []string) string {
 	var b strings.Builder
 	what := "acted on its own"
 	if !slices.ContainsFunc(lines, func(l string) bool { return !strings.Contains(l, " (not run: ") }) {
@@ -138,25 +127,20 @@ func auditNote(spec aiv1.AgentProjectSpec, coord *aiv1.AgentTask, tasks map[int6
 	}
 	fmt.Fprintf(&b, "🧭 **The pilot %s** (`pilot.autonomy: managed`): %s\n\n**Why:** %s\n\n%s\n\n",
 		what, inertLine(p.Summary, 300), inertLine(p.Why, 1000), strings.Join(lines, "\n"))
-	var seen []string
-	for _, a := range p.Actions {
-		key, head := interventionKey(a, p.Trigger, tasks)
-		if slices.Contains(seen, key) {
+	limit := spec.Pilot.MaxTriesPerProblem
+	for i, key := range p.Problems {
+		if slices.Contains(p.Problems[:i], key) {
 			continue
 		}
-		seen = append(seen, key)
-		c := coord.Status.Pilot.Interventions[key]
-		if c.Head != head {
-			c.Count = 0
-		}
-		what := "the milestone"
-		if coord.Spec.QueueTask != "" {
+		issue, kind, _ := strings.Cut(key, "/")
+		what := "#" + issue
+		switch {
+		case issue == "0" && coord.Spec.QueueTask != "":
 			what = "the loose issues queue"
+		case issue == "0":
+			what = "the milestone"
 		}
-		if key != "0" {
-			what = "#" + key
-		}
-		fmt.Fprintf(&b, "Interventions left for %s: %d of %d.\n", what, max(0, spec.Pilot.MaxInterventionsPerIssue-c.Count), spec.Pilot.MaxInterventionsPerIssue)
+		fmt.Fprintf(&b, "Tries left for %s (`%s`): %d of %d.\n", what, kind, max(0, limit-coord.Status.Pilot.Tries[key].Count), limit)
 	}
 	fmt.Fprintf(&b, "\nAn owner's `%s stop` makes the pilot propose instead.", spec.Workflow.PilotPrefix)
 	return b.String()
@@ -177,8 +161,8 @@ func (r *AgentProjectReconciler) switchAutonomy(ctx context.Context, spec aiv1.A
 	case stop:
 		return fmt.Sprintf("Stopped by `@%s`: the pilot proposes every action on this milestone until an owner says `%s go`.", by, prefix), nil
 	case spec.Pilot.AutonomyOf(coord) == aiv1.PilotManaged:
-		return fmt.Sprintf("Managed again, by `@%s`: the pilot retries, re-reviews, instructs, rebases and opens issues on its own, at most %d per issue and head, "+
-			"each with an audit comment here.", by, spec.Pilot.MaxInterventionsPerIssue), nil
+		return fmt.Sprintf("Managed again, by `@%s`: the pilot retries, re-reviews, instructs, rebases and opens issues on its own, at most %d tries per problem and never the same one twice, "+
+			"each with an audit comment here.", by, spec.Pilot.MaxTriesPerProblem), nil
 	}
 	return "The pilot still proposes every action: `pilot.autonomy` of the project (or, unset, a milestone without autopilot) says so, and `go` cannot raise it.", nil
 }
@@ -197,18 +181,4 @@ func proposalHow(p aiv1.PilotProposal) string {
 		return fmt.Sprintf("told by `@%s` with `/pilot tell`", p.AcceptedBy)
 	}
 	return fmt.Sprintf("proposal P%d, accepted by `@%s`", p.ID, p.AcceptedBy)
-}
-
-// refund gives back the interventions of the pilot's own actions that were
-// refused before they ran (stopped meanwhile, or no longer valid).
-func refund(ps *aiv1.PilotStatus, tasks map[int64]*aiv1.AgentTask, accepted []aiv1.PilotProposal, errs [][]error) {
-	for i, p := range accepted {
-		for j, a := range p.Actions {
-			key, head := interventionKey(a, p.Trigger, tasks)
-			if c, ok := ps.Interventions[key]; ok && p.AcceptedBy == "" && errs[i][j] != nil && c.Head == head && c.Count > 0 {
-				c.Count--
-				ps.Interventions[key] = c
-			}
-		}
-	}
 }

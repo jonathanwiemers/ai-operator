@@ -3,7 +3,6 @@ package controller
 import (
 	"cmp"
 	"fmt"
-	"strconv"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 
@@ -152,27 +151,27 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 
 // stalledPast is why issue iid's stalled run pauses the autopilot
 // (aiv1.PauseStalled), "" while it is not stalled or may still be restarted:
-// the pilot's interventions on the issue's head are used up (no pilot
-// restarts it at all), or the run was interrupted MaxInterruptions times.
+// the pilot's tries for it are used up or its one restart did not help (no
+// pilot restarts it at all), or the run was interrupted MaxInterruptions
+// times.
 func (a *autopilot) stalledPast(iid int64, task *aiv1.AgentTask) string {
 	if task == nil || !meta.IsStatusConditionTrue(task.Status.Conditions, aiv1.ConditionStalled) {
 		return ""
 	}
-	run, limit, used := task.Status.Run, a.spec.Pilot.MaxInterventionsPerIssue, int32(0)
+	stall := meta.FindStatusCondition(task.Status.Conditions, aiv1.ConditionStalled)
+	run, limit, used, spent := task.Status.Run, a.spec.Pilot.MaxTriesPerProblem, int32(0), false
 	if a.pilotTask == nil {
-		used = limit
+		spent = true
 	} else if ps := a.pilotTask.Status.Pilot; ps != nil {
-		if n := ps.Interventions[strconv.FormatInt(iid, 10)]; n.Head == run.PushedSHA {
-			used = n.Count
-		}
+		tries := ps.Tries[problemKey(iid, string(aiv1.PauseStalled))]
+		used, spent = tries.Count, tries.Count >= limit || restartFailed(tries, stall.LastTransitionTime.Time, a.r.now())
 	}
-	if used < limit && run.Interruptions < aiv1.MaxInterruptions {
+	if !spent && run.Interruptions < aiv1.MaxInterruptions {
 		return ""
 	}
-	msg := meta.FindStatusCondition(task.Status.Conditions, aiv1.ConditionStalled).Message
-	reason := fmt.Sprintf("#%d's run is stalled again after %d of %d pilot interventions: %s", iid, used, limit, msg)
+	reason := fmt.Sprintf("#%d's run is stalled again after %d of %d pilot tries: %s", iid, used, limit, stall.Message)
 	if a.pilotTask == nil {
-		reason = fmt.Sprintf("#%d's run is stalled and no pilot restarts it: %s", iid, msg)
+		reason = fmt.Sprintf("#%d's run is stalled and no pilot restarts it: %s", iid, stall.Message)
 	}
 	if run.CurrentStep != "" && run.CurrentStepSince != nil {
 		reason += fmt.Sprintf("; step %s runs for %s", run.CurrentStep, minutes(a.r.now().Sub(run.CurrentStepSince.Time)))

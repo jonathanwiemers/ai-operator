@@ -196,7 +196,7 @@ func pauseOver(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTas
 	key, _, _ := strings.Cut(strings.TrimPrefix(p.Source.Key, "event/"), "@")
 	switch {
 	case strings.HasPrefix(key, "pause-"):
-		return !paused || key != fmt.Sprintf("pause-%s/0/", hashString(ap.PausedReason))
+		return !paused || !strings.HasPrefix(key, fmt.Sprintf("pause-%s/0/", hashString(ap.PausedReason)))
 	case strings.HasPrefix(key, aiv1.StalledEventPrefix):
 		return !paused || key != fmt.Sprintf("%s%d", aiv1.StalledEventPrefix, ap.PausedAt.Unix())
 	case strings.HasPrefix(key, "stuck/"):

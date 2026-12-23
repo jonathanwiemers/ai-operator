@@ -52,7 +52,7 @@ const (
 	DefaultPilotEffort          = "medium"
 	DefaultDescribeEffort       = "low"
 	DefaultPilotBudgetUSD       = "20"
-	DefaultPilotInterventions   = 2
+	DefaultPilotTries           = 3
 	DefaultPilotStuckAfter      = 30 * time.Minute
 	DefaultPilotEscalateAfter   = 2 * time.Hour
 	DefaultWebhookFallback      = 10 * time.Minute
@@ -276,8 +276,8 @@ func (s AgentProjectSpec) WithDefaults() AgentProjectSpec {
 	if s.Pilot.MaxBudgetUSD == "" {
 		s.Pilot.MaxBudgetUSD = DefaultPilotBudgetUSD
 	}
-	if s.Pilot.MaxInterventionsPerIssue <= 0 {
-		s.Pilot.MaxInterventionsPerIssue = DefaultPilotInterventions
+	if s.Pilot.MaxTriesPerProblem <= 0 {
+		s.Pilot.MaxTriesPerProblem = DefaultPilotTries
 	}
 	if s.Pilot.Mention == nil {
 		t := true

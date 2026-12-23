@@ -36,19 +36,19 @@ func TestPilotEventOfAGitLabDeferral(t *testing.T) {
 	run := aiv1.RunStatus{PushedSHA: "sha2", Deferrals: 2, LastActivityTime: &metav1.Time{Time: deferred},
 		DeferredUntil: &metav1.Time{Time: deferred.Add(6 * time.Minute)}}
 	st, issues, tasks := gitLabTasks(aiv1.BlockGitLab, run)
-	evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, deferred)
+	evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, nil, deferred)
 	want := "#2 is deferred by GitLab's rate limit until 2026-11-26 23:41 UTC (deferral 2 of 20); the operator retries it, nothing to do."
 	if len(evs) != 1 || evs[0].Key != "gitlab/2/1795736100" || evs[0].IssueIID != 2 || evs[0].Text != want {
 		t.Fatalf("got %+v, want gitlab/2/1795736100 with %q", evs, want)
 	}
 	// The next deferral of the same issue is a new event.
 	tasks[2].Status.Run.LastActivityTime = &metav1.Time{Time: deferred.Add(6 * time.Minute)}
-	if evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, deferred); len(evs) != 1 || evs[0].Key != "gitlab/2/1795736460" {
+	if evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, nil, deferred); len(evs) != 1 || evs[0].Key != "gitlab/2/1795736460" {
 		t.Fatalf("got %+v, want the next deferral's key", evs)
 	}
 	// A run held only by another run's limit has counted no deferral.
 	tasks[2].Status.Run.Deferrals = 0
-	if evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, deferred); len(evs) != 1 ||
+	if evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, nil, deferred); len(evs) != 1 ||
 		evs[0].Text != "#2 is deferred by GitLab's rate limit until 2026-11-26 23:41 UTC; the operator retries it, nothing to do." {
 		t.Fatalf("got %+v, want no deferral count", evs)
 	}
@@ -67,7 +67,7 @@ func TestPilotEventOfAGitLabFailureAfterTheCap(t *testing.T) {
 		{until, "#2 is blocked (infra): GitLab's rate limit outlasted the automatic retries; `retry` is allowed once the limit has passed (`limitedUntil` 2026-11-26 23:41 UTC)."},
 		{time.Time{}, "#2 is blocked (infra): GitLab's rate limit outlasted the automatic retries; `retry` is allowed once the limit has passed (it has passed)."},
 	} {
-		evs := pilotEvents(spec, nil, tc.until, st, issues, tasks, true, nil, until)
+		evs := pilotEvents(spec, nil, tc.until, st, issues, tasks, true, nil, nil, until)
 		if len(evs) != 1 || evs[0].Key != "infra/2/sha2" || evs[0].Text != tc.want {
 			t.Fatalf("got %+v, want infra/2/sha2 with %q", evs, tc.want)
 		}
@@ -135,13 +135,13 @@ func TestPilotManagesTheRetryAfterTheGitLabCap(t *testing.T) {
 	retry := []aiv1.PilotAction{{Tool: "retry", IssueIID: 1}}
 	proposed := []aiv1.PilotProposal{{Actions: retry, State: aiv1.PilotState(st, tasks, retry)}}
 	var opened []string
-	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{until: now.Add(time.Minute), now: now}, proposed, &opened)
+	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{until: now.Add(time.Minute), now: now}, now, proposed, &opened)
 	if len(own) != 0 || len(rest) != 1 {
 		t.Fatalf("before limitedUntil the retry is no action of its own: own %+v, rest %+v", own, rest)
 	}
-	rest, own, counts := manage(spec, st, coord, tasks, gitLabLimit{now: now}, proposed, &opened)
-	if len(own) != 1 || len(rest) != 0 || counts["1"].Count != 1 || counts["1"].Head != "sha1" {
-		t.Fatalf("after it the pilot retries on its own and counts it: own %+v, rest %+v, counts %+v", own, rest, counts)
+	rest, own, tries := manage(spec, st, coord, tasks, gitLabLimit{now: now}, now, proposed, &opened)
+	if len(own) != 1 || len(rest) != 0 || tries["1/blocked"].Count != 1 {
+		t.Fatalf("after it the pilot retries on its own and counts it: own %+v, rest %+v, tries %+v", own, rest, tries)
 	}
 }
 
@@ -161,7 +161,7 @@ func TestPilotManagedRetriesAfterTheGitLabCap(t *testing.T) {
 	e.reconcile()
 	after := e.toolEffect()
 	notes := botNotesSince(e, tracking, seen)
-	if after.runs != before.runs+1 || len(notes) != 1 || !strings.Contains(notes[0], "**retry** #1") || !strings.Contains(notes[0], "Interventions left for #1: 1 of 2.") {
+	if after.runs != before.runs+1 || len(notes) != 1 || !strings.Contains(notes[0], "**retry** #1") || !strings.Contains(notes[0], "Tries left for #1 (`blocked`): 2 of 3.") {
 		t.Fatalf("the retry runs once without a yes, audited: %+v → %+v, comments %q", before, after, notes)
 	}
 }

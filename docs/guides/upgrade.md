@@ -71,8 +71,8 @@ version, and delete what is gone.
 
 ## Removed in this release
 
-Each row is one item a release removed because nothing in the operator
-read it. *Leaves in* is the first release without it. "The first release
+Each row is one item a release removed, because nothing in the operator
+read it or because another item replaced it. *Leaves in* is the first release without it. "The first release
 after 22 November 2026" means every release from then on: if the release you
 upgrade from is older and the one you upgrade to is newer, the row applies
 to you. Release dates are on the releases page.
@@ -84,8 +84,10 @@ to you. Release dates are on the releases page.
 | `GET /api/v1/projects/{namespace}/{name}/plans` | Desk API route | the first release after 22 November 2026 | Nothing in manifests. A client that calls it gets 404: call `GET /api/v1/plans?project=namespace/name` instead, which returns the same plans under `plans`, last active first. |
 | `GET /api/v1/research/search` | Desk API route | the first release after 22 November 2026 | Nothing in manifests. A client that calls it gets 404, and nothing replaces it: list a research's runs with `GET /api/v1/researches/{namespace}/{name}/runs`. |
 | `agent-blocked::dependency` | GitLab label | the first release after 22 November 2026 | Remove it from your issues if you set it, and delete it from the project's labels if you created it. The operator never set it: no block has this reason, and it no longer removes the label. |
+| `spec.pilot.maxInterventionsPerIssue` | AgentProject field | the first release after 23 December 2026 | Delete it from your AgentProject manifests before you upgrade. Set [`spec.pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot) after the upgrade if you want another limit than the default. Your old value is not carried over: it counted per pushed head, the new field counts per problem. |
+| `status.pilot.interventions` | AgentTask status field | the first release after 23 December 2026 | Nothing. `status.pilot.tries` replaces it, and running pilots start at 0; a stored value is dropped. |
 
-Both fields belong to the [task](../concepts/glossary.md#task) of a
+The three AgentTask fields belong to the [task](../concepts/glossary.md#task) of a
 [milestone](../concepts/glossary.md#milestone): `pilot` is the
 [pilot](../concepts/glossary.md#pilot)'s bookkeeping, `autopilot` the
 [autopilot](../concepts/glossary.md#autopilot) queue.

@@ -86,7 +86,7 @@ func TestPilotRebaseOnMainHeadRetriesPausedCIRed(t *testing.T) {
 	if c := trackingComments(e); !strings.Contains(c, "▶️ Autopilot continues: !1 is already on `main`: its failed jobs run again instead (ended by the pilot).") {
 		t.Fatalf("the tracking issue says it:\n%s", c)
 	}
-	if n := e.pilot().Status.Pilot.Interventions["1"].Count; n != 1 {
+	if n := e.pilot().Status.Pilot.Tries["1/ciRed"].Count; n != 1 {
 		t.Fatalf("the retry counts once: %d", n)
 	}
 }
@@ -104,7 +104,7 @@ func TestRebaseOnMainHeadRefused(t *testing.T) {
 	if len(e.gl.Rebased) != 0 || len(e.gl.Retried) != 0 || e.autopilot().Phase != aiv1.AutopilotPaused {
 		t.Fatalf("nothing runs: rebased %v, retried %v, %+v", e.gl.Rebased, e.gl.Retried, e.autopilot())
 	}
-	if n := e.pilot().Status.Pilot.Interventions["1"].Count; n != 0 {
+	if n := e.pilot().Status.Pilot.Tries["1/ciRed"].Count; n != 0 {
 		t.Fatalf("a refused rebase is refunded: %d", n)
 	}
 	if c := trackingComments(e); !strings.Contains(c, why) {

@@ -800,7 +800,14 @@ func (r *AgentProjectReconciler) requestRun(ctx context.Context, gl gitlab.API, 
 	if _, err := gl.UpdateIssue(ctx, spec.GitLab.Project, iid, gitlab.UpdateIssueOptions{
 		AddLabels: []string{wf.WorkingLabel}, RemoveLabels: []string{wf.ReviewLabel, wf.ReadyLabel, wf.NeedsInputLabel, wf.BlockedLabel},
 	}); err != nil {
-		return fmt.Errorf("moving issue #%d to %q: %w", iid, wf.WorkingLabel, err)
+		return runRequestedError{fmt.Errorf("moving issue #%d to %q: %w", iid, wf.WorkingLabel, err)}
 	}
 	return nil
 }
+
+// runRequestedError is requestRun's error once the run is requested: only
+// the issue's label did not move.
+type runRequestedError struct{ err error }
+
+func (e runRequestedError) Error() string { return e.err.Error() }
+func (e runRequestedError) Unwrap() error { return e.err }

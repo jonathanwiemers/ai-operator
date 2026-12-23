@@ -2,7 +2,9 @@ package v1alpha1
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -989,5 +991,46 @@ func TestMergeCauseSchema(t *testing.T) {
 	item := kept["items"].([]any)[0].(map[string]any)
 	if kept["mergeCause"] != "draft" || item["hold"].(map[string]any)["mergeCause"] != "not_approved" {
 		t.Errorf("mergeCause was pruned: %v", kept)
+	}
+}
+
+// spec.pilot has maxTriesPerProblem (default 3, at least 1) and no other
+// limit of the pilot's own actions: an object stored with the one that
+// counted per head loses it and uses the default.
+func TestPilotMaxTriesPerProblem(t *testing.T) {
+	const removed = "max" + "Interventions" + "PerIssue" // spelled apart: no source names it
+	for _, crd := range []crdSchema{loadCRD(t, "agentprojects"), loadCRDFile(t, "../../charts/ai-operator/files/crds/ai.wiemers.me_agentprojects.yaml")} {
+		var fields []string
+		for f := range crd.structural.Properties["spec"].Properties["pilot"].Properties {
+			fields = append(fields, f)
+		}
+		slices.Sort(fields)
+		if want := []string{"autonomy", "escalateAfter", "maxBudgetUSD", "maxTriesPerProblem", "mention", "stuckAfter"}; !slices.Equal(fields, want) {
+			t.Errorf("spec.pilot has %v, want %v", fields, want)
+		}
+		base := readSample(t, "agentproject.yaml", func(s string) string { return s })
+		spec(base)["pilot"] = map[string]any{}
+		obj, errs := crd.admit(base)
+		if got := spec(obj)["pilot"].(map[string]any)["maxTriesPerProblem"]; len(errs) > 0 || fmt.Sprint(got) != "3" {
+			t.Errorf("the default applies: %v %v", errs, got)
+		}
+		spec(base)["pilot"] = map[string]any{"maxTriesPerProblem": int64(0)}
+		if _, errs := crd.admit(base); len(errs) == 0 {
+			t.Error("0 tries are rejected")
+		}
+	}
+	var p AgentProject
+	if err := json.Unmarshal([]byte(`{"spec":{"pilot":{"`+removed+`":7}}}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Spec.WithDefaults().Pilot.MaxTriesPerProblem; got != 3 {
+		t.Errorf("a stored object uses %d tries, want 3", got)
+	}
+	tasks := loadCRD(t, "agenttasks").structural.Properties["status"].Properties["pilot"].Properties
+	if _, ok := tasks["tries"]; !ok {
+		t.Error("status.pilot has no tries")
+	}
+	if _, ok := tasks["interventions"]; ok {
+		t.Error("status.pilot still has the counts per head")
 	}
 }

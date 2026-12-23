@@ -53,7 +53,7 @@ func TestPilotActedLogsAProposalThatRanNothing(t *testing.T) {
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
 		s.Pilot = &aiv1.PilotStatus{
 			Accepted:         []aiv1.PilotProposal{{Summary: "retry #1", Actions: []aiv1.PilotAction{{Tool: "retry", IssueIID: 1}}, Trigger: 1}},
-			Interventions:    map[string]aiv1.PilotIntervention{"1": {Head: "sha1", Count: 1}},
+			Tries:            map[string]aiv1.PilotTries{"1/stuck": {Count: 1}},
 			AutonomyOverride: &aiv1.PilotAutonomyOverride{Autonomy: aiv1.PilotPropose, By: "alice"},
 		}
 	})
@@ -98,7 +98,7 @@ func TestPilotActedCutsUntrustedText(t *testing.T) {
 			{Tool: "retry", IssueIID: 2}, {Tool: "openIssue", Title: "x"}, {Tool: "fixFlaky"}, {Tool: "reReview", IssueIID: 2},
 		},
 	}
-	a := pilotActed(time.Now(), p, lines, []error{errors.New("no"), nil, errors.New("no"), errors.New("no")}, nil)
+	a := pilotActed(time.Now(), p, lines, []error{errors.New("no"), nil, errors.New("no"), errors.New("no")})
 	if len(a.Summary) > aiv1.MaxPilotActedSummary || len(a.Summary) < aiv1.MaxPilotActedSummary-1 || !utf8.ValidString(a.Summary) ||
 		len(a.Why) > aiv1.MaxPilotActedWhy || !utf8.ValidString(a.Why) {
 		t.Fatalf("summary and why are cut on a character: %d, %d bytes", len(a.Summary), len(a.Why))

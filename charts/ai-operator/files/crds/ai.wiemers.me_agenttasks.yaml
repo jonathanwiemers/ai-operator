@@ -3772,6 +3772,14 @@ spec:
                         postedAt:
                           format: date-time
                           type: string
+                        problems:
+                          description: |-
+                            Problems are the keys of status.pilot.tries the actions count
+                            against, by index; set by the operator on what the pilot runs on its
+                            own.
+                          items:
+                            type: string
+                          type: array
                         prompt:
                           description: |-
                             Prompt is the id ("Q3") of the prompt whose chosen option this
@@ -3830,7 +3838,7 @@ spec:
                           type: string
                         issues:
                           description: |-
-                            Issues are the intervention keys it counted against; 0 is the
+                            Issues are the issues whose problems it counted against; 0 is the
                             milestone.
                           items:
                             format: int64
@@ -4030,23 +4038,6 @@ spec:
                     required:
                     - at
                     - request
-                    type: object
-                  interventions:
-                    additionalProperties:
-                      description: PilotIntervention counts the pilot's own actions
-                        on an issue's head.
-                      properties:
-                        count:
-                          format: int32
-                          type: integer
-                        head:
-                          type: string
-                      required:
-                      - count
-                      type: object
-                    description: |-
-                      Interventions count the pilot's own actions per issue on the issue's
-                      current head (Coordinate tasks), by issue IID; "0" is the milestone.
                     type: object
                   lastChatAccepted:
                     description: |-
@@ -4318,6 +4309,14 @@ spec:
                         postedAt:
                           format: date-time
                           type: string
+                        problems:
+                          description: |-
+                            Problems are the keys of status.pilot.tries the actions count
+                            against, by index; set by the operator on what the pilot runs on its
+                            own.
+                          items:
+                            type: string
+                          type: array
                         prompt:
                           description: |-
                             Prompt is the id ("Q3") of the prompt whose chosen option this
@@ -4606,6 +4605,14 @@ spec:
                         postedAt:
                           format: date-time
                           type: string
+                        problems:
+                          description: |-
+                            Problems are the keys of status.pilot.tries the actions count
+                            against, by index; set by the operator on what the pilot runs on its
+                            own.
+                          items:
+                            type: string
+                          type: array
                         prompt:
                           description: |-
                             Prompt is the id ("Q3") of the prompt whose chosen option this
@@ -4933,6 +4940,79 @@ spec:
                         type: integer
                     required:
                     - request
+                    type: object
+                  tries:
+                    additionalProperties:
+                      description: PilotTries are the pilot's own actions on one problem.
+                      properties:
+                        actions:
+                          description: |-
+                            Actions are those that ran for the problem, oldest first, the newest
+                            MaxPilotTriedActions: none of them runs again.
+                          items:
+                            description: PilotTriedAction is an action the pilot ran
+                              for a problem.
+                            properties:
+                              at:
+                                format: date-time
+                                type: string
+                              hint:
+                                description: Hint is the hint, cut to MaxPilotTriedHint
+                                  characters. Untrusted.
+                                type: string
+                              hintHash:
+                                description: |-
+                                  HintHash is a hash of an instruct's hint in lower case with its
+                                  whitespace collapsed.
+                                type: string
+                              kind:
+                                description: Kind of an instruct, one of PilotInstructKinds.
+                                type: string
+                              target:
+                                description: |-
+                                  Target is what a tool acts on besides the problem's issue: the flaky
+                                  issue (fixFlaky), the pipeline (retryPipeline) or a key of the new
+                                  issue's title (openIssue).
+                                type: string
+                              tool:
+                                type: string
+                            required:
+                            - at
+                            - tool
+                            type: object
+                          maxItems: 20
+                          type: array
+                        count:
+                          description: Count is how many tries it used.
+                          format: int32
+                          type: integer
+                        goneAt:
+                          description: GoneAt is since when the problem is over, unset
+                            while it is there.
+                          format: date-time
+                          type: string
+                        lastAt:
+                          description: LastAt is the time of the last try.
+                          format: date-time
+                          type: string
+                        resetSeq:
+                          description: |-
+                            ResetSeq is Seq when the tries last started again, 0 when they never
+                            did. It is part of the problem's event keys, so a problem that returns
+                            wakes the pilot.
+                          format: int64
+                          type: integer
+                        seq:
+                          description: Seq grows with each try, and when the tries
+                            start again.
+                          format: int64
+                          type: integer
+                      required:
+                      - count
+                      type: object
+                    description: |-
+                      Tries are the pilot's own actions per problem (Coordinate tasks), by
+                      "<issue IID>/<kind>" ("4/ciRed"); issue 0 is the milestone.
                     type: object
                 type: object
               plan:

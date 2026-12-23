@@ -87,7 +87,7 @@ func TestPilotFixFlakyNeedsASecondOccurrence(t *testing.T) {
 		t.Fatalf("a queued issue gets its label when the queue picks it: %v", e.gl.Labels(40))
 	}
 	audit := botComments(e, tracking)
-	if a := audit[len(audit)-1]; !strings.Contains(a, "The pilot acted on its own") || !strings.Contains(a, "Interventions left for the milestone: 1 of 2.") {
+	if a := audit[len(audit)-1]; !strings.Contains(a, "The pilot acted on its own") || !strings.Contains(a, "Tries left for the milestone (`mainRed`): 2 of 3.") {
 		t.Fatalf("the hand-over is audited and counted against the milestone; the refused one was refunded:\n%s", a)
 	}
 	notes := botComments(e, 40)

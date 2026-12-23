@@ -25,7 +25,7 @@ func escalationItem(base InboxItem, t *aiv1.AgentTask) (InboxItem, bool) {
 			held = append(held, fmt.Sprintf("#%d %s", ai.IID, ai.Hold.Kind))
 		}
 	}
-	reason := "No pilot interventions left"
+	reason := "No pilot tries left"
 	if len(held) > 0 {
 		reason += ": " + strings.Join(held, ", ")
 	}

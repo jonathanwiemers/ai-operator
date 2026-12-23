@@ -445,7 +445,7 @@ export const paymentsMilestone: MilestoneView = {
         ran: true,
       },
     ],
-    interventions: [{ issueIID: 280, used: 2, max: 2 }],
+    interventions: [{ issueIID: 280, kind: 'stalled', used: 2, max: 3 }],
   },
   prompts: [
     refundsPrompt,

@@ -665,10 +665,10 @@ func (r *Runner) patchPilot(ctx context.Context, task *aiv1.AgentTask, source st
 }
 
 // followsOn says what becomes of the pilot's proposal: a pilot that
-// manages runs its counted tools itself, within its interventions.
+// manages runs its counted tools itself, within its tries.
 func followsOn(spec aiv1.AgentProjectSpec, task *aiv1.AgentTask) string {
 	if spec.Pilot.AutonomyOf(task) == aiv1.PilotManaged {
-		return fmt.Sprintf("_The pilot runs it within its interventions, with an audit comment on #%d, or proposes it there._", task.Spec.Issue.IID)
+		return fmt.Sprintf("_The pilot runs it within its tries, with an audit comment on #%d, or proposes it there._", task.Spec.Issue.IID)
 	}
 	return fmt.Sprintf("_The proposal follows on #%d as a prompt; an owner answers it in the Desk._", task.Spec.Issue.IID)
 }

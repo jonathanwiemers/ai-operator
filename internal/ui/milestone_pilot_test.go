@@ -12,9 +12,9 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
-func TestMilestonePilotActedAndInterventions(t *testing.T) {
+func TestMilestonePilotActedAndTries(t *testing.T) {
 	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop",
-		Spec: aiv1.AgentProjectSpec{Pilot: aiv1.PilotSpec{MaxInterventionsPerIssue: 3}}}
+		Spec: aiv1.AgentProjectSpec{Pilot: aiv1.PilotSpec{MaxTriesPerProblem: 4}}}
 	st := lanesSpec(aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemActive}, aiv1.AutopilotItem{IID: 2, State: aiv1.AutopilotItemActive})
 	impl := func(iid int64, sha string) aiv1.AgentTask {
 		return aiv1.AgentTask{Namespace: "agents", Name: "shop-" + string(rune('0'+iid)),
@@ -30,10 +30,11 @@ func TestMilestonePilotActedAndInterventions(t *testing.T) {
 				{At: older, Summary: "retry #1", Why: "flaky", Lines: []string{"retry #1: started"}, Issues: []int64{1}, Ran: true},
 				{At: newer, By: "ada", Summary: "retry #2", Issues: []int64{2}, Ran: true},
 			},
-			Interventions: map[string]aiv1.PilotIntervention{
-				"2": {Head: "old-sha", Count: 2}, // #2 was pushed since: stale
-				"1": {Head: "sha-1", Count: 2},   // on #1's current head
-				"0": {Count: 1},                  // the milestone has no head
+			Tries: map[string]aiv1.PilotTries{
+				"1/stalled": {Count: 1},
+				"1/ciRed":   {Count: 2},
+				"0/mainRed": {Count: 1},
+				"x/ciRed":   {Count: 1}, // no issue: left out
 			},
 		}}}
 	v := milestoneView(p, []aiv1.AgentTask{st, impl(1, "sha-1"), impl(2, "new-sha"), coord}, &st, &coord, time.Now())
@@ -45,7 +46,8 @@ func TestMilestonePilotActedAndInterventions(t *testing.T) {
 		!slices.Equal(pv.Acted[1].Lines, []string{"retry #1: started"}) {
 		t.Errorf("acted = %+v, want newest first", pv.Acted)
 	}
-	want := []InterventionView{{IssueIID: 0, Used: 1, Max: 3}, {IssueIID: 1, Used: 2, Max: 3}, {IssueIID: 2, Used: 0, Max: 3}}
+	want := []InterventionView{{IssueIID: 0, Kind: "mainRed", Used: 1, Max: 4}, {IssueIID: 1, Kind: "ciRed", Used: 2, Max: 4},
+		{IssueIID: 1, Kind: "stalled", Used: 1, Max: 4}}
 	if !slices.Equal(pv.Interventions, want) {
 		t.Errorf("interventions = %+v, want %+v", pv.Interventions, want)
 	}
@@ -60,7 +62,7 @@ func TestMilestonePilotActedAndInterventions(t *testing.T) {
 	if s := string(b); !strings.Contains(s, `"acted":[]`) || !strings.Contains(s, `"interventions":[]`) {
 		t.Errorf("pilot = %s, want empty lists", s)
 	}
-	if got := interventionViews(&aiv1.AgentProject{}, nil, &aiv1.PilotStatus{Interventions: map[string]aiv1.PilotIntervention{"0": {Count: 1}}}); got[0].Max != aiv1.DefaultPilotInterventions {
-		t.Errorf("max = %d without a setting, want the default %d", got[0].Max, aiv1.DefaultPilotInterventions)
+	if got := interventionViews(&aiv1.AgentProject{}, &aiv1.PilotStatus{Tries: map[string]aiv1.PilotTries{"0/stuck": {Count: 1}}}); got[0].Max != aiv1.DefaultPilotTries {
+		t.Errorf("max = %d without a setting, want the default %d", got[0].Max, aiv1.DefaultPilotTries)
 	}
 }

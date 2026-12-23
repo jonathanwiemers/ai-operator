@@ -212,29 +212,29 @@ func TestQueuePilotManagedRetryIsCountedAndAudited(t *testing.T) {
 		t.Fatalf("the retry runs on its own: request %d → %d", request, got)
 	}
 	notes := botNotesSince(e, tracking, seen)
-	limit := spec.Pilot.MaxInterventionsPerIssue
+	limit := spec.Pilot.MaxTriesPerProblem
 	if len(notes) != 1 || !strings.Contains(notes[0], "The pilot acted on its own") || !strings.Contains(notes[0], "**retry** #350") ||
-		!strings.Contains(notes[0], fmt.Sprintf("Interventions left for #350: %d of %d.", limit-1, limit)) {
+		!strings.Contains(notes[0], fmt.Sprintf("Tries left for #350 (`stuck`): %d of %d.", limit-1, limit)) {
 		t.Fatalf("one audit on the tracking issue: %q", notes)
 	}
 	ps := e.queuePilot().Status.Pilot
-	if c := ps.Interventions["350"]; c.Count != 1 || len(ps.Acted) != 1 || !slices.Equal(ps.Acted[0].Issues, []int64{350}) || !ps.Acted[0].Ran {
-		t.Fatalf("counted and logged: %+v %+v", ps.Interventions, ps.Acted)
+	if c := ps.Tries["350/stuck"]; c.Count != 1 || len(ps.Acted) != 1 || !slices.Equal(ps.Acted[0].Issues, []int64{350}) || !ps.Acted[0].Ran {
+		t.Fatalf("counted and logged: %+v %+v", ps.Tries, ps.Acted)
 	}
 	if prompts := e.queue().Status.Prompts; len(prompts) != 0 {
 		t.Fatalf("what the pilot runs on its own is no prompt: %+v", prompts)
 	}
 
-	// Past the limit, the owners get a prompt on the Queue task instead.
+	// The same again, and past the limit, the owners get a prompt on the Queue task instead.
 	for i := range limit {
-		e.proposeQueue(350, fmt.Sprintf("event/stuck/350/sha@%d", i+2), aiv1.PilotAction{Tool: "retry", IssueIID: 350})
+		e.proposeQueue(350, fmt.Sprintf("event/stuck/350/sha@%d", i+2), aiv1.PilotAction{Tool: "instruct", IssueIID: 350, Kind: "rerun", Note: fmt.Sprintf("hint %d", i)})
 		e.reconcile()
 	}
 	if got := e.implTaskOf(350).Spec.RunRequest; got != request+int64(limit) {
 		t.Fatalf("at most %d on their own: request %d → %d", limit, request, got)
 	}
 	if prompts := e.queue().Status.Prompts; len(prompts) != 1 || prompts[0].Source.Kind != aiv1.PromptProposal || prompts[0].State != aiv1.PromptOpen {
-		t.Fatalf("the retry past the limit is put to the owners: %+v", prompts)
+		t.Fatalf("the action past the limit is put to the owners: %+v", prompts)
 	}
 }
 

@@ -2645,7 +2645,7 @@ spec:
                     default: 2h
                     description: |-
                       EscalateAfter: a milestone paused stuck for this long, whose held
-                      issues have no pilot interventions left on their heads (or that has
+                      issues have no pilot tries left for their problems (or that has
                       no pilot), gets one comment on its tracking issue that mentions the
                       owners, once per pause and heads. 0 switches it off.
                     type: string
@@ -2657,11 +2657,13 @@ spec:
                       model call.
                     pattern: ^[0-9]+(\.[0-9]+)?$
                     type: string
-                  maxInterventionsPerIssue:
-                    default: 2
+                  maxTriesPerProblem:
+                    default: 3
                     description: |-
-                      MaxInterventionsPerIssue bounds the pilot's own actions per issue
-                      and head when it manages; past it, it proposes.
+                      MaxTriesPerProblem bounds the pilot's own actions per problem (an
+                      issue, or the milestone, with one kind of hold or pause) when it
+                      manages; past it, it proposes. A new head does not start them again;
+                      a merge and 24 hours without the problem do.
                     format: int32
                     minimum: 1
                     type: integer

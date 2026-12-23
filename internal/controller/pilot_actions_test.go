@@ -734,13 +734,19 @@ func TestPilotRetryPipelineRetriesTheRedPipelineOnce(t *testing.T) {
 }
 
 func TestManagedPilotRetryPipelineIsCounted(t *testing.T) {
-	e := newManagedEnv(t)
-	e.setMainHealthStatus(aiv1.MainHealthStatus{State: aiv1.MainHealthRed, PipelineID: 77})
-	e.propose("retry the red pipeline", aiv1.PilotAction{Tool: "retryPipeline", PipelineID: 77})
-	e.reconcile()
-	e.reconcile()
-	if ps := e.pilot().Status.Pilot; !slices.Equal(e.gl.Retried, []int64{77}) || ps.Interventions["0"].Count != 1 {
-		t.Fatalf("a managing pilot retries on its own, counted against the milestone: %v, %+v", e.gl.Retried, ps.Interventions)
+	for _, exists := range []bool{true, false} {
+		e := newManagedEnv(t)
+		var want int32 // GitLab refuses the retry of a pipeline that is gone: no try
+		if exists {
+			e.gl.Pipelines, want = append(e.gl.Pipelines, gitlab.Pipeline{ID: 77, SHA: "main-1", Ref: "main", Status: "failed"}), 1
+		}
+		e.setMainHealthStatus(aiv1.MainHealthStatus{State: aiv1.MainHealthRed, PipelineID: 77})
+		e.propose("retry the red pipeline", aiv1.PilotAction{Tool: "retryPipeline", PipelineID: 77})
+		e.reconcile()
+		e.reconcile()
+		if ps := e.pilot().Status.Pilot; !slices.Equal(e.gl.Retried, []int64{77}) || ps.Tries["0/mainRed"].Count != want {
+			t.Fatalf("a managing pilot retries on its own, counted against the milestone (pipeline there: %v): %v, %+v", exists, e.gl.Retried, ps.Tries)
+		}
 	}
 }
 
@@ -824,8 +830,8 @@ func TestPilotProposesARestartAndAnOwnersYesRunsIt(t *testing.T) {
 	if note := strings.Join(botComments(e, 1), "\n"); !strings.Contains(note, "🔄 Run restarted by the pilot (prompt Q1, answered by `@\u200balice`) in step `18 push`") {
 		t.Fatalf("the issue gets the restart note:\n%s", note)
 	}
-	if c := e.pilot().Status.Pilot; c != nil && c.Interventions["1"].Count != 0 {
-		t.Fatalf("an owner's yes is no intervention: %+v", c.Interventions)
+	if c := e.pilot().Status.Pilot; c != nil && len(c.Tries) != 0 {
+		t.Fatalf("an owner's yes is no try: %+v", c.Tries)
 	}
 }
 

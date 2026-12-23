@@ -444,8 +444,11 @@ func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, 
 			// Desk accept/reject before runAccepted, like GitLab yes/no in
 			// pilotTracking above.
 			if err = r.applyPilotChatCommands(ctx, gl, project, spec, st, coord); err == nil {
+				err = r.resetTries(ctx, gl, project, spec, st, coord, issues, tasks)
+			}
+			if err == nil {
 				stalls := r.stallEvidenceOf(ctx, gl, spec, st, coord, issues, tasks)
-				err = r.wakePilot(ctx, coord, pilotEvents(spec, project.Status.MainHealth, gitLabLimitedUntil(project, r.now()), st, issues, tasks, st == lane, stalls, r.now()))
+				err = r.wakePilot(ctx, coord, pilotEvents(spec, project.Status.MainHealth, gitLabLimitedUntil(project, r.now()), st, issues, tasks, st == lane, stalls, pilotTries(coord), r.now()))
 			}
 			if err == nil {
 				// The pilot answers at once while a problem waits for an owner.

@@ -12,8 +12,8 @@ import (
 )
 
 // stalledAtCap is a managed milestone whose active issue #1 is stalled in
-// step 18 push for 50m, with the pilot's interventions on its head at the
-// cap (2 of 2) and one interruption so far.
+// step 18 push for 50m, with the pilot's tries for it used up (3 of
+// 3) and one interruption so far.
 func stalledAtCap(t *testing.T) *projectEnv {
 	t.Helper()
 	e := newManagedEnv(t)
@@ -21,7 +21,7 @@ func stalledAtCap(t *testing.T) *projectEnv {
 	since := metav1.NewTime(e.gl.Clock.Add(-50 * time.Minute))
 	e.patchStatus(e.taskOf(1), func(s *aiv1.AgentTaskStatus) { s.Run.CurrentStepSince, s.Run.Interruptions = &since, 1 })
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
-		s.Pilot = &aiv1.PilotStatus{Interventions: map[string]aiv1.PilotIntervention{"1": {Head: "sha1", Count: 2}}}
+		s.Pilot = &aiv1.PilotStatus{Tries: map[string]aiv1.PilotTries{"1/stalled": {Count: 3}}}
 	})
 	return e
 }
@@ -30,7 +30,7 @@ func TestAutopilotPausesAStalledRunPastThePilotsRestarts(t *testing.T) {
 	e := stalledAtCap(t)
 	e.reconcile()
 	ap := e.autopilot()
-	want := "#1's run is stalled again after 2 of 2 pilot interventions: no log line for 42m in step 18 push; step 18 push runs for 50m (interruption 1 of 3)"
+	want := "#1's run is stalled again after 3 of 3 pilot tries: no log line for 42m in step 18 push; step 18 push runs for 50m (interruption 1 of 3)"
 	if ap.Phase != aiv1.AutopilotPaused || ap.PauseKind != aiv1.PauseStalled || ap.PausedFor != 1 || ap.PausedReason != want || !ap.ResumeWhenReady {
 		t.Fatalf("past the pilot's restarts a stalled run pauses with kind stalled and its evidence:\n%+v", ap)
 	}
@@ -52,26 +52,28 @@ func TestAutopilotPausesAStalledRunAtMaxInterruptions(t *testing.T) {
 	e.reconcile()
 	ap := e.autopilot()
 	if ap.Phase != aiv1.AutopilotPaused || ap.PauseKind != aiv1.PauseStalled ||
-		!strings.HasPrefix(ap.PausedReason, "#1's run is stalled again after 0 of 2 pilot interventions") || !strings.HasSuffix(ap.PausedReason, "(interruption 3 of 3)") {
+		!strings.HasPrefix(ap.PausedReason, "#1's run is stalled again after 0 of 3 pilot tries") || !strings.HasSuffix(ap.PausedReason, "(interruption 3 of 3)") {
 		t.Fatalf("a stalled run at MaxInterruptions pauses: %+v", ap)
 	}
-	// The pilot still has interventions, but its restart would fail the run.
+	// The pilot still has tries, but its restart would fail the run.
 	e.proposeFor(1, "event/"+aiv1.RunStalledEventPrefix+"1/1", aiv1.PilotAction{Tool: "restartRun", IssueIID: 1})
 	e.reconcile()
 	if !e.podOf1() || e.autopilot().PauseKind != aiv1.PauseStalled {
 		t.Fatalf("at MaxInterruptions the pilot restarts nothing, the pause holds for the owners: pod %v, %+v", e.podOf1(), e.autopilot())
 	}
-	if c := e.pilot().Status.Pilot; c != nil && c.Interventions["1"].Count != 0 {
-		t.Fatalf("a refused restart counts no intervention: %+v", c.Interventions)
+	if c := e.pilot().Status.Pilot; c != nil && c.Tries["1/stalled"].Count != 0 {
+		t.Fatalf("a refused restart counts no try: %+v", c.Tries)
 	}
 }
 
-func TestAutopilotLeavesAStalledRunToThePilotWithInterventionsLeft(t *testing.T) {
+func TestAutopilotLeavesAStalledRunToThePilotWithTriesLeft(t *testing.T) {
 	e := newManagedEnv(t)
 	e.stallRun()
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
-		// Two on an older head do not count against this one.
-		s.Pilot = &aiv1.PilotStatus{Interventions: map[string]aiv1.PilotIntervention{"1": {Head: "sha0", Count: 2}}}
+		// Those of another problem of #1 do not count against the stall, and
+		// a restart that just ran may still help.
+		s.Pilot = &aiv1.PilotStatus{Tries: map[string]aiv1.PilotTries{"1/ciRed": {Count: 3},
+			"1/stalled": {Count: 1, Actions: []aiv1.PilotTriedAction{{Tool: "restartRun", At: metav1.Now()}}}}}
 	})
 	e.reconcile()
 	if ap := e.autopilot(); ap.Phase == aiv1.AutopilotPaused {
@@ -126,5 +128,33 @@ func TestStalledPastWithoutAPilot(t *testing.T) {
 	}
 	if got := a.stalledPast(1, nil); got != "" {
 		t.Fatalf("no task, no stall: %q", got)
+	}
+}
+
+// A restart runs once per problem: a run that stalls again after it, or
+// stays stalled, is past the pilot's help with tries left.
+func TestStalledPastOnceTheRestartDidNotHelp(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	stalled := func(since time.Time) *aiv1.AgentTask {
+		return &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Conditions: []metav1.Condition{{Type: aiv1.ConditionStalled, Status: metav1.ConditionTrue,
+			Message: "no log line", LastTransitionTime: metav1.NewTime(since)}}}}
+	}
+	for _, tc := range []struct {
+		name            string
+		tool            string
+		restarted, from time.Duration // before now
+		past            bool
+	}{
+		{"just restarted", "restartRun", time.Minute, time.Hour, false},
+		{"still stalled well after it", "restartRun", restartGrace, time.Hour, true},
+		{"stalled again after it", "restartRun", 3 * time.Minute, time.Minute, true},
+		{"another action", "instruct", time.Hour, time.Minute, false},
+	} {
+		a := &autopilot{r: &AgentProjectReconciler{Now: func() time.Time { return now }}, spec: aiv1.AgentProjectSpec{}.WithDefaults(),
+			pilotTask: &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Pilot: &aiv1.PilotStatus{Tries: map[string]aiv1.PilotTries{
+				"1/stalled": {Count: 1, Actions: []aiv1.PilotTriedAction{{Tool: tc.tool, At: metav1.NewTime(now.Add(-tc.restarted))}}}}}}}}
+		if got := a.stalledPast(1, stalled(now.Add(-tc.from))); (got != "") != tc.past || tc.past && !strings.Contains(got, "after 1 of 3 pilot tries") {
+			t.Errorf("%s: %q, want past %v", tc.name, got, tc.past)
+		}
 	}
 }

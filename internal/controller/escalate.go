@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"strconv"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -16,7 +15,7 @@ import (
 
 // escalate tells the owners once that a stuck pause cannot move: after
 // pilot.escalateAfter, when every active item is held and the pilot has used
-// up its interventions on each held head (or there is no pilot). It is sent
+// up its tries on each held issue's problem (or there is no pilot). It is sent
 // once per pause and heads (status.autopilot.escalation); lift clears it. The
 // comment goes first: a failed one is tried again on the next poll.
 func (a *autopilot) escalate(ctx context.Context) error {
@@ -37,7 +36,7 @@ func (a *autopilot) escalate(ctx context.Context) error {
 		return nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "🚨 Autopilot is stuck for %s and the pilot has no interventions left.", minutes(stuck))
+	fmt.Fprintf(&b, "🚨 Autopilot is stuck for %s and the pilot has nothing left to try.", minutes(stuck))
 	for _, it := range held {
 		fmt.Fprintf(&b, "\n\n#%d (%s): %s\n%s", it.IID, it.Hold.Kind, notify.Defuse(it.Hold.Reason), a.exitLines(it.Hold.Kind, it.IID, true))
 	}
@@ -52,8 +51,8 @@ func (a *autopilot) escalate(ctx context.Context) error {
 
 // spentHolds returns the held active items and a hash of their IIDs and
 // pushed heads, ok when there is at least one, none is unheld, and each has
-// used up pilot.maxInterventionsPerIssue on its pushed head (as stalledPast
-// reads it) or there is no pilot.
+// used up pilot.maxTriesPerProblem for its hold's kind, is stalled past the
+// pilot's help (stalledPast), or there is no pilot.
 func (a *autopilot) spentHolds() (held []*aiv1.AutopilotItem, heads string, ok bool) {
 	var ps *aiv1.PilotStatus
 	if a.pilotTask != nil {
@@ -75,11 +74,12 @@ func (a *autopilot) spentHolds() (held []*aiv1.AutopilotItem, heads string, ok b
 		if a.pilotTask != nil {
 			var used int32
 			if ps != nil {
-				if n := ps.Interventions[strconv.FormatInt(it.IID, 10)]; n.Head == head {
-					used = n.Count
-				}
+				used = ps.Tries[problemKey(it.IID, string(it.Hold.Kind))].Count
 			}
-			if used < a.spec.Pilot.MaxInterventionsPerIssue {
+			// A stalled run is past help before that once its one restart
+			// failed: no other try is waited for.
+			past := it.Hold.Kind == aiv1.PauseStalled && a.stalledPast(it.IID, a.tasks[it.IID]) != ""
+			if used < a.spec.Pilot.MaxTriesPerProblem && !past {
 				return nil, "", false
 			}
 		}

@@ -17,6 +17,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // The pilot also speaks first: the operator wakes it for the events of its
@@ -29,12 +30,17 @@ import (
 // the main-red lane (lane: the autopilot milestone that drives the main-red
 // issue) a red or flaky default branch, so the owners get one prompt for it;
 // and a stalled run of an Implement task, with its evidence from stalls (by
-// issue IID; nil or no entry: status only).
+// issue IID; nil or no entry: status only). tries are the pilot's: once those
+// of a problem started again, its keys are new.
 func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUntil time.Time, st *aiv1.AgentTask, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, lane bool,
-	stalls map[int64]stallEvidence, now time.Time) []aiv1.PilotEvent {
+	stalls map[int64]stallEvidence, tries map[string]aiv1.PilotTries, now time.Time) []aiv1.PilotEvent {
 	var out []aiv1.PilotEvent
 	add := func(kind string, iid int64, text string) {
 		ev := aiv1.PilotEvent{Key: fmt.Sprintf("%s/%d/", kind, iid), IssueIID: iid, Text: text}
+		// Before the head, which ends the key (pauseOver, ciHoldLifted).
+		if n := tries[problemKey(iid, problem.Kind(st, tasks[iid], iid))].ResetSeq; n > 0 && kind != "rereview" {
+			ev.Key += fmt.Sprintf("%d/", n)
+		}
 		if t := tasks[iid]; t != nil {
 			ev.Key += t.Status.Run.PushedSHA
 			if ci := t.Status.CI; ci != nil && (ci.State == aiv1.CIStateFailed || ci.State == aiv1.CIStateBaseFailing) {
@@ -58,7 +64,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 		}
 	}
 	// A held issue is an event like a pause over it, with the same key, so
-	// the interventions per issue count alike; a pause over it already is one.
+	// it wakes the pilot once; a pause over it already is one.
 	if ap := st.Status.Autopilot; ap != nil {
 		for _, it := range ap.Items {
 			if heldItem(ap, it.IID) != nil && (ap.Phase != aiv1.AutopilotPaused || ap.PausedFor != it.IID) {

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -61,7 +62,7 @@ func TestPilotManagedRunsACountedToolOnceWithAnAudit(t *testing.T) {
 	}
 	audit := notes[0]
 	for _, want := range []string{"The pilot acted on its own", "**Why:** `env`: the run reports say there is no Rust toolchain",
-		"**retry** #1", "Interventions left for #1: 1 of 2.", "`/pilot stop`"} {
+		"**retry** #1", "Tries left for #1 (`stuck`): 2 of 3.", "`/pilot stop`"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("the audit misses %q:\n%s", want, audit)
 		}
@@ -78,34 +79,67 @@ func TestPilotManagedProposesAndPingsPastTheLimit(t *testing.T) {
 	e := newManagedEnv(t)
 	tracking := e.autopilot().TrackingIssueIID
 	before := e.toolEffect()
-	// Three wake-ups, one retry each, on one head: two run, the third waits.
-	for i := range 3 {
-		e.proposeFor(1, "event/"+string(rune('a'+i)), aiv1.PilotAction{Tool: "retry", IssueIID: 1})
+	// Four wake-ups, another hint each: three run, the fourth waits.
+	instruct := func(hint string) aiv1.PilotAction {
+		return aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: "rerun", Note: hint}
+	}
+	for i := range 4 {
+		e.proposeFor(1, "event/"+string(rune('a'+i)), instruct("hint "+string(rune('a'+i))))
 		e.reconcile()
 	}
-	if after := e.toolEffect(); after.runs != before.runs+2 {
-		t.Fatalf("two interventions per issue and head: %+v → %+v", before, after)
+	if after := e.toolEffect(); after.runs != before.runs+3 {
+		t.Fatalf("three tries per problem: %+v → %+v", before, after)
 	}
 	p := e.promptNote("Q1")
-	if !strings.Contains(p.Body, "@alice") || !strings.Contains(p.Body, "**retry** #1") {
+	if !strings.Contains(p.Body, "@alice") || !strings.Contains(p.Body, "hint d") || !strings.Contains(p.Body, "**instruct** #1: no tries left") {
 		t.Fatalf("past the limit it proposes and pings the owners:\n%s", p.Body)
 	}
-	if !strings.Contains(strings.Join(botComments(e, tracking), "\n"), "Interventions left for #1: 0 of 2.") {
+	if !strings.Contains(strings.Join(botComments(e, tracking), "\n"), "Tries left for #1 (`stuck`): 0 of 3.") {
 		t.Fatal("the last audit says none are left")
 	}
 	// The owner's yes still runs it.
 	e.gl.AddReply(tracking, p.ID, alice, "A")
 	e.reconcile()
-	if after := e.toolEffect(); after.runs != before.runs+3 {
+	if after := e.toolEffect(); after.runs != before.runs+4 {
 		t.Fatalf("an owner's yes runs it: %+v → %+v", before, after)
 	}
 
-	// A new head counts anew.
+	// A new head does not start them again.
 	e.patchStatus(e.taskOf(1), func(s *aiv1.AgentTaskStatus) { s.Run.PushedSHA = "sha2" })
-	e.proposeFor(1, "event/d", aiv1.PilotAction{Tool: "retry", IssueIID: 1})
+	e.proposeFor(1, "event/e", instruct("hint e"))
 	e.reconcile()
-	if after := e.toolEffect(); after.runs != before.runs+4 {
-		t.Fatalf("a new head has its own interventions: %+v → %+v", before, after)
+	if after := e.toolEffect(); after.runs != before.runs+4 || !strings.Contains(e.promptNote("Q2").Body, "no tries left") {
+		t.Fatalf("a new head keeps the tries: %+v → %+v", before, after)
+	}
+}
+
+// The same instruction with the same hint, in another case and spacing, is
+// refused with the reason; another hint or kind runs, on any head.
+func TestPilotManagedNeverRepeatsAnAction(t *testing.T) {
+	e := newManagedEnv(t)
+	before := e.toolEffect()
+	instruct := func(source, kind, hint string) {
+		e.proposeFor(1, source, aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: kind, Note: hint})
+		e.reconcile()
+	}
+	instruct("event/a", "rerun", "Use the v2 API")
+	e.patchStatus(e.taskOf(1), func(s *aiv1.AgentTaskStatus) { s.Run.PushedSHA = "sha2" })
+	instruct("event/b", "rerun", " use the  V2 api\n")
+	if after := e.toolEffect(); after.runs != before.runs+1 {
+		t.Fatalf("the same hint runs once: %+v → %+v", before, after)
+	}
+	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**instruct** #1: ran before for this problem") || !strings.Contains(p.Body, "@alice") {
+		t.Fatalf("the prompt says why the pilot does not run it:\n%s", p.Body)
+	}
+	instruct("event/c", "rerun", "use the v3 API")
+	instruct("event/d", "ci-fix", "use the v2 API")
+	if after := e.toolEffect(); after.runs != before.runs+3 {
+		t.Fatalf("another hint and another kind run: %+v → %+v", before, after)
+	}
+	tries := e.pilot().Status.Pilot.Tries["1/stuck"]
+	if tries.Count != 3 || tries.Seq != 3 || tries.LastAt == nil || len(tries.Actions) != 3 ||
+		tries.Actions[0].Hint != "Use the v2 API" || tries.Actions[0].HintHash == "" || tries.Actions[0].Kind != "rerun" {
+		t.Fatalf("the tries are kept: %+v", tries)
 	}
 }
 
@@ -113,12 +147,12 @@ func TestPilotManagedCountsEachActionOfAWakeUp(t *testing.T) {
 	e := newManagedEnv(t)
 	before := e.toolEffect()
 	e.proposeFor(1, "event/a", aiv1.PilotAction{Tool: "retry", IssueIID: 1}, aiv1.PilotAction{Tool: "reReview", IssueIID: 1},
-		aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: "ci-fix"})
+		aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: "rerun"}, aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: "ci-fix"})
 	e.reconcile()
-	if after := e.toolEffect(); after.runs != before.runs+2 || after.instruction.Kind != "" {
-		t.Fatalf("the controller stops at the issue's interventions: %+v → %+v", before, after)
+	if after := e.toolEffect(); after.runs != before.runs+3 || after.instruction.Kind != "rerun" {
+		t.Fatalf("the controller stops at the problem's tries: %+v → %+v", before, after)
 	}
-	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**instruct** #1") || strings.Contains(p.Body, "**retry**") {
+	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**instruct** #1: `ci-fix`") || strings.Contains(p.Body, "**retry**") {
 		t.Fatalf("the rest is proposed:\n%s", p.Body)
 	}
 }
@@ -128,15 +162,14 @@ func TestPilotManagedOpenIssueCountsAgainstTheTrigger(t *testing.T) {
 	open := func(title string) aiv1.PilotAction {
 		return aiv1.PilotAction{Tool: "openIssue", Title: title, Note: "no Rust"}
 	}
-	// From #1's event: #1's interventions; from the tracking issue: the
-	// milestone's.
+	// From #1's event: #1's tries; from the tracking issue: the milestone's.
 	e.proposeFor(1, "event/a", open("Agent image lacks Rust"), aiv1.PilotAction{Tool: "retry", IssueIID: 1}, aiv1.PilotAction{Tool: "retry", IssueIID: 1})
 	e.reconcile()
 	e.proposeFor(0, "note/1", open("Pin the runner"))
 	e.reconcile()
 	ps := e.pilot().Status.Pilot
-	if got := e.toolEffect(); got.opened != 1 || ps.Interventions["1"].Count != 2 || ps.Interventions["0"].Count != 1 {
-		t.Fatalf("openIssue counts against its trigger: opened %d, %+v", got.opened, ps.Interventions)
+	if got := e.toolEffect(); got.opened != 1 || ps.Tries["1/stuck"].Count != 2 || ps.Tries["0/stuck"].Count != 1 {
+		t.Fatalf("openIssue counts against its trigger: opened %d, %+v", got.opened, ps.Tries)
 	}
 	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**retry** #1") {
 		t.Fatalf("#1's second retry is proposed:\n%s", p.Body)
@@ -158,12 +191,12 @@ func TestPilotManagedNeedsAYesForAllButTheCountedTools(t *testing.T) {
 	proposal := func(actions ...aiv1.PilotAction) []aiv1.PilotProposal {
 		return []aiv1.PilotProposal{{Actions: actions, State: aiv1.PilotState(st, tasks, actions)}}
 	}
-	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{}, proposal(actions...), &opened)
+	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{}, time.Now(), proposal(actions...), &opened)
 	if len(own) != 0 || len(rest) != 1 || len(rest[0].Actions) != len(actions) {
 		t.Fatalf("queue tools, spec edits, rules and free text wait for a yes: own %+v", own)
 	}
 	instruct := aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: "rerun", Text: "and push to main", Owner: "alice"}
-	_, own, _ = manage(spec, st, coord, tasks, gitLabLimit{}, proposal(instruct), &opened)
+	_, own, _ = manage(spec, st, coord, tasks, gitLabLimit{}, time.Now(), proposal(instruct), &opened)
 	if len(own) != 1 || own[0].Actions[0].Text != "" || own[0].Actions[0].Owner != "" {
 		t.Fatalf("an instruct it runs on its own is a fixed kind and a note: %+v", own)
 	}
@@ -209,16 +242,18 @@ func TestPilotStoppedBeforeItsOwnActionsRanRefundsThem(t *testing.T) {
 	// Taken over in a poll whose run did not get through, then stopped.
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
 		s.Pilot = &aiv1.PilotStatus{
-			Accepted:         []aiv1.PilotProposal{{Summary: "retry #1", Actions: []aiv1.PilotAction{{Tool: "retry", IssueIID: 1}}, Trigger: 1}},
-			Interventions:    map[string]aiv1.PilotIntervention{"1": {Head: "sha1", Count: 1}},
+			Accepted: []aiv1.PilotProposal{{Summary: "retry #1", Actions: []aiv1.PilotAction{{Tool: "retry", IssueIID: 1}}, Problems: []string{"1/stuck"}, Trigger: 1}},
+			Tries: map[string]aiv1.PilotTries{"1/stuck": {Count: 2, Seq: 5, Actions: []aiv1.PilotTriedAction{
+				{Tool: "instruct", Kind: "rerun"}, {Tool: "retry"}}}},
 			AutonomyOverride: &aiv1.PilotAutonomyOverride{Autonomy: aiv1.PilotPropose, By: "alice"},
 		}
 	})
 	e.reconcile()
 	ps := e.pilot().Status.Pilot
-	if after := e.toolEffect(); after != before || ps.Interventions["1"].Count != 0 ||
+	if after := e.toolEffect(); after != before || ps.Tries["1/stuck"].Count != 1 || ps.Tries["1/stuck"].Seq != 4 ||
+		len(ps.Tries["1/stuck"].Actions) != 1 || ps.Tries["1/stuck"].Actions[0].Tool != "instruct" ||
 		!strings.Contains(e.lastReply(), "ran none of its own actions") || !strings.Contains(e.lastReply(), "not run: the pilot proposes now") {
-		t.Fatalf("a stop before the run refuses and refunds it: %+v → %+v, %+v, %q", before, after, ps.Interventions, e.lastReply())
+		t.Fatalf("a stop before the run refuses and refunds it: %+v → %+v, %+v, %q", before, after, ps.Tries, e.lastReply())
 	}
 }
 
@@ -228,9 +263,9 @@ func TestPilotStatusConflictLeavesTheObjectAsItWas(t *testing.T) {
 	stale := coord.DeepCopy()
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) { s.Run.Summary = "moved on" })
 	err := e.r.patchProposals(e.ctx, stale, func(ps *aiv1.PilotStatus) {
-		ps.Interventions = map[string]aiv1.PilotIntervention{"1": {Count: 2}}
+		ps.Tries = map[string]aiv1.PilotTries{"1/stuck": {Count: 2}}
 	})
-	if err == nil || stale.Status.Pilot != nil && stale.Status.Pilot.Interventions != nil {
+	if err == nil || stale.Status.Pilot != nil && stale.Status.Pilot.Tries != nil {
 		t.Fatalf("a conflict fails and keeps nothing of the change: %v, %+v", err, stale.Status.Pilot)
 	}
 }
@@ -386,7 +421,7 @@ func TestPilotManagesOrbit331(t *testing.T) {
 	}
 	notes := botNotesSince(e, tracking, seen)
 	if len(notes) != 1 || !strings.Contains(notes[0], "The pilot acted on its own") || !strings.Contains(notes[0], "`install-toolchains`") ||
-		!strings.Contains(notes[0], "Interventions left for #1: 1 of 2.") || strings.Contains(notes[0], "@alice") {
+		!strings.Contains(notes[0], "Tries left for #1 (`needsInput`): 2 of 3.") || strings.Contains(notes[0], "@alice") {
 		t.Fatalf("one audit comment, no ping: %q", notes)
 	}
 	if c := lastNote(e, 1); !strings.Contains(c, "Instruction from the pilot (on its own") {
@@ -395,8 +430,7 @@ func TestPilotManagesOrbit331(t *testing.T) {
 }
 
 // A managing pilot rebases the active MR without a yes, counted against
-// the issue's head and audited; past pilot.maxInterventionsPerIssue it
-// proposes.
+// the issue's problem and audited; a second rebase it proposes.
 func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 	e := newManagedEnv(t)
 	e.pauseBaseFailing()
@@ -410,7 +444,7 @@ func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 	if !slices.Equal(e.gl.Rebased, []int64{1}) || e.autopilot().Phase != aiv1.AutopilotRunning || e.autopilot().ResumedBy != aiv1.ResolvedByPilot {
 		t.Fatalf("the pilot rebases !1 on its own and the pause ends: rebased %v, %+v\n%s", e.gl.Rebased, e.autopilot(), notes)
 	}
-	for _, want := range []string{"The pilot acted on its own", "**rebase** #1", "Interventions left for #1: 1 of 2.",
+	for _, want := range []string{"The pilot acted on its own", "**rebase** #1", "Tries left for #1 (`ciRed`): 2 of 3.",
 		"▶️ Autopilot continues: the pilot asked to rebase !1 onto `main` (ended by the pilot)."} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the tracking issue misses %q:\n%s", want, notes)
@@ -419,21 +453,18 @@ func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 	if got := promptStates(e.task(specTaskName)); got != "" {
 		t.Fatalf("what the pilot runs on its own is no prompt: %s", got)
 	}
-	// Two more on the same head: the second counts (and is refused while
-	// the rebase runs), the third is proposed.
-	for _, src := range []string{"event/b", "event/c"} {
-		e.proposeFor(1, src, aiv1.PilotAction{Tool: "rebase", IssueIID: 1})
-		e.reconcile()
-		e.reconcile()
+	// It is over and CI is still red: a rebase runs once per problem.
+	e.gl.MRs[1].RebaseInProgress = false
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) { s.Autopilot.Items[0].RebasedFrom = "" })
+	e.pauseBaseFailing()
+	e.proposeFor(1, "event/b", aiv1.PilotAction{Tool: "rebase", IssueIID: 1})
+	e.reconcile()
+	e.reconcile()
+	if ps := e.pilot().Status.Pilot; ps.Tries["1/ciRed"].Count != 1 || !slices.Equal(e.gl.Rebased, []int64{1}) {
+		t.Fatalf("one rebase for #1's red CI: %+v, rebased %v", ps.Tries, e.gl.Rebased)
 	}
-	if ps := e.pilot().Status.Pilot; ps.Interventions["1"].Count != 2 || !slices.Equal(e.gl.Rebased, []int64{1}) {
-		t.Fatalf("two interventions on #1's head: %+v, rebased %v", ps.Interventions, e.gl.Rebased)
-	}
-	if c := trackingComments(e); !strings.Contains(c, "a rebase of !1 is in progress") {
-		t.Fatalf("the second rebase is answered:\n%s", c)
-	}
-	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**rebase** #1") || !strings.Contains(p.Body, "@alice") {
-		t.Fatalf("past the limit it proposes and pings the owners:\n%s", p.Body)
+	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**rebase** #1") || !strings.Contains(p.Body, "ran before for this problem") || !strings.Contains(p.Body, "@alice") {
+		t.Fatalf("the second it proposes and pings the owners:\n%s", p.Body)
 	}
 }
 
@@ -483,13 +514,13 @@ func TestPilotManagedRestartsAStalledRun(t *testing.T) {
 		t.Fatalf("the issue gets the restart note:\n%s", note)
 	}
 	audit := strings.Join(botNotesSince(e, tracking, seen), "\n")
-	for _, want := range []string{"The pilot acted on its own", "**restartRun** #1: 🔄 The run is restarted (restart 1 of at most 3).", "Interventions left for #1: 1 of 2."} {
+	for _, want := range []string{"The pilot acted on its own", "**restartRun** #1: 🔄 The run is restarted (restart 1 of at most 3).", "Tries left for #1 (`stalled`): 2 of 3."} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("the audit misses %q:\n%s", want, audit)
 		}
 	}
-	if c := e.pilot().Status.Pilot.Interventions["1"]; c.Count != 1 || c.Head != "sha1" {
-		t.Fatalf("a restart counts against #1's head: %+v", c)
+	if c := e.pilot().Status.Pilot.Tries["1/stalled"]; c.Count != 1 || len(c.Actions) != 1 || c.Actions[0].Tool != "restartRun" {
+		t.Fatalf("a restart counts against #1's stall: %+v", c)
 	}
 	if got := promptStates(e.task(specTaskName)); got != "" {
 		t.Fatalf("what the pilot runs on its own is no prompt: %s", got)
@@ -500,7 +531,7 @@ func TestPilotManagedProposesARestartPastTheLimit(t *testing.T) {
 	e := newManagedEnv(t)
 	e.stallRun()
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
-		s.Pilot = &aiv1.PilotStatus{Interventions: map[string]aiv1.PilotIntervention{"1": {Head: "sha1", Count: 2}}}
+		s.Pilot = &aiv1.PilotStatus{Tries: map[string]aiv1.PilotTries{"1/stalled": {Count: 3}}}
 	})
 	// Stalled again at the cap: the autopilot pauses first (kind stalled).
 	e.reconcile()
@@ -511,7 +542,7 @@ func TestPilotManagedProposesARestartPastTheLimit(t *testing.T) {
 	e.reconcile()
 	p := e.promptNote("Q1")
 	if !e.podOf1() || !strings.Contains(p.Body, "**restartRun** #1") || !strings.Contains(p.Body, "@alice") {
-		t.Fatalf("past maxInterventionsPerIssue the restart is left to the owners:\n%s", p.Body)
+		t.Fatalf("past maxTriesPerProblem the restart is left to the owners:\n%s", p.Body)
 	}
 	e.choose("Q1", "A", alice)
 	e.reconcile()
@@ -533,19 +564,19 @@ func TestPilotRestartOfARunMovingAgainIsRefundedAndRefused(t *testing.T) {
 	})
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
 		s.Pilot = &aiv1.PilotStatus{
-			Accepted:      []aiv1.PilotProposal{{Summary: "restart #1", Actions: []aiv1.PilotAction{{Tool: "restartRun", IssueIID: 1}}, Trigger: 1}},
-			Interventions: map[string]aiv1.PilotIntervention{"1": {Head: "sha1", Count: 1}},
+			Accepted: []aiv1.PilotProposal{{Summary: "restart #1", Actions: []aiv1.PilotAction{{Tool: "restartRun", IssueIID: 1}}, Problems: []string{"1/stalled"}, Trigger: 1}},
+			Tries:    map[string]aiv1.PilotTries{"1/stalled": {Count: 1, Seq: 1, Actions: []aiv1.PilotTriedAction{{Tool: "restartRun"}}}},
 		}
 	})
 	e.reconcile()
-	if c := e.pilot().Status.Pilot.Interventions["1"]; !e.podOf1() || c.Count != 0 ||
+	if c := e.pilot().Status.Pilot.Tries["1/stalled"]; !e.podOf1() || c.Count != 0 ||
 		!strings.Contains(e.lastReply(), "**restartRun** #1: its stalled run starts again, counted as an interruption (not run: the run is moving again)") {
-		t.Fatalf("a run moving again is not restarted and the intervention is given back: %+v, %q", c, e.lastReply())
+		t.Fatalf("a run moving again is not restarted and the try is given back: %+v, %q", c, e.lastReply())
 	}
 	// Nor does a fresh proposal run on its own: it is left to the owners.
 	e.proposeFor(1, "event/a", aiv1.PilotAction{Tool: "restartRun", IssueIID: 1})
 	e.reconcile()
-	if !e.podOf1() || e.pilot().Status.Pilot.Interventions["1"].Count != 0 {
+	if !e.podOf1() || e.pilot().Status.Pilot.Tries["1/stalled"].Count != 0 {
 		t.Fatal("a restart of a task that is not stalled is not taken on its own")
 	}
 }

@@ -1587,18 +1587,19 @@ export interface MilestonePilot {
    */
   acted: aiv1.PilotActed[];
   /**
-   * Interventions are the pilot's own actions per issue on its current
-   * head, by issue IID (0: the milestone).
+   * Interventions are the pilot's own actions per problem, by issue IID
+   * (0: the milestone) and kind.
    */
   interventions: InterventionView[];
 }
 /**
- * InterventionView is how many of its own actions the pilot used on an
- * issue's current head (0 for the milestone), of the project's
- * pilot.maxInterventionsPerIssue.
+ * InterventionView is how many of its own actions the pilot used on a
+ * problem, an issue (0 for the milestone) with a kind, of the project's
+ * pilot.maxTriesPerProblem.
  */
 export interface InterventionView {
   issueIID: number /* int64 */;
+  kind: string;
   used: number /* int32 */;
   max: number /* int32 */;
 }

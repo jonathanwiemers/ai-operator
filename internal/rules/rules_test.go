@@ -113,7 +113,7 @@ func TestForbiddenSwitchesWidenNothing(t *testing.T) {
 	for _, line := range []string{
 		"R1: switch pilot.autonomy=managed",
 		"R1: switch pilot.maxBudgetUSD=1000",
-		"R1: switch pilot.maxInterventionsPerIssue=99",
+		"R1: switch pilot.maxTriesPerProblem=99",
 		"R1: switch lifecycle.maxRunsPerTask=100",
 		"R1: switch agents.implement.maxBudgetUSD=50",
 		"R1: switch maxConcurrentRuns=10",

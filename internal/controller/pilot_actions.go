@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -99,7 +98,7 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 	}
 	opened := slices.Clone(ps.OpenedIssues)
 	fromChat := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID == 0 })
-	proposed, own, counts := manage(spec, st, coord, tasks, r.gitLabLimitOf(project), slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID != 0 }), &opened)
+	proposed, own, tries := manage(spec, st, coord, tasks, r.gitLabLimitOf(project), r.now(), slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID != 0 }), &opened)
 	// Run as the owner who asked in a problem chat, else put; never by autonomy.
 	var chat []aiv1.PilotProposal
 	mark := ps.LastChatAccepted
@@ -175,8 +174,8 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 	}
 	if err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
 		ps.Proposed, ps.Accepted, ps.LastChatAccepted = nil, append(ps.Accepted, chat...), max(ps.LastChatAccepted, mark)
-		if counts != nil {
-			ps.Accepted, ps.Interventions = append(ps.Accepted, own...), counts
+		if tries != nil {
+			ps.Accepted, ps.Tries = append(ps.Accepted, own...), tries
 		}
 	}); err != nil {
 		return "", err
@@ -246,6 +245,9 @@ func proposalPrompt(st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p aiv1.
 	evidence := strings.Join(notes, "\n")
 	if why := strings.TrimSpace(p.Why); why != "" {
 		evidence = "**Why:** " + why + "\n\n" + evidence
+	}
+	if p.Context != "" { // why the pilot does not run it itself (manage)
+		evidence = p.Context + "\n\n" + evidence
 	}
 	q := aiv1.Prompt{
 		Source:   aiv1.PromptSource{Kind: aiv1.PromptProposal, IssueIID: p.Trigger, Key: p.Source},
@@ -616,7 +618,7 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 			} else if errs[i][j] == nil && a.Tool == "retryPipeline" {
 				errs[i][j] = checkRetryPipeline(project.Status.MainHealth, a.PipelineID)
 			} else if errs[i][j] == nil && a.Tool == "rebase" {
-				// Refused before it runs, so the intervention is refunded.
+				// Refused before it runs, so its try is refunded.
 				errs[i][j] = checkRebaseRemedy(ctx, gl, spec, st, tasks[a.IssueIID], a.IssueIID)
 			}
 			if errs[i][j] == nil && p.AcceptedBy == "" && a.Tool == "editSpec" {
@@ -636,13 +638,16 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 	}
 	if err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
 		ps.Accepted, ps.OpenedIssues = nil, opened
-		refund(ps, tasks, accepted, errs)
+		refund(ps, accepted, errs)
 	}); err != nil {
 		return err
 	}
 	var failed []string
 	var acted []aiv1.PilotActed
+	var notes []func() string              // the outcomes, once the tries are settled
+	late := make([][]error, len(accepted)) // of the actions that failed without effect
 	for i, p := range accepted {
+		late[i] = make([]error, len(p.Actions))
 		var b strings.Builder
 		head := fmt.Sprintf("Proposal P%d accepted", p.ID)
 		if p.ChatMessageID != 0 {
@@ -654,12 +659,16 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 		var lines []string
 		for j, a := range p.Actions {
 			var answer string
+			refused := errs[i][j] != nil // and its try given back above
 			if errs[i][j] == nil && a.Tool == "restartRun" {
 				answer, errs[i][j] = r.pilotRestart(ctx, gl, spec, tasks[a.IssueIID], a.IssueIID, proposalHow(p), project.Status.BotUserID)
 			} else if errs[i][j] == nil {
 				if answer, errs[i][j] = r.runAction(ctx, gl, project, spec, st, queue, tracking, proposalHow(p), p.AcceptedBy, ownerMessageID(p), a, tasks[a.IssueIID]); errs[i][j] != nil && a.Tool == "openIssue" {
 					failed = append(failed, titleKey(a.Title)) // may be opened again
 				}
+			}
+			if requested := (runRequestedError{}); !refused && !errors.As(errs[i][j], &requested) {
+				late[i][j] = errs[i][j]
 			}
 			line := describeAction(a, errs[i][j])
 			if answer != "" && errs[i][j] == nil && a.Tool == "restartRun" {
@@ -680,29 +689,36 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 			}
 			continue
 		}
-		acted = append(acted, pilotActed(r.now(), p, lines, errs[i], tasks))
-		body := b.String() + "\n" + strings.Join(lines, "\n")
-		if p.AcceptedBy == "" {
-			body = auditNote(spec, coord, tasks, p, lines)
-		}
-		if err := r.postPilotNote(ctx, gl, project, spec, coord, tracking, body); err != nil {
-			log.FromContext(ctx).Info("could not post the outcome of a proposal", "issue", tracking, "error", err.Error())
-		}
+		acted = append(acted, pilotActed(r.now(), p, lines, errs[i]))
+		notes = append(notes, func() string {
+			if p.AcceptedBy == "" {
+				return auditNote(spec, coord, p, lines)
+			}
+			return b.String() + "\n" + strings.Join(lines, "\n")
+		})
 	}
 	if len(failed) == 0 && len(acted) == 0 {
 		return nil
 	}
-	return r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
+	err = r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
+		refund(ps, accepted, late)
 		ps.OpenedIssues = slices.DeleteFunc(ps.OpenedIssues, func(k string) bool { return slices.Contains(failed, k) })
 		ps.Acted = append(ps.Acted, acted...)
 		ps.Acted = ps.Acted[max(0, len(ps.Acted)-aiv1.MaxPilotActed):]
 	})
+	// Also when that failed: what ran is told either way.
+	for _, note := range notes {
+		if err := r.postPilotNote(ctx, gl, project, spec, coord, tracking, note()); err != nil {
+			log.FromContext(ctx).Info("could not post the outcome of a proposal", "issue", tracking, "error", err.Error())
+		}
+	}
+	return err
 }
 
 // pilotActed is the log entry of a proposal runAccepted ran without a
 // prompt: its untrusted text raw (the Desk shows it without HTML), cut to
 // the bounds; the issues it counted against; whether any action ran.
-func pilotActed(now time.Time, p aiv1.PilotProposal, lines []string, errs []error, tasks map[int64]*aiv1.AgentTask) aiv1.PilotActed {
+func pilotActed(now time.Time, p aiv1.PilotProposal, lines []string, errs []error) aiv1.PilotActed {
 	e := aiv1.PilotActed{
 		At:      metav1.NewTime(now),
 		By:      p.AcceptedBy,
@@ -714,8 +730,7 @@ func pilotActed(now time.Time, p aiv1.PilotProposal, lines []string, errs []erro
 		e.Lines = append(e.Lines, cutText(l, aiv1.MaxPilotActedLine))
 	}
 	for _, a := range p.Actions {
-		key, _ := interventionKey(a, p.Trigger, tasks)
-		if iid, err := strconv.ParseInt(key, 10, 64); err == nil && !slices.Contains(e.Issues, iid) {
+		if iid := triedIssue(a, p.Trigger); !slices.Contains(e.Issues, iid) {
 			e.Issues = append(e.Issues, iid)
 		}
 	}

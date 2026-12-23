@@ -47,7 +47,7 @@ func TestInboxEscalation(t *testing.T) {
 		t.Fatalf("want one escalation item: %+v", got)
 	}
 	it := got[0]
-	if it.Title != "Poker" || it.Reason != "No pilot interventions left: #912 ciRed" || it.MilestoneIID != 5 || it.IssueIID != 0 ||
+	if it.Title != "Poker" || it.Reason != "No pilot tries left: #912 ciRed" || it.MilestoneIID != 5 || it.IssueIID != 0 ||
 		it.At == nil || !it.At.Equal(sent.Time) || it.URL != "https://gitlab.example/g/orbit/-/issues/40#note_9" ||
 		it.Notify != "problem" {
 		t.Errorf("escalation item: %+v", it)

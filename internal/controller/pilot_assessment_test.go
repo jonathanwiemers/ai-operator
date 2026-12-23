@@ -123,8 +123,8 @@ func TestPilotManagedRunsTheRecommendedOption(t *testing.T) {
 	if got := promptStates(e.task(specTaskName)); got != "" {
 		t.Fatalf("what the pilot runs on its own is no prompt: %s", got)
 	}
-	if ps := e.pilot().Status.Pilot; len(ps.Accepted) != 0 || ps.Interventions["1"].Count != 1 {
-		t.Fatalf("it counts as one intervention: %+v", ps)
+	if ps := e.pilot().Status.Pilot; len(ps.Accepted) != 0 || ps.Tries["1/stuck"].Count != 1 {
+		t.Fatalf("it counts as one try: %+v", ps)
 	}
 
 	// A recommended option it does not run on its own (a queue tool, or
@@ -136,7 +136,7 @@ func TestPilotManagedRunsTheRecommendedOption(t *testing.T) {
 	if a, b := optionLabels(e.prompt(specTaskName, "Q1")), optionLabels(e.prompt(specTaskName, "Q2")); a != "A:Pause* B:Retry #1 C:Do nothing" || b != "A:Do nothing* B:Retry #1" {
 		t.Fatalf("the owners choose: %s / %s", a, b)
 	}
-	if after := e.toolEffect(); after.runs != before.runs+1 || e.pilot().Status.Pilot.Interventions["1"].Count != 1 {
+	if after := e.toolEffect(); after.runs != before.runs+1 || e.pilot().Status.Pilot.Tries["1/stuck"].Count != 1 {
 		t.Fatalf("nothing more ran or counted: %+v", after)
 	}
 }
@@ -157,7 +157,7 @@ func TestPilotManagedNeverRunsAStalledAssessment(t *testing.T) {
 	if after := e.toolEffect(); after.runs != before.runs || strings.Contains(trackingComments(e), "acted on its own") {
 		t.Fatalf("nothing runs on its own: %+v → %+v", before, after)
 	}
-	if ps := e.pilot().Status.Pilot; len(ps.Accepted) != 0 || ps.Interventions["1"].Count != 0 {
+	if ps := e.pilot().Status.Pilot; len(ps.Accepted) != 0 || len(ps.Tries) != 0 {
 		t.Fatalf("nothing is counted: %+v", ps)
 	}
 }

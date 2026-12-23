@@ -718,12 +718,14 @@ type PilotSpec struct {
 	// +optional
 	Autonomy PilotAutonomy `json:"autonomy,omitempty"`
 
-	// MaxInterventionsPerIssue bounds the pilot's own actions per issue
-	// and head when it manages; past it, it proposes.
-	// +kubebuilder:default=2
+	// MaxTriesPerProblem bounds the pilot's own actions per problem (an
+	// issue, or the milestone, with one kind of hold or pause) when it
+	// manages; past it, it proposes. A new head does not start them again;
+	// a merge and 24 hours without the problem do.
+	// +kubebuilder:default=3
 	// +kubebuilder:validation:Minimum=1
 	// +optional
-	MaxInterventionsPerIssue int32 `json:"maxInterventionsPerIssue,omitempty"`
+	MaxTriesPerProblem int32 `json:"maxTriesPerProblem,omitempty"`
 
 	// StuckAfter: an autopilot pause whose state (items, CI states, main
 	// health, MR heads) has not changed for this long is assessed by the
@@ -734,7 +736,7 @@ type PilotSpec struct {
 	StuckAfter *metav1.Duration `json:"stuckAfter,omitempty"`
 
 	// EscalateAfter: a milestone paused stuck for this long, whose held
-	// issues have no pilot interventions left on their heads (or that has
+	// issues have no pilot tries left for their problems (or that has
 	// no pilot), gets one comment on its tracking issue that mentions the
 	// owners, once per pause and heads. 0 switches it off.
 	// +kubebuilder:default="2h"

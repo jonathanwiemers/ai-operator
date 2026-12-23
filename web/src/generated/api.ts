@@ -2478,13 +2478,15 @@ export interface PilotSpec {
    */
   autonomy?: PilotAutonomy;
   /**
-   * MaxInterventionsPerIssue bounds the pilot's own actions per issue
-   * and head when it manages; past it, it proposes.
-   * +kubebuilder:default=2
+   * MaxTriesPerProblem bounds the pilot's own actions per problem (an
+   * issue, or the milestone, with one kind of hold or pause) when it
+   * manages; past it, it proposes. A new head does not start them again;
+   * a merge and 24 hours without the problem do.
+   * +kubebuilder:default=3
    * +kubebuilder:validation:Minimum=1
    * +optional
    */
-  maxInterventionsPerIssue?: number /* int32 */;
+  maxTriesPerProblem?: number /* int32 */;
   /**
    * StuckAfter: an autopilot pause whose state (items, CI states, main
    * health, MR heads) has not changed for this long is assessed by the
@@ -2496,7 +2498,7 @@ export interface PilotSpec {
   stuckAfter?: string;
   /**
    * EscalateAfter: a milestone paused stuck for this long, whose held
-   * issues have no pilot interventions left on their heads (or that has
+   * issues have no pilot tries left for their problems (or that has
    * no pilot), gets one comment on its tracking issue that mentions the
    * owners, once per pause and heads. 0 switches it off.
    * +kubebuilder:default="2h"
@@ -6073,6 +6075,13 @@ export interface PilotProposal {
    */
   trigger?: number /* int64 */;
   /**
+   * Problems are the keys of status.pilot.tries the actions count
+   * against, by index; set by the operator on what the pilot runs on its
+   * own.
+   * +optional
+   */
+  problems?: string[];
+  /**
    * ChatMessageID is the owner's chat message that asked for it; the
    * operator checks the message and its author before it runs.
    * +optional
@@ -6249,11 +6258,11 @@ export interface PilotStatus {
    */
   autonomyOverride?: PilotAutonomyOverride;
   /**
-   * Interventions count the pilot's own actions per issue on the issue's
-   * current head (Coordinate tasks), by issue IID; "0" is the milestone.
+   * Tries are the pilot's own actions per problem (Coordinate tasks), by
+   * "<issue IID>/<kind>" ("4/ciRed"); issue 0 is the milestone.
    * +optional
    */
-  interventions?: { [key: string]: PilotIntervention};
+  tries?: { [key: string]: PilotTries};
   /**
    * Acted are the proposals runAccepted ran without a prompt (Coordinate
    * tasks): the pilot's own actions and the proposals owners accepted.
@@ -6531,7 +6540,7 @@ export interface PilotActed {
    */
   lines?: string[];
   /**
-   * Issues are the intervention keys it counted against; 0 is the
+   * Issues are the issues whose problems it counted against; 0 is the
    * milestone.
    * +optional
    */
@@ -6543,14 +6552,84 @@ export interface PilotActed {
   ran?: boolean;
 }
 /**
- * PilotIntervention counts the pilot's own actions on an issue's head.
+ * MaxPilotTriedActions bounds PilotTries.Actions (the newest are kept).
  */
-export interface PilotIntervention {
+export const MaxPilotTriedActions = 20;
+/**
+ * MaxPilotTriedHint bounds PilotTriedAction.Hint, in characters.
+ */
+export const MaxPilotTriedHint = 300;
+/**
+ * Bounds of PilotTries.
+ */
+export type MaxPilotTried = typeof MaxPilotTriedActions | typeof MaxPilotTriedHint;
+/**
+ * PilotTries are the pilot's own actions on one problem.
+ */
+export interface PilotTries {
   /**
+   * Count is how many tries it used.
+   */
+  count: number /* int32 */;
+  /**
+   * LastAt is the time of the last try.
    * +optional
    */
-  head?: string;
-  count: number /* int32 */;
+  lastAt?: string;
+  /**
+   * GoneAt is since when the problem is over, unset while it is there.
+   * +optional
+   */
+  goneAt?: string;
+  /**
+   * Seq grows with each try, and when the tries start again.
+   * +optional
+   */
+  seq?: number /* int64 */;
+  /**
+   * ResetSeq is Seq when the tries last started again, 0 when they never
+   * did. It is part of the problem's event keys, so a problem that returns
+   * wakes the pilot.
+   * +optional
+   */
+  resetSeq?: number /* int64 */;
+  /**
+   * Actions are those that ran for the problem, oldest first, the newest
+   * MaxPilotTriedActions: none of them runs again.
+   * +optional
+   * +kubebuilder:validation:MaxItems=20
+   */
+  actions?: PilotTriedAction[];
+}
+/**
+ * PilotTriedAction is an action the pilot ran for a problem.
+ */
+export interface PilotTriedAction {
+  tool: string;
+  /**
+   * Kind of an instruct, one of PilotInstructKinds.
+   * +optional
+   */
+  kind?: string;
+  /**
+   * Target is what a tool acts on besides the problem's issue: the flaky
+   * issue (fixFlaky), the pipeline (retryPipeline) or a key of the new
+   * issue's title (openIssue).
+   * +optional
+   */
+  target?: string;
+  /**
+   * HintHash is a hash of an instruct's hint in lower case with its
+   * whitespace collapsed.
+   * +optional
+   */
+  hintHash?: string;
+  /**
+   * Hint is the hint, cut to MaxPilotTriedHint characters. Untrusted.
+   * +optional
+   */
+  hint?: string;
+  at: string;
 }
 /**
  * MaxOwnerMessages bounds spec.source.ownerMessages and

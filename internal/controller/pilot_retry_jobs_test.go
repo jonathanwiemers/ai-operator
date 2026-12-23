@@ -27,7 +27,7 @@ func heldRedPiloted(t *testing.T) *projectEnv {
 }
 
 // The pilot's retryJobs on an issue held ciRed with red pipeline P retries P
-// once, ends the hold and counts one intervention for the issue's head.
+// once, ends the hold and counts one try for the issue's problem.
 func TestPilotRetryJobsEndsCIRedHold(t *testing.T) {
 	e := heldRedPiloted(t)
 	pid := e.onMainHead(1, true)
@@ -37,9 +37,9 @@ func TestPilotRetryJobsEndsCIRedHold(t *testing.T) {
 	e.reconcile()
 	e.wantJobsRetried("the pilot's retryJobs", pid)
 	e.wantUnheld("the hold ends", 1, "▶️ #1 goes on: the pilot asked to run the failed jobs of !1 again (ended by the pilot).")
-	in := e.pilot().Status.Pilot.Interventions["1"]
-	if in.Count != 1 || in.Head != "sha-1" {
-		t.Fatalf("one intervention for #1's head: %+v", in)
+	in := e.pilot().Status.Pilot.Tries["1/ciRed"]
+	if in.Count != 1 {
+		t.Fatalf("one try for #1's red CI: %+v", in)
 	}
 }
 
@@ -50,8 +50,8 @@ func TestPilotRetryJobsRefusedWithoutRedPipeline(t *testing.T) {
 	e.proposeFor(1, "event/a", aiv1.PilotAction{Tool: "retryJobs", IssueIID: 1})
 	e.reconcile()
 	e.reconcile()
-	if len(e.gl.Retried) != 0 || e.pilot().Status.Pilot.Interventions["1"].Count != 0 {
-		t.Fatalf("nothing runs or counts: retried %v, %+v", e.gl.Retried, e.pilot().Status.Pilot.Interventions)
+	if len(e.gl.Retried) != 0 || e.pilot().Status.Pilot.Tries["1/ciRed"].Count != 0 {
+		t.Fatalf("nothing runs or counts: retried %v, %+v", e.gl.Retried, e.pilot().Status.Pilot.Tries)
 	}
 	if c := trackingComments(e); !strings.Contains(c, "#1 has no pipeline yet") {
 		t.Fatalf("the audit says why:\n%s", c)
