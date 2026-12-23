@@ -25,6 +25,7 @@ import type {
   LessonsView,
   LooseIssues,
   Me,
+  MetricsCasesView,
   MetricsCodeView,
   MetricsFindingsView,
   MetricsFlowView,
@@ -620,6 +621,12 @@ export function getMetricsVersions(params: CostsParams = {}): Promise<MetricsVer
 // are ignored by the server).
 export function getMetricsFindings(params: CostsParams = {}): Promise<MetricsFindingsView> {
   return get<MetricsFindingsView>(`/metrics/findings${costsQuery(params)}`)
+}
+
+// getMetricsCases: GET /metrics/cases, how often an owner was needed in the
+// same range and projects (group, kind and engine are ignored by the server).
+export function getMetricsCases(params: CostsParams = {}): Promise<MetricsCasesView> {
+  return get<MetricsCasesView>(`/metrics/cases${costsQuery(params)}`)
 }
 
 // TimelineParams selects the timeline: a milestone (project as

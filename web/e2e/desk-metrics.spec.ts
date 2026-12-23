@@ -2,6 +2,7 @@
 // filters, charts, legends and tables.
 // Shared routes and helpers are in e2e/desk.ts.
 import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { now } from './fixtures'
 import { widths, routes, type Problems, mockAPI, watch } from './desk'
@@ -413,8 +414,8 @@ for (const { width, height } of [widths[0]!, widths[2]!]) {
     await route.ready(page)
 
     // The sections in order: Tokens, Prompt versions, Code, Flow, Review
-    // findings, Pauses.
-    await expect(page.locator('main h2')).toContainText(['Tokens', 'Prompt versions', 'Code', 'Flow', 'Review findings', 'Pauses'])
+    // findings, Needed you, Pauses.
+    await expect(page.locator('main h2')).toContainText(['Tokens', 'Prompt versions', 'Code', 'Flow', 'Review findings', 'Needed you', 'Pauses'])
     const code = page.locator('[data-metrics-code]')
     await code.scrollIntoViewIfNeeded()
     await expect(code.locator('[data-tile=written] dd').first()).toHaveText('+1200/−300')
@@ -465,7 +466,7 @@ test('metrics Code per project and the filter note with kind=review@375', async 
   await expect(rows.first()).toContainText('$4.32')
   await expect(rows.nth(1)).toContainText('≥ +12/−3')
   await expect(rows.nth(1)).toContainText('≤ $9.80')
-  for (const s of ['[data-metrics-versions]', '[data-metrics-code]', '[data-metrics-flow]', '[data-metrics-findings]', '[data-metrics-pauses]']) {
+  for (const s of ['[data-metrics-versions]', '[data-metrics-code]', '[data-metrics-flow]', '[data-metrics-findings]', '[data-metrics-cases]', '[data-metrics-pauses]']) {
     await expect(page.locator(`${s} [data-metrics-filter-note]`)).toHaveText('Kind and engine filter cost and tokens only')
   }
   await expect(page.locator('[data-metrics-flow] [data-tile=fix] dd')).toHaveText('0.7')
@@ -552,6 +553,74 @@ test('metrics Prompt versions and Review findings empty or failed@375', async ({
   await expect(page.locator('[data-findings-empty]')).toBeVisible()
   await expect(page.locator('[data-metrics-flow]')).toBeVisible()
   await expect(page.locator('[data-metrics-versions]')).toHaveCount(0)
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// Needed you (components/MetricsCases.vue): the fixture's figures, the chart
+// with its table view, the kinds with the pilot's share and the causes as
+// text; no sideways scrolling on a phone, and axe (WCAG 2.2 AA) on the section.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`metrics Needed you@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    await page.goto(route.path)
+    await route.ready(page)
+
+    const section = page.getByRole('region', { name: 'Needed you' })
+    await section.scrollIntoViewIfNeeded()
+    await expect(section.locator('[data-tile=owner] dd')).toHaveText('5')
+    await expect(section.locator('[data-tile=perMilestone] dd').first()).toHaveText('2.0')
+    await expect(section.locator('[data-tile=perMilestone]')).toContainText('4 cases in 2 milestones with a merge')
+    await expect(section.locator('[data-metrics-filter-note]')).toHaveCount(0)
+
+    const chart = section.locator('[data-chart=cases]')
+    await expect(chart.locator('canvas[role=img]')).toBeVisible()
+    await expect(chart.locator('[data-chart-legend] li')).toHaveText([/Owner\s*5/, /Pilot\s*4/, /Operator\s*1/])
+    await chart.getByRole('button', { name: 'Show as table' }).click()
+    await expect(chart.getByRole('table')).toBeVisible()
+
+    const kinds = section.locator('[data-cases-table=kind] tbody tr')
+    await expect(kinds).toHaveCount(3)
+    await expect(kinds.first()).toContainText('CI is red')
+    await expect(kinds.first()).toContainText('66.7%')
+    await expect(kinds.nth(2)).toContainText('The run is stalled')
+    const causes = section.locator('[data-cases-table=cause] tbody tr')
+    await expect(causes).toHaveCount(3)
+    await expect(causes.first()).toContainText('CI of !735 is red: lint')
+    await expect(causes.nth(2)).toContainText('<b>Unescaped</b> cause')
+
+    expect(await sidewaysIn(section.locator('[data-cases-table]')), 'the tables fit').toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    const axe = await new AxeBuilder({ page }).include('[data-metrics-cases]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+    problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// Without cases the section shows an empty state; a failed request leaves
+// only this section out.
+test('metrics Needed you empty or failed@375', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await mockAPI(page, route, problems)
+  const none = { range: '30d', from: '2026-10-12', to: '2026-11-10', bucket: 'day', tz: 'UTC', owner: 0, ownerInMilestones: 0, mergedMilestones: 0, buckets: [], kinds: [], causes: [] }
+  await page.route(/\/api\/v1\/metrics\/cases\?/, (r) => r.fulfill({ json: none }))
+  await page.goto(route.path)
+  await expect(page.locator('[data-cases-empty]')).toBeVisible()
+
+  await page.route(/\/api\/v1\/metrics\/cases\?/, (r) => r.fulfill({ status: 500, json: { error: 'boom' } }))
+  await page.reload()
+  await expect(page.locator('[data-metrics-findings]')).toBeVisible()
+  await expect(page.locator('[data-metrics-pauses]')).toBeVisible()
+  await expect(page.locator('[data-metrics-cases]')).toHaveCount(0)
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
 

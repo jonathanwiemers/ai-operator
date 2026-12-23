@@ -10,7 +10,7 @@ import USelect from '@nuxt/ui/components/Select.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, getCosts, getCostsMetrics, getCostsTop, getMetricsCode, getMetricsFindings, getMetricsFlow, getMetricsPauses, getMetricsVersions, getProjects, LoginRequiredError, NotFoundError } from '../client'
+import { ApiError, getCosts, getCostsMetrics, getCostsTop, getMetricsCases, getMetricsCode, getMetricsFindings, getMetricsFlow, getMetricsPauses, getMetricsVersions, getProjects, LoginRequiredError, NotFoundError } from '../client'
 import {
   changeLabel,
   costChange,
@@ -33,9 +33,10 @@ import { cost, dateLabel, errorMessage, plural, tokenCount } from '../format'
 import { activeFilters, filtersLabel } from '../metrics'
 import { pageHeaderUi } from '../pageHeader'
 import { basisNote, basisTitle, shareLabel, spendTokens, spendUSD, tokenBreakdown, unmeteredNote } from '../spend'
-import type { CostsTopView, CostsView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, MetricsView } from '../generated/views'
+import type { CostsTopView, CostsView, MetricsCasesView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, MetricsView } from '../generated/views'
 import BudgetsSection from '../components/BudgetsSection.vue'
 import MetricsBreakdown from '../components/MetricsBreakdown.vue'
+import MetricsCases from '../components/MetricsCases.vue'
 import MetricsCode from '../components/MetricsCode.vue'
 import MetricsContext from '../components/MetricsContext.vue'
 import MetricsFindings from '../components/MetricsFindings.vue'
@@ -72,6 +73,7 @@ const flow = ref<MetricsFlowView | null>(null)
 const pauses = ref<MetricsPausesView | null>(null)
 const versions = ref<MetricsVersionsView | null>(null)
 const findings = ref<MetricsFindingsView | null>(null)
+const cases = ref<MetricsCasesView | null>(null)
 const loading = ref(false)
 const error = ref('')
 let seq = 0
@@ -84,7 +86,7 @@ async function load() {
     const params = costParams(filters.value, tz)
     // All but the costs are side parts: their failure leaves the page
     // standing (D606-P1).
-    const [v, t, m, c, fl, p, vs, f] = await Promise.all([
+    const [v, t, m, c, fl, p, vs, f, cs] = await Promise.all([
       getCosts(params),
       getCostsTop(params).catch(() => null),
       getCostsMetrics(params).catch(() => null),
@@ -93,6 +95,7 @@ async function load() {
       getMetricsPauses(params).catch(() => null),
       getMetricsVersions(params).catch(() => null),
       getMetricsFindings(params).catch(() => null),
+      getMetricsCases(params).catch(() => null),
     ])
     if (mine !== seq) return
     data.value = v
@@ -103,6 +106,7 @@ async function load() {
     pauses.value = p
     versions.value = vs
     findings.value = f
+    cases.value = cs
   } catch (e) {
     if (mine !== seq || e instanceof LoginRequiredError) return
     data.value = null
@@ -113,6 +117,7 @@ async function load() {
     pauses.value = null
     versions.value = null
     findings.value = null
+    cases.value = null
     if (e instanceof NotFoundError) {
       error.value = filters.value.project
         ? `There is no project ${filters.value.project} you may see.`
@@ -473,6 +478,7 @@ const menuProps = {
       <MetricsCode v-if="code" :code="code" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
       <MetricsFlow v-if="flow" :flow="flow" :filtered="!!(filters.kind || filters.engine)" />
       <MetricsFindings v-if="findings" :findings="findings" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
+      <MetricsCases v-if="cases" :cases="cases" :filtered="!!(filters.kind || filters.engine)" />
       <MetricsPauses v-if="pauses" :pauses="pauses" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
     </template>
   </div>

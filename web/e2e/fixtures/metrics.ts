@@ -1,5 +1,5 @@
 import type { SpendTotals } from '../../src/generated/store'
-import type { CodeBucketView, CodeTotalsView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, PauseBucketView, VersionGroupView } from '../../src/generated/views'
+import type { CaseBucketView, CodeBucketView, CodeTotalsView, MetricsCasesView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, PauseBucketView, VersionGroupView } from '../../src/generated/views'
 import { now } from './clock'
 
 // GET /api/v1/metrics/pauses?range=&from=&to=&project=&tz=: the milestone's
@@ -250,4 +250,49 @@ const shopFindings: MetricsFindingsView = {
 export function metricsFindings(q: URLSearchParams): MetricsFindingsView {
   if (q.get('project') === 'team-a/shop') return shopFindings
   return { ...shopFindings, total: 22, counts: [...shopFindings.counts, { project: longRef, reviewer: 'bugbot', severity: 'major', count: 1 }] }
+}
+
+// GET /api/v1/metrics/cases: ten cases of shop, five of them the owner's, of
+// which four are in its two milestones with a merge; without the project
+// filter one more of the long-named project. The second cause has a path
+// without a break, the third is markup, which must show as text.
+const handled: Record<string, Omit<CaseBucketView, 'bucket'>> = {
+  '2026-10-20': { owner: 2, pilot: 1, operator: 0 },
+  '2026-11-03': { owner: 2, pilot: 2, operator: 1 },
+  '2026-11-10': { owner: 1, pilot: 1, operator: 0 },
+}
+
+const shopCases: MetricsCasesView = {
+  range: '30d',
+  from: days[0]!,
+  to: days[days.length - 1]!,
+  bucket: 'day',
+  tz: 'UTC',
+  owner: 5,
+  ownerInMilestones: 4,
+  mergedMilestones: 2,
+  ownerPerMilestone: 2,
+  buckets: days.map((bucket) => ({ bucket, ...(handled[bucket] ?? { owner: 0, pilot: 0, operator: 0 }) })),
+  kinds: [
+    { kind: 'ciRed', closed: 6, pilot: 4, pilotShare: 4 / 6 },
+    { kind: 'needsInput', closed: 2, pilot: 0, pilotShare: 0 },
+    { kind: 'stalled', closed: 1, pilot: 0, pilotShare: 0 },
+  ],
+  causes: [
+    { kind: 'ciRed', cause: 'CI of !735 is red: lint', count: 3, milestones: 2 },
+    { kind: 'needsInput', cause: `Which currency does ${'payments/providers/refunds/'.repeat(5)}retry show?`, count: 1, milestones: 1 },
+    { kind: 'blocked', cause: '<b>Unescaped</b> cause of the loose issues queue', count: 1, milestones: 0 },
+  ],
+}
+
+export function metricsCases(q: URLSearchParams): MetricsCasesView {
+  if (q.get('project') === 'team-a/shop') return shopCases
+  return {
+    ...shopCases,
+    owner: 6,
+    ownerInMilestones: 5,
+    mergedMilestones: 3,
+    ownerPerMilestone: 5 / 3,
+    buckets: shopCases.buckets.map((b) => (b.bucket === '2026-10-28' ? { ...b, owner: 1 } : b)),
+  }
 }

@@ -595,6 +595,12 @@ loads anyway.
   179.2 kB with 4.6.2 and the same other packages. The growth is the
   library's own code, mostly bug fixes. The owner approved raising the
   route's cap to 182 kB.
+  2026-12-23, with the *Needed you* section (#1184, R9 of the milestone
+  "Learn from every case that needs the owner and handle simple ones
+  alone", `MetricsCases.vue`, `metricsCases.ts`): 182.7 kB, up from 181.8.
+  It reuses components the route already loads. The milestone requires it
+  there, so the cap was raised to 182.8 kB and the raise reported on its
+  merge request.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -2655,7 +2661,8 @@ The user side is [The Metrics page](../guides/budgets-and-spend.md#the-metrics-p
 the Costs page at `/costs`) shows what agents cost across every project you
 may see, and research when you may read it, from `GET /api/v1/costs`, with
 the sections below from `GET /api/v1/metrics/code`, `/metrics/flow`,
-`/metrics/pauses`, `/metrics/versions` and `/metrics/findings`. `/costs` redirects to `/metrics`
+`/metrics/pauses`, `/metrics/versions`, `/metrics/findings` and
+`/metrics/cases`. `/costs` redirects to `/metrics`
 with the same query and hash (`costsRedirect.ts`, a route without a name),
 so old links keep their filters. It is in the rail after *Overview*
 ("cost, code, flow and pauses, across projects"), and so in the phone's
@@ -2811,6 +2818,17 @@ fails: a table of counts by project (without a project filter), reviewer and
 severity, all rows, and one of the 10 most frequent titles with their count
 and milestones. Titles are untrusted agent text: rendered as text, and long
 ones wrap. It shows `metricsFilterNote` while Kind or Engine is set.
+
+*Needed you* (`MetricsCases.vue`, `metricsCases.ts`, `getMetricsCases`)
+comes right before *Pauses* and is left out when its request fails. Tiles
+show the cases an owner handled and that number per milestone with a merged
+issue (one decimal, `—` without one). The loose issues queue counts in the
+first only, so the second names the two figures it divides. A stacked chart
+shows the cases per bucket by owner, pilot and operator, always all three.
+The table by kind counts closed cases, with the pilot's share; its labels
+are the pause card's, plus *blocked* and *stalled*. The last table has the 10
+most frequent causes an owner handled: untrusted text, rendered as text,
+long ones wrap. It shows `metricsFilterNote` while Kind or Engine is set.
 
 *Pauses* (`MetricsPauses.vue`, `metricsPauses.ts`, `getMetricsPauses`)
 comes last and is left out when its request fails. It draws the pauses per
