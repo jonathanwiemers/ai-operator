@@ -17,7 +17,7 @@
   "dependencies": {
     "@iconify-json/lucide": "1.2.168",
     "@nuxt/ui": "4.13.3",
-    "chart.js": "4.6.2",
+    "chart.js": "4.6.3",
     "tailwindcss": "4.3.5",
     "vue": "3.5.48",
     "vue-chartjs": "5.3.7",

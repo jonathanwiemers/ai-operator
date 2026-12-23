@@ -588,6 +588,10 @@ loads anyway.
   reuse components the route already loads. The milestone requires them
   there, so the cap was raised to 179.8 kB and the raise reported on its
   merge request.
+  2026-12-23, with chart.js 4.6.3: the Metrics route needs 181.7 kB, up from
+  179.2 kB with 4.6.2 and the same other packages. The growth is the
+  library's own code, mostly bug fixes. The owner approved raising the
+  route's cap to 182 kB.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
