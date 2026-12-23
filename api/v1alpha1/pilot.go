@@ -17,14 +17,13 @@ const (
 
 // StalledEventPrefix starts the key of the event of an autopilot pause
 // that nothing changed in for pilot.stuckAfter, followed by the pause's
-// start (Unix seconds): one per pause. Its assessment is always put to the
-// owners.
+// start (Unix seconds): one per pause.
 const StalledEventPrefix = "stalled/"
 
 // RunStalledEventPrefix starts the key of the event of an Implement task
 // whose run is stalled (condition Stalled), followed by the issue and the
 // stall's start (Unix seconds): one per stall. It must not start with
-// StalledEventPrefix, whose proposals never run on their own.
+// StalledEventPrefix: StalledEvent would take it for a pause.
 const RunStalledEventPrefix = "run-stalled/"
 
 // StalledEvent reports whether e is a stalled pause.

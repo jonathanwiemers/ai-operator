@@ -156,6 +156,8 @@ func actionName(a aiv1.PilotAction) string {
 		return fmt.Sprintf("**retryPipeline** %d", a.PipelineID)
 	case a.Tool == "openIssue":
 		return fmt.Sprintf("**openIssue** %q", inertLine(a.Title, 200))
+	case a.Tool == "resume" && a.IssueIID == 0:
+		return "**resume** of the milestone"
 	}
 	return fmt.Sprintf("**%s** #%d", a.Tool, a.IssueIID)
 }

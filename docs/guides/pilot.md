@@ -157,7 +157,9 @@ these on its own, from an assessment or from your message:
   3 times;
 - retry the failed jobs of the red default branch, or hand a flaky test's
   issue to the agent;
-- open a new issue, which is not handed to the agent.
+- open a new issue, which is not handed to the agent;
+- resume a `stuck` milestone, or one held issue of it, once a held issue has a
+  new push, run or answer; and run a failed final release again, once.
 
 Each action counts against its issue and that issue's head, up to
 [`pilot.maxInterventionsPerIssue`](../reference/agentproject.md#specpilot).
@@ -180,11 +182,10 @@ Of an assessment, it runs the recommended option only, and only if all of
 its actions may run on their own. Past the limit, and for everything else, it
 puts a prompt to you and mentions the owners. These always wait for you:
 
-- skipping, pausing and resuming the milestone;
+- skipping an issue, pausing, and resuming any other pause, or on the queue;
 - the ways out of a [`stuck` pause](pauses.md#stuck): unskip an issue, start
   one anyway, or mark a skipped one done;
-- standing rules, spec changes, and passing your words to an implementer;
-- every prompt about a pause that nothing moves.
+- standing rules, spec changes, and passing your words to an implementer.
 
 **Stop and go.** `/pilot stop` from an owner makes the pilot propose only,
 at once, and the setting survives restarts. `/pilot go` switches back to the

@@ -208,7 +208,7 @@ func TestQueuePilotSystemPrompt(t *testing.T) {
 	}
 	for _, want := range []string{"you coordinate the project's loose issues queue",
 		"retry,\nreReview, instruct, retryPipeline, retryJobs, rebase, mergeBase, fixFlaky,\nopenIssue, markDone, setTier, pause and resume",
-		"skip drops an issue from the queue", "revisit,\nsetRule, forgetRule, editSpec, endMilestone, unskip, startAnyway and\nraiseBudget are refused",
+		"skip drops an issue from the queue", "A\nresume always waits for an owner here", "revisit,\nsetRule, forgetRule, editSpec, endMilestone, unskip, startAnyway and\nraiseBudget are refused",
 		"An issue you open is not taken\ninto the queue: an owner takes it"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("the queue's system prompt misses %q", want)

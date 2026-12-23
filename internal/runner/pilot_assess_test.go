@@ -444,10 +444,14 @@ func TestStalledPauseAssessmentAsksForTheWayOut(t *testing.T) {
 	p := buildAssessPrompt(e, "", `{"otherMilestones": ["%5 #125 replaces %4 #83"]}`, "")
 	open := strings.Index(p, "<untrusted-data>")
 	for _, want := range []string{"This pause is stuck", "the ways out listed in the event", "markDone", "startAnyway", "unskip", "mergeBase",
-		"\"otherMilestones\"", "\"Do nothing\"", "Never resume"} {
+		"\"otherMilestones\"", "\"Do nothing\"", "Recommend a safe way out when one fits: retry,", "Recommend resume only when a held issue has a new push, run or answer since it was held",
+		"to run a failed final release once more", "skip, unskip, startAnyway and markDone are the owners' choice"} {
 		if i := strings.Index(p, want); i < 0 || i > open {
 			t.Errorf("the task lacks %q:\n%s", want, p)
 		}
+	}
+	if strings.Contains(p, "Never resume") {
+		t.Errorf("the pilot may resume within limits:\n%s", p)
 	}
 	for _, want := range []string{exits, "#88 waits for the skipped #83", "%5 #125 replaces %4 #83"} {
 		if i := strings.Index(p, want); i < open {

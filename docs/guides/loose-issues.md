@@ -202,7 +202,7 @@ managing as on an autopilot milestone, and audits each action on the
 tracking issue. It may retry a run, ask for another review, instruct the
 implementer, retry the default branch's pipeline, rebase, merge the default
 branch in, hand a flaky test into the queue, open an issue, mark a pending
-issue done, and pause or resume. A skip drops the issue from the queue. An
+issue done, and, on your answer, pause or resume. A skip drops the issue from the queue. An
 issue it opens is not taken: an owner takes it. Milestone tools such as
 revisiting a decision, standing rules or spec changes are refused with the
 reason.

@@ -140,24 +140,3 @@ func TestPilotManagedRunsTheRecommendedOption(t *testing.T) {
 		t.Fatalf("nothing more ran or counted: %+v", after)
 	}
 }
-
-// A managing pilot never runs the assessment of a stalled pause on its own,
-// not even a recommended option of counted tools: the owners choose.
-func TestPilotManagedNeverRunsAStalledAssessment(t *testing.T) {
-	e := newManagedEnv(t)
-	before := e.toolEffect()
-	e.assess("event/stalled/1762300000@3", aiv1.PromptOption{Label: "Retry #1", Recommended: true, Actions: []aiv1.PilotAction{{Tool: "retry", IssueIID: 1}}},
-		aiv1.PromptOption{Label: "Do nothing"})
-	e.reconcile()
-	e.reconcile()
-	q := e.prompt(specTaskName, "Q1")
-	if got := optionLabels(q); got != "A:Retry #1* B:Do nothing" || q.Quiet || q.Source.Key != "event/stalled/1762300000@3" {
-		t.Fatalf("it is put to the owners, pinging them: %s %+v", got, q)
-	}
-	if after := e.toolEffect(); after.runs != before.runs || strings.Contains(trackingComments(e), "acted on its own") {
-		t.Fatalf("nothing runs on its own: %+v → %+v", before, after)
-	}
-	if ps := e.pilot().Status.Pilot; len(ps.Accepted) != 0 || len(ps.Tries) != 0 {
-		t.Fatalf("nothing is counted: %+v", ps)
-	}
-}

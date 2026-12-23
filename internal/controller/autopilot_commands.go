@@ -150,14 +150,20 @@ func (a *autopilot) commands(ctx context.Context) error {
 				continue
 			}
 			by := pilotBy(c.Owner)
+			if refused, err := a.refusedOwnResume(ctx, cmp.Or(coord, a.pilotTask), c); err != nil {
+				return err
+			} else if refused {
+				a.ap.LastPilotCommand = c.Seq
+				continue
+			}
 			if c.Action.Tool == "endMilestone" {
 				if err := a.endMilestone(ctx, by); err != nil {
 					return err
 				}
 			} else if c.Action.Tool != "revisit" {
 				arg := fmt.Sprintf("#%d", c.Action.IssueIID)
-				if c.Action.Tool == "resume" {
-					arg = "" // the pilot's resume is the milestone's, as before
+				if c.Action.Tool == "resume" && c.Action.IssueIID == 0 {
+					arg = "" // the milestone's
 				}
 				reply, applied, err := a.command(ctx, c.Action.Tool, arg, by)
 				if err != nil {

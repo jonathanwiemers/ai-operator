@@ -2468,8 +2468,9 @@ export interface PilotSpec {
   maxBudgetUSD?: string;
   /**
    * Autonomy: managed, the pilot retries, re-reviews, instructs (a fixed
-   * kind) and opens issues on its own, counted and audited on the
-   * tracking issue; propose, every action waits for an owner's "yes".
+   * kind), rebases, opens issues and, within limits, resumes a stuck
+   * milestone or a failed final release on its own, counted and audited on
+   * the tracking issue; propose, every action waits for an owner's "yes".
    * Unset: managed on autopilot milestones, propose on the others; a set
    * value applies to every milestone. Neither a milestone's description
    * nor its rules change it; an owner's "/pilot stop" lowers it.
@@ -2490,8 +2491,9 @@ export interface PilotSpec {
   /**
    * StuckAfter: an autopilot pause whose state (items, CI states, main
    * health, MR heads) has not changed for this long is assessed by the
-   * pilot, once per pause. The owners get its options as a prompt; it
-   * never resumes on its own.
+   * pilot, once per pause. A pilot that manages runs its recommended
+   * option when all of its actions are safe; else the owners get the
+   * options as a prompt.
    * +kubebuilder:default="30m"
    * +optional
    */
@@ -4495,6 +4497,18 @@ export interface ItemHold {
    * Since is when the hold started.
    */
   since: string;
+  /**
+   * StartHead and StartRunRequest are the issue's pushed head and its
+   * implement task's spec.runRequest at Since: another head or a higher
+   * request is new since the hold began. StartRunRequest is 0 when they
+   * were not recorded (no task yet, or a hold from before the fields).
+   * +optional
+   */
+  startHead?: string;
+  /**
+   * +optional
+   */
+  startRunRequest?: number /* int64 */;
   /**
    * ResumeWhenReady: the hold is over the item's run, review or CI, so a
    * later run that passes the merge gate ends it.

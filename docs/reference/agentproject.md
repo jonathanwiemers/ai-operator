@@ -290,10 +290,10 @@ Its model is `agents.pilot` (see [Roles](agents-and-models.md#roles)).
 |-------|---------|---------|
 | `mention` | A comment that starts with `@<bot>` talks to the pilot, like `/pilot`. | `true` |
 | `maxBudgetUSD` | What the pilot may spend per milestone, as a decimal string. On the loose issues queue it caps each round: a new round starts with a fresh budget. When it is used up, the pilot says so and assessments only report what happened. Cursor reports no cost, so on cursor it never runs out. | `"20"` |
-| `autonomy` | `managed`: the pilot retries, re-reviews, instructs, opens issues, fixes flaky tests, retries pipelines and rebases on its own, within limits. `propose`: every action waits for an owner's `yes`. A set value applies to every milestone. | `managed` on autopilot, `propose` otherwise |
+| `autonomy` | `managed`: the pilot retries, re-reviews, instructs, opens issues, fixes flaky tests, retries pipelines, rebases and resumes what is stuck on its own, [within limits](../guides/pilot.md#when-it-acts-on-its-own). `propose`: every action waits for an owner's `yes`. A set value applies to every milestone. | `managed` on autopilot, `propose` otherwise |
 | `maxTriesPerProblem` | The pilot's own actions per problem when it manages, at least 1. A problem is an issue, or the milestone, with one kind of [hold or pause](../guides/pauses.md). The pilot never runs the same action with the same hint twice for it; past the limit, it proposes and pings the owners. A new push does not start the count again; a merge and 24 hours without the problem do. | `3` |
 | `escalateAfter` | A stuck milestone with no pilot tries left tells the owners after this long: one tracking issue comment and a Desk notification. `0` switches it off. | `2h` |
-| `stuckAfter` | An autopilot pause that has not changed for this long is stuck: the pilot assesses it once and gives the owners options as a prompt. It never resumes the milestone on its own. | `30m` |
+| `stuckAfter` | An autopilot pause that has not changed for this long is stuck: the pilot assesses it once. When it manages, it runs its recommended way out if every action in it may run without an owner; else the owners get the options as a prompt. | `30m` |
 
 An owner's `/pilot stop` lowers a milestone to `propose`; `/pilot go` returns it to the configured value.
 

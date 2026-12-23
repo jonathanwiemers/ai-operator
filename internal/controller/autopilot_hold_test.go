@@ -165,7 +165,7 @@ func TestAutopilotHoldSameReasonOnce(t *testing.T) {
 	now := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
 	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, TrackingIssueIID: 7, Landing: 1,
 		Items: []aiv1.AutopilotItem{{IID: 1, State: active}, {IID: 2, State: active}}}
-	task := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "sha-1"}}}
+	task := &aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{RunRequest: 4}, Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "sha-1"}}}
 	a := &autopilot{r: &AgentProjectReconciler{Now: func() time.Time { return now }}, gl: gl, spec: aiv1.AgentProjectSpec{}.WithDefaults(),
 		st: &aiv1.AgentTask{}, ap: ap, tasks: map[int64]*aiv1.AgentTask{1: task}, log: logr.Discard()}
 	ctx := context.Background()
@@ -175,7 +175,7 @@ func TestAutopilotHoldSameReasonOnce(t *testing.T) {
 		}
 	}
 	h := ap.Items[0].Hold
-	if n := len(gl.IssueNotes[7]); n != 1 || h == nil || h.RunHead != "sha-1" || !h.Since.Time.Equal(now) || ap.Landing != 0 || ap.Phase != aiv1.AutopilotRunning {
+	if n := len(gl.IssueNotes[7]); n != 1 || h == nil || h.RunHead != "sha-1" || !h.Since.Time.Equal(now) || h.StartHead != "sha-1" || h.StartRunRequest != 4 || ap.Landing != 0 || ap.Phase != aiv1.AutopilotRunning {
 		t.Fatalf("one comment, held from the pushed head, out of the lane: %d notes, %+v, %+v", n, h, ap)
 	}
 	now = now.Add(time.Hour)
@@ -184,7 +184,8 @@ func TestAutopilotHoldSameReasonOnce(t *testing.T) {
 	if err := a.pause(ctx, aiv1.PauseCIRed, 1, "CI of !1 is red on test"); err != nil {
 		t.Fatal(err)
 	}
-	if h := ap.Items[0].Hold; len(gl.IssueNotes[7]) != 2 || h.Reason != "CI of !1 is red on test" || !h.Since.Time.Equal(now.Add(-time.Hour)) || h.RunHead != "sha-1" || h.RunBy != "alice" {
+	if h := ap.Items[0].Hold; len(gl.IssueNotes[7]) != 2 || h.Reason != "CI of !1 is red on test" || !h.Since.Time.Equal(now.Add(-time.Hour)) || h.RunHead != "sha-1" || h.RunBy != "alice" ||
+		h.StartHead != "sha-1" || h.StartRunRequest != 4 {
 		t.Fatalf("a new reason comments again and keeps the clock and the run: %+v", h)
 	}
 	if err := a.pause(ctx, aiv1.PauseFindings, 1, "findings"); err != nil {

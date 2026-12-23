@@ -20,17 +20,17 @@ import (
 // "/pilot stop" makes it propose.
 
 // countedTools run without a "yes" when the pilot manages; of the queue
-// tools only rebase, mergeBase and retryJobs; spec edits, rules and the
-// answerTools never do.
-var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun"}
+// tools only rebase, mergeBase, retryJobs and, where refuseOwnResume allows
+// it, resume; spec edits, rules and the answerTools never do.
+var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "resume"}
 
 // manage takes the actions the pilot runs on its own out of its runs'
 // proposals: valid, counted tools that did not run for their problem yet,
 // while it has tries left; of a proposal with its own options, the
-// recommended option or nothing; of the assessment of a stuck pause (a
-// stalled event), nothing. It returns the proposals left to post, with why a
-// try was refused in their context, those to run (accepted by nobody) and
-// the new tries, nil when the pilot only proposes.
+// recommended option when all of it may run, or nothing. It returns the
+// proposals left to post, with why a try was refused in their context, those
+// to run (accepted by nobody) and the new tries, nil when the pilot only
+// proposes.
 func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, limit gitLabLimit, now time.Time, proposed []aiv1.PilotProposal,
 	opened *[]string) (rest, own []aiv1.PilotProposal, tries map[string]aiv1.PilotTries) {
 	if spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged {
@@ -41,11 +41,6 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 		maps.Copy(tries, ps.Tries)
 	}
 	for _, p := range proposed {
-		if stalledSource(p.Source) {
-			// The way out of a stuck pause is the owners' choice.
-			rest = append(rest, p)
-			continue
-		}
 		actions := p.Actions
 		if len(p.Options) > 0 {
 			// The pilot's own options: it runs the recommended one when
@@ -68,7 +63,17 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 				continue
 			}
 			key := problemOf(a, p, st, tasks)
-			if why := refuseTry(triesOn(try, key, p.Trigger), a, spec.Pilot.MaxTriesPerProblem); why != "" {
+			t := triesOn(try, key, p.Trigger)
+			if a.Tool == "resume" && a.IssueIID == 0 {
+				t = try[key] // a stuck pause and a failed release have nothing in common
+			}
+			why := refuseTry(t, a, spec.Pilot.MaxTriesPerProblem)
+			if a.Tool == "resume" && why == "" {
+				if err := refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID); err != nil {
+					why = err.Error()
+				}
+			}
+			if why != "" {
 				left, refused = append(left, a), append(refused, fmt.Sprintf("%s: %s", actionName(a), why))
 				continue
 			}
@@ -100,12 +105,6 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 		}
 	}
 	return rest, own, tries
-}
-
-// stalledSource reports whether a proposal's source is the assessment of a
-// stuck pause (aiv1.StalledEventPrefix): it never runs on its own.
-func stalledSource(source string) bool {
-	return strings.HasPrefix(source, "event/"+aiv1.StalledEventPrefix)
 }
 
 // recommendedActions are the actions of the recommended option.
@@ -161,7 +160,7 @@ func (r *AgentProjectReconciler) switchAutonomy(ctx context.Context, spec aiv1.A
 	case stop:
 		return fmt.Sprintf("Stopped by `@%s`: the pilot proposes every action on this milestone until an owner says `%s go`.", by, prefix), nil
 	case spec.Pilot.AutonomyOf(coord) == aiv1.PilotManaged:
-		return fmt.Sprintf("Managed again, by `@%s`: the pilot retries, re-reviews, instructs, rebases and opens issues on its own, at most %d tries per problem and never the same one twice, "+
+		return fmt.Sprintf("Managed again, by `@%s`: the pilot retries, re-reviews, instructs, rebases, opens issues and resumes what is stuck on its own, at most %d tries per problem and never the same one twice, "+
 			"each with an audit comment here.", by, spec.Pilot.MaxTriesPerProblem), nil
 	}
 	return "The pilot still proposes every action: `pilot.autonomy` of the project (or, unset, a milestone without autopilot) says so, and `go` cannot raise it.", nil

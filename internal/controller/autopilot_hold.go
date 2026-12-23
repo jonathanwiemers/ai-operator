@@ -72,10 +72,13 @@ func (a *autopilot) hold(ctx context.Context, it *aiv1.AutopilotItem, kind aiv1.
 	if old := it.Hold; old != nil { // held anew over the same item: as startPause
 		h.RunBy, h.RunHead = old.RunBy, old.RunHead
 		if old.Kind == kind {
-			h.Since = old.Since
+			h.Since, h.StartHead, h.StartRunRequest = old.Since, old.StartHead, old.StartRunRequest
 		}
 	} else if t := a.tasks[it.IID]; t != nil {
 		h.RunHead = t.Status.Run.PushedSHA
+	}
+	if it.Hold == nil || it.Hold.Kind != kind {
+		snapInput(inputHold{head: &h.StartHead, request: &h.StartRunRequest}, a.tasks[it.IID])
 	}
 	if old := it.Hold; kind == aiv1.PauseNeedsInput && old != nil && old.Kind == kind {
 		h.InputHead, h.InputRunRequest, h.RefusedHead = old.InputHead, old.InputRunRequest, old.RefusedHead

@@ -97,9 +97,9 @@ the reviewers fail on a head they checked again already, it pauses at once.
 
 **A pause that nothing moves.** If nothing in the pause changes for
 [`pilot.stuckAfter`](../reference/agentproject.md#specpilot), the pilot
-assesses it once more and gives you a prompt with the ways out as options.
-That prompt always waits for you, also when the pilot manages: nothing
-resumes on its own.
+assesses it once more. A pilot that manages runs its recommended way out if
+that is [one it may run alone](pilot.md#when-it-acts-on-its-own), such as a
+retry. Otherwise you get a prompt with the ways out as options.
 
 **A status write the cluster refused.** When the cluster refuses to save
 the pilot's or the operator's state, the tracking issue gets one line

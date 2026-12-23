@@ -58,6 +58,8 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 		return nil // checked against main health (checkRetryPipeline)
 	case slices.Contains(queueTools, a.Tool) && !running:
 		return errors.New("this milestone has no autopilot queue")
+	case a.Tool == "resume" && a.IssueIID != 0:
+		return stoppedIssue(ap, a.IssueIID)
 	case a.Tool == "pause" && ap.Phase == aiv1.AutopilotPaused, a.Tool == "resume" && ap.Phase != aiv1.AutopilotPaused:
 		return fmt.Errorf("autopilot is %s", strings.ToLower(string(ap.Phase)))
 	case a.Tool == "pause" || a.Tool == "resume" || a.Tool == "endMilestone":
@@ -149,9 +151,7 @@ func validQueueAction(a aiv1.PilotAction, qt *aiv1.AgentTask) (next bool, err er
 	}
 	switch a.Tool {
 	case "resume":
-		if heldItem(ap, a.IssueIID) == nil && (ap.Phase != aiv1.AutopilotPaused || ap.PausedFor != a.IssueIID) {
-			return false, fmt.Errorf("#%d is not held", a.IssueIID)
-		}
+		return false, stoppedIssue(ap, a.IssueIID)
 	case "rebase", "mergeBase":
 		return false, activeMR(ap, a.IssueIID)
 	case "markDone":
@@ -164,6 +164,15 @@ func validQueueAction(a aiv1.PilotAction, qt *aiv1.AgentTask) (next bool, err er
 		return true, nil
 	}
 	return false, nil
+}
+
+// stoppedIssue refuses a resume of issue iid unless it is held or autopilot is
+// paused for it.
+func stoppedIssue(ap *aiv1.AutopilotStatus, iid int64) error {
+	if heldItem(ap, iid) == nil && (ap.Phase != aiv1.AutopilotPaused || ap.PausedFor != iid) {
+		return fmt.Errorf("#%d is not held", iid)
+	}
+	return nil
 }
 
 // activeMR refuses rebase and mergeBase on anything but the active issue of

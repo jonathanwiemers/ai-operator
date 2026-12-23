@@ -3492,7 +3492,8 @@ counted interventions; more tools are later steps of
   the milestone or the model reaches it. When it manages, `postProposals`
   first takes the valid actions of the counted tools (`retry`, `reReview`,
   `instruct` without owner text, `openIssue`, `fixFlaky`, `retryPipeline`, `retryJobs`, `rebase`, `mergeBase`,
-  `restartRun` while its task is `Stalled=True`) out of the runs' proposals
+  `restartRun` while its task is `Stalled=True`, `resume` where
+  `refuseOwnResume` allows it) out of the runs' proposals
   whose state still holds (a stale one is posted whole and expires like any
   proposal), while their problem has tries left: `status.pilot.tries`
   counts by issue IID (an `openIssue` by the proposal's `trigger`, the
@@ -3609,8 +3610,14 @@ or message triggered it, on the tracking issue for the milestone; a
 An action counts when it is started, also if it then fails. `stuckAfter`
 compares the queue's items, their heads and CI states, main health and the
 pause reason; the stuck assessment offers options from the pause's ways out
-and the pilot's tools (e.g. `markDone`, `startAnyway`, `unskip`, `rebase`),
-never runs on its own, and an owner's `/agent pause` is never assessed. A
+and the pilot's tools (e.g. `markDone`, `startAnyway`, `unskip`, `rebase`).
+Its recommended option runs like any other's, when all of its actions may.
+The pilot's own `resume` (`pilot_resume.go`) is allowed for a `stuck` pause
+once a held issue has another head or run request than at its hold's start
+(`hold.startHead`, `startRunRequest`) or an answered agent question since, and
+once for a `release` pause; never on the loose issues queue. It is checked
+when the proposal is taken, when it is accepted and right before the command
+runs; a refusal there is one line on the tracking issue. An owner's `/agent pause` is never assessed. A
 milestone line `/agent budget <usd>` caps the whole milestone: at 100 %
 autopilot pauses.
 

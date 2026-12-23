@@ -1694,6 +1694,16 @@ spec:
                               description: Since is when the hold started.
                               format: date-time
                               type: string
+                            startHead:
+                              description: |-
+                                StartHead and StartRunRequest are the issue's pushed head and its
+                                implement task's spec.runRequest at Since: another head or a higher
+                                request is new since the hold began. StartRunRequest is 0 when they
+                                were not recorded (no task yet, or a hold from before the fields).
+                              type: string
+                            startRunRequest:
+                              format: int64
+                              type: integer
                           required:
                           - kind
                           - reason
@@ -2102,6 +2112,16 @@ spec:
                             description: Since is when the hold started.
                             format: date-time
                             type: string
+                          startHead:
+                            description: |-
+                              StartHead and StartRunRequest are the issue's pushed head and its
+                              implement task's spec.runRequest at Since: another head or a higher
+                              request is new since the hold began. StartRunRequest is 0 when they
+                              were not recorded (no task yet, or a hold from before the fields).
+                            type: string
+                          startRunRequest:
+                            format: int64
+                            type: integer
                         required:
                         - kind
                         - reason

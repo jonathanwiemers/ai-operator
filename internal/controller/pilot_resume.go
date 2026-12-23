@@ -1,0 +1,83 @@
+package controller
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+)
+
+// refuseOwnResume is why the pilot may not resume issue iid (0: the milestone)
+// without an owner, nil when it may: a stuck pause once a held issue (iid,
+// when given) has something new since its hold, and the pause for a failed
+// final release, which its tries allow once. Every other pause is the owners'
+// or ends once its cause is gone, and so is every hold of the loose issues
+// queue. ap is st's autopilot as it is now. manage asks it, runAccepted, and
+// the autopilot right before the command runs (refusedOwnResume).
+func refuseOwnResume(st *aiv1.AgentTask, ap *aiv1.AutopilotStatus, tasks map[int64]*aiv1.AgentTask, iid int64) error {
+	switch {
+	case st.Spec.Type == aiv1.TaskTypeQueue:
+		return errors.New("on the loose issues queue only an owner resumes")
+	case ap == nil || ap.Phase != aiv1.AutopilotPaused:
+		return errors.New("the milestone is not paused")
+	case ap.PauseKind == aiv1.PauseRelease && iid == 0:
+		return nil
+	case ap.PauseKind != aiv1.PauseStuck:
+		return fmt.Errorf("a pause of kind `%s` is not the pilot's to end", cmp.Or(string(ap.PauseKind), "unknown"))
+	case iid != 0 && heldItem(ap, iid) == nil:
+		return fmt.Errorf("#%d is not held", iid)
+	}
+	for _, it := range ap.Items {
+		if (iid == 0 || it.IID == iid) && heldItem(ap, it.IID) != nil && newSinceHold(it.Hold, tasks[it.IID]) {
+			return nil
+		}
+	}
+	if iid != 0 {
+		return fmt.Errorf("#%d has no new push, run or answer since it was held", iid)
+	}
+	return errors.New("no held issue has a new push, run or answer since it was held")
+}
+
+// newSinceHold reports whether the issue of task (nil: none) has another
+// pushed head, a run asked for or an answered question since hold h began. A
+// hold that did not record its start knows of answers only. A needsInput hold
+// whose newest run brought nothing (inputUnchanged) has nothing new.
+func newSinceHold(h *aiv1.ItemHold, task *aiv1.AgentTask) bool {
+	if task == nil || h.Kind == aiv1.PauseCompanionMissing {
+		return false
+	}
+	head, request := task.Status.Run.PushedSHA, task.Spec.RunRequest
+	if h.Kind == aiv1.PauseNeedsInput && runIdle(task) && head == h.InputHead && request == h.InputRunRequest {
+		return false
+	}
+	if h.StartRunRequest != 0 && (head != "" && head != h.StartHead || request > h.StartRunRequest) {
+		return true
+	}
+	return slices.ContainsFunc(task.Status.Prompts, func(p aiv1.Prompt) bool {
+		return p.State == aiv1.PromptAnswered && p.Answer != nil && p.Answer.At.After(h.Since.Time)
+	})
+}
+
+// refusedOwnResume is the last check of a resume the pilot queued on its own
+// (a command without an owner): the pause may have changed since, or an owner
+// stopped the pilot (coord, nil: none). A refused one is said in one line on
+// the tracking issue; the caller counts it as handled, so it is not tried
+// again.
+func (a *autopilot) refusedOwnResume(ctx context.Context, coord *aiv1.AgentTask, c aiv1.PilotCommand) (bool, error) {
+	if c.Owner != "" || c.Action.Tool != "resume" {
+		return false, nil
+	}
+	iid := c.Action.IssueIID
+	err := refuseOwnResume(a.st, a.ap, a.tasks, iid)
+	if err == nil && (coord == nil || a.spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged) {
+		err = errors.New("the pilot only proposes now")
+	}
+	if err == nil {
+		return false, nil
+	}
+	a.log.Info("the pilot's own resume is refused", "issue", iid, "reason", err.Error())
+	return true, a.comment(ctx, fmt.Sprintf("🧭 The pilot's %s was not run: %s.", actionName(c.Action), err))
+}

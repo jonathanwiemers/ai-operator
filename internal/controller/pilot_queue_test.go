@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -82,6 +85,32 @@ func TestPilotQueueToolsRunOnceOnAnOwnersYes(t *testing.T) {
 				t.Fatalf("a proposal runs once: %+v → %+v", after, again)
 			}
 		})
+	}
+}
+
+// An owner's yes to a resume of one held issue lets only that one go on, also
+// while the milestone runs.
+func TestPilotResumeOfOneIssueOnAnOwnersYes(t *testing.T) {
+	e := newManagedEnv(t)
+	hold := func(s *aiv1.AgentTaskStatus) {
+		for i := range s.Autopilot.Items[:2] {
+			s.Autopilot.Items[i].State = aiv1.AutopilotItemActive
+			s.Autopilot.Items[i].Hold = &aiv1.ItemHold{Kind: aiv1.PauseCompanion, Reason: "held", Since: metav1.NewTime(e.r.now())}
+		}
+	}
+	e.patchStatus(specTaskName, hold)
+	st := e.task(specTaskName)
+	for iid, want := range map[int64]string{1: "", 7: "#7 is not held"} {
+		if err := validAction(aiv1.PilotAction{Tool: "resume", IssueIID: iid}, st, nil, nil); fmt.Sprint(err) != want && (want != "" || err != nil) {
+			t.Errorf("#%d on a running milestone: %v, want %q", iid, err, want)
+		}
+	}
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+		s.Pilot = &aiv1.PilotStatus{Commands: []aiv1.PilotCommand{{Seq: 1, Action: aiv1.PilotAction{Tool: "resume", IssueIID: 1}, Owner: "alice"}}}
+	})
+	e.reconcile()
+	if c := trackingComments(e); e.heldOf(1) != nil || e.heldOf(2) == nil || !strings.Contains(c, "▶️ #1 goes on: resumed (ended by @") {
+		t.Fatalf("only #1 goes on: %+v\n%s", e.autopilot().Items, c)
 	}
 }
 

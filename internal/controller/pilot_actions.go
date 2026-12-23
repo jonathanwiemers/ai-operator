@@ -43,7 +43,7 @@ var ownerTools = []string{"raiseBudget", "endMilestone", "dropIssue"}
 var answerTools = []string{"unskip", "startAnyway", "markDone"}
 
 // chatTools run when asked for in a problem chat; the rest (spec, rules, decisions, ways out) need an Accept.
-var chatTools = append(slices.Clone(countedTools), "skip", "pause", "resume")
+var chatTools = append(slices.Clone(countedTools), "skip", "pause")
 
 // queueTools go through the tracking issue's commands.
 var queueTools = []string{"rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone"}
@@ -636,6 +636,8 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 				errs[i][j] = fmt.Errorf("`%s` needs an owner's answer", a.Tool)
 			} else if errs[i][j] == nil && p.AcceptedBy == "" && spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged {
 				errs[i][j] = errors.New("the pilot proposes now (`/pilot stop` or `pilot.autonomy`)")
+			} else if errs[i][j] == nil && p.AcceptedBy == "" && a.Tool == "resume" {
+				errs[i][j] = refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID)
 			} else if errs[i][j] == nil && a.Tool == "openIssue" {
 				opened = append(opened, titleKey(a.Title))
 			} else if errs[i][j] == nil && (a.Tool == "unskip" || a.Tool == "markDone" || queueIssue(st, a)) {
@@ -1071,6 +1073,9 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		}
 	case "pause", "resume":
 		s = fmt.Sprintf("**%s** autopilot", a.Tool)
+		if a.Tool == "resume" && a.IssueIID != 0 {
+			s = fmt.Sprintf("**resume** #%d: its hold ends and it goes on", a.IssueIID)
+		}
 	case "revisit":
 		s = fmt.Sprintf("**revisit** %s, asking for: %s", inertLine(a.Decision, 40), inertLine(a.Note, 2000))
 	case "openIssue":

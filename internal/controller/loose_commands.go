@@ -96,6 +96,12 @@ func (a *autopilot) loosePilotCommands(ctx context.Context) error {
 		if c.Seq <= a.ap.LastPilotCommand {
 			continue
 		}
+		if refused, err := a.refusedOwnResume(ctx, a.pilotTask, c); err != nil {
+			return err
+		} else if refused {
+			a.ap.LastPilotCommand = c.Seq
+			continue
+		}
 		word, arg := strings.ToLower(c.Action.Tool), fmt.Sprintf("#%d", c.Action.IssueIID)
 		if word == "skip" {
 			word = "drop"

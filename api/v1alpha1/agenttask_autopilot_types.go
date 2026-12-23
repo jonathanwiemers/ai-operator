@@ -722,6 +722,15 @@ type ItemHold struct {
 	// Since is when the hold started.
 	Since metav1.Time `json:"since"`
 
+	// StartHead and StartRunRequest are the issue's pushed head and its
+	// implement task's spec.runRequest at Since: another head or a higher
+	// request is new since the hold began. StartRunRequest is 0 when they
+	// were not recorded (no task yet, or a hold from before the fields).
+	// +optional
+	StartHead string `json:"startHead,omitempty"`
+	// +optional
+	StartRunRequest int64 `json:"startRunRequest,omitempty"`
+
 	// ResumeWhenReady: the hold is over the item's run, review or CI, so a
 	// later run that passes the merge gate ends it.
 	// +optional
