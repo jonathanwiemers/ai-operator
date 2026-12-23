@@ -671,6 +671,8 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		out, err = r.runPilot(ctx, gl, task, project, spec)
 	case task.Spec.Type == aiv1.TaskTypeDependencies:
 		out, err = r.runAssess(ctx, gl, task, project, spec)
+	case task.Spec.Type == aiv1.TaskTypeLessons:
+		out, err = r.runLessons(ctx, gl, task, spec)
 	default:
 		err = fmt.Errorf("unknown task type %q", task.Spec.Type)
 	}

@@ -1688,6 +1688,34 @@ figures per prompt and guide version, the newest 20 of each, have no ref:
 they belong to no milestone. Items in fewer than 3 milestones
 (`MinMilestones`) after the cut give `ErrNotEnoughEvidence`.
 
+### Lessons run
+
+`runLessons` (`internal/runner/lessons.go`) turns the digest in
+`spec.lessons` into `status.lessons`. It checks out the default branch with
+no push policy and makes one read-only call of kind `lessons` on the role
+`spec.lessons.agent`. The call may spend `spec.lessons.maxUSD`, or the
+role's `maxBudgetUSD` when that is lower. Afterwards it resets the checkout.
+It posts nothing to GitLab.
+
+The prompt (`lessons_prompt.go`) holds the repository's `CLAUDE.md`, the
+roles' instructions, the past titles and the digest, each between tags its
+text cannot close. The built-in spec, implement and review prompts are in it
+only with `operatorTarget`.
+
+`lessons.Check` (`internal/lessons/check.go`) then decides what is kept, as
+the answer is untrusted. A dropped proposal leaves one reason in
+`status.lessons.dropped` and in the run's summary. It checks the lengths and
+the metric, that the evidence is in the digest and spans 3 milestones, that
+the title is new, and that the place is allowed: Markdown guidance or a
+role's `instructions` for `repo`, `prompt:<role>` for `operator`. Settings,
+hooks and other files that can run code are no such place, because an
+accepted proposal can merge without a second approval.
+
+A usage limit defers the run like any other. A call that fails, stops at its
+budget or answers without JSON fails the run and leaves `status.lessons` as
+it was, so `request` tells which run a result belongs to. A run that starts
+again after it wrote its result does not call again.
+
 ## GitLab rate limit
 
 All GitLab API traffic of the operator, the runner pods and the UI server
