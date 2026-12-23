@@ -211,7 +211,7 @@ func TestPromptAssessmentOfAPauseCarriesItsIssue(t *testing.T) {
 	} {
 		st.Status.Autopilot = &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, Items: c.items}
 		p := aiv1.PilotProposal{Source: c.key, Trigger: c.trigger, Kind: c.kind, Question: "what now?", Options: options}
-		if q := e.r.optionsPrompt(e.ctx, e.gl, &project, project.Spec, st, tasks, nil, p); q.Source.IssueIID != c.want {
+		if q := e.r.optionsPrompt(e.ctx, e.gl, &project, project.Spec, st, tasks, nil, p, nil); q.Source.IssueIID != c.want {
 			t.Errorf("%s: issue %d, want %d", c.name, q.Source.IssueIID, c.want)
 		}
 	}

@@ -201,6 +201,10 @@ type Prompt struct {
 	// comment that mirrors the prompt does not.
 	// +optional
 	Quiet bool `json:"quiet,omitempty"`
+	// TriesUsed: the pilot had used up its tries on the problem when it was
+	// posted; its context starts with what was tried.
+	// +optional
+	TriesUsed bool `json:"triesUsed,omitempty"`
 	// +optional
 	State PromptState `json:"state,omitempty"`
 	// +optional

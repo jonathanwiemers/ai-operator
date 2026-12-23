@@ -30,37 +30,64 @@ import (
 // the main-red lane (lane: the autopilot milestone that drives the main-red
 // issue) a red or flaky default branch, so the owners get one prompt for it;
 // and a stalled run of an Implement task, with its evidence from stalls (by
-// issue IID; nil or no entry: status only). tries are the pilot's: once those
-// of a problem started again, its keys are new.
+// issue IID; nil or no entry: status only). ps is the pilot's status: a problem
+// with tries is a new event after each of them, once it had its effect and did
+// not help (tryOver), and says what was tried; until then it is no event.
 func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUntil time.Time, st *aiv1.AgentTask, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, lane bool,
-	stalls map[int64]stallEvidence, tries map[string]aiv1.PilotTries, now time.Time) []aiv1.PilotEvent {
+	stalls map[int64]stallEvidence, ps *aiv1.PilotStatus, now time.Time) []aiv1.PilotEvent {
+	if ps == nil {
+		ps = &aiv1.PilotStatus{}
+	}
 	var out []aiv1.PilotEvent
+	again := map[string]string{} // the problems of the events after a try, by event key
+	// about adds ev, about the problem of kind of its issue.
+	about := func(ev aiv1.PilotEvent, kind string) {
+		key := problemKey(ev.IssueIID, kind)
+		t := triesOn(ps.Tries, key, 0)
+		over := tryOver(spec, st, tasks[ev.IssueIID], t, ev.IssueIID, kind, now)
+		seq := t.Seq
+		if strings.HasPrefix(ev.Key, aiv1.FlakyEventPrefix) && len(t.Actions) > 0 && !handedOver(t, ev.IssueIID) && ps.Tries[key].Seq == 0 {
+			seq = 0 // the tries on another flaky job
+		}
+		if seq > 0 {
+			// What is accepted runs at the end of the poll (runAccepted).
+			if !over || len(ps.Accepted) > 0 {
+				return
+			}
+			ev.Key = againKey(ev.Key, seq)
+			again[ev.Key] = key
+		}
+		ev.Tried, ev.LastLook = triedLines(t, over), triesUsed(t, spec.Pilot.MaxTriesPerProblem)
+		out = append(out, ev)
+	}
 	add := func(kind string, iid int64, text string) {
 		ev := aiv1.PilotEvent{Key: fmt.Sprintf("%s/%d/", kind, iid), IssueIID: iid, Text: text}
-		// Before the head, which ends the key (pauseOver, ciHoldLifted).
-		if n := tries[problemKey(iid, problem.Kind(st, tasks[iid], iid))].ResetSeq; n > 0 && kind != "rereview" {
-			ev.Key += fmt.Sprintf("%d/", n)
-		}
 		if t := tasks[iid]; t != nil {
 			ev.Key += t.Status.Run.PushedSHA
 			if ci := t.Status.CI; ci != nil && (ci.State == aiv1.CIStateFailed || ci.State == aiv1.CIStateBaseFailing) {
 				ev.PipelineID = ci.PipelineID
 			}
 		}
-		out = append(out, ev)
+		if kind == "rereview" { // no problem, so nothing was tried
+			out = append(out, ev)
+			return
+		}
+		about(ev, problem.Kind(st, tasks[iid], iid))
 	}
 	// A pause over an issue and its needs-input label are one event, with
 	// the pause's text. A milestone whose planning never ran (it waits for
 	// its turn) has nothing to assess and does not stall: its pause wakes
-	// nobody, and the owners can still talk to the pilot.
-	if ap := st.Status.Autopilot; ap != nil && ap.Phase == aiv1.AutopilotPaused && (st.Spec.Type == aiv1.TaskTypeQueue || !specNeverRan(st)) {
+	// nobody, and the owners can still talk to the pilot. Nor does one that is
+	// stuck on held issues without a try left: each has its last look.
+	if ap := st.Status.Autopilot; ap != nil && ap.Phase == aiv1.AutopilotPaused && (st.Spec.Type == aiv1.TaskTypeQueue || !specNeverRan(st)) &&
+		!stuckOnUsedTries(ap, ps.Tries, spec.Pilot.MaxTriesPerProblem) {
 		kind := "stuck"
 		if ap.PausedFor == 0 {
 			kind = "pause-" + hashString(ap.PausedReason)
 		}
 		add(kind, ap.PausedFor, "Autopilot paused: "+ap.PausedReason)
 		if ev, ok := stalledEvent(spec, ap, tasks, now); ok {
-			out = append(out, ev)
+			about(ev, problem.Kind(st, tasks[ev.IssueIID], ev.IssueIID))
 		}
 	}
 	// A held issue is an event like a pause over it, with the same key, so
@@ -104,11 +131,12 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 		}
 		if t.Spec.Type == aiv1.TaskTypeImplement {
 			if ev, ok := runStalledEvent(iid, t, stalls[iid], now); ok {
-				out = append(out, ev)
+				about(ev, string(aiv1.PauseStalled))
 			}
 		}
 		switch b := t.Status.Blocked; {
 		case b != nil && b.Reason == aiv1.BlockGitLab:
+			// Keyed by its time, which gitLabPattern reads: each is new.
 			out = append(out, gitLabEvent(iid, t))
 		case b != nil && (b.Reason == aiv1.BlockInfra || b.Reason == aiv1.BlockQuota):
 			text := fmt.Sprintf("#%d is blocked (%s): %s", iid, b.Reason, b.Message)
@@ -130,18 +158,56 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 	switch {
 	case mh == nil || !st.Spec.Autopilot || !lane:
 	case mh.State == aiv1.MainHealthRed && mh.IssueIID != 0:
-		out = append(out, aiv1.PilotEvent{Key: fmt.Sprintf("%s%d", aiv1.MainRedEventPrefix, mh.IssueIID), IssueIID: mh.IssueIID, PipelineID: mh.PipelineID,
-			Text: fmt.Sprintf("The default branch is red (#%d): %s", mh.IssueIID, strings.Join(mh.FailedJobs, ", "))})
+		about(aiv1.PilotEvent{Key: fmt.Sprintf("%s%d", aiv1.MainRedEventPrefix, mh.IssueIID), IssueIID: mh.IssueIID, PipelineID: mh.PipelineID,
+			Text: fmt.Sprintf("The default branch is red (#%d): %s", mh.IssueIID, strings.Join(mh.FailedJobs, ", "))}, string(aiv1.PauseMainRed))
 	case mh.State == aiv1.MainHealthFlaky && len(mh.Flaky) > 0:
 		for _, f := range mh.Flaky {
-			out = append(out, flakyEvent(mh.PipelineID, f))
+			about(flakyEvent(mh.PipelineID, f), string(aiv1.PauseMainRed))
 		}
 	case mh.State == aiv1.MainHealthFlaky:
-		out = append(out, aiv1.PilotEvent{Key: fmt.Sprintf("%s%d", aiv1.FlakyEventPrefix, mh.PipelineID), PipelineID: mh.PipelineID,
-			Text: "Jobs of the default branch passed only on retry: " + strings.Join(mh.FailedJobs, ", ")})
+		about(aiv1.PilotEvent{Key: fmt.Sprintf("%s%d", aiv1.FlakyEventPrefix, mh.PipelineID), PipelineID: mh.PipelineID,
+			Text: "Jobs of the default branch passed only on retry: " + strings.Join(mh.FailedJobs, ", ")}, string(aiv1.PauseMainRed))
 	}
+	// After a try one event says that the problem is still there, the most
+	// telling one, so the owners are asked once.
+	all := slices.Clone(out)
+	out = slices.DeleteFunc(out, func(ev aiv1.PilotEvent) bool {
+		key, ok := again[ev.Key]
+		return ok && slices.ContainsFunc(all, func(o aiv1.PilotEvent) bool { return again[o.Key] == key && vague(o.Key) < vague(ev.Key) })
+	})
 	slices.SortStableFunc(out, func(a, b aiv1.PilotEvent) int { return strings.Compare(a.Key, b.Key) })
 	return slices.CompactFunc(out, func(a, b aiv1.PilotEvent) bool { return a.Key == b.Key })
+}
+
+// vague ranks an event key by how little it says about its problem: a block or
+// the stalled run itself, then a hold or label, then an unchanged pause.
+func vague(key string) int {
+	switch {
+	case strings.HasPrefix(key, aiv1.StalledEventPrefix):
+		return 2
+	case strings.HasPrefix(key, "stuck/"):
+		return 1
+	}
+	return 0
+}
+
+// stuckOnUsedTries reports whether ap is paused stuck and each of its active
+// issues is held with no try left, so that no other assessment can help.
+func stuckOnUsedTries(ap *aiv1.AutopilotStatus, tries map[string]aiv1.PilotTries, limit int32) bool {
+	if ap.PauseKind != aiv1.PauseStuck || ap.PausedFor != 0 {
+		return false
+	}
+	held := 0
+	for _, it := range ap.Items {
+		if it.State != aiv1.AutopilotItemActive {
+			continue
+		}
+		if it.Hold == nil || !triesUsed(tries[problemKey(it.IID, string(it.Hold.Kind))], limit) {
+			return false
+		}
+		held++
+	}
+	return held > 0
 }
 
 // specNeverRan reports whether spec task st has never finished a planning
@@ -223,8 +289,11 @@ func (r *AgentProjectReconciler) stallEvidenceOf(ctx context.Context, gl gitlab.
 	for iid, t := range tasks {
 		is, ok := issues[iid]
 		ev, stalled := runStalledEvent(iid, t, stallEvidence{}, r.now())
-		if !stalled || t.Spec.Type != aiv1.TaskTypeImplement || !ok || !inPilotScope(st, is) ||
-			coord.Status.Pilot != nil && slices.Contains(coord.Status.Pilot.Events, ev.Key) {
+		if !stalled || t.Spec.Type != aiv1.TaskTypeImplement || !ok || !inPilotScope(st, is) {
+			continue
+		}
+		key := againKey(ev.Key, triesOn(pilotTries(coord), problemKey(iid, string(aiv1.PauseStalled)), 0).Seq)
+		if coord.Status.Pilot != nil && slices.Contains(coord.Status.Pilot.Events, key) {
 			continue
 		}
 		var e stallEvidence
@@ -286,7 +355,7 @@ const maxPilotEvents = 100
 // request. It remembers every key it handed over, also after the event
 // ended: an event that comes back with the same key (a label toggled, a
 // pause resumed and set again) wakes nobody, so nobody can run up pods by
-// flapping a label.
+// flapping a label. A new head, reason, try or owner's action is a new key.
 func (r *AgentProjectReconciler) wakePilot(ctx context.Context, coord *aiv1.AgentTask, events []aiv1.PilotEvent) error {
 	// Messages may have been handed to it in this poll.
 	if err := r.Get(ctx, client.ObjectKeyFromObject(coord), coord); err != nil {

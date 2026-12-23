@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -45,20 +44,24 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		// The agent's questions are answered on its task (answerQuestion).
 		return fmt.Sprintf("%s is a question of the agent; answer it on its task.", p.ID), false, nil
 	}
-	acted := func(action string) {
-		r.ownerActed(ctx, st, coord, p.Source.IssueIID, store.CaseAction{Key: promptKey(st, p, msg), Actor: who, Action: action, Hint: cmd.Text})
+	did := store.CaseAction{Key: promptKey(st, p, msg), Actor: who, Hint: cmd.Text}
+	// An answer that runs nothing leaves the pilot's tries as they are: else it
+	// would look again at once at what the owner is deciding about.
+	said := func() {
+		did.By, did.Action = store.CaseByOwner, "answer"
+		r.acted(st, p.Source.IssueIID, did)
 	}
 	if cmd.Text != "" && p.Source.Kind == aiv1.PromptRevisit {
 		reply, added, err := r.addFromAnswer(ctx, st, p.ID, revisitFromAnswer(p.Source.Key, cmd.Text), "the option from your answer")
 		if added {
-			acted("answer")
+			said()
 		}
 		return reply, err == nil, err
 	}
 	if cmd.Text != "" {
 		reply, queued, err := r.queueRefine(ctx, coord, p, who, msg, cmd.Text)
 		if queued {
-			acted("answer")
+			said()
 		}
 		return reply, queued, err
 	}
@@ -105,10 +108,18 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return refused, false, nil
 	}
 	log.FromContext(ctx).Info("prompt answered", "task", st.Name, "prompt", p.ID, "option", o.ID, "by", who, "via", via)
-	acted(optionAction(o))
 	label := textutil.Truncate(o.Label, aiv1.MaxPromptOptionLabel)
 	if len(o.Actions) == 0 {
+		said()
 		return fmt.Sprintf("%s answered: %s.", p.ID, label), true, nil
+	}
+	did.Action = optionAction(o)
+	r.ownerActed(ctx, st, coord, p.Source.IssueIID, did)
+	if p.Source.Kind == aiv1.PromptMainHealth && p.Source.IssueIID != 0 {
+		// What the pilot tried on the branch may count against the milestone.
+		if err := r.restartTries(ctx, st, coord, 0); err != nil {
+			log.FromContext(ctx).Info("the pilot's tries on the default branch do not start again", "prompt", p.ID, "error", err.Error())
+		}
 	}
 	accepted := aiv1.PilotProposal{Prompt: p.ID, Summary: label, Actions: slices.Clone(o.Actions), AcceptedBy: who, Source: p.Source.Key,
 		State: aiv1.PilotState(st, tasks, o.Actions), Trigger: p.Source.IssueIID}
@@ -128,8 +139,8 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 	return fmt.Sprintf("%s answered: %s. The outcome follows on the prompt.", p.ID, label), true, nil
 }
 
-// optionAction names the choice of o on a case: the tools of its actions,
-// each once, or "answer" without any.
+// optionAction names the choice of o, which has actions, on a case: their
+// tools, each once.
 func optionAction(o *aiv1.PromptOption) string {
 	var tools []string
 	for _, a := range o.Actions {
@@ -137,7 +148,7 @@ func optionAction(o *aiv1.PromptOption) string {
 			tools = append(tools, a.Tool)
 		}
 	}
-	return cmp.Or(strings.Join(tools, ", "), "answer")
+	return strings.Join(tools, ", ")
 }
 
 // queueRefine hands an owner's free text on the open action prompt p, of

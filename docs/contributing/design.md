@@ -496,8 +496,8 @@ tool `restartRun` (managed autonomy, or proposed) rechecks
 `Stalled=True` on execute and refuses with "the run is moving again"
 otherwise; the pilot system prompt has a short runbook (silent mechanical
 step → restart; long silent agent step → read the last tool use first;
-pending or crash loop → restart once, then escalate). When interventions
-on the issue's head are used up and the task is stalled again, or
+pending or crash loop → restart once, then escalate). When the tries
+on the problem are used up and the task is stalled again, or
 `MaxInterruptions` is reached, autopilot pauses with kind `stalled`; the
 pause reason holds the evidence without the logs (those stay in the Desk).
 Resume after Desk chat `restart` (the task's *Restart run* button; not a
@@ -1271,9 +1271,10 @@ The other actions (`case_remedies.go`):
   request's `merge_user`, else empty.
 
 `ownerActed` also starts the pilot's tries on that issue again, for every kind
-of problem (`restartTries`): count 0, no actions, `seq` one step on. `resetSeq`
-stays, so the pilot is not woken by it. A failed write is logged and never fails
-the command.
+of problem (`restartTries`): count 0, no actions, `seq` one step on, so the
+pilot [looks again](#looking-again-after-a-try) if what the owner did does not
+help. An answer to a prompt that runs nothing ("Do nothing", free text) is
+recorded without that. A failed write is logged and never fails the command.
 
 Both tables expire with the history retention.
 
@@ -3210,8 +3211,7 @@ counted interventions; more tools are later steps of
   and on the main-red lane only (the autopilot milestone that drives the
   main-red issue, so the owners get one prompt) a red default branch with
   its issue or a flaky one (`status.mainHealth`). Each has a key: `stuck/<issue>/<head>`
-  (a pause or hold over the issue and its needs-input label are one event,
-  so `maxInterventionsPerIssue` counts holds like pauses),
+  (a pause or hold over the issue and its needs-input label are one event),
   `infra|quota/<issue>/<head>`, `rereview/<issue>/<head>`, `pause-<reason hash>/0/` for a pause over no
   issue, `main-red/<issue>`, `flaky/<pipeline>/<flaky issue>` (its text
   names the failing tests and ends with the failed attempt's log tail, cut
@@ -3222,7 +3222,8 @@ counted interventions; more tools are later steps of
   `Coordinate` task remembers the keys handed over, those that hold first,
   then up to 100 that ended: a key wakes the pilot once, also when its event
   ends and comes back (a label or a pause flapped), so nobody can run up
-  pods that way; a new head or a new reason is a new key. A key still in
+  pods that way; a new head, a new reason or a
+  [failed try](#looking-again-after-a-try) is a new key. A key still in
   the spec is not handed over again, in case the status patch failed after
   the update, and an assessed event leaves the spec only once the status
   has its key. A pilot created in a poll hears of the events from the next
@@ -3493,29 +3494,54 @@ counted interventions; more tools are later steps of
   `instruct` without owner text, `openIssue`, `fixFlaky`, `retryPipeline`, `retryJobs`, `rebase`, `mergeBase`,
   `restartRun` while its task is `Stalled=True`) out of the runs' proposals
   whose state still holds (a stale one is posted whole and expires like any
-  proposal), while their issue has interventions left: `status.pilot.interventions`
+  proposal), while their problem has tries left: `status.pilot.tries`
   counts by issue IID (an `openIssue` by the proposal's `trigger`, the
   issue of its event or message, `0` for the milestone; a `fixFlaky` or `retryPipeline` by
-  `0`) and head, reset
-  when the head moves, at most `pilot.maxInterventionsPerIssue`. They go to
+  `0`) and kind of problem, on any head, at most `pilot.maxTriesPerProblem`, and
+  the same action with the same hint once. `triesOn` adds up what counts against
+  the default branch's issue and against `0`: one problem. They go to
   `status.pilot.accepted` with no `acceptedBy`, in the same locked patch as
   the counts, and `runAccepted` runs them at the end of the poll (refused,
-  and their interventions given back, when the pilot was stopped meanwhile
+  and their tries given back, when the pilot was stopped meanwhile
   or they are no longer valid, e.g. a `restartRun` whose task is no longer
   stalled: "the run is moving again", or interrupted `MaxInterruptions` times) and posts an audit comment instead of an
   outcome: summary, `why` (classification and evidence, or the message,
-  recorded by the runner), the actions and the interventions left, inert
+  recorded by the runner), the actions and the tries left, inert
   and without mentions. The rest is posted as a proposal, with its state
   recomputed for the actions left. A proposal marked `quiet` (written by
   runs before assessment prompts) gets the owners mentioned in the
   proposal the operator posts (also when an owner said `/pilot stop` in
-  between), or, when nothing of it would run, in a short comment. Interventions count attempts: an action that fails while it
-  runs keeps its count, and the milestone's (`0`) has no head, so it is a
-  cap for the milestone's life. A failed status patch
+  between), or, when nothing of it would run, in a short comment. An action that fails without effect gives its try back too
+  (`refund`). A failed status patch
   restores the object, so nothing of it is used later in the poll. Every action the pilot starts, except an
   owner's own words, sets `spec.source.pilotRun` to its run request; the
   runner keeps `status.run.ciRound` on a push of that request instead of
   starting over (`ciRound` in `internal/runner/implement.go`).
+* <a id="looking-again-after-a-try"></a>**Looking again after a try** (`internal/controller/pilot_look.go`). The key of
+  an event about a problem ends with `~<seq>` once `status.pilot.tries` has a
+  `seq` for its issue, e.g. `stuck/4/<head>~2`. It is the sum over all kinds of
+  problem of the issue (`triesOn`; the default branch counts apart), as a failed
+  try can turn red CI into a failed run. `tried` and the check for repeats cover
+  all kinds too; the limit counts per kind. Only a try, an owner's action and a
+  problem that returns after 24 hours without it move `seq`, and a refused action
+  gives its step back, so a problem costs one assessment per try plus one, until
+  an owner acts. Whatever compares a key takes it from `eventBase`, without
+  the suffix. `rereview`, `budget-alert` and `gitlab` keys have none.
+  * *When:* the event is left out until the try is over (`tryOver`): no run
+    pending or running, pipelines final, no rebase in progress, no queue command
+    or accepted action waiting. A restarted run is over once it stalls anew or is
+    still marked stalled after 5 minutes. A fix of the default branch is over
+    only when it failed, and a pipeline the pilot ran again once GitLab says so
+    (`mainRetryRuns`), as main health does not change meanwhile.
+  * *Once:* after a try, only the most telling event of a problem stays (block or
+    stalled run, then hold or label, then unchanged pause). A stuck pause whose
+    held issues have no try left has no event of its own.
+  * *What was tried:* `tried` has one line per try, 2 kB at most, which the
+    assessment prompt shows as untrusted data and asks for something else. On the
+    `lastLook` nothing more runs on its own. The prompt to the owners then starts
+    with "Already tried" and has `triesUsed`.
+  * *No second message:* `escalate` waits for the last look and posts nothing
+    while each held issue has such a prompt, open or answered since the last try.
 * **Standing rules** (`internal/rules`, `internal/controller/pilot_rules.go`,
   `internal/runner/pilot_rules.go`). Lines `/agent rule R<n>: <kind> <text>`
   of the milestone description. `rules.Spec` leaves them out, with the

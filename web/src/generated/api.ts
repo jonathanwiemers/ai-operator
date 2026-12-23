@@ -6134,7 +6134,8 @@ export interface PilotProposal {
  */
 export interface PilotEvent {
   /**
-   * Key identifies the event: it wakes the pilot once.
+   * Key identifies the event: it wakes the pilot once. After a try that did
+   * not help it ends with "~<n>", the steps (PilotTries.Seq) on its issue.
    */
   key: string;
   /**
@@ -6155,6 +6156,19 @@ export interface PilotEvent {
    * Request is the run request that assesses it.
    */
   request: number /* int64 */;
+  /**
+   * Tried are the pilot's own actions on the problem so far, oldest first,
+   * one line each with its hint and how it ended: 2 KB at most. Untrusted.
+   * +optional
+   * +kubebuilder:validation:MaxItems=20
+   */
+  tried?: string[];
+  /**
+   * LastLook is true when the pilot has no try left: this assessment only
+   * asks the owners.
+   * +optional
+   */
+  lastLook?: boolean;
 }
 /**
  * PilotMessage is a comment addressed to the pilot.
@@ -6572,7 +6586,8 @@ export interface PilotTries {
    */
   count: number /* int32 */;
   /**
-   * LastAt is the time of the last try.
+   * LastAt is the time of the last try, or of the owner's action that
+   * started the tries again.
    * +optional
    */
   lastAt?: string;
@@ -6582,17 +6597,12 @@ export interface PilotTries {
    */
   goneAt?: string;
   /**
-   * Seq grows with each try, and when the tries start again.
+   * Seq grows with each try, when an owner acts, and when the problem returns
+   * after its tries started again. The keys of the issue's events end with the
+   * sum over its kinds of problem ("~2"), so each step wakes the pilot once.
    * +optional
    */
   seq?: number /* int64 */;
-  /**
-   * ResetSeq is Seq when the tries last started again after a day without
-   * the problem, 0 when they never did. It is part of the problem's event keys, so a problem that returns
-   * wakes the pilot.
-   * +optional
-   */
-  resetSeq?: number /* int64 */;
   /**
    * Actions are those that ran for the problem, oldest first, the newest
    * MaxPilotTriedActions: none of them runs again.
@@ -8783,6 +8793,12 @@ export interface Prompt {
    * +optional
    */
   quiet?: boolean;
+  /**
+   * TriesUsed: the pilot had used up its tries on the problem when it was
+   * posted; its context starts with what was tried.
+   * +optional
+   */
+  triesUsed?: boolean;
   /**
    * +optional
    */

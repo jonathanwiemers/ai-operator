@@ -130,7 +130,7 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 			continue
 		}
 		if len(p.Options) > 0 {
-			q, err := r.addPrompt(ctx, gl, st, st, r.optionsPrompt(ctx, gl, project, spec, st, tasks, opened, p))
+			q, err := r.addPrompt(ctx, gl, st, st, r.optionsPrompt(ctx, gl, project, spec, st, tasks, opened, p, ps.Tries))
 			if err != nil {
 				return "", err
 			}
@@ -166,7 +166,7 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 			log.FromContext(ctx).Info("the pilot's proposal was made on a state that is gone", "task", coord.Name, "source", p.Source)
 			continue
 		}
-		q, err := r.addPrompt(ctx, gl, st, st, proposalPrompt(st, tasks, p, valid, notes, fromRun))
+		q, err := r.addPrompt(ctx, gl, st, st, proposalPrompt(spec, st, tasks, p, valid, notes, fromRun, ps.Tries, r.now()))
 		if err != nil {
 			return "", err
 		}
@@ -236,8 +236,9 @@ func ownWords(m aiv1.ChatMessage, p aiv1.PilotProposal) bool {
 // the operator runs (valid), B does nothing. Its context is why p was made
 // and notes, the lines of all its actions. fromRun: a run of the pilot made
 // p and mentioned the owners itself unless p is Quiet; the operator's own
-// proposals mention nobody.
-func proposalPrompt(st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p aiv1.PilotProposal, valid []aiv1.PilotAction, notes []string, fromRun bool) aiv1.Prompt {
+// proposals mention nobody. tries are the pilot's (alreadyTried).
+func proposalPrompt(spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p aiv1.PilotProposal, valid []aiv1.PilotAction, notes []string, fromRun bool,
+	tries map[string]aiv1.PilotTries, now time.Time) aiv1.Prompt {
 	summary := strings.Join(strings.Fields(p.Summary), " ")
 	if summary == "" {
 		summary = "The pilot proposes this."
@@ -249,15 +250,20 @@ func proposalPrompt(st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p aiv1.
 	if p.Context != "" { // why the pilot does not run it itself (manage)
 		evidence = p.Context + "\n\n" + evidence
 	}
+	tried, used := "", false
+	if fromRun {
+		tried, used = alreadyTried(spec, st, tasks, tries, p, p.Trigger, now)
+	}
 	q := aiv1.Prompt{
 		Source:   aiv1.PromptSource{Kind: aiv1.PromptProposal, IssueIID: p.Trigger, Key: p.Source},
 		Question: textutil.Truncate(summary, aiv1.MaxPromptQuestion-len("…")),
-		Context:  textutil.Truncate(evidence, aiv1.MaxPromptContext-len("…")),
+		Context:  textutil.Truncate(tried+evidence, aiv1.MaxPromptContext-len("…")),
 		Options: []aiv1.PromptOption{
 			{ID: "A", Label: "Do it", Detail: textutil.Truncate(summary, aiv1.MaxPromptOptionDetail-len("…")), Actions: valid, Recommended: true},
 			{ID: "B", Label: "Do nothing"},
 		},
-		Quiet: !fromRun || !p.Quiet,
+		Quiet:     !fromRun || !p.Quiet,
+		TriesUsed: used,
 	}
 	q.PilotState = proposalState(st, tasks, q)
 	return q
@@ -276,9 +282,9 @@ func optionsKind(k aiv1.PromptKind) aiv1.PromptKind {
 // whose actions the operator runs (validOptions). When none is left, the
 // owners still get the question, with "Look into it myself" and "Do
 // nothing" and why the pilot's options went. A run never mentioned the
-// owners for it, so the comment does.
+// owners for it, so the comment does. tries are the pilot's (alreadyTried).
 func (r *AgentProjectReconciler) optionsPrompt(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, opened []string, p aiv1.PilotProposal) aiv1.Prompt {
+	st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, opened []string, p aiv1.PilotProposal, tries map[string]aiv1.PilotTries) aiv1.Prompt {
 	question := strings.Join(strings.Fields(p.Question), " ")
 	if question == "" {
 		question = "What should happen next?"
@@ -286,13 +292,14 @@ func (r *AgentProjectReconciler) optionsPrompt(ctx context.Context, gl gitlab.AP
 	q := aiv1.Prompt{
 		Source:   aiv1.PromptSource{Kind: optionsKind(p.Kind), IssueIID: p.Trigger, Key: p.Source},
 		Question: textutil.Truncate(question, aiv1.MaxPromptQuestion-len("…")),
-		Context:  textutil.Truncate(p.Context, aiv1.MaxPromptContext-len("…")),
 		Options:  slices.Clone(p.Options),
 	}
 	// A pause's assessment belongs to the problem of the issue it holds up.
 	if q.Source.IssueIID == 0 && q.Source.Kind == aiv1.PromptAssessment && pauseSource(p.Source) {
 		q.Source.IssueIID = aiv1.ProblemIssue(st.Status.Autopilot)
 	}
+	q.Context, q.TriesUsed = alreadyTried(spec, st, tasks, tries, p, q.Source.IssueIID, r.now())
+	q.Context = textutil.Truncate(q.Context+p.Context, aiv1.MaxPromptContext-len("…"))
 	if _, err := r.validOptions(ctx, gl, project, spec, st, tasks, opened, &q, true); err != nil {
 		log.FromContext(ctx).Info("the pilot's options leave nothing the operator runs", "task", st.Name, "source", p.Source, "error", err.Error())
 		q.Options = []aiv1.PromptOption{{ID: "A", Label: "Look into it myself", Recommended: true}, {ID: "B", Label: "Do nothing"}}

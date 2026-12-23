@@ -179,7 +179,7 @@ func pauseEndedBy(p aiv1.Prompt, st *aiv1.AgentTask) aiv1.PauseResolver {
 // pauseSource reports whether the event source (with or without its
 // "event/" prefix) is a pause or stalled event.
 func pauseSource(source string) bool {
-	key := strings.TrimPrefix(source, "event/")
+	key := eventBase(source)
 	return strings.HasPrefix(key, "pause-") || strings.HasPrefix(key, aiv1.StalledEventPrefix)
 }
 
@@ -193,7 +193,7 @@ func pauseOver(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTas
 	}
 	ap := st.Status.Autopilot
 	paused := ap.Phase == aiv1.AutopilotPaused && ap.PausedAt != nil
-	key, _, _ := strings.Cut(strings.TrimPrefix(p.Source.Key, "event/"), "@")
+	key := eventBase(p.Source.Key)
 	switch {
 	case strings.HasPrefix(key, "pause-"):
 		return !paused || !strings.HasPrefix(key, fmt.Sprintf("pause-%s/0/", hashString(ap.PausedReason)))
@@ -219,7 +219,7 @@ func pauseOver(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTas
 // longer held, paused for or in needs-input for red CI. A hold that stays,
 // or comes back for another reason, keeps p.
 func ciHoldLifted(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask) bool {
-	key, _, _ := strings.Cut(strings.TrimPrefix(p.Source.Key, "event/"), "@")
+	key := eventBase(p.Source.Key)
 	iid := p.Source.IssueIID
 	t := tasks[iid]
 	if !strings.HasPrefix(key, "stuck/") || t == nil || p.PostedAt == nil {

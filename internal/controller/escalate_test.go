@@ -227,3 +227,51 @@ func TestEscalateAStalledRunItsRestartDidNotHelp(t *testing.T) {
 		t.Fatalf("sent once: %d comments", n)
 	}
 }
+
+// Owners who were asked with what was tried get no second message; a last look
+// that is still to come, or a prompt that is gone, decides otherwise.
+func TestEscalateNotAfterTheLastPrompt(t *testing.T) {
+	prompt := func(iid int64, change func(*aiv1.Prompt)) aiv1.Prompt {
+		p := aiv1.Prompt{Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: iid}, State: aiv1.PromptOpen, TriesUsed: true,
+			PostedAt: &metav1.Time{Time: time.Date(2026, 11, 30, 3, 40, 0, 0, time.UTC)}}
+		change(&p)
+		return p
+	}
+	open := func(*aiv1.Prompt) {}
+	answered := func(p *aiv1.Prompt) { p.State = aiv1.PromptAnswered }
+	last := metav1.NewTime(time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC))
+	for name, tc := range map[string]struct {
+		prompts []aiv1.Prompt
+		change  func(pilot *aiv1.AgentTask)
+		want    int
+	}{
+		"both are asked about":        {[]aiv1.Prompt{prompt(1, open), prompt(2, open)}, nil, 0},
+		"an owner said do nothing":    {[]aiv1.Prompt{prompt(1, open), prompt(2, answered)}, nil, 0},
+		"one is not":                  {[]aiv1.Prompt{prompt(1, open)}, nil, 1},
+		"a prompt with tries left":    {[]aiv1.Prompt{prompt(1, open), prompt(2, func(p *aiv1.Prompt) { p.TriesUsed = false })}, nil, 1},
+		"superseded":                  {[]aiv1.Prompt{prompt(1, open), prompt(2, func(p *aiv1.Prompt) { p.State = aiv1.PromptSuperseded })}, nil, 1},
+		"answered before the tries":   {[]aiv1.Prompt{prompt(1, open), prompt(2, func(p *aiv1.Prompt) { answered(p); p.PostedAt = &metav1.Time{Time: last.Add(-time.Hour)} })}, nil, 1},
+		"the look is not handed over": {nil, func(p *aiv1.AgentTask) { p.Status.Pilot.Events = []string{"stuck/1/sha-1~3", "stuck/2/sha-2~2"} }, 0},
+		"the look is not over": {nil, func(p *aiv1.AgentTask) {
+			p.Spec.Source.PilotEvents = []aiv1.PilotEvent{{Key: "stuck/2/sha-2~3", Request: 4}}
+			p.Status.Run.ObservedRunRequest = 3
+		}, 0},
+		"its prompt is not posted": {nil, func(p *aiv1.AgentTask) { p.Status.Pilot.Proposed = []aiv1.PilotProposal{{}} }, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEscalateEnv(t)
+			ps := e.a.pilotTask.Status.Pilot
+			ps.Events = []string{"stuck/1/sha-1~3", "stuck/2/sha-2~3"}
+			for key := range ps.Tries {
+				ps.Tries[key] = aiv1.PilotTries{Count: 3, Seq: 3, LastAt: &last}
+			}
+			e.a.st.Status.Prompts = tc.prompts
+			if tc.change != nil {
+				tc.change(e.a.pilotTask)
+			}
+			if n := e.tick(3 * time.Hour); n != tc.want {
+				t.Fatalf("%d comments, want %d", n, tc.want)
+			}
+		})
+	}
+}

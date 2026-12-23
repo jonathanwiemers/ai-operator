@@ -164,7 +164,8 @@ type PilotProposal struct {
 // autopilot pause, an issue that needs input or is blocked by infra or
 // quota, a red or flaky default branch.
 type PilotEvent struct {
-	// Key identifies the event: it wakes the pilot once.
+	// Key identifies the event: it wakes the pilot once. After a try that did
+	// not help it ends with "~<n>", the steps (PilotTries.Seq) on its issue.
 	Key string `json:"key"`
 	// IssueIID is the issue it is about, if any.
 	// +optional
@@ -176,6 +177,15 @@ type PilotEvent struct {
 	Text string `json:"text"`
 	// Request is the run request that assesses it.
 	Request int64 `json:"request"`
+	// Tried are the pilot's own actions on the problem so far, oldest first,
+	// one line each with its hint and how it ended: 2 KB at most. Untrusted.
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Tried []string `json:"tried,omitempty"`
+	// LastLook is true when the pilot has no try left: this assessment only
+	// asks the owners.
+	// +optional
+	LastLook bool `json:"lastLook,omitempty"`
 }
 
 // PilotMessage is a comment addressed to the pilot.
@@ -480,20 +490,18 @@ const (
 type PilotTries struct {
 	// Count is how many tries it used.
 	Count int32 `json:"count"`
-	// LastAt is the time of the last try.
+	// LastAt is the time of the last try, or of the owner's action that
+	// started the tries again.
 	// +optional
 	LastAt *metav1.Time `json:"lastAt,omitempty"`
 	// GoneAt is since when the problem is over, unset while it is there.
 	// +optional
 	GoneAt *metav1.Time `json:"goneAt,omitempty"`
-	// Seq grows with each try, and when the tries start again.
+	// Seq grows with each try, when an owner acts, and when the problem returns
+	// after its tries started again. The keys of the issue's events end with the
+	// sum over its kinds of problem ("~2"), so each step wakes the pilot once.
 	// +optional
 	Seq int64 `json:"seq,omitempty"`
-	// ResetSeq is Seq when the tries last started again after a day without
-	// the problem, 0 when they never did. It is part of the problem's event keys, so a problem that returns
-	// wakes the pilot.
-	// +optional
-	ResetSeq int64 `json:"resetSeq,omitempty"`
 	// Actions are those that ran for the problem, oldest first, the newest
 	// MaxPilotTriedActions: none of them runs again.
 	// +optional

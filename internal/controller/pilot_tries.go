@@ -205,6 +205,9 @@ func (r *AgentProjectReconciler) resetTries(ctx context.Context, gl gitlab.API, 
 			case there && t.GoneAt == nil:
 				continue
 			case there:
+				if t.Count == 0 && len(t.Actions) == 0 && r.now().Sub(t.GoneAt.Time) >= triesQuiet {
+					t.Seq++ // it returned after its tries started again: new to the pilot
+				}
 				t.GoneAt = nil
 			case t.GoneAt == nil:
 				now := metav1.NewTime(r.now())
@@ -217,10 +220,9 @@ func (r *AgentProjectReconciler) resetTries(ctx context.Context, gl gitlab.API, 
 				changed = true
 				continue
 			default:
-				// The entry stays, one step on: a problem that returns is new
-				// to the pilot.
-				t.Count, t.Actions, t.Seq = 0, nil, t.Seq+1
-				t.ResetSeq = t.Seq
+				// Seq moves only when the problem returns: another kind of
+				// problem of the issue may be there, for which this is no news.
+				t.Count, t.Actions = 0, nil
 			}
 			out[key], changed = t, true
 		}
@@ -245,7 +247,9 @@ func (r *AgentProjectReconciler) resetTries(ctx context.Context, gl gitlab.API, 
 
 // restartTries starts the tries on issue iid (0: the milestone) of st again,
 // of every kind of problem, after an owner acted on it: the pilot may run what
-// it ran before. ResetSeq stays, so this wakes nobody by itself. coord is the
+// it ran before, and looks again once what the owner did had its effect and
+// did not help (tryOver). The default branch is one problem (triesOn), so all
+// its tries start again. coord is the
 // poll's copy of the pilot; nil: it is found by name. The write is
 // locked, and tried again on a fresh copy. coord becomes the server's copy, so the poll's later writes do not conflict.
 func (r *AgentProjectReconciler) restartTries(ctx context.Context, st, coord *aiv1.AgentTask, iid int64) error {
@@ -262,12 +266,13 @@ func (r *AgentProjectReconciler) restartTries(ctx context.Context, st, coord *ai
 			return err
 		}
 	}
-	issue := strconv.FormatInt(iid, 10)
+	issue, mainRed := strconv.FormatInt(iid, 10), string(aiv1.PauseMainRed)
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		next, changed := coord.DeepCopy(), false
+		next, changed, now := coord.DeepCopy(), false, metav1.NewTime(r.now())
+		_, branch := pilotTries(next)[problemKey(iid, mainRed)]
 		for key, t := range pilotTries(next) {
-			if of, _, _ := strings.Cut(key, "/"); of == issue {
-				t.Count, t.Actions, t.Seq = 0, nil, t.Seq+1
+			if of, kind, _ := strings.Cut(key, "/"); of == issue || branch && kind == mainRed && (iid == 0 || of == "0") {
+				t.Count, t.Actions, t.Seq, t.LastAt = 0, nil, t.Seq+1, &now
 				next.Status.Pilot.Tries[key], changed = t, true
 			}
 		}

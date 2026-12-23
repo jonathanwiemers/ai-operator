@@ -68,7 +68,7 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 				continue
 			}
 			key := problemOf(a, p, st, tasks)
-			if why := refuseTry(try[key], a, spec.Pilot.MaxTriesPerProblem); why != "" {
+			if why := refuseTry(triesOn(try, key, p.Trigger), a, spec.Pilot.MaxTriesPerProblem); why != "" {
 				left, refused = append(left, a), append(refused, fmt.Sprintf("%s: %s", actionName(a), why))
 				continue
 			}
@@ -140,7 +140,7 @@ func auditNote(spec aiv1.AgentProjectSpec, coord *aiv1.AgentTask, p aiv1.PilotPr
 		case issue == "0":
 			what = "the milestone"
 		}
-		fmt.Fprintf(&b, "Tries left for %s (`%s`): %d of %d.\n", what, kind, max(0, limit-coord.Status.Pilot.Tries[key].Count), limit)
+		fmt.Fprintf(&b, "Tries left for %s (`%s`): %d of %d.\n", what, kind, max(0, limit-triesOn(coord.Status.Pilot.Tries, key, p.Trigger).Count), limit)
 	}
 	fmt.Fprintf(&b, "\nAn owner's `%s stop` makes the pilot propose instead.", spec.Workflow.PilotPrefix)
 	return b.String()

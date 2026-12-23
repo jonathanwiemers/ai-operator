@@ -56,7 +56,7 @@ func TestOwnersCommandStartsThePilotsTriesAgain(t *testing.T) {
 			tries := e.pilot().Status.Pilot.Tries
 			for _, key := range []string{"1/stuck", "1/ciRed"} {
 				got := tries[key]
-				if again := got.Count == 0 && len(got.Actions) == 0 && got.Seq == 3 && got.ResetSeq == 0; again != tc.again {
+				if again := got.Count == 0 && len(got.Actions) == 0 && got.Seq == 3; again != tc.again {
 					t.Errorf("%s: %+v, want started again: %v", key, got, tc.again)
 				}
 			}

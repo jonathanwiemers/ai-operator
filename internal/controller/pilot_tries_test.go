@@ -75,16 +75,16 @@ func TestPilotTriesStartAgainADayAfterTheProblem(t *testing.T) {
 		t.Fatalf("not before a day: %+v", got)
 	}
 	got := step(time.Second, "")
-	if got.Count != 0 || len(got.Actions) != 0 || got.Seq != 3 || got.ResetSeq != 3 || got.GoneAt == nil {
-		t.Fatalf("after a day the tries start again, one step on: %+v", got)
+	if got.Count != 0 || len(got.Actions) != 0 || got.Seq != 2 || got.GoneAt == nil {
+		t.Fatalf("after a day the tries start again: %+v", got)
 	}
 	// Once: later polls write nothing, and a problem that returns is there.
 	version := e.pilot().ResourceVersion
-	if got = step(72*time.Hour, ""); got.Seq != 3 || e.pilot().ResourceVersion != version {
+	if got = step(72*time.Hour, ""); got.Seq != 2 || e.pilot().ResourceVersion != version {
 		t.Fatalf("the reset is written once: %+v", got)
 	}
 	if got = step(time.Hour, aiv1.PauseCIRed); got.GoneAt != nil || got.Count != 0 || got.Seq != 3 {
-		t.Fatalf("the problem returned with all its tries: %+v", got)
+		t.Fatalf("the problem returned with all its tries, one step on: %+v", got)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestPilotTriesOfTheDefaultBranch(t *testing.T) {
 	green := &aiv1.MainHealthStatus{State: aiv1.MainHealthGreen}
 	e.reset(heldBy(""), green, nil)
 	*now = now.Add(24 * time.Hour)
-	if got := e.reset(heldBy(""), green, nil); len(got) != 1 || got["0/mainRed"].Count != 0 || got["0/mainRed"].Seq != 3 {
+	if got := e.reset(heldBy(""), green, nil); len(got) != 1 || got["0/mainRed"].Count != 0 || got["0/mainRed"].Seq != 2 {
 		t.Fatalf("a day after green: %+v", got)
 	}
 }
@@ -246,11 +246,13 @@ func TestPilotWakesForAProblemThatReturnsAfterTheReset(t *testing.T) {
 	e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
 		s.Pilot.Tries = map[string]aiv1.PilotTries{"2/stuck": twoTries()}
 	})
+	e.reconcile() // the look after the second try
+	e.assessed()
 	if flap(23 * time.Hour) {
 		t.Fatalf("back within a day it wakes nobody: %v", e.pilot().Status.Pilot.Events)
 	}
-	if woken, keys := flap(24*time.Hour), e.pilot().Status.Pilot.Events; !woken || !slices.Contains(keys, "stuck/2/3/sha2") {
-		t.Fatalf("back after the reset it wakes the pilot, the number of the reset before the head: %v, %v", woken, keys)
+	if woken, keys := flap(24*time.Hour), e.pilot().Status.Pilot.Events; !woken || !slices.Contains(keys, "stuck/2/sha2~3") {
+		t.Fatalf("back after the reset it wakes the pilot, with the number of the reset: %v, %v", woken, keys)
 	}
 	if flap(time.Hour) {
 		t.Fatalf("flapping it afterwards wakes nobody: %v", e.pilot().Status.Pilot.Events)
@@ -264,8 +266,8 @@ func TestPauseOverWithAResetKey(t *testing.T) {
 	st := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PausedAt: &at, PausedReason: "why"}}}
 	tasks := map[int64]*aiv1.AgentTask{1: {Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{PushedSHA: "sha1"}}}}
 	for key, want := range map[string]bool{
-		"pause-" + hashString("why") + "/0/3/": false, "pause-" + hashString("other") + "/0/3/": true,
-		"stuck/1/3/sha1": false, "stuck/1/3/sha0": true,
+		"pause-" + hashString("why") + "/0/~3": false, "pause-" + hashString("other") + "/0/~3": true,
+		"stuck/1/sha1~3": false, "stuck/1/sha0~3": true,
 	} {
 		p := aiv1.Prompt{Source: aiv1.PromptSource{Key: "event/" + key + "@2", IssueIID: 1}}
 		if got := pauseOver(p, st, tasks); got != want {
@@ -327,7 +329,7 @@ func TestPilotTryOnAProblemThatIsOverStaysADay(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e, now := resetEnv(t)
 			at := metav1.NewTime(now.Add(-gone))
-			e.setTries(map[string]aiv1.PilotTries{"0/mainRed": addTry(aiv1.PilotTries{Seq: 3, ResetSeq: 3, GoneAt: &at}, fix, *now)})
+			e.setTries(map[string]aiv1.PilotTries{"0/mainRed": addTry(aiv1.PilotTries{Seq: 3, GoneAt: &at}, fix, *now)})
 			for _, d := range []time.Duration{0, 2 * time.Hour, 21 * time.Hour} {
 				*now = now.Add(d)
 				got := e.reset(heldBy(""), green, nil)["0/mainRed"]
@@ -336,7 +338,7 @@ func TestPilotTryOnAProblemThatIsOverStaysADay(t *testing.T) {
 				}
 			}
 			*now = now.Add(time.Hour)
-			if got := e.reset(heldBy(""), green, nil)["0/mainRed"]; got.Count != 0 || len(got.Actions) != 0 || got.Seq != 5 {
+			if got := e.reset(heldBy(""), green, nil)["0/mainRed"]; got.Count != 0 || len(got.Actions) != 0 || got.Seq != 4 {
 				t.Fatalf("a day after it the tries start again: %+v", got)
 			}
 		})

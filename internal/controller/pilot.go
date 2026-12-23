@@ -448,7 +448,12 @@ func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, 
 			}
 			if err == nil {
 				stalls := r.stallEvidenceOf(ctx, gl, spec, st, coord, issues, tasks)
-				err = r.wakePilot(ctx, coord, pilotEvents(spec, project.Status.MainHealth, gitLabLimitedUntil(project, r.now()), st, issues, tasks, st == lane, stalls, pilotTries(coord), r.now()))
+				mh := project.Status.MainHealth
+				events := pilotEvents(spec, mh, gitLabLimitedUntil(project, r.now()), st, issues, tasks, st == lane, stalls, coord.Status.Pilot, r.now())
+				if st == lane && mainRetryRuns(ctx, gl, spec, mh, coord.Status.Pilot) {
+					events = slices.DeleteFunc(events, func(ev aiv1.PilotEvent) bool { return strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix) })
+				}
+				err = r.wakePilot(ctx, coord, events)
 			}
 			if err == nil {
 				// The pilot answers at once while a problem waits for an owner.
