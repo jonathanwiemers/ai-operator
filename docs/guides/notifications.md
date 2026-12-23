@@ -30,8 +30,8 @@ their own, so you can pick fewer categories on the phone.
 
 ### Milestone and release notifications
 
-*Milestone started*, *Milestone done* and *Releases* come from the history
-[history events](../reference/status-and-history.md#history-events) the
+*Milestone started*, *Milestone done* and *Releases* come from the
+[history events](../reference/history-events.md) the
 operator records in the research database. Without that database, the dialog shows these three switches
 disabled, with the line "Needs the history database".
 

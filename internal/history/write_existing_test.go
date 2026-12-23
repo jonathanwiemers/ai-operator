@@ -15,13 +15,22 @@ import (
 )
 
 // TestWriteExistingRows covers the error and batch paths shared by
-// writeExisting and writeExistingEvents.
+// writeExisting, writeExistingFindings and writeExistingEvents.
 func TestWriteExistingRows(t *testing.T) {
 	t.Run("calls", func(t *testing.T) {
 		testWriteExistingRows(t, "agent calls", "calls", func(n int) []store.Call {
 			rows := make([]store.Call, n)
 			for i := range rows {
 				rows[i].Key = fmt.Sprintf("c%d", i)
+			}
+			return rows
+		})
+	})
+	t.Run("findings", func(t *testing.T) {
+		testWriteExistingRows(t, "review findings", "findings", func(n int) []store.Finding {
+			rows := make([]store.Finding, n)
+			for i := range rows {
+				rows[i].Key = fmt.Sprintf("f%d", i)
 			}
 			return rows
 		})

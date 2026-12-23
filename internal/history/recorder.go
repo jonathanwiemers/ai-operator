@@ -1,6 +1,6 @@
 // Package history appends what happens in the factory to the research
 // database: transitions of the AgentTasks' status, the GitLab comments the
-// operator reads, and every agent call of the tasks. The UI shows them as
+// operator reads, and every agent call and review finding of the tasks. The UI shows them as
 // the projects' streams and spend. Recording never blocks or fails a
 // reconcile: a full queue or a database outage loses events.
 package history
@@ -33,7 +33,7 @@ type Database interface {
 	Store() *store.Store
 }
 
-// Recorder writes events and agent calls in batches. It is a leader-only
+// Recorder writes events, agent calls and review findings in batches. It is a leader-only
 // runnable: other replicas drop what they record, the leader sees the same
 // changes.
 type Recorder struct {
@@ -43,13 +43,18 @@ type Recorder struct {
 	log          logr.Logger
 	queue        chan store.Event
 	calls        chan store.Call
+	findings     chan store.Finding
 	started      atomic.Bool
 	dropped      atomic.Int64
 	droppedCalls atomic.Int64
+	droppedFinds atomic.Int64
 	notes        *seenNotes
 	// existing returns the calls of every task, written when the recorder
 	// starts: runners append calls while no leader records (Watch sets it).
 	existing func(context.Context) ([]store.Call, error)
+	// existingFindings returns the review findings of every task, written
+	// with the calls when the recorder starts (Watch sets it).
+	existingFindings func(context.Context) ([]store.Finding, error)
 	// existingEvents returns the events every task's status holds as a
 	// list (its call-less checkpoints), written with the calls when the
 	// recorder starts (Watch sets it).
@@ -75,7 +80,8 @@ type Recorder struct {
 // NewRecorder returns a recorder that keeps events and calls for retention.
 func NewRecorder(db Database, retention time.Duration, clk clock.Clock, log logr.Logger) *Recorder {
 	return &Recorder{db: db, retention: retention, clock: clk, log: log,
-		queue: make(chan store.Event, queueSize), calls: make(chan store.Call, queueSize), notes: newSeenNotes(),
+		queue: make(chan store.Event, queueSize), calls: make(chan store.Call, queueSize),
+		findings: make(chan store.Finding, queueSize), notes: newSeenNotes(),
 		snaps: map[snapKey]snapOp{}, decs: map[decKey]store.IssueDecisions{}}
 }
 
@@ -108,6 +114,20 @@ func (r *Recorder) RecordCall(c store.Call) {
 	}
 }
 
+// RecordFinding queues f. It never blocks: without room the finding is
+// dropped.
+func (r *Recorder) RecordFinding(f store.Finding) {
+	if r == nil || !r.started.Load() {
+		return
+	}
+	r.prepareFinding(&f)
+	select {
+	case r.findings <- f:
+	default:
+		r.droppedFinds.Add(1)
+	}
+}
+
 // prepareEvent sets the event's time, if unset, and its expiry.
 func (r *Recorder) prepareEvent(e *store.Event) {
 	if e.At.IsZero() {
@@ -125,9 +145,17 @@ func (r *Recorder) prepare(c *store.Call) {
 	Estimate(c, r.Pricing)
 }
 
-// Start writes the queued events, calls and snapshots until ctx ends, once the
-// database is ready. It first writes the calls and call-less checkpoints of
-// the existing tasks and queues the snapshots of the existing spec tasks.
+// prepareFinding sets the finding's time, if unset, and its expiry.
+func (r *Recorder) prepareFinding(f *store.Finding) {
+	if f.At.IsZero() {
+		f.At = r.clock.Now()
+	}
+	f.ExpiresAt = f.At.Add(r.retention)
+}
+
+// Start writes the queued events, calls, findings and snapshots until ctx
+// ends, once the database is ready. It first writes the calls, findings and
+// call-less checkpoints of the existing tasks and queues the snapshots of the existing spec tasks.
 func (r *Recorder) Start(ctx context.Context) error {
 	r.started.Store(true)
 	defer r.started.Store(false)
@@ -137,12 +165,14 @@ func (r *Recorder) Start(ctx context.Context) error {
 	case <-r.db.Ready():
 	}
 	r.writeExisting(ctx)
+	r.writeExistingFindings(ctx)
 	r.writeExistingEvents(ctx)
 	r.queueExisting(ctx)
 	tick := time.NewTicker(flushEvery)
 	defer tick.Stop()
 	batch := make([]store.Event, 0, batchSize)
 	calls := make([]store.Call, 0, batchSize)
+	findings := make([]store.Finding, 0, batchSize)
 	flush := func() {
 		if len(batch) > 0 {
 			if _, err := r.db.Store().InsertEvents(ctx, batch); err != nil && ctx.Err() == nil {
@@ -156,6 +186,12 @@ func (r *Recorder) Start(ctx context.Context) error {
 			}
 			calls = calls[:0]
 		}
+		if len(findings) > 0 {
+			if _, err := r.db.Store().InsertFindings(ctx, findings); err != nil && ctx.Err() == nil {
+				r.log.Error(err, "review findings lost", "findings", len(findings))
+			}
+			findings = findings[:0]
+		}
 		r.writeSnapshots(ctx)
 		r.writeDecisions(ctx)
 		if n := r.dropped.Swap(0); n > 0 {
@@ -163,6 +199,9 @@ func (r *Recorder) Start(ctx context.Context) error {
 		}
 		if n := r.droppedCalls.Swap(0); n > 0 {
 			r.log.Info("history queue full, agent calls dropped", "calls", n)
+		}
+		if n := r.droppedFinds.Swap(0); n > 0 {
+			r.log.Info("history queue full, review findings dropped", "findings", n)
 		}
 	}
 	for {
@@ -180,6 +219,11 @@ func (r *Recorder) Start(ctx context.Context) error {
 			if len(calls) == batchSize {
 				flush()
 			}
+		case f := <-r.findings:
+			findings = append(findings, f)
+			if len(findings) == batchSize {
+				flush()
+			}
 		case <-tick.C:
 			flush()
 		}
@@ -190,6 +234,12 @@ func (r *Recorder) Start(ctx context.Context) error {
 // already stored are skipped by their key.
 func (r *Recorder) writeExisting(ctx context.Context) {
 	writeExistingRows(ctx, r, r.existing, r.prepare, (*store.Store).InsertCalls, "agent calls", "calls")
+}
+
+// writeExistingFindings writes the review findings existingFindings returns,
+// in batches; those already stored are skipped by their key.
+func (r *Recorder) writeExistingFindings(ctx context.Context) {
+	writeExistingRows(ctx, r, r.existingFindings, r.prepareFinding, (*store.Store).InsertFindings, "review findings", "findings")
 }
 
 // writeExistingEvents writes the events existingEvents returns, in batches;

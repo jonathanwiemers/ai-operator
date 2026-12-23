@@ -94,9 +94,9 @@ type Differ struct {
 func NewDiffer() *Differ { return &Differ{started: map[types.UID]time.Time{}} }
 
 // Watch records the events of every AgentTask update and deletion in the
-// cache, and the calls of every AgentTask the recorder has not seen. Adds
-// (start, resync) record no events, only real changes do; they record the
-// task's calls and call-less checkpoints, idempotently, as does the
+// cache, and the calls and review findings of every AgentTask the recorder
+// has not seen. Adds (start, resync) record no events, only real changes do;
+// they record the task's calls, findings and call-less checkpoints, idempotently, as does the
 // recorder's start for every task in the cache. Adds and updates of spec
 // tasks record their milestone's snapshot, as does the start; deleting one
 // closes it.
@@ -115,6 +115,14 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 		var out []store.Call
 		for i := range tasks {
 			out = append(out, Calls(nil, &tasks[i])...)
+		}
+		return out, err
+	}
+	r.existingFindings = func(ctx context.Context) ([]store.Finding, error) {
+		tasks, err := list(ctx)
+		var out []store.Finding
+		for i := range tasks {
+			out = append(out, Findings(nil, &tasks[i])...)
 		}
 		return out, err
 	}
@@ -143,6 +151,9 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 				for _, call := range Calls(nil, t) {
 					r.RecordCall(call)
 				}
+				for _, f := range Findings(nil, t) {
+					r.RecordFinding(f)
+				}
 				// Idempotent like the calls: checkpoints pushed while the
 				// operator did not watch.
 				for _, e := range Checkpoints(nil, t, clk()) {
@@ -160,6 +171,9 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 				}
 				for _, call := range Calls(old, cur) {
 					r.RecordCall(call)
+				}
+				for _, f := range Findings(old, cur) {
+					r.RecordFinding(f)
 				}
 				r.snapshotTask(cur, clk())
 			}
@@ -717,6 +731,43 @@ func Calls(old, cur *aiv1.AgentTask) []store.Call {
 	return out
 }
 
+// Findings returns the review findings of cur that old does not have (all of
+// them when old is nil), keyed by the task's UID, the run, the round and the
+// position in the round: a round is only ever cut at its end, so positions
+// are stable. ExpiresAt is left to the recorder.
+func Findings(old, cur *aiv1.AgentTask) []store.Finding {
+	seen := map[string]bool{}
+	if old != nil {
+		eachFinding(old, func(key string, _ aiv1.ReviewFinding) { seen[key] = true })
+	}
+	var out []store.Finding
+	eachFinding(cur, func(key string, f aiv1.ReviewFinding) {
+		if seen[key] {
+			return
+		}
+		e := base(cur, f.At.Time)
+		out = append(out, store.Finding{Key: key, At: e.At, Namespace: e.Namespace, Project: e.Project,
+			MilestoneIID: e.MilestoneIID, IssueIID: e.IssueIID, MergeRequestIID: e.MergeRequestIID, Task: e.Task,
+			Run: f.Run, Round: f.Round, Reviewer: f.Reviewer, Severity: f.Severity, Blocking: f.Blocking,
+			Title: f.Title, File: f.File, Line: f.Line})
+	})
+	return out
+}
+
+// eachFinding calls fn with every review finding of t and its key.
+func eachFinding(t *aiv1.AgentTask, fn func(key string, f aiv1.ReviewFinding)) {
+	type round struct {
+		run   int64
+		round int32
+	}
+	next := map[round]int{}
+	for _, f := range t.Status.Run.ReviewFindings {
+		r := round{f.Run, f.Round}
+		fn(fmt.Sprintf("finding/%s/%d/%d/%d", t.UID, f.Run, f.Round, next[r]), f)
+		next[r]++
+	}
+}
+
 // StoreCall is c as a store row without its key and the namespace,
 // project, task and IIDs it belongs to.
 func StoreCall(c aiv1.AgentCall) store.Call {
@@ -729,7 +780,8 @@ func StoreCall(c aiv1.AgentCall) store.Call {
 		SubagentCalls: c.SubagentCalls, ReadGateBlocks: c.ReadGateBlocks, ContextSeries: c.ContextSeries, SubagentTurns: c.SubagentTurns,
 		Checkpoint: c.Checkpoint, CheckpointSHA: c.CheckpointSHA, LinesAdded: c.LinesAdded, LinesDeleted: c.LinesDeleted,
 		StepGateNudges: c.StepGateNudges, TokenBasis: int16(c.TokenBasis), // #nosec G115 -- TokenBasis is 0 or aiv1.TokenBasisModels (1), the only values the runner writes
-		Arm: c.Arm, StepSession: c.StepSession, BaseContextTokens: c.BaseContextTokens}
+		Arm: c.Arm, StepSession: c.StepSession, BaseContextTokens: c.BaseContextTokens,
+		PromptVersion: c.PromptVersion, GuideVersion: c.GuideVersion}
 	if len(c.ToolResults) > 0 {
 		call.ToolResults = make(map[string]store.ToolResultUsage, len(c.ToolResults))
 		for name, u := range c.ToolResults {

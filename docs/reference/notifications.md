@@ -75,7 +75,7 @@ users who can view the project see neither the item nor a notification.
 ## The history database
 
 *Milestone started*, *Milestone done* and *Releases* come from the
-[history events](status-and-history.md#history-events) in the research
+[history events](history-events.md) in the research
 database. Without it, the Notifications dialog shows them disabled with
 "Needs the history database", and only the Inbox categories notify.
 
@@ -153,7 +153,7 @@ on, with the default categories.
 
 - [Notifications guide](../guides/notifications.md): turn them on, pick
   categories and install the Desk.
-- [Status and history events](status-and-history.md#history-events): the
+- [History events](history-events.md): the
   events behind the milestone and release notifications.
 - [Desk API](desk-api.md): the Inbox and stream endpoints.
 - [Push API](push-api.md): the routes a device subscribes with.

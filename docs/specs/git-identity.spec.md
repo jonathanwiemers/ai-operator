@@ -3,7 +3,7 @@
 Status: the milestone's spec, run by autopilot. Narrowed requirements and
 in-flight changes go into the [Steering log](#steering-log). The user page is
 [Security](../concepts/security.md#commit-identity); the status fields are in
-[Status and history events](../reference/status-and-history.md#botgitname-and-botgitemail).
+[Status and history](../reference/status-and-history.md#botgitname-and-botgitemail).
 Where this spec and the docs disagree, the docs win.
 
 ## Goal
@@ -69,7 +69,7 @@ GitLab token, so it cannot ask GitLab itself.
   the docs describe shipped behaviour (D874-P1). The commit identity is in
   [Security](../concepts/security.md#commit-identity) next to the token
   material (D874-P2), and the status fields are in
-  [Status and history events](../reference/status-and-history.md#botgitname-and-botgitemail).
+  [Status and history](../reference/status-and-history.md#botgitname-and-botgitemail).
 - **Narrowed:** none.
 - **Acceptance check:** the commits of this merge request's branch were made
   before the release that carries R1–R4 ran in the cluster, so

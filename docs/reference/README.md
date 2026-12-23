@@ -28,9 +28,9 @@ here once, and the guides link to them. The Helm chart values are in the
    child labels and metric of a set that covers a GitLab group.
 9. **[AgentResearch](agentresearch.md)**: the fields and status of a
    research, `spec.research` on a project, and the default candidates.
-10. **[Status and history events](status-and-history.md)**: the
-    `mergedLines` status fields of tasks and companions, and the history
-    events behind the Desk's lines and pauses.
+10. **[Status and history](status-and-history.md)**: the `mergedLines`
+    status fields of tasks and companions, owner messages, the GitLab rate
+    limit, and a run's review findings with the prompt and guide versions.
 11. **[Notifications](notifications.md)**: the Desk's notification
     categories with their defaults, the events behind them, and which
     browsers show what.
@@ -40,3 +40,5 @@ here once, and the guides link to them. The Helm chart values are in the
     plan message, the allowed types and the limits.
 14. **[Areas file](areas-file.md)**: `.ai-operator/areas.yaml`, the areas a
     project offers on New plan, with its fields and limits.
+15. **[History events](history-events.md)**: the events in the research
+    database behind the Desk's streams, lines and pauses, with their `data`.

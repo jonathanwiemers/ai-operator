@@ -1086,7 +1086,7 @@ copy.
 
 The web UI's streams need what happened, not only the current status. The
 operator appends it to the research database as the owner (tables
-`history_events` and `agent_calls`; research run pods have no rights on
+`history_events`, `agent_calls` and `review_findings`; research run pods have no rights on
 them). Two sources of events:
 
 * **Status diffs.** An informer handler compares every AgentTask's old and
@@ -1164,7 +1164,11 @@ still has it) on every call of the issue's runs; `step_session` (`resume` or
 name of their `tool_use` (a subagent's results under the tool that started
 it, unknown ids as `unknown`; estimated tokens are bytes / 4 on read); and
 `base_context_tokens` is the first main-thread turn's context of a claude
-call that started its session (`resume` empty). The planner records the
+call that started its session (`resume` empty). `prompt_version` and
+`guide_version` are hashes (12 hex characters) of the call's system prompt
+with the role's instructions, and of `CLAUDE.md` and `AGENTS.md` at the
+commit it started on; NULL when there was nothing to hash and on rows from
+before the columns. The planner records the
 profile label it set in a `plan-labels` marker of the issue
 description, so the arm assignment tells them from a human's. The runner only appends the
 call to the task's `status.run.calls` (the newest 50, each with a task-wide
@@ -1187,6 +1191,20 @@ existed keep the research name as task and run 0. A call without cost and
 tokens is stored with an unknown cost, never $0. Research calls expire with
 the history retention, not the research's own, so a research run's cost
 outlives its result in `research_runs`.
+
+**Review findings.** Every finding of a review round is one row of
+`review_findings`: for what (namespace, project, milestone, issue and MR
+IIDs, task, run, round), who found it (`reviewer`), and what (`severity`,
+`blocking`, `title`, `file`, `line`); detail and suggestion stay in the
+merge request comments. Findings travel like calls: the runner puts them
+into the task's `status.run.reviewFindings` (at most 50, the newest rounds),
+and the differ, the informer adds and the recorder's start write them, keyed
+`finding/<task UID>/<run>/<round>/<index>`. The index is the position in the
+round, from 0; it is stable because a round is only ever cut at its end. A
+run without findings leaves the list of the run before it in the status,
+which writes nothing new. Findings expire with the history retention, and
+nothing is backfilled. The `review` history event stays as it is, with the
+number of blocking findings only.
 
 `agent_calls_project_at_idx` (namespace, project, at) serves time ranges over
 several projects: `Store.SpendSince` (the dashboard's today and 7-day chips)
@@ -1229,7 +1247,8 @@ totals stay the calls'.
 ### Merged lines
 
 User side: [Lines of code](../guides/lines-of-code.md);
-the fields and events: [Status and history events](../reference/status-and-history.md).
+the fields: [Status and history](../reference/status-and-history.md), the
+events: [History events](../reference/history-events.md).
 
 *Written* lines are `agent_calls.lines_added`/`lines_deleted`, summed into
 `SpendTotals.linesAdded`/`linesDeleted` at every scope (legacy runs add 0).

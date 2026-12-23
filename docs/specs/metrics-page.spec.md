@@ -367,7 +367,7 @@ and R9 (4a8ac58), R16 (13dd1c1), R14 (#608, 29ca767), R17 (52a1b96), R18
   describes the generated and tests patterns that are repository paths in
   words; the exact list is in [Merged lines](../contributing/design.md#merged-lines).
   The status fields and history events got a reference page of their own,
-  [Status and history events](../reference/status-and-history.md), since no
+  [Status and history](../reference/status-and-history.md), since no
   reference page described AgentTask status and the AgentProject page is
   at its line cap.
 - R18 (#610): this run could not read the merge request descriptions, and

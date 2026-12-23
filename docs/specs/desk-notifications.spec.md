@@ -5,7 +5,7 @@ milestone description holds the full text. This file keeps the problem, the
 goal, the decisions, the requirements and the [Steering log](#steering-log).
 The behaviour is in [Notifications and the Desk on your phone](../guides/notifications.md),
 [Notifications](../reference/notifications.md),
-[Status and history events](../reference/status-and-history.md#history-events)
+[History events](../reference/history-events.md)
 and [Web UI development](../contributing/web-ui.md#service-worker).
 
 ## Problem

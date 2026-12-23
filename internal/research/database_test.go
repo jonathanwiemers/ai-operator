@@ -75,8 +75,16 @@ func TestDatabase(t *testing.T) {
 	clk := clocktesting.NewFakeClock(time.Now())
 	saveRun(t, owner, "old", clk.Now().Add(-time.Minute))
 	saveRun(t, owner, "kept", clk.Now().Add(2*time.Hour))
+	finding := func(key string, expires time.Time) store.Finding {
+		return store.Finding{Key: key, At: clk.Now(), Namespace: "agents", Project: "p", Task: "t", Run: 1, Round: 1, ExpiresAt: expires}
+	}
+	if _, err := owner.InsertFindings(ctx, []store.Finding{
+		finding("old", clk.Now().Add(-time.Minute)), finding("kept", clk.Now().Add(2*time.Hour))}); err != nil {
+		t.Fatal(err)
+	}
 
 	d := NewDatabase(store.Config{}, store.Grants{Reader: readerRole, Writers: []string{writerRole}}, clk, testr.New(t))
+	d.SetHistoryRetention(24 * time.Hour)
 	var attempts int
 	d.open = func(ctx context.Context) (*store.Store, error) {
 		// Unreachable first, as during a database outage.
@@ -112,6 +120,12 @@ func TestDatabase(t *testing.T) {
 	eventually(t, clk.HasWaiters)
 	if urls := previous(t, reader, "old"); len(urls) != 0 {
 		t.Errorf("expired run not deleted at start: %v", urls)
+	}
+	// Inserting them again writes only the one the deletion took.
+	for key, want := range map[string]int64{"old": 1, "kept": 0} {
+		if n, err := owner.InsertFindings(ctx, []store.Finding{finding(key, clk.Now().Add(2*time.Hour))}); err != nil || n != want {
+			t.Errorf("finding %s written again: %d, %v; want %d", key, n, err, want)
+		}
 	}
 	saveRun(t, writer, "new", clk.Now().Add(30*time.Minute))
 	clk.Step(retention)

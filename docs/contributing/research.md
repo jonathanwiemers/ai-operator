@@ -228,7 +228,7 @@ unknown type are dropped with a warning on the run, the rest is kept.
 Research stores its runs in a Postgres database you provide; the operator
 owns the schema (migrations in `internal/research/store/migrations/`). The
 same database holds the factory's tables, which only the operator writes
-and the UI reads: `history_events` and `agent_calls` (see
+and the UI reads: `history_events`, `agent_calls` and `review_findings` (see
 [History](design.md#history)), `chat_messages`, and the Desk's milestone
 snapshot `desk_milestones`, `desk_milestone_issues`, `desk_follow_ups` and
 `desk_milestone_releases` with its backfill records `desk_backfill` and
@@ -266,7 +266,8 @@ database's schema:
 * `readerRole`: `USAGE` on the schema and `SELECT` on all tables;
 * each of `writerRoles`: `USAGE` on the schema and `SELECT`, `INSERT`,
   `UPDATE` on `research_runs`, `research_results` and `research_items`
-  (and `REVOKE` on `history_events`, `chat_messages`, `agent_calls` and the
+  (and `REVOKE` on `history_events`, `chat_messages`, `agent_calls`,
+  `review_findings` and the
   Desk snapshot tables `desk_milestones`, `desk_milestone_issues`,
   `desk_follow_ups`, `desk_milestone_releases`, `desk_backfill`,
   `desk_backfill_projects`, `desk_decisions` and `desk_decision_revisits`,
