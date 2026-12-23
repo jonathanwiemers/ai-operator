@@ -1,7 +1,7 @@
 # Operator image: the operator (/manager) and the web UI (/ui).
 
 # The web UI's Vue app, embedded into /ui.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci

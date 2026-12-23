@@ -297,7 +297,7 @@ Start at **[docs/README.md](docs/README.md)**, the map of every page.
 
 ## Development
 
-Requires Go 1.27 (and Node 22 for the web UI).
+Requires Go 1.27 (and Node 26 for the web UI).
 
 ```sh
 make generate manifests   # deepcopy, CRDs, RBAC (controller-gen)

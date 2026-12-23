@@ -2,7 +2,7 @@
 # and CI runs on an image with them baked in (devops/ci mise component).
 # go pins the exact toolchain release: it equals the toolchain line in go.mod
 # and is at least its go line; node must equal the Node major of
-# .github/workflows/ci.yml, .gitlab-ci.yml and the Dockerfiles (node:22);
+# .github/workflows/ci.yml, .gitlab-ci.yml and the Dockerfiles (node:26);
 # helm must equal the helm-lint image in .gitlab-ci.yml.
 # mise.lock pins exact versions, URLs and checksums for linux-x64,
 # linux-arm64 and macos-arm64: `mise lock --platform linux-x64,linux-arm64,macos-arm64`.
@@ -11,7 +11,7 @@ lockfile = true
 
 [tools]
 go = "1.27.5"
-node = "22"
+node = "26"
 "aqua:helm/helm" = "4.3.3"
 
 # CI jobs run these (.gitlab-ci.yml, `extends: .mise-task`); locally `mise run <task>`.
