@@ -89,6 +89,15 @@ type LessonIssue struct {
 	Project   string `json:"project,omitempty"`
 }
 
+// LessonAccepted is POST .../lessons/{id}/accept: the issue it opened, and
+// whether the loose issues queue of its project takes it.
+type LessonAccepted struct {
+	Issue LessonIssue `json:"issue"`
+	Taken bool        `json:"taken"`
+	// NotTaken is why not, for the user.
+	NotTaken string `json:"notTaken,omitempty"`
+}
+
 // LessonFigure is a proposal's metric over the issues merged in a range.
 // Value is absent when there was nothing to divide by.
 type LessonFigure struct {

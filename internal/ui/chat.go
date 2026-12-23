@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -118,27 +119,36 @@ func (s *Server) postChat(w http.ResponseWriter, r *http.Request) {
 	writeChatPosted(w, id, created)
 }
 
-// insertChat rate-limits and inserts the caller's message m, stamped with
-// author and expiry; false after an error response.
+// insertChat rate-limits and inserts the caller's message m; false after an error response.
 func (s *Server) insertChat(w http.ResponseWriter, r *http.Request, m store.ChatMessage) (int64, bool, bool) {
 	p := principalOf(r)
 	if ok, _ := s.chats.Allow(p.Username, time.Now()); !ok {
 		writeError(w, http.StatusTooManyRequests, "too many chat messages, try again in a minute")
 		return 0, false, false
 	}
-	st := s.chat.Load()
-	if st == nil {
-		writeError(w, http.StatusServiceUnavailable, "the chat database is not connected yet")
+	id, created, err := s.addChat(r.Context(), p, m)
+	if errors.Is(err, errChatDown) {
+		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return 0, false, false
 	}
-	// The display name is not stored in the session.
-	m.Author, m.AuthorName, m.ExpiresAt = p.Username, p.Username, time.Now().Add(s.historyRetention)
-	id, created, err := st.InsertUserMessage(r.Context(), m)
 	if err != nil {
 		s.internalError(w, err)
 		return 0, false, false
 	}
 	return id, created, true
+}
+
+var errChatDown = errors.New("the chat database is not connected yet")
+
+// addChat inserts p's message m, stamped with author and expiry.
+func (s *Server) addChat(ctx context.Context, p Principal, m store.ChatMessage) (int64, bool, error) {
+	st := s.chat.Load()
+	if st == nil {
+		return 0, false, errChatDown
+	}
+	// The display name is not stored in the session.
+	m.Author, m.AuthorName, m.ExpiresAt = p.Username, p.Username, time.Now().Add(s.historyRetention)
+	return st.InsertUserMessage(ctx, m)
 }
 
 // writeChatPosted answers a chat post: 201 on create, 200 on a retry.

@@ -96,6 +96,9 @@ type Server struct {
 	// of the project whose releases the Desk shows (empty without one).
 	version     string
 	selfProject string
+	// lessonsOperatorProject is the normalised GitLab path of the project that
+	// gets the issues of accepted operator proposals (empty without one).
+	lessonsOperatorProject string
 }
 
 // SetHistoryRetention sets how long new chat messages are kept.
@@ -190,6 +193,9 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/close", s.authed(s.dependencyAction("close"))},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/dismiss", s.authed(s.dependencyAction("dismiss"))},
 		{"GET /api/v1/lessons", s.authed(s.lessons)},
+		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/accept", s.authed(s.acceptLesson)},
+		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/dismiss", s.authed(s.dismissLesson)},
+		{"POST /api/v1/projects/{namespace}/{name}/lessons/run", s.authed(s.runLessons)},
 		{"GET /api/v1/projects/{namespace}/{name}/tasks/{task}", s.authed(s.task)},
 		{"GET /api/v1/milestones", s.authed(s.milestones)},
 		{"GET /api/v1/search", s.authed(s.search)},

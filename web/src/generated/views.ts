@@ -754,6 +754,18 @@ export interface LessonIssue {
   project?: string;
 }
 /**
+ * LessonAccepted is POST .../lessons/{id}/accept: the issue it opened, and
+ * whether the loose issues queue of its project takes it.
+ */
+export interface LessonAccepted {
+  issue: LessonIssue;
+  taken: boolean;
+  /**
+   * NotTaken is why not, for the user.
+   */
+  notTaken?: string;
+}
+/**
  * LessonFigure is a proposal's metric over the issues merged in a range.
  * Value is absent when there was nothing to divide by.
  */

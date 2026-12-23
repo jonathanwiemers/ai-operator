@@ -1210,6 +1210,15 @@ on each read of `GET /api/v1/lessons` and shows it from 5 merged issues on.
 Questions of issues without a milestone do not count in
 `needsInputPerMilestone`, as they are not in its divisor.
 
+`acceptLesson` (`internal/ui/lesson_accept.go`) runs that sequence detached
+from the browser's request, and within the minute. It opens the issue as the
+owner. When the landing project's loose issues queue may take it, the accept
+posts the `take` command; otherwise the issue gets the ready label. The
+proposal's texts are untrusted (`lesson_issue.go`): the change stands in a
+fence longer than its backticks, the operator's markers are broken inside code
+too, as their readers ignore fences, and the other texts lose mentions, HTML
+and entities.
+
 **Review findings.** Every finding of a review round is one row of
 `review_findings`: for what (namespace, project, milestone, issue and MR
 IIDs, task, run, round), who found it (`reviewer`), and what (`severity`,

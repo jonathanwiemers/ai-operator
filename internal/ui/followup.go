@@ -275,17 +275,24 @@ func stripOperatorLines(text, prefix string) string {
 // writeCreateMilestoneError maps a gl.CreateMilestone error to the Desk
 // response. kv are extra log fields; status is appended.
 func (s *Server) writeCreateMilestoneError(w http.ResponseWriter, err error, tok *GitLabToken, msg string, kv ...any) {
+	s.writeCreateError(w, err, tok, "a milestone", "GitLab refused the milestone; is the title taken?", msg, kv...)
+}
+
+// writeCreateError maps the error of creating what ("a milestone") in GitLab
+// to the Desk response, refused when GitLab did not take the content.
+func (s *Server) writeCreateError(w http.ResponseWriter, err error, tok *GitLabToken, what, refused, msg string, kv ...any) {
 	code := gitlab.StatusCode(err)
 	s.log.Info(msg, append(append([]any{}, kv...), "status", code)...)
 	switch code {
 	case http.StatusUnauthorized:
 		s.gitlabRejected(w, tok)
 	case http.StatusForbidden, http.StatusNotFound:
-		writeError(w, http.StatusForbidden, "GitLab did not let you create a milestone")
+		writeError(w, http.StatusForbidden, "GitLab did not let you create "+what)
 	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
-		writeError(w, http.StatusConflict, "GitLab refused the milestone; is the title taken?")
+		writeError(w, http.StatusConflict, refused)
 	default:
-		writeError(w, http.StatusBadGateway, "GitLab did not create the milestone")
+		_, noun, _ := strings.Cut(what, " ")
+		writeError(w, http.StatusBadGateway, "GitLab did not create the "+noun)
 	}
 }
 

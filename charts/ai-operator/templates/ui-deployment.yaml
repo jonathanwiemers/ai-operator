@@ -66,6 +66,9 @@ spec:
             {{- with .Values.selfProject }}
             - --self-project={{ . }}
             {{- end }}
+            {{- with .Values.lessons.operatorProject }}
+            - --lessons-operator-project={{ . }}
+            {{- end }}
             {{- if $db.host }}
             - --history-retention={{ .Values.research.historyRetention }}
             {{- end }}

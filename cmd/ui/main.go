@@ -31,13 +31,14 @@ import (
 var version = "dev"
 
 func main() {
-	var configFile, bindAddr, probeAddr, selfProject string
+	var configFile, bindAddr, probeAddr, selfProject, lessonsOperatorProject string
 	var historyRetention time.Duration
 	flag.StringVar(&configFile, "config", "/etc/ai-operator-ui/config.yaml", "The UI's config file.")
 	flag.StringVar(&bindAddr, "bind-address", ":9080", "The address the UI binds to.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.DurationVar(&historyRetention, "history-retention", history.DefaultRetention, "How long Desk chat messages are kept (expires_at on insert); match the operator's --history-retention.")
 	flag.StringVar(&selfProject, "self-project", "", "Full path of the GitLab project this operator is built from (e.g. my-group/ai-operator); the project whose releases the Desk shows. Empty: the Desk shows no release.")
+	flag.StringVar(&lessonsOperatorProject, "lessons-operator-project", "", "Full path of the GitLab project (e.g. my-group/ai-operator) that gets the issues of accepted lessons about the operator's built-in prompts; match the operator's flag. Empty: such lessons cannot be accepted.")
 	var rateLimitReserve int
 	flag.IntVar(&rateLimitReserve, "gitlab-ratelimit-reserve", 20, "Requests of GitLab's per-minute bucket that the Desk's background reads leave to work calls: at or below it they wait for the reset.")
 	opts := zap.Options{}
@@ -93,6 +94,7 @@ func main() {
 	srv.SetLogSource(ui.PodLogs{Client: clientset})
 	srv.SetHistoryRetention(historyRetention)
 	srv.SetAbout(version, aiv1.NormalizeProject(selfProject))
+	srv.SetLessonsOperatorProject(aiv1.NormalizeProject(lessonsOperatorProject))
 	// One-off researches and plans are created and deleted directly, not
 	// through the cache. Only with allowCreate or the Desk chat (plans): the
 	// chart grants create/delete then.

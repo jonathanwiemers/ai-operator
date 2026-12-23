@@ -175,6 +175,10 @@ func repoPlace(f string) bool {
 	return slices.ContainsFunc(GuidanceDirs, func(dir string) bool { return strings.HasPrefix(f, dir) })
 }
 
+// IsField reports whether the place a proposal names is an AgentProject field,
+// not a file.
+func IsField(place string) bool { return instructionsField.MatchString(place) }
+
 // operatorPlace reports whether f names a built-in prompt.
 func operatorPlace(f string) bool {
 	role, ok := strings.CutPrefix(f, "prompt:")
