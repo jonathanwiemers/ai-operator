@@ -92,7 +92,7 @@ reports such a limit, the run is **put off, not failed**:
 
   ```text
   ⏳ `claude` reached its usage limit (until 2026-10-28 19:20 UTC). The run
-  is paused and resumes at 2026-10-28 19:20 UTC on `claude/claude-opus-5-5`;
+  is paused and resumes at 2026-10-28 19:20 UTC on `claude/opus`;
   until then the issue is blocked
   ```
 

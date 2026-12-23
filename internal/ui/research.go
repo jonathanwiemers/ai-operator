@@ -37,7 +37,7 @@ type ResearchSummary struct {
 	LastEngine aiv1.Engine        `json:"lastEngine,omitempty"`
 	LastModel  string             `json:"lastModel,omitempty"`
 	// Run is the current or last run, for the run line
-	// ("claude/claude-sonnet-5-5 · 3 min · 07:00"), without its usage readings.
+	// ("claude/sonnet · 3 min · 07:00"), without its usage readings.
 	Run           *aiv1.ResearchRunStatus `json:"run,omitempty"`
 	SkippedReason string                  `json:"skippedReason,omitempty"`
 	Waiting       *aiv1.ResearchWaiting   `json:"waiting,omitempty"`

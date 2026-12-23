@@ -17,9 +17,9 @@ func ValidEffort(e string) bool { return slices.Contains(Efforts, e) }
 // lists none.
 func DefaultModels() []ModelOption {
 	return []ModelOption{
-		{Engine: EngineClaude, Model: "claude-opus-5-5", Alias: "opus"},
-		{Engine: EngineClaude, Model: "claude-sonnet-5-5", Alias: "sonnet"},
-		{Engine: EngineClaude, Model: "claude-haiku-5-5", Alias: "haiku"},
+		{Engine: EngineClaude, Model: "opus", Alias: "opus"},
+		{Engine: EngineClaude, Model: "sonnet", Alias: "sonnet"},
+		{Engine: EngineClaude, Model: "haiku", Alias: "haiku"},
 	}
 }
 

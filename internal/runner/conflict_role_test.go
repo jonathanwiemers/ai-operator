@@ -166,7 +166,7 @@ func TestConflictRoleFallsBackWhileItsEngineIsLimited(t *testing.T) {
 		t.Fatalf("cursor is refused once: %d", engine.limited)
 	}
 	calls := sessions.implementCalls()
-	if len(calls) != 2 || calls[1].Model != "claude-sonnet-5-5" || calls[1].Resume != "" ||
+	if len(calls) != 2 || calls[1].Model != "sonnet" || calls[1].Resume != "" ||
 		!strings.Contains(calls[1].Prompt, "Resolve the merge conflicts of the merge request") {
 		t.Fatalf("the conflict call runs on the claude fallback, fresh: %+v", calls)
 	}

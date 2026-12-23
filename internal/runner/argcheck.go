@@ -63,8 +63,8 @@ func checkBranches(names ...string) error {
 
 // engineValue is what a model, an effort or a session ID may look like: no
 // leading "-", no whitespace, no shell or quoting characters. It admits names
-// such as "claude-opus-5-5", "sonnet[1m]", "us.anthropic.claude-x-v1:0" and
-// UUIDs.
+// such as "opus", "claude-opus-5-6", "sonnet[1m]",
+// "us.anthropic.claude-x-v1:0" and UUIDs.
 var engineValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,199}$`)
 
 // checkEngineArgs refuses an invocation whose model, effort, session ID or

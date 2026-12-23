@@ -19,7 +19,7 @@ func TestImplementerUsesTheIssuesModelAndEffort(t *testing.T) {
 		t.Fatal(err)
 	}
 	impl := engine.calls[0]
-	if impl.ReadOnly || impl.Model != "claude-sonnet-5-5" || impl.Effort != "low" {
+	if impl.ReadOnly || impl.Model != "sonnet" || impl.Effort != "low" {
 		t.Fatalf("implementer ran with %s/%s", impl.Model, impl.Effort)
 	}
 	if strings.Contains(impl.Prompt, "/agent use") {

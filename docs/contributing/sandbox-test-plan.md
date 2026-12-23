@@ -33,7 +33,7 @@ These parts are not covered by automated tests, so look here first:
   attributed to.
 * `CLAUDE_CODE_OAUTH_TOKEN` (run `claude setup-token`) or `ANTHROPIC_API_KEY`.
 * Optional: `CURSOR_API_KEY`. With it, the `fast` profile and the reviewers
-  use `cursor` with model `auto`; without it they use `claude-sonnet-5-5`.
+  use `cursor` with model `auto`; without it they use `sonnet`.
 
 ```sh
 export GITLAB_URL=https://gitlab.com            # or your instance

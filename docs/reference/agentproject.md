@@ -57,7 +57,7 @@ spec:
       limits: {memory: 6Gi}
     chat: true                 # Desk chat, needs the research database
     implement:
-      model: claude-opus-5-5
+      model: opus
       readGate: {}
   ci:
     maxFixRounds: 2

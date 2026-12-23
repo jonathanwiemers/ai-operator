@@ -156,7 +156,7 @@ func TestOneOffForm(t *testing.T) {
 		!strings.Contains(plain.Reason, "writerSecret") {
 		t.Errorf("projects = %+v", form.Projects)
 	}
-	if len(desk.Models) != 3 || desk.Models[1] != (ModelChoice{Engine: aiv1.EngineClaude, Model: "claude-sonnet-5-5", Label: "claude/sonnet"}) {
+	if len(desk.Models) != 3 || desk.Models[1] != (ModelChoice{Engine: aiv1.EngineClaude, Model: "sonnet", Label: "claude/sonnet"}) {
 		t.Errorf("models = %+v", desk.Models)
 	}
 }
@@ -212,7 +212,7 @@ func TestCreateOneOff(t *testing.T) {
 	}
 	want := aiv1.AgentResearchSpec{ProjectRef: "desk", Prompt: "What changed?", Topics: []string{"go", "k8s"},
 		View: aiv1.ResearchViewNewsflash, Depth: aiv1.ResearchDepthDeep,
-		Agent: &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "claude-sonnet-5-5", Effort: "high"}}
+		Agent: &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "sonnet", Effort: "high"}}
 	b1, _ := json.Marshal(ar.Spec)
 	b2, _ := json.Marshal(want)
 	if !bytes.Equal(b1, b2) || !ar.OneOff() {
@@ -223,7 +223,7 @@ func TestCreateOneOff(t *testing.T) {
 	}
 	audit := logs.audit()
 	if len(audit) != 1 || !strings.Contains(audit[0], `"action"="research.create" "user"="ada@example.com" "namespace"="agents" "name"="`+ar.Name+`"`) ||
-		!strings.Contains(audit[0], `"depth"="deep" "agent"="claude/claude-sonnet-5-5@high"`) {
+		!strings.Contains(audit[0], `"depth"="deep" "agent"="claude/sonnet@high"`) {
 		t.Errorf("audit = %q", audit)
 	}
 

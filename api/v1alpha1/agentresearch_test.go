@@ -49,7 +49,7 @@ func TestValidateResearchAgent(t *testing.T) {
 		want  ResearchAgent
 		err   string
 	}{
-		{ResearchAgent{Engine: EngineClaude, Model: "sonnet", Effort: "high"}, ResearchAgent{Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "high"}, ""},
+		{ResearchAgent{Engine: EngineClaude, Model: "sonnet", Effort: "high"}, ResearchAgent{Engine: EngineClaude, Model: "sonnet", Effort: "high"}, ""},
 		{ResearchAgent{Engine: EngineClaude, Model: "claude-opus-5-5"}, ResearchAgent{Engine: EngineClaude, Model: "claude-opus-5-5"}, ""},
 		{ResearchAgent{Engine: EngineCursor, Model: "auto"}, ResearchAgent{Engine: EngineCursor, Model: "auto"}, ""},
 		{ResearchAgent{Engine: EngineClaude, Model: "gpt-9"}, ResearchAgent{}, "not an allowed model"},

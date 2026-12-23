@@ -120,14 +120,14 @@ func TestSlowPoolReviewRunsOnTheFallback(t *testing.T) {
 		t.Fatal("the slow pool never defers a run")
 	}
 	for _, reviewer := range []string{"bugbot", "security"} {
-		if models := rec.models(reviewer); len(models) == 0 || models[0] != "claude-sonnet-5-5" {
-			t.Errorf("%s must review on claude-sonnet-5-5, ran %v", reviewer, models)
+		if models := rec.models(reviewer); len(models) == 0 || models[0] != "sonnet" {
+			t.Errorf("%s must review on sonnet, ran %v", reviewer, models)
 		}
 	}
 	if run := e.task().Status.Run; len(run.UsageLimits) != 0 || run.LastResult == aiv1.RunResultDeferred {
 		t.Fatalf("the slow pool is no limit: nothing recorded or deferred, got %+v", run)
 	}
-	line := "↪️ `cursor`'s plan is used up (slow pool until 2026-12-13 20:29 UTC), so bugbot ran on `claude/claude-sonnet-5-5` instead."
+	line := "↪️ `cursor`'s plan is used up (slow pool until 2026-12-13 20:29 UTC), so bugbot ran on `claude/sonnet` instead."
 	if !strings.Contains(e.allNotes(), line) {
 		t.Fatalf("the report must say why the reviewer ran on the fallback:\n%s", e.allNotes())
 	}

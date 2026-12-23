@@ -131,7 +131,8 @@ The parser change is subtle, please add property tests.
 - **Allowed models:** those in `agents.models` (by default `claude opus`,
   `claude sonnet` and `claude haiku`), plus every engine and model a profile
   or `agents.implement` names. You may name a model by its alias (`opus`)
-  or in full (`claude-opus-5-5`), in any case.
+  or by its model (`claude-opus-5-6`, when the project lists it), in any
+  case.
 - **Exact forms only:** `use default`, `use <claude|cursor> <model>
   [effort]`, `effort <level|default>` and `budget <one word>` are commands.
   Anything else, like `/agent use the existing logger`, is an instruction

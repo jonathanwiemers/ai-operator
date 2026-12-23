@@ -108,7 +108,7 @@ func newResearchEnv(t *testing.T, objs ...client.Object) *researchEnv {
 	e.r = &AgentResearchReconciler{Client: e.c, Scheme: s, DB: e.db,
 		DBConn: research.DatabaseConfig{Host: "db.example", Port: 5432, Name: "ai_operator", SSLMode: "require"},
 		Candidates: aiv1.ResearchCandidates{
-			Quick: []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "claude-sonnet-5-5"}},
+			Quick: []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "sonnet"}},
 			Deep:  []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "opus", Effort: "high"}},
 		},
 		Now: func() time.Time { return e.now }}
@@ -180,7 +180,7 @@ func TestResearchOneOffRunsOnce(t *testing.T) {
 	if pods[0].Name != naming.ResearchPod("q", run.ID) || !metav1.IsControlledBy(&pods[0], r) {
 		t.Errorf("pod %s, owners %v", pods[0].Name, pods[0].OwnerReferences)
 	}
-	if run.Engine != aiv1.EngineClaude || run.Model != "claude-sonnet-5-5" || run.Reason != "chosen: claude/claude-sonnet-5-5" ||
+	if run.Engine != aiv1.EngineClaude || run.Model != "sonnet" || run.Reason != "chosen: claude/sonnet" ||
 		!run.StartedAt.Time.Equal(t0) || r.Status.Phase != aiv1.ResearchPhaseRunning || r.Status.NextRun != nil {
 		t.Errorf("status %+v, run %+v", r.Status, run)
 	}
@@ -201,7 +201,7 @@ func TestResearchOneOffRunsOnce(t *testing.T) {
 		t.Error("the pod of a finished run is deleted")
 	}
 	if st.Run.FinishedAt == nil || st.Run.Outcome != aiv1.ResearchOutcomeSucceeded || st.Phase != aiv1.ResearchPhaseSucceeded ||
-		st.LastResultID != run.ID || st.LastEngine != aiv1.EngineClaude || st.LastModel != "claude-sonnet-5-5" ||
+		st.LastResultID != run.ID || st.LastEngine != aiv1.EngineClaude || st.LastModel != "sonnet" ||
 		st.LastRun == nil || !st.LastRun.Time.Equal(t0) {
 		t.Errorf("status after the run %+v, run %+v", st, st.Run)
 	}
@@ -291,7 +291,7 @@ func TestResearchSkipsScheduledTimeWhileRunning(t *testing.T) {
 	e.now = t0.Add(time.Hour)
 	e.reconcile("news")
 	first := e.research("news").Status.Run
-	if first == nil || first.Model != "claude-opus-5-5" || first.Effort != "high" {
+	if first == nil || first.Model != "opus" || first.Effort != "high" {
 		t.Fatalf("run %+v", first)
 	}
 
@@ -451,7 +451,7 @@ func TestResearchProjectCandidatesOverride(t *testing.T) {
 	p.Spec.Research.Candidates.Quick = []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "haiku"}}
 	e := newResearchEnv(t, p, writerSecret(), newResearch("q", ""))
 	e.reconcile("q")
-	if run := e.research("q").Status.Run; run == nil || run.Model != "claude-haiku-5-5" {
+	if run := e.research("q").Status.Run; run == nil || run.Model != "haiku" {
 		t.Errorf("run %+v", run)
 	}
 
@@ -460,7 +460,7 @@ func TestResearchProjectCandidatesOverride(t *testing.T) {
 	fixed.Spec.Agent = &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "opus", Effort: "max"}
 	e = newResearchEnv(t, p, writerSecret(), fixed)
 	e.reconcile("f")
-	if run := e.research("f").Status.Run; run == nil || run.Model != "claude-opus-5-5" || run.Effort != "high" || run.Reason != "chosen: claude/claude-opus-5-5" {
+	if run := e.research("f").Status.Run; run == nil || run.Model != "opus" || run.Effort != "high" || run.Reason != "chosen: claude/opus" {
 		t.Errorf("run %+v", run)
 	}
 }
@@ -482,7 +482,7 @@ func cursorLimit(until time.Time) aiv1.UsageLimit {
 
 func newChoiceEnv(t *testing.T, p *aiv1.AgentProject, r *aiv1.AgentResearch) *researchEnv {
 	e := newResearchEnv(t, p, writerSecret(), r)
-	e.r.Candidates.Quick = []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "claude-sonnet-5-5"}, {Engine: aiv1.EngineCursor, Model: "auto"}}
+	e.r.Candidates.Quick = []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "sonnet"}, {Engine: aiv1.EngineCursor, Model: "auto"}}
 	e.r.MaxUsagePercent = 70
 	return e
 }
@@ -519,7 +519,7 @@ func TestResearchRespectsProjectUsageCap(t *testing.T) {
 	e = newChoiceEnv(t, p, newResearch("q", ""))
 	e.reconcile("q")
 	run = e.research("q").Status.Run
-	if run == nil || run.Engine != aiv1.EngineClaude || run.Model != "claude-sonnet-5-5" {
+	if run == nil || run.Engine != aiv1.EngineClaude || run.Model != "sonnet" {
 		t.Fatalf("55 %% with project cap 60 chooses claude: %+v", run)
 	}
 }

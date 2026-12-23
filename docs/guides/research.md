@@ -161,7 +161,7 @@ spec:
     candidates:
       quick:
         - {engine: cursor, model: auto}
-        - {engine: claude, model: claude-sonnet-5-5, effort: medium}
+        - {engine: claude, model: sonnet, effort: medium}
 ```
 
 **A fixed agent.** `spec.agent: {engine: claude, model: sonnet}` runs every
@@ -233,7 +233,7 @@ and the candidates it passed over:
 
 ```text
 chosen: cursor/auto (sonnet: 5-hour window at 85 %)
-chosen: claude/claude-sonnet-5-5 (opus: 7-day window at 82 %)
+chosen: claude/sonnet (opus: 7-day window at 82 %)
 chosen: cursor/auto (claude limited until 2026-11-13 00:00 UTC)
 ```
 

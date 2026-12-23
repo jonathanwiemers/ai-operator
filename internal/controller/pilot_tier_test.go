@@ -54,12 +54,12 @@ func TestPilotSetTierOnAnOwnersAccept(t *testing.T) {
 		t.Fatalf("a tier change requests no run: %d → %d", before.runs, after.runs)
 	}
 	acted := e.pilot().Status.Pilot.Acted
-	want := "#1 now runs on tier deep (claude-opus-5-5, effort high); removed agent-profile::strong, agent-effort::medium, agent-model::claude/claude-sonnet-5-5"
+	want := "#1 now runs on tier deep (opus, effort high); removed agent-profile::strong, agent-effort::medium, agent-model::claude/claude-sonnet-5-5"
 	if len(acted) != 1 || !acted[0].Ran || len(acted[0].Lines) != 1 || !strings.Contains(acted[0].Lines[0], "**setTier** #1 to tier deep") ||
 		!strings.HasSuffix(acted[0].Lines[0], "; "+want) {
 		t.Fatalf("the acted entry names the tier and the removed labels: %+v", acted)
 	}
-	if role, profile, _ := e.project().Spec.WithDefaults().IssueRole(e.gl.Issues[1].Labels); profile != "deep" || role.Model != "claude-opus-5-5" || role.Effort != "high" {
+	if role, profile, _ := e.project().Spec.WithDefaults().IssueRole(e.gl.Issues[1].Labels); profile != "deep" || role.Model != "opus" || role.Effort != "high" {
 		t.Fatalf("the next run resolves the deep tier: %s %s·%s", profile, role.Model, role.Effort)
 	}
 }

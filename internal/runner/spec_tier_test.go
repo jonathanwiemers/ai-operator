@@ -42,7 +42,7 @@ func TestApplyPlanPicksOneTier(t *testing.T) {
 	if got := tierLabels(a.Labels); !slices.Equal(got, []string{"agent-profile::strong"}) {
 		t.Fatalf("exactly one profile label, no effort label: %v", a.Labels)
 	}
-	if !strings.Contains(a.Description, "\n\nTier: **strong** (claude-opus-5-5, effort medium): crosses layers\n") {
+	if !strings.Contains(a.Description, "\n\nTier: **strong** (opus, effort medium): crosses layers\n") {
 		t.Fatalf("tier line missing:\n%s", a.Description)
 	}
 	if got, _ := plannedLabels(a.Description); !slices.Equal(got, []string{"agent-profile::strong"}) {

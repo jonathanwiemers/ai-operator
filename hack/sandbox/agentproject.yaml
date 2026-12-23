@@ -25,7 +25,7 @@ spec:
       limits: {memory: 3Gi}
     spec:
       engine: claude
-      model: claude-opus-5-5
+      model: opus
       maxBudgetUSD: "3"
     profiles:
       - name: fast
@@ -35,11 +35,11 @@ spec:
       - name: strong
         description: Everything else - design decisions, cross-cutting changes, unclear scope.
         engine: claude
-        model: claude-opus-5-5
+        model: opus
         maxBudgetUSD: "5"
     implement:
       engine: claude
-      model: claude-opus-5-5
+      model: opus
       maxBudgetUSD: "5"
     review:
       engine: ${FAST_ENGINE}

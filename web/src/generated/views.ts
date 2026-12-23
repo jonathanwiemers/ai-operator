@@ -2152,7 +2152,7 @@ export interface ResearchSummary {
   lastModel?: string;
   /**
    * Run is the current or last run, for the run line
-   * ("claude/claude-sonnet-5-5 · 3 min · 07:00"), without its usage readings.
+   * ("claude/sonnet · 3 min · 07:00"), without its usage readings.
    */
   run?: aiv1.ResearchRunStatus;
   skippedReason?: string;

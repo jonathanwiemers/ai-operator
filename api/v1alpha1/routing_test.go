@@ -22,7 +22,7 @@ func TestIssueRole(t *testing.T) {
 		note               string
 	}{
 		{[]string{"agent-profile::strong"}, "claude", "claude-opus-5-5", "medium", ""},
-		{[]string{"agent-profile::fast", "agent-model::claude/sonnet", "agent-effort::low"}, "claude", "claude-sonnet-5-5", "low", ""},
+		{[]string{"agent-profile::fast", "agent-model::claude/sonnet", "agent-effort::low"}, "claude", "sonnet", "low", ""},
 		{[]string{"agent-profile::strong", "agent-model::cursor/auto", "agent-effort::high"}, "cursor", "auto", "medium", "no effort setting"},
 		{[]string{"agent-profile::strong", "agent-effort::max"}, "claude", "claude-opus-5-5", "high", "above the project's maximum"},
 		{[]string{"agent-profile::strong", "agent-model::claude/gpt-9"}, "claude", "claude-opus-5-5", "medium", "names no allowed model"},
@@ -67,9 +67,9 @@ func TestFallbackRole(t *testing.T) {
 	fast := RoleSpec{Engine: EngineCursor, Model: "auto", Instructions: "house rules",
 		Fallback: &RoleFallback{Engine: EngineClaude, Model: "sonnet", Effort: "low"}}
 	got, err := s.FallbackRole(fast)
-	if err != nil || got.Engine != EngineClaude || got.Model != "claude-sonnet-5-5" || got.Effort != "low" ||
+	if err != nil || got.Engine != EngineClaude || got.Model != "sonnet" || got.Effort != "low" ||
 		got.Instructions != "house rules" || got.Fallback != nil {
-		t.Fatalf("expected claude/claude-sonnet-5-5 at low effort with the role's instructions, got %+v %v", got, err)
+		t.Fatalf("expected claude/sonnet at low effort with the role's instructions, got %+v %v", got, err)
 	}
 	// Effort is claude only.
 	strong := RoleSpec{Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "high", Fallback: &RoleFallback{Engine: EngineCursor, Model: "auto", Effort: "max"}}
@@ -115,7 +115,7 @@ func TestCompanionRole(t *testing.T) {
 
 	// Cursor with a claude fallback: the fallback.
 	got, via, err = s.CompanionRole(RoleSpec{Engine: EngineCursor, Model: "auto", Fallback: claudeFB})
-	if err != nil || via != CompanionRoleFallback || got.Engine != EngineClaude || got.Model != "claude-sonnet-5-5" || got.Effort != "low" {
+	if err != nil || via != CompanionRoleFallback || got.Engine != EngineClaude || got.Model != "sonnet" || got.Effort != "low" {
 		t.Fatalf("expected the claude fallback, got %+v %q %v", got, via, err)
 	}
 
@@ -210,7 +210,7 @@ func TestEngineClaudeCLI(t *testing.T) {
 func TestFindModelClaudeAPI(t *testing.T) {
 	s := routingSpec()
 	o, ok := s.FindModel(EngineClaudeAPI, "sonnet")
-	if !ok || o.Engine != EngineClaudeAPI || o.Model != "claude-sonnet-5-5" || o.Alias != "sonnet" {
+	if !ok || o.Engine != EngineClaudeAPI || o.Model != "sonnet" || o.Alias != "sonnet" {
 		t.Errorf("FindModel(claude-api, sonnet) = %+v, %v", o, ok)
 	}
 	if _, ok := s.FindModel(EngineClaudeAPI, "auto"); ok {
@@ -226,7 +226,7 @@ func TestFindModelClaudeAPI(t *testing.T) {
 	}
 	// The fallback keeps its effort on claude-api, as on claude.
 	fb, err := s.FallbackRole(RoleSpec{Engine: EngineCursor, Model: "auto", Fallback: &RoleFallback{Engine: EngineClaudeAPI, Model: "sonnet", Effort: "high"}})
-	if err != nil || fb.Engine != EngineClaudeAPI || fb.Model != "claude-sonnet-5-5" || fb.Effort != "high" {
+	if err != nil || fb.Engine != EngineClaudeAPI || fb.Model != "sonnet" || fb.Effort != "high" {
 		t.Errorf("FallbackRole = %+v, %v", fb, err)
 	}
 }
@@ -241,5 +241,47 @@ func TestClaudeAPIRoleDefaults(t *testing.T) {
 	p := AgentProfile{Engine: EngineClaudeAPI, Model: "claude-sonnet-5-5", Effort: "high"}
 	if got := p.Setting(); got != "claude-api, claude-sonnet-5-5, effort high" {
 		t.Errorf("Setting() = %q", got)
+	}
+}
+
+// The claude defaults are the family aliases, which the Claude Code CLI
+// resolves to the newest model; a full ID set by the project is kept.
+func TestClaudeAliasDefaults(t *testing.T) {
+	spec := AgentProjectSpec{}.WithDefaults()
+	for name, got := range map[string]string{
+		"spec": spec.Agents.Spec.Model, "implement": spec.Agents.Implement.Model,
+		"review": spec.Agents.Review.Model, "describe": spec.Agents.Describe.Model,
+		"pilot": spec.Agents.Pilot.Model,
+	} {
+		want := "sonnet"
+		if name == "spec" || name == "implement" {
+			want = "opus"
+		}
+		if got != want {
+			t.Errorf("%s model = %q, want %q", name, got, want)
+		}
+	}
+	for _, p := range spec.Agents.Profiles {
+		if p.Model != "opus" && p.Model != "sonnet" {
+			t.Errorf("profile %s model = %q, want an alias", p.Name, p.Model)
+		}
+	}
+	if o, ok := spec.FindModel(EngineClaude, "opus"); !ok || o.Model != "opus" {
+		t.Errorf("FindModel(claude, opus) = %+v, %v", o, ok)
+	}
+	seen := map[string]bool{}
+	for _, o := range spec.AllowedModels() {
+		if seen[o.String()+"|"+o.Model] {
+			t.Errorf("%s/%s listed twice", o.Engine, o.Model)
+		}
+		seen[o.String()+"|"+o.Model] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("allowed models = %v, want opus, sonnet and haiku once", spec.AllowedModels())
+	}
+
+	pinned := AgentProjectSpec{Agents: AgentsSpec{Implement: ImplementSpec{RoleSpec: RoleSpec{Model: "claude-opus-5-5"}}}}.WithDefaults()
+	if m := pinned.Agents.Implement.Model; m != "claude-opus-5-5" {
+		t.Errorf("pinned implement model = %q", m)
 	}
 }

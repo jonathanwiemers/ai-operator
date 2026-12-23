@@ -14,8 +14,8 @@ import (
 // helpers make the code independent of whether the API server applied them.
 
 const (
-	DefaultModel           = "claude-opus-5-5"
-	DefaultLightModel      = "claude-sonnet-5-5"
+	DefaultModel           = "opus"
+	DefaultLightModel      = "sonnet"
 	DefaultSpecMarker      = "/agent spec"
 	DefaultAutopilotMarker = "/agent autopilot"
 	DefaultCommandPrefix   = "/agent"

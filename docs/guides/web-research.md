@@ -35,7 +35,7 @@ To run the lookups on a cheaper model, set `model`:
     credentialsSecretName: agent-credentials
     spec:
       webResearch:
-        model: claude-haiku-5-5
+        model: haiku
 ```
 
 The planner (the run that turns a milestone into issues) and the plan chat

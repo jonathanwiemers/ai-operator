@@ -3712,8 +3712,8 @@ again.* otherwise.
 **Model routing.** Strong models are expensive, so they are only used where
 they pay off:
 
-* `spec` (once per milestone): strong model, `claude-opus-5-5` by default.
-* `review`: light model, `claude-sonnet-5-5` by default, or cursor `auto`.
+* `spec` (once per milestone): strong model, the `opus` alias by default.
+* `review`: light model, the `sonnet` alias by default, or cursor `auto`.
 * Implementation is chosen **per issue through a profile label**
   (`agent-profile::<name>`). Profiles are named role configurations in the
   `AgentProject`, e.g. `fast` = cursor `auto` or Sonnet, `strong` = Opus. The
@@ -3761,7 +3761,7 @@ Things to keep in mind with subscriptions:
   deferral's, so later calls and other tasks skip the limited engine. The
   run log heading every run report says which role ran where ("↪️ `cursor`
   reached its usage limit (until 2026-11-13 00:00 UTC), so bugbot ran on
-  `claude/claude-sonnet-5-5` instead."), and the step results name the
+  `claude/sonnet` instead."), and the step results name the
   engine that ran. Sessions are stored under the engine that ran, so the
   next run on the original engine starts fresh with the full thread. Without
   a usable fallback, the run defers as above. When the fallback's engine

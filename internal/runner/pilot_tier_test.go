@@ -38,8 +38,8 @@ func TestPilotSetTierIsInTheSchemaAndMapped(t *testing.T) {
 func TestPilotStateListsTheProfilesInOrder(t *testing.T) {
 	spec := aiv1.AgentProjectSpec{}.WithDefaults()
 	e := enginesOf(&aiv1.AgentProject{}, spec, time.Now())
-	want := []pilotProfile{{"fast", "claude-sonnet-5-5", "medium"}, {"balanced", "claude-sonnet-5-5", "high"},
-		{"strong", "claude-opus-5-5", "medium"}, {"deep", "claude-opus-5-5", "high"}}
+	want := []pilotProfile{{"fast", "sonnet", "medium"}, {"balanced", "sonnet", "high"},
+		{"strong", "opus", "medium"}, {"deep", "opus", "high"}}
 	if !slices.Equal(e.Profiles, want) {
 		t.Fatalf("profiles, lowest first: %+v", e.Profiles)
 	}

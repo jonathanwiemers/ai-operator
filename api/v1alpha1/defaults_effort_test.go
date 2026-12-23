@@ -30,13 +30,13 @@ func TestRoleEffortDefaults(t *testing.T) {
 func TestDefaultProfilesTiers(t *testing.T) {
 	want := []AgentProfile{
 		{Name: "fast", Description: "Follows an existing pattern, touches a few files, adds no new API, type or migration, leaves no decision open (docs, config, tests of existing code, small UI changes).",
-			Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "medium"},
+			Engine: EngineClaude, Model: "sonnet", Effort: "medium"},
 		{Name: "balanced", Description: "New logic in one package or one area of the UI, with a clear spec and some edge cases.",
-			Engine: EngineClaude, Model: "claude-sonnet-5-5", Effort: "high"},
+			Engine: EngineClaude, Model: "sonnet", Effort: "high"},
 		{Name: "strong", Description: "Crosses layers (for example API, controller and Desk), changes a CRD or the store schema, or needs design within the issue.",
-			Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "medium"},
+			Engine: EngineClaude, Model: "opus", Effort: "medium"},
 		{Name: "deep", Description: "Concurrency, reconcile or state-machine logic, security, spend accounting, stream parsing, changes that can lose data, or work whose earlier attempt failed.",
-			Engine: EngineClaude, Model: "claude-opus-5-5", Effort: "high"},
+			Engine: EngineClaude, Model: "opus", Effort: "high"},
 	}
 	if got := DefaultProfiles(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DefaultProfiles() = %+v", got)
@@ -92,7 +92,7 @@ func TestRoleEffortOverrides(t *testing.T) {
 func TestIssueRoleTiers(t *testing.T) {
 	spec := AgentProjectSpec{}.WithDefaults()
 	role, profile, _ := spec.IssueRole([]string{"agent-profile::balanced"})
-	if profile != "balanced" || role.Model != "claude-sonnet-5-5" || role.Effort != "high" {
+	if profile != "balanced" || role.Model != "sonnet" || role.Effort != "high" {
 		t.Errorf("balanced = %s %s·%s", profile, role.Model, role.Effort)
 	}
 	role, profile, _ = spec.IssueRole(nil)

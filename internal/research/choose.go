@@ -15,7 +15,7 @@ import (
 type Choice struct {
 	// Agent is nil when no candidate qualifies.
 	Agent *aiv1.ResearchAgent
-	// Reason says why, e.g. "chosen: claude/claude-sonnet-5-5 (opus: 7-day
+	// Reason says why, e.g. "chosen: claude/sonnet (opus: 7-day
 	// window at 82 %)", or which candidates are blocked until when.
 	Reason string
 	// WaitEngine and WaitUntil are the earliest reset or limit end among the
@@ -123,8 +123,15 @@ func windowLabel(name string) string {
 	return strings.ReplaceAll(name, "_", " ")
 }
 
+// The defaults of --research-candidates-quick and -deep: the claude family
+// aliases, which the Claude Code CLI resolves to the newest model.
+const (
+	DefaultQuickCandidates = "claude/sonnet,cursor/auto"
+	DefaultDeepCandidates  = "claude/opus@high,claude/sonnet,cursor/auto"
+)
+
 // ParseCandidates parses a comma-separated list of "engine/model[@effort]",
-// e.g. "claude/claude-opus-5-5@high,cursor/auto".
+// e.g. "claude/opus@high,cursor/auto".
 func ParseCandidates(s string) ([]aiv1.ResearchAgent, error) {
 	var out []aiv1.ResearchAgent
 	for item := range strings.SplitSeq(s, ",") {

@@ -40,7 +40,7 @@ spec:
     changes they need and the costs against a gas boiler, with sources.
   view: report
   depth: deep
-  agent: {engine: claude, model: claude-opus-5-5, effort: high}
+  agent: {engine: claude, model: opus, effort: high}
 ---
 # Its only result was written behind the validator's back: the UI withholds it.
 apiVersion: ai.wiemers.me/v1alpha1

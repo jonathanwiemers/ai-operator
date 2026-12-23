@@ -92,7 +92,7 @@ type AgentsSpec struct {
 
 	// Pilot configures the milestone coordinator, who answers the
 	// milestone's owners. Defaults to the claude engine with
-	// claude-sonnet-5-5.
+	// sonnet.
 	// +optional
 	Pilot RoleSpec `json:"pilot,omitempty"`
 
@@ -105,26 +105,26 @@ type AgentsSpec struct {
 	// Profiles are named implementing agents an issue selects with a
 	// profile label, e.g. "agent-profile::fast". The spec agent picks a profile
 	// for every issue based on the descriptions. Defaults to "fast"
-	// (claude-sonnet-5-5) and "strong" (claude-opus-5-5).
+	// (sonnet) and "strong" (opus).
 	// +listType=map
 	// +listMapKey=name
 	// +optional
 	Profiles []AgentProfile `json:"profiles,omitempty"`
 
 	// Review configures the review agents. Defaults to the claude engine with
-	// claude-sonnet-5-5.
+	// sonnet.
 	// +optional
 	Review ReviewSpec `json:"review,omitempty"`
 
 	// Describe configures the agent that writes the merge request
 	// description after each push that changed the diff. Defaults to the
-	// claude engine with claude-sonnet-5-5.
+	// claude engine with sonnet.
 	// +optional
 	Describe DescribeSpec `json:"describe,omitempty"`
 
 	// Models an issue may switch its implementer to, with "/agent use
-	// <engine> <model>" or a model label. Defaults to claude-opus-5-5,
-	// claude-sonnet-5-5 and claude-haiku-5-5 (aliases opus, sonnet, haiku).
+	// <engine> <model>" or a model label. Defaults to the claude family
+	// aliases opus, sonnet and haiku.
 	// The engines and models of the profiles and of implement are always
 	// allowed.
 	// +optional
@@ -191,7 +191,7 @@ func (a AgentsSpec) ChatOn() bool {
 type ModelOption struct {
 	Engine Engine `json:"engine"`
 
-	// Model passed to the engine, e.g. claude-opus-5-5 or "auto".
+	// Model passed to the engine, e.g. opus, claude-opus-5-6 or "auto".
 	// +kubebuilder:validation:MinLength=1
 	Model string `json:"model"`
 
@@ -281,10 +281,11 @@ type RoleSpec struct {
 	// +optional
 	Engine Engine `json:"engine,omitempty"`
 
-	// Model passed to the engine, e.g. claude-opus-5-5 or claude-sonnet-5-5
-	// for claude, "auto" for cursor. For the claude engine it defaults to
-	// claude-opus-5-5 (claude-sonnet-5-5 for reviews); cursor uses its own
-	// default.
+	// Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
+	// cursor. For the claude engine it defaults to the alias opus (sonnet
+	// for reviews), which the Claude Code CLI resolves to the newest model
+	// of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
+	// uses its own default.
 	// +optional
 	Model string `json:"model,omitempty"`
 
@@ -376,7 +377,7 @@ type Subagent struct {
 	// +kubebuilder:validation:MinLength=1
 	Description string `json:"description"`
 
-	// Model of the subagent, e.g. haiku or claude-haiku-5-5. Empty, it
+	// Model of the subagent, e.g. haiku or a full model ID. Empty, it
 	// inherits the role's model.
 	// +optional
 	Model string `json:"model,omitempty"`
@@ -421,7 +422,7 @@ type SpecRoleSpec struct {
 // WebResearch configures the web subagent of the spec role. Its tools,
 // description and prompt are fixed, see WebResearch.Subagent.
 type WebResearch struct {
-	// Model of the web subagent, e.g. haiku or claude-haiku-5-5. Empty, it
+	// Model of the web subagent, e.g. haiku or a full model ID. Empty, it
 	// inherits the role's model.
 	// +optional
 	Model string `json:"model,omitempty"`

@@ -21,7 +21,7 @@ func TestChoose(t *testing.T) {
 	}
 	cursorLimited := []aiv1.UsageLimit{{Engine: aiv1.EngineCursor, Until: metav1.Time{Time: now.Add(15 * time.Hour)}}}
 	models := append(aiv1.DefaultModels(), aiv1.ModelOption{Engine: aiv1.EngineCursor, Model: "auto"})
-	sonnet := aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "claude-sonnet-5-5"}
+	sonnet := aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "sonnet"}
 	opus := aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "opus", Effort: "max"}
 	cursor := aiv1.ResearchAgent{Engine: aiv1.EngineCursor, Model: "auto"}
 	quick := []aiv1.ResearchAgent{sonnet, cursor}
@@ -38,7 +38,7 @@ func TestChoose(t *testing.T) {
 	}{
 		"free": {
 			status: aiv1.AgentProjectStatus{EngineUsage: claudeAt(40, time.Hour)}, candidates: quick,
-			want: &sonnet, reason: "chosen: claude/claude-sonnet-5-5",
+			want: &sonnet, reason: "chosen: claude/sonnet",
 		},
 		"over threshold": {
 			status: aiv1.AgentProjectStatus{EngineUsage: claudeAt(85, time.Hour)}, candidates: quick,
@@ -54,11 +54,11 @@ func TestChoose(t *testing.T) {
 		},
 		"stale reading": {
 			status: aiv1.AgentProjectStatus{EngineUsage: claudeAt(99, -time.Minute)}, candidates: quick,
-			want: &sonnet, reason: "chosen: claude/claude-sonnet-5-5",
+			want: &sonnet, reason: "chosen: claude/sonnet",
 		},
 		"expired limit": {
 			status:     aiv1.AgentProjectStatus{UsageLimits: []aiv1.UsageLimit{{Engine: aiv1.EngineClaude, Until: *at(-time.Second)}}},
-			candidates: quick, want: &sonnet, reason: "chosen: claude/claude-sonnet-5-5",
+			candidates: quick, want: &sonnet, reason: "chosen: claude/sonnet",
 		},
 		"all busy": {
 			status:     aiv1.AgentProjectStatus{EngineUsage: claudeAt(85, 5*time.Hour), UsageLimits: cursorLimited},
@@ -74,7 +74,7 @@ func TestChoose(t *testing.T) {
 		},
 		"engine not used": {
 			models: aiv1.DefaultModels(), status: aiv1.AgentProjectStatus{EngineUsage: claudeAt(40, time.Hour)},
-			candidates: []aiv1.ResearchAgent{cursor, sonnet}, want: &sonnet, reason: "chosen: claude/claude-sonnet-5-5",
+			candidates: []aiv1.ResearchAgent{cursor, sonnet}, want: &sonnet, reason: "chosen: claude/sonnet",
 		},
 		"engine not used and all busy": {
 			models: aiv1.DefaultModels(), status: aiv1.AgentProjectStatus{EngineUsage: claudeAt(85, time.Hour)},
@@ -88,11 +88,11 @@ func TestChoose(t *testing.T) {
 		},
 		"effort cap": {
 			maxEffort: "medium", candidates: []aiv1.ResearchAgent{opus},
-			want: &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "claude-opus-5-5", Effort: "medium"}, reason: "chosen: claude/claude-opus-5-5",
+			want: &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "opus", Effort: "medium"}, reason: "chosen: claude/opus",
 		},
 		"effort under the cap": {
 			candidates: []aiv1.ResearchAgent{{Engine: aiv1.EngineClaude, Model: "opus", Effort: "low"}},
-			want:       &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "claude-opus-5-5", Effort: "low"}, reason: "chosen: claude/claude-opus-5-5",
+			want:       &aiv1.ResearchAgent{Engine: aiv1.EngineClaude, Model: "opus", Effort: "low"}, reason: "chosen: claude/opus",
 		},
 		"no effort on cursor": {
 			candidates: []aiv1.ResearchAgent{{Engine: aiv1.EngineCursor, Model: "auto", Effort: "high"}},
@@ -156,6 +156,36 @@ func TestParseCandidates(t *testing.T) {
 	} {
 		if _, err := ParseCandidates(in); err == nil || !strings.Contains(err.Error(), msg) {
 			t.Errorf("%q: %v, want %q", in, err, msg)
+		}
+	}
+}
+
+// The flag defaults parse and resolve to the family aliases on a project
+// without agents.models.
+func TestDefaultCandidates(t *testing.T) {
+	spec := aiv1.AgentProjectSpec{Agents: aiv1.AgentsSpec{Profiles: []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto"}}}}.WithDefaults()
+	for in, want := range map[string]string{
+		DefaultQuickCandidates: "claude/sonnet cursor/auto",
+		DefaultDeepCandidates:  "claude/opus@high claude/sonnet cursor/auto",
+	} {
+		got, err := ParseCandidates(in)
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		var names []string
+		for _, a := range got {
+			r, err := spec.ResolveResearchAgent(a)
+			if err != nil {
+				t.Errorf("%s: %+v: %v", in, a, err)
+			}
+			name := string(r.Engine) + "/" + r.Model
+			if r.Effort != "" {
+				name += "@" + r.Effort
+			}
+			names = append(names, name)
+		}
+		if s := strings.Join(names, " "); s != want {
+			t.Errorf("%s resolves to %q, want %q", in, s, want)
 		}
 	}
 }

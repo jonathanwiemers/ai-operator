@@ -843,7 +843,7 @@ func TestSpecSchemaListsProfiles(t *testing.T) {
 		t.Fatalf("profiles missing from schema:\n%s", schema)
 	}
 	prompt := buildSpecPrompt(&gitlab.Milestone{Title: "M", Description: "spec"}, nil, aiv1.DefaultProfiles(), 300, false)
-	if !strings.Contains(prompt, "- fast (claude-sonnet-5-5, effort medium): Follows an existing pattern") || !strings.Contains(prompt, "- deep (claude-opus-5-5, effort high): Concurrency") {
+	if !strings.Contains(prompt, "- fast (sonnet, effort medium): Follows an existing pattern") || !strings.Contains(prompt, "- deep (opus, effort high): Concurrency") {
 		t.Fatalf("profiles missing from prompt:\n%s", prompt)
 	}
 	if !strings.Contains(prompt, "## Size budget\n\nUnder 300 production lines per merge request;") {

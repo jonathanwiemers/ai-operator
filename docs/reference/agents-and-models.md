@@ -12,32 +12,32 @@ spec:
       requests: {cpu: "1", memory: 2Gi}
       limits: {memory: 6Gi}
     spec:                       # planning, one run per milestone
-      model: claude-opus-5-5
+      model: opus
       effort: high
     implement:                  # issues without a profile label
-      model: claude-opus-5-5
+      model: opus
       maxStepLines: 400
       readGate: {}
       subagents:
         - name: scout
           description: Searches the code, looks things up on the web and reads logs. Use it for every search and lookup.
-          model: claude-haiku-5-5
+          model: haiku
           tools: [Read, Grep, Glob, WebFetch, WebSearch]
           prompt: You search and read for the implementing agent and never edit. Answer in bullets with exact names, paths and line numbers, no preamble.
       conflict:
-        model: claude-sonnet-5-5
+        model: sonnet
         effort: medium
     profiles:
-      - {name: fast, description: "Follows an existing pattern, leaves no decision open.", model: claude-sonnet-5-5, effort: medium, fallback: {engine: cursor, model: auto}}
-      - {name: balanced, description: "New logic in one area with a clear spec.", model: claude-sonnet-5-5, effort: high, fallback: {engine: cursor, model: auto}}
-      - {name: strong, description: "Crosses layers, changes a CRD or needs design.", model: claude-opus-5-5, effort: medium}
-      - {name: deep, description: "Concurrency, security, spend accounting or work that failed before.", model: claude-opus-5-5, effort: high}
+      - {name: fast, description: "Follows an existing pattern, leaves no decision open.", model: sonnet, effort: medium, fallback: {engine: cursor, model: auto}}
+      - {name: balanced, description: "New logic in one area with a clear spec.", model: sonnet, effort: high, fallback: {engine: cursor, model: auto}}
+      - {name: strong, description: "Crosses layers, changes a CRD or needs design.", model: opus, effort: medium}
+      - {name: deep, description: "Concurrency, security, spend accounting or work that failed before.", model: opus, effort: high}
     review:
-      model: claude-sonnet-5-5
+      model: sonnet
       reviewers: [bugbot, security]
     models:
-      - {engine: claude, model: claude-opus-5-5, alias: opus}
-      - {engine: claude, model: claude-sonnet-5-5, alias: sonnet}
+      - {engine: claude, model: opus}
+      - {engine: claude, model: claude-opus-5-6, alias: opus-5-6}   # pinned
       - {engine: cursor, model: auto}
     maxEffort: high
 ```
@@ -74,12 +74,26 @@ The roles, each a block under `spec.agents`:
 
 | Field | Role | Default |
 |-------|------|---------|
-| `spec` | Plans a milestone into issues. | claude, `claude-opus-5-5`, `high` |
-| `implement` | Works on issues without a profile label. | claude, `claude-opus-5-5`, `medium` |
+| `spec` | Plans a milestone into issues. | claude, `opus`, `high` |
+| `implement` | Works on issues without a profile label. | claude, `opus`, `medium` |
 | `profiles` | The [tiers](../concepts/glossary.md#tier) an issue picks with a label, see [Profiles](#profiles). | `fast`, `balanced`, `strong`, `deep` |
-| `review` | Reviews each change before it is merged. | claude, `claude-sonnet-5-5`, `medium` |
-| `describe` | Writes the merge request description after each push that changed the diff. `disabled: true` keeps the placeholder. | claude, `claude-sonnet-5-5`, `low` |
-| `pilot` | The milestone's [pilot](../concepts/glossary.md#pilot). Read-only, one session per milestone. | claude, `claude-sonnet-5-5`, `medium` |
+| `review` | Reviews each change before it is merged. | claude, `sonnet`, `medium` |
+| `describe` | Writes the merge request description after each push that changed the diff. `disabled: true` keeps the placeholder. | claude, `sonnet`, `low` |
+| `pilot` | The milestone's [pilot](../concepts/glossary.md#pilot). Read-only, one session per milestone. | claude, `sonnet`, `medium` |
+
+## Claude models
+
+The claude defaults are the family aliases `opus`, `sonnet` and `haiku`, on `claude` and `claude-api`. The Claude Code CLI in the [agent image](agent-image.md) resolves each alias to the newest model of its family, so the model changes when the image gets a newer CLI. With Claude Code 2.1.354, `opus` runs Claude Opus 5.6, `sonnet` Sonnet 5.6 and `haiku` Haiku 5.5. To pin a model, set its full ID; a project that sets one keeps it:
+
+```yaml
+spec:
+  agents:
+    credentialsSecretName: agent-credentials
+    implement:
+      model: claude-opus-5-6
+```
+
+The Desk and the Costs page show the model that ran, for example `claude-opus-5-6`. The AgentTask status keeps the configured alias of each call in `requestedModel`.
 
 ## Roles
 
@@ -88,7 +102,7 @@ Every role and profile has these fields:
 | Field | Engines | Meaning | Default |
 |-------|---------|---------|---------|
 | `engine` | – | `claude`, `claude-api` or `cursor`. | `claude` |
-| `model` | both | e.g. `claude-opus-5-5`, or `auto` on cursor. | see above; cursor picks its own |
+| `model` | both | e.g. `opus`, or `auto` on cursor. | see above; cursor picks its own |
 | `effort` | claude | `low`, `medium`, `high`, `xhigh` or `max`. | the role's, see above; a cursor role gets none; the conflict role follows the implementer |
 | `maxBudgetUSD` | claude | Spend cap per call, e.g. `"5"`. | – |
 | `allowedTools` | claude | Replaces the role's tool list. | the role's |
@@ -219,21 +233,15 @@ effort with labels, set by `/agent use` and `/agent effort` or by hand (see
 ```yaml
 agents:
   models:
-    - {engine: claude, model: claude-opus-5-5, alias: opus}
-    - {engine: claude, model: claude-sonnet-5-5, alias: sonnet}
+    - {engine: claude, model: opus}
+    - {engine: claude, model: claude-opus-5-6, alias: opus-5-6}
     - {engine: cursor, model: auto}
   maxEffort: high
 ```
 
-Each entry has `engine`, `model` and an optional `alias`. Unset, the list
-is `claude-opus-5-5` (`opus`), `claude-sonnet-5-5` (`sonnet`) and
-`claude-haiku-5-5` (`haiku`), all on claude. An empty list `[]` allows only
-the models of the profiles and `implement`.
+Each entry has `engine`, `model` and an optional `alias`, the name labels use. Unset, the list is the [aliases](#claude-models) `opus`, `sonnet` and `haiku`, all on claude. An empty list `[]` allows only the models of the profiles and `implement`.
 
-The planner sets one `agent-profile::` label, which fixes model and effort,
-and no effort label. A label you set wins over the profile and is kept when
-the milestone is planned again. `maxEffort` caps these labels only, never
-a role's or profile's own `effort`.
+The planner sets one `agent-profile::` label, which fixes model and effort, and no effort label. A label you set wins over the profile and is kept when the milestone is planned again. `maxEffort` caps these labels only, never a role's or profile's own `effort`.
 
 ## Profiles
 
@@ -243,23 +251,14 @@ picks with a label. The default four, lowest first, with each
 
 | Tier | Model | Effort | Description |
 |------|-------|--------|-------------|
-| `fast` | `claude-sonnet-5-5` | `medium` | Follows an existing pattern, touches a few files, adds no new API, type or migration, leaves no decision open (docs, config, tests of existing code, small UI changes). |
-| `balanced` | `claude-sonnet-5-5` | `high` | New logic in one package or one area of the UI, with a clear spec and some edge cases. |
-| `strong` | `claude-opus-5-5` | `medium` | Crosses layers (for example API, controller and Desk), changes a CRD or the store schema, or needs design within the issue. |
-| `deep` | `claude-opus-5-5` | `high` | Concurrency, reconcile or state-machine logic, security, spend accounting, stream parsing, changes that can lose data, or work whose earlier attempt failed. |
+| `fast` | `sonnet` | `medium` | Follows an existing pattern, touches a few files, adds no new API, type or migration, leaves no decision open (docs, config, tests of existing code, small UI changes). |
+| `balanced` | `sonnet` | `high` | New logic in one package or one area of the UI, with a clear spec and some edge cases. |
+| `strong` | `opus` | `medium` | Crosses layers (for example API, controller and Desk), changes a CRD or the store schema, or needs design within the issue. |
+| `deep` | `opus` | `high` | Concurrency, reconcile or state-machine logic, security, spend accounting, stream parsing, changes that can lose data, or work whose earlier attempt failed. |
 
-The planner picks the lowest tier whose description fits, one up when in
-doubt, and gives a one-line reason. It sets one `agent-profile::<name>`
-label. The example [above](#example) lists the four tiers, with cursor as
-the [fallback](#fallback-engine) of the two Sonnet tiers; write your own
-descriptions to change the rubric.
+The planner picks the lowest tier whose description fits, one up when in doubt, and gives a one-line reason. It sets one `agent-profile::<name>` label. The example [above](#example) lists the four tiers, with cursor as the [fallback](#fallback-engine) of the two Sonnet tiers; write your own descriptions to change the rubric.
 
-A profile has `name`, `description`, the [role fields](#roles) and the
-implementer's `maxStepLines`. An issue with a missing or unknown label runs
-on `implement`. A label you set by hand is never replaced when the
-milestone is planned again. A project that lists profiles replaces the
-default four. The pilot can raise an issue one tier with a
-[`setTier` proposal](../guides/pilot.md#raise-an-issues-tier).
+A profile has `name`, `description`, the [role fields](#roles) and the implementer's `maxStepLines`. An issue with a missing or unknown label runs on `implement`. A label you set by hand is never replaced when the milestone is planned again. A project that lists profiles replaces the default four. The pilot can raise an issue one tier with a [`setTier` proposal](../guides/pilot.md#raise-an-issues-tier).
 
 ## Fallback engine
 
@@ -276,7 +275,7 @@ profiles:
 review:
   engine: cursor
   model: auto
-  fallback: {engine: claude, model: claude-sonnet-5-5, effort: medium}
+  fallback: {engine: claude, model: sonnet, effort: medium}
 ```
 
 When the role's engine reports a limit and the fallback's engine is not
@@ -295,11 +294,7 @@ without an error. The runner asks Cursor's dashboard API at most every 10
 minutes and treats an unreadable answer as "not slow". This never makes a
 run wait.
 
-The fallback must be on another engine and name an allowed model, by name
-or alias. `effort` is claude only. The role's other fields stay. Model and
-effort labels on an issue change the implementer, not its fallback. The
-condition `FallbacksValid` on the AgentProject names the roles whose
-fallback is broken, so you see a mistake before a limit needs it.
+The fallback must be on another engine and name an allowed model, by name or alias. `effort` is claude only. The role's other fields stay. Model and effort labels on an issue change the implementer, not its fallback. The condition `FallbacksValid` on the AgentProject names the roles whose fallback is broken, so you see a mistake before a limit needs it.
 
 An issue with a [companion repository](../concepts/glossary.md#companion-repository)
 needs a claude implementer. When the implementer is on cursor, it runs on
@@ -318,7 +313,7 @@ spec:
     credentialsSecretName: agent-credentials
     maxUsagePercent: 90
     implement:
-      model: claude-opus-5-5
+      model: opus
 ```
 
 ## Engines

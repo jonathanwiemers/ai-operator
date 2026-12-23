@@ -59,7 +59,7 @@ spec:
     credentialsSecretName: agent-credentials
     maxEffort: high
     implement:
-      model: claude-opus-5-5
+      model: opus
       bashMaxOutputChars: 30000
       experiment:
         name: cost-levers
@@ -79,14 +79,14 @@ spec:
       - name: strong
         description: Design decisions, cross-cutting or risky changes, unclear scope.
         engine: claude
-        model: claude-opus-5-5
+        model: opus
       - name: balanced
         description: >-
           Medium issues: a clear scope with some design work across a few
           files; neither a mechanical change that follows an existing
           pattern (fast) nor a cross-cutting, risky or unclear one (strong).
         engine: claude
-        model: claude-sonnet-5-5
+        model: sonnet
 ```
 
 Keep these rules in mind:

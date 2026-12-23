@@ -157,7 +157,7 @@ autopilot posts one comment on the tracking issue and wakes the
 💸 Heads-up: #12 spent $15.50, past the spend alert of $15.00 per issue (`budget.perIssueAlertUSD`). Autopilot keeps going.
 
 - Top kinds: implement $7.75 (4 calls), conflict $4.65 (2 calls), review $2.32 (3 calls)
-- Top models: claude-opus-5-5 $13.95, claude-sonnet-5-5 $1.55
+- Top models: claude-opus-5-6 $13.95, claude-sonnet-5-6 $1.55
 ```
 
 An issue with a budget gets the same heads-up at 80 % of it: with
@@ -197,7 +197,7 @@ spec:
     credentialsSecretName: agent-credentials
     review:
       engine: claude-api
-      model: claude-sonnet-5-5
+      model: sonnet
       effort: medium
       fallback: {engine: cursor, model: auto}
     credits:

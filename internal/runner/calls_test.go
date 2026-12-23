@@ -122,7 +122,7 @@ func TestFallbackRecordsBothCalls(t *testing.T) {
 		limited.FallbackFrom != "" || limited.Kind != aiv1.CallKindImplement {
 		t.Errorf("limited call: %+v", limited)
 	}
-	if fb.Engine != aiv1.EngineClaude || fb.Model != "claude-sonnet-5-5" || fb.FallbackFrom != aiv1.EngineCursor ||
+	if fb.Engine != aiv1.EngineClaude || fb.Model != "sonnet" || fb.FallbackFrom != aiv1.EngineCursor ||
 		fb.Kind != aiv1.CallKindImplement || fb.Seq != limited.Seq+1 {
 		t.Errorf("fallback call: %+v", fb)
 	}

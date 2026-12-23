@@ -174,7 +174,7 @@ patch its status by hand to walk through the phases:
 kubectl -n research-dev patch agentresearch q-… --subresource=status --type=merge \
   -p '{"status":{"phase":"Waiting","waiting":{"engine":"claude","until":"2026-10-29T14:00:00Z"}}}'
 kubectl -n research-dev patch agentresearch q-… --subresource=status --type=merge \
-  -p '{"status":{"phase":"Running","waiting":null,"run":{"startedAt":"2026-10-29T14:00:00Z","engine":"claude","model":"claude-opus-5-5","reason":"chosen: claude/claude-opus-5-5"}}}'
+  -p '{"status":{"phase":"Running","waiting":null,"run":{"startedAt":"2026-10-29T14:00:00Z","engine":"claude","model":"opus","reason":"chosen: claude/opus"}}}'
 ```
 
 ## Checks

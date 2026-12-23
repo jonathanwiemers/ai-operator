@@ -445,8 +445,8 @@ func TestImplementCompanionRoutesCursorToClaude(t *testing.T) {
 			agents: func(a *aiv1.AgentsSpec) {
 				a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}
 			},
-			models: "claude-sonnet-5-5",
-			notice: "↪️ The implementer runs on `claude/claude-sonnet-5-5` (its fallback) instead of `cursor/auto`: the companion repository `group/infra` needs claude."},
+			models: "sonnet",
+			notice: "↪️ The implementer runs on `claude/sonnet` (its fallback) instead of `cursor/auto`: the companion repository `group/infra` needs claude."},
 		{name: "agents.implement",
 			agents: func(a *aiv1.AgentsSpec) {
 				a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto"}}

@@ -102,7 +102,7 @@ spec:
     candidates:
       quick:
         - {engine: cursor, model: auto}
-        - {engine: claude, model: claude-sonnet-5-5, effort: medium}
+        - {engine: claude, model: sonnet, effort: medium}
 ```
 
 | Field | Meaning | Default |
@@ -127,8 +127,8 @@ depth:
 
 | Depth | Default candidates, in order |
 |-------|------------------------------|
-| `quick` | `claude/claude-sonnet-5-5`, `cursor/auto` |
-| `deep` | `claude/claude-opus-5-5` (effort `high`), `claude/claude-sonnet-5-5`, `cursor/auto` |
+| `quick` | `claude/sonnet`, `cursor/auto` |
+| `deep` | `claude/opus` (effort `high`), `claude/sonnet`, `cursor/auto` |
 
 A candidate whose engine or model the project does not allow is skipped.
 Each run uses a candidate only while its engine has no usage limit and has

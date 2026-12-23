@@ -74,8 +74,8 @@ func main() {
 	flag.StringVar(&researchGrants.ChatWriter, "research-chat-writer-role", "", "Role the research migrations grant chat insert access to (the UI's chat login).")
 	var quickCandidates, deepCandidates string
 	var maxUsagePercent int
-	flag.StringVar(&quickCandidates, "research-candidates-quick", "claude/claude-sonnet-5-5,cursor/auto", "Agents quick research runs without spec.agent try in order, comma separated engine/model[@effort]. AgentProject spec.research.candidates overrides them.")
-	flag.StringVar(&deepCandidates, "research-candidates-deep", "claude/claude-opus-5-5@high,claude/claude-sonnet-5-5,cursor/auto", "Agents deep research runs without spec.agent try in order, like --research-candidates-quick.")
+	flag.StringVar(&quickCandidates, "research-candidates-quick", research.DefaultQuickCandidates, "Agents quick research runs without spec.agent try in order, comma separated engine/model[@effort]. AgentProject spec.research.candidates overrides them.")
+	flag.StringVar(&deepCandidates, "research-candidates-deep", research.DefaultDeepCandidates, "Agents deep research runs without spec.agent try in order, like --research-candidates-quick.")
 	flag.IntVar(&maxUsagePercent, "research-max-usage-percent", aiv1.DefaultResearchMaxUsagePercent, "Research runs on an agent only while every usage window of its engine is below this percentage (1-100); the rest is left to the factory.")
 	var agentMaxUsagePercent int
 	flag.IntVar(&agentMaxUsagePercent, "agent-max-usage-percent", int(aiv1.DefaultMaxUsagePercent), "Usage cap (1-100): no new autonomous agent run starts while a usage window of the claude engine is at or over this percentage. 100 turns the cap off; an AgentProject's spec.agents.maxUsagePercent overrides it.")

@@ -109,8 +109,8 @@ func TestCursorLimitedReviewContinuesOnClaude(t *testing.T) {
 	}
 	for _, reviewer := range []string{"bugbot", "security"} {
 		models := rec.models(reviewer)
-		if len(models) == 0 || models[len(models)-1] != "claude-sonnet-5-5" {
-			t.Errorf("%s must review on claude-sonnet-5-5, ran %v", reviewer, models)
+		if len(models) == 0 || models[len(models)-1] != "sonnet" {
+			t.Errorf("%s must review on sonnet, ran %v", reviewer, models)
 		}
 	}
 	// Both reviewers start in parallel, so both may meet the limit once;
@@ -125,7 +125,7 @@ func TestCursorLimitedReviewContinuesOnClaude(t *testing.T) {
 	if l := run.UsageLimits; len(l) != 1 || l[0].Engine != aiv1.EngineCursor || !l[0].Until.Time.Equal(reset) {
 		t.Fatalf("the task must publish cursor's limit until its reset, got %+v", l)
 	}
-	if notes := e.allNotes(); !strings.Contains(notes, "↪️ `cursor` reached its usage limit (until 2026-11-13 00:00 UTC), so bugbot ran on `claude/claude-sonnet-5-5` instead.") {
+	if notes := e.allNotes(); !strings.Contains(notes, "↪️ `cursor` reached its usage limit (until 2026-11-13 00:00 UTC), so bugbot ran on `claude/sonnet` instead.") {
 		t.Fatalf("the report must say which reviewer ran on the fallback:\n%s", notes)
 	}
 }
@@ -149,8 +149,8 @@ func TestFastProfileImplementsOnClaudeWhileCursorIsLimited(t *testing.T) {
 	if run.LastResult == aiv1.RunResultDeferred || run.PushedSHA == "" || run.MergeRequestIID == 0 {
 		t.Fatalf("expected the implementation pushed, got %+v", run)
 	}
-	if models := rec.models("implement"); len(models) != 2 || models[0] != "claude-sonnet-5-5" || models[1] != "claude-sonnet-5-5" {
-		t.Fatalf("the implementer and its review fix round must run on claude-sonnet-5-5, ran %v", models)
+	if models := rec.models("implement"); len(models) != 2 || models[0] != "sonnet" || models[1] != "sonnet" {
+		t.Fatalf("the implementer and its review fix round must run on sonnet, ran %v", models)
 	}
 	// The fallback starts fresh instead of resuming cursor's session; the
 	// fix round resumes the fallback's own session.
@@ -162,8 +162,8 @@ func TestFastProfileImplementsOnClaudeWhileCursorIsLimited(t *testing.T) {
 	if st.ImplementEngine != aiv1.EngineClaude || st.session("implement", aiv1.EngineClaude) != "sess-impl" {
 		t.Fatalf("the session belongs to claude: %+v", st)
 	}
-	if notes := e.allNotes(); !strings.Contains(notes, "so implement ran on `claude/claude-sonnet-5-5` instead") ||
-		!strings.Contains(notes, "claude/claude-sonnet-5-5 (fallback for cursor)") {
+	if notes := e.allNotes(); !strings.Contains(notes, "so implement ran on `claude/sonnet` instead") ||
+		!strings.Contains(notes, "claude/sonnet (fallback for cursor)") {
 		t.Fatalf("the report must name the fallback:\n%s", notes)
 	}
 }
@@ -199,7 +199,7 @@ func TestProjectWideLimitGoesStraightToTheFallback(t *testing.T) {
 	if engine.limited != 0 {
 		t.Fatalf("a known limit must not be hit again: cursor refused %d calls", engine.limited)
 	}
-	if models := rec.models("implement"); len(models) == 0 || models[0] != "claude-sonnet-5-5" {
+	if models := rec.models("implement"); len(models) == 0 || models[0] != "sonnet" {
 		t.Fatalf("expected the implementer on the fallback, ran %v", models)
 	}
 }
@@ -291,7 +291,7 @@ func TestNoAgentLeftResumesOnTheFirstFreeOne(t *testing.T) {
 		t.Fatalf("the task must keep both limits for the project, got %+v", run.UsageLimits)
 	}
 	want := "⏳ No agent has usage left: `cursor` is limited until 2026-11-13 00:00 UTC, its fallback `claude` until 2026-10-16 15:00 UTC. " +
-		"The run is paused and resumes at 2026-10-16 15:00 UTC on `claude/claude-sonnet-5-5`"
+		"The run is paused and resumes at 2026-10-16 15:00 UTC on `claude/sonnet`"
 	if notes := e.issueNotes(); len(notes) != 1 || !strings.Contains(notes[0], want) {
 		t.Fatalf("expected the no-usage-left note, got %q", notes)
 	}
@@ -311,7 +311,7 @@ func TestNoAgentLeftResumesOnTheFirstFreeOne(t *testing.T) {
 	if !e.step() {
 		t.Fatal("the run must resume on claude")
 	}
-	if models := rec.models("implement"); len(models) == 0 || models[0] != "claude-sonnet-5-5" {
+	if models := rec.models("implement"); len(models) == 0 || models[0] != "sonnet" {
 		t.Fatalf("expected the implementer on claude after its reset, ran %v", models)
 	}
 }
@@ -323,7 +323,7 @@ func TestFallbackLimitedOnItsOwnCallDefersWithBoth(t *testing.T) {
 	claudeReset := time.Date(2026, 10, 16, 15, 0, 0, 0, time.UTC)
 	// claude is out as well, until earlier than cursor.
 	claude := &limitingEngine{next: engine.next, message: "Claude AI usage limit reached|" + strconv.FormatInt(claudeReset.Unix(), 10),
-		limitIf: func(inv Invocation) bool { return inv.Model == "claude-sonnet-5-5" }}
+		limitIf: func(inv Invocation) bool { return inv.Model == "sonnet" }}
 	engine.next = claude
 	if e.step() {
 		t.Fatal("expected a deferral")
@@ -336,7 +336,7 @@ func TestFallbackLimitedOnItsOwnCallDefersWithBoth(t *testing.T) {
 		t.Fatalf("cursor's limit defers the run, claude's stays routed: %+v", run.UsageLimits)
 	}
 	if notes := e.issueNotes(); len(notes) != 1 || !strings.Contains(notes[0], "No agent has usage left") ||
-		!strings.Contains(notes[0], "resumes at 2026-10-16 15:00 UTC on `claude/claude-sonnet-5-5`") {
+		!strings.Contains(notes[0], "resumes at 2026-10-16 15:00 UTC on `claude/sonnet`") {
 		t.Fatalf("expected the no-usage-left note, got %q", notes)
 	}
 }

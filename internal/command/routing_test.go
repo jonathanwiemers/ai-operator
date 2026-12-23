@@ -82,8 +82,14 @@ func TestApplyUse(t *testing.T) {
 	if len(ch.Lines) != 2 || !strings.Contains(ch.Lines[0], "`claude/opus`") {
 		t.Fatalf("lines: %v", ch.Lines)
 	}
+	// The default opus label picks the default Opus, the family alias.
+	if o, ok := spec.FindModel(aiv1.EngineClaude, "opus"); !ok || o.Model != aiv1.DefaultModel {
+		t.Fatalf("agent-model::claude/opus = %+v, %v", o, ok)
+	}
 	// The full model name works too, and a profile's model is allowed.
-	if ch := Apply(spec, nil, nil, []Routing{use("claude", "claude-sonnet-5-5")}); !slices.Equal(ch.Add, []string{"agent-model::claude/sonnet"}) {
+	pinned := testSpec()
+	pinned.Agents.Models = append(pinned.Agents.Models, aiv1.ModelOption{Engine: aiv1.EngineClaude, Model: "claude-sonnet-5-6", Alias: "sonnet-5-6"})
+	if ch := Apply(pinned, nil, nil, []Routing{use("claude", "claude-sonnet-5-6")}); !slices.Equal(ch.Add, []string{"agent-model::claude/sonnet-5-6"}) {
 		t.Fatalf("model name: %+v", ch)
 	}
 	if ch := Apply(spec, nil, nil, []Routing{use("cursor", "auto")}); !slices.Equal(ch.Add, []string{"agent-model::cursor/auto"}) {
