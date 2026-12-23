@@ -76,6 +76,15 @@ func FindingsQueries(q CostQuery) (sqls []string, args [][]any) {
 	return sqls, args
 }
 
+// LessonQueries is the SQL and arguments of each statement LessonEvidence
+// runs, for EXPLAIN tests.
+func LessonQueries(p ProjectKey, since time.Time) (sqls []string, args [][]any) {
+	for _, st := range lessonSQL(p, since) {
+		sqls, args = append(sqls, st.sql), append(args, st.args)
+	}
+	return sqls, args
+}
+
 // PausesInRangeQuery is the SQL and arguments PausesInRange runs, for
 // EXPLAIN tests.
 func PausesInRangeQuery(q CostQuery, now time.Time) (string, []any) {

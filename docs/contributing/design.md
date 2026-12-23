@@ -1641,6 +1641,35 @@ of all projects are at least 15 s apart, and a step skips while another
 project's runs, so the backfill makes at most 16 requests a minute however
 often webhooks wake the polls, well below GitLab's 100 per user.
 
+### Lessons digest
+
+`internal/lessons` builds the evidence of a project's lessons run in Go, so
+no agent picks it. `Build` reads the last 90 days (`Window`) behind the
+small `Source` interface: `Store.LessonEvidence`
+(`internal/research/store/lesson_evidence.go`, one batch) and
+`Store.VersionMetrics`. The items are of six kinds:
+
+| Kind | From | One item per |
+|---|---|---|
+| `finding` | `review_findings` | title |
+| `question` | `history_events`, `prompt.posted` of kind `needsInput` | question |
+| `revisit` | the same, of kind `revisit` | prompt |
+| `problem` | `desk_problems` | cause |
+| `ciJob` | `history_events`, `ci` in state `Failed` or `Fixing` | job name |
+| `followUp` | `desk_follow_ups`, at the time of the retrospective | follow-up |
+
+An item has its count, the milestones and issues it comes from and its
+latest time. Its text is one line, shortened, followed by what the operator
+knows: the blocking count, the answer or the state. A free-text answer shows
+as `free text`, as the history does not keep it. A prompt finds its answer
+by the event key, which all events of one prompt share up to the state.
+
+Items are ordered newest first and numbered `E1` to `En`. The JSON has at
+most 60 KB (`MaxBytes`); above it, the oldest items are left out. The
+figures per prompt and guide version, the newest 20 of each, have no ref:
+they belong to no milestone. Items in fewer than 3 milestones
+(`MinMilestones`) after the cut give `ErrNotEnoughEvidence`.
+
 ## GitLab rate limit
 
 All GitLab API traffic of the operator, the runner pods and the UI server
