@@ -147,6 +147,7 @@ type costReader interface {
 	PausesInRange(ctx context.Context, q store.CostQuery, bucket string, now time.Time) (store.PauseRange, error)
 	FlowInRange(ctx context.Context, q store.CostQuery, bucket string, now time.Time) (store.FlowRange, error)
 	CodeInRange(ctx context.Context, q store.CostQuery, bucket string) (store.CodeRange, error)
+	VersionMetrics(ctx context.Context, q store.CostQuery) (store.VersionMetrics, error)
 	TimelineEvents(ctx context.Context, q store.TimelineQuery, now time.Time) ([]store.Event, bool, error)
 	TimelineReviews(ctx context.Context, issues []store.IssueKey, now time.Time) ([]store.ReviewSpan, error)
 }

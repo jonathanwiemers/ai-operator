@@ -114,6 +114,7 @@ packages:
       - metrics_code.go
       - metrics_flow.go
       - metrics_pauses.go
+      - metrics_versions.go
       - milestone.go
       - milestones.go
       - note_commands.go

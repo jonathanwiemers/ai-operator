@@ -66,6 +66,13 @@ type Metrics struct {
 // MetricsTopTools is how many tools Metrics.TopTools has per project.
 const MetricsTopTools = 5
 
+// issueMergedExpr says whether the issue of a row i (namespace, project,
+// issue_iid) is merged, at any time, by the history or the Desk snapshot.
+const issueMergedExpr = `(EXISTS (SELECT 1 FROM history_events e WHERE e.namespace = i.namespace AND e.project = i.project
+					AND e.issue_iid = i.issue_iid AND e.kind = 'merged' AND e.expires_at > now())
+				OR EXISTS (SELECT 1 FROM desk_milestone_issues d WHERE d.namespace = i.namespace AND d.project = i.project
+					AND d.iid = i.issue_iid AND d.state = 'merged' AND d.expires_at > now()))`
+
 // metricsIssues is the per-issue rows of the scoped calls, relation issues:
 // namespace, project, issue_iid, arm, model, effort, step_session, merged,
 // lines, cost_usd and tokens. Missing attributes are empty strings.
@@ -85,10 +92,7 @@ const metricsIssues = `, impl AS (
 	), issues AS (
 		SELECT i.namespace, i.project, i.issue_iid, i.arm, coalesce(m.model, '') AS model, coalesce(m.effort, '') AS effort,
 			coalesce(m.step_session, '') AS step_session, i.lines, i.cost_usd, i.tokens,
-			EXISTS (SELECT 1 FROM history_events e WHERE e.namespace = i.namespace AND e.project = i.project
-					AND e.issue_iid = i.issue_iid AND e.kind = 'merged' AND e.expires_at > now())
-				OR EXISTS (SELECT 1 FROM desk_milestone_issues d WHERE d.namespace = i.namespace AND d.project = i.project
-					AND d.iid = i.issue_iid AND d.state = 'merged' AND d.expires_at > now()) AS merged
+			` + issueMergedExpr + ` AS merged
 		FROM per_issue i LEFT JOIN impl m
 			ON m.namespace = i.namespace AND m.project = i.project AND m.issue_iid = i.issue_iid AND m.rank = 1
 	) `

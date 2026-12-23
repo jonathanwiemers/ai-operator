@@ -235,6 +235,7 @@ func (s *Server) routes() []route {
 		{"GET /api/v1/metrics/code", s.authed(s.metricsCode)},
 		{"GET /api/v1/metrics/flow", s.authed(s.metricsFlow)},
 		{"GET /api/v1/metrics/pauses", s.authed(s.metricsPauses)},
+		{"GET /api/v1/metrics/versions", s.authed(s.metricsVersions)},
 		{"GET /api/v1/timeline", s.authed(s.timeline)},
 		{"GET /api/v1/push", s.authed(s.pushInfo)},
 		{"PUT /api/v1/push/subscription", s.authed(s.putPushSubscription)},

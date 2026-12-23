@@ -1030,6 +1030,52 @@ export interface MetricsPausesView {
 }
 
 //////////
+// source: metrics_versions.go
+
+/**
+ * VersionGroupView is how the issues of one prompt version of a project's
+ * role, or of one guide version of a project, went. An issue counts whole
+ * for one version per role: that of the role's calls (implement: its
+ * implement calls) with the largest cost. FirstSeen and LastSeen are of all
+ * stored calls with the version, not only the range's. The per-issue figures
+ * are means over Issues, 0 without issues; each review round's blocking
+ * findings count. CostUSD (known cost) is of all Issues, MergedLines of the
+ * MergedIssues, and CostPer100Lines is CostUSD per 100 of them, 0 without
+ * merged lines. Low: fewer than MetricsLowIssues merged issues, too few to
+ * compare.
+ */
+export interface VersionGroupView {
+  project: string;
+  /**
+   * Role is set for prompts only.
+   */
+  role?: string;
+  version: string;
+  firstSeen: string;
+  lastSeen: string;
+  issues: number /* int64 */;
+  mergedIssues: number /* int64 */;
+  reviewCallsPerIssue: number /* float64 */;
+  blockingPerIssue: number /* float64 */;
+  fixCallsPerIssue: number /* float64 */;
+  mergedLines: number /* int64 */;
+  costUSD: number /* float64 */;
+  costPer100Lines: number /* float64 */;
+  low: boolean;
+}
+/**
+ * MetricsVersionsView is the answer of GET /api/v1/metrics/versions: the
+ * prompt versions (by project and role) and guide versions (by project) with
+ * a call in the range, over the viewer's projects (or ?project=), newest
+ * first seen first, at most 200 each. The kind and engine filters do not
+ * apply, and research calls never count.
+ */
+export interface MetricsVersionsView {
+  prompts: VersionGroupView[];
+  guides: VersionGroupView[];
+}
+
+//////////
 // source: milestone.go
 
 /**

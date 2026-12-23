@@ -80,6 +80,11 @@ func (f *storeSpy) PausesInRange(_ context.Context, q store.CostQuery, _ string,
 	return store.PauseRange{}, nil
 }
 
+func (f *storeSpy) VersionMetrics(_ context.Context, q store.CostQuery) (store.VersionMetrics, error) {
+	f.ask(q.Projects...)
+	return store.VersionMetrics{}, nil
+}
+
 func (f *storeSpy) FlowInRange(_ context.Context, q store.CostQuery, _ string, _ time.Time) (store.FlowRange, error) {
 	f.ask(q.Projects...)
 	return store.FlowRange{}, nil
