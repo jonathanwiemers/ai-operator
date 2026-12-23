@@ -325,6 +325,8 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 	var ap *aiv1.AgentTask // the autopilot whose queue has the issue
 	if autopilot && is.Milestone != nil {
 		ap = ph.autopilots[is.Milestone.IID]
+	} else if is.IID == ph.mainRed && is.Milestone == nil {
+		ap = ph.lane // it pauses for the fix
 	}
 	owners, subjects := ph.owners(description), notify.MilestoneOwnerSubjects(description, ph.prefix)
 	if qt, it := ph.queueItem(is.IID); is.Milestone == nil && it != nil && it.State == aiv1.AutopilotItemActive {

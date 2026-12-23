@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
@@ -88,29 +90,31 @@ func questionPrompt(task *aiv1.AgentTask, d aiv1.QuestionDraft, key string) (aiv
 // a needsInput prompt of the Implement task: it appends the answer to
 // spec.source.promptAnswers for the run that delivers it, in memory (the
 // caller saves it). It returns the reply and whether that run is due: no
-// other question of the run is open. The caller checked that who is an
+// other question of the run is open; and what the answer, in Desk message
+// msg, did for the issue's case, nil when it was refused. The caller checked that who is an
 // owner.
-func answerQuestion(task *aiv1.AgentTask, who string, cmd chatcmd.Command) (reply string, run bool) {
+func answerQuestion(task *aiv1.AgentTask, who string, msg int64, cmd chatcmd.Command) (reply string, run bool, did *store.CaseAction) {
 	src := &task.Spec.Source
 	i := slices.IndexFunc(task.Status.Prompts, func(p aiv1.Prompt) bool { return p.ID == cmd.Prompt })
 	if i < 0 {
-		return fmt.Sprintf("There is no prompt %s.", cmd.Prompt), false
+		return fmt.Sprintf("There is no prompt %s.", cmd.Prompt), false, nil
 	}
 	p := task.Status.Prompts[i]
 	if p.Source.Kind != aiv1.PromptNeedsInput {
-		return fmt.Sprintf("%s is a prompt of the milestone; answer it there.", p.ID), false
+		return fmt.Sprintf("%s is a prompt of the milestone; answer it there.", p.ID), false, nil
 	}
 	// Answered, but not shown on the prompt yet.
 	if d := delivery(src.PromptAnswers, p.ID); d != nil && !p.State.Closed() {
-		return fmt.Sprintf("%s was answered already by %s: %s.", p.ID, deliveryBy(*d), deliveryLabel(*d)), false
+		return fmt.Sprintf("%s was answered already by %s: %s.", p.ID, deliveryBy(*d), deliveryLabel(*d)), false, nil
 	}
 	if refused := answerRefused(p, cmd); refused != "" {
-		return refused, false
+		return refused, false, nil
 	}
 	d := aiv1.PromptAnswerDelivery{Prompt: p.ID, Question: p.Question, Text: cmd.Text, By: who, Request: task.Spec.RunRequest + 1}
 	if o := p.Option(cmd.Option); o != nil {
 		d.OptionID, d.OptionLabel = o.ID, o.Label
 	}
+	did = &store.CaseAction{Key: promptKey(task, p, msg), Actor: who, Action: "answer", Hint: cmp.Or(d.OptionLabel, d.Text)}
 	src.PromptAnswers = append(src.PromptAnswers, d)
 	if n := len(src.PromptAnswers); n > aiv1.MaxPromptAnswers {
 		src.PromptAnswers = slices.Clone(src.PromptAnswers[n-aiv1.MaxPromptAnswers:])
@@ -125,11 +129,11 @@ func answerQuestion(task *aiv1.AgentTask, who string, cmd chatcmd.Command) (repl
 	answered := fmt.Sprintf("%s answered: %s.", p.ID, deliveryLabel(d))
 	switch len(open) {
 	case 0:
-		return answered + " The agent continues with your answers.", true
+		return answered + " The agent continues with your answers.", true, did
 	case 1:
-		return fmt.Sprintf("%s The agent continues once %s is answered too.", answered, open[0]), false
+		return fmt.Sprintf("%s The agent continues once %s is answered too.", answered, open[0]), false, did
 	}
-	return fmt.Sprintf("%s The agent continues once %s are answered too.", answered, strings.Join(open, ", ")), false
+	return fmt.Sprintf("%s The agent continues once %s are answered too.", answered, strings.Join(open, ", ")), false, did
 }
 
 // showAnswers records the answers in spec.source.promptAnswers on the open

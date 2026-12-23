@@ -13,6 +13,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
 // syncImplementTask makes sure an issue handed to the agent has a task and
@@ -71,7 +72,8 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 	mrChanged := mr != nil && (mr.UpdatedAt == nil || src.MergeRequestUpdatedAt == nil || mr.UpdatedAt.After(src.MergeRequestUpdatedAt.Time))
 
 	command, review := false, false
-	commandBy := "" // the author of the newest command, "@name"
+	var acted []store.CaseAction // of the owners' comments and Desk commands
+	commandBy := ""              // the author of the newest command, "@name"
 	var reply *routingReply
 	var denied []pilotNote
 	unread := false
@@ -94,6 +96,13 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 		if reply, err = r.applyRouting(ctx, gl, spec, &is, cmdIssue, cmdMR, &task.Spec, project.Status.BotUserID); err != nil {
 			return nil, nil, err
 		}
+		if reply != nil && !created {
+			for _, n := range reply.applied {
+				if len(gate.ownersNotes(ctx, []gitlab.Note{n.Note}, owners)) > 0 {
+					acted = append(acted, store.CaseAction{Key: noteKey(n.Note), Actor: n.Author.Username, Action: n.verb})
+				}
+			}
+		}
 		var pilotDenied []pilotNote
 		pilotDenied, unread = r.pilotIssueNotes(ctx, gl, project, spec, is, mr, task, issueNotes, mrNotes)
 		denied = append(denied, pilotDenied...)
@@ -101,8 +110,12 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 			// Comments written before the task existed are context, not commands.
 			src.LastCommandNoteID = latest
 		} else if latest > src.LastCommandNoteID {
-			review = reviewOnly(slices.Concat(cmdIssue, cmdMR), src.LastCommandNoteID, project.Status.BotUserID, wf.CommandPrefix)
-			commandBy = commandAuthor(slices.Concat(cmdIssue, cmdMR), latest)
+			notes := slices.Concat(cmdIssue, cmdMR)
+			review = reviewOnly(notes, src.LastCommandNoteID, project.Status.BotUserID, wf.CommandPrefix)
+			commandBy = commandAuthor(notes, latest)
+			for _, n := range gate.ownersNotes(ctx, runCommands(notes, src.LastCommandNoteID, project.Status.BotUserID, wf.CommandPrefix), owners) {
+				acted = append(acted, noteAction(n, wf.CommandPrefix))
+			}
 			src.LastCommandNoteID = latest
 			command = true
 		}
@@ -135,7 +148,7 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 
 	// Desk chat commands (kind "command") are applied on every sync, not
 	// only when the issue or MR changed: they arrive via the dispatcher.
-	chatRun, err := r.applyChatCommands(ctx, gl, spec, &is, task, mr, project.Status.BotUserID)
+	chatRun, chatActed, err := r.applyChatCommands(ctx, gl, spec, &is, task, mr, project.Status.BotUserID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,6 +176,16 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 		if err := r.Update(ctx, task); err != nil {
 			return nil, nil, err
 		}
+	}
+
+	for _, a := range append(acted, chatActed...) {
+		if st == nil {
+			a.Project = store.ProjectKey{Namespace: project.Namespace, Name: project.Name}
+			if task.Spec.Milestone != nil {
+				a.MilestoneIID = task.Spec.Milestone.IID
+			}
+		}
+		r.ownerActed(st, is.IID, a)
 	}
 
 	if requested && command && commandBy != "" {

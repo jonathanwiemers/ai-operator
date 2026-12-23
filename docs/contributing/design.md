@@ -1237,7 +1237,18 @@ case per issue with open agent questions, however many there are. The key holds
 the project, the milestone or `queue`, the issue, the kind and the start time.
 The recorder has one queue for lists and actions, so an action is written before
 the list that closes its case. It skips a list that did not change, and sends a
-dropped or failed one again on the next poll. Actions are not recorded yet.
+dropped or failed one again on the next poll.
+
+What an owner does goes through `ownerActed`, once the command was applied or
+its task saved: `/agent` comments on an issue, its merge request and the
+tracking issues, Desk commands, and answers to prompts and to the agent's
+questions. A refused command, or one of someone who is no owner, records
+nothing. The key names the comment, the Desk message or the prompt, so a command
+that is applied again stays one row. The action is the pilot's tool where one
+fits, else the command's word; words for the agent and free-text answers are the
+hint. A `resume` without an issue counts for the milestone and for each issue
+that goes on. The actions of the pilot and of the operator are not recorded
+yet.
 Both tables expire with the history retention.
 
 `agent_calls_project_at_idx` (namespace, project, at) serves time ranges over

@@ -105,6 +105,9 @@ func (a *autopilot) commands(ctx context.Context) error {
 			if err := a.endMilestone(ctx, "@"+n.Author.Username); err != nil {
 				return err
 			}
+			if len(a.ap.Items) > 0 {
+				a.ownerDid(noteKey(n), n.Author.Username, word, "", nil)
+			}
 			a.ap.LastCommandNoteID = n.ID
 			continue
 		}
@@ -117,13 +120,17 @@ func (a *autopilot) commands(ctx context.Context) error {
 		var reply string
 		var applied bool
 		var err error
+		before := a.stopped()
 		if isMoveWord(word, arg) {
-			reply, applied, err = a.moveWords(ctx, word, fields[1:], by, fmt.Sprintf("note/%d", n.ID))
+			reply, applied, err = a.moveWords(ctx, word, fields[1:], by, noteKey(n))
 		} else {
 			reply, applied, err = a.command(ctx, word, arg, by)
 		}
 		if err != nil {
 			return err
+		}
+		if applied && len(a.gate.ownersNotes(ctx, []gitlab.Note{n}, a.st.Spec.Owners)) > 0 {
+			a.ownerDid(noteKey(n), n.Author.Username, word, arg, before)
 		}
 		if !applied {
 			// Usage and unknown commands; the reply's marker keeps a retry
@@ -204,7 +211,13 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 		if m.AuthorName != "" {
 			who = m.AuthorName
 		}
-		by := who + " via the Desk"
+		by, key := who+" via the Desk", chatKey(a.st, m)
+		before := a.stopped()
+		did := func(word, arg string) {
+			if slices.Contains(a.st.Spec.OwnerSubjects, m.Author) {
+				a.ownerDid(key, who, word, arg, before)
+			}
+		}
 		// Owners only, like the tracking issue's words.
 		if refusal := map[string]string{"merge": notOwnerMerge, "start": notOwnerStart, "unstart": notOwnerStart, "move": notOwnerMove,
 			"endmilestone": notOwnerEnd, "restart": notOwnerRestart, "parallel": notOwnerParallel}[cmd.Cmd]; refusal != "" && !slices.Contains(a.st.Spec.OwnerSubjects, m.Author) {
@@ -216,10 +229,12 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 		if cmd.RestartCmd() {
 			// Keyed by the command: applied again after a lost answer, it
 			// finds its note and restarts nothing twice.
-			key := fmt.Sprintf("chat/%s/%d", a.st.Name, m.ID)
 			reply, err := a.r.restartRun(ctx, a.gl, a.spec, a.st, a.ap.TrackingIssueIID, by, key, a.project.Status.BotUserID)
 			if err != nil {
 				return err
+			}
+			if reply != nothingToRestart {
+				did("restartRun", "")
 			}
 			answer(m.ID, reply)
 			continue
@@ -230,9 +245,12 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 			if !ok {
 				mv = chatcmd.Move{To: "top"}
 			}
-			reply, _, err := a.move(ctx, mv, by, fmt.Sprintf("chat/%s/%d", a.st.Name, m.ID))
+			reply, applied, err := a.move(ctx, mv, by, key)
 			if err != nil {
 				return err
+			}
+			if applied {
+				did(cmd.Cmd, "")
 			}
 			answer(m.ID, reply)
 			continue
@@ -260,12 +278,18 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 			if err := a.endMilestone(ctx, by); err != nil {
 				return err
 			}
+			if len(a.ap.Items) > 0 {
+				did(word, "")
+			}
 			answer(m.ID, reply)
 			continue
 		}
-		reply, _, err := a.command(ctx, word, arg, by)
+		reply, applied, err := a.command(ctx, word, arg, by)
 		if err != nil {
 			return err
+		}
+		if applied {
+			did(word, arg)
 		}
 		answer(m.ID, reply)
 	}

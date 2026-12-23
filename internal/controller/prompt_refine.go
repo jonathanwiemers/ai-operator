@@ -140,14 +140,15 @@ func (r *AgentProjectReconciler) addRefined(ctx context.Context, gl gitlab.API, 
 	if lines, err := r.checkOption(ctx, gl, project, spec, st, tasks, opened, &o, true); err != nil {
 		return fmt.Sprintf("The pilot's option for %s was not added:\n\n%s", id, strings.Join(lines, "\n")), nil
 	}
-	return r.addFromAnswer(ctx, st, id, o, "the pilot's option")
+	reply, _, err := r.addFromAnswer(ctx, st, id, o, "the pilot's option")
+	return reply, err
 }
 
 // addFromAnswer adds option o, made from an owner's free text and named
 // what in a refusal, to the open prompt id of st, after the producer's
 // options and in place of an earlier one from an answer, and returns the
-// answer to the owner.
-func (r *AgentProjectReconciler) addFromAnswer(ctx context.Context, st *aiv1.AgentTask, id string, o aiv1.PromptOption, what string) (string, error) {
+// answer to the owner and whether it was added.
+func (r *AgentProjectReconciler) addFromAnswer(ctx context.Context, st *aiv1.AgentTask, id string, o aiv1.PromptOption, what string) (string, bool, error) {
 	// On the server's copy: it may have been answered or closed meanwhile.
 	refused := ""
 	if err := r.patchPrompts(ctx, st, func(list []aiv1.Prompt) []aiv1.Prompt {
@@ -173,10 +174,10 @@ func (r *AgentProjectReconciler) addFromAnswer(ctx context.Context, st *aiv1.Age
 		}
 		return list
 	}); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if refused != "" {
-		return refused, nil
+		return refused, false, nil
 	}
-	return fmt.Sprintf("%s has option %s from your answer; confirm it there.", id, o.ID), nil
+	return fmt.Sprintf("%s has option %s from your answer; confirm it there.", id, o.ID), true, nil
 }

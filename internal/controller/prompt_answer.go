@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
@@ -43,12 +45,22 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		// The agent's questions are answered on its task (answerQuestion).
 		return fmt.Sprintf("%s is a question of the agent; answer it on its task.", p.ID), false, nil
 	}
+	acted := func(action string) {
+		r.ownerActed(st, p.Source.IssueIID, store.CaseAction{Key: promptKey(st, p, msg), Actor: who, Action: action, Hint: cmd.Text})
+	}
 	if cmd.Text != "" && p.Source.Kind == aiv1.PromptRevisit {
-		reply, err := r.addFromAnswer(ctx, st, p.ID, revisitFromAnswer(p.Source.Key, cmd.Text), "the option from your answer")
+		reply, added, err := r.addFromAnswer(ctx, st, p.ID, revisitFromAnswer(p.Source.Key, cmd.Text), "the option from your answer")
+		if added {
+			acted("answer")
+		}
 		return reply, err == nil, err
 	}
 	if cmd.Text != "" {
-		return r.queueRefine(ctx, coord, p, who, msg, cmd.Text)
+		reply, queued, err := r.queueRefine(ctx, coord, p, who, msg, cmd.Text)
+		if queued {
+			acted("answer")
+		}
+		return reply, queued, err
 	}
 	o := p.Option(cmd.Option)
 	if slices.ContainsFunc(o.Actions, func(a aiv1.PilotAction) bool { return a.Tool == removedAddRepo }) {
@@ -93,6 +105,7 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return refused, false, nil
 	}
 	log.FromContext(ctx).Info("prompt answered", "task", st.Name, "prompt", p.ID, "option", o.ID, "by", who, "via", via)
+	acted(optionAction(o))
 	label := textutil.Truncate(o.Label, aiv1.MaxPromptOptionLabel)
 	if len(o.Actions) == 0 {
 		return fmt.Sprintf("%s answered: %s.", p.ID, label), true, nil
@@ -113,6 +126,18 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return "", false, err
 	}
 	return fmt.Sprintf("%s answered: %s. The outcome follows on the prompt.", p.ID, label), true, nil
+}
+
+// optionAction names the choice of o on a case: the tools of its actions,
+// each once, or "answer" without any.
+func optionAction(o *aiv1.PromptOption) string {
+	var tools []string
+	for _, a := range o.Actions {
+		if !slices.Contains(tools, a.Tool) {
+			tools = append(tools, a.Tool)
+		}
+	}
+	return cmp.Or(strings.Join(tools, ", "), "answer")
 }
 
 // queueRefine hands an owner's free text on the open action prompt p, of

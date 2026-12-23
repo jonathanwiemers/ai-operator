@@ -113,6 +113,8 @@ type Change struct {
 	// Budget is the issue's new budget (spec.budgetUSD of its task), ""
 	// back to the project's budget.perIssueUSD; nil: unchanged.
 	Budget *string
+	// Applied are the indexes of the commands that were valid.
+	Applied []int
 	// Lines tell the human what was done, or why a command was not.
 	Lines []string
 }
@@ -135,7 +137,7 @@ func Apply(spec aiv1.AgentProjectSpec, resolve Resolver, labels []string, cmds [
 	// nil: unchanged, empty: no companion.
 	var repo *[]string
 	var ch Change
-	for _, c := range cmds {
+	for i, c := range cmds {
 		text := strings.TrimSpace(fmt.Sprintf("%s %s %s", prefix, c.Verb, strings.Join(c.Args, " ")))
 		switch {
 		case c.Verb == "use" && len(c.Args) == 1 && strings.EqualFold(c.Args[0], "default"):
@@ -177,12 +179,16 @@ func Apply(spec aiv1.AgentProjectSpec, resolve Resolver, labels []string, cmds [
 		case c.Verb == "repo" && len(c.Args) == 1 && c.Args[0] == "none":
 			repo = &[]string{}
 		case c.Verb == "repo" && len(c.Args) > 0:
-			if granted := resolveRepos(prefix, resolve, c.Args, &ch); len(granted) > 0 {
-				repo = &granted
+			granted := resolveRepos(prefix, resolve, c.Args, &ch)
+			if len(granted) == 0 {
+				continue
 			}
+			repo = &granted
 		default:
 			ch.Lines = append(ch.Lines, fmt.Sprintf("`%s` is not understood; use %s.", text, usage))
+			continue
 		}
+		ch.Applied = append(ch.Applied, i)
 	}
 
 	wf := spec.Workflow

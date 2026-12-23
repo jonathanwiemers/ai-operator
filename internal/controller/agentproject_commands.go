@@ -15,6 +15,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/command"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
 // commandNotes returns the ID of the newest command on the issue or its
@@ -80,19 +81,29 @@ func commandAuthor(notes []gitlab.Note, id int64) string {
 // reviewOnly reports whether all commands newer than since are "/agent
 // review".
 func reviewOnly(notes []gitlab.Note, since, botID int64, prefix string) bool {
-	for _, n := range notes {
-		if n.ID > since && IsCommand(n, botID, prefix) && !command.IsRoutingOnly(n.Body, prefix) && !renovateCommand(n, botID, prefix) && !command.IsReview(n.Body, prefix) {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(runCommands(notes, since, botID, prefix), func(n gitlab.Note) bool { return !command.IsReview(n.Body, prefix) })
+}
+
+// runCommands are the commands among notes newer than since that ask for a
+// run or a review.
+func runCommands(notes []gitlab.Note, since, botID int64, prefix string) []gitlab.Note {
+	return slices.DeleteFunc(slices.Clone(notes), func(n gitlab.Note) bool {
+		return n.ID <= since || !IsCommand(n, botID, prefix) || command.IsRoutingOnly(n.Body, prefix) || renovateCommand(n, botID, prefix)
+	})
 }
 
 // routingReply is the operator's answer to model and effort commands, and
-// where it goes.
+// where it goes. applied are the comments that are nothing but such a
+// command and were valid, with its word as their action on a case.
 type routingReply struct {
-	body string
-	onMR bool
+	body    string
+	onMR    bool
+	applied []routingNote
+}
+
+type routingNote struct {
+	gitlab.Note
+	verb string
 }
 
 const maxChatAnswers = 20
@@ -101,9 +112,10 @@ const maxChatAnswers = 20
 // src.LastChatCommandID (Implement tasks). It records answers in
 // src.ChatAnswers and advances the mark in the same write as a RunRequest
 // bump. Returns whether a run was requested (retry, a successful review, or
-// the answer to the last open question of the agent).
+// the answer to the last open question of the agent), and what the owners'
+// commands did, for the issue's case once the task is saved.
 func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec,
-	is *gitlab.Issue, task *aiv1.AgentTask, mr *gitlab.MergeRequest, bot int64) (bool, error) {
+	is *gitlab.Issue, task *aiv1.AgentTask, mr *gitlab.MergeRequest, bot int64) (bool, []store.CaseAction, error) {
 	src := &task.Spec.Source
 	var pending []aiv1.ChatMessage
 	for _, m := range src.ChatMessages {
@@ -112,12 +124,18 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 		}
 	}
 	if len(pending) == 0 {
-		return false, nil
+		return false, nil, nil
 	}
 	slices.SortFunc(pending, func(a, b aiv1.ChatMessage) int { return cmp.Compare(a.ID, b.ID) })
 	logger := log.FromContext(ctx)
 	now := metav1.Now()
 	run := false
+	var acted []store.CaseAction
+	did := func(m aiv1.ChatMessage, action string) {
+		if slices.Contains(task.Spec.OwnerSubjects, m.Author) {
+			acted = append(acted, store.CaseAction{Key: chatKey(task, m), Actor: cmp.Or(m.AuthorName, m.Author), Action: action})
+		}
+	}
 	answer := func(id int64, text string) {
 		src.ChatAnswers = append(src.ChatAnswers, aiv1.ChatReply{MessageID: id, Text: text, At: now})
 		src.LastChatCommandID = id
@@ -141,8 +159,11 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 				who = m.AuthorName
 			}
 			logger.Info("applying chat command", "id", m.ID, "cmd", cmd.Cmd, "author", m.Author, "prompt", cmd.Prompt)
-			reply, due := answerQuestion(task, who, cmd)
+			reply, due, did := answerQuestion(task, who, m.ID, cmd)
 			run = run || due
+			if did != nil {
+				acted = append(acted, *did)
+			}
 			answer(m.ID, reply)
 			continue
 		}
@@ -154,10 +175,13 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 			}
 			// Keyed by the command: applied again after a lost update of the
 			// task, it restarts nothing twice.
-			key := fmt.Sprintf("chat/%s/%d", task.Name, m.ID)
+			key := chatKey(task, m)
 			text, err := r.restartRun(ctx, gl, spec, task, is.IID, cmp.Or(m.AuthorName, m.Author)+" via the Desk", key, bot)
 			if err != nil {
-				return false, err
+				return false, nil, err
+			}
+			if text != nothingToRestart {
+				did(m, "restartRun")
 			}
 			answer(m.ID, text)
 			continue
@@ -171,14 +195,16 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 		switch cmd.Cmd {
 		case "retry":
 			run = true
+			did(m, "retry")
 			answer(m.ID, "🤖 A new run is requested.")
 		case "review":
 			text := "There is no pushed head of the agent to review."
 			if mr != nil && mr.SHA != "" && mr.SHA == task.Status.Run.PushedSHA {
 				if err := r.askReview(ctx, task, task.Status.Run.ReviewKey()); err != nil {
-					return false, err
+					return false, nil, err
 				}
 				run = true
+				did(m, "reReview")
 				text = "🤖 The reviewers will run again on the pushed head."
 			}
 			answer(m.ID, text)
@@ -191,12 +217,15 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 			ch := command.Apply(spec, r.companionResolver(spec), is.Labels, []command.Routing{rt})
 			if len(ch.Add)+len(ch.Remove) > 0 {
 				if _, err := gl.UpdateIssue(ctx, spec.GitLab.Project, is.IID, gitlab.UpdateIssueOptions{AddLabels: ch.Add, RemoveLabels: ch.Remove}); err != nil {
-					return false, fmt.Errorf("setting the model and effort labels of issue #%d: %w", is.IID, err)
+					return false, nil, fmt.Errorf("setting the model and effort labels of issue #%d: %w", is.IID, err)
 				}
 				is.Labels = append(slices.DeleteFunc(is.Labels, func(l string) bool { return slices.Contains(ch.Remove, l) }), ch.Add...)
 			}
 			if ch.Budget != nil {
 				task.Spec.BudgetUSD = *ch.Budget
+			}
+			if len(ch.Applied) > 0 {
+				did(m, cmd.Cmd)
 			}
 			answer(m.ID, ch.Reply())
 		}
@@ -204,7 +233,7 @@ func (r *AgentProjectReconciler) applyChatCommands(ctx context.Context, gl gitla
 	if n := len(src.ChatAnswers); n > maxChatAnswers {
 		src.ChatAnswers = append([]aiv1.ChatReply(nil), src.ChatAnswers[n-maxChatAnswers:]...)
 	}
-	return run, nil
+	return run, acted, nil
 }
 
 // applyRouting turns the "/agent use", "/agent effort", "/agent budget" and
@@ -263,7 +292,13 @@ func (r *AgentProjectReconciler) applyRouting(ctx context.Context, gl gitlab.API
 	log.FromContext(ctx).Info("model, effort, budget and repo commands applied", "issue", is.IID, "add", ch.Add, "remove", ch.Remove, "budgetUSD", ts.BudgetUSD)
 	last := found[len(found)-1]
 	src.LastRoutingNoteID = last.ID
-	return &routingReply{body: ch.Reply(), onMR: last.onMR}, nil
+	reply := &routingReply{body: ch.Reply(), onMR: last.onMR}
+	for _, i := range ch.Applied {
+		if cmds[i].Only {
+			reply.applied = append(reply.applied, routingNote{found[i].Note, cmds[i].Verb})
+		}
+	}
+	return reply, nil
 }
 
 // IsCommand reports whether a note is a human "/agent ..." command.

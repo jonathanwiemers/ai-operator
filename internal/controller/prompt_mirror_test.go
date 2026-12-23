@@ -395,7 +395,7 @@ func TestPromptBodyIsCutKeepingTheDeskLink(t *testing.T) {
 func (e *projectEnv) fromAnswer(id, label string) {
 	e.t.Helper()
 	o := pilotOption(label, aiv1.PilotAction{Tool: "retry", IssueIID: 1})
-	if reply, err := e.r.addFromAnswer(e.ctx, e.task(specTaskName), id, *o, "the pilot's option"); err != nil || !strings.Contains(reply, "from your answer") {
+	if reply, _, err := e.r.addFromAnswer(e.ctx, e.task(specTaskName), id, *o, "the pilot's option"); err != nil || !strings.Contains(reply, "from your answer") {
 		e.t.Fatalf("the option is added: %q %v", reply, err)
 	}
 }

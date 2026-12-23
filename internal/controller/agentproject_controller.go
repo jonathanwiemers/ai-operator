@@ -103,6 +103,9 @@ type AgentProjectReconciler struct {
 	// recordCases, when set, records the project's open cases instead of
 	// History (tests).
 	recordCases func(store.CaseSet)
+	// recordCaseAction, when set, records what was done about a case
+	// instead of History (tests).
+	recordCaseAction func(store.CaseAction)
 	// recordEvent, when set, records the reconciler's history events
 	// instead of History (tests).
 	recordEvent func(store.Event)

@@ -69,7 +69,7 @@ func restartCommand(t *testing.T, e *taskEnv, r *AgentProjectReconciler, gl *git
 func applyStored(t *testing.T, e *taskEnv, r *AgentProjectReconciler, gl *gitlabfake.Fake) (string, error) {
 	t.Helper()
 	task := e.task(restartTask)
-	run, err := r.applyChatCommands(e.ctx, gl, testProject().Spec.WithDefaults(), gl.Issues[42], task, nil, gl.Bot.ID)
+	run, _, err := r.applyChatCommands(e.ctx, gl, testProject().Spec.WithDefaults(), gl.Issues[42], task, nil, gl.Bot.ID)
 	if err != nil {
 		return "", err
 	}

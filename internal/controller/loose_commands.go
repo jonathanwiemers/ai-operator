@@ -62,9 +62,13 @@ func (a *autopilot) looseCommands(ctx context.Context) error {
 		if n.CreatedAt != nil {
 			at = *n.CreatedAt
 		}
+		before := a.stopped()
 		reply, logged, err := a.looseCommand(ctx, word, fields[1:], "@"+n.Author.Username, at)
 		if err != nil {
 			return err
+		}
+		if logged {
+			a.ownerDid(noteKey(n), n.Author.Username, word, fields[1], before)
 		}
 		if !logged {
 			// The reply's marker keeps a retry from answering twice.
@@ -169,7 +173,11 @@ func (a *autopilot) looseChatCommand(ctx context.Context, m aiv1.ChatMessage) (s
 		at = a.r.now()
 	}
 	a.log.Info("applying chat command", "id", m.ID, "cmd", cmd.Cmd, "author", m.Author)
-	reply, _, err := a.looseCommand(ctx, cmd.Cmd, args, who+" via the Desk", at)
+	before := a.stopped()
+	reply, logged, err := a.looseCommand(ctx, cmd.Cmd, args, who+" via the Desk", at)
+	if err == nil && logged {
+		a.ownerDid(chatKey(a.st, m), who, cmd.Cmd, strings.Join(args, " "), before)
+	}
 	return reply, err
 }
 
