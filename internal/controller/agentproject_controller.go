@@ -94,11 +94,15 @@ type AgentProjectReconciler struct {
 	// for a project; while they arrive, the project is polled lightly.
 	Deliveries *webhook.Deliveries
 	// History, set with a research database, records the comments the
-	// project's GitLab client lists, and the milestones' decisions.
+	// project's GitLab client lists, and the milestones' decisions and
+	// open cases.
 	History *history.Recorder
 	// recordDecisions, when set, records decisions instead of History
 	// (tests).
 	recordDecisions func(store.IssueDecisions)
+	// recordCases, when set, records the project's open cases instead of
+	// History (tests).
+	recordCases func(store.CaseSet)
 	// recordEvent, when set, records the reconciler's history events
 	// instead of History (tests).
 	recordEvent func(store.Event)
@@ -469,6 +473,7 @@ func (r *AgentProjectReconciler) sync(ctx context.Context, project *aiv1.AgentPr
 	dependenciesPhase{poll}.run(ctx)
 	releasePhase{poll}.run(ctx)
 	pilotPhase{poll}.run(ctx)
+	poll.syncCases()
 	lessonsPhase{poll}.run(ctx)
 	if err := (cleanupPhase{poll}).run(ctx); err != nil {
 		return err

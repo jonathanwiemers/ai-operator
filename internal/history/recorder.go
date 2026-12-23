@@ -1,8 +1,9 @@
 // Package history appends what happens in the factory to the research
 // database: transitions of the AgentTasks' status, the GitLab comments the
-// operator reads, and every agent call and review finding of the tasks. The UI shows them as
-// the projects' streams and spend. Recording never blocks or fails a
-// reconcile: a full queue or a database outage loses events.
+// operator reads, every agent call and review finding of the tasks, and the
+// projects' open cases. The UI shows them as the projects' streams and spend.
+// Recording never blocks or fails a reconcile: a full queue or a database
+// outage loses events.
 package history
 
 import (
@@ -33,9 +34,9 @@ type Database interface {
 	Store() *store.Store
 }
 
-// Recorder writes events, agent calls and review findings in batches. It is a leader-only
-// runnable: other replicas drop what they record, the leader sees the same
-// changes.
+// Recorder writes events, agent calls, review findings and cases in
+// batches. It is a leader-only runnable: other replicas drop what they
+// record, the leader sees the same changes.
 type Recorder struct {
 	db           Database
 	retention    time.Duration
@@ -72,6 +73,12 @@ type Recorder struct {
 	decMu       sync.Mutex
 	decs        map[decKey]store.IssueDecisions
 	droppedDecs atomic.Int64
+	// cases is the case queue, in the order recorded; lastCases is the list
+	// of open cases last queued per project, which is not queued again.
+	cases        chan caseOp
+	droppedCases atomic.Int64
+	caseMu       sync.Mutex
+	lastCases    map[store.ProjectKey]store.CaseSet
 	// Pricing estimates the cost of calls the engine reported none for;
 	// nil estimates none.
 	Pricing *pricing.Table
@@ -82,7 +89,8 @@ func NewRecorder(db Database, retention time.Duration, clk clock.Clock, log logr
 	return &Recorder{db: db, retention: retention, clock: clk, log: log,
 		queue: make(chan store.Event, queueSize), calls: make(chan store.Call, queueSize),
 		findings: make(chan store.Finding, queueSize), notes: newSeenNotes(),
-		snaps: map[snapKey]snapOp{}, decs: map[decKey]store.IssueDecisions{}}
+		snaps: map[snapKey]snapOp{}, decs: map[decKey]store.IssueDecisions{},
+		cases: make(chan caseOp, queueSize), lastCases: map[store.ProjectKey]store.CaseSet{}}
 }
 
 // NeedLeaderElection makes it a leader-only runnable.
@@ -153,9 +161,10 @@ func (r *Recorder) prepareFinding(f *store.Finding) {
 	f.ExpiresAt = f.At.Add(r.retention)
 }
 
-// Start writes the queued events, calls, findings and snapshots until ctx
-// ends, once the database is ready. It first writes the calls, findings and
-// call-less checkpoints of the existing tasks and queues the snapshots of the existing spec tasks.
+// Start writes the queued events, calls, findings, snapshots and cases until
+// ctx ends, once the database is ready. It first writes the calls, findings and
+// call-less checkpoints of the existing tasks and queues the snapshots of the
+// existing spec tasks. It settles the cases' actions at the start and then hourly.
 func (r *Recorder) Start(ctx context.Context) error {
 	r.started.Store(true)
 	defer r.started.Store(false)
@@ -168,11 +177,15 @@ func (r *Recorder) Start(ctx context.Context) error {
 	r.writeExistingFindings(ctx)
 	r.writeExistingEvents(ctx)
 	r.queueExisting(ctx)
+	r.settleCases(ctx)
 	tick := time.NewTicker(flushEvery)
 	defer tick.Stop()
+	settle := time.NewTicker(settleEvery)
+	defer settle.Stop()
 	batch := make([]store.Event, 0, batchSize)
 	calls := make([]store.Call, 0, batchSize)
 	findings := make([]store.Finding, 0, batchSize)
+	cases := make([]caseOp, 0, batchSize)
 	flush := func() {
 		if len(batch) > 0 {
 			if _, err := r.db.Store().InsertEvents(ctx, batch); err != nil && ctx.Err() == nil {
@@ -194,6 +207,8 @@ func (r *Recorder) Start(ctx context.Context) error {
 		}
 		r.writeSnapshots(ctx)
 		r.writeDecisions(ctx)
+		r.writeCases(ctx, cases)
+		cases = cases[:0]
 		if n := r.dropped.Swap(0); n > 0 {
 			r.log.Info("history queue full, events dropped", "events", n)
 		}
@@ -224,6 +239,13 @@ func (r *Recorder) Start(ctx context.Context) error {
 			if len(findings) == batchSize {
 				flush()
 			}
+		case op := <-r.cases:
+			cases = append(cases, op)
+			if len(cases) == batchSize {
+				flush()
+			}
+		case <-settle.C:
+			r.settleCases(ctx)
 		case <-tick.C:
 			flush()
 		}

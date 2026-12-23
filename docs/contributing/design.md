@@ -1230,7 +1230,15 @@ characters.
 * `problem.Fingerprint` is the same for causes that differ only in SHAs,
   numbers, URLs or quoted text.
 
-Nothing writes the two tables yet. Both expire with the history retention.
+The project reconciler builds the list at the end of every poll that listed
+all milestones, once the pilots ran (`syncCases`): the problems of each
+milestone and of the loose issues queue (`problem.Open`), and one `needsInput`
+case per issue with open agent questions, however many there are. The key holds
+the project, the milestone or `queue`, the issue, the kind and the start time.
+The recorder has one queue for lists and actions, so an action is written before
+the list that closes its case. It skips a list that did not change, and sends a
+dropped or failed one again on the next poll. Actions are not recorded yet.
+Both tables expire with the history retention.
 
 `agent_calls_project_at_idx` (namespace, project, at) serves time ranges over
 several projects: `Store.SpendSince` (the dashboard's today and 7-day chips)
