@@ -242,8 +242,9 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 		it.MergeRequestIID, it.MergeRequestURL = task.Status.Run.MergeRequestIID, task.Status.Run.MergeRequestURL
 	}
 	runBy, _ := pauseRunOf(a.ap, it.IID)
+	actor := "" // of a merge by hand
 	resumeBy := func(by aiv1.PauseResolver, via aiv1.PauseResumeVia, why string) error {
-		return p.end(ctx, resumption{by: by, via: via, who: fmt.Sprintf("#%d", it.IID), runBy: runBy}, why)
+		return p.end(ctx, resumption{by: by, via: via, actor: actor, who: fmt.Sprintf("#%d", it.IID), runBy: runBy}, why)
 	}
 	resume := func(via aiv1.PauseResumeVia, why string) error { return resumeBy(aiv1.ResolvedByOperator, via, why) }
 	is, ok := a.issues[it.IID]
@@ -253,6 +254,7 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 			return err
 		}
 		if done && mr != nil {
+			actor = mergedBy(mr)
 			return resume(aiv1.ResumedViaMergedByHand, fmt.Sprintf("!%d was merged", mr.IID))
 		}
 		if done {
@@ -268,6 +270,7 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 			a.log.Info("could not check the paused issue's merge request", "mr", it.MergeRequestIID, "error", err.Error())
 			return nil
 		case err == nil && mr.State == "merged":
+			actor = mergedBy(mr)
 			if err := resume(aiv1.ResumedViaMergedByHand, fmt.Sprintf("!%d was merged", mr.IID)); err != nil {
 				return err
 			}

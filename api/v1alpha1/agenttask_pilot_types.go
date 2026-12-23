@@ -489,8 +489,8 @@ type PilotTries struct {
 	// Seq grows with each try, and when the tries start again.
 	// +optional
 	Seq int64 `json:"seq,omitempty"`
-	// ResetSeq is Seq when the tries last started again, 0 when they never
-	// did. It is part of the problem's event keys, so a problem that returns
+	// ResetSeq is Seq when the tries last started again after a day without
+	// the problem, 0 when they never did. It is part of the problem's event keys, so a problem that returns
 	// wakes the pilot.
 	// +optional
 	ResetSeq int64 `json:"resetSeq,omitempty"`

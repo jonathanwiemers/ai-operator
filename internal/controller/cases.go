@@ -23,21 +23,29 @@ import (
 // problems of its milestones and of the loose issues queue, and the agents'
 // open questions. It runs after the pilots, when the poll's prompts, holds
 // and pauses are final, and only in a poll that listed every milestone: a
-// case missing from the list closes. Recording never fails the poll.
+// case missing from the list closes. What was tried on a case until
+// two polls ago did not help once the tries have ended (tryEnded); the margin
+// is for commands, which apply a poll after they are recorded. Recording never
+// fails the poll.
 func (p *projectPoll) syncCases() {
 	record := p.r.caseRecorder()
 	if record == nil {
 		return
 	}
-	set := store.CaseSet{Project: store.ProjectKey{Namespace: p.project.Namespace, Name: p.project.Name}, At: p.r.now()}
+	now := p.r.now()
+	set := store.CaseSet{Project: store.ProjectKey{Namespace: p.project.Namespace, Name: p.project.Name}, At: now}
 	hasCase := map[int64]bool{} // by issue
-	add := func(sc store.CaseScope, kind, cause string, since time.Time) {
+	add := func(st *aiv1.AgentTask, sc store.CaseScope, kind, cause string, since time.Time) {
 		var jobs []string
 		if t := p.implTasks[sc.IssueIID]; t != nil && t.Status.CI != nil {
 			jobs = slices.Sorted(slices.Values(t.Status.CI.FailedJobs))
 		}
-		set.Open = append(set.Open, store.Case{CaseScope: sc, Key: caseKey(set.Project, sc, kind, since), Kind: kind, Cause: cause,
-			Fingerprint: problem.Fingerprint(kind, jobs, cause), FailedJobs: jobs, OpenedAt: since})
+		c := store.Case{CaseScope: sc, Key: caseKey(set.Project, sc, kind, since), Kind: kind, Cause: cause,
+			Fingerprint: problem.Fingerprint(kind, jobs, cause), FailedJobs: jobs, OpenedAt: since}
+		if tryEnded(p.spec, st, p.implTasks[sc.IssueIID], sc.IssueIID, now) {
+			c.TriedUntil = now.Add(-2 * p.spec.PollInterval.Duration)
+		}
+		set.Open = append(set.Open, c)
 		hasCase[sc.IssueIID] = true
 	}
 	holders := slices.Clone(p.specTasks)
@@ -51,7 +59,7 @@ func (p *projectPoll) syncCases() {
 		}
 		for _, iid := range problem.Open(st) {
 			sc.IssueIID = iid
-			add(sc, problem.Kind(st, p.implTasks[iid], iid), problem.Why(st, iid), caseSince(st, iid))
+			add(st, sc, problem.Kind(st, p.implTasks[iid], iid), problem.Why(st, iid), caseSince(st, iid))
 		}
 		if ap := st.Status.Autopilot; ap != nil {
 			for _, it := range ap.Items {
@@ -74,7 +82,7 @@ func (p *projectPoll) syncCases() {
 		} else if _, it := p.queueItem(iid); it != nil {
 			sc.Queue = true
 		}
-		add(sc, string(aiv1.PauseNeedsInput), problem.Why(t, iid), caseSince(t, iid))
+		add(nil, sc, string(aiv1.PauseNeedsInput), problem.Why(t, iid), caseSince(t, iid))
 	}
 	// The queue drops merged items one by one and milestones come in GitLab's
 	// order: a fixed order keeps an unchanged list the same.
@@ -118,9 +126,20 @@ func caseKey(p store.ProjectKey, sc store.CaseScope, kind string, since time.Tim
 // st, the milestone's spec task or the Queue task; for an issue without
 // either st is nil and a has its project and milestone. a brings its Key,
 // Actor, Action and Hint, and the same Key for a command that is applied
-// again. Every owner's action goes through here, once it was applied. The
-// store drops it when the issue has no case.
-func (r *AgentProjectReconciler) ownerActed(st *aiv1.AgentTask, iid int64, a store.CaseAction) {
+// again. Every owner's action goes through here, once it was applied: it also
+// starts the pilot's tries on the issue again (restartTries). coord is the
+// poll's copy of the pilot, nil when it has none.
+func (r *AgentProjectReconciler) ownerActed(ctx context.Context, st, coord *aiv1.AgentTask, iid int64, a store.CaseAction) {
+	a.By = store.CaseByOwner
+	r.acted(st, iid, a)
+	if err := r.restartTries(ctx, st, coord, iid); err != nil {
+		log.FromContext(ctx).Info("the pilot's tries do not start again after an owner's action", "issue", iid, "action", a.Action, "error", err.Error())
+	}
+}
+
+// acted records action a, with its By, on issue iid (0: the milestone) of st
+// (see ownerActed). The store drops it when the issue has no case.
+func (r *AgentProjectReconciler) acted(st *aiv1.AgentTask, iid int64, a store.CaseAction) {
 	record := r.recordCaseAction
 	if record == nil {
 		if r.History == nil {
@@ -135,7 +154,7 @@ func (r *AgentProjectReconciler) ownerActed(st *aiv1.AgentTask, iid int64, a sto
 			a.MilestoneIID = st.Spec.Milestone.IID
 		}
 	}
-	a.IssueIID, a.At, a.By = iid, r.now(), store.CaseByOwner
+	a.IssueIID, a.At = iid, r.now()
 	record(a)
 }
 
@@ -165,7 +184,7 @@ func (a *autopilot) stopped() []int64 {
 // names, else on the milestone or queue. A resume counts for what it let go
 // on of before, what was stopped until then: nothing when it was refused.
 // One without an issue counts for the milestone too.
-func (a *autopilot) ownerDid(key, actor, word, arg string, before []int64) {
+func (a *autopilot) ownerDid(ctx context.Context, key, actor, word, arg string, before []int64) {
 	word = cmp.Or(actionNames[word], word)
 	first, _, _ := strings.Cut(arg, " ")
 	iid, _ := strconv.ParseInt(strings.TrimPrefix(first, "#"), 10, 64)
@@ -174,7 +193,7 @@ func (a *autopilot) ownerDid(key, actor, word, arg string, before []int64) {
 		if !slices.Contains(issueWords, word) {
 			iid = 0
 		}
-		a.r.ownerActed(a.st, iid, act)
+		a.r.ownerActed(ctx, a.st, a.pilotTask, iid, act)
 		return
 	}
 	after := a.stopped()
@@ -187,7 +206,7 @@ func (a *autopilot) ownerDid(key, actor, word, arg string, before []int64) {
 		if n != iid {
 			act.Key = fmt.Sprintf("%s/%d", key, n)
 		}
-		a.r.ownerActed(a.st, n, act)
+		a.r.ownerActed(ctx, a.st, a.pilotTask, n, act)
 	}
 }
 

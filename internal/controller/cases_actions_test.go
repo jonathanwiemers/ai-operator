@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -27,7 +28,7 @@ func recordActions(e *projectEnv) *caseActions {
 }
 
 // want fails unless exactly the actions want were recorded since the last
-// call, by an owner of the project shop.
+// call, for the project shop and by an owner unless they say so.
 func (c *caseActions) want(what string, want ...store.CaseAction) {
 	c.t.Helper()
 	got := c.got
@@ -40,7 +41,7 @@ func (c *caseActions) want(what string, want ...store.CaseAction) {
 		if g.At.IsZero() {
 			c.t.Fatalf("%s: no time: %+v", what, g)
 		}
-		w.Project, w.By, w.At = shopKey, store.CaseByOwner, g.At
+		w.Project, w.By, w.At = shopKey, cmp.Or(w.By, store.CaseByOwner), g.At
 		if g != w {
 			c.t.Fatalf("%s: action %d\n%+v, want\n%+v", what, i, g, w)
 		}
@@ -297,11 +298,11 @@ func TestOwnersPromptAnswersAreActions(t *testing.T) {
 	}
 }
 
-// The hint of a comment on a held issue is stored on its case, once, and
-// worked when the issue merged.
-func TestOwnersHintWorkedInTheStore(t *testing.T) {
+// storeCases has the polls of e write to a store, and returns the check of
+// the stored actions, oldest first, each with its case.
+func storeCases(t *testing.T, e *projectEnv) func(what, want string) {
+	t.Helper()
 	s := storetest.New(t)
-	e := ownedParallelEnv(t, 2)
 	e.r.recordCases = func(set store.CaseSet) {
 		if err := s.SyncCases(t.Context(), set); err != nil {
 			t.Error(err)
@@ -315,14 +316,33 @@ func TestOwnersHintWorkedInTheStore(t *testing.T) {
 			}
 		}
 	}
-	want := func(what, want string) {
+	return func(what, want string) {
 		t.Helper()
 		got := storetest.Rows(t, `SELECT c.issue_iid::text, c.kind, c.handled_by, a.by, a.actor, a.action, a.hint, a.result
-			FROM pilot_case_actions a JOIN pilot_cases c ON c.key = a.case_key`)
+			FROM pilot_case_actions a JOIN pilot_cases c ON c.key = a.case_key ORDER BY a.at, a.key`)
 		if fmt.Sprint(got) != want {
 			t.Fatalf("%s: %v, want %s", what, got, want)
 		}
 	}
+}
+
+// untilMerged polls until #1 is merged and that is recorded.
+func (e *projectEnv) untilMerged() {
+	e.t.Helper()
+	for range 5 {
+		if e.states()[1] == merged {
+			break
+		}
+		e.reconcile()
+	}
+	e.reconcile()
+}
+
+// The hint of a comment on a held issue is stored on its case, once, and
+// worked when the issue merged.
+func TestOwnersHintWorkedInTheStore(t *testing.T) {
+	e := ownedParallelEnv(t, 2)
+	want := storeCases(t, e)
 	e.reconcile()
 	e.redRun(1, "sha-1")
 	e.reconcile()
@@ -331,12 +351,6 @@ func TestOwnersHintWorkedInTheStore(t *testing.T) {
 	e.reconcile()
 	want("commented", "[[1 ciRed owner owner alice instruct use a fixed clock pending]]")
 	e.finishRun(1, "sha-1b", nil)
-	for range 5 {
-		if e.states()[1] == merged {
-			break
-		}
-		e.reconcile()
-	}
-	e.reconcile()
+	e.untilMerged()
 	want("merged", "[[1 ciRed owner owner alice instruct use a fixed clock worked]]")
 }

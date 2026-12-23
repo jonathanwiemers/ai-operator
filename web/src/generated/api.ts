@@ -6587,8 +6587,8 @@ export interface PilotTries {
    */
   seq?: number /* int64 */;
   /**
-   * ResetSeq is Seq when the tries last started again, 0 when they never
-   * did. It is part of the problem's event keys, so a problem that returns
+   * ResetSeq is Seq when the tries last started again after a day without
+   * the problem, 0 when they never did. It is part of the problem's event keys, so a problem that returns
    * wakes the pilot.
    * +optional
    */

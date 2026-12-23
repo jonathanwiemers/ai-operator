@@ -141,11 +141,13 @@ type MergeRequest struct {
 	HasConflicts        bool   `json:"has_conflicts"`
 	// HeadPipeline is the latest pipeline of the MR, also a merged-results
 	// or merge request pipeline whose SHA is not the head's.
-	HeadPipeline     *Pipeline `json:"head_pipeline"`
-	MergeCommitSHA   string    `json:"merge_commit_sha"`
-	SquashCommitSHA  string    `json:"squash_commit_sha"`
-	RebaseInProgress bool      `json:"rebase_in_progress"`
-	MergeError       string    `json:"merge_error"`
+	HeadPipeline *Pipeline `json:"head_pipeline"`
+	// MergeUser merged the MR; nil while it is open.
+	MergeUser        *User  `json:"merge_user"`
+	MergeCommitSHA   string `json:"merge_commit_sha"`
+	SquashCommitSHA  string `json:"squash_commit_sha"`
+	RebaseInProgress bool   `json:"rebase_in_progress"`
+	MergeError       string `json:"merge_error"`
 	// DiffRefs are the commits the MR's diff is between; only a single MR
 	// GET returns them.
 	DiffRefs *DiffRefs `json:"diff_refs"`

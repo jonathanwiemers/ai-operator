@@ -99,6 +99,7 @@ func (a *autopilot) unhold(ctx context.Context, it *aiv1.AutopilotItem, res resu
 		return err
 	}
 	a.log.Info("a held issue goes on", "issue", it.IID, "why", why, "via", res.via)
+	a.recordEnd(ctx, it.IID, &it.Hold.Since, res)
 	it.Hold = nil
 	return nil
 }
@@ -180,6 +181,7 @@ func (a *autopilot) resumed(ctx context.Context, res resumption, why string) err
 	if err := a.comment(ctx, resumeLine(res, why, a.spec.Workflow.CommandPrefix)); err != nil {
 		return err
 	}
+	a.recordEnd(ctx, aiv1.ProblemIssue(a.ap), a.ap.PausedAt, res)
 	a.lift(res.by, res.via)
 	return nil
 }

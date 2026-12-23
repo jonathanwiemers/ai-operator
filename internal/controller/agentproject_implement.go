@@ -20,11 +20,12 @@ import (
 // turns "moved to ready" and "/agent" comments into run requests. It returns
 // the task's merge request too, if it has one. st is the spec task of the
 // autopilot whose queue has the issue (nil: none): a command's run of the
-// issue it is paused for is recorded there (commandRun). dep is the Renovate
+// issue it is paused for is recorded there (commandRun). pilot is
+// the pilot of the issue's milestone or queue (nil: none). dep is the Renovate
 // merge request the issue fixes (nil: none); once set it stays, so a new
 // head does not move a running fix.
 func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitlab.API, gate *commandGate, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	is gitlab.Issue, task *aiv1.AgentTask, autopilot bool, pause string, budgetStop, urgent bool, ms issueMilestone, owners, ownerSubjects []string, st *aiv1.AgentTask,
+	is gitlab.Issue, task *aiv1.AgentTask, autopilot bool, pause string, budgetStop, urgent bool, ms issueMilestone, owners, ownerSubjects []string, st, pilot *aiv1.AgentTask,
 	dep *aiv1.DependencyUpdateRef) (*aiv1.AgentTask, *gitlab.MergeRequest, error) {
 	wf := spec.Workflow
 	glProject := spec.GitLab.Project
@@ -185,7 +186,7 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 				a.MilestoneIID = task.Spec.Milestone.IID
 			}
 		}
-		r.ownerActed(st, is.IID, a)
+		r.ownerActed(ctx, st, pilot, is.IID, a)
 	}
 
 	if requested && command && commandBy != "" {

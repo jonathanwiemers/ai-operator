@@ -97,19 +97,25 @@ func TestPilotManagedProposesAndPingsPastTheLimit(t *testing.T) {
 	if !strings.Contains(strings.Join(botComments(e, tracking), "\n"), "Tries left for #1 (`stuck`): 0 of 3.") {
 		t.Fatal("the last audit says none are left")
 	}
-	// The owner's yes still runs it.
+	// A new head does not start them again.
+	e.patchStatus(e.taskOf(1), func(s *aiv1.AgentTaskStatus) { s.Run.PushedSHA = "sha2" })
+	e.proposeFor(1, "event/e", instruct("hint e"))
+	e.reconcile()
+	p = e.promptNote("Q2")
+	if after := e.toolEffect(); after.runs != before.runs+3 || !strings.Contains(p.Body, "no tries left") {
+		t.Fatalf("a new head keeps the tries: %+v → %+v", before, after)
+	}
+
+	// The owner's yes still runs it, and gives the pilot its tries back.
 	e.gl.AddReply(tracking, p.ID, alice, "A")
 	e.reconcile()
 	if after := e.toolEffect(); after.runs != before.runs+4 {
 		t.Fatalf("an owner's yes runs it: %+v → %+v", before, after)
 	}
-
-	// A new head does not start them again.
-	e.patchStatus(e.taskOf(1), func(s *aiv1.AgentTaskStatus) { s.Run.PushedSHA = "sha2" })
-	e.proposeFor(1, "event/e", instruct("hint e"))
+	e.proposeFor(1, "event/f", instruct("hint a"))
 	e.reconcile()
-	if after := e.toolEffect(); after.runs != before.runs+4 || !strings.Contains(e.promptNote("Q2").Body, "no tries left") {
-		t.Fatalf("a new head keeps the tries: %+v → %+v", before, after)
+	if after := e.toolEffect(); after.runs != before.runs+5 {
+		t.Fatalf("after an owner acted the pilot runs it alone again: %+v → %+v", before, after)
 	}
 }
 

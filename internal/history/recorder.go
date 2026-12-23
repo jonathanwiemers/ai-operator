@@ -79,6 +79,9 @@ type Recorder struct {
 	droppedCases atomic.Int64
 	caseMu       sync.Mutex
 	lastCases    map[store.ProjectKey]store.CaseSet
+	// triedAt is when something was last tried on a scope whose case may have
+	// to be told that it failed (Case.TriedUntil).
+	triedAt map[store.ProjectKey]map[store.CaseScope]time.Time
 	// Pricing estimates the cost of calls the engine reported none for;
 	// nil estimates none.
 	Pricing *pricing.Table
@@ -90,7 +93,8 @@ func NewRecorder(db Database, retention time.Duration, clk clock.Clock, log logr
 		queue: make(chan store.Event, queueSize), calls: make(chan store.Call, queueSize),
 		findings: make(chan store.Finding, queueSize), notes: newSeenNotes(),
 		snaps: map[snapKey]snapOp{}, decs: map[decKey]store.IssueDecisions{},
-		cases: make(chan caseOp, queueSize), lastCases: map[store.ProjectKey]store.CaseSet{}}
+		cases: make(chan caseOp, queueSize), lastCases: map[store.ProjectKey]store.CaseSet{},
+		triedAt: map[store.ProjectKey]map[store.CaseScope]time.Time{}}
 }
 
 // NeedLeaderElection makes it a leader-only runnable.

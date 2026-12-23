@@ -19,6 +19,8 @@ type resumption struct {
 	// who is the command's by for an owner, the paused issue (#N) for a
 	// later run.
 	who string
+	// actor is the GitLab user who merged by hand, "" when unknown.
+	actor string
 	// runBy is who started the later run of a takeover (pauseRunBy).
 	runBy string
 }

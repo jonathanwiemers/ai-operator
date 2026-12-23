@@ -328,11 +328,15 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 	} else if is.IID == ph.mainRed && is.Milestone == nil {
 		ap = ph.lane // it pauses for the fix
 	}
+	var pilot *aiv1.AgentTask
+	if is.Milestone != nil {
+		pilot = ph.pilots[is.Milestone.IID]
+	}
 	owners, subjects := ph.owners(description), notify.MilestoneOwnerSubjects(description, ph.prefix)
 	if qt, it := ph.queueItem(is.IID); is.Milestone == nil && it != nil && it.State == aiv1.AutopilotItemActive {
 		// Started by the loose issues queue, which merges it: its owners, and
 		// its hold (or the queue's pause) as the pause. Dropped, it is manual.
-		autopilot, ap = true, qt
+		autopilot, ap, pilot = true, qt, ph.findQueuePilot()
 		owners, subjects = qt.Spec.Owners, qt.Spec.OwnerSubjects
 		budgetStop = budgetStopped(qt, is.IID)
 		switch q := qt.Status.Autopilot; {
@@ -342,7 +346,7 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 			pause = q.PausedReason
 		}
 	}
-	task, mr, err := ph.r.syncImplementTask(ctx, ph.gl, ph.gate, ph.project, ph.spec, is, ph.byIssue[is.IID], autopilot, pause, budgetStop, is.IID == ph.urgentIssue, ms, owners, subjects, ap,
+	task, mr, err := ph.r.syncImplementTask(ctx, ph.gl, ph.gate, ph.project, ph.spec, is, ph.byIssue[is.IID], autopilot, pause, budgetStop, is.IID == ph.urgentIssue, ms, owners, subjects, ap, pilot,
 		ph.dependencyUpdateOf(is.IID))
 	if err != nil {
 		// Keep the existing task, so the cleanup below does not delete

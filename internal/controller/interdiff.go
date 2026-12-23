@@ -153,6 +153,7 @@ func (a *autopilot) reReviewRebased(ctx context.Context, it *aiv1.AutopilotItem,
 	if err := a.r.requestRun(ctx, a.gl, a.spec, task, it.IID); err != nil {
 		return err
 	}
+	a.recordReReview(it.IID, task)
 	it.AutoReReviews++
 	it.AutoReReviewHead = mr.SHA
 	it.RebasedFrom, it.RebasedDiff, it.RebasedAt = "", "", nil

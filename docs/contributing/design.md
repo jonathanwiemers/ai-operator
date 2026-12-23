@@ -1227,6 +1227,14 @@ characters.
   case that closes without an action was handled by the `operator`.
 * An action `worked` when its issue merged (`SyncCases`) or its case stayed
   closed for 24 hours (`Store.SettleCases`).
+* An action `failed` when its case is still open once the try has ended:
+  `syncCases` sets `Case.TriedUntil` to two poll intervals ago for a case whose
+  issue is idle (`tryEnded`), and the pending actions up to then fail. Idle
+  means no run pending or running, the pipelines of the pushed heads final, and
+  no rebase in progress, home or companion; for the milestone itself, no command
+  of the pilot waiting. The margin is for commands, which apply one poll after
+  they are recorded. A rebase counts as in progress for `rebaseGrace` only: the
+  record of one that did not help stays while the issue is held.
 * `problem.Fingerprint` is the same for causes that differ only in SHAs,
   numbers, URLs or quoted text.
 
@@ -1237,7 +1245,8 @@ case per issue with open agent questions, however many there are. The key holds
 the project, the milestone or `queue`, the issue, the kind and the start time.
 The recorder has one queue for lists and actions, so an action is written before
 the list that closes its case. It skips a list that did not change, and sends a
-dropped or failed one again on the next poll.
+dropped or failed one again on the next poll. A later `TriedUntil` alone is a
+change only when it covers an action no list covered yet.
 
 What an owner does goes through `ownerActed`, once the command was applied or
 its task saved: `/agent` comments on an issue, its merge request and the
@@ -1247,8 +1256,25 @@ nothing. The key names the comment, the Desk message or the prompt, so a command
 that is applied again stays one row. The action is the pilot's tool where one
 fits, else the command's word; words for the agent and free-text answers are the
 hint. A `resume` without an issue counts for the milestone and for each issue
-that goes on. The actions of the pilot and of the operator are not recorded
-yet.
+that goes on.
+
+The other actions (`case_remedies.go`):
+
+* **The pilot's own**, by `pilot` with its note as the hint (`pilotDid`). What it
+  runs because an owner said yes, asked in a problem chat or used `/pilot tell`
+  is by that `owner`, with the owner's words. An answered prompt is recorded
+  once, as the answer.
+* **The operator's remedies**, by `operator`: the rebase or job retry of a healed
+  merge request, an automatic re-review, and `resume` when a pause or hold ends
+  because its cause is gone.
+* **By hand**, by `owner`: `mergeByHand` and `closeByHand`. The actor is the merge
+  request's `merge_user`, else empty.
+
+`ownerActed` also starts the pilot's tries on that issue again, for every kind
+of problem (`restartTries`): count 0, no actions, `seq` one step on. `resetSeq`
+stays, so the pilot is not woken by it. A failed write is logged and never fails
+the command.
+
 Both tables expire with the history retention.
 
 `agent_calls_project_at_idx` (namespace, project, at) serves time ranges over

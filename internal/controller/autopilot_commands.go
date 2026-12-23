@@ -106,7 +106,7 @@ func (a *autopilot) commands(ctx context.Context) error {
 				return err
 			}
 			if len(a.ap.Items) > 0 {
-				a.ownerDid(noteKey(n), n.Author.Username, word, "", nil)
+				a.ownerDid(ctx, noteKey(n), n.Author.Username, word, "", nil)
 			}
 			a.ap.LastCommandNoteID = n.ID
 			continue
@@ -130,7 +130,7 @@ func (a *autopilot) commands(ctx context.Context) error {
 			return err
 		}
 		if applied && len(a.gate.ownersNotes(ctx, []gitlab.Note{n}, a.st.Spec.Owners)) > 0 {
-			a.ownerDid(noteKey(n), n.Author.Username, word, arg, before)
+			a.ownerDid(ctx, noteKey(n), n.Author.Username, word, arg, before)
 		}
 		if !applied {
 			// Usage and unknown commands; the reply's marker keeps a retry
@@ -215,7 +215,7 @@ func (a *autopilot) chatCommands(ctx context.Context) error {
 		before := a.stopped()
 		did := func(word, arg string) {
 			if slices.Contains(a.st.Spec.OwnerSubjects, m.Author) {
-				a.ownerDid(key, who, word, arg, before)
+				a.ownerDid(ctx, key, who, word, arg, before)
 			}
 		}
 		// Owners only, like the tracking issue's words.

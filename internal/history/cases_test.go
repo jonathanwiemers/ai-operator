@@ -188,3 +188,31 @@ func TestRecorderStartSettlesAndWritesCases(t *testing.T) {
 		t.Errorf("cases %q, actions %q", cases, actions)
 	}
 }
+
+// A later TriedUntil alone is no news, unless it covers an action no list
+// covered yet, also one from before a restart.
+func TestRecordCasesSettlesATryOnce(t *testing.T) {
+	r := startedRecorder(t, nil)
+	at := func(min int) time.Time { return now.Add(time.Duration(min) * time.Minute) }
+	// poll records the list at min, idle as of two minutes before, and wants
+	// n lists queued.
+	poll := func(what string, min, n int) {
+		t.Helper()
+		set := caseSet(now, 148)
+		set.At, set.Open[0].TriedUntil = at(min), at(min-2)
+		r.RecordCases(set)
+		if got := len(queuedCases(r)); got != n {
+			t.Fatalf("%s: queued %d lists, want %d", what, got, n)
+		}
+	}
+	poll("the first list", 0, 1)
+	poll("nothing is known to be tried since", 1, 0)
+	poll("what a restart may have hidden", 2, 1)
+	poll("once", 3, 0)
+	r.RecordCaseAction(retryOf("a1", 148, at(4)))
+	r.RecordCaseAction(retryOf("b1", 149, at(4))) // no case of the list
+	queuedCases(r)
+	poll("within the margin", 5, 0)
+	poll("the retry failed", 6, 1)
+	poll("settled", 7, 0)
+}

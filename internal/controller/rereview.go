@@ -68,6 +68,7 @@ func (a *autopilot) reReview(ctx context.Context, it *aiv1.AutopilotItem, task *
 		return err
 	}
 	a.askedRun(it, run.PushedSHA)
+	a.recordReReview(it.IID, task)
 	return nil
 }
 

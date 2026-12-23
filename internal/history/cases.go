@@ -24,15 +24,21 @@ type caseOp struct {
 // RecordCases queues set, the complete list of its project's open cases,
 // unless it says the same as the project's list before it. It never blocks:
 // without room the list is dropped, and the project's next one is queued
-// even when it is the same. The recorder keeps set.
+// even when it is the same. A list whose cases only have a later TriedUntil says
+// the same, unless that covers an action no list covered yet.
 func (r *Recorder) RecordCases(set store.CaseSet) {
 	if r == nil || !r.started.Load() {
 		return
 	}
 	r.caseMu.Lock()
 	defer r.caseMu.Unlock()
+	plain := set
+	plain.Open = slices.Clone(set.Open)
+	for i := range plain.Open {
+		plain.Open[i].TriedUntil = time.Time{}
+	}
 	last, ok := r.lastCases[set.Project]
-	if ok && reflect.DeepEqual(last.Open, set.Open) && slices.Equal(last.Merged, set.Merged) {
+	if ok && !r.triesDue(set) && reflect.DeepEqual(last.Open, plain.Open) && slices.Equal(last.Merged, set.Merged) {
 		return
 	}
 	// The queued list gets its own cases: last is compared without expiry.
@@ -48,7 +54,35 @@ func (r *Recorder) RecordCases(set store.CaseSet) {
 		delete(r.lastCases, set.Project)
 		return
 	}
-	r.lastCases[set.Project] = set
+	r.lastCases[set.Project] = plain
+	r.settleTries(queued, !ok)
+}
+
+// triesDue reports whether set says that an action failed which no list before
+// it covered.
+func (r *Recorder) triesDue(set store.CaseSet) bool {
+	return slices.ContainsFunc(set.Open, func(c store.Case) bool {
+		at, ok := r.triedAt[set.Project][c.CaseScope]
+		return ok && !c.TriedUntil.IsZero() && !at.After(c.TriedUntil)
+	})
+}
+
+// settleTries forgets the actions the queued set covers and those without an
+// open case. first: the recorder knows no list before set (a restart, a lost
+// write), so it may not know every action either: each open case gets one more
+// list once its tries up to now have ended.
+func (r *Recorder) settleTries(set store.CaseSet, first bool) {
+	left := map[store.CaseScope]time.Time{}
+	for _, c := range set.Open {
+		at, ok := r.triedAt[set.Project][c.CaseScope]
+		if first {
+			at, ok = set.At, true
+		}
+		if ok && (c.TriedUntil.IsZero() || at.After(c.TriedUntil)) {
+			left[c.CaseScope] = at
+		}
+	}
+	r.triedAt[set.Project] = left
 }
 
 // RecordCaseAction queues a, after the lists and actions recorded before it.
@@ -61,7 +95,15 @@ func (r *Recorder) RecordCaseAction(a store.CaseAction) {
 		a.At = r.clock.Now()
 	}
 	a.ExpiresAt = a.At.Add(r.retention)
-	r.queueCase(caseOp{action: &a})
+	r.caseMu.Lock()
+	defer r.caseMu.Unlock()
+	if !r.queueCase(caseOp{action: &a}) {
+		return
+	}
+	if r.triedAt[a.Project] == nil {
+		r.triedAt[a.Project] = map[store.CaseScope]time.Time{}
+	}
+	r.triedAt[a.Project][a.CaseScope] = a.At
 }
 
 // queueCase queues op and reports whether there was room.

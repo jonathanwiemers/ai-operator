@@ -71,9 +71,10 @@ func TestCasesHeldIssueOfAMilestone(t *testing.T) {
 	wantCases(t, "#1 held", set, "3/1 ciRed")
 	wantRedCase(t, set, "3/1", e.wantHeld("#1", 1, aiv1.PauseCIRed).Since.Time)
 
-	// The same state is the same list, but for its time.
+	// The same state is the same list, but for its times.
 	before := *set
 	e.reconcile()
+	set.Open[0].TriedUntil = before.Open[0].TriedUntil
 	if !reflect.DeepEqual(set.Open, before.Open) || !slices.Equal(set.Merged, before.Merged) {
 		t.Fatalf("an unchanged poll changed the list:\n%+v\n%+v", before, *set)
 	}

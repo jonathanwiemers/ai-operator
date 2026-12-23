@@ -9,13 +9,16 @@ import (
 	"strings"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/naming"
 	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
@@ -238,6 +241,50 @@ func (r *AgentProjectReconciler) resetTries(ctx context.Context, gl gitlab.API, 
 		return nil
 	}
 	return r.patchPilot(ctx, coord, func(ps *aiv1.PilotStatus) { ps.Tries = tries })
+}
+
+// restartTries starts the tries on issue iid (0: the milestone) of st again,
+// of every kind of problem, after an owner acted on it: the pilot may run what
+// it ran before. ResetSeq stays, so this wakes nobody by itself. coord is the
+// poll's copy of the pilot; nil: it is found by name. The write is
+// locked, and tried again on a fresh copy. coord becomes the server's copy, so the poll's later writes do not conflict.
+func (r *AgentProjectReconciler) restartTries(ctx context.Context, st, coord *aiv1.AgentTask, iid int64) error {
+	if coord == nil {
+		if st == nil {
+			return nil // on no autopilot's queue
+		}
+		name := naming.QueuePilotTask(st.Spec.ProjectRef)
+		if m := st.Spec.Milestone; m != nil {
+			name = naming.CoordinateTask(st.Spec.ProjectRef, m.IID, m.Title)
+		}
+		coord = &aiv1.AgentTask{}
+		if err := r.Get(ctx, client.ObjectKey{Namespace: st.Namespace, Name: name}, coord); err != nil {
+			return err
+		}
+	}
+	issue := strconv.FormatInt(iid, 10)
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		next, changed := coord.DeepCopy(), false
+		for key, t := range pilotTries(next) {
+			if of, _, _ := strings.Cut(key, "/"); of == issue {
+				t.Count, t.Actions, t.Seq = 0, nil, t.Seq+1
+				next.Status.Pilot.Tries[key], changed = t, true
+			}
+		}
+		if !changed {
+			return nil
+		}
+		err := r.Status().Patch(ctx, next, client.MergeFromWithOptions(coord, client.MergeFromWithOptimisticLock{}))
+		switch {
+		case err == nil:
+			*coord = *next
+		case apierrors.IsConflict(err):
+			if err := r.Get(ctx, client.ObjectKeyFromObject(coord), coord); err != nil {
+				return err
+			}
+		}
+		return err
+	})
 }
 
 // problemHolds reports whether issue iid (0: the milestone) of st, with its

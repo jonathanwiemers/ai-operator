@@ -670,6 +670,9 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 			if requested := (runRequestedError{}); !refused && !errors.As(errs[i][j], &requested) {
 				late[i][j] = errs[i][j]
 			}
+			if requested := (runRequestedError{}); errs[i][j] == nil || errors.As(errs[i][j], &requested) {
+				r.pilotDid(ctx, st, coord, p, j)
+			}
 			line := describeAction(a, errs[i][j])
 			if answer != "" && errs[i][j] == nil && a.Tool == "restartRun" {
 				line = fmt.Sprintf("- **restartRun** #%d: %s", a.IssueIID, answer)

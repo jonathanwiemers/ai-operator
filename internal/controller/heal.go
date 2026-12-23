@@ -9,6 +9,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
 // healBaseFailing rebases the active MR whose CI failed only on jobs that
@@ -52,7 +53,22 @@ func (a *autopilot) healItem(ctx context.Context, it *aiv1.AutopilotItem) error 
 		return err
 	}
 	why := fmt.Sprintf("`%s` is green at %s: rebasing !%d, whose CI failed on jobs that also failed on `%s`", base, short(mh.SHA), mr.IID, base)
-	return a.rebaseActive(ctx, it, mr, task, why, resumption{by: aiv1.ResolvedBySelfHealed, via: aiv1.ResumedViaSelfHealed}, func() { it.HealedOn = mh.SHA })
+	retry, asked := it.JobsRetry, task.Spec.Source.MergeBaseFor
+	return a.rebaseActive(ctx, it, mr, task, why, resumption{by: aiv1.ResolvedBySelfHealed, via: aiv1.ResumedViaSelfHealed}, func() {
+		it.HealedOn = mh.SHA
+		did := store.CaseAction{By: store.CaseByOperator, Key: a.operatorKey("heal", it.IID, mh.SHA)}
+		switch {
+		case it.JobsRetry != retry:
+			did.Action = remedyRetryJobs
+		case it.RebasedFrom != "":
+			did.Action = remedyRebase
+		case task.Spec.Source.MergeBaseFor != asked:
+			did.Action = "mergeBase" // the rebase could not help
+		default:
+			return // it paused anew
+		}
+		a.r.acted(a.st, it.IID, did)
+	})
 }
 
 // rebaseActive rebases the active issue's MR (or, if a rebase cannot help,

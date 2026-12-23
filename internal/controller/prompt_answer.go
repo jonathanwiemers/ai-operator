@@ -46,7 +46,7 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return fmt.Sprintf("%s is a question of the agent; answer it on its task.", p.ID), false, nil
 	}
 	acted := func(action string) {
-		r.ownerActed(st, p.Source.IssueIID, store.CaseAction{Key: promptKey(st, p, msg), Actor: who, Action: action, Hint: cmd.Text})
+		r.ownerActed(ctx, st, coord, p.Source.IssueIID, store.CaseAction{Key: promptKey(st, p, msg), Actor: who, Action: action, Hint: cmd.Text})
 	}
 	if cmd.Text != "" && p.Source.Kind == aiv1.PromptRevisit {
 		reply, added, err := r.addFromAnswer(ctx, st, p.ID, revisitFromAnswer(p.Source.Key, cmd.Text), "the option from your answer")
