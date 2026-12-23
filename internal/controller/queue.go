@@ -70,10 +70,17 @@ func wantsSlot(t *aiv1.AgentTask, now time.Time, maxRuns int32) bool {
 	pending := t.RunPending()
 	inProgress := t.Status.Run.ActiveRunRequest > t.Status.Run.ObservedRunRequest
 	budgetWait := pending && !inProgress && t.Spec.BudgetStop
-	blocked := pending && !inProgress && t.Status.Run.RunCount >= maxRuns && t.Spec.Type != aiv1.TaskTypeDependencies
+	blocked := pending && !inProgress && t.Status.Run.RunCount >= maxRuns && !projectLevel(t)
 	d := t.Status.Run.DeferredUntil
 	waiting := pending && !inProgress && d != nil && d.After(now)
 	return (pending && !budgetWait || t.HasChatTurns()) && !blocked && !waiting && !t.Spec.Suspend
+}
+
+// projectLevel reports whether t is a long-lived task of the whole project
+// whose runs each have a budget of their own (Dependencies, Lessons):
+// maxRunsPerTask never blocks it, and chat messages start no pod for it.
+func projectLevel(t *aiv1.AgentTask) bool {
+	return t.Spec.Type == aiv1.TaskTypeDependencies || t.Spec.Type == aiv1.TaskTypeLessons
 }
 
 // queueMessage is the Queued message: the capacity, then the place in line

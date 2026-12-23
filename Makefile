@@ -149,6 +149,8 @@ helm-lint: ## Lint and render the chart.
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system | grep -q -- '- --agent-max-usage-percent=80$$'
 	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.maxUsagePercent=0 > /dev/null 2>&1
 	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.maxUsagePercent=101 > /dev/null 2>&1
+	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system | grep -q -- '--lessons-operator-project'
+	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set lessons.operatorProject=my-group/ai-operator | grep -q -- '- --lessons-operator-project=my-group/ai-operator$$'
 
 .PHONY: helm-package
 helm-package: ## Package the chart as dist/ai-operator-$(VERSION).tgz.

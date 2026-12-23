@@ -56,6 +56,8 @@ func main() {
 	flag.StringVar(&crossRepoPathLimits, "cross-repo-path-limits", "", `JSON list of {"project": full path or glob, "paths": [gitignore-style patterns]}: a companion change in a matching project may touch only the union of the matching entries' paths. No pattern may match .gitlab-ci.yml, .gitlab/ or the whole tree. Empty: companions may change the whole tree except the runner's fixed guard.`)
 	var selfProject string
 	flag.StringVar(&selfProject, "self-project", "", "Full path of the GitLab project this operator is built from (e.g. my-group/ai-operator). A companion of one of its merge requests lands once this operator runs a release that contains the merge. Empty: that project's companions follow the tag rule like any other.")
+	var lessonsOperatorProject string
+	flag.StringVar(&lessonsOperatorProject, "lessons-operator-project", "", "Full path of the GitLab project (e.g. my-group/ai-operator) that gets the issues of accepted lessons about the operator's built-in prompts. Empty: lessons runs propose changes to the project's own guidance only.")
 	var agentLogLevel string
 	flag.StringVar(&agentLogLevel, "agent-log-level", "info", "Log level (debug, info or error) of the agent pods of AgentProjects that do not set spec.agents.logLevel.")
 	var agentLanguage string
@@ -184,16 +186,17 @@ func main() {
 		NewGitLab: func(baseURL, token string) gitlab.API {
 			return gitlab.New(baseURL, token)
 		},
-		DefaultOwners:       notify.Usernames(strings.Split(defaultOwners, ",")),
-		CrossRepoAllowed:    projectList(crossRepoAllowed),
-		CrossRepoNever:      projectList(crossRepoNever),
-		CrossRepoPathLimits: pathLimits,
-		SelfProject:         aiv1.NormalizeProject(selfProject),
-		Version:             version,
-		Research:            researchDB.Host != "",
-		MaxUsagePercent:     int32(agentMaxUsagePercent), // #nosec G115 -- checked to be 1 to 100 at start
-		DeskURL:             deskURL,
-		Logs:                podLogs,
+		DefaultOwners:          notify.Usernames(strings.Split(defaultOwners, ",")),
+		CrossRepoAllowed:       projectList(crossRepoAllowed),
+		CrossRepoNever:         projectList(crossRepoNever),
+		CrossRepoPathLimits:    pathLimits,
+		SelfProject:            aiv1.NormalizeProject(selfProject),
+		LessonsOperatorProject: aiv1.NormalizeProject(lessonsOperatorProject),
+		Version:                version,
+		Research:               researchDB.Host != "",
+		MaxUsagePercent:        int32(agentMaxUsagePercent), // #nosec G115 -- checked to be 1 to 100 at start
+		DeskURL:                deskURL,
+		Logs:                   podLogs,
 	}
 	// The history needs the research database; it records task changes and
 	// the comments the project reconciler reads.

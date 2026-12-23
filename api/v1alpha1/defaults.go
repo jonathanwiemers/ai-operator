@@ -324,6 +324,7 @@ func (s AgentProjectSpec) WithDefaults() AgentProjectSpec {
 		s.DependencyUpdates.BranchPrefix = s.DependencyUpdates.Prefix()
 		s.DependencyUpdates.MaxAssessmentUSD = s.DependencyUpdates.Budget()
 	}
+	s.Lessons = s.Lessons.WithDefaults()
 	return s
 }
 

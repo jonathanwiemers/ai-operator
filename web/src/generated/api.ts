@@ -833,8 +833,9 @@ export interface RoleSpec {
   model?: string;
   /**
    * Effort level (claude engine only). Defaults for a claude role that
-   * sets none: high for agents.spec, medium for agents.implement, the
-   * profiles, agents.review and agents.pilot, low for agents.describe.
+   * sets none: high for agents.spec and lessons.agent, medium for
+   * agents.implement, the profiles, agents.review and agents.pilot, low
+   * for agents.describe.
    * A fallback gets no default; agents.implement.conflict gets none of
    * its own and follows the implementer's effort on the same engine.
    * +kubebuilder:validation:Enum=low;medium;high;xhigh;max
@@ -1513,6 +1514,65 @@ export interface FlakyFix {
 }
 
 //////////
+// source: agentproject_lessons_types.go
+
+export const DefaultLessonsBudgetUSD = "5";
+export const DefaultLessonsEffort = "high";
+/**
+ * Defaults of LessonsSpec, for objects that skipped API defaulting.
+ */
+export type DefaultLessons = typeof DefaultLessonsBudgetUSD | typeof DefaultLessonsEffort;
+/**
+ * LessonsSpec configures the project's weekly lessons run: it looks back over
+ * 90 days and proposes changes to prompts and house rules, which wait for an
+ * owner. It is one AgentTask of type Lessons per AgentProject.
+ */
+export interface LessonsSpec {
+  /**
+   * Enabled is whether the project gets lessons runs.
+   * +kubebuilder:default=true
+   * +optional
+   */
+  enabled?: boolean;
+  /**
+   * MaxUSD stops one lessons run at this spend, as a decimal string.
+   * +kubebuilder:default="5"
+   * +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?$`
+   * +optional
+   */
+  maxUSD?: string;
+  /**
+   * Agent is the role that writes the proposals. A claude role defaults to
+   * the model opus and the effort high.
+   * +optional
+   */
+  agent?: RoleSpec;
+}
+/**
+ * LessonsProjectStatus is when the project's lessons run and how the last run
+ * ended.
+ */
+export interface LessonsProjectStatus {
+  /**
+   * LastRun is when the last lessons run started.
+   * +optional
+   */
+  lastRun?: string;
+  /**
+   * NextRun is when the next lessons run is due.
+   * +optional
+   */
+  nextRun?: string;
+  /**
+   * LastOutcome says how the last run ended, dropped proposals and their
+   * reasons included.
+   * +kubebuilder:validation:MaxLength=1000
+   * +optional
+   */
+  lastOutcome?: string;
+}
+
+//////////
 // source: agentproject_looseissues_types.go
 
 /**
@@ -1632,6 +1692,13 @@ export interface AgentProjectSpec {
    * +optional
    */
   dependencyUpdates?: DependencyUpdatesSpec;
+  /**
+   * Lessons configures the weekly run that proposes changes to prompts and
+   * house rules. It is on by default.
+   * +kubebuilder:default={}
+   * +optional
+   */
+  lessons?: LessonsSpec;
   /**
    * Checkpoint configures the checkpoint commits that save the work tree
    * of an implementer call that was cut off (usage limit, engine error,
@@ -2526,6 +2593,11 @@ export interface AgentProjectStatus {
    * +optional
    */
   usageCapPercent?: number /* int32 */;
+  /**
+   * Lessons is when the project's lessons run and how the last run ended.
+   * +optional
+   */
+  lessons?: LessonsProjectStatus;
   /**
    * EngineCredits is the state of each credit of agents.credits: what the
    * engine spent since the last reset day and when the credit resets.
@@ -5693,6 +5765,120 @@ export interface ExtraBump {
 }
 
 //////////
+// source: agenttask_lessons_types.go
+
+/**
+ * LessonsRequest is what the operator hands a lessons run: agent pods have no
+ * database access, so the evidence travels in the task.
+ */
+export interface LessonsRequest {
+  /**
+   * Digest is the evidence of the last 90 days, as JSON. Its texts are
+   * untrusted data.
+   * +kubebuilder:validation:MaxLength=65536
+   */
+  digest: string;
+  /**
+   * PastTitles are the titles of the open, dismissed and expired proposals
+   * of the last 90 days, which the run must not repeat.
+   * +optional
+   */
+  pastTitles?: string[];
+  /**
+   * OperatorTarget allows proposals with target operator.
+   * +optional
+   */
+  operatorTarget?: boolean;
+  /**
+   * RequestedAt is when the operator asked for the run.
+   */
+  requestedAt: string;
+}
+/**
+ * LessonsResult is the outcome of a lessons run: the proposals that passed the
+ * checks.
+ */
+export interface LessonsResult {
+  /**
+   * Request is the run request the result belongs to.
+   */
+  request: number /* int64 */;
+  /**
+   * Proposals are the valid proposals.
+   * +kubebuilder:validation:MaxItems=5
+   * +optional
+   */
+  proposals?: LessonProposal[];
+  /**
+   * Dropped are the reasons of the proposals that failed a check.
+   * +optional
+   */
+  dropped?: string[];
+}
+/**
+ * LessonTarget is what a proposal changes.
+ * +kubebuilder:validation:Enum=repo;operator
+ */
+/**
+ * LessonTargetRepo is the project's own guidance: files in its
+ * repository, or the role instructions of its AgentProject.
+ */
+export const LessonTargetRepo = "repo";
+/**
+ * LessonTargetOperator is the operator's built-in prompts.
+ */
+export const LessonTargetOperator = "operator";
+export type LessonTarget = typeof LessonTargetRepo | typeof LessonTargetOperator;
+/**
+ * LessonMetric is the figure a proposal should move.
+ * +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;costPerMergedLine
+ */
+export const LessonMetricBlockingFindings = "blockingFindingsPerIssue";
+export const LessonMetricReviewCalls = "reviewCallsPerIssue";
+export const LessonMetricFixCalls = "fixCallsPerIssue";
+export const LessonMetricNeedsInput = "needsInputPerMilestone";
+export const LessonMetricCostPerLine = "costPerMergedLine";
+export type LessonMetric = typeof LessonMetricBlockingFindings | typeof LessonMetricReviewCalls | typeof LessonMetricFixCalls | typeof LessonMetricNeedsInput | typeof LessonMetricCostPerLine;
+/**
+ * LessonProposal is one proposed change to prompts or house rules.
+ */
+export interface LessonProposal {
+  /**
+   * Title of the proposal.
+   * +kubebuilder:validation:MaxLength=120
+   */
+  title: string;
+  /**
+   * Target is what the proposal changes.
+   */
+  target: LessonTarget;
+  /**
+   * Files are the files to change, or the AgentProject field.
+   * +optional
+   */
+  files?: string[];
+  /**
+   * Change is the exact text to add or replace.
+   * +kubebuilder:validation:MaxLength=2000
+   */
+  change: string;
+  /**
+   * Why the change helps.
+   * +kubebuilder:validation:MaxLength=1000
+   */
+  why: string;
+  /**
+   * Evidence are the refs (E<n>) of the digest's items it rests on.
+   * +optional
+   */
+  evidence?: string[];
+  /**
+   * Metric is the figure the change should move.
+   */
+  metric: LessonMetric;
+}
+
+//////////
 // source: agenttask_pilot_types.go
 
 /**
@@ -6531,7 +6717,7 @@ export interface SpendDriver {
 
 /**
  * TaskType is the kind of work an AgentTask performs.
- * +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue;Dependencies
+ * +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue;Dependencies;Lessons
  */
 /**
  * TaskTypeSpec turns a milestone description into implementable issues.
@@ -6555,7 +6741,13 @@ export const TaskTypeQueue = "Queue";
  * their assessments, its state is in status.dependencies.
  */
 export const TaskTypeDependencies = "Dependencies";
-export type TaskType = typeof TaskTypeSpec | typeof TaskTypeImplement | typeof TaskTypeCoordinate | typeof TaskTypeQueue | typeof TaskTypeDependencies;
+/**
+ * TaskTypeLessons proposes changes to prompts and house rules from the
+ * project's evidence: one long-lived task per project, its state is in
+ * status.lessons.
+ */
+export const TaskTypeLessons = "Lessons";
+export type TaskType = typeof TaskTypeSpec | typeof TaskTypeImplement | typeof TaskTypeCoordinate | typeof TaskTypeQueue | typeof TaskTypeDependencies | typeof TaskTypeLessons;
 /**
  * QueueLane is the lane of the project's run queue a task waits in.
  * +kubebuilder:validation:Enum=urgent
@@ -6598,6 +6790,12 @@ export interface AgentTaskSpec {
    * +optional
    */
   dependencyUpdate?: DependencyUpdateRef;
+  /**
+   * Lessons is what the newest run of a Lessons task works from, set by the
+   * operator with each run request.
+   * +optional
+   */
+  lessons?: LessonsRequest;
   /**
    * Issue implemented by this task (Implement tasks), or the tracking
    * issue the pilot listens on (Coordinate tasks).
@@ -7242,6 +7440,11 @@ export interface AgentTaskStatus {
    */
   dependencies?: DependenciesStatus;
   /**
+   * Lessons is the result of a Lessons task's last run.
+   * +optional
+   */
+  lessons?: LessonsResult;
+  /**
    * Revisits tracks the "/agent revisit" comments the operator handled on
    * closed issues of the milestone and on its tracking issue (spec tasks).
    * +optional
@@ -7783,10 +7986,11 @@ export const CallKindChat = "chat";
 export const CallKindResearch = "research";
 export const CallKindPlan = "plan";
 export const CallKindAssess = "assess";
+export const CallKindLessons = "lessons";
 /**
  * Kinds of agent calls (AgentCall.Kind).
  */
-export type CallKind = typeof CallKindSpec | typeof CallKindImplement | typeof CallKindReview | typeof CallKindFix | typeof CallKindCI | typeof CallKindConflict | typeof CallKindDescribe | typeof CallKindPilot | typeof CallKindRetro | typeof CallKindFollowUpDraft | typeof CallKindChat | typeof CallKindResearch | typeof CallKindPlan | typeof CallKindAssess;
+export type CallKind = typeof CallKindSpec | typeof CallKindImplement | typeof CallKindReview | typeof CallKindFix | typeof CallKindCI | typeof CallKindConflict | typeof CallKindDescribe | typeof CallKindPilot | typeof CallKindRetro | typeof CallKindFollowUpDraft | typeof CallKindChat | typeof CallKindResearch | typeof CallKindPlan | typeof CallKindAssess | typeof CallKindLessons;
 export const CostReported = "reported";
 export const CostEstimated = "estimated";
 export const CostUnknown = "unknown";

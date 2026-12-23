@@ -56,6 +56,13 @@ crossRepo:
 # project's companions follow the tag rule like any other project's.
 selfProject: ""
 
+lessons:
+  # Full path of the GitLab project (e.g. "my-group/ai-operator") that gets
+  # the issues of accepted lessons about the operator's built-in prompts.
+  # Empty: lessons only propose changes to each project's own guidance. An
+  # AgentProject turns its weekly run off with spec.lessons.enabled: false.
+  operatorProject: ""
+
 # Install and upgrade the CRDs with the chart.
 crds:
   install: true

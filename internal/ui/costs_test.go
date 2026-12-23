@@ -156,6 +156,9 @@ func TestCostsKindPlan(t *testing.T) {
 	if code := env.get(t, "/api/v1/costs?kind=plan", nil); code != http.StatusOK {
 		t.Fatalf("kind=plan: status %d", code)
 	}
+	if code := env.get(t, "/api/v1/costs?kind=lessons", nil); code != http.StatusOK {
+		t.Fatalf("kind=lessons: status %d", code)
+	}
 	if len(fake.seriesCalls) == 0 || fake.seriesCalls[0].q.Kind != aiv1.CallKindPlan {
 		t.Fatalf("query = %+v", fake.seriesCalls)
 	}

@@ -70,6 +70,11 @@ type AgentProjectReconciler struct {
 	// once Version is a release that contains the merge. Empty: that
 	// project follows the tag rule like any other.
 	SelfProject string
+	// LessonsOperatorProject is the GitLab project that gets the issues of
+	// accepted lessons about the operator's built-in prompts
+	// (--lessons-operator-project), normalized. Empty: lessons runs make no
+	// such proposals.
+	LessonsOperatorProject string
 	// Version is the running operator's release (main.version); "dev" or
 	// empty is no release, so SelfProject's companions wait.
 	Version string

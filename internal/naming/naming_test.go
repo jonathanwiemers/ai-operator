@@ -155,6 +155,16 @@ func TestDependenciesTask(t *testing.T) {
 	}
 }
 
+func TestLessonsTask(t *testing.T) {
+	if got := LessonsTask("Shop"); got != "shop-lessons" {
+		t.Errorf("LessonsTask = %q", got)
+	}
+	long := strings.Repeat("p", 70)
+	if got := LessonsTask(long); len(got) > MaxNameLength || got == DependenciesTask(long) {
+		t.Errorf("too long or not unique: %d %q", len(got), got)
+	}
+}
+
 func TestDependencyBranch(t *testing.T) {
 	b := DependencyBranch(45)
 	if b != "agent/renovate-45" {

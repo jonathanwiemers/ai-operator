@@ -1,0 +1,93 @@
+package v1alpha1
+
+import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+// LessonsRequest is what the operator hands a lessons run: agent pods have no
+// database access, so the evidence travels in the task.
+type LessonsRequest struct {
+	// Digest is the evidence of the last 90 days, as JSON. Its texts are
+	// untrusted data.
+	// +kubebuilder:validation:MaxLength=65536
+	Digest string `json:"digest"`
+
+	// PastTitles are the titles of the open, dismissed and expired proposals
+	// of the last 90 days, which the run must not repeat.
+	// +optional
+	PastTitles []string `json:"pastTitles,omitempty"`
+
+	// OperatorTarget allows proposals with target operator.
+	// +optional
+	OperatorTarget bool `json:"operatorTarget,omitempty"`
+
+	// RequestedAt is when the operator asked for the run.
+	RequestedAt metav1.Time `json:"requestedAt"`
+}
+
+// LessonsResult is the outcome of a lessons run: the proposals that passed the
+// checks.
+type LessonsResult struct {
+	// Request is the run request the result belongs to.
+	Request int64 `json:"request"`
+
+	// Proposals are the valid proposals.
+	// +kubebuilder:validation:MaxItems=5
+	// +optional
+	Proposals []LessonProposal `json:"proposals,omitempty"`
+
+	// Dropped are the reasons of the proposals that failed a check.
+	// +optional
+	Dropped []string `json:"dropped,omitempty"`
+}
+
+// LessonTarget is what a proposal changes.
+// +kubebuilder:validation:Enum=repo;operator
+type LessonTarget string
+
+const (
+	// LessonTargetRepo is the project's own guidance: files in its
+	// repository, or the role instructions of its AgentProject.
+	LessonTargetRepo LessonTarget = "repo"
+	// LessonTargetOperator is the operator's built-in prompts.
+	LessonTargetOperator LessonTarget = "operator"
+)
+
+// LessonMetric is the figure a proposal should move.
+// +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;costPerMergedLine
+type LessonMetric string
+
+const (
+	LessonMetricBlockingFindings LessonMetric = "blockingFindingsPerIssue"
+	LessonMetricReviewCalls      LessonMetric = "reviewCallsPerIssue"
+	LessonMetricFixCalls         LessonMetric = "fixCallsPerIssue"
+	LessonMetricNeedsInput       LessonMetric = "needsInputPerMilestone"
+	LessonMetricCostPerLine      LessonMetric = "costPerMergedLine"
+)
+
+// LessonProposal is one proposed change to prompts or house rules.
+type LessonProposal struct {
+	// Title of the proposal.
+	// +kubebuilder:validation:MaxLength=120
+	Title string `json:"title"`
+
+	// Target is what the proposal changes.
+	Target LessonTarget `json:"target"`
+
+	// Files are the files to change, or the AgentProject field.
+	// +optional
+	Files []string `json:"files,omitempty"`
+
+	// Change is the exact text to add or replace.
+	// +kubebuilder:validation:MaxLength=2000
+	Change string `json:"change"`
+
+	// Why the change helps.
+	// +kubebuilder:validation:MaxLength=1000
+	Why string `json:"why"`
+
+	// Evidence are the refs (E<n>) of the digest's items it rests on.
+	// +optional
+	Evidence []string `json:"evidence,omitempty"`
+
+	// Metric is the figure the change should move.
+	Metric LessonMetric `json:"metric"`
+}

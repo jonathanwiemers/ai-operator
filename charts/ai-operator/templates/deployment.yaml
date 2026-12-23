@@ -89,6 +89,9 @@ spec:
             {{- with .Values.selfProject }}
             - --self-project={{ . }}
             {{- end }}
+            {{- with .Values.lessons.operatorProject }}
+            - --lessons-operator-project={{ . }}
+            {{- end }}
             {{- $db := .Values.research.database }}
             {{- if $db.host }}
             {{- if not $db.name }}

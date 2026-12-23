@@ -7,7 +7,7 @@ import (
 )
 
 // TaskType is the kind of work an AgentTask performs.
-// +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue;Dependencies
+// +kubebuilder:validation:Enum=Spec;Implement;Coordinate;Queue;Dependencies;Lessons
 type TaskType string
 
 const (
@@ -23,6 +23,10 @@ const (
 	// TaskTypeDependencies holds the project's Renovate merge requests and
 	// their assessments, its state is in status.dependencies.
 	TaskTypeDependencies TaskType = "Dependencies"
+	// TaskTypeLessons proposes changes to prompts and house rules from the
+	// project's evidence: one long-lived task per project, its state is in
+	// status.lessons.
+	TaskTypeLessons TaskType = "Lessons"
 )
 
 // QueueLane is the lane of the project's run queue a task waits in.
@@ -57,6 +61,11 @@ type AgentTaskSpec struct {
 	// queue issue opened for a Renovate merge request.
 	// +optional
 	DependencyUpdate *DependencyUpdateRef `json:"dependencyUpdate,omitempty"`
+
+	// Lessons is what the newest run of a Lessons task works from, set by the
+	// operator with each run request.
+	// +optional
+	Lessons *LessonsRequest `json:"lessons,omitempty"`
 
 	// Issue implemented by this task (Implement tasks), or the tracking
 	// issue the pilot listens on (Coordinate tasks).
@@ -571,6 +580,10 @@ type AgentTaskStatus struct {
 	// +optional
 	Dependencies *DependenciesStatus `json:"dependencies,omitempty"`
 
+	// Lessons is the result of a Lessons task's last run.
+	// +optional
+	Lessons *LessonsResult `json:"lessons,omitempty"`
+
 	// Revisits tracks the "/agent revisit" comments the operator handled on
 	// closed issues of the milestone and on its tracking issue (spec tasks).
 	// +optional
@@ -1015,6 +1028,7 @@ const (
 	CallKindResearch      = "research"
 	CallKindPlan          = "plan"
 	CallKindAssess        = "assess"
+	CallKindLessons       = "lessons"
 )
 
 // Sources of an agent call's cost (AgentCall.CostSource).

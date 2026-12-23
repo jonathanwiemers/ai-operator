@@ -46,6 +46,12 @@ type AgentProjectSpec struct {
 	// +optional
 	DependencyUpdates DependencyUpdatesSpec `json:"dependencyUpdates,omitzero"`
 
+	// Lessons configures the weekly run that proposes changes to prompts and
+	// house rules. It is on by default.
+	// +kubebuilder:default={}
+	// +optional
+	Lessons LessonsSpec `json:"lessons,omitzero"`
+
 	// Checkpoint configures the checkpoint commits that save the work tree
 	// of an implementer call that was cut off (usage limit, engine error,
 	// timeout, budget stop). On unless disabled.
@@ -830,6 +836,10 @@ type AgentProjectStatus struct {
 	// The project sync always sets it, so the Desk can show the cap.
 	// +optional
 	UsageCapPercent int32 `json:"usageCapPercent,omitempty"`
+
+	// Lessons is when the project's lessons run and how the last run ended.
+	// +optional
+	Lessons *LessonsProjectStatus `json:"lessons,omitempty"`
 
 	// EngineCredits is the state of each credit of agents.credits: what the
 	// engine spent since the last reset day and when the credit resets.

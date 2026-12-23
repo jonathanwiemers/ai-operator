@@ -82,6 +82,11 @@ func DependenciesTask(project string) string {
 	return truncate(Slug(project) + "-dependencies")
 }
 
+// LessonsTask names the Lessons task (and pod) of a project.
+func LessonsTask(project string) string {
+	return truncate(Slug(project) + "-lessons")
+}
+
 // QueuePilotTask names the pilot task (and pod) of a project's loose issues
 // queue.
 func QueuePilotTask(project string) string {

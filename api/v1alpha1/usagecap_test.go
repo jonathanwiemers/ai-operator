@@ -96,6 +96,7 @@ func TestUsageCapHolds(t *testing.T) {
 		{"spec", task(TaskTypeSpec, nil), held, true},
 		{"implement", task(TaskTypeImplement, nil), held, true},
 		{"dependencies", task(TaskTypeDependencies, nil), held, true},
+		{"lessons", task(TaskTypeLessons, nil), held, true},
 		{"queue", task(TaskTypeQueue, nil), held, false},
 		{"no cap", task(TaskTypeImplement, nil), AgentProjectStatus{}, false},
 		{"no pending run", task(TaskTypeImplement, func(t *AgentTask) { t.Spec.RunRequest = 2 }), held, false},

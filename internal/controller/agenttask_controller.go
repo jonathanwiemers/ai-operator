@@ -165,13 +165,13 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	warmUntil := task.WarmUntil(lc.ChatIdleTimeout.Duration)
 	warm := now.Before(warmUntil)
 	// The loose issues queue's task only holds state: no pod ever runs for
-	// it, also not for a chat message sent to it. The Dependencies task gets
-	// one for an assessment, never for chat.
-	deps := task.Spec.Type == aiv1.TaskTypeDependencies
-	needsPod := (podPending && !budgetWait || hasChat && !deps) && task.Spec.Type != aiv1.TaskTypeQueue
+	// it, also not for a chat message sent to it. The Dependencies and
+	// Lessons tasks get one for a run, never for chat.
+	runsOnly := projectLevel(&task)
+	needsPod := (podPending && !budgetWait || hasChat && !runsOnly) && task.Spec.Type != aiv1.TaskTypeQueue
 	// The pilot answers many messages; pilot.maxBudgetUSD bounds it. Each
-	// assessment has a budget of its own.
-	blocked := pending && !inProgress && task.Status.Run.RunCount >= lc.MaxRunsPerTask && task.Spec.Type != aiv1.TaskTypeCoordinate && !deps
+	// assessment and each lessons run has a budget of its own.
+	blocked := pending && !inProgress && task.Status.Run.RunCount >= lc.MaxRunsPerTask && task.Spec.Type != aiv1.TaskTypeCoordinate && !runsOnly
 	// A run deferred because of a usage limit waits until its retry time. In
 	// the meantime the pod follows the normal idle / hibernate rules and the
 	// task does not take one of the project's run slots.

@@ -154,8 +154,9 @@ spec:
                       effort:
                         description: |-
                           Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec, medium for agents.implement, the
-                          profiles, agents.review and agents.pilot, low for agents.describe.
+                          sets none: high for agents.spec and lessons.agent, medium for
+                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
                         enum:
@@ -530,8 +531,9 @@ spec:
                           effort:
                             description: |-
                               Effort level (claude engine only). Defaults for a claude role that
-                              sets none: high for agents.spec, medium for agents.implement, the
-                              profiles, agents.review and agents.pilot, low for agents.describe.
+                              sets none: high for agents.spec and lessons.agent, medium for
+                              agents.implement, the profiles, agents.review and agents.pilot, low
+                              for agents.describe.
                               A fallback gets no default; agents.implement.conflict gets none of
                               its own and follows the implementer's effort on the same engine.
                             enum:
@@ -683,8 +685,9 @@ spec:
                       effort:
                         description: |-
                           Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec, medium for agents.implement, the
-                          profiles, agents.review and agents.pilot, low for agents.describe.
+                          sets none: high for agents.spec and lessons.agent, medium for
+                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
                         enum:
@@ -1033,8 +1036,9 @@ spec:
                       effort:
                         description: |-
                           Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec, medium for agents.implement, the
-                          profiles, agents.review and agents.pilot, low for agents.describe.
+                          sets none: high for agents.spec and lessons.agent, medium for
+                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
                         enum:
@@ -1207,8 +1211,9 @@ spec:
                         effort:
                           description: |-
                             Effort level (claude engine only). Defaults for a claude role that
-                            sets none: high for agents.spec, medium for agents.implement, the
-                            profiles, agents.review and agents.pilot, low for agents.describe.
+                            sets none: high for agents.spec and lessons.agent, medium for
+                            agents.implement, the profiles, agents.review and agents.pilot, low
+                            for agents.describe.
                             A fallback gets no default; agents.implement.conflict gets none of
                             its own and follows the implementer's effort on the same engine.
                           enum:
@@ -1450,8 +1455,9 @@ spec:
                       effort:
                         description: |-
                           Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec, medium for agents.implement, the
-                          profiles, agents.review and agents.pilot, low for agents.describe.
+                          sets none: high for agents.spec and lessons.agent, medium for
+                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
                         enum:
@@ -1748,8 +1754,9 @@ spec:
                       effort:
                         description: |-
                           Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec, medium for agents.implement, the
-                          profiles, agents.review and agents.pilot, low for agents.describe.
+                          sets none: high for agents.spec and lessons.agent, medium for
+                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
                         enum:
@@ -2184,6 +2191,190 @@ spec:
                     format: int32
                     minimum: 0
                     type: integer
+                type: object
+              lessons:
+                default: {}
+                description: |-
+                  Lessons configures the weekly run that proposes changes to prompts and
+                  house rules. It is on by default.
+                properties:
+                  agent:
+                    description: |-
+                      Agent is the role that writes the proposals. A claude role defaults to
+                      the model opus and the effort high.
+                    properties:
+                      allowedTools:
+                        description: |-
+                          AllowedTools overrides the tools the role may use (claude engine only;
+                          cursor reads its permissions from .cursor/cli.json).
+                        items:
+                          type: string
+                        type: array
+                      bashMaxOutputChars:
+                        description: |-
+                          BashMaxOutputChars sets Claude Code's BASH_MAX_OUTPUT_LENGTH for the
+                          role's calls: Bash output longer than this many characters is cut
+                          before it enters the context. Unset, the variable is not set and
+                          Claude Code's own limit applies. Cursor ignores it.
+                        format: int32
+                        maximum: 200000
+                        minimum: 1000
+                        type: integer
+                      effort:
+                        description: |-
+                          Effort level (claude engine only). Defaults for a claude role that
+                          sets none: high for agents.spec and lessons.agent, medium for
+                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          for agents.describe.
+                          A fallback gets no default; agents.implement.conflict gets none of
+                          its own and follows the implementer's effort on the same engine.
+                        enum:
+                        - low
+                        - medium
+                        - high
+                        - xhigh
+                        - max
+                        type: string
+                      engine:
+                        default: claude
+                        description: |-
+                          Engine is the agent CLI used for this role. Roles can mix engines, e.g.
+                          implement with claude and review with cursor.
+                        enum:
+                        - claude
+                        - claude-api
+                        - cursor
+                        type: string
+                      fallback:
+                        description: |-
+                          Fallback is the engine and model the role runs on while its own
+                          engine is at a usage limit, instead of waiting for the reset. Without
+                          one, or while the fallback's engine is limited too, runs wait.
+                        properties:
+                          effort:
+                            description: Effort level (claude engine only).
+                            enum:
+                            - low
+                            - medium
+                            - high
+                            - xhigh
+                            - max
+                            type: string
+                          engine:
+                            description: Engine is the coding agent CLI that runs
+                              a role.
+                            enum:
+                            - claude
+                            - claude-api
+                            - cursor
+                            type: string
+                          model:
+                            description: Model passed to the fallback engine, or its
+                              alias, e.g. sonnet.
+                            minLength: 1
+                            type: string
+                        required:
+                        - engine
+                        - model
+                        type: object
+                      instructions:
+                        description: Instructions are appended to the role's system
+                          prompt, e.g. house rules.
+                        type: string
+                      maxBudgetUSD:
+                        description: |-
+                          MaxBudgetUSD caps the spend of a single invocation of this role,
+                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                        pattern: ^[0-9]+(\.[0-9]+)?$
+                        type: string
+                      model:
+                        description: |-
+                          Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
+                          cursor. For the claude engine it defaults to the alias opus (sonnet
+                          for reviews), which the Claude Code CLI resolves to the newest model
+                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
+                          uses its own default.
+                        type: string
+                      readGate:
+                        description: |-
+                          ReadGate blocks the role's reads of big files whole and tells it to ask
+                          a subagent or read a section instead (claude engine only; cursor roles
+                          and cursor fallbacks ignore it with a warning). Unset, no gate.
+                        properties:
+                          minLines:
+                            default: 350
+                            description: 'MinLines: reads of files with more lines
+                              are blocked.'
+                            format: int32
+                            minimum: 100
+                            type: integer
+                        type: object
+                      subagents:
+                        description: |-
+                          Subagents the role may delegate to, passed to claude as --agents
+                          (claude engine only; cursor roles ignore them with a warning). The
+                          default is none: claude keeps its built-in subagents.
+                        items:
+                          description: |-
+                            Subagent is a custom claude subagent of a role, e.g. a read-only scout on
+                            a cheaper model for searches, lookups and log reading.
+                          properties:
+                            description:
+                              description: Description tells the role when to use
+                                the subagent.
+                              minLength: 1
+                              type: string
+                            model:
+                              description: |-
+                                Model of the subagent, e.g. haiku or a full model ID. Empty, it
+                                inherits the role's model.
+                              type: string
+                            name:
+                              description: Name the role delegates to.
+                              pattern: ^[a-z][a-z0-9-]{0,39}$
+                              type: string
+                            prompt:
+                              description: Prompt is the subagent's system prompt.
+                              minLength: 1
+                              type: string
+                            tools:
+                              description: Tools the subagent may use. Empty, claude's
+                                default for subagents.
+                              items:
+                                enum:
+                                - Read
+                                - Grep
+                                - Glob
+                                - WebFetch
+                                - WebSearch
+                                - Bash
+                                - Edit
+                                - Write
+                                - NotebookEdit
+                                - TodoWrite
+                                type: string
+                              type: array
+                          required:
+                          - description
+                          - name
+                          - prompt
+                          type: object
+                        maxItems: 8
+                        type: array
+                        x-kubernetes-list-map-keys:
+                        - name
+                        x-kubernetes-list-type: map
+                    type: object
+                  enabled:
+                    default: true
+                    description: Enabled is whether the project gets lessons runs.
+                    type: boolean
+                  maxUSD:
+                    default: "5"
+                    description: MaxUSD stops one lessons run at this spend, as a
+                      decimal string.
+                    pattern: ^[0-9]+(\.[0-9]+)?$
+                    type: string
                 type: object
               lifecycle:
                 description: Lifecycle controls how long agent pods and workspaces
@@ -3397,6 +3588,25 @@ spec:
                 description: LastSyncTime is when GitLab was last polled successfully.
                 format: date-time
                 type: string
+              lessons:
+                description: Lessons is when the project's lessons run and how the
+                  last run ended.
+                properties:
+                  lastOutcome:
+                    description: |-
+                      LastOutcome says how the last run ended, dropped proposals and their
+                      reasons included.
+                    maxLength: 1000
+                    type: string
+                  lastRun:
+                    description: LastRun is when the last lessons run started.
+                    format: date-time
+                    type: string
+                  nextRun:
+                    description: NextRun is when the next lessons run is due.
+                    format: date-time
+                    type: string
+                type: object
               mainHealth:
                 description: MainHealth is the health of the default branch.
                 properties:

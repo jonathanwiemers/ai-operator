@@ -84,7 +84,7 @@ func (s AgentProjectStatus) UsageCapHold(now time.Time) (UsageCap, bool) {
 // UsageCapHolds reports whether the project's usage cap holds the task's
 // pending run, and the cap. The operator and the runner both decide with it.
 // It holds a pending run that is not interrupted (an interrupted run restarts
-// to finish its job) of a Spec, Implement or Dependencies task, or of a
+// to finish its job) of a Spec, Implement, Dependencies or Lessons task, or of a
 // Coordinate task whose pending requests include no owner-started work: a
 // pilot message, a prompt refine or a follow-up draft. Pilot runs for events
 // or the retrospective, and queue pilot rounds, are held. Queue tasks and
@@ -95,7 +95,7 @@ func UsageCapHolds(task *AgentTask, status AgentProjectStatus, now time.Time) (U
 		return UsageCap{}, false
 	}
 	switch task.Spec.Type {
-	case TaskTypeSpec, TaskTypeImplement, TaskTypeDependencies:
+	case TaskTypeSpec, TaskTypeImplement, TaskTypeDependencies, TaskTypeLessons:
 		return held, true
 	case TaskTypeCoordinate:
 		if ownerStartedPending(task) {
