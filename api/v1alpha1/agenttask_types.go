@@ -910,6 +910,14 @@ type RunStatus struct {
 	// +optional
 	BlockingFindings int32 `json:"blockingFindings,omitempty"`
 
+	// ReviewFindings are the findings of every review round of the last run
+	// with a review, in round order and without details. At most 50: the
+	// oldest rounds are cut first.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=50
+	ReviewFindings []ReviewFinding `json:"reviewFindings,omitempty"`
+
 	// ReviewErrors is the number of reviewers that failed in the last review.
 	// +optional
 	ReviewErrors int32 `json:"reviewErrors,omitempty"`

@@ -79,6 +79,8 @@ func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocatio
 	last, resumed, stoppedCost := inv, []aiv1.OwnerMessage(nil), 0.0
 	run := func(inv Invocation) (*Result, error) {
 		for {
+			// Each call has its own HEAD, also one that is resumed or retried.
+			inv.GuideVersion = guideVersion(ctx, r.Agent, r.log())
 			last = inv
 			r.markInFlight(inv)
 			start := r.now()

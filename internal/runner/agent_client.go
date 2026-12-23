@@ -259,6 +259,14 @@ func (c *AgentClient) Reset(ctx context.Context, repo string) error {
 	return remoteErr(resp.Error)
 }
 
+func (c *AgentClient) GuideVersion(ctx context.Context) (string, error) {
+	var resp guideVersionResponse
+	if err := c.call(ctx, "guide-version", nil, &resp); err != nil {
+		return "", err
+	}
+	return resp.Version, remoteErr(resp.Error)
+}
+
 func (c *AgentClient) Bundle(ctx context.Context, req BundleRequest) (bool, error) {
 	var resp bundleResponse
 	if err := c.call(ctx, "bundle", req, &resp); err != nil {

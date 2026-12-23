@@ -293,6 +293,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	if !math.IsInf(left, 1) {
 		inv.MaxBudgetUSD = aiv1.ShowCost(left) // claude only
 	}
+	inv.GuideVersion = guideVersion(ctx, p.Agent, p.Log)
 	start := p.now()
 	res, err := p.Agent.Run(ctx, role.Engine, inv)
 	c := agentCall(role.Engine, inv, res, start, p.now())

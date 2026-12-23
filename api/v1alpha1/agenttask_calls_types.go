@@ -45,6 +45,17 @@ type AgentCall struct {
 	// +optional
 	Effort string `json:"effort,omitempty"`
 
+	// PromptVersion is a hash of the call's system prompt, role instructions
+	// included; empty without a system prompt.
+	// +optional
+	PromptVersion string `json:"promptVersion,omitempty"`
+
+	// GuideVersion is a hash of the repository's CLAUDE.md and AGENTS.md at
+	// the commit the call started on; empty without a checkout or when the
+	// repository has neither file.
+	// +optional
+	GuideVersion string `json:"guideVersion,omitempty"`
+
 	// Resumed is set when the call continued an earlier session.
 	// +optional
 	Resumed bool `json:"resumed,omitempty"`

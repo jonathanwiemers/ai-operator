@@ -122,6 +122,34 @@ type ReviewError struct {
 	ResetAt *metav1.Time `json:"resetAt,omitempty"`
 }
 
+// ReviewFinding is one finding of a review round, without its detail and
+// suggestion: those stay in the merge request comments. The fields hold agent
+// output, so the schema does not restrict them: one odd value must not fail
+// the whole status patch.
+type ReviewFinding struct {
+	// Run is the task's run (RunCount after it) the finding belongs to.
+	Run int64 `json:"run"`
+	// Round numbers the run's review rounds with findings, starting at 1. A
+	// run that starts again continues after its earlier rounds.
+	Round int32 `json:"round"`
+	// At is when the round's reviewers finished.
+	At metav1.Time `json:"at"`
+	// Reviewer is the reviewer that found it, e.g. bugbot.
+	Reviewer string `json:"reviewer"`
+	// Severity as the reviewer gave it: blocker, major, minor or nit.
+	Severity string `json:"severity"`
+	// Blocking is set when the finding had to be fixed before the merge.
+	// +optional
+	Blocking bool `json:"blocking,omitempty"`
+	// Title is cut to 200 characters.
+	Title string `json:"title"`
+	// File is cut to 300 characters.
+	// +optional
+	File string `json:"file,omitempty"`
+	// +optional
+	Line int64 `json:"line,omitempty"`
+}
+
 // PauseKind is why autopilot paused.
 // +kubebuilder:validation:Enum=owner;cycle;stuck;needsInput;runFailed;findings;reviewErrors;notReviewed;ciRed;ciCanceled;mergeRequest;mainRed;config;budget;companion;emptyPlan;release;stalled;companionMissing
 type PauseKind string

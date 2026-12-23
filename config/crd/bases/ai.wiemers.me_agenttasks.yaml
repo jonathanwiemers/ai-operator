@@ -5359,6 +5359,12 @@ spec:
                           - claude-api
                           - cursor
                           type: string
+                        guideVersion:
+                          description: |-
+                            GuideVersion is a hash of the repository's CLAUDE.md and AGENTS.md at
+                            the commit the call started on; empty without a checkout or when the
+                            repository has neither file.
+                          type: string
                         inputTokens:
                           format: int64
                           type: integer
@@ -5416,6 +5422,11 @@ spec:
                         outputTokens:
                           format: int64
                           type: integer
+                        promptVersion:
+                          description: |-
+                            PromptVersion is a hash of the call's system prompt, role instructions
+                            included; empty without a system prompt.
+                          type: string
                         readGateBlocks:
                           description: |-
                             ReadGateBlocks is how many tool calls the read gate denied in the
@@ -6098,6 +6109,65 @@ spec:
                       ReviewErrorsTransient is set when all reviewers that failed in the
                       last review failed transiently (an outage of their service).
                     type: boolean
+                  reviewFindings:
+                    description: |-
+                      ReviewFindings are the findings of every review round of the last run
+                      with a review, in round order and without details. At most 50: the
+                      oldest rounds are cut first.
+                    items:
+                      description: |-
+                        ReviewFinding is one finding of a review round, without its detail and
+                        suggestion: those stay in the merge request comments. The fields hold agent
+                        output, so the schema does not restrict them: one odd value must not fail
+                        the whole status patch.
+                      properties:
+                        at:
+                          description: At is when the round's reviewers finished.
+                          format: date-time
+                          type: string
+                        blocking:
+                          description: Blocking is set when the finding had to be
+                            fixed before the merge.
+                          type: boolean
+                        file:
+                          description: File is cut to 300 characters.
+                          type: string
+                        line:
+                          format: int64
+                          type: integer
+                        reviewer:
+                          description: Reviewer is the reviewer that found it, e.g.
+                            bugbot.
+                          type: string
+                        round:
+                          description: |-
+                            Round numbers the run's review rounds with findings, starting at 1. A
+                            run that starts again continues after its earlier rounds.
+                          format: int32
+                          type: integer
+                        run:
+                          description: Run is the task's run (RunCount after it) the
+                            finding belongs to.
+                          format: int64
+                          type: integer
+                        severity:
+                          description: 'Severity as the reviewer gave it: blocker,
+                            major, minor or nit.'
+                          type: string
+                        title:
+                          description: Title is cut to 200 characters.
+                          type: string
+                      required:
+                      - at
+                      - reviewer
+                      - round
+                      - run
+                      - severity
+                      - title
+                      type: object
+                    maxItems: 50
+                    type: array
+                    x-kubernetes-list-type: atomic
                   reviewedFor:
                     description: |-
                       ReviewedFor is the head the last re-review was asked for

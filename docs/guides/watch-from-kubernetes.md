@@ -59,6 +59,9 @@ kubectl -n agents get agenttask shop-42-add-paypal-button -o jsonpath='{.status.
 The result of the last review is there too:
 
 - `blockingFindings`: blocker and major findings left.
+- `reviewFindings`: what the reviewers found in every review round, with
+  `round`, `reviewer`, `severity`, `title` and `file`; at most 50 entries.
+  The details are in the merge request comments.
 - `reviewErrors`: reviewers that failed. `reviewErrorsTransient` is true
   when all of them failed for a passing reason, such as an outage.
   `reviewErrorKinds` says per reviewer why: `usageLimit` (with the `engine`

@@ -137,7 +137,10 @@ type Runner struct {
 	// pendingCalls are engine calls not yet in status.run.calls; callsMu
 	// guards them and serialises their status patches.
 	pendingCalls []aiv1.AgentCall
-	callsMu      sync.Mutex
+	// pendingFindings are review rounds (each its findings) not yet in
+	// status.run.reviewFindings; callsMu guards them too.
+	pendingFindings [][]aiv1.ReviewFinding
+	callsMu         sync.Mutex
 	// runNumber is the run in progress (status.run.runCount after it).
 	runNumber int64
 	// arm is the experiment arm of the run's issue while the project's

@@ -54,6 +54,9 @@ type Agent interface {
 	Unfold(ctx context.Context, req UnfoldRequest) (string, error)
 	Diff(ctx context.Context, repo, base string) (diff, stat string, err error)
 	Reset(ctx context.Context, repo string) error
+	// GuideVersion is the hash of CLAUDE.md and AGENTS.md at HEAD of the home
+	// checkout, "" without a checkout, a commit or either file.
+	GuideVersion(ctx context.Context) (string, error)
 	Bundle(ctx context.Context, req BundleRequest) (bool, error)
 	// MergeBase is for the home tree only: a companion request is refused.
 	MergeBase(ctx context.Context, req MergeRequest) (MergeResult, error)
@@ -626,6 +629,11 @@ type refsResponse struct {
 	Error string            `json:"error,omitempty"`
 }
 
+type guideVersionResponse struct {
+	Version string `json:"version"`
+	Error   string `json:"error,omitempty"`
+}
+
 type errorResponse struct {
 	Error string `json:"error,omitempty"`
 }
@@ -820,6 +828,10 @@ func (s *AgentServer) Handler() http.Handler {
 		}
 		err := s.Agent.Reset(ctx, req.Repo)
 		return reply{errorResponse{Error: errString(err)}, err, []any{"repo", req.Repo}}
+	})
+	handle("guide-version", func(ctx context.Context, _ []byte) reply {
+		v, err := s.Agent.GuideVersion(ctx)
+		return reply{guideVersionResponse{Version: v, Error: errString(err)}, err, []any{"version", v}}
 	})
 	handle("bundle", func(ctx context.Context, body []byte) reply {
 		var req BundleRequest

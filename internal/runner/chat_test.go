@@ -120,6 +120,7 @@ func (a *chatAgent) Message(context.Context, MessageRequest) (MessageResult, err
 func (a *chatAgent) Stop(context.Context) error                                   { return errNoRunningCall }
 func (a *chatAgent) Diff(context.Context, string, string) (string, string, error) { return "", "", nil }
 func (a *chatAgent) Reset(context.Context, string) error                          { return nil }
+func (a *chatAgent) GuideVersion(context.Context) (string, error)                 { return "guide-chat", nil }
 func (a *chatAgent) MergeBase(context.Context, MergeRequest) (MergeResult, error) {
 	return MergeResult{}, nil
 }
@@ -209,6 +210,9 @@ func TestChatTurnAnswersIntoStatus(t *testing.T) {
 		strings.Contains(agent.promptCalls[0], "## Milestone state") ||
 		strings.Contains(agent.promptCalls[0], "## How to answer") {
 		t.Fatalf("prompt: %q", agent.promptCalls)
+	}
+	if calls := task.Status.Run.Calls; len(calls) != 1 || calls[0].GuideVersion != "guide-chat" || calls[0].PromptVersion == "" {
+		t.Fatalf("the turn's call should have both versions: %+v", calls)
 	}
 	st := savedState(t, r)
 	if st.ChatInFlight != nil || !containsInt64(st.ChatAnswered, 10) {

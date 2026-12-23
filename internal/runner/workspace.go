@@ -29,6 +29,12 @@ type Workspace struct {
 }
 
 func (w *Workspace) git(ctx context.Context, args ...string) (string, error) {
+	out, err := w.gitRaw(ctx, args...)
+	return strings.TrimRight(out, "\n"), err
+}
+
+// gitRaw is git with the exact output, trailing newlines included.
+func (w *Workspace) gitRaw(ctx context.Context, args ...string) (string, error) {
 	// Automatic gc and maintenance run in the foreground, as in Mirror.run:
 	// a detached one (the default for maintenance since git 2.47) can hold
 	// the output pipes, so Run would not return. WaitDelay bounds the wait
@@ -47,7 +53,7 @@ func (w *Workspace) git(ctx context.Context, args ...string) (string, error) {
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(strings.TrimSpace(stderr.String()), 1000))
 	}
-	return strings.TrimRight(stdout.String(), "\n"), nil
+	return stdout.String(), nil
 }
 
 func (w *Workspace) exists() bool {

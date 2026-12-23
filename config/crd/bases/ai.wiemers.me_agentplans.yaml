@@ -315,6 +315,12 @@ spec:
                       - claude-api
                       - cursor
                       type: string
+                    guideVersion:
+                      description: |-
+                        GuideVersion is a hash of the repository's CLAUDE.md and AGENTS.md at
+                        the commit the call started on; empty without a checkout or when the
+                        repository has neither file.
+                      type: string
                     inputTokens:
                       format: int64
                       type: integer
@@ -372,6 +378,11 @@ spec:
                     outputTokens:
                       format: int64
                       type: integer
+                    promptVersion:
+                      description: |-
+                        PromptVersion is a hash of the call's system prompt, role instructions
+                        included; empty without a system prompt.
+                      type: string
                     readGateBlocks:
                       description: |-
                         ReadGateBlocks is how many tool calls the read gate denied in the

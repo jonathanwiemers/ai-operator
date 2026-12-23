@@ -1,5 +1,7 @@
 package v1alpha1
 
+import "slices"
+
 // MaxCalls is how many calls status.run.calls keeps; CallsWithSeries of the
 // newest keep their context series, so the status stays small.
 const (
@@ -41,4 +43,42 @@ func AppendRunCheckpoint(st *RunStatus, cp RunCheckpoint) {
 		out = out[n:]
 	}
 	st.RunCheckpoints = out
+}
+
+// MaxReviewFindings is how many findings status.run.reviewFindings keeps.
+const MaxReviewFindings = 50
+
+// AppendReviewFindings appends fs, the findings of one review round of run,
+// as the round after the highest one stored for that run, and drops the
+// findings of other runs. Without findings nothing changes. The newest
+// MaxReviewFindings stay, in round order: a round that does not fit is cut at
+// its end, because a finding's position in its round is part of its key in
+// the research database.
+func AppendReviewFindings(st *RunStatus, run int64, fs []ReviewFinding) {
+	if len(fs) == 0 {
+		return
+	}
+	var rounds [][]ReviewFinding // of this run, oldest first
+	last := int32(0)
+	for _, f := range st.ReviewFindings {
+		if f.Run != run {
+			continue
+		}
+		if len(rounds) == 0 || f.Round != last {
+			rounds = append(rounds, nil)
+		}
+		last = f.Round
+		rounds[len(rounds)-1] = append(rounds[len(rounds)-1], f)
+	}
+	added := slices.Clone(fs)
+	for i := range added {
+		added[i].Run, added[i].Round = run, last+1
+	}
+	rounds = append(rounds, added)
+	room := MaxReviewFindings
+	for i := len(rounds) - 1; i >= 0; i-- {
+		rounds[i] = rounds[i][:min(len(rounds[i]), room)]
+		room -= len(rounds[i])
+	}
+	st.ReviewFindings = slices.Concat(rounds...)
 }

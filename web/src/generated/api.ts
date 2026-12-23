@@ -3632,6 +3632,53 @@ export interface ReviewError {
   resetAt?: string;
 }
 /**
+ * ReviewFinding is one finding of a review round, without its detail and
+ * suggestion: those stay in the merge request comments. The fields hold agent
+ * output, so the schema does not restrict them: one odd value must not fail
+ * the whole status patch.
+ */
+export interface ReviewFinding {
+  /**
+   * Run is the task's run (RunCount after it) the finding belongs to.
+   */
+  run: number /* int64 */;
+  /**
+   * Round numbers the run's review rounds with findings, starting at 1. A
+   * run that starts again continues after its earlier rounds.
+   */
+  round: number /* int32 */;
+  /**
+   * At is when the round's reviewers finished.
+   */
+  at: string;
+  /**
+   * Reviewer is the reviewer that found it, e.g. bugbot.
+   */
+  reviewer: string;
+  /**
+   * Severity as the reviewer gave it: blocker, major, minor or nit.
+   */
+  severity: string;
+  /**
+   * Blocking is set when the finding had to be fixed before the merge.
+   * +optional
+   */
+  blocking?: boolean;
+  /**
+   * Title is cut to 200 characters.
+   */
+  title: string;
+  /**
+   * File is cut to 300 characters.
+   * +optional
+   */
+  file?: string;
+  /**
+   * +optional
+   */
+  line?: number /* int64 */;
+}
+/**
  * PauseKind is why autopilot paused.
  * +kubebuilder:validation:Enum=owner;cycle;stuck;needsInput;runFailed;findings;reviewErrors;notReviewed;ciRed;ciCanceled;mergeRequest;mainRed;config;budget;companion;emptyPlan;release;stalled;companionMissing
  */
@@ -4595,6 +4642,19 @@ export interface AgentCall {
    * +optional
    */
   effort?: string;
+  /**
+   * PromptVersion is a hash of the call's system prompt, role instructions
+   * included; empty without a system prompt.
+   * +optional
+   */
+  promptVersion?: string;
+  /**
+   * GuideVersion is a hash of the repository's CLAUDE.md and AGENTS.md at
+   * the commit the call started on; empty without a checkout or when the
+   * repository has neither file.
+   * +optional
+   */
+  guideVersion?: string;
   /**
    * Resumed is set when the call continued an earlier session.
    * +optional
@@ -7606,6 +7666,15 @@ export interface RunStatus {
    * +optional
    */
   blockingFindings?: number /* int32 */;
+  /**
+   * ReviewFindings are the findings of every review round of the last run
+   * with a review, in round order and without details. At most 50: the
+   * oldest rounds are cut first.
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=50
+   */
+  reviewFindings?: ReviewFinding[];
   /**
    * ReviewErrors is the number of reviewers that failed in the last review.
    * +optional

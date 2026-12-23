@@ -113,6 +113,10 @@ type Invocation struct {
 	// Neither crosses the socket.
 	Kind         string      `json:"-"`
 	FallbackFrom aiv1.Engine `json:"-"`
+	// GuideVersion is the version of the repository's CLAUDE.md and
+	// AGENTS.md the call starts on (guideVersion), for status.run.calls. It
+	// never crosses the socket.
+	GuideVersion string `json:"-"`
 }
 
 // Result is the parsed outcome of an invocation.

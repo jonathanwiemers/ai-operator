@@ -222,6 +222,8 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 		prompt = withPilotState(prompt, what, state, problemIID, facts)
 	}
 
+	inv.GuideVersion = guideVersion(ctx, r.Agent, r.log())
+
 	// turn guards the interrupt: the watcher cancels only while the turn
 	// runs, so an interrupt that lands after the answer leaves it intact.
 	turn := &chatTurnState{}

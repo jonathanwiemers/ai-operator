@@ -50,6 +50,7 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 		}
 		findings, cost, errs, kinds := r.review(ctx, review, issue, planDecisionsText(run.issueNotes, run.botID), in, run.ownersRules)
 		out.CostUSD += cost
+		r.recordFindings(ctx, findings)
 		run.reviewNotes = errs
 		transient := 0
 		for _, k := range kinds {

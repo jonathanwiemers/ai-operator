@@ -1,6 +1,10 @@
 package v1alpha1
 
-import "testing"
+import (
+	"fmt"
+	"slices"
+	"testing"
+)
 
 func seqs(calls []AgentCall) []int64 {
 	var out []int64
@@ -68,5 +72,69 @@ func TestAppendRunCheckpointKeepsTheNewest(t *testing.T) {
 	}
 	if first, last := st.RunCheckpoints[0].Run, st.RunCheckpoints[MaxRunCheckpoints-1].Run; first != 4 || last != MaxRunCheckpoints+3 {
 		t.Fatalf("runs %d…%d, want 4…%d (the oldest dropped)", first, last, MaxRunCheckpoints+3)
+	}
+}
+
+func TestAppendReviewFindings(t *testing.T) {
+	// round is n findings titled <name>0, <name>1, …
+	round := func(name string, n int) []ReviewFinding {
+		var fs []ReviewFinding
+		for i := range n {
+			fs = append(fs, ReviewFinding{Title: fmt.Sprintf("%s%d", name, i)})
+		}
+		return fs
+	}
+	type add struct {
+		run int64
+		fs  []ReviewFinding
+	}
+	for _, tc := range []struct {
+		name string
+		adds []add
+		// want lists run/round:first title-last title(count) per round.
+		want []string
+	}{
+		{"nothing", []add{{1, nil}}, nil},
+		{"two rounds", []add{{1, round("a", 2)}, {1, round("b", 1)}}, []string{"1/1:a0-a1(2)", "1/2:b0-b0(1)"}},
+		{"no findings keep the earlier ones", []add{{1, round("a", 2)}, {2, nil}}, []string{"1/1:a0-a1(2)"}},
+		{"another run's are dropped", []add{{1, round("a", 2)}, {1, round("b", 2)}, {2, round("c", 1)}}, []string{"2/1:c0-c0(1)"}},
+		{"30 + 30 cut the end of round 1", []add{{1, round("a", 30)}, {1, round("b", 30)}}, []string{"1/1:a0-a19(20)", "1/2:b0-b29(30)"}},
+		{"a full round pushes the older ones out", []add{{1, round("a", 3)}, {1, round("b", 60)}, {1, round("c", 1)}},
+			[]string{"1/2:b0-b48(49)", "1/3:c0-c0(1)"}},
+		{"one round over the bound", []add{{1, round("a", 60)}}, []string{"1/1:a0-a49(50)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st RunStatus
+			for _, a := range tc.adds {
+				AppendReviewFindings(&st, a.run, a.fs)
+				for _, f := range a.fs {
+					if f.Run != 0 || f.Round != 0 {
+						t.Fatalf("the caller's findings changed: %+v", f)
+					}
+				}
+			}
+			var got []string
+			for fs := st.ReviewFindings; len(fs) > 0; {
+				n := 1
+				for n < len(fs) && fs[n].Run == fs[0].Run && fs[n].Round == fs[0].Round {
+					n++
+				}
+				got = append(got, fmt.Sprintf("%d/%d:%s-%s(%d)", fs[0].Run, fs[0].Round, fs[0].Title, fs[n-1].Title, n))
+				fs = fs[n:]
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A deferred or interrupted run starts again with its run number, on a
+// status read back from the cluster: its rounds go on.
+func TestAppendReviewFindingsContinuesARestartedRun(t *testing.T) {
+	st := RunStatus{ReviewFindings: []ReviewFinding{{Run: 3, Round: 1, Title: "a"}, {Run: 3, Round: 4, Title: "b"}}}
+	AppendReviewFindings(&st, 3, []ReviewFinding{{Title: "c"}})
+	if n := len(st.ReviewFindings); n != 3 || st.ReviewFindings[2].Round != 5 || st.ReviewFindings[2].Run != 3 {
+		t.Fatalf("findings %+v, want c as round 5 of run 3", st.ReviewFindings)
 	}
 }
