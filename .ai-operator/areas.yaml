@@ -94,6 +94,21 @@ areas:
       - api/v1alpha1/agentproject_dependencies_types.go
       - api/v1alpha1/agenttask_dependencies_types.go
 
+  - name: Lessons
+    description: The weekly lessons run, its proposals to improve prompts and house rules, and the Lessons page.
+    paths:
+      - web/src/views/Lessons.vue
+      - web/src/components/Lesson*.vue
+      - web/src/lesson*.ts
+      - internal/lessons
+      - internal/ui/lesson*.go
+      - internal/controller/lessons*.go
+      - internal/runner/lessons*.go
+      - internal/history/lessons.go
+      - internal/research/store/lesson*.go
+      - api/v1alpha1/agentproject_lessons_types.go
+      - api/v1alpha1/agenttask_lessons_types.go
+
   - name: Autopilot and the runner
     description: How the operator takes a milestone's issues through implementation, review, CI and merge, and how the usage cap holds new runs while the Claude subscription is near its limit.
     paths:

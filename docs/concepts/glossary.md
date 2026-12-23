@@ -6,6 +6,7 @@ the first time they use it. Each entry links the page that explains it.
 ### Agent container
 
 The container in each pod that runs the agent CLI and the model's commands. It holds the model credentials and the checkout, but no GitLab token and no cluster credentials. See [Security](security.md#two-containers-per-pod).
+
 ### AgentProject
 
 The Kubernetes resource you write once per GitLab project: which project, which tokens, which models, how many runs at a time. Its fields are in the [AgentProject reference](../reference/agentproject.md).
@@ -65,8 +66,7 @@ An open Renovate merge request of the project itself that the operator [assesses
 
 ### Describer
 
-The agent that writes and updates a merge request's description after each
-push that changed the diff. See [Roles](roles.md#describer).
+The agent that writes and updates a merge request's description after each push that changed the diff. See [Roles](roles.md#describer).
 
 ### Desk
 
@@ -103,8 +103,7 @@ as `stuck`. A hold ends when the cause is gone, or with `/agent resume #N`; see 
 
 ### Implementer
 
-The agent that writes the code for one issue, in steps on a draft merge
-request. See [Roles](roles.md#implementer).
+The agent that writes the code for one issue, in steps on a draft merge request. See [Roles](roles.md#implementer).
 
 ### Landing lane
 
@@ -112,6 +111,10 @@ On an autopilot milestone, merge requests that passed the
 [merge gate](#merge-gate) land one at a time: rebased when needed, checked
 by CI on that head and merged, in the order they became ready. See
 [Several issues at once](../guides/autopilot.md#several-issues-at-once).
+
+### Lesson
+
+A small change to a prompt or a house rule that the weekly lessons run proposes, with evidence from several milestones and the metric it should move. An [owner](#owner) accepts or dismisses it in the [Desk](#desk). See [Lessons](../guides/lessons.md).
 
 ### Loose issues queue
 
@@ -194,8 +197,7 @@ A Renovate merge request that a Desk plan links, because you started the plan wi
 
 ### Planner
 
-The agent that turns a milestone [spec](#spec) into
-[sub-issues](#sub-issue). See [Roles](roles.md#planner).
+The agent that turns a milestone [spec](#spec) into [sub-issues](#sub-issue). See [Roles](roles.md#planner).
 
 ### Problem thread
 
@@ -213,9 +215,7 @@ the issue. The pilot gets the same facts. See
 
 ### Profile
 
-A named implementer setup, with its own engine, model and effort, that an
-issue selects with an `agent-profile::<name>` label. The default profiles
-are the [tiers](#tier). See [Roles](roles.md#implementer).
+A named implementer setup, with its own engine, model and effort, that an issue selects with an `agent-profile::<name>` label. The default profiles are the [tiers](#tier). See [Roles](roles.md#implementer).
 
 ### Project entry
 
@@ -270,8 +270,7 @@ can open as new issues. See
 
 ### Reviewer
 
-An agent that reads each change of the implementer: bugbot for bugs,
-security for security problems. See [Roles](roles.md#reviewers).
+An agent that reads each change of the implementer: bugbot for bugs, security for security problems. See [Roles](roles.md#reviewers).
 
 ### Research
 
@@ -312,8 +311,7 @@ GitLab and pushes; it never runs the model's code. See
 
 ### Scout
 
-An optional subagent that searches and reads for a role on a cheap model.
-See [Roles](roles.md#scout-and-writer).
+An optional subagent that searches and reads for a role on a cheap model. See [Roles](roles.md#scout-and-writer).
 
 ### Set child
 

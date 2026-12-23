@@ -8,7 +8,7 @@ are stated here and on the pages it links, and nowhere else.
 
 The reference is split into four pages:
 
-- **AgentProject** (this page): GitLab, milestones, autopilot, house rules, workflow and releases, notifications, dependency updates, the pilot, budgets, webhooks, cross-repo changes and the other fields.
+- **AgentProject** (this page): GitLab, milestones, autopilot, house rules, workflow and releases, notifications, dependency updates, lessons, the pilot, budgets, webhooks, cross-repo changes and the other fields.
 - **[Agents and models](agents-and-models.md)**: `spec.agents`, roles, the read gate, models, effort, profiles, experiments, fallbacks and engines.
 - **[Lifecycle and CI](lifecycle-and-ci.md)**: `spec.lifecycle`, `spec.ci`, `spec.checkpoint` and `spec.mainHealth`.
 - **[Agent image](agent-image.md)**: the agents' image and network policy.
@@ -267,6 +267,18 @@ issues without a milestone that owners take: [Loose issues](../guides/loose-issu
 | `branchPrefix` | What the source branch of a [dependency update](../concepts/glossary.md#dependency-update) starts with. | `renovate/` |
 | `authors` | GitLab usernames Renovate opens its merge requests as, up to 20, matched ignoring case. Empty: the branch alone decides. | none |
 | `maxAssessmentUSD` | One assessment stops at this spend, as a decimal string. It then shows *Not assessed* with its reason. | `"1.00"` |
+
+## `spec.lessons`
+
+A weekly run proposes changes to prompts and house rules from the last 90 days: [Lessons](../guides/lessons.md). It needs the research database.
+
+| Field | Meaning | Default |
+|-------|---------|---------|
+| `enabled` | Run lessons for this project. | `true` |
+| `maxUSD` | One run stops at this spend, as a decimal string, or at `agent.maxBudgetUSD` when that is lower. | `"5"` |
+| `agent` | The role that writes the proposals, with the fields of [every role](agents-and-models.md#roles). | engine `claude`, model `opus`, effort `high` |
+
+`status.lessons` says when it runs: [Lessons status](status-and-history.md#lessons-status).
 
 ## `spec.pilot`
 

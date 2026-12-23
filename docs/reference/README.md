@@ -13,7 +13,7 @@ here once, and the guides link to them. The Helm chart values are in the
    issue between them, the labels you may set, and the ones the operator
    sets.
 3. **[AgentProject](agentproject.md)**: a complete example, then the GitLab,
-   milestone, autopilot, house rules, workflow and release, notify, pilot,
+   milestone, autopilot, house rules, workflow and release, notify, lessons, pilot,
    budget, webhook and cross-repo fields, each with its default.
 4. **[Agents and models](agents-and-models.md)** and its [experiment](experiment.md): `spec.agents`, the roles,
    subagents, the read gate, model and effort per issue, profiles,
@@ -30,7 +30,7 @@ here once, and the guides link to them. The Helm chart values are in the
    research, `spec.research` on a project, and the default candidates.
 10. **[Status and history](status-and-history.md)**: the `mergedLines`
     status fields of tasks and companions, owner messages, the GitLab rate
-    limit, and a run's review findings with the prompt and guide versions.
+    limit, the lessons runs, and a run's review findings with the prompt and guide versions.
 11. **[Notifications](notifications.md)**: the Desk's notification
     categories with their defaults, the events behind them, and which
     browsers show what.

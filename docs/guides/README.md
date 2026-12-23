@@ -76,6 +76,8 @@ In the order you need them for a milestone:
 28. [Measure a prompt change](prompt-versions.md): compare how issues went
     before and after you change a prompt or `CLAUDE.md`, and see what
     reviewers find most often.
+29. [Lessons](lessons.md): weekly proposals to improve prompts and house
+    rules, their evidence, what *Accept* does, and before and after.
 
 ## Next
 

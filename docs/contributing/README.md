@@ -27,3 +27,5 @@ In reading order:
    real GitLab project and the real agent CLIs.
 8. **[Dependency updates internals](dependency-updates.md)**: the
    Dependencies task, the assess call, the note marker and the triggers.
+9. **[Lessons internals](lessons.md)**: the weekly run, its digest and checks, the
+   stored proposals, the accept and the metrics.

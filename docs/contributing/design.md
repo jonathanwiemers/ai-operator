@@ -1192,32 +1192,9 @@ tokens is stored with an unknown cost, never $0. Research calls expire with
 the history retention, not the research's own, so a research run's cost
 outlives its result in `research_runs`.
 
-**Lesson proposals.** `lesson_proposals` holds the proposals of the lessons
-runs (`store/lessons.go`). The UI decides them in the database itself, with a
-column-level right: each decision is one conditional `UPDATE`, so of two
-accepts one wins. An accept first claims the proposal (`AcceptLesson`), then
-creates the issue and stores it (`SetLessonIssue`), or gives the claim back
-(`ReopenLesson`). A claim without an issue can be taken over after a minute.
-The UI may not write history, so the operator adds the `lesson.*` events
-(`SettleLessons`), keyed `lesson/<id>/<state>`, and expires proposals open
-for 30 days. An accepted one gets its event once it has its issue.
-`LessonFigure` (`store/lesson_metrics.go`) is a proposal's metric over the
-issues merged in a range, each measured whole; the baseline is that of the 30
-days before the accept. The figure after is of the proposal's own project from
-the landing of its issue (`LessonLanded`): its first `merged` event, or its
-`closed` event with a merge request when a human merged it. The UI computes it
-on each read of `GET /api/v1/lessons` and shows it from 5 merged issues on.
-Questions of issues without a milestone do not count in
-`needsInputPerMilestone`, as they are not in its divisor.
-
-`acceptLesson` (`internal/ui/lesson_accept.go`) runs that sequence detached
-from the browser's request, and within the minute. It opens the issue as the
-owner. When the landing project's loose issues queue may take it, the accept
-posts the `take` command; otherwise the issue gets the ready label. The
-proposal's texts are untrusted (`lesson_issue.go`): the change stands in a
-fence longer than its backticks, the operator's markers are broken inside code
-too, as their readers ignore fences, and the other texts lose mentions, HTML
-and entities.
+**Lesson proposals.** `lesson_proposals` holds the proposals of the weekly
+lessons runs. The run, the table with its grants, the accept and the metrics
+are in [Lessons internals](lessons.md).
 
 **Review findings.** Every finding of a review round is one row of
 `review_findings`: for what (namespace, project, milestone, issue and MR
@@ -1667,96 +1644,6 @@ makes at most 4 GitLab requests and none when nothing is pending. Steps
 of all projects are at least 15 s apart, and a step skips while another
 project's runs, so the backfill makes at most 16 requests a minute however
 often webhooks wake the polls, well below GitLab's 100 per user.
-
-### Lessons digest
-
-`internal/lessons` builds the evidence of a project's lessons run in Go, so
-no agent picks it. `Build` reads the last 90 days (`Window`) behind the
-small `Source` interface: `Store.LessonEvidence`
-(`internal/research/store/lesson_evidence.go`, one batch) and
-`Store.VersionMetrics`. The items are of six kinds:
-
-| Kind | From | One item per |
-|---|---|---|
-| `finding` | `review_findings` | title |
-| `question` | `history_events`, `prompt.posted` of kind `needsInput` | question |
-| `revisit` | the same, of kind `revisit` | prompt |
-| `problem` | `desk_problems` | cause |
-| `ciJob` | `history_events`, `ci` in state `Failed` or `Fixing` | job name |
-| `followUp` | `desk_follow_ups`, at the time of the retrospective | follow-up |
-
-An item has its count, the milestones and issues it comes from and its
-latest time. Its text is one line, shortened, followed by what the operator
-knows: the blocking count, the answer or the state. A free-text answer shows
-as `free text`, as the history does not keep it. A prompt finds its answer
-by the event key, which all events of one prompt share up to the state.
-
-Items are ordered newest first and numbered `E1` to `En`. The JSON has at
-most 60 KB (`MaxBytes`); above it, the oldest items are left out. The
-figures per prompt and guide version, the newest 20 of each, have no ref:
-they belong to no milestone. Items in fewer than 3 milestones
-(`MinMilestones`) after the cut give `ErrNotEnoughEvidence`.
-
-### Lessons run
-
-`runLessons` (`internal/runner/lessons.go`) turns the digest in
-`spec.lessons` into `status.lessons`. It checks out the default branch with
-no push policy and makes one read-only call of kind `lessons` on the role
-`spec.lessons.agent`. The call may spend `spec.lessons.maxUSD`, or the
-role's `maxBudgetUSD` when that is lower. Afterwards it resets the checkout.
-It posts nothing to GitLab.
-
-The prompt (`lessons_prompt.go`) holds the repository's `CLAUDE.md`, the
-roles' instructions, the past titles and the digest, each between tags its
-text cannot close. The built-in spec, implement and review prompts are in it
-only with `operatorTarget`.
-
-`lessons.Check` (`internal/lessons/check.go`) then decides what is kept, as
-the answer is untrusted. A dropped proposal leaves one reason in
-`status.lessons.dropped` and in the run's summary. It checks the lengths and
-the metric, that the evidence is in the digest and spans 3 milestones, that
-the title is new, and that the place is allowed: Markdown guidance or a
-role's `instructions` for `repo`, `prompt:<role>` for `operator`. Settings,
-hooks and other files that can run code are no such place, because an
-accepted proposal can merge without a second approval.
-
-A usage limit defers the run like any other. A call that fails, stops at its
-budget or answers without JSON fails the run and leaves `status.lessons` as
-it was, so `request` tells which run a result belongs to. A run that starts
-again after it wrote its result does not call again.
-
-### Lessons schedule
-
-`lessonsPhase` (`internal/controller/lessons.go`) runs in every full sync
-before the cleanup. Its errors go to the sync's errors and hold up nothing
-else; its database calls share 30 seconds (`lessonsDBTimeout`). In order:
-
-1. **Settle.** `SettleLessons` expires proposals and writes the missing
-   `lesson.*` events, also while lessons are off.
-2. **Off.** With `enabled: false` it clears `nextRun` and does not keep the
-   task, so the cleanup deletes it. Without a ready database it only keeps an
-   existing task.
-3. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
-4. **Record.** Once the run ended, it resolves the proposals' refs against the
-   digest, stores them with `InsertLessons` and clears the digest.
-5. **Schedule.** The first run is within 24 hours, at a hash of namespace and
-   name; each start, also a Run now or one with too little evidence, puts
-   `nextRun` 7 days later. A failed run waits for it too. A due run starts
-   when none is going and the usage cap does not hold.
-
-A digest in `spec.lessons` means the run is not recorded yet. It is cleared
-last, and a proposal is stored once per run (`<task UID>/<request>`) and
-title, so each step can repeat. The project's status is written after the
-phase: when that write is lost, `lastRun` and `nextRun` come from
-`requestedAt` and the outcome from the task. Writes to the task use an
-optimistic lock; on a conflict the next sync starts again.
-
-**Run now.** The Desk command `lessons` (`lessons_commands.go`) sets
-`nextRun` to now. The answer goes in the same write as the run request. While
-the cap holds, it names the end of the cap, and the run starts after it.
-
-`lessonsDue` turns a light poll into a full sync for a missing task, a
-waiting command, an ended run and a due one the cap does not hold.
 
 ## GitLab rate limit
 

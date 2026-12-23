@@ -29,7 +29,8 @@ turn on [notifications and install the Desk](guides/notifications.md),
 watch [budgets and spend](guides/budgets-and-spend.md) and
 [lines of code](guides/lines-of-code.md), try
 [cost levers](guides/cost-levers.md),
-[measure a prompt change](guides/prompt-versions.md), ship
+[measure a prompt change](guides/prompt-versions.md), decide on weekly
+[lessons](guides/lessons.md), ship
 [releases](guides/releases.md), make
 [cross-repo changes](guides/cross-repo-changes.md),
 [loose issues](guides/loose-issues.md) without a milestone,
@@ -69,6 +70,7 @@ the [roles](concepts/roles.md) of the agents,
 [plan decisions](contributing/plan-decisions.md),
 [releasing](contributing/releasing.md),
 [dependency updates internals](contributing/dependency-updates.md),
+[lessons internals](contributing/lessons.md),
 [research internals](contributing/research.md) and the
 [sandbox test plan](contributing/sandbox-test-plan.md), for people who work
 on ai-operator itself.

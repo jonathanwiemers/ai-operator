@@ -5,8 +5,8 @@ each one does, when it runs and what you see of it, so you know who wrote a
 comment, who asks you something and where a cost comes from.
 
 Every role runs on an [engine](glossary.md#engine) (Claude Code or Cursor)
-with a model and an effort you choose per role under `spec.agents` in your
-`AgentProject`. The operator itself is no agent: it follows fixed rules for
+with a model and an effort you choose per role in your `AgentProject`, most
+of them under `spec.agents`. The operator itself is no agent: it follows fixed rules for
 the queue, the merges and the releases, and no model ever decides to merge. Every role writes in the language the
 operator sets; see [Language](../reference/agents-and-models.md#language).
 
@@ -19,6 +19,7 @@ operator sets; see [Language](../reference/agents-and-models.md#language).
 | [Reviewers](#reviewers) | check each change for bugs and security problems | after each implementing run | `agents.review` |
 | [Describer](#describer) | writes the merge request description | after a push that changed the diff | `agents.describe` |
 | [Pilot](#pilot) | watches the milestone, fixes, asks, sums up | on events, when you ask | `agents.pilot`, `spec.pilot` |
+| [Lessons agent](#lessons-agent) | proposes changes to prompts and house rules | weekly per project, on *Run now* | `spec.lessons.agent` |
 
 The [helpers](#helpers) (scout, writer and the read gate) are optional and
 work inside a role's run.
@@ -132,6 +133,19 @@ milestone (`pilot.maxBudgetUSD`).
 talk to it in the Desk, at the top of the Cockpit, or with a comment that starts with `/pilot` or
 mentions the bot user. Without autopilot, `/pilot coordinate` on an issue of
 a planned milestone gives that milestone a pilot.
+
+## Lessons agent
+
+The lessons agent looks back over a project's last 90 days, not over one
+milestone. It gets evidence the operator collected and proposes a few changes
+to `CLAUDE.md`, skills, role instructions or the operator's own prompts. Each
+is a [lesson](glossary.md#lesson).
+
+**When it runs:** once a week per project, and when an owner clicks *Run now*.
+
+**What you see:** proposals on the Desk's *Lessons* page and in the inbox. It
+only reads: nothing changes until an owner accepts one. See
+[Lessons](../guides/lessons.md).
 
 ## Helpers
 

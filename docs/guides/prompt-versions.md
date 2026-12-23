@@ -100,7 +100,8 @@ has two tables for the range:
 Use it to pick the next change. A title that returns in several milestones,
 such as "Error is dropped without a log line", is a good candidate for a
 rule in `CLAUDE.md`. After the change, pick a range that starts on that day
-and check that the title is gone.
+and check that the title is gone. The weekly [lessons](lessons.md) look for
+such titles too and propose the rule.
 
 Titles match only when they are the same text; upper and lower case and
 outer spaces do not matter. Two wordings of one problem count as two titles.
@@ -128,6 +129,8 @@ outer spaces do not matter. Two wordings of one problem count as two titles.
 
 - [Review findings and versions](../reference/status-and-history.md#review-findings-and-versions):
   the fields on a task.
+- [Lessons](lessons.md): weekly proposals for such changes, with their
+  evidence.
 - [The Metrics page](budgets-and-spend.md#the-metrics-page): its other
   sections and filters.
 - [Agents and models](../reference/agents-and-models.md#roles): the

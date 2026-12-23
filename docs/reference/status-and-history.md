@@ -1,15 +1,11 @@
 # Status and history
 
-This page is for scripts and dashboards that read what the operator
-records about merges, owner messages and the run order: the
-`mergedLines` status fields of an AgentTask and an AgentProject, an issue
-task's owner messages and their deliveries, the project's
-`milestoneOrder`, the [GitLab rate limit](#gitlab-rate-limit) with its
-status fields and metrics, and the
-[review findings and versions](#review-findings-and-versions) of a run. The
-events in the research database are in [History events](history-events.md).
-How the Desk shows merged lines is in
-[Lines of code](../guides/lines-of-code.md).
+This page is for scripts and dashboards that read the status fields the
+operator writes on an AgentTask, an AgentProject and an AgentPlan: merged
+lines, owner messages, queues, the run order, the
+[GitLab rate limit](#gitlab-rate-limit) with its metrics, CI, and
+[review findings and versions](#review-findings-and-versions). The events in
+the research database are in [History events](history-events.md).
 
 ## Example
 
@@ -42,10 +38,9 @@ request becomes merged.
 | `production`, `tests`, `docs`, `generated` | Each `{added, deleted}`: the diff lines that start with `+` or `-`, without the file headers. A binary file counts 0. |
 | `partial` | Set when GitLab sent some file's diff without its content (collapsed or too large). Those lines are not counted, so the sums are a lower bound. Absent otherwise. |
 
-`mergedLines` is absent when nothing was measured: the count failed, or the
-merge request merged before the operator counted lines. A failed count
-only logs; it never holds up or fails a merge or a landing, and it is not
-tried again. There is no backfill for older merges.
+`mergedLines` is absent when nothing was measured: the count failed (which
+only logs, is not tried again and never holds up or fails a merge or a landing), or the
+merge request merged before the operator counted lines. There is no backfill.
 
 It appears in two places, both read only:
 
@@ -96,10 +91,9 @@ status:
   `deliveredMessages` is never sent again, also after a pod restart.
 - At most 5 messages per run are delivered while it runs, by `stream` and
   `resume` together; later ones wait for the next run.
-- A stop for a message is not an interruption: it does not count in
-  `status.run.interruptions`, is no failure and takes no checkpoint. The
-  stopped call and the resumed call are both in `status.run.calls`, and
-  the run's cost sums them.
+- A stop for a message does not count in `status.run.interruptions`, is no
+  failure and takes no checkpoint. The stopped and the resumed call are both
+  in `status.run.calls`, and the run's cost sums them.
 
 ## The loose issues queue
 
@@ -145,9 +139,8 @@ status:
 | `note` | The previous round's note, at most 1500 characters. |
 | `noteRequest` | While the round ends: the pilot's run request for the note. Otherwise absent. |
 
-The pilot is one AgentTask of `type: Coordinate` per queue, named
-`<project>-loose-issues-pilot`. It has no milestone. These fields tie it to
-the queue and its rounds:
+The pilot is one AgentTask of `type: Coordinate` per queue, without a
+milestone, named `<project>-loose-issues-pilot`. Its fields for the queue:
 
 | Field | Meaning |
 |-------|---------|
@@ -192,11 +185,27 @@ The implement task of a queue issue made for a merge request has
 `holdReason`. A `holdReason` ends the run in needs-input with the cause
 `dependencyHold`, and the entry turns `waiting`.
 
+## Lessons status
+
+The project's weekly [lessons](../guides/lessons.md) runs. On the AgentProject, read only:
+
+```yaml
+status:
+  lessons:
+    lastRun: "2026-12-16T03:12:00Z"
+    nextRun: "2026-12-23T03:12:00Z"
+    lastOutcome: 3 proposals
+```
+
+| Field | Meaning |
+|-------|---------|
+| `lastRun`, `nextRun` | When the last run started and when the next is due. `nextRun` is absent while lessons are off. |
+| `lastOutcome` | How the last run ended, at most 1000 characters: the number of proposals, the dropped ones with why, `not enough evidence`, or `failed: …`. Empty while it runs. |
+
 ## `milestoneOrder`
 
-The project's [run order](../concepts/glossary.md#run-order): the iids of
-its open autopilot milestones, first to run first. It is on the
-AgentProject, read only:
+The project's [run order](../concepts/glossary.md#run-order): the iids of its
+open autopilot milestones, first to run first. On the AgentProject, read only:
 
 ```yaml
 status:
@@ -216,9 +225,8 @@ status.
 
 ## `botGitName` and `botGitEmail`
 
-The identity of every commit the operator makes: the GitLab user that owns
-the project's token. The operator sets both on each poll of the project, and
-you cannot set them. They are on the AgentProject, read only:
+The identity of every commit the operator makes: the GitLab user that owns the
+project's token. On the AgentProject, read only, set on each poll:
 
 ```yaml
 status:
@@ -231,10 +239,9 @@ user has none. See [Commit identity](../concepts/security.md#commit-identity).
 
 ## GitLab rate limit
 
-What the operator knows about GitLab's
-[rate limit](../concepts/glossary.md#rate-limit) for the bot's token, and
-how a run waits for it. The project's reading is on the AgentProject, read
-only, written by the poll at most once per poll:
+GitLab's [rate limit](../concepts/glossary.md#rate-limit) for the bot's token,
+and how a run waits for it. The project's reading is on the AgentProject, read
+only, written at most once per poll:
 
 ```yaml
 status:
@@ -257,8 +264,7 @@ status:
 | `limitedUntil` | Set while a run of the project is put off by GitLab. A run that would start before then is put off to the same time without calling GitLab. That wait does not count as a put-off. |
 | `peakObserved`, `peakAt` | The highest `observed` count of the last hour, and when it was read. |
 
-The Desk shows the reading in the project header ("GitLab API 63/100 this
-minute") and `limitedUntil` as "GitLab rate limit until 23:41".
+The project header in the Desk shows "GitLab API 63/100 this minute" and "GitLab rate limit until 23:41".
 
 On the issue's AgentTask, `status.run` says how its run waits:
 
@@ -286,8 +292,7 @@ background reads wait for the reset. See
 
 ## CI status
 
-On the issue's AgentTask, `status.ci` follows the pipeline of the pushed
-commit. A new push starts a new `status.ci`.
+On the issue's AgentTask, `status.ci` follows the pipeline of the pushed commit. A new push starts a new one.
 
 ```yaml
 status:
@@ -318,9 +323,8 @@ CPU reads `needs 1200m cpu, …`. [Metrics](agentprojectset.md#metrics).
 
 ## AgentPlan status
 
-An AgentPlan is a [plan](../concepts/glossary.md#plan-draft) of the Desk.
-After each finished turn of its agent, the runner records whose message the
-turn answered:
+An AgentPlan is a [plan](../concepts/glossary.md#plan-draft) of the Desk. After
+each finished turn of its agent, the runner records whose message it answered:
 
 ```yaml
 status:
@@ -337,8 +341,7 @@ Inbox item and notification. An empty field raises neither.
 
 ## Review findings and versions
 
-What the reviewers found, and which prompt and guide each agent call ran
-with. Use them to compare runs before and after you change a house rule:
+What the reviewers found, and which prompt and guide each call ran with, to compare runs before and after a change:
 
 ```yaml
 status:
@@ -387,14 +390,11 @@ A prompt version also changes with the role's
 changed toolchain pins, the milestone's rules (pilot only) and an operator
 upgrade that changes a built-in prompt. `--agent-language` does not change it.
 
-The research database keeps findings and calls, also of deleted tasks, for
-the [history retention](../../charts/ai-operator/README.md#research),
-`research.historyRetention`. Older runs are not filled in.
+The research database keeps both, also of deleted tasks, for `research.historyRetention`
+(the [history retention](../../charts/ai-operator/README.md#research)). Older runs are not filled in.
 
 ## Next
 
-- [History events](history-events.md): the events in the research database,
-  with their `data`.
+- [History events](history-events.md): the research database's events with their `data`.
 - [Lines of code](../guides/lines-of-code.md): written and merged lines.
-- [Desk API](desk-api.md#activity-and-spend): the endpoints that sum
-  lines and spend, such as `GET /api/v1/metrics/code`.
+- [Desk API](desk-api.md#activity-and-spend): endpoints that sum lines and spend.

@@ -114,6 +114,13 @@ into `agent/renovate-45`. These issues behave like the ones you take:
 - `budget.perIssueUSD` and `/agent budget` apply.
 - With the queue off, they are not taken at all.
 
+## Issues from accepted lessons
+
+When you accept a [lesson](lessons.md#what-happens-after-you-accept) on the
+Desk, its issue goes into the queue at once if you are one of the queue's
+`ownerSubjects` and may use the Desk chat in the project. It merges like any
+other queue issue, with no second approval.
+
 ## Owners and questions
 
 The queue has its own owners, like a milestone:
@@ -252,6 +259,7 @@ queue on again and the same tracking issue reopens.
 
 - [Run a milestone on autopilot](autopilot.md): the gate the queue reuses.
 - [When autopilot pauses](pauses.md): holds and how they end.
+- [Lessons](lessons.md): weekly proposals whose issues join the queue.
 - [The pilot](pilot.md): what a pilot does and how you talk to it.
 - [Answer and hand over](answer-and-hand-over.md): hand one issue over by
   label.

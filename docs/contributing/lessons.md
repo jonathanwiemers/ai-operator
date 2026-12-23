@@ -1,0 +1,206 @@
+# Lessons internals
+
+How the weekly lessons run collects its evidence, asks an agent, checks and
+stores the proposals, and what an accept does. For users, see the
+[guide](../guides/lessons.md) and the
+[fields](../reference/agentproject.md#speclessons). This page may name source
+files and functions.
+
+A run in short: the controller builds the digest from the database and puts
+it into the task, the runner makes one agent call and checks the answer, the
+controller stores the proposals, and an owner decides them on the Desk.
+
+## The Lessons task
+
+Each AgentProject with lessons on has one AgentTask of type `Lessons`
+(`naming.LessonsTask`), like the
+[Dependencies task](dependency-updates.md#the-dependencies-task). It has no
+milestone. `spec.lessons` (`LessonsRequest`) is what the operator hands a
+run, as agent pods have no database access: `digest`, `pastTitles`,
+`operatorTarget` and `requestedAt`. `status.lessons` (`LessonsResult`) is the
+answer: `request`, `proposals` and `dropped`. In a project set, an idle
+Lessons task does not keep its project active.
+
+## Schedule
+
+`lessonsPhase` (`internal/controller/lessons.go`) runs in every full sync
+before the cleanup. Its errors go to the sync's errors and hold up nothing
+else; its database calls share 30 seconds (`lessonsDBTimeout`). In order:
+
+1. **Settle.** `SettleLessons` expires proposals and writes the missing
+   `lesson.*` events, also while lessons are off.
+2. **Off.** With `enabled: false` it clears `nextRun` and does not keep the
+   task, so the cleanup deletes it. Without a ready database it only keeps an
+   existing task.
+3. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
+4. **Record.** Once the run ended, it resolves the proposals' refs against the
+   digest, stores them with `InsertLessons` and clears the digest.
+5. **Schedule.** The first run is within 24 hours, at a hash of namespace and
+   name; each start, also a Run now or one with too little evidence, puts
+   `nextRun` 7 days later. A failed run waits for it too. A due run starts
+   when none is going and the usage cap does not hold.
+
+A digest in `spec.lessons` means the run is not recorded yet. It is cleared
+last, and a proposal is stored once per run (`<task UID>/<request>`) and
+title, so each step can repeat. The project's status is written after the
+phase: when that write is lost, `lastRun` and `nextRun` come from
+`requestedAt` and the outcome from the task. Writes to the task use an
+optimistic lock; on a conflict the next sync starts again.
+
+**Run now.** The Desk command `lessons` (`lessons_commands.go`) sets
+`nextRun` to now. The answer goes in the same write as the run request. While
+the cap holds, it names the end of the cap, and the run starts after it.
+
+`lessonsDue` turns a light poll into a full sync for a missing task, a
+waiting command, an ended run and a due one the cap does not hold.
+
+## The digest
+
+`internal/lessons` builds the evidence of a project's lessons run in Go, so
+no agent picks it. `Build` reads the last 90 days (`Window`) behind the
+small `Source` interface: `Store.LessonEvidence`
+(`internal/research/store/lesson_evidence.go`, one batch) and
+`Store.VersionMetrics`. The items are of six kinds:
+
+| Kind | From | One item per |
+|---|---|---|
+| `finding` | `review_findings` | title |
+| `question` | `history_events`, `prompt.posted` of kind `needsInput` | question |
+| `revisit` | the same, of kind `revisit` | prompt |
+| `problem` | `desk_problems` | cause |
+| `ciJob` | `history_events`, `ci` in state `Failed` or `Fixing` | job name |
+| `followUp` | `desk_follow_ups`, at the time of the retrospective | follow-up |
+
+An item has its count, the milestones and issues it comes from and its
+latest time. Its text is one line, shortened, followed by what the operator
+knows: the blocking count, the answer or the state. A free-text answer shows
+as `free text`, as the history does not keep it. A prompt finds its answer
+by the event key, which all events of one prompt share up to the state.
+
+Items are ordered newest first and numbered `E1` to `En`. The JSON has at
+most 60 KB (`MaxBytes`); above it, the oldest items are left out. The
+figures per prompt and guide version, the newest 20 of each, have no ref:
+they belong to no milestone. Items in fewer than 3 milestones
+(`MinMilestones`) after the cut give `ErrNotEnoughEvidence`.
+
+## The agent call
+
+`runLessons` (`internal/runner/lessons.go`) turns the digest in
+`spec.lessons` into `status.lessons`. It checks out the default branch with
+no push policy and makes one read-only call of kind `lessons` on the role
+`spec.lessons.agent`. The call may spend `spec.lessons.maxUSD`, or the
+role's `maxBudgetUSD` when that is lower. Afterwards it resets the checkout.
+It posts nothing to GitLab.
+
+The prompt (`lessons_prompt.go`) holds the repository's `CLAUDE.md`, the
+roles' instructions, the past titles and the digest, each between tags its
+text cannot close. The built-in spec, implement and review prompts are in it
+only with `operatorTarget`.
+
+A usage limit defers the run like any other. A call that fails, stops at its
+budget or answers without JSON fails the run and leaves `status.lessons` as
+it was, so `request` tells which run a result belongs to. A run that starts
+again after it wrote its result does not call again.
+
+## The check of proposals
+
+`lessons.Check` (`internal/lessons/check.go`) decides what is kept, as
+the answer is untrusted. A dropped proposal leaves one reason in
+`status.lessons.dropped` and in the run's summary. It checks the lengths and
+the metric, that the evidence is in the digest and spans 3 milestones, that
+the title is new, and that the place is allowed: Markdown guidance or a
+role's `instructions` for `repo`, `prompt:<role>` for `operator`. Settings,
+hooks and other files that can run code are no such place, because an
+accepted proposal can merge without a second approval.
+
+Titles are compared without case, spaces and punctuation, with those of the
+answer itself and with `pastTitles`: the titles of the last 90 days in every
+state (`PastLessonTitles`). Proposals after the fifth are dropped too, and
+`dropped` keeps at most 20 reasons.
+
+## Storage
+
+`lesson_proposals` holds the proposals (`store/lessons.go`), one row each,
+until the history retention ends.
+
+| State | Set by |
+|---|---|
+| `open` | The operator, `InsertLessons`; `ReopenLesson` after a failed accept. |
+| `accepted` | The UI, `AcceptLesson`. Without `issue_url` it is only a claim. |
+| `dismissed` | The UI, `DismissLesson`, with an optional `reason`. |
+| `expired` | The operator, `SettleLessons`, after 30 days open. |
+
+**Grants.** The operator writes as the owner. The UI's reader login may read
+the table and update only `lessonDecisionColumns` (`store/migrate.go`): the
+state, who decided and when, the reason, the baseline and the issue. So it
+cannot change what was proposed. Each decision is one conditional `UPDATE`, so
+of two accepts one wins. Research writers have no right on the table.
+
+**Events.** `InsertLessons` writes `lesson.proposed` with the row. The UI may
+not write history, so `SettleLessons` adds `lesson.accepted`,
+`lesson.dismissed` and `lesson.expired` on the next full sync, keyed
+`lesson/<id>/<state>`. An accepted one gets its event once it has its issue.
+The fields are in [History events](../reference/history-events.md).
+
+## The accept
+
+`acceptLesson` (`internal/ui/lesson_accept.go`) works in this order:
+
+1. **Check** the `steer` grant and `LessonsOwners`, and find the landing
+   project: the proposal's own, or for `operator` the AgentProject of
+   `--lessons-operator-project`.
+2. **Claim** the proposal with its baseline (`AcceptLesson`).
+3. **Create the issue** with the owner's GitLab token.
+4. **Store the issue** (`SetLessonIssue`), or give the claim back when GitLab
+   created none (`ReopenLesson`).
+5. **Hand it over.** When the landing project's loose issues queue takes issues
+   from this owner, post the `take` command. Otherwise the issue already got
+   the ready label when it was created.
+
+From step 3 on it is detached from the browser's request, and it ends within
+a minute. Another accept may take over a claim that has no issue after that
+minute (`lessonClaimFor`), as the UI died or a write failed. When the issue
+exists but step 4 could not store it, the answer names the issue and asks not
+to accept again: a second accept would open a second issue.
+
+The proposal's texts are untrusted (`lesson_issue.go`): the change stands in a
+fence longer than its backticks, the operator's markers are broken inside code
+too, as their readers ignore fences, and the other texts lose mentions, HTML
+and entities.
+
+## The metrics
+
+`LessonFigure` (`store/lesson_metrics.go`) is a proposal's metric over the
+issues merged in a range. Each issue is measured whole, also with what
+happened outside the range; research calls never count.
+
+| Metric | Numerator | Denominator |
+|---|---|---|
+| `blockingFindingsPerIssue` | blocking rows of `review_findings` | merged issues |
+| `reviewCallsPerIssue` | calls of kind `review` | merged issues |
+| `fixCallsPerIssue` | calls of kind `fix` | merged issues |
+| `needsInputPerMilestone` | `prompt.posted` events of kind `needsInput`, of issues with a milestone | milestones of the merged issues |
+| `costPerMergedLine` | cost of all calls | lines added and deleted by `implement` calls |
+
+- **Baseline:** the 30 days before the accept, stored with the claim.
+- **After:** from just after the landing of the proposal's issue
+  (`LessonLanded`): its first `merged` event, or its `closed` event with a
+  merge request when a human merged it. The figure is of the proposal's own
+  project, also when the issue landed in the operator's. The UI computes it on
+  each read of `GET /api/v1/lessons` and shows it from 5 merged issues on.
+
+A zero denominator gives no value.
+
+## The Desk
+
+`GET /api/v1/lessons` (`internal/ui/lessons.go`) lists the proposals, and
+`lesson_inbox.go` puts the open ones into the Inbox. The routes are in the
+[Desk API](../reference/desk-api.md#activity-and-spend), the page in
+[Web UI development](web-ui.md#lessons).
+
+## Next
+
+- [Lessons](../guides/lessons.md): the user's view.
+- [Dependency updates internals](dependency-updates.md): the other
+  project-level task.
+- [Design](design.md): the other task types and the research database.
