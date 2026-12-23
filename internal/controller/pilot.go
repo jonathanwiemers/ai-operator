@@ -453,7 +453,7 @@ func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, 
 				if st == lane && mainRetryRuns(ctx, gl, spec, mh, coord.Status.Pilot) {
 					events = slices.DeleteFunc(events, func(ev aiv1.PilotEvent) bool { return strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix) })
 				}
-				err = r.wakePilot(ctx, coord, events)
+				err = r.wakePilot(ctx, st, coord, events, tasks)
 			}
 			if err == nil {
 				// The pilot answers at once while a problem waits for an owner.

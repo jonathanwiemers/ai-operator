@@ -36,10 +36,7 @@ func (p *projectPoll) syncCases() {
 	set := store.CaseSet{Project: store.ProjectKey{Namespace: p.project.Namespace, Name: p.project.Name}, At: now}
 	hasCase := map[int64]bool{} // by issue
 	add := func(st *aiv1.AgentTask, sc store.CaseScope, kind, cause string, since time.Time) {
-		var jobs []string
-		if t := p.implTasks[sc.IssueIID]; t != nil && t.Status.CI != nil {
-			jobs = slices.Sorted(slices.Values(t.Status.CI.FailedJobs))
-		}
+		jobs := failedJobs(p.implTasks[sc.IssueIID])
 		c := store.Case{CaseScope: sc, Key: caseKey(set.Project, sc, kind, since), Kind: kind, Cause: cause,
 			Fingerprint: problem.Fingerprint(kind, jobs, cause), FailedJobs: jobs, OpenedAt: since}
 		if tryEnded(p.spec, st, p.implTasks[sc.IssueIID], sc.IssueIID, now) {
@@ -53,10 +50,7 @@ func (p *projectPoll) syncCases() {
 		holders = append(holders, p.queueTask)
 	}
 	for _, st := range holders {
-		sc := store.CaseScope{Queue: st.Spec.Milestone == nil}
-		if st.Spec.Milestone != nil {
-			sc.MilestoneIID = st.Spec.Milestone.IID
-		}
+		sc := caseScope(st)
 		for _, iid := range problem.Open(st) {
 			sc.IssueIID = iid
 			add(st, sc, problem.Kind(st, p.implTasks[iid], iid), problem.Why(st, iid), caseSince(st, iid))
@@ -89,6 +83,23 @@ func (p *projectPoll) syncCases() {
 	slices.SortFunc(set.Open, func(a, b store.Case) int { return cmp.Compare(a.Key, b.Key) })
 	slices.Sort(set.Merged)
 	record(set)
+}
+
+// caseScope is the scope of the cases of st, a milestone's spec task or the
+// Queue task, without an issue.
+func caseScope(st *aiv1.AgentTask) store.CaseScope {
+	if st.Spec.Milestone == nil {
+		return store.CaseScope{Queue: true}
+	}
+	return store.CaseScope{MilestoneIID: st.Spec.Milestone.IID}
+}
+
+// failedJobs are the failed jobs of t (nil: none), sorted, as a case has them.
+func failedJobs(t *aiv1.AgentTask) []string {
+	if t == nil || t.Status.CI == nil {
+		return nil
+	}
+	return slices.Sorted(slices.Values(t.Status.CI.FailedJobs))
 }
 
 // caseSince is when the problem iid (0: the milestone) of st started: its
@@ -149,10 +160,7 @@ func (r *AgentProjectReconciler) acted(st *aiv1.AgentTask, iid int64, a store.Ca
 	}
 	if st != nil {
 		a.Project = store.ProjectKey{Namespace: st.Namespace, Name: st.Spec.ProjectRef}
-		a.CaseScope = store.CaseScope{Queue: st.Spec.Milestone == nil}
-		if st.Spec.Milestone != nil {
-			a.MilestoneIID = st.Spec.Milestone.IID
-		}
+		a.CaseScope = caseScope(st)
 	}
 	a.IssueIID, a.At = iid, r.now()
 	record(a)

@@ -6183,6 +6183,15 @@ export interface PilotEvent {
    * +optional
    */
   lastLook?: boolean;
+  /**
+   * PastCases are up to 5 similar problems of the project that ended, the most
+   * similar first, one line each: kind, cause, and each action with its hint,
+   * who did it (owner, pilot or operator) and the result. At most 600
+   * characters each and 3 KB together. Untrusted.
+   * +optional
+   * +kubebuilder:validation:MaxItems=5
+   */
+  pastCases?: string[];
 }
 /**
  * PilotMessage is a comment addressed to the pilot.

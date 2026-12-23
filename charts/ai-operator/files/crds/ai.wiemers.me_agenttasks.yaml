@@ -902,6 +902,16 @@ spec:
                             LastLook is true when the pilot has no try left: this assessment only
                             asks the owners.
                           type: boolean
+                        pastCases:
+                          description: |-
+                            PastCases are up to 5 similar problems of the project that ended, the most
+                            similar first, one line each: kind, cause, and each action with its hint,
+                            who did it (owner, pilot or operator) and the result. At most 600
+                            characters each and 3 KB together. Untrusted.
+                          items:
+                            type: string
+                          maxItems: 5
+                          type: array
                         pipelineID:
                           description: PipelineID is the red pipeline it is about,
                             if any.

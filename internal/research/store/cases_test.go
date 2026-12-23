@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,4 +206,74 @@ func TestCaseTextsAndRetention(t *testing.T) {
 		t.Errorf("DeleteExpiredCases = %d, %v; want 2", n, err)
 	}
 	wantCases(t, "retention", []string{"c2 open"}, []string{"a2 c1 pending"})
+}
+
+// The cases a new problem of caseProject is compared with, at caseStart.
+func TestPastCases(t *testing.T) {
+	s := storetest.New(t)
+	const day = 24 * time.Hour
+	since := caseStart.Add(-90 * day)
+	iid := int64(0)
+	// past stores a case that opened at age before caseStart and closed.
+	past := func(p store.ProjectKey, name, kind, fingerprint string, age time.Duration, closed bool, actions ...store.CaseAction) {
+		t.Helper()
+		iid++
+		c := newCase(name, store.CaseScope{MilestoneIID: 20, IssueIID: iid}, kind)
+		c.Cause, c.Fingerprint, c.OpenedAt = name, fingerprint, caseStart.Add(-age)
+		sync := func(at time.Time, open ...store.Case) {
+			t.Helper()
+			if err := s.SyncCases(t.Context(), store.CaseSet{Project: p, At: at, Open: open}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sync(c.OpenedAt, c)
+		for i := range actions {
+			actions[i].Project, actions[i].CaseScope = p, c.CaseScope
+		}
+		addActions(t, s, int64(len(actions)), actions...)
+		if closed {
+			sync(c.OpenedAt.Add(time.Hour))
+		}
+	}
+	at := func(key string, after time.Duration, by store.CaseActor, action, hint string, res store.CaseResult) store.CaseAction {
+		a := caseAction(key, store.CaseScope{}, after, by)
+		a.Action, a.Hint, a.Result = action, hint, res
+		return a
+	}
+	past(caseProject, "too old", "ciRed", "same", 90*day+time.Second, true)
+	past(caseProject, "same, oldest", "ciRed", "same", 90*day, true)
+	past(caseProject, "same, newer", "ciRed", "same", 60*day, true,
+		at("late", -60*day+2*time.Minute, store.CaseByOwner, "instruct", "pin the clock", store.CaseWorked),
+		at("early", -60*day+time.Minute, store.CaseByPilot, "retry", "", store.CaseFailed))
+	past(caseProject, "other, older", "ciRed", "f2", 50*day, true)
+	past(caseProject, "other, newer", "ciRed", "f3", 2*day, true)
+	past(caseProject, "another kind", "stuck", "same", day, true)
+	past(store.ProjectKey{Namespace: "agents", Name: "other"}, "another project", "ciRed", "same", day, true)
+	past(store.ProjectKey{Namespace: "else", Name: caseProject.Name}, "another namespace", "ciRed", "same", day, true)
+	past(caseProject, "still open", "ciRed", "same", day, false)
+
+	want := []string{"same, newer", "same, oldest", "other, newer", "other, older"}
+	for _, limit := range []int{5, 3, 1} {
+		got, err := s.PastCases(t.Context(), caseProject, "ciRed", "same", since, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var causes []string
+		for _, c := range got {
+			causes = append(causes, c.Cause)
+		}
+		if w := want[:min(limit, len(want))]; fmt.Sprint(causes) != fmt.Sprint(w) {
+			t.Errorf("limit %d: %q, want %q", limit, causes, w)
+		}
+		if w := []store.PastAction{{By: store.CaseByPilot, Action: "retry", Result: store.CaseFailed},
+			{By: store.CaseByOwner, Action: "instruct", Hint: "pin the clock", Result: store.CaseWorked}}; got[0].Kind != "ciRed" || !slices.Equal(got[0].Actions, w) {
+			t.Errorf("limit %d: %+v, want the actions %+v", limit, got[0], w)
+		}
+		if c := got[0]; c.CaseScope != (store.CaseScope{MilestoneIID: 20, IssueIID: 3}) || !c.ClosedAt.Equal(caseStart.Add(-60*day+time.Hour)) {
+			t.Errorf("limit %d: scope and close time of %+v", limit, c)
+		}
+		if limit > 1 && len(got[1].Actions) != 0 {
+			t.Errorf("a case without actions: %+v", got[1])
+		}
+	}
 }

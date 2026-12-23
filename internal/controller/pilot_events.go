@@ -40,8 +40,9 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 	}
 	var out []aiv1.PilotEvent
 	again := map[string]string{} // the problems of the events after a try, by event key
-	// about adds ev, about the problem of kind of its issue.
-	about := func(ev aiv1.PilotEvent, kind string) {
+	// about adds ev, about a problem of its issue.
+	about := func(ev aiv1.PilotEvent) {
+		kind := eventKind(st, tasks[ev.IssueIID], ev)
 		key := problemKey(ev.IssueIID, kind)
 		t := triesOn(ps.Tries, key, 0)
 		over := tryOver(spec, st, tasks[ev.IssueIID], t, ev.IssueIID, kind, now)
@@ -68,11 +69,11 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 				ev.PipelineID = ci.PipelineID
 			}
 		}
-		if kind == "rereview" { // no problem, so nothing was tried
+		if eventKind(st, tasks[iid], ev) == "" { // no problem, so nothing was tried
 			out = append(out, ev)
 			return
 		}
-		about(ev, problem.Kind(st, tasks[iid], iid))
+		about(ev)
 	}
 	// A pause over an issue and its needs-input label are one event, with
 	// the pause's text. A milestone whose planning never ran (it waits for
@@ -87,7 +88,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 		}
 		add(kind, ap.PausedFor, "Autopilot paused: "+ap.PausedReason)
 		if ev, ok := stalledEvent(spec, ap, tasks, now); ok {
-			about(ev, problem.Kind(st, tasks[ev.IssueIID], ev.IssueIID))
+			about(ev)
 		}
 	}
 	// A held issue is an event like a pause over it, with the same key, so
@@ -108,7 +109,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 				t.Status.Run.PushedSHA != it.AutoReReviewHead || t.Status.Run.ReviewedSHA == it.AutoReReviewHead {
 				continue
 			}
-			add("rereview", it.IID, fmt.Sprintf("Autopilot re-reviews the rebased head %s of !%d (#%d) instead of pausing: the rebase changed the reviewed change mechanically "+
+			add(strings.TrimSuffix(rereviewPrefix, "/"), it.IID, fmt.Sprintf("Autopilot re-reviews the rebased head %s of !%d (#%d) instead of pausing: the rebase changed the reviewed change mechanically "+
 				"(automatic re-review %d of at most %d); the interdiff is on the merge request.", short(it.AutoReReviewHead), it.MergeRequestIID, it.IID, it.AutoReReviews, maxAutoReReviews))
 		}
 	}
@@ -119,7 +120,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 			if it.BudgetAlertedAt == nil || it.State != aiv1.AutopilotItemPending && it.State != aiv1.AutopilotItemActive {
 				continue
 			}
-			out = append(out, aiv1.PilotEvent{Key: fmt.Sprintf("budget-alert/%d/%s", it.IID, it.BudgetAlertedUSD), IssueIID: it.IID,
+			out = append(out, aiv1.PilotEvent{Key: fmt.Sprintf(budgetAlertPrefix+"%d/%s", it.IID, it.BudgetAlertedUSD), IssueIID: it.IID,
 				Text: fmt.Sprintf("#%d spent $%s or more (a spend heads-up, autopilot keeps going); the heads-up on the tracking issue names its top kinds and models.",
 					it.IID, showBudget(it.BudgetAlertedUSD))})
 		}
@@ -131,7 +132,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 		}
 		if t.Spec.Type == aiv1.TaskTypeImplement {
 			if ev, ok := runStalledEvent(iid, t, stalls[iid], now); ok {
-				about(ev, string(aiv1.PauseStalled))
+				about(ev)
 			}
 		}
 		switch b := t.Status.Blocked; {
@@ -159,14 +160,14 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 	case mh == nil || !st.Spec.Autopilot || !lane:
 	case mh.State == aiv1.MainHealthRed && mh.IssueIID != 0:
 		about(aiv1.PilotEvent{Key: fmt.Sprintf("%s%d", aiv1.MainRedEventPrefix, mh.IssueIID), IssueIID: mh.IssueIID, PipelineID: mh.PipelineID,
-			Text: fmt.Sprintf("The default branch is red (#%d): %s", mh.IssueIID, strings.Join(mh.FailedJobs, ", "))}, string(aiv1.PauseMainRed))
+			Text: fmt.Sprintf("The default branch is red (#%d): %s", mh.IssueIID, strings.Join(mh.FailedJobs, ", "))})
 	case mh.State == aiv1.MainHealthFlaky && len(mh.Flaky) > 0:
 		for _, f := range mh.Flaky {
-			about(flakyEvent(mh.PipelineID, f), string(aiv1.PauseMainRed))
+			about(flakyEvent(mh.PipelineID, f))
 		}
 	case mh.State == aiv1.MainHealthFlaky:
 		about(aiv1.PilotEvent{Key: fmt.Sprintf("%s%d", aiv1.FlakyEventPrefix, mh.PipelineID), PipelineID: mh.PipelineID,
-			Text: "Jobs of the default branch passed only on retry: " + strings.Join(mh.FailedJobs, ", ")}, string(aiv1.PauseMainRed))
+			Text: "Jobs of the default branch passed only on retry: " + strings.Join(mh.FailedJobs, ", ")})
 	}
 	// After a try one event says that the problem is still there, the most
 	// telling one, so the owners are asked once.
@@ -177,6 +178,26 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 	})
 	slices.SortStableFunc(out, func(a, b aiv1.PilotEvent) int { return strings.Compare(a.Key, b.Key) })
 	return slices.CompactFunc(out, func(a, b aiv1.PilotEvent) bool { return a.Key == b.Key })
+}
+
+// The keys of the events that are about no problem start with these.
+const (
+	rereviewPrefix    = "rereview/"
+	budgetAlertPrefix = "budget-alert/"
+)
+
+// eventKind is the kind of the problem ev is about in st, "" when it is about
+// none. task is the task of its issue, nil without one.
+func eventKind(st, task *aiv1.AgentTask, ev aiv1.PilotEvent) string {
+	switch {
+	case strings.HasPrefix(ev.Key, rereviewPrefix), strings.HasPrefix(ev.Key, budgetAlertPrefix):
+		return ""
+	case strings.HasPrefix(ev.Key, aiv1.RunStalledEventPrefix):
+		return string(aiv1.PauseStalled)
+	case aiv1.MainHealthEvent(ev):
+		return string(aiv1.PauseMainRed)
+	}
+	return problem.Kind(st, task, ev.IssueIID)
 }
 
 // vague ranks an event key by how little it says about its problem: a block or
@@ -356,7 +377,9 @@ const maxPilotEvents = 100
 // ended: an event that comes back with the same key (a label toggled, a
 // pause resumed and set again) wakes nobody, so nobody can run up pods by
 // flapping a label. A new head, reason, try or owner's action is a new key.
-func (r *AgentProjectReconciler) wakePilot(ctx context.Context, coord *aiv1.AgentTask, events []aiv1.PilotEvent) error {
+// A new event gets the similar past cases (addPastCases); st and tasks are as
+// for pilotEvents.
+func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.AgentTask, events []aiv1.PilotEvent, tasks map[int64]*aiv1.AgentTask) error {
 	// Messages may have been handed to it in this poll.
 	if err := r.Get(ctx, client.ObjectKeyFromObject(coord), coord); err != nil {
 		return err
@@ -390,6 +413,7 @@ func (r *AgentProjectReconciler) wakePilot(ctx context.Context, coord *aiv1.Agen
 		}
 	}
 	if len(fresh) > 0 {
+		r.addPastCases(ctx, st, tasks, fresh)
 		coord.Spec.RunRequest++
 		// Assessed events go once the status has their keys; the others
 		// stay.

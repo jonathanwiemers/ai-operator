@@ -217,6 +217,62 @@ func (s *Store) AddCaseActions(ctx context.Context, actions []CaseAction) (int64
 	return n, nil
 }
 
+// PastCase is a closed case as another problem's assessment sees it, with its
+// actions, oldest first. It names nobody.
+type PastCase struct {
+	CaseScope
+	Kind     string
+	Cause    string // untrusted
+	ClosedAt time.Time
+	Actions  []PastAction
+}
+
+// PastAction is one thing that was done about a PastCase.
+type PastAction struct {
+	By     CaseActor
+	Action string
+	Hint   string // untrusted
+	Result CaseResult
+}
+
+// PastCases returns up to limit closed cases of project and kind that opened
+// at since or later: those with fingerprint first, then the newest. It reads
+// no other project's cases.
+func (s *Store) PastCases(ctx context.Context, project ProjectKey, kind, fingerprint string, since time.Time, limit int) ([]PastCase, error) {
+	rows, err := s.pool.Query(ctx, `WITH c AS (
+			SELECT id, key, coalesce(milestone_iid, 0) AS milestone, queue, coalesce(issue_iid, 0) AS issue, kind, cause,
+				opened_at, closed_at, fingerprint = $4 AS same FROM pilot_cases
+			WHERE namespace = $1 AND project = $2 AND kind = $3 AND closed_at IS NOT NULL AND opened_at >= $5
+			ORDER BY same DESC, opened_at DESC, id DESC LIMIT $6)
+		SELECT c.id, c.milestone, c.queue, c.issue, c.kind, c.cause, c.closed_at,
+			coalesce(a.by, ''), coalesce(a.action, ''), coalesce(a.hint, ''), coalesce(a.result, '')
+		FROM c LEFT JOIN pilot_case_actions a ON a.case_key = c.key
+		ORDER BY c.same DESC, c.opened_at DESC, c.id DESC, a.at, a.id`,
+		project.Namespace, project.Name, kind, fingerprint, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PastCase
+	var last int64
+	for rows.Next() {
+		var id int64
+		var c PastCase
+		var a PastAction
+		if err := rows.Scan(&id, &c.MilestoneIID, &c.Queue, &c.IssueIID, &c.Kind, &c.Cause, &c.ClosedAt, &a.By, &a.Action, &a.Hint, &a.Result); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || id != last {
+			out, last = append(out, c), id
+		}
+		if a.By != "" { // empty: a case without actions
+			p := &out[len(out)-1]
+			p.Actions = append(p.Actions, a)
+		}
+	}
+	return out, rows.Err()
+}
+
 // SettleCases marks the pending actions of cases that stayed closed for
 // ReopenWithin as worked and returns how many.
 func (s *Store) SettleCases(ctx context.Context, now time.Time) (int64, error) {

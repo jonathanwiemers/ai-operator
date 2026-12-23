@@ -7,12 +7,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
+	"github.com/jonathanwiemers/ai-operator/internal/research/storetest"
 )
 
 // pilotEventKeys returns the keys of the events handed to the pilot, and
@@ -602,5 +605,195 @@ func TestStallEvidenceOf(t *testing.T) {
 	e.r.Logs = nil
 	if got := e.r.stallEvidenceOf(e.ctx, e.gl, spec, st, coord, issues, tasks); got[7].PodPhase != "Running" || got[7].RunnerLog != "" {
 		t.Errorf("no log source: %+v", got)
+	}
+}
+
+// solvedCase stores a red CI of the project shop that an owner solved with
+// hint a month before now.
+func solvedCase(t *testing.T, s *store.Store, now time.Time, hint string) {
+	t.Helper()
+	sc := store.CaseScope{MilestoneIID: 2, IssueIID: 77}
+	at, keep := now.Add(-30*24*time.Hour), now.Add(24*time.Hour)
+	sync := func(at time.Time, open ...store.Case) {
+		t.Helper()
+		if err := s.SyncCases(t.Context(), store.CaseSet{Project: shopKey, At: at, Open: open}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync(at, store.Case{CaseScope: sc, Key: "past", Kind: "ciRed", Cause: "CI is red", Fingerprint: "f", OpenedAt: at, ExpiresAt: keep})
+	if n, err := s.AddCaseActions(t.Context(), []store.CaseAction{{CaseScope: sc, Key: "a", Project: shopKey, At: at.Add(time.Minute), By: store.CaseByOwner,
+		Actor: "alice", Action: "instruct", Hint: hint, Result: store.CaseWorked, ExpiresAt: keep}}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	sync(at.Add(time.Hour))
+}
+
+// A problem an owner solved with a hint before comes back: the pilot sees the
+// hint and reruns with it, without the owner.
+func TestPilotReusesAnOwnersHintOfAPastCase(t *testing.T) {
+	s := storetest.New(t)
+	e := newManagedEnv(t)
+	e.r.LessonsDB = chatDB{store: s}
+	solvedCase(t, s, e.r.now(), "pin the clock\nin the test")
+	e.redRun(1, "sha1")
+	e.reconcile()
+	e.reconcile()
+	_, ev := e.looks()
+	if want := []string{"ciRed: CI is red | instruct by owner (hint: pin the clock in the test): worked"}; !slices.Equal(ev.PastCases, want) {
+		t.Fatalf("past cases %q, want %q", ev.PastCases, want)
+	}
+
+	before := e.toolEffect()
+	e.assess(fmt.Sprintf("event/%s@%d", ev.Key, ev.Request), aiv1.PromptOption{Label: "Tell the agent", Recommended: true,
+		Actions: []aiv1.PilotAction{{Tool: "instruct", IssueIID: 1, Kind: "rerun", Note: "pin the clock in the test"}}}, aiv1.PromptOption{Label: "Do nothing"})
+	e.assessed()
+	e.reconcile()
+	after := e.toolEffect()
+	if after.runs != before.runs+1 || after.instruction.Note != "pin the clock in the test" || after.instruction.Text != "" || after.instruction.Owner != "" {
+		t.Fatalf("the rerun has the hint, as the pilot's: %+v → %+v", before, after)
+	}
+	if got := promptStates(e.task(specTaskName)); got != "" {
+		t.Fatalf("no owner is asked: %s", got)
+	}
+}
+
+// The owner's hint did not help and the issue is held again: its case is still
+// closed when the pilot is woken, but the hint reads failed.
+func TestPilotSeesThatTheOwnersLastHintFailed(t *testing.T) {
+	s := storetest.New(t)
+	e := newManagedEnv(t)
+	e.r.LessonsDB = chatDB{store: s}
+	e.r.recordCases = func(set store.CaseSet) {
+		if err := s.SyncCases(t.Context(), set); err != nil {
+			t.Error(err)
+		}
+	}
+	e.r.recordCaseAction = func(a store.CaseAction) {
+		if _, err := s.AddCaseActions(t.Context(), []store.CaseAction{a}); err != nil {
+			t.Error(err)
+		}
+	}
+	e.redRun(1, "sha1")
+	e.reconcile()
+	e.reconcile()
+	e.assessed()
+	_, first := e.looks()
+	e.gl.AddNote(1, alice, "/agent pin the clock")
+	e.reconcile()
+	e.finishRun(1, "sha2", nil)
+	e.patchStatus(e.taskOf(1), func(s *aiv1.AgentTaskStatus) { s.CI = &aiv1.CIStatus{SHA: "sha2", State: aiv1.CIStatePending} })
+	e.gl.AddNote(e.autopilot().TrackingIssueIID, alice, "/agent resume") // ends the hold while the pipeline runs
+	e.reconcile()
+	if got := storetest.Rows(t, `SELECT (c.closed_at IS NOT NULL)::text, a.result, a.hint
+		FROM pilot_cases c JOIN pilot_case_actions a ON a.case_key = c.key WHERE a.hint <> ''`); fmt.Sprint(got) != "[[true pending pin the clock]]" {
+		t.Fatalf("the case closed with the hint's result open: %v", got)
+	}
+	e.redRun(1, "sha2")
+	e.reconcile()
+	_, ev := e.looks()
+	if ev.Key == first.Key || len(ev.PastCases) != 1 || !strings.HasSuffix(ev.PastCases[0], "| instruct by owner (hint: pin the clock): failed; resume by owner: failed") {
+		t.Fatalf("held again: %+v", ev)
+	}
+}
+
+func TestFailReopening(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	own := store.CaseScope{MilestoneIID: 3, IssueIID: 1}
+	for name, tc := range map[string]struct {
+		scope store.CaseScope
+		ago   time.Duration
+		want  store.CaseResult
+	}{
+		"it reopens":          {own, store.ReopenWithin - time.Second, store.CaseFailed},
+		"closed for too long": {own, store.ReopenWithin, store.CasePending},
+		"another issue":       {store.CaseScope{MilestoneIID: 3, IssueIID: 2}, time.Hour, store.CasePending},
+		"on the loose queue":  {store.CaseScope{Queue: true, IssueIID: 1}, time.Hour, store.CasePending},
+	} {
+		cases := []store.PastCase{{CaseScope: tc.scope, ClosedAt: now.Add(-tc.ago), Actions: []store.PastAction{{Result: store.CasePending}}}}
+		if failReopening(cases, own, now); cases[0].Actions[0].Result != tc.want {
+			t.Errorf("%s: %s, want %s", name, cases[0].Actions[0].Result, tc.want)
+		}
+	}
+}
+
+// Without a database, or one that fails, the event goes out all the same.
+func TestPilotEventWithoutPastCases(t *testing.T) {
+	down := func(t *testing.T) LessonsDB {
+		s := storetest.New(t)
+		s.Close()
+		return chatDB{store: s}
+	}
+	for name, db := range map[string]func(*testing.T) LessonsDB{"no database": func(*testing.T) LessonsDB { return nil },
+		"not ready": func(*testing.T) LessonsDB { return chatDB{} }, "the read fails": down} {
+		t.Run(name, func(t *testing.T) {
+			db := db(t)
+			e := newManagedEnv(t)
+			e.r.LessonsDB = db
+			e.redRun(1, "sha1")
+			poll := e.reconcile
+			if name == "the read fails" {
+				poll = e.reconcileFailing // the lessons report it, the pilot does not
+			}
+			poll()
+			poll()
+			if keys, ev := e.looks(); len(keys) != 1 || ev.Key != keys[0] || ev.PastCases != nil {
+				t.Fatalf("handed over %v, %+v", keys, ev)
+			}
+		})
+	}
+}
+
+func TestEventKind(t *testing.T) {
+	blocked := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Blocked: &aiv1.BlockedStatus{}}}
+	for key, want := range map[string]string{"rereview/1/a": "", "budget-alert/1/5": "", "run-stalled/1/5": "stalled",
+		"main-red/1": "mainRed", "flaky/9/1": "mainRed", "infra/1/a": "blocked", "gitlab/1/5": "blocked", "stalled/5": "blocked"} {
+		if got := eventKind(&aiv1.AgentTask{}, blocked, aiv1.PilotEvent{Key: key, IssueIID: 1}); got != want {
+			t.Errorf("%s: kind %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestPastCaseLinesAreBounded(t *testing.T) {
+	act := func(by store.CaseActor, hint string, res store.CaseResult) store.PastAction {
+		return store.PastAction{By: by, Action: "instruct", Hint: hint, Result: res}
+	}
+	good := "pin " + strings.Repeat("🕐", 50)
+	for name, glyph := range map[string]string{"ascii": "x", "two bytes": "é", "four bytes": "🚀"} {
+		long := strings.Repeat(glyph, 2000)
+		c := store.PastCase{Kind: "ciRed", Cause: long[:500*len(glyph)], Actions: []store.PastAction{
+			act(store.CaseByPilot, "bad "+long, store.CaseFailed), act(store.CaseByOwner, good, store.CaseWorked), act(store.CaseByPilot, "open "+long, store.CasePending)}}
+		only := store.PastCase{Kind: "ciRed", Actions: []store.PastAction{act(store.CaseByOwner, long, store.CaseWorked)}}
+		lines := pastCaseLines([]store.PastCase{c, only, c, only, c})
+		total := 0
+		for i, l := range lines {
+			total += len(l)
+			if n := utf8.RuneCountInString(l); n > maxPastCase || !utf8.ValidString(l) {
+				t.Errorf("%s: case %d has %d characters", name, i, n)
+			}
+			if i%2 == 0 && !strings.Contains(l, "instruct by owner (hint: "+good+"): worked") {
+				t.Errorf("%s: the hint that worked is cut: %s", name, l)
+			}
+			if i%2 == 1 && (!strings.Contains(l, glyph+glyph) || !strings.HasSuffix(l, "…): worked")) {
+				t.Errorf("%s: a hint is cut, not dropped: %s", name, l)
+			}
+		}
+		if len(lines) != 5 || total > maxPastCasesText {
+			t.Errorf("%s: %d cases, %d bytes", name, len(lines), total)
+		}
+	}
+	// The failed actions go first, also when there are many.
+	many := store.PastCase{Kind: "ciRed", Cause: "red"}
+	for range 60 {
+		many.Actions = append(many.Actions, act(store.CaseByPilot, "no", store.CaseFailed), store.PastAction{By: store.CaseByOwner, Action: "retry", Result: store.CaseWorked})
+	}
+	many.Actions = append(many.Actions, act(store.CaseByOwner, good, store.CaseWorked))
+	if l := pastCaseLine(many, maxPastCase, maxPastCasesText); utf8.RuneCountInString(l) > maxPastCase || strings.Contains(l, "failed") || !strings.Contains(l, good) || !strings.HasSuffix(l, "; …") {
+		t.Errorf("many actions: %s", l)
+	}
+	if got := pastCaseLines([]store.PastCase{{Kind: "stuck", Cause: "a\nb"}}); !slices.Equal(got, []string{"stuck: a b | nothing was done about it"}) {
+		t.Errorf("without actions: %q", got)
+	}
+	if got := pastCaseLines(nil); got != nil {
+		t.Errorf("no cases: %q", got)
 	}
 }

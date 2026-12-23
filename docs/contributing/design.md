@@ -1237,6 +1237,8 @@ characters.
   record of one that did not help stays while the issue is held.
 * `problem.Fingerprint` is the same for causes that differ only in SHAs,
   numbers, URLs or quoted text.
+* `Store.PastCases` reads the closed cases of one project and kind for the
+  pilot ([What helped before](#past-cases)).
 
 The project reconciler builds the list at the end of every poll that listed
 all milestones, once the pilots ran (`syncCases`): the problems of each
@@ -3541,6 +3543,18 @@ counted interventions; more tools are later steps of
     assessment prompt shows as untrusted data and asks for something else. On the
     `lastLook` nothing more runs on its own. The prompt to the owners then starts
     with "Already tried" and has `triesUsed`.
+  * <a id="past-cases"></a>*What helped before:* `wakePilot` gives each new
+    event about a problem (`eventKind`) up to 5 closed cases of the project and
+    kind that opened in the last 90 days, those with the same fingerprint first,
+    then the newest (`pastCases`, `internal/controller/past_cases.go`). They say
+    who acted (owner, pilot, operator), never the name. The problem's own case
+    that closed less than 24 hours ago reopens only later in the poll, so its
+    actions already read `failed` here (`failReopening`). A case has at most 600
+    characters, all together 3 kB; the cause and failed actions are cut before
+    the hint of an action that worked. The assessment prompt shows them as
+    untrusted data, and the pilot may reuse an owner's hint as the `note` of an
+    `instruct`, which is checked and counted like any other. The reads have 5
+    seconds together; without a database or when one fails, events go without.
   * *No second message:* `escalate` waits for the last look and posts nothing
     while each held issue has such a prompt, open or answered since the last try.
 * **Standing rules** (`internal/rules`, `internal/controller/pilot_rules.go`,
