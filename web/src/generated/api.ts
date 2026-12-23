@@ -2507,6 +2507,17 @@ export interface PilotSpec {
    * +optional
    */
   escalateAfter?: string;
+  /**
+   * AnswerAfter: the operator takes the recommended option of a prompt no
+   * owner answered for this long: of an agent's questions, once every open
+   * one of the run recommends an option, unless Autonomy is propose; of a
+   * managing pilot's prompts only when it may run all of the option's
+   * actions on its own. The prompt says when. 0 switches it off, and so
+   * does an owner's "/pilot stop" for the milestone.
+   * +kubebuilder:default="2h"
+   * +optional
+   */
+  answerAfter?: string;
 }
 /**
  * PilotAutonomy is how far the pilot acts without an owner's "yes".
@@ -8747,7 +8758,13 @@ export interface PromptOption {
   fromAnswer?: boolean;
 }
 /**
- * PromptAnswer is an owner's answer to a prompt.
+ * AnsweredViaTimeout is a prompt answer's via when no owner answered in time
+ * and the operator took the recommended option (spec.pilot.answerAfter).
+ */
+export const AnsweredViaTimeout = "timeout";
+/**
+ * PromptAnswer is the answer to a prompt: an owner's, or the recommended
+ * option the operator took (AnsweredViaTimeout).
  */
 export interface PromptAnswer {
   /**
@@ -8761,16 +8778,22 @@ export interface PromptAnswer {
    */
   text?: string;
   /**
-   * By is the owner who answered.
+   * By is the owner who answered, empty when the operator took the answer.
    */
   by: string;
   at: string;
   /**
-   * Via is where the answer came from.
-   * +kubebuilder:validation:Enum=desk;gitlab
+   * Via is where the answer came from; timeout: no owner answered, so the
+   * operator took the recommended option.
+   * +kubebuilder:validation:Enum=desk;gitlab;timeout
    * +optional
    */
   via?: string;
+  /**
+   * After is how long no owner answered, for an answer via timeout.
+   * +optional
+   */
+  after?: string;
   /**
    * Outcome is the operator's markdown of what the chosen actions did,
    * set after they ran.
@@ -8823,6 +8846,12 @@ export interface Prompt {
    */
   triesUsed?: boolean;
   /**
+   * AnsweredInWords: an owner wrote a free-text answer to it, whatever the
+   * pilot made of it, so the operator never takes its recommended option.
+   * +optional
+   */
+  answeredInWords?: boolean;
+  /**
    * +optional
    */
   state?: PromptState;
@@ -8834,6 +8863,13 @@ export interface Prompt {
    * +optional
    */
   postedAt?: string;
+  /**
+   * AnswerAt is when the operator takes the recommended option unless an
+   * owner answers first; unset: the prompt waits for an owner. It says
+   * nothing once the prompt is closed.
+   * +optional
+   */
+  answerAt?: string;
   /**
    * +optional
    */
@@ -8948,9 +8984,9 @@ export interface PromptRefine {
  */
 export const MaxPromptAnswers = 5;
 /**
- * PromptAnswerDelivery is an owner's answer to a needsInput prompt of the
+ * PromptAnswerDelivery is the answer to a needsInput prompt of the
  * implementer (Implement tasks), written by the operator after the owner
- * check. The runner hands it to the agent's session as one user turn, once.
+ * check, or when it took the recommended option itself. The runner hands it to the agent's session as one user turn, once.
  */
 export interface PromptAnswerDelivery {
   /**
@@ -8979,10 +9015,22 @@ export interface PromptAnswerDelivery {
    */
   text?: string;
   /**
-   * By is the owner's username.
+   * By is the owner's username, empty when the operator took the answer.
    * +optional
    */
   by?: string;
+  /**
+   * Via is timeout when no owner answered and the operator took the
+   * recommended option; empty: an owner's answer.
+   * +kubebuilder:validation:Enum=desk;gitlab;timeout
+   * +optional
+   */
+  via?: string;
+  /**
+   * After is how long no owner answered, for an answer via timeout.
+   * +optional
+   */
+  after?: string;
   /**
    * Request is the run request that delivers it.
    */
@@ -9033,7 +9081,7 @@ export const MaxQuestionDrafts = 5;
 export interface QuestionDraft {
   question: string;
   /**
-   * Options are 2 to 4 options without actions ("A".."D"), exactly one
+   * Options are 2 to 4 options without actions ("A".."D"), at most one
    * Recommended (the agent's default); none: free text only.
    * +optional
    * +kubebuilder:validation:MaxItems=4

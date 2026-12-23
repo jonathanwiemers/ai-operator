@@ -288,7 +288,12 @@ func TestListenChat(t *testing.T) {
 	got := make(chan int64, 1)
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		_ = s.ListenChat(ctx, func(id int64) { got <- id })
+		_ = s.ListenChat(ctx, func(id int64) {
+			select {
+			case got <- id:
+			case <-ctx.Done():
+			}
+		})
 	})
 	// Give LISTEN time to register before the insert.
 	time.Sleep(100 * time.Millisecond)
@@ -299,13 +304,14 @@ func TestListenChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case n := <-got:
-		if n != id {
-			t.Fatalf("notified %d, want %d", n, id)
+	// The channel is the database's: tests of other packages notify on it too.
+	timeout := time.After(5 * time.Second)
+	for n := int64(0); n != id; {
+		select {
+		case n = <-got:
+		case <-timeout:
+			t.Fatalf("no notification of %d", id)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("no notification")
 	}
 	cancel()
 	wg.Wait()

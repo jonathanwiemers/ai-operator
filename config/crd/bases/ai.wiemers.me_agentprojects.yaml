@@ -2629,6 +2629,16 @@ spec:
               pilot:
                 description: Pilot configures the milestone coordinator (see agents.pilot).
                 properties:
+                  answerAfter:
+                    default: 2h
+                    description: |-
+                      AnswerAfter: the operator takes the recommended option of a prompt no
+                      owner answered for this long: of an agent's questions, once every open
+                      one of the run recommends an option, unless Autonomy is propose; of a
+                      managing pilot's prompts only when it may run all of the option's
+                      actions on its own. The prompt says when. 0 switches it off, and so
+                      does an owner's "/pilot stop" for the milestone.
+                    type: string
                   autonomy:
                     description: |-
                       Autonomy: managed, the pilot retries, re-reviews, instructs (a fixed

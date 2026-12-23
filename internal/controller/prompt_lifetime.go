@@ -21,27 +21,27 @@ import (
 // (addPrompt). Only proposals expire by
 // time, after proposalTTL, as PilotProposals do.
 
-// syncOpenPrompts runs syncPrompts on the spec tasks and the Implement
-// tasks (by issue) that have open prompts. byMilestone are the spec tasks
-// by milestone. One failing task does not hold up the others.
+// syncOpenPrompts runs syncPrompts on holders, the spec tasks and the Queue
+// task, and the Implement tasks (by issue) that have open prompts.
+// byMilestone are the spec tasks by milestone. One failing task does not hold up the others.
 func (r *AgentProjectReconciler) syncOpenPrompts(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	specTasks []*aiv1.AgentTask, byMilestone map[int64]*aiv1.AgentTask, issues map[int64]gitlab.Issue, implTasks map[int64]*aiv1.AgentTask) error {
+	holders []*aiv1.AgentTask, byMilestone map[int64]*aiv1.AgentTask, issues map[int64]gitlab.Issue, implTasks map[int64]*aiv1.AgentTask) error {
 	open := func(t *aiv1.AgentTask) bool {
 		return slices.ContainsFunc(t.Status.Prompts, func(p aiv1.Prompt) bool { return !p.State.Closed() })
 	}
 	now, mh, closed := r.now(), project.Status.MainHealth, closedIssues(ctx, gl, spec.GitLab.Project)
 	var errs []error
-	for _, st := range specTasks {
+	for _, st := range holders {
 		if !open(st) {
 			continue
 		}
 		// The tasks answerProposal checks a proposal's state with.
-		tasks, err := r.issueTasks(ctx, project, st.Spec.Milestone.IID)
+		tasks, err := r.pilotTasks(ctx, project, st)
 		if err == nil {
 			err = r.syncPrompts(ctx, st, promptResolved(now, mh, issues, tasks, st, closed))
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("prompts of milestone %q: %w", st.Spec.Milestone.Title, err))
+			errs = append(errs, fmt.Errorf("prompts of %s: %w", pilotOf(st), err))
 		}
 	}
 	for iid, t := range implTasks {

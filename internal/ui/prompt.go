@@ -66,13 +66,14 @@ type PromptOptionView struct {
 	FromAnswer  bool     `json:"fromAnswer"`
 }
 
-// PromptAnswerView is an owner's answer to a prompt.
+// PromptAnswerView is the answer to a prompt: an owner's, or via timeout the
+// recommended option the operator took (By is empty).
 type PromptAnswerView struct {
 	OptionID string      `json:"optionID,omitempty"`
 	Text     string      `json:"text,omitempty"`
 	By       string      `json:"by"`
 	At       metav1.Time `json:"at"`
-	Via      string      `json:"via,omitempty" tstype:"'desk' | 'gitlab'"`
+	Via      string      `json:"via,omitempty" tstype:"'desk' | 'gitlab' | 'timeout'"`
 	// Outcome is the operator's markdown of what the chosen actions did.
 	Outcome string `json:"outcome,omitempty"`
 }

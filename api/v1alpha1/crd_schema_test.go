@@ -267,6 +267,23 @@ func TestPromptSchema(t *testing.T) {
 	if _, errs := crd.admit(prompt(func(map[string]any) {})); len(errs) > 0 {
 		t.Errorf("valid prompt rejected: %v", errs)
 	}
+	// The operator took the recommended option: no owner, and since when.
+	obj, errs := crd.admit(prompt(func(p map[string]any) {
+		p["answerAt"], p["closedBy"], p["answeredInWords"] = "2026-11-04T12:00:00Z", "operator", true
+		p["answer"] = map[string]any{"optionID": "A", "by": "", "at": "2026-11-04T12:00:00Z", "via": AnsweredViaTimeout, "after": "2h"}
+	}))
+	if len(errs) > 0 {
+		t.Errorf("an answer via timeout is rejected: %v", errs)
+	} else if p := obj["status"].(map[string]any)["prompts"].([]any)[0].(map[string]any); p["answerAt"] == nil || p["answeredInWords"] != true || p["answer"].(map[string]any)["after"] != "2h" {
+		t.Errorf("answerAt and after are kept: %v", p)
+	}
+	for via, ok := range map[string]bool{AnsweredViaTimeout: true, "slack": false} {
+		_, errs := crd.admit(map[string]any{"spec": map[string]any{"source": map[string]any{"promptAnswers": []any{
+			map[string]any{"prompt": "Q1", "request": int64(2), "optionID": "A", "via": via, "after": "2h"}}}}})
+		if refused := strings.Contains(strings.Join(errs, "\n"), "promptAnswers[0].via"); refused == ok {
+			t.Errorf("delivery via %s: %v", via, errs)
+		}
+	}
 	for name, tc := range map[string]struct {
 		edit func(p map[string]any)
 		want string
@@ -473,6 +490,38 @@ func TestPilotEscalateAfter(t *testing.T) {
 	}{{nil, 2 * time.Hour}, {&metav1.Duration{}, 0}, {&metav1.Duration{Duration: -time.Hour}, 0}, {&metav1.Duration{Duration: 3 * time.Hour}, 3 * time.Hour}} {
 		if got := (PilotSpec{EscalateAfter: c.in}).EscalateAfterOf(); got != c.want {
 			t.Errorf("EscalateAfterOf(%v) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
+// pilot.answerAfter defaults to 2h; an explicit 0 (or less) switches it off.
+func TestPilotAnswerAfter(t *testing.T) {
+	crd := loadCRD(t, "agentprojects")
+	base := readSample(t, "agentproject.yaml", func(s string) string { return s })
+	spec(base)["pilot"] = map[string]any{}
+	obj, errs := crd.admit(base)
+	if got := spec(obj)["pilot"].(map[string]any)["answerAfter"]; len(errs) > 0 || got != "2h" {
+		t.Fatalf("the default applies: %v %v", errs, got)
+	}
+	for _, c := range []struct {
+		in   *metav1.Duration
+		want time.Duration
+	}{{nil, 2 * time.Hour}, {&metav1.Duration{}, 0}, {&metav1.Duration{Duration: -time.Hour}, 0}, {&metav1.Duration{Duration: 3 * time.Hour}, 3 * time.Hour}} {
+		if got := (PilotSpec{AnswerAfter: c.in}).AnswerAfterOf(); got != c.want {
+			t.Errorf("AnswerAfterOf(%v) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestTakenByOperator(t *testing.T) {
+	const taken = "taken by the operator, no owner answered "
+	for _, c := range []struct {
+		after *metav1.Duration
+		want  string
+	}{{nil, "in time"}, {&metav1.Duration{}, "in time"}, {&metav1.Duration{Duration: 2 * time.Hour}, "within 2 h"},
+		{&metav1.Duration{Duration: 90 * time.Minute}, "within 1 h 30 min"}, {&metav1.Duration{Duration: 45 * time.Second}, "within 45 s"}} {
+		if got := TakenByOperator(c.after); got != taken+c.want {
+			t.Errorf("%v: %q", c.after, got)
 		}
 	}
 }
@@ -1005,7 +1054,7 @@ func TestPilotMaxTriesPerProblem(t *testing.T) {
 			fields = append(fields, f)
 		}
 		slices.Sort(fields)
-		if want := []string{"autonomy", "escalateAfter", "maxBudgetUSD", "maxTriesPerProblem", "mention", "stuckAfter"}; !slices.Equal(fields, want) {
+		if want := []string{"answerAfter", "autonomy", "escalateAfter", "maxBudgetUSD", "maxTriesPerProblem", "mention", "stuckAfter"}; !slices.Equal(fields, want) {
 			t.Errorf("spec.pilot has %v, want %v", fields, want)
 		}
 		base := readSample(t, "agentproject.yaml", func(s string) string { return s })

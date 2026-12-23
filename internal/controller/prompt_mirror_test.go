@@ -9,6 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
@@ -364,6 +365,39 @@ func TestStateLineSaysWhyThePromptClosed(t *testing.T) {
 		if got := closedCause(r); got != want {
 			t.Errorf("closedCause(%s) = %q, want %q", r, got, want)
 		}
+	}
+}
+
+// A prompt the operator answers says when while it is open, and afterwards that
+// no owner did.
+func TestPromptBodyOfATimedAnswer(t *testing.T) {
+	p := trackingPrompt()
+	p.ID, p.State, p.PostedAt = "Q4", aiv1.PromptOpen, &metav1.Time{Time: time.Unix(1_700_000_000, 0)}
+	plain := p.OptionsDigest()
+	if strings.Contains(promptBody(p, "", "", "", noteBodyBytes), "⏳") {
+		t.Fatal("a prompt that waits for an owner announces nothing")
+	}
+	p.AnswerAt = &metav1.Time{Time: time.Date(2026, 12, 23, 15, 30, 0, 0, time.FixedZone("CET", 3600))}
+	if p.OptionsDigest() == plain {
+		t.Fatal("the time changes the comment")
+	}
+	id := p.Recommended().ID
+	line := "⏳ Unless an owner answers first, the operator takes **" + id + "** at 2026-12-23 14:30 UTC.\n\nAnswer in the Desk"
+	p.Context = strings.Repeat("evidence ", 2000)
+	if got := promptBody(p, "", "", "", 2000); !strings.Contains(got, line) {
+		t.Fatalf("the announcement survives a cut:\n%s", got)
+	}
+	p.State = aiv1.PromptAnswered
+	p.Answer = &aiv1.PromptAnswer{OptionID: id, Via: aiv1.AnsweredViaTimeout, After: &metav1.Duration{Duration: 2 * time.Hour}}
+	const taken = "(taken by the operator, no owner answered within 2 h): "
+	if got := promptBody(p, "", "", "", noteBodyBytes); !strings.HasPrefix(got, "✅ Answered "+taken) || strings.Contains(got, "⏳") || strings.Contains(got, "by `@") {
+		t.Fatalf("the closed comment says nobody answered:\n%s", got[:200])
+	}
+	if got := answerReply(p, noteBodyBytes); !strings.HasPrefix(got, "✅ **Q4** answered "+taken+"**"+id+"**") {
+		t.Fatalf("so does the reply:\n%s", got)
+	}
+	if got := answerRefused(p, chatcmd.Command{Prompt: "Q4", Option: id}); !strings.Contains(got, "answered already by the operator") {
+		t.Fatalf("a late answer hears who was first: %q", got)
 	}
 }
 

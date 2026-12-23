@@ -328,15 +328,11 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 	} else if is.IID == ph.mainRed && is.Milestone == nil {
 		ap = ph.lane // it pauses for the fix
 	}
-	var pilot *aiv1.AgentTask
-	if is.Milestone != nil {
-		pilot = ph.pilots[is.Milestone.IID]
-	}
 	owners, subjects := ph.owners(description), notify.MilestoneOwnerSubjects(description, ph.prefix)
 	if qt, it := ph.queueItem(is.IID); is.Milestone == nil && it != nil && it.State == aiv1.AutopilotItemActive {
 		// Started by the loose issues queue, which merges it: its owners, and
 		// its hold (or the queue's pause) as the pause. Dropped, it is manual.
-		autopilot, ap, pilot = true, qt, ph.findQueuePilot()
+		autopilot, ap = true, qt
 		owners, subjects = qt.Spec.Owners, qt.Spec.OwnerSubjects
 		budgetStop = budgetStopped(qt, is.IID)
 		switch q := qt.Status.Autopilot; {
@@ -346,7 +342,7 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 			pause = q.PausedReason
 		}
 	}
-	task, mr, err := ph.r.syncImplementTask(ctx, ph.gl, ph.gate, ph.project, ph.spec, is, ph.byIssue[is.IID], autopilot, pause, budgetStop, is.IID == ph.urgentIssue, ms, owners, subjects, ap, pilot,
+	task, mr, err := ph.r.syncImplementTask(ctx, ph.gl, ph.gate, ph.project, ph.spec, is, ph.byIssue[is.IID], autopilot, pause, budgetStop, is.IID == ph.urgentIssue, ms, owners, subjects, ap, ph.pilotOver(is),
 		ph.dependencyUpdateOf(is.IID))
 	if err != nil {
 		// Keep the existing task, so the cleanup below does not delete
@@ -363,13 +359,62 @@ func (ph issuePhases) implement(ctx context.Context, is gitlab.Issue) (*aiv1.Age
 	return task, mr, nil
 }
 
+// pilotOver is the pilot of the issue's milestone, or of the loose issues queue
+// that works on it; nil without one.
+func (p *projectPoll) pilotOver(is gitlab.Issue) *aiv1.AgentTask {
+	if is.Milestone != nil {
+		return p.pilots[is.Milestone.IID]
+	}
+	if _, it := p.queueItem(is.IID); it != nil && it.State == aiv1.AutopilotItemActive {
+		return p.findQueuePilot()
+	}
+	return nil
+}
+
 // questions syncs the questions of the issue's task.
 func (ph issuePhases) questions(ctx context.Context, is gitlab.Issue, task *aiv1.AgentTask) error {
 	var st *aiv1.AgentTask
 	if is.Milestone != nil {
 		st = ph.byMilestone[is.Milestone.IID]
 	}
-	return ph.r.syncQuestions(ctx, ph.gl, ph.spec, st, task)
+	return ph.r.syncQuestions(ctx, ph.gl, ph.spec, st, task, ph.pilotOver(is), ph.notWorkedOn(is))
+}
+
+// notWorkedOn is why the operator starts no work on the issue by itself: it was
+// skipped, it left the loose issues queue, or it waits for its turn there or on
+// autopilot. "" when it is worked on, or in no queue.
+func (p *projectPoll) notWorkedOn(is gitlab.Issue) string {
+	of := func(st *aiv1.AgentTask, on bool) string {
+		if st == nil || st.Status.Autopilot == nil {
+			return ""
+		}
+		items := st.Status.Autopilot.Items
+		if fix := st.Status.Autopilot.MainRedFix; fix != nil {
+			items = append(slices.Clone(items), *fix)
+		}
+		for _, it := range items {
+			switch {
+			case it.IID != is.IID:
+			case it.State == aiv1.AutopilotItemSkipped:
+				return "the issue is skipped"
+			case it.State == aiv1.AutopilotItemLeft:
+				return "the issue left the queue"
+			case it.State == aiv1.AutopilotItemPending && on:
+				return "the issue waits for its turn"
+			}
+		}
+		return ""
+	}
+	if is.Milestone != nil {
+		st := p.byMilestone[is.Milestone.IID]
+		return of(st, st != nil && st.Spec.Autopilot && !autopilotDone(st))
+	}
+	if is.IID == p.mainRed {
+		if why := of(p.lane, true); why != "" {
+			return why
+		}
+	}
+	return of(p.findQueueTask(), p.spec.LooseIssues.Enabled)
 }
 
 // runBlock blocks the issue while its run waits (a usage limit).
@@ -474,17 +519,23 @@ func (ph pilotPhase) run(ctx context.Context) {
 	issues, implTasks := ph.issues, ph.implTasks
 	// Prompts whose source resolved close, on the state the steps above
 	// left, before the pilots see them.
-	if err := r.syncOpenPrompts(ctx, gl, project, spec, specTasks, byMilestone, issues, implTasks); err != nil {
+	holders := slices.Clone(specTasks)
+	if ph.queueTask != nil {
+		holders = append(holders, ph.queueTask)
+	}
+	if err := r.syncOpenPrompts(ctx, gl, project, spec, holders, byMilestone, issues, implTasks); err != nil {
 		ph.errs = append(ph.errs, err)
 	}
-	if err := r.syncPilots(ctx, gl, project, spec, specTasks, lane, ph.queueTask, pilots, keep, issues, implTasks); err != nil {
+	if err := r.syncPilots(ctx, gl, project, spec, specTasks, lane, ph.queueTask, pilots, keep, issues, implTasks, ph.unread()); err != nil {
 		ph.errs = append(ph.errs, err)
 	}
 	if qt := ph.queueTask; qt != nil {
-		if err := r.syncQueuePilot(ctx, gl, project, spec, qt, ph.findQueuePilot(), ph.queueNotes, keep, issues, implTasks); err != nil {
+		if err := r.syncQueuePilot(ctx, gl, project, spec, qt, ph.findQueuePilot(), ph.queueNotes, keep, issues, implTasks, ph.unread()); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
+	// The agents' questions, now that every command of this poll was read.
+	ph.takeQuestions(ctx)
 	// The prompts' GitLab comments, once answers have their outcome.
 	for _, st := range specTasks {
 		tracking := trackingIssue(st, pilots[st.Spec.Milestone.IID])
@@ -492,6 +543,15 @@ func (ph pilotPhase) run(ctx context.Context) {
 			tracking = ap.TrackingIssueIID
 		}
 		if err := r.mirrorPrompts(ctx, gl, project, spec, st, tracking); err != nil {
+			ph.errs = append(ph.errs, err)
+		}
+	}
+	if qt := ph.queueTask; qt != nil {
+		err := r.skipClosedPrompts(ctx, qt)
+		if err == nil {
+			err = r.mirrorPrompts(ctx, gl, project, spec, qt, queueTracking(spec, qt))
+		}
+		if err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}

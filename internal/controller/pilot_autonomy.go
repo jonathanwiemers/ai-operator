@@ -62,17 +62,7 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 				left = append(left, a)
 				continue
 			}
-			key := problemOf(a, p, st, tasks)
-			t := triesOn(try, key, p.Trigger)
-			if a.Tool == "resume" && a.IssueIID == 0 {
-				t = try[key] // a stuck pause and a failed release have nothing in common
-			}
-			why := refuseTry(t, a, spec.Pilot.MaxTriesPerProblem)
-			if a.Tool == "resume" && why == "" {
-				if err := refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID); err != nil {
-					why = err.Error()
-				}
-			}
+			key, why := ownTry(spec, st, tasks, try, p, a)
 			if why != "" {
 				left, refused = append(left, a), append(refused, fmt.Sprintf("%s: %s", actionName(a), why))
 				continue
@@ -105,6 +95,24 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 		}
 	}
 	return rest, own, tries
+}
+
+// ownTry is the problem that action a of proposal p counts against, and why the
+// pilot may not run a on its own for it, "" when it may.
+func ownTry(spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, tries map[string]aiv1.PilotTries,
+	p aiv1.PilotProposal, a aiv1.PilotAction) (key, why string) {
+	key = problemOf(a, p, st, tasks)
+	t := triesOn(tries, key, p.Trigger)
+	if a.Tool == "resume" && a.IssueIID == 0 {
+		t = tries[key] // a stuck pause and a failed release have nothing in common
+	}
+	why = refuseTry(t, a, spec.Pilot.MaxTriesPerProblem)
+	if a.Tool == "resume" && why == "" {
+		if err := refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID); err != nil {
+			why = err.Error()
+		}
+	}
+	return key, why
 }
 
 // recommendedActions are the actions of the recommended option.
@@ -170,6 +178,8 @@ func (r *AgentProjectReconciler) switchAutonomy(ctx context.Context, spec aiv1.A
 // naming the prompt they were chosen on, if any.
 func proposalHow(p aiv1.PilotProposal) string {
 	switch {
+	case p.AcceptedBy == "" && p.Prompt != "":
+		return fmt.Sprintf("prompt %s, its recommended answer taken by the operator because no owner answered", p.Prompt)
 	case p.AcceptedBy == "":
 		return "on its own, audited on the tracking issue"
 	case p.Prompt != "":

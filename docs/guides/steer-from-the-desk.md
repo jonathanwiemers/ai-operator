@@ -234,7 +234,7 @@ tracking issue. The Desk logs who posted where, never the text.
 
 Every question to the owners is a prompt: from the pilot, from an agent,
 about the budget or about a red default branch. It has a number such as
-`Q5`, two to four options with one recommended, and, where you may write
+`Q5`, two to four options with at most one recommended, and, where you may write
 your own answer, a text box. A prompt with actions always has a "do
 nothing" option.
 

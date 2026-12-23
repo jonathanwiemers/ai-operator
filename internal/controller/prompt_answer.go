@@ -30,6 +30,9 @@ import (
 // its reply is "", the message is answered once the pilot has. On a
 // revisit prompt it becomes the option to revisit the decision with it,
 // without the pilot.
+// Via AnsweredViaTimeout the operator takes the option because no owner
+// answered (takePromptAnswers): who is "", the case has it as the operator's,
+// and its actions are the pilot's own, each counted as a try.
 func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
 	st, coord *aiv1.AgentTask, who string, msg int64, cmd chatcmd.Command, via string) (reply string, answered bool, err error) {
 	i := slices.IndexFunc(st.Status.Prompts, func(p aiv1.Prompt) bool { return p.ID == cmd.Prompt })
@@ -59,6 +62,18 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return reply, err == nil, err
 	}
 	if cmd.Text != "" {
+		// Before the pilot has it: the refinement goes once it is used, also
+		// when it brought no option.
+		if err := r.patchPrompts(ctx, st, func(list []aiv1.Prompt) []aiv1.Prompt {
+			for j := range list {
+				if list[j].ID == p.ID {
+					list[j].AnsweredInWords = true
+				}
+			}
+			return list
+		}); err != nil {
+			return "", false, err
+		}
 		reply, queued, err := r.queueRefine(ctx, coord, p, who, msg, cmd.Text)
 		if queued {
 			said()
@@ -87,7 +102,11 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		}
 	}
 	now := metav1.NewTime(r.now())
-	answer := aiv1.PromptAnswer{OptionID: o.ID, By: who, At: now, Via: via}
+	answer, closedBy := aiv1.PromptAnswer{OptionID: o.ID, By: who, At: now, Via: via}, aiv1.ResolvedByOwner
+	taken := via == aiv1.AnsweredViaTimeout
+	if taken {
+		answer.After, closedBy = &metav1.Duration{Duration: spec.Pilot.AnswerAfterOf()}, aiv1.ResolvedByOperator
+	}
 	// On the server's copy: it may have been answered or closed meanwhile.
 	refused := ""
 	if err := r.patchPrompts(ctx, st, func(list []aiv1.Prompt) []aiv1.Prompt {
@@ -96,7 +115,7 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 			if q := &list[j]; q.ID == p.ID {
 				if refused = answerRefused(*q, cmd); refused == "" {
 					q.State, q.Answer, q.ClosedAt = aiv1.PromptAnswered, &answer, &now
-					q.ClosedReason, q.ClosedBy = aiv1.ClosedAnswered, aiv1.ResolvedByOwner
+					q.ClosedReason, q.ClosedBy = aiv1.ClosedAnswered, closedBy
 				}
 			}
 		}
@@ -114,8 +133,13 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		return fmt.Sprintf("%s answered: %s.", p.ID, label), true, nil
 	}
 	did.Action = optionAction(o)
-	r.ownerActed(ctx, st, coord, p.Source.IssueIID, did)
-	if p.Source.Kind == aiv1.PromptMainHealth && p.Source.IssueIID != 0 {
+	if taken {
+		did.By = store.CaseByOperator
+		r.acted(st, p.Source.IssueIID, did)
+	} else {
+		r.ownerActed(ctx, st, coord, p.Source.IssueIID, did)
+	}
+	if !taken && p.Source.Kind == aiv1.PromptMainHealth && p.Source.IssueIID != 0 {
 		// What the pilot tried on the branch may count against the milestone.
 		if err := r.restartTries(ctx, st, coord, 0); err != nil {
 			log.FromContext(ctx).Info("the pilot's tries on the default branch do not start again", "prompt", p.ID, "error", err.Error())
@@ -126,7 +150,12 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 	// Tried again on a fresh copy: the answer is recorded, and appending to
 	// Accepted cannot run anything twice.
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) { ps.Accepted = append(ps.Accepted, accepted) })
+		err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
+			if taken {
+				accepted.Problems, ps.Tries, _ = ownTries(spec, st, tasks, ps.Tries, accepted, now.Time)
+			}
+			ps.Accepted = append(ps.Accepted, accepted)
+		})
 		if apierrors.IsConflict(err) {
 			if err := r.Get(ctx, client.ObjectKeyFromObject(coord), coord); err != nil {
 				return err
@@ -220,7 +249,10 @@ func answerRefused(p aiv1.Prompt, cmd chatcmd.Command) string {
 
 // answerBy names who answered p.
 func answerBy(p aiv1.Prompt) string {
-	if p.Answer == nil || p.Answer.By == "" {
+	switch a := p.Answer; {
+	case a != nil && a.Via == aiv1.AnsweredViaTimeout:
+		return "the operator"
+	case a == nil || a.By == "":
 		return "an owner"
 	}
 	return "@" + p.Answer.By

@@ -1036,12 +1036,17 @@ spec:
                       session once, from the run of its request on.
                     items:
                       description: |-
-                        PromptAnswerDelivery is an owner's answer to a needsInput prompt of the
+                        PromptAnswerDelivery is the answer to a needsInput prompt of the
                         implementer (Implement tasks), written by the operator after the owner
-                        check. The runner hands it to the agent's session as one user turn, once.
+                        check, or when it took the recommended option itself. The runner hands it to the agent's session as one user turn, once.
                       properties:
+                        after:
+                          description: After is how long no owner answered, for an
+                            answer via timeout.
+                          type: string
                         by:
-                          description: By is the owner's username.
+                          description: By is the owner's username, empty when the
+                            operator took the answer.
                           type: string
                         optionID:
                           description: |-
@@ -1064,6 +1069,15 @@ spec:
                         text:
                           description: Text is the owner's free text.
                           maxLength: 4000
+                          type: string
+                        via:
+                          description: |-
+                            Via is timeout when no owner answered and the operator took the
+                            recommended option; empty: an owner's answer.
+                          enum:
+                          - desk
+                          - gitlab
+                          - timeout
                           type: string
                       required:
                       - prompt
@@ -5170,13 +5184,20 @@ spec:
                     allowFreeText:
                       type: boolean
                     answer:
-                      description: PromptAnswer is an owner's answer to a prompt.
+                      description: |-
+                        PromptAnswer is the answer to a prompt: an owner's, or the recommended
+                        option the operator took (AnsweredViaTimeout).
                       properties:
+                        after:
+                          description: After is how long no owner answered, for an
+                            answer via timeout.
+                          type: string
                         at:
                           format: date-time
                           type: string
                         by:
-                          description: By is the owner who answered.
+                          description: By is the owner who answered, empty when the
+                            operator took the answer.
                           type: string
                         optionID:
                           description: OptionID is the chosen option, empty for a
@@ -5191,15 +5212,30 @@ spec:
                           description: Text is the owner's free text. Untrusted.
                           type: string
                         via:
-                          description: Via is where the answer came from.
+                          description: |-
+                            Via is where the answer came from; timeout: no owner answered, so the
+                            operator took the recommended option.
                           enum:
                           - desk
                           - gitlab
+                          - timeout
                           type: string
                       required:
                       - at
                       - by
                       type: object
+                    answerAt:
+                      description: |-
+                        AnswerAt is when the operator takes the recommended option unless an
+                        owner answers first; unset: the prompt waits for an owner. It says
+                        nothing once the prompt is closed.
+                      format: date-time
+                      type: string
+                    answeredInWords:
+                      description: |-
+                        AnsweredInWords: an owner wrote a free-text answer to it, whatever the
+                        pilot made of it, so the operator never takes its recommended option.
+                      type: boolean
                     closedAt:
                       format: date-time
                       type: string
@@ -6182,7 +6218,7 @@ spec:
                           type: boolean
                         options:
                           description: |-
-                            Options are 2 to 4 options without actions ("A".."D"), exactly one
+                            Options are 2 to 4 options without actions ("A".."D"), at most one
                             Recommended (the agent's default); none: free text only.
                           items:
                             description: PromptOption is one answer an owner can choose.

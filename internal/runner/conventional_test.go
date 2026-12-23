@@ -65,8 +65,8 @@ func TestImplementSchemaFor(t *testing.T) {
 	for _, c := range []struct {
 		name, got, sum string
 	}{
-		{"implement", implementSchemaFor(nil, false), "e3573de24b4c383d85b92d5653e2429262143d5a8380536b228d42ead2c035f8"},
-		{"step", implementStepSchemaFor(nil, false), "4dffdb5a91b7f5b5a44803d9a44c10bd38ac00a0313a6f6b5e5944311a168a2a"},
+		{"implement", implementSchemaFor(nil, false), "59750058da7726dd1beb7762b5aba6c72856a4003e38a6d08651ad00249038c1"},
+		{"step", implementStepSchemaFor(nil, false), "798ec865014ebf6e0864e23bdc1134da903dd3930d9681baa8a5a07dbf3b1fb3"},
 	} {
 		if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(c.got))); sum != c.sum {
 			t.Errorf("%s: the schema without Conventional Commits changed (sha256 %s)", c.name, sum)

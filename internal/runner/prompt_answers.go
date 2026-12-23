@@ -26,22 +26,33 @@ func promptAnswers(task *aiv1.AgentTask, st state, all bool) []aiv1.PromptAnswer
 }
 
 // buildPromptAnswers is one user turn with the answers: the owners' own
-// words, like an owner's instruction, not data.
+// words, like an owner's instruction, not data. An option the operator took
+// because no owner answered says so.
 func buildPromptAnswers(answers []aiv1.PromptAnswerDelivery) string {
 	var b strings.Builder
-	b.WriteString("## Answers to your questions\n\nThe owners answered; continue the work with their answers.")
+	b.WriteString("## Answers to your questions\n\n")
+	taken := func(a aiv1.PromptAnswerDelivery) bool { return a.Via == aiv1.AnsweredViaTimeout }
+	switch {
+	case !slices.ContainsFunc(answers, taken):
+		b.WriteString("The owners answered; continue the work with their answers.")
+	case slices.ContainsFunc(answers, func(a aiv1.PromptAnswerDelivery) bool { return !taken(a) }):
+		b.WriteString("The owners answered some of them; for the others your recommended option was taken. Continue the work with these answers.")
+	default:
+		b.WriteString("No owner answered in time, so your recommended options were taken; continue the work with them.")
+	}
 	for _, a := range answers {
 		b.WriteString("\n\nAnswer to your question " + a.Prompt)
 		if q := strings.TrimSpace(a.Question); q != "" {
 			fmt.Fprintf(&b, " (\"%s\")", q)
 		}
-		by := a.By
-		if by == "" {
-			by = "an owner"
-		} else {
-			by = "@" + by
+		switch {
+		case taken(a):
+			b.WriteString(" (" + aiv1.TakenByOperator(a.After) + "):")
+		case a.By == "":
+			b.WriteString(" from an owner:")
+		default:
+			b.WriteString(" from @" + a.By + ":")
 		}
-		b.WriteString(" from " + by + ":")
 		if l := strings.TrimSpace(a.OptionLabel); l != "" {
 			b.WriteString(" " + l)
 		}

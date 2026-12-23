@@ -2353,14 +2353,15 @@ export interface PromptOptionView {
   fromAnswer: boolean;
 }
 /**
- * PromptAnswerView is an owner's answer to a prompt.
+ * PromptAnswerView is the answer to a prompt: an owner's, or via timeout the
+ * recommended option the operator took (By is empty).
  */
 export interface PromptAnswerView {
   optionID?: string;
   text?: string;
   by: string;
   at: string;
-  via?: 'desk' | 'gitlab';
+  via?: 'desk' | 'gitlab' | 'timeout';
   /**
    * Outcome is the operator's markdown of what the chosen actions did.
    */

@@ -106,6 +106,7 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 		}
 		var pilotDenied []pilotNote
 		pilotDenied, unread = r.pilotIssueNotes(ctx, gl, project, spec, is, mr, task, issueNotes, mrNotes)
+		gate.unread = gate.unread || unread
 		denied = append(denied, pilotDenied...)
 		if created {
 			// Comments written before the task existed are context, not commands.

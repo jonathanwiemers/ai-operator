@@ -83,8 +83,8 @@ func TestQuestionDrafts(t *testing.T) {
 		store.Options[1].Label != "SQLite" || store.Options[1].Detail != "small" || store.Options[3].Label != "Files" {
 		t.Fatalf("empty labels go, four stay, the first default is the one: %+v", store)
 	}
-	if port := got[1]; !port.AllowFreeText || !slices.Equal(ids(port), []string{"A*", "B"}) {
-		t.Fatalf("without a default the first is recommended, free text by default: %+v", port)
+	if port := got[1]; !port.AllowFreeText || !slices.Equal(ids(port), []string{"A", "B"}) {
+		t.Fatalf("without a default none is recommended, free text by default: %+v", port)
 	}
 	if one := got[2]; one.Options != nil || !one.AllowFreeText {
 		t.Fatalf("fewer than 2 options: free text only: %+v", one)

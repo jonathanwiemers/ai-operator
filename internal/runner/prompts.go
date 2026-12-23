@@ -357,7 +357,7 @@ const implementSchemaTemplate = `{
               "properties": {
                 "label": {"type": "string", "description": "A few words."},
                 "detail": {"type": "string", "description": "One sentence: what it means."},
-                "default": {"type": "boolean", "description": "true on exactly one option: the one you would pick."}
+                "default": {"type": "boolean", "description": "true on the one option you would pick. It is taken when no owner answers in time, so set it on none when only an owner may decide."}
               }
             }
           },

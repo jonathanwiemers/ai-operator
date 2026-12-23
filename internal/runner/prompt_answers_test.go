@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -95,6 +97,21 @@ func TestPromptAnswersReachTheImplementerOnce(t *testing.T) {
 	if fresh.Resume != "" || strings.Count(fresh.Prompt, "## Answers to your questions") != 1 ||
 		!strings.Contains(fresh.Prompt, "Q5") || !strings.Contains(fresh.Prompt, "Q6") || !strings.Contains(fresh.Prompt, "Q7") {
 		t.Fatalf("fresh prompt after archiving: resume=%q\n%s", fresh.Resume, fresh.Prompt)
+	}
+}
+
+// The agent hears which options no owner chose.
+func TestPromptAnswersTakenByTheOperator(t *testing.T) {
+	taken := aiv1.PromptAnswerDelivery{Prompt: "Q5", Question: "Which database?", OptionLabel: "PostgreSQL",
+		Via: aiv1.AnsweredViaTimeout, After: &metav1.Duration{Duration: 2 * time.Hour}}
+	got := buildPromptAnswers([]aiv1.PromptAnswerDelivery{taken})
+	if !strings.Contains(got, "No owner answered in time") || strings.Contains(got, "The owners answered") || strings.Contains(got, "from an owner") ||
+		!strings.Contains(got, `Q5 ("Which database?") (taken by the operator, no owner answered within 2 h): PostgreSQL`) {
+		t.Fatalf("no owner is named:\n%s", got)
+	}
+	got = buildPromptAnswers([]aiv1.PromptAnswerDelivery{taken, {Prompt: "Q6", Text: "Drop it.", By: "bob"}})
+	if !strings.Contains(got, "The owners answered some of them") || !strings.Contains(got, "Q6 from @bob:\n\nDrop it.") {
+		t.Fatalf("mixed answers:\n%s", got)
 	}
 }
 

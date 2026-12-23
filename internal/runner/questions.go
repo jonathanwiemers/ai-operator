@@ -13,8 +13,9 @@ const maxQuestionOptions = 4
 
 // questionDrafts normalises the implementer's questions: the structured ones
 // first, then each prose question as free text only. A question keeps at
-// most maxQuestionOptions options without an empty label, exactly one of
-// them recommended (the first marked default, else the first); one with
+// most maxQuestionOptions options without an empty label, the first marked
+// default recommended; without one it recommends none, since the operator takes
+// a recommended option when no owner answers. One with
 // fewer than 2 becomes free text only. Texts are cut to the prompt bounds.
 // All are returned; the status keeps the first aiv1.MaxQuestionDrafts.
 func questionDrafts(a ImplementAnswer) []aiv1.QuestionDraft {
@@ -43,7 +44,7 @@ func questionDrafts(a ImplementAnswer) []aiv1.QuestionDraft {
 		}
 		for i := range d.Options {
 			d.Options[i].ID = string(rune('A' + i))
-			d.Options[i].Recommended = i == max(def, 0)
+			d.Options[i].Recommended = i == def
 		}
 		out = append(out, d)
 	}

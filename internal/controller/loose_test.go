@@ -218,7 +218,10 @@ func TestLoosePruneFinished(t *testing.T) {
 	}
 	items = append([]aiv1.AutopilotItem{{IID: 100, State: aiv1.AutopilotItemPending}}, items...)
 	items = append(items, aiv1.AutopilotItem{IID: 101, State: aiv1.AutopilotItemActive})
-	got := pruneFinished(items, maxLooseFinished)
+	if got := pruneFinished(items, maxLooseFinished, func(it aiv1.AutopilotItem) bool { return it.IID == 2 }); len(got) != 53 || got[1].IID != 2 {
+		t.Fatalf("a needed one stays too: %d items, %+v", len(got), got[:2])
+	}
+	got := pruneFinished(items, maxLooseFinished, func(aiv1.AutopilotItem) bool { return false })
 	if len(got) != 52 || got[0].IID != 100 || got[1].IID != 11 || got[50].IID != 60 || got[51].IID != 101 {
 		t.Fatalf("the newest 50 finished items and every open one stay, in order: %d items, %+v", len(got), got[:2])
 	}

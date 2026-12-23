@@ -167,15 +167,16 @@ func (r *AgentProjectReconciler) ensureQueuePilot(ctx context.Context, project *
 // queue is on and has a tracking issue, and runs its steps as syncPilots
 // runs a milestone pilot's: the comments on the tracking issue (notes, as
 // syncLoose read them; nil: none read in this poll), the Desk's commands, the
-// queue's events, warm, proposals, refinements, accepted actions and
-// deliveries. It never hears of
+// queue's events, warm, proposals, refinements, answers no owner
+// gave in time, accepted actions and deliveries. It never hears of
 // the default branch's health: that stays with the lane's pilot. Left out of
-// keep, the pilot is deleted by the cleanup.
+// keep, the pilot is deleted by the cleanup. While unread, or without notes, an
+// owner's comment may be unread, and no recommended answer is taken.
 func (r *AgentProjectReconciler) syncQueuePilot(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	qt, coord *aiv1.AgentTask, notes []gitlab.Note, keep map[string]bool, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask) error {
+	qt, coord *aiv1.AgentTask, notes []gitlab.Note, keep map[string]bool, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, unread bool) error {
 	tracking := queueTracking(spec, qt)
 	if tracking == 0 {
-		return nil
+		return wrapQueuePilot(r.takePromptAnswers(ctx, gl, project, spec, qt, nil, unread))
 	}
 	fresh := coord == nil
 	coord, err := r.ensureQueuePilot(ctx, project, qt, coord)
@@ -207,6 +208,7 @@ func (r *AgentProjectReconciler) syncQueuePilot(ctx context.Context, gl gitlab.A
 		},
 		func() error { _, err := r.postProposals(ctx, gl, project, spec, qt, coord, tracking); return err },
 		func() error { return r.consumeRefined(ctx, gl, project, spec, qt, coord) },
+		func() error { return r.takePromptAnswers(ctx, gl, project, spec, qt, coord, unread || notes == nil) },
 		func() error { return r.runAccepted(ctx, gl, project, spec, qt, coord, qt, tracking) },
 		func() error { return r.reportDeliveries(ctx, gl, spec, qt, coord, tracking, issues, tasks) },
 	}

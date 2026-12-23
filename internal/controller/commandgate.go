@@ -23,6 +23,9 @@ type commandGate struct {
 	desk bool
 	// ids maps an owner's username to their user ID, 0 if there is none.
 	ids map[string]int64
+	// unread: comments of this poll did not reach the pilot, so an owner may
+	// have said something nobody has acted on yet.
+	unread bool
 }
 
 func (r *AgentProjectReconciler) commandGate(gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) *commandGate {

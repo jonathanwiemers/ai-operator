@@ -744,6 +744,16 @@ type PilotSpec struct {
 	// +kubebuilder:default="2h"
 	// +optional
 	EscalateAfter *metav1.Duration `json:"escalateAfter,omitempty"`
+
+	// AnswerAfter: the operator takes the recommended option of a prompt no
+	// owner answered for this long: of an agent's questions, once every open
+	// one of the run recommends an option, unless Autonomy is propose; of a
+	// managing pilot's prompts only when it may run all of the option's
+	// actions on its own. The prompt says when. 0 switches it off, and so
+	// does an owner's "/pilot stop" for the milestone.
+	// +kubebuilder:default="2h"
+	// +optional
+	AnswerAfter *metav1.Duration `json:"answerAfter,omitempty"`
 }
 
 // EscalateAfterOf is EscalateAfter, DefaultPilotEscalateAfter when unset;
@@ -753,6 +763,15 @@ func (p PilotSpec) EscalateAfterOf() time.Duration {
 		return DefaultPilotEscalateAfter
 	}
 	return max(p.EscalateAfter.Duration, 0)
+}
+
+// AnswerAfterOf is AnswerAfter, DefaultPilotAnswerAfter when unset; 0 (off)
+// when set to 0 or less.
+func (p PilotSpec) AnswerAfterOf() time.Duration {
+	if p.AnswerAfter == nil {
+		return DefaultPilotAnswerAfter
+	}
+	return max(p.AnswerAfter.Duration, 0)
 }
 
 // StuckAfterOf is StuckAfter, DefaultPilotStuckAfter when unset or not

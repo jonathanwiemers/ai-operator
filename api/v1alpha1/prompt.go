@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -158,7 +160,12 @@ type PromptOption struct {
 	FromAnswer bool `json:"fromAnswer,omitempty"`
 }
 
-// PromptAnswer is an owner's answer to a prompt.
+// AnsweredViaTimeout is a prompt answer's via when no owner answered in time
+// and the operator took the recommended option (spec.pilot.answerAfter).
+const AnsweredViaTimeout = "timeout"
+
+// PromptAnswer is the answer to a prompt: an owner's, or the recommended
+// option the operator took (AnsweredViaTimeout).
 type PromptAnswer struct {
 	// OptionID is the chosen option, empty for a free-text answer.
 	// +optional
@@ -166,13 +173,17 @@ type PromptAnswer struct {
 	// Text is the owner's free text. Untrusted.
 	// +optional
 	Text string `json:"text,omitempty"`
-	// By is the owner who answered.
+	// By is the owner who answered, empty when the operator took the answer.
 	By string      `json:"by"`
 	At metav1.Time `json:"at"`
-	// Via is where the answer came from.
-	// +kubebuilder:validation:Enum=desk;gitlab
+	// Via is where the answer came from; timeout: no owner answered, so the
+	// operator took the recommended option.
+	// +kubebuilder:validation:Enum=desk;gitlab;timeout
 	// +optional
 	Via string `json:"via,omitempty"`
+	// After is how long no owner answered, for an answer via timeout.
+	// +optional
+	After *metav1.Duration `json:"after,omitempty"`
 	// Outcome is the operator's markdown of what the chosen actions did,
 	// set after they ran.
 	// +optional
@@ -205,12 +216,21 @@ type Prompt struct {
 	// posted; its context starts with what was tried.
 	// +optional
 	TriesUsed bool `json:"triesUsed,omitempty"`
+	// AnsweredInWords: an owner wrote a free-text answer to it, whatever the
+	// pilot made of it, so the operator never takes its recommended option.
+	// +optional
+	AnsweredInWords bool `json:"answeredInWords,omitempty"`
 	// +optional
 	State PromptState `json:"state,omitempty"`
 	// +optional
 	Answer *PromptAnswer `json:"answer,omitempty"`
 	// +optional
 	PostedAt *metav1.Time `json:"postedAt,omitempty"`
+	// AnswerAt is when the operator takes the recommended option unless an
+	// owner answers first; unset: the prompt waits for an owner. It says
+	// nothing once the prompt is closed.
+	// +optional
+	AnswerAt *metav1.Time `json:"answerAt,omitempty"`
 	// +optional
 	ClosedAt *metav1.Time `json:"closedAt,omitempty"`
 	// ClosedReason is why the prompt closed.
@@ -285,9 +305,9 @@ type PromptRefine struct {
 // MaxPromptAnswers bounds spec.source.promptAnswers.
 const MaxPromptAnswers = 5
 
-// PromptAnswerDelivery is an owner's answer to a needsInput prompt of the
+// PromptAnswerDelivery is the answer to a needsInput prompt of the
 // implementer (Implement tasks), written by the operator after the owner
-// check. The runner hands it to the agent's session as one user turn, once.
+// check, or when it took the recommended option itself. The runner hands it to the agent's session as one user turn, once.
 type PromptAnswerDelivery struct {
 	// Prompt is the prompt's id ("Q5").
 	Prompt string `json:"prompt"`
@@ -304,9 +324,17 @@ type PromptAnswerDelivery struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=4000
 	Text string `json:"text,omitempty"`
-	// By is the owner's username.
+	// By is the owner's username, empty when the operator took the answer.
 	// +optional
 	By string `json:"by,omitempty"`
+	// Via is timeout when no owner answered and the operator took the
+	// recommended option; empty: an owner's answer.
+	// +kubebuilder:validation:Enum=desk;gitlab;timeout
+	// +optional
+	Via string `json:"via,omitempty"`
+	// After is how long no owner answered, for an answer via timeout.
+	// +optional
+	After *metav1.Duration `json:"after,omitempty"`
 	// Request is the run request that delivers it.
 	Request int64 `json:"request"`
 }
@@ -414,6 +442,7 @@ func (p Prompt) Validate() error {
 	case p.Source.Kind == PromptNeedsInput && len(p.Options) == 0:
 	case producer < 2:
 		return fmt.Errorf("prompt has %d options, at least 2", producer)
+	case p.Source.Kind == PromptNeedsInput && recommended == 0: // the agent marked no default
 	case recommended != 1:
 		return fmt.Errorf("prompt has %d recommended options, want 1", recommended)
 	case p.Source.Kind != PromptNeedsInput && acting && !doNothing:
@@ -442,9 +471,34 @@ func (p Prompt) Option(id string) *PromptOption {
 	return nil
 }
 
+// TakenByOperator says that nobody answered for after (nil: not recorded), so
+// the operator took the recommended option.
+func TakenByOperator(after *metav1.Duration) string {
+	const taken = "taken by the operator, no owner answered "
+	if after == nil {
+		return taken + "in time"
+	}
+	d := after.Round(time.Second)
+	var parts []string
+	for _, u := range []struct {
+		of   time.Duration
+		name string
+	}{{time.Hour, "h"}, {time.Minute, "min"}, {time.Second, "s"}} {
+		if n := d / u.of; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, u.name))
+		}
+		d %= u.of
+	}
+	if len(parts) == 0 {
+		return taken + "in time"
+	}
+	return taken + "within " + strings.Join(parts, " ")
+}
+
 // OptionsDigest is a short digest of what the GitLab comment shows of the
 // options: id, label, detail, recommended and fromAnswer of each, in
-// order. Actions are not shown, so they are left out.
+// order, and AnswerAt when it is set. Actions are not shown, so they are
+// left out.
 func (p Prompt) OptionsDigest() string {
 	type shown struct {
 		ID, Label, Detail       string
@@ -455,8 +509,21 @@ func (p Prompt) OptionsDigest() string {
 		list[i] = shown{o.ID, o.Label, o.Detail, o.Recommended, o.FromAnswer}
 	}
 	b, _ := json.Marshal(list) // strings and bools: it cannot fail
+	if p.AnswerAt != nil {
+		b = p.AnswerAt.UTC().AppendFormat(b, time.RFC3339)
+	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:6])
+}
+
+// Recommended is the recommended option, nil if there is none.
+func (p Prompt) Recommended() *PromptOption {
+	for i := range p.Options {
+		if p.Options[i].Recommended {
+			return &p.Options[i]
+		}
+	}
+	return nil
 }
 
 // DoNothing is the first option without actions, nil if there is none.
@@ -476,7 +543,7 @@ const MaxQuestionDrafts = 5
 // by the runner: the operator makes a needsInput prompt of it. Untrusted.
 type QuestionDraft struct {
 	Question string `json:"question"`
-	// Options are 2 to 4 options without actions ("A".."D"), exactly one
+	// Options are 2 to 4 options without actions ("A".."D"), at most one
 	// Recommended (the agent's default); none: free text only.
 	// +optional
 	// +kubebuilder:validation:MaxItems=4

@@ -84,6 +84,7 @@ func TestPromptsOfAClosedIssueAreSuperseded(t *testing.T) {
 
 func TestProposalPromptsExpireAfterADay(t *testing.T) {
 	e := newManagedEnv(t)
+	e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Pilot.AnswerAfter = &metav1.Duration{} }) // nobody answers
 	st := e.task(specTaskName)
 	e.addPrompt(st, st, issuePrompt(aiv1.PromptProposal, 1))
 	e.addPrompt(st, st, issuePrompt(aiv1.PromptAssessment, 1))

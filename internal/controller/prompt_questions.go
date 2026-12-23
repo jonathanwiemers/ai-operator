@@ -35,11 +35,23 @@ func questionKey(run int32, i int) string {
 // newer run is requested (it would supersede them). st is the milestone's
 // spec task, whose counter gives the ids (nil: the task's own). The first
 // prompt of a run mentions the owners, unless notifications or the
-// autopilot say otherwise.
-func (r *AgentProjectReconciler) syncQuestions(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st, task *aiv1.AgentTask) error {
+// autopilot say otherwise. The open ones say when the operator answers them
+// (announceAnswers), unless notWorkedOn says why the issue is not worked on;
+// pilot is the one over the issue, nil without any.
+func (r *AgentProjectReconciler) syncQuestions(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st, task, pilot *aiv1.AgentTask, notWorkedOn string) error {
 	if err := r.showAnswers(ctx, task); err != nil {
 		return err
 	}
+	if err := r.postQuestions(ctx, gl, spec, st, task); err != nil || task.RunPending() {
+		return err // a requested run supersedes what is open
+	}
+	return r.announceAnswers(ctx, task, spec.Pilot.AnswerAfterOf(), func(p aiv1.Prompt) string {
+		return cmp.Or(notWorkedOn, waitsForOwner(spec, task, pilot, nil, p))
+	})
+}
+
+// postQuestions makes the prompts of syncQuestions.
+func (r *AgentProjectReconciler) postQuestions(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st, task *aiv1.AgentTask) error {
 	run := task.Status.Run
 	if run.LastResult != aiv1.RunResultNeedsInput || task.RunPending() || task.Spec.Issue == nil {
 		return nil
@@ -86,7 +98,8 @@ func questionPrompt(task *aiv1.AgentTask, d aiv1.QuestionDraft, key string) (aiv
 	return p, check() == nil
 }
 
-// answerQuestion handles an owner's answer cmd, given by who in the Desk, to
+// answerQuestion handles an owner's answer cmd, given by who in the Desk, or
+// the recommended option the operator takes (takeAnswers, who is ""), to
 // a needsInput prompt of the Implement task: it appends the answer to
 // spec.source.promptAnswers for the run that delivers it, in memory (the
 // caller saves it). It returns the reply and whether that run is due: no
@@ -153,7 +166,10 @@ func (r *AgentProjectReconciler) showAnswers(ctx context.Context, task *aiv1.Age
 				d := delivery(answers, q.ID)
 				q.State, q.ClosedAt = aiv1.PromptAnswered, &now
 				q.ClosedReason, q.ClosedBy = aiv1.ClosedAnswered, aiv1.ResolvedByOwner
-				q.Answer = &aiv1.PromptAnswer{OptionID: d.OptionID, Text: d.Text, By: d.By, At: now, Via: "desk"}
+				q.Answer = &aiv1.PromptAnswer{OptionID: d.OptionID, Text: d.Text, By: d.By, At: now, Via: cmp.Or(d.Via, "desk"), After: d.After}
+				if d.Via == aiv1.AnsweredViaTimeout {
+					q.ClosedBy = aiv1.ResolvedByOperator
+				}
 				shown = append(shown, q.ID)
 			}
 		}
@@ -176,7 +192,10 @@ func delivery(answers []aiv1.PromptAnswerDelivery, id string) *aiv1.PromptAnswer
 }
 
 func deliveryBy(d aiv1.PromptAnswerDelivery) string {
-	if d.By == "" {
+	switch {
+	case d.Via == aiv1.AnsweredViaTimeout:
+		return "the operator"
+	case d.By == "":
 		return "an owner"
 	}
 	return "@" + d.By

@@ -125,7 +125,8 @@ func (r *AgentProjectReconciler) pilotIssueNotes(ctx context.Context, gl gitlab.
 
 // pilot hands the comments on the tracking issue of an autopilot milestone
 // to its pilot, and returns the pilot's task (nil without one, or when it
-// cannot be read).
+// cannot be read). Comments that did not reach it, also as it is only created
+// later in this poll, are gate.unread.
 func (a *autopilot) pilot(ctx context.Context, notes []gitlab.Note) *aiv1.AgentTask {
 	_, coord, err := a.r.milestoneTasks(ctx, a.project, &gitlab.Milestone{IID: a.st.Spec.Milestone.IID})
 	if err == nil {
@@ -133,6 +134,9 @@ func (a *autopilot) pilot(ctx context.Context, notes []gitlab.Note) *aiv1.AgentT
 	}
 	if err != nil {
 		a.log.Info("could not hand comments to the pilot", "error", err.Error())
+	}
+	if err != nil || coord == nil && trackingIssue(a.st, nil) != 0 {
+		a.gate.unread = true
 	}
 	return coord
 }
@@ -383,14 +387,18 @@ func (r *AgentProjectReconciler) ensurePilot(ctx context.Context, project *aiv1.
 // issue, reads the tracking issues "/pilot coordinate" opened (the
 // autopilot's are read by autopilot) and wakes the pilots for the events of
 // their milestones, those of the default branch's health only for lane's.
-// Pilots left out of keep are deleted.
+// Pilots left out of keep are deleted. While unread, an owner's comment may be
+// unread, and no recommended answer is taken.
 func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	specTasks []*aiv1.AgentTask, lane, queue *aiv1.AgentTask, pilots map[int64]*aiv1.AgentTask, keep map[string]bool, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask) error {
+	specTasks []*aiv1.AgentTask, lane, queue *aiv1.AgentTask, pilots map[int64]*aiv1.AgentTask, keep map[string]bool, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, unread bool) error {
 	var errs []error
 	for _, st := range specTasks {
 		coord := pilots[st.Spec.Milestone.IID]
 		tracking := trackingIssue(st, coord)
 		if tracking == 0 {
+			if err := r.takePromptAnswers(ctx, gl, project, spec, st, nil, unread); err != nil {
+				errs = append(errs, fmt.Errorf("prompts of %s: %w", pilotOf(st), err))
+			}
 			// No pilot, or its autopilot is done: a pilot left is deleted
 			// below, once its retrospective is on the spec task. Until
 			// then it takes the Desk's drafts only; nothing wakes it for
@@ -464,6 +472,9 @@ func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, 
 			}
 			if err == nil {
 				err = r.consumeRefined(ctx, gl, project, spec, st, coord)
+			}
+			if err == nil {
+				err = r.takePromptAnswers(ctx, gl, project, spec, st, coord, unread)
 			}
 			if err == nil {
 				err = r.runAccepted(ctx, gl, project, spec, st, coord, queue, tracking)

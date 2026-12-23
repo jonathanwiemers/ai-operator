@@ -55,6 +55,7 @@ const (
 	DefaultPilotTries           = 3
 	DefaultPilotStuckAfter      = 30 * time.Minute
 	DefaultPilotEscalateAfter   = 2 * time.Hour
+	DefaultPilotAnswerAfter     = 2 * time.Hour
 	DefaultWebhookFallback      = 10 * time.Minute
 	DefaultWebhookSilence       = 30 * time.Minute
 	DefaultReleaseMinInterval   = 15 * time.Minute

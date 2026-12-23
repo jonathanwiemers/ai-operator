@@ -14,12 +14,14 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
+	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
 
 // The GitLab mirror of the prompts: every prompt is one comment of the bot
 // on its source (its merge request, its issue, else the milestone's
 // tracking issue), edited when the prompt closes and when the options of
-// an open one change (the pilot's "From your answer" option); an answer
+// an open one change (the pilot's "From your answer" option) or the time the
+// operator takes the recommended one; an answer
 // gets one reply too. mirrorPrompts compares each prompt's State with
 // MirroredState and the digest of its options with MirroredOptions, so
 // every producer and every answer path is mirrored without code of its
@@ -48,6 +50,24 @@ func (r *AgentProjectReconciler) mirrorPrompts(ctx context.Context, gl gitlab.AP
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// skipClosedPrompts counts the closed prompts of holder without a comment as
+// mirrored: the loose issues queue's from before it had comments, which nobody
+// needs to hear of any more.
+func (r *AgentProjectReconciler) skipClosedPrompts(ctx context.Context, holder *aiv1.AgentTask) error {
+	old := func(p aiv1.Prompt) bool { return p.State.Closed() && p.MirroredState == "" && p.PostedNoteID == 0 }
+	if !slices.ContainsFunc(holder.Status.Prompts, old) {
+		return nil
+	}
+	return r.patchPrompts(ctx, holder, func(list []aiv1.Prompt) []aiv1.Prompt {
+		for i := range list {
+			if q := &list[i]; old(*q) {
+				q.MirroredState, q.MirroredOptions = q.State, q.OptionsDigest()
+			}
+		}
+		return list
+	})
 }
 
 // optionsChanged reports whether p is open and its comment shows other
@@ -217,7 +237,8 @@ func supersededBy(list []aiv1.Prompt, p aiv1.Prompt) string {
 }
 
 // promptBody is the comment of p: its state once it is closed, the
-// question, the inert context, the options and the Desk link, then
+// question, the inert context, the options, when the operator takes the
+// recommended one (answerAtLine) and the Desk link, then
 // extra (the letter hint while open, the mention only in a new comment)
 // and the marker. A body over limit loses the end of the context and
 // options, never the link or the marker.
@@ -233,7 +254,7 @@ func promptBody(p aiv1.Prompt, link, newer, extra string, limit int) string {
 	if len(p.Options) > 0 {
 		b.WriteString("\n\n" + optionList(p))
 	}
-	tail := "\n\n" + deskLine(link, p.State.Closed()) + extra + "\n\n" + promptMarker(p)
+	tail := "\n\n" + answerAtLine(p) + deskLine(link, p.State.Closed()) + extra + "\n\n" + promptMarker(p)
 	return fitNote(b.String(), tail, link, limit)
 }
 
@@ -252,7 +273,7 @@ func stateLine(p aiv1.Prompt, newer string) string {
 		if a == nil {
 			return "✅ Answered"
 		}
-		s := fmt.Sprintf("✅ Answered by `@%s` %s", inertLine(a.By, 100), answeredVia(a))
+		s := "✅ Answered " + answeredVia(a)
 		if o := p.Option(a.OptionID); o != nil {
 			return s + ": " + inertLine(o.Label, aiv1.MaxPromptOptionLabel)
 		}
@@ -311,11 +332,26 @@ func closedCause(r aiv1.PromptClosedReason) string {
 	return ""
 }
 
+// answeredVia is who answered and where, or that nobody did in time.
 func answeredVia(a *aiv1.PromptAnswer) string {
-	if a.Via == "gitlab" {
-		return "in GitLab"
+	by := fmt.Sprintf("by `@%s` ", inertLine(a.By, 100))
+	switch a.Via {
+	case aiv1.AnsweredViaTimeout:
+		return "(" + aiv1.TakenByOperator(a.After) + ")"
+	case "gitlab":
+		return by + "in GitLab"
 	}
-	return "in the Desk"
+	return by + "in the Desk"
+}
+
+// answerAtLine says which option of open prompt p the operator takes and
+// when, "" when it waits for an owner.
+func answerAtLine(p aiv1.Prompt) string {
+	o := p.Recommended()
+	if p.State != aiv1.PromptOpen || p.AnswerAt == nil || o == nil {
+		return ""
+	}
+	return fmt.Sprintf("⏳ Unless an owner answers first, the operator takes **%s** at %s.\n\n", o.ID, timefmt.UTCMinute(p.AnswerAt.Time))
 }
 
 // supersededReason says why p no longer applies, as far as the prompt
@@ -389,7 +425,7 @@ func deskLine(link string, closed bool) string {
 func answerReply(p aiv1.Prompt, limit int) string {
 	a := p.Answer
 	var b strings.Builder
-	fmt.Fprintf(&b, "✅ **%s** answered by `@%s` %s", p.ID, inertLine(a.By, 100), answeredVia(a))
+	fmt.Fprintf(&b, "✅ **%s** answered %s", p.ID, answeredVia(a))
 	if o := p.Option(a.OptionID); o != nil {
 		fmt.Fprintf(&b, ": **%s** %s", o.ID, inertLine(o.Label, aiv1.MaxPromptOptionLabel))
 	}

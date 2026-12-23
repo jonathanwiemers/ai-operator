@@ -166,7 +166,11 @@ func (a *autopilot) syncQueue(ctx context.Context, coord *aiv1.AgentTask) error 
 		a.ap.Phase = aiv1.AutopilotRunning
 	}
 	a.ap.MaxParallel = a.spec.LooseIssues.Parallel()
-	a.ap.Items = pruneFinished(a.ap.Items, maxLooseFinished)
+	a.ap.Items = pruneFinished(a.ap.Items, maxLooseFinished, func(it aiv1.AutopilotItem) bool {
+		// While a question of its agent is open: it waits because the issue left.
+		t := a.tasks[it.IID]
+		return it.State == aiv1.AutopilotItemLeft && t != nil && len(openQuestions(t)) > 0
+	})
 	if err := a.loadQueueIssues(ctx); err != nil {
 		return err
 	}
@@ -278,16 +282,16 @@ func newestFinished(items []aiv1.AutopilotItem, n int) []int {
 	return done[:min(n, len(done))]
 }
 
-// pruneFinished keeps every unfinished item and the newest n finished ones,
-// in their order.
-func pruneFinished(items []aiv1.AutopilotItem, n int) []aiv1.AutopilotItem {
+// pruneFinished keeps every unfinished item, the newest n finished ones and
+// those needed says, in their order.
+func pruneFinished(items []aiv1.AutopilotItem, n int, needed func(aiv1.AutopilotItem) bool) []aiv1.AutopilotItem {
 	keep := map[int]bool{}
 	for _, i := range newestFinished(items, n) {
 		keep[i] = true
 	}
 	var out []aiv1.AutopilotItem
 	for i, it := range items {
-		if !finished(it) || keep[i] {
+		if !finished(it) || keep[i] || needed(it) {
 			out = append(out, it)
 		}
 	}

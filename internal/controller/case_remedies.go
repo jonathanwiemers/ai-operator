@@ -16,24 +16,26 @@ import (
 
 // pilotDid records action j of proposal p, which ran, on the case of the issue
 // it counts against: the pilot's own with its note as the hint, else that of
-// the owner who accepted p. An owner's answer to a prompt is recorded already
-// (answerPrompt). coord is the pilot of st.
+// the owner who accepted p. The answer to a prompt, an owner's or the
+// operator's, is recorded already (answerPrompt). coord is the pilot of st.
 func (r *AgentProjectReconciler) pilotDid(ctx context.Context, st, coord *aiv1.AgentTask, p aiv1.PilotProposal, j int) {
+	if p.Prompt != "" {
+		return
+	}
 	a := p.Actions[j]
 	source := ownerMessageID(p)
-	if p.Source == "" && p.Prompt == "" && p.ID == 0 {
+	if p.Source == "" && p.ID == 0 {
 		source = fmt.Sprintf("acted/%d", r.now().UnixNano()) // it runs once, so nothing repeats the key
 	}
 	did := store.CaseAction{Key: fmt.Sprintf("pilot/%s/%s/%s/%d", coord.Namespace, coord.Name, source, j), Action: a.Tool}
 	iid := triedIssue(a, p.Trigger)
-	switch {
-	case p.AcceptedBy == "":
+	if p.AcceptedBy == "" {
 		did.By, did.Hint = store.CaseByPilot, a.Note
 		r.acted(st, iid, did)
-	case p.Prompt == "":
-		did.Actor, did.Hint = p.AcceptedBy, cmp.Or(a.Text, problemWords(coord, p))
-		r.ownerActed(ctx, st, coord, iid, did)
+		return
 	}
+	did.Actor, did.Hint = p.AcceptedBy, cmp.Or(a.Text, problemWords(coord, p))
+	r.ownerActed(ctx, st, coord, iid, did)
 }
 
 // problemWords is what the owner wrote in the problem chat request p comes

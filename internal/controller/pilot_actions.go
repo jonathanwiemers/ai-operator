@@ -613,37 +613,8 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 	}
 	accepted, opened := ps.Accepted, slices.Clone(ps.OpenedIssues)
 	errs := make([][]error, len(accepted))
-	limit := r.gitLabLimitOf(project)
 	for i, p := range accepted {
-		errs[i] = make([]error, len(p.Actions))
-		for j, a := range p.Actions {
-			if errs[i][j] = validAction(a, st, tasks, opened); errs[i][j] == nil {
-				errs[i][j] = validRetry(a, tasks, limit)
-			}
-			if errs[i][j] == nil && a.Tool == "fixFlaky" {
-				_, errs[i][j] = checkFlaky(ctx, gl, spec, project.Status.BotUserID, project.Status.MainHealth, a.IssueIID, flakyMilestone(spec, st), p.AcceptedBy != "")
-			} else if errs[i][j] == nil && a.Tool == "retryPipeline" {
-				errs[i][j] = checkRetryPipeline(project.Status.MainHealth, a.PipelineID)
-			} else if errs[i][j] == nil && a.Tool == "rebase" {
-				// Refused before it runs, so its try is refunded.
-				errs[i][j] = checkRebaseRemedy(ctx, gl, spec, st, tasks[a.IssueIID], a.IssueIID)
-			}
-			if errs[i][j] == nil && p.AcceptedBy == "" && a.Tool == "editSpec" {
-				errs[i][j] = errors.New("a spec edit needs an owner's yes")
-			} else if errs[i][j] == nil && p.AcceptedBy == "" && a.Tool == "setTier" {
-				errs[i][j] = errors.New("a tier change needs an owner's yes")
-			} else if errs[i][j] == nil && p.AcceptedBy == "" && (slices.Contains(ownerTools, a.Tool) || slices.Contains(answerTools, a.Tool)) {
-				errs[i][j] = fmt.Errorf("`%s` needs an owner's answer", a.Tool)
-			} else if errs[i][j] == nil && p.AcceptedBy == "" && spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged {
-				errs[i][j] = errors.New("the pilot proposes now (`/pilot stop` or `pilot.autonomy`)")
-			} else if errs[i][j] == nil && p.AcceptedBy == "" && a.Tool == "resume" {
-				errs[i][j] = refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID)
-			} else if errs[i][j] == nil && a.Tool == "openIssue" {
-				opened = append(opened, titleKey(a.Title))
-			} else if errs[i][j] == nil && (a.Tool == "unskip" || a.Tool == "markDone" || queueIssue(st, a)) {
-				errs[i][j] = checkOpenIssue(ctx, gl, spec, st, a.IssueIID)
-			}
-		}
+		errs[i] = r.checkAccepted(ctx, gl, project, spec, st, coord, tasks, &opened, p.Actions, p.AcceptedBy)
 	}
 	if err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
 		ps.Accepted, ps.OpenedIssues = nil, opened
@@ -653,6 +624,7 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 	}
 	var failed []string
 	var acted []aiv1.PilotActed
+	giveBack := false                      // a try of a prompt's answer no owner gave
 	var notes []func() string              // the outcomes, once the tries are settled
 	late := make([][]error, len(accepted)) // of the actions that failed without effect
 	for i, p := range accepted {
@@ -678,6 +650,7 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 			}
 			if requested := (runRequestedError{}); !refused && !errors.As(errs[i][j], &requested) {
 				late[i][j] = errs[i][j]
+				giveBack = giveBack || p.AcceptedBy == "" && errs[i][j] != nil
 			}
 			if requested := (runRequestedError{}); errs[i][j] == nil || errors.As(errs[i][j], &requested) {
 				r.pilotDid(ctx, st, coord, p, j)
@@ -709,7 +682,7 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 			return b.String() + "\n" + strings.Join(lines, "\n")
 		})
 	}
-	if len(failed) == 0 && len(acted) == 0 {
+	if len(failed) == 0 && len(acted) == 0 && !giveBack {
 		return nil
 	}
 	err = r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
@@ -725,6 +698,57 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 		}
 	}
 	return err
+}
+
+// checkAccepted checks each of actions right before they run, accepted by an
+// owner (by) or by nobody (""): what only an owner may choose is refused then,
+// and everything while the pilot does not manage. The issues they open join
+// opened.
+func (r *AgentProjectReconciler) checkAccepted(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
+	st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, opened *[]string, actions []aiv1.PilotAction, by string) []error {
+	limit := r.gitLabLimitOf(project)
+	check := func(a aiv1.PilotAction) error {
+		err := validAction(a, st, tasks, *opened)
+		if err == nil {
+			err = validRetry(a, tasks, limit)
+		}
+		if err != nil {
+			return err
+		}
+		switch a.Tool {
+		case "fixFlaky":
+			_, err = checkFlaky(ctx, gl, spec, project.Status.BotUserID, project.Status.MainHealth, a.IssueIID, flakyMilestone(spec, st), by != "")
+		case "retryPipeline":
+			err = checkRetryPipeline(project.Status.MainHealth, a.PipelineID)
+		case "rebase":
+			// Refused before it runs, so its try is refunded.
+			err = checkRebaseRemedy(ctx, gl, spec, st, tasks[a.IssueIID], a.IssueIID)
+		}
+		switch {
+		case err != nil:
+			return err
+		case by == "" && a.Tool == "editSpec":
+			return errors.New("a spec edit needs an owner's yes")
+		case by == "" && a.Tool == "setTier":
+			return errors.New("a tier change needs an owner's yes")
+		case by == "" && (slices.Contains(ownerTools, a.Tool) || slices.Contains(answerTools, a.Tool)):
+			return fmt.Errorf("`%s` needs an owner's answer", a.Tool)
+		case by == "" && spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged:
+			return errors.New("the pilot proposes now (`/pilot stop` or `pilot.autonomy`)")
+		case by == "" && a.Tool == "resume":
+			return refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID)
+		case a.Tool == "openIssue":
+			*opened = append(*opened, titleKey(a.Title))
+		case a.Tool == "unskip" || a.Tool == "markDone" || queueIssue(st, a):
+			return checkOpenIssue(ctx, gl, spec, st, a.IssueIID)
+		}
+		return nil
+	}
+	errs := make([]error, len(actions))
+	for j, a := range actions {
+		errs[j] = check(a)
+	}
+	return errs
 }
 
 // pilotActed is the log entry of a proposal runAccepted ran without a
