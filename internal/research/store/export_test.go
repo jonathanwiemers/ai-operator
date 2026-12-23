@@ -129,3 +129,10 @@ func SetMaxTimelineIssues(t interface{ Cleanup(func()) }, n int) {
 	maxTimelineIssues = n
 	t.Cleanup(func() { maxTimelineIssues = old })
 }
+
+// LessonCasesQuery is the SQL and arguments LessonCases runs, for EXPLAIN
+// tests.
+func LessonCasesQuery(p ProjectKey, since time.Time) (string, []any) {
+	st := lessonCasesSQL(p, since)
+	return st.sql, st.args
+}

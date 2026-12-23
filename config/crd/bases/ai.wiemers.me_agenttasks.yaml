@@ -3529,6 +3529,7 @@ spec:
                           - reviewCallsPerIssue
                           - fixCallsPerIssue
                           - needsInputPerMilestone
+                          - ownerCasesPerMilestone
                           - costPerMergedLine
                           type: string
                         target:

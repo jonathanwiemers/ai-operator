@@ -59,8 +59,9 @@ waiting command, an ended run and a due one the cap does not hold.
 `internal/lessons` builds the evidence of a project's lessons run in Go, so
 no agent picks it. `Build` reads the last 90 days (`Window`) behind the
 small `Source` interface: `Store.LessonEvidence`
-(`internal/research/store/lesson_evidence.go`, one batch) and
-`Store.VersionMetrics`. The items are of six kinds:
+(`internal/research/store/lesson_evidence.go`, one batch),
+`Store.LessonCases` (`lesson_cases.go`) and `Store.VersionMetrics`. The items
+are of seven kinds:
 
 | Kind | From | One item per |
 |---|---|---|
@@ -68,6 +69,7 @@ small `Source` interface: `Store.LessonEvidence`
 | `question` | `history_events`, `prompt.posted` of kind `needsInput` | question |
 | `revisit` | the same, of kind `revisit` | prompt |
 | `problem` | `desk_problems` | cause |
+| `case` | `pilot_cases` and `pilot_case_actions` | kind and fingerprint |
 | `ciJob` | `history_events`, `ci` in state `Failed` or `Fixing` | job name |
 | `followUp` | `desk_follow_ups`, at the time of the retrospective | follow-up |
 
@@ -76,6 +78,15 @@ latest time. Its text is one line, shortened, followed by what the operator
 knows: the blocking count, the answer or the state. A free-text answer shows
 as `free text`, as the history does not keep it. A prompt finds its answer
 by the event key, which all events of one prompt share up to the state.
+
+A `case` item says how many of the cases an owner handled, the 5 most used
+hints with how often each was given and worked, and the actions that worked
+without a hint. Its text has up to 1000 bytes instead of 400, and each hint up
+to 200; when that is too much, all hints are cut alike. Hints are untrusted. A
+cited one is copied with its item into the proposal and the issue. Cases of the
+loose issues queue have no milestone, so they do not count towards the 3.
+`problem` items stay next to the cases, as they reach back before the first
+case.
 
 Items are ordered newest first and numbered `E1` to `En`. The JSON has at
 most 60 KB (`MaxBytes`); above it, the oldest items are left out. The
@@ -180,6 +191,7 @@ happened outside the range; research calls never count.
 | `reviewCallsPerIssue` | calls of kind `review` | merged issues |
 | `fixCallsPerIssue` | calls of kind `fix` | merged issues |
 | `needsInputPerMilestone` | `prompt.posted` events of kind `needsInput`, of issues with a milestone | milestones of the merged issues |
+| `ownerCasesPerMilestone` | rows of `pilot_cases` an owner handled: of merged issues with a milestone, and of these milestones themselves (no issue) when they opened in the range | milestones of the merged issues |
 | `costPerMergedLine` | cost of all calls | lines added and deleted by `implement` calls |
 
 - **Baseline:** the 30 days before the accept, stored with the claim.
@@ -189,7 +201,11 @@ happened outside the range; research calls never count.
   project, also when the issue landed in the operator's. The UI computes it on
   each read of `GET /api/v1/lessons` and shows it from 5 merged issues on.
 
-A zero denominator gives no value.
+A zero denominator gives no value. `ownerCasesPerMilestone` leaves out issues
+that merged before the database held cases, i.e. before the migration that
+creates `pilot_cases` ran (`lessonCasesSince`): they would count as needing no
+owner. So a baseline soon after that upgrade covers less than 30 days, or has
+no value.
 
 ## The Desk
 

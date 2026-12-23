@@ -58,6 +58,36 @@ func (f *lessonFixture) insert(t *testing.T, s *store.Store) {
 	}
 }
 
+// lessonCaseRow is a closed case, of the shop unless project is set. Without
+// a milestone it is of the loose issues queue, without an issue the
+// milestone's own.
+type lessonCaseRow struct {
+	project   store.ProjectKey
+	ms, issue int64
+	at        time.Time
+	by        string
+	gone      bool
+}
+
+func insertLessonCases(t *testing.T, s *store.Store, rows []lessonCaseRow) {
+	t.Helper()
+	for i, r := range rows {
+		p, exp := r.project, time.Now().Add(24*time.Hour)
+		if p == (store.ProjectKey{}) {
+			p = shop
+		}
+		if r.gone {
+			exp = time.Now().Add(-time.Hour)
+		}
+		if _, err := s.Pool().Exec(t.Context(), `INSERT INTO pilot_cases (key, namespace, project, milestone_iid, queue, issue_iid,
+				kind, opened_at, closed_at, handled_by, expires_at)
+			VALUES ($1, $2, $3, nullif($4::bigint, 0), $4::bigint = 0, nullif($5::bigint, 0), 'ciRed', $6, $6, $7, $8)`,
+			fmt.Sprintf("case/%d", i), p.Namespace, p.Name, r.ms, r.issue, r.at, r.by, exp); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func checkFigure(t *testing.T, what string, got store.LessonFigure, value float64, issues, milestones int64) {
 	t.Helper()
 	if got.Value == nil || math.Abs(*got.Value-value) > 1e-9 || got.Issues != issues || got.Milestones != milestones {
@@ -131,6 +161,29 @@ func TestLessonFigure(t *testing.T) {
 	f.finding(shop, 1, true, before)
 	f.findings[len(f.findings)-1].ExpiresAt = now.Add(-time.Hour)
 	f.insert(t, owner)
+	casesSince(t, owner, from.Add(-24*time.Hour))
+	insertLessonCases(t, owner, []lessonCaseRow{
+		// #1 counts whole, also a case from before the range. The milestone's
+		// own cases count when they opened in the range.
+		{ms: 4, issue: 1, at: from.Add(-time.Hour), by: "owner"},
+		{ms: 4, issue: 1, at: before, by: "owner"},
+		{ms: 5, issue: 2, at: before, by: "owner"},
+		{ms: 5, at: before, by: "owner"},
+		{ms: 5, at: from.Add(-time.Hour), by: "owner"},
+		{ms: 6, issue: 12, at: since, by: "owner"},
+		{ms: 6, at: accept, by: "owner"},
+		{ms: 6, at: before, by: "owner"},
+		// Not counted: handled by others, loose, unmerged, a milestone
+		// without a merged issue, expired, another project.
+		{ms: 4, issue: 1, at: before, by: "pilot"},
+		{ms: 4, issue: 1, at: before, by: "operator"},
+		{issue: 3, at: before, by: "owner"},
+		{ms: 4, issue: 9, at: before, by: "owner"},
+		{ms: 7, at: before, by: "owner"},
+		{ms: 4, issue: 1, at: before, by: "owner", gone: true},
+		{project: blog, ms: 4, issue: 1, at: before, by: "owner"},
+		{project: blog, ms: 4, at: before, by: "owner"},
+	})
 
 	for _, c := range []struct {
 		metric        string
@@ -140,6 +193,7 @@ func TestLessonFigure(t *testing.T) {
 		{"reviewCallsPerIssue", 4.0 / 3, 1.0 / 2},
 		{"fixCallsPerIssue", 2.0 / 3, 3.0 / 2},
 		{"needsInputPerMilestone", 3.0 / 2, 1},
+		{"ownerCasesPerMilestone", 4.0 / 2, 2},
 		{"costPerMergedLine", 6.0 / 200, 2.0 / 40},
 	} {
 		got, err := s.LessonFigure(t.Context(), shop, c.metric, from, accept, now)
@@ -166,8 +220,9 @@ func TestLessonFigureNoDivisor(t *testing.T) {
 	f.event(blog, 0, 1, 1, "merged", now.Add(-time.Hour))
 	f.call(blog, 1, "review", now.Add(-time.Hour), 2, 0)
 	f.insert(t, s)
+	casesSince(t, s, now.Add(-2*time.Hour))
 	for metric, valued := range map[string]bool{"blockingFindingsPerIssue": true, "reviewCallsPerIssue": true, "fixCallsPerIssue": true,
-		"needsInputPerMilestone": false, "costPerMergedLine": false} {
+		"needsInputPerMilestone": false, "ownerCasesPerMilestone": false, "costPerMergedLine": false} {
 		got, err := s.LessonFigure(t.Context(), shop, metric, now.Add(-store.LessonBaselineFor), now, now)
 		if err != nil || got != (store.LessonFigure{}) {
 			t.Errorf("%s without issues = %+v, %v", metric, got, err)
@@ -176,6 +231,44 @@ func TestLessonFigureNoDivisor(t *testing.T) {
 		if err != nil || (got.Value != nil) != valued || got.Issues != 1 || got.Milestones != 0 {
 			t.Errorf("%s of a loose issue = %+v, %v, want a value: %v", metric, got, err, valued)
 		}
+	}
+}
+
+// casesSince makes at the time the database began to hold cases.
+func casesSince(t *testing.T, owner *store.Store, at time.Time) {
+	t.Helper()
+	tag, err := owner.Pool().Exec(t.Context(), `UPDATE schema_migrations SET applied_at = $1 WHERE version = 20261223160848`, at)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("%v, %v", tag, err)
+	}
+}
+
+// TestLessonOwnerCasesSinceRecording: what merged before there were cases
+// does not lower the figure, and a range before then has none.
+func TestLessonOwnerCasesSinceRecording(t *testing.T) {
+	owner := storetest.New(t)
+	s := asReader(t, owner)
+	now := time.Now().UTC().Truncate(time.Second)
+	at := func(days int) time.Time { return now.Add(time.Duration(days) * 24 * time.Hour) }
+	f := &lessonFixture{exp: at(1)}
+	f.event(shop, 1, 1, 1, "merged", at(-20))
+	f.event(shop, 2, 2, 2, "merged", at(-15))
+	f.event(shop, 3, 3, 3, "merged", at(-5))
+	f.insert(t, owner)
+	insertLessonCases(t, owner, []lessonCaseRow{{ms: 3, issue: 3, at: at(-6), by: "owner"}, {ms: 3, issue: 3, at: at(-5), by: "owner"}})
+	casesSince(t, owner, at(-10))
+	figure := func(metric string, to time.Time) store.LessonFigure {
+		t.Helper()
+		got, err := s.LessonFigure(t.Context(), shop, metric, at(-30), to, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	checkFigure(t, "cases", figure("ownerCasesPerMilestone", now), 2, 1, 1)
+	checkFigure(t, "questions", figure("needsInputPerMilestone", now), 0, 3, 3)
+	if got := figure("ownerCasesPerMilestone", at(-10)); got != (store.LessonFigure{}) {
+		t.Errorf("before the first case = %+v", got)
 	}
 }
 

@@ -31,7 +31,8 @@ const (
 
 // Metrics are the figures a proposal may name.
 var Metrics = []aiv1.LessonMetric{aiv1.LessonMetricBlockingFindings, aiv1.LessonMetricReviewCalls,
-	aiv1.LessonMetricFixCalls, aiv1.LessonMetricNeedsInput, aiv1.LessonMetricCostPerLine}
+	aiv1.LessonMetricFixCalls, aiv1.LessonMetricNeedsInput, aiv1.LessonMetricOwnerCases,
+	aiv1.LessonMetricCostPerLine}
 
 // PromptRoles are the roles with a built-in prompt, which an operator
 // proposal names as "prompt:<role>".

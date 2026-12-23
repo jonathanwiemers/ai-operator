@@ -52,7 +52,7 @@ const (
 )
 
 // LessonMetric is the figure a proposal should move.
-// +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;costPerMergedLine
+// +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;ownerCasesPerMilestone;costPerMergedLine
 type LessonMetric string
 
 const (
@@ -60,6 +60,7 @@ const (
 	LessonMetricReviewCalls      LessonMetric = "reviewCallsPerIssue"
 	LessonMetricFixCalls         LessonMetric = "fixCallsPerIssue"
 	LessonMetricNeedsInput       LessonMetric = "needsInputPerMilestone"
+	LessonMetricOwnerCases       LessonMetric = "ownerCasesPerMilestone"
 	LessonMetricCostPerLine      LessonMetric = "costPerMergedLine"
 )
 

@@ -22,16 +22,21 @@ var (
 
 // fakeSource returns fixed rows and records what was asked for.
 type fakeSource struct {
-	rows                    []store.LessonRow
-	versions                store.VersionMetrics
-	evidenceErr, versionErr error
-	since                   time.Time
-	query                   store.CostQuery
+	rows                             []store.LessonRow
+	cases                            []store.LessonCaseGroup
+	versions                         store.VersionMetrics
+	evidenceErr, caseErr, versionErr error
+	since                            time.Time
+	query                            store.CostQuery
 }
 
 func (f *fakeSource) LessonEvidence(_ context.Context, _ store.ProjectKey, since time.Time) ([]store.LessonRow, error) {
 	f.since = since
 	return f.rows, f.evidenceErr
+}
+
+func (f *fakeSource) LessonCases(context.Context, store.ProjectKey, time.Time) ([]store.LessonCaseGroup, error) {
+	return f.cases, f.caseErr
 }
 
 func (f *fakeSource) VersionMetrics(_ context.Context, q store.CostQuery) (store.VersionMetrics, error) {
@@ -193,7 +198,7 @@ func TestLessonBuildEvidenceBar(t *testing.T) {
 
 func TestLessonBuildSourceErrors(t *testing.T) {
 	boom := errors.New("boom")
-	for _, f := range []*fakeSource{{evidenceErr: boom}, {versionErr: boom}} {
+	for _, f := range []*fakeSource{{evidenceErr: boom}, {caseErr: boom}, {versionErr: boom}} {
 		if d, err := Build(t.Context(), f, shop, now); d != nil || !errors.Is(err, boom) {
 			t.Errorf("Build = %+v, %v; want boom", d, err)
 		}

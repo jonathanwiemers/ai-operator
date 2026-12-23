@@ -22,6 +22,7 @@ const (
 	lessonReviewCalls      = "reviewCallsPerIssue"
 	lessonFixCalls         = "fixCallsPerIssue"
 	lessonNeedsInput       = "needsInputPerMilestone"
+	lessonOwnerCases       = "ownerCasesPerMilestone"
 	lessonCostPerLine      = "costPerMergedLine"
 )
 
@@ -48,9 +49,22 @@ var lessonFigureParts = map[string][2]string{
 	lessonNeedsInput: {`(SELECT count(*) FROM history_events p JOIN merged m USING (issue_iid)
 			WHERE p.namespace = $1 AND p.project = $2 AND p.kind = 'prompt.posted' AND p.data->>'promptKind' = 'needsInput'
 				AND p.expires_at > $5 AND m.milestone_iid IS NOT NULL)`, lessonMilestones},
+	// The cases an owner handled: those of the merged issues, whole, and those
+	// of their milestones themselves (without an issue) that opened in the
+	// range. Loose issues count as little as above.
+	lessonOwnerCases: {`(SELECT count(*) FROM pilot_cases c
+			WHERE c.namespace = $1 AND c.project = $2 AND c.handled_by = 'owner' AND c.expires_at > $5
+				AND (c.issue_iid IN (SELECT issue_iid FROM merged WHERE milestone_iid IS NOT NULL)
+					OR c.issue_iid IS NULL AND c.opened_at >= $3 AND c.opened_at < $4
+						AND c.milestone_iid IN (SELECT milestone_iid FROM merged)))`, lessonMilestones},
 	lessonCostPerLine: {`(SELECT coalesce(sum(cost_usd), 0) FROM calls)`,
 		`(SELECT coalesce(sum(lines), 0) FROM calls WHERE kind = 'implement')`},
 }
+
+// lessonCasesSince is when the database began to hold cases: when the
+// migration that creates pilot_cases ran. The history reaches further back,
+// and what merged before then would count as needing no owner.
+const lessonCasesSince = `(SELECT applied_at FROM schema_migrations WHERE version = 20261223160848)`
 
 const (
 	lessonIssues     = `(SELECT count(*) FROM merged)`
@@ -64,9 +78,13 @@ func lessonFigureSQL(p ProjectKey, metric string, from, to, now time.Time) (stri
 	if !ok {
 		return "", nil, false
 	}
+	since := `$3`
+	if metric == lessonOwnerCases {
+		since = `greatest($3, ` + lessonCasesSince + `)`
+	}
 	return `WITH merged AS MATERIALIZED (
 			SELECT issue_iid, max(milestone_iid) AS milestone_iid FROM history_events
-			WHERE namespace = $1 AND project = $2 AND at >= $3 AND at < $4 AND kind = 'merged' AND issue_iid > 0
+			WHERE namespace = $1 AND project = $2 AND at >= ` + since + ` AND at < $4 AND kind = 'merged' AND issue_iid > 0
 				AND expires_at > $5
 			GROUP BY issue_iid
 		), calls AS (
@@ -81,8 +99,9 @@ func lessonFigureSQL(p ProjectKey, metric string, from, to, now time.Time) (stri
 
 // LessonFigure returns the project's metric over the issues merged in
 // [from, to). An issue merged more than once counts once; all its findings,
-// prompts and calls count, also those outside the range, research calls
-// never.
+// prompts, cases and calls count, also those outside the range, research
+// calls never. The figure of ownerCasesPerMilestone leaves out what merged
+// before the database held cases.
 func (s *Store) LessonFigure(ctx context.Context, p ProjectKey, metric string, from, to, now time.Time) (LessonFigure, error) {
 	sql, args, ok := lessonFigureSQL(p, metric, from, to, now)
 	if !ok {

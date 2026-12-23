@@ -88,12 +88,14 @@ evidence from at least 3 milestones.
 | Agent question | What an agent had to ask, and the option you chose. "free text" stands for an answer in your own words. |
 | Revisited decision | A [decision](../concepts/glossary.md#decision) an owner changed. |
 | Problem | A cause that held an issue or paused a milestone. |
+| Case | A problem or question that stopped the work: how often an owner handled it, the hints that were given, and what worked. Cases on loose issues do not count towards the 3 milestones. |
 | Failing CI job | A job that failed on the agents' merge requests. |
 | Follow-up | A follow-up of a [retrospective](../concepts/glossary.md#retrospective), and what became of it. |
 
 Open a few of the links before you decide: do they show the same problem, and
-would the new text have prevented it? The texts come from agents, issues and
-comments. When a proposal holds invisible characters, the page writes them
+would the new text have prevented it? The texts come from agents, issues,
+comments and hints. A hint that a proposal cites also shows in the issue that
+opens when you accept. When a proposal holds invisible characters, the page writes them
 out and warns you, as they can hide instructions.
 
 ## Accept or dismiss
@@ -155,11 +157,16 @@ every metric:
 | Review calls per issue | Calls of the reviewers. |
 | Fix calls per issue | Calls that fixed review findings. |
 | Agent questions per milestone | Questions agents had to ask, on issues with a milestone. |
+| Cases that needed an owner per milestone | Problems and questions an owner handled, on issues with a milestone and on the milestones themselves. |
 | Cost per merged line | What the merged issues' calls cost, for each line the implementer wrote for them. |
 
 - **"waiting for the merge"**: the issue has not merged yet.
 - **"too early"**: fewer than 5 issues have merged since.
 - **"no data"**: there was nothing to count, for example no milestone.
+
+The operator records cases only since the release that added them. *Cases that
+needed an owner per milestone* leaves out issues that merged before you
+upgraded to it.
 
 **A change to the operator's prompts takes effect only with its next
 release,** once your cluster runs it. *After* still counts from the merge, so

@@ -31,6 +31,9 @@ const (
 	maxFigures = 20
 	// maxText and maxAnswer bound an item's text and its answer, in bytes.
 	maxText, maxAnswer = 400, 200
+	// maxCase bounds a case item's text in bytes, maxCause the cause in it and
+	// maxHint each hint. It has more room, as the hints are the evidence.
+	maxCase, maxCause, maxHint = 1000, 250, 200
 )
 
 // ErrNotEnoughEvidence is Build's error when the items span fewer than
@@ -86,6 +89,7 @@ type Figures struct {
 // Source is where Build reads the evidence: the research store.
 type Source interface {
 	LessonEvidence(ctx context.Context, p store.ProjectKey, since time.Time) ([]store.LessonRow, error)
+	LessonCases(ctx context.Context, p store.ProjectKey, since time.Time) ([]store.LessonCaseGroup, error)
 	VersionMetrics(ctx context.Context, q store.CostQuery) (store.VersionMetrics, error)
 }
 
@@ -98,6 +102,10 @@ func Build(ctx context.Context, source Source, project store.ProjectKey, now tim
 	if err != nil {
 		return nil, fmt.Errorf("lesson evidence: %w", err)
 	}
+	cases, err := source.LessonCases(ctx, project, d.From)
+	if err != nil {
+		return nil, fmt.Errorf("lesson cases: %w", err)
+	}
 	versions, err := source.VersionMetrics(ctx, store.CostQuery{Projects: []store.ProjectKey{project}, From: d.From, To: d.To})
 	if err != nil {
 		return nil, fmt.Errorf("version metrics: %w", err)
@@ -105,6 +113,11 @@ func Build(ctx context.Context, source Source, project store.ProjectKey, now tim
 	d.Prompts, d.Guides = figures(versions.Prompts), figures(versions.Guides)
 	for _, r := range rows {
 		d.Items = append(d.Items, item(r))
+	}
+	// The problems stay next to the cases: they reach back before the first
+	// case.
+	for _, g := range cases {
+		d.Items = append(d.Items, caseItem(g))
 	}
 	slices.SortFunc(d.Items, func(a, b Item) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Text, b.Text),
@@ -163,6 +176,42 @@ func item(r store.LessonRow) Item {
 	// Copied without nil: the JSON has [] for none.
 	return Item{Kind: r.Kind, Text: text, Count: r.Count, Milestones: append([]int64{}, r.Milestones...),
 		Issues: append([]int64{}, r.Issues...), At: r.At.UTC()}
+}
+
+// caseItem is a group of cases as an item without a ref. When the text is too
+// long, its hints are cut shorter, so that none is lost.
+func caseItem(g store.LessonCaseGroup) Item {
+	text := caseText(g, maxHint)
+	for n := maxHint - 10; len(text) > maxCase && n > 0; n -= 10 {
+		text = caseText(g, n)
+	}
+	return Item{Kind: store.LessonCase, Text: line(text, maxCase), Count: g.Count, Milestones: append([]int64{}, g.Milestones...),
+		Issues: append([]int64{}, g.Issues...), At: g.At.UTC()}
+}
+
+// caseText is what stopped the work, how often an owner handled it, and what
+// was tried, with at most n bytes of each hint.
+func caseText(g store.LessonCaseGroup, n int) string {
+	text := g.Kind
+	if cause := line(g.Cause, maxCause); cause != "" {
+		text += ": " + cause
+	}
+	text += fmt.Sprintf(" → an owner handled %d of %d", g.Owner, g.Count)
+	for i, h := range g.Hints {
+		sep := ", "
+		if i == 0 {
+			sep = "; hints: "
+		}
+		text += fmt.Sprintf("%s“%s” (used %d×, %d× by an owner, worked %d×)", sep, line(h.Text, n), h.Used, h.Owner, h.Worked)
+	}
+	for i, r := range g.Remedies {
+		sep := ", "
+		if i == 0 {
+			sep = "; worked without a hint: "
+		}
+		text += fmt.Sprintf("%s%s %d×", sep, r.Action, r.Worked)
+	}
+	return text
 }
 
 // outcome is how a prompt ended.

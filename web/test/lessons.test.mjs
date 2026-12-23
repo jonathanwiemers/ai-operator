@@ -18,14 +18,17 @@ test('lessonFigures: money, milestones and nothing to divide by', () => {
   const before = (metric, baseline) => lessonFigures({ state: 'accepted', metric, baseline }).before
   assert.equal(before('costPerMergedLine', { value: 0.0421, issues: 9, milestones: 3 }), '$0.042 over 9 issues, in the 30 days before')
   assert.equal(before('needsInputPerMilestone', { value: 2, issues: 9, milestones: 3 }), '2 over 3 milestones, in the 30 days before')
+  assert.equal(before('ownerCasesPerMilestone', { value: 0.5, issues: 9, milestones: 2 }), '0.5 over 2 milestones, in the 30 days before')
   assert.equal(before('fixCallsPerIssue', { issues: 0, milestones: 0 }), 'no data (0 issues), in the 30 days before')
   assert.equal(before('fixCallsPerIssue', undefined), 'not recorded')
 })
 
 test('labels: an unknown metric or evidence kind shows as it is', () => {
   assert.equal(metricLabel('fixCallsPerIssue'), 'Fix calls per issue')
+  assert.equal(metricLabel('ownerCasesPerMilestone'), 'Cases that needed an owner per milestone')
   assert.equal(metricLabel('later'), 'later')
   assert.equal(evidenceLabel({ kind: 'ciJob' }), 'Failing CI job')
+  assert.equal(evidenceLabel({ kind: 'case' }), 'Case')
   assert.equal(evidenceLabel({ kind: 'later' }), 'later')
 })
 

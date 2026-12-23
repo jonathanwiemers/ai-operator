@@ -19,6 +19,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
+	"github.com/jonathanwiemers/ai-operator/internal/lessons"
 )
 
 const lessonsDigest = `{"items": [{"ref": "E1", "kind": "finding", "text": "Missing test", "count": 2, "milestones": [1, 2]}, {"ref": "E2", "kind": "ciJob", "text": "lint", "count": 1, "milestones": [3]}]}`
@@ -212,6 +213,30 @@ func TestLessonsRunKeepsAWrittenResult(t *testing.T) {
 	})
 	if st := e.step(t, true); len(e.engine.calls) != 0 || st.Run.Summary != "0 proposals, 2 dropped: a; b" || st.Run.ObservedRunRequest != 3 {
 		t.Fatalf("%d calls, %+v", len(e.engine.calls), st.Run)
+	}
+}
+
+// TestLessonsSchemaMetrics: the answer's schema allows the metrics Check does.
+func TestLessonsSchemaMetrics(t *testing.T) {
+	var schema struct {
+		Properties struct {
+			Proposals struct {
+				Items struct {
+					Properties struct {
+						Metric struct{ Enum []aiv1.LessonMetric }
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(lessonsSchema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got := schema.Properties.Proposals.Items.Properties.Metric.Enum; !slices.Equal(got, lessons.Metrics) {
+		t.Errorf("schema has %q, Check takes %q", got, lessons.Metrics)
+	}
+	if !strings.Contains(lessonsSystemPrompt, "cause that owners solved again and again with the same hint") {
+		t.Error("the prompt does not point at repeated hints")
 	}
 }
 

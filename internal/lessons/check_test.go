@@ -49,6 +49,7 @@ func TestLessonCheckOneProposal(t *testing.T) {
 		"why over its limit":              {mutate: func(p *P) { p.Why = strings.Repeat("x", MaxWhy+1) }, want: "why has 1001"},
 		"no metric":                       {mutate: func(p *P) { p.Metric = "" }, want: "no metric"},
 		"unknown metric":                  {mutate: func(p *P) { p.Metric = "happiness" }, want: `unknown metric "happiness"`},
+		"the metric of the cases":         {mutate: func(p *P) { p.Metric = aiv1.LessonMetricOwnerCases }},
 		"no target":                       {mutate: func(p *P) { p.Target = "" }, want: "no target"},
 		"unknown target":                  {mutate: func(p *P) { p.Target = "cluster" }, want: `unknown target "cluster"`},
 		"no files":                        {mutate: func(p *P) { p.Files = nil }, want: "names no files"},

@@ -33,6 +33,7 @@ const metricLabels: Record<LessonRow['metric'], string> = {
   reviewCallsPerIssue: 'Review calls per issue',
   fixCallsPerIssue: 'Fix calls per issue',
   needsInputPerMilestone: 'Agent questions per milestone',
+  ownerCasesPerMilestone: 'Cases that needed an owner per milestone',
   costPerMergedLine: 'Cost per merged line',
 }
 export const metricLabel = (m: LessonRow['metric']): string => metricLabels[m] ?? m
@@ -44,6 +45,7 @@ const evidenceKinds: Record<string, string> = {
   question: 'Agent question',
   revisit: 'Revisited decision',
   problem: 'Problem',
+  case: 'Case',
   ciJob: 'Failing CI job',
   followUp: 'Follow-up',
 }
@@ -53,7 +55,7 @@ const count = (n: number, one: string) => `${n} ${plural(n, one)}`
 
 // figureText is a figure with what it was measured over: "1.8 over 12 issues".
 function figureText(metric: LessonRow['metric'], f: LessonFigure): string {
-  const over = metric === 'needsInputPerMilestone' ? count(f.milestones, 'milestone') : count(f.issues, 'issue')
+  const over = metric === 'needsInputPerMilestone' || metric === 'ownerCasesPerMilestone' ? count(f.milestones, 'milestone') : count(f.issues, 'issue')
   if (f.value == null) return `no data (${over})`
   const value = metric === 'costPerMergedLine' ? `$${f.value.toFixed(f.value < 1 ? 3 : 2)}` : String(Number(f.value.toFixed(2)))
   return `${value} over ${over}`
