@@ -70,6 +70,8 @@ may build and run the tests, and answers three questions:
    the same?
 3. If other dependencies must move too, is that feasible?
 
+The assessment of a Claude Code CLI update names model switches in a "Model change:" line.
+
 The operator then sets one verdict, using the first rule that fits:
 
 | Verdict | When |

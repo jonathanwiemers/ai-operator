@@ -77,6 +77,38 @@ func TestAssessPrompt(t *testing.T) {
 	if q := buildDependencyAssessPrompt(assessInput{}); !strings.Contains(q, "The head has no pipeline.") || !strings.Contains(q, "None.") {
 		t.Errorf("no pipeline, no other MRs:\n%s", q)
 	}
+	if strings.Contains(p, "Model change:") || strings.Contains(p, "Claude model aliases") {
+		t.Errorf("a zod update must not ask for model aliases:\n%s", p)
+	}
+}
+
+func TestAssessPromptNamesClaudeModelChanges(t *testing.T) {
+	wants := []string{
+		"Claude model aliases",
+		"Model change: `<alias>` → <model id>",
+		"Model change: none",
+	}
+	check := func(t *testing.T, p string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(p, want) {
+				t.Errorf("the prompt misses %q:\n%s", want, p)
+			}
+		}
+	}
+	byTitle := buildDependencyAssessPrompt(assessInput{
+		MR: aiv1.DependencyEntry{MR: 90, Title: "chore(deps): update dependency @anthropic-ai/claude-code to v2.1.354", SourceBranch: "renovate/claude-code-2.x"},
+	})
+	check(t, byTitle)
+	byGroup := buildDependencyAssessPrompt(assessInput{
+		MR: aiv1.DependencyEntry{MR: 91, Title: "Update claude code CLI", SourceBranch: "renovate/claude-code-cli"},
+	})
+	check(t, byGroup)
+	byDiff := buildDependencyAssessPrompt(assessInput{
+		MR:   aiv1.DependencyEntry{MR: 92, Title: "chore(deps): bump the agent image pin", SourceBranch: "renovate/agent-image"},
+		Diff: "### Dockerfile.agent\n\n-ARG CLAUDE_CODE_VERSION=2.1.353\n+ARG CLAUDE_CODE_VERSION=2.1.354\n",
+	})
+	check(t, byDiff)
 }
 
 // assessEngine answers an assess call with answer at cost, or fails.
