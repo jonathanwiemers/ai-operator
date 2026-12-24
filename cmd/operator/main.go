@@ -205,6 +205,7 @@ func main() {
 		LessonsOperatorProject: aiv1.NormalizeProject(lessonsOperatorProject),
 		Version:                version,
 		Research:               researchDB.Host != "",
+		Jobs:                   jobClients != nil,
 		MaxUsagePercent:        int32(agentMaxUsagePercent), // #nosec G115 -- checked to be 1 to 100 at start
 		DeskURL:                deskURL,
 		Logs:                   podLogs,
@@ -293,14 +294,20 @@ func main() {
 	}
 
 	if jobClients != nil {
-		if err := (&controller.AgentJobReconciler{
+		agentJobs := &controller.AgentJobReconciler{
 			Client:               mgr.GetClient(),
 			APIReader:            mgr.GetAPIReader(),
 			Scheme:               mgr.GetScheme(),
 			Clients:              *jobClients,
 			DefaultAgentImage:    defaultAgentImage,
 			DefaultAgentLogLevel: aiv1.LogLevel(agentLogLevel),
-		}).SetupWithManager(mgr); err != nil {
+			HistoryRetention:     historyRetention,
+			Pricing:              prices,
+		}
+		if researchSetup != nil { // a nil *Database in DB would not be a nil interface
+			agentJobs.DB = researchSetup
+		}
+		if err := agentJobs.SetupWithManager(mgr); err != nil {
 			setupLog.Error(err, "unable to create controller", "controller", "AgentJob")
 			os.Exit(1)
 		}

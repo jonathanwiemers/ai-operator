@@ -447,6 +447,58 @@ func TestResearchUsageReachesTheProject(t *testing.T) {
 	}
 }
 
+func TestProjectSyncCountsJobs(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	job := func(name, project string, percent int32, limits ...aiv1.UsageLimit) *aiv1.AgentJob {
+		j := newJob(name, "paintbox")
+		j.Spec.ProjectRef = project
+		j.Status = aiv1.AgentJobStatus{UsageLimits: limits, EngineUsage: []aiv1.EngineUsage{{Engine: aiv1.EngineClaude,
+			ObservedAt: metav1.NewTime(now), Windows: []aiv1.UsageWindow{{Name: "seven_day", Percent: percent}}}}}
+		return j
+	}
+	limit := func(engine aiv1.Engine, until time.Duration) aiv1.UsageLimit {
+		return aiv1.UsageLimit{Engine: engine, Until: metav1.NewTime(now.Add(until)), Deferred: true}
+	}
+	for _, on := range []bool{true, false} {
+		t.Run("jobs="+strconv.FormatBool(on), func(t *testing.T) {
+			e := newProjectEnv(t)
+			e.r.Jobs = on
+			e.r.Client = interceptor.NewClient(e.c.(client.WithWatch), interceptor.Funcs{
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*aiv1.AgentJobList); ok && !on {
+						t.Error("without jobs the project must not list jobs")
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			for _, j := range []*aiv1.AgentJob{
+				job("a", "shop", 82, limit(aiv1.EngineClaude, time.Hour), limit(aiv1.EngineCursor, -time.Minute)),
+				job("b", "elsewhere", 99, limit(aiv1.EngineCursor, time.Hour)),
+			} {
+				if err := e.c.Create(e.ctx, j); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.reconcile()
+
+			p := mustGet[aiv1.AgentProject](t, e.c, types.NamespacedName{Namespace: ns, Name: "shop"})
+			usage, limits := p.Status.EngineUsage, p.Status.UsageLimits
+			if !on {
+				if len(usage) != 0 || len(limits) != 0 {
+					t.Errorf("engineUsage %+v, usageLimits %+v, want none", usage, limits)
+				}
+				return
+			}
+			if len(usage) != 1 || usage[0].Windows[0].Percent != 82 {
+				t.Errorf("engineUsage = %+v, want claude at 82 %%", usage)
+			}
+			if len(limits) != 1 || limits[0].Engine != aiv1.EngineClaude || !limits[0].Until.Time.Equal(now.Add(time.Hour)) || limits[0].Deferred {
+				t.Errorf("usageLimits = %+v, want claude for an hour only", limits)
+			}
+		})
+	}
+}
+
 func TestFallbacksValidCondition(t *testing.T) {
 	var project aiv1.AgentProject
 	spec := project.Spec.WithDefaults()

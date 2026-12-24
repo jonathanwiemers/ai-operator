@@ -157,7 +157,7 @@ func TestJobRunsAndReports(t *testing.T) {
 		// A finished job stays as it is, also when cancelled.
 		e.cancel("a")
 		e.now = t0.Add(time.Hour)
-		if res := e.reconcile("a"); res.RequeueAfter != 0 {
+		if res := e.reconcile("a"); res.RequeueAfter != 23*time.Hour+time.Minute {
 			t.Errorf("requeue %v", res.RequeueAfter)
 		}
 		e.wantPhase("a", tc.phase, tc.wantText)
@@ -430,4 +430,126 @@ func TestJobStaleCopyDoesNotStart(t *testing.T) {
 		t.Error("a stale copy is looked at again")
 	}
 	e.wantPhase("a", aiv1.JobPhaseCancelled, "cancelled")
+}
+
+// reportCalls simulates the runner reporting success with two calls, the
+// second without a known cost.
+func (e *jobEnv) reportCalls(name string) {
+	e.t.Helper()
+	j := e.job(name)
+	orig := j.DeepCopy()
+	j.Status.Outcome = aiv1.JobOutcomeSucceeded
+	j.Status.Calls = []aiv1.AgentCall{
+		{Seq: 1, At: metav1.NewTime(t0), Kind: aiv1.CallKindJob, Role: "job", Engine: aiv1.EngineClaude,
+			InputTokens: 10, CostUSD: "0.1200", CostSource: aiv1.CostReported},
+		{Seq: 2, Kind: aiv1.CallKindJob, Role: "job", Engine: aiv1.EngineClaude, CostSource: aiv1.CostUnknown},
+	}
+	if err := e.c.Status().Patch(e.ctx, j, client.MergeFrom(orig)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *jobEnv) exists(name string) bool {
+	e.t.Helper()
+	err := e.c.Get(e.ctx, types.NamespacedName{Namespace: ns, Name: name}, &aiv1.AgentJob{})
+	if client.IgnoreNotFound(err) != nil {
+		e.t.Fatal(err)
+	}
+	return err == nil
+}
+
+func TestJobCallsAreRecordedOnce(t *testing.T) {
+	e := startedJob(t)
+	db := newFakeResearchDB(false)
+	e.r.DB, e.r.HistoryRetention = db, 30*24*time.Hour
+	e.reportCalls("a")
+	e.reconcile("a")
+	e.wantPhase("a", aiv1.JobPhaseSucceeded, "succeeded")
+
+	// Neither a database that is not ready nor one that fails is an error.
+	if res := e.reconcile("a"); res.RequeueAfter != jobCallsRetry || e.job("a").Status.CallsRecorded {
+		t.Errorf("not ready: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
+	}
+	close(db.ready)
+	db.callsErr = errors.New("connection reset")
+	if res := e.reconcile("a"); res.RequeueAfter != jobCallsRetry || e.job("a").Status.CallsRecorded {
+		t.Errorf("insert error: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
+	}
+	e.wantPhase("a", aiv1.JobPhaseSucceeded, "succeeded")
+
+	db.callsErr = nil
+	e.now = t0.Add(time.Hour)
+	for range 2 {
+		if res := e.reconcile("a"); res.RequeueAfter != 23*time.Hour || !e.job("a").Status.CallsRecorded {
+			t.Errorf("recorded: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
+		}
+	}
+	if len(db.calls) != 2 || db.inserted != 2 {
+		t.Fatalf("inserted %d, calls %+v", db.inserted, db.calls)
+	}
+	c := db.calls["job/uid-a/1"]
+	if c.Namespace != ns || c.Project != "shop" || c.Task != "job/paintbox/a" || c.Run != 1 || c.Seq != 1 ||
+		c.Kind != aiv1.CallKindJob || c.CostUSD == nil || *c.CostUSD != 0.12 || !c.ExpiresAt.Equal(t0.Add(30*24*time.Hour)) {
+		t.Errorf("call 1: %+v", c)
+	}
+	// The call without a time gets the job's end.
+	if c := db.calls["job/uid-a/2"]; c.CostUSD != nil || c.CostSource != aiv1.CostUnknown || !c.At.Equal(t0) {
+		t.Errorf("call 2: %+v", c)
+	}
+}
+
+// The runner of a cancelled job may report its calls while the pod stops.
+func TestJobLateCallsAreRecorded(t *testing.T) {
+	e := startedJob(t)
+	db := newFakeResearchDB(true)
+	e.r.DB = db
+	e.cancel("a")
+	e.reconcile("a")
+	e.reconcile("a")
+	e.reportCalls("a")
+	e.reconcile("a")
+	if e.job("a").Status.Phase != aiv1.JobPhaseCancelled || len(db.calls) != 2 {
+		t.Errorf("phase %s, calls %+v", e.job("a").Status.Phase, db.calls)
+	}
+}
+
+func TestJobDeletedAfterADay(t *testing.T) {
+	for name, db := range map[string]*fakeResearchDB{"no database": nil, "database down": newFakeResearchDB(false), "database": newFakeResearchDB(true)} {
+		t.Run(name, func(t *testing.T) {
+			e := startedJob(t)
+			if db != nil {
+				e.r.DB = db
+			}
+			e.reportCalls("a")
+			e.reconcile("a")
+			e.now = t0.Add(jobRetention - time.Minute)
+			want := time.Minute
+			if name == "database down" {
+				want = jobCallsRetry
+			}
+			if res := e.reconcile("a"); res.RequeueAfter != want || !e.exists("a") {
+				t.Errorf("after 23h59m: requeue %v, exists %v", res.RequeueAfter, e.exists("a"))
+			}
+			e.now = t0.Add(jobRetention)
+			if e.reconcile("a"); e.exists("a") {
+				t.Error("the job must be deleted after 24h")
+			}
+		})
+	}
+}
+
+// The day counts from the end of a job, not from its start.
+func TestJobRunningIsNotDeleted(t *testing.T) {
+	j := newJob("a", "paintbox")
+	j.Spec.TimeoutSeconds = 86400
+	e := newJobEnv(t, testProject(), mcpSecret(), j)
+	e.reconcile("a")
+	e.now = t0.Add(jobRetention)
+	e.reconcile("a")
+	e.wantPhase("a", aiv1.JobPhaseRunning, "")
+	e.report("a", aiv1.JobOutcomeSucceeded, "")
+	e.reconcile("a")
+	if e.reconcile("a"); !e.exists("a") {
+		t.Error("deleted at its end")
+	}
 }

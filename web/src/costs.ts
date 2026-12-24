@@ -30,6 +30,7 @@ export const costKinds = [
   'chat',
   'research',
   'plan',
+  'job',
 ] as const
 export const costEngines = ['claude', 'claude-api', 'cursor'] as const
 

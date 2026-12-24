@@ -3,6 +3,7 @@ package controller
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/jobs"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
+	"github.com/jonathanwiemers/ai-operator/internal/pricing"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
 const (
@@ -34,6 +37,13 @@ const (
 	// jobRunGrace is how long after its timeout a job without an end is ended
 	// by the operator, e.g. when its pod never started.
 	jobRunGrace = researchDeadlineSlack + researchRunGrace
+	// jobRetention is how long a finished job is kept.
+	jobRetention = 24 * time.Hour
+	// jobCallsRetry is how often the calls of a finished job are tried again
+	// while the database does not take them, and jobCallsTimeout how long one
+	// try may hold up the other jobs.
+	jobCallsRetry   = 30 * time.Second
+	jobCallsTimeout = 10 * time.Second
 )
 
 // AgentJobReconciler runs AgentJobs, one pod per job:
@@ -42,6 +52,7 @@ const (
 //	runner reported                           -> Succeeded / Failed, pod deleted
 //	cancel annotation                         -> pod deleted, Cancelled
 //	pod ended or gone without a report        -> Failed
+//	finished                                  -> calls to the history, deleted after a day
 //
 // Jobs are no issue runs: they take no slot of the project's limits.
 type AgentJobReconciler struct {
@@ -56,7 +67,14 @@ type AgentJobReconciler struct {
 	// do not set agents.image and agents.logLevel.
 	DefaultAgentImage    string
 	DefaultAgentLogLevel aiv1.LogLevel
-	Now                  func() time.Time
+	// DB takes the calls of finished jobs. nil: jobs have no history.
+	DB ResearchDB
+	// HistoryRetention is how long the calls are kept, 0 means
+	// history.DefaultRetention.
+	HistoryRetention time.Duration
+	// Pricing estimates the cost of calls that report none; nil estimates none.
+	Pricing *pricing.Table
+	Now     func() time.Time
 }
 
 // +kubebuilder:rbac:groups=ai.wiemers.me,resources=agentjobs,verbs=get;list;watch;delete
@@ -77,7 +95,10 @@ func (r *AgentJobReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	st, now := &job.Status, nowOr(r.Now)
 	switch {
 	case job.Finished():
-		return ctrl.Result{}, r.deletePod(ctx, pod)
+		if err := r.deletePod(ctx, pod); err != nil {
+			return ctrl.Result{}, err
+		}
+		return r.afterEnd(ctx, &job, now)
 	case st.Outcome != "":
 		phase, msg := aiv1.JobPhaseSucceeded, "the agent run succeeded"
 		if st.Outcome != aiv1.JobOutcomeSucceeded {
@@ -261,6 +282,63 @@ func (r *AgentJobReconciler) finish(ctx context.Context, job *aiv1.AgentJob, pod
 	}
 	log.FromContext(ctx).Info("job finished", "client", job.Spec.Client, "phase", phase, "message", msg)
 	return r.deletePod(ctx, pod)
+}
+
+// afterEnd writes the calls of a finished job to the history and deletes the
+// job jobRetention after its end; its pod and Secret go with it. A database
+// that does not take the calls never keeps the job longer.
+func (r *AgentJobReconciler) afterEnd(ctx context.Context, job *aiv1.AgentJob, now time.Time) (ctrl.Result, error) {
+	end := now
+	if job.Status.FinishedAt != nil {
+		end = job.Status.FinishedAt.Time
+	}
+	keep := end.Add(jobRetention).Sub(now)
+	// Without calls nothing is marked: the runner of a cancelled job may
+	// still report some while its pod stops.
+	unrecorded := 0
+	if r.DB != nil && !job.Status.CallsRecorded {
+		unrecorded = len(job.Status.Calls)
+	}
+	if unrecorded > 0 {
+		if err := r.recordCalls(ctx, job, end); err != nil {
+			log.FromContext(ctx).Error(err, "recording the calls of a finished job", "client", job.Spec.Client)
+		} else {
+			unrecorded = 0
+			if keep > 0 {
+				orig := job.DeepCopy()
+				job.Status.CallsRecorded = true
+				if err := r.patchStatus(ctx, job, orig); err != nil {
+					return ctrl.Result{}, err
+				}
+			}
+		}
+	}
+	if keep > 0 {
+		if unrecorded > 0 {
+			keep = min(keep, jobCallsRetry)
+		}
+		return ctrl.Result{RequeueAfter: keep}, nil
+	}
+	if err := r.Delete(ctx, job, client.Preconditions{UID: &job.UID}); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	log.FromContext(ctx).Info("deleted finished job", "client", job.Spec.Client, "lostCalls", unrecorded)
+	return ctrl.Result{}, nil
+}
+
+// recordCalls writes the job's calls to the history as task
+// job/<client>/<name>, keyed by the job's UID and seq, so a repeated try
+// writes none twice.
+func (r *AgentJobReconciler) recordCalls(ctx context.Context, job *aiv1.AgentJob, end time.Time) error {
+	select {
+	case <-r.DB.Ready():
+	default:
+		return errors.New("the research database is not ready")
+	}
+	ctx, cancel := context.WithTimeout(ctx, jobCallsTimeout)
+	defer cancel()
+	return insertCalls(ctx, r.DB, job.Status.Calls, store.Call{Key: "job/" + string(job.UID), At: end,
+		Namespace: job.Namespace, Project: job.Spec.ProjectRef, Task: "job/" + job.Spec.Client + "/" + job.Name, Run: 1}, r.HistoryRetention, r.Pricing)
 }
 
 // deletePod deletes pod unless it is nil or on its way out.

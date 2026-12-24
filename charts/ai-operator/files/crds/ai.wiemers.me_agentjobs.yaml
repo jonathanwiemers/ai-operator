@@ -163,7 +163,7 @@ spec:
           status:
             description: |-
               AgentJobStatus is written by the operator (phase, engine, startedAt,
-              finishedAt) and the runner (outcome, costUSD, engineUsage, usageLimits,
+              finishedAt, callsRecorded) and the runner (outcome, costUSD, engineUsage, usageLimits,
               calls). Both set message.
             properties:
               calls:
@@ -410,6 +410,10 @@ spec:
                 maxItems: 50
                 type: array
                 x-kubernetes-list-type: atomic
+              callsRecorded:
+                description: CallsRecorded says that the operator wrote calls to the
+                  history.
+                type: boolean
               costUSD:
                 description: |-
                   CostUSD is the model spend of the job, as a decimal string. It is

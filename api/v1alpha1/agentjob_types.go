@@ -106,7 +106,7 @@ const (
 )
 
 // AgentJobStatus is written by the operator (phase, engine, startedAt,
-// finishedAt) and the runner (outcome, costUSD, engineUsage, usageLimits,
+// finishedAt, callsRecorded) and the runner (outcome, costUSD, engineUsage, usageLimits,
 // calls). Both set message.
 type AgentJobStatus struct {
 	// Phase is where the job stands. Only the operator writes it.
@@ -154,6 +154,10 @@ type AgentJobStatus struct {
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=50
 	Calls []AgentCall `json:"calls,omitempty"`
+
+	// CallsRecorded says that the operator wrote calls to the history.
+	// +optional
+	CallsRecorded bool `json:"callsRecorded,omitempty"`
 }
 
 // +kubebuilder:object:root=true

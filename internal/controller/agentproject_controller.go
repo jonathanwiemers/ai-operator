@@ -112,6 +112,8 @@ type AgentProjectReconciler struct {
 	// Research, set with a research database, adds the usage readings and
 	// limits of the project's AgentResearch runs to its status.
 	Research bool
+	// Jobs, set with --jobs-config, adds those of the project's AgentJobs.
+	Jobs bool
 	// MaxUsagePercent is the install's usage cap (--agent-max-usage-percent),
 	// which a project's spec.agents.maxUsagePercent overrides. 0: the default.
 	MaxUsagePercent int32
@@ -561,6 +563,27 @@ func addResearchUsage(st *aiv1.AgentProjectStatus, project string, researches []
 			st.EngineUsage = aiv1.MergeEngineUsage(st.EngineUsage, u)
 		}
 	}
+}
+
+// addJobUsage adds the usage readings the project's jobs reported and returns
+// the limits they hit that are still active.
+func addJobUsage(st *aiv1.AgentProjectStatus, project string, jobs []aiv1.AgentJob, now time.Time) []aiv1.UsageLimit {
+	var limits []aiv1.UsageLimit
+	for _, job := range jobs {
+		if job.Spec.ProjectRef != project {
+			continue
+		}
+		for _, u := range job.Status.EngineUsage {
+			st.EngineUsage = aiv1.MergeEngineUsage(st.EngineUsage, u)
+		}
+		for _, l := range job.Status.UsageLimits {
+			if l.Until.After(now) {
+				l.Deferred = false // the project's limits defer no run of their own
+				limits = append(limits, l)
+			}
+		}
+	}
+	return limits
 }
 
 // titlePattern compiles milestones.titlePattern; nil when unset.

@@ -1191,6 +1191,11 @@ existed keep the research name as task and run 0. A call without cost and
 tokens is stored with an unknown cost, never $0. Research calls expire with
 the history retention, not the research's own, so a research run's cost
 outlives its result in `research_runs`.
+An AgentJob's calls go the same way: `status.calls`, written by the operator
+with key `job/<job UID>/<seq>`, task `job/<client>/<name>` and run 1. The
+job gets its final phase first; `status.callsRecorded` marks the write, which
+is tried again every 30 seconds. A finished job is deleted after 24 hours,
+also when its calls could not be written (the log says how many were lost).
 
 **Lesson proposals.** `lesson_proposals` holds the proposals of the weekly
 lessons runs. The run, the table with its grants, the accept and the metrics

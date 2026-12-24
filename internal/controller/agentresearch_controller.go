@@ -554,25 +554,33 @@ func (r *AgentResearchReconciler) SetupWithManager(mgr ctrl.Manager) error {
 // keyed by research UID, run ID and seq, so a finishRun that is retried
 // writes none twice.
 func (r *AgentResearchReconciler) insertCalls(ctx context.Context, res *aiv1.AgentResearch, run *aiv1.ResearchRunStatus, now time.Time) error {
-	if len(run.Calls) == 0 {
+	return insertCalls(ctx, r.DB, run.Calls, store.Call{Key: fmt.Sprintf("research/%s/%s", res.UID, run.ID), At: now,
+		Namespace: res.Namespace, Project: res.Spec.ProjectRef, Task: "research/" + res.Name, Run: run.Number}, r.HistoryRetention, r.Pricing)
+}
+
+// insertCalls writes calls a pod reported in a status to the history. owner
+// has what they share: namespace, project, task and run, the prefix of their
+// keys, which end in /<seq>, and the time of a call without one. A retention
+// of 0 is history.DefaultRetention.
+func insertCalls(ctx context.Context, db ResearchDB, calls []aiv1.AgentCall, owner store.Call, retention time.Duration, prices *pricing.Table) error {
+	if len(calls) == 0 {
 		return nil
 	}
-	retention := r.HistoryRetention
 	if retention <= 0 {
 		retention = history.DefaultRetention
 	}
-	calls := make([]store.Call, 0, len(run.Calls))
-	for _, c := range run.Calls {
+	rows := make([]store.Call, 0, len(calls))
+	for _, c := range calls {
 		call := history.StoreCall(c)
-		call.Key = fmt.Sprintf("research/%s/%s/%d", res.UID, run.ID, c.Seq)
-		call.Namespace, call.Project, call.Task, call.Run = res.Namespace, res.Spec.ProjectRef, "research/"+res.Name, run.Number
+		call.Key = fmt.Sprintf("%s/%d", owner.Key, c.Seq)
+		call.Namespace, call.Project, call.Task, call.Run = owner.Namespace, owner.Project, owner.Task, owner.Run
 		if call.At.IsZero() {
-			call.At = now
+			call.At = owner.At
 		}
 		call.ExpiresAt = call.At.Add(retention)
-		history.Estimate(&call, r.Pricing)
-		calls = append(calls, call)
+		history.Estimate(&call, prices)
+		rows = append(rows, call)
 	}
-	_, err := r.DB.InsertCalls(ctx, calls)
+	_, err := db.InsertCalls(ctx, rows)
 	return err
 }

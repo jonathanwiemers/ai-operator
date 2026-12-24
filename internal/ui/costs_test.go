@@ -166,6 +166,16 @@ func TestCostsKindPlan(t *testing.T) {
 	}
 }
 
+func TestCostsKindJob(t *testing.T) {
+	env, fake := costsEnv(t, false, "devs")
+	if code := env.get(t, "/api/v1/costs?kind=job", nil); code != http.StatusOK {
+		t.Fatalf("kind=job: status %d", code)
+	}
+	if len(fake.seriesCalls) == 0 || fake.seriesCalls[0].q.Kind != aiv1.CallKindJob {
+		t.Fatalf("query = %+v", fake.seriesCalls)
+	}
+}
+
 func TestCostsBadParams(t *testing.T) {
 	env, fake := costsEnv(t, false, "devs")
 	today := time.Now().UTC()

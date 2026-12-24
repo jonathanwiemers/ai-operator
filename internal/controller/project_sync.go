@@ -613,12 +613,24 @@ func (ph cleanupPhase) run(ctx context.Context) error {
 			addResearchUsage(&project.Status, project.Name, researches)
 		}
 	}
+	var jobLimits []aiv1.UsageLimit
+	if r.Jobs {
+		var list aiv1.AgentJobList
+		if err := r.List(ctx, &list, client.InNamespace(project.Namespace)); err != nil {
+			ph.errs = append(ph.errs, fmt.Errorf("listing the jobs: %w", err))
+		} else {
+			jobLimits = addJobUsage(&project.Status, project.Name, list.Items, r.now())
+		}
+	}
 	if err := r.applyUsageCap(ctx, project, spec.Agents); err != nil {
 		ph.errs = append(ph.errs, err)
 	}
 	// The runners read the limits from the project status, so a limit one
 	// run hit makes the others wait or fall back instead of hitting it again.
 	project.Status.UsageLimits = aiv1.ProjectUsageLimits(tasks.Items, researches, project.Name, r.now())
+	for _, l := range jobLimits {
+		project.Status.UsageLimits = aiv1.MergeUsageLimit(project.Status.UsageLimits, l)
+	}
 	// A credit used up limits its engine like a usage limit, recomputed on
 	// every sync: a call already running finishes.
 	credits, creditLimits := r.engineCredits(ctx, spec.Agents.Credits)
