@@ -42,6 +42,7 @@ rules:
   resources:
   - agentjobs
   verbs:
+  - create
   - delete
   - get
   - list

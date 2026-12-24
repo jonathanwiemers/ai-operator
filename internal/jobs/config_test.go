@@ -250,6 +250,10 @@ func TestPatternsMatchCRD(t *testing.T) {
 			t.Errorf("%s: pattern %s, the CRD has %s", field, got, want)
 		}
 	}
+	mcp := props["mcp"].Properties
+	if mcp["name"].Pattern != mcpNamePattern.String() || mcp["url"].Pattern != urlPattern.String() || *mcp["url"].MaxLength != maxURL {
+		t.Errorf("mcp: the CRD has %+v", mcp)
+	}
 	if p := props["timeoutSeconds"]; *p.Minimum != minTimeout.Seconds() || *p.Maximum != maxTimeout.Seconds() {
 		t.Errorf("timeoutSeconds: the CRD has %v to %v", *p.Minimum, *p.Maximum)
 	}

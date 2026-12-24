@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -89,7 +90,9 @@ func main() {
 	var pricingFile string
 	flag.StringVar(&pricingFile, "pricing-file", "", "YAML file with model prices (USD per million tokens) to estimate the cost of agent calls that report tokens but no cost, such as cursor's. Empty: no estimates, such calls have no cost.")
 	var jobsConfig string
-	flag.StringVar(&jobsConfig, "jobs-config", "", "YAML file with the apps (clients) that may start AgentJobs, and their limits. Empty: jobs are off and AgentJobs are not watched.")
+	flag.StringVar(&jobsConfig, "jobs-config", "", "YAML file with the apps (clients) that may start AgentJobs, and their limits. It needs --jobs-bind-address. Empty: jobs are off and AgentJobs are not watched.")
+	var jobsAddr string
+	flag.StringVar(&jobsAddr, "jobs-bind-address", "", "The address the job API ("+jobs.Path+") binds to, on the leader only. It needs --jobs-config. Empty: no job API.")
 	var deskURL string
 	flag.StringVar(&deskURL, "desk-url", "", "Base URL of the Desk (the UI's externalURL). Empty: comments name the Desk without a link.")
 	planCfg := controller.PlanConfig{MaxBudgetUSD: "5"}
@@ -135,13 +138,10 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	var jobClients *jobs.Config
-	if jobsConfig != "" {
-		var err error
-		if jobClients, err = jobs.Load(jobsConfig); err != nil {
-			setupLog.Error(err, "invalid --jobs-config", "path", jobsConfig)
-			os.Exit(1)
-		}
+	jobClients, err := loadJobClients(jobsConfig, jobsAddr)
+	if err != nil {
+		setupLog.Error(err, "invalid job API configuration (--jobs-config, --jobs-bind-address)", "path", jobsConfig)
+		os.Exit(1)
 	}
 	// Research is on exactly with a database host. The research controller
 	// waits for researchSetup's Ready and uses researchDB for its pods.
@@ -311,6 +311,13 @@ func main() {
 			setupLog.Error(err, "unable to create controller", "controller", "AgentJob")
 			os.Exit(1)
 		}
+		jobsLog := ctrl.Log.WithName("jobs")
+		utilruntime.Must(mgr.Add(&jobs.Server{Addr: jobsAddr, Handler: &jobs.API{
+			Login:  jobs.NewLogin(jobClients, mgr.GetClient(), &http.Client{}, jobsLog),
+			Client: mgr.GetClient(),
+			Reader: mgr.GetAPIReader(),
+			Log:    jobsLog,
+		}}))
 	}
 
 	if researchSetup != nil {
@@ -420,4 +427,17 @@ func crossRepoConfig(allowed, never, pathLimits string) ([]aiv1.PathLimit, error
 		return nil, fmt.Errorf("invalid --cross-repo-path-limits: %w", err)
 	}
 	return limits, nil
+}
+
+// loadJobClients reads the clients of the job API, nil without both flags.
+func loadJobClients(config, addr string) (*jobs.Config, error) {
+	switch {
+	case config == "" && addr == "":
+		return nil, nil
+	case config == "":
+		return nil, errors.New("--jobs-bind-address needs --jobs-config")
+	case addr == "":
+		return nil, errors.New("--jobs-config needs --jobs-bind-address")
+	}
+	return jobs.Load(config)
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -46,5 +48,36 @@ func TestCrossRepoConfig(t *testing.T) {
 				t.Fatalf("crossRepoConfig = %v; want an error with %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadJobClients(t *testing.T) {
+	if c, err := loadJobClients("", ""); c != nil || err != nil {
+		t.Errorf("without flags: %v, %v; want no clients", c, err)
+	}
+	path := filepath.Join(t.TempDir(), "clients.yaml")
+	if err := os.WriteFile(path, []byte(`clients:
+  - name: paintbox
+    tokenSecret: {namespace: agents, name: paintbox, key: token}
+    project: {namespace: agents, name: paintbox}
+    models: [sonnet]
+    mcpHosts: [paintbox.example.com]
+    maxCostUSD: "1.00"
+    maxTimeout: 15m
+    maxConcurrent: 2
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := loadJobClients(path, ":8090"); err != nil || len(c.Clients) != 1 {
+		t.Errorf("with both flags: %v, %v; want one client", c, err)
+	}
+	for _, tc := range []struct{ config, addr, want string }{
+		{path, "", "--jobs-config needs --jobs-bind-address"},
+		{"", ":8090", "--jobs-bind-address needs --jobs-config"},
+		{path + ".missing", ":8090", "no such file"},
+	} {
+		if c, err := loadJobClients(tc.config, tc.addr); c != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("loadJobClients(%q, %q) = %v, %v; want the error %q", tc.config, tc.addr, c, err, tc.want)
+		}
 	}
 }
