@@ -62,8 +62,8 @@ Autopilot checks a pause over an issue on every poll. When the reason is gone bu
 
 The pilot looks at every pause but your own `/agent pause`. When it
 [manages](pilot.md#when-it-acts-on-its-own) the milestone, it may retry,
-re-review, rebase or restart a run on its own, a few times per issue. Else it
-asks you in a prompt. See [The pilot](pilot.md).
+re-review, rebase or restart a run on its own, a few times per problem. Else it
+asks you in a prompt. See [When you are needed](when-you-are-needed.md).
 
 ## How it ends
 
@@ -342,7 +342,8 @@ planned again with issues. If that plan is empty too, it pauses again.
 
 The milestone's [final release](releases.md#the-final-release) failed twice.
 It ends by itself once a tag contains the milestone's last merge, for
-example a release you made by hand: autopilot is then done.
+example a release you made by hand: autopilot is then done. A pilot that
+manages may run the final release again on its own, once.
 
 - `/agent resume`: the operator runs the final release once more.
 - `/agent endMilestone` (owners only): the final release is dropped
@@ -350,9 +351,9 @@ example a release you made by hand: autopilot is then done.
 
 #### `stalled`
 
-An issue's run hangs: the [watchdog](../concepts/glossary.md#watchdog) saw no log line for too long, and the pilot cannot help any more. Its restarts on this head are used up ([`pilot.maxInterventionsPerIssue`](../reference/agentproject.md#specpilot)), the run was interrupted 3 times, or the milestone has no pilot. The reason holds the evidence: "#12's run is stalled again after 2 of 2 pilot interventions: no log line for 42m in step 18 push". The logs are on the task page in the Desk.
+An issue's run hangs: the [watchdog](../concepts/glossary.md#watchdog) saw no log line for too long, and the pilot cannot help any more. Its restart did not help, its [tries](when-you-are-needed.md#tries-per-problem) are used up, the run was interrupted 3 times, or the milestone has no pilot. The reason holds the evidence: "#12's run is stalled again after 1 of 3 pilot tries: no log line for 42m". The logs are on the task page in the Desk.
 
-With interventions left, the pilot restarts the run itself and the milestone does not pause. It ends by itself once the run logs again or ends; a run that ended is then judged by the merge gate.
+Before that, the pilot restarts the run itself and the milestone does not pause. It ends by itself once the run logs again or ends; a run that ended is then judged by the merge gate.
 
 - Restart the run in the Desk (owners only): *Restart run* on the issue's
   task page, or `{"cmd":"restart"}` in its chat. The pod is deleted and the
@@ -389,8 +390,8 @@ Only owners can answer. You can also:
 ## Next
 
 - [Autopilot](autopilot.md): the merge gate and the tracking issue.
-- [The pilot](pilot.md): its assessments, prompts and what it may do on its
-  own.
+- [The pilot](pilot.md): its assessments, prompts and what it does alone.
+- [When you are needed](when-you-are-needed.md): what waits for you.
 - [When runs go wrong](when-runs-go-wrong.md): cut-off runs and usage
   limits, which block an issue without a pause.
 - [Commands](../reference/commands.md#on-the-tracking-issue): every command

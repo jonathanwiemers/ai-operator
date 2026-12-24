@@ -51,7 +51,7 @@ areas:
       - internal/ui/problems.go
 
   - name: Metrics and spend
-    description: The Metrics page with its prompt versions and review findings, the Costs page, the spend you see per project, plan and issue, and the sidebar's usage and credit meters.
+    description: The Metrics page with prompt versions, review findings and how often an owner was needed, the Costs page, spend per project, plan and issue, and the sidebar's usage and credit meters.
     paths:
       - web/src/railMeters.ts
       - web/src/components/RailNav.vue
@@ -130,9 +130,17 @@ areas:
       - internal/runner/usage_cap*.go
 
   - name: Pilot
-    description: The pilot that watches a project, answers your questions and acts on its milestones.
+    description: The pilot that watches a project, answers your questions and acts on its milestones, its tries per problem, the recorded cases it learns from, and the answers taken when no owner answers.
     paths:
       - internal/controller/pilot*.go
+      - internal/controller/cases.go
+      - internal/controller/case_*.go
+      - internal/controller/past_cases.go
+      - internal/controller/timed_answers.go
+      - internal/controller/escalate.go
+      - internal/history/cases.go
+      - internal/problem/case.go
+      - internal/research/store/cases.go
       - internal/runner/pilot*.go
       - internal/runner/prompts_pilot.go
       - internal/ui/chat.go

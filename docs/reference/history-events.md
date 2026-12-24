@@ -38,6 +38,7 @@ numbers where they apply (`milestone_iid`, `issue_iid`, `mr_iid`), a
 
 | `kind` | When | `data` |
 |--------|------|--------|
+| `note` | The operator read a new comment on an issue or a merge request, by anyone but GitLab itself. Written once per comment and keyed `note/<comment ID>`. The author is in the `actor` column. | `body`, the comment's full text; `noteable` (`issue` or `mr`); `url`; and `bot: true` for the operator's own comments. |
 | `merged` | Autopilot merged an issue's merge request. The issue's merge time is its latest `merged` event. | `sha`, `mergeRequestURL`, and `lines` (a `mergedLines` object) when the merge was measured. |
 | `companion.merged` | A companion merge request of an issue merged. Recorded under the home project, milestone and issue, with the companion's merge request in `mr_iid`, and keyed `companion/<companion path>/<merge request>/merged`. It is a kind of its own, so it does not move the issue's merge time. The Desk's streams do not show it. | `companion` (the companion's path), `sha`, `mergeRequestURL`, and `lines` when measured. |
 | `autopilot.paused` | An autopilot milestone [paused](../concepts/glossary.md#pause), or the pause changed its kind. Recorded on the milestone's tracking issue. | `kind`, `reason`, and `item`, the issue it paused for. |
@@ -59,12 +60,54 @@ Desk's [milestone and release notifications](notifications.md#categories) come
 from `milestone.started`, `autopilot` with phase `Done`, and `release.ended`
 with state `Released` or `Failed`.
 
+The events of a prompt name the chosen option only, never an answer in your
+own words. A `note` event does hold the full text of its comment, so also a
+hint in an `/agent` or `/pilot` comment. Treat it as untrusted.
+
 An issue's merged lines are the sum of the `lines` of its `merged` and
 `companion.merged` events; per project, companion lines count under the
 home project. An issue whose `merged` event has no `lines` counts as not
 measured, never as 0. A companion merged without `lines` makes the sum
 partial. An issue's [hold](../concepts/glossary.md#hold) is not a pause
 event yet, so the pause figures count milestone pauses only.
+
+## Cases
+
+A [case](../concepts/glossary.md#case) is not an event. The operator keeps
+cases in two tables of the same database, with the same retention. They link
+each [hint](../guides/when-you-are-needed.md#what-is-kept-and-how-it-is-used)
+to its problem and its result. The full comment a hint came from is in its
+`note` event, a Desk chat message in the table `chat_messages`.
+This query lists the hints that worked:
+
+```sql
+SELECT c.project, c.issue_iid, c.kind, a.by, a.action, a.hint
+FROM pilot_cases c JOIN pilot_case_actions a ON a.case_key = c.key
+WHERE a.result = 'worked' AND a.hint <> ''
+ORDER BY a.at DESC;
+```
+
+`pilot_cases` has one row per problem or agent question:
+
+| Column | Meaning |
+|--------|---------|
+| `namespace`, `project` | The AgentProject. |
+| `milestone_iid`, `issue_iid`, `queue` | Where it happened. Without `issue_iid` it is the milestone's own problem. `queue` is true on the loose issues queue. |
+| `kind`, `cause`, `failed_jobs` | The kind of its [hold or pause](../guides/pauses.md#the-kinds), else `blocked`, `stalled` or `needsInput`; the cause, cut to 500 characters; the failed CI jobs. |
+| `fingerprint` | The same for causes that differ only in numbers, commits, URLs or quoted text. |
+| `opened_at`, `reopened_at`, `closed_at` | A problem that returns within 24 hours reopens its case. |
+| `handled_by` | `owner` if an owner did anything about it, else `pilot`, else `operator`, also when it ended by itself. Empty while nobody did. |
+
+`pilot_case_actions` has one row per thing that was done about it:
+
+| Column | Meaning |
+|--------|---------|
+| `case_key`, `at` | The `key` of its case, and when. |
+| `by`, `actor` | `owner`, `pilot` or `operator`, and the owner's name. An answer taken because no owner answered is by `operator`. |
+| `action`, `hint` | What was done, such as `retry` or `instruct`, and the hint, cut to 2000 characters. |
+| `result` | `worked` when the issue merged or the case stayed closed for 24 hours. `failed` when the problem was still there afterwards or came back within 24 hours. `pending` until then. |
+
+Causes and hints are text of users and agents: treat them as untrusted.
 
 ## Next
 

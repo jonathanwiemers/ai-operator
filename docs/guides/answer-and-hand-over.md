@@ -40,6 +40,10 @@ There is no fallback: without the line, nobody can answer in the Desk.
 Anyone else sees *Only the milestone's owners can answer.* A question is
 answered once; a second answer is refused and names the first.
 
+When every open question of the run has a recommended answer and nobody
+answers, the operator [takes those answers](when-you-are-needed.md#answers-taken-without-you)
+after a while. Each question then says when.
+
 A new run that starts before you answer, for example from a comment or a
 retry, closes the open questions. The agent then reads your comments
 instead.
@@ -64,6 +68,7 @@ Every closed question says who closed it and why:
 | Label | Meaning |
 |-------|---------|
 | *Answered by @login* | An owner answered, with the choice. |
+| *Taken by the operator, no owner answered within …* | Nobody answered in time, so the recommended answer was [taken](when-you-are-needed.md#answers-taken-without-you). |
 | *Handled by the pilot* | The pilot closed it, with the cause. |
 | *Resolved on its own: <cause>* | The cause went away: main is green again, the issue was merged or closed, the agent ran again without the answer, the budget is no longer short, the pause ended, CI is green again so the hold lifted, or the milestone moved on. |
 | *Replaced by Q14* | A newer question of the same kind and subject took its place. The label links to it. |

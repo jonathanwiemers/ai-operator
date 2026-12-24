@@ -94,7 +94,8 @@ evidence from at least 3 milestones.
 
 Open a few of the links before you decide: do they show the same problem, and
 would the new text have prevented it? The texts come from agents, issues,
-comments and hints. A hint that a proposal cites also shows in the issue that
+comments and hints; [When you are needed](when-you-are-needed.md#what-is-kept-and-how-it-is-used)
+says which hints are kept. A hint that a proposal cites also shows in the issue that
 opens when you accept. When a proposal holds invisible characters, the page writes them
 out and warns you, as they can hide instructions.
 

@@ -722,7 +722,7 @@ type PilotSpec struct {
 	// MaxTriesPerProblem bounds the pilot's own actions per problem (an
 	// issue, or the milestone, with one kind of hold or pause) when it
 	// manages; past it, it proposes. A new head does not start them again;
-	// a merge and 24 hours without the problem do.
+	// a merge, an owner's action on the problem and 24 hours without it do.
 	// +kubebuilder:default=3
 	// +kubebuilder:validation:Minimum=1
 	// +optional

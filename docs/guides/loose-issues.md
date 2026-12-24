@@ -201,11 +201,18 @@ Only the queue's `owners` may instruct it. The commands are in
 managing as on an autopilot milestone, and audits each action on the
 tracking issue. It may retry a run, ask for another review, instruct the
 implementer, retry the default branch's pipeline, rebase, merge the default
-branch in, hand a flaky test into the queue, open an issue, mark a pending
-issue done, and, on your answer, pause or resume. A skip drops the issue from the queue. An
+branch in, hand a flaky test into the queue and open an issue. On your answer
+it also marks a pending issue done, pauses, resumes or skips. A skip drops the issue from the queue. An
 issue it opens is not taken: an owner takes it. Milestone tools such as
 revisiting a decision, standing rules or spec changes are refused with the
 reason.
+
+It has the same [tries per problem](when-you-are-needed.md#tries-per-problem)
+as a milestone's pilot, and the
+[recommended answer](when-you-are-needed.md#answers-taken-without-you) of a
+question is taken when nobody answers. It never resumes the queue or a held
+issue on its own. A hold whose cause is gone, such as a missing approval, ends
+by itself.
 
 ### Rounds
 
@@ -261,6 +268,7 @@ queue on again and the same tracking issue reopens.
 - [When autopilot pauses](pauses.md): holds and how they end.
 - [Lessons](lessons.md): weekly proposals whose issues join the queue.
 - [The pilot](pilot.md): what a pilot does and how you talk to it.
+- [When you are needed](when-you-are-needed.md): what waits for you.
 - [Answer and hand over](answer-and-hand-over.md): hand one issue over by
   label.
 - [AgentProject](../reference/agentproject.md#speclooseissues): the fields.

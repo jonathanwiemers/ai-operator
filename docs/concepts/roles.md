@@ -113,7 +113,7 @@ It does four things:
   within limits: start a run again, ask for another review, give the
   implementer an instruction, restart a run that hangs, open a follow-up
   issue. Each action is counted and reported on the tracking issue. Past a
-  few actions on the same issue it stops acting and asks instead.
+  few tries on the same problem it stops acting and asks instead.
   `/pilot stop` makes it ask before every action.
 - **Asks you.** When it needs a decision, it puts options to the
   [owners](glossary.md#owner) as a prompt, with the one it recommends.

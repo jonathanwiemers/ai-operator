@@ -229,6 +229,30 @@ the home project's identity and token.
 To see the identity, run `kubectl get agentproject -o yaml` and read
 `status.botGitName` and `status.botGitEmail`.
 
+## What is kept of your hints
+
+With a research database, the operator stores what you tell an agent or the
+pilot about a problem, as a hint of its [case](glossary.md#case).
+
+- **As a hint:** in the research database's table
+  [`pilot_case_actions`](../reference/history-events.md#cases), cut to 2000
+  characters, with your user name.
+- **As the message it came in:** the same database also keeps the full text,
+  not cut, with your user name. A GitLab comment is in a
+  [`note` event](../reference/history-events.md#events) in `history_events`,
+  like every comment the operator reads on an issue or a merge request. A Desk
+  chat message is in `chat_messages`. The comment also stays in GitLab.
+- **How long:** for `research.historyRetention` in the chart, like the rest
+  of the history.
+- **Who reads it:** the pilot of the same project, without your name, and the
+  lessons run. A lesson that cites a hint shows it on the Lessons page and in
+  the issue it opens.
+- **As data:** agents get causes and hints as untrusted data. The operator
+  checks every action again before it runs.
+
+Don't write secrets into a hint or a comment: they are stored as you wrote
+them. To remove one, look in all three tables and in GitLab.
+
 ## Webhook deliveries
 
 A delivery only wakes the operator to sync a project now. It counts only

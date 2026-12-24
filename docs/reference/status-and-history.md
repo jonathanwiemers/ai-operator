@@ -3,6 +3,7 @@
 This page is for scripts and dashboards that read the status fields the
 operator writes on an AgentTask, an AgentProject and an AgentPlan: merged
 lines, owner messages, queues, the run order, the
+pilot's [tries and timed answers](#tries-and-timed-answers), the
 [GitLab rate limit](#gitlab-rate-limit) with its metrics, CI, and
 [review findings and versions](#review-findings-and-versions). The events in
 the research database are in [History events](history-events.md).
@@ -28,19 +29,14 @@ status:
 
 ## `mergedLines`
 
-The lines one merge request merged, split into the four categories of
-[Lines of code](../guides/lines-of-code.md). The operator
-counts them once, from the merge request's diff in GitLab, when the merge
-request becomes merged.
+The lines one merge request merged, split into the four categories of [Lines of code](../guides/lines-of-code.md). The operator counts them once, from the merge request's diff in GitLab, when the merge request becomes merged.
 
 | Field | Meaning |
 |-------|---------|
 | `production`, `tests`, `docs`, `generated` | Each `{added, deleted}`: the diff lines that start with `+` or `-`, without the file headers. A binary file counts 0. |
 | `partial` | Set when GitLab sent some file's diff without its content (collapsed or too large). Those lines are not counted, so the sums are a lower bound. Absent otherwise. |
 
-`mergedLines` is absent when nothing was measured: the count failed (which
-only logs, is not tried again and never holds up or fails a merge or a landing), or the
-merge request merged before the operator counted lines. There is no backfill.
+`mergedLines` is absent when nothing was measured: the count failed (which only logs, is not tried again and never holds up or fails a merge or a landing), or the merge request merged before the operator counted lines. There is no backfill.
 
 It appears in two places, both read only:
 
@@ -51,12 +47,7 @@ It appears in two places, both read only:
 
 ## Owner messages
 
-An owner's words for an issue's running
-[implementer](../concepts/glossary.md#implementer), passed on by the
-[pilot](../concepts/glossary.md#pilot) (see
-[Tell a running implementer something](../guides/steer-from-the-desk.md#tell-a-running-implementer-something)).
-The pilot appends them to the issue's AgentTask; the runner reports where
-each one went:
+An owner's words for an issue's running [implementer](../concepts/glossary.md#implementer), passed on by the [pilot](../concepts/glossary.md#pilot) (see [Tell a running implementer something](../guides/steer-from-the-desk.md#tell-a-running-implementer-something)). The pilot appends them to the issue's AgentTask; the runner reports where each one went:
 
 ```yaml
 spec:
@@ -91,9 +82,7 @@ status:
   `deliveredMessages` is never sent again, also after a pod restart.
 - At most 5 messages per run are delivered while it runs, by `stream` and
   `resume` together; later ones wait for the next run.
-- A stop for a message does not count in `status.run.interruptions`, is no
-  failure and takes no checkpoint. The stopped and the resumed call are both
-  in `status.run.calls`, and the run's cost sums them.
+- A stop for a message does not count in `status.run.interruptions`, is no failure and takes no checkpoint. The stopped and the resumed call are both in `status.run.calls`, and the run's cost sums them.
 
 ## The loose issues queue
 
@@ -149,6 +138,31 @@ milestone, named `<project>-loose-issues-pilot`. Its fields for the queue:
 | `spec.source.roundNote` | The run request that asks for the note of the round that ends. |
 | `status.pilot.roundNote` | The answer, the newest only: `request`, `note`, or `failed` with why there is no note. Then the operator posts a note of the facts. |
 
+## Tries and timed answers
+
+What the pilot tried on each [problem](../guides/when-you-are-needed.md#tries-per-problem) is on its `Coordinate` task. When a prompt is [answered without an owner](../guides/when-you-are-needed.md#answers-taken-without-you) is on the task that holds the prompt: the milestone's, the queue's or the issue's.
+
+```yaml
+status:
+  pilot:
+    tries:
+      12/ciRed:
+        count: 1
+        lastAt: "2026-12-23T14:10:00Z"
+        seq: 1
+        actions:
+          - {tool: instruct, kind: ci-fix, hint: generate the client first, hintHash: 5d1c0a9e27b4f316, at: "2026-12-23T14:10:00Z"}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `status.pilot.tries` | By `<issue>/<kind>`; issue 0 is the milestone. `count` is the tries used, `lastAt` the last one, `goneAt` since when the problem is over. `seq` moves on with each try and each owner's action. `actions` are the last 20, with the hint cut to 300 characters. |
+| `status.prompts[].answerAt` | When the operator takes the recommended option. Absent: the prompt waits for an owner. |
+| `status.prompts[].answer` | `via` is `desk`, `gitlab` or `timeout`. With `timeout`, `by` is empty and `after` is how long no owner answered. |
+| `status.prompts[].triesUsed` | The pilot had no tries left. Its `context` starts with what was tried. |
+
+The research database keeps what was done about each problem as [cases](history-events.md#cases).
+
 ## Dependency updates
 
 The `Dependencies` task keeps one entry per Renovate merge request in
@@ -178,12 +192,7 @@ entry says where the merge request stands:
 | `closedBy` | The owner who pressed Close MR. |
 | `dismissedAt` | When an owner dismissed the Inbox entry. It shows again when `waitingSince` is later. |
 
-The implement task of a queue issue made for a merge request has
-`spec.dependencyUpdate` (`mr`, `sourceBranch`, `baseSHA`, `verdict`,
-`extraBumps` of at most 3, and `acceptedBy`). Its run reports
-`status.run.dependency`: `ownLines`, `bumped`, `behaviourChanged` and
-`holdReason`. A `holdReason` ends the run in needs-input with the cause
-`dependencyHold`, and the entry turns `waiting`.
+The implement task of a queue issue made for a merge request has `spec.dependencyUpdate` (`mr`, `sourceBranch`, `baseSHA`, `verdict`, `extraBumps` of at most 3, and `acceptedBy`). Its run reports `status.run.dependency`: `ownLines`, `bumped`, `behaviourChanged` and `holdReason`. A `holdReason` ends the run in needs-input with the cause `dependencyHold`, and the entry turns `waiting`.
 
 ## Lessons status
 
@@ -277,11 +286,7 @@ On the issue's AgentTask, `status.run` says how its run waits:
 | `gitLabLimitedAt` | When GitLab first put off this run request. The ⏳ comment of the restarted run names it, then the field is cleared. |
 | `gitLabRateLimit` | The runner's latest reading, with the same fields as above. The poll folds it into the project's status. |
 
-**Pacing.** The Helm value `gitlab.rateLimit.reserve` (default `20`) is the
-number of requests a minute that background reads leave to the work of
-runs and to writes. At or below it, the operator's and the Desk's
-background reads wait for the reset. See
-[Pacing](../concepts/glossary.md#pacing).
+**Pacing.** The Helm value `gitlab.rateLimit.reserve` (default `20`) is the number of requests a minute that background reads leave to the work of runs and to writes. At or below it, the operator's and the Desk's background reads wait for the reset. See [Pacing](../concepts/glossary.md#pacing).
 
 **Metrics.** The operator exports two metrics for the limit:
 
@@ -315,11 +320,7 @@ status:
 
 ## AgentTask queue status
 
-`status.queuedAt` is when a task first became `Queued` (run slot or node room). It is cleared
-when the task leaves the queue. Across projects the earlier one runs first, after the urgent lane
-and review-only runs. A shortfall reads `waiting for room on mbp (needs 3Gi memory, 1.2Gi free)`;
-a better-ranked task's claim adds `, behind bloop #12` to a pod that would fit.
-CPU reads `needs 1200m cpu, …`. [Metrics](agentprojectset.md#metrics).
+`status.queuedAt` is when a task first became `Queued` (run slot or node room). It is cleared when the task leaves the queue. Across projects the earlier one runs first, after the urgent lane and review-only runs. A shortfall reads `waiting for room on mbp (needs 3Gi memory, 1.2Gi free)`; a better-ranked task's claim adds `, behind bloop #12` to a pod that would fit. CPU reads `needs 1200m cpu, …`. [Metrics](agentprojectset.md#metrics).
 
 ## AgentPlan status
 
@@ -384,11 +385,7 @@ characters of a SHA-256 hash. The same text always gives the same version.
 | `promptVersion` | The call's system prompt, with the role's [`instructions`](agents-and-models.md#roles). | The call has no system prompt. |
 | `guideVersion` | `CLAUDE.md` and `AGENTS.md` as committed at the commit the call started on. Edits that are not committed do not count. | The call has no checkout, the repository has neither file, or they could not be read. |
 
-A prompt version also changes with the role's
-[subagents](agents-and-models.md#subagents) and
-[read gate](agents-and-models.md#read-gate), the pod's resource limits,
-changed toolchain pins, the milestone's rules (pilot only) and an operator
-upgrade that changes a built-in prompt. `--agent-language` does not change it.
+A prompt version also changes with the role's [subagents](agents-and-models.md#subagents) and [read gate](agents-and-models.md#read-gate), the pod's resource limits, changed toolchain pins, the milestone's rules (pilot only) and an operator upgrade that changes a built-in prompt. `--agent-language` does not change it.
 
 The research database keeps both, also of deleted tasks, for `research.historyRetention`
 (the [history retention](../../charts/ai-operator/README.md#research)). Older runs are not filled in.

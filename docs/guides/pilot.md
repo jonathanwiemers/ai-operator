@@ -161,11 +161,13 @@ these on its own, from an assessment or from your message:
 - resume a `stuck` milestone, or one held issue of it, once a held issue has a
   new push, run or answer; and run a failed final release again, once.
 
-Each action counts against its issue and that issue's head, up to
-[`pilot.maxInterventionsPerIssue`](../reference/agentproject.md#specpilot).
-Each time it acts, the tracking issue gets an audit comment, "🧭 The pilot
-acted on its own", with what it did, why, and how many actions are left. The
-audit pings nobody.
+Each action is a try on its problem, up to
+[`pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot). The
+pilot looks again after a try that did not help, and never runs the same
+action with the same hint twice. A new push does not start the count again;
+see [Tries per problem](when-you-are-needed.md#tries-per-problem). Each time
+it acts, the tracking issue gets an audit comment, "🧭 The pilot acted on its
+own", with what it did, why, and the tries left. The audit pings nobody.
 
 The Desk shows the same actions. Linked from the milestone's
 [*Where it stands* card in the *Cockpit*](desk.md#where-it-stands), each shows in its problem's thread,
@@ -173,14 +175,14 @@ with what the pilot did, why and the result, marked "Pilot" or with the
 owner who accepted it. The
 [Inbox](desk.md#inbox) shows those of the last 7 days under *Handled*. The
 audit comment stays. An action that came from a question is not listed
-twice: its outcome is in the question's answer. Each problem also reads
-"Pilot attempts: 2 of 2 on the current head": the actions used against the
-limit. A new push to the issue counts from 0 again. A run the pilot starts keeps the issue's count of CI fix
-rounds, so it does not start a new set of them.
+twice: its outcome is in the question's answer. A run the pilot starts keeps
+the issue's count of CI fix rounds, so it does not start a new set of them.
 
 Of an assessment, it runs the recommended option only, and only if all of
 its actions may run on their own. Past the limit, and for everything else, it
-puts a prompt to you and mentions the owners. These always wait for you:
+puts a prompt to you and mentions the owners. The recommended answer of some
+prompts is [taken when nobody answers](when-you-are-needed.md#answers-taken-without-you).
+These always wait for you:
 
 - skipping an issue, pausing, and resuming any other pause, or on the queue;
 - the ways out of a [`stuck` pause](pauses.md#stuck): unskip an issue, start
@@ -198,7 +200,9 @@ proposals.
 When the pilot does not act on its own, it ends an answer with a proposal.
 The operator puts it to the owners as a prompt with two options, **A** "Do
 it" and **B** "Do nothing". **A** runs all of its actions, once, and the
-prompt's comment shows what ran. A proposal expires after 24 hours, and no
+prompt's comment shows what ran. When the pilot manages and nobody answers, a
+safe recommended answer is [taken for you](when-you-are-needed.md#answers-taken-without-you).
+A proposal expires after 24 hours, and no
 longer applies once the state it was made on changes: the milestone
 description, the queue, the pause, or the head of an issue it names.
 
@@ -376,8 +380,9 @@ its own, which works in [rounds](../concepts/glossary.md#round). It uses
 the tools above, without the milestone ones:
 
 - **Allowed:** retry, reReview, instruct, retryPipeline, retryJobs, rebase, mergeBase,
-  fixFlaky (into the queue), openIssue (not taken into the queue), markDone
-  for a pending issue, setTier, pause and resume. A skip drops the issue.
+  fixFlaky (into the queue), openIssue (not taken into the queue). With your
+  answer also markDone for a pending issue, setTier, pause, resume and skip,
+  which drops the issue.
 - **Refused, with the reason:** revisit, setRule, forgetRule, editSpec,
   endMilestone, unskip, startAnyway and raiseBudget. It has no spec, standing
   rules or retrospective.
@@ -388,7 +393,8 @@ The pilot runs on its own light model ([`agents.pilot`](../reference/agents-and-
 
 ## Next
 
-- [When autopilot pauses](pauses.md): what the pilot assesses, and the ways
-  out of each pause.
+- [When you are needed](when-you-are-needed.md): tries, timed answers, and how
+  to turn them off.
+- [When autopilot pauses](pauses.md): what the pilot assesses, and the ways out.
 - [Autopilot](autopilot.md): the milestone end to end.
 - [Commands](../reference/commands.md#to-the-pilot): every `/pilot` command.

@@ -258,7 +258,7 @@ A prompt takes one answer. A second one is refused and names the first.
 Afterwards the card shows who answered, which option, when and where (Desk
 or GitLab). A prompt also closes when its cause goes away, such as the
 default branch turning green again, the issue being merged or a newer
-prompt; a proposal expires after 24 hours.
+prompt; a proposal expires after 24 hours. A card that says "If nobody answers, …" is [answered for you](when-you-are-needed.md#answers-taken-without-you) then.
 
 **In GitLab.** The operator posts each prompt as a comment, with a link
 that opens it in the Desk, and updates the comment once it is answered or

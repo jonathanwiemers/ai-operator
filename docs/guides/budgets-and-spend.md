@@ -328,11 +328,10 @@ cache-read share, and the calls of unknown cost. Below them:
   time (first run to merge), the median agent time (the sum of the issue's
   call times), and the review and fix calls per merged issue.
 - **Review findings:** what [reviewers find](prompt-versions.md#see-what-reviewers-find) most.
+- **Needed you:** the [cases](../concepts/glossary.md#case) an owner handled, in total and per milestone with a merge, who handled them over time (owner, pilot, operator), the pilot's share by kind, and the 10 most frequent causes you handled. A falling number per milestone means you are [needed less](when-you-are-needed.md).
 - **Pauses:** see [Pauses on the Metrics page](#pauses-on-the-metrics-page).
 
-Prompt versions, Code, Flow, Review findings and Pauses follow the range and
-the project filter only. While Kind or Engine is set, they say "Kind and
-engine filter cost and tokens only".
+Prompt versions, Code, Flow, Review findings, Needed you and Pauses follow the range and the project filter only. While Kind or Engine is set, they say "Kind and engine filter cost and tokens only".
 
 *Download CSV* saves the series or the breakdowns of the current filters as
 a spreadsheet file. An unknown cost is an empty cell, never 0.

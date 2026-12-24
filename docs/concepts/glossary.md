@@ -39,9 +39,11 @@ planned, implemented, reviewed and merged issue by issue, with the
 
 ### Budget
 
-A spending cap in US dollars, for an issue or a whole milestone (`/agent
-budget <usd>`). When it is spent, autopilot pauses and asks an owner whether
-to raise it; see [Budgets and spend](../guides/budgets-and-spend.md).
+A spending cap in US dollars for an issue or a milestone (`/agent budget <usd>`). When it is spent, autopilot pauses and asks an owner; see [Budgets and spend](../guides/budgets-and-spend.md).
+
+### Case
+
+A problem or question that stopped the work, as the operator records it: the cause, what was done about it, the hint, and whether it worked. The [pilot](#pilot) and [lessons](#lesson) learn from cases. See [When you are needed](../guides/when-you-are-needed.md#what-is-kept-and-how-it-is-used).
 
 ### Cockpit
 
@@ -292,9 +294,7 @@ In a [Cockpit](#cockpit), a round is also one issue's events from one agent [run
 
 ### Run
 
-One piece of agent work in a [task](#task): a planning run, an
-implementing run with its reviews, a CI fix or a chat turn. Each run has a
-report and its cost; see [How it works](how-it-works.md#pods-per-issue).
+One piece of agent work in a [task](#task): planning, implementing with its reviews, a CI fix or a chat turn. Each has a report and a cost; see [How it works](how-it-works.md#pods-per-issue).
 
 ### Run order
 

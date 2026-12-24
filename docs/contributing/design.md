@@ -1210,12 +1210,14 @@ which writes nothing new. Findings expire with the history retention, and
 nothing is backfilled. The `review` history event stays as it is, with the
 number of blocking findings only.
 
-**Cases.** A case is a problem or question that stopped the work: one row of
+<a id="cases"></a>**Cases.** A case is a problem or question that stopped the work: one row of
 `pilot_cases` per issue (or milestone, without an issue IID) and kind
 (`problem.Kind`). `pilot_case_actions` holds what was done about it: by whom,
 the hint, and the result. Causes and hints are free text of users and agents,
-so untrusted. They are stored in these two tables only, cut to 500 and 2000
-characters.
+so untrusted, and cut to 500 and 2000 characters. The full text a hint came
+from is also kept, for the same retention: a comment as the `body` of its
+`note` event, a Desk message in `chat_messages`. Prompt events hold no free
+text.
 
 * `Store.SyncCases` takes a project's complete list of open cases and closes
   what is missing, so the next list corrects a lost write. A case that comes
@@ -3058,7 +3060,7 @@ UTF-8: the list is cut at whole lines and ends with "… and N more issues".
 A milestone's pilot is a `Coordinate` task with its own pod, workspace and
 resumed session (`agents.pilot`, light model). It answers, and acts
 through proposals an owner accepts or, when it manages, on its own within
-counted interventions; more tools are later steps of
+counted tries per problem; more tools are later steps of
 [the spec](../specs/milestone-coordinator.spec.md).
 
 * **Lifecycle.** The project controller keeps one `Coordinate` task per
@@ -3618,10 +3620,14 @@ counted interventions; more tools are later steps of
 **Settings behind `spec.pilot`** (user side in
 [`spec.pilot`](../reference/agentproject.md#specpilot)). `autonomy` is
 changed neither by the milestone description nor by a rule. Against
-`maxInterventionsPerIssue` an `openIssue` counts for the issue whose event
+`maxTriesPerProblem` an `openIssue` counts for the issue whose event
 or message triggered it, on the tracking issue for the milestone; a
-`fixFlaky` or `retryPipeline` counts for the milestone, for its whole life.
-An action counts when it is started, also if it then fails. `stuckAfter`
+`fixFlaky` or `retryPipeline` counts for the milestone's `mainRed` problem.
+A run that was requested keeps its try also if it fails; an action refused or
+failed without effect gives it back. A problem's tries start again when its
+issue is settled (merged, skipped, closed or moved), when an owner acts on it
+(`restartTries`), and after 24 hours without it (`resetTries`), never with a
+new head. `answerAfter` is in [Timed answers](#timed-answers). `stuckAfter`
 compares the queue's items, their heads and CI states, main health and the
 pause reason; the stuck assessment offers options from the pause's ways out
 and the pilot's tools (e.g. `markDone`, `startAnyway`, `unskip`, `rebase`).
@@ -3649,7 +3655,8 @@ the Desk) until it expires.
 
 A closed prompt records why (`closedReason`) and who closed it
 (`closedBy`, a `PauseResolver`), written with the state change and never
-deciding it. An answer records `answered` by `owner`. The lifetime check
+deciding it. An answer records `answered` by `owner`, a
+[timed one](#timed-answers) by `operator`. The lifetime check
 (`promptResolved` in `prompt_lifetime.go`, run by `syncPrompts`) records
 `expired`, `stateChanged`, `mainHealthy`, `agentRanAgain`,
 `budgetResolved`, `pauseOver`, `ciGreen` or `issueDone`, by `operator`; a `pauseOver`
@@ -3664,12 +3671,38 @@ newer one with the same kind and key supersedes. Prompts `boundPrompts`
 drops leave the status without them; prompts closed before the fields
 existed keep them empty.
 
+<a id="timed-answers"></a>**Timed answers** (`internal/controller/timed_answers.go`).
+Once no owner answered a prompt for `pilot.answerAfter`, the operator takes its
+recommended option. `waitsForOwner` says why a prompt waits for an owner
+instead, and is asked again on every poll and right before the answer:
+
+* *Agent questions* (`needsInput`, `questionWaits`) need no pilot and no
+  autopilot. They wait when `pilot.autonomy` is set to `propose` (unset does
+  not count), an owner stopped the pilot, a newer run is requested, or an open
+  question of the run recommends nothing. All questions of a run share the time
+  of the newest and are taken with one run request.
+* *`assessment`, `mainHealth` and `proposal` prompts* need a managing pilot and
+  an option whose actions are all in `countedTools` and pass `ownTries`, as if
+  the pilot ran them. They wait with `triesUsed`, for a proposal from a Desk
+  chat (key `chat/`), once an owner answered in words, and when an issue of
+  theirs was skipped or left the queue. Every other kind waits.
+* *The time* (`announceAnswers`) is `answerAt` on the prompt, shown in its
+  comment and on its card. It is at least `answerAfter` after the poll that
+  announces it when the post is older than that (an upgrade, `/pilot go`), and
+  only moves later. A proposal that would expire first gets none.
+* *The answer* goes through `answerQuestion` or `answerPrompt`, with `via:
+  timeout`, no `by`, and `after`. Before it, `checkAccepted` checks the actions; when
+  one no longer applies, the prompt stays open for another `answerAfter`. The
+  actions count as the pilot's tries, and the [case](#cases) gets an
+  action by `operator`. While a comment or command of an owner may be unread
+  (a step of the poll failed), nothing is taken.
+
 The pilot's own actions are logged in `status.pilot.acted` of the Coordinate
 task: the newest 30 (`MaxPilotActed`), each one proposal that `runAccepted`
 ran without a prompt (`pilotActed` in `pilot_actions.go`). An entry has `at`,
 `by` (empty for the pilot on its own, else the owner who accepted), `summary`
 (≤ 300 bytes), `why` (≤ 1000), `lines` (the per-action result lines, at most
-8 of ≤ 300 bytes), `issues` (the intervention keys it counted against, 0 for
+8 of ≤ 300 bytes), `issues` (the issues it was about, 0 for
 the milestone) and `ran` (false when none of its actions ran). All text is
 untrusted and cut to those bounds. The entries are written through
 `patchProposals`. A proposal that came from a prompt is not logged: its

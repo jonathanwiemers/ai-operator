@@ -109,9 +109,16 @@ pilot did. A closed prompt has `closedReason` (`answered`, `expired`,
 `operator`, `selfHealed` or `laterRun`) and, for `replaced`, `replacedBy`,
 the newer prompt's ID. Prompts closed before these fields existed have none
 of them. A milestone's `pilot.acted` lists the newest 30 actions the pilot
-ran without a prompt, newest first. `pilot.interventions` gives per issue
-(`issueIID`, 0 for the milestone) the actions `used` of `max` on the
-current head.
+ran without a prompt, newest first. `pilot.interventions` gives the pilot's
+[tries](../guides/when-you-are-needed.md#tries-per-problem) per problem: the
+issue (`issueIID`, 0 for the milestone), the `kind` of the problem, such as
+`ciRed` or `stalled`, and the tries `used` of `max`.
+
+An open prompt has `answerAt` when the operator takes its recommended answer
+at that time, unless an owner answers first. Without it, the prompt waits for
+an owner. An `answer` has `via`: `desk`, `gitlab`, or `timeout` when no owner
+answered. With `timeout`, `by` is empty, `after` says how long nobody
+answered (`2h0m0s`), and the prompt's `closedBy` is `operator`.
 
 ## Tasks
 

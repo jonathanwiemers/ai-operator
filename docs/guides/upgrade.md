@@ -84,8 +84,16 @@ to you. Release dates are on the releases page.
 | `GET /api/v1/projects/{namespace}/{name}/plans` | Desk API route | the first release after 22 November 2026 | Nothing in manifests. A client that calls it gets 404: call `GET /api/v1/plans?project=namespace/name` instead, which returns the same plans under `plans`, last active first. |
 | `GET /api/v1/research/search` | Desk API route | the first release after 22 November 2026 | Nothing in manifests. A client that calls it gets 404, and nothing replaces it: list a research's runs with `GET /api/v1/researches/{namespace}/{name}/runs`. |
 | `agent-blocked::dependency` | GitLab label | the first release after 22 November 2026 | Remove it from your issues if you set it, and delete it from the project's labels if you created it. The operator never set it: no block has this reason, and it no longer removes the label. |
-| `spec.pilot.maxInterventionsPerIssue` | AgentProject field | the first release after 23 December 2026 | Delete it from your AgentProject manifests before you upgrade. Set [`spec.pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot) after the upgrade if you want another limit than the default. Your old value is not carried over: it counted per pushed head, the new field counts per problem. |
+| `spec.pilot.maxInterventionsPerIssue` | AgentProject field | the first release after 23 December 2026 | Delete it from your AgentProject manifests before you upgrade. Set [`spec.pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot) after the upgrade if you want a limit other than the default. Your old value is not carried over: it counted per pushed head, the new field counts per problem. |
 | `status.pilot.interventions` | AgentTask status field | the first release after 23 December 2026 | Nothing. `status.pilot.tries` replaces it, and running pilots start at 0; a stored value is dropped. |
+
+`spec.pilot.maxInterventionsPerIssue` is the only item here that your own
+manifests can hold. It is a field of the
+[AgentProject](../concepts/glossary.md#agentproject), where it fails
+`kubectl apply`. In the `template` or a project entry of a
+[project set](../concepts/glossary.md#project-set) it passes, but then the
+whole set stops with
+[`InvalidTemplate`](../reference/agentprojectset.md) until you delete it.
 
 The three AgentTask fields belong to the [task](../concepts/glossary.md#task) of a
 [milestone](../concepts/glossary.md#milestone): `pilot` is the
