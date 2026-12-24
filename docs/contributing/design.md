@@ -389,7 +389,9 @@ same helper (`singleRunPod`), with the labels `ai.wiemers.me/job` and
   `activeDeadlineSeconds` is the timeout plus 2 minutes; a job without a report
   5 minutes after that ends as `Failed`.
 * The one claude call gets `--strict-mcp-config`, `--tools ""`, `--allowedTools
-  mcp__<name>` and `--max-budget-usd`. The runner ends it at the init line when
+  mcp__<name>` and `--max-budget-usd`. With the job's `webSearch` it is
+  `--tools WebSearch` and `--allowedTools mcp__<name>,WebSearch`, and the
+  system prompt gets a sentence about it (`jobWebSearchPrompt`). The runner ends it at the init line when
   the server is not `connected`: claude would go on without it. File mentions
   are off, as `@/file` in a prompt would read a file without any tool.
 * A used-up budget is known by the result's subtype `error_max_budget_usd`,
@@ -4708,8 +4710,8 @@ OIDC it only listens on localhost (`kubectl port-forward`). Details in
   configuration, which could send the pod's credentials to the app.
 * The job controller checks the client, its project and that the project
   allows the model, and counts the slots. The client's `models`, `mcpHosts`,
-  cost and timeout limits are the API's alone, so an `AgentJob` made with
-  `kubectl` goes around them. `callbackHosts` is checked before every attempt.
+  `webSearch`, cost and timeout limits are the API's alone, so an `AgentJob`
+  made with `kubectl` goes around them. `callbackHosts` is checked before every attempt.
 * `missingSecret` checks only that `mcp.tokenSecretRef` exists, not whose Secret
   it is, and the runner sends its value to `mcp.url`. So the right to create an
   `AgentJob` is as strong as reading the Secrets of the namespace whose value
@@ -5202,7 +5204,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/runner/pilot.go` | the pilot: milestone state, answers, budget |
 | `internal/runner/git.go` | runner-side bare mirror (the only git that talks to GitLab) |
 | `internal/runner/research.go`, `research_run.go` | research runs (`ai-runner research`): prompt, agent call, validation and repair; store writes and the report in `status.run` |
-| `internal/runner/job_run.go`, `mcp.go` | jobs of other apps (`ai-runner job`): one claude call with only the app's MCP server, the report in the `AgentJob` status; the MCP configuration, the check of the init line and the redaction of the token |
+| `internal/runner/job_run.go`, `mcp.go` | jobs of other apps (`ai-runner job`): one claude call with only the app's MCP server, and web search if the job has it, the report in the `AgentJob` status; the MCP configuration, the check of the init line and the redaction of the token |
 | `internal/controller/agentresearch_controller.go`, `research_resources.go` | research controller: schedule, agent choice, one pod per run, conditions, run end; the research pod template |
 | `internal/research` | operator side of research: the database runnable (`database.go`: migrate and grant with backoff, hourly retention), the agent choice (`choose.go`), cron with time zone (`schedule.go`) |
 | `internal/research/blocks` | block schema v1: Go types, `Validate` (sizes, URL schemes, markdown without HTML or images), `PromptSchema`, `Degraded` |

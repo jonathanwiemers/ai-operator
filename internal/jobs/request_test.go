@@ -63,7 +63,7 @@ func TestStartRequestAccepted(t *testing.T) {
 		path  string
 		value any
 	}{
-		{"callbackUrl", nil},
+		{"callbackUrl", nil}, {"webSearch", false},
 		{"prompt", strings.Repeat("x", maxPrompt)},
 		{"maxCostUSD", "1.00"}, {"maxCostUSD", "1"}, {"maxCostUSD", "0.0001"},
 		{"timeoutSeconds", 10}, {"timeoutSeconds", 900},
@@ -100,6 +100,7 @@ func TestStartRequestMalformed(t *testing.T) {
 		"prompt":         {strings.Repeat("x", maxPrompt+1), 1},
 		"model":          {"-p", "son net"},
 		"timeoutSeconds": {"300", 1.5, int64(1) << 40},
+		"webSearch":      {"true", 1},
 		"maxCostUSD":     {"-1", "1e1", "0.12345", 0.5},
 		"mcp.name":       {"Paintbox", "paint_box", strings.Repeat("a", 33)},
 		"mcp.token":      {strings.Repeat("a", 15), strings.Repeat("a", 4097), "${ANTHROPIC_API_KEY}", mcpToken + "\n"},
@@ -130,6 +131,7 @@ func TestStartRequestOverLimit(t *testing.T) {
 		{"mcp.url", "https://evil.test?@paintbox.example.com/", "the host evil.test is not"},
 		{"mcp.url", "https://paintbox.example.com:8443", "the host paintbox.example.com:8443 is not"},
 		{"mcp.url", "https://tools.example.com", "the host tools.example.com is not"},
+		{"webSearch", true, "webSearch is not allowed for this client"},
 		{"callbackUrl", "https://tools.example.com:8443/", "the host tools.example.com:8443 is not in this client's callbackHosts"},
 	} {
 		wantRefusal(t, tc.path, check(limitedClient(), startBody(tc.path, tc.value), "k"), 422, tc.message)

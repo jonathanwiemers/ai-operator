@@ -61,6 +61,8 @@ type Client struct {
 	// for callbacks.
 	MCPHosts      []string `json:"mcpHosts"`
 	CallbackHosts []string `json:"callbackHosts"`
+	// WebSearch says whether the client's jobs may ask for web search.
+	WebSearch bool `json:"webSearch"`
 	// MaxCostUSD is the most one job may cost, a decimal string.
 	MaxCostUSD string `json:"maxCostUSD"`
 	// MaxTimeout is the longest one job may run.

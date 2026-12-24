@@ -38,7 +38,8 @@ spec:
 The operator runs jobs only with `jobs.enabled` in the chart. A job made with
 `kubectl` needs a registered [client](../concepts/glossary.md#job-client) in
 its project's namespace. It waits for a slot like any other, but the client's
-`models`, `maxCostUSD`, `maxTimeout` and `mcpHosts` do **not** limit it.
+`models`, `maxCostUSD`, `maxTimeout`, `mcpHosts` and `webSearch` do **not**
+limit it.
 
 **Whoever may create an `AgentJob` can send Secrets of that namespace to a
 server of their choice:** `mcp.tokenSecretRef` may name any Secret there, also
@@ -58,7 +59,8 @@ The label is on jobs the API started and on the pods of all jobs.
 
 ## `spec`
 
-The spec cannot be changed after creation, and no field has a default.
+The spec cannot be changed after creation, and only `webSearch` has a
+default, `false`.
 
 | Field | Required | Meaning |
 |-------|----------|---------|
@@ -71,6 +73,7 @@ The spec cannot be changed after creation, and no field has a default.
 | `mcp.name` | yes | The name of the MCP server: a lowercase letter, then at most 31 lowercase letters, digits and hyphens. |
 | `mcp.url` | yes | Its `https` URL, at most 2048 characters, without user info, `$`, `{` or `}`. |
 | `mcp.tokenSecretRef` | yes | `{name, key}` of the Secret in the same namespace with the server's bearer token. |
+| `webSearch` | no | `true` also gives the agent web search. |
 | `callbackURL` | no | The `https` URL to call at the end. Its host must be in the client's `callbackHosts`. |
 
 ## Cancel a job

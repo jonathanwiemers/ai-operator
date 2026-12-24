@@ -334,9 +334,11 @@ agent [jobs](glossary.md#job) through an API
   repository, GitLab or the database, or see another app's jobs: they are
   `404`, like jobs that do not exist.
 - **The agent in a job** has the tools of the app's MCP server and nothing
-  else: no shell, file or web tools. Its pod holds the model credentials and
-  the job's MCP token, but no GitLab token and no database login. The MCP token
-  is in no status, event, log or command line.
+  else: no shell, file or web tools. With `webSearch`, for the app and the job,
+  it can also search the web, so a misled agent can leak data in a search. Its
+  pod holds the model credentials and the job's MCP token, but no GitLab token
+  and no database login. The MCP token is in no status, event, log or command
+  line.
 - **Login.** A fixed token is compared in constant time. For an OIDC token the
   operator checks signature, issuer, audience, expiry and the account. It
   trusts the provider's keys: whoever controls the provider can log in as the

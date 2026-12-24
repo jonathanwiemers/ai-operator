@@ -136,7 +136,15 @@ func TestJobRunSucceeded(t *testing.T) {
 	}
 	inv := agent.calls[0]
 	if inv.Prompt != "Draw a cat." || inv.Model != "sonnet" || inv.MaxBudgetUSD != "1.00" || !inv.ReadOnly || !inv.NoPersistence ||
-		inv.Role != "job" || inv.SystemPrompt != jobSystemPrompt || inv.MCP.Name != "paintbox" {
+		inv.Role != "job" || inv.SystemPrompt != jobSystemPrompt || inv.MCP.Name != "paintbox" || inv.WebSearch {
+		t.Errorf("invocation %+v", inv)
+	}
+}
+
+func TestJobRunWebSearch(t *testing.T) {
+	agent := &jobAgent{run: func(context.Context, Invocation) (*Result, error) { return &Result{Subtype: "success"}, nil }}
+	newJobEnv(t, agent, func(j *aiv1.AgentJob) { j.Spec.WebSearch = true }, interceptor.Funcs{}).run(t)
+	if inv := agent.calls[0]; !inv.WebSearch || inv.AllowedTools != nil || inv.SystemPrompt != jobSystemPrompt+jobWebSearchPrompt {
 		t.Errorf("invocation %+v", inv)
 	}
 }

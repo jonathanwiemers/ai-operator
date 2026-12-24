@@ -58,8 +58,14 @@ type AgentJobSpec struct {
 	// +kubebuilder:validation:Pattern=`^[0-9]{1,6}(\.[0-9]{1,4})?$`
 	MaxCostUSD string `json:"maxCostUSD"`
 
-	// MCP is the app's MCP server. The agent has only its tools.
+	// MCP is the app's MCP server. The agent has only its tools, and web
+	// search with webSearch.
 	MCP JobMCPServer `json:"mcp"`
+
+	// WebSearch also gives the agent claude's WebSearch tool, and no other
+	// built-in tool.
+	// +optional
+	WebSearch bool `json:"webSearch,omitempty"`
 
 	// CallbackURL is called when the job ends. It is an https URL without
 	// user info, whitespace, "$", "{" or "}", like mcp.url.

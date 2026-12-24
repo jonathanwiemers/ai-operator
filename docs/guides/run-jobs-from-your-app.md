@@ -3,8 +3,9 @@
 Your own app can start a small agent [job](../concepts/glossary.md#job) with
 one HTTP request. The agent works only with the tools your app offers, so a
 job fits work such as "design this postcard", "sort these tickets" or
-"summarise this order". It has no repository, shell, files or web access. This
-page takes you from registering the app to checking the first callback.
+"summarise this order". It has no repository, shell or files, and no web
+access unless you allow [web search](#let-a-job-search-the-web). This page
+takes you from registering the app to checking the first callback.
 
 You need a running operator, an
 [`AgentProject`](../reference/agentproject.md) whose model credentials the
@@ -257,6 +258,13 @@ The result is what the agent did with your tools; the API returns only the
 state and the cost. All fields and limits are in the
 [Jobs API](../reference/jobs-api.md).
 
+## Let a job search the web
+
+Set `webSearch: true` for the app in `jobs.clients`, and send
+`"webSearch": true` with each job that needs it. The agent can then search, but
+not open pages. Search results are untrusted, and what the agent searches for
+leaves your cluster, so use it only for jobs whose data may.
+
 ## Check the callback
 
 When the job ends, the operator posts the same JSON as a read to your
@@ -311,7 +319,7 @@ Answer with any `2xx` within 10 seconds, and do slow work afterwards.
 | `401` with a fixed token | The Secret is missing, its value has under 32 characters, two apps share it, or your app sends another one. |
 | `404` | The ID is wrong, the job belongs to another app, or it ended over 24 hours ago. |
 | `409` | The key was used with another body. A new MCP token is another body too: send the stored one, or use a new key for a new job. |
-| `422` | A model, host, cost or timeout is outside your app's limits. The message names the limit; the cluster owner can change it in the Helm values. |
+| `422` | A model, host, cost, timeout or `webSearch` is outside your app's limits. The message names the limit; the cluster owner can change it in the Helm values. |
 | `503` | The login provider or the cluster is not available. Wait the seconds in `Retry-After`, then send the same request with the same key. |
 | `Failed`: `the MCP server … is not reachable` | Check the URL, the certificate and the token from outside your app. Your server must answer `initialize` with this job's token. |
 | The same, and your server has a private address | The [agent network policy](../reference/agent-image.md#network-policy) blocks private networks. Add the address to `agent.networkPolicy.allowedCIDRs`, or use a public one. |

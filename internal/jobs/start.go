@@ -75,6 +75,7 @@ func (a *API) start(w http.ResponseWriter, r *http.Request, c Client) reply {
 			TimeoutSeconds: req.TimeoutSeconds, MaxCostUSD: req.MaxCostUSD,
 			MCP: aiv1.JobMCPServer{Name: req.MCP.Name, URL: aiv1.JobURL(req.MCP.URL), TokenSecretRef: corev1.SecretKeySelector{
 				LocalObjectReference: corev1.LocalObjectReference{Name: id}, Key: mcpTokenKey}},
+			WebSearch:   req.WebSearch,
 			CallbackURL: aiv1.JobURL(req.CallbackURL),
 		},
 	}

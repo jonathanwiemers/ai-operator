@@ -59,6 +59,9 @@ type Invocation struct {
 	// MCP gives the call one MCP server and nothing else: no built-in tools,
 	// no other server (claude only). AllowedTools is not used then.
 	MCP *MCPServer `json:"mcp,omitempty"`
+	// WebSearch adds the built-in WebSearch, and only that, to a call with
+	// MCP; without MCP it does nothing.
+	WebSearch bool `json:"webSearch,omitempty"`
 	// ReadOnly marks roles that must not modify the work tree (reviewers,
 	// planner). Engines without fine-grained tool control use it to withhold
 	// write/command permissions; the runner also resets the work tree after
@@ -386,7 +389,11 @@ func (c *ClaudeCLI) Args(inv Invocation) []string {
 		args = append(args, "--append-system-prompt", inv.SystemPrompt)
 	}
 	if m := inv.MCP; m != nil {
-		args = append(args, "--strict-mcp-config", "--mcp-config", m.ConfigPath, "--tools", "", "--allowedTools", "mcp__"+m.Name)
+		builtin, allowed := "", "mcp__"+m.Name
+		if inv.WebSearch {
+			builtin, allowed = "WebSearch", allowed+",WebSearch"
+		}
+		args = append(args, "--strict-mcp-config", "--mcp-config", m.ConfigPath, "--tools", builtin, "--allowedTools", allowed)
 	} else if len(inv.AllowedTools) > 0 {
 		args = append(args, "--allowedTools", strings.Join(inv.AllowedTools, ","))
 	}

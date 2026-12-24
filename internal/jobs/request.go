@@ -22,7 +22,7 @@ const (
 	maxURL        = 2048
 	minMCPToken   = 16
 	maxMCPToken   = 4096
-	requestFields = "prompt, model, timeoutSeconds, maxCostUSD, mcp (name, url, token) and callbackUrl"
+	requestFields = "prompt, model, timeoutSeconds, maxCostUSD, mcp (name, url, token), webSearch and callbackUrl"
 )
 
 // The shapes of a request's values, next to those of the registry. The name
@@ -47,6 +47,7 @@ type startRequest struct {
 		URL   string `json:"url"`
 		Token string `json:"token"`
 	} `json:"mcp"`
+	WebSearch   bool   `json:"webSearch"`
 	CallbackURL string `json:"callbackUrl"`
 }
 
@@ -164,6 +165,8 @@ func (r startRequest) checkLimits(c Client) error {
 		return overLimit("timeoutSeconds %d is over this client's limit of %d", r.TimeoutSeconds, c.MaxTimeout/time.Second)
 	case !hostAllowed(c.MCPHosts, urlHost(r.MCP.URL)):
 		return overLimit("the host %s is not in this client's mcpHosts", urlHost(r.MCP.URL))
+	case r.WebSearch && !c.WebSearch:
+		return overLimit("webSearch is not allowed for this client")
 	case r.CallbackURL != "" && !hostAllowed(c.CallbackHosts, urlHost(r.CallbackURL)):
 		return overLimit("the host %s is not in this client's callbackHosts", urlHost(r.CallbackURL))
 	}

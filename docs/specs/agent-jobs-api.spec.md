@@ -12,7 +12,8 @@ the docs win.
 1. A registered app can start an agent job with one HTTP request. The job runs
    in its own short-lived pod, without a repository and without a GitLab token.
 2. The agent in the job works only through the tools the app offers on its MCP
-   server. It has no shell, no file tools and no web tools.
+   server. It has no shell, no file tools and no web tools, except web search
+   where the client and the request both ask for it.
 3. The app can read a job's state, cancel it, and is told when it ends, with
    the outcome and the cost in USD.
 4. The cluster decides which apps may start jobs, which hosts a job may talk
@@ -193,6 +194,13 @@ repository does not record the merge request.
   server ran against `curl` and connected to the claude CLI, without a model
   call. The Zitadel steps were neither run nor compared with Zitadel's pages in
   that run.
+- 2026-12-24: the owner wants Art's jobs to look up known clips on the web.
+  Added: `webSearch` for a client of `jobs.clients[]`, in the request and in the
+  `AgentJob` spec, each off by default. Both allow it, or the request is 422.
+  The call then gets `--tools WebSearch` and `WebSearch` among the allowed
+  tools beside the MCP server, never WebFetch, a shell or file tools; without
+  it the arguments stay as they were. The field counts for the comparison of a
+  repeated key.
 - Follow-up, found in the review of R7 and not opened as an issue yet: the
   controller should accept only a Secret that is meant for the job (owned by it
   or labelled for it) and check `mcpHosts`, so that the right to create an

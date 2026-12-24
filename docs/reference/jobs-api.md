@@ -72,6 +72,7 @@ most 64 KiB. Unknown fields are refused.
 | `mcp.name` | yes | A lowercase letter, then at most 31 lowercase letters, digits and hyphens. The agent sees your tools as `mcp__<name>__<tool>`. |
 | `mcp.url` | yes | The URL of your MCP server (streamable HTTP), on a host of the client's `mcpHosts`. |
 | `mcp.token` | yes | The bearer token the agent sends to your MCP server: 16 to 4096 letters, digits and characters of `._~+/=-`. |
+| `webSearch` | no | `true` also gives the agent web search, if the client has `webSearch: true`. It can search but not open pages. `false` by default. |
 | `callbackUrl` | no | Where to send the [callback](#callback), on a host of the client's `callbackHosts`. |
 
 Both URLs must be `https`, at most 2048 characters, without user info,
@@ -137,7 +138,7 @@ Errors are JSON with one field: `{"error": "the model opus is not in this client
 | `405` | The path does not know the method; `Allow` names those it knows. |
 | `409` | The key was used for another request. |
 | `413` | The body is over 64 KiB. |
-| `422` | A model, cost, timeout or host outside the client's limits, or a model the project does not allow. The message names the limit. |
+| `422` | A model, cost, timeout or host outside the client's limits, `webSearch` for a client without it, or a model the project does not allow. The message names the limit. |
 | `500` | An internal error, such as a missing `AgentProject`. The operator's log has the reason. |
 | `503` | The login provider or the cluster is not available right now, or an earlier job with this key is still being deleted. Wait the seconds in `Retry-After` (10) and send the same request with the same key. |
 

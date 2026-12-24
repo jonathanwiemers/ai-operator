@@ -55,6 +55,7 @@ func TestChartJobsConfig(t *testing.T) {
 		Project:       ObjectRef{Namespace: "studio", Name: "scribe"},
 		Models:        []string{"haiku", "sonnet"},
 		MCPHosts:      []string{"scribe.example.com:8443"},
+		WebSearch:     true,
 		MaxCostUSD:    "0.5",
 		MaxTimeout:    5 * time.Minute,
 		MaxConcurrent: 1,

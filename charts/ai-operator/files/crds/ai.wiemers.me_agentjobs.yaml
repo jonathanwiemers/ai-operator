@@ -78,7 +78,9 @@ spec:
                 pattern: ^[0-9]{1,6}(\.[0-9]{1,4})?$
                 type: string
               mcp:
-                description: MCP is the app's MCP server. The agent has only its tools.
+                description: |-
+                  MCP is the app's MCP server. The agent has only its tools, and web
+                  search with webSearch.
                 properties:
                   name:
                     description: |-
@@ -148,6 +150,11 @@ spec:
                 maximum: 86400
                 minimum: 10
                 type: integer
+              webSearch:
+                description: |-
+                  WebSearch also gives the agent claude's WebSearch tool, and no other
+                  built-in tool.
+                type: boolean
             required:
             - client
             - maxCostUSD

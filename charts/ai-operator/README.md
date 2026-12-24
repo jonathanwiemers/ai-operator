@@ -177,6 +177,7 @@ in the release's namespace.
 | `models` | yes | model names the app may ask for (claude engine) |
 | `mcpHosts` | yes | exact hosts, with an optional port, of the MCP servers the app may name; https only, no wildcards |
 | `callbackHosts` | no | the same for callback URLs; without it the app gets no callbacks |
+| `webSearch` | no | whether the app may give a job web search, with `webSearch` in its request; `false` by default |
 | `maxCostUSD` | yes | the most one job may cost, a decimal string |
 | `maxTimeout` | yes | the longest one job may run, a duration from `10s` to `24h` |
 | `maxConcurrent` | yes | how many of the app's jobs run at once; more wait |

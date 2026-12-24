@@ -258,6 +258,9 @@ jobs:
   #   mcpHosts: [paintbox.example.com]
   #   # The same for callback URLs. Without it the app gets no callbacks.
   #   callbackHosts: [paintbox.example.com]
+  #   # Whether the app may ask for web search in a job (webSearch in its
+  #   # request); off by default.
+  #   webSearch: false
   #   # The most one job may cost in USD, a decimal string.
   #   maxCostUSD: "1.00"
   #   # The longest one job may run, a Go duration from 10s to 24h.

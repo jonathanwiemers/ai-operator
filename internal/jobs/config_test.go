@@ -46,6 +46,9 @@ func TestLoadExample(t *testing.T) {
 		MaxTimeout:     15 * time.Minute,
 		MaxConcurrent:  2,
 	}
+	if c, err := Parse([]byte(edit(t, "callbackHosts", "webSearch: true\n    callbackHosts: [paintbox.example.com]"))); err != nil || !c.Clients[0].WebSearch {
+		t.Errorf("webSearch: true is not read: %+v, %v", c, err)
+	}
 	if got, ok := c.Client("paintbox"); !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("client %+v, %v; want %+v", got, ok, want)
 	}

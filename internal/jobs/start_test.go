@@ -174,6 +174,26 @@ func TestStartRepeated(t *testing.T) {
 	at.want(t, renewed, "k", body, 200, `"phase":"Failed","message":"no","costUSD":"0.12","startedAt":"2026-12-24T14:00:00Z","finishedAt":"2026-12-24T14:00:00Z"}`)
 }
 
+func TestStartWebSearch(t *testing.T) {
+	at := newAPITest(t)
+	for i := range at.clients {
+		at.clients[i].WebSearch = true
+	}
+	login, plain, search := at.token(nil), startBody("webSearch", nil), startBody("webSearch", true)
+	at.want(t, login, "plain", plain, 201, "Pending")
+	at.want(t, login, "search", search, 201, "Pending")
+	jobs, _ := at.objects(t)
+	for _, job := range jobs {
+		if want := job.Name == jobID("paintbox", "search"); job.Spec.WebSearch != want {
+			t.Errorf("job %s: webSearch %v, want %v", job.Name, job.Spec.WebSearch, want)
+		}
+	}
+	at.want(t, login, "plain", startBody("webSearch", false), 200, "Pending")
+	at.want(t, login, "plain", search, 409, "Idempotency-Key")
+	at.want(t, login, "search", search, 200, "Pending")
+	at.want(t, login, "search", plain, 409, "Idempotency-Key")
+}
+
 func TestStartParallel(t *testing.T) {
 	at := newAPITest(t)
 	tokens := []string{at.token(nil), at.token(map[string]any{"jti": "2"})}

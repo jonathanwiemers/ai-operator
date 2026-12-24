@@ -23,6 +23,7 @@ jobs:
       project: {namespace: studio, name: scribe}
       models: [haiku, sonnet]
       mcpHosts: ["scribe.example.com:8443"]
+      webSearch: true
       maxCostUSD: 0.5
       maxTimeout: 5m
       maxConcurrent: 1

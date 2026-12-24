@@ -33,9 +33,12 @@ func TestClaudeArgsMCP(t *testing.T) {
 		inv  Invocation
 		want []string
 	}{
-		"without MCP":            {Invocation{Model: "sonnet"}, slices.Concat(every, denied)},
-		"without MCP, tools":     {Invocation{Model: "sonnet", AllowedTools: []string{"Read", "Bash"}}, slices.Concat(every, []string{"--allowedTools", "Read,Bash"}, denied)},
-		"with MCP":               {Invocation{Model: "sonnet", MCP: mcp}, slices.Concat(every, job, denied)},
+		"without MCP":        {Invocation{Model: "sonnet"}, slices.Concat(every, denied)},
+		"without MCP, tools": {Invocation{Model: "sonnet", AllowedTools: []string{"Read", "Bash"}}, slices.Concat(every, []string{"--allowedTools", "Read,Bash"}, denied)},
+		"with MCP":           {Invocation{Model: "sonnet", MCP: mcp}, slices.Concat(every, job, denied)},
+		"MCP and web search": {Invocation{Model: "sonnet", MCP: mcp, WebSearch: true, AllowedTools: []string{"Bash", "WebFetch"}}, slices.Concat(every,
+			[]string{"--strict-mcp-config", "--mcp-config", "/exchange/mcp.json", "--tools", "WebSearch", "--allowedTools", "mcp__paintbox,WebSearch"}, denied)},
+		"web search without MCP": {Invocation{Model: "sonnet", WebSearch: true}, slices.Concat(every, denied)},
 		"MCP replaces the tools": {Invocation{Model: "sonnet", MCP: mcp, AllowedTools: []string{"Bash"}}, slices.Concat(every, job, denied)},
 	} {
 		if got := (&ClaudeCLI{}).Args(tc.inv); !slices.Equal(got, tc.want) {
