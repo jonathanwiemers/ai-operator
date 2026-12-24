@@ -5,6 +5,7 @@ package jobs
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -42,8 +43,14 @@ type Config struct {
 // Client is an app that may start agent jobs, and its limits.
 type Client struct {
 	Name string `json:"name"`
-	// TokenSecret holds the bearer token the client authenticates with.
-	TokenSecret SecretKey `json:"tokenSecret"`
+	// TokenSecret and OIDC are the two ways to log in; a client has exactly
+	// one. TokenSecret holds a fixed bearer token.
+	TokenSecret *SecretKey `json:"tokenSecret"`
+	// OIDC is the service account whose access tokens the client sends.
+	OIDC *OIDCLogin `json:"oidc"`
+	// CallbackSecret holds the key that signs the client's callbacks,
+	// whichever way it logs in. It is required with CallbackHosts.
+	CallbackSecret *SecretKey `json:"callbackSecret"`
 	// Project is the AgentProject whose credentials, image and engine the
 	// client's jobs use.
 	Project ObjectRef `json:"project"`
@@ -67,6 +74,16 @@ type SecretKey struct {
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	Key       string `json:"key"`
+}
+
+// OIDCLogin is a service account of an OIDC provider.
+type OIDCLogin struct {
+	// Issuer is kept exactly as written: it must equal the token's iss.
+	Issuer string `json:"issuer"`
+	// Audience must be among the token's aud.
+	Audience string `json:"audience"`
+	// Subject is the service account, the token's sub.
+	Subject string `json:"subject"`
 }
 
 // ObjectRef names an object in a namespace.
@@ -107,18 +124,30 @@ func Parse(b []byte) (*Config, error) {
 	}
 	c := &Config{}
 	var errs []error
+	logins := map[any]string{} // the label of the first client with a login
 	for i, f := range file.Clients {
 		label := strconv.Quote(f.Name)
 		if f.Name == "" {
 			label = fmt.Sprintf("#%d", i+1)
 		}
+		// An error about the client as a whole has no field.
 		report := func(field, format string, args ...any) {
-			errs = append(errs, fmt.Errorf("jobs: client %s: %s: %s", label, field, fmt.Sprintf(format, args...)))
+			if field != "" {
+				field += ": "
+			}
+			errs = append(errs, fmt.Errorf("jobs: client %s: %s%s", label, field, fmt.Sprintf(format, args...)))
 		}
 		if _, taken := c.Client(f.Name); taken && f.Name != "" {
 			report("name", "is used by more than one client")
 		}
 		c.Clients = append(c.Clients, f.check(report))
+		for field, login := range f.logins() {
+			if first, taken := logins[login]; taken {
+				report(field, "is also the login of client %s", first)
+			} else {
+				logins[login] = label
+			}
+		}
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
@@ -141,12 +170,26 @@ func (c *Config) Client(name string) (Client, bool) {
 func (f fileClient) check(report func(field, format string, args ...any)) Client {
 	c := f.Client
 	const required = "is required"
-	for _, v := range [][2]string{
-		{"name", c.Name},
-		{"tokenSecret.namespace", c.TokenSecret.Namespace}, {"tokenSecret.name", c.TokenSecret.Name}, {"tokenSecret.key", c.TokenSecret.Key},
-		{"project.namespace", c.Project.Namespace}, {"project.name", c.Project.Name},
-		{"maxCostUSD", c.MaxCostUSD}, {"maxTimeout", f.MaxTimeout},
-	} {
+	if (c.TokenSecret == nil) == (c.OIDC == nil) {
+		report("", "exactly one login is required, tokenSecret or oidc")
+	}
+	values := [][2]string{{"name", c.Name}}
+	values = append(values, c.TokenSecret.values("tokenSecret")...)
+	if o := c.OIDC; o != nil {
+		values = append(values, [2]string{"oidc.issuer", o.Issuer}, [2]string{"oidc.audience", o.Audience}, [2]string{"oidc.subject", o.Subject})
+		if o.Issuer != "" && !validIssuer(o.Issuer) {
+			// The issuer is not quoted: its user info may hold a password.
+			report("oidc.issuer", "must be an https URL without user info, query or fragment")
+		}
+	}
+	if c.CallbackSecret == nil && len(c.CallbackHosts) > 0 {
+		report("callbackSecret", "is required with callbackHosts")
+	}
+	values = append(values, c.CallbackSecret.values("callbackSecret")...)
+	values = append(values,
+		[2]string{"project.namespace", c.Project.Namespace}, [2]string{"project.name", c.Project.Name},
+		[2]string{"maxCostUSD", c.MaxCostUSD}, [2]string{"maxTimeout", f.MaxTimeout})
+	for _, v := range values {
 		if strings.TrimSpace(v[1]) == "" {
 			report(v[0], required)
 		}
@@ -189,6 +232,34 @@ func (f fileClient) check(report func(field, format string, args ...any)) Client
 		report("maxConcurrent", "must be at least 1")
 	}
 	return c
+}
+
+// values are the parts of k with the names of their fields, none without k.
+func (k *SecretKey) values(field string) [][2]string {
+	if k == nil {
+		return nil
+	}
+	return [][2]string{{field + ".namespace", k.Namespace}, {field + ".name", k.Name}, {field + ".key", k.Key}}
+}
+
+// logins are the client's complete logins by field, as values that are equal
+// when the logins are: the audience does not tell two service accounts apart.
+func (c Client) logins() map[string]any {
+	m := map[string]any{}
+	if k := c.TokenSecret; k != nil && k.Namespace != "" && k.Name != "" && k.Key != "" {
+		m["tokenSecret"] = *k
+	}
+	if o := c.OIDC; o != nil && o.Issuer != "" && o.Subject != "" {
+		m["oidc"] = OIDCLogin{Issuer: o.Issuer, Subject: o.Subject}
+	}
+	return m
+}
+
+// validIssuer reports whether s is an https URL with a host and without user
+// info, query, fragment or spaces.
+func validIssuer(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(s, "?# \t\r\n")
 }
 
 // exactHost reports whether h is an exact lowercase host name with an

@@ -15,6 +15,7 @@ import (
 const example = `clients:
   - name: paintbox
     tokenSecret: {namespace: ai-operator-system, name: paintbox-jobs, key: token}
+    callbackSecret: {namespace: ai-operator-system, name: paintbox-jobs, key: callback}
     project: {namespace: agents, name: paintbox}
     models: [sonnet]
     mcpHosts: [paintbox.example.com]
@@ -34,15 +35,16 @@ func TestLoadExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Client{
-		Name:          "paintbox",
-		TokenSecret:   SecretKey{Namespace: "ai-operator-system", Name: "paintbox-jobs", Key: "token"},
-		Project:       ObjectRef{Namespace: "agents", Name: "paintbox"},
-		Models:        []string{"sonnet"},
-		MCPHosts:      []string{"paintbox.example.com"},
-		CallbackHosts: []string{"paintbox.example.com"},
-		MaxCostUSD:    "1.00",
-		MaxTimeout:    15 * time.Minute,
-		MaxConcurrent: 2,
+		Name:           "paintbox",
+		TokenSecret:    &SecretKey{Namespace: "ai-operator-system", Name: "paintbox-jobs", Key: "token"},
+		CallbackSecret: &SecretKey{Namespace: "ai-operator-system", Name: "paintbox-jobs", Key: "callback"},
+		Project:        ObjectRef{Namespace: "agents", Name: "paintbox"},
+		Models:         []string{"sonnet"},
+		MCPHosts:       []string{"paintbox.example.com"},
+		CallbackHosts:  []string{"paintbox.example.com"},
+		MaxCostUSD:     "1.00",
+		MaxTimeout:     15 * time.Minute,
+		MaxConcurrent:  2,
 	}
 	if got, ok := c.Client("paintbox"); !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("client %+v, %v; want %+v", got, ok, want)
@@ -73,9 +75,16 @@ func edit(t *testing.T, field, line string) string {
 	return ""
 }
 
+// oidcLine is a complete oidc login with the issuer.
+func oidcLine(issuer string) string {
+	return `oidc: {issuer: "` + issuer + `", audience: "312345678901234567", subject: "298765432109876543"}`
+}
+
 func TestParseAccepts(t *testing.T) {
 	for name, tc := range map[string]struct{ field, line string }{
 		"no callback hosts": {"callbackHosts", ""},
+		"oidc":              {"tokenSecret", oidcLine("https://login.example.com")},
+		"issuer with path":  {"tokenSecret", oidcLine("https://login.example.com:8443/realms/apps/")},
 		"port":              {"mcpHosts", `mcpHosts: ["app.example.com:8443", localhost]`},
 		"smallest cost":     {"maxCostUSD", `maxCostUSD: "0.0001"`},
 		"shortest timeout":  {"maxTimeout", "maxTimeout: 10s"},
@@ -89,12 +98,32 @@ func TestParseAccepts(t *testing.T) {
 }
 
 func TestParseRefuses(t *testing.T) {
-	const paintbox = `jobs: client "paintbox": `
+	const (
+		paintbox  = `jobs: client "paintbox": `
+		noLogin   = "exactly one login is required, tokenSecret or oidc"
+		badIssuer = "oidc.issuer: must be an https URL without user info, query or fragment"
+	)
 	for name, tc := range map[string]struct{ field, line, want string }{
 		"empty name":            {"name", `name: ""`, `jobs: client #1: name: is required`},
 		"invalid name":          {"name", "name: Paint_Box", `jobs: client "Paint_Box": name: must be`},
 		"long name":             {"name", "name: " + strings.Repeat("a", 31), "name: must be"},
-		"no token secret":       {"tokenSecret", "", paintbox + "tokenSecret.name: is required"},
+		"no token secret":       {"tokenSecret", "", paintbox + noLogin},
+		"empty login":           {"tokenSecret", "tokenSecret:", paintbox + noLogin},
+		"both logins":           {"tokenSecret", "tokenSecret: {namespace: a, name: b, key: c}\n    " + oidcLine("https://login.example.com"), paintbox + noLogin},
+		"empty token secret":    {"tokenSecret", "tokenSecret: {}", paintbox + "tokenSecret.name: is required"},
+		"no issuer":             {"tokenSecret", `oidc: {audience: a, subject: b}`, paintbox + "oidc.issuer: is required"},
+		"no audience":           {"tokenSecret", `oidc: {issuer: "https://a", subject: b}`, paintbox + "oidc.audience: is required"},
+		"no subject":            {"tokenSecret", `oidc: {issuer: "https://a", audience: b}`, paintbox + "oidc.subject: is required"},
+		"http issuer":           {"tokenSecret", oidcLine("http://login.example.com"), paintbox + badIssuer},
+		"issuer with user":      {"tokenSecret", oidcLine("https://me:pw@login.example.com"), paintbox + badIssuer},
+		"issuer with query":     {"tokenSecret", oidcLine("https://login.example.com?a=b"), paintbox + badIssuer},
+		"issuer, empty query":   {"tokenSecret", oidcLine("https://login.example.com?"), paintbox + badIssuer},
+		"issuer with fragment":  {"tokenSecret", oidcLine("https://login.example.com#a"), paintbox + badIssuer},
+		"issuer without host":   {"tokenSecret", oidcLine("https:///a"), paintbox + badIssuer},
+		"issuer with a space":   {"tokenSecret", oidcLine("https://login.example.com/a "), paintbox + badIssuer},
+		"unknown oidc key":      {"tokenSecret", "oidc: {clientID: a}", `clientID`},
+		"no callback secret":    {"callbackSecret", "", paintbox + "callbackSecret: is required with callbackHosts"},
+		"no callback key":       {"callbackSecret", "callbackSecret: {namespace: a, name: b}", paintbox + "callbackSecret.key: is required"},
 		"no token key":          {"tokenSecret", "tokenSecret: {namespace: a, name: b}", paintbox + "tokenSecret.key: is required"},
 		"no token namespace":    {"tokenSecret", "tokenSecret: {name: b, key: c}", paintbox + "tokenSecret.namespace: is required"},
 		"no project":            {"project", "", paintbox + "project.name: is required"},
@@ -123,6 +152,9 @@ func TestParseRefuses(t *testing.T) {
 		c, err := Parse([]byte(edit(t, tc.field, tc.line)))
 		if err == nil || c != nil || !strings.HasPrefix(err.Error(), "jobs: ") || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: error %v, want %q", name, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "me:pw") {
+			t.Errorf("%s: the error quotes the issuer's user info: %v", name, err)
 		}
 	}
 	for _, file := range []string{"", "clients: []", "clients:"} {
@@ -153,6 +185,26 @@ func TestExactHost(t *testing.T) {
 	}
 }
 
+// Two clients must not share a login; the error names both.
+func TestParseRefusesSharedLogins(t *testing.T) {
+	const login = `oidc: {issuer: "https://login.example.com", audience: "1", subject: "2"}`
+	for name, tc := range map[string]struct{ first, second, want string }{
+		"token secret":   {"tokenSecret: {namespace: a, name: b, key: c}", "tokenSecret: {namespace: a, name: b, key: c}", `tokenSecret: is also the login of client "paintbox"`},
+		"other key":      {"tokenSecret: {namespace: a, name: b, key: c}", "tokenSecret: {namespace: a, name: b, key: d}", ""},
+		"oidc":           {login, login, `oidc: is also the login of client "paintbox"`},
+		"other audience": {login, strings.Replace(login, `"1"`, `"3"`, 1), `oidc: is also the login of client "paintbox"`},
+		"other subject":  {login, strings.Replace(login, `"2"`, `"3"`, 1), ""},
+		"other issuer":   {login, strings.Replace(login, "login.", "id.", 1), ""},
+	} {
+		second := strings.Replace(edit(t, "tokenSecret", tc.second), "name: paintbox\n", "name: gallery\n", 1)
+		_, err := Parse([]byte(edit(t, "tokenSecret", tc.first) + strings.TrimPrefix(second, "clients:\n")))
+		want := `jobs: client "gallery": ` + tc.want
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != want) {
+			t.Errorf("%s: error %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
 // All errors of a file come together, each with its client.
 func TestParseReportsAllErrors(t *testing.T) {
 	second := strings.TrimPrefix(example, "clients:\n")
@@ -166,7 +218,9 @@ func TestParseReportsAllErrors(t *testing.T) {
 		`jobs: client "paintbox": maxCostUSD: "0" is not`,
 		`jobs: client "paintbox": maxTimeout: "2d" is not`,
 		`jobs: client "paintbox": name: is used by more than one client`,
+		`jobs: client "paintbox": tokenSecret: is also the login of client "paintbox"`,
 		`jobs: client "gallery": maxConcurrent: must be at least 1`,
+		`jobs: client "gallery": tokenSecret: is also the login of client "paintbox"`,
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("errors:\n%v", err)
