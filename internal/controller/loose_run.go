@@ -76,6 +76,8 @@ func (a *autopilot) leaveQueue(ctx context.Context) error {
 // than maxParallel are active (held ones count). It hands an issue that is
 // not in work yet to the agent with the ready label, as pick does. There are
 // no dependencies, no milestones ahead and no done: an empty queue is idle.
+// The issue of a dependency update that ended is finished instead, and its
+// slot stays free for the next one.
 func (a *autopilot) pickLoose(ctx context.Context) error {
 	wf := a.spec.Workflow
 	for i := range a.ap.Items {
@@ -84,6 +86,13 @@ func (a *autopilot) pickLoose(ctx context.Context) error {
 		}
 		it := &a.ap.Items[i]
 		if it.State != aiv1.AutopilotItemPending {
+			continue
+		}
+		if ok, err := a.updateStarts(ctx, it.IID); err != nil {
+			// It holds back only this issue, until the next poll.
+			a.log.Error(err, "checking a dependency update before its start", "issue", it.IID)
+			continue
+		} else if !ok {
 			continue
 		}
 		a.log.Info("loose issues queue starts the next issue", "issue", it.IID)

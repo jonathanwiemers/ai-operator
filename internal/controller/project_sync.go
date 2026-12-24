@@ -56,6 +56,8 @@ type projectPoll struct {
 	queueTask *aiv1.AgentTask
 	// The comments on its tracking issue syncLoose read, for its pilot.
 	queueNotes []gitlab.Note
+	// The issues of its unfinished items syncLoose read, by IID.
+	queueIssues map[int64]gitlab.Issue
 	// The Dependencies task, while spec.dependencyUpdates is enabled.
 	depsTask *aiv1.AgentTask
 	// dependencyCheckRequested makes this sync list the dependency updates.
@@ -492,7 +494,7 @@ func (ph autopilotPhase) run(ctx context.Context) {
 	}
 	if qt := ph.queueTask; qt != nil {
 		var err error
-		if ph.queueNotes, err = r.syncLoose(ctx, gl, gate, project, spec, qt, ph.findQueuePilot(), implTasks, ph.issues); err != nil {
+		if ph.queueNotes, ph.queueIssues, err = r.syncLoose(ctx, gl, gate, project, spec, qt, ph.findQueuePilot(), implTasks, ph.issues); err != nil {
 			ph.errs = append(ph.errs, fmt.Errorf("loose issues queue: %w", err))
 		}
 	}

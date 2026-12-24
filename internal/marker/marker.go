@@ -76,6 +76,23 @@ func DependencyHandover(mr int64) string {
 	return "<!-- ai-operator:dependency-handover mr=" + strconv.FormatInt(mr, 10) + " -->"
 }
 
+var dependencyHandover = regexp.MustCompile(`<!-- ai-operator:dependency-handover mr=(\d+) -->`)
+
+// DependencyHandoverMR is the dependency update merge request an issue
+// description was opened for, 0 for none. The last marker counts: the operator
+// writes it at the end, below the assessment's text.
+func DependencyHandoverMR(description string) int64 {
+	all := dependencyHandover.FindAllStringSubmatch(description, -1)
+	if len(all) == 0 {
+		return 0
+	}
+	mr, err := strconv.ParseInt(all[len(all)-1][1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return mr
+}
+
 // DependencyLanded marks the bot's note on a dependency update's merge
 // request that closes it because !mr landed it or one of its bumps.
 func DependencyLanded(mr int64) string {

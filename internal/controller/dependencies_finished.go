@@ -59,37 +59,14 @@ func (p *projectPoll) finishDependencies(ctx context.Context) error {
 // reports. A fix that landed in the agent's merge request lands as usual.
 func (p *projectPoll) finishEntry(ctx context.Context, i int) (open bool, err error) {
 	e := &p.depsTask.Status.Dependencies.Entries[i]
-	mr, err := p.gl.GetMergeRequest(ctx, p.spec.GitLab.Project, e.MR)
+	mr, state, err := readUpdate(ctx, p.gl, p.spec.GitLab.Project, e.MR)
+	if err != nil || state != "merged" && state != "closed" {
+		return state == "opened", err
+	}
+	end, err := p.finishIssue(ctx, e.Issue, e.MR, mr)
 	switch {
-	case gitlab.IsNotFound(err):
-		mr = nil
 	case err != nil:
-		return false, fmt.Errorf("reading the merge request: %w", err)
-	case mr.State != "merged" && mr.State != "closed":
-		return mr.State == "opened", nil
-	}
-	qt := p.queueTask
-	if qt == nil {
-		qt = p.findQueueTask()
-	}
-	// The task of an issue that is closed already is only in byIssue, one
-	// created in this poll only in implTasks.
-	tasks := maps.Clone(p.byIssue)
-	maps.Copy(tasks, p.implTasks)
-	a := p.queueAutopilot(ctx, qt, tasks)
-	end, err := a.finishUpdate(ctx, e.Issue, e.MR, mr)
-	if err != nil {
 		return false, err
-	}
-	if qt != nil && p.spec.LooseIssues.Enabled {
-		if err := a.save(ctx); err != nil {
-			return false, err
-		}
-	}
-	if end.issueClosed {
-		delete(p.issues, e.Issue) // no later step of this poll acts on it
-	}
-	switch {
 	case end.landedIn != 0:
 		return false, p.landEntry(ctx, i, end.landedIn)
 	case end.wait:
@@ -100,8 +77,113 @@ func (p *projectPoll) finishEntry(ctx context.Context, i int) (open bool, err er
 	if updateMerged(mr) {
 		e.Handover, e.LandedMR = aiv1.HandoverMerged, e.MR
 	}
+	if e.State != aiv1.DependencyLeft { // not listed since: a reopened one starts over
+		e.State, e.LeftAt = aiv1.DependencyLeft, &metav1.Time{Time: p.r.now()}
+	}
 	log.FromContext(ctx).Info("dependency update finished", "mr", e.MR, "issue", e.Issue, "handover", e.Handover)
 	return false, nil
+}
+
+// finishIssue is finishUpdate for a step outside syncLoose: it saves the
+// queue too.
+func (p *projectPoll) finishIssue(ctx context.Context, iid, n int64, renovate *gitlab.MergeRequest) (updateEnd, error) {
+	qt := p.queueTask
+	if qt == nil {
+		qt = p.findQueueTask()
+	}
+	// The task of an issue that is closed already is only in byIssue, one
+	// created in this poll only in implTasks.
+	tasks := maps.Clone(p.byIssue)
+	maps.Copy(tasks, p.implTasks)
+	a := p.queueAutopilot(ctx, qt, tasks)
+	end, err := a.finishUpdate(ctx, iid, n, renovate)
+	if err != nil {
+		return updateEnd{}, err
+	}
+	if qt != nil && p.spec.LooseIssues.Enabled {
+		if err := a.save(ctx); err != nil {
+			return updateEnd{}, err
+		}
+	}
+	if end.issueClosed {
+		delete(p.issues, iid) // no later step of this poll acts on it
+	}
+	return end, nil
+}
+
+// finishOrphans ends the unfinished queue items of updates without an entry
+// in work, which was pruned or lost, once Renovate's merge request ended. The issue's
+// hand-over marker says which one that is.
+func (p *projectPoll) finishOrphans(ctx context.Context) error {
+	qt := p.queueTask
+	if !p.spec.LooseIssues.Enabled || qt == nil || qt.Status.Autopilot == nil || p.depsTask.Status.Dependencies == nil {
+		return nil
+	}
+	inWork, open := map[int64]bool{}, map[int64]bool{}
+	for _, e := range p.depsTask.Status.Dependencies.Entries {
+		if e.Handover == aiv1.HandoverQueued || e.Handover == aiv1.HandoverWaiting {
+			inWork[e.Issue] = true // its entry ends it
+		}
+		open[e.MR] = e.State != aiv1.DependencyLeft // just listed
+	}
+	a := p.queueAutopilot(ctx, qt, nil)
+	var errs []error
+	for _, it := range a.ap.Items {
+		n := a.updateOf(p.queueIssues[it.IID])
+		if finished(it) || n == 0 || inWork[it.IID] || open[n] {
+			continue
+		}
+		mr, state, err := readUpdate(ctx, p.gl, p.spec.GitLab.Project, n)
+		if err == nil && (state == "merged" || state == "closed") {
+			_, err = p.finishIssue(ctx, it.IID, n, mr)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("#%d of !%d: %w", it.IID, n, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// updateStarts reports whether the pending issue iid may start. It reads
+// Renovate's merge request of a dependency update's issue: only an open one
+// starts, and one that ended finishes the issue.
+func (a *autopilot) updateStarts(ctx context.Context, iid int64) (bool, error) {
+	n := a.updateOf(a.issues[iid])
+	if n == 0 {
+		return true, nil
+	}
+	mr, state, err := readUpdate(ctx, a.gl, a.spec.GitLab.Project, n)
+	if err != nil {
+		return false, err
+	}
+	if state == "merged" || state == "closed" {
+		_, err = a.finishUpdate(ctx, iid, n, mr)
+		return false, err
+	}
+	return state == "opened", nil
+}
+
+// updateOf is the dependency update merge request whose queue issue the bot
+// opened as is, 0 for any other issue.
+func (a *autopilot) updateOf(is gitlab.Issue) int64 {
+	n := marker.DependencyHandoverMR(is.Description)
+	if n == 0 || !a.handedOver(&is, n) {
+		return 0
+	}
+	return n
+}
+
+// readUpdate reads Renovate's merge request !n and its state. One that is
+// gone is nil and closed.
+func readUpdate(ctx context.Context, gl gitlab.API, glProject string, n int64) (*gitlab.MergeRequest, string, error) {
+	mr, err := gl.GetMergeRequest(ctx, glProject, n)
+	if gitlab.IsNotFound(err) {
+		return nil, "closed", nil
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("reading Renovate's merge request !%d: %w", n, err)
+	}
+	return mr, mr.State, nil
 }
 
 // updateMerged reports whether Renovate's merge request, nil when it is

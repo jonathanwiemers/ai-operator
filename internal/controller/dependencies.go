@@ -18,11 +18,11 @@ import (
 )
 
 // maxDependencyLeft is how many merged or closed merge requests the
-// Dependencies task keeps; maxDependencyOpen leaves the rest of the status's
-// 200 entries to the open ones.
+// Dependencies task keeps, more only while they are unfinished; the open ones
+// get the rest of the maxDependencyEntries the status allows.
 const (
-	maxDependencyLeft = 20
-	maxDependencyOpen = 180
+	maxDependencyLeft    = 20
+	maxDependencyEntries = 200
 )
 
 // dependencyCheck is what checkDependencies found: the open matching merge
@@ -69,10 +69,15 @@ func (ph dependenciesPhase) run(ctx context.Context) {
 	if err := ph.finishDependencies(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("finishing dependency updates: %w", err))
 	}
+	if listed {
+		if err := ph.finishOrphans(ctx); err != nil {
+			ph.errs = append(ph.errs, fmt.Errorf("finishing queued issues of dependency updates: %w", err))
+		}
+	}
 	if err := ph.handOverDependencies(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("handing over dependency updates: %w", err))
 	}
-	if err := ph.landDependencies(ctx); err != nil {
+	if err := ph.landDependencies(ctx, listed); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("landing dependency updates: %w", err))
 	}
 	if err := ph.landPlanned(ctx); err != nil {
@@ -199,11 +204,35 @@ func (p *projectPoll) checkDependencies(ctx context.Context) (dependencyCheck, e
 	}
 	slices.SortStableFunc(open, func(a, b aiv1.DependencyEntry) int { return cmp.Compare(b.MR, a.MR) })
 	slices.SortStableFunc(left, func(a, b aiv1.DependencyEntry) int { return leftAt(b).Compare(leftAt(a)) })
-	st.Entries = append(open[:min(len(open), maxDependencyOpen)], left[:min(len(left), maxDependencyLeft)]...)
+	left = pruneLeft(left)
+	st.Entries = append(open[:min(len(open), maxDependencyEntries-max(len(left), maxDependencyLeft))], left...)
 	st.LastCheck = &now
 	orig := task.DeepCopy()
 	task.Status.Dependencies = st
 	return res, p.r.writeFailed(ctx, task, "dependencies.check", p.r.Status().Patch(ctx, task, client.MergeFrom(orig)))
+}
+
+// pruneLeft keeps every unfinished entry of left, newest first, and fills up
+// with the newest finished ones to maxDependencyLeft. An unfinished one that
+// is dropped would leave its queue issue open for good.
+func pruneLeft(left []aiv1.DependencyEntry) []aiv1.DependencyEntry {
+	free := maxDependencyLeft
+	for _, e := range left {
+		if unfinishedUpdate(e) {
+			free--
+		}
+	}
+	var out []aiv1.DependencyEntry
+	for _, e := range left {
+		if !unfinishedUpdate(e) {
+			if free <= 0 {
+				continue
+			}
+			free--
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // newDependencyHead is old started over for head sha, seen at now. Its

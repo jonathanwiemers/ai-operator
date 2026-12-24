@@ -21,8 +21,11 @@ import (
 // and Renovate's own one, if GitLab did not mark it merged, is closed as
 // landed in !N (Decision 5). Once the item left without a merge, the entry
 // waits with the reason (D967-P2). Each changed entry is saved at once.
+// An item that left because Renovate's merge request ended, or one the queue's
+// status dropped although its issue is closed (looked up only on a poll that
+// listed the merge requests), ends the entry as that one ended.
 // finishDependencies owns the entries whose merge request left.
-func (p *projectPoll) landDependencies(ctx context.Context) error {
+func (p *projectPoll) landDependencies(ctx context.Context, listed bool) error {
 	task := p.depsTask
 	if task.Status.Dependencies == nil {
 		return nil
@@ -43,7 +46,24 @@ func (p *projectPoll) landDependencies(ctx context.Context) error {
 		case it == nil && qt == nil && !p.spec.LooseIssues.Enabled:
 			p.waitDependency(&task.Status.Dependencies.Entries[i], fmt.Sprintf("#%d left the queue: the queue was switched off", e.Issue))
 		case it == nil:
-			continue
+			if !listed || e.Handover != aiv1.HandoverQueued {
+				continue
+			}
+			is, err := p.gl.GetIssue(ctx, p.spec.GitLab.Project, e.Issue)
+			if err != nil && !gitlab.IsNotFound(err) {
+				errs = append(errs, fmt.Errorf("!%d: getting issue #%d: %w", e.MR, e.Issue, err))
+				continue
+			}
+			if err == nil && is.State == "opened" {
+				continue
+			}
+			if err := p.endOrWait(ctx, i); err != nil {
+				errs = append(errs, fmt.Errorf("!%d: %w", e.MR, err))
+			}
+		case it.State == aiv1.AutopilotItemLeft && it.LeftReason == updateEnded(e.MR, false):
+			if err := p.endOrWait(ctx, i); err != nil {
+				errs = append(errs, fmt.Errorf("!%d: %w", e.MR, err))
+			}
 		case it.State == aiv1.AutopilotItemLeft:
 			p.waitDependency(&task.Status.Dependencies.Entries[i], inertLine(fmt.Sprintf("#%d left the queue: %s", e.Issue, it.LeftReason), 299))
 		case it.State == aiv1.AutopilotItemMerged:
@@ -63,12 +83,11 @@ func (p *projectPoll) landDependencies(ctx context.Context) error {
 // landMerged ends entry i, whose queue item is Merged with !n. Only a merged
 // !n landed it: an issue closed as done by hand is Merged too, without a
 // merge request or with one that was not merged. Then Renovate's own one
-// decides, and while it is open the entry waits for an owner.
+// decides.
 func (p *projectPoll) landMerged(ctx context.Context, i int, n int64) error {
 	e := &p.depsTask.Status.Dependencies.Entries[i]
-	open := fmt.Sprintf("#%d was closed, but !%d is still open", e.Issue, e.MR)
-	if e.Handover == aiv1.HandoverWaiting && e.WaitingReason == open {
-		return nil // the listing sees it end
+	if waitsClosed(*e) {
+		return nil
 	}
 	if n != 0 && n != e.MR {
 		mr, err := p.gl.GetMergeRequest(ctx, p.spec.GitLab.Project, n)
@@ -79,9 +98,32 @@ func (p *projectPoll) landMerged(ctx context.Context, i int, n int64) error {
 			return p.landEntry(ctx, i, n)
 		}
 	}
-	stillOpen, err := p.finishEntry(ctx, i)
-	if err == nil && stillOpen {
-		p.waitDependency(e, open)
+	return p.endOrWait(ctx, i)
+}
+
+// stillOpen is why an entry waits whose issue was closed before Renovate's
+// merge request ended.
+func stillOpen(e aiv1.DependencyEntry) string {
+	return fmt.Sprintf("#%d was closed, but !%d is still open", e.Issue, e.MR)
+}
+
+// waitsClosed reports whether e waits with stillOpen already: the listing
+// sees its merge request end, so it is not read again.
+func waitsClosed(e aiv1.DependencyEntry) bool {
+	return e.Handover == aiv1.HandoverWaiting && e.WaitingReason == stillOpen(e)
+}
+
+// endOrWait ends entry i, whose issue is through without a landed fix, as
+// Renovate's merge request ended. While that one is open the entry waits for
+// an owner.
+func (p *projectPoll) endOrWait(ctx context.Context, i int) error {
+	e := &p.depsTask.Status.Dependencies.Entries[i]
+	if waitsClosed(*e) {
+		return nil
+	}
+	open, err := p.finishEntry(ctx, i)
+	if err == nil && open {
+		p.waitDependency(e, stillOpen(*e))
 	}
 	return err
 }

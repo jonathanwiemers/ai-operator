@@ -134,10 +134,10 @@ func (p *projectPoll) takeIntoQueue(ctx context.Context, iid int64, by string) (
 // milestone path: no planning, releases, settling or closing a milestone.
 // tasks and issues are the poll's implement tasks and agent-labelled issues
 // by IID; coord is the queue's pilot, nil while there is none. It returns
-// the tracking issue's comments it read, for the queue's pilot; nil when it
-// read none.
+// the tracking issue's comments it read, for the queue's pilot, and the
+// queue's issues it read, by IID; nil when it read none.
 func (r *AgentProjectReconciler) syncLoose(ctx context.Context, gl gitlab.API, gate *commandGate, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	qt, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, issues map[int64]gitlab.Issue) ([]gitlab.Note, error) {
+	qt, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, issues map[int64]gitlab.Issue) ([]gitlab.Note, map[int64]gitlab.Issue, error) {
 	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}
 	if qt.Status.Autopilot != nil {
 		ap = qt.Status.Autopilot.DeepCopy()
@@ -145,9 +145,11 @@ func (r *AgentProjectReconciler) syncLoose(ctx context.Context, gl gitlab.API, g
 	a := &autopilot{r: r, gl: gl, gate: gate, project: project, spec: spec, st: qt, ap: ap, tasks: tasks, issues: issues, loose: true,
 		log: log.FromContext(ctx).WithValues("queue", qt.Name)}
 	var err error
+	var read map[int64]gitlab.Issue
 	switch {
 	case spec.LooseIssues.Enabled:
 		err = a.syncQueue(ctx, coord)
+		read = a.issues
 	case ap.TrackingIssueIID != 0 && ap.Phase != aiv1.AutopilotOff:
 		err = a.looseOff(ctx)
 	}
@@ -161,7 +163,7 @@ func (r *AgentProjectReconciler) syncLoose(ctx context.Context, gl gitlab.API, g
 	if err == nil && !spec.LooseIssues.Enabled {
 		err = r.refuseChatCommands(ctx, qt, "The loose issues queue is off (`looseIssues.enabled` is false).")
 	}
-	return a.notes, err
+	return a.notes, read, err
 }
 
 // syncQueue is one poll of the loose issues queue: its issues, the owners'
