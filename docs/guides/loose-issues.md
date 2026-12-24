@@ -114,6 +114,13 @@ into `agent/renovate-45`. These issues behave like the ones you take:
 - `budget.perIssueUSD` and `/agent budget` apply.
 - With the queue off, they are not taken at all.
 
+They have one more way out. When Renovate's merge request is merged or closed,
+the operator closes the issue and it leaves the queue, also while it is in work
+or held. The tracking issue logs "Renovate !45 was merged" or "Renovate !45 was
+closed", and the slot is free for the next issue. The queue checks this again
+right before it starts one. See
+[When Renovate's merge request is merged or closed](dependency-updates.md#when-renovates-merge-request-is-merged-or-closed).
+
 ## Issues from accepted lessons
 
 When you accept a [lesson](lessons.md#what-happens-after-you-accept) on the

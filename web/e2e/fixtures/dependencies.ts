@@ -79,8 +79,8 @@ export const dependencies: DependenciesView = {
 }
 
 // handedOver: shop's merge requests in each handover state (planned with
-// and without its milestone, merged through one), and a Risky
-// one of bloop the caller may not act on.
+// and without its milestone, merged through one, merged by itself, closed on
+// GitLab without a name), and a Risky one of bloop the caller may not act on.
 const shopRow = (mr: number, over: Partial<DependenciesView['rows'][number]>): DependenciesView['rows'][number] => ({
   namespace: 'team-a',
   project: 'shop',
@@ -105,6 +105,8 @@ export const handedOver: DependenciesView = {
     shopRow(41, { verdict: 'risky', handover: 'planned', plan: 'plan-ts' }),
     shopRow(40, { verdict: 'risky', handover: 'planned', plan: 'plan-node', milestone: 7 }),
     shopRow(39, { state: 'left', handover: 'merged', milestone: 6 }),
+    shopRow(38, { state: 'left', leftAt: ago(60), handover: 'merged', landedMR: 38 }),
+    shopRow(37, { state: 'left', leftAt: ago(60), handover: 'closed' }),
     { ...dependencies.rows[1]!, handover: 'waiting', waitingReason: 'zod 4 changes the error API.' },
   ],
 }

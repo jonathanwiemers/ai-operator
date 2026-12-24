@@ -187,9 +187,9 @@ entry says where the merge request stands:
 | `milestone` | The plan's milestone, once created. After the milestone closes, `handover` is `merged` with `milestone` and no `landedMR`. |
 | `waitingReason` | Why it waits for an owner, for example "the fix is bigger than 300 lines". With the queue off it holds "Fixing and merging needs the loose issues queue" and `handover` stays empty. |
 | `waitingSince` | When `handover` last became `waiting`. |
-| `landedMR` | The agent's merge request that landed it (`merged` or `superseded`). |
+| `landedMR` | The agent's merge request that landed it (`merged` or `superseded`). The entry's own `mr`: Renovate's merge request was merged by itself or by hand. |
 | `acceptedBy` | The owner who pressed Go ahead. |
-| `closedBy` | The owner who pressed Close MR. |
+| `closedBy` | The owner who pressed Close MR. Empty with `closed`: it was closed on GitLab, for example by Renovate. |
 | `dismissedAt` | When an owner dismissed the Inbox entry. It shows again when `waitingSince` is later. |
 
 The implement task of a queue issue made for a merge request has `spec.dependencyUpdate` (`mr`, `sourceBranch`, `baseSHA`, `verdict`, `extraBumps` of at most 3, and `acceptedBy`). Its run reports `status.run.dependency`: `ownLines`, `bumped`, `behaviourChanged` and `holdReason`. A `holdReason` ends the run in needs-input with the cause `dependencyHold`, and the entry turns `waiting`.

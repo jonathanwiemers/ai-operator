@@ -101,7 +101,8 @@ a new note for the new head; old notes stay as they are.
 The operator lists the open merge requests after a merge request delivery on
 a matching branch, on a check you ask for, and once per
 `webhook.fallbackInterval` on a full sync, so a missed delivery is caught.
-A merge request that is merged or closed leaves the list.
+One that was merged or closed is not assessed again; its row says
+[how it ended](#when-renovates-merge-request-is-merged-or-closed).
 
 ## In the Desk
 
@@ -227,10 +228,59 @@ goes back to Waiting for you with its reason, or to no state.
   that [counts](#what-counts-as-a-renovate-merge-request) is closed this way;
   one a person opened never is.
 
-The row's **State** column shows where it stands: Queued with the issue,
-Merged with `!N` or `%N`, Planned, Waiting for you with the reason, Closed
-or Superseded. The
-sidebar item carries a badge with the number of merge requests waiting.
+The row's **State** column shows where it stands:
+
+- **Queued** with the issue, **Planned** with the plan or its milestone, or
+  **Waiting for you** with the reason.
+- **Merged** with `!N`, the agent's merge request that landed it, or with
+  `%N`, the milestone that did.
+- **Merged by itself**: Renovate's own merge request was merged, by Renovate,
+  by GitLab auto-merge or by a person. The agent's fix was not needed.
+- **Closed**, with the owner's name after Close MR. Without a name it was
+  closed on GitLab, for example by Renovate.
+- **Superseded** with `!N`, the merge request that bumped it too.
+- **Left**, only on its own page: it was merged or closed before it got a queue
+  issue or a plan, also when it was waiting for you.
+
+The sidebar item carries a badge with the number of merge requests waiting.
+
+## When Renovate's merge request is merged or closed
+
+Renovate's merge request can end while its issue is still in the
+[queue](../concepts/glossary.md#loose-issues-queue): Renovate or GitLab
+auto-merge merges it, a newer version replaces it, or you merge or close it
+yourself. The operator then finishes everything that belongs to it. It does
+not matter whether the issue is pending, in work or
+[held](../concepts/glossary.md#hold), and you have nothing to clean up:
+
+- **The issue** gets one comment, such as "Renovate !45 was merged, so this
+  issue is finished", and is closed. It gets the done label only after a merge.
+- **The run** ends, as when you close an issue by hand.
+- **The agent's merge request** gets one comment and is closed.
+- **The queue** logs "#310 left the queue: Renovate !45 was merged" on the
+  tracking issue, and the next issue can start.
+- **Your Inbox** loses the entry, the hold and any open question about it.
+
+This happens once the operator sees the end: soon after a merge request
+delivery, or on the next listing. The queue also checks again right before it
+starts such an issue, so no run starts for an update that is already over.
+
+**A fix that landed counts first.** If the agent's merge request was merged,
+the row links it, also when GitLab marks Renovate's one as merged too.
+
+**The agent's branch stays.** `agent/renovate-45` keeps the work of the run.
+To pick it up, open a merge request from that branch yourself. If somebody
+reopens `!45`, the update starts over with a new assessment and a new issue,
+and its run goes on from that branch. Delete the branch first if you want a
+fresh start from Renovate's head.
+
+**If you close the issue by hand** while `!45` is open, `!45` stays open. The
+row shows Waiting for you with "#310 was closed, but !45 is still open", or
+"#310 left the queue: closed" when you closed it without the done label.
+Press **Close MR**, or merge `!45` on GitLab. The row then shows how it ended.
+
+An issue you wrote yourself, or one you moved into a milestone, is never
+closed this way.
 
 ## On the queue's tracking issue
 

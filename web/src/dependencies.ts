@@ -124,7 +124,7 @@ function milestoneURL(rowURL: string | undefined, iid: number): string | undefin
 
 type StateRow = Pick<
   DependencyRow,
-  'namespace' | 'project' | 'state' | 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL' | 'plan' | 'milestone'
+  'namespace' | 'project' | 'mr' | 'state' | 'handover' | 'issue' | 'landedMR' | 'waitingReason' | 'acceptedBy' | 'closedBy' | 'webURL' | 'plan' | 'milestone'
 >
 
 // PlanTo is the Desk route of a plan page.
@@ -140,6 +140,9 @@ type StateLink = { text: string; href?: string; to?: PlanTo }
 export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: StateLink; hint?: string } {
   const milestone = r.milestone ? { text: `%${r.milestone}`, href: milestoneURL(r.webURL, r.milestone) } : undefined
   const landed = milestone ?? (r.landedMR ? { text: `!${r.landedMR}`, href: bumpURL(r.webURL, r.landedMR) } : undefined)
+  // Merged or closed on GitLab before anything was handed over: it no longer
+  // waits for an owner.
+  if (r.state === 'left' && (!r.handover || (r.handover === 'waiting' && !r.issue))) return { label: 'Left', tone: 'muted', hint: 'no longer open on GitLab' }
   switch (r.handover) {
     case 'queued':
       return {
@@ -149,6 +152,8 @@ export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: Sta
         hint: r.acceptedBy ? `Go ahead by ${r.acceptedBy}` : undefined,
       }
     case 'merged':
+      // Renovate's own merge request landed, not a fix: the row links it already.
+      if (!milestone && r.landedMR && r.landedMR === r.mr) return { label: 'Merged by itself', tone: 'success' }
       return { label: 'Merged', tone: 'success', link: landed }
     case 'waiting':
       return { label: 'Waiting for you', tone: 'warning', hint: r.waitingReason || undefined }
@@ -161,8 +166,6 @@ export function stateLabel(r: StateRow): { label: string; tone: Tone; link?: Sta
       return { label: 'Planned', tone: 'progress', link: milestone ?? plan }
     }
   }
-  // Merged or closed on GitLab before anything was handed over.
-  if (r.state === 'left') return { label: 'Left', tone: 'muted', hint: 'no longer open on GitLab' }
   // The queue is off: nothing is handed over, the reason says so.
   if (r.waitingReason) return { label: 'Not handed over', tone: 'neutral', hint: r.waitingReason }
   return { label: '—', tone: 'muted' }

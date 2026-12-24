@@ -170,6 +170,26 @@ test('stateLabel: planned links the plan, then the milestone; merged through a m
 test('stateLabel: a left entry without a handover is Left; a handover still shows', () => {
   assert.deepEqual(stateLabel({ state: 'left' }), { label: 'Left', tone: 'muted', hint: 'no longer open on GitLab' })
   assert.equal(stateLabel({ state: 'left', handover: 'merged', landedMR: 50 }).label, 'Merged')
+  assert.deepEqual(stateLabel({ state: 'left', handover: 'waiting', waitingReason: 'Major version.' }), { label: 'Left', tone: 'muted', hint: 'no longer open on GitLab' }, 'nobody has to act any more')
+  assert.equal(stateLabel({ state: 'left', handover: 'waiting', issue: 7 }).label, 'Waiting for you', 'its queue issue is not finished yet')
+})
+
+test('stateLabel: how a finished update ended', () => {
+  const url = 'https://gitlab.example.com/a/shop/-/merge_requests/45'
+  const base = { namespace: 'a', project: 'shop', mr: 45, state: 'left', webURL: url }
+  assert.deepEqual(stateLabel({ ...base, handover: 'merged', landedMR: 45 }), { label: 'Merged by itself', tone: 'success' }, 'no link: the row links !45')
+  assert.deepEqual(stateLabel({ ...base, handover: 'merged', landedMR: 50 }), {
+    label: 'Merged',
+    tone: 'success',
+    link: { text: '!50', href: 'https://gitlab.example.com/a/shop/-/merge_requests/50' },
+  })
+  assert.deepEqual(stateLabel({ ...base, handover: 'merged', landedMR: 45, milestone: 12 }), {
+    label: 'Merged',
+    tone: 'success',
+    link: { text: '%12', href: 'https://gitlab.example.com/a/shop/-/milestones/12' },
+  })
+  assert.deepEqual(stateLabel({ ...base, handover: 'closed', closedBy: 'jo' }), { label: 'Closed', tone: 'muted', hint: 'Closed by jo' })
+  assert.deepEqual(stateLabel({ ...base, handover: 'closed' }), { label: 'Closed', tone: 'muted', hint: undefined }, 'closed on GitLab: no name')
 })
 
 test('noteURL: the assessment note on the merge request, none without an ID', () => {

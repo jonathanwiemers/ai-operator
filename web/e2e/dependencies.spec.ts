@@ -231,8 +231,42 @@ test('the State column shows each handover with its link@1280', async ({ page, b
   await expect(state(page, 40)).toContainText('Planned')
   await expect(state(page, 40).getByRole('link', { name: '%7' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/milestones/7')
   await expect(state(page, 39).getByRole('link', { name: '%6' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/milestones/6')
+  await expect(state(page, 38)).toHaveText('Merged by itself')
+  await expect(state(page, 38).getByRole('link')).toHaveCount(0)
+  await expect(state(page, 37)).toHaveText('Closed')
+  await expect(state(page, 43).locator('xpath=..')).toContainText('Closed by jo')
+  await expect(state(page, 37).locator('xpath=..')).not.toContainText('Closed by')
   expect(s.problems).toEqual([])
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const [where, path] of [
+    ['the State column', '/dependencies'],
+    ["a project's tab", '/projects/team-a/shop?tab=dependencies'],
+    ["the merge request's page", '/projects/team-a/shop/dependencies/38'],
+  ] as const) {
+    test(`Merged by itself fits in ${where} in ${colorScheme}@375`, async ({ page, baseURL }) => {
+      const s = await open(page, baseURL, path, { width: 375, tab: true, view: handedOver })
+      await page.emulateMedia({ colorScheme })
+      await expect(state(page, 38)).toHaveText('Merged by itself')
+      const overflow = await page.evaluate(() => {
+        const doc = document.scrollingElement ?? document.documentElement
+        return doc.scrollWidth - doc.clientWidth
+      })
+      expect(overflow).toBe(0)
+      // The label stays inside its cell or header line, not only the page.
+      const past = await state(page, 38).evaluate((el) => el.getBoundingClientRect().right - el.parentElement!.getBoundingClientRect().right)
+      expect(past).toBeLessThanOrEqual(0)
+      // The muted badges in light and the primary button in dark have the
+      // Desk-wide contrast gap (known-a11y.ts, #641 R6): contrast is checked
+      // on the label itself, every other rule on the whole page.
+      const page38 = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).disableRules(['color-contrast']).analyze()
+      const label38 = await new AxeBuilder({ page }).include('main [data-dependency-state="38"]').withRules(['color-contrast']).analyze()
+      expect([...page38.violations, ...label38.violations].map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+      expect(s.problems).toEqual([])
+    })
+  }
+}
 
 test('an owner hands a Risky row over with Go ahead, which then shows Queued with the issue@1280', journeyAt(1280), async ({ page, baseURL }) => {
   const s = await open(page, baseURL, '/dependencies', { view: handedOver })
