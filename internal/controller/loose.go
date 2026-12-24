@@ -94,6 +94,18 @@ func (p *projectPoll) queueItem(iid int64) (*aiv1.AgentTask, *aiv1.AutopilotItem
 	return nil, nil
 }
 
+// queueAutopilot is the autopilot of the loose issues queue qt with the
+// implement tasks by issue, for a step outside syncLoose. It works on a copy
+// of qt's status; without qt the queue is empty and must not be saved.
+func (p *projectPoll) queueAutopilot(ctx context.Context, qt *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask) *autopilot {
+	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}
+	if qt != nil && qt.Status.Autopilot != nil {
+		ap = qt.Status.Autopilot.DeepCopy()
+	}
+	return &autopilot{r: p.r, gl: p.gl, gate: p.gate, project: p.project, spec: p.spec, st: qt, ap: ap, tasks: tasks, loose: true,
+		log: log.FromContext(ctx).WithValues("queue", naming.QueueTask(p.project.Name))}
+}
+
 // takeIntoQueue takes issue iid into the loose issues queue by someone, as an
 // owner's take does, and saves the queue's status. It returns takeOne's
 // refusal. An item of iid that by took already counts as taken, so a retry
@@ -103,12 +115,7 @@ func (p *projectPoll) takeIntoQueue(ctx context.Context, iid int64, by string) (
 	if !p.spec.LooseIssues.Enabled || qt == nil {
 		return "the loose issues queue is off", nil
 	}
-	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}
-	if qt.Status.Autopilot != nil {
-		ap = qt.Status.Autopilot.DeepCopy()
-	}
-	a := &autopilot{r: p.r, gl: p.gl, gate: p.gate, project: p.project, spec: p.spec, st: qt, ap: ap, tasks: p.implTasks, loose: true,
-		log: log.FromContext(ctx).WithValues("queue", qt.Name)}
+	a := p.queueAutopilot(ctx, qt, p.implTasks)
 	if it := a.queued(iid); it != nil && it.TakenBy == by {
 		return "", nil
 	}

@@ -37,8 +37,8 @@ func runBusy(t *aiv1.AgentTask) bool {
 }
 
 // dependenciesWork reports whether the Dependencies task st belongs to has
-// something for a full sync to do: a note to post, an assessment whose run
-// ended, or a due entry while none is assessing.
+// something for a full sync to do: an update to finish, a note to post, an
+// assessment whose run ended, or a due entry while none is assessing.
 func dependenciesWork(t *aiv1.AgentTask, now time.Time) bool {
 	st := t.Status.Dependencies
 	if st == nil {
@@ -46,6 +46,9 @@ func dependenciesWork(t *aiv1.AgentTask, now time.Time) bool {
 	}
 	assessing, due := false, false
 	for _, e := range st.Entries {
+		if unfinishedUpdate(e) {
+			return true
+		}
 		switch e.State {
 		case aiv1.DependencyAssessed:
 			if e.NoteID == 0 && e.AssessedSHA == e.HeadSHA {

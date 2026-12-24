@@ -5639,7 +5639,8 @@ export interface DependencyEntry {
   waitingSince?: string;
   /**
    * LandedMR is the agent's merge request that landed it (merged or
-   * superseded).
+   * superseded), or the entry's own number when Renovate's merge request
+   * was merged by itself.
    * +optional
    */
   landedMR?: number /* int64 */;
@@ -5649,7 +5650,8 @@ export interface DependencyEntry {
    */
   acceptedBy?: string;
   /**
-   * ClosedBy is the owner who pressed Close MR.
+   * ClosedBy is the owner who pressed Close MR. Empty when it was closed on
+   * GitLab.
    * +optional
    */
   closedBy?: string;
@@ -5682,8 +5684,8 @@ export type DependencyHandover = string;
  */
 export const HandoverQueued: DependencyHandover = "queued";
 /**
- * HandoverMerged landed through the agent's merge request (LandedMR) or
- * through the milestone of a plan (Milestone).
+ * HandoverMerged landed through the agent's merge request or by itself
+ * (LandedMR), or through the milestone of a plan (Milestone).
  */
 export const HandoverMerged: DependencyHandover = "merged";
 /**
@@ -5696,7 +5698,8 @@ export const HandoverPlanned: DependencyHandover = "planned";
  */
 export const HandoverWaiting: DependencyHandover = "waiting";
 /**
- * HandoverClosed was closed by an owner.
+ * HandoverClosed was closed without a merge, by an owner's Close MR
+ * (ClosedBy) or on GitLab.
  */
 export const HandoverClosed: DependencyHandover = "closed";
 /**

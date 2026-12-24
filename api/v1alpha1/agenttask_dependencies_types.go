@@ -132,13 +132,15 @@ type DependencyEntry struct {
 	// +optional
 	WaitingSince *metav1.Time `json:"waitingSince,omitempty"`
 	// LandedMR is the agent's merge request that landed it (merged or
-	// superseded).
+	// superseded), or the entry's own number when Renovate's merge request
+	// was merged by itself.
 	// +optional
 	LandedMR int64 `json:"landedMR,omitempty"`
 	// AcceptedBy is the owner who pressed Go ahead.
 	// +optional
 	AcceptedBy string `json:"acceptedBy,omitempty"`
-	// ClosedBy is the owner who pressed Close MR.
+	// ClosedBy is the owner who pressed Close MR. Empty when it was closed on
+	// GitLab.
 	// +optional
 	ClosedBy string `json:"closedBy,omitempty"`
 	// DismissedAt is when an owner dismissed the Inbox entry. The entry shows
@@ -162,15 +164,16 @@ type DependencyHandover string
 const (
 	// HandoverQueued has a queue issue that is being worked on.
 	HandoverQueued DependencyHandover = "queued"
-	// HandoverMerged landed through the agent's merge request (LandedMR) or
-	// through the milestone of a plan (Milestone).
+	// HandoverMerged landed through the agent's merge request or by itself
+	// (LandedMR), or through the milestone of a plan (Milestone).
 	HandoverMerged DependencyHandover = "merged"
 	// HandoverPlanned: a plan links the merge request; Plan names it,
 	// Milestone is its milestone once created.
 	HandoverPlanned DependencyHandover = "planned"
 	// HandoverWaiting waits for an owner; WaitingReason says why.
 	HandoverWaiting DependencyHandover = "waiting"
-	// HandoverClosed was closed by an owner.
+	// HandoverClosed was closed without a merge, by an owner's Close MR
+	// (ClosedBy) or on GitLab.
 	HandoverClosed DependencyHandover = "closed"
 	// HandoverSuperseded was closed because another merge landed its bump.
 	HandoverSuperseded DependencyHandover = "superseded"

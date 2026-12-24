@@ -21,6 +21,7 @@ import (
 // and Renovate's own one, if GitLab did not mark it merged, is closed as
 // landed in !N (Decision 5). Once the item left without a merge, the entry
 // waits with the reason (D967-P2). Each changed entry is saved at once.
+// finishDependencies owns the entries whose merge request left.
 func (p *projectPoll) landDependencies(ctx context.Context) error {
 	task := p.depsTask
 	if task.Status.Dependencies == nil {
@@ -33,7 +34,7 @@ func (p *projectPoll) landDependencies(ctx context.Context) error {
 	var errs []error
 	for i := range task.Status.Dependencies.Entries {
 		e := task.Status.Dependencies.Entries[i]
-		if e.Issue == 0 || e.HandedOver == nil || e.Handover != aiv1.HandoverQueued && e.Handover != aiv1.HandoverWaiting {
+		if unfinishedUpdate(e) || e.Issue == 0 || e.HandedOver == nil || e.Handover != aiv1.HandoverQueued && e.Handover != aiv1.HandoverWaiting {
 			continue
 		}
 		it := lastQueueItem(qt, e.Issue)
@@ -45,8 +46,8 @@ func (p *projectPoll) landDependencies(ctx context.Context) error {
 			continue
 		case it.State == aiv1.AutopilotItemLeft:
 			p.waitDependency(&task.Status.Dependencies.Entries[i], inertLine(fmt.Sprintf("#%d left the queue: %s", e.Issue, it.LeftReason), 299))
-		case it.State == aiv1.AutopilotItemMerged && it.MergeRequestIID != 0:
-			if err := p.landEntry(ctx, i, it.MergeRequestIID); err != nil {
+		case it.State == aiv1.AutopilotItemMerged:
+			if err := p.landMerged(ctx, i, it.MergeRequestIID); err != nil {
 				errs = append(errs, fmt.Errorf("!%d: %w", e.MR, err))
 			}
 		}
@@ -59,13 +60,43 @@ func (p *projectPoll) landDependencies(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// landMerged ends entry i, whose queue item is Merged with !n. Only a merged
+// !n landed it: an issue closed as done by hand is Merged too, without a
+// merge request or with one that was not merged. Then Renovate's own one
+// decides, and while it is open the entry waits for an owner.
+func (p *projectPoll) landMerged(ctx context.Context, i int, n int64) error {
+	e := &p.depsTask.Status.Dependencies.Entries[i]
+	open := fmt.Sprintf("#%d was closed, but !%d is still open", e.Issue, e.MR)
+	if e.Handover == aiv1.HandoverWaiting && e.WaitingReason == open {
+		return nil // the listing sees it end
+	}
+	if n != 0 && n != e.MR {
+		mr, err := p.gl.GetMergeRequest(ctx, p.spec.GitLab.Project, n)
+		if err != nil && !gitlab.IsNotFound(err) {
+			return fmt.Errorf("reading the agent's merge request !%d: %w", n, err)
+		}
+		if err == nil && mr.State == "merged" {
+			return p.landEntry(ctx, i, n)
+		}
+	}
+	stillOpen, err := p.finishEntry(ctx, i)
+	if err == nil && stillOpen {
+		p.waitDependency(e, open)
+	}
+	return err
+}
+
 // lastQueueItem is the newest item of issue iid in the queue of qt; nil when
 // there is none.
 func lastQueueItem(qt *aiv1.AgentTask, iid int64) *aiv1.AutopilotItem {
 	if qt == nil || qt.Status.Autopilot == nil {
 		return nil
 	}
-	items := qt.Status.Autopilot.Items
+	return newestItem(qt.Status.Autopilot.Items, iid)
+}
+
+// newestItem is the newest of items of issue iid; nil when there is none.
+func newestItem(items []aiv1.AutopilotItem, iid int64) *aiv1.AutopilotItem {
 	for i := len(items) - 1; i >= 0; i-- {
 		if items[i].IID == iid {
 			return &items[i]
@@ -92,17 +123,17 @@ func (p *projectPoll) landEntry(ctx context.Context, i int, n int64) error {
 	}
 	e := &entries[i]
 	mr, err := p.gl.GetMergeRequest(ctx, p.spec.GitLab.Project, e.MR)
-	if err != nil {
+	if err != nil && !gitlab.IsNotFound(err) {
 		return fmt.Errorf("reading the merge request: %w", err)
 	}
-	// Merged by GitLab or closed by someone meanwhile: nothing to close.
-	if mr.State == "opened" {
+	// Merged by GitLab, closed by someone or deleted meanwhile: nothing to close.
+	if err == nil && mr.State == "opened" {
 		if err := p.closeLanded(ctx, e.MR, marker.DependencyLanded(n), fmt.Sprintf("Landed in !%d.", n)); err != nil {
 			return err
 		}
 	}
 	e.Handover, e.LandedMR, e.WaitingReason, e.WaitingSince = aiv1.HandoverMerged, n, "", nil
-	log.FromContext(ctx).Info("dependency update landed", "mr", e.MR, "landedIn", n, "state", mr.State)
+	log.FromContext(ctx).Info("dependency update landed", "mr", e.MR, "landedIn", n)
 	return nil
 }
 
@@ -166,26 +197,37 @@ func (p *projectPoll) closeSuperseded(ctx context.Context, iid, n int64) (bool, 
 	return true, p.closeLanded(ctx, iid, marker.DependencyLanded(n), fmt.Sprintf("Superseded by !%d.", n))
 }
 
-// closeLanded posts text with mark on !iid, or adopts the bot's note with
-// mark a crash left, and then closes !iid: note first, so a retry after a
-// failed close posts no second note (D967-P3).
+// closeLanded posts text with mark on !iid and closes it (closeWithNote).
 func (p *projectPoll) closeLanded(ctx context.Context, iid int64, mark, text string) error {
-	glProject := p.spec.GitLab.Project
-	notes, err := p.gl.ListMergeRequestNotes(ctx, glProject, iid)
-	if err != nil {
-		return fmt.Errorf("listing notes: %w", err)
-	}
-	bot := p.project.Status.BotUserID
-	if !slices.ContainsFunc(notes, func(nt gitlab.Note) bool {
-		return bot != 0 && nt.Author.ID == bot && !nt.System && strings.Contains(nt.Body, mark)
-	}) {
-		if _, err := p.gl.CreateMergeRequestNote(ctx, glProject, iid, text+"\n\n"+mark); err != nil {
-			return fmt.Errorf("posting the note: %w", err)
-		}
-	}
-	if _, err := p.gl.UpdateMergeRequest(ctx, glProject, iid, gitlab.UpdateMergeRequestOptions{StateEvent: "close"}); err != nil {
-		return fmt.Errorf("closing: %w", err)
+	if err := closeWithNote(ctx, p.gl, p.spec.GitLab.Project, p.project.Status.BotUserID, iid, mark, text); err != nil {
+		return err
 	}
 	log.FromContext(ctx).Info("dependency update closed", "mr", iid, "note", text)
 	return nil
+}
+
+// closeWithNote posts text with mark on !iid, or adopts the note of bot with
+// mark a crash left, and then closes !iid: note first, so a retry after a
+// failed close posts no second note (D967-P3).
+func closeWithNote(ctx context.Context, gl gitlab.API, glProject string, bot, iid int64, mark, text string) error {
+	notes, err := gl.ListMergeRequestNotes(ctx, glProject, iid)
+	if err != nil {
+		return fmt.Errorf("listing notes: %w", err)
+	}
+	if !botNoted(notes, bot, mark) {
+		if _, err := gl.CreateMergeRequestNote(ctx, glProject, iid, text+"\n\n"+mark); err != nil {
+			return fmt.Errorf("posting the note: %w", err)
+		}
+	}
+	if _, err := gl.UpdateMergeRequest(ctx, glProject, iid, gitlab.UpdateMergeRequestOptions{StateEvent: "close"}); err != nil {
+		return fmt.Errorf("closing: %w", err)
+	}
+	return nil
+}
+
+// botNoted reports whether bot wrote one of notes with mark.
+func botNoted(notes []gitlab.Note, bot int64, mark string) bool {
+	return slices.ContainsFunc(notes, func(nt gitlab.Note) bool {
+		return bot != 0 && nt.Author.ID == bot && !nt.System && strings.Contains(nt.Body, mark)
+	})
 }

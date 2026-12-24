@@ -3215,7 +3215,9 @@ spec:
                           description: Author is the author's GitLab username.
                           type: string
                         closedBy:
-                          description: ClosedBy is the owner who pressed Close MR.
+                          description: |-
+                            ClosedBy is the owner who pressed Close MR. Empty when it was closed on
+                            GitLab.
                           type: string
                         costUSD:
                           description: CostUSD is the assessment's model spend, as
@@ -3350,7 +3352,8 @@ spec:
                         landedMR:
                           description: |-
                             LandedMR is the agent's merge request that landed it (merged or
-                            superseded).
+                            superseded), or the entry's own number when Renovate's merge request
+                            was merged by itself.
                           format: int64
                           type: integer
                         leftAt:

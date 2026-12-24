@@ -66,6 +66,9 @@ func (ph dependenciesPhase) run(ctx context.Context) {
 	if err := ph.linkPlans(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("linking plans to dependency updates: %w", err))
 	}
+	if err := ph.finishDependencies(ctx); err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("finishing dependency updates: %w", err))
+	}
 	if err := ph.handOverDependencies(ctx); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("handing over dependency updates: %w", err))
 	}
