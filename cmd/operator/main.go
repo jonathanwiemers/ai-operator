@@ -311,6 +311,14 @@ func main() {
 			setupLog.Error(err, "unable to create controller", "controller", "AgentJob")
 			os.Exit(1)
 		}
+		if err := (&controller.AgentJobCallbackReconciler{
+			Client: mgr.GetClient(),
+			// Without the cache: a rotated callbackSecret works at once.
+			Callbacks: jobs.NewCallbacks(*jobClients, mgr.GetAPIReader(), &http.Client{}),
+		}).SetupWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create controller", "controller", "AgentJobCallback")
+			os.Exit(1)
+		}
 		jobsLog := ctrl.Log.WithName("jobs")
 		utilruntime.Must(mgr.Add(&jobs.Server{Addr: jobsAddr, Handler: &jobs.API{
 			Login:  jobs.NewLogin(jobClients, mgr.GetClient(), &http.Client{}, jobsLog),

@@ -5128,7 +5128,8 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/controller/commandgate.go` | `workflow.commandsFrom`: whose `/agent` comments count, the reply to the others |
 | `internal/controller/webhook.go` | self-registration of the project hook, the `WebhookRegistered` and `WebhookDeliveries` conditions |
 | `internal/webhook` | webhook receiver (`POST /hooks/gitlab`, token check), server, waker (debounce), deliveries |
-| `internal/jobs` | the job API of other apps: the registered clients and their limits, the login (fixed token or OIDC), the server, and `POST /api/v1/jobs`, which creates one `AgentJob` and its Secret per idempotency key |
+| `internal/jobs` | the job API of other apps: the registered clients and their limits, the login (fixed token or OIDC), the server, `POST /api/v1/jobs`, which creates one `AgentJob` and its Secret per idempotency key, and `GET` and `DELETE /api/v1/jobs/{id}`, which read and cancel a job of the same client; the signed callback at a job's end |
+| `internal/controller/agentjob_callback.go` | when a job's callback is sent: its own queue, up to 5 attempts, the progress in `status.callback` |
 | `internal/httpserver` | listen, serve and graceful stop, shared by the webhook receiver and the job API |
 | `internal/history` | the factory's history: AgentTask status diffs and mirrored GitLab comments, written to the research database in batches |
 | `internal/controller/pilot_spec.go`, `pilot_followups.go`, `followup_of.go`, `pilot_draft.go`, `internal/runner/pilot_retro.go`, `pilot_draft.go` | the pilot's spec edits (`editSpec`), the retrospective's `create 1 2`, the `followup-of` line's takeover, the retrospective run, the follow-up draft |

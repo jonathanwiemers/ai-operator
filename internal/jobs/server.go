@@ -49,7 +49,7 @@ func (s *Server) serve(ctx context.Context, ln net.Listener) error {
 // API answers the requests of the registered clients.
 type API struct {
 	Login *Login
-	// Client creates the jobs and their Secrets, and reads projects.
+	// Client creates the jobs and their Secrets, cancels jobs, and reads projects.
 	Client client.Client
 	// Reader reads without the cache, so that a job created just now is found.
 	Reader client.Reader
@@ -114,12 +114,20 @@ func (a *API) login(r *http.Request) (Client, error) {
 
 // route answers a request of the client c.
 func (a *API) route(w http.ResponseWriter, r *http.Request, c Client) reply {
+	id, oneJob := strings.CutPrefix(r.URL.Path, Path+"/")
 	switch {
-	case r.URL.Path != Path:
-		return refusal(http.StatusNotFound, "not found")
-	case r.Method != http.MethodPost:
+	case r.URL.Path == Path && r.Method == http.MethodPost:
+		return a.start(w, r, c)
+	case oneJob && r.Method == http.MethodGet:
+		return a.read(r.Context(), c, id)
+	case oneJob && r.Method == http.MethodDelete:
+		return a.cancel(r.Context(), c, id)
+	case r.URL.Path == Path:
 		w.Header().Set("Allow", http.MethodPost)
-		return refusal(http.StatusMethodNotAllowed, "method not allowed")
+	case oneJob:
+		w.Header().Set("Allow", http.MethodGet+", "+http.MethodDelete)
+	default:
+		return refusal(http.StatusNotFound, "not found")
 	}
-	return a.start(w, r, c)
+	return refusal(http.StatusMethodNotAllowed, "method not allowed")
 }

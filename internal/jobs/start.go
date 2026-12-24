@@ -157,7 +157,7 @@ func (a *API) failure(err error, c Client, id string) reply {
 	rep := refusal(http.StatusInternalServerError, "internal error")
 	if errors.Is(err, errLeftover) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 		apierrors.IsServiceUnavailable(err) || apierrors.IsTooManyRequests(err) || apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) {
-		rep = refusal(http.StatusServiceUnavailable, "the job could not be started right now, try again")
+		rep = refusal(http.StatusServiceUnavailable, "the request could not be completed right now, try again")
 	}
 	rep.job = id
 	if apierrors.IsInvalid(err) {

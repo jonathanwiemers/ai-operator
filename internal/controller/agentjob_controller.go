@@ -77,7 +77,7 @@ type AgentJobReconciler struct {
 	Now     func() time.Time
 }
 
-// +kubebuilder:rbac:groups=ai.wiemers.me,resources=agentjobs,verbs=get;list;watch;create;delete
+// +kubebuilder:rbac:groups=ai.wiemers.me,resources=agentjobs,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups=ai.wiemers.me,resources=agentjobs/status,verbs=get;update;patch
 
 func (r *AgentJobReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {

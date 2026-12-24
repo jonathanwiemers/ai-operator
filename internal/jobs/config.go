@@ -272,3 +272,9 @@ func exactHost(h string) bool {
 	port, _ := strconv.Atoi(m[len(m)-1]) // no port is 0
 	return port <= 65535
 }
+
+// owns reports whether job is one of the client's: it names the client and is
+// in the namespace of the client's project.
+func (c Client) owns(job *aiv1.AgentJob) bool {
+	return job.Spec.Client == c.Name && job.Namespace == c.Project.Namespace
+}

@@ -106,7 +106,7 @@ const (
 )
 
 // AgentJobStatus is written by the operator (phase, engine, startedAt,
-// finishedAt, callsRecorded) and the runner (outcome, costUSD, engineUsage, usageLimits,
+// finishedAt, callsRecorded, callback) and the runner (outcome, costUSD, engineUsage, usageLimits,
 // calls). Both set message.
 type AgentJobStatus struct {
 	// Phase is where the job stands. Only the operator writes it.
@@ -158,6 +158,32 @@ type AgentJobStatus struct {
 	// CallsRecorded says that the operator wrote calls to the history.
 	// +optional
 	CallsRecorded bool `json:"callsRecorded,omitempty"`
+
+	// Callback is how far the operator is with telling the app that the job
+	// ended. It never changes the outcome.
+	// +optional
+	Callback *JobCallbackStatus `json:"callback,omitempty"`
+}
+
+// JobCallbackStatus is the progress of a finished job's callback.
+type JobCallbackStatus struct {
+	// Attempts made so far, at most 5. An attempt is counted before it is
+	// made.
+	// +optional
+	Attempts int32 `json:"attempts,omitempty"`
+
+	// LastAttemptAt is when the last attempt began.
+	// +optional
+	LastAttemptAt *metav1.Time `json:"lastAttemptAt,omitempty"`
+
+	// DeliveredAt is when the app accepted the callback.
+	// +optional
+	DeliveredAt *metav1.Time `json:"deliveredAt,omitempty"`
+
+	// Error says why the last attempt failed, or after "not sent: " why there
+	// is none and never will be.
+	// +optional
+	Error string `json:"error,omitempty"`
 }
 
 // +kubebuilder:object:root=true
