@@ -94,3 +94,12 @@ rules:
     resources: ["agentresearches/status"]
     verbs: ["get", "patch"]
   {{- end }}
+  {{- if .Values.jobs.enabled }}
+  # Jobs of other apps read their AgentJob and report in agentjobs/status.
+  - apiGroups: ["ai.wiemers.me"]
+    resources: ["agentjobs"]
+    verbs: ["get"]
+  - apiGroups: ["ai.wiemers.me"]
+    resources: ["agentjobs/status"]
+    verbs: ["get", "patch"]
+  {{- end }}

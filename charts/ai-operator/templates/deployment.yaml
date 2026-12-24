@@ -17,13 +17,16 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- if or .Values.podAnnotations .Values.pricing }}
+      {{- if or .Values.podAnnotations .Values.pricing .Values.jobs.enabled }}
       annotations:
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- if .Values.pricing }}
         checksum/pricing: {{ toYaml .Values.pricing | sha256sum }}
+        {{- end }}
+        {{- if .Values.jobs.enabled }}
+        checksum/jobs: {{ include "ai-operator.jobs.config" . | sha256sum }}
         {{- end }}
       {{- end }}
     spec:
@@ -126,6 +129,10 @@ spec:
             {{- if .Values.pricing }}
             - --pricing-file=/etc/ai-operator/pricing/pricing.yaml
             {{- end }}
+            {{- if .Values.jobs.enabled }}
+            - --jobs-bind-address=:{{ .Values.jobs.port }}
+            - --jobs-config=/etc/ai-operator/jobs/jobs.yaml
+            {{- end }}
             {{- range .Values.extraArgs }}
             - {{ . | quote }}
             {{- end }}
@@ -151,6 +158,10 @@ spec:
             - name: webhook
               containerPort: {{ .Values.webhook.port }}
             {{- end }}
+            {{- if .Values.jobs.enabled }}
+            - name: jobs
+              containerPort: {{ .Values.jobs.port }}
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -164,17 +175,31 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if .Values.pricing }}
+          {{- if or .Values.pricing .Values.jobs.enabled }}
           volumeMounts:
+            {{- if .Values.pricing }}
             - name: pricing
               mountPath: /etc/ai-operator/pricing
               readOnly: true
+            {{- end }}
+            {{- if .Values.jobs.enabled }}
+            - name: jobs
+              mountPath: /etc/ai-operator/jobs
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if .Values.pricing }}
+      {{- if or .Values.pricing .Values.jobs.enabled }}
       volumes:
+        {{- if .Values.pricing }}
         - name: pricing
           configMap:
             name: {{ include "ai-operator.fullname" . }}-pricing
+        {{- end }}
+        {{- if .Values.jobs.enabled }}
+        - name: jobs
+          configMap:
+            name: {{ include "ai-operator.fullname" . }}-jobs
+        {{- end }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

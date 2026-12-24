@@ -45,7 +45,7 @@ The CRDs are part of the templates, so they are upgraded too.
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | for private registries; set on the operator pod and on the agent service account in each of `agent.namespaces` (the Secret must exist there) |
 | `nameOverride`, `fullnameOverride` | `""` | |
-| `replicaCount` | `1` | with more than 1, only the leader serves the webhook receiver |
+| `replicaCount` | `1` | with more than 1, only the leader serves the webhook receiver and the job API |
 | `leaderElection` | `true` | |
 | `logLevel` | `info` | `debug`, `info`, `error` |
 | `defaultOwners` | `[]` | GitLab usernames mentioned when a task needs a human, for AgentProjects without `spec.notify.users`; a milestone line `/agent owners @a @b` overrides them |
@@ -79,6 +79,10 @@ The CRDs are part of the templates, so they are upgraded too.
 | `webhook.enabled` | `true` | serve the GitLab webhook receiver (`POST /hooks/gitlab`) and its Service `<release>-webhook`; see below |
 | `webhook.port` | `8082` | port of the receiver and of the Service |
 | `webhook.service.type`, `webhook.service.annotations` | `ClusterIP`, `{}` | |
+| `jobs.enabled` | `false` | serve the job API (`/api/v1/jobs`), through which other apps start small agent jobs; see [Jobs of other apps](#jobs-of-other-apps) |
+| `jobs.port` | `8083` | port of the job API and of its Service `<release>-jobs` |
+| `jobs.service.type`, `jobs.service.annotations` | `ClusterIP`, `{}` | |
+| `jobs.clients` | `[]` | the apps that may start jobs, at least one with `jobs.enabled`; fields under [Jobs of other apps](#jobs-of-other-apps) |
 | `resources` | 50m / 64Mi requests, 256Mi limit | |
 | `podSecurityContext`, `securityContext` | non-root, read-only root FS, no capabilities | |
 | `nodeSelector`, `tolerations`, `affinity`, `podAnnotations`, `podLabels` | | |
@@ -121,6 +125,64 @@ on full syncs, so up to `fallbackInterval` late while deliveries arrive. The
 
 Only the leader serves the receiver. With `replicaCount` above 1, a delivery
 that reaches a non-leader pod fails and GitLab's own retry covers it.
+
+### Jobs of other apps
+
+With `jobs.enabled`, the apps in `jobs.clients` can start small agent jobs
+over HTTP (`POST /api/v1/jobs`). Off, the chart opens no port and grants no
+rights for it. On, it renders:
+
+- the ConfigMap `<release>-jobs` with the clients, mounted into the operator
+  and passed as `--jobs-config`, next to `--jobs-bind-address`. A change
+  restarts the operator. It names Secrets and never holds their values.
+- the Service `<release>-jobs`. The chart renders no route and no
+  NetworkPolicy for it: exposing the API is up to the cluster. Only the leader
+  serves it, so with `replicaCount` above 1 a request that reaches another
+  pod fails.
+- a Role and RoleBinding `<release>-jobs` in each client's project namespace,
+  which let the operator create Secrets there (the jobs' MCP tokens), and
+  `agentjobs` rules for the agent pods.
+
+```yaml
+agent:
+  namespaces: [agents]
+jobs:
+  enabled: true
+  clients:
+    - name: paintbox
+      oidc:
+        issuer: https://login.example.com
+        audience: "312345678901234567"
+        subject: "298765432109876543"
+      callbackSecret: {name: paintbox-jobs, key: callback}
+      project: {namespace: agents, name: paintbox}
+      models: [sonnet]
+      mcpHosts: [paintbox.example.com]
+      callbackHosts: [paintbox.example.com]
+      maxCostUSD: "1.00"
+      maxTimeout: 15m
+      maxConcurrent: 2
+```
+
+A client logs in in exactly one way, `oidc` or `tokenSecret`. Its Secrets live
+in the release's namespace.
+
+| Field of a client | Required | Description |
+|-----|---------|-------------|
+| `name` | yes | unique; at most 30 lowercase letters, digits and inner hyphens |
+| `oidc` | one login | `{issuer, audience, subject}` of a service account of an OIDC provider, whose JWT access tokens the app sends: the exact `iss`, a value of `aud`, and the `sub`. Put long numeric IDs in quotes, YAML would read them as numbers; the chart refuses those |
+| `tokenSecret` | one login | `{name, key}` of a Secret with a fixed bearer token; `key` defaults to `token` |
+| `callbackSecret` | with `callbackHosts` | `{name, key}` of a Secret with the key that signs callbacks; `key` defaults to `callback` |
+| `project` | yes | `{namespace, name}` of the AgentProject whose credentials, image and engine the jobs use; the namespace must be in `agent.namespaces` |
+| `models` | yes | model names the app may ask for (claude engine) |
+| `mcpHosts` | yes | exact hosts, with an optional port, of the MCP servers the app may name; https only, no wildcards |
+| `callbackHosts` | no | the same for callback URLs; without it the app gets no callbacks |
+| `maxCostUSD` | yes | the most one job may cost, a decimal string |
+| `maxTimeout` | yes | the longest one job may run, a duration from `10s` to `24h` |
+| `maxConcurrent` | yes | how many of the app's jobs run at once; more wait |
+
+The chart fails for an incomplete client and names the client and the field.
+An invalid value, such as a host with a wildcard, stops the operator at start.
 
 ### Project sets
 

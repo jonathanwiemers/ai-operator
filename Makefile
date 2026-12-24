@@ -131,6 +131,9 @@ run: ## Run the operator against the current kubeconfig.
 run-ui: ## Run the web UI without login on http://127.0.0.1:9080 against the current kubeconfig (make ui first; cd web && npm run dev for live reload).
 	go run ./cmd/ui --config hack/ui-dev.yaml --bind-address 127.0.0.1:9080 --health-probe-bind-address 127.0.0.1:9081
 
+# The chart with jobs on, for the checks of helm-lint.
+HELM_JOBS = $(HELM) template ai-operator $(CHART) --namespace ai-operator-system -f hack/helm-jobs-values.yaml
+
 .PHONY: helm-lint
 helm-lint: ## Lint and render the chart.
 	$(HELM) lint $(CHART) --strict
@@ -151,6 +154,39 @@ helm-lint: ## Lint and render the chart.
 	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.maxUsagePercent=101 > /dev/null 2>&1
 	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system | grep -q -- '--lessons-operator-project'
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set lessons.operatorProject=my-group/ai-operator | grep -q -- '- --lessons-operator-project=my-group/ai-operator$$'
+	$(HELM) lint $(CHART) --strict -f hack/helm-jobs-values.yaml
+	$(HELM_JOBS) > /dev/null
+	$(HELM_JOBS) | grep -q -- '- --jobs-bind-address=:8083$$'
+	$(HELM_JOBS) | grep -q -- '- --jobs-config=/etc/ai-operator/jobs/jobs.yaml$$'
+	$(HELM_JOBS) --show-only templates/deployment.yaml | grep -A1 -- '- name: jobs$$' | grep -q 'containerPort: 8083$$'
+	$(HELM_JOBS) --show-only templates/jobs-service.yaml | grep -q 'port: 8083$$'
+	$(HELM_JOBS) --show-only templates/jobs-rbac.yaml | grep -A1 '^  name: ai-operator-jobs$$' | grep -q '^  namespace: agents$$'
+	$(HELM_JOBS) --show-only templates/jobs-rbac.yaml | grep -A1 '^  name: ai-operator-jobs$$' | grep -q '^  namespace: studio$$'
+	test "$$($(HELM_JOBS) --show-only templates/jobs-rbac.yaml | grep -cF 'verbs: ["create"]')" = 2
+	test "$$($(HELM_JOBS) --show-only templates/jobs-rbac.yaml | grep -cF 'verbs:')" = 2
+	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system | grep -qE -- '--jobs-|name: jobs$$'
+	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set jobs.enabled=true 2>&1 | grep -qF 'jobs.clients needs at least one client'
+	$(HELM_JOBS) --set 'jobs.clients[0].name=null' 2>&1 | grep -qF 'jobs.clients[0].name is required'
+	$(HELM_JOBS) --set 'jobs.clients[1].name=paintbox' 2>&1 | grep -qF 'jobs.clients[paintbox]: the name is used by more than one client'
+	$(HELM_JOBS) --set 'jobs.clients[0].oidc=null' 2>&1 | grep -qF 'jobs.clients[paintbox] needs exactly one login, tokenSecret or oidc'
+	$(HELM_JOBS) --set 'jobs.clients[0].tokenSecret.name=x' 2>&1 | grep -qF 'jobs.clients[paintbox] needs exactly one login, tokenSecret or oidc'
+	$(HELM_JOBS) --set 'jobs.clients[1].tokenSecret.name=null' 2>&1 | grep -qF 'jobs.clients[scribe].tokenSecret.name is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].callbackSecret=null' 2>&1 | grep -qF 'jobs.clients[paintbox].callbackSecret is required with callbackHosts'
+	$(HELM_JOBS) --set 'jobs.clients[0].callbackSecret.name=null' --set 'jobs.clients[0].callbackSecret.key=x' 2>&1 | grep -qF 'jobs.clients[paintbox].callbackSecret.name is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].oidc.issuer=null' 2>&1 | grep -qF 'jobs.clients[paintbox].oidc.issuer is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].oidc.audience=null' 2>&1 | grep -qF 'jobs.clients[paintbox].oidc.audience is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].oidc.subject=null' 2>&1 | grep -qF 'jobs.clients[paintbox].oidc.subject is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].oidc.audience=312345678901234567' 2>&1 | grep -qF 'jobs.clients[paintbox].oidc.audience must be a string: put it in quotes'
+	$(HELM_JOBS) --set 'jobs.clients[0].oidc.subject=298765432109876543' 2>&1 | grep -qF 'jobs.clients[paintbox].oidc.subject must be a string: put it in quotes'
+	$(HELM_JOBS) --set 'jobs.clients[0].project.namespace=null' 2>&1 | grep -qF 'jobs.clients[paintbox].project.namespace is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].project.name=null' 2>&1 | grep -qF 'jobs.clients[paintbox].project.name is required'
+	$(HELM_JOBS) --set 'agent.namespaces={agents}' 2>&1 | grep -qF 'jobs.clients[scribe].project.namespace studio is not in agent.namespaces'
+	$(HELM_JOBS) --set 'jobs.clients[0].models=null' 2>&1 | grep -qF 'jobs.clients[paintbox].models is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].mcpHosts=null' 2>&1 | grep -qF 'jobs.clients[paintbox].mcpHosts is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].maxCostUSD=null' 2>&1 | grep -qF 'jobs.clients[paintbox].maxCostUSD is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].maxTimeout=null' 2>&1 | grep -qF 'jobs.clients[paintbox].maxTimeout is required'
+	$(HELM_JOBS) --set 'jobs.clients[0].maxConcurrent=null' 2>&1 | grep -qF 'jobs.clients[paintbox].maxConcurrent is required'
+	HELM="$(HELM)" go test -count=1 -run '^TestChartJobsConfig$$' ./internal/jobs/
 
 .PHONY: helm-package
 helm-package: ## Package the chart as dist/ai-operator-$(VERSION).tgz.

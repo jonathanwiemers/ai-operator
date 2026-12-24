@@ -1,0 +1,28 @@
+# Values for make helm-lint: renders the chart with the job API and two
+# clients, one per login.
+agent:
+  namespaces: [agents, studio]
+jobs:
+  enabled: true
+  clients:
+    - name: paintbox
+      oidc:
+        issuer: https://login.example.com
+        audience: "312345678901234567"
+        subject: "298765432109876543"
+      callbackSecret: {name: paintbox-jobs}
+      project: {namespace: agents, name: paintbox}
+      models: [sonnet]
+      mcpHosts: [paintbox.example.com]
+      callbackHosts: [paintbox.example.com]
+      maxCostUSD: "1.00"
+      maxTimeout: 15m
+      maxConcurrent: 2
+    - name: scribe
+      tokenSecret: {name: scribe-jobs, key: bearer}
+      project: {namespace: studio, name: scribe}
+      models: [haiku, sonnet]
+      mcpHosts: ["scribe.example.com:8443"]
+      maxCostUSD: 0.5
+      maxTimeout: 5m
+      maxConcurrent: 1

@@ -1,0 +1,42 @@
+{{- /*
+The operator may create the Secrets with the jobs' MCP tokens, only where
+clients have their project. It can read them already (files/rbac/role.yaml),
+and Kubernetes deletes them with the AgentJob that owns them.
+*/ -}}
+{{- if .Values.jobs.enabled }}
+{{- include "ai-operator.jobs.validate" . }}
+{{- $namespaces := list }}
+{{- range .Values.jobs.clients }}
+{{- $namespaces = append $namespaces .project.namespace }}
+{{- end }}
+{{- range $ns := $namespaces | uniq }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ai-operator.fullname" $ }}-jobs
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-operator.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ai-operator.fullname" $ }}-jobs
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ai-operator.fullname" $ }}-jobs
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ai-operator.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

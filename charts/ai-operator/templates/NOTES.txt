@@ -22,6 +22,11 @@ Next steps (in an agent namespace):
 GitLab webhooks: Service {{ include "ai-operator.fullname" . }}-webhook:{{ .Values.webhook.port }} serves POST /hooks/gitlab; exposing it publicly (an HTTPRoute or Ingress) is up to the cluster, the chart renders no route.
 {{- end }}
 
+{{- if .Values.jobs.enabled }}
+
+Job API: Service {{ include "ai-operator.fullname" . }}-jobs:{{ .Values.jobs.port }} serves /api/v1/jobs for the apps in jobs.clients; exposing it (an HTTPRoute or Ingress) is up to the cluster, the chart renders no route.
+{{- end }}
+
 {{- if .Values.ui.enabled }}
 
 Web UI:

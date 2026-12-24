@@ -215,6 +215,56 @@ pricing: {}
 #    "cursor/auto": {input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25}
 #    "cursor/*": {input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75}
 
+# The job API: other apps start small agent jobs with POST /api/v1/jobs. Off by
+# default: no port, no Service, no rights. When on, the clients are rendered
+# into a ConfigMap (jobs.yaml), mounted into the operator and passed as
+# --jobs-config, with --jobs-bind-address. helm fails for an incomplete
+# client; the operator refuses to start with an invalid value.
+jobs:
+  enabled: false
+  # Port of the API and of its Service <release>-jobs. Only the leader serves
+  # it. The chart renders no route: exposing the API is up to the cluster.
+  port: 8083
+  service:
+    type: ClusterIP
+    annotations: {}
+  # The apps that may start jobs, and what each may ask for. Required with
+  # enabled. Secrets are only named here and live in the release's namespace.
+  clients: []
+  #   # Name of the app, unique: lowercase letters, digits and hyphens, at most
+  #   # 30. It shows on its jobs and in the cost history.
+  # - name: paintbox
+  #   # Exactly one login: a service account of an OIDC provider, whose JWT
+  #   # access tokens the app sends. issuer is the token's exact iss, audience
+  #   # must be in its aud, subject is its sub. Put long numeric IDs in quotes:
+  #   # YAML would read them as numbers.
+  #   oidc:
+  #     issuer: https://login.example.com
+  #     audience: "312345678901234567"
+  #     subject: "298765432109876543"
+  #   # ... or a fixed bearer token in a Secret; key defaults to token.
+  #   # tokenSecret: {name: paintbox-jobs, key: token}
+  #   # Secret with the key that signs callbacks, required with callbackHosts;
+  #   # key defaults to callback.
+  #   callbackSecret: {name: paintbox-jobs, key: callback}
+  #   # The AgentProject whose credentials, image and engine the jobs use. Its
+  #   # namespace must be in agent.namespaces; there the operator gets the
+  #   # right to create Secrets (the jobs' MCP tokens).
+  #   project: {namespace: agents, name: paintbox}
+  #   # Models the app may ask for (claude engine).
+  #   models: [sonnet]
+  #   # Exact hosts, with an optional port, of the MCP server URLs the app may
+  #   # give: https only, no wildcards.
+  #   mcpHosts: [paintbox.example.com]
+  #   # The same for callback URLs. Without it the app gets no callbacks.
+  #   callbackHosts: [paintbox.example.com]
+  #   # The most one job may cost in USD, a decimal string.
+  #   maxCostUSD: "1.00"
+  #   # The longest one job may run, a Go duration from 10s to 24h.
+  #   maxTimeout: 15m
+  #   # How many of the app's jobs run at once; more wait.
+  #   maxConcurrent: 2
+
 # The web UI, the Desk, where you steer the agents (see
 # docs/getting-started/turn-on-the-desk.md). Off by default. It runs as its
 # own Deployment with its own service account; it never sees the GitLab tokens.

@@ -1,0 +1,12 @@
+{{- if .Values.jobs.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ai-operator.fullname" . }}-jobs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ai-operator.labels" . | nindent 4 }}
+data:
+  jobs.yaml: |
+    {{- include "ai-operator.jobs.config" . | nindent 4 }}
+{{- end }}

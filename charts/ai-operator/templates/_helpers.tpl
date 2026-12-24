@@ -138,3 +138,76 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- join "," $out }}
 {{- end }}
+
+{{/*
+The operator's --jobs-config file. Secrets are only named: in the release's
+namespace, with the default keys. A login or callbackSecret that is not set is
+left out, the operator refuses an empty one. Unknown keys stay, so that the
+operator reports them.
+*/}}
+{{- define "ai-operator.jobs.config" -}}
+{{- include "ai-operator.jobs.validate" . -}}
+{{- $clients := list -}}
+{{- range .Values.jobs.clients -}}
+{{- $client := deepCopy . -}}
+{{- range $field, $key := dict "tokenSecret" "token" "callbackSecret" "callback" -}}
+{{- with index $client $field -}}
+{{- $_ := set $client $field (merge (dict "namespace" $.Release.Namespace "key" (.key | default $key)) .) -}}
+{{- else -}}
+{{- $_ := unset $client $field -}}
+{{- end -}}
+{{- end -}}
+{{- if not $client.oidc -}}
+{{- $_ := unset $client "oidc" -}}
+{{- end -}}
+{{- $_ := set $client "maxCostUSD" ($client.maxCostUSD | toString) -}}
+{{- $clients = append $clients $client -}}
+{{- end -}}
+{{- toYaml (dict "clients" $clients) }}
+{{- end }}
+
+{{/*
+Refuses incomplete job clients. The finer rules (exact hosts, durations, the
+issuer's URL, shared logins) are the operator's, which refuses to start.
+*/}}
+{{- define "ai-operator.jobs.validate" -}}
+{{- if not .Values.jobs.clients }}
+{{- fail "jobs.clients needs at least one client with jobs.enabled" }}
+{{- end }}
+{{- $names := list }}
+{{- range $i, $client := .Values.jobs.clients }}
+{{- if not $client.name }}{{ fail (printf "jobs.clients[%d].name is required" $i) }}{{ end }}
+{{- $label := printf "jobs.clients[%v]" $client.name }}
+{{- if has $client.name $names }}{{ fail (printf "%s: the name is used by more than one client" $label) }}{{ end }}
+{{- $names = append $names $client.name }}
+{{- if eq (empty $client.tokenSecret) (empty $client.oidc) }}
+{{- fail (printf "%s needs exactly one login, tokenSecret or oidc" $label) }}
+{{- end }}
+{{- range $field := list "tokenSecret" "callbackSecret" }}
+{{- with index $client $field }}
+{{- if not .name }}{{ fail (printf "%s.%s.name is required" $label $field) }}{{ end }}
+{{- end }}
+{{- end }}
+{{- with $client.oidc }}
+{{- range $key := list "issuer" "audience" "subject" }}
+{{- $value := index $client.oidc $key }}
+{{- if not $value }}{{ fail (printf "%s.oidc.%s is required" $label $key) }}{{ end }}
+{{- if not (kindIs "string" $value) }}
+{{- fail (printf "%s.oidc.%s must be a string: put it in quotes, YAML reads a long ID as a number and may round it" $label $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $key := list "namespace" "name" }}
+{{- if not (index ($client.project | default dict) $key) }}{{ fail (printf "%s.project.%s is required" $label $key) }}{{ end }}
+{{- end }}
+{{- if not (has $client.project.namespace $.Values.agent.namespaces) }}
+{{- fail (printf "%s.project.namespace %v is not in agent.namespaces: the agent service account would be missing there" $label $client.project.namespace) }}
+{{- end }}
+{{- range $key := list "models" "mcpHosts" "maxCostUSD" "maxTimeout" "maxConcurrent" }}
+{{- if not (index $client $key) }}{{ fail (printf "%s.%s is required" $label $key) }}{{ end }}
+{{- end }}
+{{- if and $client.callbackHosts (not $client.callbackSecret) }}
+{{- fail (printf "%s.callbackSecret is required with callbackHosts" $label) }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,21 @@
+{{- if .Values.jobs.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-operator.fullname" . }}-jobs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ai-operator.labels" . | nindent 4 }}
+  {{- with .Values.jobs.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.jobs.service.type }}
+  selector:
+    {{- include "ai-operator.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: jobs
+      port: {{ .Values.jobs.port }}
+      targetPort: jobs
+{{- end }}
