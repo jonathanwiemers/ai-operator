@@ -1029,6 +1029,7 @@ const (
 	CallKindPlan          = "plan"
 	CallKindAssess        = "assess"
 	CallKindLessons       = "lessons"
+	CallKindJob           = "job"
 )
 
 // Sources of an agent call's cost (AgentCall.CostSource).

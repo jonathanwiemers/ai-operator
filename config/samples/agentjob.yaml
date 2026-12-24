@@ -1,0 +1,23 @@
+# One agent run for a registered app: the agent works only with the tools of
+# the app's MCP server, in its own pod and without a repository. Apps are
+# registered in the operator's configuration.
+apiVersion: ai.wiemers.me/v1alpha1
+kind: AgentJob
+metadata:
+  name: paintbox-postcard
+  namespace: agents
+spec:
+  # The AgentProject whose credentials, agent image and engine the job uses.
+  projectRef: paintbox
+  client: paintbox
+  prompt: |
+    Design a postcard with a lighthouse at dusk. Use the paintbox tools to
+    draw it and save it when it is done.
+  model: sonnet
+  timeoutSeconds: 600
+  maxCostUSD: "0.50"          # a decimal string, at most 4 decimals
+  mcp:
+    name: paintbox            # the agent sees mcp__paintbox__<tool>
+    url: https://paintbox.example.com/mcp
+    tokenSecretRef: {name: paintbox-postcard-mcp, key: token}
+  callbackURL: https://paintbox.example.com/jobs/callback

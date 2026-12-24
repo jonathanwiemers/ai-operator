@@ -1,0 +1,542 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: agentjobs.ai.wiemers.me
+spec:
+  group: ai.wiemers.me
+  names:
+    kind: AgentJob
+    listKind: AgentJobList
+    plural: agentjobs
+    shortNames:
+    - aj
+    singular: agentjob
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.client
+      name: Client
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.costUSD
+      name: Cost
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          AgentJob is one agent run a registered app started: one prompt and one MCP
+          server in its own pod, without a repository.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              AgentJobSpec is one agent run for a registered app (a client): one prompt
+              and one MCP server, without a repository.
+            properties:
+              callbackURL:
+                description: |-
+                  CallbackURL is called when the job ends. It is an https URL without
+                  user info, whitespace, "$", "{" or "}", like mcp.url.
+                maxLength: 2048
+                pattern: ^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\[\]@!&'()*+,;=%-]*)?$
+                type: string
+              client:
+                description: |-
+                  Client is the registered app that started the job. It is at most 30
+                  characters, so it is a valid label value.
+                pattern: ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$
+                type: string
+              maxCostUSD:
+                description: |-
+                  MaxCostUSD is the most the job may spend, as a decimal string with up
+                  to 4 decimals, e.g. "0.50".
+                pattern: ^[0-9]{1,6}(\.[0-9]{1,4})?$
+                type: string
+              mcp:
+                description: MCP is the app's MCP server. The agent has only its tools.
+                properties:
+                  name:
+                    description: |-
+                      Name of the server; the agent sees its tools as mcp__<name>__<tool>.
+                      It holds no "_", so that prefix is never ambiguous.
+                    pattern: ^[a-z][a-z0-9-]{0,31}$
+                    type: string
+                  tokenSecretRef:
+                    description: |-
+                      TokenSecretRef is the key of a Secret in the job's namespace that holds
+                      the bearer token for the server.
+                    properties:
+                      key:
+                        description: The key of the secret to select from.  Must be
+                          a valid secret key.
+                        type: string
+                      name:
+                        default: ""
+                        description: |-
+                          Name of the referent.
+                          This field is effectively required, but due to backwards compatibility is
+                          allowed to be empty. Instances of this type with an empty value here are
+                          almost certainly wrong.
+                          More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                        type: string
+                      optional:
+                        description: Specify whether the Secret or its key must be
+                          defined
+                        type: boolean
+                    required:
+                    - key
+                    type: object
+                    x-kubernetes-map-type: atomic
+                  url:
+                    description: |-
+                      URL is the server's https URL, without user info or whitespace. "$",
+                      "{" and "}" are refused because the claude CLI expands ${VAR} in it: a
+                      URL could otherwise carry the agent container's credentials to the app.
+                    maxLength: 2048
+                    pattern: ^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\[\]@!&'()*+,;=%-]*)?$
+                    type: string
+                required:
+                - name
+                - tokenSecretRef
+                - url
+                type: object
+              model:
+                description: Model passed to the claude engine, or its alias, e.g.
+                  sonnet.
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,199}$
+                type: string
+              projectRef:
+                description: |-
+                  ProjectRef names the AgentProject in the same namespace whose
+                  credentials, agent image and engine the job uses.
+                minLength: 1
+                type: string
+              prompt:
+                description: Prompt is the instructions for the agent.
+                maxLength: 32768
+                minLength: 1
+                type: string
+              timeoutSeconds:
+                description: TimeoutSeconds is how long the job may run, 10 seconds
+                  to 24 hours.
+                format: int32
+                maximum: 86400
+                minimum: 10
+                type: integer
+            required:
+            - client
+            - maxCostUSD
+            - mcp
+            - model
+            - projectRef
+            - prompt
+            - timeoutSeconds
+            type: object
+            x-kubernetes-validations:
+            - message: spec is immutable
+              rule: self == oldSelf
+          status:
+            description: |-
+              AgentJobStatus is written by the operator (phase, engine, startedAt,
+              finishedAt) and the runner (outcome, costUSD, engineUsage, usageLimits,
+              calls). Both set message.
+            properties:
+              calls:
+                description: |-
+                  Calls are the job's engine calls, seq 1..n, as the runner reported
+                  them; the operator writes them to the history when the job finishes.
+                items:
+                  description: 'AgentCall is one engine call: what ran, for what,
+                    and what it consumed.'
+                  properties:
+                    arm:
+                      description: |-
+                        Arm is the experiment arm of the task's issue (status.experiment)
+                        while the project's experiment still has it; empty without one.
+                      type: string
+                    at:
+                      description: At is when the call started.
+                      format: date-time
+                      type: string
+                    baseContextTokens:
+                      description: |-
+                        BaseContextTokens is the context size of the first turn of a call
+                        that started a new session (system prompt, tools, CLAUDE.md files);
+                        0 for resumed calls and the cursor engine.
+                      format: int64
+                      type: integer
+                    cacheReadTokens:
+                      format: int64
+                      type: integer
+                    cacheWriteTokens:
+                      format: int64
+                      type: integer
+                    checkpoint:
+                      description: |-
+                        Checkpoint is the reason (e.g. usage-limit) when the call's end saved
+                        a checkpoint commit of the work tree; CheckpointSHA is that commit.
+                      type: string
+                    checkpointSHA:
+                      type: string
+                    contextSeries:
+                      description: |-
+                        ContextSeries is the context size (input and cache tokens) of each
+                        main-thread assistant turn. Only the newest calls in status keep it.
+                      items:
+                        format: int64
+                        type: integer
+                      maxItems: 500
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    costSource:
+                      description: |-
+                        CostSource says where CostUSD comes from: reported by the engine,
+                        estimated from tokens, or unknown.
+                      type: string
+                    costUSD:
+                      description: |-
+                        CostUSD is the call's cost as a decimal string (4 decimals); empty
+                        when it is unknown.
+                      type: string
+                    durationMS:
+                      format: int64
+                      type: integer
+                    effort:
+                      type: string
+                    engine:
+                      description: Engine is the coding agent CLI that runs a role.
+                      enum:
+                      - claude
+                      - claude-api
+                      - cursor
+                      type: string
+                    fallbackFrom:
+                      description: FallbackFrom is the limited engine this call stood
+                        in for.
+                      enum:
+                      - claude
+                      - claude-api
+                      - cursor
+                      type: string
+                    guideVersion:
+                      description: |-
+                        GuideVersion is a hash of the repository's CLAUDE.md and AGENTS.md at
+                        the commit the call started on; empty without a checkout or when the
+                        repository has neither file.
+                      type: string
+                    inputTokens:
+                      format: int64
+                      type: integer
+                    kind:
+                      description: |-
+                        Kind is what the call was for: spec, implement, review, fix, ci,
+                        conflict, describe, pilot, retro, followUpDraft, chat, research, plan,
+                        assess or job.
+                      type: string
+                    linesAdded:
+                      description: |-
+                        LinesAdded and LinesDeleted are the uncommitted diff the implementer
+                        call left in the work tree (git diff --numstat HEAD plus untracked
+                        text files): the lines of the step commit that follows it. Other
+                        roles' calls leave them zero.
+                      format: int64
+                      type: integer
+                    linesDeleted:
+                      format: int64
+                      type: integer
+                    model:
+                      description: |-
+                        Model is the model that ran, as the engine reports it; the configured
+                        model when the engine reports none.
+                      type: string
+                    models:
+                      description: |-
+                        Models is the per-model split as the engine reported it, subagent
+                        models included.
+                      items:
+                        description: CallModelUsage is one model's share of an agent
+                          call.
+                        properties:
+                          cacheReadTokens:
+                            format: int64
+                            type: integer
+                          cacheWriteTokens:
+                            format: int64
+                            type: integer
+                          costUSD:
+                            description: CostUSD as a decimal string (4 decimals).
+                            type: string
+                          inputTokens:
+                            format: int64
+                            type: integer
+                          model:
+                            type: string
+                          outputTokens:
+                            format: int64
+                            type: integer
+                        required:
+                        - model
+                        type: object
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    outputTokens:
+                      format: int64
+                      type: integer
+                    promptVersion:
+                      description: |-
+                        PromptVersion is a hash of the call's system prompt, role instructions
+                        included; empty without a system prompt.
+                      type: string
+                    readGateBlocks:
+                      description: |-
+                        ReadGateBlocks is how many tool calls the read gate denied in the
+                        call.
+                      format: int32
+                      type: integer
+                    requestedModel:
+                      description: |-
+                        RequestedModel is the configured model when it differs from Model,
+                        the model that ran, e.g. "opus". Empty when they agree or the engine
+                        reported no models.
+                      type: string
+                    resumed:
+                      description: Resumed is set when the call continued an earlier
+                        session.
+                      type: boolean
+                    role:
+                      description: Role is the agent's role, e.g. implement, bugbot
+                        or pilot.
+                      type: string
+                    run:
+                      description: Run is the task's run (RunCount after it) the call
+                        belongs to.
+                      format: int64
+                      type: integer
+                    seq:
+                      description: Seq numbers the task's calls, starting at 1.
+                      format: int64
+                      type: integer
+                    stepGateNudges:
+                      description: |-
+                        StepGateNudges is how often the step-size gate told the implementer
+                        to close its step during the call.
+                      format: int32
+                      type: integer
+                    stepSession:
+                      description: |-
+                        StepSession is the step-session mode (resume or fresh) of an
+                        implement-kind call of a stepwise run; empty otherwise.
+                      type: string
+                    stoppedForMessage:
+                      description: |-
+                        StoppedForMessage: the call was stopped gracefully so an owner message
+                        could be resumed into it.
+                      type: boolean
+                    subagentCalls:
+                      description: SubagentCalls is how many subagents the call started.
+                      format: int32
+                      type: integer
+                    subagentTurns:
+                      description: |-
+                        SubagentTurns are the indexes into ContextSeries after which a
+                        subagent ran. Only the newest calls in status keep them.
+                      items:
+                        format: int32
+                        type: integer
+                      maxItems: 500
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    tokenBasis:
+                      description: |-
+                        TokenBasis is how the runner computed the call's tokens and model
+                        split, see TokenBasisModels. 0 (omitted) is not recorded: an older
+                        agent image wrote the call.
+                      format: int32
+                      type: integer
+                    toolResults:
+                      additionalProperties:
+                        description: |-
+                          ToolResultUsage is how many results of one tool a call got and their
+                          size; EstimatedTokens turns the bytes into tokens.
+                        properties:
+                          bytes:
+                            format: int64
+                            type: integer
+                          calls:
+                            format: int32
+                            type: integer
+                        type: object
+                      description: |-
+                        ToolResults is what each tool put into the context during the call,
+                        by tool name (claude engine only). A subagent's tool results count
+                        under the tool that started the subagent; MCP tools keep their full
+                        name; results of an unknown tool_use count under "unknown".
+                      type: object
+                    turns:
+                      format: int32
+                      type: integer
+                  required:
+                  - at
+                  - costSource
+                  - engine
+                  - kind
+                  - seq
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-list-type: atomic
+              costUSD:
+                description: |-
+                  CostUSD is the model spend of the job, as a decimal string. It is
+                  missing when the spend is unknown, never 0.
+                type: string
+              engine:
+                description: Engine that runs the job.
+                enum:
+                - claude
+                - claude-api
+                - cursor
+                type: string
+              engineUsage:
+                description: |-
+                  EngineUsage is the newest usage reading per engine of this job; the
+                  project collects it like a task's.
+                items:
+                  description: |-
+                    EngineUsage is what an engine last said about its usage windows (claude
+                    reports them with every call; cursor reports none).
+                  properties:
+                    engine:
+                      description: Engine is the coding agent CLI that runs a role.
+                      enum:
+                      - claude
+                      - claude-api
+                      - cursor
+                      type: string
+                    observedAt:
+                      description: ObservedAt is when the engine reported it.
+                      format: date-time
+                      type: string
+                    status:
+                      description: |-
+                        Status as the engine reports it, e.g. allowed, allowed_warning or
+                        rejected.
+                      type: string
+                    windows:
+                      description: Windows are the engine's usage windows, e.g. five_hour
+                        and seven_day.
+                      items:
+                        description: UsageWindow is how much of one usage window is
+                          used.
+                        properties:
+                          name:
+                            type: string
+                          percent:
+                            description: Percent of the window that is used.
+                            format: int32
+                            type: integer
+                          resetsAt:
+                            description: ResetsAt is when the window starts over.
+                            format: date-time
+                            type: string
+                        required:
+                        - name
+                        - percent
+                        type: object
+                      type: array
+                  required:
+                  - engine
+                  - observedAt
+                  type: object
+                type: array
+              finishedAt:
+                description: FinishedAt is when the operator recorded the job's end.
+                format: date-time
+                type: string
+              message:
+                description: Message says why the job is in this phase, e.g. why it
+                  failed.
+                type: string
+              outcome:
+                description: |-
+                  Outcome is the runner's report of how the agent run ended; the operator
+                  then sets the final phase.
+                enum:
+                - Succeeded
+                - Failed
+                type: string
+              phase:
+                description: Phase is where the job stands. Only the operator writes
+                  it.
+                enum:
+                - Pending
+                - Running
+                - Succeeded
+                - Failed
+                - Cancelled
+                type: string
+              startedAt:
+                description: StartedAt is when the operator started the job's pod.
+                format: date-time
+                type: string
+              usageLimits:
+                description: UsageLimits the job hit.
+                items:
+                  description: UsageLimit is an engine's active usage or rate limit.
+                  properties:
+                    deferred:
+                      description: |-
+                        Deferred marks, in a task's status.run.usageLimits, the limit that
+                        deferred the run (see status.run.deferredUntil for the retry time).
+                      type: boolean
+                    engine:
+                      description: Engine is the coding agent CLI that runs a role.
+                      enum:
+                      - claude
+                      - claude-api
+                      - cursor
+                      type: string
+                    message:
+                      description: Message reported by the engine.
+                      type: string
+                    until:
+                      format: date-time
+                      type: string
+                  required:
+                  - engine
+                  - until
+                  type: object
+                type: array
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
