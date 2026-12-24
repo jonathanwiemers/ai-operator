@@ -31,11 +31,7 @@ The verdict on one [dependency update](#dependency-update) for one head, with th
 
 ### Autopilot
 
-A milestone with `/agent autopilot` in its description runs end to end:
-planned, implemented, reviewed and merged issue by issue, with the
-[pilot](#pilot) handling what goes wrong. See
-[How it works](how-it-works.md#from-spec-to-merged-work) and
-[Run a milestone on autopilot](../guides/autopilot.md).
+A milestone with `/agent autopilot` in its description runs end to end: planned, implemented, reviewed and merged issue by issue, with the [pilot](#pilot) handling what goes wrong. See [How it works](how-it-works.md#from-spec-to-merged-work) and [Run a milestone on autopilot](../guides/autopilot.md).
 
 ### Budget
 
@@ -51,12 +47,7 @@ The main view of a milestone, a project and the Overview in the [Desk](#desk). A
 
 ### Companion repository
 
-Another GitLab project an issue may change in the same run, for example an
-infrastructure repository. An issue can have several. The cluster allows a
-project with the chart value `crossRepo.allowedProjects` (minus
-`crossRepo.neverProjects`), the planner or an owner gives it to an issue with
-one label `agent-repo:<project>` each, and each gets its own merge request; see
-[Cross-repo changes](../guides/cross-repo-changes.md).
+Another GitLab project an issue may change in the same run, such as an infrastructure repository. The cluster allows it with the chart value `crossRepo.allowedProjects` (minus `crossRepo.neverProjects`), and the planner or an owner gives it to an issue with a label `agent-repo:<project>`. An issue can have several, each with its own merge request. See [Cross-repo changes](../guides/cross-repo-changes.md).
 
 ### Decision
 
@@ -106,6 +97,14 @@ as `stuck`. A hold ends when the cause is gone, or with `/agent resume #N`; see 
 ### Implementer
 
 The agent that writes the code for one issue, in steps on a draft merge request. See [Roles](roles.md#implementer).
+
+### Job
+
+One agent run that another app starts through the [jobs API](../reference/jobs-api.md): a prompt and the app's own tools, in its own pod, without a repository. In the cluster it is an [`AgentJob`](../reference/agentjob.md). See [Run jobs from your app](../guides/run-jobs-from-your-app.md).
+
+### Job client
+
+An app that may start [jobs](#job), registered in the chart values `jobs.clients` with its login and its limits. It sees only its own jobs. See the [chart README](../../charts/ai-operator/README.md#jobs-of-other-apps).
 
 ### Landing lane
 

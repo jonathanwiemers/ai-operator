@@ -198,6 +198,9 @@ All secrets are Kubernetes Secrets in your cluster. You name them in the
 | Desk login (OIDC client, session key) | `ui.oidc.existingSecret` | the Desk |
 | Desk's GitLab app, or a fixed token for one user | `ui.gitlab.existingSecret` | the Desk |
 | Research database logins | `spec.research.writerSecret`, chart values under `research.database` and `ui.chat` | the runner of a research pod, the operator, the Desk |
+| Fixed login token of a [job client](glossary.md#job-client) | `jobs.clients[].tokenSecret` | the operator, the app |
+| Key that signs a client's callbacks | `jobs.clients[].callbackSecret` | the operator, the app |
+| MCP token of a [job](glossary.md#job) | a Secret per job, made by the operator and deleted with the job | the operator, the job's pod, the app |
 
 Nothing is stored in GitLab, and the model never sees a secret except its
 own model credentials.
@@ -317,6 +320,43 @@ Researches read web pages, which may carry instructions too. A research pod
 holds even less: no GitLab token at all, and its database login only in the
 runner, which checks the agent's answer before it stores it. The Desk shows
 the result as checked blocks, never as raw HTML.
+
+## Jobs of other apps
+
+Off by default. With `jobs.enabled`, the apps you register in the chart start
+agent [jobs](glossary.md#job) through an API
+([guide](../guides/run-jobs-from-your-app.md)).
+
+- **An app can** start jobs within its limits, spend the model credentials of
+  its one project up to its cost limit per job and its number of jobs at once,
+  and read and cancel its own jobs. There is no limit per day.
+- **An app cannot** choose a host or model outside its lists, reach a
+  repository, GitLab or the database, or see another app's jobs: they are
+  `404`, like jobs that do not exist.
+- **The agent in a job** has the tools of the app's MCP server and nothing
+  else: no shell, file or web tools. Its pod holds the model credentials and
+  the job's MCP token, but no GitLab token and no database login. The MCP token
+  is in no status, event, log or command line.
+- **Login.** A fixed token is compared in constant time. For an OIDC token the
+  operator checks signature, issuer, audience, expiry and the account. It
+  trusts the provider's keys: whoever controls the provider can log in as the
+  app. It does not tell an ID token of the same account and audience from an
+  access token. Tokens and their claims are never logged.
+- **Callbacks** go only to `https` hosts on the app's list, follow no redirect
+  and are signed with the `callbackSecret`, never with the login token.
+
+What is left to you:
+
+- The API speaks http inside the cluster, and the chart adds no network policy
+  for it. Put TLS in front of it before a token crosses a network.
+- The prompt and the tool results are untrusted, and they can mislead the agent
+  into anything the app's tools allow. Give a job's MCP token only the rights
+  that this job needs.
+- **Creating an `AgentJob` with `kubectl` can give away Secrets.** Such a job
+  goes around the app's models, hosts, cost and time limits, and it may name any
+  Secret of its namespace as the MCP token, also the GitLab token, and any
+  `https` server to send it to. Give that right only to people who may read all
+  Secrets in that namespace.
 
 ## Web research for the planner
 

@@ -264,10 +264,18 @@ planner's summary is kept in the spec task's status (`kubectl get agenttask
 | `AgentProject` | you | GitLab connection, label workflow, agent image, engines/models per role, lifecycle and limits |
 | `AgentTask` | operator | one per planned milestone (`Spec`), per handed-over issue (`Implement`) and per milestone with a pilot (`Coordinate`); owns the pod and the workspace PVC |
 | `AgentResearch` | you, or the UI for one-offs | a research question run once or on a schedule against a project's engines; owns the pod of its current run. Its results live in Postgres, not in etcd. See [AgentResearch](../reference/agentresearch.md) |
+| `AgentJob` | the operator, for an app's `POST /api/v1/jobs`, or you | one agent run of another app: one prompt, one MCP server, no repository; owns its pod and the Secret with the MCP token. Deleted 24 hours after its end. See [AgentJob](../reference/agentjob.md) |
 
 An `AgentResearch` follows the same split: the operator writes the top-level
 status, the runner only `status.run` (outcome, cost, usage readings), and the
 operator copies those readings into the referenced project's status.
+
+An `AgentJob` has a flat status with three writers. The runner writes
+`outcome`, `costUSD`, `calls`, `engineUsage` and `usageLimits` once, and the
+job controller `phase`, `engine`, `startedAt`, `finishedAt` and
+`callsRecorded`; both set `message` and patch with an optimistic lock, so a
+cancel and a report never overwrite each other. The callback controller writes
+only `callback`. The spec is immutable (a CEL rule).
 
 `AgentTask.spec.runRequest` is a counter: each increment asks for exactly one
 more run. The runner acknowledges in `status.run.observedRunRequest`. Requests
@@ -367,6 +375,25 @@ one short-lived pod per run, `<research>-<run ID prefix>`, with the label
   label reach the database pods on its port; task pods never match it.
   NetworkPolicies apply per pod, so the agent container of a research pod
   could reach the database too, but it has no login.
+
+**Jobs of other apps** (`AgentJob`) get one pod per job, `job-<name>`, from the
+same helper (`singleRunPod`), with the labels `ai.wiemers.me/job` and
+`ai.wiemers.me/job-client`:
+
+| Container | Runs | Has |
+|-----------|------|-----|
+| `runner` | `ai-runner job` | the MCP token (`AI_JOB_MCP_TOKEN`, a `secretKeyRef`), service account token |
+| `agent` | `ai-runner agent-server` | agent CLI credentials; the MCP token only in a 0600 file in `/exchange` during the call |
+
+* Neither container has a database login or a GitLab token.
+  `activeDeadlineSeconds` is the timeout plus 2 minutes; a job without a report
+  5 minutes after that ends as `Failed`.
+* The one claude call gets `--strict-mcp-config`, `--tools ""`, `--allowedTools
+  mcp__<name>` and `--max-budget-usd`. The runner ends it at the init line when
+  the server is not `connected`: claude would go on without it. File mentions
+  are off, as `@/file` in a prompt would read a file without any tool.
+* A used-up budget is known by the result's subtype `error_max_budget_usd`,
+  not by its text.
 
 **Logging.** The runner records every run as numbered steps
 (`internal/runner/steps.go`): a start and an end line per step in its log,
@@ -4609,7 +4636,8 @@ after every read-only run); the boundary is the agent container itself.
 * The agent service account can only read (get, list, watch: the runner wakes on Desk chat messages) tasks, get projects
   and patch `agenttasks/status`; the pilot lists the tasks of its milestone.
   With a research database it also gets AgentResearches and patches
-  `agentresearches/status` (the runner of a research pod).
+  `agentresearches/status` (the runner of a research pod), with jobs on the
+  same for AgentJobs.
 * Optional NetworkPolicy (Helm `agent.networkPolicy`): no ingress, no egress
   to cloud metadata endpoints or private networks except allow-listed CIDRs
   (Kubernetes API, self-hosted GitLab, mirrors). NetworkPolicies apply per
@@ -4657,6 +4685,36 @@ rule. Sessions are encrypted cookies: the user name and roles in one, the
 provider's refresh token in another ([session model](#desk-session-model)). Without
 OIDC it only listens on localhost (`kubectl port-forward`). Details in
 [Web UI development](web-ui.md#security).
+
+**Jobs of other apps.** The user side is in
+[Security](../concepts/security.md#jobs-of-other-apps).
+
+* The client registry comes from the chart (`--jobs-config`), is parsed
+  strictly at start, and an invalid one stops the operator. The API is served
+  on the leader, on its own port.
+* **Login** (`internal/jobs/login.go`): the fixed tokens are compared first, all
+  of them, as SHA-256 digests. Otherwise the unverified `iss` and `sub` only
+  choose the client, so a stranger's token causes no request to a provider;
+  go-oidc then verifies the token. A provider is discovered on first use, so
+  one that is down stops neither the operator nor other clients. go-oidc's
+  errors quote claims, so only fixed reasons are logged.
+* **Nothing about a job depends on the login token.** `Login.Client` returns
+  the registered client and nothing of the token, and the handlers never see
+  the `Authorization` header. The job's name is the client and a hash of client
+  and `Idempotency-Key`; a repeat is compared with the stored spec and Secret,
+  so it works with a renewed token. Callbacks are signed with
+  `callbackSecret`.
+* URLs and MCP tokens hold no `$`: the claude CLI expands `${VAR}` in an MCP
+  configuration, which could send the pod's credentials to the app.
+* The job controller checks the client, its project and that the project
+  allows the model, and counts the slots. The client's `models`, `mcpHosts`,
+  cost and timeout limits are the API's alone, so an `AgentJob` made with
+  `kubectl` goes around them. `callbackHosts` is checked before every attempt.
+* `missingSecret` checks only that `mcp.tokenSecretRef` exists, not whose Secret
+  it is, and the runner sends its value to `mcp.url`. So the right to create an
+  `AgentJob` is as strong as reading the Secrets of the namespace whose value
+  passes as an MCP token (16 to 4096 characters of `A-Za-z0-9._~+/=-`), which
+  GitLab tokens and API keys do.
 
 **Research runs read untrusted web content.** A web page can carry a prompt
 injection, so a research run's pod holds less than a task's:
@@ -5129,6 +5187,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/controller/webhook.go` | self-registration of the project hook, the `WebhookRegistered` and `WebhookDeliveries` conditions |
 | `internal/webhook` | webhook receiver (`POST /hooks/gitlab`, token check), server, waker (debounce), deliveries |
 | `internal/jobs` | the job API of other apps: the registered clients and their limits, the login (fixed token or OIDC), the server, `POST /api/v1/jobs`, which creates one `AgentJob` and its Secret per idempotency key, and `GET` and `DELETE /api/v1/jobs/{id}`, which read and cancel a job of the same client; the signed callback at a job's end |
+| `internal/controller/agentjob_controller.go`, `job_resources.go` | the job controller: slots per client, one pod per job, cancel, the end, the calls to the history, deletion after 24 hours; the job's pod |
 | `internal/controller/agentjob_callback.go` | when a job's callback is sent: its own queue, up to 5 attempts, the progress in `status.callback` |
 | `internal/httpserver` | listen, serve and graceful stop, shared by the webhook receiver and the job API |
 | `internal/history` | the factory's history: AgentTask status diffs and mirrored GitLab comments, written to the research database in batches |

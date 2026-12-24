@@ -39,7 +39,8 @@ watch [budgets and spend](guides/budgets-and-spend.md) and
 [dependency updates](guides/dependency-updates.md), cover a group with
 [project sets](guides/project-sets.md), run
 [research](guides/research.md), look things up with
-[web research](guides/web-research.md) and [upgrade](guides/upgrade.md) to a new
+[web research](guides/web-research.md), [run jobs from your
+app](guides/run-jobs-from-your-app.md) and [upgrade](guides/upgrade.md) to a new
 release.
 
 ## Reference
@@ -55,7 +56,9 @@ release.
 [status fields](reference/status-and-history.md) and
 [history events](reference/history-events.md), the
 [notification categories](reference/notifications.md) and the
-[Desk API](reference/desk-api.md), its [plan attachments](reference/plan-attachments.md), the [areas file](reference/areas-file.md) and [Push API](reference/push-api.md), for looking things up.
+[Desk API](reference/desk-api.md), its [plan attachments](reference/plan-attachments.md), the [areas file](reference/areas-file.md) and [Push API](reference/push-api.md), the
+[jobs API](reference/jobs-api.md) for other apps and the
+[`AgentJob` fields](reference/agentjob.md), for looking things up.
 
 ## Concepts
 

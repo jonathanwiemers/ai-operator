@@ -42,3 +42,7 @@ here once, and the guides link to them. The Helm chart values are in the
     project offers on New plan, with its fields and limits.
 15. **[History events](history-events.md)**: the events in the research
     database behind the Desk's streams, lines and pauses, with their `data`.
+16. **[Jobs API](jobs-api.md)**: how a registered app logs in, starts, reads
+    and cancels agent jobs, with fields, status codes and the callback.
+17. **[AgentJob](agentjob.md)**: the resource behind each job, with its
+    fields, phases, the cancel annotation and how long it is kept.

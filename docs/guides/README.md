@@ -81,6 +81,8 @@ In the order you need them for a milestone:
 30. [When you are needed](when-you-are-needed.md): what the pilot solves
     alone, its tries, answers taken when nobody answers, what always waits
     for you, and how to turn it off.
+31. [Run jobs from your app](run-jobs-from-your-app.md): register another app,
+    let it start small agent jobs through an API, and check the callback.
 
 ## Next
 

@@ -117,6 +117,10 @@ git history does; otherwise "no milestone".
 1. [Research platform: news flash, scheduled and long research](research-platform.spec.md) — News flash, scheduled and long research with an agent-shaped UI. Milestone: no milestone.
 2. [Research feed sources](research-feed-sources.spec.md) — Feed sources the research runner reads. Milestone: no milestone.
 
+## Jobs for other apps
+
+1. [Other apps can run small agent jobs through an API](agent-jobs-api.spec.md) — A registered app starts an agent job with one HTTP request: one prompt and the app's own MCP tools in a short-lived pod, two logins (fixed token or OIDC service account), limits per client and a signed callback, with a steering log. Milestone: Other apps can run small agent jobs through an API.
+
 ## Releases
 
 1. [GitLab release pipeline](gitlab-release-pipeline.spec.md) — GitLab job that builds images, the chart and the release. Milestone: no milestone.
