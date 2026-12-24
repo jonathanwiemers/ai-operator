@@ -3662,10 +3662,13 @@ deciding it. An answer records `answered` by `owner`, a
 `budgetResolved`, `pauseOver`, `ciGreen` or `issueDone`, by `operator`; a `pauseOver`
 of a `pause-` or stalled event takes the milestone's
 `status.autopilot.resumedBy` once it is no longer paused (a hold records
-no resolver, so a `stuck/` event stays `operator`). `ciGreen` (`ciHoldLifted`, checked
-first) closes a `stuck/` assessment once `status.ci.recoveredAt` of its head
+no resolver, so a `stuck/` event stays `operator`). `ciGreen` (`ciHoldLifted`)
+closes a `stuck/` assessment once `status.ci.recoveredAt` of its head
 is after the prompt and the issue is no longer held, paused for or `ciRed`.
-`addPrompt` records
+For a proposal and an assessment `issueDone` is
+checked first (a proposal only expires before it), as an issue that is done
+also changes the state; a proposal without a source issue is done when every
+issue its options' actions name is. `addPrompt` records
 `replaced`, `operator` and `replacedBy` (the newer `Q<n>`) on the prompt a
 newer one with the same kind and key supersedes. Prompts `boundPrompts`
 drops leave the status without them; prompts closed before the fields

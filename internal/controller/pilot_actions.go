@@ -51,6 +51,12 @@ var queueTools = []string{"rebase", "mergeBase", "retryJobs", "skip", "unskip", 
 // proposalTTL is how long a proposal can be accepted.
 const proposalTTL = 24 * time.Hour
 
+// proposalExpired reports whether a proposal posted at posted (nil: not
+// recorded) can no longer be accepted.
+func proposalExpired(posted *metav1.Time, now time.Time) bool {
+	return posted == nil || now.Sub(posted.Time) >= proposalTTL
+}
+
 // issueTasks returns the implement tasks of a milestone's issues, and
 // that of the main-red issue, which has no milestone: a main health prompt
 // can instruct its agent.
@@ -360,7 +366,7 @@ func (r *AgentProjectReconciler) patchProposals(ctx context.Context, coord *aiv1
 	mutate(coord.Status.Pilot)
 	now := r.now()
 	coord.Status.Pilot.Proposals = slices.DeleteFunc(coord.Status.Pilot.Proposals, func(p aiv1.PilotProposal) bool {
-		return p.PostedAt == nil || now.Sub(p.PostedAt.Time) >= proposalTTL
+		return proposalExpired(p.PostedAt, now)
 	})
 	err := r.Status().Patch(ctx, coord, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
 	if err != nil {

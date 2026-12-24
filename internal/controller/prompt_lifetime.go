@@ -111,16 +111,28 @@ func superseded(reason aiv1.PromptClosedReason) (promptClose, bool) {
 // issues is closed; it is asked only for prompts whose issue is missing.
 func promptResolved(now time.Time, mh *aiv1.MainHealthStatus, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, st *aiv1.AgentTask,
 	closed func(int64) bool) func(aiv1.Prompt) (promptClose, bool) {
+	done := func(iid int64) bool {
+		if autopilotItemState(st, iid) == aiv1.AutopilotItemMerged {
+			return true
+		}
+		_, open := issues[iid]
+		return !open && closed(iid)
+	}
 	return func(p aiv1.Prompt) (promptClose, bool) {
 		src := p.Source
 		switch src.Kind {
 		case aiv1.PromptProposal:
-			if p.PostedAt == nil || now.Sub(p.PostedAt.Time) >= proposalTTL {
+			if proposalExpired(p.PostedAt, now) {
 				return promptClose{State: aiv1.PromptExpired, Reason: aiv1.ClosedExpired, By: aiv1.ResolvedByOperator}, true
+			}
+			// Before the state, which an issue that is done changes too.
+			if promptIssueDone(p, done) {
+				return superseded(aiv1.ClosedIssueDone)
 			}
 			if p.PilotState != "" && st != nil && proposalState(st, tasks, p) != p.PilotState {
 				return superseded(aiv1.ClosedStateChanged)
 			}
+			return promptClose{}, false
 		case aiv1.PromptMainHealth:
 			if !mainUnhealthy(mh, src.IssueIID) {
 				return superseded(aiv1.ClosedMainHealthy)
@@ -144,6 +156,9 @@ func promptResolved(now time.Time, mh *aiv1.MainHealthStatus, issues map[int64]g
 			// resolves nothing.
 			return promptClose{}, false
 		case aiv1.PromptAssessment:
+			if promptIssueDone(p, done) {
+				return superseded(aiv1.ClosedIssueDone)
+			}
 			if ciHoldLifted(p, st, tasks) {
 				return superseded(aiv1.ClosedCIGreen)
 			}
@@ -152,14 +167,45 @@ func promptResolved(now time.Time, mh *aiv1.MainHealthStatus, issues map[int64]g
 				c.By = pauseEndedBy(p, st)
 				return c, ok
 			}
+			return promptClose{}, false
 		}
-		if iid := src.IssueIID; iid != 0 {
-			if _, open := issues[iid]; autopilotItemState(st, iid) == aiv1.AutopilotItemMerged || !open && closed(iid) {
-				return superseded(aiv1.ClosedIssueDone)
-			}
+		if promptIssueDone(p, done) {
+			return superseded(aiv1.ClosedIssueDone)
 		}
 		return promptClose{}, false
 	}
+}
+
+// promptIssueDone reports whether the issue p is about is done. A proposal
+// without a source issue is about the issues its options' actions name.
+func promptIssueDone(p aiv1.Prompt, done func(int64) bool) bool {
+	if iid := p.Source.IssueIID; iid != 0 {
+		return done(iid)
+	}
+	if p.Source.Kind != aiv1.PromptProposal {
+		return false
+	}
+	var actions []aiv1.PilotAction
+	for _, o := range p.Options {
+		actions = append(actions, o.Actions...)
+	}
+	return actionsDone(actions, done)
+}
+
+// actionsDone reports whether actions name an issue and every one they name
+// is done.
+func actionsDone(actions []aiv1.PilotAction, done func(int64) bool) bool {
+	named := false
+	for _, a := range actions {
+		if a.IssueIID == 0 {
+			continue
+		}
+		if !done(a.IssueIID) {
+			return false
+		}
+		named = true
+	}
+	return named
 }
 
 // pauseEndedBy is who ended the pause that assessment p, closed by

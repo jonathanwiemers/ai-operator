@@ -167,7 +167,7 @@ func (r *AgentProjectReconciler) ensureQueuePilot(ctx context.Context, project *
 // queue is on and has a tracking issue, and runs its steps as syncPilots
 // runs a milestone pilot's: the comments on the tracking issue (notes, as
 // syncLoose read them; nil: none read in this poll), the Desk's commands, the
-// queue's events, warm, proposals, refinements, answers no owner
+// old proposals that are over, the queue's events, warm, proposals, refinements, answers no owner
 // gave in time, accepted actions and deliveries. It never hears of
 // the default branch's health: that stays with the lane's pilot. Left out of
 // keep, the pilot is deleted by the cleanup. While unread, or without notes, an
@@ -197,6 +197,7 @@ func (r *AgentProjectReconciler) syncQueuePilot(ctx context.Context, gl gitlab.A
 	}
 	steps := []func() error{
 		func() error { return r.applyPilotChatCommands(ctx, gl, project, spec, qt, coord) },
+		func() error { return r.dropOldProposals(ctx, qt, coord) },
 		func() error { return r.resetTries(ctx, gl, project, spec, qt, coord, issues, tasks) },
 		func() error {
 			stalls := r.stallEvidenceOf(ctx, gl, spec, qt, coord, issues, tasks)
@@ -218,6 +219,30 @@ func (r *AgentProjectReconciler) syncQueuePilot(ctx context.Context, gl gitlab.A
 		}
 	}
 	return nil
+}
+
+// dropOldProposals removes the proposals from before prompts
+// (status.pilot.proposals) that expired or are only about issues finished in
+// the queue qt: nobody can accept them any more, but the Inbox lists them.
+// It writes only when one goes.
+func (r *AgentProjectReconciler) dropOldProposals(ctx context.Context, qt, coord *aiv1.AgentTask) error {
+	if coord.Status.Pilot == nil {
+		return nil
+	}
+	now := r.now()
+	through := func(iid int64) bool {
+		it := lastQueueItem(qt, iid)
+		return it != nil && finished(*it)
+	}
+	over := func(p aiv1.PilotProposal) bool {
+		return proposalExpired(p.PostedAt, now) || actionsDone(p.Actions, through)
+	}
+	if !slices.ContainsFunc(coord.Status.Pilot.Proposals, over) {
+		return nil
+	}
+	return r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
+		ps.Proposals = slices.DeleteFunc(ps.Proposals, over)
+	})
 }
 
 func wrapQueuePilot(err error) error {

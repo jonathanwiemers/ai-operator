@@ -379,11 +379,20 @@ func TestPromptResolved(t *testing.T) {
 	moved.PilotState = "0123456789abcdef"
 	old := proposal
 	old.PostedAt = &metav1.Time{Time: now.Add(-proposalTTL)}
+	// about is a proposal on a changed state with source issue iid, whose
+	// options name the issues named.
+	about := func(iid int64, named ...int64) aiv1.Prompt {
+		p := retryPrompt(aiv1.PromptProposal, "", iid, named...)
+		p.PostedAt, p.PilotState = &posted, moved.PilotState
+		return p
+	}
 	question := func(run int64) aiv1.Prompt {
 		q := agentQuestion(1)
 		q.Source.RunRequest = run
 		return q
 	}
+	mixed := about(0, 2, 1)
+	mixed.PilotState = proposalState(st, tasks, mixed)
 	withMain := func(iid int64) aiv1.Prompt {
 		p := mainPrompt("")
 		p.Source.IssueIID = iid
@@ -405,6 +414,13 @@ func TestPromptResolved(t *testing.T) {
 		{"fresh proposal", proposal, promptClose{}},
 		{"proposal after a day", old, promptClose{State: aiv1.PromptExpired, Reason: aiv1.ClosedExpired, By: op}},
 		{"proposal on a changed milestone", moved, gone(aiv1.ClosedStateChanged)},
+		{"proposal on a merged issue", about(2, 2), gone(aiv1.ClosedIssueDone)},
+		{"proposal on a closed issue", about(5, 5), gone(aiv1.ClosedIssueDone)},
+		{"proposal without an issue, its actions on a merged one", about(0, 2), gone(aiv1.ClosedIssueDone)},
+		{"proposal without an issue, its actions on done ones", about(0, 2, 0, 2), gone(aiv1.ClosedIssueDone)},
+		{"proposal without an issue, its actions on mixed ones", mixed, promptClose{}},
+		{"proposal on mixed issues, changed state", about(0, 2, 1), gone(aiv1.ClosedStateChanged)},
+		{"proposal that names no issue, changed state", about(0, 0), gone(aiv1.ClosedStateChanged)},
 		{"main red over its issue", withMain(7), promptClose{}},
 		{"main red over another issue", withMain(8), gone(aiv1.ClosedMainHealthy)},
 		{"main red, no issue", withMain(0), promptClose{}},
