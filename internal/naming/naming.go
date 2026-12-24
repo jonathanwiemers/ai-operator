@@ -139,6 +139,13 @@ func ResearchPod(research, runID string) string {
 	return name + "-" + id
 }
 
+// JobPod names the pod of an AgentJob, e.g. "job-3f2a9c". A job's name may
+// hold dots, and a cut right after one would leave ".-", which no pod name
+// may contain.
+func JobPod(job string) string {
+	return strings.ReplaceAll(truncate("job-"+job), ".-", "--")
+}
+
 // LabelValue fits a name into a label value (at most 63 characters).
 func LabelValue(name string) string {
 	return truncate(name)

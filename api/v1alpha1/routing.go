@@ -35,6 +35,11 @@ func (o ModelOption) Name() string {
 // String is "<engine>/<name>", the value of a model label.
 func (o ModelOption) String() string { return string(o.Engine) + "/" + o.Name() }
 
+// called reports whether name is the model's name or alias.
+func (o ModelOption) called(name string) bool {
+	return strings.EqualFold(o.Model, name) || o.Alias != "" && strings.EqualFold(o.Alias, name)
+}
+
 // AllowedModels are agents.models plus the engines and models the profiles
 // and agents.implement use.
 func (s AgentProjectSpec) AllowedModels() []ModelOption {
@@ -63,7 +68,7 @@ func (s AgentProjectSpec) AllowedModels() []ModelOption {
 func (s AgentProjectSpec) FindModel(engine Engine, name string) (ModelOption, bool) {
 	var shared *ModelOption
 	for _, o := range s.AllowedModels() {
-		if !strings.EqualFold(o.Model, name) && (o.Alias == "" || !strings.EqualFold(o.Alias, name)) {
+		if !o.called(name) {
 			continue
 		}
 		switch {
@@ -78,6 +83,23 @@ func (s AgentProjectSpec) FindModel(engine Engine, name string) (ModelOption, bo
 		return *shared, true
 	}
 	return ModelOption{}, false
+}
+
+// JobModel returns the allowed model an AgentJob runs on, by its model name or
+// alias: on claude, else on claude-api. Jobs run on these engines only, as
+// they have a spend cap and a strict MCP configuration.
+func (s AgentProjectSpec) JobModel(name string) (ModelOption, error) {
+	for _, engine := range []Engine{EngineClaude, EngineClaudeAPI} {
+		if o, ok := s.FindModel(engine, name); ok {
+			return o, nil
+		}
+	}
+	for _, o := range s.AllowedModels() {
+		if o.called(name) {
+			return ModelOption{}, fmt.Errorf("the model %s runs on the engine %s; jobs run on claude only", name, o.Engine)
+		}
+	}
+	return ModelOption{}, fmt.Errorf("the project does not allow the model %s", name)
 }
 
 // FallbackRole returns the role to run while role's engine is limited: the

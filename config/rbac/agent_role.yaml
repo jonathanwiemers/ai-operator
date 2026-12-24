@@ -35,3 +35,11 @@ rules:
   - apiGroups: ["ai.wiemers.me"]
     resources: ["agentresearches/status"]
     verbs: ["get", "patch"]
+  # Jobs of other apps (only with --jobs-config) read their AgentJob and
+  # report in agentjobs/status.
+  - apiGroups: ["ai.wiemers.me"]
+    resources: ["agentjobs"]
+    verbs: ["get"]
+  - apiGroups: ["ai.wiemers.me"]
+    resources: ["agentjobs/status"]
+    verbs: ["get", "patch"]

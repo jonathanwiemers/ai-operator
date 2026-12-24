@@ -449,19 +449,26 @@ func (r *AgentResearchReconciler) finishRun(ctx context.Context, res, orig *aiv1
 // runPod returns the pod of the research's current run, nil if it is gone.
 func (r *AgentResearchReconciler) runPod(ctx context.Context, res *aiv1.AgentResearch) (*corev1.Pod, error) {
 	key := types.NamespacedName{Namespace: res.Namespace, Name: naming.ResearchPod(res.Name, res.Status.Run.ID)}
-	var pod corev1.Pod
-	err := r.Get(ctx, key, &pod)
-	if apierrors.IsNotFound(err) && r.APIReader != nil {
-		err = r.APIReader.Get(ctx, key, &pod)
-	}
-	if apierrors.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
+	pod, err := findPod(ctx, r.Client, r.APIReader, key)
+	if pod == nil || err != nil {
 		return nil, err
 	}
-	if !metav1.IsControlledBy(&pod, res) {
+	if !metav1.IsControlledBy(pod, res) {
 		return nil, fmt.Errorf("pod %s exists but is not owned by research %s", pod.Name, res.Name)
+	}
+	return pod, nil
+}
+
+// findPod returns the pod at key, nil if there is none. A pod the cache does
+// not have is looked up with live (optional): it may be new.
+func findPod(ctx context.Context, cached, live client.Reader, key types.NamespacedName) (*corev1.Pod, error) {
+	var pod corev1.Pod
+	err := cached.Get(ctx, key, &pod)
+	if apierrors.IsNotFound(err) && live != nil {
+		err = live.Get(ctx, key, &pod)
+	}
+	if err != nil {
+		return nil, client.IgnoreNotFound(err)
 	}
 	return &pod, nil
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/controller"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/history"
+	"github.com/jonathanwiemers/ai-operator/internal/jobs"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
 	"github.com/jonathanwiemers/ai-operator/internal/pricing"
 	"github.com/jonathanwiemers/ai-operator/internal/projectglob"
@@ -87,6 +88,8 @@ func main() {
 	flag.DurationVar(&historyRetention, "history-retention", history.DefaultRetention, "How long the factory's history (comments, runs, CI, reviews, merges) and Desk chat messages are kept in the research database.")
 	var pricingFile string
 	flag.StringVar(&pricingFile, "pricing-file", "", "YAML file with model prices (USD per million tokens) to estimate the cost of agent calls that report tokens but no cost, such as cursor's. Empty: no estimates, such calls have no cost.")
+	var jobsConfig string
+	flag.StringVar(&jobsConfig, "jobs-config", "", "YAML file with the apps (clients) that may start AgentJobs, and their limits. Empty: jobs are off and AgentJobs are not watched.")
 	var deskURL string
 	flag.StringVar(&deskURL, "desk-url", "", "Base URL of the Desk (the UI's externalURL). Empty: comments name the Desk without a link.")
 	planCfg := controller.PlanConfig{MaxBudgetUSD: "5"}
@@ -129,6 +132,14 @@ func main() {
 		var err error
 		if prices, err = pricing.Load(pricingFile); err != nil {
 			setupLog.Error(err, "invalid --pricing-file", "path", pricingFile)
+			os.Exit(1)
+		}
+	}
+	var jobClients *jobs.Config
+	if jobsConfig != "" {
+		var err error
+		if jobClients, err = jobs.Load(jobsConfig); err != nil {
+			setupLog.Error(err, "invalid --jobs-config", "path", jobsConfig)
 			os.Exit(1)
 		}
 	}
@@ -279,6 +290,20 @@ func main() {
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "AgentTask")
 		os.Exit(1)
+	}
+
+	if jobClients != nil {
+		if err := (&controller.AgentJobReconciler{
+			Client:               mgr.GetClient(),
+			APIReader:            mgr.GetAPIReader(),
+			Scheme:               mgr.GetScheme(),
+			Clients:              *jobClients,
+			DefaultAgentImage:    defaultAgentImage,
+			DefaultAgentLogLevel: aiv1.LogLevel(agentLogLevel),
+		}).SetupWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create controller", "controller", "AgentJob")
+			os.Exit(1)
+		}
 	}
 
 	if researchSetup != nil {

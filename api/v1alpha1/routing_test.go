@@ -285,3 +285,28 @@ func TestClaudeAliasDefaults(t *testing.T) {
 		t.Errorf("pinned implement model = %q", m)
 	}
 }
+
+func TestJobModel(t *testing.T) {
+	spec := AgentProjectSpec{Agents: AgentsSpec{Models: []ModelOption{
+		{Engine: EngineClaudeAPI, Model: "claude-opus-5-5", Alias: "big"},
+		{Engine: EngineClaudeAPI, Model: "sonnet"},
+		{Engine: EngineClaude, Model: "sonnet"},
+		{Engine: EngineCursor, Model: "auto"},
+	}}}
+	for name, want := range map[string]ModelOption{
+		"sonnet": {Engine: EngineClaude, Model: "sonnet"},
+		"big":    {Engine: EngineClaudeAPI, Model: "claude-opus-5-5", Alias: "big"},
+	} {
+		if got, err := spec.JobModel(name); err != nil || got != want {
+			t.Errorf("JobModel(%s) = %+v, %v, want %+v", name, got, err, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"auto": "the model auto runs on the engine cursor; jobs run on claude only",
+		"x":    "the project does not allow the model x",
+	} {
+		if _, err := spec.JobModel(name); err == nil || err.Error() != want {
+			t.Errorf("JobModel(%s): %v, want %q", name, err, want)
+		}
+	}
+}

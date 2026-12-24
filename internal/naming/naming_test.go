@@ -175,3 +175,18 @@ func TestDependencyBranch(t *testing.T) {
 		t.Errorf("%q counts as a work branch of issue #45", b)
 	}
 }
+
+func TestJobPod(t *testing.T) {
+	if got := JobPod("3f2a9c"); got != "job-3f2a9c" {
+		t.Errorf("JobPod = %q", got)
+	}
+	a, b := JobPod(strings.Repeat("j", 80)+"a"), JobPod(strings.Repeat("j", 80)+"b")
+	if len(a) > MaxNameLength || a == b {
+		t.Errorf("too long or not unique: %q %q", a, b)
+	}
+	// The cut falls right after a dot.
+	dotted := JobPod(strings.Repeat("j", 49) + "." + strings.Repeat("k", 40))
+	if len(dotted) > MaxNameLength || !strings.Contains(dotted, "j--") {
+		t.Errorf("no valid pod name: %q", dotted)
+	}
+}
