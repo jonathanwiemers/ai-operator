@@ -67,13 +67,26 @@ func checkBranches(names ...string) error {
 // "us.anthropic.claude-x-v1:0" and UUIDs.
 var engineValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,199}$`)
 
-// checkEngineArgs refuses an invocation whose model, effort, session ID or
-// tool lists would not reach the engine as the value of their flag: claude's
-// --resume takes an optional value, so "--resume -x" would make -x a flag.
+// mcpName is what the name of an MCP server may look like. Without "_" its
+// tools' prefix mcp__<name>__ is never ambiguous.
+var mcpName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// checkEngineArgs refuses an invocation whose model, effort, session ID, MCP
+// server or tool lists would not reach the engine as the value of their flag:
+// claude's --resume takes an optional value, so "--resume -x" would make -x
+// a flag.
 func checkEngineArgs(inv Invocation) error {
 	for _, v := range [][2]string{{"model", inv.Model}, {"effort", inv.Effort}, {"session ID", inv.Resume}} {
 		if v[1] != "" && !engineValue.MatchString(v[1]) {
 			return fmt.Errorf("%s %q is not allowed: it must start with a letter or digit and hold no spaces", v[0], v[1])
+		}
+	}
+	if m := inv.MCP; m != nil {
+		if !mcpName.MatchString(m.Name) {
+			return fmt.Errorf("MCP server name %q is not allowed: it must match %s", m.Name, mcpName)
+		}
+		if m.ConfigPath == "" || strings.HasPrefix(m.ConfigPath, "-") {
+			return fmt.Errorf("MCP configuration path %q is not allowed", m.ConfigPath)
 		}
 	}
 	for _, tool := range slices.Concat(inv.AllowedTools, inv.DisallowedTools) {

@@ -56,6 +56,9 @@ type Invocation struct {
 	// AllowedTools / DisallowedTools are claude only.
 	AllowedTools    []string
 	DisallowedTools []string
+	// MCP gives the call one MCP server and nothing else: no built-in tools,
+	// no other server (claude only). AllowedTools is not used then.
+	MCP *MCPServer `json:"mcp,omitempty"`
 	// ReadOnly marks roles that must not modify the work tree (reviewers,
 	// planner). Engines without fine-grained tool control use it to withhold
 	// write/command permissions; the runner also resets the work tree after
@@ -119,6 +122,19 @@ type Invocation struct {
 	GuideVersion string `json:"-"`
 }
 
+// MCPServer is the MCP server of a call (Invocation.MCP).
+type MCPServer struct {
+	// Name of the server; its tools are mcp__<name>__<tool>.
+	Name string
+	// ConfigPath is the claude MCP configuration (mcpConfig), a file in
+	// the exchange directory. It holds the server's bearer token.
+	ConfigPath string
+	// token is the bearer token in ConfigPath, read by the agent side
+	// (LocalAgent.Run) to keep it out of everything the call returns. It
+	// never crosses the socket.
+	token string
+}
+
 // Result is the parsed outcome of an invocation.
 type Result struct {
 	SessionID string
@@ -129,6 +145,10 @@ type Result struct {
 	// figure (an ACP usage_update cost in USD); claude always reports one.
 	CostReported bool
 	IsError      bool
+	// Subtype is claude's result subtype: "success", or why the call ended,
+	// e.g. "error_max_budget_usd"; Errors are the messages that came with it.
+	Subtype string
+	Errors  []string
 	// Stopped: the call was stopped (Agent.Stop) before it answered; the
 	// result is partial, with the session ID seen so far.
 	Stopped    bool
@@ -339,6 +359,9 @@ func (c *ClaudeCLI) env(inv Invocation) ([]string, error) {
 	if !background {
 		env = append(env, disableBackgroundTasks+"=1")
 	}
+	if inv.MCP != nil {
+		env = append(env, mcpEnv...)
+	}
 	return env, nil
 }
 
@@ -362,7 +385,9 @@ func (c *ClaudeCLI) Args(inv Invocation) []string {
 	if inv.SystemPrompt != "" {
 		args = append(args, "--append-system-prompt", inv.SystemPrompt)
 	}
-	if len(inv.AllowedTools) > 0 {
+	if m := inv.MCP; m != nil {
+		args = append(args, "--strict-mcp-config", "--mcp-config", m.ConfigPath, "--tools", "", "--allowedTools", "mcp__"+m.Name)
+	} else if len(inv.AllowedTools) > 0 {
 		args = append(args, "--allowedTools", strings.Join(inv.AllowedTools, ","))
 	}
 	more := slices.DeleteFunc(slices.Clone(schedulingTools), func(t string) bool { return slices.Contains(inv.DisallowedTools, t) })
@@ -404,7 +429,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := runCLI(ctx, orDefault(c.Binary, "claude"), c.Args(inv), inv.Dir, env, inv.Prompt, true, inv.StreamInput)
+	res, err := runCLI(ctx, orDefault(c.Binary, "claude"), c.Args(inv), inv.Dir, env, inv.Prompt, true, inv.StreamInput, inv.MCP)
 	if res != nil {
 		sinceLastResult(res)
 	}
@@ -513,6 +538,9 @@ func (c *CursorCLI) Prompt(inv Invocation) string {
 
 // Run executes the invocation.
 func (c *CursorCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
+	if inv.MCP != nil {
+		return nil, errors.New("MCP servers need the claude engine")
+	}
 	if err := checkEngineArgs(inv); err != nil {
 		return nil, err
 	}
@@ -537,7 +565,7 @@ func (c *CursorCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
 		f.Close() // #nosec G104 -- the unbuffered write's error is checked above; closing a regular file loses no data
 		prompt = fmt.Sprintf("Your full task is in the file %s. Read it completely and follow it exactly.", f.Name())
 	}
-	return runCLI(ctx, orDefault(c.Binary, "cursor-agent"), c.Args(inv, prompt), inv.Dir, append(slices.Clip(c.Env), inv.Env...), "", true, false)
+	return runCLI(ctx, orDefault(c.Binary, "cursor-agent"), c.Args(inv, prompt), inv.Dir, append(slices.Clip(c.Env), inv.Env...), "", true, false, nil)
 }
 
 // turnReader consumes stream-json lines for one agent turn: held-message
@@ -878,7 +906,9 @@ var answerGrace = 60 * time.Second
 // is logged (see logEvent); it keeps the answer and adds up the usage (addUsage).
 // With streamInput too, stdin goes in as the first stream-json user message,
 // and stdin stays open for more (see liveInput) until the first result line.
-func runCLI(ctx context.Context, bin string, args []string, dir string, env []string, stdin string, stream, streamInput bool) (*Result, error) {
+// With mcp, a CLI that did not connect to the server is ended at its init
+// line, and the server's token is taken out of the output before it is read.
+func runCLI(ctx context.Context, bin string, args []string, dir string, env []string, stdin string, stream, streamInput bool, mcp *MCPServer) (*Result, error) {
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 G702 -- bin is "claude" or "cursor-agent" (only tests set Binary), no shell; model, effort, session ID and tools are checked first (checkEngineArgs, R12 of the lean-codebase spec)
 	cmd.Dir = dir
 	cmd.Env = env
@@ -921,7 +951,15 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 		rd := bufio.NewReader(pipe)
 		for {
 			line, err := rd.ReadBytes('\n')
-			line = bytes.TrimSpace(line)
+			line = mcp.scrub(bytes.TrimSpace(line))
+			if merr := mcp.checkInit(line); merr != nil {
+				// claude would go on without the server: spend money, do nothing.
+				_ = cmd.Process.Kill()
+				_ = pipe.Close() // a grandchild may still hold the write end
+				cmd.WaitDelay = time.Second
+				_ = cmd.Wait()
+				return nil, merr
+			}
 			isResult := len(line) > 0 && tr.consume(line)
 			rc.line(line, isResult)
 			if isResult {
@@ -981,7 +1019,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	}
 	if parseErr != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("%s failed: %w: %s", filepath.Base(bin), runErr, tail(stderr.String(), 2000))
+			return nil, fmt.Errorf("%s failed: %w: %s", filepath.Base(bin), runErr, tail(string(mcp.scrub(stderr.Bytes())), 2000))
 		}
 		return nil, parseErr
 	}
@@ -998,7 +1036,11 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 // both share the session_id / is_error / result fields.
 func ParseResult(out []byte) (*Result, error) {
 	var raw struct {
-		SessionID        string          `json:"session_id"`
+		SessionID string `json:"session_id"`
+		Subtype   string `json:"subtype"`
+		// Errors is decoded on its own: another shape must not
+		// make the result unreadable.
+		Errors           json.RawMessage `json:"errors"`
 		TotalCostUSD     float64         `json:"total_cost_usd"`
 		IsError          bool            `json:"is_error"`
 		Result           string          `json:"result"`
@@ -1036,8 +1078,10 @@ func ParseResult(out []byte) (*Result, error) {
 		SessionID: raw.SessionID,
 		CostUSD:   raw.TotalCostUSD,
 		IsError:   raw.IsError,
+		Subtype:   raw.Subtype,
 		Text:      raw.Result,
 	}
+	_ = json.Unmarshal(raw.Errors, &res.Errors)
 	if len(raw.StructuredOutput) > 0 && string(raw.StructuredOutput) != "null" {
 		res.Structured = raw.StructuredOutput
 	}

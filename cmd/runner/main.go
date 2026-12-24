@@ -3,6 +3,7 @@
 //	ai-runner                       the runner (runner container: GitLab + Kubernetes credentials)
 //	ai-runner agent-server          the agent server (agent container: agent CLI credentials only)
 //	ai-runner research              one research run (runner container: Kubernetes credentials and the research database writer login, no GitLab token)
+//	ai-runner job                   one AgentJob (runner container: Kubernetes credentials and the token of the job's MCP server, no GitLab token)
 //	ai-runner plan                  an AgentPlan's chat turns (runner container: GitLab + Kubernetes credentials, read-only GitLab use)
 //	ai-runner init-workspace DIR…   create the PVC sub-paths (init container)
 //	ai-runner read-gate [--min-lines N] [--subagents a,b]
@@ -64,6 +65,9 @@ func main() {
 			return
 		case "research":
 			runResearch(ctx)
+			return
+		case "job":
+			runJob(ctx)
 			return
 		case "plan":
 			runPlan(ctx)
@@ -319,6 +323,34 @@ func runResearch(ctx context.Context) {
 	}
 	if err != nil {
 		log.Error(err, "research run not recorded")
+		os.Exit(1)
+	}
+}
+
+// runJob runs one AgentJob. Its environment is the contract with the
+// controller that builds the pod. The MCP token is in the runner container
+// only; the agent container reads it from a file in the exchange directory.
+func runJob(ctx context.Context) {
+	log := ctrl.Log.WithName("job")
+	scheme := runtime.NewScheme()
+	utilruntime.Must(aiv1.AddToScheme(scheme))
+	k8s, err := client.New(ctrl.GetConfigOrDie(), client.Options{Scheme: scheme})
+	if err != nil {
+		log.Error(err, "creating kubernetes client")
+		os.Exit(1)
+	}
+	jr := &runner.JobRun{
+		K8s:       k8s,
+		Namespace: mustEnv("AI_JOB_NAMESPACE"),
+		Name:      mustEnv("AI_JOB_NAME"),
+		Token:     mustEnv("AI_JOB_MCP_TOKEN"),
+		Agent:     runner.NewAgentClient(mustEnv("AI_AGENT_SOCKET")),
+		Exchange:  envOr("AI_EXCHANGE", "/exchange"),
+		Log:       log,
+	}
+	log.Info("job started", "job", jr.Name)
+	if err := jr.Run(ctx); err != nil {
+		log.Error(err, "job not recorded")
 		os.Exit(1)
 	}
 }

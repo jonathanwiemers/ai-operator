@@ -9,6 +9,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"time"
+
+	"github.com/go-logr/logr"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -101,6 +104,26 @@ func (c *AgentClient) Run(ctx context.Context, engine aiv1.Engine, inv Invocatio
 		return nil, err
 	}
 	return resp.Result, remoteErr(resp.Error)
+}
+
+// agentReadyInterval is how often waitForAgent checks whether the agent
+// container is up. A variable so tests can shorten it.
+var agentReadyInterval = 2 * time.Second
+
+// waitForAgent waits until the agent container answers or ctx is done.
+func waitForAgent(ctx context.Context, agent Agent, log logr.Logger) error {
+	for {
+		err := agent.Ready(ctx)
+		if err == nil {
+			return nil
+		}
+		log.Info("waiting for the agent container", "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the agent container did not get ready: %w", err)
+		case <-time.After(agentReadyInterval):
+		}
+	}
 }
 
 // Message writes a user message into the agent's running stream-input call

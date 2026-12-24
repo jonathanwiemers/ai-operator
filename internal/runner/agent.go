@@ -125,6 +125,16 @@ func (a *LocalAgent) Run(ctx context.Context, engine aiv1.Engine, inv Invocation
 	if err := a.prepareInvocation(ctx, engine, &inv); err != nil {
 		return nil, err
 	}
+	if inv.MCP != nil {
+		m, err := a.openMCP(*inv.MCP)
+		if err != nil {
+			return nil, err
+		}
+		inv.MCP = m
+		// AgentServer.Secrets does not know the token: it is not in this
+		// container's environment.
+		ctx = logr.NewContext(ctx, RedactLogger(logr.FromContextOrDiscard(ctx), []string{m.token}))
+	}
 	if !inv.ReadOnly && a.Workspace.exists() {
 		// A call that may edit keeps its status where a checkpoint finds it,
 		// also when this container or its pod does not survive the call.
@@ -149,6 +159,9 @@ func (a *LocalAgent) Run(ctx context.Context, engine aiv1.Engine, inv Invocation
 	}
 	if inv.CountLines && res != nil {
 		a.countNudges(res, inv.Resume, nudgesBefore)
+	}
+	if inv.MCP != nil {
+		return inv.MCP.redact(res, err)
 	}
 	return res, err
 }
@@ -290,6 +303,9 @@ func (a *LocalAgent) OpenSession(ctx context.Context, engine aiv1.Engine, inv In
 	se, ok := eng.(SessionEngine)
 	if !ok {
 		return "", fmt.Errorf("engine %q has no sessions", engine)
+	}
+	if inv.MCP != nil {
+		return "", errors.New("MCP servers are for one-shot calls only")
 	}
 	if err := a.prepareInvocation(ctx, engine, &inv); err != nil {
 		return "", err

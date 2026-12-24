@@ -34,10 +34,6 @@ type feedFetcher interface {
 	FetchAll(context.Context, []string) []feeds.Result
 }
 
-// researchReadyInterval is how often the runner checks whether the agent
-// container is up.
-var researchReadyInterval = 2 * time.Second
-
 // ResearchRun is the runner of one research run (ai-runner research). It
 // takes the agent from the AgentResearch's status.run, asks it and records
 // the outcome in the store and in status.run; the operator then sets
@@ -140,17 +136,8 @@ func (rr *ResearchRun) Run(ctx context.Context) error {
 // research waits for the agent container, asks the agent and saves the
 // result.
 func (rr *ResearchRun) research(ctx context.Context, db *store.Store, res *aiv1.AgentResearch, run *aiv1.ResearchRunStatus) (ResearchAnswer, error) {
-	for {
-		err := rr.Agent.Ready(ctx)
-		if err == nil {
-			break
-		}
-		rr.Log.Info("waiting for the agent container", "error", err.Error())
-		select {
-		case <-ctx.Done():
-			return ResearchAnswer{}, fmt.Errorf("the agent container did not get ready: %w", err)
-		case <-time.After(researchReadyInterval):
-		}
+	if err := waitForAgent(ctx, rr.Agent, rr.Log); err != nil {
+		return ResearchAnswer{}, err
 	}
 	req := ResearchRequest{Prompt: res.Spec.Prompt, Topics: res.Spec.Topics, View: res.Spec.View, Depth: res.Spec.Depth,
 		Engine: run.Engine, Model: run.Model, Effort: run.Effort, Now: rr.clock()}
