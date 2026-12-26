@@ -211,6 +211,11 @@ func TestChatTurnAnswersIntoStatus(t *testing.T) {
 		strings.Contains(agent.promptCalls[0], "## How to answer") {
 		t.Fatalf("prompt: %q", agent.promptCalls)
 	}
+	// The implementer's system prompt asks for JSON; the turn overrides it,
+	// outside the untrusted message.
+	if !strings.HasSuffix(agent.promptCalls[0], "</untrusted-data>\n\n"+implementChatNote) {
+		t.Fatalf("the turn should end with the chat note: %q", agent.promptCalls[0])
+	}
 	if calls := task.Status.Run.Calls; len(calls) != 1 || calls[0].GuideVersion != "guide-chat" || calls[0].PromptVersion == "" {
 		t.Fatalf("the turn's call should have both versions: %+v", calls)
 	}

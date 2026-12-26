@@ -130,7 +130,16 @@ later, possibly without this conversation. Write them for that reader: the
 state of the work, decisions and why, what is left or open, and pitfalls
 (commands, flaky tests, surprises in the code). Replace earlier notes rather
 than appending to them. Do not repeat the issue or the summary; at most a
-few hundred words.`
+few hundred words.
+
+Your last message is read by a program, not by a person. It is exactly one
+JSON object in the requested format: the first character is ` + "`{`" + `, the last is
+` + "`}`" + `. Write no sentence before it, no closing remark or test report after it,
+and no code fence around it. Everything you want to tell a reader goes into
+the object's fields (summary, handoff notes, decisions). Finish all tool calls
+first and send the object once. If you could not finish the work, still send
+the object, with the status that says so. When a structured-output tool is
+offered, call it instead and write nothing after the call.`
 
 // stepsNoteText is added to the implementer's system prompt while the merge
 // request is a draft.

@@ -15,7 +15,7 @@ import (
 func TestSystemPromptsAreUnchanged(t *testing.T) {
 	for name, tc := range map[string]struct{ prompt, sha string }{
 		"spec":       {specSystemPrompt, "38d41411cb674b1b6aec32672a44725575b6471f0bab6f0ff38ae8389896205c"},
-		"implement":  {implementSystemPrompt, "cc175f9e7c9dd485d742f7d0075dced48ef36da808760dd05197fb855ee9d021"},
+		"implement":  {implementSystemPrompt, "998ed5ee0c19056778dbb7dc6b1b4784852cb7dabc961ff73b67f02642d2491d"},
 		"bugbot":     {bugbotSystemPrompt, "22853472d19cf325d2ba58ec9d5f8d5b7c1b43ef8ecf5d81b74305a116105e50"},
 		"security":   {securitySystemPrompt, "9251740c21e1e3f4f12d08efbd0a08f133ad8520a515d0478c92de5631de1f69"},
 		"pilot":      {pilotSystemPrompt, "fdd60eaf6196629b4977540a6b37822825e26b93a1dd8be350717494aec872f8"},

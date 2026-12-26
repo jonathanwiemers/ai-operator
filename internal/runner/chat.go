@@ -31,6 +31,13 @@ const maxChatReplyBytes = 16384
 // that left ChatInFlight set.
 const chatResendPrefix = "(Your answer to the following message may not have arrived; answer it again if needed.)"
 
+// implementChatNote ends every chat turn with an implementer: its system
+// prompt asks for one JSON object as the last message, but a person reads
+// this reply. It is in the turn's prompt, not the system prompt, as some
+// engines only send that to a fresh session.
+const implementChatNote = "This is a chat turn, not a run: a person reads your reply. " +
+	"Answer in plain Markdown, not with the JSON object your instructions ask for."
+
 // watchObject watches the object called name of list's kind in the runner's
 // namespace (a task or a plan) and signals wake on changes.
 func (r *Runner) watchObject(ctx context.Context, list client.ObjectList, name string) <-chan struct{} {
@@ -196,6 +203,9 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 	}
 
 	prompt := buildChatPrompt(msg, resend)
+	if roleName == "implement" {
+		prompt = strings.TrimRight(prompt, "\n") + "\n\n" + implementChatNote
+	}
 	// Answers to the implementer's questions the session has not had.
 	var answers []aiv1.PromptAnswerDelivery
 	if task.Spec.Type == aiv1.TaskTypeImplement {
