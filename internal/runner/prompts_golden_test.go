@@ -14,7 +14,7 @@ import (
 // these hashes (sha256 of the prompt).
 func TestSystemPromptsAreUnchanged(t *testing.T) {
 	for name, tc := range map[string]struct{ prompt, sha string }{
-		"spec":       {specSystemPrompt, "38d41411cb674b1b6aec32672a44725575b6471f0bab6f0ff38ae8389896205c"},
+		"spec":       {specSystemPrompt, "35169e33a022a970fc8acfd445794ea3b7039e065049dd368b62a72692074fda"},
 		"implement":  {implementSystemPrompt, "998ed5ee0c19056778dbb7dc6b1b4784852cb7dabc961ff73b67f02642d2491d"},
 		"bugbot":     {bugbotSystemPrompt, "22853472d19cf325d2ba58ec9d5f8d5b7c1b43ef8ecf5d81b74305a116105e50"},
 		"security":   {securitySystemPrompt, "9251740c21e1e3f4f12d08efbd0a08f133ad8520a515d0478c92de5631de1f69"},

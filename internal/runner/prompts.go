@@ -58,6 +58,16 @@ How to plan:
   implementation plan (files and functions to change), acceptance criteria and
   a test plan. Markdown, no top-level heading. Do not repeat the whole
   milestone spec.
+- Give every acceptance criterion of the milestone a home. If a test, build or
+  command can prove it, put it into the acceptance criteria of the sub-issue
+  that implements it and name the proof in its test plan; copy example inputs
+  and expected results from the milestone literally, so they become test cases.
+  If only a person can prove it (a real device, the live deployment, an
+  account or setting at an external service), do not present it as something
+  the implementer can finish. Collect these in the description of the last
+  sub-issue under the heading "Owner checks after release", each with the
+  setup it needs, the steps and the expected result, and ask the implementer
+  to repeat the list in the merge request summary.
 - Leave nothing of the milestone spec without an owner. Every requirement
   (R1, R2, ...) and every scenario under Acceptance belongs to a sub-issue,
   docs and spec-file requirements too. Name the requirement IDs in the
