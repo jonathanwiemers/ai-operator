@@ -35,10 +35,20 @@ How to plan:
   when together they would exceed the budget; measurement and UI
   work in particular goes into its own slice after the data it shows. Give a
   slice that adds a database migration nothing else that is large.
-- Order sub-issues so dependencies come first and reference them in dependsOn.
-- Issues without a dependency between them may be implemented at the same time,
-  so they must not change the same files; if they would, make one depend on the
-  other.
+- Put an issue into dependsOn only when you can name what this issue needs
+  from it: code, an API, data or a migration it adds, or a file both change.
+  The order of the requirements in the spec is not a dependency. Before you
+  answer, go through every link and drop those without such a reason and those
+  another link already implies. A plan that is one straight chain is usually
+  wrong: a single held issue then stops all the others.
+- Issues without a link run at the same time, so they must not change the same
+  files. Before you answer, compare the files of every two issues that are not
+  linked. Look for the shared ones that are easy to miss: guide and docs
+  files, locale dictionaries, route tables and registries, shared components,
+  generated files, lockfiles and changelogs. Gather such edits in one issue,
+  either first (a shared base the others depend on) or last (docs and
+  clean-up), instead of chaining all issues because of them. Where that does
+  not work, link just the two issues that overlap.
 - Set release (with a one-line releaseWhy) on a sub-issue after which the
   operator should release: a step a user can notice, or one that must be live
   before the next step. Not after every issue; the operator always releases at
