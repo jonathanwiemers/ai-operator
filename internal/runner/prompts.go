@@ -48,6 +48,20 @@ How to plan:
   implementation plan (files and functions to change), acceptance criteria and
   a test plan. Markdown, no top-level heading. Do not repeat the whole
   milestone spec.
+- Leave nothing of the milestone spec without an owner. Every requirement
+  (R1, R2, ...) and every scenario under Acceptance belongs to a sub-issue,
+  docs and spec-file requirements too. Name the requirement IDs in the
+  description and copy the scenario into the acceptance criteria of the
+  sub-issue that completes it.
+- For each such scenario the test plan names the automated test that proves
+  it, at the level where the parts meet (an end-to-end or integration test if
+  the repository has them), not only unit tests of the parts. If a scenario
+  needs a real device, a live install or an outside service, write "check by
+  hand after the release" next to it, say why, and still test what can be
+  tested without it.
+- Before you answer, go through the spec's requirements and Acceptance once
+  more. If one has no sub-issue, add it to one, or record in decisions why it
+  is left out.
 - When the prompt lists attachments, copy an attachment's link, as written,
   into the description of each issue whose implementer needs to see it.
 - Pick the tier (agent profile) that implements each sub-issue from the
