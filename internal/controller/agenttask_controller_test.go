@@ -662,8 +662,12 @@ func TestRunnerKnowsTheAgentLimits(t *testing.T) {
 		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1125m")},
 		Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("6Gi")},
 	}
-	if e := env(buildPod(newImplTask("x", 1), spec, "", crossRepoLists{}, "", gitIdentity{})); e["AI_AGENT_MEMORY_LIMIT"] != "6Gi" || e["AI_AGENT_CPUS"] != "1.125" {
-		t.Fatalf("the runner must know the agent's memory limit and CPUs: %v", e)
+	if e := env(buildPod(newImplTask("x", 1), spec, "", crossRepoLists{}, "", gitIdentity{})); e["AI_AGENT_MEMORY_LIMIT"] != "6Gi" || e["AI_AGENT_CPUS"] != "" {
+		t.Fatalf("the runner must know the agent's memory limit, and a CPU request is no limit: %v", e)
+	}
+	spec.Agents.Resources.Limits[corev1.ResourceCPU] = resource.MustParse("2500m")
+	if e := env(buildPod(newImplTask("x", 1), spec, "", crossRepoLists{}, "", gitIdentity{})); e["AI_AGENT_CPUS"] != "2.5" {
+		t.Fatalf("the runner must know the agent's CPU limit: %v", e)
 	}
 	if _, ok := env(buildPod(newImplTask("x", 1), spec, "", crossRepoLists{}, "", gitIdentity{}))["AI_DESK_URL"]; ok {
 		t.Fatal("without a Desk URL there is no AI_DESK_URL")

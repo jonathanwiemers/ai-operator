@@ -68,7 +68,7 @@ The pod and the settings that apply to every role:
 | `maxUsagePercent` | 1 to 100: hold new autonomous runs while a `claude` usage window is this full. `100` turns the hold off. See [Usage cap](#usage-cap). | `80` (chart `agent.maxUsagePercent`) |
 | `credits` | A monthly [API credit](../concepts/glossary.md#api-credit) per engine, see [API credit](#api-credit). | – |
 
-When `resources` sets a memory limit or CPUs, the implementer is told them and asked to stay within them: few test workers, one heavy command at a time, no watch modes. Build tools size themselves by the node, not the container, and a container over its memory limit is killed with the run.
+When `resources` sets a memory or CPU limit, the implementer is told it and asked to stay within it (a CPU request alone is not passed on, it caps nothing): few test workers, one heavy command at a time, no watch modes. Build tools size themselves by the node, not the container, and a container over its memory limit is killed with the run.
 
 The roles, each a block under `spec.agents`:
 

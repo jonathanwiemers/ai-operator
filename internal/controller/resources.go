@@ -210,11 +210,9 @@ func workspacePod(meta metav1.ObjectMeta, spec aiv1.AgentProjectSpec, deskURL, l
 	if q, ok := agentRes.Limits[corev1.ResourceMemory]; ok {
 		runnerEnv = append(runnerEnv, corev1.EnvVar{Name: "AI_AGENT_MEMORY_LIMIT", Value: q.String()})
 	}
-	cpu, ok := agentRes.Limits[corev1.ResourceCPU]
-	if !ok {
-		cpu, ok = agentRes.Requests[corev1.ResourceCPU]
-	}
-	if ok {
+	// Limits only: a CPU request is a scheduling share, not a cap, and told as
+	// "0.5 CPUs" it made agents build with 2 jobs on an idle 8-core node.
+	if cpu, ok := agentRes.Limits[corev1.ResourceCPU]; ok {
 		runnerEnv = append(runnerEnv, corev1.EnvVar{Name: "AI_AGENT_CPUS", Value: strconv.FormatFloat(float64(cpu.MilliValue())/1000, 'f', -1, 64)})
 	}
 
