@@ -27,11 +27,20 @@
   staged, a diff it prints is a generated file that was out of date: keep
   the regenerated file, stage it and run `mise run check drift` again.
   Staging is not committing. After a later fix, repeat only the steps it can
-  affect, e.g. `mise run check vet deadcode`. After changing the web
-  UI (`web/`): `make ui` (type-check and build), `cd web && npm run knip`
-  (unused files, exports and dependencies; blocking in CI) and `make
-  ui-e2e-journey` (the browser checks merge requests run; a new check of
-  a daily journey gets `journeyAt` from `web/e2e/journey.ts`).
+  affect, e.g. `mise run check vet deadcode`.
+  After changing `web/` or a view in `internal/ui/`, run all steps of the
+  CI `web:check` job:
+  1. `make ui-e2e-journey`: runs `make ui` (unit tests, type-check, build,
+     bundle budget), then the journey checks at 1280 px;
+  2. `cd web && npm run knip`: unused files, exports and dependencies;
+  3. `cd web && git add -A && npm run e2e:changed`: the browser checks whose
+     lines you changed, at every width. It reads `git diff`, so a new spec
+     file is skipped until it is staged; staging is not committing.
+  CI on merge requests runs no other browser checks, so also run the spec
+  files that cover the view or component you changed, at every width:
+  `cd web && npx playwright test e2e/<file>.spec.ts`. Otherwise a check you
+  broke turns `main` red in the nightly full set. A new check of a daily
+  journey gets `journeyAt` from `web/e2e/journey.ts`.
 - CI measures Go statement coverage per package against
   `hack/coverage-baseline.txt` and fails when a package drops more than 0.2
   points. A test may be deleted only if its package's coverage stays the
