@@ -166,3 +166,14 @@ func (f *Fake) SetHead(iid int64, sha string) {
 		f.syncVersions(iid)
 	}
 }
+
+// ListCommits returns the first n Commits of ref, or 404.
+func (f *Fake) ListCommits(_ context.Context, _, ref string, n int) ([]gitlab.Commit, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cs, ok := f.Commits[ref]
+	if !ok {
+		return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: "repository/commits"}
+	}
+	return slices.Clone(cs[:min(max(n, 1), 100, len(cs))]), nil
+}

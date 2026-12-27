@@ -562,3 +562,19 @@ func (p *Projects) ListCommitRefs(ctx context.Context, project, sha, refType str
 	}
 	return f.ListCommitRefs(ctx, project, sha, refType)
 }
+
+func (p *Projects) ListCommits(ctx context.Context, project, ref string, n int) ([]gitlab.Commit, error) {
+	f, err := p.route(project)
+	if err != nil {
+		return nil, err
+	}
+	return f.ListCommits(ctx, project, ref, n)
+}
+
+func (p *Projects) GetMergeRequestApprovals(ctx context.Context, project string, iid int64) (*gitlab.Approvals, error) {
+	f, err := p.route(project)
+	if err != nil {
+		return nil, err
+	}
+	return f.GetMergeRequestApprovals(ctx, project, iid)
+}

@@ -106,6 +106,20 @@ func (f *Fake) DeleteBranch(_ context.Context, _ string, branch string) error {
 	return nil
 }
 
+// GetMergeRequestApprovals returns the MR's entry of Approvals.
+func (f *Fake) GetMergeRequestApprovals(_ context.Context, _ string, iid int64) (*gitlab.Approvals, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.MRs[iid]; !ok {
+		return nil, &gitlab.Error{StatusCode: 404, Method: "GET", Path: "approvals"}
+	}
+	if a := f.Approvals[iid]; a != nil {
+		c := *a
+		return &c, nil
+	}
+	return &gitlab.Approvals{}, nil
+}
+
 func (f *Fake) ListMergeRequestDiffs(_ context.Context, _ string, iid int64) ([]gitlab.Diff, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

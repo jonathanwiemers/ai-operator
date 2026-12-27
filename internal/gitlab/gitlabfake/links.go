@@ -2,6 +2,7 @@ package gitlabfake
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -33,8 +34,9 @@ func (f *Fake) ListIssueLinks(_ context.Context, _ string, iid int64) ([]gitlab.
 	var out []gitlab.LinkedIssue
 	add := func(other int64, typ string, id int64) {
 		li := gitlab.LinkedIssue{IID: other, ProjectID: f.Project.ID, IssueLinkID: id, LinkType: typ}
+		li.References.Full = fmt.Sprintf("%s#%d", f.Project.PathWithNamespace, other)
 		if is := f.Issues[other]; is != nil {
-			li.State, li.Title = is.State, is.Title
+			li.State, li.Title, li.Confidential = is.State, is.Title, new(is.Confidential)
 		}
 		out = append(out, li)
 	}

@@ -84,7 +84,13 @@ func send(t *testing.T, s *pilotReadServer, method, body string, headers ...stri
 // callRead calls the stub and returns the result's text and isError.
 func callRead(t *testing.T, s *pilotReadServer, args string) (string, bool) {
 	t.Helper()
-	status, body, _ := send(t, s, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"stub","arguments":`+args+`}}`)
+	return callTool(t, s, "stub", args)
+}
+
+// callTool calls a read and returns the result's text and isError.
+func callTool(t *testing.T, s *pilotReadServer, name, args string) (string, bool) {
+	t.Helper()
+	status, body, _ := send(t, s, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+args+`}}`)
 	var res struct {
 		Result struct {
 			Content []struct{ Type, Text string }

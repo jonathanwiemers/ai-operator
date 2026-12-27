@@ -69,6 +69,10 @@ type ListIssuesOptions struct {
 	// NewestFirst orders the issues by creation time, newest first
 	// (order_by=created_at&sort=desc), so MaxPages keeps the newest.
 	NewestFirst bool
+	// Search only returns issues with these words in the title or description.
+	Search string
+	// ConfidentialOnly only returns confidential issues.
+	ConfidentialOnly bool
 	// UpdatedAfter only returns issues updated after this time.
 	UpdatedAfter *time.Time
 	// MaxPages caps the pages of 100 issues read, so the requests; 0 reads

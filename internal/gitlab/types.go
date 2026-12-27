@@ -92,6 +92,8 @@ type Issue struct {
 	UpdatedAt   *time.Time `json:"updated_at"`
 	ClosedAt    *time.Time `json:"closed_at"`
 	Author      User       `json:"author"`
+	// Confidential issues are visible to a part of the project's members only.
+	Confidential bool `json:"confidential"`
 }
 
 // HasLabel reports whether the issue carries the label.
@@ -106,6 +108,8 @@ type Note struct {
 	System    bool       `json:"system"`
 	Author    User       `json:"author"`
 	CreatedAt *time.Time `json:"created_at"`
+	// Internal notes are visible to a part of the project's members only.
+	Internal bool `json:"internal,omitempty"`
 }
 
 // Discussion is a thread of comments; its first note started it.
@@ -161,6 +165,17 @@ type DiffRefs struct {
 	StartSHA string `json:"start_sha"`
 }
 
+// Approvals is the approval state of a merge request. GitLab Free has no
+// required approvals: ApprovalsRequired is 0 there.
+type Approvals struct {
+	Approved          bool `json:"approved"`
+	ApprovalsRequired int  `json:"approvals_required"`
+	ApprovalsLeft     int  `json:"approvals_left"`
+	ApprovedBy        []struct {
+		User User `json:"user"`
+	} `json:"approved_by"`
+}
+
 // Issue link types. blocks and is_blocked_by need GitLab Premium; on Free
 // only relates_to exists.
 const (
@@ -178,7 +193,9 @@ type LinkedIssue struct {
 	Title       string `json:"title"`
 	IssueLinkID int64  `json:"issue_link_id"`
 	LinkType    string `json:"link_type"`
-	References  struct {
+	// Confidential is nil when GitLab does not say.
+	Confidential *bool `json:"confidential"`
+	References   struct {
 		Full string `json:"full"`
 	} `json:"references"`
 }

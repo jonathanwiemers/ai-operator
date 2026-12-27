@@ -83,6 +83,11 @@ type Fake struct {
 	// MRDiffs are the diffs of an MR; without an entry an MR has one file
 	// whose change is the same before and after a rebase.
 	MRDiffs map[int64][]gitlab.Diff
+	// Approvals of an MR; without an entry nobody approved it.
+	Approvals map[int64]*gitlab.Approvals
+	// Commits of a ref, newest first, for ListCommits ("" is the default
+	// branch); any other ref is a 404.
+	Commits map[string][]gitlab.Commit
 	// DiffErrors makes ListMergeRequestDiffs of an MR fail.
 	DiffErrors map[int64]error
 	// CreateIssueError makes CreateIssue fail.
@@ -416,6 +421,12 @@ func (f *Fake) ListIssues(_ context.Context, _ string, opts gitlab.ListIssuesOpt
 			continue
 		}
 		if opts.NoMilestone && is.Milestone != nil {
+			continue
+		}
+		if opts.ConfidentialOnly && !is.Confidential {
+			continue
+		}
+		if s := strings.ToLower(opts.Search); !strings.Contains(strings.ToLower(is.Title), s) && !strings.Contains(strings.ToLower(is.Description), s) {
 			continue
 		}
 		if opts.UpdatedAfter != nil && (is.UpdatedAt == nil || !is.UpdatedAt.After(*opts.UpdatedAfter)) {

@@ -219,3 +219,22 @@ func TestPaceSleep(t *testing.T) {
 		t.Error("empty message")
 	}
 }
+
+func TestJobTraceIsPaced(t *testing.T) {
+	srv, hits := limitServer(t, 5, 30*time.Second)
+	recordWaits(t)
+	c := New(srv.URL, "trace-tok")
+	// The first one reads the headers, the second must leave the reserve alone.
+	if _, err := c.JobTrace(t.Context(), "g/p", 1); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(WithPriority(t.Context(), Background), time.Second)
+	defer cancel()
+	var pe *PacedError
+	if _, err := c.JobTrace(ctx, "g/p", 1); !errors.As(err, &pe) {
+		t.Fatalf("err = %v, want a PacedError", err)
+	}
+	if hits.Load() != 1 {
+		t.Errorf("server got %d requests, want 1", hits.Load())
+	}
+}

@@ -1063,3 +1063,51 @@ func TestGetProjectDecodesArchivedAndActivity(t *testing.T) {
 		t.Errorf("project = %+v, want archived with last activity 2026-12-01T08:30:00.123Z", p)
 	}
 }
+
+func TestReadsForThePilot(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+strings.TrimPrefix(r.URL.EscapedPath(), "/api/v4/projects/group%2Fapp")+"?"+r.URL.RawQuery)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/approvals"):
+			_, _ = w.Write([]byte(`{"approved":false,"approvals_required":2,"approvals_left":1,"approved_by":[{"user":{"username":"ann"}}]}`))
+		case strings.HasSuffix(r.URL.Path, "/links"):
+			_, _ = w.Write([]byte(`[{"iid":1,"confidential":true},{"iid":2,"confidential":false},{"iid":3}]`))
+		case strings.HasSuffix(r.URL.Path, "/issues"):
+			_, _ = w.Write([]byte(`[{"iid":4,"confidential":true}]`))
+		default:
+			_, _ = w.Write([]byte(`[{"id":"abc","title":"Fix"}]`))
+		}
+	}))
+	defer srv.Close()
+	c, ctx := New(srv.URL, "pilot-reads-tok"), t.Context()
+
+	a, err := c.GetMergeRequestApprovals(ctx, "group/app", 7)
+	if err != nil || a.Approved || a.ApprovalsRequired != 2 || a.ApprovalsLeft != 1 || len(a.ApprovedBy) != 1 || a.ApprovedBy[0].User.Username != "ann" {
+		t.Errorf("approvals %+v, %v", a, err)
+	}
+	for _, ref := range []string{"feature/a b", ""} {
+		if cs, err := c.ListCommits(ctx, "group/app", ref, 500); err != nil || len(cs) != 1 || cs[0].Title != "Fix" {
+			t.Errorf("commits of %q: %+v, %v", ref, cs, err)
+		}
+	}
+	links, err := c.ListIssueLinks(ctx, "group/app", 9)
+	if err != nil || len(links) != 3 || links[0].Confidential == nil || !*links[0].Confidential ||
+		links[1].Confidential == nil || *links[1].Confidential || links[2].Confidential != nil {
+		t.Errorf("links %+v, %v", links, err)
+	}
+	is, err := c.ListIssues(ctx, "group/app", ListIssuesOptions{Search: "a & b", ConfidentialOnly: true})
+	if err != nil || len(is) != 1 || !is[0].Confidential {
+		t.Errorf("issues %+v, %v", is, err)
+	}
+	want := []string{
+		"GET /merge_requests/7/approvals?",
+		"GET /repository/commits?per_page=100&ref_name=feature%2Fa+b",
+		"GET /repository/commits?per_page=100",
+		"GET /issues/9/links?page=1&per_page=100",
+		"GET /issues?confidential=true&page=1&per_page=100&search=a+%26+b&state=opened",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("requests\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

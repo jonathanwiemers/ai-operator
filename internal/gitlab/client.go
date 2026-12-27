@@ -59,6 +59,7 @@ type API interface {
 	RebaseMergeRequest(ctx context.Context, project string, iid int64) error
 	DeleteBranch(ctx context.Context, project, branch string) error
 	GetBranch(ctx context.Context, project, branch string) (*Branch, error)
+	GetMergeRequestApprovals(ctx context.Context, project string, iid int64) (*Approvals, error)
 	ListMergeRequestDiffs(ctx context.Context, project string, iid int64) ([]Diff, error)
 	// ListMergeRequestVersions lists the versions of an MR, newest first.
 	ListMergeRequestVersions(ctx context.Context, project string, iid int64) ([]MergeRequestVersion, error)
@@ -72,6 +73,9 @@ type API interface {
 	// project's default branch). A file larger than max bytes is an error.
 	GetRawFile(ctx context.Context, project, path, ref string, max int64) ([]byte, error)
 	ListTags(ctx context.Context, project string, opts ListTagsOptions) ([]Tag, error)
+	// ListCommits lists the newest n commits (1 to 100) of ref ("" means the
+	// project's default branch), newest first.
+	ListCommits(ctx context.Context, project, ref string, n int) ([]Commit, error)
 	ListCommitRefs(ctx context.Context, project, sha, refType string) ([]CommitRef, error)
 	ListIssueLinks(ctx context.Context, project string, iid int64) ([]LinkedIssue, error)
 	CreateIssueLink(ctx context.Context, project string, iid, targetIID int64, linkType string) error
@@ -627,6 +631,12 @@ func (c *Client) ListIssues(ctx context.Context, project string, opts ListIssues
 		q.Set("order_by", "created_at")
 		q.Set("sort", "desc")
 	}
+	if opts.Search != "" {
+		q.Set("search", opts.Search)
+	}
+	if opts.ConfidentialOnly {
+		q.Set("confidential", "true")
+	}
 	if opts.UpdatedAfter != nil {
 		q.Set("updated_after", opts.UpdatedAfter.UTC().Format(time.RFC3339))
 	}
@@ -738,6 +748,16 @@ func (c *Client) RebaseMergeRequest(ctx context.Context, project string, iid int
 func (c *Client) DeleteBranch(ctx context.Context, project, branch string) error {
 	_, err := c.do(ctx, http.MethodDelete, fmt.Sprintf("%s/repository/branches/%s", projectPath(project), url.PathEscape(branch)), nil, nil, nil)
 	return err
+}
+
+// GetMergeRequestApprovals returns who approved a merge request and how many
+// approvals are missing.
+func (c *Client) GetMergeRequestApprovals(ctx context.Context, project string, iid int64) (*Approvals, error) {
+	var a Approvals
+	if _, err := c.do(ctx, http.MethodGet, fmt.Sprintf("%s/merge_requests/%d/approvals", projectPath(project), iid), nil, nil, &a); err != nil {
+		return nil, err
+	}
+	return &a, nil
 }
 
 func (c *Client) ListMergeRequestDiffs(ctx context.Context, project string, iid int64) ([]Diff, error) {
@@ -857,6 +877,17 @@ func (c *Client) ListTags(ctx context.Context, project string, opts ListTagsOpti
 	var tags []Tag
 	_, err := c.do(ctx, http.MethodGet, projectPath(project)+"/repository/tags", q, nil, &tags)
 	return tags, err
+}
+
+// ListCommits lists the newest n commits (1 to 100) of ref in one request.
+func (c *Client) ListCommits(ctx context.Context, project, ref string, n int) ([]Commit, error) {
+	q := url.Values{"per_page": {strconv.Itoa(min(max(n, 1), 100))}}
+	if ref != "" {
+		q.Set("ref_name", ref)
+	}
+	var commits []Commit
+	_, err := c.do(ctx, http.MethodGet, projectPath(project)+"/repository/commits", q, nil, &commits)
+	return commits, err
 }
 
 // ListCommitRefs lists the branches or tags (refType "branch", "tag", or
@@ -1055,8 +1086,13 @@ func (c *Client) ListPipelineJobs(ctx context.Context, project string, pipelineI
 // matters. Memory stays O(maxTrace) while reading (see readTail).
 const maxTrace = 4 << 20
 
+// JobTrace returns the end of a job's log. It is paced like every read, but
+// not retried.
 func (c *Client) JobTrace(ctx context.Context, project string, jobID int64) (string, error) {
 	path := fmt.Sprintf("%s/jobs/%d/trace", projectPath(project), jobID)
+	if err := c.pace(ctx, request{method: http.MethodGet, path: path, safe: true}); err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return "", err
@@ -1067,6 +1103,9 @@ func (c *Client) JobTrace(ctx context.Context, project string, jobID int64) (str
 		return "", err
 	}
 	defer resp.Body.Close()
+	if c.limit != nil {
+		c.limit.observe(resp.Header, time.Now())
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return "", &Error{StatusCode: resp.StatusCode, Method: http.MethodGet, Path: path}
 	}
