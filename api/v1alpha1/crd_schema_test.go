@@ -1083,3 +1083,58 @@ func TestPilotMaxTriesPerProblem(t *testing.T) {
 		t.Error("status.pilot still has the counts per head")
 	}
 }
+
+// The API server keeps a full entry of status.problems and refuses a reason
+// for a hand-over it does not know.
+func TestProblemsSchema(t *testing.T) {
+	at := metav1.NewTime(time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC))
+	full := ProblemStatus{IssueIID: 14, Kind: string(PauseCIRed), OpenedAt: at, LastProgressAt: at, ProgressHash: "0123456789abcdef",
+		HandedOverAt: &at, HandedOverFor: HandOverTriesUsed, NoteURL: "https://gitlab.example/g/p/-/issues/3#note_1", LeftByOwner: true, OwnerActedAt: &at,
+		Summary: &ProblemSummary{What: strings.Repeat("ü", 300), Why: strings.Repeat("ü", 1500), Confidence: ProblemLikely, By: SummaryByPilot, At: at,
+			Limits: "The pilot's budget is used up.", Evidence: slices.Repeat([]ProblemEvidence{{Text: "job web failed", URL: "https://gitlab.example/g/p/-/jobs/1"}}, 5),
+			Fixes: []ProblemFix{{Text: "Unskip #12", Command: "/agent unskip #12"}, {Text: "Raise the limit", PromptID: "Q3", OptionID: "B"}}}}
+	crd := loadCRD(t, "agenttasks")
+	admit := func(change func(p *ProblemStatus)) (map[string]any, string) {
+		p := *full.DeepCopy()
+		change(&p)
+		raw, err := json.Marshal([]ProblemStatus{p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var list []any
+		if err := json.Unmarshal(raw, &list); err != nil {
+			t.Fatal(err)
+		}
+		got, errs := crd.admit(map[string]any{"spec": map[string]any{"projectRef": "shop", "type": "Queue"}, "status": map[string]any{"problems": list}})
+		return got, strings.Join(errs, "\n")
+	}
+	got, errs := admit(func(*ProblemStatus) {})
+	if strings.Contains(errs, "problems") {
+		t.Fatalf("a full entry is rejected: %s", errs)
+	}
+	raw, err := json.Marshal(got["status"].(map[string]any)["problems"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []ProblemStatus
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal([]ProblemStatus{full})
+	if again, _ := json.Marshal(kept); string(again) != string(want) {
+		t.Errorf("fields were pruned:\n%s\nwant\n%s", again, want)
+	}
+	for field, change := range map[string]func(p *ProblemStatus){
+		"handedOverFor":      func(p *ProblemStatus) { p.HandedOverFor = "bored" },
+		"summary.what":       func(p *ProblemStatus) { p.Summary.What += "ü" },
+		"summary.why":        func(p *ProblemStatus) { p.Summary.Why += "ü" },
+		"summary.confidence": func(p *ProblemStatus) { p.Summary.Confidence = "sure" },
+		"summary.by":         func(p *ProblemStatus) { p.Summary.By = "ada" },
+		"summary.evidence":   func(p *ProblemStatus) { p.Summary.Evidence = append(p.Summary.Evidence, ProblemEvidence{Text: "x"}) },
+		"summary.fixes":      func(p *ProblemStatus) { p.Summary.Fixes = slices.Repeat(p.Summary.Fixes[:1], 7) },
+	} {
+		if _, errs := admit(change); !strings.Contains(errs, field) {
+			t.Errorf("%s: errors %q, want one on it", field, errs)
+		}
+	}
+}

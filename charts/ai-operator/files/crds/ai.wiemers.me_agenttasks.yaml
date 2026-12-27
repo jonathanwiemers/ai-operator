@@ -5175,6 +5175,172 @@ spec:
                 type: array
               podName:
                 type: string
+              problems:
+                description: |-
+                  Problems are the open problems of an autopilot milestone (spec tasks)
+                  or of the loose issues queue (the Queue task), one per issue, by issue.
+                items:
+                  description: |-
+                    ProblemStatus is the record of one open problem of an autopilot milestone
+                    or of the loose issues queue: when it opened, when it last moved and
+                    whether the owners know. It goes when the problem ends. At most 5 KB as
+                    JSON.
+                  properties:
+                    handedOverAt:
+                      description: |-
+                        HandedOverAt is when the problem was handed over to the owners; unset
+                        while the operator or its pilot works on it.
+                      format: date-time
+                      type: string
+                    handedOverFor:
+                      description: HandedOverFor is why it was handed over. Set with
+                        HandedOverAt.
+                      enum:
+                      - triesUsed
+                      - ownersChoice
+                      - pilotUnavailable
+                      - noProgress
+                      type: string
+                    issueIID:
+                      description: |-
+                        IssueIID is the issue that has the problem, 0 for the milestone or the
+                        queue itself.
+                      format: int64
+                      type: integer
+                    kind:
+                      description: |-
+                        Kind is the kind of trouble: a pause kind, or "blocked". Another kind
+                        on the same issue changes only this field.
+                      type: string
+                    lastProgressAt:
+                      description: |-
+                        LastProgressAt is when something last moved: a push, run, CI state,
+                        try, answer, owner's action or the item's state. A run that is not
+                        stalled and a running pipeline move it on every poll.
+                      format: date-time
+                      type: string
+                    leftByOwner:
+                      description: 'LeftByOwner: an owner answered "Do nothing". The
+                        problem stays open.'
+                      type: boolean
+                    noteURL:
+                      description: NoteURL is the comment on the tracking issue that
+                        told the owners.
+                      type: string
+                    openedAt:
+                      description: OpenedAt is when the operator first saw the problem.
+                      format: date-time
+                      type: string
+                    ownerActedAt:
+                      description: |-
+                        OwnerActedAt is when an owner last acted on the problem (a command,
+                        button or answer): a hand-over for an older cause does not come back.
+                      format: date-time
+                      type: string
+                    progressHash:
+                      description: ProgressHash is a hash of the state LastProgressAt
+                        belongs to.
+                      type: string
+                    summary:
+                      description: Summary is the newest explanation of the problem.
+                      properties:
+                        at:
+                          description: At is when it was written.
+                          format: date-time
+                          type: string
+                        by:
+                          description: By is who wrote the summary.
+                          enum:
+                          - pilot
+                          - operator
+                          type: string
+                        confidence:
+                          description: Confidence is how sure Why is.
+                          enum:
+                          - known
+                          - likely
+                          - unknown
+                          type: string
+                        evidence:
+                          description: Evidence supports Why, the most telling first.
+                          items:
+                            description: ProblemEvidence is one fact a summary rests
+                              on.
+                            properties:
+                              text:
+                                maxLength: 200
+                                type: string
+                              url:
+                                description: URL shows it, on the project's GitLab
+                                  or the Desk.
+                                maxLength: 500
+                                type: string
+                            required:
+                            - text
+                            type: object
+                          maxItems: 5
+                          type: array
+                        fixes:
+                          description: Fixes are the ways to fix the problem, the
+                            best first.
+                          items:
+                            description: |-
+                              ProblemFix is one way to fix a problem: a command, or an option of a prompt
+                              (PromptID and OptionID), which holds the full steps and actions. One with
+                              neither is done outside the operator, as its text says.
+                            properties:
+                              command:
+                                description: 'Command to comment on the tracking issue,
+                                  e.g. "/agent unskip #12".'
+                                maxLength: 100
+                                type: string
+                              optionID:
+                                description: OptionID is the option ("A".."E") of
+                                  PromptID.
+                                pattern: ^[A-E]$
+                                type: string
+                              promptID:
+                                description: PromptID is the prompt ("Q3") with the
+                                  option OptionID.
+                                pattern: ^Q[1-9][0-9]*$
+                                type: string
+                              text:
+                                maxLength: 120
+                                type: string
+                            required:
+                            - text
+                            type: object
+                          maxItems: 6
+                          type: array
+                        limits:
+                          description: |-
+                            Limits says why there is no deeper analysis, e.g. that the pilot's
+                            budget is used up.
+                          maxLength: 200
+                          type: string
+                        what:
+                          description: What is wrong, in one sentence.
+                          maxLength: 300
+                          type: string
+                        why:
+                          description: Why it went wrong.
+                          maxLength: 1500
+                          type: string
+                      required:
+                      - at
+                      - by
+                      - what
+                      type: object
+                  required:
+                  - issueIID
+                  - kind
+                  - lastProgressAt
+                  - openedAt
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - issueIID
+                x-kubernetes-list-type: map
               prompts:
                 description: |-
                   Prompts are the open and recent questions to the owners, newest last,

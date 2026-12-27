@@ -2499,10 +2499,9 @@ export interface PilotSpec {
    */
   stuckAfter?: string;
   /**
-   * EscalateAfter: a milestone paused stuck for this long, whose held
-   * issues have no pilot tries left for their problems (or that has
-   * no pilot), gets one comment on its tracking issue that mentions the
-   * owners, once per pause and heads. 0 switches it off.
+   * EscalateAfter is how long any problem of an autopilot milestone or of
+   * the loose issues queue may stay without progress before the owners are
+   * asked. 0 turns that off; the other reasons to ask them stay.
    * +kubebuilder:default="2h"
    * +optional
    */
@@ -6745,6 +6744,211 @@ export interface DeliveredMessage {
 }
 
 //////////
+// source: agenttask_problem_types.go
+
+/**
+ * HandOverReason is why a problem was handed over to the owners.
+ * +kubebuilder:validation:Enum=triesUsed;ownersChoice;pilotUnavailable;noProgress
+ */
+export type HandOverReason = string;
+/**
+ * HandOverTriesUsed: the pilot has no tries left and its last look is over.
+ */
+export const HandOverTriesUsed: HandOverReason = "triesUsed";
+/**
+ * HandOverOwnersChoice: only an owner may choose the way out.
+ */
+export const HandOverOwnersChoice: HandOverReason = "ownersChoice";
+/**
+ * HandOverPilotUnavailable: there is no pilot, its budget is used up, or
+ * its assessment failed.
+ */
+export const HandOverPilotUnavailable: HandOverReason = "pilotUnavailable";
+/**
+ * HandOverNoProgress: nothing moved for spec.pilot.escalateAfter.
+ */
+export const HandOverNoProgress: HandOverReason = "noProgress";
+/**
+ * ProblemStatus is the record of one open problem of an autopilot milestone
+ * or of the loose issues queue: when it opened, when it last moved and
+ * whether the owners know. It goes when the problem ends. At most 5 KB as
+ * JSON.
+ */
+export interface ProblemStatus {
+  /**
+   * IssueIID is the issue that has the problem, 0 for the milestone or the
+   * queue itself.
+   */
+  issueIID: number /* int64 */;
+  /**
+   * Kind is the kind of trouble: a pause kind, or "blocked". Another kind
+   * on the same issue changes only this field.
+   */
+  kind: string;
+  /**
+   * OpenedAt is when the operator first saw the problem.
+   */
+  openedAt: string;
+  /**
+   * LastProgressAt is when something last moved: a push, run, CI state,
+   * try, answer, owner's action or the item's state. A run that is not
+   * stalled and a running pipeline move it on every poll.
+   */
+  lastProgressAt: string;
+  /**
+   * ProgressHash is a hash of the state LastProgressAt belongs to.
+   * +optional
+   */
+  progressHash?: string;
+  /**
+   * HandedOverAt is when the problem was handed over to the owners; unset
+   * while the operator or its pilot works on it.
+   * +optional
+   */
+  handedOverAt?: string;
+  /**
+   * HandedOverFor is why it was handed over. Set with HandedOverAt.
+   * +optional
+   */
+  handedOverFor?: HandOverReason;
+  /**
+   * NoteURL is the comment on the tracking issue that told the owners.
+   * +optional
+   */
+  noteURL?: string;
+  /**
+   * LeftByOwner: an owner answered "Do nothing". The problem stays open.
+   * +optional
+   */
+  leftByOwner?: boolean;
+  /**
+   * OwnerActedAt is when an owner last acted on the problem (a command,
+   * button or answer): a hand-over for an older cause does not come back.
+   * +optional
+   */
+  ownerActedAt?: string;
+  /**
+   * Summary is the newest explanation of the problem.
+   * +optional
+   */
+  summary?: ProblemSummary;
+}
+/**
+ * ProblemConfidence is how sure a summary is of the cause it names.
+ * +kubebuilder:validation:Enum=known;likely;unknown
+ */
+export type ProblemConfidence = string;
+export const ProblemKnown: ProblemConfidence = "known";
+export const ProblemLikely: ProblemConfidence = "likely";
+export const ProblemUnknown: ProblemConfidence = "unknown";
+/**
+ * ProblemSummaryBy is who wrote a summary.
+ * +kubebuilder:validation:Enum=pilot;operator
+ */
+export type ProblemSummaryBy = string;
+/**
+ * SummaryByPilot: the pilot looked into the problem.
+ */
+export const SummaryByPilot: ProblemSummaryBy = "pilot";
+/**
+ * SummaryByOperator: made of the operator's facts, without a model call.
+ */
+export const SummaryByOperator: ProblemSummaryBy = "operator";
+/**
+ * ProblemSummary explains a problem: what is wrong, why, and the ways to fix
+ * it. Its texts are untrusted.
+ */
+export interface ProblemSummary {
+  /**
+   * What is wrong, in one sentence.
+   * +kubebuilder:validation:MaxLength=300
+   */
+  what: string;
+  /**
+   * Why it went wrong.
+   * +kubebuilder:validation:MaxLength=1500
+   * +optional
+   */
+  why?: string;
+  /**
+   * Confidence is how sure Why is.
+   * +optional
+   */
+  confidence?: ProblemConfidence;
+  /**
+   * Evidence supports Why, the most telling first.
+   * +kubebuilder:validation:MaxItems=5
+   * +optional
+   */
+  evidence?: ProblemEvidence[];
+  /**
+   * Fixes are the ways to fix the problem, the best first.
+   * +kubebuilder:validation:MaxItems=6
+   * +optional
+   */
+  fixes?: ProblemFix[];
+  /**
+   * By is who wrote the summary.
+   */
+  by: ProblemSummaryBy;
+  /**
+   * At is when it was written.
+   */
+  at: string;
+  /**
+   * Limits says why there is no deeper analysis, e.g. that the pilot's
+   * budget is used up.
+   * +kubebuilder:validation:MaxLength=200
+   * +optional
+   */
+  limits?: string;
+}
+/**
+ * ProblemEvidence is one fact a summary rests on.
+ */
+export interface ProblemEvidence {
+  /**
+   * +kubebuilder:validation:MaxLength=200
+   */
+  text: string;
+  /**
+   * URL shows it, on the project's GitLab or the Desk.
+   * +kubebuilder:validation:MaxLength=500
+   * +optional
+   */
+  url?: string;
+}
+/**
+ * ProblemFix is one way to fix a problem: a command, or an option of a prompt
+ * (PromptID and OptionID), which holds the full steps and actions. One with
+ * neither is done outside the operator, as its text says.
+ */
+export interface ProblemFix {
+  /**
+   * +kubebuilder:validation:MaxLength=120
+   */
+  text: string;
+  /**
+   * Command to comment on the tracking issue, e.g. "/agent unskip #12".
+   * +kubebuilder:validation:MaxLength=100
+   * +optional
+   */
+  command?: string;
+  /**
+   * PromptID is the prompt ("Q3") with the option OptionID.
+   * +kubebuilder:validation:Pattern=`^Q[1-9][0-9]*$`
+   * +optional
+   */
+  promptID?: string;
+  /**
+   * OptionID is the option ("A".."E") of PromptID.
+   * +kubebuilder:validation:Pattern=`^[A-E]$`
+   * +optional
+   */
+  optionID?: string;
+}
+
+//////////
 // source: agenttask_spend_types.go
 
 /**
@@ -7619,6 +7823,14 @@ export interface AgentTaskStatus {
    * +kubebuilder:validation:MaxItems=20
    */
   prompts?: Prompt[];
+  /**
+   * Problems are the open problems of an autopilot milestone (spec tasks)
+   * or of the loose issues queue (the Queue task), one per issue, by issue.
+   * +optional
+   * +listType=map
+   * +listMapKey=issueIID
+   */
+  problems?: ProblemStatus[];
   /**
    * LastPrompt is n of the newest "Q<n>" given out.
    * +optional

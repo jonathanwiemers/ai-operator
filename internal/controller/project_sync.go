@@ -509,8 +509,8 @@ func (ph autopilotPhase) run(ctx context.Context) {
 }
 
 // pilotPhase closes the prompts whose source resolved, runs the pilots,
-// mirrors the prompts to GitLab and replies to the commands the operator
-// does not act on.
+// mirrors the prompts to GitLab, replies to the commands the operator does not
+// act on and records the open problems.
 type pilotPhase struct {
 	*projectPoll
 }
@@ -565,6 +565,19 @@ func (ph pilotPhase) run(ctx context.Context) {
 
 	// Commands on watched issues the operator does not act on get a reply.
 	r.syncCommandReplies(ctx, gl, project, spec, autopilots, ph.queueTask, started)
+
+	// The record of the open problems, now that the holds, prompts and tries
+	// of this poll are known.
+	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
+		if err := r.syncProblems(ctx, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks); err != nil {
+			ph.errs = append(ph.errs, err)
+		}
+	}
+	if qt := ph.queueTask; qt != nil {
+		if err := r.syncProblems(ctx, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks); err != nil {
+			ph.errs = append(ph.errs, err)
+		}
+	}
 }
 
 // cleanupPhase deletes the tasks not in keep, switching off the autopilots

@@ -81,8 +81,7 @@ func (r *AgentProjectReconciler) syncRunBlock(ctx context.Context, gl gitlab.API
 	case reason == "" || run.LastActivityTime == nil:
 		return nil
 	case run.LastActivityTime.Equal(task.Status.RunBlockedAt):
-		if b == nil || b.Reason != aiv1.BlockInfra || reason != aiv1.BlockInfra || task.RunPending() ||
-			task.Spec.Source.InfraRetry == run.ObservedRunRequest || r.now().Before(run.LastActivityTime.Add(spec.Lifecycle.InfraRetryAfter.Duration)) {
+		if !infraRetryAhead(task) || r.now().Before(run.LastActivityTime.Add(spec.Lifecycle.InfraRetryAfter.Duration)) {
 			return nil
 		}
 		log.FromContext(ctx).Info("retrying a run that failed for an outside reason", "issue", is.IID)
@@ -98,6 +97,14 @@ func (r *AgentProjectReconciler) syncRunBlock(ctx context.Context, gl gitlab.API
 	orig := task.DeepCopy()
 	task.Status.RunBlockedAt = run.LastActivityTime
 	return client.IgnoreNotFound(r.Status().Patch(ctx, task, client.MergeFrom(orig)))
+}
+
+// infraRetryAhead reports whether the operator will retry t's run, which failed
+// for an outside reason, by itself (syncRunBlock).
+func infraRetryAhead(t *aiv1.AgentTask) bool {
+	b, run := t.Status.Blocked, t.Status.Run
+	return b != nil && b.Reason == aiv1.BlockInfra && run.BlockReason == aiv1.BlockInfra && !t.RunPending() &&
+		run.LastActivityTime != nil && run.LastActivityTime.Equal(t.Status.RunBlockedAt) && t.Spec.Source.InfraRetry != run.ObservedRunRequest
 }
 
 // syncBlocked puts the blocked labels on the issue of a blocked task. A block

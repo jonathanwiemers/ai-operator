@@ -612,6 +612,13 @@ type AgentTaskStatus struct {
 	// +kubebuilder:validation:MaxItems=20
 	Prompts []Prompt `json:"prompts,omitempty"`
 
+	// Problems are the open problems of an autopilot milestone (spec tasks)
+	// or of the loose issues queue (the Queue task), one per issue, by issue.
+	// +optional
+	// +listType=map
+	// +listMapKey=issueIID
+	Problems []ProblemStatus `json:"problems,omitempty"`
+
 	// LastPrompt is n of the newest "Q<n>" given out.
 	// +optional
 	LastPrompt int64 `json:"lastPrompt,omitempty"`

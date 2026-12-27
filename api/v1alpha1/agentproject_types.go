@@ -737,10 +737,9 @@ type PilotSpec struct {
 	// +optional
 	StuckAfter *metav1.Duration `json:"stuckAfter,omitempty"`
 
-	// EscalateAfter: a milestone paused stuck for this long, whose held
-	// issues have no pilot tries left for their problems (or that has
-	// no pilot), gets one comment on its tracking issue that mentions the
-	// owners, once per pause and heads. 0 switches it off.
+	// EscalateAfter is how long any problem of an autopilot milestone or of
+	// the loose issues queue may stay without progress before the owners are
+	// asked. 0 turns that off; the other reasons to ask them stay.
 	// +kubebuilder:default="2h"
 	// +optional
 	EscalateAfter *metav1.Duration `json:"escalateAfter,omitempty"`

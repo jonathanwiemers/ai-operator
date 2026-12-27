@@ -30,6 +30,7 @@ packages:
       - agenttask_dependencies_types.go
       - agenttask_lessons_types.go
       - agenttask_pilot_types.go
+      - agenttask_problem_types.go
       - agenttask_spend_types.go
       - agenttask_calls_types.go
       - agenttask_ci_types.go
