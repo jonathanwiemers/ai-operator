@@ -50,6 +50,18 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-agent" (include "ai-operator.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{/* Service account of the pilot's pods; the operator adds the same suffix. */}}
+{{- define "ai-operator.pilotServiceAccountName" -}}
+{{- printf "%s-pilot" .Values.agent.serviceAccountName }}
+{{- end }}
+
+{{/* Namespaces the pilot may read, comma separated: agent.namespaces and the release's. Empty: off. */}}
+{{- define "ai-operator.pilotReadNamespaces" -}}
+{{- if and .Values.agent.pilotClusterRead.enabled .Values.agent.namespaces }}
+{{- append .Values.agent.namespaces .Release.Namespace | uniq | join "," }}
+{{- end }}
+{{- end }}
+
 {{/* Web UI: own name, so the operator's selectors never match its pods. */}}
 {{- define "ai-operator.ui.fullname" -}}
 {{- printf "%s-ui" (include "ai-operator.fullname" .) | trunc 63 | trimSuffix "-" }}

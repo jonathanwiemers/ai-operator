@@ -98,9 +98,11 @@ var DefaultRunnerResources = corev1.ResourceRequirements{
 // cr is the cluster's companion gate: a task's companion gets the home token
 // as GITLAB_COMPANION_TOKEN in the runner container only while cr grants its
 // project, and the runner gets the lists for the planner (crossRepoLists.env).
-func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, cr crossRepoLists, language string, id gitIdentity) *corev1.Pod {
+// read decides whether a pilot's pod gets the service account that may read
+// the cluster, and its runner container the readable namespaces.
+func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, cr crossRepoLists, language string, id gitIdentity, read PilotClusterRead) *corev1.Pod {
 	own := []corev1.EnvVar{{Name: "AI_TASK_NAME", Value: task.Name}, namespaceEnv("AI_TASK_NAMESPACE")}
-	extra := cr.env()
+	extra := append(cr.env(), read.env(task, spec)...)
 	annotations := map[string]string{}
 	if ref, project := companionToken(task, spec, cr); ref != nil {
 		// The runner only: the agent container never holds a GitLab token.
@@ -108,7 +110,9 @@ func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, 
 		annotations[AnnotationCompanion] = project
 	}
 	meta := metav1.ObjectMeta{Name: task.Name, Namespace: task.Namespace, Labels: taskLabels(task), Annotations: annotations}
-	return workspacePod(meta, spec, deskURL, language, id, []string{"ai-runner"}, own, extra, agentResources(task, spec))
+	pod := workspacePod(meta, spec, deskURL, language, id, []string{"ai-runner"}, own, extra, agentResources(task, spec))
+	pod.Spec.ServiceAccountName = read.account(task, spec)
+	return pod
 }
 
 // gitIdentity is the git author and committer of a pod's commits, from the
@@ -407,9 +411,13 @@ func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRe
 }
 
 // podOutdated reports whether pod was started with other agent resources than
-// spec asks for now (pods from before the annotation count as current), or
-// with another companion token than the task needs now.
-func podOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists) bool {
+// spec asks for now (pods from before the annotation count as current), with
+// another companion token than the task needs now, or, for a pilot, with
+// another service account than it should have (read).
+func podOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists, read PilotClusterRead) bool {
+	if task.Spec.Type == aiv1.TaskTypeCoordinate && pod.Spec.ServiceAccountName != read.account(task, spec) {
+		return true
+	}
 	_, companion := companionToken(task, spec, cr)
 	if pod.Annotations[AnnotationCompanion] != companion {
 		return true

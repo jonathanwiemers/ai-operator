@@ -186,7 +186,11 @@ helm-lint: ## Lint and render the chart.
 	$(HELM_JOBS) --set 'jobs.clients[0].maxCostUSD=null' 2>&1 | grep -qF 'jobs.clients[paintbox].maxCostUSD is required'
 	$(HELM_JOBS) --set 'jobs.clients[0].maxTimeout=null' 2>&1 | grep -qF 'jobs.clients[paintbox].maxTimeout is required'
 	$(HELM_JOBS) --set 'jobs.clients[0].maxConcurrent=null' 2>&1 | grep -qF 'jobs.clients[paintbox].maxConcurrent is required'
+	$(HELM) lint $(CHART) --strict --set agent.namespaces={agents} --set agent.pilotClusterRead.enabled=false
+	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.namespaces={agents} --set agent.pilotClusterRead.enabled=false | grep -q -- '-pilot'
+	$(HELM) lint $(CHART) --strict --set agent.namespaces={agents}
 	HELM="$(HELM)" go test -count=1 -run '^TestChartJobsConfig$$' ./internal/jobs/
+	HELM="$(HELM)" go test -count=1 -run '^TestChartPilotClusterRead$$' ./internal/controller/
 
 .PHONY: helm-package
 helm-package: ## Package the chart as dist/ai-operator-$(VERSION).tgz.

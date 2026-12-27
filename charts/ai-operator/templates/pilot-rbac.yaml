@@ -1,0 +1,70 @@
+{{- /*
+What the pilot's service accounts (agent-namespaces.yaml) may read besides the
+agent role. Written by hand: get and list only, and never secrets.
+*/ -}}
+{{- with include "ai-operator.pilotReadNamespaces" $ }}
+{{- /* Not cut to 63 characters: a cut name could equal another role's. */ -}}
+{{- $readRole := printf "%s-pilot-read" (include "ai-operator.fullname" $) }}
+{{- $nodeRole := printf "%s-pilot-nodes" (include "ai-operator.fullname" $) }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $readRole }}
+  labels:
+    {{- include "ai-operator.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $nodeRole }}
+  labels:
+    {{- include "ai-operator.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $nodeRole }}
+  labels:
+    {{- include "ai-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $nodeRole }}
+subjects:
+  {{- range $.Values.agent.namespaces }}
+  - kind: ServiceAccount
+    name: {{ include "ai-operator.pilotServiceAccountName" $ }}
+    namespace: {{ . }}
+  {{- end }}
+{{- range $ns := splitList "," . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $readRole }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $readRole }}
+subjects:
+  {{- range $.Values.agent.namespaces }}
+  - kind: ServiceAccount
+    name: {{ include "ai-operator.pilotServiceAccountName" $ }}
+    namespace: {{ . }}
+  {{- end }}
+{{- end }}
+{{- end }}

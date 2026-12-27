@@ -108,6 +108,13 @@ agent:
   namespaces: []
   # Create the namespaces listed above.
   createNamespaces: false
+  # Read access to the cluster for the pilot, so that it can look for the cause
+  # of a problem: pods, pod logs and events in the namespaces above and in the
+  # release namespace, and nodes. Read-only, never Secrets. Only the pilot's
+  # pods get it, through a service account of their own,
+  # <serviceAccountName>-pilot, in each of the namespaces.
+  pilotClusterRead:
+    enabled: true
   # NetworkPolicy for the agent pods in agent.namespaces: no ingress, and no
   # egress to cloud metadata or private networks (except allowedCIDRs). The
   # agent pods need the Kubernetes API, GitLab, the model APIs and package

@@ -89,6 +89,12 @@ spec:
             {{- with .Values.crossRepo.pathLimits }}
             - {{ printf "--cross-repo-path-limits=%s" (toJson .) | quote }}
             {{- end }}
+            {{- with include "ai-operator.pilotReadNamespaces" . }}
+            - --pilot-cluster-read-namespaces={{ . }}
+            - --agent-namespaces={{ join "," $.Values.agent.namespaces }}
+            - --operator-namespace={{ $.Release.Namespace }}
+            - --agent-service-account={{ $.Values.agent.serviceAccountName }}
+            {{- end }}
             {{- with .Values.selfProject }}
             - --self-project={{ . }}
             {{- end }}

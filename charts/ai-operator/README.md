@@ -43,7 +43,7 @@ The CRDs are part of the templates, so they are upgraded too.
 | `image.repository` | `ghcr.io/jonathanwiemers/ai-operator` | operator image |
 | `image.tag` | chart `appVersion` | |
 | `image.pullPolicy` | `IfNotPresent` | |
-| `imagePullSecrets` | `[]` | for private registries; set on the operator pod and on the agent service account in each of `agent.namespaces` (the Secret must exist there) |
+| `imagePullSecrets` | `[]` | for private registries; set on the operator pod and on the agent service accounts in each of `agent.namespaces` (the Secret must exist there) |
 | `nameOverride`, `fullnameOverride` | `""` | |
 | `replicaCount` | `1` | with more than 1, only the leader serves the webhook receiver and the job API |
 | `leaderElection` | `true` | |
@@ -67,6 +67,7 @@ The CRDs are part of the templates, so they are upgraded too.
 | `agent.serviceAccountName` | `ai-operator-agent` | must match `spec.agents.serviceAccountName` of your AgentProjects |
 | `agent.namespaces` | `[]` | namespaces that host AgentProjects; the chart creates the agent service account and RoleBinding there |
 | `agent.createNamespaces` | `false` | also create those namespaces |
+| `agent.pilotClusterRead.enabled` | `true` | the pilot may read pods, pod logs and events in `agent.namespaces` and the release namespace, and nodes; never Secrets, no writes. The chart creates the service account `<agent.serviceAccountName>-pilot` with the same `imagePullSecrets` in each of `agent.namespaces`; only the pilot's pods use it, and only in AgentProjects that use `agent.serviceAccountName`. Pull secrets you added to the agent service account by hand are missing on it: set `imagePullSecrets` instead. `false` creates none of this |
 | `agent.networkPolicy.enabled` | `false` | NetworkPolicy for agent pods in `agent.namespaces`: no ingress, no egress to blocked CIDRs |
 | `agent.networkPolicy.allowedCIDRs` | `[]` | private destinations still allowed (Kubernetes API endpoints, self-hosted GitLab, mirrors) |
 | `agent.networkPolicy.blockedCIDRs` | link-local, RFC 1918, CGNAT, IPv6 ULA / link-local | |

@@ -71,6 +71,8 @@ type AgentTaskReconciler struct {
 	// CrossRepoPathLimits are the cluster's path limits of companions
 	// (--cross-repo-path-limits), for aiv1.ResolveCompanion.
 	CrossRepoPathLimits []aiv1.PathLimit
+	// PilotRead is the pilot's read access to the cluster. Zero: off.
+	PilotRead PilotClusterRead
 	// Logs reads the agent pods' logs for the stall check. Nil: no checks.
 	Logs containerLogs
 	// NodeFit turns on the node fit check at admission: set when the
@@ -190,13 +192,14 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		pod = nil
 	}
 
-	// A pod started with other agent resources (raised after an OOM kill) is
-	// replaced between runs, so the next run gets them.
-	if pod != nil && !inProgress && podOutdated(pod, &task, spec, r.crossRepoLists()) {
+	// A pod started with other agent resources (raised after an OOM kill),
+	// companion token or service account is replaced between runs, so the next
+	// run gets them.
+	if pod != nil && !inProgress && podOutdated(pod, &task, spec, r.crossRepoLists(), r.PilotRead) {
 		if busy, err := r.runInProgress(ctx, &task); err != nil {
 			return ctrl.Result{}, err
 		} else if !busy {
-			logger.Info("replacing agent pod, its resources changed", "pod", pod.Name)
+			logger.Info("replacing agent pod, its resources, companion token or service account changed", "pod", pod.Name)
 			if err := r.Delete(ctx, pod); client.IgnoreNotFound(err) != nil {
 				return ctrl.Result{}, err
 			}
@@ -247,7 +250,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 					break
 				}
 			}
-			newPod := buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project))
+			newPod := buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project), r.PilotRead)
 			// Pilots stay outside the fit check, as outside the queue.
 			if task.Spec.Type != aiv1.TaskTypeCoordinate {
 				if ok, msg, node := r.roomCheck(ctx, &task, pvc, newPod); !ok {

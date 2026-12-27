@@ -56,6 +56,12 @@ func main() {
 	flag.StringVar(&crossRepoNever, "cross-repo-never-projects", "", "Comma separated GitLab projects that are never a companion repository, even when --cross-repo-allowed-projects names them: full paths or globs ('*' within a segment, '**' across segments). Their content must stay out of agent pods.")
 	var crossRepoPathLimits string
 	flag.StringVar(&crossRepoPathLimits, "cross-repo-path-limits", "", `JSON list of {"project": full path or glob, "paths": [gitignore-style patterns]}: a companion change in a matching project may touch only the union of the matching entries' paths. No pattern may match .gitlab-ci.yml, .gitlab/ or the whole tree. Empty: companions may change the whole tree except the runner's fixed guard.`)
+	var pilotReadNamespaces, agentNamespaces string
+	var pilotRead controller.PilotClusterRead
+	flag.StringVar(&pilotReadNamespaces, "pilot-cluster-read-namespaces", "", "Comma separated namespaces whose pods, pod logs and events the pilot may read: the agent namespaces and the operator's. It needs --agent-namespaces, --operator-namespace and --agent-service-account. Empty: the pilot does not read the cluster.")
+	flag.StringVar(&agentNamespaces, "agent-namespaces", "", "Comma separated namespaces that host AgentProjects and have the pilot's service account, <agent-service-account>-pilot.")
+	flag.StringVar(&pilotRead.OperatorNamespace, "operator-namespace", "", "The namespace the operator runs in.")
+	flag.StringVar(&pilotRead.ServiceAccount, "agent-service-account", "", "The service account of the agent pods. Only the pilots of AgentProjects that use it get the account that may read the cluster.")
 	var selfProject string
 	flag.StringVar(&selfProject, "self-project", "", "Full path of the GitLab project this operator is built from (e.g. my-group/ai-operator). A companion of one of its merge requests lands once this operator runs a release that contains the merge. Empty: that project's companions follow the tag rule like any other.")
 	var lessonsOperatorProject string
@@ -116,6 +122,11 @@ func main() {
 		os.Exit(1)
 	}
 	planCfg.CrossRepoAllowed, planCfg.CrossRepoNever, planCfg.CrossRepoPathLimits = projectList(crossRepoAllowed), projectList(crossRepoNever), pathLimits
+	pilotRead.Namespaces, pilotRead.AgentNamespaces = projectList(pilotReadNamespaces), projectList(agentNamespaces)
+	if err := pilotRead.Validate(); err != nil {
+		setupLog.Error(err, "invalid cluster read configuration of the pilot")
+		os.Exit(1)
+	}
 	switch aiv1.LogLevel(agentLogLevel) {
 	case aiv1.LogLevelDebug, aiv1.LogLevelInfo, aiv1.LogLevelError:
 	default:
@@ -286,6 +297,7 @@ func main() {
 		CrossRepoAllowed:     projectList(crossRepoAllowed),
 		CrossRepoNever:       projectList(crossRepoNever),
 		CrossRepoPathLimits:  pathLimits,
+		PilotRead:            pilotRead,
 		Logs:                 podLogs,
 		NodeFit:              nodeFit,
 	}).SetupWithManager(mgr); err != nil {
