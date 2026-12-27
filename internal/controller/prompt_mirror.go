@@ -348,7 +348,7 @@ func answeredVia(a *aiv1.PromptAnswer) string {
 // when, "" when it waits for an owner.
 func answerAtLine(p aiv1.Prompt) string {
 	o := p.Recommended()
-	if p.State != aiv1.PromptOpen || p.AnswerAt == nil || o == nil {
+	if p.State != aiv1.PromptOpen || p.AnswerAt == nil || p.AnswerLapsed || o == nil {
 		return ""
 	}
 	return fmt.Sprintf("⏳ Unless an owner answers first, the operator takes **%s** at %s.\n\n", o.ID, timefmt.UTCMinute(p.AnswerAt.Time))

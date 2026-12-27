@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +23,13 @@ import (
 // A prompt with a recommended option does not wait forever: once no owner
 // answered it for spec.pilot.answerAfter, the operator takes that option,
 // within the limits of waitsForOwner. The prompt says so first (answerAt), and
-// every poll checks the limits again, also right before it answers.
+// every poll checks the limits again, also right before it answers. The time
+// counts once: an answer that could not be taken then has lapsed
+// (answerLapsed) and is an owner's, whatever happens later.
+
+// takeGrace is how long after its time an answer is still taken when nothing
+// refused it: GitLab could not be read, or an owner's comment may be unread.
+const takeGrace = 15 * time.Minute
 
 // waitsForOwner is why only an owner answers open prompt p of holder, "" when
 // the operator may take its recommended option. coord is the pilot over holder
@@ -32,6 +39,9 @@ import (
 func waitsForOwner(spec aiv1.AgentProjectSpec, holder, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p aiv1.Prompt) string {
 	if spec.Pilot.AnswerAfterOf() == 0 {
 		return "pilot.answerAfter is 0"
+	}
+	if p.AnswerLapsed {
+		return "its announced answer was not taken"
 	}
 	switch p.Source.Kind {
 	case aiv1.PromptNeedsInput:
@@ -137,7 +147,8 @@ func openQuestions(task *aiv1.AgentTask) []aiv1.Prompt {
 // after, and never sooner than after from now when that is over already (a
 // prompt from before the upgrade, or a "/pilot go"). A time once announced
 // only moves later. The questions of a run share the time of the newest.
-// waits is why a prompt waits for an owner, which clears it.
+// waits is why a prompt waits for an owner, which clears it; the time of a
+// lapsed answer stays.
 func (r *AgentProjectReconciler) announceAnswers(ctx context.Context, holder *aiv1.AgentTask, after time.Duration, waits func(aiv1.Prompt) string) error {
 	now := r.now()
 	var asked time.Time
@@ -147,6 +158,9 @@ func (r *AgentProjectReconciler) announceAnswers(ctx context.Context, holder *ai
 		}
 	}
 	next := func(p aiv1.Prompt) *metav1.Time {
+		if p.AnswerLapsed {
+			return p.AnswerAt
+		}
 		if waits(p) != "" || p.PostedAt == nil {
 			return nil
 		}
@@ -291,8 +305,9 @@ func (r *AgentProjectReconciler) takeAnswers(ctx context.Context, spec aiv1.Agen
 // takePromptAnswers announces and takes the recommended options of the open
 // prompts of st, a milestone's spec task or the Queue task, before runAccepted
 // runs their actions. An option with an action that no longer applies is not
-// taken: its prompt stays open, for another spec.pilot.answerAfter. coord is
-// the pilot of st; nil: there is none, and every prompt waits for an owner.
+// taken: it lapses, which hands its problem over (handOver). One that GitLab
+// could not be asked about is tried again on the next poll. coord is the pilot
+// of st; nil: there is none, and every prompt waits for an owner.
 // While unread, an owner may have answered or stopped the pilot already: it
 // announces only.
 func (r *AgentProjectReconciler) takePromptAnswers(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
@@ -328,15 +343,12 @@ func (r *AgentProjectReconciler) takePromptAnswers(ctx context.Context, gl gitla
 		}
 		errs := r.checkAccepted(ctx, gl, project, spec, st, coord, tasks, &opened, o.Actions, "")
 		if err := errors.Join(errs...); err != nil {
+			if !slices.ContainsFunc(errs, func(err error) bool { return err != nil && !readFailed(err) }) {
+				logger.Info("the recommended answer is not taken yet: GitLab could not be read", "option", o.ID, "error", err.Error())
+				continue
+			}
 			logger.Info("the recommended answer is not taken: an action no longer applies", "option", o.ID, "error", err.Error())
-			if err := r.patchPrompts(ctx, st, func(list []aiv1.Prompt) []aiv1.Prompt {
-				for i := range list {
-					if q := &list[i]; q.ID == p.ID && !q.State.Closed() {
-						q.AnswerAt = &metav1.Time{Time: r.now().Add(after)}
-					}
-				}
-				return list
-			}); err != nil {
+			if err := r.lapseAnswers(ctx, st, func(q aiv1.Prompt) bool { return q.ID == p.ID }); err != nil {
 				return err
 			}
 			continue
@@ -348,4 +360,45 @@ func (r *AgentProjectReconciler) takePromptAnswers(ctx context.Context, gl gitla
 		logger.Info("no owner answered in time", "option", o.ID, "taken", answered, "reply", reply)
 	}
 	return nil
+}
+
+// lapseAnswers marks the answers of the open prompts of holder that which
+// picks as lapsed. It writes only a change.
+func (r *AgentProjectReconciler) lapseAnswers(ctx context.Context, holder *aiv1.AgentTask, which func(aiv1.Prompt) bool) error {
+	lapses := func(q aiv1.Prompt) bool {
+		return !q.State.Closed() && q.AnswerAt != nil && !q.AnswerLapsed && which(q)
+	}
+	if !slices.ContainsFunc(holder.Status.Prompts, lapses) {
+		return nil
+	}
+	return r.patchPrompts(ctx, holder, func(list []aiv1.Prompt) []aiv1.Prompt {
+		for i := range list {
+			if q := &list[i]; lapses(*q) {
+				q.AnswerLapsed = true
+				log.FromContext(ctx).Info("prompt: the recommended answer lapsed, an owner answers", "task", holder.Name, "prompt", q.ID, "at", q.AnswerAt)
+			}
+		}
+		return list
+	})
+}
+
+// lapseOverdue lapses the answers of holder that no poll took for takeGrace. It
+// runs after the steps that take them, also the first poll after a downtime.
+func (r *AgentProjectReconciler) lapseOverdue(ctx context.Context, holder *aiv1.AgentTask) error {
+	now := r.now()
+	return r.lapseAnswers(ctx, holder, func(q aiv1.Prompt) bool {
+		return now.Sub(q.AnswerAt.Time) >= takeGrace && delivery(holder.Spec.Source.PromptAnswers, q.ID) == nil
+	})
+}
+
+// readFailed reports whether err says that GitLab could not be read, not what
+// it says: any failed call except for something that does not exist.
+func readFailed(err error) bool {
+	var status *gitlab.Error
+	if errors.As(err, &status) {
+		return !gitlab.IsNotFound(status)
+	}
+	var paced *gitlab.PacedError
+	var network net.Error // also a deadline
+	return errors.As(err, &paced) || errors.As(err, &network) || errors.Is(err, context.Canceled)
 }

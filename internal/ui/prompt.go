@@ -110,7 +110,7 @@ func promptView(p aiv1.Prompt, owner bool, target PromptTarget) PromptView {
 	v := PromptView{ID: p.ID, Kind: p.Source.Kind, Question: p.Question, Context: p.Context, Options: []PromptOptionView{},
 		AllowFreeText: p.AllowFreeText, State: state, IssueIID: p.Source.IssueIID, MRIID: p.Source.MRIID, Task: p.Source.Task,
 		PostedAt: p.PostedAt, ClosedAt: p.ClosedAt, ClosedReason: p.ClosedReason, ClosedBy: p.ClosedBy, ReplacedBy: p.ReplacedBy, CanAnswer: owner && !state.Closed(), Target: target}
-	if !state.Closed() {
+	if !state.Closed() && !p.AnswerLapsed {
 		v.AnswerAt = p.AnswerAt
 	}
 	for _, o := range p.Options {

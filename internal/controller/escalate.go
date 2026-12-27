@@ -32,7 +32,9 @@ func (a *autopilot) escalate(ctx context.Context) error {
 		return nil
 	}
 	held, heads, ok := a.spentHolds()
-	if !ok || a.asked(held) || slices.ContainsFunc(held, a.lastLookDue) {
+	if !ok || a.asked(held) || slices.ContainsFunc(held, func(it *aiv1.AutopilotItem) bool {
+		return lastLookDue(a.spec, a.st, a.pilotTask, a.tasks[it.IID], a.triesOf(it), it.IID, string(it.Hold.Kind), now)
+	}) {
 		return nil
 	}
 	if e := a.ap.Escalation; e != nil && e.PausedAt.Equal(a.ap.PausedAt) && e.Heads == heads {
@@ -63,28 +65,6 @@ func (a *autopilot) asked(held []*aiv1.AutopilotItem) bool {
 				p.State == aiv1.PromptAnswered && p.PostedAt != nil && last != nil && !p.PostedAt.Before(last))
 		})
 	})
-}
-
-// lastLookDue reports whether the pilot has yet to look at held item it after
-// its last try: the try has not ended, or the look is not handed over, not over
-// or not put to the owners.
-func (a *autopilot) lastLookDue(it *aiv1.AutopilotItem) bool {
-	t := a.triesOf(it)
-	if t.Seq == 0 || t.Count < a.spec.Pilot.MaxTriesPerProblem {
-		return false
-	}
-	if !tryOver(a.spec, a.st, a.tasks[it.IID], t, it.IID, string(it.Hold.Kind), a.r.now()) {
-		return true
-	}
-	coord := a.pilotTask
-	look := func(key string) bool {
-		return strings.Contains(key, fmt.Sprintf("/%d/", it.IID)) && strings.HasSuffix(key, againKey("", t.Seq))
-	}
-	if i := slices.IndexFunc(coord.Spec.Source.PilotEvents, func(ev aiv1.PilotEvent) bool { return look(ev.Key) }); i >= 0 &&
-		coord.Spec.Source.PilotEvents[i].Request > coord.Status.Run.ObservedRunRequest {
-		return true
-	}
-	return !slices.ContainsFunc(coord.Status.Pilot.Events, look) || len(coord.Status.Pilot.Proposed) > 0
 }
 
 // triesOf are the pilot's tries on the problem of held item it.

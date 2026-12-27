@@ -102,6 +102,11 @@ func TestPromptViewAnswerAtAndTimeout(t *testing.T) {
 	if v.AnswerAt == nil || !v.AnswerAt.Equal(&at) {
 		t.Errorf("open prompt answerAt = %v, want %v", v.AnswerAt, at)
 	}
+	open.AnswerLapsed = true
+	if v := promptView(open, true, PromptTarget{}); v.AnswerAt != nil {
+		t.Errorf("a lapsed answer is still announced for %v", v.AnswerAt)
+	}
+	open.AnswerLapsed = false
 
 	closed := open
 	closed.State, closed.ClosedAt = aiv1.PromptAnswered, &posted

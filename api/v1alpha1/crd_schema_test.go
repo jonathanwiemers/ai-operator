@@ -269,12 +269,12 @@ func TestPromptSchema(t *testing.T) {
 	}
 	// The operator took the recommended option: no owner, and since when.
 	obj, errs := crd.admit(prompt(func(p map[string]any) {
-		p["answerAt"], p["closedBy"], p["answeredInWords"] = "2026-11-04T12:00:00Z", "operator", true
+		p["answerAt"], p["closedBy"], p["answeredInWords"], p["answerLapsed"] = "2026-11-04T12:00:00Z", "operator", true, true
 		p["answer"] = map[string]any{"optionID": "A", "by": "", "at": "2026-11-04T12:00:00Z", "via": AnsweredViaTimeout, "after": "2h"}
 	}))
 	if len(errs) > 0 {
 		t.Errorf("an answer via timeout is rejected: %v", errs)
-	} else if p := obj["status"].(map[string]any)["prompts"].([]any)[0].(map[string]any); p["answerAt"] == nil || p["answeredInWords"] != true || p["answer"].(map[string]any)["after"] != "2h" {
+	} else if p := obj["status"].(map[string]any)["prompts"].([]any)[0].(map[string]any); p["answerAt"] == nil || p["answeredInWords"] != true || p["answerLapsed"] != true || p["answer"].(map[string]any)["after"] != "2h" {
 		t.Errorf("answerAt and after are kept: %v", p)
 	}
 	for via, ok := range map[string]bool{AnsweredViaTimeout: true, "slack": false} {

@@ -9089,6 +9089,13 @@ export interface Prompt {
    */
   answerAt?: string;
   /**
+   * AnswerLapsed: AnswerAt passed and the operator did not take the
+   * recommended option, e.g. because it no longer applied. It never takes it
+   * later: the prompt waits for an owner.
+   * +optional
+   */
+  answerLapsed?: boolean;
+  /**
    * +optional
    */
   closedAt?: string;

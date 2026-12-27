@@ -19,12 +19,28 @@ import (
 // syncProblems brings status.problems of st, an autopilot milestone's spec
 // task or the Queue task, up to date (problemRecord.next). It runs at the end
 // of a poll, when the holds, prompts and tries are known, and writes only a
-// change. pilot is st's, nil without one.
-func (r *AgentProjectReconciler) syncProblems(ctx context.Context, mh *aiv1.MainHealthStatus, st, pilot *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask) error {
-	rec := problemRecord{st: st, tasks: tasks, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
+// change. pilot is st's, nil without one. Answers that are overdue lapse first
+// (lapseOverdue).
+func (r *AgentProjectReconciler) syncProblems(ctx context.Context, spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, st, pilot *aiv1.AgentTask,
+	tasks map[int64]*aiv1.AgentTask) error {
+	rec := problemRecord{spec: spec, st: st, pilot: pilot, tasks: tasks, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
 		now: metav1.NewTime(r.now().Truncate(time.Second))} // as the API server stores it
+	if rec.mainRed {
+		rec.redIssue = mh.IssueIID
+	}
 	if pilot != nil {
 		rec.tries = pilotTries(pilot)
+	}
+	holders := []*aiv1.AgentTask{st}
+	for _, iid := range rec.open() {
+		if t := tasks[iid]; t != nil {
+			holders = append(holders, t)
+		}
+	}
+	for _, h := range holders {
+		if err := r.lapseOverdue(ctx, h); err != nil {
+			return fmt.Errorf("the overdue answers of %s: %w", h.Name, err)
+		}
 	}
 	if equality.Semantic.DeepEqual(rec.next(), st.Status.Problems) {
 		return nil
@@ -39,8 +55,8 @@ func (r *AgentProjectReconciler) syncProblems(ctx context.Context, mh *aiv1.Main
 }
 
 // noteOwnerActed records on the open problem iid of st that an owner acted on
-// it, which is progress. The tries say it too (restartTries), but only with a
-// pilot.
+// it, which is progress and takes back its hand-over. The tries say it too
+// (restartTries), but only with a pilot.
 func (r *AgentProjectReconciler) noteOwnerActed(ctx context.Context, st *aiv1.AgentTask, iid int64) {
 	at := func(ps []aiv1.ProblemStatus) int {
 		return slices.IndexFunc(ps, func(p aiv1.ProblemStatus) bool { return p.IssueIID == iid })
@@ -51,7 +67,7 @@ func (r *AgentProjectReconciler) noteOwnerActed(ctx context.Context, st *aiv1.Ag
 	now := metav1.NewTime(r.now())
 	if err := r.patchTaskStatus(ctx, st, func(s *aiv1.AgentTaskStatus) error {
 		if i := at(s.Problems); i >= 0 {
-			s.Problems[i].OwnerActedAt, s.Problems[i].LastProgressAt = &now, now
+			ownerActedOn(&s.Problems[i], now)
 		}
 		return nil
 	}); err != nil {
@@ -59,13 +75,25 @@ func (r *AgentProjectReconciler) noteOwnerActed(ctx context.Context, st *aiv1.Ag
 	}
 }
 
+// noteOwnerAnswered is noteOwnerActed for the problems of st that an owner's
+// answer to prompt q does something about.
+func (r *AgentProjectReconciler) noteOwnerAnswered(ctx context.Context, st *aiv1.AgentTask, q aiv1.Prompt) {
+	for _, e := range slices.Clone(st.Status.Problems) {
+		if answerActsOn(e, q) {
+			r.noteOwnerActed(ctx, st, e.IssueIID)
+		}
+	}
+}
+
 // problemRecord makes the entries of status.problems of st.
 type problemRecord struct {
-	st      *aiv1.AgentTask
-	tasks   map[int64]*aiv1.AgentTask // the implement tasks by issue
-	tries   map[string]aiv1.PilotTries
-	mainRed bool
-	now     metav1.Time
+	spec      aiv1.AgentProjectSpec
+	st, pilot *aiv1.AgentTask           // pilot is nil without one
+	tasks     map[int64]*aiv1.AgentTask // the implement tasks by issue
+	tries     map[string]aiv1.PilotTries
+	mainRed   bool
+	redIssue  int64 // the issue of the red default branch
+	now       metav1.Time
 }
 
 // next are the entries as of now: those of the open problems, which keep
@@ -86,10 +114,19 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 			e = aiv1.ProblemStatus{IssueIID: iid, OpenedAt: p.now, LastProgressAt: p.now}
 		}
 		e.Kind = problem.Kind(p.st, p.tasks[iid], iid)
-		if h := p.progressHash(iid); h != e.ProgressHash || p.moves(iid) {
+		h := p.progressHash(iid)
+		if e.Kind != was.Kind || runsOf(h) != runsOf(e.ProgressHash) {
+			e.LeftByOwner = false
+		}
+		if h != e.ProgressHash || p.moves(iid) {
 			e.ProgressHash, e.LastProgressAt = h, p.now
 		}
 		p.answers(&e)
+		if why := p.handOver(e); why == "" {
+			clearHandOver(&e)
+		} else if e.HandedOverAt == nil {
+			e.HandedOverAt, e.HandedOverFor = p.now.DeepCopy(), why
+		}
 		e.FitSummary()
 		out = append(out, e)
 	}
@@ -181,18 +218,19 @@ func taskMoves(t *aiv1.AgentTask) bool {
 
 // progressHash hashes what counts as progress on iid when it changes, for 0
 // of every issue. The kind and the reason of a hold or pause are left out:
-// another kind of trouble keeps the times, and a reason can contain ages.
+// another kind of trouble keeps the times, and a reason can contain ages. The
+// runs and pushes have a hash of their own in it (runsOf).
 func (p problemRecord) progressHash(iid int64) string {
-	var b strings.Builder
+	var b, runs strings.Builder
 	p.writeTries(&b, iid)
 	items := p.items()
 	if iid == 0 {
 		// Not the default branch's head: other work moves it all the time.
 		fmt.Fprintf(&b, "milestone red %t\n", p.mainRed)
-		writeRun(&b, p.st)
+		writeRun(&runs, &b, p.st)
 	} else {
 		items = slices.DeleteFunc(slices.Clone(items), func(it aiv1.AutopilotItem) bool { return it.IID != iid })
-		writeRun(&b, p.tasks[iid]) // also of an issue in no queue
+		writeRun(&runs, &b, p.tasks[iid]) // also of an issue in no queue
 	}
 	for _, it := range items {
 		fmt.Fprintf(&b, "%d %s !%d %s %t", it.IID, it.State, it.MergeRequestIID, it.RebasedFrom, it.StartAnyway)
@@ -202,10 +240,16 @@ func (p problemRecord) progressHash(iid int64) string {
 		b.WriteString("\n")
 		if iid == 0 {
 			p.writeTries(&b, it.IID)
-			writeRun(&b, p.tasks[it.IID])
+			writeRun(&runs, &b, p.tasks[it.IID])
 		}
 	}
-	return hashString(b.String())
+	return hashString(runs.String()) + "-" + hashString(b.String())
+}
+
+// runsOf is the part of a progressHash that only a new run or push changes.
+func runsOf(hash string) string {
+	runs, _, _ := strings.Cut(hash, "-")
+	return runs
 }
 
 // writeTries writes how often the pilot tried iid or an owner acted on it, of
@@ -220,19 +264,20 @@ func (p problemRecord) writeTries(b *strings.Builder, iid int64) {
 	fmt.Fprintf(b, "tries %d\n", n)
 }
 
-// writeRun writes t's runs, pushed heads and pipelines.
-func writeRun(b *strings.Builder, t *aiv1.AgentTask) {
+// writeRun writes t's runs and pushed heads to runs and its pipelines to b.
+func writeRun(runs, b *strings.Builder, t *aiv1.AgentTask) {
 	if t == nil {
 		return
 	}
 	run := t.Status.Run
-	fmt.Fprintf(b, "run %d %d %d %s", t.Spec.RunRequest, run.ActiveRunRequest, run.ObservedRunRequest, run.PushedSHA)
+	fmt.Fprintf(runs, "run %d %d %d %s", t.Spec.RunRequest, run.ActiveRunRequest, run.ObservedRunRequest, run.PushedSHA)
 	if c := run.Checkpoint; c != nil {
-		fmt.Fprintf(b, " saved %s", c.SHA)
+		fmt.Fprintf(runs, " saved %s", c.SHA)
 	}
 	for _, c := range run.CompanionList() {
-		fmt.Fprintf(b, " %s %s", c.Project, c.PushedSHA)
+		fmt.Fprintf(runs, " %s %s", c.Project, c.PushedSHA)
 	}
+	runs.WriteString("\n")
 	if ci := t.Status.CI; ci != nil {
 		fmt.Fprintf(b, " ci %s %d", ci.State, ci.PipelineID)
 		for _, c := range ci.CompanionList() {
@@ -243,7 +288,8 @@ func writeRun(b *strings.Builder, t *aiv1.AgentTask) {
 }
 
 // answers counts the answers to the prompts about e as progress, and those of
-// an owner as their action. They have a time of their own: hashed, a prompt
+// an owner as their action; "Do nothing" about the problem, an option without
+// actions, leaves it to them. They have a time of their own: hashed, a prompt
 // that leaves the bounded list would look like progress.
 func (p problemRecord) answers(e *aiv1.ProblemStatus) {
 	count := func(q aiv1.Prompt) {
@@ -255,11 +301,13 @@ func (p problemRecord) answers(e *aiv1.ProblemStatus) {
 			e.LastProgressAt = at
 		}
 		if q.Answer.By != "" && (e.OwnerActedAt == nil || e.OwnerActedAt.Before(&at)) {
-			e.OwnerActedAt = &at
+			ownerActedOn(e, at)
+			o := q.Option(q.Answer.OptionID)
+			e.LeftByOwner = o != nil && len(o.Actions) == 0 && aboutProblem(*e, q)
 		}
 	}
 	for _, q := range p.st.Status.Prompts {
-		if q.Source.IssueIID == e.IssueIID {
+		if answerActsOn(*e, q) {
 			count(q)
 		}
 	}

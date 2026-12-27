@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -654,8 +656,8 @@ func TestQueuePromptClosesWithItsCause(t *testing.T) {
 	}
 }
 
-// An option that does not apply at the time leaves the prompt open, announced
-// again; a proposal that expires before is not announced.
+// An option that does not apply at the time leaves the prompt open and hands its
+// problem over to the owners, whose answer it is from then on; a proposal that expires before is not announced.
 func TestTimedPromptThatCannotBeAnswered(t *testing.T) {
 	e := newAnswerEnv(t)
 	pass := timedClock(e)
@@ -665,9 +667,21 @@ func TestTimedPromptThatCannotBeAnswered(t *testing.T) {
 	e.reconcile()
 	pass(2 * time.Hour)
 	e.reconcile()
-	if p := e.prompt(specTaskName, "Q1"); p.State != aiv1.PromptOpen || p.AnswerAt == nil || p.AnswerAt.Sub(e.r.now()) != 2*time.Hour {
-		t.Fatalf("open, for another 2 h: %+v", p)
+	due := e.r.now()
+	want := func(what string) {
+		t.Helper()
+		if p := e.prompt(specTaskName, "Q1"); p.State != aiv1.PromptOpen || p.AnswerAt == nil || !p.AnswerAt.Time.Equal(due) || !p.AnswerLapsed {
+			t.Fatalf("%s: open, with the time that passed: %+v", what, p)
+		}
+		if p := e.problemOn(specTaskName, 0); p.HandedOverFor != aiv1.HandOverOwnersChoice || p.HandedOverAt == nil || !p.HandedOverAt.Time.Equal(due) {
+			t.Fatalf("%s: handed over at once: %+v", what, p)
+		}
 	}
+	want("due")
+	e.flakyAgain(40, 950) // the action applies now, but the owners were asked
+	pass(3 * time.Hour)
+	e.reconcile()
+	want("later")
 	coord := e.pilot()
 	for _, tr := range pilotTries(&coord) {
 		if tr.Count != 0 {
@@ -685,6 +699,127 @@ func TestTimedPromptThatCannotBeAnswered(t *testing.T) {
 	e.reconcile()
 	if p := e.prompt(specTaskName, "Q2"); p.State != aiv1.PromptOpen || p.AnswerAt != nil {
 		t.Fatalf("it expires in an hour, so nothing is announced: %+v", p)
+	}
+}
+
+// A lapsed answer stays an owner's: neither their action on the problem nor
+// one that applies again brings it back.
+func TestLapsedAnswerIsNotTakenAfterAnOwnerActed(t *testing.T) {
+	e := newAnswerEnv(t)
+	pass := timedClock(e)
+	e.flakyIssue(40, 1)
+	st := e.task(specTaskName)
+	e.addPrompt(st, st, flakyPrompt())
+	e.reconcile()
+	pass(2 * time.Hour)
+	e.reconcile()
+	e.wantHandOver("it did not apply", specTaskName, 0, aiv1.HandOverOwnersChoice)
+	e.flakyAgain(40, 950) // it applies now
+	e.gl.AddNote(e.autopilot().TrackingIssueIID, alice, "/agent pause")
+	pass(time.Minute)
+	e.reconcile()
+	e.gl.AddNote(e.autopilot().TrackingIssueIID, alice, "/agent resume")
+	for range 3 {
+		pass(time.Hour)
+		e.reconcile()
+	}
+	e.r.noteOwnerActed(e.ctx, e.task(specTaskName), 0)
+	e.wantHandOver("an owner acted", specTaskName, 0, "")
+	pass(time.Minute)
+	e.reconcile()
+	e.wantHandOver("the poll after", specTaskName, 0, "")
+	if p := e.prompt(specTaskName, "Q1"); p.State != aiv1.PromptOpen || !p.AnswerLapsed || e.gl.Issues[40].Milestone != nil {
+		t.Fatalf("nothing runs, the prompt stays open: %+v", p)
+	}
+	if n := promptNotes(e, e.autopilot().TrackingIssueIID); len(n) == 0 || strings.Contains(n[0].Body, "Unless an owner answers first") {
+		t.Fatalf("the comment announces nothing any more: %+v", n)
+	}
+	if r := e.deskCommand(301, "alice@example.com", answerBody("Q1", "A")); !strings.HasPrefix(r, "Q1 answered") {
+		t.Fatalf("an owner still can: %q", r)
+	}
+}
+
+// GitLab not answering is no refusal: the answer is taken once it does, or
+// lapses after takeGrace.
+func TestTimedAnswerWaitsForGitLab(t *testing.T) {
+	start := func(t *testing.T) (*projectEnv, func(time.Duration)) {
+		e := newAnswerEnv(t)
+		pass := timedClock(e)
+		e.flakyIssue(40, 2)
+		st := e.task(specTaskName)
+		e.addPrompt(st, st, flakyPrompt())
+		e.reconcile()
+		e.gl.ListNoteErrors = map[int64]error{40: &gitlab.Error{StatusCode: 502}}
+		pass(2 * time.Hour)
+		e.reconcile()
+		if p := e.prompt(specTaskName, "Q1"); p.State != aiv1.PromptOpen || p.AnswerLapsed {
+			t.Fatalf("tried again later: %+v", p)
+		}
+		e.wantHandOver("not yet", specTaskName, 0, "")
+		return e, pass
+	}
+	t.Run("it answers", func(t *testing.T) {
+		e, pass := start(t)
+		e.gl.ListNoteErrors = nil
+		pass(time.Minute)
+		e.reconcile()
+		if p := e.prompt(specTaskName, "Q1"); p.State != aiv1.PromptAnswered || p.Answer.Via != aiv1.AnsweredViaTimeout {
+			t.Fatalf("taken: %+v", p)
+		}
+	})
+	t.Run("it does not", func(t *testing.T) {
+		e, pass := start(t)
+		pass(takeGrace)
+		e.reconcile()
+		e.wantHandOver("after the grace", specTaskName, 0, aiv1.HandOverOwnersChoice)
+		e.gl.ListNoteErrors = nil
+		pass(time.Minute)
+		e.reconcile()
+		if p := e.prompt(specTaskName, "Q1"); p.State != aiv1.PromptOpen || !p.AnswerLapsed {
+			t.Fatalf("the owners were asked: %+v", p)
+		}
+	})
+}
+
+// The clock can pass the time between the step that takes answers and the end
+// of the poll: the next poll takes it, for a question as for a prompt.
+func TestAnswerDueAtTheEndOfAPollIsNotLost(t *testing.T) {
+	e, _ := newLooseRunEnv(t, 0)
+	e.reconcile()
+	pass := timedClock(e)
+	e.gl.SetLabels(350, "agent::needs-input") // as the runner does
+	e.ask(350, recommendedDraft("keep the old API?"))
+	e.reconcile()
+	sync := func() {
+		t.Helper()
+		qt, pilot := e.queue(), e.queuePilot()
+		if err := e.r.syncProblems(e.ctx, e.project().Spec.WithDefaults(), nil, qt, pilot, map[int64]*aiv1.AgentTask{350: e.implTaskOf(350)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(2 * time.Hour)
+	sync()
+	e.wantHandOver("due", queueTaskName, 350, "")
+	pass(takeGrace)
+	sync()
+	e.wantHandOver("no poll took it", queueTaskName, 350, aiv1.HandOverOwnersChoice)
+	runs := e.implTaskOf(350).Spec.RunRequest
+	e.reconcile()
+	if q := e.implTaskOf(350).Status.Prompts[0]; q.State != aiv1.PromptOpen || !q.AnswerLapsed || e.implTaskOf(350).Spec.RunRequest != runs {
+		t.Fatalf("the question is an owner's: %+v", q)
+	}
+}
+
+func TestReadFailed(t *testing.T) {
+	for want, errs := range map[bool][]error{
+		true:  {fmt.Errorf("getting: %w", &gitlab.Error{StatusCode: 502}), &gitlab.PacedError{}, fmt.Errorf("x: %w", context.DeadlineExceeded), context.Canceled},
+		false: {fmt.Errorf("getting: %w", &gitlab.Error{StatusCode: 404}), errors.New("#40 is closed")},
+	} {
+		for _, err := range errs {
+			if readFailed(err) != want {
+				t.Errorf("%v: want %v", err, want)
+			}
+		}
 	}
 }
 
@@ -777,6 +912,9 @@ func TestPromptAnsweredInWordsWaits(t *testing.T) {
 			}
 			runs := e.implTaskOf(1).Spec.RunRequest
 			e.deskText(301, "alice@example.com", textBody("Q1", "don't retry, the branch is wrong"))
+			if p := e.problemOn(specTaskName, 0); p.OwnerActedAt == nil || p.HandedOverAt != nil {
+				t.Fatalf("their words are an owner's action: %+v", p)
+			}
 			if res != nil {
 				e.refine(301, *res)
 			} else {

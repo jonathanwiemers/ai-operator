@@ -77,6 +77,7 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		reply, queued, err := r.queueRefine(ctx, coord, p, who, msg, cmd.Text)
 		if queued {
 			said()
+			r.noteOwnerAnswered(ctx, st, p)
 		}
 		return reply, queued, err
 	}
@@ -137,13 +138,14 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		did.By = store.CaseByOperator
 		r.acted(st, p.Source.IssueIID, did)
 	} else {
-		r.ownerActed(ctx, st, coord, p.Source.IssueIID, did)
+		did.By = store.CaseByOwner
+		r.acted(st, p.Source.IssueIID, did)
+		r.noteOwnerAnswered(ctx, st, p)
+		r.ownerRestartsTries(ctx, st, coord, p.Source.IssueIID, did.Action)
 	}
 	if !taken && p.Source.Kind == aiv1.PromptMainHealth && p.Source.IssueIID != 0 {
 		// What the pilot tried on the branch may count against the milestone.
-		if err := r.restartTries(ctx, st, coord, 0); err != nil {
-			log.FromContext(ctx).Info("the pilot's tries on the default branch do not start again", "prompt", p.ID, "error", err.Error())
-		}
+		r.ownerRestartsTries(ctx, st, coord, 0, did.Action)
 	}
 	accepted := aiv1.PilotProposal{Prompt: p.ID, Summary: label, Actions: slices.Clone(o.Actions), AcceptedBy: who, Source: p.Source.Key,
 		State: aiv1.PilotState(st, tasks, o.Actions), Trigger: p.Source.IssueIID}

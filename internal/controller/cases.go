@@ -137,7 +137,8 @@ func caseKey(p store.ProjectKey, sc store.CaseScope, kind string, since time.Tim
 // st, the milestone's spec task or the Queue task; for an issue without
 // either st is nil and a has its project and milestone. a brings its Key,
 // Actor, Action and Hint, and the same Key for a command that is applied
-// again. Every owner's action goes through here, once it was applied: it also
+// again. Every owner's action goes through here, once it was applied, but for an
+// answer to a prompt, which may be about no problem (answerPrompt): it also
 // starts the pilot's tries on the issue again (restartTries) and is progress on
 // the open problem (noteOwnerActed). coord is the
 // poll's copy of the pilot, nil when it has none.
@@ -145,8 +146,14 @@ func (r *AgentProjectReconciler) ownerActed(ctx context.Context, st, coord *aiv1
 	a.By = store.CaseByOwner
 	r.acted(st, iid, a)
 	r.noteOwnerActed(ctx, st, iid)
+	r.ownerRestartsTries(ctx, st, coord, iid, a.Action)
+}
+
+// ownerRestartsTries is restartTries after an owner's action, which counts also
+// when it fails.
+func (r *AgentProjectReconciler) ownerRestartsTries(ctx context.Context, st, coord *aiv1.AgentTask, iid int64, action string) {
 	if err := r.restartTries(ctx, st, coord, iid); err != nil {
-		log.FromContext(ctx).Info("the pilot's tries do not start again after an owner's action", "issue", iid, "action", a.Action, "error", err.Error())
+		log.FromContext(ctx).Info("the pilot's tries do not start again after an owner's action", "issue", iid, "action", action, "error", err.Error())
 	}
 }
 

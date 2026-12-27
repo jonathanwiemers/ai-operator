@@ -231,6 +231,11 @@ type Prompt struct {
 	// nothing once the prompt is closed.
 	// +optional
 	AnswerAt *metav1.Time `json:"answerAt,omitempty"`
+	// AnswerLapsed: AnswerAt passed and the operator did not take the
+	// recommended option, e.g. because it no longer applied. It never takes it
+	// later: the prompt waits for an owner.
+	// +optional
+	AnswerLapsed bool `json:"answerLapsed,omitempty"`
 	// +optional
 	ClosedAt *metav1.Time `json:"closedAt,omitempty"`
 	// ClosedReason is why the prompt closed.
@@ -497,7 +502,7 @@ func TakenByOperator(after *metav1.Duration) string {
 
 // OptionsDigest is a short digest of what the GitLab comment shows of the
 // options: id, label, detail, recommended and fromAnswer of each, in
-// order, and AnswerAt when it is set. Actions are not shown, so they are
+// order, and AnswerAt while the operator answers then. Actions are not shown, so they are
 // left out.
 func (p Prompt) OptionsDigest() string {
 	type shown struct {
@@ -509,7 +514,7 @@ func (p Prompt) OptionsDigest() string {
 		list[i] = shown{o.ID, o.Label, o.Detail, o.Recommended, o.FromAnswer}
 	}
 	b, _ := json.Marshal(list) // strings and bools: it cannot fail
-	if p.AnswerAt != nil {
+	if p.AnswerAt != nil && !p.AnswerLapsed {
 		b = p.AnswerAt.UTC().AppendFormat(b, time.RFC3339)
 	}
 	sum := sha256.Sum256(b)

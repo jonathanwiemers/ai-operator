@@ -569,12 +569,12 @@ func (ph pilotPhase) run(ctx context.Context) {
 	// The record of the open problems, now that the holds, prompts and tries
 	// of this poll are known.
 	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
-		if err := r.syncProblems(ctx, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks); err != nil {
+		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
 	if qt := ph.queueTask; qt != nil {
-		if err := r.syncProblems(ctx, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks); err != nil {
+		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
