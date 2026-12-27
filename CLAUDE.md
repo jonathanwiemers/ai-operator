@@ -18,9 +18,16 @@
   change Go (without `-race`) and with `-race` in the nightly pipeline. After changing
   Markdown or a `docs/….md` ref, also run `go test ./internal/docscheck/`
   (links, anchors, page caps); a change to docs only needs no other tests.
-  After changing Go code, also run `make deadcode` and `make vulncheck`;
-  both must print no finding, as the CI `check` job blocks on them
-  (`mise run check` runs all its steps locally). After changing the web
+  As the last step after changing Go code, `api/` types, `internal/ui`
+  views or the chart, run `git add -A && mise run check`. It is the CI
+  `check` job: gofmt, vet, drift, build, deadcode, vulncheck and helm-lint,
+  with the failed steps named at the end. Stage first: the `drift` step
+  regenerates the files and then runs `git diff --exit-code`, so with
+  unstaged changes it always fails on your own edits. Once everything is
+  staged, a diff it prints is a generated file that was out of date: keep
+  the regenerated file, stage it and run `mise run check drift` again.
+  Staging is not committing. After a later fix, repeat only the steps it can
+  affect, e.g. `mise run check vet deadcode`. After changing the web
   UI (`web/`): `make ui` (type-check and build), `cd web && npm run knip`
   (unused files, exports and dependencies; blocking in CI) and `make
   ui-e2e-journey` (the browser checks merge requests run; a new check of
