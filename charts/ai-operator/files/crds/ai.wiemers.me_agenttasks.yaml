@@ -5167,11 +5167,6 @@ spec:
                               Project is the companion as the cluster's list names it, or as the plan
                               wrote it when it is not listed.
                             type: string
-                          target:
-                            description: |-
-                              Target: Project is one of the project's companion projects, so a repo
-                              line on the milestone would give it.
-                            type: boolean
                         required:
                         - project
                         type: object

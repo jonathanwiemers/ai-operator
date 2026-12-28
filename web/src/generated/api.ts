@@ -3586,12 +3586,6 @@ export interface MissingCompanion {
    * wrote it when it is not listed.
    */
   project: string;
-  /**
-   * Target: Project is one of the project's companion projects, so a repo
-   * line on the milestone would give it.
-   * +optional
-   */
-  target?: boolean;
 }
 /**
  * AutopilotPhase is the state of an autopilot milestone.

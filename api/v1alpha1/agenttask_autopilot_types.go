@@ -47,10 +47,6 @@ type MissingCompanion struct {
 	// Project is the companion as the cluster's list names it, or as the plan
 	// wrote it when it is not listed.
 	Project string `json:"project"`
-	// Target: Project is one of the project's companion projects, so a repo
-	// line on the milestone would give it.
-	// +optional
-	Target bool `json:"target,omitempty"`
 }
 
 // AutopilotPhase is the state of an autopilot milestone.
