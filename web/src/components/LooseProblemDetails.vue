@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue'
 import type { ChatCommand } from '../chatState'
-import { offersResume, queueFixes, type QueueProblem } from '../looseIssues'
+import { absTime } from '../format'
+import { useNow } from '../live'
+import { handOverIn, offersResume, queueFixes, type QueueRow } from '../looseIssues'
 import LooseProblemHistory from './LooseProblemHistory.vue'
 import ProblemFacts from './ProblemFacts.vue'
 import ProblemSummary from './ProblemSummary.vue'
@@ -9,15 +11,17 @@ import PromptCard from './PromptCard.vue'
 
 // LooseProblemDetails is what the Loose issues tab knows about a problem of the
 // queue, below what is wrong: the summary with its fixes, the queue's Resume,
-// the facts, the open questions answered in place, and the History. take: the
-// user may act on the queue; without it no button to act shows. sending: the
+// the facts, the open questions answered in place, what the operator does next
+// and when it hands over, and the History. take: the user may act on the queue; without it no button to act shows. sending: the
 // key of the command on its way. On a phone each way to act is 44 px high.
-defineProps<{ namespace: string; name: string; problem: QueueProblem; take: boolean; sending: string }>()
+defineProps<{ namespace: string; name: string; problem: QueueRow; take: boolean; sending: string }>()
 const emit = defineEmits<{ command: [cmd: ChatCommand, key: string] }>()
+
+const now = useNow()
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-2 max-tablet:[&_[data-prompt-option]]:min-h-11" data-loose-details>
+  <div class="grid min-w-0 gap-2 max-tablet:[&_[data-prompt-option]]:min-h-11 max-tablet:[&_[data-prompt]_[type=submit]]:min-h-11" data-loose-details>
     <ProblemSummary
       v-if="problem.report"
       :report="problem.report"
@@ -39,6 +43,8 @@ const emit = defineEmits<{ command: [cmd: ChatCommand, key: string] }>()
     />
     <ProblemFacts v-if="problem.facts" :namespace="namespace" :name="name" :facts="problem.facts" />
     <PromptCard v-for="q in problem.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" :facts="problem.facts" />
+    <p v-if="problem.next" class="muted m-0 min-w-0 wrap-anywhere" data-loose-next-step>{{ problem.next }}</p>
+    <time v-if="problem.handOverAt" class="w-fit" :datetime="problem.handOverAt" :title="absTime(problem.handOverAt)" data-loose-hand-over>{{ handOverIn(problem.handOverAt, now) }}</time>
     <LooseProblemHistory v-if="problem.iid && problem.report" :namespace="namespace" :name="name" :iid="problem.iid" />
   </div>
 </template>

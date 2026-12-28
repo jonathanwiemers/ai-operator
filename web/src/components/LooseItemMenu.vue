@@ -24,6 +24,7 @@ const items = computed((): DropdownMenuItem[] =>
       variant="outline"
       size="xs"
       icon="i-lucide-ellipsis"
+      class="justify-center max-tablet:min-h-11 max-tablet:min-w-11"
       :loading="sending.endsWith(`:${item.iid}`)"
       :aria-label="`Actions for #${item.iid}`"
       :data-loose-menu="item.iid"

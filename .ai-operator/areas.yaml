@@ -145,7 +145,7 @@ areas:
       - internal/ui/handling.go
       - web/src/pilotCommandLine.ts
       - web/src/problemSummary.ts
-      - web/src/components/LooseHandling.vue
+      - web/src/components/LooseQueue.vue
       - web/src/components/ProblemSummary.vue
       - web/src/components/LoosePilotChat.vue
       - web/src/components/cockpit

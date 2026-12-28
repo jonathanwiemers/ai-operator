@@ -134,7 +134,7 @@ export async function open(page: Page, baseURL: string | undefined, s: Server, a
 export const showView = (page: Page, name: 'Queue' | 'Add issues' | 'Done' | 'Pilot') =>
   page.locator('[data-loose-view-switch]').getByRole('tab', { name: new RegExp(`^${name}`) }).click()
 // row is the one element of an issue on the tab, whichever view and section it is in.
-// The queue's rows have the anchor in a cell, the problems' cards on themselves.
+// A row of Done has the anchor in a cell, one of the queue on itself.
 export const row = (page: Page, iid: number) => page.locator(`tr:has(#loose-${iid}), #loose-${iid}:not(tr *)`)
 export const sync = (page: Page) => page.evaluate(() => (window as unknown as { __change: () => void }).__change())
 // settled: the server has seen every request the page sent before.

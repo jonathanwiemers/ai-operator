@@ -63,11 +63,10 @@ for (const width of [375, 1280]) {
 
     // Queue has them in the order they were ticked.
     await showView(page, 'Queue')
-    const next = page.locator('[data-loose-section="next"]')
-    await expect(next.locator('tbody tr')).toHaveCount(3)
-    await expect(next.locator('[data-loose-place]')).toHaveText(['1', '2', '3'])
-    await expect(next.locator('tbody tr').nth(1).locator('#loose-350')).toBeVisible()
-    await expect(next.locator('tbody tr').nth(2).locator('#loose-421')).toBeVisible()
+    const next = page.locator('[data-loose-state="next"]')
+    await expect(next.locator('[data-loose-line]')).toHaveText([/^1st in line/, /^2nd in line/, /^3rd in line/])
+    await expect(next.nth(1)).toHaveAttribute('id', 'loose-350')
+    await expect(next.nth(2)).toHaveAttribute('id', 'loose-421')
 
     // Drop #190 from its ⋯ menu.
     await row(page, 190).getByRole('button', { name: 'Actions for #190' }).click()

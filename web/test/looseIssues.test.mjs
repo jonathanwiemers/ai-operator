@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { commandLabel } from '../src/chatState.ts'
-import { answerToast, doingText, filterIssues, finishedRows, handOverIn, itemActions, markQueued, offersResume, ownersNote, queueFixes, queueNeeds, rowOf, selectionOrder, takeCommand, tryText, unfinishedIIDs } from '../src/looseIssues.ts'
+import { answerToast, doingText, filterIssues, finishedRows, handOverIn, itemActions, markQueued, offersResume, opens, ownersNote, ownRows, queueFixes, queueRows, rowLine, selectionOrder, takeCommand, unfinishedIIDs } from '../src/looseIssues.ts'
 import { projectTabFromRoute, projectTabsFor } from '../src/streamTabs.ts'
 
 test('projectTabsFor: Loose issues after the Cockpit only with the flag', () => {
@@ -52,12 +52,6 @@ test('finishedRows: newest first by the merge or the leave, without a time last'
   ]
   assert.deepEqual(finishedRows(list).map((x) => x.iid), [4, 6, 1, 5, 2])
   assert.equal(list[0].iid, 1)
-})
-
-test("queueNeeds: an issue with a row of its own in the queue keeps the anchor there", () => {
-  const items = [{ iid: 2, title: '', webURL: '', state: 'Merged', section: 'finished' }, { iid: 3, title: '', webURL: '', state: 'Active', section: 'onIt' }]
-  const { handling } = needsOf({ items, reports: [report(2, {}, { section: 'finished' }), report(3, {})], prompts: [prompt('Q1', { issueIID: 2, answerAt })] })
-  assert.deepEqual(handling.map((r) => [r.key, r.anchor]), [['3', 'loose-3'], ['Q1', undefined]])
 })
 
 test('itemActions: resume held, drop unfinished, merge an active pushed head', () => {
@@ -228,89 +222,163 @@ const report = (issueIID, record, over = {}) => ({
 })
 const over = { handedOverAt: '2026-12-28T10:30:00Z', handedOverFor: 'triesUsed' }
 const answerAt = '2026-12-28T12:00:00Z'
-const needsOf = (v) => queueNeeds({ items: [], problems: [], reports: [], prompts: [], proposals: [], ...v })
-const short = (list) => list.map((p) => [p.iid, p.anchor, p.what, p.prompts.map((q) => q.id)])
+const view = (v) => ({ items: [], problems: [], reports: [], prompts: [], ...v })
+const rowsOf = (v) => queueRows(view(v))
+const ownOf = (v) => ownRows(view(v))
+const issueItem = (iid, section, more = {}) => ({ iid, title: `Title ${iid}`, webURL: `https://gl/${iid}`, state: 'Active', section, ...more })
+const at = (time) => `2026-12-28T${time}:00Z`
 
-test('queueNeeds: by section; what an owner left, a pause and a question of a finished issue do not count', () => {
-  const facts = { iid: 3, issue: { iid: 3, title: 'Facts 3', url: 'https://gl/3' } }
-  const n = needsOf({
-    queue: { ...queue, phase: 'Paused', pausedReason: 'paused by @ada' },
+test('queueRows: each state in its order, ties and missing times in queue order', () => {
+  const rows = rowsOf({
     items: [
-      { iid: 3, title: 'Three', webURL: 'https://gl/x', state: 'Active', section: 'needsYou' },
-      { iid: 6, title: 'Six', webURL: 'https://gl/6', state: 'Merged', section: 'finished' },
-      { iid: 8, title: 'Eight', webURL: 'https://gl/8', state: 'Active', section: 'onIt' },
+      issueItem(1, 'next', { state: 'Pending' }),
+      issueItem(2, 'working'),
+      issueItem(3, 'onIt'),
+      issueItem(4, 'onIt'),
+      issueItem(5, 'onIt'),
+      issueItem(6, 'onIt'),
+      issueItem(7, 'needsYou'),
+      issueItem(8, 'needsYou'),
+      issueItem(9, 'needsYou'),
+      issueItem(10, 'needsYou'),
+      issueItem(11, 'needsYou'),
+      issueItem(12, 'needsYou'),
+      issueItem(13, 'finished', { state: 'Merged' }),
+      issueItem(14, 'finished', { state: 'Merged' }),
+      issueItem(15, 'working'),
+      issueItem(16, 'next', { state: 'Pending' }),
+      issueItem(17, 'needsYou'),
     ],
-    problems: [facts],
     reports: [
-      report(1, undefined),
-      report(2, {}, { trying: 'Retry lint' }),
-      report(3, over, { prompts: ['Q3'] }),
-      report(4, { ...over, leftByOwner: true }),
-      report(5, over, { prompts: ['Q5'] }),
-      // The section decides, not handedOverAt.
-      report(7, over, { section: 'onIt' }),
+      report(3, {}),
+      report(4, {}, { handOverAt: at('13:00') }),
+      report(5, {}, { handOverAt: at('12:30') }),
+      report(7, { ...over, leftByOwner: true, handedOverAt: at('08:00') }),
+      report(8, { ...over, handedOverAt: at('11:00') }),
+      report(9, { ...over, handedOverAt: at('09:00') }),
+      // Its problem has no hand-over time: since it was opened.
+      report(11, {}, { section: 'needsYou', openedAt: at('10:00') }),
+      report(12, { ...over, handedOverAt: at('11:00') }),
+      report(14, over, { section: 'finished' }),
     ],
     prompts: [
-      prompt('Q3', { issueIID: 3 }),
-      prompt('Q5', { issueIID: 5, answerAt }),
-      prompt('Q6', { issueIID: 6, kind: 'revisit' }),
-      prompt('Q8', { issueIID: 8, answerAt, postedAt: '2026-12-28T11:00:00Z' }),
-      prompt('Q0', { issueIID: 9, state: 'answered' }),
-      prompt('Q10', { issueIID: 10 }),
-      prompt('Q11', { issueIID: 10, answerAt }),
+      prompt('Q6', { issueIID: 6, answerAt, postedAt: at('07:00') }),
+      prompt('Q10b', { issueIID: 10, postedAt: at('10:45') }),
+      // The oldest question that waits for an owner counts, not a timed one.
+      prompt('Q10a', { issueIID: 10, postedAt: at('10:30') }),
+      prompt('Q10t', { issueIID: 10, answerAt, postedAt: at('06:00') }),
+      prompt('Q13', { issueIID: 13, kind: 'revisit', postedAt: at('05:00') }),
+      prompt('Q17', { issueIID: 17 }),
+      prompt('Q2', { issueIID: 2, state: 'answered' }),
     ],
-    proposals: [{ id: 3, summary: 'Retry #421' }],
   })
-  assert.deepEqual(short(n.problems), [
-    [3, 'loose-3', 'What 3', ['Q3']],
-    [5, 'loose-5', 'What 5', ['Q5']],
-    // An issue has one card for all its questions.
-    [10, 'loose-10', '', ['Q10', 'Q11']],
+  assert.deepEqual(rows.map((r) => [r.iid, r.state, r.since?.slice(11, 16)]), [
+    [9, 'needsYou', '09:00'],
+    [11, 'needsYou', '10:00'],
+    [10, 'needsYou', '10:30'],
+    [8, 'needsYou', '11:00'],
+    [12, 'needsYou', '11:00'],
+    [17, 'needsYou', undefined],
+    [13, 'needsYou', '05:00'],
+    [7, 'left', '08:00'],
+    [5, 'onIt', '10:00'],
+    [4, 'onIt', '10:00'],
+    [3, 'onIt', '10:00'],
+    [6, 'onIt', '07:00'],
+    [2, 'working', undefined],
+    [15, 'working', undefined],
+    [1, 'next', undefined],
+    [16, 'next', undefined],
   ])
-  assert.equal(n.problems[0].title, 'Facts 3')
-  assert.equal(n.problems[0].url, 'https://gl/3')
-  assert.equal(n.problems[0].facts, facts)
-  assert.equal(n.count, 4)
-  assert.deepEqual(short(n.others), [
-    [0, 'loose-0', 'paused by @ada', []],
-    [6, undefined, '', ['Q6']],
-    [4, 'loose-4', 'What 4', []],
-  ])
-  // Newest first.
-  assert.deepEqual(short(n.handling), [
-    [8, 'loose-8', 'Q8?', ['Q8']],
-    [7, 'loose-7', 'What 7', []],
-    [2, 'loose-2', 'What 2', []],
-    [1, 'loose-1', 'What 1', []],
-  ])
-  assert.deepEqual(n.handling.map((r) => r.answerAt), [answerAt, undefined, undefined, undefined])
-  assert.equal(n.handling[2].trying, 'Retry lint')
-  assert.equal(n.handling[0].title, 'Eight')
-  assert.deepEqual(needsOf({}), { problems: [], proposals: [], others: [], count: 0, handling: [] })
+  assert.deepEqual(rows.filter((r) => r.place).map((r) => [r.iid, r.place]), [[1, 1], [16, 2]])
+  assert.deepEqual(rows.filter((r) => !opens(r)).map((r) => r.iid), [2, 15, 1, 16])
+  // The row of a finished issue is in Done, with the anchor.
+  assert.deepEqual(rows.filter((r) => r.anchor !== `loose-${r.iid}`).map((r) => [r.iid, r.anchor]), [[13, undefined]])
+  assert.deepEqual(rowsOf({}), [])
 })
 
-test("queueNeeds: the paused queue has one card, its problem's when there is one, with one way to resume", () => {
-  const paused = { ...queue, phase: 'Paused', pausedReason: 'The budget is used up' }
+test('queueRows: a problem and all questions of an issue share one row', () => {
+  const facts = { iid: 3, issue: { iid: 3, title: 'Facts 3', url: 'https://gl/x' } }
+  const rows = rowsOf({
+    items: [issueItem(3, 'onIt'), issueItem(4, 'onIt')],
+    problems: [facts],
+    reports: [report(3, {}, { prompts: ['Q1', 'Q3'], trying: 'Retry lint' })],
+    // Q3 names no issue: the problem it acts on has it.
+    prompts: [prompt('Q1', { issueIID: 3 }), prompt('Q2', { issueIID: 3, kind: 'revisit' }), prompt('Q3'), prompt('Q4', { issueIID: 4, answerAt }), prompt('Q5', { issueIID: 4, answerAt })],
+  })
+  assert.deepEqual(rows.map((r) => [r.key, r.title, r.url, r.prompts.map((p) => p.id)]), [
+    ['3', 'Facts 3', 'https://gl/x', ['Q1', 'Q2', 'Q3']],
+    ['4', 'Title 4', 'https://gl/4', ['Q4', 'Q5']],
+  ])
+  assert.equal(rows[0].facts, facts)
+})
+
+test('queueRows: the section decides, not the hand-over; an issue the queue does not list goes by its questions', () => {
+  const rows = rowsOf({ items: [issueItem(7, 'onIt')], reports: [report(7, over, { section: 'onIt' })], prompts: [prompt('Q8', { issueIID: 8 }), prompt('Q9', { issueIID: 9, answerAt })] })
+  assert.deepEqual(rows.map((r) => [r.iid, r.state]), [[8, 'needsYou'], [7, 'onIt'], [9, 'onIt']])
+})
+
+test('rowLine: what happens with an issue in each state', () => {
+  const now = Date.parse(answerAt)
+  const line = (v, i = 0) => Object.values(rowLine(rowsOf(v)[i], now))
+  const onIt = (more) => line({ items: [issueItem(1, 'onIt')], reports: [report(1, {}, { what: 'The job `unit` fails.', ...more })] })
+  const t = { used: 2, max: 3, action: 'rebase', at: at('11:56') }
+  assert.deepEqual(onIt({ try: { ...t, running: true } }), ['The job `unit` fails.', 'Try 2 of 3: rebase, running for 4 min'])
+  assert.deepEqual(onIt({ try: t }), ['The job `unit` fails.', 'Try 2 of 3: rebase, 4 min ago'])
+  assert.deepEqual(onIt({ try: { used: 1, max: 3, running: true } }), ['The job `unit` fails.', 'Try 1 of 3: running'])
+  assert.deepEqual(onIt({ try: { used: 1, max: 3 } }), ['The job `unit` fails.', 'Try 1 of 3'])
+  assert.deepEqual(onIt({ trying: 'the pilot looks into it', what: 'CI is red' }), ['CI is red.', 'The pilot looks into it'])
+  assert.deepEqual(onIt({ what: 'CI is red' }), ['CI is red', ''])
+  // The question the operator answers, and when.
+  assert.deepEqual(line({ prompts: [prompt('Q1', { issueIID: 1, question: 'Right place?', answerAt: at('13:30') })] }), ['Right place?', 'The operator answers in 1 h 30 min'])
+  // A problem with timed questions: the try, and when the next one is answered.
+  const asks = (more, ...times) => {
+    const prompts = times.map((time, i) => prompt(`Q${i}`, { issueIID: 1, answerAt: time && at(time) }))
+    return line({ reports: [report(1, {}, { what: 'CI is red', prompts: prompts.map((q) => q.id), ...more })], prompts })
+  }
+  assert.deepEqual(asks({ try: { ...t, running: true } }, '13:30', '12:20'), ['CI is red.', 'Try 2 of 3: rebase, running for 4 min. The operator answers in 20 min'])
+  assert.deepEqual(asks({ trying: 'The pilot asks.' }, '12:20'), ['CI is red.', 'The pilot asks. The operator answers in 20 min'])
+  assert.deepEqual(asks({}, undefined, '12:20'), ['CI is red.', 'The operator answers in 20 min'])
+  assert.deepEqual(asks({}, undefined), ['CI is red', ''])
+  // Needs you, or left: only what is wrong, else the question that waits.
+  assert.deepEqual(line({ reports: [report(1, over, { try: t, prompts: ['Q1'] })], prompts: [prompt('Q1')] }), ['What 1', ''])
+  assert.deepEqual(line({ reports: [report(1, { ...over, leftByOwner: true })] }), ['What 1', ''])
+  assert.deepEqual(line({ prompts: [prompt('Q2', { issueIID: 1, answerAt }), prompt('Q1', { issueIID: 1 })] }), ['Q1?', ''])
+  assert.deepEqual(line({ items: [issueItem(1, 'working', { doing: { wait: 'ci' } })] }), ['', 'Waits for CI'])
+})
+
+test('rowLine: the place in line, who took the issue and when', () => {
+  const now = Date.parse(answerAt)
+  const taken = (more) => rowLine(rowsOf({ items: [issueItem(1, 'next', more)] })[0], now).then
+  assert.equal(taken({ takenBy: '@ada', takenAt: at('11:40') }), '1st in line. Taken by ada, 20 min ago')
+  assert.equal(taken({ takenBy: 'ada via the Desk', takenAt: '2026-12-25T12:00:00Z' }), '1st in line. Taken by ada via the Desk, 3 days ago')
+  assert.equal(taken({ takenBy: '@ada' }), '1st in line. Taken by ada')
+  assert.equal(taken({ takenAt: at('11:40') }), '1st in line. Taken 20 min ago')
+  const many = rowsOf({ items: Array.from({ length: 112 }, (_, i) => issueItem(i + 1, 'next')) }).map((r) => rowLine(r, now).then.split(' ')[0])
+  assert.deepEqual([1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 101, 111].map((n) => many[n - 1]), ['1st', '2nd', '3rd', '4th', '10th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th'])
+})
+
+test("ownRows: the queue's problem, its questions and its pause, with one way to resume", () => {
+  const paused = { ...queue, phase: 'Paused', pausedReason: 'The budget is used up', pausedAt: at('09:00') }
   const fix = (command) => ({ ...over, summary: { what: 'x', by: 'operator', at: answerAt, fixes: [{ text: 'Resume', command }] } })
-  const [pause] = needsOf({ queue: paused }).others
-  assert.deepEqual([pause.key, offersResume(pause)], ['pause', true])
-
-  const own = needsOf({ queue: paused, reports: [report(0, over)] })
-  assert.deepEqual([own.others, own.problems.map((p) => [p.key, offersResume(p)]), own.count], [[], [['0', true]], 1])
-  const [fixed] = needsOf({ queue: paused, reports: [report(0, fix('/agent resume'))] }).problems
+  const short = (rows) => rows.map((r) => [r.key, r.anchor, r.state, r.title, r.what, offersResume(r)])
+  assert.deepEqual(ownOf({ queue }), [])
+  assert.deepEqual(short(ownOf({ queue: paused })), [['pause', 'loose-0', 'needsYou', 'The queue is paused', 'The budget is used up', true]])
+  assert.equal(ownOf({ queue: paused })[0].since, at('09:00'))
+  // Its problem says it, also while the operator works on it.
+  assert.deepEqual(short(ownOf({ queue: paused, reports: [report(0, over)] })), [['0', 'loose-0', 'needsYou', 'The queue', 'What 0', true]])
+  assert.deepEqual(short(ownOf({ queue, reports: [report(0, {})] })), [['0', 'loose-0', 'onIt', 'The queue', 'What 0', false]])
+  const [fixed] = ownOf({ queue: paused, reports: [report(0, fix('/agent resume'))] })
   assert.deepEqual([queueFixes(fixed)[0].cmd, offersResume(fixed)], [{ cmd: 'resume' }, false])
-  const [asked] = needsOf({ queue: paused, reports: [report(0, over, { prompts: ['Q1'] })], prompts: [prompt('Q1')] }).problems
+  const [asked] = ownOf({ queue: paused, reports: [report(0, over, { prompts: ['Q1'] })], prompts: [prompt('Q1')] })
   assert.equal(offersResume(asked), false)
-  // The operator works on it: no card. A running queue has no pause to end.
-  assert.deepEqual(needsOf({ queue: paused, reports: [report(0, {})] }).others, [])
-  assert.equal(offersResume(needsOf({ queue, reports: [report(0, over)] }).problems[0]), false)
-})
-
-test("queueNeeds: a question that acts on a problem in work is on its row", () => {
-  const n = needsOf({ reports: [report(2, {}, { prompts: ['Q1'] })], prompts: [prompt('Q1', { kind: 'revisit', issueIID: 2 }), prompt('Q2', { issueIID: 7, answerAt }), prompt('Q4', { issueIID: 7, answerAt })] })
-  assert.deepEqual([n.problems, n.count], [[], 0])
-  assert.deepEqual(short(n.handling.filter((r) => r.iid === 2)), [[2, 'loose-2', 'What 2', ['Q1']]])
-  assert.deepEqual(n.handling.filter((r) => r.iid === 7).map((r) => [r.key, r.anchor]), [['Q2', 'loose-7'], ['Q4', undefined]])
+  // A question of no problem has its own card; the pause keeps the Resume.
+  assert.deepEqual(short(ownOf({ queue: paused, prompts: [prompt('Q1', { kind: 'revisit' }), prompt('Q2', { issueIID: 5 })] })), [
+    ['0', 'loose-0', 'needsYou', 'The queue', '', false],
+    ['pause', undefined, 'needsYou', 'The queue is paused', 'The budget is used up', true],
+  ])
+  // None of it is in the list.
+  assert.deepEqual(rowsOf({ queue: paused, reports: [report(0, over)] }), [])
 })
 
 test('queueFixes: resume and drop are buttons, other commands text; none beside a question about the problem', () => {
@@ -329,26 +397,9 @@ test('queueFixes: resume and drop are buttons, other commands text; none beside 
   assert.equal(queueFixes({ ...p, prompts: [prompt('Q1', { kind: 'revisit' })] }).length, 3)
 })
 
-test('tryText: a running try, one that is over, and without a try what the pilot does', () => {
-  const now = Date.parse('2026-12-28T12:00:00Z')
-  const t = { used: 2, max: 3, action: 'rebase', at: '2026-12-28T11:56:00Z' }
-  assert.equal(tryText({ trying: 'x', try: { ...t, running: true } }, now), 'try 2 of 3: rebase, running for 4 min')
-  assert.equal(tryText({ trying: 'x', try: t }, now), 'try 2 of 3: rebase, 4 min ago')
-  assert.equal(tryText({ trying: 'x', try: { used: 1, max: 3, running: true } }, now), 'try 1 of 3: running')
-  assert.equal(tryText({ trying: 'x', try: { used: 1, max: 3 } }, now), 'try 1 of 3')
-  assert.equal(tryText({ trying: 'The pilot looks into it' }, now), 'The pilot looks into it')
-})
-
 test('handOverIn: the time left, none without a time', () => {
   const now = Date.parse('2026-12-28T12:00:00Z')
   assert.equal(handOverIn('2026-12-28T13:20:00Z', now), 'Handed over to you in 1 h 20 min if nothing moves')
   assert.equal(handOverIn('2026-12-28T11:59:00Z', now), 'Handed over to you at the next check if nothing moves')
   assert.equal(handOverIn(undefined, now), '')
-})
-
-test('rowOf: the row of an issue link or of a question link', () => {
-  const { handling } = needsOf({ reports: [report(2, {}), report(1, {})], prompts: [prompt('Q8', { issueIID: 8, answerAt })] })
-  assert.equal(rowOf(handling, 'loose-1'), 1)
-  assert.equal(rowOf(handling, 'prompt-Q8'), 2)
-  assert.equal(rowOf(handling, 'loose-99'), -1)
 })

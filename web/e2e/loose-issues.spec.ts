@@ -3,14 +3,14 @@
 // problems and questions, the pilot's proposals, the issues in work and next,
 // and their commands. The other views are in loose-add.spec.ts and
 // loose-views.spec.ts. Run with npm run e2e (built UI, Chromium).
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ago } from './fixtures/clock'
 import { inbox } from './fixtures/rail'
+import type { LooseIssues } from '../src/generated/views'
 import { looseBoth, looseFinished, looseIssues, looseItems, loosePilot, looseThread421 } from './fixtures/loose'
 import { journeyAt } from './journey'
 import { axe, fitViewport, open, projectPath, row, serve, server, showView, sync, toast } from './loose'
 
-const sectionRows = (page: Page, name: 'working' | 'next') => page.locator(`[data-loose-section="${name}"] tbody tr`)
 const viewTabs = (page: Page) => page.locator('[data-loose-view-switch]').getByRole('tab')
 const statusLine = (page: Page) => page.locator('[data-loose-head]')
 // shown are the views on the page; a visited one stays, hidden.
@@ -150,217 +150,250 @@ test('without the take permission no action shows and a note names who may act',
   expect(s.problems).toEqual([])
 })
 
-// R6 of "a pilot for the queue": #421's hold is a problem card on top,
-// with its facts and question, the pilot's proposal, the head line and
-// the composer to the queue's pilot.
-const problemCard = (page: Page, iid: number) => page.locator(`[data-loose-problem="${iid}"]`)
-
-for (const width of [375, 1280]) {
-  test(`the queue's pilot: #421's card and the pilot's proposal@${width}`, journeyAt(width), async ({ page, baseURL }) => {
-    const s = server(loosePilot)
-    await open(page, baseURL, s, { width })
-    await expect(page.locator('[data-loose-head]')).toHaveText(/^Running\. 4 of 4 slots used, 2 by held issues\. The next issue starts when .+ dropped\.$/)
-    const card = problemCard(page, 421)
-    await expect(card).toHaveAttribute('id', 'loose-421')
-    await expect(card).toContainText('Runner timeout in the e2e job')
-    await expect(card.locator('[data-loose-cause]')).toHaveText('The job e2e of #421 runs into its 10 minute limit.')
-    await expect(card.locator('[data-fact="pipeline"]')).toContainText('pipeline #7712 failed')
-    // Without a card of the queue's own, the top of the tab is its anchor.
-    await expect(page.locator('[data-loose-needs]')).toHaveAttribute('id', 'loose-0')
-    // On a phone the card's links are at least 24 px high and wide (target-size).
-    if (width < 760) {
-      const links = await card.locator('[data-problem-facts] a, a[href$="/issues/421"]').all()
-      expect(links.length).toBeGreaterThan(3)
-      for (const link of links) {
-        const box = await link.boundingBox()
-        expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(24)
-      }
-    }
-    await expect(card.locator('#prompt-Q9')).toContainText('Retry the')
-    await expect(page.locator('#loose-P3')).toContainText('Rebase !905 onto main')
-
-    // On a phone the fixed bottom bar covers what scrolled under it, which
-    // axe's target-size counts as obscured (as in project-cockpit.spec.ts).
-    // The tab scrolls in its panel, not the document: the viewport grows
-    // until no scroll container overflows, so nothing lies under the bar.
-    if (width < 760) await fitViewport(page, width)
-    expect(await axe(page)).toEqual([])
-    expect(s.problems).toEqual([])
+// The Queue view: one list with a row per unfinished issue.
+const rows = (page: Page) => page.locator('[data-loose-row]')
+const titleOf = (page: Page, iid: number) => row(page, iid).locator('[data-loose-toggle]')
+const line = (page: Page, iid: number) => row(page, iid).locator('[data-loose-line]')
+const details = (page: Page, iid: number) => row(page, iid).locator('[data-loose-details]')
+const tabBadge = (page: Page) => page.locator('main').getByRole('navigation', { name: 'View' }).getByRole('link', { name: /^Loose issues/ }).locator('[data-slot="linkTrailingBadge"]')
+const top = async (l: Locator) => Math.round((await l.boundingBox())!.y)
+// order is each row's issue and badge, from the top.
+const order = (page: Page) => rows(page).evaluateAll((els) => els.map((e) => `#${e.getAttribute('data-loose-row')} ${e.querySelector('[data-loose-badge]')!.textContent!.trim()}`))
+// wider are the elements of the view that reach over the page's right edge.
+const wider = (page: Page) =>
+  page.locator('[data-loose-view="queue"]').evaluate((v) => {
+    const max = document.documentElement.clientWidth
+    return [...v.querySelectorAll('*')].filter((e) => !e.closest('.sr-only') && e.getBoundingClientRect().right > max + 1).length + (document.documentElement.scrollWidth > max ? 1 : 0)
   })
-}
 
-test("an Inbox entry of #421's hold opens the tab with its card in view", journeyAt(1280), async ({ page, baseURL }) => {
-  const s = server(loosePilot)
-  // The route inboxRoute gives a queue problem of #421 (inboxRoute.test.mjs).
-  await open(page, baseURL, s, { width: 1280, hash: '#loose-421' })
-  await expect(problemCard(page, 421)).toBeInViewport()
-  expect(s.problems).toEqual([])
+// four is a handed-over, a held, a running and a pending issue.
+const report46 = { ...looseIssues.reports[0]!, try: { used: 2, max: 3, action: 'rebase', at: ago(4), running: true }, next: 'The operator checks whether this try helped.', handOverAt: ago(-80) }
+const four: LooseIssues = {
+  ...loosePilot,
+  items: loosePilot.items.filter((it) => it.iid !== 131),
+  reports: [report46, loosePilot.reports[1]!],
+  proposals: [],
+}
+// handedOver is v after #46 was handed over just now.
+const handedOver = (v: LooseIssues): LooseIssues => ({
+  ...v,
+  items: v.items.map((it) => (it.iid === 46 ? { ...it, section: 'needsYou' as const } : it)),
+  reports: v.reports.map((r) =>
+    r.issueIID === 46
+      ? { ...looseIssues.reports[0]!, section: 'needsYou' as const, prompts: r.prompts, report: { ...loosePilot.reports[1]!.report!, handedOverAt: ago(0), summary: { ...loosePilot.reports[1]!.report!.summary!, fixes: [{ text: 'Resume #46', command: '/agent resume #46' }] } } }
+      : r,
+  ),
 })
 
-const handling = (page: Page) => page.locator('[data-loose-handling]')
-// Acceptance scenarios 1 and 5 of "the Loose issues tab shows what is worked on".
-for (const width of [375, 1280]) {
-  test(`each issue is in one section, a running one with its step, one that waits for CI with its pipeline@${width}`, journeyAt(width), async ({ page, baseURL }) => {
-    const s = server(loosePilot)
-    await open(page, baseURL, s, { width })
-    await expect(page.locator('[data-loose-view="queue"] h2')).toHaveText(['Needs you (2)', 'The operator is on it (1)', 'Working now', 'Up next'])
-    for (const it of s.view.items) await expect(row(page, it.iid)).toHaveCount(it.section === 'finished' ? 0 : 1)
-    await expect(sectionRows(page, 'working')).toHaveCount(2)
-    await expect(row(page, 128).locator('[data-loose-doing]')).toHaveText('Implementing')
-    await expect(row(page, 128).locator('time')).toHaveText('4 minutes ago')
-    await expect(row(page, 128).getByRole('link', { name: 'Live run of #128' })).toHaveAttribute('href', `${projectPath}/tasks/shop-128-implement?tab=live`)
-    await expect(row(page, 131).locator('[data-loose-doing]')).toHaveText('Waits for CI')
-    await expect(row(page, 131).getByRole('link', { name: 'Pipeline of #131: Running' })).toHaveAttribute('href', /pipelines\/7720$/)
-    await expect(row(page, 131).getByRole('link', { name: /^Live run/ })).toHaveCount(0)
-    await expect(sectionRows(page, 'next')).toHaveCount(1)
-    await expect(row(page, 190)).toContainText('@ada')
+// Acceptance 1 of "the Loose issues tab has one view per job".
+for (const take of [true, false]) {
+  for (const width of [375, 1280]) {
+    test(`an empty queue says so and names the last finished issue, ${take ? 'with Add issues for an owner' : 'without a button for others'}@${width}`, async ({ page, baseURL }) => {
+      const s = server({ ...loosePilot, take, items: looseItems.filter((it) => it.section === 'finished'), problems: [], reports: [], prompts: [], proposals: [] })
+      await open(page, baseURL, s, { width })
+      const empty = page.locator('[data-loose-empty]')
+      await expect(empty).toContainText('The queue is empty')
+      await expect(empty).toContainText('The last finished issue is #58 Flaky e2e: checkout timeout, merged 2 hours ago.')
+      await expect(rows(page)).toHaveCount(0)
+      await expect(page.locator('[data-loose-pilot-chat], [data-loose-view="done"], [data-loose-needs]')).toHaveCount(0)
+      expect(await wider(page)).toBe(0)
+      if (width < 760) await fitViewport(page, width)
+      expect(await axe(page)).toEqual([])
+      const add = empty.getByRole('link', { name: 'Add issues' })
+      if (take) {
+        await add.click()
+        await expect(page).toHaveURL(/\?tab=loose&view=add$/)
+        await expect(shown(page)).toHaveAttribute('data-loose-view', 'add')
+      } else await expect(add).toHaveCount(0)
+      expect(s.problems).toEqual([])
+    })
+  }
+}
 
+// Acceptance 2 and 9.
+for (const width of [375, 1280]) {
+  test(`one list: handed over, held, running and pending, the first open with its fixes@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+    const s = server(four)
+    s.needsYou = 1
+    await open(page, baseURL, s, { width })
+    await expect(rows(page)).toHaveCount(4)
+    expect(await order(page)).toEqual(['#421 Needs you', '#46 Operator on it', '#128 Working', '#190 Next'])
+    await expect(tabBadge(page)).toHaveText('1')
+    await expect(viewTabs(page).first()).toHaveText('Queue 4')
+
+    await expect(line(page, 421)).toHaveText('The job e2e of #421 runs into its 10 minute limit.')
+    await expect(line(page, 46)).toHaveText('The job unit of #46 fails. Try 2 of 3: rebase, running for 4 min')
+    await expect(line(page, 128)).toHaveText('Implementing')
+    await expect(line(page, 190)).toHaveText('1st in line. Taken by ada, 30 min ago')
+    await expect(row(page, 421).locator('time').first()).toHaveText('12 minutes ago')
+
+    await expect(titleOf(page, 421)).toHaveAttribute('aria-expanded', 'true')
+    await expect(titleOf(page, 46)).toHaveAttribute('aria-expanded', 'false')
+    await expect(details(page, 46)).toHaveCount(0)
+    await expect(page.locator('[data-loose-toggle]')).toHaveCount(2)
+    await expect(details(page, 421)).toContainText('The new image takes 6 minutes to pull on every run.')
+    await expect(details(page, 421)).toContainText('You are asked because the pilot has no tries left.')
+    await expect(details(page, 421).locator('[data-tried]')).toContainText('Retried the job e2e of #421')
+
+    // The number, the links, the menu and the fixes are not in the title's button.
+    await expect(titleOf(page, 421).locator('a, button')).toHaveCount(0)
+    await expect(titleOf(page, 421)).toHaveText('Runner timeout in the e2e job')
+    expect(await wider(page)).toBe(0)
+    const retry = details(page, 421).getByRole('button', { name: 'Retry the job' })
     if (width < 760) {
-      const wide = await page.locator('[data-loose-work]').evaluate((e) =>
-        [document.documentElement, e, ...e.querySelectorAll('*')].filter((x) => (x === e || x === document.documentElement || /auto|scroll/.test(getComputedStyle(x).overflowX)) && x.scrollWidth > x.clientWidth).length)
-      expect(wide).toBe(0)
+      for (const l of [retry, titleOf(page, 46), menuOf(page, 128), row(page, 128).getByRole('link', { name: 'Live run of #128' })]) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      // The badge is above the title, the links are below line 2.
+      expect(await top(row(page, 46).locator('[data-loose-badge]'))).toBeLessThan(await top(titleOf(page, 46)))
+      expect(await top(row(page, 46).getByRole('link', { name: '!899' }))).toBeGreaterThan(await top(line(page, 46)))
       await fitViewport(page, width)
     }
     expect(await axe(page)).toEqual([])
+    await retry.click()
+    await expect.poll(() => s.pilotPosts.map((p) => JSON.parse(p.body))).toEqual([{ cmd: 'answer', prompt: 'Q9', option: 'retry' }])
     expect(s.problems).toEqual([])
   })
 }
 
+// Acceptance 3: #46 moves over the open #190 while its title has the focus.
 for (const width of [375, 1280]) {
-  test(`both groups: what is handed over needs you, the rest is a list with a timed question to answer@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+  test(`a row that is handed over moves up; the open rows, the focus and the page stay@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+    const s = server({ ...looseBoth, reports: [looseBoth.reports[1]!, { ...report46, handOverAt: undefined }], proposals: [] })
+    // #190 was taken before #46.
+    s.view.items = [...s.view.items].sort((a, b) => Number(b.iid === 190) - Number(a.iid === 190))
+    await open(page, baseURL, s, { width })
+    await expect.poll(() => order(page)).toEqual(['#421 Needs you', '#190 Operator on it', '#46 Operator on it', '#128 Working', '#131 Working'])
+    await titleOf(page, 190).click()
+    await expect(details(page, 190)).toBeVisible()
+    await titleOf(page, 46).focus()
+    await page.setViewportSize({ width, height: 500 })
+    await row(page, 190).evaluate((e) => e.scrollIntoView({ block: 'start' }))
+    const before = await top(row(page, 190))
+    await expect(row(page, 190)).toBeInViewport()
+
+    s.needsYou = 2
+    s.view = handedOver(s.view)
+    await sync(page)
+    await expect.poll(() => order(page)).toEqual(['#421 Needs you', '#46 Needs you', '#190 Operator on it', '#128 Working', '#131 Working'])
+    await expect(tabBadge(page)).toHaveText('2')
+    expect(Math.abs((await top(row(page, 190))) - before)).toBeLessThanOrEqual(1)
+    await expect(titleOf(page, 46)).toBeFocused()
+    // It does not open by itself; the open ones stay open, also over a view change.
+    await expect(titleOf(page, 46)).toHaveAttribute('aria-expanded', 'false')
+    await showView(page, 'Done')
+    await showView(page, 'Queue')
+    for (const iid of [421, 190]) await expect(details(page, iid)).toBeVisible()
+    await titleOf(page, 46).click()
+    await details(page, 46).getByRole('button', { name: 'Resume #46' }).click()
+    await expect.poll(() => s.posts).toEqual(['{"cmd":"resume","issue":46}'])
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('a half-written answer and its focus survive the move of its row', async ({ page, baseURL }) => {
+  const revisit = { ...looseBoth.prompts[1]!, id: 'Q12', kind: 'revisit' as const, issueIID: 46, question: 'Rebase #46 by hand?' }
+  const s = server({ ...looseBoth, prompts: [...looseBoth.prompts, revisit], reports: [looseBoth.reports[1]!, { ...report46, handOverAt: undefined, prompts: ['Q12'] }] })
+  s.view.items = [...s.view.items].sort((a, b) => Number(b.iid === 190) - Number(a.iid === 190))
+  await open(page, baseURL, s, { hash: '#prompt-Q12' })
+  const box = details(page, 46).getByRole('textbox', { name: 'Answer Q12 in your words' })
+  await expect(box).toBeInViewport()
+  await box.fill('Wait for the new runner')
+  await box.press('Home')
+  s.view = handedOver(s.view)
+  await sync(page)
+  await expect.poll(async () => (await order(page)).slice(0, 3)).toEqual(['#421 Needs you', '#46 Needs you', '#190 Operator on it'])
+  await expect(box).toBeFocused()
+  await page.keyboard.type('No. ')
+  await expect(box).toHaveValue('No. Wait for the new runner')
+  // Closing the row keeps it too.
+  await titleOf(page, 46).click()
+  await expect(box).toBeHidden()
+  await titleOf(page, 46).click()
+  await expect(box).toHaveValue('No. Wait for the new runner')
+  expect(s.problems).toEqual([])
+})
+
+test('a second line that a live update makes too long opens on a tap', async ({ page, baseURL }) => {
+  const what = (n: number) => ({ ...four, reports: four.reports.map((r) => (r.issueIID === 421 ? { ...r, what: 'the job fails '.repeat(n) } : r)) })
+  const s = server(what(5))
+  await open(page, baseURL, s, { width: 375 })
+  await expect(line(page, 421)).not.toHaveAttribute('role', 'button')
+  // Two lines already, so only the text tells later that it is cut off.
+  expect(await line(page, 421).evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))).toBe(2)
+  s.view = what(30)
+  await sync(page)
+  await expect(line(page, 421)).toHaveAttribute('aria-expanded', 'false')
+  await line(page, 421).click()
+  await expect(line(page, 421)).toHaveAttribute('aria-expanded', 'true')
+  expect(s.problems).toEqual([])
+})
+
+for (const width of [375, 1280]) {
+  test(`every unfinished issue is in the list once, with its links and a question to answer@${width}`, async ({ page, baseURL }) => {
     const s = server(looseBoth)
     await open(page, baseURL, s, { width })
-    await expect(page.getByRole('heading', { name: 'Needs you (2)' })).toBeVisible()
-    await expect(page.locator('[data-loose-problem]')).toHaveCount(1)
-    const card = problemCard(page, 421)
-    await expect(card).toContainText('The new image takes 6 minutes to pull on every run.')
-    await expect(card.locator('[data-confidence]')).toHaveText('This is the likely cause. It is not certain.')
-    await expect(card.locator('[data-tried]')).toContainText('Retried the job e2e of #421')
-    await expect(card).toContainText('You are asked because the pilot has no tries left.')
-    const option = card.getByRole('button', { name: 'Retry the job' })
-    await expect(option).toBeVisible()
-    if (width < 760) expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const it of s.view.items) await expect(row(page, it.iid)).toHaveCount(it.section === 'finished' ? 0 : 1)
+    await expect(rows(page)).toHaveCount(5)
+    await expect(row(page, 131).getByRole('link', { name: 'Pipeline of #131: Running' })).toHaveAttribute('href', /pipelines\/7720$/)
+    await expect(row(page, 131).getByRole('link', { name: '!903' })).toHaveAttribute('href', /merge_requests\/903$/)
+    await expect(row(page, 131).getByRole('link', { name: '#131', exact: true })).toHaveAttribute('href', /issues\/131$/)
+    await expect(row(page, 131).getByRole('link', { name: /^Live run/ })).toHaveCount(0)
+    await expect(row(page, 128).getByRole('link', { name: 'Live run of #128' })).toHaveAttribute('href', `${projectPath}/tasks/shop-128-implement?tab=live`)
+    await expect(page.locator('#loose-P3')).toContainText('Rebase !905 onto main')
 
-    await expect(handling(page).getByRole('heading')).toHaveText('The operator is on it (2)')
-    const rows = handling(page).locator('[data-loose-row]')
-    await expect(rows.nth(0)).toContainText('Is the install guide the right place for #190?')
-    await expect(rows.nth(0).locator('[data-handling-countdown]')).toHaveText(/^The operator answers in 1\s?h/)
-    await expect(rows.nth(1)).toContainText('The job unit of #46 fails.')
-    await expect(rows.nth(1)).toContainText('The pilot looks into it')
-    await expect(rows.nth(1).getByRole('button', { name: /^(Answer now|Show the question)/ })).toHaveCount(0)
-
-    await rows.nth(0).getByRole('button', { name: /^Answer now/ }).click()
+    await expect(line(page, 190)).toHaveText('Is the install guide the right place for #190? The operator answers in 1 h 30 min')
+    await titleOf(page, 190).click()
+    expect(await wider(page)).toBe(0)
     if (width < 760) await fitViewport(page, width)
     expect(await axe(page)).toEqual([])
-    await rows.nth(0).getByRole('button', { name: 'Yes, keep it there' }).click()
+    await details(page, 190).getByRole('button', { name: 'Yes, keep it there' }).click()
     await expect.poll(() => s.pilotPosts.map((p) => JSON.parse(p.body))).toEqual([{ cmd: 'answer', prompt: 'Q10', option: 'A' }])
     expect(s.problems).toEqual([])
   })
 }
 
-// Acceptance scenarios 2, 3 and 9 of "the Loose issues tab shows what is worked
-// on": #46 is on its second try, then handed over while its row is open.
-for (const width of [375, 1280]) {
-  test(`a problem in work shows its try, then needs you once it is handed over@${width}`, journeyAt(width), async ({ page, baseURL }) => {
-    const row46 = { ...looseIssues.reports[0]!, try: { used: 2, max: 3, action: 'rebase', at: ago(4), running: true }, next: 'The operator checks whether this try helped.', handOverAt: ago(-80) }
-    const s = server({ ...looseIssues, reports: [row46] })
-    await open(page, baseURL, s, { width, hash: '#loose-46' })
-    const badge = page.locator('main').getByRole('navigation', { name: 'View' }).getByRole('link', { name: /^Loose issues/ }).locator('[data-slot="linkTrailingBadge"]')
-    const row = handling(page).locator('[data-loose-row="46"]')
-    await expect(row).toBeInViewport()
-    await expect(row.locator('[data-loose-try]')).toHaveText('try 2 of 3: rebase, running for 4 min')
-    await expect(row).toContainText('The operator checks whether this try helped.')
-    await expect(row.locator('[data-loose-hand-over]')).toHaveText('Handed over to you in 1 h 20 min if nothing moves')
-    await expect(page.locator('[data-loose-nothing]')).toHaveText('Nothing needs you.')
-    await expect(badge).toHaveCount(0)
-
-    // An opened row stays open on a live update.
-    await row.getByRole('button', { name: /^Details/ }).click()
-    await expect(row.locator('[data-loose-details]')).toBeVisible()
-    s.view = { ...s.view, reports: [{ ...row46, try: { ...row46.try, running: false } }] }
-    await sync(page)
-    await expect(row.locator('[data-loose-try]')).toHaveText('try 2 of 3: rebase, 4 min ago')
-    await expect(row.locator('[data-loose-details]')).toBeVisible()
-    await expect(row.getByRole('button', { name: 'History of #46' })).toBeVisible()
-
-    const over = { ...loosePilot.reports[1]!.report!, summary: { ...loosePilot.reports[1]!.report!.summary!, fixes: [{ text: 'Resume #46', command: '/agent resume #46' }] } }
-    s.needsYou = 1
-    s.view = {
-      ...s.view,
-      items: s.view.items.map((it) => (it.iid === 46 ? { ...it, section: 'needsYou' as const } : it)),
-      reports: [{ ...looseIssues.reports[0]!, section: 'needsYou', report: over }],
-    }
-    await sync(page)
-    const card = problemCard(page, 46)
-    await expect(card).toContainText('The new image takes 6 minutes to pull on every run.')
-    await expect(page.getByRole('heading', { name: 'Needs you (1)' })).toBeVisible()
-    await expect(handling(page)).toHaveCount(0)
-    await expect(badge).toHaveText('1')
-    // The link from before the hand-over leads to the card now.
-    await page.reload()
-    await expect(card).toBeInViewport()
-
-    // One tap on a fix, and nothing is wider than the page.
-    const fix = card.getByRole('button', { name: 'Resume #46' })
-    if (width < 760) {
-      expect((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-      const wide = await page.locator('main').evaluate((e) => [document.documentElement, e, ...e.querySelectorAll('[data-loose-needs], [data-loose-needs] *')]
-        .filter((x) => x.getBoundingClientRect().right > document.documentElement.clientWidth + 1 || x === document.documentElement && x.scrollWidth > x.clientWidth).length)
-      expect(wide).toBe(0)
-    }
-    await fix.click()
-    await expect.poll(() => s.posts).toEqual(['{"cmd":"resume","issue":46}'])
-    if (width < 760) await fitViewport(page, width)
-    expect(await axe(page)).toEqual([])
-    expect(s.problems).toEqual([])
-  })
-}
-
-test('links lead to a row of the second group, past the first 20, and open a linked question', async ({ page, baseURL }) => {
-  const more = Array.from({ length: 24 }, (_, i) => ({ ...looseBoth.reports[0]!, issueIID: 500 + i }))
-  const s = server({ ...looseBoth, reports: [...more, ...looseBoth.reports].map((r) => (r.issueIID === 46 ? { ...r, openedAt: '2020-01-01T00:00:00Z' } : r)) })
+test('an open row says what the operator does next and when it hands over', async ({ page, baseURL }) => {
+  const s = server(four)
   await open(page, baseURL, s)
-  await expect(handling(page).locator('[data-loose-row]')).toHaveCount(20)
-  await handling(page).getByRole('button', { name: 'Show older' }).click()
-  await expect(handling(page).locator('[data-loose-row]')).toHaveCount(26)
-  await page.goto(`${projectPath}?tab=loose#loose-46`)
-  await page.reload()
-  await expect(page.locator('#loose-46')).toBeInViewport()
-  await page.goto(`${projectPath}?tab=loose#prompt-Q10`)
-  await page.reload()
-  await expect(page.locator('#prompt-Q10')).toBeInViewport()
+  await titleOf(page, 46).click()
+  await expect(details(page, 46)).toContainText('The operator checks whether this try helped.')
+  await expect(details(page, 46).locator('[data-loose-hand-over]')).toHaveText('Handed over to you in 1 h 20 min if nothing moves')
+  await titleOf(page, 46).press('Enter')
+  await expect(details(page, 46)).toBeHidden()
   expect(s.problems).toEqual([])
 })
 
-test('a fix goes to the Queue task; only the second group leaves no Needs you', async ({ page, baseURL }) => {
-  const s = server({ ...looseBoth, prompts: [], proposals: [] })
-  await open(page, baseURL, s)
-  const fixes = problemCard(page, 421).locator('[data-fixes]')
-  await expect(fixes).toContainText('Raise the limit of the job in')
-  await fixes.getByRole('button', { name: 'Resume #421' }).click()
-  await expect.poll(() => s.posts.map((b) => JSON.parse(b))).toEqual([{ cmd: 'resume', issue: 421 }])
-  s.view = { ...s.view, reports: [looseBoth.reports[0]!] }
-  await sync(page)
-  await expect(page.getByRole('heading', { name: /Needs you/ })).toHaveCount(0)
-  await expect(page.locator('[data-loose-nothing]')).toHaveText('Nothing needs you.')
-  await expect(handling(page).getByRole('heading')).toHaveText('The operator is on it (1)')
+test('links lead to a row of the list, and a link to a question opens it', async ({ page, baseURL }) => {
+  const more = Array.from({ length: 24 }, (_, i) => ({ ...looseItems[0]!, iid: 500 + i }))
+  const finished = { ...looseBoth.prompts[0]!, id: 'Q13', kind: 'revisit' as const, issueIID: 58, question: 'Open #58 again?' }
+  const s = server({ ...looseBoth, items: [...more, ...looseBoth.items], prompts: [...looseBoth.prompts, finished], proposals: [] })
+  await open(page, baseURL, s, { hash: '#loose-190' })
+  await expect(rows(page)).toHaveCount(30)
+  await expect(row(page, 190)).toBeInViewport()
+  await expect(details(page, 190)).toHaveCount(0)
+  for (const [hash, target] of [['#loose-46', '#loose-46'], ['#loose-523', '#loose-523'], ['#prompt-Q10', '#prompt-Q10'], ['#prompt-Q13', '#prompt-Q13'], ['#loose-0', '[data-loose-head]']] as const) {
+    await page.goto(`${projectPath}?tab=loose${hash}`)
+    await page.reload()
+    await expect(page.locator(target)).toBeInViewport()
+    await expect(shown(page)).toHaveAttribute('data-loose-view', 'queue')
+  }
+  // The question of the finished #58 is after the other row that needs you.
+  expect((await order(page)).slice(0, 2)).toEqual(['#421 Needs you', '#58 Needs you'])
   expect(s.problems).toEqual([])
 })
 
 for (const take of [true, false]) {
-  test(`a paused queue and a left problem show uncounted, ${take ? 'with Resume for an owner' : 'without a button for others'}`, async ({ page, baseURL }) => {
+  test(`a paused queue shows above the list and a left problem in it, ${take ? 'with Resume for an owner' : 'without a button for others'}`, async ({ page, baseURL }) => {
     const reports = loosePilot.reports.map((r) => (r.issueIID === 421 ? { ...r, prompts: [], report: { ...r.report!, leftByOwner: true } } : r))
     const queue = { ...loosePilot.queue!, phase: 'Paused' as const, pausedReason: 'Paused by @ada for the <b>release</b>.' }
     const s = server({ ...loosePilot, take, queue, reports, prompts: [], proposals: [] })
     await open(page, baseURL, s, { width: 375 })
-    await expect(page.getByRole('heading', { name: /^Needs you/ })).toHaveText('Needs you')
-    await expect(page.locator('[data-loose-problem]')).toHaveCount(2)
-    const card = page.locator('[data-loose-problem]').first()
-    await expect(card).toHaveAttribute('id', 'loose-0')
+    const card = page.locator('#loose-0')
     await expect(card).toContainText('The queue is paused')
     // Untrusted: the reason has no element of its own.
+    await expect(card.locator('[data-loose-cause]')).toContainText('Paused by @ada for the release.')
     await expect(card.locator('[data-loose-cause] b')).toHaveCount(0)
-    await expect(problemCard(page, 421)).toContainText('Left by an owner')
+    expect((await order(page))[0]).toBe('#421 Left by an owner')
+    await expect(details(page, 421)).toHaveCount(0)
     const resume = card.getByRole('button', { name: 'Resume the queue' })
     if (take) {
       expect((await resume.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -374,41 +407,40 @@ for (const take of [true, false]) {
   })
 }
 
-test('the card and the row of a held issue have its ⋯ menu', async ({ page, baseURL }) => {
-  const s = server(looseBoth)
-  await open(page, baseURL, s)
-  await problemCard(page, 421).getByRole('button', { name: 'Actions for #421' }).click()
-  await expect(page.getByRole('menuitem')).toHaveText(['Resume', 'Drop', 'Merge head'])
-  await page.getByRole('menuitem', { name: 'Drop' }).click()
-  await expect.poll(() => s.posts).toEqual(['{"cmd":"drop","issue":421}'])
-  await expect(handling(page).getByRole('button', { name: 'Actions for #46' })).toBeVisible()
+test("the queue's own problem shows above the list, also while the operator works on it", async ({ page, baseURL }) => {
+  const s = server({ ...four, reports: [{ ...report46, issueIID: 0, what: 'The pilot cannot start.' }, ...four.reports] })
+  await open(page, baseURL, s, { hash: '#loose-0' })
+  const card = page.locator('#loose-0')
+  await expect(card).toBeInViewport()
+  await expect(card).toContainText('Operator on it')
+  await expect(card.locator('[data-loose-cause]')).toHaveText('The pilot cannot start. Try 2 of 3: rebase, running for 4 min')
+  await expect(card).toContainText('The operator checks whether this try helped.')
+  await expect(rows(page)).toHaveCount(4)
   expect(s.problems).toEqual([])
 })
 
-test('without the right to answer both groups keep their text and have no buttons to act', async ({ page, baseURL }) => {
+test('without the right to answer the rows keep their text and have no buttons to act', async ({ page, baseURL }) => {
   const prompts = looseBoth.prompts.map((p) => ({ ...p, canAnswer: false }))
   const s = server({ ...looseBoth, take: false, prompts: prompts.slice(1), proposals: [] })
   await open(page, baseURL, s)
-  const card = problemCard(page, 421)
-  await expect(card.locator('[data-fixes]')).toContainText('/agent resume #421')
-  await expect(card.locator('[data-fixes]').getByRole('button')).toHaveCount(0)
+  await expect(details(page, 421).locator('[data-fixes]')).toContainText('/agent resume #421')
+  await expect(details(page, 421).locator('[data-fixes]').getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
-  const row = handling(page).locator('[data-loose-row="Q10"]')
-  await row.getByRole('button', { name: /^Show the question/ }).click()
-  await expect(row.locator('#prompt-Q10')).toContainText('Yes, keep it there')
-  await expect(row.locator('[data-prompt-option]')).toHaveCount(0)
+  await titleOf(page, 190).click()
+  await expect(details(page, 190).locator('#prompt-Q10')).toContainText('Yes, keep it there')
+  await expect(details(page, 190).locator('[data-prompt-option]')).toHaveCount(0)
   expect(s.problems).toEqual([])
 })
 
-// R6 of "see your conversation with the queue's pilot": History on #421's
-// card opens its thread in the card: the hold, the pilot's act and the
-// "problem: #421" exchange, newest first, without the card's question. An
+// R6 of "see your conversation with the queue's pilot": History and chat in
+// #421's row opens its thread there: the hold, the pilot's act and the
+// "problem: #421" exchange, newest first, without the row's question. An
 // owner's message goes to the queue's pilot prefixed; others read only.
-test("History on #421's card shows its hold and the pilot's reply, and writes to the pilot", journeyAt(1280), async ({ page, baseURL }) => {
+test("History and chat in #421's row shows its hold and the pilot's reply, and writes to the pilot", journeyAt(1280), async ({ page, baseURL }) => {
   const s = server(loosePilot)
   await open(page, baseURL, s)
-  const card = problemCard(page, 421)
-  const toggle = card.getByRole('button', { name: 'History of #421' })
+  const card = row(page, 421)
+  const toggle = card.getByRole('button', { name: 'History and chat of #421' })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(card.getByRole('log', { name: 'History of #421' })).toHaveCount(0)
   await toggle.click()
@@ -435,12 +467,12 @@ test("History on #421's card shows its hold and the pilot's reply, and writes to
   expect(s.problems).toEqual([])
 })
 
-test("a non-owner reads #421's History without a text box; without history it says so", async ({ page, baseURL }) => {
+test("a non-owner reads #421's History and chat without a text box; without history it says so", async ({ page, baseURL }) => {
   const s = server({ ...loosePilot, take: false })
   s.thread421 = looseThread421(false, false)
   await open(page, baseURL, s)
-  const card = problemCard(page, 421)
-  await card.getByRole('button', { name: 'History of #421' }).click()
+  const card = row(page, 421)
+  await card.getByRole('button', { name: 'History and chat of #421' }).click()
   await expect(card.locator('[data-history-off]')).toHaveText('History is not available: the history database is not set up.')
   await expect(card.locator('[data-loose-history="421"]').getByRole('textbox')).toHaveCount(0)
   expect(s.problems).toEqual([])

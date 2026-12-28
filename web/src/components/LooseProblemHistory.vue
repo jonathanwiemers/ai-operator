@@ -14,13 +14,13 @@ import { localMessages, newestAt } from '../problemThread'
 import { useProblemSend, useProblemThread } from '../useProblemThread'
 import DeskChat from '../ui/DeskChat.vue'
 
-// LooseProblemHistory is a queue problem card's History (R6, D4 of "see
+// LooseProblemHistory is a queue problem's History and chat (R6, D4 of "see
 // your conversation with the queue's pilot"): a button that opens the
-// issue's thread under the card, closed by default. The thread is the
+// issue's thread in its row, closed by default. The thread is the
 // issue's events since it got stuck, its tasks' chat and the queue pilot's
 // "problem: #N" exchange, newest first with Show older; it loads when
 // opened and follows live events only while open. Owners (permissions.chat)
-// write to the pilot from it; the card's question stays on the card.
+// write to the pilot from it; the question stays beside it.
 const props = defineProps<{ namespace: string; name: string; iid: number }>()
 
 const open = ref(false)
@@ -57,11 +57,11 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
       color="neutral"
       variant="ghost"
       size="sm"
-      label="History"
+      label="History and chat"
       icon="i-lucide-history"
       :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-      class="-ml-2 w-fit"
-      :aria-label="`History of #${iid}`"
+      class="-ml-2 min-h-11 w-fit tablet:min-h-0"
+      :aria-label="`History and chat of #${iid}`"
     />
     <template #content>
       <div class="grid min-w-0 gap-1.5 pt-1">
