@@ -163,6 +163,42 @@ func TestLooseTakeOperatorIssueWithoutTrackingMarker(t *testing.T) {
 	e.wantItems("both join", "13:Active", "14:Pending")
 }
 
+func TestLooseTakeNeverTaken(t *testing.T) {
+	e, tracking := newLooseCommandEnv(t)
+	e.gl.AddIssue(70, "Normal")
+	tr := e.gl.AddIssue(71, "Milestone tracking", "ai-generated")
+	tr.Description = marker.TrackingIssue
+	mk := e.gl.AddIssue(72, "Pasted marker")
+	mk.Description = marker.TrackingIssue
+	e.gl.AddIssue(73, "Main red")
+	e.gl.AddIssue(74, "Fix main")
+	e.setMainHealthStatus(aiv1.MainHealthStatus{IssueIID: 73, AutoFixIssueIID: 74})
+	for _, tc := range []struct {
+		iid    int64
+		taken  bool
+		reason string
+	}{
+		{70, true, ""},
+		{tracking, false, fmt.Sprintf("#%d is a tracking issue of the operator", tracking)},
+		{71, false, "#71 is a tracking issue of the operator"},
+		{72, true, ""},
+		{73, false, "#73 is the main-red issue"},
+		{74, false, "#74 is the main-red issue"},
+	} {
+		reply := e.sayLoose(tracking, bob, fmt.Sprintf("/agent take #%d", tc.iid))
+		if tc.taken {
+			if !strings.Contains(reply, fmt.Sprintf("Taken into the loose issues queue: #%d.", tc.iid)) {
+				t.Errorf("#%d taken: %q", tc.iid, reply)
+			}
+			continue
+		}
+		if !strings.Contains(reply, "Not taken: "+tc.reason+".") {
+			t.Errorf("#%d refused: %q, want %q", tc.iid, reply, tc.reason)
+		}
+	}
+	e.wantItems("normal and marker-only join", "70:Active", "72:Pending")
+}
+
 func TestLooseTakeAgainAfterLeaving(t *testing.T) {
 	e, tracking := newLooseCommandEnv(t)
 	e.gl.AddIssue(20, "Twenty")

@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/command"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
@@ -91,7 +92,9 @@ type LooseRoundView struct {
 type LooseQueue struct {
 	Phase        aiv1.AutopilotPhase `json:"phase"`
 	PausedReason string              `json:"pausedReason,omitempty"`
-	MaxParallel  int32               `json:"maxParallel"`
+	// PausedAt is when the current pause started. Unset while the queue is not paused.
+	PausedAt    *metav1.Time `json:"pausedAt,omitempty"`
+	MaxParallel int32        `json:"maxParallel"`
 	// FrozenAt is when the freeze began: the default branch is red with
 	// mainHealth.freezeAutopilot, nothing starts or merges. Unset: not frozen.
 	FrozenAt *metav1.Time `json:"frozenAt,omitempty"`
@@ -177,6 +180,9 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 				out.Queue.Phase = st.Phase
 			}
 			out.Queue.PausedReason, out.Queue.FrozenAt = st.PausedReason, st.FrozenAt
+			if out.Queue.Phase == aiv1.AutopilotPaused {
+				out.Queue.PausedAt = st.PausedAt
+			}
 			out.Items = looseItems(ap, tasks, st.Items)
 			for i, it := range st.Items {
 				out.Items[i].Section = state.section(it.IID)
@@ -222,9 +228,9 @@ func (s *Server) looseOpenIssues(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// openLooseIssues lists the open issues without a milestone, newest first, and
-// marks those in queue, which may be nil. It answers the request itself when
-// GitLab does not return them.
+// openLooseIssues lists the open issues without a milestone that the queue
+// may take, newest first, and marks those in queue, which may be nil. It
+// answers the request itself when GitLab does not return them.
 func (s *Server) openLooseIssues(w http.ResponseWriter, r *http.Request, ap *aiv1.AgentProject, queue *aiv1.AgentTask) ([]LooseIssue, bool) {
 	gl, tok, ok := s.userGitLab(w, r, ap)
 	if !ok {
@@ -252,6 +258,9 @@ func (s *Server) openLooseIssues(w http.ResponseWriter, r *http.Request, ap *aiv
 	}
 	out := make([]LooseIssue, 0, len(issues))
 	for _, is := range issues {
+		if command.LooseRefusal(ap, is) != "" {
+			continue
+		}
 		labels := is.Labels
 		if labels == nil {
 			labels = []string{}

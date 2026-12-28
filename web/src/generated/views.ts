@@ -978,6 +978,10 @@ export interface LooseRoundView {
 export interface LooseQueue {
   phase: aiv1.AutopilotPhase;
   pausedReason?: string;
+  /**
+   * PausedAt is when the current pause started. Unset while the queue is not paused.
+   */
+  pausedAt?: string;
   maxParallel: number /* int32 */;
   /**
    * FrozenAt is when the freeze began: the default branch is red with

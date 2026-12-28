@@ -13,8 +13,8 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
+	"github.com/jonathanwiemers/ai-operator/internal/command"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
-	"github.com/jonathanwiemers/ai-operator/internal/marker"
 )
 
 // notOwnerQueue answers a command on the loose issues queue by someone who
@@ -266,16 +266,14 @@ func (a *autopilot) takeOne(ctx context.Context, iid int64, by string, at time.T
 		return "", fmt.Errorf("getting issue #%d: %w", iid, err)
 	}
 	wf := a.spec.Workflow
-	mh := a.project.Status.MainHealth
 	switch {
 	case is.State != "opened":
 		return fmt.Sprintf("#%d is closed", iid), nil
 	case is.Milestone != nil:
 		return fmt.Sprintf("#%d is in milestone %q", iid, inertLine(is.Milestone.Title, 100)), nil
-	case mh != nil && (mh.IssueIID == iid || mh.AutoFixIssueIID == iid):
-		return fmt.Sprintf("#%d is the main-red issue", iid), nil
-	case is.HasLabel(wf.GeneratedLabel) && marker.IsTrackingIssue(is.Description):
-		return fmt.Sprintf("#%d is a tracking issue of the operator", iid), nil
+	}
+	if why := command.LooseRefusal(a.project, *is); why != "" {
+		return why, nil
 	}
 	it := aiv1.AutopilotItem{IID: iid, Title: is.Title, State: aiv1.AutopilotItemPending, TakenBy: by, TakenAt: &metav1.Time{Time: at}}
 	where := fmt.Sprintf("position %d", 1+len(slices.DeleteFunc(slices.Clone(a.ap.Items), func(x aiv1.AutopilotItem) bool {

@@ -13,6 +13,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
+	"github.com/jonathanwiemers/ai-operator/internal/marker"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
 )
 
@@ -84,7 +85,7 @@ func TestLooseIssuesView(t *testing.T) {
 	if code := env.get(t, shopLoose, &v); code != http.StatusOK {
 		t.Fatalf("GET: %d", code)
 	}
-	if v.Queue == nil || v.Queue.Phase != aiv1.AutopilotRunning || v.Queue.MaxParallel != 2 || v.Queue.FrozenAt == nil {
+	if v.Queue == nil || v.Queue.Phase != aiv1.AutopilotRunning || v.Queue.MaxParallel != 2 || v.Queue.FrozenAt == nil || v.Queue.PausedAt != nil {
 		t.Fatalf("queue %+v", v.Queue)
 	}
 	if !v.Take || v.QueueTask != naming.QueueTask("shop") || len(v.OwnerSubjects) != 1 {
@@ -155,6 +156,90 @@ func TestLooseOpenIssues(t *testing.T) {
 	}
 	if v.Issues[2].Labels[0] != "ci::flaky" {
 		t.Errorf("labels %v", v.Issues[2].Labels)
+	}
+}
+
+// The open list leaves out what the queue never takes: its tracking issue,
+// a milestone's tracking issue, and the main-red issue and its fix. A
+// normal issue and one with only the marker stay.
+func TestLooseOpenIssuesNeverTaken(t *testing.T) {
+	env, fake := looseEnv(t, true)
+	withQueue(t, env, "bob@example.com")
+	fake.AddIssue(60, "Normal")
+	tr := fake.AddIssue(61, "🤖 Checkout", "ai-generated")
+	tr.Description = marker.TrackingIssue
+	mk := fake.AddIssue(62, "Pasted marker")
+	mk.Description = marker.TrackingIssue
+	fake.AddIssue(63, "Main red")
+	fake.AddIssue(64, "Fix main")
+	own := fake.AddIssue(65, "🤖 Loose issues", "ai-generated")
+	own.Description = marker.TrackingIssue
+	var ap aiv1.AgentProject
+	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: "shop"}, &ap); err != nil {
+		t.Fatal(err)
+	}
+	ap.Status.MainHealth = &aiv1.MainHealthStatus{IssueIID: 63, AutoFixIssueIID: 64}
+	if err := env.reader.Update(context.Background(), &ap); err != nil {
+		t.Fatal(err)
+	}
+	var v LooseOpen
+	if code := env.get(t, shopLooseOpen, &v); code != http.StatusOK {
+		t.Fatalf("GET: %d", code)
+	}
+	got := make([]int64, len(v.Issues))
+	for i, is := range v.Issues {
+		got[i] = is.IID
+	}
+	want := []int64{62, 60, 53, 51, 50}
+	if !slices.Equal(got, want) {
+		t.Errorf("open issues %v, want %v", got, want)
+	}
+}
+
+func TestLooseQueuePausedAt(t *testing.T) {
+	env, _ := looseEnv(t, true)
+	withQueue(t, env, "ada@example.com")
+	pausedAt := metav1.NewTime(time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC))
+	var q aiv1.AgentTask
+	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: naming.QueueTask("shop")}, &q); err != nil {
+		t.Fatal(err)
+	}
+	q.Status.Autopilot.Phase, q.Status.Autopilot.PausedAt = aiv1.AutopilotPaused, &pausedAt
+	q.Status.Autopilot.PausedReason = "paused by ada via the Desk"
+	if err := env.reader.Update(context.Background(), &q); err != nil {
+		t.Fatal(err)
+	}
+	var v LooseIssues
+	if code := env.get(t, shopLoose, &v); code != http.StatusOK {
+		t.Fatalf("GET: %d", code)
+	}
+	if v.Queue == nil || v.Queue.Phase != aiv1.AutopilotPaused || v.Queue.PausedAt == nil || !v.Queue.PausedAt.Equal(&pausedAt) {
+		t.Fatalf("paused queue %+v", v.Queue)
+	}
+	code, out := env.getJSON(t, shopLoose)
+	queue, _ := out["queue"].(map[string]any)
+	if code != http.StatusOK || queue["pausedAt"] == nil {
+		t.Errorf("paused JSON %v", out["queue"])
+	}
+
+	if err := env.reader.Get(context.Background(), client.ObjectKey{Namespace: "team-a", Name: naming.QueueTask("shop")}, &q); err != nil {
+		t.Fatal(err)
+	}
+	q.Status.Autopilot.Phase = aiv1.AutopilotRunning
+	if err := env.reader.Update(context.Background(), &q); err != nil {
+		t.Fatal(err)
+	}
+	v = LooseIssues{}
+	if code := env.get(t, shopLoose, &v); code != http.StatusOK {
+		t.Fatalf("GET running: %d", code)
+	}
+	if v.Queue == nil || v.Queue.PausedAt != nil {
+		t.Errorf("running queue still has pausedAt: %+v", v.Queue)
+	}
+	_, out = env.getJSON(t, shopLoose)
+	queue, _ = out["queue"].(map[string]any)
+	if _, ok := queue["pausedAt"]; ok {
+		t.Errorf("running JSON has pausedAt: %v", queue)
 	}
 }
 
