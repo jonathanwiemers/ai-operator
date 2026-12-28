@@ -69,14 +69,25 @@ export function takeCommand(iids: readonly number[]): ChatCommand | null {
 
 // selectionOrder keeps the ticked IIDs in the order they were ticked: the
 // IIDs of prev still selected, then the newly selected in the order of
-// rows (a "select all" ticks them top down). selected is the table's
-// selection state, keyed by IID; issues in the queue never count.
+// rows (a "select all" ticks them top down). selected is keyed by IID; issues in the queue never count.
 export function selectionOrder(prev: readonly number[], selected: Readonly<Record<string, boolean>>, rows: readonly LooseIssue[]): number[] {
   const on = (iid: number) => selected[String(iid)] === true
   const takeable = new Set(rows.filter((r) => !r.inQueue).map((r) => r.iid))
   const kept = prev.filter((iid) => on(iid) && takeable.has(iid))
   const added = rows.filter((r) => !r.inQueue && on(r.iid) && !kept.includes(r.iid)).map((r) => r.iid)
   return [...kept, ...added]
+}
+
+// unfinishedIIDs are the IIDs of the queue's unfinished items, sorted.
+export function unfinishedIIDs(items: readonly LooseItem[]): number[] {
+  return items.filter((it) => !finished(it)).map((it) => it.iid).sort((a, b) => a - b)
+}
+
+// markQueued sets inQueue on the issues that are unfinished in the queue too:
+// the queue reloads on every event, the open issues do not.
+export function markQueued(issues: readonly LooseIssue[], items: readonly LooseItem[]): LooseIssue[] {
+  const queued = new Set(unfinishedIIDs(items))
+  return issues.map((is) => (!is.inQueue && queued.has(is.iid) ? { ...is, inQueue: true } : is))
 }
 
 // filterIssues are the issues the search matches, case-insensitive: by IID

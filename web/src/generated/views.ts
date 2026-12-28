@@ -863,9 +863,9 @@ export interface LessonProject {
 // source: loose.go
 
 /**
- * LooseIssues is GET .../loose-issues: the project's loose issues queue
- * and the open issues without a milestone an owner may take into it.
- * Titles are data, rendered as text.
+ * LooseIssues is GET .../loose-issues: the project's loose issues queue. The
+ * open issues an owner may take into it are LooseOpen. Titles are data,
+ * rendered as text.
  */
 export interface LooseIssues {
   /**
@@ -876,11 +876,6 @@ export interface LooseIssues {
    * Items are the queue's issues, in queue order.
    */
   items: LooseItem[];
-  /**
-   * Issues are the open issues without a milestone, newest first, at most
-   * 500.
-   */
-  issues: LooseIssue[];
   /**
    * Take: the caller may take and drop issues (Desk command messages on
    * QueueTask): one of OwnerSubjects, with chat.
@@ -996,6 +991,14 @@ export interface LooseItem {
    * hold (ciGreenSinceHold).
    */
   ciGreenSinceHold?: boolean;
+}
+/**
+ * LooseOpen is GET .../loose-issues/open: the open issues without a milestone
+ * an owner may take into the queue, newest first, at most 500. Titles are
+ * data, rendered as text.
+ */
+export interface LooseOpen {
+  issues: LooseIssue[];
 }
 /**
  * LooseIssue is an open GitLab issue without a milestone. InQueue: it is a

@@ -37,7 +37,7 @@ func (s *Server) looseProblemThread(w http.ResponseWriter, r *http.Request) {
 		Permissions: MilestonePermissions{Chat: s.queueTake(p, ap, queue)}}
 	var items []LooseItem
 	if st := queue.Status.Autopilot; st != nil {
-		items = looseItems(ap, tasks, st.Items, nil)
+		items = looseItems(ap, tasks, st.Items)
 	}
 	for _, f := range queueProblems(projectWeb(ap), queue, tasks, items) {
 		if f.Issue.IID == iid {

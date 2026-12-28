@@ -18,17 +18,14 @@ import (
 // pages of 100, the newest.
 const looseIssuePages = 5
 
-// LooseIssues is GET .../loose-issues: the project's loose issues queue
-// and the open issues without a milestone an owner may take into it.
-// Titles are data, rendered as text.
+// LooseIssues is GET .../loose-issues: the project's loose issues queue. The
+// open issues an owner may take into it are LooseOpen. Titles are data,
+// rendered as text.
 type LooseIssues struct {
 	// Queue is nil while the project has no Queue task.
 	Queue *LooseQueue `json:"queue" tstype:"LooseQueue | null"`
 	// Items are the queue's issues, in queue order.
 	Items []LooseItem `json:"items"`
-	// Issues are the open issues without a milestone, newest first, at most
-	// 500.
-	Issues []LooseIssue `json:"issues"`
 	// Take: the caller may take and drop issues (Desk command messages on
 	// QueueTask): one of OwnerSubjects, with chat.
 	Take bool `json:"take"`
@@ -110,6 +107,13 @@ type LooseItem struct {
 	CIGreenSinceHold bool `json:"ciGreenSinceHold,omitempty"`
 }
 
+// LooseOpen is GET .../loose-issues/open: the open issues without a milestone
+// an owner may take into the queue, newest first, at most 500. Titles are
+// data, rendered as text.
+type LooseOpen struct {
+	Issues []LooseIssue `json:"issues"`
+}
+
 // LooseIssue is an open GitLab issue without a milestone. InQueue: it is a
 // pending, active or held item of the queue.
 type LooseIssue struct {
@@ -122,39 +126,20 @@ type LooseIssue struct {
 	InQueue   bool       `json:"inQueue"`
 }
 
-// looseIssues returns the project's loose issues view. With the queue off
-// it reads nothing from GitLab; the issues are read with the user's token.
+// looseIssues returns the project's loose issues queue from the cluster: no
+// GitLab calls, so it works without a GitLab connection.
 func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 	ap, tasks, ok := s.loadProject(w, r)
 	if !ok {
 		return
 	}
-	out := LooseIssues{Items: []LooseItem{}, Issues: []LooseIssue{}, OwnerSubjects: []string{},
+	out := LooseIssues{Items: []LooseItem{}, OwnerSubjects: []string{},
 		Problems: []problem.Facts{}, Reports: []LooseProblem{}, Prompts: []PromptView{}, Proposals: []ProposalView{}}
 	if !ap.Spec.LooseIssues.Enabled {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	queue := queueTask(tasks)
-	gl, tok, ok := s.userGitLab(w, r, ap)
-	if !ok {
-		return
-	}
-	issues, err := gl.ListIssues(r.Context(), ap.Spec.GitLab.Project,
-		gitlab.ListIssuesOptions{NoMilestone: true, NewestFirst: true, MaxPages: looseIssuePages})
-	if err != nil {
-		if gitlab.StatusCode(err) == http.StatusUnauthorized {
-			s.gitlabRejected(w, tok)
-			return
-		}
-		s.log.Error(err, "cannot list the issues without a milestone", "namespace", ap.Namespace, "project", ap.Name)
-		writeError(w, http.StatusBadGateway, "GitLab did not return the issues")
-		return
-	}
-	if len(issues) > looseIssuePages*100 {
-		issues = issues[:looseIssuePages*100]
-	}
-	inQueue := map[int64]bool{}
 	if queue != nil {
 		p := principalOf(r)
 		out.QueueTask = queue.Name
@@ -166,10 +151,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 				out.Queue.Phase = st.Phase
 			}
 			out.Queue.PausedReason, out.Queue.FrozenAt = st.PausedReason, st.FrozenAt
-			out.Items = looseItems(ap, tasks, st.Items, issues)
-			for _, it := range st.Items {
-				inQueue[it.IID] = it.State == aiv1.AutopilotItemPending || it.State == aiv1.AutopilotItemActive || it.Hold != nil
-			}
+			out.Items = looseItems(ap, tasks, st.Items)
 		}
 		out.Problems = queueProblems(projectWeb(ap), queue, tasks, out.Items)
 		pilot := queuePilot(tasks, queue.Name)
@@ -186,28 +168,72 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 			func(v PromptView) bool { return v.State.Closed() })
 		out.Round = looseRound(ap, queue, pilot)
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// looseOpenIssues returns the open issues without a milestone, read with the
+// user's token. With the queue off it reads nothing from GitLab.
+func (s *Server) looseOpenIssues(w http.ResponseWriter, r *http.Request) {
+	ap, tasks, ok := s.loadProject(w, r)
+	if !ok {
+		return
+	}
+	out := LooseOpen{Issues: []LooseIssue{}}
+	if ap.Spec.LooseIssues.Enabled {
+		if out.Issues, ok = s.openLooseIssues(w, r, ap, queueTask(tasks)); !ok {
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// openLooseIssues lists the open issues without a milestone, newest first, and
+// marks those in queue, which may be nil. It answers the request itself when
+// GitLab does not return them.
+func (s *Server) openLooseIssues(w http.ResponseWriter, r *http.Request, ap *aiv1.AgentProject, queue *aiv1.AgentTask) ([]LooseIssue, bool) {
+	gl, tok, ok := s.userGitLab(w, r, ap)
+	if !ok {
+		return nil, false
+	}
+	issues, err := gl.ListIssues(r.Context(), ap.Spec.GitLab.Project,
+		gitlab.ListIssuesOptions{NoMilestone: true, NewestFirst: true, MaxPages: looseIssuePages})
+	if err != nil {
+		if gitlab.StatusCode(err) == http.StatusUnauthorized {
+			s.gitlabRejected(w, tok)
+			return nil, false
+		}
+		s.log.Error(err, "cannot list the issues without a milestone", "namespace", ap.Namespace, "project", ap.Name)
+		writeError(w, http.StatusBadGateway, "GitLab did not return the issues")
+		return nil, false
+	}
+	if len(issues) > looseIssuePages*100 {
+		issues = issues[:looseIssuePages*100]
+	}
+	inQueue := map[int64]bool{}
+	if queue != nil && queue.Status.Autopilot != nil {
+		for _, it := range queue.Status.Autopilot.Items {
+			inQueue[it.IID] = it.State == aiv1.AutopilotItemPending || it.State == aiv1.AutopilotItemActive || it.Hold != nil
+		}
+	}
+	out := make([]LooseIssue, 0, len(issues))
 	for _, is := range issues {
 		labels := is.Labels
 		if labels == nil {
 			labels = []string{}
 		}
-		out.Issues = append(out.Issues, LooseIssue{IID: is.IID, Title: is.Title, Labels: labels, Author: is.Author.Username,
+		out = append(out, LooseIssue{IID: is.IID, Title: is.Title, Labels: labels, Author: is.Author.Username,
 			UpdatedAt: is.UpdatedAt, WebURL: is.WebURL, InQueue: inQueue[is.IID]})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, true
 }
 
-// looseItems are the views of the queue's items. A title comes from the
-// issue list, else from the item's implement task.
-func looseItems(ap *aiv1.AgentProject, tasks []aiv1.AgentTask, items []aiv1.AutopilotItem, issues []gitlab.Issue) []LooseItem {
-	titles := map[int64]string{}
-	for _, is := range issues {
-		titles[is.IID] = is.Title
-	}
+// looseItems are the views of the queue's items. A title is the item's own,
+// else its implement task's: no GitLab calls.
+func looseItems(ap *aiv1.AgentProject, tasks []aiv1.AgentTask, items []aiv1.AutopilotItem) []LooseItem {
 	web := projectWeb(ap)
 	out := make([]LooseItem, 0, len(items))
 	for _, it := range items {
-		v := LooseItem{IID: it.IID, Title: titles[it.IID], WebURL: fmt.Sprintf("%sissues/%d", web, it.IID), State: it.State,
+		v := LooseItem{IID: it.IID, Title: it.Title, WebURL: fmt.Sprintf("%sissues/%d", web, it.IID), State: it.State,
 			LeftReason: it.LeftReason, MergeRequestIID: it.MergeRequestIID, MergeRequestURL: it.MergeRequestURL, MergedAt: it.MergedAt}
 		if it.Hold != nil {
 			v.HoldReason = it.Hold.Reason

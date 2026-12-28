@@ -5,7 +5,8 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { primaryButton } from '../badgeTone'
-import { ApiError, acceptLesson, dismissLesson, getLooseIssues } from '../client'
+import { acceptLesson, dismissLesson, getLooseIssues } from '../client'
+import { connectGitLab } from '../connectGitLab'
 import { errorMessage, safeURL } from '../format'
 import type { LessonRow } from '../generated/views'
 import { acceptEffect, lessonAnchor, visible } from '../lessons'
@@ -46,14 +47,9 @@ function askDismiss() {
   dismissing.value = true
 }
 
-// connect is the toast's way to the GitLab connection, which an accept needs:
-// the server answers 409 with its login path. It leads back to the proposal.
-function connect(e: unknown) {
-  const login = e instanceof ApiError ? e.data.login : undefined
-  if (typeof login !== 'string' || !/^\/(?!\/)/.test(login)) return undefined
-  const back = `${location.pathname}${location.search}#${lessonAnchor(props.row.id)}`
-  return [{ label: 'Connect GitLab', to: `${login}?return=${encodeURIComponent(back)}`, external: true, color: 'neutral' as const, variant: 'outline' as const }]
-}
+// connect leads from the toast to the GitLab connection, which an accept
+// needs, and back to the proposal.
+const connect = (e: unknown) => connectGitLab(e, `${location.pathname}${location.search}#${lessonAnchor(props.row.id)}`)
 
 async function accept() {
   sending.value = true

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { commandLabel } from '../src/chatState.ts'
-import { answerToast, filterIssues, itemActions, itemReason, itemState, ownersNote, queueFixes, queueNeeds, rowOf, selectionOrder, takeCommand } from '../src/looseIssues.ts'
+import { answerToast, filterIssues, itemActions, itemReason, itemState, markQueued, ownersNote, queueFixes, queueNeeds, rowOf, selectionOrder, takeCommand, unfinishedIIDs } from '../src/looseIssues.ts'
 import { projectTabFromRoute, projectTabsFor } from '../src/streamTabs.ts'
 
 test('projectTabsFor: Loose issues after the Cockpit only with the flag', () => {
@@ -75,6 +75,21 @@ test('selectionOrder: keeps the order ticked, appends new ones in row order, ski
   assert.deepEqual(selectionOrder([350, 421], { 421: true }, issues), [421])
   assert.deepEqual(selectionOrder([46], { 46: true, 421: true, 350: true, 128: true }, issues), [46, 421, 350])
   assert.deepEqual(selectionOrder([350], { 350: false }, issues), [])
+})
+
+test('markQueued: unfinished items and inQueue count, finished ones do not', () => {
+  assert.deepEqual(unfinishedIIDs([...items].reverse()), [51, 52, 53, 54, 55, 57])
+  const queue = [
+    { iid: 421, title: '', webURL: '', state: 'Pending' },
+    { iid: 350, title: '', webURL: '', state: 'Left' },
+    { iid: 46, title: '', webURL: '', state: 'Active', holdReason: 'CI' },
+  ]
+  const marked = markQueued(issues, queue)
+  assert.deepEqual(marked.map((i) => i.inQueue), [true, false, true, true])
+  assert.equal(issues[0].inQueue, false)
+  // An issue the queue has by now is no longer ticked, also when a filter hides it.
+  assert.deepEqual(selectionOrder([421, 350], { 421: true, 350: true }, marked), [350])
+  assert.deepEqual(selectionOrder([350], { 350: true, 421: true }, marked), [350])
 })
 
 test('filterIssues: by IID, title, label or author, every word', () => {

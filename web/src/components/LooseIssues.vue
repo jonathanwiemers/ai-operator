@@ -1,28 +1,28 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import UButton from '@nuxt/ui/components/Button.vue'
-import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UDropdownMenu, { type DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue'
-import UInput from '@nuxt/ui/components/Input.vue'
 import UTable from '@nuxt/ui/components/Table.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
-import { computed, ref, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import type { ChatCommand } from '../chatState'
 import { getLooseIssues } from '../client'
-import type { LooseIssue, LooseItem } from '../generated/views'
+import type { LooseItem } from '../generated/views'
 import { useResource } from '../live'
-import { answerToast, filterIssues, itemActions, itemReason, itemState, ownersNote, selectionOrder, takeCommand } from '../looseIssues'
+import { answerToast, itemActions, itemReason, itemState, ownersNote } from '../looseIssues'
 import { useCommandSend } from '../useCommandSend'
 import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
 import LooseNeeds from './LooseNeeds.vue'
+import LooseOpenIssues from './LooseOpenIssues.vue'
 import RelTime from './RelTime.vue'
 
 // LooseIssues: a project's Loose issues tab (R8 of "Loose issues"): the
-// queue with a ⋯ menu per unfinished row, and the open issues without a
-// milestone to hand to autopilot. Commands go to the Queue task's chat;
-// their answer shows as a toast, then the view reloads. Titles, labels and
-// reasons are text.
+// queue with a ⋯ menu per unfinished row, and below it the open issues
+// without a milestone, which load by themselves (LooseOpenIssues.vue).
+// Commands go to the Queue task's chat; their answer shows as a toast, then
+// both reload. A failed reload keeps the last data. Titles and reasons are
+// text.
 const props = defineProps<{ namespace: string; name: string }>()
 
 const { data, error, loading, reload } = useResource(
@@ -32,34 +32,24 @@ const { data, error, loading, reload } = useResource(
 )
 
 const items = computed(() => data.value?.items ?? [])
-const issues = computed(() => data.value?.issues ?? [])
 const take = computed(() => !!data.value?.take && !!data.value.queueTask)
-
-const search = ref('')
-const shown = computed(() => filterIssues(issues.value, search.value))
-const rowSelection = ref<Record<string, boolean>>({})
-// order: the ticked IIDs in the order they were ticked (the take's order).
-const order = ref<number[]>([])
-watch([rowSelection, issues], () => (order.value = selectionOrder(order.value, rowSelection.value, issues.value)), { deep: true })
 
 const cmds = useCommandSend(() => ({ namespace: props.namespace, name: props.name }))
 const toast = useToast()
 
-async function send(cmd: ChatCommand | null, key: string) {
-  if (!cmd || !(await cmds.send(data.value?.queueTask, cmd, key))) {
-    if (cmds.error.value) toast.add({ title: 'The command was not sent', description: cmds.error.value, color: 'error' })
-    return
-  }
-  if (cmd.cmd === 'take') {
-    rowSelection.value = {}
-    order.value = []
-  }
+// send says whether the command was sent.
+async function send(cmd: ChatCommand | null, key: string): Promise<boolean> {
+  const ok = !!cmd && (await cmds.send(data.value?.queueTask, cmd, key))
+  if (!ok && cmds.error.value) toast.add({ title: 'The command was not sent', description: cmds.error.value, color: 'error' })
+  return ok
 }
+const open = useTemplateRef('open')
 watch(cmds.answer, (a) => {
   const t = answerToast(a)
   if (!t) return
   toast.add(t)
   void reload()
+  void open.value?.reload()
 })
 
 function menu(it: LooseItem): DropdownMenuItem[] {
@@ -75,22 +65,13 @@ const itemColumns = computed((): TableColumn<LooseItem>[] => [
   { accessorKey: 'mergedAt', header: 'Merged' },
   ...(take.value ? [{ id: 'actions', header: 'Actions' }] : []),
 ])
-const issueColumns = computed((): TableColumn<LooseIssue>[] => [
-  ...(take.value ? [{ id: 'select', header: 'Select' }] : []),
-  { accessorKey: 'iid', header: 'Issue' },
-  { accessorKey: 'title', header: 'Title' },
-  { accessorKey: 'labels', header: 'Labels' },
-  { accessorKey: 'author', header: 'Author' },
-  { accessorKey: 'updatedAt', header: 'Updated' },
-])
-const selectable = { enableRowSelection: (row: { original: LooseIssue }) => !row.original.inQueue }
 </script>
 
 <template>
   <div class="grid min-w-0 gap-6 text-meta">
     <div v-if="error" class="text-(--text-3)" role="alert">{{ error }}</div>
-    <div v-else-if="loading && !data" class="empty">Loading…</div>
-    <template v-else-if="data">
+    <div v-if="loading && !data" class="empty">Loading…</div>
+    <template v-if="data">
       <p v-if="!take" class="m-0 text-(--text-2)" data-loose-owners>{{ ownersNote(data.ownerSubjects) }}</p>
       <LooseNeeds :namespace="namespace" :name="name" :view="data" :take="take" :sending="cmds.sending.value" @sent="reload" @command="send" />
 
@@ -146,61 +127,7 @@ const selectable = { enableRowSelection: (row: { original: LooseIssue }) => !row
         </UTable>
       </section>
 
-      <section class="grid min-w-0 gap-2" aria-labelledby="loose-open">
-        <h2 id="loose-open" class="m-0 text-sm font-semibold">Issues without a milestone</h2>
-        <div class="flex flex-wrap items-center gap-2">
-          <UButton
-            v-if="take"
-            :label="`Hand to autopilot (${order.length})`"
-            :disabled="!order.length || !!cmds.sending.value"
-            :loading="cmds.sending.value === 'take'"
-            data-loose-take
-            @click="send(takeCommand(order), 'take')"
-          />
-          <UInput v-model="search" class="ml-auto w-full max-w-64" icon="i-lucide-search" placeholder="Search issues" aria-label="Search issues" data-loose-search />
-        </div>
-        <UTable
-          v-model:row-selection="rowSelection"
-          :data="shown"
-          :columns="issueColumns"
-          :get-row-id="(r: LooseIssue) => String(r.iid)"
-          :row-selection-options="selectable"
-          :empty="search ? 'No issue matches the search.' : 'No open issue without a milestone.'"
-          data-loose-issues
-        >
-          <template #select-header="{ table }">
-            <UCheckbox
-              :model-value="table.getIsSomePageRowsSelected() ? 'indeterminate' : table.getIsAllPageRowsSelected()"
-              aria-label="Select all"
-              @update:model-value="(v: boolean | 'indeterminate') => table.toggleAllPageRowsSelected(!!v)"
-            />
-          </template>
-          <template #select-cell="{ row }">
-            <UCheckbox
-              :model-value="row.getIsSelected()"
-              :disabled="!row.getCanSelect()"
-              :aria-label="`Select #${row.original.iid}`"
-              :data-loose-select="row.original.iid"
-              @update:model-value="(v: boolean | 'indeterminate') => row.toggleSelected(!!v)"
-            />
-          </template>
-          <template #iid-cell="{ row }">
-            <ExtLink :href="row.original.webURL" class="font-mono text-xs">#{{ row.original.iid }}</ExtLink>
-          </template>
-          <template #title-cell="{ row }">
-            <span class="[overflow-wrap:anywhere] whitespace-normal">{{ row.original.title }}</span>
-            <Badge v-if="row.original.inQueue" tone="info" class="ms-2" :data-loose-in-queue="row.original.iid">in queue</Badge>
-          </template>
-          <template #labels-cell="{ row }">
-            <span class="flex flex-wrap gap-1">
-              <Badge v-for="l in row.original.labels" :key="l">{{ l }}</Badge>
-            </span>
-          </template>
-          <template #updatedAt-cell="{ row }">
-            <RelTime :time="row.original.updatedAt" />
-          </template>
-        </UTable>
-      </section>
+      <LooseOpenIssues ref="open" :namespace="namespace" :name="name" :items="items" :take="take" :sending="cmds.sending.value" :send="send" />
     </template>
   </div>
 </template>

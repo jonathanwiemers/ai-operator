@@ -71,7 +71,7 @@ func TestCIGreenSinceHoldViews(t *testing.T) {
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Items: []aiv1.AutopilotItem{{IID: 2, State: aiv1.AutopilotItemActive, Hold: hold}}}}}
 	loose := recoveredTask(2, nil, &metav1.Time{Time: now.Add(-time.Minute)}, "")
 	looseTasks := []aiv1.AgentTask{queue, loose}
-	if items := looseItems(&aiv1.AgentProject{}, looseTasks, queue.Status.Autopilot.Items, nil); len(items) != 1 || !items[0].CIGreenSinceHold {
+	if items := looseItems(&aiv1.AgentProject{}, looseTasks, queue.Status.Autopilot.Items); len(items) != 1 || !items[0].CIGreenSinceHold {
 		t.Errorf("loose items = %+v", items)
 	}
 	if h := taskHold(looseTasks, &loose); h != hold {

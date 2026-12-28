@@ -20,6 +20,11 @@ const pilotChatPath = `${projectPath}/tasks/shop-loose-pilot/chat`
 // posts and the operator's reply to each (by post index).
 interface Server {
   view: LooseIssues
+  // viewStatus, open: a failing queue, and the answer of .../loose-issues/open.
+  viewStatus: number
+  open: { status: number; json: object }
+  // openReads counts the reads of the open issues.
+  openReads: number
   replies: string[]
   posts: string[]
   problems: string[]
@@ -40,7 +45,7 @@ interface PilotRow {
   replyTo?: number
 }
 
-const server = (view: LooseIssues = looseIssues): Server => ({ view, replies: [], posts: [], problems: [], pilotPosts: [], pilotChat: [], thread421: looseThread421() })
+const server = (view: LooseIssues = looseIssues): Server => ({ view, viewStatus: 200, open: { status: 200, json: { issues: looseOpenIssues } }, openReads: 0, replies: [], posts: [], problems: [], pilotPosts: [], pilotChat: [], thread421: looseThread421() })
 
 async function open(page: Page, baseURL: string | undefined, s: Server, width = 1280, hash = '') {
   const origin = new URL(baseURL ?? '').origin
@@ -97,6 +102,11 @@ async function open(page: Page, baseURL: string | undefined, s: Server, width = 
       s.problems.push(`${req.method()} ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })
     }
+    if (p === `${projectPath}/loose-issues/open`) {
+      s.openReads++
+      return r.fulfill(s.open)
+    }
+    if (p === `${projectPath}/loose-issues` && s.viewStatus !== 200) return r.fulfill({ status: s.viewStatus, json: { error: 'the cluster does not answer' } })
     let body: unknown
     if (p === projectPath) body = { ...shopDetail, looseIssues: true }
     else if (p === `${projectPath}/loose-issues`) body = s.view
@@ -114,13 +124,18 @@ async function open(page: Page, baseURL: string | undefined, s: Server, width = 
 
 const queueTable = (page: Page) => page.locator('[data-loose-queue]')
 const queueRows = (page: Page) => queueTable(page).locator('tbody tr')
+const openSection = (page: Page) => page.locator('[data-loose-open]')
 const issuesTable = (page: Page) => page.locator('[data-loose-issues]')
+const issueRows = (page: Page) => issuesTable(page).locator('tbody tr')
+const showQueued = (page: Page) => page.getByRole('switch', { name: 'Show issues in the queue' })
 const sync = (page: Page) => page.evaluate(() => (window as unknown as { __change: () => void }).__change())
+// settled: the server has seen every request the page sent before.
+const settled = (page: Page) => page.evaluate(() => fetch('/api/v1/me').then((r) => r.text()))
 const toast = (page: Page, text: string) => page.locator('[data-slot="description"]', { hasText: text })
 const takeButton = (page: Page) => page.getByRole('button', { name: /^Hand to autopilot/ })
 
 for (const width of [375, 1280]) {
-  test(`an owner hands #350 and #421 to autopilot and drops one@${width}`, async ({ page, baseURL }) => {
+  test(`an owner hands #350 and #421 to autopilot and drops one@${width}`, journeyAt(width), async ({ page, baseURL }) => {
     const s = server()
     await open(page, baseURL, s, width)
     // The tab sits right after the Cockpit.
@@ -129,9 +144,14 @@ for (const width of [375, 1280]) {
 
     await expect(takeButton(page)).toHaveText('Hand to autopilot (0)')
     await expect(takeButton(page)).toBeDisabled()
-    // Issues in the queue cannot be ticked.
+    // Issues in the queue are hidden; the switch shows them, not to be ticked.
+    await expect(issueRows(page)).toHaveCount(3)
+    await expect(page.locator('[data-loose-in-queue]')).toHaveCount(0)
+    await showQueued(page).click()
+    await expect(issueRows(page)).toHaveCount(looseOpenIssues.length)
     await expect(issuesTable(page).getByRole('checkbox', { name: 'Select #190' })).toBeDisabled()
     await expect(issuesTable(page).locator('[data-loose-in-queue="190"]')).toHaveText('in queue')
+    await showQueued(page).click()
     // Ticked in this order: #350 first.
     await issuesTable(page).getByRole('checkbox', { name: 'Select #350' }).click()
     await issuesTable(page).getByRole('checkbox', { name: 'Select #421' }).click()
@@ -145,14 +165,19 @@ for (const width of [375, 1280]) {
     s.view = {
       ...looseIssues,
       items: [...looseItems, { iid: 350, title: 'Flaky helm-lint', webURL: '', state: 'Pending' }, { iid: 421, title: 'Runner timeout in the e2e job', webURL: '', state: 'Pending' }],
-      issues: looseOpenIssues.map((i) => (i.iid === 350 || i.iid === 421 ? { ...i, inQueue: true } : i)),
     }
+    const reads = s.openReads
     await sync(page)
     await expect(toast(page, 'Taken into the loose issues queue: #350, #421.')).toBeVisible()
     await expect(queueRows(page)).toHaveCount(looseItems.length + 2)
     await expect(queueTable(page).locator('[data-loose-state="350"]')).toHaveText('Pending · 2')
     await expect(queueTable(page).locator('[data-loose-state="421"]')).toHaveText('Pending · 3')
-    await expect(issuesTable(page).getByRole('checkbox', { name: 'Select #350' })).toBeDisabled()
+    // Both leave the list, although GitLab's answer still has them.
+    await expect(issueRows(page)).toHaveCount(1)
+    await expect(issueRows(page)).toContainText('Runner timeout in the lint job')
+    await expect.poll(() => s.openReads).toBeGreaterThan(reads)
+    // At 375 px nothing scrolls sideways.
+    expect(await openSection(page).evaluate((e) => [e, ...e.querySelectorAll('*')].filter((x) => (x === e || /auto|scroll/.test(getComputedStyle(x).overflowX)) && x.scrollWidth > x.clientWidth).length)).toBe(0)
 
     // Drop #190 from its ⋯ menu.
     await queueTable(page).getByRole('button', { name: 'Actions for #190' }).click()
@@ -163,6 +188,7 @@ for (const width of [375, 1280]) {
     await sync(page)
     await expect(toast(page, '#190 left the queue: dropped by @ada.')).toBeVisible()
 
+    if (width < 760) await fitViewport(page, width)
     // color-contrast is the Desk-wide #641 (e2e/known-a11y.ts lists it on
     // the project pages); this check is about the tables' names and roles.
     const { violations } = await new AxeBuilder({ page })
@@ -199,7 +225,8 @@ test('the ⋯ menu resumes a held issue and merges its head', async ({ page, bas
 test('the search filters by IID, title, label or author', async ({ page, baseURL }) => {
   const s = server()
   await open(page, baseURL, s)
-  const rows = issuesTable(page).locator('tbody tr')
+  const rows = issueRows(page)
+  await showQueued(page).click()
   await expect(rows).toHaveCount(looseOpenIssues.length)
   const search = page.getByRole('textbox', { name: 'Search issues' })
   await search.fill('flaky')
@@ -209,7 +236,70 @@ test('the search filters by IID, title, label or author', async ({ page, baseURL
   await search.fill('ada')
   await expect(rows).toHaveCount(2)
   await search.fill('nothing like it')
-  await expect(rows).toHaveText(['No issue matches the search.'])
+  await expect(rows).toHaveCount(0)
+  await expect(openSection(page)).toContainText('No issue matches the search.')
+  expect(s.problems).toEqual([])
+})
+
+// Acceptance scenario 6 of "the Loose issues tab shows what is worked on".
+for (const width of [375, 1280]) {
+  test(`without GitLab the queue shows, and only the open issues report it@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+    const s = server()
+    s.open = { status: 502, json: { error: 'GitLab did not return the issues' } }
+    await open(page, baseURL, s, width)
+    await expect(queueTable(page)).toContainText('Webhook retries log twice')
+    await expect(queueTable(page)).toContainText('Typo in the install guide')
+    await expect(openSection(page).getByRole('alert')).toContainText('GitLab did not return the issues')
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(1)
+    await expect(page.getByRole('link', { name: 'Connect GitLab' })).toHaveCount(0)
+    await expect(takeButton(page)).toHaveCount(0)
+
+    s.open = { status: 409, json: { error: 'connect your GitLab account first', login: '/gitlab/login' } }
+    await page.reload()
+    await expect(openSection(page).getByRole('alert')).toContainText('connect your GitLab account first')
+    await expect(openSection(page).getByRole('link', { name: 'Connect GitLab' })).toHaveAttribute('href', `/gitlab/login?return=${encodeURIComponent(`${projectPath}?tab=loose`)}`)
+    await expect(queueRows(page)).toHaveCount(looseItems.length)
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('a login path of another site gives no Connect GitLab', async ({ page, baseURL }) => {
+  const s = server()
+  s.open = { status: 409, json: { error: 'connect your GitLab account first', login: '//evil.example/login' } }
+  await open(page, baseURL, s)
+  await expect(openSection(page).getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Connect GitLab' })).toHaveCount(0)
+})
+
+test('the open issues show 20 at a time, Select all ticks those, and task events do not reload them', async ({ page, baseURL }) => {
+  const s = server()
+  const issues = Array.from({ length: 25 }, (_, i) => ({ ...looseOpenIssues[0]!, iid: 1025 - i, title: `Issue ${i + 1}` }))
+  s.open.json = { issues }
+  await open(page, baseURL, s)
+  await expect(issueRows(page)).toHaveCount(20)
+  const all = openSection(page).getByRole('checkbox', { name: 'Select all' })
+  await all.click()
+  await expect(takeButton(page)).toHaveText('Hand to autopilot (20)')
+  await openSection(page).getByRole('button', { name: 'Show older' }).click()
+  await expect(issueRows(page)).toHaveCount(25)
+  await expect(all).toHaveAttribute('aria-checked', 'mixed')
+  // The search covers every loaded issue and keeps the ticks.
+  await page.getByRole('textbox', { name: 'Search issues' }).fill('#1001')
+  await expect(issueRows(page)).toHaveCount(1)
+  await expect(takeButton(page)).toHaveText('Hand to autopilot (20)')
+
+  // A task event reloads the queue only; a failed reload keeps its rows.
+  await page.clock.runFor(1000)
+  await settled(page)
+  const reads = s.openReads
+  s.viewStatus = 500
+  await sync(page)
+  await expect(page.locator('main').getByRole('alert')).toHaveText('the cluster does not answer')
+  await expect(queueRows(page)).toHaveCount(looseItems.length)
+  await settled(page)
+  expect(s.openReads).toBe(reads)
   expect(s.problems).toEqual([])
 })
 

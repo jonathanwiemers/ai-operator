@@ -41,6 +41,7 @@ const issue = (iid: number, title: string, labels: string[], author: string, min
   inQueue,
 })
 
+// The answer of GET .../loose-issues/open.
 export const looseOpenIssues: LooseIssue[] = [
   issue(421, 'Runner timeout in the e2e job', ['ci::flaky'], 'grace', 20),
   issue(420, 'Runner timeout in the lint job', ['ci::flaky'], 'grace', 45),
@@ -53,7 +54,6 @@ export const looseOpenIssues: LooseIssue[] = [
 export const looseIssues: LooseIssues = {
   queue: { phase: 'Running', maxParallel: 2 },
   items: looseItems,
-  issues: looseOpenIssues,
   take: true,
   ownerSubjects: ['ada@example.com'],
   queueTask: 'shop-loose-issues',
@@ -111,7 +111,6 @@ export const loosePilot: LooseIssues = {
       mergeRequestURL: `${web}merge_requests/905`,
     }),
   ],
-  issues: looseOpenIssues.map((i) => (i.iid === 421 ? { ...i, inQueue: true } : i)),
   problems: [facts421],
   reports: [report421],
   prompts: [

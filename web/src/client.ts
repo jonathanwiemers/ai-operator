@@ -24,6 +24,7 @@ import type {
   LessonAccepted,
   LessonsView,
   LooseIssues,
+  LooseOpen,
   Me,
   MetricsCasesView,
   MetricsCodeView,
@@ -109,7 +110,8 @@ function loginRequired(): never {
 
 // get, post and del are the transport, private to this file: a new route
 // gets a function below.
-// With serverMessage, a failed answer's {error} becomes the ApiError's message.
+// With serverMessage, a failed answer's {error} becomes the ApiError's message
+// and its body the ApiError's data.
 async function get<T>(path: string, opts: { serverMessage?: boolean } = {}): Promise<T> {
   const resp = await fetch(`/api/v1${path}`, {
     headers: { Accept: 'application/json' },
@@ -121,7 +123,7 @@ async function get<T>(path: string, opts: { serverMessage?: boolean } = {}): Pro
   }
   if (!resp.ok) {
     const data = opts.serverMessage ? ((await resp.json().catch(() => ({}))) as { error?: string }) : {}
-    throw new ApiError(data.error || `The server answered ${resp.status}.`, resp.status)
+    throw new ApiError(data.error || `The server answered ${resp.status}.`, resp.status, undefined, data)
   }
   return (await resp.json()) as T
 }
@@ -281,9 +283,15 @@ export function getProject(namespace: string, name: string): Promise<ProjectDeta
 }
 
 // getLooseIssues: GET /projects/{namespace}/{name}/loose-issues, the loose
-// issues queue and the open issues without a milestone.
+// issues queue; it needs no GitLab connection.
 export function getLooseIssues(namespace: string, name: string): Promise<LooseIssues> {
-  return get<LooseIssues>(`${projectPath(namespace, name)}/loose-issues`)
+  return get<LooseIssues>(`${projectPath(namespace, name)}/loose-issues`, { serverMessage: true })
+}
+
+// getLooseOpenIssues: GET /projects/{namespace}/{name}/loose-issues/open, the
+// open issues without a milestone, read with the user's GitLab account.
+export function getLooseOpenIssues(namespace: string, name: string): Promise<LooseOpen> {
+  return get<LooseOpen>(`${projectPath(namespace, name)}/loose-issues/open`, { serverMessage: true })
 }
 
 // getDependencies: GET /dependencies, the open Renovate merge requests of

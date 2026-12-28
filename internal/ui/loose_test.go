@@ -16,7 +16,10 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
 )
 
-const shopLoose = "/api/v1/projects/team-a/shop/loose-issues"
+const (
+	shopLoose     = "/api/v1/projects/team-a/shop/loose-issues"
+	shopLooseOpen = shopLoose + "/open"
+)
 
 // looseEnv logs in ada@example.com with steer and chat on team-a, connects
 // their GitLab and turns the shop's loose issues queue on (or off). Its
@@ -55,7 +58,7 @@ func withQueue(t *testing.T, env *testEnv, subjects ...string) {
 		Namespace: "team-a", Name: naming.QueueTask("shop"),
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue, OwnerSubjects: subjects},
 		Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, FrozenAt: &merged, Items: []aiv1.AutopilotItem{
-			{IID: 50, State: aiv1.AutopilotItemPending},
+			{IID: 50, State: aiv1.AutopilotItemPending, Title: "Flaky helm-lint"},
 			{IID: 51, State: aiv1.AutopilotItemActive, MergeRequestIID: 7, MergeRequestURL: "https://gitlab.example/mr/7",
 				Hold: &aiv1.ItemHold{Kind: aiv1.PauseStuck, Reason: "CI stays red", Since: merged}},
 			{IID: 49, State: aiv1.AutopilotItemMerged, MergedAt: &merged},
@@ -98,6 +101,42 @@ func TestLooseIssuesView(t *testing.T) {
 	if v.Items[2].MergedAt == nil || v.Items[3].LeftReason != "dropped by @ada" || v.Items[0].Title != "Flaky helm-lint" {
 		t.Errorf("items %+v", v.Items)
 	}
+}
+
+// The queue shows its titles without GitLab: when it fails, and for a user who
+// has not connected an account. Neither makes a call.
+func TestLooseIssuesWithoutGitLab(t *testing.T) {
+	for name, connected := range map[string]bool{"GitLab fails": true, "not connected": false} {
+		t.Run(name, func(t *testing.T) {
+			env, _ := looseEnv(t, true)
+			withQueue(t, env, "ada@example.com", "bob@example.com")
+			if !connected { // the browser's connection is ada's
+				env.idp.user = map[string]any{"sub": "u2", "email": "bob@example.com"}
+				env.login(t, "/")
+			}
+			calls := 0
+			env.server.gitlab.newClient = func(string, string) gitlab.API {
+				calls++
+				return failingIssues{gitlabfake.New(), http.StatusBadGateway}
+			}
+			var v LooseIssues
+			if code := env.get(t, shopLoose, &v); code != http.StatusOK || calls != 0 {
+				t.Fatalf("GET: %d, %d GitLab clients", code, calls)
+			}
+			if len(v.Items) != 4 || v.Items[0].Title != "Flaky helm-lint" || v.Items[1].Title != "Runner timeout" || !v.Take {
+				t.Errorf("take %v, items %+v", v.Take, v.Items)
+			}
+		})
+	}
+}
+
+func TestLooseOpenIssues(t *testing.T) {
+	env, _ := looseEnv(t, true)
+	withQueue(t, env, "bob@example.com") // reading needs no owner
+	var v LooseOpen
+	if code := env.get(t, shopLooseOpen, &v); code != http.StatusOK {
+		t.Fatalf("GET: %d", code)
+	}
 	// Newest first, no milestone issue.
 	want := []struct {
 		iid     int64
@@ -119,6 +158,64 @@ func TestLooseIssuesView(t *testing.T) {
 	}
 }
 
+// failingIssues is a GitLab that does not list issues, nor name its user.
+type failingIssues struct {
+	*gitlabfake.Fake
+	status int
+}
+
+func (f failingIssues) ListIssues(context.Context, string, gitlab.ListIssuesOptions) ([]gitlab.Issue, error) {
+	return nil, &gitlab.Error{StatusCode: f.status, Method: "GET", Path: "issues"}
+}
+
+func (f failingIssues) CurrentUser(context.Context) (*gitlab.User, error) {
+	return nil, &gitlab.Error{StatusCode: f.status, Method: "GET", Path: "user"}
+}
+
+func TestLooseOpenIssuesErrors(t *testing.T) {
+	failing := func(status int) func(*testEnv) {
+		return func(env *testEnv) {
+			env.server.gitlab.newClient = func(string, string) gitlab.API { return failingIssues{gitlabfake.New(), status} }
+			env.server.gitlab.newFixed = env.server.gitlab.newClient
+		}
+	}
+	fixed := func(status int, user string) func(*testEnv) {
+		return func(env *testEnv) {
+			failing(status)(env)
+			env.server.gitlab.cfg.GitLab.TokenUser, env.server.gitlab.cfg.GitLabToken = "ada@example.com", "pat"
+			env.server.gitlab.fixedUser = user
+		}
+	}
+	// The browser's connection is ada's: it does not count for bob.
+	connectedByAnother := func(env *testEnv) {
+		env.idp.user = map[string]any{"sub": "u2", "email": "bob@example.com"}
+		env.login(t, "/")
+	}
+	for name, tc := range map[string]struct {
+		setup func(*testEnv)
+		want  int
+		err   string
+		login bool
+	}{
+		"another GitLab": {func(env *testEnv) { env.server.gitlab.cfg.GitLab.URL = "https://other.example" }, http.StatusNotImplemented, "this project's GitLab is not connected to the UI", false},
+		"not reachable":  {fixed(http.StatusBadGateway, ""), http.StatusServiceUnavailable, "GitLab is not reachable right now", false},
+		"not connected":  {connectedByAnother, http.StatusConflict, "connect your GitLab account first", true},
+		"token rejected": {failing(http.StatusUnauthorized), http.StatusConflict, "connect your GitLab account again", true},
+		"fixed rejected": {fixed(http.StatusUnauthorized, "ada"), http.StatusBadGateway, "GitLab rejected the configured token; it must be renewed", false},
+		"GitLab fails":   {failing(http.StatusInternalServerError), http.StatusBadGateway, "GitLab did not return the issues", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, _ := looseEnv(t, true)
+			withQueue(t, env, "ada@example.com")
+			tc.setup(env)
+			code, out := env.getJSON(t, shopLooseOpen)
+			if code != tc.want || out["error"] != tc.err || (out["login"] == pathGitLabLogin) != tc.login {
+				t.Errorf("%d %v, want %d %q", code, out, tc.want, tc.err)
+			}
+		})
+	}
+}
+
 func TestLooseIssuesTakeNeedsOwnerSubject(t *testing.T) {
 	env, _ := looseEnv(t, true)
 	withQueue(t, env, "bob@example.com")
@@ -134,6 +231,7 @@ func TestLooseIssuesWithoutQueueTask(t *testing.T) {
 	if code != http.StatusOK || out["queue"] != nil || out["take"] != false {
 		t.Fatalf("no Queue task: %d %v", code, out)
 	}
+	_, out = env.getJSON(t, shopLooseOpen)
 	if issues, _ := out["issues"].([]any); len(issues) != 3 {
 		t.Errorf("issues %v", out["issues"])
 	}
@@ -153,12 +251,18 @@ func TestLooseIssuesOff(t *testing.T) {
 	if items, _ := out["items"].([]any); items == nil || len(items) != 0 {
 		t.Errorf("items %v", out["items"])
 	}
+	code, out = env.getJSON(t, shopLooseOpen)
+	if issues, _ := out["issues"].([]any); code != http.StatusOK || issues == nil || len(issues) != 0 {
+		t.Errorf("open issues: %d %v", code, out)
+	}
 	var d ProjectDetail
 	if env.get(t, "/api/v1/projects/team-a/shop", &d); d.LooseIssues {
 		t.Error("ProjectDetail.looseIssues with the queue off")
 	}
-	if code, _ := env.getJSON(t, "/api/v1/projects/team-a/nope/loose-issues"); code != http.StatusNotFound {
-		t.Errorf("unknown project: %d", code)
+	for _, path := range []string{"", "/open"} {
+		if code, _ := env.getJSON(t, "/api/v1/projects/team-a/nope/loose-issues"+path); code != http.StatusNotFound {
+			t.Errorf("unknown project%s: %d", path, code)
+		}
 	}
 }
 
@@ -175,13 +279,13 @@ func TestProjectDetailLooseIssues(t *testing.T) {
 	}
 }
 
-func TestLooseIssuesCap(t *testing.T) {
+func TestLooseOpenIssuesCap(t *testing.T) {
 	env, fake := looseEnv(t, true)
 	for i := int64(100); i < 700; i++ {
 		fake.AddIssue(i, "issue")
 	}
-	var v LooseIssues
-	if env.get(t, shopLoose, &v); len(v.Issues) != 500 || v.Issues[0].IID != 699 {
+	var v LooseOpen
+	if env.get(t, shopLooseOpen, &v); len(v.Issues) != 500 || v.Issues[0].IID != 699 {
 		t.Fatalf("%d issues, first #%d", len(v.Issues), v.Issues[0].IID)
 	}
 }
