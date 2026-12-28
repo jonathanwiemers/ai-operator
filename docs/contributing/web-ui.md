@@ -2986,7 +2986,7 @@ a path (decision 13 of the header and tabs milestone).
   at `/research`.
 - **Project** (`/projects/<namespace>/<name>`, `projectTabsFor`):
   *Milestones* (default) *| History | Cockpit* (the [project Cockpit](#cockpit))
-  *| Decisions | Metrics*, plus *Loose issues* and *Plans* with their
+  *| Decisions | Metrics*, plus [*Loose issues*](#loose-issues-tab) and *Plans* with their
   features (`?tab=plans` without it opens *Milestones*). *Milestones* has a
   *Queue | Issues* view switch (`?view=issues`, `ProjectBoards.vue`; Queue
   has no `?view=`). *History* (`?tab=history`) holds `ProjectFinishing`,
@@ -3406,6 +3406,46 @@ progress, or, while the Desk has no row for it, to GitLab with *Not
 planned*. After `plan.idleTimeout` the pod ends (phase
 *Idle*); the workspace stays and the next message resumes the engine
 session. Values: [chart README](../../charts/ai-operator/README.md#plan).
+
+### Loose issues tab
+
+`?tab=loose` of a project page is `components/LooseIssues.vue`. Its texts and
+the grouping are in `src/looseIssues.ts`, a pure module
+(`test/looseIssues.test.mjs`). From top to bottom:
+
+| Part | Component |
+| --- | --- |
+| Head line (`headLine`) and who may act | `LooseIssues.vue` |
+| *Needs you*: cards, proposals, the queue's pause | `LooseNeeds.vue` |
+| *The operator is on it*: rows that open | `LooseHandling.vue` |
+| The conversation with the queue's pilot | `LoosePilotChat.vue` |
+| *Working now*, *Up next*, *Finished* | `LooseWork.vue`, on [DataList](#datalist) |
+| *Issues without a milestone* | `LooseOpenIssues.vue`, on DataList |
+
+A card and an opened row share `LooseProblemDetails.vue` (summary, fixes,
+facts, questions, History). `LooseItemMenu.vue` is the ⋯ menu of all of them.
+
+- **Sections.** The server decides them, in one place: `looseState.section` in
+  `internal/ui/loose_state.go`. The web only groups by `section`
+  (`queueNeeds`). Never work out there whether a problem is handed over.
+- **Two requests.** `getLooseIssues` reads the queue without GitLab and reloads
+  on every `task` event. `getLooseOpenIssues` reads up to 5 pages from GitLab, so
+  it reloads only when the queue's unfinished issues change, after a command's
+  answer, and when the event stream reconnects. `markQueued` hides an issue
+  that was just taken before GitLab is read again. When this request fails, only its part
+  says so, with *Connect GitLab* (`connectGitLab.ts`) on a 409.
+- **Links to a row.** `looseAnchor` names the element: `#loose-<iid>`,
+  `#loose-0` for the queue itself, `#loose-P<n>` for a proposal; a question
+  has `#prompt-Q<n>`. An issue has one anchor, in whichever section it is, so an
+  old link still finds it. `useLooseLink.ts` opens *Finished* or a row and
+  pages to it where needed (`reveal`), then scrolls. It scrolls once more when
+  the conversation above has loaded, unless the reader moved the page.
+- **Badge.** `projectBadges` (`streamTabs.ts`) shows
+  `ProjectDetail.looseNeedsYou`. The server counts it with the same sections
+  (`needsYou` in `loose_state.go`): handed-over problems no owner left, issues
+  with a question, and proposals.
+
+e2e: `loose-issues.spec.ts`, and `desk-tabs.spec.ts` for the badge.
 
 ### Agent calls
 

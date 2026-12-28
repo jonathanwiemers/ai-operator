@@ -1,10 +1,11 @@
 # Loose issues
 
 The loose issues queue runs and merges issues that have no milestone, beside
-your milestones. This page shows how to turn it on, how you take issues in
-the [Desk](../concepts/glossary.md#desk) and on GitLab, what holds an issue
-and what merges it, who may act, how flaky issues join, how the queue's
-pilot works in rounds, and how to switch it off.
+your milestones. This page shows how to turn it on, how to read its tab in the
+[Desk](../concepts/glossary.md#desk), how you take issues there and on GitLab,
+what to do when nothing starts, what holds an issue and what merges it, who may
+act, how flaky issues join, how the queue's pilot works in rounds, and how to
+switch it off.
 
 An issue without a milestone normally stops in `agent::review`, and a human
 merges it. With the [loose issues queue](../concepts/glossary.md#loose-issues-queue),
@@ -41,21 +42,99 @@ merged with the merge request, and left with the reason. It keeps the last
 Nothing joins the queue by label. Anyone can write an issue, so your take is
 the only way in.
 
+## Read the Loose issues tab
+
+Open the project and its **Loose issues** tab. A number on the tab counts what
+waits for you: problems [handed over](when-you-are-needed.md) to you, issues
+with a question for you, and the pilot's proposals. Without a number, nothing
+waits for you. While loose issues run, the title *Loose issues* on the project's
+card in the Overview opens the tab too.
+
+**The first line** says how the queue is doing, for example:
+
+```text
+Running. 2 of 2 slots used, both by held issues. Nothing starts until one is solved or dropped. Round 3 · started 09:12 · 2 of 5 issues · $1.40
+```
+
+It names the state (*Running*, *Paused* or *Frozen*), the used slots out of
+`maxParallel`, why nothing starts, and the pilot's [round](#rounds).
+
+**The sections** follow in this order. Each issue is in exactly one of them:
+
+1. **Needs you** has a card per problem that is handed over to you, or that has
+   a question only you can answer. The card says what is wrong, why, what was
+   tried, and the ways to fix it. A fix is a button where the Desk can do it,
+   else a command or steps by hand. Open proposals of the pilot are here too,
+   with *Accept* and *Reject*. So are the queue's own pause and the problems an
+   owner left alone (*Left by an owner*), which the number does not count.
+   With nothing to do it says "Nothing needs you."
+2. **The operator is on it** has a row per problem you need not act on:
+   - what is wrong, and the pilot's current try, such as "try 2 of 3: rebase,
+     running for 4 min";
+   - what happens next, and when you are asked: "Handed over to you in 1 h
+     20 min if nothing moves";
+   - for a question, when the operator answers it. **Answer now** opens it, so
+     you can answer earlier. *Details* opens the same facts as on a card.
+3. **Working now** has a row per issue in work without a problem: its step, such
+   as "Implementing", or what it waits for, since when if that is known, the
+   merge request, the pipeline's state, and *Live run* while a run is going on.
+4. **Up next** has the issues that wait to start, in their order, with who took
+   them and when.
+5. **Finished (n)** is closed at first. It lists the newest 20 with *Show
+   older*: the merge request, and when the issue merged, or when and why it left.
+
+The [conversation with the queue's pilot](#the-queues-pilot) is between *The
+operator is on it* and *Working now*. The issues you can still take are at the
+end of the page.
+
+An issue in *Working now* can wait for its CI, its review, its turn to merge,
+the operator's next check, a run slot, or the usage limit.
+
+**The ⋯ menu** of an unfinished issue has **Resume** while it is held, **Drop**,
+and **Merge head**, which merges the head the agent pushed. If you are not one
+of the queue's `ownerSubjects`, the actions are hidden and a note names who may
+act.
+
 ## Take issues in the Desk
 
-1. Open the project and its **Loose issues** tab, after Milestones.
-2. Tick one or more issues in the table of open issues without a milestone.
-   Search narrows the list.
+1. Scroll to **Issues without a milestone**, below the sections.
+2. Tick one or more issues. Search narrows the list, and *Select all* ticks the
+   ones you see.
 3. Click **Hand to autopilot (n)**.
 
 A toast shows the answer. A refused issue is named with its reason. Each
 taken issue gets the comment "Taken into the loose issues queue by … (position
-3)." An issue that is already in work becomes active at once.
+3)." It moves to *Up next* and leaves the list. An issue that is already in
+work becomes active at once. Turn on **Show issues in the queue** to see the
+taken ones in the list too, with the badge *in queue*.
 
-The queue table above shows each issue's state. Its ⋯ menu has **Resume** for
-a held issue, **Drop**, and **Merge head**, which merges the head the agent
-pushed. If you are not one of the queue's `ownerSubjects`, the actions are
-hidden and a note names who may act.
+The Desk reads this list from GitLab with your account. If your account is not
+connected, the list says so: click **Connect GitLab**, log in, and you come back
+to the tab. The sections above need no GitLab, so they also show while GitLab
+does not answer.
+
+## When nothing starts
+
+The first line of the tab gives the reason. When several apply, it names the
+first of this list:
+
+| The line says | What to do |
+|---------------|------------|
+| "Paused. … Nothing starts while the queue is paused." | Read the card of the queue under *Needs you* or its row under *The operator is on it*. **Resume** ends an owner's pause. |
+| "Frozen … Nothing starts or merges until the default branch is green." | Wait for the fix of the default branch, or fix it. The freeze ends by itself. See [Main health](while-the-agent-works.md#main-health). |
+| "2 of 2 slots used, both by held issues. Nothing starts until one is solved or dropped." | Solve a held issue with one of its fixes, or **Drop** it in its ⋯ menu. |
+| "2 of 2 slots used … The next issue starts when one of these is finished." | Nothing. To run more at a time, raise `maxParallel`. |
+| "No run starts until the usage window resets (14:05)." | Wait until then, or raise the [usage cap](../reference/agents-and-models.md#usage-cap). |
+
+**A held issue keeps its slot.** With `maxParallel: 2`, two held issues stop the
+whole queue. The operator may still solve them itself: look at *The operator is
+on it* first. If one takes too long, drop it, and the next issue starts within a
+poll.
+
+If the line gives no reason but an issue does not run, look at its row in
+*Working now*. "Waits for a run slot" means that the project's other runs use
+all of [`maxConcurrentRuns`](../reference/agentproject.md#other-spec-fields), or
+that no node has room.
 
 ## Take issues on GitLab
 
@@ -83,9 +162,11 @@ Each issue merges through the same [merge gate](../concepts/glossary.md#merge-ga
 as a milestone's: CI green, review clean, no run pending and no foreign push.
 A budget applies too: `budget.perIssueUSD` and `/agent budget` on the issue.
 
-A problem [holds](../concepts/glossary.md#hold) only its own issue, also with
-`maxParallel: 1`, because the issues are unrelated. The other issues go on.
-The tracking issue and the tab say why it is held. These also stop an issue:
+A problem [holds](../concepts/glossary.md#hold) only its own issue, because the
+issues are unrelated. The other active issues go on. The held issue
+[keeps its slot](#when-nothing-starts), so with `maxParallel: 1` nothing new
+starts until it is solved or dropped. The tracking issue and the tab say why it
+is held. These also stop an issue:
 
 - **A spent budget** holds that issue until you raise the budget.
 - **A companion repository** holds the issue with "companion repositories
@@ -159,14 +240,11 @@ stuck queue issues, red CI after the fix rounds, stalled runs and holds. It
 posts its assessment on the `🤖 Loose issues` issue and answers the queue's
 owners.
 
-**In the Desk.** The **Loose issues** tab has two lists. *Needs you* shows a
-card per problem that is handed over to you: what is wrong, why, what was
-tried, and the ways to fix it. *The operator is on it* lists the others in
-short, with what is tried and, for a question, when the operator answers it;
-**Answer now** lets you answer earlier. Below the lists, type into *Message the queue's pilot…* and send with Ctrl+Enter
-(Cmd+Enter on a Mac). Accept or reject its proposals on the tab. Only the
-queue's `ownerSubjects` may write; others read "Read-only: only the queue's
-owners can message the pilot."
+**In the Desk.** On the [Loose issues tab](#read-the-loose-issues-tab), below
+*The operator is on it*, type into *Message the queue's pilot…* and send with
+Ctrl+Enter (Cmd+Enter on a Mac). Accept or reject its proposals under *Needs
+you*. Only the queue's `ownerSubjects` may write; others read "Read-only: only
+the queue's owners can message the pilot."
 
 **The conversation.** Your messages and the pilot's answers show right under
 the text box, newest first. The tab shows 20 entries; *Show older* at the
@@ -182,12 +260,13 @@ as a command:
 - "failed: …" at the end of the line, with the first sentence of the reason,
   when the operator refuses the command.
 
-**History of a problem.** Each card under *Needs you* has a *History* button. It opens
-the issue's thread under the card, and a second click closes it. The thread
+**History of a problem.** The card of an issue's problem has a *History* button,
+and so has its row under *The operator is on it* once you open it. It opens the
+issue's thread in place, and a second click closes it. The thread
 shows, newest first, the issue's events since it got stuck (holds, runs,
 reviews and the pilot's actions) and the chat about it. Owners write to the
 pilot about the issue in its text box; the pilot gets the issue's facts with
-the message. *Show older* loads more. The thread lasts while the card does.
+the message. *Show older* loads more. The thread lasts while the problem is open.
 
 **In the Cockpit.** A step of the queue's pilot in a project's Cockpit or in
 the Overview's Cockpit carries a *Loose issues* chip that opens this tab. A
@@ -259,7 +338,7 @@ round. Its budget, [`pilot.maxBudgetUSD`](../reference/agentproject.md#specpilot
 counts per round. When it is used up, the pilot says so until the next round
 starts.
 
-The tab and the tracking issue show the current round, for example
+The tab's first line and the tracking issue show the current round, for example
 "Round 3 · started 09:12 · 2 of 5 issues · $1.40". The tracking issue gives
 the time in UTC.
 

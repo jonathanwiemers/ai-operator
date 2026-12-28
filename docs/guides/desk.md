@@ -168,7 +168,7 @@ picks what notifies: see [Notifications and the Desk on your phone](notification
 
 ## Overview
 
-*Overview* (`/`) has the tabs *Projects | Timeline | Cockpit* and opens on *Projects*: one card per project. A card shows the project's name, a *Suspended* badge when it is, and *N need you* linking to its Cockpit. *Building now* lists the running or paused milestone with its progress and the issues running with their step; *Up next* the first three queued milestones, each with its place in the queue, and "N more"; the foot "N finishing" and "N planned without autopilot". Cards list running projects first, then by last activity; idle ones fold into one "Idle:" line in that order, and *Recently done* sits below.
+*Overview* (`/`) has the tabs *Projects | Timeline | Cockpit* and opens on *Projects*: one card per project. A card shows the project's name, a *Suspended* badge when it is, and *N need you* linking to its Cockpit. *Building now* lists the running or paused milestone with its progress and the issues running with their step, also *Loose issues*, whose title opens [their tab](loose-issues.md#read-the-loose-issues-tab); *Up next* the first three queued milestones, each with its place in the queue, and "N more"; the foot "N finishing" and "N planned without autopilot". Cards list running projects first, then by last activity; idle ones fold into one "Idle:" line in that order, and *Recently done* sits below.
 
 The *Cockpit* tab is the [Cockpit](../concepts/glossary.md#cockpit) across all your projects:
 
@@ -203,17 +203,17 @@ and leftovers. Old `?tab=overview` links open *Projects*; `activity` and `stream
 
 ![Project Cockpit: the paused milestone's Where it stands card with its remedies and open question, and the Now & next sidebar](../assets/screenshots/project-stream.webp)
 
-A project page has the tabs *Milestones | History | Cockpit | Decisions | Metrics*, and *Plans* with Desk chat. It opens on *Milestones*:
+A project page has the tabs *Milestones | History | Cockpit | Decisions | Metrics*, *Loose issues* after the Cockpit with the [loose issues queue](loose-issues.md) on, and *Plans* with Desk chat. It opens on *Milestones*:
 
 - **Milestones**: a *Queue | Issues* switch. *Queue* starts with a summary line ("1 running · 3 queued · 1 finishing · 2 planned"). Then comes the *In progress* table: the [run-order queue](milestone-order-and-timeline.md#the-queue) first, numbered, which owners drag into order, then the other open milestones. *Recently done* shows the newest 5 and when each was done, with *All in History*. *Issues* shows one board per milestone, plus the issues without one (`?view=issues`).
 - **History**: the [milestones that are finishing](steer-from-the-desk.md#the-queue-and-finishing), with *Close issue*, then every done milestone with when it was done, newest first, up to 200.
 - **Cockpit**: the stream of all the project's milestones. On top is a [*Where it stands*](#where-it-stands) card for every milestone that waits for you, each under the milestone's name, answered there.
   *Talk to the pilot* opens that milestone's Cockpit, which has the message box; the project page has none.
   Below come a line per running issue that links to its milestone, a search, and one [feed of steps](#the-feed), newest first, each with its milestone chip.
+- **Loose issues**: the [queue of issues without a milestone](loose-issues.md#read-the-loose-issues-tab) by section: what needs you, what the operator is on, what runs, what is next and what is finished. The number on the tab counts what waits for you.
 - **Decisions**: the [decisions](decisions.md) of all milestones, or of the one you pick in the *Milestone* select.
 - **Metrics**: what the project's agent calls cost, with its lines of code.
-- **Plans**: the project's [plans](write-a-milestone.md#draft-it-in-the-desk)
-  and *New plan* for this project; a [plan's decisions](write-a-milestone.md#answer-the-agents-decisions) have a wizard.
+- **Plans**: the project's [plans](write-a-milestone.md#draft-it-in-the-desk) and *New plan* for this project; a [plan's decisions](write-a-milestone.md#answer-the-agents-decisions) have a wizard.
   A plan page's *Sources* tab [ranks the web pages](web-research.md#see-what-the-planner-read) its research used.
 
 The **Now & next** sidebar on the right shows what runs in all the project's milestones:

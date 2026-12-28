@@ -85,7 +85,7 @@ and leave out the cookie:
 | `GET /api/v1/overview` | The dashboard: what is running, paused and waiting, what needs you, spend today and this week. `?tz=` is an IANA zone such as `Europe/Berlin`: "Spend today" and "Spend 7 days" count from that zone's midnight. A missing or unknown zone, or `Local`, means UTC. | see |
 | `GET /api/v1/milestones` | The milestones of your projects. `?state=open` (default), `done` or `all`; `?project=`, `?limit=`. An open autopilot milestone has `queuePosition`, its place in the project's run order, from 1. | see |
 | `GET /api/v1/search?q=` | Find tasks by `#issue`, `!merge request` or a part of the title. | see |
-| `GET /api/v1/projects/{namespace}/{name}` | One project: its tasks by milestone, the autopilot queue, finishing milestones and cost. `chatOff` is true when you could chat with its tasks but the project has `agents.chat: false`. | see |
+| `GET /api/v1/projects/{namespace}/{name}` | One project: its tasks by milestone, the autopilot queue, finishing milestones and cost. `chatOff` is true when you could chat with its tasks but the project has `agents.chat: false`. `looseNeedsYou` counts what waits for an owner on the Loose issues tab: handed-over problems that no owner left, issues with a question, and the pilot's proposals. It is absent at 0. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}` | One milestone: autopilot state, pause and its ways out, holds, prompts, issues, releases, the pilot and the retrospective. A hold, or the autopilot for a `needsInput` pause, has `resumeRefused` when a resume would leave it held: the reason. The pause and each hold have a `report`: the problem's `summary`, `handedOverAt`, `handedOverFor`, `leftByOwner`, and `tried`, the pilot's last 5 actions on it. See [Problem status](problem-status.md). | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/issues/{issue}` | One issue of the milestone and its figures. | see |
 | `GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/problems` | The milestone's problems, open first: issue, title, status, cause, `report` and times. Without the research database only the open ones. | see |
@@ -95,24 +95,29 @@ and leave out the cookie:
 | `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/followup` | Create the follow-up milestone of the retrospective's follow-ups. | `steer`, owner subject, GitLab connected |
 | `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/followups/dismiss` | Dismiss the retrospective's remaining follow-ups. | `steer`, owner subject, GitLab connected |
 | `POST /api/v1/projects/{namespace}/{name}/milestones/{iid}/issues/{issue}/close` | Close an issue that keeps a done autopilot milestone open. | `steer`, owner subject, GitLab connected |
-| `GET /api/v1/projects/{namespace}/{name}/loose-issues` | The [loose issues queue](../concepts/glossary.md#loose-issues-queue): its phase, pause reason, `maxParallel` and freeze; its items (IID, title, URL, `state`, `holdReason`, `ciGreenSinceHold`, `leftReason`, merge request, `mergedAt`, `task`, `headSHA` for merge); the open issues without a milestone, newest first, at most 500, each with `inQueue`; `take`, whether you may act (an owner subject with chat); `queueTask`; the facts of its `problems`, as on a milestone; `reports`, one per open problem with `what`, `trying`, `openedAt`, its `report` and the IDs of its open `prompts`; the open prompts; the pilot's open `proposals`; `pilotTask`, the queue's pilot, which takes messages and interrupts on the chat route; and the pilot's `round` (number, `startedAt`, `finished`, `roundIssues`, `roundHours`, `costUSD`). Empty while the queue is off. Take and drop go to the chat route below, as kind `command` on `queueTask`: `{"cmd":"take","issues":[350,421]}` (1 to 20) and `{"cmd":"drop","issue":350}`; so do `pause`, `resume`, `merge`, `rebase` and `mergeBase`. | see, GitLab connected |
+| `GET /api/v1/projects/{namespace}/{name}/loose-issues` | The [loose issues queue](../concepts/glossary.md#loose-issues-queue), read without GitLab: see [its fields](#the-loose-issues-queue). Empty while the queue is off. Take and drop go to the chat route below, as kind `command` on `queueTask`: `{"cmd":"take","issues":[350,421]}` (1 to 20) and `{"cmd":"drop","issue":350}`; so do `pause`, `resume`, `merge`, `rebase` and `mergeBase`. | see |
+| `GET /api/v1/projects/{namespace}/{name}/loose-issues/open` | The project's open `issues` without a milestone, newest first, at most 500: `iid`, `title`, `labels`, `author`, `updatedAt`, `webURL` and `inQueue`, true for an unfinished issue of the queue. Read with your GitLab account: 409 with `login`, the path that connects it, when it is not connected or GitLab refuses your token; 502 when GitLab does not return the issues. Empty while the queue is off. | see, GitLab connected |
 | `GET /api/v1/projects/{namespace}/{name}/loose-issues/problems/{iid}` | The thread of an open problem of the loose issues queue, as a `ProblemThread`: facts, the issue's events since it got stuck (newest page first, `older`, `?before=`), its open question, the queue's pilot and what you may do. Answers 404 when the queue is off, it has no Queue task, or the issue has no card. | see |
 | `GET /api/v1/projects/{namespace}/{name}/estimate` | Estimated cost of `?plan=` (with `&draft=`, a draft key) or `?milestone=`, from the project's last finished milestones. | see, research database; Desk chat with `?plan=` |
 | `GET /api/v1/projects/{namespace}/{name}/decisions` | The agents' decisions with their revisit chain and what *Revisit* does. `?milestone=` (an IID, empty for all), `?q=` (search), `?state=all`, `active` or `superseded`. `available: false` without the history database. | see |
 
+### The loose issues queue
+
+`GET …/loose-issues` answers these fields. Titles, reasons and summaries are untrusted: show them as text.
+
+| Field | Meaning |
+|-------|---------|
+| `queue` | `phase`, `pausedReason`, `maxParallel`, `frozenAt`; `slotsUsed` and, of those, `slotsHeld` by held issues. While nothing can start, `blockedBy` (`paused`, `frozen`, `slots` or `usageCap`), `blocked`, the reason as a sentence, and for `usageCap` its end, `blockedUntil`. `null` before the operator has created the queue. |
+| `items` | The issues in queue order: `iid`, `title`, `webURL`, `state`, `section`, `takenBy`, `takenAt`, `holdReason`, `ciGreenSinceHold`, `leftReason`, `leftAt`, `mergeRequestIID`, `mergeRequestURL`, `mergedAt`, `task`, and `headSHA` for `merge`. `section` is the one the Desk shows it in: `needsYou`, `onIt`, `working`, `next` or `finished`. |
+| `items[].doing` | Of an active issue: `step`, or without a run in progress `wait` (`usageLimit`, `slot`, `ci`, `merge`, `review` or `operator`); `since` and `until` when known; `ci` and `pipelineURL` of the pushed commit; `liveTask`, the task whose run is in progress. |
+| `reports` | One per open problem: `issueIID` (0 for the queue's own), `section`, `what`, `trying`, `openedAt`, its `report` as on a milestone, and the IDs of its open `prompts`. In section `onIt` also `try` (`used`, `max`, `action`, `at`, `running`), `next`, a sentence, and `handOverAt`, when it is handed over if nothing moves; absent when that does not happen by time. |
+| `problems`, `prompts`, `proposals` | The facts of the issues with a problem, as on a milestone; the open questions; the pilot's open proposals. |
+| `take`, `ownerSubjects`, `queueTask`, `pilotTask` | Whether you may act (an owner subject with chat), who may, the task that takes commands, and the queue's pilot, which takes messages and interrupts on the chat route. |
+| `round` | The pilot's round: `number`, `startedAt`, `finished`, `roundIssues`, `roundHours`, `costUSD`. |
+
 ## Prompts and the pilot's actions
 
-The milestone and task views carry the questions (prompts) and what the
-pilot did. A closed prompt has `closedReason` (`answered`, `expired`,
-`stateChanged`, `mainHealthy`, `agentRanAgain`, `budgetResolved`,
-`pauseOver`, `ciGreen`, `issueDone` or `replaced`), `closedBy` (`owner`, `pilot`,
-`operator`, `selfHealed` or `laterRun`) and, for `replaced`, `replacedBy`,
-the newer prompt's ID. Prompts closed before these fields existed have none
-of them. A milestone's `pilot.acted` lists the newest 30 actions the pilot
-ran without a prompt, newest first. `pilot.interventions` gives the pilot's
-[tries](../guides/when-you-are-needed.md#tries-per-problem) per problem: the
-issue (`issueIID`, 0 for the milestone), the `kind` of the problem, such as
-`ciRed` or `stalled`, and the tries `used` of `max`.
+The milestone and task views carry the questions (prompts) and what the pilot did. A closed prompt has `closedReason` (`answered`, `expired`, `stateChanged`, `mainHealthy`, `agentRanAgain`, `budgetResolved`, `pauseOver`, `ciGreen`, `issueDone` or `replaced`), `closedBy` (`owner`, `pilot`, `operator`, `selfHealed` or `laterRun`) and, for `replaced`, `replacedBy`, the newer prompt's ID. Prompts closed before these fields existed have none of them. A milestone's `pilot.acted` lists the newest 30 actions the pilot ran without a prompt, newest first. `pilot.interventions` gives the pilot's [tries](../guides/when-you-are-needed.md#tries-per-problem) per problem: the issue (`issueIID`, 0 for the milestone), the `kind` of the problem, such as `ciRed` or `stalled`, and the tries `used` of `max`.
 
 An open prompt has `answerAt` when the operator takes its recommended answer
 at that time, unless an owner answers first. Without it, the prompt waits for

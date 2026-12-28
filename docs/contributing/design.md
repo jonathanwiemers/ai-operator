@@ -2638,7 +2638,9 @@ It is the milestone engine with a `loose` flag, not a second engine
 - **The gate, drive and merge**: an item merges through the milestone's merge
   gate (CI green, review clean, no pending run, no foreign push), including
   `/agent merge`, `rebase` and `mergeBase`.
-- **Holds**: a problem holds only its own item, whatever `maxParallel` is.
+- **Holds**: a problem holds only its own item, whatever `maxParallel` is. The
+  held item keeps its slot (`running`): on a milestone it frees it, here each
+  one would add an open merge request to rebase.
   Budgets (`issueBudget`) hold per item; the queue has no budget of its own.
 - **Tracking**: the tracking issue `🤖 Loose issues` is created without a
   milestone and rendered by `renderLoose`; commands are read from its notes
@@ -2655,8 +2657,24 @@ An item leaves (state `Left`, with `leftReason`) when it is merged, closed,
 moved into a milestone or dropped. Dropping an active item leaves its labels,
 so its run ends in `agent::review`. The status keeps the newest 50 finished
 items. `handOverFlaky` appends a flaky issue to the queue while it is on.
-The read route is `GET …/loose-issues` (`internal/ui`); there is no write
-route besides the chat route.
+
+Each item keeps its issue's `title`: every way in sets it, `loadQueueIssues`
+follows a rename, and `fillFinishedTitles` fills in finished items from before
+titles were stored, with at most 5 GitLab reads per poll.
+
+`internal/ui` has two read routes for the tab, and one for a problem's thread;
+there is no write route besides the chat route:
+
+- `GET …/loose-issues` (`looseIssues`) is the queue, read from the cluster
+  only. `loose_state.go` decides each issue's section, what an active one does
+  or waits for, and why nothing starts; `loose_tries.go` adds the pilot's try,
+  what comes next and when a problem is handed over.
+- `GET …/loose-issues/open` (`looseOpenIssues`) is the open issues without a
+  milestone, read from GitLab with the user's token.
+
+Whether a problem is handed over is only read there. When it will be, comes
+from the clock the operator itself uses, `IdleSince` in
+`internal/problem/idle.go`. The tab: [Loose issues tab](web-ui.md#loose-issues-tab).
 
 #### The queue's pilot and its rounds
 
@@ -3612,7 +3630,8 @@ counted tries per problem; more tools are later steps of
     announced. A cause older than the owner's last action does not count again.
   * *No progress:* `lastProgressAt` moves when `progressHash` changes, and on
     every poll while a run that is not stalled or a pipeline goes on. A known
-    end of a wait (`waitEnd`) counts from that end.
+    end of a wait (`WaitEnd`) counts from that end. The clock is `IdleSince` in
+    `internal/problem/idle.go`, which the Loose issues tab reads too.
   * *The comment* is posted by `tellOwners` once `problem.Due` is true: the
     pilot's summary is there or does not come, or 15 minutes are over. The
     Inbox item appears by the same function, so both have the text. The

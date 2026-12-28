@@ -153,6 +153,15 @@ areas:
       - api/v1alpha1/agenttask_p*_types.go
       - charts/ai-operator/templates/pilot-rbac.yaml
 
+  - name: Loose issues
+    description: The queue of issues without a milestone and its tab on the Desk.
+    paths:
+      - internal/controller/loose*.go
+      - internal/ui/loose*.go
+      - web/src/components/Loose*.vue
+      - web/src/looseIssues.ts
+      - api/v1alpha1/agentproject_looseissues_types.go
+
   - name: Helm chart
     description: Installing and configuring the operator and the Desk with Helm.
     paths:

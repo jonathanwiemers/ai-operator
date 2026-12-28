@@ -92,12 +92,14 @@ status:
   autopilot:
     phase: Running
     items:
-      - {iid: 350, state: Merged, mergeRequestIID: 34}
-      - {iid: 421, state: Active, takenBy: "@alice"}
-      - {iid: 46, state: Left, leftReason: "dropped by @alice; continues in the manual flow"}
+      - {iid: 350, title: "Fix the sort order", state: Merged, mergeRequestIID: 34}
+      - {iid: 421, title: "Retry the export", state: Active, takenBy: "@alice"}
+      - {iid: 46, title: "Rename the menu", state: Left, leftReason: "dropped by @alice; continues in the manual flow"}
 ```
 
-`state` is `Pending`, `Active` (with `hold` while held), `Merged` or `Left`. A `Left` item has `leftReason` and `leftAt`: The queue keeps the newest 50 finished items. Switched off, its phase is `Off`.
+`state` is `Pending`, `Active` (with `hold` while held), `Merged` or `Left`. A `Left` item has `leftReason` and `leftAt`. The queue keeps the newest 50 finished items. Switched off, its phase is `Off`.
+
+`title` is the issue's title. It is set when the issue is taken, and each poll updates it until the issue is finished. Items from before the operator stored titles get theirs on the next polls: the finished ones from their task, else from GitLab, at most 5 reads per poll. A finished issue that GitLab no longer has gets its number, such as `#46`. Titles are untrusted text.
 
 ### The pilot's round
 
