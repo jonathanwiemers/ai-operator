@@ -1,18 +1,21 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/lessons"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
@@ -20,11 +23,15 @@ import (
 // fakeLessons is a lessonReader over rows, newest first. It answers for the
 // asked projects only, as the store does.
 type fakeLessons struct {
-	rows   []store.Lesson
-	landed map[string]time.Time // by namespace/project#issue
-	figure store.LessonFigure
-	from   []time.Time // of the figures asked for
-	err    error
+	rows    []store.Lesson
+	landed  map[string]time.Time // by namespace/project#issue
+	figure  store.LessonFigure
+	changes map[int64]store.LessonChanges
+	spans   []store.LessonSpan // asked for
+	costs   map[store.ProjectKey]float64
+	runs    map[store.ProjectKey]time.Time // asked for
+	from    []time.Time                    // of the figures asked for
+	err     error
 }
 
 func (f *fakeLessons) pick(projects []store.ProjectKey, keep func(store.Lesson) bool) []store.Lesson {
@@ -44,6 +51,45 @@ func (f *fakeLessons) OpenLessons(_ context.Context, projects []store.ProjectKey
 func (f *fakeLessons) DecidedLessons(_ context.Context, projects []store.ProjectKey, before int64, limit int) ([]store.Lesson, error) {
 	out := f.pick(projects, func(l store.Lesson) bool { return l.State != store.LessonOpen && (before == 0 || l.ID < before) })
 	return out[:min(limit, len(out))], f.err
+}
+
+// fakeRank is the place of l's verdict in the results.
+func fakeRank(l store.Lesson) int {
+	if l.State != store.LessonAccepted {
+		return map[string]int{store.LessonDismissed: 6, store.LessonExpired: 7}[l.State]
+	}
+	if i := slices.Index([]string{"gotWorse", "helped", "noChange", "tooEarly"}, l.Verdict); i >= 0 {
+		return i + 1
+	}
+	return 5
+}
+
+func (f *fakeLessons) LessonResults(_ context.Context, projects []store.ProjectKey, after store.LessonCursor, wanted int64, limit int) ([]store.Lesson, *store.LessonCursor, error) {
+	out := f.pick(projects, func(l store.Lesson) bool {
+		r := fakeRank(l)
+		return l.State != store.LessonOpen && (r > after.Rank || r == after.Rank && l.ID < after.ID)
+	})
+	slices.SortFunc(out, func(a, b store.Lesson) int { return cmp.Or(fakeRank(a)-fakeRank(b), int(b.ID-a.ID)) })
+	limit = max(limit, 1+slices.IndexFunc(out, func(l store.Lesson) bool { return l.ID == wanted }))
+	if len(out) <= limit {
+		return out, nil, f.err
+	}
+	return out[:limit], &store.LessonCursor{Rank: fakeRank(out[limit-1]), ID: out[limit-1].ID}, f.err
+}
+
+func (f *fakeLessons) LessonNumbers(_ context.Context, projects []store.ProjectKey) (store.LessonNumbers, error) {
+	open := len(f.pick(projects, func(l store.Lesson) bool { return l.State == store.LessonOpen }))
+	return store.LessonNumbers{Open: int64(open), Decided: int64(len(f.pick(projects, func(store.Lesson) bool { return true })) - open)}, f.err
+}
+
+func (f *fakeLessons) LessonChanges(_ context.Context, spans []store.LessonSpan) (map[int64]store.LessonChanges, error) {
+	f.spans = spans
+	return f.changes, f.err
+}
+
+func (f *fakeLessons) LessonRunCosts(_ context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error) {
+	f.runs = since
+	return f.costs, f.err
 }
 
 func (f *fakeLessons) LessonLanded(_ context.Context, p store.ProjectKey, issue int64, _ time.Time) (*time.Time, error) {
@@ -132,6 +178,74 @@ func TestLessonsPaging(t *testing.T) {
 	}
 }
 
+// TestLessonsViews: decide has the open proposals, results the others by
+// verdict over pages whose border is inside one, up to a linked lesson. Both
+// numbers are in every answer, without those of an invisible project.
+func TestLessonsViews(t *testing.T) {
+	fake := &fakeLessons{}
+	add := func(id int64, state, verdict string) {
+		l := shopLesson(id, state)
+		l.Verdict = verdict
+		fake.rows = append([]store.Lesson{l}, fake.rows...)
+	}
+	add(1, store.LessonExpired, "")
+	add(2, store.LessonDismissed, "")
+	add(3, store.LessonAccepted, "") // not checked yet
+	for id := int64(4); id <= 28; id++ {
+		add(id, store.LessonAccepted, map[bool]string{true: "gotWorse", false: "tooEarly"}[id%2 == 0])
+	}
+	add(29, store.LessonOpen, "")
+	add(30, store.LessonOpen, "")
+	for i, state := range []string{store.LessonOpen, store.LessonExpired, store.LessonAccepted} {
+		add(int64(90+i), state, "gotWorse")
+		fake.rows[0].Namespace, fake.rows[0].Project = "team-b", "billing"
+	}
+	want := []int64{}
+	for id := int64(28); id >= 4; id -= 2 {
+		want = append(want, id)
+	}
+	for id := int64(27); id >= 5; id -= 2 {
+		want = append(want, id)
+	}
+	want = append(want, 3, 2, 1)
+	env := lessonsEnv(t, fake)
+	for _, only := range []string{"", "&project=team-a/shop"} {
+		first := getLessons(t, env, "?view=results"+only)
+		if !slices.Equal(lessonIDs(first), want[:20]) || first.Older == "" {
+			t.Fatalf("first page%s = %v, older %q, want %v", only, lessonIDs(first), first.Older, want[:20])
+		}
+		second := getLessons(t, env, "?view=results"+only+"&before="+first.Older)
+		if !slices.Equal(lessonIDs(second), want[20:]) || second.Older != "" {
+			t.Errorf("second page%s = %v, older %q, want %v", only, lessonIDs(second), second.Older, want[20:])
+		}
+		decide := getLessons(t, env, "?view=decide"+only)
+		if !slices.Equal(lessonIDs(decide), []int64{30, 29}) || decide.Older != "" {
+			t.Errorf("decide%s = %v, older %q", only, lessonIDs(decide), decide.Older)
+		}
+		for _, v := range []LessonsView{first, second, decide, getLessons(t, env, "?"+only)} {
+			sameJSON(t, v.Counts, `{"decide": 2, "results": 28}`)
+		}
+	}
+	linked := getLessons(t, env, "?view=results&lesson=5")
+	if !slices.Equal(lessonIDs(linked), want[:25]) {
+		t.Errorf("up to the linked lesson: %v, want %v", lessonIDs(linked), want[:25])
+	}
+	if rest := getLessons(t, env, "?view=results&before="+linked.Older); !slices.Equal(lessonIDs(rest), want[25:]) {
+		t.Errorf("after the linked lesson: %v, want %v", lessonIDs(rest), want[25:])
+	}
+	for _, id := range []string{"92", "30", "12345"} {
+		if v := getLessons(t, env, "?view=results&lesson="+id); !slices.Equal(lessonIDs(v), want[:20]) {
+			t.Errorf("lesson %s: %v, want the first page", id, lessonIDs(v))
+		}
+	}
+	for _, q := range []string{"view=runs", "view=results&before=20", "view=results&before=0-4", "view=results&before=8-4", "view=results&before=1-x",
+		"view=results&before=1-0", "view=results&before=1-4-4", "view=results&lesson=x", "view=decide&before=1-4", "before=1-4"} {
+		if code := env.get(t, "/api/v1/lessons?"+q, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", q, code)
+		}
+	}
+}
+
 func TestLessonsRow(t *testing.T) {
 	at := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 	l := shopLesson(7, store.LessonDismissed)
@@ -145,6 +259,86 @@ func TestLessonsRow(t *testing.T) {
 			"milestones": [{"iid": 3, "webURL": "`+web+`/-/milestones/3"}], "issues": [{"iid": 42, "webURL": "`+web+`/-/issues/42"}]}],
 		"metric": "fixCallsPerIssue", "state": "dismissed", "decidedBy": "ada@example.com", "decidedAt": "2026-12-05T00:00:00Z",
 		"reason": "Too broad"}`)
+}
+
+// TestLessonsResult: a row has its result as the operator stored it. One that
+// was not checked yet is not live, an open proposal has counts only when it
+// names jobs, and counts that cannot be read are left out.
+func TestLessonsResult(t *testing.T) {
+	live := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	counts, err := json.Marshal(lessons.Counts{Unit: lessons.Issues, Before: lessons.Before{Tally: lessons.Tally{Cases: 37, Total: 475}, Days: 30},
+		After: lessons.Tally{Cases: 2, Total: 47}, Expected: new(3.5), Needed: new(int64(0)),
+		Weeks: []lessons.Week{{Week: "2026-12-07", Tally: lessons.Tally{Cases: 1, Total: 9}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := shopLesson(6, store.LessonAccepted)
+	counted.Problem, counted.Jobs = "The lint job fails first.", []string{"lint"}
+	counted.LessonResult = store.LessonResult{LandedAt: new(live.Add(-time.Hour)), LiveAt: &live, Verdict: "noChange", Counts: counts, FinalAt: new(live.Add(lessons.ResultFor))}
+	unchecked := shopLesson(5, store.LessonAccepted)
+	broken := shopLesson(4, store.LessonAccepted)
+	broken.Verdict, broken.Counts = "tooEarly", json.RawMessage(`"x"`)
+	withJobs := shopLesson(3, store.LessonOpen)
+	withJobs.Jobs, withJobs.Counts = []string{"lint"}, counts
+	rows := []store.Lesson{counted, unchecked, broken, withJobs, shopLesson(2, store.LessonOpen), shopLesson(1, store.LessonDismissed)}
+	env := lessonsEnv(t, &fakeLessons{rows: rows})
+	got := map[int64]LessonRow{}
+	for _, view := range []string{"decide", "results"} {
+		for _, r := range getLessons(t, env, "?view="+view).Rows {
+			got[r.ID] = r
+		}
+	}
+	const stored = `{"unit": "issues", "before": {"cases": 37, "total": 475, "days": 30}, "after": {"cases": 2, "total": 47},
+		"expected": 3.5, "needed": 0, "weeks": [{"week": "2026-12-07", "cases": 1, "total": 9}]}`
+	r := got[6]
+	sameJSON(t, r.Counts, stored)
+	if r.Problem != counted.Problem || !slices.Equal(r.Jobs, counted.Jobs) || r.Verdict != "noChange" || !r.Final ||
+		!r.LandedAt.Equal(live.Add(-time.Hour)) || !r.LiveAt.Equal(live) || !r.Until.Equal(live.AddDate(0, 0, 90)) {
+		t.Errorf("counted: %+v", r)
+	}
+	if r := got[5]; r.Verdict != "notLive" || r.Counts != nil || r.LiveAt != nil || r.Until != nil || r.Final {
+		t.Errorf("unchecked: %+v", r)
+	}
+	if r := got[4]; r.Verdict != "tooEarly" || r.Counts != nil {
+		t.Errorf("broken counts: %+v", r)
+	}
+	sameJSON(t, got[3].Counts, stored)
+	if got[3].Verdict != "" || got[2].Counts != nil || got[2].Verdict != "" || got[1].Verdict != "" || len(got) != 6 {
+		t.Errorf("without a verdict: %+v", got)
+	}
+}
+
+// TestLessonsChanged: a live lesson has what else changed until its end or
+// now, with long titles cut on whole characters. One that is not live has
+// none, also when an accept is only a claim.
+func TestLessonsChanged(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	accepted := func(id int64, liveDays int) store.Lesson {
+		l := shopLesson(id, store.LessonAccepted)
+		if liveDays > 0 {
+			l.LiveAt = new(now.AddDate(0, 0, -liveDays))
+		}
+		return l
+	}
+	final := accepted(4, 200)
+	final.FinalAt = new(final.LiveAt.AddDate(0, 0, 30))
+	operator := accepted(3, 10)
+	operator.Target, operator.Files = "operator", []string{"prompt:spec"}
+	fake := &fakeLessons{rows: []store.Lesson{final, operator, accepted(2, 100), accepted(1, 0)}, changes: map[int64]store.LessonChanges{
+		3: {More: 4, Items: []store.LessonChange{{Kind: "lesson", At: now, LessonID: 9, Title: strings.Repeat("ü", 81)},
+			{Kind: "prompt", At: now, Role: "plan"}, {Kind: "model", At: now, Role: "implement", Model: "claude-opus-5-6"}}}}}
+	rows := getLessons(t, lessonsEnv(t, fake), "?view=results").Rows
+	at := now.Format(time.RFC3339)
+	sameJSON(t, rows[1].Changed, `{"more": 4, "items": [{"kind": "lesson", "at": "`+at+`", "lessonID": 9, "title": "`+strings.Repeat("ü", 79)+`…"},
+		{"kind": "prompt", "at": "`+at+`", "role": "plan"}, {"kind": "model", "at": "`+at+`", "role": "implement", "model": "claude-opus-5-6"}]}`)
+	sameJSON(t, rows[0].Changed, `{"more": 0, "items": []}`)
+	if rows[3].Changed != nil || len(fake.spans) != 3 {
+		t.Fatalf("not live: %+v, asked for %+v", rows[3].Changed, fake.spans)
+	}
+	if s := fake.spans; !s[0].End.Equal(*final.FinalAt) || s[1].End.Before(now) || !s[2].End.Equal(now.AddDate(0, 0, -10)) ||
+		!slices.Equal(s[1].Prompts, []string{"spec"}) || s[0].Prompts != nil || s[0].Project != shopKey[0] {
+		t.Errorf("spans %+v", s)
+	}
 }
 
 // TestLessonsAfter: the after figure waits for the landing, is too early with
@@ -204,7 +398,8 @@ func TestLessonsNoMetric(t *testing.T) {
 }
 
 func TestLessonsProjects(t *testing.T) {
-	env := lessonsEnv(t, &fakeLessons{})
+	fake := &fakeLessons{costs: map[store.ProjectKey]float64{}}
+	env := lessonsEnv(t, fake)
 	project := func() LessonProject {
 		t.Helper()
 		v := getLessons(t, env, "")
@@ -227,8 +422,12 @@ func TestLessonsProjects(t *testing.T) {
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeLessons, RunRequest: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if p := project(); !p.CanAct || !p.CanRun || !p.Running || !p.LastRun.Equal(&last) || !p.NextRun.Equal(&next) || p.LastOutcome != "2 proposals" {
+	if p := project(); !p.CanAct || !p.CanRun || !p.Running || !p.LastRun.Equal(&last) || !p.NextRun.Equal(&next) || p.LastOutcome != "2 proposals" || p.LastCostUSD != nil {
 		t.Errorf("owner: %+v", p)
+	}
+	fake.costs[shopKey[0]] = 1.25
+	if p := project(); p.LastCostUSD == nil || *p.LastCostUSD != 1.25 || len(fake.runs) != 1 || !fake.runs[shopKey[0]].Equal(last.Time) {
+		t.Errorf("cost of the last run: %+v, asked for %v", p, fake.runs)
 	}
 
 	// Without chat an owner still decides, but cannot run.

@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/lessons"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
@@ -29,13 +29,24 @@ const (
 // the projects the caller may see. Titles, changes, whys and evidence are
 // untrusted agent text.
 type LessonsView struct {
-	// Rows are the open proposals, then the decided ones, each newest first.
-	// A page after the first (?before=) has decided ones only.
+	// Rows are the open proposals with ?view=decide, newest first, and the
+	// others with ?view=results, by verdict and newest first within one.
+	// Without a view they are the open ones, then the decided ones, each
+	// newest first; a page after the first (?before=) has decided ones only.
 	Rows []LessonRow `json:"rows"`
-	// Older is the cursor of the next page, absent at the end.
+	// Older is the cursor of the next page of the same view, absent at the
+	// end.
 	Older string `json:"older,omitempty"`
+	// Counts are the numbers of both views, whichever was asked for.
+	Counts *LessonViewCounts `json:"counts,omitempty"`
 	// Projects are the projects listed, sorted by namespace and name.
 	Projects []LessonProject `json:"projects"`
+}
+
+// LessonViewCounts is how many proposals each view has.
+type LessonViewCounts struct {
+	Decide  int64 `json:"decide"`
+	Results int64 `json:"results"`
 }
 
 // LessonRow is one proposal.
@@ -64,6 +75,78 @@ type LessonRow struct {
 	// one since the issue landed; accepted proposals with a metric only.
 	Baseline *LessonFigure `json:"baseline,omitempty"`
 	After    *LessonAfter  `json:"after,omitempty"`
+	// Problem is what the change should prevent, absent for an older
+	// proposal. Jobs are the CI jobs it should keep green, absent when the
+	// weekly runs look for the problem.
+	Problem string   `json:"problem,omitempty"`
+	Jobs    []string `json:"jobs,omitempty"`
+	// LandedAt is when the issue of an accepted proposal merged, LiveAt when
+	// its change took effect. The verdict can change until Until, 90 days
+	// later; once Final it stays.
+	LandedAt *time.Time `json:"landedAt,omitempty"`
+	LiveAt   *time.Time `json:"liveAt,omitempty"`
+	Until    *time.Time `json:"until,omitempty"`
+	Final    bool       `json:"final,omitempty"`
+	// Verdict is absent unless the proposal is accepted.
+	Verdict string `json:"verdict,omitempty" tstype:"'notLive' | 'tooEarly' | 'helped' | 'gotWorse' | 'noChange'"`
+	// Counts are what the verdict rests on, absent before the first count. An
+	// open proposal that names CI jobs has its count so far in Before.
+	Counts *LessonCounts `json:"counts,omitempty"`
+	// Changed is what else started in the project from 7 days before the
+	// lesson was live until its end or now; absent until it is live.
+	Changed *LessonChanged `json:"changed,omitempty"`
+}
+
+// LessonChanged are the oldest changes, at most 10, and how many more there
+// are.
+type LessonChanged struct {
+	Items []LessonChange `json:"items"`
+	More  int64          `json:"more"`
+}
+
+// LessonChange is one of them: another lesson that was live (LessonID and
+// Title, untrusted), another built-in prompt for Role, or the first call of
+// Role with Model.
+type LessonChange struct {
+	Kind     string    `json:"kind" tstype:"'lesson' | 'prompt' | 'model'"`
+	At       time.Time `json:"at"`
+	LessonID int64     `json:"lessonID,omitempty"`
+	Title    string    `json:"title,omitempty"`
+	Role     string    `json:"role,omitempty"`
+	Model    string    `json:"model,omitempty"`
+}
+
+// LessonCounts is how often the problem came up before and after a lesson, as
+// the operator stored it. Expected is how many cases there would be after it
+// at the share before, Needed how many more issues or milestones a verdict
+// takes; both are absent without a case before.
+type LessonCounts struct {
+	Unit     string       `json:"unit" tstype:"'issues' | 'milestones'"`
+	Before   LessonBefore `json:"before"`
+	After    LessonTally  `json:"after"`
+	Expected *float64     `json:"expected,omitempty"`
+	Needed   *int64       `json:"needed,omitempty"`
+	Weeks    []LessonWeek `json:"weeks"`
+}
+
+// LessonTally is how many issues or milestones there are, and in how many of
+// them the problem came up.
+type LessonTally struct {
+	Cases int64 `json:"cases"`
+	Total int64 `json:"total"`
+}
+
+// LessonBefore is the tally of the Days before the landing.
+type LessonBefore struct {
+	LessonTally `tstype:",extends"`
+	Days        int `json:"days"`
+}
+
+// LessonWeek is the tally of a calendar week in UTC. Week is its Monday, as
+// 2006-01-02.
+type LessonWeek struct {
+	LessonTally `tstype:",extends"`
+	Week        string `json:"week"`
 }
 
 // LessonEvidence is one item of the digest a proposal cites.
@@ -127,6 +210,9 @@ type LessonProject struct {
 	LastRun     *metav1.Time `json:"lastRun,omitempty"`
 	NextRun     *metav1.Time `json:"nextRun,omitempty"`
 	LastOutcome string       `json:"lastOutcome,omitempty"`
+	// LastCostUSD is what the calls of the last run cost, absent when it made
+	// none or their cost is not known.
+	LastCostUSD *float64 `json:"lastCostUSD,omitempty"`
 	// CanAct: the caller may accept and dismiss (a lessons owner with the
 	// steer grant).
 	CanAct bool `json:"canAct"`
@@ -139,6 +225,10 @@ type LessonProject struct {
 type lessonReader interface {
 	OpenLessons(ctx context.Context, projects []store.ProjectKey) ([]store.Lesson, error)
 	DecidedLessons(ctx context.Context, projects []store.ProjectKey, before int64, limit int) ([]store.Lesson, error)
+	LessonResults(ctx context.Context, projects []store.ProjectKey, after store.LessonCursor, wanted int64, limit int) ([]store.Lesson, *store.LessonCursor, error)
+	LessonNumbers(ctx context.Context, projects []store.ProjectKey) (store.LessonNumbers, error)
+	LessonChanges(ctx context.Context, spans []store.LessonSpan) (map[int64]store.LessonChanges, error)
+	LessonRunCosts(ctx context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error)
 	LessonLanded(ctx context.Context, p store.ProjectKey, issue int64, now time.Time) (*time.Time, error)
 	LessonFigure(ctx context.Context, p store.ProjectKey, metric string, from, to, now time.Time) (store.LessonFigure, error)
 }
@@ -151,15 +241,13 @@ func (s *Server) lessonStore() lessonReader {
 
 // lessons lists the proposals of the projects the caller may see, or of the
 // one ?project=<namespace>/<name> names (404 when it is unknown or
-// invisible). Without a database there are none; 503 until it is connected.
+// invisible), those of ?view= when it is set. Without a database there are
+// none; 503 until it is connected.
 func (s *Server) lessons(w http.ResponseWriter, r *http.Request) {
-	var before int64
-	if b := r.URL.Query().Get("before"); b != "" {
-		var err error
-		if before, err = strconv.ParseInt(b, 10, 64); err != nil || before <= 0 {
-			badRequest(w, "before must be the older cursor of a page")
-			return
-		}
+	page, problem := readLessonPage(r.URL.Query())
+	if problem != "" {
+		badRequest(w, problem)
+		return
 	}
 	visible, tasks, ok := s.visibleProjects(w, r)
 	if !ok {
@@ -169,15 +257,14 @@ func (s *Server) lessons(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := LessonsView{Rows: []LessonRow{}, Projects: s.lessonProjects(principalOf(r), listed, tasks)}
+	out := LessonsView{Rows: []LessonRow{}, Counts: &LessonViewCounts{}, Projects: s.lessonProjects(principalOf(r), listed, tasks)}
 	if s.cfg.Research.Enabled() {
 		st := s.lessonStore()
 		if st == nil {
 			writeError(w, http.StatusServiceUnavailable, "the history database is not connected yet")
 			return
 		}
-		var err error
-		if out.Rows, out.Older, err = s.lessonRows(r.Context(), st, listed, visible, before); err != nil {
+		if err := s.readLessons(r.Context(), st, page, listed, visible, &out); err != nil {
 			s.internalError(w, err)
 			return
 		}
@@ -209,45 +296,50 @@ func (s *Server) lessonProjects(p Principal, listed map[string]*aiv1.AgentProjec
 	return out
 }
 
-// lessonRows reads a page of the listed projects' proposals and its older
-// cursor: the open ones on the first page (before 0), then lessonPage decided
-// ones.
-func (s *Server) lessonRows(ctx context.Context, st lessonReader, listed, visible map[string]*aiv1.AgentProject, before int64) ([]LessonRow, string, error) {
+// readLessons fills out with the page of the listed projects' proposals and
+// the numbers of both views, and adds the costs of the projects' last runs.
+func (s *Server) readLessons(ctx context.Context, st lessonReader, page lessonPageQuery, listed, visible map[string]*aiv1.AgentProject, out *LessonsView) error {
 	keys, now := projectKeys(listed), time.Now()
-	var lessons []store.Lesson
-	if before == 0 {
-		var err error
-		if lessons, err = st.OpenLessons(ctx, keys); err != nil {
-			return nil, "", err
-		}
-	}
-	decided, err := st.DecidedLessons(ctx, keys, before, lessonPage+1)
+	numbers, err := st.LessonNumbers(ctx, keys)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
-	older := ""
-	if len(decided) > lessonPage {
-		decided = decided[:lessonPage]
-		older = strconv.FormatInt(decided[lessonPage-1].ID, 10)
+	out.Counts = &LessonViewCounts{Decide: numbers.Open, Results: numbers.Decided}
+	found, older, err := page.read(ctx, st, keys)
+	if err != nil {
+		return err
 	}
-	rows := []LessonRow{}
-	for _, l := range append(lessons, decided...) {
+	out.Older = older
+	changed, err := st.LessonChanges(ctx, lessonSpans(found, now))
+	if err != nil {
+		return err
+	}
+	if err := addRunCosts(ctx, st, out.Projects); err != nil {
+		return err
+	}
+	for _, l := range found {
 		ap := listed[l.Namespace+"/"+l.Project]
 		if ap == nil {
 			continue
 		}
 		row := lessonRow(l, gitLabRef(ap).WebURL, visible)
+		if l.LiveAt != nil {
+			row.Changed = lessonChanged(changed[l.ID])
+		}
+		if row.Counts, err = lessonCounts(l); err != nil {
+			s.log.Error(err, "cannot read the counts of a lesson", "id", l.ID)
+		}
 		if l.State == store.LessonAccepted && l.Metric != "" {
 			if row.Baseline, err = lessonBaseline(l); err != nil {
 				s.log.Error(err, "cannot read the baseline of a lesson", "id", l.ID)
 			}
 			if row.After, err = lessonAfter(ctx, st, l, now); err != nil {
-				return nil, "", err
+				return err
 			}
 		}
-		rows = append(rows, row)
+		out.Rows = append(out.Rows, row)
 	}
-	return rows, older, nil
+	return nil
 }
 
 // projectKeys are the projects' keys in the store.
@@ -264,7 +356,14 @@ func projectKeys(projects map[string]*aiv1.AgentProject) []store.ProjectKey {
 func lessonRow(l store.Lesson, web string, visible map[string]*aiv1.AgentProject) LessonRow {
 	row := LessonRow{ID: l.ID, Namespace: l.Namespace, Project: l.Project, CreatedAt: l.CreatedAt, Title: l.Title, Target: l.Target,
 		Files: append([]string{}, l.Files...), Change: l.Change, Why: l.Why, Evidence: []LessonEvidence{}, Metric: l.Metric,
-		State: l.State, DecidedBy: l.DecidedBy, DecidedAt: l.DecidedAt, Reason: l.Reason}
+		State: l.State, DecidedBy: l.DecidedBy, DecidedAt: l.DecidedAt, Reason: l.Reason,
+		Problem: l.Problem, Jobs: l.Jobs, LandedAt: l.LandedAt, LiveAt: l.LiveAt, Final: l.FinalAt != nil}
+	if l.LiveAt != nil {
+		row.Until = new(l.LiveAt.Add(lessons.ResultFor))
+	}
+	if l.State == store.LessonAccepted {
+		row.Verdict = cmp.Or(l.Verdict, string(lessons.NotLive)) // "" before the first check
+	}
 	links := func(kind string, iids []int64) []LessonLink {
 		out := make([]LessonLink, 0, len(iids))
 		for _, iid := range iids {
@@ -283,6 +382,18 @@ func lessonRow(l store.Lesson, web string, visible map[string]*aiv1.AgentProject
 		}
 	}
 	return row
+}
+
+// lessonCounts are the counts the operator stored with l, nil without any.
+func lessonCounts(l store.Lesson) (*LessonCounts, error) {
+	if len(l.Counts) == 0 {
+		return nil, nil
+	}
+	var c *LessonCounts
+	if err := json.Unmarshal(l.Counts, &c); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // lessonBaseline is the figure the accept stored with l, nil without one.

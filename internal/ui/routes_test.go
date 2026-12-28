@@ -177,6 +177,28 @@ func (f *storeSpy) DecidedLessons(_ context.Context, projects []store.ProjectKey
 	return nil, nil
 }
 
+func (f *storeSpy) LessonResults(_ context.Context, projects []store.ProjectKey, _ store.LessonCursor, _ int64, _ int) ([]store.Lesson, *store.LessonCursor, error) {
+	f.ask(projects...)
+	return nil, nil, nil
+}
+
+func (f *storeSpy) LessonNumbers(_ context.Context, projects []store.ProjectKey) (store.LessonNumbers, error) {
+	f.ask(projects...)
+	return store.LessonNumbers{}, nil
+}
+
+func (f *storeSpy) LessonChanges(_ context.Context, spans []store.LessonSpan) (map[int64]store.LessonChanges, error) {
+	for _, l := range spans {
+		f.ask(l.Project)
+	}
+	return nil, nil
+}
+
+func (f *storeSpy) LessonRunCosts(_ context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error) {
+	f.ask(slices.Collect(maps.Keys(since))...)
+	return nil, nil
+}
+
 func (f *storeSpy) LessonLanded(_ context.Context, p store.ProjectKey, _ int64, _ time.Time) (*time.Time, error) {
 	f.ask(p)
 	return nil, nil

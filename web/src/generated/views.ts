@@ -724,18 +724,32 @@ export interface IssueView extends MilestoneIssueRow {
  */
 export interface LessonsView {
   /**
-   * Rows are the open proposals, then the decided ones, each newest first.
-   * A page after the first (?before=) has decided ones only.
+   * Rows are the open proposals with ?view=decide, newest first, and the
+   * others with ?view=results, by verdict and newest first within one.
+   * Without a view they are the open ones, then the decided ones, each
+   * newest first; a page after the first (?before=) has decided ones only.
    */
   rows: LessonRow[];
   /**
-   * Older is the cursor of the next page, absent at the end.
+   * Older is the cursor of the next page of the same view, absent at the
+   * end.
    */
   older?: string;
+  /**
+   * Counts are the numbers of both views, whichever was asked for.
+   */
+  counts?: LessonViewCounts;
   /**
    * Projects are the projects listed, sorted by namespace and name.
    */
   projects: LessonProject[];
+}
+/**
+ * LessonViewCounts is how many proposals each view has.
+ */
+export interface LessonViewCounts {
+  decide: number /* int64 */;
+  results: number /* int64 */;
 }
 /**
  * LessonRow is one proposal.
@@ -775,6 +789,92 @@ export interface LessonRow {
    */
   baseline?: LessonFigure;
   after?: LessonAfter;
+  /**
+   * Problem is what the change should prevent, absent for an older
+   * proposal. Jobs are the CI jobs it should keep green, absent when the
+   * weekly runs look for the problem.
+   */
+  problem?: string;
+  jobs?: string[];
+  /**
+   * LandedAt is when the issue of an accepted proposal merged, LiveAt when
+   * its change took effect. The verdict can change until Until, 90 days
+   * later; once Final it stays.
+   */
+  landedAt?: string;
+  liveAt?: string;
+  until?: string;
+  final?: boolean;
+  /**
+   * Verdict is absent unless the proposal is accepted.
+   */
+  verdict?: 'notLive' | 'tooEarly' | 'helped' | 'gotWorse' | 'noChange';
+  /**
+   * Counts are what the verdict rests on, absent before the first count. An
+   * open proposal that names CI jobs has its count so far in Before.
+   */
+  counts?: LessonCounts;
+  /**
+   * Changed is what else started in the project from 7 days before the
+   * lesson was live until its end or now; absent until it is live.
+   */
+  changed?: LessonChanged;
+}
+/**
+ * LessonChanged are the oldest changes, at most 10, and how many more there
+ * are.
+ */
+export interface LessonChanged {
+  items: LessonChange[];
+  more: number /* int64 */;
+}
+/**
+ * LessonChange is one of them: another lesson that was live (LessonID and
+ * Title, untrusted), another built-in prompt for Role, or the first call of
+ * Role with Model.
+ */
+export interface LessonChange {
+  kind: 'lesson' | 'prompt' | 'model';
+  at: string;
+  lessonID?: number /* int64 */;
+  title?: string;
+  role?: string;
+  model?: string;
+}
+/**
+ * LessonCounts is how often the problem came up before and after a lesson, as
+ * the operator stored it. Expected is how many cases there would be after it
+ * at the share before, Needed how many more issues or milestones a verdict
+ * takes; both are absent without a case before.
+ */
+export interface LessonCounts {
+  unit: 'issues' | 'milestones';
+  before: LessonBefore;
+  after: LessonTally;
+  expected?: number /* float64 */;
+  needed?: number /* int64 */;
+  weeks: LessonWeek[];
+}
+/**
+ * LessonTally is how many issues or milestones there are, and in how many of
+ * them the problem came up.
+ */
+export interface LessonTally {
+  cases: number /* int64 */;
+  total: number /* int64 */;
+}
+/**
+ * LessonBefore is the tally of the Days before the landing.
+ */
+export interface LessonBefore extends LessonTally {
+  days: number /* int */;
+}
+/**
+ * LessonWeek is the tally of a calendar week in UTC. Week is its Monday, as
+ * 2006-01-02.
+ */
+export interface LessonWeek extends LessonTally {
+  week: string;
 }
 /**
  * LessonEvidence is one item of the digest a proposal cites.
@@ -850,6 +950,11 @@ export interface LessonProject {
   lastRun?: string;
   nextRun?: string;
   lastOutcome?: string;
+  /**
+   * LastCostUSD is what the calls of the last run cost, absent when it made
+   * none or their cost is not known.
+   */
+  lastCostUSD?: number /* float64 */;
   /**
    * CanAct: the caller may accept and dismiss (a lessons owner with the
    * steer grant).

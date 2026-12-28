@@ -17,6 +17,9 @@ var (
 	MilestoneWindows = []int{90}
 )
 
+// ResultFor is how long after a lesson is live its verdict can change.
+const ResultFor = 90 * 24 * time.Hour
+
 // chartWeeks is how many weeks before the lesson was live Counts.Weeks begins.
 const chartWeeks = 8
 

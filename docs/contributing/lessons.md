@@ -260,6 +260,18 @@ no value.
 [Desk API](../reference/desk-api.md#activity-and-spend), the page in
 [Web UI development](web-ui.md#lessons).
 
+- **Order.** The view `results` sorts by verdict (`lessonRank` in
+  `store/lesson_pages.go`), then newest first. Its cursor is
+  `<rank>-<id>`. A verdict that changes between two pages moves its lesson,
+  so a reader can then miss it or see it twice until the next reload.
+- **What else changed.** `LessonChanges` (`store/lesson_changes.go`) reads
+  it on each request, in one query per page. A model starts with the first
+  call of a role with it in the project. The first row of a role in
+  `builtin_prompts` is no change, and neither is the lesson's own prompt at
+  the time the lesson was live.
+- **Cost.** `LessonRunCosts` sums the calls of kind `lessons` since
+  `status.lessons.lastRun` of the project.
+
 ## Next
 
 - [Lessons](../guides/lessons.md): the user's view.

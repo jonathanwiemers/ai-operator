@@ -13,14 +13,9 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
-const (
-	// lessonResultFor is how long after a lesson is live its verdict can
-	// change.
-	lessonResultFor = 90 * 24 * time.Hour
-	// lessonResultsTimeout bounds the check of the lessons within
-	// lessonsDBTimeout, so that a slow one leaves time for a due run.
-	lessonResultsTimeout = lessonsDBTimeout / 2
-)
+// lessonResultsTimeout bounds the check of the lessons within
+// lessonsDBTimeout, so that a slow one leaves time for a due run.
+const lessonResultsTimeout = lessonsDBTimeout / 2
 
 // checkLessons updates the results of the project's lessons that are due. An
 // error with one lesson does not hold up the others.
@@ -80,7 +75,7 @@ func lessonResult(ctx context.Context, s *store.Store, l store.Lesson, now time.
 	verdict := lessons.NotLive
 	if res.LiveAt != nil {
 		verdict = lessons.TooEarly
-		end := res.LiveAt.Add(lessonResultFor)
+		end := res.LiveAt.Add(lessons.ResultFor)
 		span.End = &end
 		if !now.Before(end) {
 			res.FinalAt = &end

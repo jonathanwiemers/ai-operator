@@ -146,9 +146,10 @@ The seed (namespace `research-dev`) has:
   (`…/projects/research-dev/web/milestones/2`). Running, paused and
   waiting rows, the strip's counts and *Working now* need spec tasks with
   autopilot status, e.g. an operator on a kind cluster.
-* lessons proposals (`lesson_proposals`): an open one in `dev`, and in `web`
-  a dismissed one and an accepted one that became #40, whose metric after the
-  merge is *too early*.
+* lessons proposals (`lesson_proposals`): an open one in `dev` with its
+  count so far, and in `web` a dismissed one and three accepted ones with
+  their counts: one helped, one got worse, and one that became #40 is too
+  early.
 
 The data is dated to the latest 08:00 UTC, so the pages look fresh, and
 `make research-seed` replaces it when run again. Apply

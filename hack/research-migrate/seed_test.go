@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"maps"
 	"math"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/lessons"
 	"github.com/jonathanwiemers/ai-operator/internal/research/blocks"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/research/storetest"
@@ -343,14 +345,14 @@ func TestSeedLessons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	states := map[string]store.Lesson{}
+	byIssue := map[int64]store.Lesson{}
 	for _, l := range decided {
-		states[l.State] = l
+		byIssue[l.IssueIID] = l
 	}
-	if d := states[store.LessonDismissed]; len(decided) != 2 || d.Reason == "" || d.DecidedBy == "" {
+	if d := byIssue[0]; len(decided) != 4 || d.State != store.LessonDismissed || d.Reason == "" || d.DecidedBy == "" {
 		t.Fatalf("decided: %+v", decided)
 	}
-	a := states[store.LessonAccepted]
+	a := byIssue[40]
 	landed, err := st.LessonLanded(ctx, web, a.IssueIID, now)
 	if err != nil || landed == nil || len(a.Baseline) == 0 {
 		t.Fatalf("accepted: %+v, landed %v, %v", a, landed, err)
@@ -358,5 +360,47 @@ func TestSeedLessons(t *testing.T) {
 	f, err := st.LessonFigure(ctx, web, a.Metric, landed.Add(time.Microsecond), now, now)
 	if err != nil || f.Issues != 2 || f.Value == nil || *f.Value != 0.5 {
 		t.Errorf("after: %+v, %v", f, err)
+	}
+
+	// The results are what the operator would store for these counts.
+	results, _, err := st.LessonResults(ctx, keys, store.LessonCursor{}, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var verdicts []string
+	for _, l := range results {
+		verdicts = append(verdicts, l.Verdict)
+	}
+	if want := []string{"gotWorse", "helped", "tooEarly", ""}; !slices.Equal(verdicts, want) {
+		t.Errorf("verdicts %q, want %q", verdicts, want)
+	}
+	for _, l := range append(open, results...) {
+		if l.Problem == "" {
+			t.Errorf("%q names no problem", l.Title)
+		}
+		if l.State == store.LessonDismissed {
+			continue
+		}
+		var c lessons.Counts
+		if err := json.Unmarshal(l.Counts, &c); err != nil {
+			t.Fatalf("%q: counts %s: %v", l.Title, l.Counts, err)
+		}
+		j := lessons.Judge(c.Before.Tally, c.After)
+		if l.State == store.LessonAccepted && string(j.Verdict) != l.Verdict || c.Expected == nil || math.Abs(*c.Expected-*j.Expected) > 1e-9 ||
+			c.Needed == nil || *c.Needed != *j.Needed {
+			t.Errorf("%q: verdict %q, counts %s, judged %+v", l.Title, l.Verdict, l.Counts, j)
+		}
+		// Weeks have a Monday, and the lesson's own is the ninth.
+		if len(l.Jobs) == 0 {
+			continue
+		}
+		center := now
+		if l.LiveAt != nil {
+			center = *l.LiveAt
+		}
+		if monday, err := time.Parse(time.DateOnly, c.Weeks[8].Week); err != nil || monday.Weekday() != time.Monday ||
+			center.Sub(monday) < 0 || center.Sub(monday) > 8*24*time.Hour {
+			t.Errorf("%q: ninth week %+v, live %v, %v", l.Title, c.Weeks[8], l.LiveAt, err)
+		}
 	}
 }
