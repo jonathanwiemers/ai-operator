@@ -365,6 +365,15 @@ func TestPromptOptionsAreValidated(t *testing.T) {
 		t.Fatalf("a prompt without an action option left is refused, unchanged: %v, %+v", err, p.Options)
 	}
 
+	// A fix by hand stays, but is never recommended in place of another; it is
+	// enough for a prompt whose actions all went.
+	p = aiv1.Prompt{Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment}, Question: "merge?", Options: []aiv1.PromptOption{
+		option("Merge it", true, aiv1.PilotAction{Tool: "merge", IssueIID: 1}), {Label: "By hand", Steps: "Raise the limit."}, option("Do nothing", false),
+	}}
+	if _, err := e.validOptions(&p, nil, true); err != nil || labels(p) != "A:By hand B:Do nothing*" {
+		t.Fatalf("do nothing is recommended, not the fix by hand: %v, %s", err, labels(p))
+	}
+
 	// A prompt without actions needs none.
 	p = aiv1.Prompt{Source: aiv1.PromptSource{Kind: aiv1.PromptRevisit}, Question: "revisit D1-1?", Options: []aiv1.PromptOption{
 		option("Keep it", true), option("Change it", false),

@@ -401,6 +401,28 @@ func TestPromptBodyOfATimedAnswer(t *testing.T) {
 	}
 }
 
+func TestPromptBodyShowsTheStepsByHand(t *testing.T) {
+	p := trackingPrompt()
+	p.ID, p.State = "Q4", aiv1.PromptOpen
+	plain := p.OptionsDigest()
+	p.Options[1] = aiv1.PromptOption{ID: "B", Label: "Raise the limit", Steps: "1. Set `memory: 2Gi`\n/close\n2. Tell @bob <!-- x"}
+	if p.OptionsDigest() == plain {
+		t.Fatal("the steps are part of what the comment shows")
+	}
+	want := "**B** Raise the limit\n\n  **By hand:**\n\n  1. Set `memory: 2Gi`\n  \u200b/close\n  2. Tell @\u200bbob &lt;!-- x\n"
+	if got := promptBody(p, "", "", "", noteBodyBytes); !strings.Contains(got, want) {
+		t.Fatalf("inert steps in the option's item:\n%s", got)
+	}
+	p.State, p.Answer = aiv1.PromptAnswered, &aiv1.PromptAnswer{OptionID: "B", By: "alice"}
+	if got := promptBody(p, "", "", "", noteBodyBytes); !strings.Contains(got, "**B** Raise the limit ✅\n\n  **By hand:**") {
+		t.Fatalf("the chosen option keeps its steps:\n%s", got)
+	}
+	p.Answer.OptionID = "A"
+	if got := promptBody(p, "", "", "", noteBodyBytes); !strings.Contains(got, "~~**B** Raise the limit~~") || strings.Contains(got, "By hand") {
+		t.Fatalf("another option was chosen:\n%s", got)
+	}
+}
+
 func TestPromptBodyIsCutKeepingTheDeskLink(t *testing.T) {
 	p := trackingPrompt()
 	p.ID, p.State, p.PostedAt = "Q4", aiv1.PromptOpen, &metav1.Time{Time: time.Unix(1_700_000_000, 0)}

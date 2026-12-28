@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -103,6 +104,8 @@ const (
 	MaxPromptOptionDetail = 1000
 	// MaxPromptOptionConsequence bounds what an option costs or throws away.
 	MaxPromptOptionConsequence = 160
+	// MaxPromptOptionSteps bounds a fix by hand, in characters (the CRD's).
+	MaxPromptOptionSteps = 1000
 	// MaxPromptText bounds an answer's free text and outcome.
 	MaxPromptText = 4000
 )
@@ -149,9 +152,14 @@ type PromptOption struct {
 	// +optional
 	Consequence string `json:"consequence,omitempty"`
 	// Actions run when an owner chooses it, validated like an accepted
-	// proposal's; none: the "do nothing" option.
+	// proposal's; none, and no Steps: the "do nothing" option.
 	// +optional
 	Actions []PilotAction `json:"actions,omitempty"`
+	// Steps are a fix an owner does by hand, in markdown: choosing the
+	// option runs nothing, so it has no Actions. Untrusted.
+	// +kubebuilder:validation:MaxLength=1000
+	// +optional
+	Steps string `json:"steps,omitempty"`
 	// +optional
 	Recommended bool `json:"recommended,omitempty"`
 	// FromAnswer: the pilot made it from an owner's free text; it follows
@@ -159,6 +167,10 @@ type PromptOption struct {
 	// +optional
 	FromAnswer bool `json:"fromAnswer,omitempty"`
 }
+
+// DoesNothing reports whether o is a "do nothing" option: it runs nothing
+// and names no fix by hand.
+func (o PromptOption) DoesNothing() bool { return len(o.Actions) == 0 && o.Steps == "" }
 
 // AnsweredViaTimeout is a prompt answer's via when no owner answered in time
 // and the operator took the recommended option (spec.pilot.answerAfter).
@@ -418,6 +430,10 @@ func (p Prompt) Validate() error {
 			return fmt.Errorf("option %s: detail is longer than %d bytes", o.ID, MaxPromptOptionDetail)
 		case len(o.Consequence) > MaxPromptOptionConsequence:
 			return fmt.Errorf("option %s: consequence is longer than %d bytes", o.ID, MaxPromptOptionConsequence)
+		case utf8.RuneCountInString(o.Steps) > MaxPromptOptionSteps:
+			return fmt.Errorf("option %s: steps are longer than %d characters", o.ID, MaxPromptOptionSteps)
+		case o.Steps != "" && len(o.Actions) > 0:
+			return fmt.Errorf("option %s has steps by hand and actions", o.ID)
 		case fromAnswer > 0:
 			return fmt.Errorf("option %s follows the option from the owner's answer", o.ID)
 		case o.FromAnswer && len(o.Actions) == 0:
@@ -437,7 +453,7 @@ func (p Prompt) Validate() error {
 			recommended++
 		}
 		acting = acting || len(o.Actions) > 0
-		doNothing = doNothing || len(o.Actions) == 0
+		doNothing = doNothing || o.DoesNothing()
 	}
 	switch {
 	case producer > maxPromptOptions:
@@ -501,17 +517,19 @@ func TakenByOperator(after *metav1.Duration) string {
 }
 
 // OptionsDigest is a short digest of what the GitLab comment shows of the
-// options: id, label, detail, recommended and fromAnswer of each, in
-// order, and AnswerAt while the operator answers then. Actions are not shown, so they are
-// left out.
+// options: id, label, detail, steps, recommended and fromAnswer of each, in
+// order, and AnswerAt while the operator answers then. Actions are not
+// shown, so they are left out.
 func (p Prompt) OptionsDigest() string {
 	type shown struct {
 		ID, Label, Detail       string
 		Recommended, FromAnswer bool
+		// Left out when empty: options without steps keep their digest.
+		Steps string `json:",omitempty"`
 	}
 	list := make([]shown, len(p.Options))
 	for i, o := range p.Options {
-		list[i] = shown{o.ID, o.Label, o.Detail, o.Recommended, o.FromAnswer}
+		list[i] = shown{o.ID, o.Label, o.Detail, o.Recommended, o.FromAnswer, o.Steps}
 	}
 	b, _ := json.Marshal(list) // strings and bools: it cannot fail
 	if p.AnswerAt != nil && !p.AnswerLapsed {
@@ -531,10 +549,10 @@ func (p Prompt) Recommended() *PromptOption {
 	return nil
 }
 
-// DoNothing is the first option without actions, nil if there is none.
+// DoNothing is the first option that DoesNothing, nil if there is none.
 func (p Prompt) DoNothing() *PromptOption {
 	for i := range p.Options {
-		if len(p.Options[i].Actions) == 0 {
+		if p.Options[i].DoesNothing() {
 			return &p.Options[i]
 		}
 	}

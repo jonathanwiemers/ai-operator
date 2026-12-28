@@ -6343,6 +6343,42 @@ export interface PilotStatus {
    * +optional
    */
   roundNote?: PilotRoundNote;
+  /**
+   * Summaries are the pilot's explanations of problems (Coordinate tasks)
+   * that the operator has not taken yet: the newest per issue, oldest
+   * first, at most MaxPilotSummaries. Written by the runner. Untrusted.
+   * +optional
+   * +listType=map
+   * +listMapKey=issueIID
+   * +kubebuilder:validation:MaxItems=20
+   */
+  summaries?: PilotSummary[];
+}
+/**
+ * MaxPilotSummaries bounds status.pilot.summaries.
+ */
+export const MaxPilotSummaries = 20;
+/**
+ * PilotSummary is what an assessment of the pilot says about a problem.
+ */
+export interface PilotSummary {
+  /**
+   * IssueIID is the issue of the assessed event, 0 for the milestone or
+   * the queue.
+   */
+  issueIID: number /* int64 */;
+  /**
+   * EventKey is the key of the assessed event.
+   */
+  eventKey: string;
+  /**
+   * At is when it was recorded.
+   */
+  at: string;
+  /**
+   * Summary has no fixes: the ways out are the options of the prompt.
+   */
+  summary: ProblemSummary;
 }
 /**
  * MaxRoundNote bounds a round note of the loose issues queue's pilot, in
@@ -8891,13 +8927,17 @@ export const MaxPromptOptionDetail = 1000;
  */
 export const MaxPromptOptionConsequence = 160;
 /**
+ * MaxPromptOptionSteps bounds a fix by hand, in characters (the CRD's).
+ */
+export const MaxPromptOptionSteps = 1000;
+/**
  * MaxPromptText bounds an answer's free text and outcome.
  */
 export const MaxPromptText = 4000;
 /**
  * Bounds of a prompt; the status keeps the newest MaxPrompts.
  */
-export type MaxPrompt = typeof MaxPrompts | typeof MaxPromptQuestion | typeof MaxPromptContext | typeof MaxPromptOptionLabel | typeof MaxPromptOptionDetail | typeof MaxPromptOptionConsequence | typeof MaxPromptText;
+export type MaxPrompt = typeof MaxPrompts | typeof MaxPromptQuestion | typeof MaxPromptContext | typeof MaxPromptOptionLabel | typeof MaxPromptOptionDetail | typeof MaxPromptOptionConsequence | typeof MaxPromptOptionSteps | typeof MaxPromptText;
 /**
  * PromptSource is what a prompt is about and who made it.
  */
@@ -8960,10 +9000,17 @@ export interface PromptOption {
   consequence?: string;
   /**
    * Actions run when an owner chooses it, validated like an accepted
-   * proposal's; none: the "do nothing" option.
+   * proposal's; none, and no Steps: the "do nothing" option.
    * +optional
    */
   actions?: PilotAction[];
+  /**
+   * Steps are a fix an owner does by hand, in markdown: choosing the
+   * option runs nothing, so it has no Actions. Untrusted.
+   * +kubebuilder:validation:MaxLength=1000
+   * +optional
+   */
+  steps?: string;
   /**
    * +optional
    */

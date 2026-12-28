@@ -359,6 +359,56 @@ func TestPilotProposalWithOptionsOnlyAdmitted(t *testing.T) {
 	}
 }
 
+// The API server keeps the pilot's summaries, one per issue, and the steps of
+// an option, both within their limits.
+func TestPilotSummariesAndStepsSchema(t *testing.T) {
+	crd := loadCRD(t, "agenttasks")
+	at := metav1.NewTime(time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC))
+	summary := func(iid int64) PilotSummary {
+		return PilotSummary{IssueIID: iid, EventKey: "hold/14/ciRed", At: at, Summary: ProblemSummary{What: strings.Repeat("ü", MaxProblemWhat), By: SummaryByPilot, At: at}}
+	}
+	admit := func(steps string, summaries ...PilotSummary) (PilotStatus, string) {
+		data, err := json.Marshal(PilotStatus{Summaries: summaries, Proposed: []PilotProposal{{Options: []PromptOption{{ID: "A", Label: "By hand", Steps: steps}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pilot any
+		if err := json.Unmarshal(data, &pilot); err != nil {
+			t.Fatal(err)
+		}
+		obj, errs := crd.admit(map[string]any{"status": map[string]any{"pilot": pilot}})
+		var got PilotStatus
+		if data, err = json.Marshal(obj["status"].(map[string]any)["pilot"]); err == nil {
+			err = json.Unmarshal(data, &got)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got, strings.Join(errs, "\n")
+	}
+	var many []PilotSummary
+	for i := range int64(MaxPilotSummaries + 1) {
+		many = append(many, summary(i))
+	}
+	steps := strings.Repeat("ü", MaxPromptOptionSteps)
+	got, errs := admit(steps, many[:MaxPilotSummaries]...)
+	if errs != "" || len(got.Summaries) != MaxPilotSummaries || got.Summaries[1].IssueIID != 1 || got.Summaries[1].EventKey != "hold/14/ciRed" ||
+		got.Summaries[1].Summary.By != SummaryByPilot || got.Proposed[0].Options[0].Steps != steps {
+		t.Fatalf("at the limits: errors %q, %+v", errs, got)
+	}
+	if _, errs := admit("", many...); !strings.Contains(errs, "summaries") {
+		t.Errorf("too many summaries: errors %q", errs)
+	}
+	if _, errs := admit(steps + "ü"); !strings.Contains(errs, "steps") {
+		t.Errorf("long steps: errors %q", errs)
+	}
+	long := summary(1)
+	long.Summary.What += "ü"
+	if _, errs := admit("", long); !strings.Contains(errs, "what") {
+		t.Errorf("a long what: errors %q", errs)
+	}
+}
+
 // The operator records the main commit a BaseFailing MR was rebased onto in
 // the queue item (healedOn); the schema must keep it.
 func TestAutopilotItemHealedOnAdmitted(t *testing.T) {

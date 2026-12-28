@@ -271,6 +271,27 @@ func TestDoNothingLeavesTheProblem(t *testing.T) {
 	}
 }
 
+// A fix by hand ends the hand-over like any other answer, but the problem is
+// not left: when nothing moves, the owners hear again.
+func TestFixByHandIsNotDoNothing(t *testing.T) {
+	rec, _ := heldRecord()
+	spendTries(rec, before(30*time.Minute))
+	rec.st.Status.Problems[0].Kind = string(aiv1.PauseCIRed)
+	rec.st.Status.Problems[0].HandedOverAt, rec.st.Status.Problems[0].HandedOverFor = before(20*time.Minute), aiv1.HandOverTriesUsed
+	q := waitingPrompt(before(20*time.Minute), nil)
+	q.Options = append(q.Options, aiv1.PromptOption{ID: "C", Label: "Raise the limit", Steps: "Set `memory: 2Gi`."})
+	q.State, q.Answer = aiv1.PromptAnswered, &aiv1.PromptAnswer{OptionID: "C", By: "ada", At: *before(0)}
+	rec.st.Status.Prompts = []aiv1.Prompt{q}
+	rec.st.Status.Problems = rec.next()
+	if e := rec.st.Status.Problems[0]; e.LeftByOwner || e.HandedOverAt != nil || e.OwnerActedAt == nil {
+		t.Fatalf("an owner acted, and it is not left: %+v", e)
+	}
+	rec.now = metav1.NewTime(rec.now.Add(3 * time.Hour))
+	if e := rec.next()[0]; e.HandedOverFor != aiv1.HandOverNoProgress {
+		t.Fatalf("handed over again when nothing moves: %+v", e)
+	}
+}
+
 // wantHandOver fails unless task's problem iid is handed over for want ("":
 // not at all).
 func (e *projectEnv) wantHandOver(what, task string, iid int64, want aiv1.HandOverReason) {

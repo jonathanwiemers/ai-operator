@@ -301,6 +301,31 @@ type PilotStatus struct {
 	// (Coordinate tasks with queueTask), the newest only.
 	// +optional
 	RoundNote *PilotRoundNote `json:"roundNote,omitempty"`
+
+	// Summaries are the pilot's explanations of problems (Coordinate tasks)
+	// that the operator has not taken yet: the newest per issue, oldest
+	// first, at most MaxPilotSummaries. Written by the runner. Untrusted.
+	// +optional
+	// +listType=map
+	// +listMapKey=issueIID
+	// +kubebuilder:validation:MaxItems=20
+	Summaries []PilotSummary `json:"summaries,omitempty"`
+}
+
+// MaxPilotSummaries bounds status.pilot.summaries.
+const MaxPilotSummaries = 20
+
+// PilotSummary is what an assessment of the pilot says about a problem.
+type PilotSummary struct {
+	// IssueIID is the issue of the assessed event, 0 for the milestone or
+	// the queue.
+	IssueIID int64 `json:"issueIID"`
+	// EventKey is the key of the assessed event.
+	EventKey string `json:"eventKey"`
+	// At is when it was recorded.
+	At metav1.Time `json:"at"`
+	// Summary has no fixes: the ways out are the options of the prompt.
+	Summary ProblemSummary `json:"summary"`
 }
 
 // MaxRoundNote bounds a round note of the loose issues queue's pilot, in

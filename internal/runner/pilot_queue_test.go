@@ -158,7 +158,7 @@ func TestQueuePilotAssessesAHeldItemWithItsFacts(t *testing.T) {
 		p.Spec.Source.PilotEvents = []aiv1.PilotEvent{{Key: "hold/421/ciRed", IssueIID: 421, Request: 1,
 			Text: "#421 is held: CI is still red after the fix rounds"}}
 	})
-	e.engine.assessment = &PilotAssessment{Classification: "code", Evidence: "lint fails", WouldDo: "Fix the lint job."}
+	e.engine.assessment = &PilotAssessment{Summary: &AssessSummary{What: "The lint job of #421 fails."}, Classification: "code", Evidence: "lint fails", WouldDo: "Fix the lint job."}
 	e.step(t)
 	f := assessedFacts(t, e)
 	if f == nil {

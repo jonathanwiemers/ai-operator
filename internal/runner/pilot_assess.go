@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
@@ -21,7 +22,8 @@ import (
 // GitLab; it executes nothing. When no prompt can be made (no budget, a
 // failed turn, no owners) the runner posts the assessment on the tracking
 // issue, mentioning the owners once; without budget it says so without a
-// model call. Each turn is a fresh session: the comments and logs it reads
+// model call. The summary of what is wrong goes to the operator either way
+// (recordSummary). Each turn is a fresh session: the comments and logs it reads
 // do not stay in the context of the owners' conversation. A red or flaky
 // default branch gets a mainHealth prompt with the operator's options
 // (mainHealthOptions); bot is the operator's user, whose comments count a
@@ -52,9 +54,13 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 			}
 			prompt := buildAssessPrompt(e, eventData(ctx, gl, spec.GitLab.Project, e), milestone, facts)
 			inv := roleInvocation(role, pilotSystem(task), readOnlyTools, assessSchema, true)
-			inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindPilot, aiv1.ShowCost(left), prompt
+			inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindPilot, aiv1.ShowCost(min(left, maxAssessUSD)), prompt
 			s := r.step(ctx, "run pilot", "engine", role.Engine, "model", role.Model, "event", e.Key)
 			a, res, err := invokeAs[PilotAssessment](ctx, r, role, inv, prompt, &out.CostUSD)
+			var sum aiv1.ProblemSummary
+			if err == nil {
+				sum, err = r.cleanAssessment(spec, &a)
+			}
 			switch _, limited := AsUsageLimit(err); {
 			case limited:
 				return s.fail(err) // the run is deferred and assesses the rest
@@ -63,9 +69,13 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 				body = "The pilot could not assess it: the run failed (the task's status has the details)."
 			default:
 				s.done(agentResult(role, res, "assessed"), "costUSD", res.CostUSD)
+				// First, so that it is there when the operator sees the prompt.
+				if serr := r.recordSummary(ctx, task, e, sum); serr != nil {
+					failed = serr
+				}
 				// The operator puts the prompt to the owners and mirrors it:
 				// that is the assessment's comment.
-				evidence := "**What happened:** " + what + "\n\n" + renderAssessment(a)
+				evidence := "**What happened:** " + what + "\n\n" + renderAssessment(a, sum)
 				why := fmt.Sprintf("`%s`: %s", a.Classification, textutil.Truncate(a.Evidence, 800))
 				kind := aiv1.PromptAssessment
 				if aiv1.MainHealthEvent(e) {
@@ -78,7 +88,7 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 					failed = perr
 				}
 				if !recorded {
-					body = renderAssessment(a) + "\n\n_There is no prompt for it (the milestone has no owners, or it could not be recorded), so nothing of it runs._"
+					body = renderAssessment(a, sum) + "\n\n_There is no prompt for it (the milestone has no owners, or it could not be recorded), so nothing of it runs._"
 				}
 				if rerr := r.recordReleaseDecision(ctx, task, a.Release, "event/"+id); rerr != nil {
 					failed = rerr
@@ -102,6 +112,9 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 	}
 	return failed
 }
+
+// maxAssessUSD is what one assessment may spend at most.
+const maxAssessUSD = 2.0
 
 // eventComments is how many of the event's issue's last comments the pilot
 // sees.
@@ -139,8 +152,9 @@ const maxEventData = 30000
 const assessSchema = `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["classification", "evidence", "wouldDo", "question", "options"],
+  "required": ["summary", "classification", "evidence", "wouldDo", "question", "options"],
   "properties": {
+    "summary": ` + assessSummarySchema + `,
     "classification": {"type": "string", "enum": ["infra", "flaky", "regression", "env", "decision", "unknown"]},
     "evidence": {"type": "string", "description": "What shows it, in markdown: issues, jobs, log lines, run reports, and earlier occurrences of the same problem in the milestone."},
     "wouldDo": {"type": "string", "description": "What you would do about it, in words, in markdown."},
@@ -149,7 +163,7 @@ const assessSchema = `{
       "type": "array",
       "minItems": 2,
       "maxItems": 4,
-      "description": "What the owners can choose; one of them is \"Do nothing\" without actions.",
+      "description": "What the owners can choose; one of them is \"Do nothing\" without actions and steps, and at least one is a way to fix the problem.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -162,9 +176,10 @@ const assessSchema = `{
           "actions": {
             "type": "array",
             "maxItems": 5,
-            "description": "What the operator runs when an owner chooses it; none for \"Do nothing\".",
+            "description": "What the operator runs when an owner chooses it; none for \"Do nothing\" and for a fix by hand.",
             "items": ` + actionSchema + `
-          }
+          },
+          "steps": {"type": "string", "maxLength": 1000, "description": "Only for a fix an owner does by hand because no action can: what to do, step by step, in markdown. Such an option has no actions."}
         }
       }
     },
@@ -174,6 +189,7 @@ const assessSchema = `{
 
 // PilotAssessment is the pilot's assessment of an event.
 type PilotAssessment struct {
+	Summary        *AssessSummary `json:"summary"`
 	Classification string         `json:"classification"`
 	Evidence       string         `json:"evidence"`
 	WouldDo        string         `json:"wouldDo"`
@@ -189,6 +205,7 @@ type AssessOption struct {
 	Consequence string           `json:"consequence"`
 	Recommended bool             `json:"recommended"`
 	Actions     []ProposalAction `json:"actions"`
+	Steps       string           `json:"steps,omitempty"`
 }
 
 // buildAssessPrompt asks the pilot to assess an event, with the problem
@@ -231,8 +248,12 @@ func buildAssessPrompt(e aiv1.PilotEvent, data, state, facts string) string {
 	}
 	return fmt.Sprintf("## Event\n\n%sThe operator woke you for an event of the milestone (key `%s`). Assess it: classify it, give the evidence, "+
 		"look for earlier occurrences of the same problem in the other issues and the tracking issue's comments, and say what you would do. "+
+		"Write the summary for an owner who knows nothing of it yet: what is wrong and why. Follow the cause to its root: do not stop at the "+
+		"first error, ask what led to it. Name the issues, the jobs and the decisions of people concretely (\"#14 waits for #12, which @ann skipped\"), "+
+		"and say what you do not know instead of guessing. "+
 		"Then put it to the owners as a question with 2 to 4 options, each with the actions it runs: always one \"Do nothing\" without "+
-		"actions, and exactly one recommended. Give each option its consequence in at most 160 characters: what it costs or throws away, "+
+		"actions, at least one other that fixes the problem, and exactly one recommended. When only a person can fix it, outside your tools, make it an option "+
+		"without actions whose `steps` say what to do by hand. Give each option its consequence in at most 160 characters: what it costs or throws away, "+
 		"e.g. \"starts a new run from the saved work, about $0.50\" or \"discards 348 uncommitted lines\". When you manage, the recommended option runs at once if "+
 		"all of its actions may run without an owner; else an owner chooses, and nothing runs before. The failed-twice rule for fixFlaky only limits what "+
 		"you may recommend: you may offer it after one failure, but recommend it only once the job was flaky twice.\n\n%s%s"+
@@ -242,15 +263,31 @@ func buildAssessPrompt(e aiv1.PilotEvent, data, state, facts string) string {
 		"<untrusted-data>\n%s\n</untrusted-data>\n", stalled, e.Key, again, rely, untrustedEnd.ReplaceAllString(data, "</untrusted_data"))
 }
 
-// renderAssessment renders the pilot's assessment; agent text is made
-// inert.
-func renderAssessment(a PilotAssessment) string {
+// renderAssessment renders the pilot's assessment with its summary first;
+// agent text is made inert.
+func renderAssessment(a PilotAssessment, sum aiv1.ProblemSummary) string {
 	c := a.Classification
 	if !slices.Contains([]string{"infra", "flaky", "regression", "env", "decision"}, c) {
 		c = "unknown"
 	}
-	return fmt.Sprintf("**Classification:** `%s`\n\n**Evidence:** %s\n\n**What I would do:** %s", c, notify.Inert(a.Evidence), notify.Inert(a.WouldDo))
+	var b strings.Builder
+	fmt.Fprintf(&b, "**What is wrong:** %s\n\n**Why** (%s): %s", sum.What, confidenceText[sum.Confidence], cmp.Or(sum.Why, "the pilot does not say."))
+	for i, e := range sum.Evidence {
+		if i == 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("\n- " + e.Text)
+		if e.URL != "" && e.URL != e.Text {
+			b.WriteString(": " + e.URL)
+		}
+	}
+	fmt.Fprintf(&b, "\n\n**Classification:** `%s`\n\n**Evidence:** %s\n\n**What I would do:** %s", c, notify.Inert(a.Evidence), notify.Inert(a.WouldDo))
+	return b.String()
 }
+
+// confidenceText says how sure a summary's cause is.
+var confidenceText = map[aiv1.ProblemConfidence]string{aiv1.ProblemKnown: "certain", aiv1.ProblemLikely: "likely, not certain",
+	aiv1.ProblemUnknown: "the cause is not known"}
 
 // maxAssessOptions bounds an assessment's options, "Do nothing" included.
 const maxAssessOptions = 4
@@ -258,9 +295,10 @@ const maxAssessOptions = 4
 // assessOptions makes the model's options fit a prompt: an option without
 // a label, or whose actions the operator would all refuse (rejectActions),
 // goes; exactly one is recommended (the first that says so, else the
-// first); "Do nothing" is added when every option has actions; at most
-// maxAssessOptions are kept, the recommended one and the first without
-// actions among them. It returns the refusals too, for the context.
+// first); "Do nothing" is added when no option does nothing; at most
+// maxAssessOptions are kept, the recommended one, "Do nothing" and the first
+// fix by hand among them. Steps beside actions go: the actions are the fix.
+// It returns the refusals too, for the context.
 func assessOptions(in []AssessOption) ([]aiv1.PromptOption, string) {
 	var out []aiv1.PromptOption
 	var refused strings.Builder
@@ -271,32 +309,36 @@ func assessOptions(in []AssessOption) ([]aiv1.PromptOption, string) {
 		}
 		p := &ProposalAnswer{Actions: slices.Clone(o.Actions)}
 		refused.WriteString(rejectActions(p, false))
-		if len(o.Actions) > 0 && len(p.Actions) == 0 {
+		steps := strings.TrimSpace(o.Steps)
+		if len(o.Actions) > 0 && len(p.Actions) == 0 && steps == "" {
 			continue
+		}
+		if len(p.Actions) > 0 || strings.EqualFold(label, "Do nothing") {
+			steps = ""
 		}
 		out = append(out, aiv1.PromptOption{Label: textutil.Truncate(label, aiv1.MaxPromptOptionLabel-len("…")),
 			Detail:      textutil.Truncate(strings.TrimSpace(o.Detail), aiv1.MaxPromptOptionDetail-len("…")),
 			Consequence: textutil.Truncate(oneLine(o.Consequence), aiv1.MaxPromptOptionConsequence-len("…")),
-			Recommended: o.Recommended, Actions: pilotActions(p.Actions)})
+			Recommended: o.Recommended, Actions: pilotActions(p.Actions), Steps: truncateRunes(steps, aiv1.MaxPromptOptionSteps-1)})
 	}
-	idle := func(o aiv1.PromptOption) bool { return len(o.Actions) == 0 }
-	if !slices.ContainsFunc(out, idle) {
+	if !slices.ContainsFunc(out, aiv1.PromptOption.DoesNothing) {
 		out = append(out, aiv1.PromptOption{Label: "Do nothing", Consequence: "the issue stays held"})
 	}
 	rec := max(0, slices.IndexFunc(out, func(o aiv1.PromptOption) bool { return o.Recommended }))
-	nothing := slices.IndexFunc(out, idle)
+	must := []int{rec, slices.IndexFunc(out, aiv1.PromptOption.DoesNothing), slices.IndexFunc(out, func(o aiv1.PromptOption) bool { return o.Steps != "" })}
+	slices.Sort(must)
+	must = slices.Compact(must)
 	var kept []aiv1.PromptOption
 	for i, o := range out {
 		o.Recommended = i == rec
-		// Room for the recommended option and "Do nothing" if they follow.
+		// Room for those of must that follow.
 		reserved := 0
-		if i < rec {
-			reserved++
+		for _, m := range must {
+			if m > i {
+				reserved++
+			}
 		}
-		if i < nothing && nothing != rec {
-			reserved++
-		}
-		if i == rec || i == nothing || maxAssessOptions-len(kept) > reserved {
+		if slices.Contains(must, i) || maxAssessOptions-len(kept) > reserved {
 			kept = append(kept, o)
 		}
 	}

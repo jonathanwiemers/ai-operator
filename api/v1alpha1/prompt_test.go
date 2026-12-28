@@ -19,6 +19,7 @@ var (
 	act  = PromptOption{Actions: []PilotAction{{Tool: "retry", IssueIID: 7}}}
 	rec  = PromptOption{Actions: []PilotAction{{Tool: "fixFlaky", IssueIID: 7}}, Recommended: true}
 	none = PromptOption{}
+	hand = PromptOption{Steps: "Raise the memory limit."}
 	from = PromptOption{Actions: []PilotAction{{Tool: "instruct", IssueIID: 7}}, FromAnswer: true}
 )
 
@@ -32,6 +33,9 @@ func TestPromptValidate(t *testing.T) {
 		"proposal":             {promptOf(PromptProposal, rec, none), ""},
 		"four options":         {promptOf(PromptMainHealth, rec, act, act, none), ""},
 		"four and from":        {promptOf(PromptMainHealth, rec, act, act, none, from), ""},
+		"a fix by hand":        {promptOf(PromptAssessment, hand, rec, none), ""},
+		"only a fix by hand":   {promptOf(PromptAssessment, rec, hand), `no "do nothing" option`},
+		"steps and actions":    {promptOf(PromptAssessment, PromptOption{Steps: "x", Actions: rec.Actions, Recommended: true}, none), "steps by hand and actions"},
 		"no actions at all":    {promptOf(PromptRevisit, PromptOption{Recommended: true}, none), ""},
 		"needsInput options":   {promptOf(PromptNeedsInput, PromptOption{Recommended: true}, none), ""},
 		"needsInput undecided": {promptOf(PromptNeedsInput, none, none), ""},
@@ -71,6 +75,7 @@ func TestPromptValidate(t *testing.T) {
 		"long label":       {with(promptOf(PromptProposal, rec, none), func(p *Prompt) { p.Options[0].Label = long(MaxPromptOptionLabel) }), "label is longer"},
 		"long detail":      {with(promptOf(PromptProposal, rec, none), func(p *Prompt) { p.Options[1].Detail = long(MaxPromptOptionDetail) }), "detail is longer"},
 		"long consequence": {with(promptOf(PromptProposal, rec, none), func(p *Prompt) { p.Options[1].Consequence = long(MaxPromptOptionConsequence) }), "consequence is longer"},
+		"long steps":       {with(promptOf(PromptProposal, rec, hand, none), func(p *Prompt) { p.Options[1].Steps = strings.Repeat("ü", MaxPromptOptionSteps+1) }), "steps are longer"},
 		"long text":        {with(promptOf(PromptProposal, rec, none), func(p *Prompt) { p.Answer = &PromptAnswer{Text: long(MaxPromptText)} }), "text is longer"},
 		"long outcome": {with(promptOf(PromptProposal, rec, none), func(p *Prompt) {
 			p.Answer = &PromptAnswer{OptionID: "A", Outcome: long(MaxPromptText)}
@@ -89,6 +94,7 @@ func TestPromptValidate(t *testing.T) {
 	p.Question, p.Context = strings.Repeat("x", MaxPromptQuestion), strings.Repeat("x", MaxPromptContext)
 	p.Options[0].Label, p.Options[0].Detail = strings.Repeat("x", MaxPromptOptionLabel), strings.Repeat("x", MaxPromptOptionDetail)
 	p.Options[0].Consequence = strings.Repeat("x", MaxPromptOptionConsequence)
+	p.Options = append(p.Options, PromptOption{ID: "C", Label: "By hand", Steps: strings.Repeat("ü", MaxPromptOptionSteps)})
 	p.Answer = &PromptAnswer{Text: strings.Repeat("x", MaxPromptText)}
 	if err := p.Validate(); err != nil {
 		t.Errorf("at the bounds: %v", err)
@@ -145,7 +151,7 @@ func TestPromptOption(t *testing.T) {
 	if got := p.DoNothing(); got != &p.Options[2] {
 		t.Errorf("DoNothing() = %+v, want C", got)
 	}
-	if got := promptOf(PromptProposal, rec, act).DoNothing(); got != nil {
+	if got := promptOf(PromptProposal, rec, hand).DoNothing(); got != nil {
 		t.Errorf("DoNothing() without one = %+v", got)
 	}
 }

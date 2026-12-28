@@ -32,7 +32,8 @@ func newAssessEnv(t *testing.T, costUSD string) *pilotEnv {
 	if err := e.k8s.Update(context.Background(), &task); err != nil {
 		t.Fatal(err)
 	}
-	e.engine.assessment = &PilotAssessment{Classification: "env",
+	e.engine.assessment = &PilotAssessment{Summary: &AssessSummary{What: "`rust:lint` of #1 fails: the agent container has no Rust toolchain.",
+		Why: "The image was built without `cargo`.", Confidence: "known"}, Classification: "env",
 		Evidence: "`rust:lint` fails with `no such command: fmt`; the run report says cargo is missing. Ask @bob.",
 		WouldDo:  "Run #1 again with the pinned Rust toolchain installed.\n/merge",
 		Question: "#1 is stuck on a missing Rust toolchain: what now?",
@@ -170,6 +171,12 @@ func TestAssessOptionsAreNormalised(t *testing.T) {
 			[]AssessOption{retry("A", false), retry("B", false), retry("C", false), retry("D", false), retry("E", true)}, "A+ | B+ | E+* | Do nothing"},
 		{"more than 4 with do nothing last", []AssessOption{retry("A", true), retry("B", false), retry("C", false), retry("D", false), {Label: "Skip it"}},
 			"A+* | B+ | C+ | Skip it"},
+		{"a fix by hand is not do nothing", []AssessOption{retry("A", true), {Label: "By hand", Steps: "Raise it."}}, "A+* | By hand | Do nothing"},
+		{"more than 4: a fix by hand stays beside do nothing",
+			[]AssessOption{retry("A", false), retry("B", false), retry("C", false), retry("D", true), {Label: "By hand", Steps: "Raise it."}, {Label: "Do nothing"}},
+			"A+ | D+* | By hand | Do nothing"},
+		{"steps beside actions go", []AssessOption{{Label: "A", Steps: "x", Recommended: true, Actions: []ProposalAction{{Tool: "retry", Issue: 1}}}}, "A+* | Do nothing"},
+		{"do nothing has no steps", []AssessOption{retry("A", true), {Label: "Do nothing", Steps: "Wait."}}, "A+* | Do nothing"},
 		{"no label goes", []AssessOption{retry("  ", true), {Label: " Do \n nothing "}}, "Do nothing*"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -421,7 +428,7 @@ func TestPilotAssessmentWithoutTheStateIsDeferredByAUsageLimit(t *testing.T) {
 }
 
 func TestPilotAssessmentWithAnUnknownClassification(t *testing.T) {
-	if got := renderAssessment(PilotAssessment{Classification: "merge it", Evidence: "e", WouldDo: "w"}); !strings.Contains(got, "`unknown`") {
+	if got := renderAssessment(PilotAssessment{Classification: "merge it", Evidence: "e", WouldDo: "w"}, aiv1.ProblemSummary{}); !strings.Contains(got, "`unknown`") {
 		t.Fatalf("a classification off the list is unknown: %s", got)
 	}
 }

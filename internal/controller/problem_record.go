@@ -290,9 +290,9 @@ func writeRun(runs, b *strings.Builder, t *aiv1.AgentTask) {
 }
 
 // answers counts the answers to the prompts about e as progress, and those of
-// an owner as their action; "Do nothing" about the problem, an option without
-// actions, leaves it to them. They have a time of their own: hashed, a prompt
-// that leaves the bounded list would look like progress.
+// an owner as their action; "Do nothing" about the problem leaves it to them, a
+// fix by hand does not (DoesNothing). They have a time of their own: hashed, a
+// prompt that leaves the bounded list would look like progress.
 func (p problemRecord) answers(e *aiv1.ProblemStatus) {
 	count := func(q aiv1.Prompt) {
 		if q.Answer == nil || q.Answer.At.Before(&e.OpenedAt) {
@@ -305,7 +305,7 @@ func (p problemRecord) answers(e *aiv1.ProblemStatus) {
 		if q.Answer.By != "" && (e.OwnerActedAt == nil || e.OwnerActedAt.Before(&at)) {
 			ownerActedOn(e, at)
 			o := q.Option(q.Answer.OptionID)
-			e.LeftByOwner = o != nil && len(o.Actions) == 0 && aboutProblem(*e, q)
+			e.LeftByOwner = o != nil && o.DoesNothing() && aboutProblem(*e, q)
 		}
 	}
 	for _, q := range p.st.Status.Prompts {

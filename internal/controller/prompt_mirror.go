@@ -376,7 +376,7 @@ func supersededReason(p aiv1.Prompt, newer string) string {
 }
 
 // optionList lists the options, the recommended one marked; once answered
-// all but the chosen one are struck through.
+// all but the chosen one are struck through, without their steps by hand.
 func optionList(p aiv1.Prompt) string {
 	chosen := ""
 	if p.State == aiv1.PromptAnswered && p.Answer != nil {
@@ -400,6 +400,10 @@ func optionList(p aiv1.Prompt) string {
 			line += " ✅"
 		default:
 			line = "~~" + line + "~~"
+		}
+		if s := notify.Inert(o.Steps); s != "" && (p.State != aiv1.PromptAnswered || o.ID == chosen) {
+			// Indented: they stay inside the option's list item.
+			line += "\n\n  **By hand:**\n\n  " + strings.ReplaceAll(s, "\n", "\n  ") + "\n"
 		}
 		lines = append(lines, "- "+line)
 	}

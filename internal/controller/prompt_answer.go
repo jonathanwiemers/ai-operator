@@ -131,6 +131,10 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 	label := textutil.Truncate(o.Label, aiv1.MaxPromptOptionLabel)
 	if len(o.Actions) == 0 {
 		said()
+		if !o.DoesNothing() {
+			// A fix by hand: an owner's action on the problem, not "do nothing".
+			return fmt.Sprintf("%s answered: %s. Nothing runs: you fix it by hand, and the problem stays open until its cause is gone.", p.ID, label), true, nil
+		}
 		return fmt.Sprintf("%s answered: %s.", p.ID, label), true, nil
 	}
 	did.Action = optionAction(o)

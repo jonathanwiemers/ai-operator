@@ -110,11 +110,12 @@ func boundPrompts(list []aiv1.Prompt, now metav1.Time) (kept, superseded []aiv1.
 // validOptions checks every option's actions as postProposals checks a
 // proposal's (fromModel: the model made them; an option that is not
 // recommended runs only by an owner's choice) and drops an option with an
-// action the operator would not run; the "do nothing" option is
-// recommended when the recommended one goes. The options get their ids
-// "A".. again. It returns the action lines of each option left, refusing
-// (with the reasons) a prompt whose action options all went, or one of a
-// shape Validate refuses. p changes only when it is not refused.
+// action the operator would not run; the "do nothing" option, never a fix
+// by hand, is recommended when the recommended one goes. The options get
+// their ids "A".. again. It returns the action lines of each option left,
+// refusing (with the reasons) a prompt whose action options all went without
+// a fix by hand beside them, or one of a shape Validate refuses. p changes
+// only when it is not refused.
 func (r *AgentProjectReconciler) validOptions(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
 	st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, opened []string, p *aiv1.Prompt, fromModel bool) ([]string, error) {
 	var kept []aiv1.PromptOption
@@ -134,12 +135,12 @@ func (r *AgentProjectReconciler) validOptions(ctx context.Context, gl gitlab.API
 	if len(refused) > 0 {
 		log.FromContext(ctx).Info("prompt options dropped", "question", inertLine(p.Question, 200), "options", refused)
 	}
-	if acting && !slices.ContainsFunc(kept, func(o aiv1.PromptOption) bool { return len(o.Actions) > 0 }) {
+	if acting && !slices.ContainsFunc(kept, func(o aiv1.PromptOption) bool { return !o.DoesNothing() }) {
 		return nil, fmt.Errorf("no option has actions the operator runs: %s", strings.Join(refused, "; "))
 	}
 	for i := range kept {
 		kept[i].ID = string(rune('A' + i))
-		if !recommended && len(kept[i].Actions) == 0 {
+		if !recommended && kept[i].DoesNothing() {
 			kept[i].Recommended, recommended = true, true
 		}
 	}

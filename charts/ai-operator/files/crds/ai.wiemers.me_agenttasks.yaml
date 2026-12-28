@@ -1113,7 +1113,7 @@ spec:
                               actions:
                                 description: |-
                                   Actions run when an owner chooses it, validated like an accepted
-                                  proposal's; none: the "do nothing" option.
+                                  proposal's; none, and no Steps: the "do nothing" option.
                                 items:
                                   description: |-
                                     PilotAction is one action of a proposal of the pilot; the operator
@@ -1216,6 +1216,12 @@ spec:
                                 type: string
                               recommended:
                                 type: boolean
+                              steps:
+                                description: |-
+                                  Steps are a fix an owner does by hand, in markdown: choosing the
+                                  option runs nothing, so it has no Actions. Untrusted.
+                                maxLength: 1000
+                                type: string
                             type: object
                           maxItems: 5
                           type: array
@@ -3716,7 +3722,7 @@ spec:
                               actions:
                                 description: |-
                                   Actions run when an owner chooses it, validated like an accepted
-                                  proposal's; none: the "do nothing" option.
+                                  proposal's; none, and no Steps: the "do nothing" option.
                                 items:
                                   description: |-
                                     PilotAction is one action of a proposal of the pilot; the operator
@@ -3819,6 +3825,12 @@ spec:
                                 type: string
                               recommended:
                                 type: boolean
+                              steps:
+                                description: |-
+                                  Steps are a fix an owner does by hand, in markdown: choosing the
+                                  option runs nothing, so it has no Actions. Untrusted.
+                                maxLength: 1000
+                                type: string
                             type: object
                           maxItems: 5
                           type: array
@@ -4253,7 +4265,7 @@ spec:
                               actions:
                                 description: |-
                                   Actions run when an owner chooses it, validated like an accepted
-                                  proposal's; none: the "do nothing" option.
+                                  proposal's; none, and no Steps: the "do nothing" option.
                                 items:
                                   description: |-
                                     PilotAction is one action of a proposal of the pilot; the operator
@@ -4356,6 +4368,12 @@ spec:
                                 type: string
                               recommended:
                                 type: boolean
+                              steps:
+                                description: |-
+                                  Steps are a fix an owner does by hand, in markdown: choosing the
+                                  option runs nothing, so it has no Actions. Untrusted.
+                                maxLength: 1000
+                                type: string
                             type: object
                           maxItems: 5
                           type: array
@@ -4549,7 +4567,7 @@ spec:
                               actions:
                                 description: |-
                                   Actions run when an owner chooses it, validated like an accepted
-                                  proposal's; none: the "do nothing" option.
+                                  proposal's; none, and no Steps: the "do nothing" option.
                                 items:
                                   description: |-
                                     PilotAction is one action of a proposal of the pilot; the operator
@@ -4652,6 +4670,12 @@ spec:
                                 type: string
                               recommended:
                                 type: boolean
+                              steps:
+                                description: |-
+                                  Steps are a fix an owner does by hand, in markdown: choosing the
+                                  option runs nothing, so it has no Actions. Untrusted.
+                                maxLength: 1000
+                                type: string
                             type: object
                           maxItems: 5
                           type: array
@@ -4743,7 +4767,7 @@ spec:
                             actions:
                               description: |-
                                 Actions run when an owner chooses it, validated like an accepted
-                                proposal's; none: the "do nothing" option.
+                                proposal's; none, and no Steps: the "do nothing" option.
                               items:
                                 description: |-
                                   PilotAction is one action of a proposal of the pilot; the operator
@@ -4846,6 +4870,12 @@ spec:
                               type: string
                             recommended:
                               type: boolean
+                            steps:
+                              description: |-
+                                Steps are a fix an owner does by hand, in markdown: choosing the
+                                option runs nothing, so it has no Actions. Untrusted.
+                              maxLength: 1000
+                              type: string
                           type: object
                         prompt:
                           type: string
@@ -5003,6 +5033,131 @@ spec:
                     required:
                     - request
                     type: object
+                  summaries:
+                    description: |-
+                      Summaries are the pilot's explanations of problems (Coordinate tasks)
+                      that the operator has not taken yet: the newest per issue, oldest
+                      first, at most MaxPilotSummaries. Written by the runner. Untrusted.
+                    items:
+                      description: PilotSummary is what an assessment of the pilot
+                        says about a problem.
+                      properties:
+                        at:
+                          description: At is when it was recorded.
+                          format: date-time
+                          type: string
+                        eventKey:
+                          description: EventKey is the key of the assessed event.
+                          type: string
+                        issueIID:
+                          description: |-
+                            IssueIID is the issue of the assessed event, 0 for the milestone or
+                            the queue.
+                          format: int64
+                          type: integer
+                        summary:
+                          description: 'Summary has no fixes: the ways out are the
+                            options of the prompt.'
+                          properties:
+                            at:
+                              description: At is when it was written.
+                              format: date-time
+                              type: string
+                            by:
+                              description: By is who wrote the summary.
+                              enum:
+                              - pilot
+                              - operator
+                              type: string
+                            confidence:
+                              description: Confidence is how sure Why is.
+                              enum:
+                              - known
+                              - likely
+                              - unknown
+                              type: string
+                            evidence:
+                              description: Evidence supports Why, the most telling
+                                first.
+                              items:
+                                description: ProblemEvidence is one fact a summary
+                                  rests on.
+                                properties:
+                                  text:
+                                    maxLength: 200
+                                    type: string
+                                  url:
+                                    description: URL shows it, on the project's GitLab
+                                      or the Desk.
+                                    maxLength: 500
+                                    type: string
+                                required:
+                                - text
+                                type: object
+                              maxItems: 5
+                              type: array
+                            fixes:
+                              description: Fixes are the ways to fix the problem,
+                                the best first.
+                              items:
+                                description: |-
+                                  ProblemFix is one way to fix a problem: a command, or an option of a prompt
+                                  (PromptID and OptionID), which holds the full steps and actions. One with
+                                  neither is done outside the operator, as its text says.
+                                properties:
+                                  command:
+                                    description: 'Command to comment on the tracking
+                                      issue, e.g. "/agent unskip #12".'
+                                    maxLength: 100
+                                    type: string
+                                  optionID:
+                                    description: OptionID is the option ("A".."E")
+                                      of PromptID.
+                                    pattern: ^[A-E]$
+                                    type: string
+                                  promptID:
+                                    description: PromptID is the prompt ("Q3") with
+                                      the option OptionID.
+                                    pattern: ^Q[1-9][0-9]*$
+                                    type: string
+                                  text:
+                                    maxLength: 120
+                                    type: string
+                                required:
+                                - text
+                                type: object
+                              maxItems: 6
+                              type: array
+                            limits:
+                              description: |-
+                                Limits says why there is no deeper analysis, e.g. that the pilot's
+                                budget is used up.
+                              maxLength: 200
+                              type: string
+                            what:
+                              description: What is wrong, in one sentence.
+                              maxLength: 300
+                              type: string
+                            why:
+                              description: Why it went wrong.
+                              maxLength: 1500
+                              type: string
+                          required:
+                          - at
+                          - by
+                          - what
+                          type: object
+                      required:
+                      - at
+                      - eventKey
+                      - issueIID
+                      - summary
+                      type: object
+                    maxItems: 20
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - issueIID
+                    x-kubernetes-list-type: map
                   tries:
                     additionalProperties:
                       description: PilotTries are the pilot's own actions on one problem.
@@ -5467,7 +5622,7 @@ spec:
                           actions:
                             description: |-
                               Actions run when an owner chooses it, validated like an accepted
-                              proposal's; none: the "do nothing" option.
+                              proposal's; none, and no Steps: the "do nothing" option.
                             items:
                               description: |-
                                 PilotAction is one action of a proposal of the pilot; the operator
@@ -5570,6 +5725,12 @@ spec:
                             type: string
                           recommended:
                             type: boolean
+                          steps:
+                            description: |-
+                              Steps are a fix an owner does by hand, in markdown: choosing the
+                              option runs nothing, so it has no Actions. Untrusted.
+                            maxLength: 1000
+                            type: string
                         type: object
                       maxItems: 5
                       type: array
@@ -6403,7 +6564,7 @@ spec:
                               actions:
                                 description: |-
                                   Actions run when an owner chooses it, validated like an accepted
-                                  proposal's; none: the "do nothing" option.
+                                  proposal's; none, and no Steps: the "do nothing" option.
                                 items:
                                   description: |-
                                     PilotAction is one action of a proposal of the pilot; the operator
@@ -6506,6 +6667,12 @@ spec:
                                 type: string
                               recommended:
                                 type: boolean
+                              steps:
+                                description: |-
+                                  Steps are a fix an owner does by hand, in markdown: choosing the
+                                  option runs nothing, so it has no Actions. Untrusted.
+                                maxLength: 1000
+                                type: string
                             type: object
                           maxItems: 4
                           type: array

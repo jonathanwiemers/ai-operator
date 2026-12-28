@@ -4,8 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 )
 
 // newAnswerEnv is the managed pilot env whose milestone names
@@ -138,6 +142,40 @@ func TestPromptAnswerDoNothingRecordsTheAnswerOnly(t *testing.T) {
 	}
 	if after := e.toolEffect(); after != before {
 		t.Fatalf("nothing runs: %+v → %+v", before, after)
+	}
+}
+
+// A fix by hand runs nothing, like "Do nothing", but is an owner's action: the
+// problem stays open and is not left by its owner.
+func TestPromptAnswerByHandRunsNothingAndLeavesTheProblemOpen(t *testing.T) {
+	e := newAnswerEnv(t)
+	st := e.task(specTaskName)
+	p := stuckPrompt()
+	p.Source.IssueIID = 1
+	p.Options = append(p.Options, aiv1.PromptOption{ID: "C", Label: "Raise the limit", Steps: "Set `memory: 2Gi`.\n/close and tell @bob"})
+	e.addPrompt(st, st, p)
+	opened := metav1.NewTime(e.gl.Clock.Add(-time.Hour))
+	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+		s.Problems = []aiv1.ProblemStatus{{IssueIID: 1, Kind: "ciRed", OpenedAt: opened, LastProgressAt: opened}}
+	})
+	before := e.toolEffect()
+	project, pilot := e.project(), e.pilot()
+	reply, answered, err := e.r.answerPrompt(e.ctx, &project, project.Spec.WithDefaults(), e.task(specTaskName), &pilot, "alice", 0,
+		chatcmd.Command{Prompt: "Q1", Option: "C"}, "desk")
+	if err != nil || !answered || !strings.HasPrefix(reply, "Q1 answered: Raise the limit. Nothing runs: you fix it by hand") {
+		t.Fatalf("reply %q, answered %v: %v", reply, answered, err)
+	}
+	if ps := e.pilot().Status.Pilot; ps != nil && len(ps.Accepted) != 0 || e.toolEffect() != before {
+		t.Fatalf("nothing runs: %+v", ps)
+	}
+	got := e.task(specTaskName)
+	entry := e.problemOn(specTaskName, 1)
+	if entry.LeftByOwner {
+		t.Fatalf("the problem is not left: %+v", entry)
+	}
+	problemRecord{st: got}.answers(&entry)
+	if entry.OwnerActedAt == nil || !entry.OwnerActedAt.Equal(&got.Status.Prompts[0].Answer.At) {
+		t.Fatalf("the answer is an owner's action: %+v", entry)
 	}
 }
 
