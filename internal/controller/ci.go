@@ -15,6 +15,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // syncCI drives the CI feedback loop of an implement task. After the agent
@@ -72,14 +73,14 @@ func (r *AgentProjectReconciler) syncCI(ctx context.Context, gl gitlab.API, spec
 		ci.State = aiv1.CIStateFailed
 		return r.finishCI(ctx, gl, spec, is, task, mr, open, ci,
 			fmt.Sprintf("🤖 The agent could not fix the failing pipeline (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
-				ci.PipelineURL, jobList(ci.FailedJobs), spec.Workflow.CommandPrefix))
+				ci.PipelineURL, problem.JobList(ci.FailedJobs), spec.Workflow.CommandPrefix))
 	}
 	for i := range ci.Companions {
 		if cc := &ci.Companions[i]; cc.State == aiv1.CIStateFixing {
 			cc.State = aiv1.CIStateFailed
 			return r.finishCI(ctx, gl, spec, is, task, mr, open, ci,
 				fmt.Sprintf("🤖 The agent could not fix the failing pipeline of the companion repository %s (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
-					comps[i].Project, cc.PipelineURL, jobList(cc.FailedJobs), spec.Workflow.CommandPrefix))
+					comps[i].Project, cc.PipelineURL, problem.JobList(cc.FailedJobs), spec.Workflow.CommandPrefix))
 		}
 	}
 
@@ -267,7 +268,7 @@ func (r *AgentProjectReconciler) followHomeCI(ctx context.Context, gl gitlab.API
 		}
 		ci.State = aiv1.CIStateBaseFailing
 		return false, fmt.Sprintf("🤖 CI is red (%s), but the failing jobs %s also fail on the default branch%s, so this change is not the cause. Moving the issue to review.",
-			p.WebURL, jobList(ci.FailedJobs), see), nil
+			p.WebURL, problem.JobList(ci.FailedJobs), see), nil
 	}
 	ci.State = aiv1.CIStateRunning
 	return true, "", nil
@@ -433,7 +434,7 @@ func (r *AgentProjectReconciler) ciRed(ctx context.Context, gl gitlab.API, spec 
 		*state = aiv1.CIStateFailed
 		return r.finishCI(ctx, gl, spec, is, task, mr, open, ci,
 			fmt.Sprintf("🤖 CI%s is still red after %d fix attempts (%s): failing jobs %s. Comment `%s …` with guidance or fix it by hand.",
-				of, run.CIRound, url, jobList(jobs), spec.Workflow.CommandPrefix))
+				of, run.CIRound, url, problem.JobList(jobs), spec.Workflow.CommandPrefix))
 	}
 	log.FromContext(ctx).Info("pipeline failed, asking the agent to fix it", "task", task.Name, "project", cmp.Or(project, spec.GitLab.Project),
 		"pipeline", pipelineID, "round", run.CIRound+1, "jobs", jobs)

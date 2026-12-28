@@ -10,6 +10,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
 
 // infraLogTail is how much of the end of a failed job's log is searched
@@ -97,7 +98,7 @@ func infraRetryNote(spec aiv1.AgentProjectSpec, before, now *aiv1.CIInfraRetry, 
 		return ""
 	}
 	return fmt.Sprintf("🔁 The pipeline %s%s failed because of the runner, not the code (%s). The operator retries the failed jobs in %s; this uses no fix round.",
-		url, of, now.Signature, roundDuration(spec.CI.InfraFailures.InfraBackoff(0)))
+		url, of, now.Signature, timefmt.Duration(spec.CI.InfraFailures.InfraBackoff(0)))
 }
 
 // infraHeldNote is the note when the infra retries of a tree ran out.

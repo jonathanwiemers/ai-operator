@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -179,7 +178,7 @@ func sweepWhy(n int, tag string, oldest time.Time, age time.Duration) string {
 		commits = "1 commit since " + tag + " is"
 	}
 	return fmt.Sprintf("%s unreleased, the oldest since %s (more than %s)",
-		commits, timefmt.UTCMinute(oldest), roundDuration(age))
+		commits, timefmt.UTCMinute(oldest), timefmt.Duration(age))
 }
 
 // landedSince is when the oldest of commits (a compare, oldest first)
@@ -203,16 +202,4 @@ func landedSince(commits []gitlab.Commit) time.Time {
 		cm = byID[cm.ParentIDs[0]]
 	}
 	return oldest
-}
-
-// roundDuration is d without trailing zero units: "24h", "1h30m", "15m".
-func roundDuration(d time.Duration) string {
-	s := d.String()
-	if strings.HasSuffix(s, "m0s") {
-		s = strings.TrimSuffix(s, "0s")
-	}
-	if strings.HasSuffix(s, "h0m") {
-		s = strings.TrimSuffix(s, "0m")
-	}
-	return s
 }

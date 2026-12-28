@@ -124,7 +124,7 @@ func (r *Runner) supersedeElsewhere(ctx context.Context, gl gitlab.API, glProjec
 		return fmt.Errorf("reading #%d to mark %s superseded: %w", iid, id, err)
 	}
 	for _, n := range notes {
-		if !isDecisionComment(n, botID) || decisionSection(n.Body, id) == "" {
+		if !isDecisionComment(n, botID) || marker.DecisionSection(n.Body, id) == "" {
 			continue
 		}
 		if body := markSuperseded(n.Body, id, by, r.run.id); body != n.Body {

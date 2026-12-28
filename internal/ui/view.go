@@ -11,6 +11,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
 
 // The API returns these views instead of the raw resources: they leave out
@@ -329,7 +330,7 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		GitLab:            gitLabRef(p),
 		Suspend:           p.Spec.Suspend,
 		MaxConcurrentRuns: p.Spec.MaxConcurrentRuns,
-		PollInterval:      shortDuration(p.Spec.PollInterval.Duration),
+		PollInterval:      timefmt.Duration(p.Spec.PollInterval.Duration),
 		LastSyncTime:      p.Status.LastSyncTime,
 		UsageLimits:       p.Status.UsageLimits,
 		EngineUsage:       p.Status.EngineUsage,
@@ -446,18 +447,6 @@ func issueIID(t Task) int64 {
 		return 0
 	}
 	return t.Issue.IID
-}
-
-// shortDuration drops the zero units Go prints: 1m instead of 1m0s.
-func shortDuration(d time.Duration) string {
-	s := d.String()
-	if strings.HasSuffix(s, "m0s") {
-		s = strings.TrimSuffix(s, "0s")
-	}
-	if strings.HasSuffix(s, "h0m") {
-		s = strings.TrimSuffix(s, "0m")
-	}
-	return s
 }
 
 // waitingFor returns the issue a paused autopilot waits for: the pause is

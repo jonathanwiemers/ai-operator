@@ -9,6 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
 
 // ProjectSetSummary is an AgentProjectSet with the result of its last
@@ -38,7 +39,7 @@ func summarizeSet(set *aiv1.AgentProjectSet) ProjectSetSummary {
 		Group:             set.Spec.GitLab.Group,
 		Include:           set.Spec.Include,
 		Exclude:           set.Spec.Exclude,
-		PollInterval:      shortDuration(set.Spec.PollInterval.Duration),
+		PollInterval:      timefmt.Duration(set.Spec.PollInterval.Duration),
 		LastDiscoveryTime: set.Status.LastDiscoveryTime,
 		Counts:            set.Status.Counts,
 		Projects:          projects,

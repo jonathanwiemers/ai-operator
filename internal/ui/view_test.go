@@ -9,20 +9,6 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
-func TestShortDuration(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		time.Minute:                 "1m",
-		90 * time.Second:            "1m30s",
-		2 * time.Hour:               "2h",
-		2*time.Hour + 5*time.Minute: "2h5m",
-		30 * time.Second:            "30s",
-	} {
-		if got := shortDuration(d); got != want {
-			t.Errorf("shortDuration(%v) = %q, want %q", d, got, want)
-		}
-	}
-}
-
 func TestStageOf(t *testing.T) {
 	task := func(typ aiv1.TaskType, requested, observed int64, phase aiv1.TaskPhase, result aiv1.RunResult, ci *aiv1.CIStatus) *aiv1.AgentTask {
 		return &aiv1.AgentTask{

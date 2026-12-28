@@ -7,12 +7,6 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
-var (
-	oneLine   = problem.OneLine
-	resetTime = problem.ResetTime
-	jobList   = problem.JobList
-)
-
 // needsInputReason is "#N needs input: <cause> (link)" for issue iid, with
 // problem.Cause's wording. It holds only what stays the same while the cause
 // does, so a pause over it comments once. False without a cause (a run of an

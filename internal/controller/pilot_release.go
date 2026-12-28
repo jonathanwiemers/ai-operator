@@ -7,6 +7,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // maxPilotReleaseWhy is how long the reason of a pilot's release record is.
@@ -53,7 +54,7 @@ func (a *autopilot) pilotReleases(ctx context.Context, coord *aiv1.AgentTask) er
 //	release false  drops the Planned and Waiting records after the issue
 //	               that are not Final; Running ones are left alone
 func (a *autopilot) pilotRelease(d aiv1.PilotReleaseDecision) string {
-	why := oneLine(d.Why, maxPilotReleaseWhy)
+	why := problem.OneLine(d.Why, maxPilotReleaseWhy)
 	what := fmt.Sprintf("the pilot's release after #%d", d.IssueIID)
 	if !d.Release {
 		what = fmt.Sprintf("the pilot's drop of the release after #%d", d.IssueIID)

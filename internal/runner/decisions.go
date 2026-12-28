@@ -79,24 +79,21 @@ func decisionID(iid int64, planner bool, n int) string {
 	return fmt.Sprintf("D%d-%d", iid, n)
 }
 
-// cleanDecisionText makes agent text safe for a decision (marker.Clean).
-func cleanDecisionText(s string) string { return marker.Clean(s) }
-
 // renderDecision renders one decision as a markdown section ending with its
 // marker.
 func renderDecision(id string, d Decision) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#### %s: %s\n", id, cleanDecisionText(oneLine(d.Title)))
-	if q := cleanDecisionText(d.Question); q != "" {
+	fmt.Fprintf(&b, "#### %s: %s\n", id, marker.Clean(oneLine(d.Title)))
+	if q := marker.Clean(d.Question); q != "" {
 		fmt.Fprintf(&b, "**Question:** %s\n", q)
 	}
-	fmt.Fprintf(&b, "**Chosen:** %s\n", cleanDecisionText(d.Choice))
-	if why := cleanDecisionText(d.Why); why != "" {
+	fmt.Fprintf(&b, "**Chosen:** %s\n", marker.Clean(d.Choice))
+	if why := marker.Clean(d.Why); why != "" {
 		fmt.Fprintf(&b, "**Why:** %s\n", why)
 	}
 	var alts []string
 	for _, a := range d.Alternatives {
-		if a = cleanDecisionText(oneLine(a)); a != "" {
+		if a = marker.Clean(oneLine(a)); a != "" {
 			alts = append(alts, a)
 		}
 	}
@@ -104,7 +101,7 @@ func renderDecision(id string, d Decision) string {
 		fmt.Fprintf(&b, "**Alternatives:** %s\n", strings.Join(alts, "; "))
 	}
 	if d.Supersedes != "" {
-		fmt.Fprintf(&b, "_Supersedes %s._\n", cleanDecisionText(oneLine(d.Supersedes)))
+		fmt.Fprintf(&b, "_Supersedes %s._\n", marker.Clean(oneLine(d.Supersedes)))
 	}
 	fmt.Fprintf(&b, "<!-- ai-operator:decision=%s -->\n", id)
 	return b.String()
@@ -239,13 +236,13 @@ func findRevisits(issue *gitlab.Issue, all, fresh []gitlab.Note, botID int64, pr
 			if !isDecisionComment(all[i], botID) {
 				continue
 			}
-			if sec := decisionSection(all[i].Body, rv.ID); sec != "" {
+			if sec := marker.DecisionSection(all[i].Body, rv.ID); sec != "" {
 				rv.Decision, rv.Note = sec, &all[i]
 				break
 			}
 		}
 		if rv.Decision == "" && strings.Contains(rv.ID, "-P") {
-			rv.Decision = decisionSection(issue.Description, rv.ID)
+			rv.Decision = marker.DecisionSection(issue.Description, rv.ID)
 		}
 		rv.Superseded = strings.Contains(rv.Decision, rv.ID+" superseded -->")
 		// A later revisit of the same decision replaces an earlier one.
@@ -258,9 +255,6 @@ func findRevisits(issue *gitlab.Issue, all, fresh []gitlab.Note, botID int64, pr
 	}
 	return out
 }
-
-// decisionSection extracts the section of decision id from body.
-func decisionSection(body, id string) string { return marker.DecisionSection(body, id) }
 
 // markSuperseded adds a superseded line to decision id in body.
 func markSuperseded(body, id, by, runID string) string {

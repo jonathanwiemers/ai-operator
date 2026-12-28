@@ -210,7 +210,7 @@ func TestRenderDecisionIsSafe(t *testing.T) {
 	// Superseding is idempotent.
 	body := renderDecisionsComments("x#1", "/agent", []numberedDecision{{ID: "D5-1", Decision: d}})[0]
 	once := markSuperseded(body, "D5-1", "D5-2", "x#2")
-	if markSuperseded(once, "D5-1", "D5-3", "x#3") != once || decisionSection(once, "D5-1") == "" {
+	if markSuperseded(once, "D5-1", "D5-3", "x#3") != once || marker.DecisionSection(once, "D5-1") == "" {
 		t.Fatalf("a superseded decision must stay findable and not be marked twice:\n%s", once)
 	}
 }
@@ -309,10 +309,10 @@ func TestRevisitParsing(t *testing.T) {
 }
 
 func TestCleanDecisionTextUnbalancedBackticks(t *testing.T) {
-	if got := cleanDecisionText("use `foo <!-- x"); strings.Contains(got, "<!--") {
+	if got := marker.Clean("use `foo <!-- x"); strings.Contains(got, "<!--") {
 		t.Fatalf("an unbalanced backtick must not switch escaping off: %q", got)
 	}
-	if got := cleanDecisionText("keep `@Override <T>` and ping @all"); !strings.Contains(got, "`@Override <T>`") || strings.Contains(got, " @all") {
+	if got := marker.Clean("keep `@Override <T>` and ping @all"); !strings.Contains(got, "`@Override <T>`") || strings.Contains(got, " @all") {
 		t.Fatalf("code spans stay as they are, mentions outside are broken: %q", got)
 	}
 }
@@ -452,19 +452,19 @@ func TestRenderDecisionRoundTrip(t *testing.T) {
 	body := "intro\n\n" + renderDecision("D9-2", d) + "\n" + renderDecision("D9-3", Decision{Title: "x", Choice: "y"})
 	want := marker.ParsedDecision{ID: "D9-2", Title: d.Title, Question: d.Question, Choice: d.Choice, Why: d.Why,
 		Alternatives: d.Alternatives, Supersedes: "D5-1"}
-	got, ok := marker.ParseDecision(decisionSection(body, "D9-2"))
+	got, ok := marker.ParseDecision(marker.DecisionSection(body, "D9-2"))
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v (%v), want %+v", got, ok, want)
 	}
 
 	sup := markSuperseded(body, "D9-2", "D9-3", "x#2")
-	got, _ = marker.ParseDecision(decisionSection(sup, "D9-2"))
+	got, _ = marker.ParseDecision(marker.DecisionSection(sup, "D9-2"))
 	want.Superseded, want.SupersededBy = true, "D9-3"
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("superseded: got %+v, want %+v", got, want)
 	}
 	rev := markSuperseded(body, "D9-2", "", "x#2")
-	got, _ = marker.ParseDecision(decisionSection(rev, "D9-2"))
+	got, _ = marker.ParseDecision(marker.DecisionSection(rev, "D9-2"))
 	want.SupersededBy = ""
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("revisited: got %+v, want %+v", got, want)

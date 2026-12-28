@@ -17,6 +17,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // Labels and markers of the issues the main health watcher opens.
@@ -568,7 +569,7 @@ func jobName(name string) string {
 
 // someJobs lists the first jobs only, so a large matrix stays short.
 func someJobs(jobs []string) string {
-	s := jobList(jobs[:min(len(jobs), mainRedJobs)])
+	s := problem.JobList(jobs[:min(len(jobs), mainRedJobs)])
 	if n := len(jobs) - mainRedJobs; n > 0 {
 		s += fmt.Sprintf(" and %d more", n)
 	}

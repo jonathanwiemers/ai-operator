@@ -9,6 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // pilotReleaseAutopilot is the release env's milestone with #1 and #2
@@ -110,7 +111,7 @@ func TestPilotReleaseApplies(t *testing.T) {
 			if len(a.ap.Releases) > before {
 				r := a.ap.Releases[len(a.ap.Releases)-1]
 				want := aiv1.ReleaseRecord{ID: int64(before) + 1, By: aiv1.ReleaseByPilot, AfterIssue: tc.decision.IssueIID,
-					Why: oneLine(tc.decision.Why, maxPilotReleaseWhy), SHA: tc.sha, State: r.State, DecidedAt: metav1.NewTime(e.now)}
+					Why: problem.OneLine(tc.decision.Why, maxPilotReleaseWhy), SHA: tc.sha, State: r.State, DecidedAt: metav1.NewTime(e.now)}
 				if !reflect.DeepEqual(r, want) || strings.Contains(r.Why, "\n") {
 					t.Fatalf("want the record %+v, got %+v", want, r)
 				}

@@ -42,7 +42,7 @@ func TestResearchOneOff(t *testing.T) {
 	}
 }
 
-func TestValidateResearchAgent(t *testing.T) {
+func TestResolveResearchAgent(t *testing.T) {
 	s := routingSpec()
 	for _, tc := range []struct {
 		agent ResearchAgent

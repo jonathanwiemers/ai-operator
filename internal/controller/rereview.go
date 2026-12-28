@@ -9,6 +9,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
 
 // reviewErrors is the merge gate of a head some reviewers failed on. If all
@@ -48,7 +49,7 @@ func failedReviewers(run aiv1.RunStatus) string {
 			why = append(why, string(e.Engine))
 		}
 		if e.ResetAt != nil {
-			why = append(why, "resets "+resetTime(e.ResetAt.Time))
+			why = append(why, "resets "+timefmt.UTCMinute(e.ResetAt.Time))
 		}
 		parts = append(parts, fmt.Sprintf("%s failed (%s)", e.Reviewer, strings.Join(why, ", ")))
 	}

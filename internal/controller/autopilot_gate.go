@@ -8,6 +8,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // gateState is where the active issue stands at the merge gate's run,
@@ -128,9 +129,9 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 	case ci.State == aiv1.CIStateCanceled:
 		return failed(true, aiv1.PauseCICanceled, "the pipeline of !%d was canceled", it.MergeRequestIID)
 	case ci.State == aiv1.CIStateBaseFailing:
-		return failed(true, aiv1.PauseCIRed, "CI of !%d is red with jobs that also fail on the default branch (%s)", it.MergeRequestIID, jobList(ci.FailedJobs))
+		return failed(true, aiv1.PauseCIRed, "CI of !%d is red with jobs that also fail on the default branch (%s)", it.MergeRequestIID, problem.JobList(ci.FailedJobs))
 	case ci.State == aiv1.CIStateFailed:
-		return failed(true, aiv1.PauseCIRed, "CI of !%d is red (%s)", it.MergeRequestIID, jobList(ci.FailedJobs))
+		return failed(true, aiv1.PauseCIRed, "CI of !%d is red (%s)", it.MergeRequestIID, problem.JobList(ci.FailedJobs))
 	}
 	// Every companion must be green on its pushed head too, checked in label
 	// order. No pipeline (None) passes like at home: its landing checks it
@@ -143,7 +144,7 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 		case cc.State == aiv1.CIStateCanceled:
 			return failed(true, aiv1.PauseCICanceled, "the pipeline of the companion %s was canceled", ref)
 		case cc.State == aiv1.CIStateFailed:
-			return failed(true, aiv1.PauseCIRed, "CI of the companion %s is red (%s)", ref, jobList(cc.FailedJobs))
+			return failed(true, aiv1.PauseCIRed, "CI of the companion %s is red (%s)", ref, problem.JobList(cc.FailedJobs))
 		}
 	}
 	return gateResult{state: gatePassed}
@@ -198,7 +199,7 @@ func companionCIRed(task *aiv1.AgentTask) string {
 	}
 	for _, c := range pushedCompanions(task) {
 		if cc := ci.CompanionCI(c.Project); cc != nil && cc.SHA == c.PushedSHA && cc.State == aiv1.CIStateFailed {
-			return fmt.Sprintf("CI of the companion %s is still red after %d fix rounds (%s)", companionRef(&c), task.Status.Run.CIRound, jobList(cc.FailedJobs))
+			return fmt.Sprintf("CI of the companion %s is still red after %d fix rounds (%s)", companionRef(&c), task.Status.Run.CIRound, problem.JobList(cc.FailedJobs))
 		}
 	}
 	return ""

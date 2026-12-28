@@ -10,6 +10,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // notOwnerRelease answers a `release` or `no-release` by someone who is not
@@ -36,7 +37,7 @@ func (a *autopilot) ownerRelease(ctx context.Context, reason, by string) (string
 		return fmt.Sprintf("`release` needs a pipeline on %s to know its newest commit; there is none yet.", base), false, nil
 	}
 	head := ps[0].SHA
-	why := oneLine(reason, maxOwnerReleaseWhy)
+	why := problem.OneLine(reason, maxOwnerReleaseWhy)
 	if why == "" {
 		why = "asked by " + by
 	}
@@ -68,7 +69,7 @@ func (a *autopilot) ownerNoRelease(ctx context.Context, arg, by string) (string,
 	if len(drop) == 0 {
 		return fmt.Sprintf("`no-release` needs an issue with a planned release that has not started, e.g. `%s no-release #12 not yet`.", a.spec.Workflow.CommandPrefix), false, nil
 	}
-	why := oneLine(reason, maxOwnerReleaseWhy)
+	why := problem.OneLine(reason, maxOwnerReleaseWhy)
 	dropped := "dropped by " + by
 	shown := dropped
 	if why != "" {

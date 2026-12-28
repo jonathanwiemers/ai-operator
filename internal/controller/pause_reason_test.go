@@ -12,6 +12,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 const (
@@ -88,7 +89,7 @@ func TestOneLine(t *testing.T) {
 		"xxxx xxxx\nmore":       "xxxx xxxx…",
 		"xxxx xxxxx\nmore":      "xxxx xxxx…",
 	} {
-		got := oneLine(in, 10)
+		got := problem.OneLine(in, 10)
 		if got != want || utf8.RuneCountInString(got) > 10 {
 			t.Errorf("oneLine(%q) = %q, want %q", in, got, want)
 		}

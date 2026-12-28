@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -53,15 +52,10 @@ func runError(run aiv1.RunStatus) string {
 		if l.Until.IsZero() {
 			return fmt.Sprintf("%s usage limit", l.Engine)
 		}
-		return fmt.Sprintf("%s usage limit, resets %s", l.Engine, ResetTime(l.Until.Time))
+		return fmt.Sprintf("%s usage limit, resets %s", l.Engine, timefmt.UTCMinute(l.Until.Time))
 	}
 	return OneLine(run.Summary, maxCauseQuote)
 }
-
-// ResetTime is the time a usage limit resets, always with its date, e.g.
-// "2026-11-21 16:00 UTC": the text depends on no day, so it stays the same
-// while the limit does.
-func ResetTime(t time.Time) string { return timefmt.UTCMinute(t) }
 
 // OneLine is the first line of s with its whitespace collapsed, at most n
 // characters; "…" marks a cut or lines left out.
