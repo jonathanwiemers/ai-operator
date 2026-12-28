@@ -385,6 +385,8 @@ type MilestoneAutopilot struct {
 	// live state and the viewer's buttons, while paused (set by the handler,
 	// which knows the viewer).
 	Exits []ExitView `json:"exits,omitempty"`
+	// Report explains the pause: the problem of PauseIssue, while paused.
+	Report *ProblemReport `json:"report,omitempty"`
 	// Holds are the Active items with a hold, in queue order, each with its
 	// ways out (set by the handler, as Exits).
 	Holds []HoldView  `json:"holds"`
@@ -418,6 +420,8 @@ type HoldView struct {
 	// ResumeRefused says why Resume on this hold is refused (aiv1.ItemHold
 	// ResumeRefused); empty when Resume lifts it.
 	ResumeRefused string `json:"resumeRefused,omitempty"`
+	// Report explains the hold's problem.
+	Report *ProblemReport `json:"report,omitempty"`
 }
 
 // QueueItem is an issue in the autopilot's queue, in queue order.
@@ -691,6 +695,9 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 				a.Head, a.ReviewErrors = t.Status.Run.PushedSHA, t.Status.Run.ReviewErrorKinds
 			}
 		}
+		if ap.Phase == aiv1.AutopilotPaused {
+			a.Report = problemReport(st, coord, a.PauseIssue)
+		}
 		a.QueuedBehind = queuedBehind(st)
 		for i := range ap.Items {
 			it := &ap.Items[i]
@@ -708,7 +715,8 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 				a.Running++
 			}
 			if h := it.Hold; h != nil && it.State == aiv1.AutopilotItemActive {
-				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since, ResumeRemedy: h.ResumeRemedy, ResumeRefused: h.ResumeRefused}
+				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since, ResumeRemedy: h.ResumeRemedy, ResumeRefused: h.ResumeRefused,
+					Report: problemReport(st, coord, it.IID)}
 				if t := issueTask(tasks, it.IID); t != nil {
 					hv.Head, hv.ReviewErrors = t.Status.Run.PushedSHA, t.Status.Run.ReviewErrorKinds
 				}

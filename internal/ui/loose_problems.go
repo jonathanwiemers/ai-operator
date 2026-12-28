@@ -41,7 +41,7 @@ func (s *Server) looseProblemThread(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	t.Problem = ProblemView{IssueIID: iid, State: store.ProblemOpen, Status: problemStatus(queue, pilot, iid),
-		Cause: problem.Why(queue, iid), OpenedAt: problemSince(queue, iid, time.Now())}
+		Cause: causeOf(queue, iid), Report: problemReport(queue, pilot, iid), OpenedAt: problemSince(queue, iid, time.Now())}
 	if t.Facts != nil {
 		t.Problem.Title = t.Facts.Issue.Title
 	}

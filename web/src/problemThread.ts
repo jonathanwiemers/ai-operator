@@ -38,10 +38,12 @@ export function problemSubject(p: Pick<ProblemView, 'issueIID'>): string {
 // statusColors is the UBadge colour of a statusLine tone.
 export const statusColors = { warning: 'warning', progress: 'info', success: 'success', neutral: 'neutral' } as const
 
-// statusLine is the live status as a person reads it, with its tone.
-export function statusLine(s: ProblemStatus): { text: string; tone: 'warning' | 'progress' | 'success' | 'neutral' } {
+// statusLine is the live status as a person reads it, with its tone. left: an
+// owner chose to do nothing about the problem, so it waits for nobody.
+export function statusLine(s: ProblemStatus, left = false): { text: string; tone: 'warning' | 'progress' | 'success' | 'neutral' } {
   switch (s) {
     case 'waiting':
+      if (left) return { text: 'Left as it is', tone: 'neutral' }
       return { text: 'Waiting for you', tone: 'warning' }
     case 'acting':
       return { text: 'Operator acting', tone: 'progress' }

@@ -1590,6 +1590,10 @@ export interface MilestoneAutopilot {
    */
   exits?: ExitView[];
   /**
+   * Report explains the pause: the problem of PauseIssue, while paused.
+   */
+  report?: ProblemReport;
+  /**
    * Holds are the Active items with a hold, in queue order, each with its
    * ways out (set by the handler, as Exits).
    */
@@ -1633,6 +1637,10 @@ export interface HoldView {
    * ResumeRefused); empty when Resume lifts it.
    */
   resumeRefused?: string;
+  /**
+   * Report explains the hold's problem.
+   */
+  report?: ProblemReport;
 }
 /**
  * QueueItem is an issue in the autopilot's queue, in queue order.
@@ -2252,6 +2260,40 @@ export interface PlanProject {
 }
 
 //////////
+// source: problem_report.go
+
+/**
+ * ProblemReport is what the operator recorded about an open problem
+ * (status.problems): its explanation, whether it needs an owner, and what
+ * was tried. Its texts are untrusted.
+ */
+export interface ProblemReport {
+  summary?: aiv1.ProblemSummary;
+  /**
+   * HandedOverAt is when it was handed over to the owners, HandedOverFor
+   * why; unset while the operator or its pilot works on it.
+   */
+  handedOverAt?: string;
+  handedOverFor?: aiv1.HandOverReason;
+  /**
+   * LeftByOwner: an owner chose to do nothing about it.
+   */
+  leftByOwner?: boolean;
+  /**
+   * Tried are the pilot's actions on it since it opened, newest first, at
+   * most maxTried.
+   */
+  tried: TriedView[];
+}
+/**
+ * TriedView is one action the pilot ran for a problem.
+ */
+export interface TriedView {
+  at: string;
+  what: string;
+}
+
+//////////
 // source: problems.go
 
 /**
@@ -2268,7 +2310,9 @@ export const ProblemResolved: ProblemStatus = "resolved";
  * ProblemView is one problem of a milestone: an issue (0: the milestone
  * itself) that got stuck. ID is the desk_problems row, 0 for a problem the
  * history database does not know (it is off, or the operator has not
- * recorded it yet). Cause is untrusted text.
+ * recorded it yet). Cause is untrusted text: what the summary of Report
+ * says is wrong, else the operator's reason. Report is unset for a resolved
+ * problem and without an autopilot.
  */
 export interface ProblemView {
   id: number /* int64 */;
@@ -2277,6 +2321,7 @@ export interface ProblemView {
   state: string;
   status: ProblemStatus;
   cause: string;
+  report?: ProblemReport;
   openedAt: string;
   reopenedAt?: string;
   resolvedAt?: string;
@@ -2399,6 +2444,11 @@ export interface PromptOptionView {
   label: string;
   detail?: string;
   consequence?: string;
+  /**
+   * Steps are a fix done by hand (markdown): choosing the option runs
+   * nothing.
+   */
+  steps?: string;
   actions: string[];
   tools?: string[];
   recommended: boolean;

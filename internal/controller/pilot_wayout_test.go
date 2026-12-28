@@ -229,6 +229,21 @@ func TestAutopilotUnskipAndStartAnywayOnTheTrackingIssue(t *testing.T) {
 	}
 }
 
+// The Desk's buttons of the two ways out do what the tracking issue's words do.
+func TestDeskUnskipAndStartAnyway(t *testing.T) {
+	for body, want := range map[string]map[int64]aiv1.AutopilotItemState{
+		`{"cmd":"unskip","issue":1}`:      {1: aiv1.AutopilotItemActive, 2: aiv1.AutopilotItemPending},
+		`{"cmd":"startanyway","issue":2}`: {1: aiv1.AutopilotItemSkipped, 2: aiv1.AutopilotItemActive},
+	} {
+		e := newStuckEnv(t)
+		e.sendCommand(specTaskName, 101, "ada@x", body)
+		e.reconcile()
+		if ap := e.autopilot(); ap.Phase != aiv1.AutopilotRunning || e.itemState(1) != want[1] || e.itemState(2) != want[2] {
+			t.Errorf("%s: %+v", body, ap)
+		}
+	}
+}
+
 // The stuck pause checks itself on every poll: it stays while nothing can
 // start, and lifts once the skipped #1 is closed as done by hand, without a
 // resume.

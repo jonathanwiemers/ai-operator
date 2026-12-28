@@ -185,6 +185,10 @@ func TestParse(t *testing.T) {
 		{`{"cmd":"mergebase"}`, Command{}, "mergebase needs issue > 0"},
 		{`{"cmd":"retryJobs","issue":912}`, Command{Cmd: "retryjobs", Issue: 912}, ""},
 		{`{"cmd":"retryjobs"}`, Command{}, "retryjobs needs issue > 0"},
+		{`{"cmd":"unskip","issue":12}`, Command{Cmd: "unskip", Issue: 12}, ""},
+		{`{"cmd":"unskip"}`, Command{}, "unskip needs issue > 0"},
+		{`{"cmd":"startAnyway","issue":14}`, Command{Cmd: "startanyway", Issue: 14}, ""},
+		{`{"cmd":"startAnyway","issue":14,"proposal":1}`, Command{}, "startanyway takes only issue"},
 	} {
 		got, err := Parse(tc.body)
 		if tc.wantErr != "" {
@@ -219,7 +223,7 @@ func TestImplementOnlyAndRouting(t *testing.T) {
 			t.Errorf("%s should not be Autopilot or ProposalOnly", cmd)
 		}
 	}
-	for _, cmd := range []string{"pause", "resume", "skip", "merge", "start", "unstart", "endmilestone", "parallel", "move", "retryjobs"} {
+	for _, cmd := range []string{"pause", "resume", "skip", "merge", "start", "unstart", "endmilestone", "parallel", "move", "retryjobs", "unskip", "startanyway"} {
 		c := Command{Cmd: cmd}
 		if !c.Autopilot() || c.ImplementOnly() || c.ProposalOnly() {
 			t.Errorf("%s should be Autopilot only", cmd)

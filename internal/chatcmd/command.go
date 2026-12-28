@@ -168,7 +168,7 @@ func Parse(body string) (Command, error) {
 		if err := c.parseEffort(); err != nil {
 			return Command{}, err
 		}
-	case "skip", "drop", "rebase", "mergebase", "retryjobs":
+	case "skip", "unskip", "startanyway", "drop", "rebase", "mergebase", "retryjobs":
 		if c.Issue <= 0 {
 			return Command{}, fmt.Errorf("%s needs issue > 0", c.Cmd)
 		}
@@ -323,11 +323,11 @@ func (c Command) ImplementOnly() bool {
 }
 
 // Autopilot reports whether the command is an autopilot verb (pause, resume,
-// skip, merge, start, unstart, endmilestone, parallel, move, retryjobs) for the Spec
-// task of an autopilot milestone.
+// skip, unskip, startanyway, merge, start, unstart, endmilestone, parallel,
+// move, retryjobs) for the Spec task of an autopilot milestone.
 func (c Command) Autopilot() bool {
 	switch c.Cmd {
-	case "pause", "resume", "skip", "merge", "start", "unstart", "endmilestone", "parallel", "move", "retryjobs":
+	case "pause", "resume", "skip", "merge", "start", "unstart", "endmilestone", "parallel", "move", "retryjobs", "unskip", "startanyway":
 		return true
 	default:
 		return false

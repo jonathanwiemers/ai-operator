@@ -31,18 +31,21 @@ const (
 // ProblemView is one problem of a milestone: an issue (0: the milestone
 // itself) that got stuck. ID is the desk_problems row, 0 for a problem the
 // history database does not know (it is off, or the operator has not
-// recorded it yet). Cause is untrusted text.
+// recorded it yet). Cause is untrusted text: what the summary of Report
+// says is wrong, else the operator's reason. Report is unset for a resolved
+// problem and without an autopilot.
 type ProblemView struct {
-	ID         int64         `json:"id"`
-	IssueIID   int64         `json:"issueIID"`
-	Title      string        `json:"title,omitempty"`
-	State      string        `json:"state"`
-	Status     ProblemStatus `json:"status"`
-	Cause      string        `json:"cause"`
-	OpenedAt   time.Time     `json:"openedAt"`
-	ReopenedAt *time.Time    `json:"reopenedAt,omitempty"`
-	ResolvedAt *time.Time    `json:"resolvedAt,omitempty"`
-	ResolvedBy string        `json:"resolvedBy,omitempty"`
+	ID         int64          `json:"id"`
+	IssueIID   int64          `json:"issueIID"`
+	Title      string         `json:"title,omitempty"`
+	State      string         `json:"state"`
+	Status     ProblemStatus  `json:"status"`
+	Cause      string         `json:"cause"`
+	Report     *ProblemReport `json:"report,omitempty"`
+	OpenedAt   time.Time      `json:"openedAt"`
+	ReopenedAt *time.Time     `json:"reopenedAt,omitempty"`
+	ResolvedAt *time.Time     `json:"resolvedAt,omitempty"`
+	ResolvedBy string         `json:"resolvedBy,omitempty"`
 }
 
 // ProblemList is the problems of a milestone, open first, then newest
@@ -365,15 +368,26 @@ func problemSpan(v ProblemView) (from time.Time, until *time.Time) {
 }
 
 // liveProblems are the open problems of the spec task st by issue, with
-// their live status.
+// their live status: those of its state, and the recorded ones that show only
+// on an issue's task (blocked, stalled), which the Inbox links too.
 func liveProblems(st, coord *aiv1.AgentTask, now time.Time) map[int64]ProblemView {
 	out := map[int64]ProblemView{}
 	if st == nil {
 		return out
 	}
-	for _, iid := range problem.Open(st) {
+	add := func(iid int64, since time.Time) {
 		out[iid] = ProblemView{IssueIID: iid, Title: issueTitle(st, iid), State: store.ProblemOpen,
-			Status: problemStatus(st, coord, iid), Cause: problem.Why(st, iid), OpenedAt: problemSince(st, iid, now)}
+			Status: problemStatus(st, coord, iid), Cause: causeOf(st, iid), Report: problemReport(st, coord, iid), OpenedAt: since}
+	}
+	for _, iid := range problem.Open(st) {
+		add(iid, problemSince(st, iid, now))
+	}
+	if handsOver(st) {
+		for _, e := range st.Status.Problems {
+			if _, ok := out[e.IssueIID]; !ok {
+				add(e.IssueIID, e.OpenedAt.Time)
+			}
+		}
 	}
 	return out
 }
@@ -395,8 +409,8 @@ func mergeProblems(rows []store.Problem, live map[int64]ProblemView) []ProblemVi
 			ResolvedAt: row.ResolvedAt, ResolvedBy: row.ResolvedBy}
 		if l, ok := live[row.IssueIID]; ok && row.State == store.ProblemOpen && !used[row.IssueIID] {
 			used[row.IssueIID] = true
-			v.Status = l.Status
-			if v.Cause == "" {
+			v.Status, v.Report = l.Status, l.Report
+			if v.Cause == "" || l.Report != nil && l.Report.Summary != nil {
 				v.Cause = l.Cause
 			}
 		} else if row.State == store.ProblemOpen {
@@ -424,11 +438,17 @@ func mergeProblems(rows []store.Problem, live map[int64]ProblemView) []ProblemVi
 // problemStatus is the live status of the open problem iid: waiting while
 // a question about it is open, acting while the operator runs an accepted
 // action on it or an automatic way out is under way, pilot while the pilot
-// runs, else waiting (the ways out are the owner's).
+// runs, else waiting (the ways out are the owner's). A problem the operator
+// has not handed over does not wait for an owner: it is acting. One an owner
+// left is theirs.
 func problemStatus(st, coord *aiv1.AgentTask, iid int64) ProblemStatus {
+	waiting := ProblemWaiting
+	if e := recordedProblem(st, iid); e != nil && e.HandedOverAt == nil && !e.LeftByOwner {
+		waiting = ProblemActing
+	}
 	for _, p := range st.Status.Prompts {
 		if p.State == aiv1.PromptOpen && p.Source.IssueIID == iid {
-			return ProblemWaiting
+			return waiting
 		}
 	}
 	if coord != nil && coord.Status.Pilot != nil {
@@ -452,7 +472,7 @@ func problemStatus(st, coord *aiv1.AgentTask, iid int64) ProblemStatus {
 	if coord != nil && coord.Status.Phase == aiv1.TaskPhaseRunning {
 		return ProblemPilot
 	}
-	return ProblemWaiting
+	return waiting
 }
 
 // problemSince is when the open problem iid started: its hold, the pause,

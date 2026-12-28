@@ -2,6 +2,7 @@
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import { autopilotWaitingFor, costChip, costTooltip } from '../format'
 import { queueDone, queueHeld } from '../milestoneQueue'
+import { pauseSummary } from '../problemSummary'
 import type { ProjectDetail } from '../types'
 import Badge from './Badge.vue'
 import Board from './Board.vue'
@@ -75,6 +76,7 @@ const section = 'mt-9 min-w-0 first:mt-0'
       :kind="m.spec.status.autopilot.pauseKind"
       :reason="m.spec.status.autopilot.pausedReason"
       :issue="m.spec.status.autopilot.pausedFor"
+      :summary="pauseSummary(m.spec.status)"
       :waiting="autopilotWaitingFor(m.spec.status.autopilot, m.tasks)"
       :to="{ name: 'stream-milestone', params: { namespace, name, iid: String(m.iid) }, query: { tab: 'cockpit' } }"
     />

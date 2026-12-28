@@ -59,10 +59,13 @@ type PromptTarget struct {
 // Desk warns on a retry that loses work). Consequence is the pilot's line
 // on what it costs or throws away. Untrusted.
 type PromptOptionView struct {
-	ID          string   `json:"id"`
-	Label       string   `json:"label"`
-	Detail      string   `json:"detail,omitempty"`
-	Consequence string   `json:"consequence,omitempty"`
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Detail      string `json:"detail,omitempty"`
+	Consequence string `json:"consequence,omitempty"`
+	// Steps are a fix done by hand (markdown): choosing the option runs
+	// nothing.
+	Steps       string   `json:"steps,omitempty"`
 	Actions     []string `json:"actions"`
 	Tools       []string `json:"tools,omitempty"`
 	Recommended bool     `json:"recommended"`
@@ -114,7 +117,7 @@ func promptView(p aiv1.Prompt, owner bool, target PromptTarget) PromptView {
 		v.AnswerAt = p.AnswerAt
 	}
 	for _, o := range p.Options {
-		ov := PromptOptionView{ID: o.ID, Label: o.Label, Detail: o.Detail, Consequence: o.Consequence, Actions: []string{}, Recommended: o.Recommended, FromAnswer: o.FromAnswer}
+		ov := PromptOptionView{ID: o.ID, Label: o.Label, Detail: o.Detail, Consequence: o.Consequence, Steps: o.Steps, Actions: []string{}, Recommended: o.Recommended, FromAnswer: o.FromAnswer}
 		for _, a := range o.Actions {
 			ov.Actions = append(ov.Actions, actionText(a))
 			ov.Tools = append(ov.Tools, a.Tool)

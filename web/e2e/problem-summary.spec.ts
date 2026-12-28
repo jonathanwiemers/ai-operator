@@ -1,0 +1,200 @@
+// What is wrong, why and how to fix it (#1227): a milestone where nothing can
+// start names the waiting issues and the skipped one and offers to unskip it
+// or to start the others; a fix by hand shows its steps; a viewer without the
+// chat right reads it all without a button.
+// Run with npm run e2e (built UI, Chromium).
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { innerScrollers } from './desk'
+import { journeyAt } from './journey'
+import { answer, answerProblems, now } from './fixtures'
+import { ago } from './fixtures/clock'
+import { paymentsMilestone } from './fixtures/stream'
+import type { ExitView, MilestoneView, PromptView } from '../src/types'
+
+const widths = [
+  { width: 375, height: 812 },
+  { width: 1280, height: 800 },
+]
+const milestonePath = '/projects/team-a/shop/milestones/14'
+const what = '#14 and #15 wait for #12, which was skipped.'
+const ap = paymentsMilestone.autopilot!
+
+const exits: ExitView[] = [
+  { id: 'somethingCanStart', auto: true, when: 'an issue can start', does: 'autopilot continues with it', status: 'waiting' },
+  { id: 'unskip', command: 'unskip', target: 'spec', does: 'the skipped issue goes back to pending' },
+  { id: 'startAnyway', command: 'startAnyway', target: 'spec', does: 'the waiting issue may start' },
+  { id: 'skip', command: 'skip', target: 'spec', does: 'the waiting issue is skipped', allowed: true },
+]
+// stuck: scenario 3 of the milestone, with the operator's own summary.
+const stuck: MilestoneView = {
+  ...paymentsMilestone,
+  state: 'paused',
+  autopilot: {
+    ...ap,
+    phase: 'Paused',
+    pauseKind: 'stuck',
+    pausedFor: undefined,
+    pauseIssue: undefined,
+    head: undefined,
+    pausedReason: 'stuck: #14 waits for the skipped #12',
+    holds: [],
+    exits,
+    items: [
+      { iid: 12, title: 'Payment tokens', state: 'Skipped', lane: 'done' },
+      { iid: 14, title: 'Refund form', state: 'Pending', lane: 'waiting' },
+      { iid: 15, title: 'Refund mail', state: 'Pending', lane: 'waiting' },
+    ],
+    report: {
+      handedOverAt: ago(10),
+      handedOverFor: 'triesUsed',
+      tried: [{ at: ago(20), what: 'Looked for another issue to start' }],
+      summary: {
+        what,
+        why: 'No other issue of the milestone is left to start. <img src=x> An issue does not start by itself.',
+        confidence: 'likely',
+        evidence: [{ text: 'The comment that skipped #12', url: 'https://gitlab.example.com/team-a/shop/-/issues/12#note_1' }],
+        fixes: [
+          { text: 'Unskip #12, so that it is done first', command: '/agent unskip #12' },
+          { text: 'Start #14 anyway, without #12', command: '/agent startAnyway #14' },
+          { text: 'Do #12 by hand, then close it with the label `agent::done`' },
+        ],
+        by: 'operator',
+        at: ago(10),
+        limits: "The pilot's budget is used up.",
+      },
+    },
+  },
+  pilot: { ...paymentsMilestone.pilot!, proposals: [], acted: [], interventions: [] },
+  prompts: [],
+  problems: [],
+  pauses: undefined,
+}
+const noChat = (m: MilestoneView): MilestoneView => ({
+  ...m,
+  permissions: { ...m.permissions!, chat: false, merge: false, parallel: false },
+  autopilot: { ...m.autopilot!, exits: m.autopilot!.exits?.map((e) => ({ ...e, allowed: false })) },
+  prompts: m.prompts?.map((p) => ({ ...p, canAnswer: false })),
+})
+// byHand: the pilot's question, whose first option is a fix by hand.
+const question: PromptView = {
+  ...paymentsMilestone.prompts!.find((p) => p.id === 'Q3')!,
+  id: 'Q8',
+  kind: 'assessment',
+  issueIID: undefined,
+  question: 'How does the milestone go on?',
+  context: undefined,
+  options: [
+    { id: 'A', label: 'Publish the image', steps: '1. Run `make image`\n2. Push it', actions: [], recommended: true, fromAnswer: false },
+    { id: 'B', label: 'Unskip #12', actions: ['unskip #12'], recommended: false, fromAnswer: false },
+  ],
+  state: 'open',
+  answer: undefined,
+  closedAt: undefined,
+  closedReason: undefined,
+  closedBy: undefined,
+  canAnswer: true,
+}
+const byHand: MilestoneView = { ...stuck, prompts: [question] }
+
+async function open(page: Page, baseURL: string | undefined, path: string, size: { width: number; height: number }, m: MilestoneView, posts: unknown[] = []) {
+  const origin = new URL(baseURL ?? '').origin
+  const problems: string[] = []
+  await page.setViewportSize(size)
+  await page.clock.install({ time: now })
+  page.on('pageerror', (err) => problems.push(err.message))
+  await page.route((url) => url.protocol !== 'data:' && url.protocol !== 'blob:' && url.origin !== origin, (r) => r.abort('blockedbyclient'))
+  await page.route('**/api/v1/**', async (r) => {
+    const req = r.request()
+    const url = new URL(req.url())
+    const p = url.pathname.slice('/api/v1'.length)
+    if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
+    if (req.method() === 'POST' && p.endsWith('/warm')) return r.fulfill({ status: 204 })
+    if (req.method() === 'POST' && p.endsWith('/chat')) {
+      posts.push([p, JSON.parse(req.postDataJSON().body)])
+      return r.fulfill({ status: 200, json: { id: 530 } })
+    }
+    if (p.endsWith(`/tasks/${m.spec.name}/chat`)) return r.fulfill({ status: 200, json: { messages: [] } })
+    const list = `${milestonePath}/problems`
+    const body = p === milestonePath ? m : p === list ? answerProblems(m, undefined) : p.startsWith(`${list}/`) ? answerProblems(m, p.slice(list.length + 1)) : answer(p, url.searchParams)
+    if (body === undefined) {
+      problems.push(`${req.method()} ${url.pathname}`)
+      return r.fulfill({ status: 404, json: { error: 'no fixture' } })
+    }
+    if (typeof body === 'string') return r.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body })
+    return r.fulfill({ status: 200, json: body })
+  })
+  await page.goto(path)
+  return problems
+}
+
+const card = (page: Page) => page.locator('main [data-where-it-stands] [data-pause-card]')
+const thread = (page: Page) => page.locator('[data-problem-thread]')
+
+for (const size of widths) {
+  test(`nothing can start: the card names the issues and offers the fixes@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
+    const posts: unknown[] = []
+    const problems = await open(page, baseURL, `${milestonePath}?tab=cockpit`, size, stuck, posts)
+    await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(what)
+    await expect(card(page).locator('[data-kind]')).toHaveText('Nothing can start yet')
+    await expect(card(page).locator('[data-confidence]')).toContainText('not certain')
+    await expect(card(page)).toContainText('You are asked because the pilot has no tries left.')
+    await expect(card(page)).toContainText("The pilot's budget is used up.")
+    await expect(card(page)).toContainText('<img src=x>') // untrusted: no HTML
+    await expect(card(page).getByRole('link', { name: 'The comment that skipped #12' })).toHaveAttribute('rel', /nofollow/)
+    await expect(page.locator('body')).not.toContainText('No issue can start')
+    // Each action once: the generic ways out without an issue are gone.
+    await expect(card(page).getByRole('button', { name: /start #14 anyway/i })).toHaveCount(1)
+    await expect(card(page).getByText('/agent unskip')).toHaveCount(0)
+    // The Way out's muted badge has the Desk-wide low contrast of #641
+    // (e2e/known-a11y.ts): the colours are checked on the summary alone.
+    const failed = (r: Awaited<ReturnType<AxeBuilder['analyze']>>) => r.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html}`))
+    const rules = new AxeBuilder({ page }).include('[data-where-it-stands]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    expect(failed(await rules.disableRules(['color-contrast']).analyze())).toEqual([])
+    expect(failed(await new AxeBuilder({ page }).include('[data-problem-summary]').withRules(['color-contrast']).analyze())).toEqual([])
+    expect(await innerScrollers(page)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    await card(page).getByRole('button', { name: 'Unskip #12, so that it is done first' }).click()
+    await expect(card(page).getByRole('status')).toContainText('sent…')
+    expect(posts).toEqual([[`/projects/team-a/shop/tasks/${stuck.spec.name}/chat`, { cmd: 'unskip', issue: 12 }]])
+    expect(problems).toEqual([])
+  })
+
+  test(`the thread says it once, above its one bar@${size.width}`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, `${milestonePath}/problems/issue-0`, size, stuck)
+    await expect(thread(page).locator('[data-problem-cause]')).toHaveText(what)
+    await expect(thread(page).getByText(what)).toHaveCount(1)
+    await expect(thread(page).locator('[data-problem-summary]')).toHaveCount(1)
+    await expect(thread(page).getByRole('button', { name: /^Unskip #12/ })).toHaveCount(1)
+    expect(problems).toEqual([])
+  })
+
+  test(`a fix by hand shows its steps, in the question only@${size.width}`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, `${milestonePath}/problems/issue-0`, size, byHand)
+    await expect(thread(page).locator('[data-steps]')).toContainText('Run make image')
+    await expect(thread(page).locator('[data-problem-summary]')).toContainText('No other issue of the milestone')
+    await expect(thread(page).locator('[data-fixes]')).toHaveCount(0)
+    await expect(thread(page).getByRole('button', { name: 'Unskip #12' })).toHaveCount(1)
+    expect(problems).toEqual([])
+  })
+
+  test(`without the chat right the text and steps stay, no button@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `${milestonePath}?tab=cockpit`, size, noChat(stuck))
+    await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(what)
+    await expect(card(page).locator('[data-fixes]')).toContainText('/agent unskip #12')
+    await expect(card(page).getByRole('button')).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.goto('about:blank')
+    await open(page, baseURL, `${milestonePath}/problems/issue-0`, size, noChat(byHand))
+    await expect(thread(page).locator('[data-steps]')).toContainText('Run make image')
+    await expect(thread(page).locator('[data-prompt]').getByRole('button')).toHaveCount(0)
+  })
+
+  test(`the compact card has the sentence as its title@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `${milestonePath}?tab=issues`, size, stuck)
+    const compact = page.locator('main .pause')
+    await expect(compact.locator('strong')).toHaveText(what)
+    await expect(compact.locator('[data-kind]')).toHaveText('Nothing can start yet')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  })
+}

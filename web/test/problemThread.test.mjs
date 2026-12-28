@@ -42,6 +42,7 @@ test('old anchors name the problem of the issue or of the prompt', () => {
 
 test('statusLine names each live status', () => {
   assert.equal(statusLine('waiting').text, 'Waiting for you')
+  assert.deepEqual(statusLine('waiting', true), { text: 'Left as it is', tone: 'neutral' })
   assert.equal(statusLine('resolved').tone, 'success')
   assert.equal(statusLine('other').text, 'other')
 })

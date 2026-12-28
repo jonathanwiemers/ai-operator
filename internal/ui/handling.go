@@ -164,10 +164,7 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 			w.folded[promptRef(w.st, q.ID)] = true
 		}
 	}
-	what := problem.Why(w.st, e.IssueIID)
-	if e.Summary != nil && e.Summary.What != "" {
-		what = e.Summary.What
-	}
+	what := causeOf(w.st, e.IssueIID)
 	if !due {
 		row := w.row(e.IssueIID, what, e.OpenedAt.Time)
 		row.Trying, row.LeftByOwner = w.trying(e), e.LeftByOwner
@@ -289,13 +286,8 @@ func (w handOverWork) trying(e aiv1.ProblemStatus) string {
 		}
 		return "The pilot looks into it: " + run.CurrentStep
 	}
-	if w.pilot.Status.Pilot == nil {
-		return ""
-	}
-	for _, a := range slices.Backward(w.pilot.Status.Pilot.Acted) {
-		if a.Ran && slices.Contains(a.Issues, e.IssueIID) && !a.At.Before(&e.OpenedAt) {
-			return truncateRunes(a.Summary, problem.MaxWhy)
-		}
+	if tried := triedFor(w.pilot, e); len(tried) > 0 {
+		return tried[0].What
 	}
 	return ""
 }

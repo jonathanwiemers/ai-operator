@@ -269,6 +269,10 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
               {{ retryWarning(o, facts) }}
             </p>
             <Markdown v-if="o.detail" class="basis-full text-meta text-(--text-2) wrap-anywhere" :text="o.detail" />
+            <div v-if="o.steps" class="basis-full text-meta text-(--text-2) wrap-anywhere" data-steps>
+              <p class="m-0 font-medium">By hand:</p>
+              <Markdown :text="o.steps" />
+            </div>
             <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>
@@ -303,6 +307,10 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
             <span class="max-w-full rounded-(--radius-sm) border border-(--tone-success-fg) px-2.5 py-1.5 font-[650] wrap-anywhere">
               <span aria-label="chosen">✓ </span>{{ o.label }}
             </span>
+            <div v-if="o.steps" class="basis-full text-meta text-(--text-2) wrap-anywhere" data-steps>
+              <p class="m-0 font-medium">By hand:</p>
+              <Markdown :text="o.steps" />
+            </div>
             <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>

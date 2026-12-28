@@ -51,6 +51,14 @@ test('whereItStands: a pause without a reason uses its kind, the milestone witho
   assert.equal(w.line, 'Paused · The milestone needs you: The final release failed twice')
 })
 
+test('whereItStands: the summary of a pause and of a hold says what is wrong', () => {
+  const report = (what) => ({ summary: { what, by: 'pilot', at: '' }, tried: [] })
+  const pause = { phase: 'Paused', pauseKind: 'stuck', pausedReason: 'stuck: nothing', report: report('#14 waits for #12, which was skipped.'), holds: [], items: [] }
+  assert.equal(whereItStands(milestone({ state: 'paused', autopilot: pause }), now).line, 'Paused · The milestone needs you: #14 waits for #12, which was skipped.')
+  const hold = { iid: 919, title: '', kind: 'ciRed', reason: 'red', since: '', report: report('The lint image is too old.') }
+  assert.equal(whereItStands(milestone({ autopilot: { phase: 'Running', holds: [hold], items: [] } }), now).top.text, '#919 needs you: The lint image is too old.')
+})
+
 test('whereItStands: waiting for its turn', () => {
   const w = whereItStands(
     milestone({ state: 'waiting', autopilot: { phase: 'Running', holds: [], items: [item(930, 'Pending', 'waiting')] } }),

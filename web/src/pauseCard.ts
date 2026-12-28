@@ -14,6 +14,8 @@ export type PauseActionID =
   | 'openMR'
   | 'openCompanion'
   | 'openPlan'
+  // A fix of the problem's summary (problemSummary.ts), by its key.
+  | `fix${number}`
 
 // PauseAction is one button of the pause card. target says where it goes:
 // a command to the paused issue's implement task, one to the milestone's
@@ -109,7 +111,8 @@ export function pauseActions(
 }
 
 // The Desk command each remedy command word sends (chatState's ChatCommand);
-// other words (rebase, mergeBase, unskip, startAnyway) are text.
+// other words (rebase, mergeBase) are text, as are unskip and startAnyway,
+// which name no issue here; the summary's fixes do (problemSummary.ts).
 const remedyActions: Record<string, PauseAction> = { resume, skip, merge, retry, review, retryJobs }
 
 // Button labels of remedies whose command word says less than the exit:
@@ -332,7 +335,7 @@ export function pauseEndsBy(kind: PauseKind | undefined, issue?: number): string
 const titles: Record<KnownPauseKind, string> = {
   owner: 'Paused by an owner',
   cycle: 'The plan has a dependency cycle',
-  stuck: 'No issue can start',
+  stuck: 'Nothing can start yet',
   needsInput: 'The agent needs input',
   runFailed: 'The run failed',
   findings: 'Review findings are open',

@@ -81,7 +81,8 @@ function openViews(m: MilestoneView, history: boolean): ProblemView[] {
     title: p.title ?? (p.iid ? m.issues?.find((i) => i.iid === p.iid)?.title : undefined),
     state: 'open',
     status: 'waiting',
-    cause: causeOf(m, p.iid),
+    cause: reportOf(m, p.iid)?.summary?.what ?? causeOf(m, p.iid),
+    report: reportOf(m, p.iid),
     openedAt: ago(30),
   }))
 }
@@ -114,6 +115,12 @@ function resolvedViews(m: MilestoneView, openIids: Set<number>): ProblemView[] {
       resolvedAt: ago(20),
       resolvedBy: 'owner',
     }))
+}
+
+// reportOf: the report of the issue's hold, else of the pause that is its.
+function reportOf(m: MilestoneView, iid: number): ProblemView['report'] {
+  const p = needsOpen(m).problems.find((q) => q.iid === iid)
+  return p?.hold?.report ?? (p?.paused ? m.autopilot?.report : undefined)
 }
 
 function causeOf(m: MilestoneView, iid: number): string {

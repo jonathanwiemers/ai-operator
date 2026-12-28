@@ -85,6 +85,8 @@ export type ChatCommand =
   | { cmd: 'restart' }
   | { cmd: 'endmilestone' }
   | { cmd: 'skip'; issue: number }
+  | { cmd: 'unskip'; issue: number }
+  | { cmd: 'startanyway'; issue: number }
   | { cmd: 'retryjobs'; issue: number }
   | { cmd: 'merge'; issue: number; sha: string }
   | { cmd: 'accept'; proposal: number }
@@ -148,6 +150,10 @@ export function commandLabel(body: string | undefined): string {
       return typeof o.effort === 'string' && o.effort ? `effort ${o.effort}` : body
     case 'skip':
       return typeof o.issue === 'number' && o.issue > 0 ? `skip #${o.issue}` : body
+    case 'unskip':
+      return typeof o.issue === 'number' && o.issue > 0 ? `unskip #${o.issue}` : body
+    case 'startanyway':
+      return typeof o.issue === 'number' && o.issue > 0 ? `startAnyway #${o.issue}` : body
     case 'drop':
       return typeof o.issue === 'number' && o.issue > 0 ? `drop #${o.issue}` : body
     case 'take':

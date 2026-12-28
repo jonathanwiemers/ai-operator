@@ -20,7 +20,6 @@ import {
   pauseExplain,
   pausePrompt,
   pauseRelease,
-  pauseTitle,
   reviewLimitLines,
   wayOut,
   type CommandAnswer,
@@ -28,6 +27,7 @@ import {
   type PauseActionID,
 } from '../pauseCard'
 import type { Facts } from '../generated/problem'
+import { exitsBeside, problemTitle, summaryFixes, type Fix } from '../problemSummary'
 import type { AnswerEvent } from '../problemThread'
 import type { HoldView, MilestoneView } from '../types'
 import Badge from './Badge.vue'
@@ -35,6 +35,7 @@ import CompanionChip from './CompanionChip.vue'
 import ExtLink from './ExtLink.vue'
 import LocalText from './LocalText.vue'
 import Markdown from './Markdown.vue'
+import ProblemSummary from './ProblemSummary.vue'
 import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
 import { resumeLabel, resumeRefusal } from '../resumeLabel'
@@ -56,19 +57,26 @@ import { resumeLabel, resumeRefusal } from '../resumeLabel'
 // noStatus: in a problem card, whose page states the status once (decision
 // 4): no "Autopilot paused" heading, which only repeats it (D627-P2); a
 // kind's heading ("CI is red") names the cause and stays, as does a hold's.
+// told: the problem thread says above the card what is wrong; the title of a
+// card with a summary is not repeated.
 // unanchored: a copy shown beside the problem thread (Where it stands); its
 // question card leaves the #prompt- anchor to the thread's.
-const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean; unanchored?: boolean }>()
+const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean; told?: boolean; unanchored?: boolean }>()
 // answer: a way out or the pause prompt's answer on its way (the problem
 // thread shows it as the owner's message, Decision 8).
 const emit = defineEmits<{ answer: [e: AnswerEvent] }>()
 
 const ap = computed(() => props.milestone.autopilot)
 const kind = computed(() => (props.hold ? props.hold.kind : ap.value?.pauseKind))
+// report: the operator's record of the problem; its summary's sentence is the
+// card's title and the kind a small label.
+const report = computed(() => (props.hold ? props.hold.report : ap.value?.report))
+const summary = computed(() => report.value?.summary)
+const titled = computed(() => problemTitle(kind.value, summary.value, props.hold?.iid))
 // A pause of no known kind is titled "Autopilot paused", the status itself.
 const heading = computed(() => {
-  const t = pauseTitle(kind.value, props.hold?.iid)
-  return props.noStatus && t === pauseTitle(undefined) ? '' : t
+  const t = titled.value.title
+  return (props.told && summary.value) || (props.noStatus && t === problemTitle(undefined, undefined).title) ? '' : t
 })
 const issue = computed(() => (props.hold ? props.hold.iid : ap.value?.pausedFor) || 0)
 const reason = computed(() => (props.hold ? props.hold.reason : ap.value?.pausedReason) || '')
@@ -154,7 +162,14 @@ function usable(a: PauseAction): Shown | undefined {
 // exits: the ways out (an operator without them gets the kind's buttons).
 // The action row then keeps the links; the remedies bring the commands.
 const exits = computed(() => (props.hold ? props.hold.exits : ap.value?.exits) || [])
-const way = computed(() => wayOut(exits.value))
+// asked: the pilot's question about this problem shows beside the card.
+const asked = computed(() =>
+  (props.milestone.prompts ?? []).some(
+    (p) => p.kind === 'assessment' && (!p.state || p.state === 'open') && (p.issueIID ?? 0) === (props.hold?.iid ?? ap.value?.pauseIssue ?? 0),
+  ),
+)
+const fixes = computed(() => summaryFixes(kind.value, summary.value, exits.value, asked.value))
+const way = computed(() => wayOut(exitsBeside(exits.value, fixes.value)))
 const remedyLinks = computed(() => ({
   milestone: props.milestone.webURL,
   mergeRequest: item.value?.mergeRequestURL,
@@ -192,6 +207,7 @@ const commandsHidden = computed(
   () =>
     !canChat.value &&
     (all.value.some((a) => a.target !== 'link') ||
+      fixes.value.some((f) => f.cmd) ||
       way.value.remedies.some((r) => r.kind === 'command' && deskCommand(r.command))),
 )
 
@@ -248,6 +264,10 @@ function run(a: PauseAction) {
   if (cmd) void send(a, cmd)
 }
 
+function sendFix(f: Fix) {
+  if (f.cmd) void send({ id: f.key as PauseActionID, label: f.text, target: 'spec' }, f.cmd)
+}
+
 function confirmMerge(a: PauseAction) {
   const cmd = pauseCommand(a, { ...ctx.value, head: confirmHead.value })
   if (cmd) void send(a, cmd)
@@ -302,8 +322,11 @@ const wrap = '[overflow-wrap:anywhere]'
     data-pause-card
     :data-hold="hold?.iid"
   >
-    <h2 v-if="heading" class="m-0">{{ heading }}</h2>
-    <template v-if="noReason" />
+    <p v-if="titled.label" class="text-meta text-(--text-2)" data-kind>{{ titled.label }}</p>
+    <h2 v-if="heading && summary" class="m-0" :class="wrap"><Markdown mode="inline" :text="heading" /></h2>
+    <h2 v-else-if="heading" class="m-0">{{ heading }}</h2>
+    <!-- The summary's why says more than the operator's reason. -->
+    <template v-if="noReason || summary?.why" />
     <Markdown v-else-if="reason" :class="wrap" :text="reason" />
     <p v-else-if="!kind" class="muted">Waiting for a human.</p>
     <p v-if="pauseExplain(kind)" class="muted">{{ pauseExplain(kind) }}</p>
@@ -343,6 +366,8 @@ const wrap = '[overflow-wrap:anywhere]'
     <p v-if="override" class="muted">
       Merge anyway was given by {{ override.by }} <RelTime :time="override.at" />.
     </p>
+
+    <ProblemSummary v-if="report" :report="report" :fixes="fixes" :can-send="canChat" :sending="sending" @fix="sendFix" />
 
     <div v-if="exits.length" data-way-out>
       <h3 class="my-1 text-sm">Way out</h3>

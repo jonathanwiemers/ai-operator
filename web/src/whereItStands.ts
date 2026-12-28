@@ -56,11 +56,11 @@ function subject(iid: number): string {
   return iid ? `#${iid}` : 'The milestone'
 }
 
-// problemReason: the pause's reason, else the hold's, else the first open
-// question; the kind's title when the reason is empty.
+// problemReason: what the summary says is wrong, else the pause's or hold's
+// reason, else the first open question; the kind's title when all are empty.
 function problemReason(m: MilestoneView, p: Problem): string {
-  if (p.paused) return short(m.autopilot?.pausedReason) || pauseKindLabel(m.autopilot?.pauseKind)
-  if (p.hold) return short(p.hold.reason) || pauseKindLabel(p.hold.kind)
+  if (p.paused) return short(m.autopilot?.report?.summary?.what) || short(m.autopilot?.pausedReason) || pauseKindLabel(m.autopilot?.pauseKind)
+  if (p.hold) return short(p.hold.report?.summary?.what) || short(p.hold.reason) || pauseKindLabel(p.hold.kind)
   return p.prompts[0] ? short(p.prompts[0].question) : 'open questions'
 }
 

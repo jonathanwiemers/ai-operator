@@ -4,8 +4,9 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { alertColor } from '../badgeTone'
-import { pauseEndsBy, pauseTitle, wayOutLine } from '../pauseCard'
-import type { ExitView, PauseKind, PromptView } from '../types'
+import { pauseEndsBy, wayOutLine } from '../pauseCard'
+import { problemTitle } from '../problemSummary'
+import type { ExitView, PauseKind, ProblemReport, PromptView } from '../types'
 import Truncated from '../ui/Truncated.vue'
 import Markdown from './Markdown.vue'
 import PromptCard from './PromptCard.vue'
@@ -37,8 +38,12 @@ const props = defineProps<{
   // hold: the card is the hold of issue ("#N is held"), not the milestone's
   // pause; its Resume (on the full card) lifts only that issue.
   hold?: boolean
+  // summary: the operator's explanation; its sentence is the title and the
+  // kind a small label.
+  summary?: ProblemReport['summary']
 }>()
 
+const titled = computed(() => problemTitle(props.kind, props.summary, props.hold ? props.issue : undefined))
 const endsBy = computed(() => pauseEndsBy(props.kind, props.issue || undefined))
 const reasonText = computed(() => (props.reason || '').trim())
 const way = computed(() => wayOutLine(props.exits))
@@ -58,7 +63,9 @@ const way = computed(() => wayOutLine(props.exits))
          share one line. -->
     <template #title>
       <span class="flex min-w-0 flex-wrap items-center gap-x-2.5">
-        <strong class="min-w-0 tablet:whitespace-nowrap">{{ pauseTitle(kind, hold ? issue : undefined) }}</strong>
+        <strong v-if="titled.label" class="min-w-0 basis-full wrap-anywhere"><Markdown mode="inline" :text="titled.title" /></strong>
+        <strong v-else class="min-w-0 tablet:whitespace-nowrap">{{ titled.title }}</strong>
+        <span v-if="titled.label" class="text-meta font-normal" data-kind>{{ titled.label }}</span>
         <span
           v-if="project || milestoneTitle || (issue && !hold)"
           class="muted flex min-w-0 basis-full flex-wrap gap-x-2 text-meta font-normal [overflow-wrap:anywhere] tablet:flex-1 tablet:basis-auto"

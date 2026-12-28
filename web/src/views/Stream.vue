@@ -290,6 +290,7 @@ const pauseProps = computed(() => {
   return {
     kind: m.autopilot?.pauseKind,
     reason: m.autopilot?.pausedReason,
+    summary: m.autopilot?.report?.summary,
     issue: m.autopilot?.pausedFor,
     milestoneTitle: m.title,
     waiting: m.autopilot?.waitingFor,

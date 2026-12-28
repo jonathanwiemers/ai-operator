@@ -63,6 +63,7 @@ export type {
   TaskResponse,
   ProblemStatus,
   ProblemView,
+  ProblemReport,
   ProblemList,
   ProblemThread,
   Deferral,
