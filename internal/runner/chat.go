@@ -190,7 +190,7 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 			if _, ok := errors.AsType[*agentConnError](err); ok {
 				return err // keep ChatInFlight
 			}
-			return r.finishChatTurn(ctx, &st, msg, "", textutil.Truncate(err.Error(), 200), nil, nil, start, false)
+			return r.finishChatTurn(ctx, &st, msg, "", textutil.Truncate(err.Error(), 200), nil, start, false)
 		}
 		r.chatSessionKey = key
 		if id != "" {
@@ -280,23 +280,23 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 		call = &c
 	}
 	if interrupted {
-		return r.finishChatTurn(ctx, &st, msg, text, "interrupted", call, nil, start, false)
+		return r.finishChatTurn(ctx, &st, msg, text, "interrupted", call, start, false)
 	}
 	if _, ok := errors.AsType[*agentConnError](err); ok {
 		r.Log.Info("chat turn lost the agent, will retry", "messageID", msg.ID, "error", err.Error())
 		return err // keep ChatInFlight
 	}
 	if lim, ok := AsUsageLimit(err); ok {
-		return r.finishChatTurn(ctx, &st, msg, text, shortUsageLimit(lim), call, nil, start, false)
+		return r.finishChatTurn(ctx, &st, msg, text, shortUsageLimit(lim), call, start, false)
 	}
 	if err != nil {
-		return r.finishChatTurn(ctx, &st, msg, text, textutil.Truncate(err.Error(), 200), call, nil, start, false)
+		return r.finishChatTurn(ctx, &st, msg, text, textutil.Truncate(err.Error(), 200), call, start, false)
 	}
 	st.deliveredPrompts(answers)
 	if block != "" {
 		text += r.chatProposal(ctx, task, msg, problemIID, block, stateOf)
 	}
-	return r.finishChatTurn(ctx, &st, msg, text, "", call, nil, start, !readOnly)
+	return r.finishChatTurn(ctx, &st, msg, text, "", call, start, !readOnly)
 }
 
 // chatTurnState records whether a running chat turn was interrupted.
@@ -392,15 +392,13 @@ func shortUsageLimit(lim *UsageLimitError) string {
 // and clears ChatInFlight. publish is set for writable turns that may push.
 // call is the turn's engine call for status.run.calls, nil when the engine
 // returned no result.
-func (r *Runner) finishChatTurn(ctx context.Context, st *state, msg aiv1.ChatMessage, text, errStr string, call *aiv1.AgentCall, turnErr error, start time.Time, publish bool) error {
+func (r *Runner) finishChatTurn(ctx context.Context, st *state, msg aiv1.ChatMessage, text, errStr string, call *aiv1.AgentCall, start time.Time, publish bool) error {
 	replyText := textutil.Truncate(notify.Inert(text), maxChatReplyBytes)
 	var pushedSHA string
-	if publish && turnErr == nil && errStr == "" {
+	if publish && errStr == "" {
 		if sha, err := r.publishChatTurn(ctx, msg); err != nil {
 			r.Log.Error(err, "publishing chat turn changes", "messageID", msg.ID)
-			if errStr == "" {
-				errStr = textutil.Truncate(err.Error(), 200)
-			}
+			errStr = textutil.Truncate(err.Error(), 200)
 		} else {
 			pushedSHA = sha
 		}
@@ -411,7 +409,7 @@ func (r *Runner) finishChatTurn(ctx context.Context, st *state, msg aiv1.ChatMes
 		if s.Chat == nil {
 			s.Chat = &aiv1.ChatStatus{}
 		}
-		s.Chat.Replies = appendChatReply(s.Chat.Replies, reply, nil)
+		s.Chat.Replies = appendChatReply(s.Chat.Replies, reply)
 		s.Chat.LastTurnTime = &at
 		if call != nil {
 			aiv1.AppendCalls(&s.Run, *call)
@@ -433,7 +431,7 @@ func (r *Runner) finishChatTurn(ctx context.Context, st *state, msg aiv1.ChatMes
 	}
 	r.Log.Info("chat turn", "messageID", msg.ID, "kind", msg.Kind,
 		"durationMs", r.now().Sub(start).Milliseconds(), "pushed", pushedSHA != "", "error", errStr)
-	return turnErr
+	return nil
 }
 
 // publishChatTurn commits and pushes checkout changes on the task's branch.
@@ -481,16 +479,11 @@ func (r *Runner) publishChatTurn(ctx context.Context, msg aiv1.ChatMessage) (str
 	return sha, nil
 }
 
-func appendChatReply(replies []aiv1.ChatReply, reply aiv1.ChatReply, keep map[int64]struct{}) []aiv1.ChatReply {
+func appendChatReply(replies []aiv1.ChatReply, reply aiv1.ChatReply) []aiv1.ChatReply {
 	out := make([]aiv1.ChatReply, 0, len(replies)+1)
 	for _, r := range replies {
 		if r.MessageID == reply.MessageID {
 			continue
-		}
-		if keep != nil {
-			if _, ok := keep[r.MessageID]; !ok {
-				continue
-			}
 		}
 		out = append(out, r)
 	}

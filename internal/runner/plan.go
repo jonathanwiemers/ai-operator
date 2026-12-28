@@ -241,7 +241,7 @@ func (p *PlanRun) answer(ctx context.Context, st *state, mutate func(*aiv1.Agent
 	err := p.patchPlan(ctx, func(s *aiv1.AgentPlanStatus) {
 		s.Chat, ids = cmp.Or(s.Chat, &aiv1.ChatStatus{}), nil
 		for _, rep := range mutate(s) {
-			s.Chat.Replies, ids = appendChatReply(s.Chat.Replies, rep, nil), append(ids, rep.MessageID)
+			s.Chat.Replies, ids = appendChatReply(s.Chat.Replies, rep), append(ids, rep.MessageID)
 		}
 	})
 	if err != nil {

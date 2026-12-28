@@ -679,14 +679,14 @@ type acpTurnLog struct {
 func (t *acpTurnLog) consume(upd acpUpdate) {
 	switch upd.Kind {
 	case "agent_thought_chunk":
-		t.logMessage("agent says")
+		t.logMessage()
 		t.thought.WriteString(acpChunkText(upd.Update))
 	case "agent_message_chunk":
 		t.flushThought()
 		t.message.WriteString(acpChunkText(upd.Update))
 	case "tool_call":
 		t.flushThought()
-		t.logMessage("agent says") // message before a tool is not the answer
+		t.logMessage() // message before a tool is not the answer
 		title, kind, rawIn := acpToolFields(upd.Update)
 		tool := title
 		if tool == "" {
@@ -723,12 +723,12 @@ func (t *acpTurnLog) flushThought() {
 	t.thought.Reset()
 }
 
-func (t *acpTurnLog) logMessage(msg string) {
+func (t *acpTurnLog) logMessage() {
 	if t.message.Len() == 0 {
 		return
 	}
 	if text := strings.TrimSpace(t.message.String()); text != "" {
-		t.log.Info(msg, "text", textutil.Truncate(text, maxLogText))
+		t.log.Info("agent says", "text", textutil.Truncate(text, maxLogText))
 	}
 	t.message.Reset()
 }

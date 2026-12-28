@@ -458,7 +458,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := runCLI(ctx, orDefault(c.Binary, "claude"), c.Args(inv), inv.Dir, env, inv.Prompt, true, inv.StreamInput, inv.MCP)
+	res, err := runCLI(ctx, orDefault(c.Binary, "claude"), c.Args(inv), inv.Dir, env, inv.Prompt, inv.StreamInput, inv.MCP)
 	if res != nil {
 		sinceLastResult(res)
 	}
@@ -594,7 +594,7 @@ func (c *CursorCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
 		f.Close() // #nosec G104 -- the unbuffered write's error is checked above; closing a regular file loses no data
 		prompt = fmt.Sprintf("Your full task is in the file %s. Read it completely and follow it exactly.", f.Name())
 	}
-	return runCLI(ctx, orDefault(c.Binary, "cursor-agent"), c.Args(inv, prompt), inv.Dir, append(slices.Clip(c.Env), inv.Env...), "", true, false, nil)
+	return runCLI(ctx, orDefault(c.Binary, "cursor-agent"), c.Args(inv, prompt), inv.Dir, append(slices.Clip(c.Env), inv.Env...), "", false, nil)
 }
 
 // turnReader consumes stream-json lines for one agent turn: held-message
@@ -931,19 +931,19 @@ func thinSeries(series []int64, turns []int32, max int) ([]int64, []int32) {
 // runCLI ends it and uses the answer. A variable so tests can shorten it.
 var answerGrace = 60 * time.Second
 
-// runCLI runs an agent CLI. With stream, its output is a line per event: each
-// is logged (see logEvent); it keeps the answer and adds up the usage (addUsage).
-// With streamInput too, stdin goes in as the first stream-json user message,
+// runCLI runs an agent CLI. Its output is a line per event: each is logged
+// (see logEvent); it keeps the answer and adds up the usage (addUsage).
+// With streamInput, stdin goes in as the first stream-json user message,
 // and stdin stays open for more (see liveInput) until the first result line.
 // With mcp, a CLI that did not connect to the server is ended at its init
 // line, and the server's token is taken out of the output before it is read.
-func runCLI(ctx context.Context, bin string, args []string, dir string, env []string, stdin string, stream, streamInput bool, mcp *MCPServer) (*Result, error) {
+func runCLI(ctx context.Context, bin string, args []string, dir string, env []string, stdin string, streamInput bool, mcp *MCPServer) (*Result, error) {
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 G702 -- bin is "claude" or "cursor-agent" (only tests set Binary), no shell; model, effort, session ID and tools are checked first (checkEngineArgs, R12 of the lean-codebase spec)
 	cmd.Dir = dir
 	cmd.Env = env
 	var in *liveInput
 	rc, _ := ctx.Value(runningKey{}).(*runningCall)
-	if stream && streamInput {
+	if streamInput {
 		w, err := cmd.StdinPipe()
 		if err != nil {
 			return nil, err
@@ -953,96 +953,89 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	} else {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	var stdout, stderr bytes.Buffer
+	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	var runErr error
 	var answer, last *Result // the last success with structured output, the last result
 	var usage *CallUsage
 	tr := &turnReader{log: logr.FromContextOrDiscard(ctx), status: statusSink(ctx)}
-	if stream {
-		pipe, err := cmd.StdoutPipe()
-		if err != nil {
-			return nil, err
-		}
-		if err := cmd.Start(); err != nil {
-			return nil, fmt.Errorf("%s failed: %w", filepath.Base(bin), err)
-		}
-		if in != nil {
-			rc.started(cmd.Process, in.close) // a stopped CLI takes no more input
-		} else {
-			rc.started(cmd.Process, nil)
-		}
-		if in != nil {
-			in.start(ctx, tr, stdin)
-		}
-		var stopped atomic.Bool
-		var grace *time.Timer
-		rd := bufio.NewReader(pipe)
-		for {
-			line, err := rd.ReadBytes('\n')
-			line = mcp.scrub(bytes.TrimSpace(line))
-			if merr := mcp.checkInit(line); merr != nil {
-				// claude would go on without the server: spend money, do nothing.
-				_ = cmd.Process.Kill()
-				_ = pipe.Close() // a grandchild may still hold the write end
-				cmd.WaitDelay = time.Second
-				_ = cmd.Wait()
-				return nil, merr
-			}
-			isResult := len(line) > 0 && tr.consume(line)
-			rc.line(line, isResult)
-			if isResult {
-				if in != nil {
-					in.close() // the answer is in: the CLI may exit
-				}
-				if r, perr := ParseResult(line); perr != nil {
-					tr.log.Info("skipping an unreadable result line", "error", perr.Error())
-				} else if last, usage = r, addUsage(usage, r.CallUsage); !r.IsError && r.Structured != nil {
-					answer = r
-					if grace == nil { // the CLI may wait for a wakeup it scheduled (#504)
-						grace = time.AfterFunc(answerGrace, func() {
-							stopped.Store(true)
-							_ = cmd.Process.Kill()
-							_ = pipe.Close() // a grandchild may still hold the write end
-						})
-					}
-				}
-			}
-			if err != nil {
-				break
-			}
-		}
-		if grace != nil {
-			grace.Stop()
-		}
-		killed := stopped.Load()
-		if killed {
-			tr.log.Info("agent kept running after it answered", "grace", answerGrace.String())
-			cmd.WaitDelay = time.Second // a grandchild may still hold stderr
-		}
-		if _, stop := rc.stopped(); stop {
-			cmd.WaitDelay = time.Second // so may a tool call the stop cut off
-		}
-		// No result: the stream ended early, the messages are no answer.
-		tr.flush()
-		runErr = cmd.Wait()
-		if killed {
-			runErr = nil // the kill's exit status, the answer stands
-		}
-		stdout.Write(tr.result)
-		if answer != nil && !last.IsError { // an error after the answer fails the run
-			answer.CostUSD, last = last.CostUSD, answer
-		}
-		if session, stop := rc.stopped(); stop && (last == nil || last.IsError) {
-			return stoppedResult(last, usage, tr, session), nil
-		}
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("%s failed: %w", filepath.Base(bin), err)
+	}
+	if in != nil {
+		rc.started(cmd.Process, in.close) // a stopped CLI takes no more input
 	} else {
-		cmd.Stdout = &stdout
-		runErr = cmd.Run()
+		rc.started(cmd.Process, nil)
+	}
+	if in != nil {
+		in.start(ctx, tr, stdin)
+	}
+	var stopped atomic.Bool
+	var grace *time.Timer
+	rd := bufio.NewReader(pipe)
+	for {
+		line, err := rd.ReadBytes('\n')
+		line = mcp.scrub(bytes.TrimSpace(line))
+		if merr := mcp.checkInit(line); merr != nil {
+			// claude would go on without the server: spend money, do nothing.
+			_ = cmd.Process.Kill()
+			_ = pipe.Close() // a grandchild may still hold the write end
+			cmd.WaitDelay = time.Second
+			_ = cmd.Wait()
+			return nil, merr
+		}
+		isResult := len(line) > 0 && tr.consume(line)
+		rc.line(line, isResult)
+		if isResult {
+			if in != nil {
+				in.close() // the answer is in: the CLI may exit
+			}
+			if r, perr := ParseResult(line); perr != nil {
+				tr.log.Info("skipping an unreadable result line", "error", perr.Error())
+			} else if last, usage = r, addUsage(usage, r.CallUsage); !r.IsError && r.Structured != nil {
+				answer = r
+				if grace == nil { // the CLI may wait for a wakeup it scheduled (#504)
+					grace = time.AfterFunc(answerGrace, func() {
+						stopped.Store(true)
+						_ = cmd.Process.Kill()
+						_ = pipe.Close() // a grandchild may still hold the write end
+					})
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	if grace != nil {
+		grace.Stop()
+	}
+	killed := stopped.Load()
+	if killed {
+		tr.log.Info("agent kept running after it answered", "grace", answerGrace.String())
+		cmd.WaitDelay = time.Second // a grandchild may still hold stderr
+	}
+	if _, stop := rc.stopped(); stop {
+		cmd.WaitDelay = time.Second // so may a tool call the stop cut off
+	}
+	// No result: the stream ended early, the messages are no answer.
+	tr.flush()
+	runErr := cmd.Wait()
+	if killed {
+		runErr = nil // the kill's exit status, the answer stands
+	}
+	if answer != nil && !last.IsError { // an error after the answer fails the run
+		answer.CostUSD, last = last.CostUSD, answer
+	}
+	if session, stop := rc.stopped(); stop && (last == nil || last.IsError) {
+		return stoppedResult(last, usage, tr, session), nil
 	}
 	res, parseErr := last, error(nil)
 	if res == nil {
-		res, parseErr = ParseResult(stdout.Bytes())
+		res, parseErr = ParseResult(tr.result)
 	} else {
 		res.CallUsage = usage
 	}
