@@ -895,10 +895,15 @@ export interface LooseIssues {
    */
   queueTask?: string;
   /**
-   * Problems are the facts of the queue's issues with an open problem
-   * (problem.IIDs), by IID.
+   * Problems are the facts of the queue's issues with an open problem, by
+   * IID.
    */
   problems: problem.Facts[];
+  /**
+   * Reports say of each open problem of the queue whether it needs an owner,
+   * what is wrong and what is tried: those of Problems, and the queue's own.
+   */
+  reports: LooseProblem[];
   /**
    * Prompts are the Queue task's questions to its owners, newest first,
    * answered through PilotTask.
@@ -917,6 +922,30 @@ export interface LooseIssues {
    * Round is the pilot's current round, absent before the first.
    */
   round?: LooseRoundView;
+}
+/**
+ * LooseProblem is what the operator knows about an open problem of the queue.
+ * IssueIID is 0 for the queue's own. What and Trying are untrusted.
+ */
+export interface LooseProblem {
+  issueIID: number /* int64 */;
+  /**
+   * What is wrong: the summary's sentence, else the operator's reason.
+   */
+  what: string;
+  /**
+   * Trying is what the pilot does about it now, or did last.
+   */
+  trying?: string;
+  openedAt: string;
+  /**
+   * Report is unset until the operator recorded the problem: it works on it.
+   */
+  report?: ProblemReport;
+  /**
+   * Prompts are the IDs of the open prompts that belong to it.
+   */
+  prompts: string[];
 }
 /**
  * LooseRoundView is the current round of the queue's pilot. RoundIssues and

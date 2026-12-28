@@ -92,7 +92,7 @@ const selectable = { enableRowSelection: (row: { original: LooseIssue }) => !row
     <div v-else-if="loading && !data" class="empty">Loading…</div>
     <template v-else-if="data">
       <p v-if="!take" class="m-0 text-(--text-2)" data-loose-owners>{{ ownersNote(data.ownerSubjects) }}</p>
-      <LooseNeeds :namespace="namespace" :name="name" :view="data" :take="!!data.take" @sent="reload" />
+      <LooseNeeds :namespace="namespace" :name="name" :view="data" :take="take" :sending="cmds.sending.value" @sent="reload" @command="send" />
 
       <section class="grid min-w-0 gap-2" aria-labelledby="loose-queue">
         <h2 id="loose-queue" class="m-0 text-sm font-semibold">Queue</h2>

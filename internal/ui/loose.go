@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
@@ -35,9 +36,12 @@ type LooseIssues struct {
 	OwnerSubjects []string `json:"ownerSubjects"`
 	// QueueTask is the Queue task's name, the chat route's target.
 	QueueTask string `json:"queueTask,omitempty"`
-	// Problems are the facts of the queue's issues with an open problem
-	// (problem.IIDs), by IID.
+	// Problems are the facts of the queue's issues with an open problem, by
+	// IID.
 	Problems []problem.Facts `json:"problems"`
+	// Reports say of each open problem of the queue whether it needs an owner,
+	// what is wrong and what is tried: those of Problems, and the queue's own.
+	Reports []LooseProblem `json:"reports"`
 	// Prompts are the Queue task's questions to its owners, newest first,
 	// answered through PilotTask.
 	Prompts []PromptView `json:"prompts"`
@@ -48,6 +52,21 @@ type LooseIssues struct {
 	PilotTask string `json:"pilotTask,omitempty"`
 	// Round is the pilot's current round, absent before the first.
 	Round *LooseRoundView `json:"round,omitempty"`
+}
+
+// LooseProblem is what the operator knows about an open problem of the queue.
+// IssueIID is 0 for the queue's own. What and Trying are untrusted.
+type LooseProblem struct {
+	IssueIID int64 `json:"issueIID"`
+	// What is wrong: the summary's sentence, else the operator's reason.
+	What string `json:"what"`
+	// Trying is what the pilot does about it now, or did last.
+	Trying   string    `json:"trying,omitempty"`
+	OpenedAt time.Time `json:"openedAt"`
+	// Report is unset until the operator recorded the problem: it works on it.
+	Report *ProblemReport `json:"report,omitempty"`
+	// Prompts are the IDs of the open prompts that belong to it.
+	Prompts []string `json:"prompts"`
 }
 
 // LooseRoundView is the current round of the queue's pilot. RoundIssues and
@@ -111,7 +130,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := LooseIssues{Items: []LooseItem{}, Issues: []LooseIssue{}, OwnerSubjects: []string{},
-		Problems: []problem.Facts{}, Prompts: []PromptView{}, Proposals: []ProposalView{}}
+		Problems: []problem.Facts{}, Reports: []LooseProblem{}, Prompts: []PromptView{}, Proposals: []ProposalView{}}
 	if !ap.Spec.LooseIssues.Enabled {
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -154,6 +173,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Problems = queueProblems(projectWeb(ap), queue, tasks, out.Items)
 		pilot := queuePilot(tasks, queue.Name)
+		out.Reports = looseProblems(queue, pilot, tasks, time.Now())
 		if pilot != nil {
 			out.PilotTask = pilot.Name
 			if ps := pilot.Status.Pilot; ps != nil {
@@ -212,10 +232,38 @@ func queueProblems(web string, qt *aiv1.AgentTask, tasks []aiv1.AgentTask, items
 	for _, it := range items {
 		titles[it.IID], open[it.IID] = it.Title, it.State == aiv1.AutopilotItemPending || it.State == aiv1.AutopilotItemActive
 	}
-	for _, iid := range problem.IIDs(qt) {
+	iids := problem.IIDs(qt)
+	if handsOver(qt) { // a blocked or stalled issue shows only in its record
+		for _, e := range qt.Status.Problems {
+			if e.IssueIID != 0 {
+				iids = append(iids, e.IssueIID)
+			}
+		}
+	}
+	slices.Sort(iids)
+	for _, iid := range slices.Compact(iids) {
 		is := problem.IssueFacts{IID: iid, Title: titles[iid], URL: fmt.Sprintf("%sissues/%d", web, iid)}
 		out = append(out, problem.Build(is, issueTask(tasks, iid), nil, open))
 	}
+	return out
+}
+
+// looseProblems are the open problems of the Queue task qt, by IID. The
+// prompts of each are those the Inbox shows with it (handOverWork.problem).
+func looseProblems(qt, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask, now time.Time) []LooseProblem {
+	out := []LooseProblem{}
+	for _, e := range openProblems(qt, func(iid int64) *aiv1.AgentTask { return issueTask(tasks, iid) }, now) {
+		v := LooseProblem{IssueIID: e.IssueIID, What: causeOf(qt, e.IssueIID), Trying: tryingFor(pilot, e), OpenedAt: e.OpenedAt.Time,
+			Report: problemReport(qt, pilot, e.IssueIID), Prompts: []string{}}
+		asks := e.HandedOverAt != nil && !e.LeftByOwner
+		for _, q := range qt.Status.Prompts {
+			if !q.State.Closed() && (problem.About(e, q) || asks && problem.ActsOn(e, q) && !problem.AnswerAhead(q)) {
+				v.Prompts = append(v.Prompts, q.ID)
+			}
+		}
+		out = append(out, v)
+	}
+	slices.SortFunc(out, func(a, b LooseProblem) int { return cmp.Compare(a.IssueIID, b.IssueIID) })
 	return out
 }
 

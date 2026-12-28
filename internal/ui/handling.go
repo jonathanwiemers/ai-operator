@@ -125,19 +125,29 @@ type handOverWork struct {
 // problems adds an item or a handling row for each problem of st: those
 // recorded, and the open ones the operator has not recorded yet.
 func (w handOverWork) problems() {
-	entries := slices.Clone(w.st.Status.Problems)
-	for _, iid := range problem.Open(w.st) {
-		if iid == 0 && problem.NoneOfItsOwn(w.st.Status.Autopilot) ||
+	for _, e := range openProblems(w.st, func(iid int64) *aiv1.AgentTask { return w.impl[issueRef(w.st, iid)] }, w.now) {
+		w.problem(e)
+	}
+}
+
+// openProblems are the problems of st: those recorded, and the open ones the
+// operator has not recorded yet, which are not handed over. task is the
+// implement task of an issue, nil without one.
+func openProblems(st *aiv1.AgentTask, task func(iid int64) *aiv1.AgentTask, now time.Time) []aiv1.ProblemStatus {
+	var entries []aiv1.ProblemStatus
+	if handsOver(st) {
+		entries = slices.Clone(st.Status.Problems)
+	}
+	for _, iid := range problem.Open(st) {
+		if iid == 0 && problem.NoneOfItsOwn(st.Status.Autopilot) ||
 			slices.ContainsFunc(entries, func(e aiv1.ProblemStatus) bool { return e.IssueIID == iid }) {
 			continue
 		}
-		e := aiv1.ProblemStatus{IssueIID: iid, Kind: problem.Kind(w.st, w.impl[issueRef(w.st, iid)], iid)}
-		e.OpenedAt.Time = problemSince(w.st, iid, w.now)
+		e := aiv1.ProblemStatus{IssueIID: iid, Kind: problem.Kind(st, task(iid), iid)}
+		e.OpenedAt.Time = problemSince(st, iid, now)
 		entries = append(entries, e)
 	}
-	for _, e := range entries {
-		w.problem(e)
-	}
+	return entries
 }
 
 func (w handOverWork) problem(e aiv1.ProblemStatus) {
@@ -167,7 +177,7 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 	what := causeOf(w.st, e.IssueIID)
 	if !due {
 		row := w.row(e.IssueIID, what, e.OpenedAt.Time)
-		row.Trying, row.LeftByOwner = w.trying(e), e.LeftByOwner
+		row.Trying, row.LeftByOwner = tryingFor(w.pilot, e), e.LeftByOwner
 		row.answers(holder, timed)
 		w.handling = append(w.handling, row)
 		return
@@ -269,16 +279,16 @@ func (w handOverWork) title(iid int64) string {
 	return "Loose issues"
 }
 
-// trying is what the pilot does about e: the step of its run while that
+// tryingFor is what pilot, which can be nil, does about e: the step of its run while that
 // assesses e, else the last action that ran for it since it opened.
-func (w handOverWork) trying(e aiv1.ProblemStatus) string {
-	if w.pilot == nil {
+func tryingFor(pilot *aiv1.AgentTask, e aiv1.ProblemStatus) string {
+	if pilot == nil {
 		return ""
 	}
-	run := w.pilot.Status.Run
+	run := pilot.Status.Run
 	mainRed := e.Kind == string(aiv1.PauseMainRed)
-	if w.pilot.RunPending() && w.pilot.Status.Phase == aiv1.TaskPhaseRunning &&
-		slices.ContainsFunc(w.pilot.Spec.Source.PilotEvents, func(ev aiv1.PilotEvent) bool {
+	if pilot.RunPending() && pilot.Status.Phase == aiv1.TaskPhaseRunning &&
+		slices.ContainsFunc(pilot.Spec.Source.PilotEvents, func(ev aiv1.PilotEvent) bool {
 			return ev.Request == run.ActiveRunRequest && (ev.IssueIID == e.IssueIID || mainRed && strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix))
 		}) {
 		if run.CurrentStep == "" {
@@ -286,7 +296,7 @@ func (w handOverWork) trying(e aiv1.ProblemStatus) string {
 		}
 		return "The pilot looks into it: " + run.CurrentStep
 	}
-	if tried := triedFor(w.pilot, e); len(tried) > 0 {
+	if tried := triedFor(pilot, e); len(tried) > 0 {
 		return tried[0].What
 	}
 	return ""

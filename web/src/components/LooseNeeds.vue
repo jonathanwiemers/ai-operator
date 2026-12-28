@@ -6,31 +6,38 @@ import { useRoute, useRouter } from 'vue-router'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { postTaskChat } from '../client'
+import type { ChatCommand } from '../chatState'
 import type { LooseIssues } from '../generated/views'
 import { useNow } from '../live'
-import { looseAnchor, queueNeeds, roundLine } from '../looseIssues'
+import { looseAnchor, queueFixes, queueNeeds, roundLine } from '../looseIssues'
 import ExtLink from './ExtLink.vue'
+import LooseHandling from './LooseHandling.vue'
 import LoosePilotChat from './LoosePilotChat.vue'
 import LooseProblemHistory from './LooseProblemHistory.vue'
 import Markdown from './Markdown.vue'
 import ProblemFacts from './ProblemFacts.vue'
+import ProblemSummary from './ProblemSummary.vue'
 import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
 
 // LooseNeeds is the top of the Loose issues tab (R6 of "a pilot for the
-// queue"): the pilot's round line, the queue's problem cards (the
-// Cockpit's card pieces: facts and prompts answered in place), the pilot's
-// open proposals with Accept and Reject, each issue card's History
-// (LooseProblemHistory), and the composer to the queue's
-// pilot for its owners (take) with the conversation (LoosePilotChat). Each
-// card has an id (looseAnchor) the Inbox links to; the route's hash
-// scrolls it into view once it is shown.
-const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean }>()
-const emit = defineEmits<{ sent: [] }>()
+// queue"): the pilot's round line; "Needs you" with the queue's
+// problem cards (the Cockpit's card pieces: the summary with its fixes, facts
+// and prompts answered in place, and the History, LooseProblemHistory) and the
+// pilot's open proposals with Accept and Reject; "The operator is on it"
+// (LooseHandling); and the composer to the queue's pilot for its owners (take)
+// with the conversation (LoosePilotChat). Each card and row has an id
+// (looseAnchor) the Inbox links to; the route's hash scrolls it into view once
+// it is shown. command: a fix for the Queue task; sending: the key of the one
+// on its way.
+const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean; sending?: string | null }>()
+const emit = defineEmits<{ sent: []; command: [cmd: ChatCommand, key: string] }>()
 
 const now = useNow()
 const round = computed(() => roundLine(props.view.round, now.value))
 const needs = computed(() => queueNeeds(props.view))
+// The queue's own entry is loose-0; without one the top of the tab is.
+const own = computed(() => [...needs.value.problems, ...needs.value.handling].some((p) => p.anchor === looseAnchor({ issue: 0 })))
 const pilot = computed(() => props.view.pilotTask ?? '')
 const canWrite = computed(() => props.take && !!pilot.value)
 
@@ -41,6 +48,7 @@ const canWrite = computed(() => props.take && !!pilot.value)
 const route = useRoute()
 const navs = ref(0)
 onBeforeUnmount(useRouter().afterEach(() => void navs.value++))
+const handling = ref<InstanceType<typeof LooseHandling> | null>(null)
 const root = ref<HTMLElement | null>(null)
 let scrolled = ''
 watch(
@@ -49,6 +57,7 @@ watch(
     const key = `${nav}${hash}`
     if (!hash || key === scrolled) return
     await nextTick()
+    handling.value?.reveal(hash.slice(1))
     await new Promise(requestAnimationFrame)
     const id = hash.slice(1)
     const el = root.value?.id === id ? root.value : root.value?.querySelector(`[id="${CSS.escape(id)}"]`)
@@ -83,16 +92,15 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
 </script>
 
 <template>
-  <!-- The queue's own card is loose-0; without one the top of the tab is. -->
-  <div ref="root" :id="needs.problems.some((p) => !p.iid) ? undefined : looseAnchor({ issue: 0 })" class="grid min-w-0 gap-4" data-loose-needs>
+  <div ref="root" :id="own ? undefined : looseAnchor({ issue: 0 })" class="grid min-w-0 gap-4" data-loose-needs>
     <p v-if="round" class="m-0 text-(--text-2) tabular-nums" data-loose-round>{{ round }}</p>
 
     <section v-if="needs.count" class="grid min-w-0 gap-2" aria-labelledby="loose-problems">
       <h2 id="loose-problems" class="m-0 text-sm font-semibold">Needs you ({{ needs.count }})</h2>
       <article
         v-for="p in needs.problems"
-        :id="looseAnchor({ issue: p.iid })"
-        :key="p.iid"
+        :id="p.anchor"
+        :key="p.key"
         class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
         :aria-label="p.iid ? `#${p.iid} ${p.title}` : p.title"
         :data-loose-problem="p.iid"
@@ -101,10 +109,18 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
           <ExtLink v-if="p.iid && p.url" :href="p.url" class="font-mono text-xs max-tablet:min-h-6 max-tablet:min-w-6">#{{ p.iid }}</ExtLink>
           <b class="min-w-0 wrap-anywhere">{{ p.title }}</b>
         </div>
-        <p v-if="p.cause" class="m-0 min-w-0 font-medium wrap-anywhere" data-loose-cause>{{ p.cause }}</p>
+        <p v-if="p.what" class="m-0 min-w-0 font-medium wrap-anywhere" data-loose-cause><Markdown mode="inline" :text="p.what" /></p>
+        <ProblemSummary
+          v-if="p.report"
+          :report="p.report"
+          :fixes="queueFixes(p)"
+          :can-send="take"
+          :sending="sending"
+          @fix="(f) => f.cmd && emit('command', f.cmd, f.key)"
+        />
         <ProblemFacts v-if="p.facts" :namespace="namespace" :name="name" :facts="p.facts" />
         <PromptCard v-for="q in p.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" :facts="p.facts" />
-        <LooseProblemHistory v-if="p.iid" :namespace="namespace" :name="name" :iid="p.iid" />
+        <LooseProblemHistory v-if="p.iid && p.report" :namespace="namespace" :name="name" :iid="p.iid" />
       </article>
       <article
         v-for="p in needs.proposals"
@@ -127,6 +143,8 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
       </article>
       <UAlert v-if="decideError" :color="alertColor('danger')" variant="subtle" :description="decideError" />
     </section>
+
+    <LooseHandling v-if="needs.handling.length" ref="handling" :namespace="namespace" :name="name" :rows="needs.handling" />
 
     <LoosePilotChat v-if="pilot" ref="chat" :namespace="namespace" :name="name" :pilot="pilot" :take="take" :prompts="view.prompts" @sent="emit('sent')" />
   </div>

@@ -7,7 +7,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
-import { looseIssues, looseItems, looseOpenIssues, loosePilot, looseThread421 } from './fixtures/loose'
+import { looseBoth, looseIssues, looseItems, looseOpenIssues, loosePilot, looseThread421 } from './fixtures/loose'
 import { journeyAt } from './journey'
 import { shopDetail } from './fixtures/stream'
 import type { LooseIssues } from '../src/generated/views'
@@ -258,7 +258,7 @@ for (const width of [375, 1280]) {
     const card = problemCard(page, 421)
     await expect(card).toHaveAttribute('id', 'loose-421')
     await expect(card).toContainText('Runner timeout in the e2e job')
-    await expect(card.locator('[data-loose-cause]')).toHaveText('CI stays red after 3 fix rounds (job `e2e`).')
+    await expect(card.locator('[data-loose-cause]')).toHaveText('The job e2e of #421 runs into its 10 minute limit.')
     await expect(card.locator('[data-fact="pipeline"]')).toContainText('pipeline #7712 failed')
     // Without a card of the queue's own, the top of the tab is its anchor.
     await expect(page.locator('[data-loose-needs]')).toHaveAttribute('id', 'loose-0')
@@ -318,6 +318,90 @@ test("an Inbox entry of #421's hold opens the tab with its card in view", journe
   // The route inboxRoute gives a queue problem of #421 (inboxRoute.test.mjs).
   await open(page, baseURL, s, 1280, '#loose-421')
   await expect(problemCard(page, 421)).toBeInViewport()
+  expect(s.problems).toEqual([])
+})
+
+const handling = (page: Page) => page.locator('[data-loose-handling]')
+const axe = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page })
+    .include('main')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .disableRules(['color-contrast'])
+    .analyze()
+  return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+}
+
+for (const width of [375, 1280]) {
+  test(`both groups: what is handed over needs you, the rest is a list with a timed question to answer@${width}`, journeyAt(width), async ({ page, baseURL }) => {
+    const s = server(looseBoth)
+    await open(page, baseURL, s, width)
+    await expect(page.getByRole('heading', { name: 'Needs you (2)' })).toBeVisible()
+    await expect(page.locator('[data-loose-problem]')).toHaveCount(1)
+    const card = problemCard(page, 421)
+    await expect(card).toContainText('The new image takes 6 minutes to pull on every run.')
+    await expect(card.locator('[data-confidence]')).toHaveText('This is the likely cause. It is not certain.')
+    await expect(card.locator('[data-tried]')).toContainText('Retried the job e2e of #421')
+    await expect(card).toContainText('You are asked because the pilot has no tries left.')
+    await expect(card.getByRole('button', { name: 'Retry the job' })).toBeVisible()
+
+    await expect(handling(page).getByRole('heading')).toHaveText('The operator is on it (2)')
+    const rows = handling(page).locator('[data-loose-row]')
+    await expect(rows.nth(0)).toContainText('Is the install guide the right place for #190?')
+    await expect(rows.nth(0).locator('[data-handling-countdown]')).toHaveText(/^The operator answers in 1\s?h/)
+    await expect(rows.nth(1)).toContainText('The job unit of #46 fails.')
+    await expect(rows.nth(1)).toContainText('The pilot looks into it')
+    await expect(rows.nth(1).getByRole('button')).toHaveCount(0)
+
+    await rows.nth(0).getByRole('button', { name: /^Answer now/ }).click()
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    await rows.nth(0).getByRole('button', { name: 'Yes, keep it there' }).click()
+    await expect.poll(() => s.pilotPosts.map((p) => JSON.parse(p.body))).toEqual([{ cmd: 'answer', prompt: 'Q10', option: 'A' }])
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('links lead to a row of the second group, past the first 20, and open a linked question', async ({ page, baseURL }) => {
+  const more = Array.from({ length: 24 }, (_, i) => ({ ...looseBoth.reports[0]!, issueIID: 500 + i }))
+  const s = server({ ...looseBoth, reports: [...more, ...looseBoth.reports].map((r) => (r.issueIID === 46 ? { ...r, openedAt: '2020-01-01T00:00:00Z' } : r)) })
+  await open(page, baseURL, s, 1280)
+  await expect(handling(page).locator('[data-loose-row]')).toHaveCount(20)
+  await handling(page).getByRole('button', { name: 'Show older' }).click()
+  await expect(handling(page).locator('[data-loose-row]')).toHaveCount(26)
+  await page.goto(`${projectPath}?tab=loose#loose-46`)
+  await page.reload()
+  await expect(page.locator('#loose-46')).toBeInViewport()
+  await page.goto(`${projectPath}?tab=loose#prompt-Q10`)
+  await page.reload()
+  await expect(page.locator('#prompt-Q10')).toBeInViewport()
+  expect(s.problems).toEqual([])
+})
+
+test('a fix goes to the Queue task; only the second group leaves no Needs you', async ({ page, baseURL }) => {
+  const s = server({ ...looseBoth, prompts: [], proposals: [] })
+  await open(page, baseURL, s)
+  const fixes = problemCard(page, 421).locator('[data-fixes]')
+  await expect(fixes).toContainText('Raise the limit of the job in')
+  await fixes.getByRole('button', { name: 'Resume #421' }).click()
+  await expect.poll(() => s.posts.map((b) => JSON.parse(b))).toEqual([{ cmd: 'resume', issue: 421 }])
+  s.view = { ...s.view, reports: [looseBoth.reports[0]!] }
+  await sync(page)
+  await expect(page.getByRole('heading', { name: /Needs you/ })).toHaveCount(0)
+  await expect(handling(page).getByRole('heading')).toHaveText('The operator is on it (1)')
+  expect(s.problems).toEqual([])
+})
+
+test('without the right to answer both groups keep their text and have no buttons to act', async ({ page, baseURL }) => {
+  const prompts = looseBoth.prompts.map((p) => ({ ...p, canAnswer: false }))
+  const s = server({ ...looseBoth, take: false, prompts: prompts.slice(1), proposals: [] })
+  await open(page, baseURL, s)
+  const card = problemCard(page, 421)
+  await expect(card.locator('[data-fixes]')).toContainText('/agent resume #421')
+  await expect(card.locator('[data-fixes]').getByRole('button')).toHaveCount(0)
+  const row = handling(page).locator('[data-loose-row="Q10"]')
+  await row.getByRole('button', { name: /^Show the question/ }).click()
+  await expect(row.locator('#prompt-Q10')).toContainText('Yes, keep it there')
+  await expect(row.locator('[data-prompt-option]')).toHaveCount(0)
   expect(s.problems).toEqual([])
 })
 

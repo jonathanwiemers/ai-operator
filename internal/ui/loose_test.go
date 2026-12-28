@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -257,5 +258,89 @@ func TestLooseRound(t *testing.T) {
 	q.Status.Autopilot.Round = &aiv1.LooseRound{Number: 1, CostUSD: "0.5"}
 	if r := looseRound(ap, q, nil); r == nil || r.RoundIssues != 0 || r.RoundHours != 0 || r.CostUSD != "0.50" {
 		t.Errorf("limits off, no pilot: %+v", r)
+	}
+}
+
+// queueView reads the loose issues view of the shop with tasks as its queue.
+func queueView(t *testing.T, tasks []aiv1.AgentTask) (LooseIssues, *testEnv) {
+	t.Helper()
+	env, _ := looseEnv(t, true)
+	for i := range tasks {
+		tasks[i].Namespace, tasks[i].Spec.ProjectRef = "team-a", "shop"
+		if err := env.reader.Create(context.Background(), &tasks[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var v LooseIssues
+	if code := env.get(t, shopLoose, &v); code != http.StatusOK {
+		t.Fatalf("GET: %d", code)
+	}
+	return v, env
+}
+
+// TestLooseIssuesReports checks what the view says of a queue problem: in
+// work, handed over, left by an owner, and not recorded yet.
+func TestLooseIssuesReports(t *testing.T) {
+	left := func(e *aiv1.ProblemStatus) { handedOver(time.Minute)(e); e.LeftByOwner = true }
+	for name, tc := range map[string]struct {
+		change     func(*aiv1.ProblemStatus)
+		unrecorded bool
+		what       string
+		over, left bool
+		prompts    []string
+	}{
+		"in work":      {what: "The job lint of #12 fails.", prompts: []string{"Q1"}},
+		"handed over":  {change: handedOver(time.Minute), what: "The clock of #12 is not pinned.", over: true, prompts: []string{"Q1", "Q2"}},
+		"left":         {change: left, what: "The clock of #12 is not pinned.", over: true, left: true, prompts: []string{"Q1"}},
+		"not recorded": {unrecorded: true, what: "held (ciRed): CI is red", prompts: []string{"Q1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tasks := heldQueue(tc.change)
+			if tc.unrecorded {
+				tasks[0].Status.Problems = nil
+			}
+			tasks[0].Status.Prompts = []aiv1.Prompt{
+				{ID: "Q1", State: aiv1.PromptOpen, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 12}},
+				{ID: "Q2", State: aiv1.PromptOpen, Source: aiv1.PromptSource{Kind: aiv1.PromptRevisit, IssueIID: 12}},
+				{ID: "Q3", State: aiv1.PromptAnswered, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 12}},
+				{ID: "Q4", State: aiv1.PromptOpen, Source: aiv1.PromptSource{Kind: aiv1.PromptRevisit, IssueIID: 13}},
+			}
+			v, _ := queueView(t, tasks)
+			if len(v.Reports) != 1 || len(v.Problems) != 1 {
+				t.Fatalf("reports %+v, problems %+v", v.Reports, v.Problems)
+			}
+			r := v.Reports[0]
+			if r.IssueIID != 12 || r.What != tc.what || r.Trying != "Retry the lint job of #12" || r.OpenedAt.IsZero() || !slices.Equal(r.Prompts, tc.prompts) {
+				t.Errorf("report %+v", r)
+			}
+			if tc.unrecorded {
+				if r.Report != nil {
+					t.Errorf("a record: %+v", r.Report)
+				}
+				return
+			}
+			if p := r.Report; p == nil || p.Summary == nil || (p.HandedOverAt != nil) != tc.over || p.LeftByOwner != tc.left || len(p.Tried) != 1 {
+				t.Errorf("record %+v", p)
+			}
+		})
+	}
+}
+
+// A blocked issue is no hold: its record alone gives it facts, a report and a
+// thread.
+func TestLooseIssuesBlockedReport(t *testing.T) {
+	tasks := heldQueue(func(e *aiv1.ProblemStatus) { handedOver(time.Minute)(e); e.Kind = "blocked" })
+	tasks[0].Status.Autopilot.Items[0].Hold = nil
+	v, env := queueView(t, tasks)
+	if len(v.Problems) != 1 || v.Problems[0].IID != 12 || v.Problems[0].Issue.Title != "Refunds" || len(v.Reports) != 1 || v.Reports[0].Report == nil {
+		t.Fatalf("problems %+v, reports %+v", v.Problems, v.Reports)
+	}
+	var th ProblemThread
+	if code := env.get(t, shopLooseProblem+"12", &th); code != http.StatusOK {
+		t.Fatalf("thread: %d", code)
+	}
+	if p := th.Problem; p.Title != "Refunds" || p.Cause != "The clock of #12 is not pinned." || p.Report == nil || p.Report.HandedOverAt == nil ||
+		time.Since(p.OpenedAt) < 30*time.Minute || th.Facts == nil {
+		t.Errorf("thread %+v", th)
 	}
 }

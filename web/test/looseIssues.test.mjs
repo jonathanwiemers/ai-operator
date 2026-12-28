@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { commandLabel } from '../src/chatState.ts'
-import { answerToast, filterIssues, itemActions, itemReason, itemState, ownersNote, queueNeeds, selectionOrder, takeCommand } from '../src/looseIssues.ts'
+import { answerToast, filterIssues, itemActions, itemReason, itemState, ownersNote, queueFixes, queueNeeds, rowOf, selectionOrder, takeCommand } from '../src/looseIssues.ts'
 import { projectTabFromRoute, projectTabsFor } from '../src/streamTabs.ts'
 
 test('projectTabsFor: Loose issues after the Cockpit only with the flag', () => {
@@ -141,32 +141,90 @@ test('roundLine: local start time, the date when not today, the issue limit and 
   ])
 })
 
-test("queueNeeds: one card per issue with facts or an open prompt, the queue's own first, then the proposals", () => {
-  const facts = (iid, over = {}) => ({ iid, issue: { iid, title: `Facts ${iid}`, url: `https://gl/${iid}` }, ...over })
-  const prompt = (id, over = {}) => ({ id, state: 'open', kind: 'decision', canAnswer: true, target: { task: 'shop-queue-pilot' }, ...over })
-  const view = {
-    items: [
-      { iid: 421, title: 'Flaky helm-lint', webURL: 'https://gl/421', state: 'Active', holdReason: 'CI stays red' },
-      { iid: 430, title: 'Docs', webURL: 'https://gl/430', state: 'Active' },
-      { iid: 50, title: 'Gone', webURL: 'https://gl/50', state: 'Merged', holdReason: 'old hold' },
+const prompt = (id, over = {}) => ({ id, state: 'open', kind: 'assessment', question: `${id}?`, canAnswer: true, target: { task: 'shop-queue-pilot' }, ...over })
+const report = (issueIID, record, over = {}) => ({
+  issueIID,
+  what: `What ${issueIID}`,
+  openedAt: `2026-12-28T10:00:${String(issueIID % 60).padStart(2, '0')}Z`,
+  prompts: [],
+  ...(record ? { report: { tried: [], ...record } } : {}),
+  ...over,
+})
+const over = { handedOverAt: '2026-12-28T10:30:00Z', handedOverFor: 'triesUsed' }
+const answerAt = '2026-12-28T12:00:00Z'
+const needsOf = (v) => queueNeeds({ items: [], problems: [], reports: [], prompts: [], proposals: [], ...v })
+const short = (list) => list.map((p) => [p.iid, p.anchor, p.what, p.prompts.map((q) => q.id)])
+
+test('queueNeeds: handed-over problems, questions that wait and proposals need you; open, left and timed ones do not', () => {
+  const facts = { iid: 3, issue: { iid: 3, title: 'Facts 3', url: 'https://gl/3' } }
+  const n = needsOf({
+    items: [{ iid: 3, title: 'Three', webURL: 'https://gl/x', state: 'Active' }, { iid: 8, title: 'Eight', webURL: 'https://gl/8', state: 'Active' }],
+    problems: [facts],
+    reports: [
+      report(1, undefined),
+      report(2, {}, { trying: 'Retry lint' }),
+      report(3, over, { prompts: ['Q3'] }),
+      report(4, { ...over, leftByOwner: true }),
+      report(5, over, { prompts: ['Q5'] }),
     ],
-    problems: [facts(430, { run: { task: 't', number: 2, cause: 'tests time out' } }), facts(421)],
-    prompts: [prompt('Q2', { issueIID: 421 }), prompt('Q1'), prompt('Q0', { issueIID: 50, state: 'answered' }), prompt('Q3', { issueIID: 50 })],
+    prompts: [
+      prompt('Q3', { issueIID: 3 }),
+      prompt('Q5', { issueIID: 5, answerAt }),
+      prompt('Q8', { issueIID: 8, answerAt, postedAt: '2026-12-28T11:00:00Z' }),
+      prompt('Q9'),
+      prompt('Q0', { issueIID: 9, state: 'answered' }),
+    ],
     proposals: [{ id: 3, summary: 'Retry #421' }],
-  }
-  const n = queueNeeds(view)
-  assert.deepEqual(
-    n.problems.map((p) => [p.iid, p.title, p.cause, p.prompts.map((q) => q.id)]),
-    [
-      [0, 'The queue', '', ['Q1']],
-      [50, 'Gone', '', ['Q3']],
-      [421, 'Facts 421', 'CI stays red', ['Q2']],
-      [430, 'Facts 430', 'tests time out', []],
-    ],
-  )
-  assert.equal(n.problems[2].url, 'https://gl/421')
-  assert.equal(n.problems[3].facts, view.problems[0])
-  assert.deepEqual(n.proposals, view.proposals)
-  assert.equal(n.count, 5)
-  assert.deepEqual(queueNeeds({ items: [], problems: [], prompts: [], proposals: [] }), { problems: [], proposals: [], count: 0 })
+  })
+  assert.deepEqual(short(n.problems), [
+    [0, 'loose-0', '', ['Q9']],
+    [3, 'loose-3', 'What 3', ['Q3']],
+  ])
+  assert.equal(n.problems[1].title, 'Facts 3')
+  assert.equal(n.problems[1].url, 'https://gl/3')
+  assert.equal(n.problems[1].facts, facts)
+  assert.equal(n.count, 3)
+  // Newest first.
+  assert.deepEqual(short(n.handling), [
+    [8, 'loose-8', 'Q8?', ['Q8']],
+    [5, 'loose-5', 'What 5', ['Q5']],
+    [4, 'loose-4', 'What 4', []],
+    [2, 'loose-2', 'What 2', []],
+    [1, 'loose-1', 'What 1', []],
+  ])
+  assert.deepEqual(n.handling.map((r) => r.answerAt), [answerAt, answerAt, undefined, undefined, undefined])
+  assert.equal(n.handling[3].trying, 'Retry lint')
+  assert.equal(n.handling[0].title, 'Eight')
+  assert.deepEqual(needsOf({}), { problems: [], proposals: [], count: 0, handling: [] })
+})
+
+test("queueNeeds: a question that is not about the problem in work waits in Needs you, and the problem's row keeps the anchor", () => {
+  const n = needsOf({ reports: [report(2, {})], prompts: [prompt('Q1', { kind: 'revisit', issueIID: 2 }), prompt('Q2', { issueIID: 7, answerAt }), prompt('Q4', { issueIID: 7, answerAt })] })
+  assert.deepEqual(short(n.problems), [[2, undefined, '', ['Q1']]])
+  assert.equal(n.count, 1)
+  assert.equal(n.handling.find((r) => r.iid === 2).anchor, 'loose-2')
+  assert.deepEqual(n.handling.filter((r) => r.iid === 7).map((r) => [r.key, r.anchor]), [['Q2', 'loose-7'], ['Q4', undefined]])
+})
+
+test('queueFixes: resume and drop are buttons, other commands text; none beside a question about the problem', () => {
+  const fixes = [
+    { text: 'Resume it', command: '/agent resume #46' },
+    { text: 'Merge it', command: '/agent merge #46 abc12345' },
+    { text: 'Repair the job by hand' },
+  ]
+  const p = { iid: 46, report: { tried: [], summary: { what: 'Red.', by: 'operator', at: answerAt, fixes } }, prompts: [] }
+  assert.deepEqual(queueFixes(p).map((f) => [f.key, f.text, f.cmd]), [
+    ['46:fix0', 'Resume it', { cmd: 'resume', issue: 46 }],
+    ['46:fix1', 'Merge it', undefined],
+    ['46:fix2', 'Repair the job by hand', undefined],
+  ])
+  assert.deepEqual(queueFixes({ ...p, prompts: [prompt('Q1')] }), [])
+  assert.equal(queueFixes({ ...p, prompts: [prompt('Q1', { kind: 'revisit' })] }).length, 3)
+})
+
+test('rowOf: the row of an issue link or of a question link', () => {
+  const { handling } = needsOf({ reports: [report(2, {}), report(1, {})], prompts: [prompt('Q8', { issueIID: 8, answerAt })] })
+  assert.equal(rowOf(handling, 'loose-1'), 1)
+  assert.equal(rowOf(handling, 'prompt-Q8'), 2)
+  assert.equal(rowOf(handling, 'loose-99'), -1)
 })

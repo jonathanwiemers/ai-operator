@@ -1,10 +1,10 @@
 import type { ChatCommand } from './chatState'
 import { cost, plural, type Tone } from './format.ts'
 import type { Facts } from './generated/problem'
-import type { LooseIssue, LooseIssues, LooseItem, LooseRoundView, PromptView, ProposalView } from './generated/views'
+import type { LooseIssue, LooseIssues, LooseItem, LooseRoundView, ProblemReport, PromptView, ProposalView } from './generated/views'
 import type { CommandAnswer } from './pauseCard'
-import { problemCause } from './problemFacts.ts'
-import { splitPrompts } from './promptCard.ts'
+import { summaryFixes, type Fix } from './problemSummary.ts'
+import { promptAnchor, splitPrompts } from './promptCard.ts'
 
 // The Loose issues tab (R8 of "Loose issues", LooseIssues.vue): the queue's
 // state badges and row actions, the selection of issues without a
@@ -136,50 +136,111 @@ export function roundLine(round: LooseRoundView | undefined, now: number): strin
   return parts.join(' · ')
 }
 
-// QueueProblem is one problem card of the queue: an issue of the queue with
-// an open problem or open prompts (iid 0: the queue's own prompts).
-// cause: the run's cause, else the item's hold reason.
-export interface QueueProblem {
+// QueueProblem is a problem of the queue, or open prompts that belong to none:
+// of one issue, or the queue's own (iid 0). Its texts are untrusted. anchor is
+// its element id, unset when another entry of the issue has it.
+interface QueueProblem {
+  key: string
+  anchor?: string
   iid: number
   title: string
   url?: string
-  cause: string
+  // what is wrong; '' for prompts without a problem.
+  what: string
+  report?: ProblemReport
   facts?: Facts
   prompts: PromptView[]
 }
 
-// queueNeeds groups the loose issues view into the tab's pinned cards: one
-// per issue with problem facts or an open prompt, the queue's own first,
-// then by IID; then the pilot's open proposals. count is both.
-export function queueNeeds(v: Pick<LooseIssues, 'problems' | 'prompts' | 'proposals' | 'items'>): {
+// QueueRow is an entry nobody has to act on. answerAt is when the operator
+// answers its question.
+export interface QueueRow extends QueueProblem {
+  trying: string
+  since: string
+  answerAt?: string
+}
+
+// queueNeeds groups the loose issues view in two. Needs you: the problems
+// handed over to the owners and not left by them, the questions that wait for
+// an owner and belong to no problem (one card per issue), and the pilot's open
+// proposals; the queue's own first, then by IID. count is all of them.
+// handling, newest first: every other problem, and each question of no problem
+// that the operator answers by itself. A problem with such a question is not
+// an owner's yet, as in the Inbox.
+export function queueNeeds(v: Pick<LooseIssues, 'problems' | 'reports' | 'prompts' | 'proposals' | 'items'>): {
   problems: QueueProblem[]
   proposals: ProposalView[]
   count: number
+  handling: QueueRow[]
 } {
-  const facts = v.problems ?? []
   const open = splitPrompts(v.prompts).open
-  const iids = new Set([...facts.map((f) => f.iid), ...open.map((p) => p.issueIID ?? 0)])
-  const problems = [...iids]
-    .sort((a, b) => a - b)
-    .map((iid): QueueProblem => {
-      const f = facts.find((x) => x.iid === iid)
-      const item = iid ? v.items.find((x) => x.iid === iid) : undefined
-      const hold = item && !finished(item) ? (item.holdReason ?? '') : ''
-      return {
-        iid,
-        title: iid ? (f?.issue.title ?? item?.title ?? '') : 'The queue',
-        url: f?.issue.url ?? item?.webURL,
-        cause: problemCause(f) ?? hold,
-        facts: f,
-        prompts: open.filter((p) => (p.issueIID ?? 0) === iid),
-      }
-    })
+  const anchored = new Set(v.reports.map((r) => r.issueIID))
+  const entry = (iid: number, key: string, prompts: PromptView[]): QueueProblem => {
+    const item = iid ? v.items.find((x) => x.iid === iid) : undefined
+    const issue = v.problems.find((x) => x.iid === iid)?.issue
+    return { key, iid, title: iid ? issue?.title || item?.title || '' : 'The queue', url: issue?.url ?? item?.webURL, what: '', prompts }
+  }
+  const problems: QueueProblem[] = []
+  const handling: QueueRow[] = []
+  for (const r of v.reports) {
+    const prompts = open.filter((p) => r.prompts.includes(p.id))
+    const answerAt = prompts.find((p) => p.answerAt)?.answerAt
+    const e: QueueProblem = {
+      ...entry(r.issueIID, `${r.issueIID}`, prompts),
+      anchor: looseAnchor({ issue: r.issueIID }),
+      what: r.what,
+      report: r.report,
+      facts: v.problems.find((f) => f.iid === r.issueIID),
+    }
+    if (r.report?.handedOverAt && !r.report.leftByOwner && !answerAt) problems.push(e)
+    else handling.push({ ...e, trying: r.trying ?? '', since: r.openedAt, answerAt })
+  }
+  // The problem's entry has the issue's anchor; without one the first prompt's.
+  const anchorOf = (iid: number) => {
+    if (anchored.has(iid)) return undefined
+    anchored.add(iid)
+    return looseAnchor({ issue: iid })
+  }
+  const belongs = new Set(v.reports.flatMap((r) => r.prompts))
+  const loose = open.filter((p) => !belongs.has(p.id))
+  const waiting = loose.filter((p) => !p.answerAt)
+  for (const iid of new Set(waiting.map((p) => p.issueIID ?? 0))) {
+    const prompts = waiting.filter((p) => (p.issueIID ?? 0) === iid)
+    problems.push({ ...entry(iid, `questions-${iid}`, prompts), anchor: anchorOf(iid) })
+  }
+  for (const p of loose.filter((x) => x.answerAt)) {
+    const iid = p.issueIID ?? 0
+    handling.push({ ...entry(iid, p.id, [p]), anchor: anchorOf(iid), what: p.question, trying: '', since: p.postedAt ?? '', answerAt: p.answerAt })
+  }
+  problems.sort((a, b) => a.iid - b.iid)
+  handling.sort((a, b) => (Date.parse(b.since) || 0) - (Date.parse(a.since) || 0))
   const proposals = v.proposals ?? []
-  return { problems, proposals, count: problems.length + proposals.length }
+  return { problems, proposals, count: problems.length + proposals.length, handling }
+}
+
+// The prompts that ask about a problem (About in internal/problem); others
+// only name its issue, such as a revisit.
+const aboutProblem = new Set(['assessment', 'mainHealth', 'proposal'])
+
+// queueFixes are the summary's fixes a problem's card shows. An open question
+// about the problem is the one bar to act, and has them as options. resume and
+// drop are buttons; other commands show as text.
+export function queueFixes(p: Pick<QueueProblem, 'iid' | 'report' | 'prompts'>): Fix[] {
+  const asked = p.prompts.some((q) => aboutProblem.has(q.kind))
+  return summaryFixes(undefined, p.report?.summary, undefined, asked).map((f) => {
+    const m = /\s(resume|drop) #(\d+)$/.exec(f.command ?? '')
+    return { ...f, key: `${p.iid}:${f.key}`, cmd: m ? { cmd: m[1] as 'resume' | 'drop', issue: Number(m[2]) } : undefined }
+  })
+}
+
+// rowOf is the index of the row the element id (a link's hash without #) is
+// in: the row's own anchor, or the card of one of its questions; -1 for none.
+export function rowOf(rows: readonly QueueRow[], id: string): number {
+  return rows.findIndex((r) => r.anchor === id || r.prompts.some((p) => promptAnchor(p.id) === id))
 }
 
 // looseAnchor is the element id of a card on the Loose issues tab
-// (LooseNeeds.vue): an issue's problem card, the queue's own (iid 0) or a
+// (LooseNeeds.vue, LooseHandling.vue): an issue's problem card or row, the queue's own (iid 0) or a
 // proposal of the queue's pilot. inboxRoute links them by the same names.
 export function looseAnchor(card: { issue: number } | { proposal: number }): string {
   return 'issue' in card ? `loose-${card.issue}` : `loose-P${card.proposal}`

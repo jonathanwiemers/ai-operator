@@ -3,7 +3,7 @@
 // milestone, #350 and #421 among them. The shop's own detail keeps
 // looseIssues off; loose-issues.spec.ts turns it on.
 import { ago } from './clock'
-import type { LooseIssue, LooseIssues, LooseItem, ProblemThread } from '../../src/generated/views'
+import type { LooseIssue, LooseIssues, LooseItem, LooseProblem, ProblemThread } from '../../src/generated/views'
 import type { Facts } from '../../src/generated/problem'
 
 const web = 'https://gitlab.example.com/team-a/shop/-/'
@@ -58,6 +58,7 @@ export const looseIssues: LooseIssues = {
   ownerSubjects: ['ada@example.com'],
   queueTask: 'shop-loose-issues',
   problems: [],
+  reports: [],
   prompts: [],
   proposals: [],
 }
@@ -70,6 +71,32 @@ const facts421: Facts = {
   issue: { iid: 421, title: 'Runner timeout in the e2e job', url: issueURL(421) },
   mergeRequest: { iid: 905, url: `${web}merge_requests/905` },
   pipeline: { id: 7712, url: `${web}pipelines/7712`, status: 'failed', failedJobs: [{ name: 'e2e', url: `${web}jobs/9911` }] },
+}
+
+// report421: #421 is handed over: the pilot has no tries left.
+const report421: LooseProblem = {
+  issueIID: 421,
+  what: 'The job `e2e` of #421 runs into its 10 minute limit.',
+  trying: 'Retried the job e2e of #421',
+  openedAt: ago(40),
+  prompts: ['Q9'],
+  report: {
+    handedOverAt: ago(12),
+    handedOverFor: 'triesUsed',
+    tried: [{ at: ago(25), what: 'Retried the job e2e of #421' }],
+    summary: {
+      what: 'The job `e2e` of #421 runs into its 10 minute limit.',
+      why: 'The new image takes 6 minutes to pull on every run.',
+      confidence: 'likely',
+      evidence: [{ text: 'The log of the job e2e', url: `${web}jobs/9911` }],
+      fixes: [
+        { text: 'Resume #421', command: '/agent resume #421' },
+        { text: 'Raise the limit of the job in `.gitlab-ci.yml`' },
+      ],
+      by: 'pilot',
+      at: ago(12),
+    },
+  },
 }
 
 export const loosePilot: LooseIssues = {
@@ -86,6 +113,7 @@ export const loosePilot: LooseIssues = {
   ],
   issues: looseOpenIssues.map((i) => (i.iid === 421 ? { ...i, inQueue: true } : i)),
   problems: [facts421],
+  reports: [report421],
   prompts: [
     {
       id: 'Q9',
@@ -106,6 +134,32 @@ export const loosePilot: LooseIssues = {
   proposals: [{ id: 3, summary: 'Rebase !905 onto main: the e2e image changed there.', postedAt: ago(8) }],
   pilotTask: 'shop-loose-pilot',
   round: { number: 2, startedAt: ago(150), finished: 1, roundIssues: 5, roundHours: 24, costUSD: '0.85' },
+}
+
+// looseBoth is loosePilot with work of the operator: #46 held with tries left,
+// and a question about #190 that the operator answers in 1 h 30 min.
+export const looseBoth: LooseIssues = {
+  ...loosePilot,
+  problems: [{ iid: 46, issue: { iid: 46, title: 'Cache the GitLab user lookup', url: issueURL(46) } }, facts421],
+  reports: [
+    { issueIID: 46, what: 'The job unit of #46 fails.', trying: 'The pilot looks into it', openedAt: ago(50), prompts: [], report: { tried: [] } },
+    report421,
+  ],
+  prompts: [
+    ...loosePilot.prompts,
+    {
+      ...loosePilot.prompts[0]!,
+      id: 'Q10',
+      question: 'Is the install guide the right place for #190?',
+      options: [
+        { id: 'A', label: 'Yes, keep it there', actions: [], recommended: true, fromAnswer: false },
+        { id: 'B', label: 'Move it to the reference', actions: [], recommended: false, fromAnswer: false },
+      ],
+      issueIID: 190,
+      postedAt: ago(30),
+      answerAt: ago(-90),
+    },
+  ],
 }
 
 // looseThread421 is #421's History (GET .../loose-issues/problems/421):

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
-	"github.com/jonathanwiemers/ai-operator/internal/problem"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
@@ -23,13 +22,18 @@ func (s *Server) looseProblemThread(w http.ResponseWriter, r *http.Request) {
 	}
 	iid, err := strconv.ParseInt(r.PathValue("iid"), 10, 64)
 	queue := queueTask(tasks)
-	if err != nil || iid <= 0 || !ap.Spec.LooseIssues.Enabled || queue == nil || !slices.Contains(problem.IIDs(queue), iid) {
+	if err != nil || iid <= 0 || !ap.Spec.LooseIssues.Enabled || queue == nil {
 		notFound(w)
 		return
 	}
 	pilot := queuePilot(tasks, queue.Name)
+	view, ok := liveProblems(queue, pilot, time.Now())[iid]
+	if !ok {
+		notFound(w)
+		return
+	}
 	p := principalOf(r)
-	t := ProblemThread{Prompts: []PromptView{}, Exits: []ExitView{}, Events: []StreamEvent{},
+	t := ProblemThread{Problem: view, Prompts: []PromptView{}, Exits: []ExitView{}, Events: []StreamEvent{},
 		Permissions: MilestonePermissions{Chat: s.queueTake(p, ap, queue)}}
 	var items []LooseItem
 	if st := queue.Status.Autopilot; st != nil {
@@ -40,8 +44,6 @@ func (s *Server) looseProblemThread(w http.ResponseWriter, r *http.Request) {
 			t.Facts = &f
 		}
 	}
-	t.Problem = ProblemView{IssueIID: iid, State: store.ProblemOpen, Status: problemStatus(queue, pilot, iid),
-		Cause: causeOf(queue, iid), Report: problemReport(queue, pilot, iid), OpenedAt: problemSince(queue, iid, time.Now())}
 	if t.Facts != nil {
 		t.Problem.Title = t.Facts.Issue.Title
 	}
