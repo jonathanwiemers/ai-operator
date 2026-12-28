@@ -64,15 +64,17 @@ func (s *Server) acceptLesson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	figure, err := d.st.LessonFigure(r.Context(), d.key(), l.Metric, now.Add(-store.LessonBaselineFor), now, now)
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	baseline, err := json.Marshal(figure)
-	if err != nil {
-		s.internalError(w, err)
-		return
+	var baseline json.RawMessage
+	if l.Metric != "" { // only a proposal from before #1248 names one
+		figure, err := d.st.LessonFigure(r.Context(), d.key(), l.Metric, now.Add(-store.LessonBaselineFor), now, now)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if baseline, err = json.Marshal(figure); err != nil {
+			s.internalError(w, err)
+			return
+		}
 	}
 	if l, err = d.st.AcceptLesson(r.Context(), d.key(), d.id, p.Username, baseline, now); err != nil {
 		s.lessonError(w, err)

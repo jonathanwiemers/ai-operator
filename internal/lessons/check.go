@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 )
 
@@ -21,6 +22,7 @@ const (
 	MaxTitle     = 120
 	MaxChange    = 2000
 	MaxWhy       = 1000
+	MaxProblem   = 200
 
 	// MaxOutcome bounds an outcome in bytes: status.lessons.lastOutcome holds
 	// 1000 characters.
@@ -28,11 +30,6 @@ const (
 
 	maxFiles, maxPlace = 10, 255
 )
-
-// Metrics are the figures a proposal may name.
-var Metrics = []aiv1.LessonMetric{aiv1.LessonMetricBlockingFindings, aiv1.LessonMetricReviewCalls,
-	aiv1.LessonMetricFixCalls, aiv1.LessonMetricNeedsInput, aiv1.LessonMetricOwnerCases,
-	aiv1.LessonMetricCostPerLine}
 
 // PromptRoles are the roles with a built-in prompt, which an operator
 // proposal names as "prompt:<role>".
@@ -48,12 +45,12 @@ var instructionsField = regexp.MustCompile(`^spec\.agents\.(?:(?:spec|implement|
 // Check returns the agent's proposals that may be stored, and one reason for
 // each of the others. The proposals are untrusted: d, past (the titles that
 // must not come again) and operatorTarget (whether operator proposals are
-// allowed) come from the operator. Titles come back on one line and evidence
-// without repeats.
+// allowed) come from the operator. Titles and problems come back on one line,
+// evidence and jobs without repeats.
 func Check(proposals []aiv1.LessonProposal, d *Digest, past []string, operatorTarget bool) (valid []aiv1.LessonProposal, dropped []string) {
-	milestones := make(map[string][]int64, len(d.Items))
+	items := make(map[string]Item, len(d.Items))
 	for _, it := range d.Items {
-		milestones[it.Ref] = it.Milestones
+		items[it.Ref] = it
 	}
 	titles := map[string]bool{}
 	for _, t := range past {
@@ -61,12 +58,13 @@ func Check(proposals []aiv1.LessonProposal, d *Digest, past []string, operatorTa
 	}
 	for i, p := range proposals {
 		p.Title = strings.Join(strings.Fields(p.Title), " ")
-		p.Evidence = unique(p.Evidence)
+		p.Problem = strings.Join(strings.Fields(p.Problem), " ")
+		p.Evidence, p.Jobs = unique(p.Evidence), unique(p.Jobs)
 		why := ""
 		if i >= MaxProposals {
 			why = fmt.Sprintf("only the first %d proposals count", MaxProposals)
 		} else {
-			why = invalid(p, milestones, titles, operatorTarget)
+			why = invalid(p, items, titles, operatorTarget)
 		}
 		titles[titleKey(p.Title)] = true
 		if why != "" {
@@ -79,11 +77,11 @@ func Check(proposals []aiv1.LessonProposal, d *Digest, past []string, operatorTa
 }
 
 // invalid is why p may not be stored, "" if it may.
-func invalid(p aiv1.LessonProposal, milestones map[string][]int64, titles map[string]bool, operatorTarget bool) string {
+func invalid(p aiv1.LessonProposal, items map[string]Item, titles map[string]bool, operatorTarget bool) string {
 	for _, f := range []struct {
 		name, text string
 		limit      int
-	}{{"title", p.Title, MaxTitle}, {"change", p.Change, MaxChange}, {"why", p.Why, MaxWhy}} {
+	}{{"title", p.Title, MaxTitle}, {"change", p.Change, MaxChange}, {"why", p.Why, MaxWhy}, {"problem", p.Problem, MaxProblem}} {
 		switch n := utf8.RuneCountInString(f.text); {
 		case strings.TrimSpace(f.text) == "":
 			return "it has no " + f.name
@@ -99,10 +97,6 @@ func invalid(p aiv1.LessonProposal, milestones map[string][]int64, titles map[st
 		return "its title has no letters or digits"
 	case titles[key]:
 		return "its title repeats another proposal"
-	case p.Metric == "":
-		return "it has no metric"
-	case !slices.Contains(Metrics, p.Metric):
-		return "unknown metric " + quote(string(p.Metric))
 	}
 	if why := placeProblem(p.Target, p.Files, operatorTarget); why != "" {
 		return why
@@ -112,16 +106,24 @@ func invalid(p aiv1.LessonProposal, milestones map[string][]int64, titles map[st
 	}
 	seen := map[int64]bool{}
 	for _, ref := range p.Evidence {
-		in, ok := milestones[ref]
+		it, ok := items[ref]
 		if !ok {
 			return "its evidence " + quote(ref) + " is not in the digest"
 		}
-		for _, m := range in {
+		for _, m := range it.Milestones {
 			seen[m] = true
 		}
 	}
 	if len(seen) < MinMilestones {
 		return fmt.Sprintf("its evidence spans %d milestones, at least %d are needed", len(seen), MinMilestones)
+	}
+	for _, ref := range p.Jobs {
+		switch {
+		case !slices.Contains(p.Evidence, ref):
+			return "its job " + quote(ref) + " is not in its evidence"
+		case items[ref].Kind != store.LessonCIJob:
+			return "its job " + quote(ref) + " is not a CI job"
+		}
 	}
 	return ""
 }

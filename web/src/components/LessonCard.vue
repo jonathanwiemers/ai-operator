@@ -84,7 +84,7 @@ const text = 'm-0 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]'
         </li>
       </ul>
     </div>
-    <p class="m-0"><span :class="label">Should improve</span> {{ metricLabel(row.metric) }}</p>
+    <p v-if="row.metric" class="m-0" data-lesson-metric><span :class="label">Should improve</span> {{ metricLabel(row.metric) }}</p>
     <slot />
   </article>
 </template>

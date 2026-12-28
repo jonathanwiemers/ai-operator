@@ -19,7 +19,6 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
-	"github.com/jonathanwiemers/ai-operator/internal/lessons"
 )
 
 const lessonsDigest = `{"items": [{"ref": "E1", "kind": "finding", "text": "Missing test", "count": 2, "milestones": [1, 2]}, {"ref": "E2", "kind": "ciJob", "text": "lint", "count": 1, "milestones": [3]}]}`
@@ -28,7 +27,7 @@ const lessonsDigest = `{"items": [{"ref": "E1", "kind": "finding", "text": "Miss
 // evidence.
 func lessonJSON(title, target, file string, evidence ...string) string {
 	b, _ := json.Marshal(aiv1.LessonProposal{Title: title, Target: aiv1.LessonTarget(target), Files: []string{file},
-		Change: "Run make lint.", Why: "CI failed on it.", Evidence: evidence, Metric: aiv1.LessonMetricFixCalls})
+		Change: "Run make lint.", Why: "CI failed on it.", Evidence: evidence, Problem: "The lint job fails."})
 	return string(b)
 }
 
@@ -111,14 +110,15 @@ func (e *lessonsEnv) step(t *testing.T, wantRan bool) aiv1.AgentTaskStatus {
 func TestLessonsRunStoresTheValidProposals(t *testing.T) {
 	e := newLessonsEnv(t, nil)
 	e.engine.answer = lessonsJSON(
-		lessonJSON("Name the lint command", "repo", "CLAUDE.md", "E1", "E2"),
+		strings.Replace(lessonJSON("Name the lint command", "repo", "CLAUDE.md", "E1", "E2"), "{", `{"jobs": ["E2"], `, 1),
 		lessonJSON("Two milestones", "repo", "CLAUDE.md", "E1"),
 		lessonJSON("Built in", "operator", "prompt:spec", "E1", "E2"),
 		lessonJSON("Settings", "repo", ".claude/settings.json", "E1", "E2"))
 	refs := gitCmd(t, e.origin, "show-ref")
 	st := e.step(t, true)
 	got := st.Lessons
-	if got == nil || got.Request != 3 || len(got.Proposals) != 1 || got.Proposals[0].Title != "Name the lint command" || len(got.Dropped) != 3 {
+	if got == nil || got.Request != 3 || len(got.Proposals) != 1 || got.Proposals[0].Title != "Name the lint command" ||
+		got.Proposals[0].Problem != "The lint job fails." || !slices.Equal(got.Proposals[0].Jobs, []string{"E2"}) || len(got.Dropped) != 3 {
 		t.Fatalf("status.lessons: %+v", got)
 	}
 	for i, want := range []string{"spans 2 milestones", "operator proposals are off", ".claude/settings.json"} {
@@ -216,15 +216,14 @@ func TestLessonsRunKeepsAWrittenResult(t *testing.T) {
 	}
 }
 
-// TestLessonsSchemaMetrics: the answer's schema allows the metrics Check does.
-func TestLessonsSchemaMetrics(t *testing.T) {
+// TestLessonsSchema: the answer has the problem and the jobs, and no metric.
+func TestLessonsSchema(t *testing.T) {
 	var schema struct {
 		Properties struct {
 			Proposals struct {
 				Items struct {
-					Properties struct {
-						Metric struct{ Enum []aiv1.LessonMetric }
-					}
+					Required   []string
+					Properties map[string]any
 				}
 			}
 		}
@@ -232,11 +231,19 @@ func TestLessonsSchemaMetrics(t *testing.T) {
 	if err := json.Unmarshal([]byte(lessonsSchema), &schema); err != nil {
 		t.Fatal(err)
 	}
-	if got := schema.Properties.Proposals.Items.Properties.Metric.Enum; !slices.Equal(got, lessons.Metrics) {
-		t.Errorf("schema has %q, Check takes %q", got, lessons.Metrics)
+	items := schema.Properties.Proposals.Items
+	for name, want := range map[string]bool{"problem": true, "jobs": true, "metric": false} {
+		if _, ok := items.Properties[name]; ok != want || slices.Contains(items.Required, name) != want {
+			t.Errorf("%s: in the schema %v, required %q, want %v", name, ok, items.Required, want)
+		}
 	}
-	if !strings.Contains(lessonsSystemPrompt, "cause that owners solved again and again with the same hint") {
-		t.Error("the prompt does not point at repeated hints")
+	for _, want := range []string{"cause that owners solved again and again with the same hint", "problem names the problem", "jobs is for a problem that is these CI jobs failing"} {
+		if !strings.Contains(lessonsSystemPrompt, want) {
+			t.Errorf("the prompt misses %q", want)
+		}
+	}
+	if strings.Contains(lessonsSystemPrompt, "metric") {
+		t.Error("the prompt still asks for a metric")
 	}
 }
 

@@ -56,9 +56,12 @@ type LessonEvidence struct {
 }
 
 // Lesson is a proposal of a lessons run. DecidedBy is empty for an expired
-// one. Baseline is the metric before the accept, as JSON. The Issue fields
-// say where the accepted proposal's issue landed: IssueNamespace and
-// IssueProject name an AgentProject.
+// one. Problem is what the change should prevent, "" for a proposal from
+// before it was asked for; Jobs are the names of the CI jobs it should keep
+// green, empty when the weekly runs look for the problem. Metric is "" for a
+// newer proposal. Baseline is the metric before the accept, as JSON. The
+// Issue fields say where the accepted proposal's issue landed: IssueNamespace
+// and IssueProject name an AgentProject.
 type Lesson struct {
 	ID             int64
 	Namespace      string
@@ -71,6 +74,8 @@ type Lesson struct {
 	Change         string
 	Why            string
 	Evidence       []LessonEvidence
+	Problem        string
+	Jobs           []string
 	Metric         string
 	State          string
 	DecidedBy      string
@@ -92,7 +97,7 @@ type LessonIssue struct {
 	IID     int64
 }
 
-const lessonColumns = `id, namespace, project, run, created_at, title, target, files, change, why, evidence, metric,
+const lessonColumns = `id, namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, metric,
 	state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid, expires_at`
 
 // InsertLessons stores the proposals of a run as open, each with its
@@ -109,16 +114,16 @@ func (s *Store) InsertLessons(ctx context.Context, lessons []Lesson) (int64, err
 		}
 		b.Queue(`WITH l AS (
 				INSERT INTO lesson_proposals
-					(namespace, project, run, created_at, title, target, files, change, why, evidence, metric, expires_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+					(namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, metric, expires_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 				ON CONFLICT (namespace, project, run, title) DO NOTHING
 				RETURNING *)
 			INSERT INTO history_events (key, at, namespace, project, kind, summary, data, expires_at)
-			SELECT 'lesson/' || id || '/proposed', created_at, namespace, project, $13, title,
-				jsonb_build_object('lessonID', id, 'target', target, 'metric', metric), expires_at
+			SELECT 'lesson/' || id || '/proposed', created_at, namespace, project, $15, title,
+				jsonb_build_object('lessonID', id, 'target', target), expires_at
 			FROM l`,
 			l.Namespace, l.Project, l.Run, l.CreatedAt, l.Title, l.Target, nonNil(l.Files), l.Change, l.Why, evidence,
-			l.Metric, l.ExpiresAt, KindLessonProposed).
+			l.Problem, nonNil(l.Jobs), l.Metric, l.ExpiresAt, KindLessonProposed).
 			Exec(func(tag pgconn.CommandTag) error { n += tag.RowsAffected(); return nil })
 	}
 	if b.Len() == 0 {
@@ -254,7 +259,7 @@ func (s *Store) SettleLessons(ctx context.Context, p ProjectKey, now, eventsExpi
 		tag, err := tx.Exec(ctx, `INSERT INTO history_events (key, at, namespace, project, kind, actor, summary, data, expires_at)
 			SELECT 'lesson/' || id || '/' || state, decided_at, namespace, project,
 				CASE state WHEN 'accepted' THEN $4 WHEN 'dismissed' THEN $5 ELSE $6 END, decided_by, title,
-				jsonb_strip_nulls(jsonb_build_object('lessonID', id, 'target', target, 'metric', metric,
+				jsonb_strip_nulls(jsonb_build_object('lessonID', id, 'target', target,
 					'by', nullif(decided_by, ''), 'reason', nullif(reason, ''), 'issueURL', nullif(issue_url, ''))),
 				$3
 			FROM lesson_proposals l

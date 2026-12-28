@@ -27,7 +27,7 @@ const lessonsSchema = `{
     "proposals": {"type": "array", "description": "At most 5 proposals, most useful first; empty if the evidence supports none.", "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title", "target", "files", "change", "why", "evidence", "metric"],
+      "required": ["title", "target", "files", "change", "why", "evidence", "problem", "jobs"],
       "properties": {
         "title": {"type": "string", "description": "What changes, one line, at most 120 characters."},
         "target": {"type": "string", "enum": ["repo", "operator"]},
@@ -35,7 +35,8 @@ const lessonsSchema = `{
         "change": {"type": "string", "description": "The exact text to add, or the text to replace and its replacement, at most 2000 characters."},
         "why": {"type": "string", "description": "What the evidence shows and why the change helps, at most 1000 characters."},
         "evidence": {"type": "array", "items": {"type": "string"}, "description": "Refs of the digest's items, e.g. E3, that together span at least 3 different milestones."},
-        "metric": {"type": "string", "enum": ["blockingFindingsPerIssue", "reviewCallsPerIssue", "fixCallsPerIssue", "needsInputPerMilestone", "ownerCasesPerMilestone", "costPerMergedLine"]}
+        "problem": {"type": "string", "description": "The problem the change should prevent: one sentence, at most 200 characters, that a later reader recognises it by."},
+        "jobs": {"type": "array", "items": {"type": "string"}, "description": "Refs of the cited ciJob items the change should keep green; empty when the problem is not that these jobs fail."}
       }
     }}
   }
@@ -60,7 +61,12 @@ A proposal is one small, concrete change:
   replacement. Say where it goes.
 - It rests on evidence that spans at least 3 different milestones. Cite the
   refs. An item without a milestone does not count towards the 3.
-- It names the one metric it should move.
+- problem names the problem it should prevent, in one sentence of at most 200
+  characters. Later runs look for the same problem again to see whether the
+  change helped, so write what goes wrong, not what to do about it.
+- jobs is for a problem that is these CI jobs failing: the refs of the ciJob
+  items among its evidence that the change should keep green. For every other
+  problem it is empty.
 - It says something the current guidance does not say yet. When a rule exists
   and is not followed, propose a clearer wording, not a second rule.
 - It is about how agents work, not about a single bug or feature.

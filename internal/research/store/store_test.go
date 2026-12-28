@@ -368,7 +368,7 @@ func TestGrantsRevokeHistoryFromOldWriters(t *testing.T) {
 	exec(t, s.Pool(), "DROP TABLE plan_decision_versions, plan_decision_signoffs")
 	exec(t, s.Pool(), "DROP TABLE push_sent, push_subscriptions, push_keys")
 	exec(t, s.Pool(), "DROP TABLE lesson_proposals")
-	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (2, 4, 6, 9, 20261110173852, 20261117231921, 20261119201113, 20261125085814, 20261223092916)")
+	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (2, 4, 6, 9, 20261110173852, 20261117231921, 20261119201113, 20261125085814, 20261223092916, 20261228173258)")
 	if err := s.Migrate(ctx, store.Grants{Writers: []string{role}}); err != nil {
 		t.Fatal(err)
 	}

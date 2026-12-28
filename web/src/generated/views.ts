@@ -754,7 +754,10 @@ export interface LessonRow {
   change: string;
   why: string;
   evidence: LessonEvidence[];
-  metric: aiv1.LessonMetric;
+  /**
+   * Metric is empty for a proposal that names its problem instead.
+   */
+  metric: aiv1.LessonMetric | '';
   state: 'open' | 'accepted' | 'dismissed' | 'expired';
   /**
    * DecidedBy is empty for an expired proposal.
@@ -768,7 +771,7 @@ export interface LessonRow {
   issue?: LessonIssue;
   /**
    * Baseline is the metric over the 30 days before the accept, After the
-   * one since the issue landed; accepted proposals only.
+   * one since the issue landed; accepted proposals with a metric only.
    */
   baseline?: LessonFigure;
   after?: LessonAfter;

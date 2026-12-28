@@ -7,21 +7,28 @@ import (
 	"testing"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
-// checkDigest has E1 to E4 of the milestones 1 to 4, and E5 of 1, 2 and 3.
+// checkDigest has E1 to E4 of the milestones 1 to 4, and E5 of 1, 2 and 3. E3
+// to E5 are CI jobs, the others findings.
 func checkDigest() *Digest {
 	d := &Digest{}
 	for i := range int64(4) {
 		d.Items = append(d.Items, Item{Ref: fmt.Sprintf("E%d", i+1), Milestones: []int64{i + 1}})
 	}
 	d.Items = append(d.Items, Item{Ref: "E5", Milestones: []int64{1, 2, 3}})
+	for i := range d.Items {
+		if d.Items[i].Kind = store.LessonFinding; i >= 2 {
+			d.Items[i].Kind = store.LessonCIJob
+		}
+	}
 	return d
 }
 
 func proposal(mutate func(*aiv1.LessonProposal)) aiv1.LessonProposal {
 	p := aiv1.LessonProposal{Title: "Name the test command", Target: aiv1.LessonTargetRepo, Files: []string{"CLAUDE.md"},
-		Change: "Run `make test-fast`.", Why: "Three milestones failed on it.", Evidence: []string{"E1", "E2", "E3"}, Metric: aiv1.LessonMetricFixCalls}
+		Change: "Run `make test-fast`.", Why: "Three milestones failed on it.", Evidence: []string{"E1", "E2", "E3"}, Problem: "The tests fail in CI."}
 	if mutate != nil {
 		mutate(&p)
 	}
@@ -47,9 +54,13 @@ func TestLessonCheckOneProposal(t *testing.T) {
 		"change with a NUL":               {mutate: func(p *P) { p.Change = "a\x00b" }, want: "NUL"},
 		"no why":                          {mutate: func(p *P) { p.Why = "" }, want: "no why"},
 		"why over its limit":              {mutate: func(p *P) { p.Why = strings.Repeat("x", MaxWhy+1) }, want: "why has 1001"},
-		"no metric":                       {mutate: func(p *P) { p.Metric = "" }, want: "no metric"},
-		"unknown metric":                  {mutate: func(p *P) { p.Metric = "happiness" }, want: `unknown metric "happiness"`},
-		"the metric of the cases":         {mutate: func(p *P) { p.Metric = aiv1.LessonMetricOwnerCases }},
+		"no problem":                      {mutate: func(p *P) { p.Problem = " \n" }, want: "no problem"},
+		"problem of 200 multi-byte":       {mutate: func(p *P) { p.Problem = strings.Repeat("ü", MaxProblem) }},
+		"problem of 201":                  {mutate: func(p *P) { p.Problem = strings.Repeat("ü", MaxProblem+1) }, want: "problem has 201 characters, at most 200"},
+		"problem with a NUL":              {mutate: func(p *P) { p.Problem = "a\x00b" }, want: "its problem has a NUL"},
+		"a cited job":                     {mutate: func(p *P) { p.Jobs = []string{"E3"} }},
+		"a job that is not cited":         {mutate: func(p *P) { p.Jobs = []string{"E3", "E4"} }, want: `its job "E4" is not in its evidence`},
+		"a job of another kind":           {mutate: func(p *P) { p.Jobs = []string{"E1"} }, want: `its job "E1" is not a CI job`},
 		"no target":                       {mutate: func(p *P) { p.Target = "" }, want: "no target"},
 		"unknown target":                  {mutate: func(p *P) { p.Target = "cluster" }, want: `unknown target "cluster"`},
 		"no files":                        {mutate: func(p *P) { p.Files = nil }, want: "names no files"},
@@ -114,13 +125,17 @@ func TestLessonCheckTheAnswer(t *testing.T) {
 	for i := range MaxProposals {
 		in = append(in, proposal(func(p *aiv1.LessonProposal) { p.Title = fmt.Sprintf(" Rule\n%d ", i) }))
 	}
-	in[0].Evidence = []string{"E1", "E1", "E2", "E3"}
+	in[0].Evidence, in[0].Jobs, in[0].Problem = []string{"E1", "E1", "E2", "E3"}, []string{"E3", "E3"}, " It\nfails "
 	valid, dropped := Check(in, checkDigest(), nil, false)
 	if len(valid) != MaxProposals || len(dropped) != 0 {
 		t.Fatalf("exactly %d are valid: %d, dropped %q", MaxProposals, len(valid), dropped)
 	}
 	if valid[0].Title != "Rule 0" || !slices.Equal(valid[0].Evidence, []string{"E1", "E2", "E3"}) {
 		t.Fatalf("one line, no repeated refs: %+v", valid[0])
+	}
+
+	if valid[0].Problem != "It fails" || !slices.Equal(valid[0].Jobs, []string{"E3"}) || len(valid[1].Jobs) != 0 {
+		t.Fatalf("problem on one line, no repeated jobs: %+v, %+v", valid[0], valid[1])
 	}
 
 	in[1].Title = "rule-0"

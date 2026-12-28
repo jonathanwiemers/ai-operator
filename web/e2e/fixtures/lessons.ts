@@ -64,13 +64,13 @@ export const hidden = 'Add a test.\u202e\u{e0041}'
 
 // lessons is what the server holds: shop, which the caller owns, with two
 // open proposals and one accepted in each state of its figures, and a project
-// of others. 41 dismissed ones make three pages.
+// of others with a proposal without a metric. 41 dismissed ones make three pages.
 export const lessons: { rows: LessonRow[]; projects: LessonProject[] } = {
   projects: [project(long, { canAct: false, canRun: false, lastOutcome: 'not enough evidence' }), project('shop')],
   rows: [
     row(103, { title: 'Ask for a test with every handler change' }),
     row(102, { title: 'Tell the planner to name the test command', target: 'operator', files: ['the planner prompt'], metric: 'needsInputPerMilestone' }),
-    row(101, { title: 'Pin the lint version', project: long }),
+    row(101, { title: 'Pin the lint version', project: long, metric: '' }),
     accepted(63, { after: { state: 'waiting', issues: 0, milestones: 0 } }),
     accepted(62, { after: { state: 'tooEarly', issues: 3, milestones: 1, landedAt: ago(5 * day) } }),
     accepted(61, { after: { state: 'measured', value: 0.5, issues: 8, milestones: 2, landedAt: ago(15 * day) } }),

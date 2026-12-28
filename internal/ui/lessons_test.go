@@ -191,6 +191,18 @@ func TestLessonsAfter(t *testing.T) {
 	}
 }
 
+// TestLessonsNoMetric: an accepted proposal without a metric has no figures,
+// also once its issue landed, and nothing asks the store for one.
+func TestLessonsNoMetric(t *testing.T) {
+	l := shopLesson(1, store.LessonAccepted)
+	l.Metric, l.IssueNamespace, l.IssueProject, l.IssueIID = "", "team-a", "shop", 5
+	fake := &fakeLessons{rows: []store.Lesson{l}, landed: map[string]time.Time{"team-a/shop#5": time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)}}
+	rows := getLessons(t, lessonsEnv(t, fake), "").Rows
+	if len(rows) != 1 || rows[0].Metric != "" || rows[0].Baseline != nil || rows[0].After != nil || len(fake.from) != 0 {
+		t.Errorf("rows %+v, figures from %v", rows, fake.from)
+	}
+}
+
 func TestLessonsProjects(t *testing.T) {
 	env := lessonsEnv(t, &fakeLessons{})
 	project := func() LessonProject {

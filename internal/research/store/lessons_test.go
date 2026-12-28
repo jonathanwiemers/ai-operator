@@ -91,6 +91,7 @@ func TestInsertLessons(t *testing.T) {
 	full := lesson(shop, "Full", lessonNow)
 	full.Files, full.Why = []string{"CLAUDE.md", "docs/a.md"}, "It keeps failing."
 	full.Evidence = []store.LessonEvidence{{Ref: "E1", Kind: "finding", Text: `"quoted"`, Milestones: []int64{1, 2, 3}, Issues: []int64{7}}}
+	full.Problem, full.Jobs = "Merge requests fail on formatting.", []string{"lint", "web:check"}
 	bare := lesson(shop, "Bare", lessonNow)
 	if n, err := s.InsertLessons(ctx, []store.Lesson{full, bare}); err != nil || n != 2 {
 		t.Fatalf("InsertLessons = %d, %v, want 2", n, err)
@@ -122,7 +123,7 @@ func TestInsertLessons(t *testing.T) {
 	}
 	e := evs[2]
 	if e.Key != fmt.Sprintf("lesson/%d/proposed", got.ID) || !e.At.Equal(full.CreatedAt) || !e.ExpiresAt.Equal(full.ExpiresAt) ||
-		!reflect.DeepEqual(e.Data, map[string]any{"lessonID": float64(got.ID), "target": "repo", "metric": "fixCallsPerIssue"}) {
+		!reflect.DeepEqual(e.Data, map[string]any{"lessonID": float64(got.ID), "target": "repo"}) {
 		t.Errorf("event = %+v", e)
 	}
 }
@@ -264,7 +265,7 @@ func TestSettleLessons(t *testing.T) {
 		if title == "day30" {
 			id = old
 		}
-		m := map[string]any{"lessonID": float64(id), "target": "repo", "metric": "fixCallsPerIssue"}
+		m := map[string]any{"lessonID": float64(id), "target": "repo"}
 		for k, v := range more {
 			m[k] = v
 		}
@@ -360,6 +361,47 @@ func TestDeleteExpiredLessons(t *testing.T) {
 	}
 }
 
+// TestLessonResultsMigration: a proposal from before the migration gets the
+// names of the CI jobs it cites, one without CI job evidence gets none.
+func TestLessonResultsMigration(t *testing.T) {
+	s := storetest.New(t)
+	exec(t, s.Pool(), "DROP TABLE lesson_proposals")
+	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (20261223092916, 20261228173258)")
+	old := embeddedPlus(t, nil)
+	delete(old, "migrations/20261228173258_lesson_results.sql")
+	if err := s.MigrateFS(t.Context(), old, store.Grants{}); err != nil {
+		t.Fatal(err)
+	}
+	for title, evidence := range map[string]string{
+		"jobs": `[{"ref": "E2", "kind": "ciJob", "text": "web:check"}, {"ref": "E1", "kind": "finding", "text": "lint"},
+			{"ref": "E5", "kind": "ciJob", "text": "check"}, {"ref": "E9", "kind": "ciJob", "text": "Web:Check"}]`,
+		"no jobs":     `[{"ref": "E1", "kind": "finding", "text": "lint"}]`,
+		"no evidence": `[]`,
+	} {
+		exec(t, s.Pool(), `INSERT INTO lesson_proposals (namespace, project, run, created_at, title, target, change, evidence, metric, expires_at)
+			VALUES ('team-a', 'shop', 'run-1', now(), $1, 'repo', 'x', $2, 'fixCallsPerIssue', now())`, title, evidence)
+	}
+	if err := s.Migrate(t.Context(), store.Grants{}); err != nil {
+		t.Fatal(err)
+	}
+	open, err := s.OpenLessons(t.Context(), []store.ProjectKey{shop})
+	if err != nil || len(open) != 3 {
+		t.Fatalf("OpenLessons = %v, %v", titles(open), err)
+	}
+	for _, l := range open {
+		want := []string{}
+		if l.Title == "jobs" {
+			want = []string{"web:check", "check"}
+		}
+		if !reflect.DeepEqual(l.Jobs, want) || l.Problem != "" || l.Metric != "fixCallsPerIssue" {
+			t.Errorf("%s: jobs %q, problem %q, metric %q, want jobs %q", l.Title, l.Jobs, l.Problem, l.Metric, want)
+		}
+	}
+	// The new default: a proposal needs no metric any more.
+	exec(t, s.Pool(), `INSERT INTO lesson_proposals (namespace, project, run, created_at, title, target, change, expires_at)
+		VALUES ('team-a', 'shop', 'run-2', now(), 'new', 'repo', 'x', now())`)
+}
+
 // TestLessonGrants: the Desk's login decides proposals through the store,
 // and can change nothing else; a research writer has no right at all.
 func TestLessonGrants(t *testing.T) {
@@ -391,7 +433,7 @@ func TestLessonGrants(t *testing.T) {
 	}
 
 	for _, col := range []string{"id", "namespace", "project", "run", "created_at", "title", "target", "files", "change", "why",
-		"evidence", "metric", "expires_at"} {
+		"evidence", "metric", "expires_at", "problem", "jobs", "landed_at", "live_at", "checked_at", "final_at", "verdict", "counts"} {
 		mustFail(t, reader.Pool(), "reader changes "+col, "UPDATE lesson_proposals SET "+col+" = "+col)
 	}
 	mustFail(t, reader.Pool(), "reader inserts", insertLesson)

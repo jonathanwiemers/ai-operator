@@ -213,10 +213,15 @@ func (ph lessonsPhase) lessonProposals(task *aiv1.AgentTask, now time.Time) ([]s
 	for _, p := range res.Proposals {
 		l := store.Lesson{Namespace: ph.project.Namespace, Project: ph.project.Name,
 			Run: fmt.Sprintf("%s/%d", task.UID, res.Request), CreatedAt: now, ExpiresAt: now.Add(ph.r.HistoryRetention),
-			Title: p.Title, Target: string(p.Target), Files: p.Files, Change: p.Change, Why: p.Why, Metric: string(p.Metric)}
+			Title: p.Title, Target: string(p.Target), Files: p.Files, Change: p.Change, Why: p.Why, Problem: p.Problem}
 		for _, ref := range p.Evidence {
 			if it, ok := items[ref]; ok {
 				l.Evidence = append(l.Evidence, store.LessonEvidence{Ref: ref, Kind: it.Kind, Text: it.Text, Milestones: it.Milestones, Issues: it.Issues})
+			}
+		}
+		for _, ref := range p.Jobs {
+			if it, ok := items[ref]; ok && it.Kind == store.LessonCIJob {
+				l.Jobs = append(l.Jobs, it.Text) // the job's name
 			}
 		}
 		out = append(out, l)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +38,8 @@ func newLessonsEnv(t *testing.T) *lessonsEnv {
 	return e
 }
 
-// evidence stores a review finding in each of the milestones 1 to n.
+// evidence stores a review finding in each of the milestones 1 to n, and an
+// older failure of the CI job lint in milestone 1.
 func (e *lessonsEnv) evidence(n int64) {
 	e.t.Helper()
 	var rows []store.Finding
@@ -47,6 +49,11 @@ func (e *lessonsEnv) evidence(n int64) {
 			ExpiresAt: e.now.Add(history.DefaultRetention)})
 	}
 	if _, err := e.s.InsertFindings(e.ctx, rows); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.s.InsertEvents(e.ctx, []store.Event{{Key: "task/t/ci/1/Failed", Kind: "ci", At: e.now.Add(-2 * time.Hour), Namespace: ns,
+		Project: "shop", MilestoneIID: 1, IssueIID: 10, Data: map[string]any{"state": "Failed", "failedJobs": []string{"lint"}},
+		ExpiresAt: e.now.Add(history.DefaultRetention)}}); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -100,7 +107,8 @@ func (e *lessonsEnv) end(res *aiv1.LessonsResult) {
 
 func oneProposal() *aiv1.LessonsResult {
 	return &aiv1.LessonsResult{Proposals: []aiv1.LessonProposal{{Title: "Run the tests", Target: aiv1.LessonTargetRepo,
-		Files: []string{"CLAUDE.md"}, Change: "Run the tests.", Why: "They fail.", Evidence: []string{"E1", "E9"}, Metric: aiv1.LessonMetricFixCalls}},
+		Files: []string{"CLAUDE.md"}, Change: "Run the tests.", Why: "They fail.", Evidence: []string{"E1", "E2", "E9"},
+		Problem: "The tests fail in CI.", Jobs: []string{"E2", "E1", "E9"}}},
 		Dropped: []string{`"Other": it has no evidence`}}
 }
 
@@ -241,10 +249,11 @@ func TestLessonsStoredOnce(t *testing.T) {
 		t.Fatalf("proposals %+v", open)
 	}
 	l := open[0]
-	if l.Title != "Run the tests" || l.Run != string(before.UID)+"/1" || l.Target != "repo" || l.Metric != "fixCallsPerIssue" || !l.ExpiresAt.Equal(e.now.Add(history.DefaultRetention)) {
+	if l.Title != "Run the tests" || l.Run != string(before.UID)+"/1" || l.Target != "repo" || l.Metric != "" ||
+		l.Problem != "The tests fail in CI." || !slices.Equal(l.Jobs, []string{"lint"}) || !l.ExpiresAt.Equal(e.now.Add(history.DefaultRetention)) {
 		t.Errorf("proposal %+v", l)
 	}
-	if len(l.Evidence) != 1 || l.Evidence[0].Ref != "E1" || l.Evidence[0].Text != "Missing test" || len(l.Evidence[0].Milestones) != 3 {
+	if len(l.Evidence) != 2 || l.Evidence[0].Ref != "E1" || l.Evidence[0].Text != "Missing test" || len(l.Evidence[0].Milestones) != 3 {
 		t.Errorf("evidence %+v", l.Evidence)
 	}
 

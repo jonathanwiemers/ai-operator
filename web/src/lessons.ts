@@ -28,7 +28,10 @@ export const visible = (text: string): string =>
 export const hidesText = (r: Pick<LessonRow, 'title' | 'files' | 'change' | 'why'>): boolean =>
   [r.title, ...r.files, r.change, r.why].some((t) => t.search(hidden) >= 0 && visible(t) !== t.replace(/\r\n?/g, '\n'))
 
-const metricLabels: Record<LessonRow['metric'], string> = {
+// A newer proposal names its problem and has no metric ('').
+type Metric = Exclude<LessonRow['metric'], ''>
+
+const metricLabels: Record<Metric, string> = {
   blockingFindingsPerIssue: 'Blocking review findings per issue',
   reviewCallsPerIssue: 'Review calls per issue',
   fixCallsPerIssue: 'Fix calls per issue',
@@ -36,7 +39,7 @@ const metricLabels: Record<LessonRow['metric'], string> = {
   ownerCasesPerMilestone: 'Cases that needed an owner per milestone',
   costPerMergedLine: 'Cost per merged line',
 }
-export const metricLabel = (m: LessonRow['metric']): string => metricLabels[m] ?? m
+export const metricLabel = (m: Metric): string => metricLabels[m] ?? m
 
 export const targetLabel = (t: LessonRow['target']): string => (t === 'operator' ? "The operator's built-in prompts" : "The project's own guidance")
 
@@ -54,7 +57,7 @@ export const evidenceLabel = (e: Pick<LessonEvidence, 'kind'>): string => eviden
 const count = (n: number, one: string) => `${n} ${plural(n, one)}`
 
 // figureText is a figure with what it was measured over: "1.8 over 12 issues".
-function figureText(metric: LessonRow['metric'], f: LessonFigure): string {
+function figureText(metric: Metric, f: LessonFigure): string {
   const over = metric === 'needsInputPerMilestone' || metric === 'ownerCasesPerMilestone' ? count(f.milestones, 'milestone') : count(f.issues, 'issue')
   if (f.value == null) return `no data (${over})`
   const value = metric === 'costPerMergedLine' ? `$${f.value.toFixed(f.value < 1 ? 3 : 2)}` : String(Number(f.value.toFixed(2)))
@@ -62,9 +65,9 @@ function figureText(metric: LessonRow['metric'], f: LessonFigure): string {
 }
 
 // lessonFigures are the before and after of an accepted proposal (R7), null
-// for the others. The server measures only from 5 merged issues on.
+// for the others and without a metric. The server measures only from 5 merged issues on.
 export function lessonFigures(r: Pick<LessonRow, 'state' | 'metric' | 'baseline' | 'after'>): { before: string; after: string } | null {
-  if (r.state !== 'accepted') return null
+  if (r.state !== 'accepted' || !r.metric) return null
   const before = r.baseline ? `${figureText(r.metric, r.baseline)}, in the 30 days before` : 'not recorded'
   if (!r.after || r.after.state === 'waiting') return { before, after: 'waiting for the merge' }
   if (r.after.state === 'tooEarly') return { before, after: `too early, ${count(r.after.issues, 'issue')} merged since` }

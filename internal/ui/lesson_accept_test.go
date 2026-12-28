@@ -151,6 +151,19 @@ func TestLessonAcceptRepo(t *testing.T) {
 	}
 }
 
+// TestLessonAcceptNoMetric: a proposal without a metric is accepted without a
+// baseline.
+func TestLessonAcceptNoMetric(t *testing.T) {
+	env := newAcceptEnv(t, true)
+	id := addLesson(t, env.db, func(l *store.Lesson) { l.Metric = "" })
+	if code, out := env.accept(t, id); code != http.StatusCreated {
+		t.Fatalf("accept: %d %v", code, out)
+	}
+	if l := storedLesson(t, env.db, id); l.State != store.LessonAccepted || l.IssueIID != 1 || l.Baseline != nil {
+		t.Errorf("stored %+v", l)
+	}
+}
+
 func TestLessonAcceptOperator(t *testing.T) {
 	env := newAcceptEnv(t, true)
 	id := addLesson(t, env.db, toOperator)

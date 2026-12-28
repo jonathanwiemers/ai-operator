@@ -51,8 +51,9 @@ type LessonRow struct {
 	Change   string           `json:"change"`
 	Why      string           `json:"why"`
 	Evidence []LessonEvidence `json:"evidence"`
-	Metric   string           `json:"metric" tstype:"aiv1.LessonMetric"`
-	State    string           `json:"state" tstype:"'open' | 'accepted' | 'dismissed' | 'expired'"`
+	// Metric is empty for a proposal that names its problem instead.
+	Metric string `json:"metric" tstype:"aiv1.LessonMetric | ''"`
+	State  string `json:"state" tstype:"'open' | 'accepted' | 'dismissed' | 'expired'"`
 	// DecidedBy is empty for an expired proposal.
 	DecidedBy string     `json:"decidedBy,omitempty"`
 	DecidedAt *time.Time `json:"decidedAt,omitempty"`
@@ -60,7 +61,7 @@ type LessonRow struct {
 	// Issue is what an accepted proposal became, absent until it is created.
 	Issue *LessonIssue `json:"issue,omitempty"`
 	// Baseline is the metric over the 30 days before the accept, After the
-	// one since the issue landed; accepted proposals only.
+	// one since the issue landed; accepted proposals with a metric only.
 	Baseline *LessonFigure `json:"baseline,omitempty"`
 	After    *LessonAfter  `json:"after,omitempty"`
 }
@@ -236,7 +237,7 @@ func (s *Server) lessonRows(ctx context.Context, st lessonReader, listed, visibl
 			continue
 		}
 		row := lessonRow(l, gitLabRef(ap).WebURL, visible)
-		if l.State == store.LessonAccepted {
+		if l.State == store.LessonAccepted && l.Metric != "" {
 			if row.Baseline, err = lessonBaseline(l); err != nil {
 				s.log.Error(err, "cannot read the baseline of a lesson", "id", l.ID)
 			}

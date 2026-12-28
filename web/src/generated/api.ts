@@ -5858,7 +5858,8 @@ export const LessonTargetRepo = "repo";
 export const LessonTargetOperator = "operator";
 export type LessonTarget = typeof LessonTargetRepo | typeof LessonTargetOperator;
 /**
- * LessonMetric is the figure a proposal should move.
+ * LessonMetric is the figure a proposal from before problem and jobs should
+ * move.
  * +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;ownerCasesPerMilestone;costPerMergedLine
  */
 export const LessonMetricBlockingFindings = "blockingFindingsPerIssue";
@@ -5902,9 +5903,19 @@ export interface LessonProposal {
    */
   evidence?: string[];
   /**
-   * Metric is the figure the change should move.
+   * Problem names in one sentence what the change should prevent, so that a
+   * later run recognises it. A run's check asks for it; proposals from
+   * before the field have none.
+   * +kubebuilder:validation:MaxLength=200
+   * +optional
    */
-  metric: LessonMetric;
+  problem?: string;
+  /**
+   * Jobs are the refs of the cited CI job items the change should keep
+   * green, empty when its problem is not that CI jobs fail.
+   * +optional
+   */
+  jobs?: string[];
 }
 
 //////////

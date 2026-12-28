@@ -74,7 +74,7 @@ func TestLessonsTaskSchema(t *testing.T) {
 		var ps []any
 		for range n {
 			p := map[string]any{"title": "Say it once", "target": "repo", "files": []any{"CLAUDE.md"}, "change": "x", "why": "y",
-				"evidence": []any{"E1", "E2", "E3"}, "metric": "fixCallsPerIssue"}
+				"evidence": []any{"E1", "E2", "E3"}, "problem": "z", "jobs": []any{"E2"}}
 			edit(p)
 			ps = append(ps, p)
 		}
@@ -85,6 +85,11 @@ func TestLessonsTaskSchema(t *testing.T) {
 		}
 	}
 	keep := func(map[string]any) {}
+	// A stored proposal from before problem and jobs stays valid.
+	old := func(p map[string]any) { delete(p, "problem"); delete(p, "jobs") }
+	if _, errs := crd.admit(task(old, 1)); strings.Contains(strings.Join(errs, "\n"), "lessons") {
+		t.Errorf("a proposal without a problem rejected: %v", errs)
+	}
 	if _, errs := crd.admit(task(keep, 5)); strings.Contains(strings.Join(errs, "\n"), "lessons") || strings.Contains(strings.Join(errs, "\n"), "spec.type") {
 		t.Errorf("Lessons task rejected: %v", errs)
 	}
@@ -95,7 +100,7 @@ func TestLessonsTaskSchema(t *testing.T) {
 		"proposals": task(keep, 6),
 		"title":     task(func(p map[string]any) { p["title"] = strings.Repeat("x", 121) }, 1),
 		"target":    task(func(p map[string]any) { p["target"] = "cluster" }, 1),
-		"metric":    task(func(p map[string]any) { p["metric"] = "speed" }, 1),
+		"problem":   task(func(p map[string]any) { p["problem"] = strings.Repeat("x", 201) }, 1),
 	} {
 		if _, errs := crd.admit(obj); !strings.Contains(strings.Join(errs, "\n"), want) {
 			t.Errorf("bad %s admitted: %v", want, errs)

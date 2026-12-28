@@ -14,6 +14,11 @@ test('lessonFigures: accepted only, waiting, too early and measured', () => {
   assert.equal(lessonFigures({ ...row, after: { state: 'measured', value: 0, issues: 7, milestones: 2 } }).after, '0 over 7 issues, since the merge')
 })
 
+test('lessonFigures: none without a metric', () => {
+  assert.equal(lessonFigures({ state: 'accepted', metric: '' }), null)
+  assert.equal(lessonFigures({ state: 'accepted', metric: '', after: { state: 'waiting', issues: 0, milestones: 0 } }), null)
+})
+
 test('lessonFigures: money, milestones and nothing to divide by', () => {
   const before = (metric, baseline) => lessonFigures({ state: 'accepted', metric, baseline }).before
   assert.equal(before('costPerMergedLine', { value: 0.0421, issues: 9, milestones: 3 }), '$0.042 over 9 issues, in the 30 days before')

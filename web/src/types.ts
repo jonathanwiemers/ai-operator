@@ -207,8 +207,8 @@ export interface StreamEventData {
   id?: string
   choice?: string
   supersedes?: string
-  // lesson.*: the proposal, what it changes (repo or operator) and the metric
-  // it should move; lesson.accepted also by and issueURL, lesson.dismissed by
+  // lesson.*: the proposal, what it changes (repo or operator) and, on
+  // older events only, a metric; lesson.accepted also by and issueURL, lesson.dismissed by
   // and reason. Untrusted agent text.
   lessonID?: number
   target?: string

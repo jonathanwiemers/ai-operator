@@ -3514,15 +3514,19 @@ spec:
                           items:
                             type: string
                           type: array
-                        metric:
-                          description: Metric is the figure the change should move.
-                          enum:
-                          - blockingFindingsPerIssue
-                          - reviewCallsPerIssue
-                          - fixCallsPerIssue
-                          - needsInputPerMilestone
-                          - ownerCasesPerMilestone
-                          - costPerMergedLine
+                        jobs:
+                          description: |-
+                            Jobs are the refs of the cited CI job items the change should keep
+                            green, empty when its problem is not that CI jobs fail.
+                          items:
+                            type: string
+                          type: array
+                        problem:
+                          description: |-
+                            Problem names in one sentence what the change should prevent, so that a
+                            later run recognises it. A run's check asks for it; proposals from
+                            before the field have none.
+                          maxLength: 200
                           type: string
                         target:
                           description: Target is what the proposal changes.
@@ -3540,7 +3544,6 @@ spec:
                           type: string
                       required:
                       - change
-                      - metric
                       - target
                       - title
                       - why
