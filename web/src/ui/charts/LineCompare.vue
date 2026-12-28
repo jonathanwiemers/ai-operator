@@ -9,7 +9,7 @@ import './register'
 import type { ChartData, ChartOptions } from 'chart.js'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { Line } from 'vue-chartjs'
-import { formatTokens, formatUSD, type ChartView } from '../../chartData'
+import { formatUSD, type ChartView } from '../../chartData'
 import { useChartColors } from './useChartColors'
 
 const props = withDefaults(
@@ -19,9 +19,8 @@ const props = withDefaults(
     summary: string
     // title prefixes a tooltip's label ("Day 12").
     title?: string
-    unit?: 'usd' | 'tokens'
   }>(),
-  { title: '', unit: 'usd' },
+  { title: '' },
 )
 
 const colors = useChartColors()
@@ -33,8 +32,6 @@ const phone = ref(phoneQuery.matches)
 const onPhone = (e: MediaQueryListEvent) => (phone.value = e.matches)
 phoneQuery.addEventListener('change', onPhone)
 onBeforeUnmount(() => phoneQuery.removeEventListener('change', onPhone))
-
-const format = computed(() => (props.unit === 'usd' ? formatUSD : formatTokens))
 
 const data = computed<ChartData<'line'>>(() => ({
   labels: props.chart.labels,
@@ -59,7 +56,6 @@ const data = computed<ChartData<'line'>>(() => ({
 
 const options = computed<ChartOptions<'line'>>(() => {
   const c = colors.value
-  const fmt = format.value
   const ticks = { color: c.muted, font: { family: font, size: 12 } }
   return {
     animation: false,
@@ -84,7 +80,7 @@ const options = computed<ChartOptions<'line'>>(() => {
         filter: (item) => item.parsed.y !== null && item.parsed.y !== undefined,
         callbacks: {
           title: (items) => (items[0] ? `${props.title}${items[0].label}` : ''),
-          label: (item) => ` ${item.dataset.label}: ${fmt(item.parsed.y ?? 0)}`,
+          label: (item) => ` ${item.dataset.label}: ${formatUSD(item.parsed.y ?? 0)}`,
           footer: (items) => (items[0] ? (props.chart.notes?.[items[0].dataIndex] ?? '') : ''),
         },
       },
@@ -99,7 +95,7 @@ const options = computed<ChartOptions<'line'>>(() => {
         beginAtZero: true,
         grid: { color: c.grid },
         border: { display: false },
-        ticks: { ...ticks, maxTicksLimit: phone.value ? 4 : 6, callback: (v) => fmt(Number(v)) },
+        ticks: { ...ticks, maxTicksLimit: phone.value ? 4 : 6, callback: (v) => formatUSD(Number(v)) },
       },
     },
   }

@@ -406,12 +406,6 @@ export function getMilestoneIssue(
   return get<IssueView>(`${milestonePath(namespace, name, iid)}/issues/${encodeURIComponent(issue)}`)
 }
 
-// getMilestoneThread: GET .../milestones/{iid}/thread, the tracking issue's
-// comments, read with the user's GitLab account.
-export function getMilestoneThread(namespace: string, name: string, iid: number): Promise<ThreadResponse> {
-  return get<ThreadResponse>(`${milestonePath(namespace, name, iid)}/thread`)
-}
-
 // postMilestoneNote: POST .../milestones/{iid}/notes, a message to the
 // milestone's pilot on its tracking issue, in the user's GitLab name (the
 // server adds the pilot prefix). With the bot's token, Desk commands go as
@@ -535,14 +529,10 @@ export function createPlanMilestone(
 ): Promise<PlanMilestoneView> {
   return post(`${planPath(namespace, name, plan)}/milestone`, body)
 }
-// getEstimate: a plan's draft (key, the next to create without) or a milestone.
-export function getEstimate(
-  namespace: string,
-  name: string,
-  q: { plan: string; draft?: number } | { milestone: number },
-): Promise<EstimateView> {
-  const params = new URLSearchParams('plan' in q ? { plan: q.plan } : { milestone: String(q.milestone) })
-  if ('plan' in q && q.draft) params.set('draft', String(q.draft))
+// getEstimate: a plan's draft (key, the next to create without).
+export function getEstimate(namespace: string, name: string, q: { plan: string; draft?: number }): Promise<EstimateView> {
+  const params = new URLSearchParams({ plan: q.plan })
+  if (q.draft) params.set('draft', String(q.draft))
   return get(`${projectPath(namespace, name)}/estimate?${params}`)
 }
 

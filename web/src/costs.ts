@@ -192,12 +192,6 @@ export function costKeyLabel(key: string): string {
   return key === '' ? 'before calls' : key
 }
 
-// planTaskLabel is a spend task "plan/<name>" as plain text until the plan
-// page (route name "plan") can take the link.
-export function planTaskLabel(task: string): string | null {
-  return /^plan\/.+/.test(task) ? task : null
-}
-
 // breakdownLink is the route of a Where it goes row: the current filters
 // with the row's key set as its dimension's filter, so a click filters the
 // whole page through the URL. Model rows have no filter (D366-P1), and

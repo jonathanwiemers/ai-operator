@@ -7,22 +7,20 @@ import { hasFeature } from '../api'
 import { getStream, LoginRequiredError } from '../client'
 import { live } from '../live'
 import { streamMessages } from '../chatView'
-import { chatStreamKinds, groupThreads, allStreamKinds, streamEventKey } from '../stream'
+import { groupThreads, allStreamKinds, streamEventKey } from '../stream'
 import DeskChat from '../ui/DeskChat.vue'
 import EventCard from './stream/EventCard.vue'
-import type { PromptView, StreamEvent, StreamKind } from '../types'
+import type { PromptView, StreamEvent } from '../types'
 
 // An issue's stream (R10): GET /api/v1/stream with project, milestone and
 // issue, as a chat (DeskChat): oldest first, *Load older* pages back, live
-// events come in at the bottom. It reads history, so it outlives the issue's tasks. Without an issue
-// it is the milestone's stream, and kinds fixes its kinds (the pilot drawer,
-// R11); chat kinds are asked for only with the chat feature.
+// events come in at the bottom. It reads history, so it outlives the issue's tasks.
+// Chat kinds are asked for only with the chat feature.
 const props = defineProps<{
   namespace: string
   name: string
   milestone: number
-  issue?: number
-  kinds?: readonly StreamKind[]
+  issue: number
   canSteer?: boolean
   // prompts: the view's prompts, for the state badge of prompt.posted rows.
   prompts?: PromptView[]
@@ -43,14 +41,12 @@ function streamQuery(extra: Record<string, string> = {}): URLSearchParams {
   const params = new URLSearchParams({
     project: `${props.namespace}/${props.name}`,
     milestone: String(props.milestone),
-    ...(props.issue ? { issue: String(props.issue) } : {}),
+    issue: String(props.issue),
     ...extra,
     limit: '50',
   })
   // Chat rows come only when the kinds name them (as on the Stream tab).
-  const kinds = props.kinds
-    ? props.kinds.filter((k) => hasFeature('chat') || !chatStreamKinds.includes(k))
-    : allStreamKinds(hasFeature('chat'))
+  const kinds = allStreamKinds(hasFeature('chat'))
   if (kinds) params.set('kinds', kinds.join(','))
   return params
 }
@@ -114,7 +110,7 @@ async function loadLive() {
 }
 
 watch(
-  () => [props.namespace, props.name, props.milestone, props.issue, props.kinds?.join(',')] as const,
+  () => [props.namespace, props.name, props.milestone, props.issue] as const,
   () => {
     events.value = []
     older.value = newest.value = undefined

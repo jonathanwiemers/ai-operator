@@ -277,7 +277,7 @@ export interface ChatDraft {
 }
 
 // chatDraftKey: a composer with a prefix (a problem card's) keeps its own
-// draft, apart from the pilot drawer's on the same task.
+// draft, apart from the task's own composer.
 export function chatDraftKey(namespace: string, name: string, task: string, prefix?: string): string {
   return `desk-chat:${namespace}/${name}/${task}${prefix ? `#${prefix}` : ''}`
 }
@@ -339,22 +339,6 @@ export function writeChatDraft(key: string, d: ChatDraft | null): void {
 // empty interrupt, and empty (nothing to send) for an empty message.
 export function chatPostBody(kind: ChatKind, text: string): string {
   return text.trim() || (kind === 'interrupt' ? 'Stop.' : '')
-}
-
-// modelCommand is the Model… form's command, or why it cannot be sent. An
-// effort of "" or "default" leaves the effort out.
-export function modelCommand(engine: 'claude' | 'claude-api' | 'cursor', model: string, effort: string): ChatCommand | string {
-  const m = model.trim()
-  if (!m) return 'Model needs a name.'
-  if (effort && effort !== 'default') return { cmd: 'use', engine, model: m, effort }
-  return { cmd: 'use', engine, model: m }
-}
-
-// skipCommand is the Skip… command, or why it cannot be sent.
-export function skipCommand(issue: number | string): ChatCommand | string {
-  const n = typeof issue === 'number' ? issue : Number(issue)
-  if (!Number.isFinite(n) || n <= 0) return 'Pick an issue to skip.'
-  return { cmd: 'skip', issue: n }
 }
 
 // skipOptions are the autopilot's issues Skip… offers: those not merged.

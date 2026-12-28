@@ -265,7 +265,7 @@ export interface PauseHistory {
  * the calls with neither a cost nor tokens (cursor's ACP reports no
  * usage), a part of UnknownCalls. OldBasisCalls are the calls recorded
  * before the token basis was stored (token_basis 0): their tokens are not
- * comparable with newer calls', see MixedBasis and OldBasis; runs without
+ * comparable with newer calls'; runs without
  * calls and checkpoint events are no calls and never count. Checkpoints
  * are the calls that saved a checkpoint plus the checkpoints no call
  * carries (checkpoint events: budget stop, lost pod, OOM kill); those add

@@ -7,8 +7,6 @@ import {
   menuMoves,
   moveCommand,
   moved,
-  needsConfirm,
-  needsEstimate,
   queueActions,
   queueStateLabel,
   queueTone,
@@ -16,21 +14,6 @@ import {
 } from '../src/projectQueue.ts'
 
 const entry = (over = {}) => ({ state: 'running', done: 0, costUSD: '0.00', tokens: 0, ...over })
-
-test('needsEstimate: waiting/holding with no done and no spend', () => {
-  assert.equal(needsEstimate(entry({ state: 'waiting' })), true)
-  assert.equal(needsEstimate(entry({ state: 'holding' })), true)
-  assert.equal(needsEstimate(entry({ state: 'waiting', costUSD: '' })), true)
-})
-
-test('needsEstimate: running, done, or spent do not', () => {
-  assert.equal(needsEstimate(entry({ state: 'running' })), false)
-  assert.equal(needsEstimate(entry({ state: 'paused' })), false)
-  assert.equal(needsEstimate(entry({ state: 'budget' })), false)
-  assert.equal(needsEstimate(entry({ state: 'waiting', done: 1 })), false)
-  assert.equal(needsEstimate(entry({ state: 'holding', costUSD: '1.25' })), false)
-  assert.equal(needsEstimate(entry({ state: 'waiting', tokens: 100 })), false)
-})
 
 test('queueStateLabel: one label per state', () => {
   assert.equal(queueStateLabel(entry({ state: 'running' })), 'Running')
@@ -102,18 +85,6 @@ test('menuMoves: Move up sends the same command as dragging one place up', () =>
   assert.deepEqual(moveCommand(four.slice(0, 3), 2, up.to), { cmd: 'move', before: 6 })
 })
 
-const running = [entry({ iid: 5, state: 'running' }), entry({ iid: 6, state: 'waiting' }), entry({ iid: 7, state: 'paused' })]
-
-test('needsConfirm: only a move above the running entry', () => {
-  assert.equal(needsConfirm(running, 2, 0), true)
-  assert.equal(needsConfirm(running, 1, 0), true)
-  assert.equal(needsConfirm(running, 2, 1), false)
-  assert.equal(needsConfirm(running, 0, 2), false)
-  assert.equal(needsConfirm(running, 1, 2), false)
-  assert.equal(needsConfirm(running, 1, 1), false)
-  assert.equal(needsConfirm(four, 3, 0), false)
-})
-
 test('confirmText: names the moved and the running milestone', () => {
   const q = [entry({ iid: 3, state: 'running' }), entry({ iid: 4, state: 'waiting' }), entry({ iid: 5, state: 'waiting' })]
   assert.equal(
@@ -122,6 +93,7 @@ test('confirmText: names the moved and the running milestone', () => {
   )
   assert.equal(confirmText(q, 2, 1), '')
   assert.equal(confirmText(q, 0, 2), '')
+  assert.equal(confirmText(q, 1, 1), '')
 })
 
 test('inOrder: the pending order first, unnamed entries after in their order', () => {

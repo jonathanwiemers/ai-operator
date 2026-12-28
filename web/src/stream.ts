@@ -56,7 +56,7 @@ const coversStreamKind: Exclude<
   : false = true
 void coversStreamKind
 
-export const chatStreamKinds: StreamKind[] = ['chat.user', 'chat.agent']
+const chatStreamKinds: StreamKind[] = ['chat.user', 'chat.agent']
 
 // History kinds only: chat rows collide on id, so they need an explicit kinds=.
 export const historyStreamKinds: StreamKind[] = [...pilotStreamKinds, ...runtimeStreamKinds].filter(

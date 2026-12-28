@@ -4,12 +4,6 @@ import type { QueueEntry } from './generated/views'
 
 // Labels, tones, Desk buttons and moves for the project Queue (Decision 4 / D412-P1).
 
-// needsEstimate: waiting/holding with no done issues and no spend (D455-P1).
-export function needsEstimate(e: Pick<QueueEntry, 'state' | 'done' | 'costUSD' | 'tokens'>): boolean {
-  const spent = Number.parseFloat(e.costUSD || '0') > 0 || e.tokens > 0
-  return (e.state === 'waiting' || e.state === 'holding') && e.done === 0 && !spent
-}
-
 // The badge stays one short word or two: a paused entry's reason is
 // markdown of any length and has a line of its own below the row.
 export function queueStateLabel(e: Pick<QueueEntry, 'state' | 'holdingFor'>): string {
@@ -86,12 +80,6 @@ export function menuMoves(queue: readonly unknown[], i: number): MenuMove[] {
 // entry above, if any.
 function passedRunning<T extends Pick<QueueEntry, 'state'>>(queue: readonly T[], from: number, to: number): T | undefined {
   return to < from ? queue.slice(Math.max(to, 0), from).find((e) => e.state === 'running') : undefined
-}
-
-// needsConfirm: the move puts the entry above a running one (Decision 9),
-// so the Desk asks first.
-export function needsConfirm(queue: readonly Pick<QueueEntry, 'state'>[], from: number, to: number): boolean {
-  return passedRunning(queue, from, to) !== undefined
 }
 
 // confirmText is the question for a move above a running entry; '' when the

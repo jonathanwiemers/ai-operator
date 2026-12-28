@@ -145,13 +145,13 @@ export interface LongPauseRow {
   reason: string
   duration: string
   open: boolean
-  // to is the milestone's pilot drawer on the Desk (the server's ?tab=pilot
-  // link, which Stream.vue opens as Issues plus the drawer).
+  // to is the milestone's Cockpit on the Desk (the server's ?tab=pilot
+  // link, which Stream.vue turns into it).
   to: string
 }
 
 // longPauseRows are the ten longest pauses as rows linking to their
-// milestone's pilot drawer.
+// milestone's Cockpit.
 export function longPauseRows(v: MetricsPausesView): LongPauseRow[] {
   return (v.longest ?? []).map((p: LongPauseView, i) => ({
     id: `${i}:${p.namespace}/${p.project}/${p.milestoneIID}/${p.since}`,

@@ -14,7 +14,6 @@ import {
   costParams,
   monthToDate,
   parseCostFilters,
-  planTaskLabel,
   topRowLocation,
 } from '../src/costs.ts'
 
@@ -145,16 +144,8 @@ test('costKinds: plan is a filter choice', () => {
   assert.equal(parseCostFilters({ kind: 'plan' }).kind, 'plan')
 })
 
-test('costKinds: job is a filter choice, its task stays plain text', () => {
+test('costKinds: job is a filter choice', () => {
   assert.equal(parseCostFilters({ kind: 'job' }).kind, 'job')
-  assert.equal(planTaskLabel('job/paintbox/card-1'), null)
-})
-
-test('planTaskLabel: plan/<name> as plain text until the plan route links', () => {
-  assert.equal(planTaskLabel('plan/shop-plan-new'), 'plan/shop-plan-new')
-  assert.equal(planTaskLabel('plan/'), null)
-  assert.equal(planTaskLabel('research/payments-news'), null)
-  assert.equal(planTaskLabel('shop-i281'), null)
 })
 
 test('breakdownLink: project, kind and engine rows set their filter and keep the rest', () => {

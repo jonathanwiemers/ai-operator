@@ -9,7 +9,6 @@ import {
   problemFromHash,
   problemParam,
   promptMessage,
-  sameProblem,
   statusLine,
   withAnswer,
 } from '../src/problemThread.ts'
@@ -21,13 +20,6 @@ test('problemParam is the row id, else issue-<iid>', () => {
   assert.equal(problemParam({ id: 7, issueIID: 42 }), '7')
   assert.equal(problemParam({ id: 0, issueIID: 42 }), 'issue-42')
   assert.equal(problemParam({ id: 0, issueIID: 0 }), 'issue-0')
-})
-
-test('sameProblem matches the row id and the issue form', () => {
-  assert.equal(sameProblem('7', { id: 7, issueIID: 42 }), true)
-  assert.equal(sameProblem('issue-42', { id: 7, issueIID: 42 }), true)
-  assert.equal(sameProblem('issue-4', { id: 7, issueIID: 42 }), false)
-  assert.equal(sameProblem('0', { id: 0, issueIID: 0 }), false)
 })
 
 test('old anchors name the problem of the issue or of the prompt', () => {

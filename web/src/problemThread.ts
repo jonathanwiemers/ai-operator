@@ -13,11 +13,6 @@ export function problemParam(p: Pick<ProblemView, 'id' | 'issueIID'>): string {
   return p.id ? String(p.id) : `issue-${p.issueIID}`
 }
 
-// sameProblem: param names p, by row id or by issue-<iid>.
-export function sameProblem(param: string, p: Pick<ProblemView, 'id' | 'issueIID'>): boolean {
-  return param === problemParam(p) || param === `issue-${p.issueIID}` || (!!p.id && param === String(p.id))
-}
-
 // problemFromHash is the problem an old link names: #problem-<iid>, or the
 // issue of the prompt of #prompt-<id> (the milestone's problem for a prompt
 // without an issue). Undefined for other hashes or an unknown prompt.

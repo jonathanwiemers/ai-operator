@@ -39,7 +39,6 @@ const props = withDefaults(
     // noPrompt: no text box (a read-only history); the prompt slot still
     // replaces it.
     noPrompt?: boolean
-    disabled?: boolean
     busy?: boolean
     error?: string
     empty?: string
@@ -119,7 +118,7 @@ watch(
 
 function submit() {
   const text = draft.value.trim()
-  if (!text || props.busy || props.disabled) return
+  if (!text || props.busy) return
   emit('submit', text)
 }
 
@@ -147,14 +146,13 @@ function look(m: DeskChatMessage) {
           aria-label="Message"
           :aria-invalid="error ? true : undefined"
           :aria-describedby="error ? errorId : undefined"
-          :disabled="disabled"
           :autofocus="false"
           variant="subtle"
           @submit="submit"
         >
           <template #footer>
             <span v-if="error" :id="errorId" class="text-xs text-error">{{ error }}</span>
-            <UChatPromptSubmit class="ms-auto" :status="busy ? 'submitted' : 'ready'" :disabled="disabled || !draft.trim()" />
+            <UChatPromptSubmit class="ms-auto" :status="busy ? 'submitted' : 'ready'" :disabled="!draft.trim()" />
           </template>
         </UChatPrompt>
       </slot>

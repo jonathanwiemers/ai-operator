@@ -1522,9 +1522,8 @@ sessionStorage until a 2xx, and the text survives a sign-in.
   is built from `UButton` and a script-made file input. Behaviour is in the
   [guide](../guides/attach-files-to-a-plan.md).
 - The chat's draft helpers (`chatDraftKey`, `readChatDraft`,
-  `writeChatDraft`) and command builders (`modelCommand`, `skipCommand`)
-  are in `src/chatState.ts`; `useChatSend` keeps the draft and its
-  `clientKey` in session storage until a 2xx.
+  `writeChatDraft`) are in `src/chatState.ts`; `useChatSend` keeps the
+  draft and its `clientKey` in session storage until a 2xx.
 
 Where it sits: on top of its `DeskChat`, above the newest message, or at
 the top of the Cockpit; neither is pinned, both scroll with the page.
@@ -1876,10 +1875,7 @@ a `UEmpty` says *No milestone is in work.* `ProjectFinishing.vue` (on
 History) reads `project.finishing` (see
 [Queue and Finishing](#queue-and-finishing)). Labels and button commands
 live in `projectQueue.ts` and `finishing.ts`; *Close issue* calls
-`closeHoldingIssue`. `needsEstimate` in `projectQueue.ts` marks
-`waiting`/`holding` rows with no spend for
-`GET …/estimate?milestone=` (see [Planner](#planner)). Tailwind utilities
-and Nuxt UI, without scoped CSS; light and dark, readable at 375 px.
+`closeHoldingIssue`. Tailwind utilities and Nuxt UI, without scoped CSS; light and dark, readable at 375 px.
 
 **Where cards stay.** The Milestones, Queue, Finishing and Inbox lists
 (`MilestoneList`, `QueueList`, `ProjectFinishing`, `InboxList`) are flat:
@@ -3393,8 +3389,6 @@ follow-ups do not hold the close, so there is no follow-ups line. *Close issue* 
 an owner subject, GitLab connected) posts `POST
 …/milestones/{iid}/issues/{issue}/close` with the user's token: a note
 "Closed from the Desk by @\<you\> to finish %\<iid\>." then the close.
-`needsEstimate` selects unstarted queue milestones (`waiting` / `holding`
-with no spend) for `GET …/estimate?milestone=`.
 
 ### Planner
 

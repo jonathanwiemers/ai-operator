@@ -11,13 +11,11 @@ import {
   chatWithPrefix,
   commandLabel,
   problemChatRef,
-  modelCommand,
   parseChatDraft,
   planChatBlocked,
   planChatDraftKey,
   planChatWaiting,
   readChatDraft,
-  skipCommand,
   skipOptions,
   writeChatDraft,
 } from '../src/chatState.ts'
@@ -248,18 +246,7 @@ test('chatPostBody: trimmed text, Stop. for an empty interrupt, nothing for an e
   assert.equal(chatPostBody('interrupt', 'wait'), 'wait')
 })
 
-test('modelCommand: needs a model, leaves out an empty or default effort', () => {
-  assert.equal(modelCommand('claude', '  ', 'high'), 'Model needs a name.')
-  assert.deepEqual(modelCommand('cursor', ' gpt ', ''), { cmd: 'use', engine: 'cursor', model: 'gpt' })
-  assert.deepEqual(modelCommand('claude', 'opus', 'default'), { cmd: 'use', engine: 'claude', model: 'opus' })
-  assert.deepEqual(modelCommand('claude', 'opus', 'high'), { cmd: 'use', engine: 'claude', model: 'opus', effort: 'high' })
-})
-
-test('skipCommand and skipOptions', () => {
-  assert.equal(skipCommand(''), 'Pick an issue to skip.')
-  assert.equal(skipCommand(0), 'Pick an issue to skip.')
-  assert.deepEqual(skipCommand(12), { cmd: 'skip', issue: 12 })
-  assert.deepEqual(skipCommand('7'), { cmd: 'skip', issue: 7 })
+test('skipOptions leaves out the merged issues', () => {
   assert.deepEqual(
     skipOptions([{ iid: 1, state: 'Merged' }, { iid: 2, state: 'Planned' }]).map((i) => i.iid),
     [2],

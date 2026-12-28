@@ -5,7 +5,7 @@ import { alertColor } from '../badgeTone'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { disconnectGitLab, getGitLabStatus, getMilestoneThread, getTaskThread, LoginRequiredError, postMilestoneNote, postTaskNote } from '../client'
+import { disconnectGitLab, getGitLabStatus, getTaskThread, LoginRequiredError, postTaskNote } from '../client'
 import { keepThroughSignIn } from '../signInDraft'
 import ExtLink from './ExtLink.vue'
 import NoteThread from './NoteThread.vue'
@@ -17,43 +17,27 @@ import type { GitLabStatus, NoteView, ThreadPart } from '../types'
 // Conversation shows the task's issue, merge request and tracking issue
 // comments, read with the user's own GitLab account, and posts comments in
 // their name. The operator handles them like any comment written in GitLab.
-// With milestone instead of task it is the milestone's chat: its tracking
-// issue, and messages go to the pilot (the server adds the pilot prefix).
 // It reads like every Desk chat (DeskChat): the comment box first, the
 // newest comment under it, Show older at the bottom.
 // stamp changes when the task does (a run, CI): then comments are likely new.
 const props = defineProps<{
   namespace: string
   name: string
-  task?: string
-  milestone?: number
+  task: string
   steer: boolean
   stamp: string
 }>()
-const chat = computed(() => props.milestone !== undefined)
 
 const status = ref<GitLabStatus | null>(null)
 const parts = ref<ThreadPart[]>([])
 const active = ref<ThreadPart['target']>('issue')
 const error = ref('')
 const body = ref('')
-keepThroughSignIn(() => `comment:${props.namespace}/${props.name}/${props.task ?? ''}/${props.milestone ?? ''}`, body)
+keepThroughSignIn(() => `comment:${props.namespace}/${props.name}/${props.task}`, body)
 const sending = ref(false)
 const sendError = ref('')
 // sent: what became of Desk commands the server sent instead of posting.
 const sent = ref('')
-
-// loadParts and postNote reach the milestone's or the task's routes.
-function loadParts() {
-  return chat.value
-    ? getMilestoneThread(props.namespace, props.name, props.milestone!)
-    : getTaskThread(props.namespace, props.name, props.task ?? '')
-}
-function postNote(text: string) {
-  return chat.value
-    ? postMilestoneNote(props.namespace, props.name, props.milestone!, text)
-    : postTaskNote(props.namespace, props.name, props.task ?? '', active.value, text)
-}
 
 // The connection's outcome comes back as a code in the URL: shown as a fixed
 // text, then removed from the URL.
@@ -86,7 +70,7 @@ async function loadThread() {
   if (!status.value?.connected) return
   const mine = ++seq
   try {
-    const r = await loadParts()
+    const r = await getTaskThread(props.namespace, props.name, props.task)
     if (mine !== seq) return // a newer load is on its way
     parts.value = r.parts
     const first = parts.value[0]
@@ -109,9 +93,7 @@ const label = (p: ThreadPart) => (p.target === 'mr' ? `MR !${p.iid}` : p.target 
 
 // Commands to start a comment with; the operator reads them like in GitLab.
 const commands = computed(() =>
-  chat.value
-    ? ['yes P', 'no P', 'rules', 'stop', 'go']
-    : active.value === 'tracking'
+  active.value === 'tracking'
     ? ['/agent pause', '/agent resume', '/agent skip #']
     : ['/agent ', '/agent use claude opus', '/agent use cursor auto', '/agent effort high', '/agent retry'],
 )
@@ -126,7 +108,7 @@ async function send() {
   sent.value = ''
   try {
     // A refusal (400) keeps the text and shows under the box.
-    sent.value = noteNotice(await postNote(body.value))
+    sent.value = noteNotice(await postTaskNote(props.namespace, props.name, props.task, active.value, body.value))
     body.value = ''
     await loadThread()
   } catch (e) {
@@ -210,22 +192,14 @@ watch(() => props.stamp, loadThread)
                 @click="insert(c)"
               />
             </div>
-            <p v-if="chat" class="faint m-0 text-meta">
-              Messages go to the pilot on {{ label(current) }} as <code>/pilot …</code>, in your name. Only the milestone
-              owners' instructions count; post <code>/agent</code> commands in GitLab.
-            </p>
             <UTextarea
               v-model="body"
               :rows="3"
               autoresize
               :maxrows="12"
               class="w-full"
-              :aria-label="chat ? 'Message to the pilot' : 'Comment'"
-              :placeholder="
-                chat
-                  ? `Message the pilot as @${status.username}, e.g. why are we paused?`
-                  : `Comment on ${label(current)} as @${status.username}. Start with /agent to start a run.`
-              "
+              aria-label="Comment"
+              :placeholder="`Comment on ${label(current)} as @${status.username}. Start with /agent to start a run.`"
               @keydown.meta.enter="send"
               @keydown.ctrl.enter="send"
             />
@@ -237,7 +211,7 @@ watch(() => props.stamp, loadThread)
                 type="submit"
                 color="primary"
                 :disabled="sending || !body.trim()"
-                :label="sending ? 'Posting…' : chat ? 'Send to pilot' : 'Post comment'"
+                :label="sending ? 'Posting…' : 'Post comment'"
               />
             </div>
           </form>
