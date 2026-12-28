@@ -11,6 +11,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // syncAutopilot drives an autopilot milestone, one step per poll:
@@ -23,14 +24,14 @@ import (
 //
 // The operator only calls the GitLab API here; no model decides whether to
 // merge. State lives in the spec task's status.autopilot, the tracking issue
-// shows it.
-func (r *AgentProjectReconciler) syncAutopilot(ctx context.Context, gl gitlab.API, gate *commandGate, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, pilot *aiv1.AgentTask, lane bool, ahead []int64, peers map[int64]*aiv1.AgentTask) error {
+// shows it. It returns what the pending issues wait for if none can start.
+func (r *AgentProjectReconciler) syncAutopilot(ctx context.Context, gl gitlab.API, gate *commandGate, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, pilot *aiv1.AgentTask, lane bool, ahead []int64, peers map[int64]*aiv1.AgentTask) ([]problem.Wait, error) {
 	switch {
 	case st.Spec.Milestone == nil:
-		return nil
+		return nil, nil
 	case !st.Spec.Autopilot && (st.Status.Autopilot == nil || st.Status.Autopilot.Phase == aiv1.AutopilotOff):
 		// Never on, or already off: Desk verbs sent meanwhile get an answer.
-		return r.refuseChatCommands(ctx, st, "The autopilot is off for this milestone.")
+		return nil, r.refuseChatCommands(ctx, st, "The autopilot is off for this milestone.")
 	}
 	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}
 	if st.Status.Autopilot != nil {
@@ -51,7 +52,7 @@ func (r *AgentProjectReconciler) syncAutopilot(ctx context.Context, gl gitlab.AP
 		// Turned off by this sync: verbs that came too late are answered.
 		err = r.refuseChatCommands(ctx, st, "The autopilot is off for this milestone.")
 	}
-	return err
+	return a.waits, err
 }
 
 // writeChatAnswers writes the Desk answers of an autopilot poll to st and

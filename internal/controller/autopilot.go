@@ -13,6 +13,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/conventional"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 func (a *autopilot) sync(ctx context.Context) error {
@@ -225,6 +226,9 @@ type autopilot struct {
 	// poll's startable, for the tracking issue.
 	companionOpen map[string]bool
 	holds         map[int64]*openCompanion
+	// waits is what the pending issues wait for, when this poll's startable
+	// found none that can start.
+	waits []problem.Wait
 	// notes are the tracking issue's notes when settle read them already.
 	notes []gitlab.Note
 	// loose: st is the project's Queue task (the loose issues queue), not a
@@ -507,9 +511,10 @@ type startCheck struct {
 	it           *aiv1.AutopilotItem
 	closed, done bool
 	mr           *gitlab.MergeRequest
-	// waiting says why each pending item cannot start, when none can;
-	// landing: one of them waits for a companion that lands by rule, so the
-	// queue goes on by itself.
+	// waits is what each pending item waits for, when none can start, and
+	// waiting says it in words (waitText); landing: one of them waits for a
+	// companion that lands by rule, so the queue goes on by itself.
+	waits   []problem.Wait
 	waiting []string
 	landing bool
 }
@@ -517,14 +522,14 @@ type startCheck struct {
 // startable finds what pick would do next, without doing it (it only reads
 // GitLab): the first pending item whose dependencies are merged (a skipped
 // one is met for an item with StartAnyway) and that no open issue blocks by
-// a link, or a skipped dependency done by hand. With none, waiting lists
+// a link, or a skipped dependency done by hand. With none, waits lists
 // why each pending item cannot start; empty: nothing is pending. An item
 // with a companion on project P waits while another companion on P from
 // the milestone is open (companionHold).
 func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 	var s startCheck
-	waits := map[int64]string{} // why a pending issue cannot start
-	a.holds = map[int64]*openCompanion{}
+	waits := map[int64]problem.Wait{} // why a pending issue cannot start
+	a.holds, a.waits = map[int64]*openCompanion{}, nil
 	for i := range a.ap.Items {
 		it := &a.ap.Items[i]
 		if it.State != aiv1.AutopilotItemPending {
@@ -547,9 +552,10 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 				if it.StartAnyway {
 					continue // an owner let it start without the skipped one
 				}
-				waits[it.IID] = fmt.Sprintf("#%d waits for the skipped #%d", it.IID, d)
+				is, ok := a.issues[d]
+				waits[it.IID] = problem.Wait{Kind: problem.WaitSkipped, On: d, Closed: !ok || is.State != "opened"}
 			} else {
-				waits[it.IID] = fmt.Sprintf("#%d waits for #%d", it.IID, d) // held, when stuck on holds
+				waits[it.IID] = problem.Wait{Kind: problem.WaitPending, On: d} // held, when stuck on holds
 			}
 			blocked = true
 			break
@@ -566,7 +572,7 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 			return startCheck{it: it, closed: true, done: done, mr: mr}, nil
 		}
 		if companionMissingHeld(it) {
-			waits[it.IID] = fmt.Sprintf("#%d waits for %s, which the milestone lacks", it.IID, companionsText(a.missingCompanions(it.IID)))
+			waits[it.IID] = problem.Wait{Kind: problem.WaitCompanionMissing, Refs: a.missingCompanions(it.IID)}
 			continue
 		}
 		hold, err := a.companionHold(ctx, it)
@@ -574,7 +580,7 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 			return s, err
 		}
 		if hold != nil {
-			waits[it.IID] = fmt.Sprintf("#%d %s", it.IID, hold.waits())
+			waits[it.IID] = problem.Wait{Kind: problem.WaitCompanion, On: hold.home, Refs: []string{hold.ref}, Landing: hold.landing}
 			a.holds[it.IID] = hold
 			s.landing = s.landing || hold.landing
 			continue
@@ -592,7 +598,7 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 				outside = append(outside, b.ref)
 			}
 			if len(outside) > 0 {
-				waits[it.IID] = fmt.Sprintf("#%d is blocked by %s (issue link)", it.IID, strings.Join(outside, ", "))
+				waits[it.IID] = problem.Wait{Kind: problem.WaitLink, Refs: outside}
 			}
 			continue
 		}
@@ -602,13 +608,35 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 		if it.State != aiv1.AutopilotItemPending {
 			continue
 		}
-		why, ok := waits[it.IID]
+		w, ok := waits[it.IID]
 		if !ok || a.onDepCycle(it.IID) {
-			why = fmt.Sprintf("#%d waits for another pending issue (a cycle of issue links?)", it.IID)
+			w = problem.Wait{Kind: problem.WaitCycle}
 		}
-		s.waiting = append(s.waiting, why)
+		w.IID = it.IID
+		s.waits, s.waiting = append(s.waits, w), append(s.waiting, waitText(w))
 	}
+	a.waits = s.waits
 	return s, nil
+}
+
+// waitText says why w's issue cannot start, for the pause reason.
+func waitText(w problem.Wait) string {
+	var why string
+	switch w.Kind {
+	case problem.WaitSkipped:
+		why = fmt.Sprintf("waits for the skipped #%d", w.On)
+	case problem.WaitPending:
+		why = fmt.Sprintf("waits for #%d", w.On)
+	case problem.WaitCompanionMissing:
+		why = fmt.Sprintf("waits for %s, which the milestone lacks", companionsText(w.Refs))
+	case problem.WaitCompanion:
+		why = (&openCompanion{ref: w.Refs[0], home: w.On, landing: w.Landing}).waits()
+	case problem.WaitLink:
+		why = fmt.Sprintf("is blocked by %s (issue link)", strings.Join(w.Refs, ", "))
+	default:
+		why = "waits for another pending issue (a cycle of issue links?)"
+	}
+	return fmt.Sprintf("#%d %s", w.IID, why)
 }
 
 // unstick lifts a stuck pause once pick can do something again: an issue

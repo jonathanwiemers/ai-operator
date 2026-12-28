@@ -19,11 +19,12 @@ import (
 // syncProblems brings status.problems of st, an autopilot milestone's spec
 // task or the Queue task, up to date (problemRecord.next). It runs at the end
 // of a poll, when the holds, prompts and tries are known, and writes only a
-// change. pilot is st's, nil without one. Answers that are overdue lapse first
+// change. pilot is st's, nil without one; waits is what
+// the pending issues wait for, if none can start. Answers that are overdue lapse first
 // (lapseOverdue).
 func (r *AgentProjectReconciler) syncProblems(ctx context.Context, spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, st, pilot *aiv1.AgentTask,
-	tasks map[int64]*aiv1.AgentTask) error {
-	rec := problemRecord{spec: spec, st: st, pilot: pilot, tasks: tasks, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
+	tasks map[int64]*aiv1.AgentTask, waits []problem.Wait) error {
+	rec := problemRecord{spec: spec, st: st, pilot: pilot, tasks: tasks, waits: waits, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
 		now: metav1.NewTime(r.now().Truncate(time.Second))} // as the API server stores it
 	if rec.mainRed {
 		rec.redIssue = mh.IssueIID
@@ -91,6 +92,7 @@ type problemRecord struct {
 	st, pilot *aiv1.AgentTask           // pilot is nil without one
 	tasks     map[int64]*aiv1.AgentTask // the implement tasks by issue
 	tries     map[string]aiv1.PilotTries
+	waits     []problem.Wait
 	mainRed   bool
 	redIssue  int64 // the issue of the red default branch
 	now       metav1.Time
@@ -127,7 +129,7 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 		} else if e.HandedOverAt == nil {
 			e.HandedOverAt, e.HandedOverFor = p.now.DeepCopy(), why
 		}
-		e.FitSummary()
+		p.explain(&e, was)
 		out = append(out, e)
 	}
 	return out

@@ -12,6 +12,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // redRun finishes iid's run with a red pipeline on sha.
@@ -326,5 +327,23 @@ func TestAutopilotStartableNamesPendingDependency(t *testing.T) {
 				t.Fatalf("waiting:\n got %q\nwant %q", s.waiting, tc.want)
 			}
 		})
+	}
+}
+
+// The pause reason reads as it did before the waits were data.
+func TestWaitText(t *testing.T) {
+	for want, w := range map[string]problem.Wait{
+		"#5 waits for the skipped #3": {Kind: problem.WaitSkipped, On: 3},
+		"#5 waits for #3":             {Kind: problem.WaitPending, On: 3},
+		"#5 waits for the companions `g/a`, `g/b`, which the milestone lacks":       {Kind: problem.WaitCompanionMissing, Refs: []string{"g/a", "g/b"}},
+		"#5 waits for the companion g/a!7 of #3 to land":                            {Kind: problem.WaitCompanion, On: 3, Refs: []string{"g/a!7"}, Landing: true},
+		"#5 waits for the companion g/a!7 of #3, which is open (merge or close it)": {Kind: problem.WaitCompanion, On: 3, Refs: []string{"g/a!7"}},
+		"#5 is blocked by #9, g/b#2 (issue link)":                                   {Kind: problem.WaitLink, Refs: []string{"#9", "g/b#2"}},
+		"#5 waits for another pending issue (a cycle of issue links?)":              {Kind: problem.WaitCycle},
+	} {
+		w.IID = 5
+		if got := waitText(w); got != want {
+			t.Errorf("%s:\n got %q\nwant %q", w.Kind, got, want)
+		}
 	}
 }

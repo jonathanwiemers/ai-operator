@@ -15,6 +15,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/milestoneorder"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
@@ -49,6 +50,8 @@ type projectPoll struct {
 	// Autopilot milestones by IID, with their spec task.
 	autopilots map[int64]*aiv1.AgentTask
 	specTasks  []*aiv1.AgentTask
+	// What their pending issues wait for, where none can start.
+	waits map[int64][]problem.Wait
 	// The autopilot that drives the main-red issue, if any.
 	lane                 *aiv1.AgentTask
 	mainRed, urgentIssue int64
@@ -482,9 +485,12 @@ func (ph autopilotPhase) run(ctx context.Context) {
 		ph.errs = append(ph.errs, fmt.Errorf("companions: %w", err))
 	}
 	// Oldest milestone first: a done one closes before the newer ones.
+	ph.waits = map[int64][]problem.Wait{}
 	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
 		st := autopilots[iid]
-		if err := r.syncAutopilot(ctx, gl, gate, project, spec, st, implTasks, pilots[st.Spec.Milestone.IID], st == lane, ahead[st.Spec.Milestone.IID], byMilestone); err != nil {
+		waits, err := r.syncAutopilot(ctx, gl, gate, project, spec, st, implTasks, pilots[st.Spec.Milestone.IID], st == lane, ahead[st.Spec.Milestone.IID], byMilestone)
+		ph.waits[iid] = waits
+		if err != nil {
 			ph.errs = append(ph.errs, fmt.Errorf("autopilot of milestone %q: %w", st.Spec.Milestone.Title, err))
 		}
 	}
@@ -569,12 +575,12 @@ func (ph pilotPhase) run(ctx context.Context) {
 	// The record of the open problems, now that the holds, prompts and tries
 	// of this poll are known.
 	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
-		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks); err != nil {
+		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks, ph.waits[iid]); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
 	if qt := ph.queueTask; qt != nil {
-		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks); err != nil {
+		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks, nil); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
@@ -604,7 +610,7 @@ func (ph cleanupPhase) run(ctx context.Context) error {
 			// The milestone is no longer planned (closed, or every marker
 			// removed): switch its autopilot off before the state is gone.
 			t.Spec.Autopilot = false
-			if err := r.syncAutopilot(ctx, gl, gate, project, spec, t, nil, nil, false, nil, nil); err != nil {
+			if _, err := r.syncAutopilot(ctx, gl, gate, project, spec, t, nil, nil, false, nil, nil); err != nil {
 				ph.errs = append(ph.errs, fmt.Errorf("switching off the autopilot of task %s: %w", t.Name, err))
 				continue // tried again on the next poll
 			}

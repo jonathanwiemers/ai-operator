@@ -793,7 +793,7 @@ func TestAnswerDueAtTheEndOfAPollIsNotLost(t *testing.T) {
 	sync := func() {
 		t.Helper()
 		qt, pilot := e.queue(), e.queuePilot()
-		if err := e.r.syncProblems(e.ctx, e.project().Spec.WithDefaults(), nil, qt, pilot, map[int64]*aiv1.AgentTask{350: e.implTaskOf(350)}); err != nil {
+		if err := e.r.syncProblems(e.ctx, e.project().Spec.WithDefaults(), nil, qt, pilot, map[int64]*aiv1.AgentTask{350: e.implTaskOf(350)}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
