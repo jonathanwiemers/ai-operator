@@ -69,6 +69,9 @@ func (ph lessonsPhase) lessons(ctx context.Context) error {
 		if _, err := s.SettleLessons(dbctx, ph.key(), now.Time, now.Add(ph.r.HistoryRetention)); err != nil {
 			settleErr = fmt.Errorf("settling the proposals: %w", err)
 		}
+		if err := ph.checkLessons(dbctx, s, now.Time); err != nil {
+			ph.errs = append(ph.errs, fmt.Errorf("lesson results: %w", err)) // holds up no run
+		}
 	}
 	if !ph.spec.Lessons.On() {
 		// Not kept, so the cleanup deletes the task.

@@ -81,6 +81,12 @@ type AgentProjectReconciler struct {
 	// HistoryRetention is how long the lessons' proposals and their history
 	// events are kept.
 	HistoryRetention time.Duration
+	// BuiltInPrompts are the versions of the built-in prompts by role
+	// (runner.BuiltInPrompts): a lesson for one is live once it changed.
+	BuiltInPrompts map[string]string
+	// promptsRecorded, guarded by promptsMu, is set once they are stored.
+	promptsMu       sync.Mutex
+	promptsRecorded bool
 	// Version is the running operator's release (main.version); "dev" or
 	// empty is no release, so SelfProject's companions wait.
 	Version string

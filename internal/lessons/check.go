@@ -188,6 +188,18 @@ func operatorPlace(f string) bool {
 	return ok && slices.Contains(PromptRoles, role)
 }
 
+// Prompts are the roles whose built-in prompts the places of an operator
+// proposal name.
+func Prompts(places []string) []string {
+	var roles []string
+	for _, p := range places {
+		if operatorPlace(p) {
+			roles = append(roles, strings.TrimPrefix(p, "prompt:"))
+		}
+	}
+	return roles
+}
+
 // titleKey is a title without case, spaces and punctuation.
 func titleKey(s string) string {
 	return strings.Map(func(r rune) rune {

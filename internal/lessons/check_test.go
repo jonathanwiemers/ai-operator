@@ -165,3 +165,10 @@ func TestSummary(t *testing.T) {
 		t.Errorf("%d bytes, status.lessons.lastOutcome would refuse it", len(got))
 	}
 }
+
+func TestPrompts(t *testing.T) {
+	got := Prompts([]string{"prompt:spec", "CLAUDE.md", "prompt:nobody", "prompt:review"})
+	if want := []string{"spec", "review"}; !slices.Equal(got, want) {
+		t.Errorf("Prompts = %q, want %q", got, want)
+	}
+}

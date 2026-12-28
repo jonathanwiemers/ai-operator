@@ -28,6 +28,38 @@ func promptVersion(systemPrompt string) string {
 	return versionOf(systemPrompt)
 }
 
+// BuiltInPrompts is a version per role of lessons.PromptRoles, over all the
+// built-in system prompts its calls start from. Role instructions, a
+// milestone's rules and the notes a project's settings add are not in it, so
+// it changes with an operator release only.
+func BuiltInPrompts() map[string]string {
+	versions := map[string]string{}
+	for role, prompts := range builtInPrompts() {
+		versions[role] = promptsVersion(prompts)
+	}
+	return versions
+}
+
+// promptsVersion is the version of several prompts together.
+func promptsVersion(prompts []string) string { return versionOf(strings.Join(prompts, "\x00")) }
+
+// builtInPrompts are the built-in system prompts of each role. The pilot's
+// also cover its queue, its drafts of milestones and its assessments of
+// dependency updates.
+func builtInPrompts() map[string][]string {
+	return map[string][]string{
+		"spec":          {specSystemPrompt},
+		"implement":     {implementSystemPrompt, stepsNoteText},
+		"review":        {bugbotSystemPrompt, securitySystemPrompt},
+		"describe":      {describeSystemPrompt},
+		"pilot":         {pilotSystemPrompt, pilotRulesPrompt, pilotQueuePrompt, draftSystemPrompt, dependencyAssessSystem},
+		"retrospective": {retroSystemPrompt},
+		"plan":          {planSystemPrompt},
+		"research":      {researchSystemPrompt},
+		"lessons":       {lessonsSystemPrompt},
+	}
+}
+
 // guideVersionTimeout bounds guideVersion, which runs before every call.
 const guideVersionTimeout = 10 * time.Second
 

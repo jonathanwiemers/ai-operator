@@ -240,7 +240,8 @@ and the plans' decision history `plan_decision_versions` and
 `plan_decision_signoffs`. The lessons runs' proposals are in
 `lesson_proposals`: the operator writes them, and the UI records the owners'
 decisions on them. They all expire with
-`research.historyRetention`; a backfill record goes with
+`research.historyRetention`, except the few rows of `builtin_prompts`, which
+say when the operator's built-in prompts changed; a backfill record goes with
 its milestone. The chart is set up for the way the Zalando
 postgres-operator provides a database: a host, and one Secret per login
 with the keys `username` and `password` (other key names with `usernameKey`
@@ -277,7 +278,7 @@ database's schema:
   `UPDATE` on `research_runs`, `research_results` and `research_items`
   (and `REVOKE` on `history_events`, `chat_messages`, `agent_calls`,
   `review_findings`, `pilot_cases`, `pilot_case_actions`,
-  `lesson_proposals` and the
+  `lesson_proposals`, `builtin_prompts` and the
   Desk snapshot tables `desk_milestones`, `desk_milestone_issues`,
   `desk_follow_ups`, `desk_milestone_releases`, `desk_backfill`,
   `desk_backfill_projects`, `desk_decisions` and `desk_decision_revisits`,

@@ -87,6 +87,7 @@ type Lesson struct {
 	IssueProject   string
 	IssueIID       int64
 	ExpiresAt      time.Time
+	LessonResult
 }
 
 // LessonIssue is the issue an accepted proposal became, in the AgentProject
@@ -98,7 +99,8 @@ type LessonIssue struct {
 }
 
 const lessonColumns = `id, namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, metric,
-	state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid, expires_at`
+	state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid, expires_at,
+	landed_at, live_at, verdict, counts, checked_at, final_at`
 
 // InsertLessons stores the proposals of a run as open, each with its
 // lesson.proposed event, in one transaction, and returns how many were new.

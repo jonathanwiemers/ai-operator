@@ -29,13 +29,15 @@ else; its database calls share 30 seconds (`lessonsDBTimeout`). In order:
 
 1. **Settle.** `SettleLessons` expires proposals and writes the missing
    `lesson.*` events, also while lessons are off.
-2. **Off.** With `enabled: false` it clears `nextRun` and does not keep the
+2. **Check.** The hourly check of the [results](#the-results), also while
+   lessons are off. Its error goes to the sync's errors and stops no run.
+3. **Off.** With `enabled: false` it clears `nextRun` and does not keep the
    task, so the cleanup deletes it. Without a ready database it only keeps an
    existing task.
-3. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
-4. **Record.** Once the run ended, it resolves the proposals' refs against the
+4. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
+5. **Record.** Once the run ended, it resolves the proposals' refs against the
    digest, stores them with `InsertLessons` and clears the digest.
-5. **Schedule.** The first run is within 24 hours, at a hash of namespace and
+6. **Schedule.** The first run is within 24 hours, at a hash of namespace and
    name; each start, also a Run now or one with too little evidence, puts
    `nextRun` 7 days later. A failed run waits for it too. A due run starts
    when none is going and the usage cap does not hold.
@@ -178,6 +180,33 @@ The proposal's texts are untrusted (`lesson_issue.go`): the change stands in a
 fence longer than its backticks, the operator's markers are broken inside code
 too, as their readers ignore fences, and the other texts lose mentions, HTML
 and entities.
+
+## The results
+
+`checkLessons` (`internal/controller/lesson_results.go`) writes a lesson's
+landing, live time, verdict and counts to its row. It takes the accepted
+lessons with an issue whose result is not final, and the open proposals with
+job names, when their last check is an hour or more ago (`DueLessons`). There
+is no timer: the next full sync does it, within half of the phase's 30
+seconds.
+
+- **Landed:** when the lesson's issue merged (`LessonLanded`), in the project
+  the issue is in.
+- **Live:** at the landing for `repo`. For `operator`, at the first change of
+  one of the named prompts after the landing. `builtin_prompts` logs these
+  changes: at its first check after a start, the operator adds a row for each
+  role whose built-in prompts (`runner.BuiltInPrompts`, without role
+  instructions) differ from the newest row. The first rows are from the first
+  start with this table, so a lesson that landed earlier is live from then on.
+- **Counts:** for a lesson with job names, `lessons.Count` over the merged
+  issues of the lesson's own project (`LessonIssues`). An open proposal gets
+  the count before now and no verdict. A lesson without job names has no
+  counts and is `notLive` or `tooEarly`.
+- **Final:** the first check 90 days or more after the live time counts up to
+  that day and sets `final_at` to it. From then on `SaveLessonResult` changes
+  nothing, so the result outlives its evidence.
+
+A landing or live time, once stored, is not looked up again.
 
 ## The metrics
 

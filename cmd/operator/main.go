@@ -31,6 +31,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/projectglob"
 	"github.com/jonathanwiemers/ai-operator/internal/research"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
+	"github.com/jonathanwiemers/ai-operator/internal/runner"
 	"github.com/jonathanwiemers/ai-operator/internal/webhook"
 )
 
@@ -214,6 +215,7 @@ func main() {
 		CrossRepoPathLimits:    pathLimits,
 		SelfProject:            aiv1.NormalizeProject(selfProject),
 		LessonsOperatorProject: aiv1.NormalizeProject(lessonsOperatorProject),
+		BuiltInPrompts:         runner.BuiltInPrompts(),
 		Version:                version,
 		Research:               researchDB.Host != "",
 		Jobs:                   jobClients != nil,
