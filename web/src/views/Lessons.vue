@@ -2,7 +2,7 @@
 // /lessons: the frame of the Lessons page: the switch of its views
 // (lessonViews), the project filter (?project=namespace/name) and the open
 // view: the open proposals (LessonDecide), the decided ones (LessonResults) or
-// the weekly runs (LessonRuns). It loads the open proposals, which come with
+// the weekly runs (LessonRunList). It loads the open proposals, which come with
 // the numbers of both views and the projects.
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
@@ -16,8 +16,7 @@ import { alertColor } from '../badgeTone'
 import { getLessons, getLooseIssues, getProjects } from '../client'
 import LessonDecide from '../components/LessonDecide.vue'
 import LessonResults from '../components/LessonResults.vue'
-import LessonRunNow from '../components/LessonRunNow.vue'
-import LessonRuns from '../components/LessonRuns.vue'
+import LessonRunList from '../components/LessonRunList.vue'
 import { lessonFromHash, projectFromQuery } from '../lessons'
 import { lessonView, lessonViews, type LessonView } from '../lessonViews'
 import { useResource } from '../live'
@@ -80,12 +79,12 @@ function setProject(v: string) {
 }
 
 // owners are the logins who may act, by project: read once for each project
-// whose proposals or Run now the caller sees but may not use. The Desk knows
-// them from the loose issues queue only; without it the line names no one.
+// whose proposals the caller sees but may not use. The Desk knows them from
+// the loose issues queue only; without it the line names no one.
 const owners = reactive<Record<string, string[]>>({})
 watch(data, () => {
   const seen = rows.value.map((r) => `${r.namespace}/${r.project}`)
-  for (const key of new Set(picked.value ? [...seen, picked.value] : seen)) {
+  for (const key of new Set(seen)) {
     if (owners[key] || projects.value.some((p) => p.canAct && `${p.namespace}/${p.name}` === key)) continue
     owners[key] = []
     const [namespace, name] = key.split('/') as [string, string]
@@ -125,7 +124,6 @@ watch(data, () => {
           data-lessons-project
           @update:model-value="setProject($event as string)"
         />
-        <LessonRunNow v-if="view === 'runs'" :projects="projects" :picked="picked" :owners="owners[picked ?? ''] ?? []" @requested="reload" />
       </template>
     </UDashboardToolbar>
     <UAlert v-if="error" role="alert" :color="alertColor('danger')" variant="subtle" class="mb-3" :description="error" />
@@ -134,7 +132,7 @@ watch(data, () => {
       <div v-if="loading && !data && view !== 'results'" class="empty">Loading…</div>
       <LessonDecide v-if="data && visited.has('decide')" v-show="view === 'decide'" :rows="rows" :projects="projects" :owners="owners" :wanted="linked === 'decide' ? wanted : 0" :reload="reload" />
       <LessonResults v-if="visited.has('results')" v-show="view === 'results'" :project="picked" :wanted="linked === 'results' ? wanted : 0" />
-      <LessonRuns v-if="data && visited.has('runs')" v-show="view === 'runs'" :key="picked ?? ''" :projects="projects" />
+      <LessonRunList v-if="data && visited.has('runs')" v-show="view === 'runs'" :key="picked ?? ''" :projects="projects" @requested="reload" />
     </template>
   </div>
 </template>
