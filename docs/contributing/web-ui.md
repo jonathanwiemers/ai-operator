@@ -885,6 +885,24 @@ There are two filter kinds (decision 8 of
 `USelectMenu` brings Reka UI's combobox and virtualizer: about 28 kB gzipped
 on the Metrics route (see [Bundle budget](#bundle-budget)).
 
+### Views, badges and details
+
+When a tab grows, ask what the new part is:
+
+- **A different job is a view**, in the switch of the tab's toolbar and in
+  `?view=`. Example: handing over issues (*Add issues*) and looking up finished
+  ones (*Done*) are views of their own beside *Queue*.
+- **A different state of the same thing is a badge**, in one list sorted by
+  state. Example: *Needs you*, *Operator on it* and *Working* are badges in
+  *Queue*, not sections with a heading each.
+- **More about one thing is a detail**, which opens in its row. Example: an
+  issue's cause, fixes and *History and chat* open under its title, not in a
+  pane or a view.
+
+So far this applies to the [Loose issues tab](#loose-issues-tab) only (Decision 10
+of [its spec](../specs/desk-loose-issues-views.spec.md)). Other tabs keep their
+layout until a milestone changes them.
+
 ### Theme
 
 *Light*, *Dark* or *Auto* (decision 10 of
@@ -2989,7 +3007,10 @@ a path (decision 13 of the header and tabs milestone).
   *| Decisions | Metrics*, plus [*Loose issues*](#loose-issues-tab) and *Plans* with their
   features (`?tab=plans` without it opens *Milestones*). *Milestones* has a
   *Queue | Issues* view switch (`?view=issues`, `ProjectBoards.vue`; Queue
-  has no `?view=`). *History* (`?tab=history`) holds `ProjectFinishing`,
+  has no `?view=`). *Loose issues* has the views *Queue | Add issues | Done |
+  Pilot* (`?view=add`, `done`, `pilot`; none for Queue). A tab keeps only its
+  own `?view=`: a link to another tab drops it (`projectTabQuery`).
+  *History* (`?tab=history`) holds `ProjectFinishing`,
   then the done milestones, up to 200. The removed tabs
   (`projectTabAliases`): `activity` and `stream` → *Cockpit*;
   `board` → `{ tab: 'milestones', view: 'issues' }`; `projectAlias` also
@@ -3409,43 +3430,68 @@ session. Values: [chart README](../../charts/ai-operator/README.md#plan).
 
 ### Loose issues tab
 
-`?tab=loose` of a project page is `components/LooseIssues.vue`. Its texts and
-the grouping are in `src/looseIssues.ts`, a pure module
-(`test/looseIssues.test.mjs`). From top to bottom:
+`?tab=loose` of a project page is `components/LooseIssues.vue`, the frame: the
+view switch, the status line (`headLine`), who may act, and one view at a time.
+It loads the queue and sends the commands. Why it has views and badges:
+[Views, badges and details](#views-badges-and-details).
 
-| Part | Component |
-| --- | --- |
-| Head line (`headLine`) and who may act | `LooseIssues.vue` |
-| *Needs you*: cards, proposals, the queue's pause | `LooseNeeds.vue` |
-| *The operator is on it*: rows that open | `LooseHandling.vue` |
-| The conversation with the queue's pilot | `LoosePilotChat.vue` |
-| *Working now*, *Up next*, *Finished* | `LooseWork.vue`, on [DataList](#datalist) |
-| *Issues without a milestone* | `LooseOpenIssues.vue`, on DataList |
+| View | `?view=` | Component |
+| --- | --- | --- |
+| *Queue* | none | `LooseQueue.vue`: a `<ul>`, a row per unfinished issue |
+| *Add issues* | `add` | `LooseOpenIssues.vue`, on [DataList](#datalist); helpers in `looseAdd.ts` |
+| *Done* | `done` | `LooseDone.vue`, on DataList |
+| *Pilot* | `pilot` | `LoosePilotChat.vue`: the round and the conversation |
 
-A card and an opened row share `LooseProblemDetails.vue` (summary, fixes,
-facts, questions, History). `LooseItemMenu.vue` is the ⋯ menu of all of them.
+An open row of *Queue* shows `LooseProblemDetails.vue` (summary, fixes, facts,
+questions, *History and chat*), or `LooseProposal.vue` for a proposal.
+`LooseItemMenu.vue` is the ⋯ menu. The texts and the rows are in
+`src/looseIssues.ts`, the views in `src/looseViews.ts`, both pure modules with
+unit tests.
 
-- **Sections.** The server decides them, in one place: `looseState.section` in
-  `internal/ui/loose_state.go`. The web only groups by `section`
-  (`queueNeeds`). Never work out there whether a problem is handed over.
+- **Which view.** `looseView` reads `?view=`; an unknown value, and `pilot`
+  without a pilot, are *Queue*. Switching replaces the URL and drops the hash.
+- **A hash finds its view.** Links from the Inbox and from notifications name no
+  view. `hashView` picks it once per navigation, when the queue is loaded:
+  *Done* for a finished issue, else *Queue*. A live update never changes the
+  view. For *Done* the URL is replaced, so Back leads to the page before the link.
+- **Links to a row.** `looseAnchor` names the element: `#loose-<iid>`,
+  `#loose-0` for the queue itself, `#loose-P<n>` for a proposal; a question
+  has `#prompt-Q<n>`. `useLooseLink.ts` calls the view's `reveal`, then scrolls,
+  once per navigation. *Queue* opens the row of a linked question, *Done* shows
+  enough rows. A link to an issue scrolls to its row and does not open it.
+- **A view stays mounted.** It is mounted when it is first opened and hidden with
+  `v-show` from then on. So *Add issues* reads GitLab only when someone looks at
+  it, and ticks, open rows and half-written answers survive a look at another view.
+- **States come from the server**, in one place: `looseState.section` in
+  `internal/ui/loose_state.go`. The web turns `section` into a badge
+  (`queueBadge`) and only sets *Left by an owner* apart. Never work out there
+  whether a problem is handed over.
+- **Order** (`queueRows`). First the queue's own rows (`ownRows`): the pause or
+  the queue's problem, then the proposals, oldest first. Then *Needs you*, longest
+  waiting first; questions of finished issues; *Left by an owner*; *Operator on
+  it*, next hand-over first and those without a time last; *Working*; *Next*.
+  Ties keep the queue's order.
+- **Open rows.** Only a row with a problem, a question or a proposal opens
+  (`opens`). Rows that need you when the view is first shown start open; a later
+  one does not open by itself. `keepRows` (`keepInView.ts`) keeps the page and
+  the focus in place while rows move.
 - **Two requests.** `getLooseIssues` reads the queue without GitLab and reloads
   on every `task` event. `getLooseOpenIssues` reads up to 5 pages from GitLab, so
   it reloads only when the queue's unfinished issues change, after a command's
   answer, and when the event stream reconnects. `markQueued` hides an issue
-  that was just taken before GitLab is read again. When this request fails, only its part
-  says so, with *Connect GitLab* (`connectGitLab.ts`) on a 409.
-- **Links to a row.** `looseAnchor` names the element: `#loose-<iid>`,
-  `#loose-0` for the queue itself, `#loose-P<n>` for a proposal; a question
-  has `#prompt-Q<n>`. An issue has one anchor, in whichever section it is, so an
-  old link still finds it. `useLooseLink.ts` opens *Finished* or a row and
-  pages to it where needed (`reveal`), then scrolls. It scrolls once more when
-  the conversation above has loaded, unless the reader moved the page.
-- **Badge.** `projectBadges` (`streamTabs.ts`) shows
-  `ProjectDetail.looseNeedsYou`. The server counts it with the same sections
+  that was just taken before GitLab is read again. When this request fails, only
+  *Add issues* says so, with *Connect GitLab* (`connectGitLab.ts`) on a 409.
+- **Which issues can be taken.** `command.LooseRefusal` decides it for the list
+  and for a take: not the operator's tracking issues, the main-red issue or its
+  fix issue.
+- **The tab's badge.** `projectBadges` (`streamTabs.ts`) shows
+  `ProjectDetail.looseNeedsYou`. The server counts it with the same states
   (`needsYou` in `loose_state.go`): handed-over problems no owner left, issues
   with a question, and proposals.
 
-e2e: `loose-issues.spec.ts`, and `desk-tabs.spec.ts` for the badge.
+e2e: `loose-issues.spec.ts` (URLs, links and *Queue*), `loose-add.spec.ts`
+(*Add issues*), `loose-views.spec.ts` (*Done* and *Pilot*), with shared data in
+`loose.ts`; `desk-tabs.spec.ts` for the badge.
 
 ### Agent calls
 

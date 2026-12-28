@@ -50,89 +50,106 @@ with a question for you, and the pilot's proposals. Without a number, nothing
 waits for you. While loose issues run, the title *Loose issues* on the project's
 card in the Overview opens the tab too.
 
-**The first line** says how the queue is doing, for example:
+The tab has four views, each with its own URL:
+
+- **Queue** opens first: what happens with each issue, and what needs you. Its
+  number counts the unfinished issues.
+- **Add issues** has the issues you can still [hand over](#take-issues-in-the-desk).
+- **Done** has what came out of the finished ones.
+- **Pilot** is your [conversation with the queue's pilot](#the-queues-pilot). A
+  queue without a pilot does not show it.
+
+**The status line** beside the views is the same in all four, for example:
 
 ```text
-Running. 2 of 2 slots used, both by held issues. Nothing starts until one is solved or dropped. Round 3 · started 09:12 · 2 of 5 issues · $1.40
+Running. 2 of 2 slots used, both by held issues. Nothing starts until one is solved or dropped.
 ```
 
 It names the state (*Running*, *Paused* or *Frozen*), the used slots out of
-`maxParallel`, why nothing starts, and the pilot's [round](#rounds).
+`maxParallel`, and [why nothing starts](#when-nothing-starts).
 
-**The sections** follow in this order. Each issue is in exactly one of them:
+### What a row says
 
-1. **Needs you** has a card per problem that is handed over to you, or that has
-   a question only you can answer. The card says what is wrong, why, what was
-   tried, and the ways to fix it. A fix is a button where the Desk can do it,
-   else a command or steps by hand. Open proposals of the pilot are here too,
-   with *Accept* and *Reject*. So are the queue's own pause and the problems an
-   owner left alone (*Left by an owner*), which the number does not count.
-   With nothing to do it says "Nothing needs you."
-2. **The operator is on it** has a row per problem you need not act on:
-   - what is wrong, and the pilot's current try, such as "try 2 of 3: rebase,
-     running for 4 min";
-   - what happens next, and when you are asked: "Handed over to you in 1 h
-     20 min if nothing moves";
-   - for a question, when the operator answers it. **Answer now** opens it, so
-     you can answer earlier. *Details* opens the same facts as on a card.
-3. **Working now** has a row per issue in work without a problem: its step, such
-   as "Implementing", or what it waits for, since when if that is known, the
-   merge request, the pipeline's state, and *Live run* while a run is going on.
-4. **Up next** has the issues that wait to start, in their order, with who took
-   them and when.
-5. **Finished (n)** is closed at first. It lists the newest 20 with *Show
-   older*: the merge request, and when the issue merged, or when and why it left.
+*Queue* is one list with one row per unfinished issue. The badge is its state,
+and the second line says what happens. The list is sorted in this order:
 
-The [conversation with the queue's pilot](#the-queues-pilot) is between *The
-operator is on it* and *Working now*. The issues you can still take are at the
-end of the page.
+| Badge | Second line | Order |
+|-------|-------------|-------|
+| *Needs you* | What is wrong, or the question only you can answer | Longest waiting first |
+| *Left by an owner* | What is wrong. The number on the tab does not count it. | As in the queue |
+| *Operator on it* | What is wrong and the pilot's try, such as "Try 2 of 3: rebase, running for 4 min"; or a question and when the operator answers it | Next to be handed over to you first |
+| *Working* | The step, such as "Implementing", or what it waits for: its CI, its review, its merge, a run slot, the usage limit or the operator's next check | As in the queue |
+| *Next* | "1st in line. Taken by ada, 20 min ago" | As in the queue |
 
-An issue in *Working now* can wait for its CI, its review, its turn to merge,
-the operator's next check, a run slot, or the usage limit.
+Beside it are the merge request, the pipeline's state, *Live run* while a run is
+going on, and since when, if that is known.
 
-**The ⋯ menu** of an unfinished issue has **Resume** while it is held, **Drop**,
-and **Merge head**, which merges the head the agent pushed. If you are not one
-of the queue's `ownerSubjects`, the actions are hidden and a note names who may
-act.
+**Click a title to open its row.** Rows with a problem or a question open. You
+see why it is stuck, what was tried, the ways to fix it, and when the problem is
+handed over to you. A fix is a button where the Desk can do it, else a command
+or steps by hand. In an *Operator on it* row you can answer a question before
+the operator does. Rows that need you are open when you come to the tab. A row
+that needs you later moves up but stays closed, so the page does not jump.
+
+**The queue's own rows come first:** a pause with its reason and *Resume the
+queue*, a problem of the queue itself, and each proposal of the pilot with
+*Accept* and *Reject*. A pause by an owner does not count in the tab's number.
+
+**The ⋯ menu** of an issue has **Resume** while it is held, **Drop**, and
+**Merge head**, which merges the head the agent pushed. If you are not one of
+the queue's `ownerSubjects`, the actions are hidden and a note names who may act.
+
+**An empty queue** says "The queue is empty" and names the last finished issue.
+
+### Finished issues
+
+*Done* lists the finished issues, newest first: the merge request, *Merged* or
+*Left* with the reason, and when. It shows 20; *Show older* adds more. A link
+from your Inbox or an old notification to an issue that has finished since opens
+*Done* at its row.
 
 ## Take issues in the Desk
 
-1. Scroll to **Issues without a milestone**, below the sections.
-2. Tick one or more issues. Search narrows the list, and *Select all* ticks the
-   ones you see.
+1. Open **Add issues**.
+2. Tick the issues in the order they should start. Each tick shows its number.
+   Search narrows the list, and *Select all* ticks the ones you see.
 3. Click **Hand to autopilot (n)**.
 
-A toast shows the answer. A refused issue is named with its reason. Each
-taken issue gets the comment "Taken into the loose issues queue by … (position
-3)." It moves to *Up next* and leaves the list. An issue that is already in
-work becomes active at once. Turn on **Show issues in the queue** to see the
-taken ones in the list too, with the badge *in queue*.
+You stay on *Add issues*. A toast shows the answer and names each refused issue
+with its reason; **Show queue** in it leads to what was taken. Each taken issue
+gets the comment "Taken into the loose issues queue by … (position 3)." It shows
+in *Queue* as *Next* and leaves this list. An issue that is already in work
+becomes active at once.
+
+Your ticks stay while you look at another view, and go when you leave the tab.
+An issue in the queue is hidden here. When you search for it, it shows with the
+badge *in queue* and no checkbox. Issues the queue never takes, such as
+`🤖 Loose issues` itself, are not listed.
 
 The Desk reads this list from GitLab with your account. If your account is not
-connected, the list says so: click **Connect GitLab**, log in, and you come back
-to the tab. The sections above need no GitLab, so they also show while GitLab
-does not answer.
+connected, the view says so: click **Connect GitLab**, log in, and you come back
+to it. The other views do not need your GitLab account.
 
 ## When nothing starts
 
-The first line of the tab gives the reason. When several apply, it names the
+The status line gives the reason, in every view. When several apply, it names the
 first of this list:
 
 | The line says | What to do |
 |---------------|------------|
-| "Paused. … Nothing starts while the queue is paused." | Read the card of the queue under *Needs you* or its row under *The operator is on it*. **Resume** ends an owner's pause. |
+| "Paused. … Nothing starts while the queue is paused." | Read the first row in *Queue*: it has the reason. **Resume the queue** ends an owner's pause. |
 | "Frozen … Nothing starts or merges until the default branch is green." | Wait for the fix of the default branch, or fix it. The freeze ends by itself. See [Main health](while-the-agent-works.md#main-health). |
 | "2 of 2 slots used, both by held issues. Nothing starts until one is solved or dropped." | Solve a held issue with one of its fixes, or **Drop** it in its ⋯ menu. |
 | "2 of 2 slots used … The next issue starts when one of these is finished." | Nothing. To run more at a time, raise `maxParallel`. |
 | "No run starts until the usage window resets (14:05)." | Wait until then, or raise the [usage cap](../reference/agents-and-models.md#usage-cap). |
 
 **A held issue keeps its slot.** With `maxParallel: 2`, two held issues stop the
-whole queue. The operator may still solve them itself: look at *The operator is
-on it* first. If one takes too long, drop it, and the next issue starts within a
+whole queue. The operator may still solve them itself: look for
+*Operator on it* first. If one takes too long, drop it, and the next issue starts within a
 poll.
 
-If the line gives no reason but an issue does not run, look at its row in
-*Working now*. "Waits for a run slot" means that the project's other runs use
+If the line gives no reason but an issue does not run, look at its
+*Working* row. "Waits for a run slot" means that the project's other runs use
 all of [`maxConcurrentRuns`](../reference/agentproject.md#other-spec-fields), or
 that no node has room.
 
@@ -240,19 +257,19 @@ stuck queue issues, red CI after the fix rounds, stalled runs and holds. It
 posts its assessment on the `🤖 Loose issues` issue and answers the queue's
 owners.
 
-**In the Desk.** On the [Loose issues tab](#read-the-loose-issues-tab), below
-*The operator is on it*, type into *Message the queue's pilot…* and send with
-Ctrl+Enter (Cmd+Enter on a Mac). Accept or reject its proposals under *Needs
-you*. Only the queue's `ownerSubjects` may write; others read "Read-only: only
+**In the Desk.** On the [Loose issues tab](#read-the-loose-issues-tab), open
+**Pilot**, type into *Message the queue's pilot…* and send with Ctrl+Enter
+(Cmd+Enter on a Mac). The view also shows the [round](#rounds) and links the
+pilot's task. Accept or reject its proposals in their rows in *Queue*. Only the queue's `ownerSubjects` may write; others read "Read-only: only
 the queue's owners can message the pilot."
 
 **The conversation.** Your messages and the pilot's answers show right under
-the text box, newest first. The tab shows 20 entries; *Show older* at the
+the text box, newest first. The view shows 20 entries; *Show older* at the
 bottom loads more. After you send a message, a typing indicator shows until
 the answer arrives, for at most five minutes. The pilot answers knowing the
 queue's current state, for example why an issue is held.
 
-Accept, Reject and answers to a card's question show as one short line, not
+Accept, Reject and answers to a row's question show as one short line, not
 as a command:
 
 - "You accepted P3" and "You rejected P3".
@@ -260,10 +277,8 @@ as a command:
 - "failed: …" at the end of the line, with the first sentence of the reason,
   when the operator refuses the command.
 
-**History of a problem.** The card of an issue's problem has a *History* button,
-and so has its row under *The operator is on it* once you open it. It opens the
-issue's thread in place, and a second click closes it. The thread
-shows, newest first, the issue's events since it got stuck (holds, runs,
+**History of a problem.** Talk about one issue in its row: open it in *Queue* and
+click *History and chat*. A second click closes the thread. It shows, newest first, the issue's events since it got stuck (holds, runs,
 reviews and the pilot's actions) and the chat about it. Owners write to the
 pilot about the issue in its text box; the pilot gets the issue's facts with
 the message. *Show older* loads more. The thread lasts while the problem is open.
@@ -338,9 +353,8 @@ round. Its budget, [`pilot.maxBudgetUSD`](../reference/agentproject.md#specpilot
 counts per round. When it is used up, the pilot says so until the next round
 starts.
 
-The tab's first line and the tracking issue show the current round, for example
-"Round 3 · started 09:12 · 2 of 5 issues · $1.40". The tracking issue gives
-the time in UTC.
+*Pilot* shows the current round, for example "Round 3, started 09:12. 2 of 5
+issues, $1.40." The tracking issue shows it too, with the time in UTC.
 
 ## Switch it off
 

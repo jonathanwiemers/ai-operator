@@ -2666,11 +2666,12 @@ titles were stored, with at most 5 GitLab reads per poll.
 there is no write route besides the chat route:
 
 - `GET …/loose-issues` (`looseIssues`) is the queue, read from the cluster
-  only. `loose_state.go` decides each issue's section, what an active one does
+  only. `loose_state.go` decides each issue's state (`section`), what an active one does
   or waits for, and why nothing starts; `loose_tries.go` adds the pilot's try,
   what comes next and when a problem is handed over.
 - `GET …/loose-issues/open` (`looseOpenIssues`) is the open issues without a
-  milestone, read from GitLab with the user's token.
+  milestone that the queue may take (`command.LooseRefusal`, which a take asks
+  too), read from GitLab with the user's token.
 
 Whether a problem is handed over is only read there. When it will be, comes
 from the clock the operator itself uses, `IdleSince` in

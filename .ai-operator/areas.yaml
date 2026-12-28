@@ -159,7 +159,9 @@ areas:
       - internal/controller/loose*.go
       - internal/ui/loose*.go
       - web/src/components/Loose*.vue
-      - web/src/looseIssues.ts
+      - web/src/loose*.ts
+      - web/src/useLooseLink.ts
+      - internal/command/loose.go
       - api/v1alpha1/agentproject_looseissues_types.go
 
   - name: Helm chart

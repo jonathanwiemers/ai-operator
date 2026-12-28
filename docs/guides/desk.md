@@ -210,7 +210,7 @@ A project page has the tabs *Milestones | History | Cockpit | Decisions | Metric
 - **Cockpit**: the stream of all the project's milestones. On top is a [*Where it stands*](#where-it-stands) card for every milestone that waits for you, each under the milestone's name, answered there.
   *Talk to the pilot* opens that milestone's Cockpit, which has the message box; the project page has none.
   Below come a line per running issue that links to its milestone, a search, and one [feed of steps](#the-feed), newest first, each with its milestone chip.
-- **Loose issues**: the [queue of issues without a milestone](loose-issues.md#read-the-loose-issues-tab) by section: what needs you, what the operator is on, what runs, what is next and what is finished. The number on the tab counts what waits for you.
+- **Loose issues**: the [queue of issues without a milestone](loose-issues.md#read-the-loose-issues-tab) in four views: *Queue*, one list with a badge per state and what needs you on top, *Add issues*, *Done* and *Pilot*. The number on the tab counts what waits for you.
 - **Decisions**: the [decisions](decisions.md) of all milestones, or of the one you pick in the *Milestone* select.
 - **Metrics**: what the project's agent calls cost, with its lines of code.
 - **Plans**: the project's [plans](write-a-milestone.md#draft-it-in-the-desk) and *New plan* for this project; a [plan's decisions](write-a-milestone.md#answer-the-agents-decisions) have a wizard.

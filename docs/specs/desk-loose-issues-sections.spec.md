@@ -21,7 +21,9 @@ builds on [You are asked only when the operator is stuck](asked-only-when-stuck.
 
 ## Decisions
 
-- **D6, layout.** One page with the sections *Needs you*, *The operator is on
+- **D6, layout.** *Replaced by Decisions 1 and 3 of
+  [one view per job, and the queue is one list](desk-loose-issues-views.spec.md).*
+  One page with the sections *Needs you*, *The operator is on
   it*, *Working now*, *Up next*, *Finished*, and the issues to hand over below.
   Rejected: a board with columns, which has no room for the summary and is
   hard to use on a phone; the old table with more columns.
