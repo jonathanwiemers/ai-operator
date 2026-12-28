@@ -462,7 +462,11 @@ func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, 
 				if st == lane && mainRetryRuns(ctx, gl, spec, mh, coord.Status.Pilot) {
 					events = slices.DeleteFunc(events, func(ev aiv1.PilotEvent) bool { return strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix) })
 				}
-				events = append(events, explainEvents(spec, st, coord, tasks, events, metav1.NewTime(r.now()))...)
+				var red int64
+				if st == lane && mh != nil {
+					red = mh.IssueIID
+				}
+				events = append(events, explainEvents(spec, st, coord, tasks, events, red, metav1.NewTime(r.now()))...)
 				err = r.wakePilot(ctx, st, coord, events, tasks)
 			}
 			if err == nil {

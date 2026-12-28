@@ -34,6 +34,8 @@ type SummaryInput struct {
 	Exits []aiv1.PauseExit
 	// Workflow has the command prefix and the labels.
 	Workflow aiv1.WorkflowSpec
+	// Branch: the problem is the red default branch itself, on its issue.
+	Branch bool
 	// Loose: the problem is in the loose issues queue.
 	Loose bool
 	// Limits says why the pilot could not look into it, if it could not.
@@ -136,6 +138,9 @@ func (in SummaryInput) ref() string { return fmt.Sprintf("#%d", in.Entry.IssueII
 // what names the issue with its title. For the milestone the operator's
 // reason names the issues of a cycle or a companion.
 func (in SummaryInput) what() string {
+	if in.Branch {
+		return fmt.Sprintf("The default branch is red (%s).", in.ref())
+	}
 	kind := in.Entry.Kind
 	subject := "The milestone"
 	switch title := clip(in.Facts.Issue.Title, maxTitle); {

@@ -180,6 +180,12 @@ type MainHealthStatus struct {
 	// IssueIID is the open issue that reports the red default branch.
 	// +optional
 	IssueIID int64 `json:"issueIID,omitempty"`
+	// OwnersUntold: that issue was opened without mentioning the owners, as
+	// a managing pilot looks after the default branch, and no hand-over
+	// comment told them since. They are mentioned on the issue once no
+	// problem in status.problems follows the branch any more.
+	// +optional
+	OwnersUntold bool `json:"ownersUntold,omitempty"`
 	// ReportedJobs are the failing jobs the issue reports last.
 	// +optional
 	ReportedJobs []string `json:"reportedJobs,omitempty"`

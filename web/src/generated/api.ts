@@ -1403,6 +1403,14 @@ export interface MainHealthStatus {
    */
   issueIID?: number /* int64 */;
   /**
+   * OwnersUntold: that issue was opened without mentioning the owners, as
+   * a managing pilot looks after the default branch, and no hand-over
+   * comment told them since. They are mentioned on the issue once no
+   * problem in status.problems follows the branch any more.
+   * +optional
+   */
+  ownersUntold?: boolean;
+  /**
    * ReportedJobs are the failing jobs the issue reports last.
    * +optional
    */

@@ -36,9 +36,10 @@ func explainSource(source string) bool { return strings.HasPrefix(source, "event
 // explainEvents are the events that ask pilot coord to explain the problems of
 // st that are handed over without a summary of it. None while another event
 // about the problem (of events, those of this poll, or handed over before)
-// is not assessed or its summary not taken: that is the explanation.
-func explainEvents(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, events []aiv1.PilotEvent, now metav1.Time) []aiv1.PilotEvent {
-	rec := problemRecord{spec: spec, st: st, pilot: coord, tasks: tasks, tries: pilotTries(coord), now: now}
+// is not assessed or its summary not taken: that is the explanation. red is the
+// issue of the red default branch if st drives it, else 0.
+func explainEvents(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, events []aiv1.PilotEvent, red int64, now metav1.Time) []aiv1.PilotEvent {
+	rec := problemRecord{spec: spec, st: st, pilot: coord, tasks: tasks, tries: pilotTries(coord), redIssue: red, lane: red != 0, now: now}
 	ps := cmp.Or(coord.Status.Pilot, &aiv1.PilotStatus{})
 	open := rec.open()
 	var out []aiv1.PilotEvent
@@ -82,6 +83,8 @@ func (p problemRecord) explainEvent(e aiv1.ProblemStatus) aiv1.PilotEvent {
 	ev := aiv1.PilotEvent{Key: explainKey(e), IssueIID: e.IssueIID, LastLook: true}
 	what := "the milestone"
 	switch {
+	case p.isRed(e.IssueIID) && e.Kind == string(aiv1.PauseMainRed):
+		what = fmt.Sprintf("the red default branch (#%d)", e.IssueIID)
 	case e.IssueIID != 0:
 		what = fmt.Sprintf("#%d", e.IssueIID)
 	case p.st.Spec.Type == aiv1.TaskTypeQueue:

@@ -254,11 +254,11 @@ func TestExplanationOfAMilestone(t *testing.T) {
 	st.Status.Problems = []aiv1.ProblemStatus{{Kind: string(aiv1.PauseCycle), OpenedAt: *paused, LastProgressAt: *paused, HandedOverAt: before(time.Minute), HandedOverFor: aiv1.HandOverNoProgress,
 		Summary: &aiv1.ProblemSummary{What: "A cycle.", By: aiv1.SummaryByOperator, Fixes: []aiv1.ProblemFix{{Text: "Resume", Command: "/agent resume"}}}}}
 	now := metav1.NewTime(handOverNow)
-	evs := explainEvents(spec, st, coord, nil, nil, now)
+	evs := explainEvents(spec, st, coord, nil, nil, 0, now)
 	if len(evs) != 1 || evs[0].Key != explainKey(st.Status.Problems[0]) || !strings.Contains(evs[0].Text, "the milestone") || !strings.Contains(evs[0].Text, "(`/agent resume`)") {
 		t.Fatalf("events %+v", evs)
 	}
-	if evs := explainEvents(spec, st, coord, nil, []aiv1.PilotEvent{{Key: "stalled/1"}}, now); len(evs) != 0 {
+	if evs := explainEvents(spec, st, coord, nil, []aiv1.PilotEvent{{Key: "stalled/1"}}, 0, now); len(evs) != 0 {
 		t.Fatalf("another look of this poll explains it: %+v", evs)
 	}
 	q := aiv1.Prompt{PostedAt: &now, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, Key: "event/" + evs[0].Key + "@1"}}

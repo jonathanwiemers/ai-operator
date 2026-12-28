@@ -525,3 +525,42 @@ func TestAssessPromptWithPastCases(t *testing.T) {
 		t.Errorf("without past cases:\n%s", p)
 	}
 }
+
+// An assessment without a prompt mentions the owners only where no hand-over
+// of the problem follows.
+func TestAssessmentCommentMentionsOnlyWithoutAutopilot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env      func(t *testing.T) *pilotEnv
+		tracking int64
+		mentions int
+	}{
+		"autopilot": {func(t *testing.T) *pilotEnv {
+			e := newAssessEnv(t, "")
+			task := e.task(t)
+			task.Spec.Autopilot = true
+			if err := e.k8s.Update(context.Background(), &task); err != nil {
+				t.Fatal(err)
+			}
+			return e
+		}, 5, 0},
+		"queue": {func(t *testing.T) *pilotEnv {
+			return newQueuePilotEnv(t, func(p *aiv1.AgentTask) {
+				p.Spec.Autopilot, p.Spec.Owners, p.Spec.Source.PilotMessages = true, []string{"alice"}, nil
+				p.Spec.Source.PilotEvents = []aiv1.PilotEvent{{Key: "stuck/421/abc123", IssueIID: 421, Request: 1, Text: "Autopilot holds #421: CI is red"}}
+			})
+		}, 7, 0},
+		"neither": {func(t *testing.T) *pilotEnv { return newAssessEnv(t, "") }, 5, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := tc.env(t)
+			e.engine.err = errors.New("engine crashed")
+			if _, err := e.r.Step(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			notes := botNotes(e.gl, tc.tracking)
+			if len(notes) != 1 || !strings.Contains(notes[0], "🧭 **Assessment:**") || strings.Count(notes[0], "cc @alice") != tc.mentions {
+				t.Fatalf("want one comment with %d mentions: %q", tc.mentions, notes)
+			}
+		})
+	}
+}

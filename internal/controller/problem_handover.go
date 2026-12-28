@@ -27,8 +27,10 @@ func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 		return ""
 	case e.HandedOverAt != nil:
 		return e.HandedOverFor
-	case e.LeftByOwner, ap.Phase == aiv1.AutopilotPaused && ap.PauseKind == aiv1.PauseOwner:
+	case e.LeftByOwner, ap.Phase == aiv1.AutopilotPaused && ap.PauseKind == aiv1.PauseOwner && !p.isRed(e.IssueIID):
 		return ""
+	case e.Kind == string(aiv1.PauseMainRed) && !p.isRed(e.IssueIID) && (p.redElsewhere || p.redOpen()):
+		return "" // it waits for the default branch, whose own entry is handed over
 	}
 	news := func(cause time.Time) bool { return e.OwnerActedAt == nil || cause.After(e.OwnerActedAt.Time) }
 	t := p.triesOf(e)

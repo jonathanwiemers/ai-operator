@@ -23,8 +23,8 @@ func (r *AgentProjectReconciler) newProblemRecord(spec aiv1.AgentProjectSpec, mh
 	tasks map[int64]*aiv1.AgentTask, waits []problem.Wait) problemRecord {
 	rec := problemRecord{spec: spec, st: st, pilot: pilot, tasks: tasks, waits: waits, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
 		now: metav1.NewTime(r.now().Truncate(time.Second))} // as the API server stores it
-	if rec.mainRed {
-		rec.redIssue = mh.IssueIID
+	if mh != nil {
+		rec.redIssue, rec.redJobs = mh.IssueIID, mh.FailedJobs
 	}
 	if pilot != nil {
 		rec.tries = pilotTries(pilot)
@@ -105,8 +105,52 @@ type problemRecord struct {
 	tries     map[string]aiv1.PilotTries
 	waits     []problem.Wait
 	mainRed   bool
-	redIssue  int64 // the issue of the red default branch
-	now       metav1.Time
+	redIssue  int64    // the issue of the red default branch, until it is green
+	redJobs   []string // its failed jobs
+	lane      bool     // st drives the red default branch, and its pilot looks at it
+	// redElsewhere: the lane's record has the entry of the red default branch.
+	redElsewhere bool
+	now          metav1.Time
+}
+
+// managesRed reports whether pilot (nil: none) looks after the default branch
+// for lane, the milestone that drives it, and acts on its own there. Not with
+// pilot.escalateAfter 0: a branch that nothing moves would never be handed
+// over, so its issue mentions the owners at once.
+func managesRed(spec aiv1.AgentProjectSpec, lane, pilot *aiv1.AgentTask) bool {
+	if lane == nil || pilot == nil || !lane.Spec.Autopilot || spec.Pilot.EscalateAfterOf() <= 0 || spec.Pilot.AutonomyOf(pilot) != aiv1.PilotManaged {
+		return false
+	}
+	ap := lane.Status.Autopilot
+	return ap != nil && ap.Phase != aiv1.AutopilotOff && ap.Phase != aiv1.AutopilotDone && ap.TrackingIssueIID != 0
+}
+
+// hasProblem reports whether st has an entry for issue iid.
+func hasProblem(st *aiv1.AgentTask, iid int64) bool {
+	return st != nil && slices.ContainsFunc(st.Status.Problems, func(e aiv1.ProblemStatus) bool { return e.IssueIID == iid })
+}
+
+// redOpen reports whether the red default branch is a problem of st itself, on
+// its issue: a managing pilot looks after it, so the issue mentions nobody.
+// Once open it stays until the branch is green, also when the pilot stops or
+// goes: someone has to hear of it. Without pilot.escalateAfter it goes, and
+// tellOfUntoldRed mentions the owners.
+func (p problemRecord) redOpen() bool {
+	ap := p.st.Status.Autopilot
+	return p.lane && p.redIssue != 0 && p.spec.Pilot.EscalateAfterOf() > 0 && ap != nil && ap.Phase != aiv1.AutopilotOff && ap.Phase != aiv1.AutopilotDone &&
+		(hasProblem(p.st, p.redIssue) || managesRed(p.spec, p.st, p.pilot))
+}
+
+// isRed reports whether the problem of iid is the red default branch itself.
+func (p problemRecord) isRed(iid int64) bool { return iid != 0 && iid == p.redIssue && p.redOpen() }
+
+// kind is the kind of iid's problem: that of the red default branch, unless
+// something is wrong with its fix.
+func (p problemRecord) kind(iid int64) string {
+	if p.isRed(iid) && !p.troubled(iid) {
+		return string(aiv1.PauseMainRed)
+	}
+	return problem.Kind(p.st, p.tasks[iid], iid)
 }
 
 // next are the entries as of now: those of the open problems, which keep
@@ -126,7 +170,7 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 		if !known {
 			e = aiv1.ProblemStatus{IssueIID: iid, OpenedAt: p.now, LastProgressAt: p.now}
 		}
-		e.Kind = problem.Kind(p.st, p.tasks[iid], iid)
+		e.Kind = p.kind(iid)
 		h := p.progressHash(iid)
 		if e.Kind != was.Kind || runsOf(h) != runsOf(e.ProgressHash) {
 			e.LeftByOwner = false
@@ -149,13 +193,17 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 }
 
 // open are the issues with a problem, 0 for the milestone or queue: what
-// problem.Open finds, and the active issues whose task is blocked or stalled.
+// problem.Open finds, the active issues whose task is blocked or stalled, and
+// the red default branch (redOpen).
 func (p problemRecord) open() []int64 {
 	ap := p.st.Status.Autopilot
 	if ap == nil || ap.Phase == aiv1.AutopilotOff || p.st.Spec.Type != aiv1.TaskTypeQueue && !p.st.Spec.Autopilot {
 		return nil
 	}
 	out := problem.Open(p.st)
+	if p.redOpen() {
+		out = append(out, p.redIssue)
+	}
 	for _, it := range p.items() {
 		if t := p.tasks[it.IID]; it.State == aiv1.AutopilotItemActive && t != nil && (t.Status.Blocked != nil || isStalled(t)) {
 			out = append(out, it.IID)
@@ -184,7 +232,7 @@ func (p problemRecord) noProblem(iid int64, known bool) bool {
 	if iid == 0 {
 		return problem.NoneOfItsOwn(ap)
 	}
-	if !waitEnds(p.tasks[iid]) {
+	if p.isRed(iid) || !waitEnds(p.tasks[iid]) {
 		return false
 	}
 	return !known || heldItem(ap, iid) == nil && !(paused && ap.PausedFor == iid)
@@ -238,6 +286,10 @@ func taskMoves(t *aiv1.AgentTask) bool {
 func (p problemRecord) progressHash(iid int64) string {
 	var b, runs strings.Builder
 	p.writeTries(&b, iid)
+	if p.isRed(iid) {
+		// Not the branch's head either, but the tries on it.
+		fmt.Fprintf(&b, "red tries %d\n", triesOn(p.tries, problemKey(0, string(aiv1.PauseMainRed)), iid).Seq)
+	}
 	items := p.items()
 	if iid == 0 {
 		// Not the default branch's head: other work moves it all the time.

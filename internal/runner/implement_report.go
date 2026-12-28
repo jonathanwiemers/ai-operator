@@ -91,8 +91,8 @@ func (run *implementRun) report(ctx context.Context) error {
 	}
 	// The owners are mentioned where the answer is wanted: questions on the
 	// issue, by the operator's comments of their prompts, everything else on
-	// the MR. On autopilot nobody is: it merges what reaches review, and its
-	// pause on the tracking issue mentions them for the rest.
+	// the MR. On autopilot nobody is: it merges what reaches review, and the
+	// hand-over comment on the tracking issue mentions them for the rest.
 	toReview := !needsInput && !waitForCI && !pending && !run.checkpointHead && !nothingPushed
 	var mrMention string
 	switch {
@@ -162,9 +162,9 @@ func (run *implementRun) report(ctx context.Context) error {
 }
 
 // reportNothingPushed says on the issue why it stays out of review. The
-// owners are mentioned as for a question, never on autopilot: its pause
-// mentions them. A failed comment only costs the issue note, the MR report
-// says it too.
+// owners are mentioned as for a question, never on autopilot: the
+// hand-over comment mentions them if the operator gets stuck. A failed comment
+// only costs the issue note, the MR report says it too.
 func (run *implementRun) reportNothingPushed(ctx context.Context, text string) {
 	r, task, spec := run.r, run.task, run.spec
 	body := "🤖 " + text

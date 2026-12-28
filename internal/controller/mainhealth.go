@@ -40,15 +40,16 @@ const (
 //	green                         -> green (closes the main-red issue)
 //	red, new pipeline             -> retrying: its failed jobs are retried
 //	green after the retry         -> flaky: one issue per job
-//	red after the retry           -> red: the main-red issue, the owners pinged
+//	red after the retry           -> red: the main-red issue, the owners pinged unless quiet
 //
 // A canceled pipeline is retried once and reported if canceled again
 // (checkCanceled). The status changes only when every step succeeded, so a
 // failed one is repeated on the next check. With autoFixFlaky, a flaky issue goes to the
 // agent at its second occurrence, into the milestone of lane (nil: none), or
-// into the loose issues queue of Queue task queue (nil: off).
+// into the loose issues queue of Queue task queue (nil: off). quiet: a new
+// main-red issue mentions nobody (redHandedOver).
 func (r *AgentProjectReconciler) syncMainHealth(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	lane, queue *aiv1.AgentTask) error {
+	lane, queue *aiv1.AgentTask, quiet bool) error {
 	if spec.MainHealth.Disabled {
 		var kept *aiv1.MainHealthStatus
 		if cur := project.Status.MainHealth; cur != nil && len(cur.FlakyFixes) > 0 {
@@ -77,7 +78,7 @@ func (r *AgentProjectReconciler) syncMainHealth(ctx context.Context, gl gitlab.A
 		return err
 	}
 	st := cur.DeepCopy()
-	if err := r.checkMainHealth(ctx, gl, spec, project.Status.BotUserID, proj.DefaultBranch, ps, st); err != nil {
+	if err := r.checkMainHealth(ctx, gl, spec, project.Status.BotUserID, proj.DefaultBranch, ps, st, quiet); err != nil {
 		return err
 	}
 	if spec.MainHealth.AutoFixFlaky && cur.State == aiv1.MainHealthRetrying && st.State == aiv1.MainHealthFlaky {
@@ -123,7 +124,7 @@ func (r *AgentProjectReconciler) freshMainHealth(spec aiv1.AgentProjectSpec, st 
 }
 
 // checkMainHealth checks ps, the newest finished pipelines of branch.
-func (r *AgentProjectReconciler) checkMainHealth(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, bot int64, branch string, ps []gitlab.Pipeline, st *aiv1.MainHealthStatus) error {
+func (r *AgentProjectReconciler) checkMainHealth(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, bot int64, branch string, ps []gitlab.Pipeline, st *aiv1.MainHealthStatus, quiet bool) error {
 	mh, glProject := spec.MainHealth, spec.GitLab.Project
 	// Skipped and canceled pipelines say nothing about the branch: the
 	// newest one that does counts.
@@ -166,7 +167,7 @@ func (r *AgentProjectReconciler) checkMainHealth(ctx context.Context, gl gitlab.
 				return fmt.Errorf("closing issue #%d: %w", st.IssueIID, err)
 			}
 		}
-		st.IssueIID, st.ReportedJobs, st.AutoFixIssueIID = 0, nil, 0
+		st.IssueIID, st.ReportedJobs, st.AutoFixIssueIID, st.OwnersUntold = 0, nil, 0, false
 		if retried {
 			setState(aiv1.MainHealthFlaky)
 		} else {
@@ -197,7 +198,7 @@ func (r *AgentProjectReconciler) checkMainHealth(ctx context.Context, gl gitlab.
 	}
 	st.RetriedJobIDs = nil
 	if *mh.Issue && (st.IssueIID == 0 || !slices.Equal(st.ReportedJobs, st.FailedJobs)) {
-		if err := r.reportMainRed(ctx, gl, spec, bot, branch, p, jobs, st); err != nil {
+		if err := r.reportMainRed(ctx, gl, spec, bot, branch, p, jobs, st, quiet); err != nil {
 			return err
 		}
 	}
@@ -206,8 +207,8 @@ func (r *AgentProjectReconciler) checkMainHealth(ctx context.Context, gl gitlab.
 }
 
 // reportMainRed opens the main-red issue, or comments on it when the
-// failing jobs changed. Only a new issue pings the owners.
-func (r *AgentProjectReconciler) reportMainRed(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, bot int64, branch string, p gitlab.Pipeline, jobs []gitlab.Job, st *aiv1.MainHealthStatus) error {
+// failing jobs changed. Only a new issue pings the owners, unless quiet.
+func (r *AgentProjectReconciler) reportMainRed(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, bot int64, branch string, p gitlab.Pipeline, jobs []gitlab.Job, st *aiv1.MainHealthStatus, quiet bool) error {
 	glProject := spec.GitLab.Project
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n🚑 `%s` is red: pipeline %s at `%s`, failing jobs %s.\n", mainRedMarker, branch, p.WebURL, p.SHA, someJobs(st.FailedJobs))
@@ -235,16 +236,56 @@ func (r *AgentProjectReconciler) reportMainRed(ctx context.Context, gl gitlab.AP
 			return fmt.Errorf("commenting on issue #%d: %w", st.IssueIID, err)
 		}
 	} else {
-		if spec.Notify.Wants(aiv1.NotifyMainRed) {
-			b.WriteString(notify.Mention(notify.Resolve("", spec.Workflow.CommandPrefix, spec.Notify.Users, r.DefaultOwners)))
+		if !quiet {
+			b.WriteString(r.mainRedMention(spec))
 		}
 		is, err := gl.CreateIssue(ctx, glProject, gitlab.CreateIssueOptions{Title: title, Description: b.String(), Labels: "ai-generated," + mainRedLabel})
 		if err != nil {
 			return fmt.Errorf("creating the main-red issue: %w", err)
 		}
-		st.IssueIID = is.IID
+		st.IssueIID, st.OwnersUntold = is.IID, quiet
 	}
 	st.ReportedJobs = st.FailedJobs
+	return nil
+}
+
+// mainRedMention mentions the project's owners, if notify.events wants it.
+func (r *AgentProjectReconciler) mainRedMention(spec aiv1.AgentProjectSpec) string {
+	if !spec.Notify.Wants(aiv1.NotifyMainRed) {
+		return ""
+	}
+	return notify.Mention(notify.Resolve("", spec.Workflow.CommandPrefix, spec.Notify.Users, r.DefaultOwners))
+}
+
+// redHandedOver reports whether a red default branch is a problem that pilot,
+// the lane's, works on, and whose hand-over comment can mention the owners.
+func redHandedOver(spec aiv1.AgentProjectSpec, lane, pilot *aiv1.AgentTask) bool {
+	return managesRed(spec, lane, pilot) && len(lane.Spec.Owners) > 0 && spec.Notify.Wants(aiv1.NotifyAutopilotPaused)
+}
+
+// tellOfUntoldRed mentions the owners on the main-red issue that was opened
+// without (ownersUntold), once no problem of records follows the red default
+// branch any more: its milestone is done or off the autopilot, or
+// pilot.escalateAfter is 0 now. A hand-over comment settles it too.
+func (r *AgentProjectReconciler) tellOfUntoldRed(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec, records []problemRecord) error {
+	mh := project.Status.MainHealth
+	if mh == nil || !mh.OwnersUntold || mh.IssueIID == 0 {
+		return nil
+	}
+	for _, rec := range records {
+		for _, e := range rec.st.Status.Problems {
+			if e.IssueIID == mh.IssueIID {
+				mh.OwnersUntold = e.NoteURL == ""
+				return nil
+			}
+		}
+	}
+	if m := r.mainRedMention(spec); m != "" {
+		if _, err := gl.CreateIssueNote(ctx, spec.GitLab.Project, mh.IssueIID, "🚑 The default branch is still red, and the operator does not follow it up any more."+m); err != nil {
+			return fmt.Errorf("mentioning the owners on the main-red issue #%d: %w", mh.IssueIID, err)
+		}
+	}
+	mh.OwnersUntold = false
 	return nil
 }
 
@@ -358,10 +399,7 @@ func (r *AgentProjectReconciler) reportCanceled(ctx context.Context, gl gitlab.A
 			return err
 		}
 		if is == nil {
-			desc := mainCanceledMarker + "\n" + line
-			if spec.Notify.Wants(aiv1.NotifyMainRed) {
-				desc += notify.Mention(notify.Resolve("", spec.Workflow.CommandPrefix, spec.Notify.Users, r.DefaultOwners))
-			}
+			desc := mainCanceledMarker + "\n" + line + r.mainRedMention(spec) // no problem follows it
 			title := fmt.Sprintf("⏹️ `%s`: pipeline canceled twice", branch)
 			if _, err := gl.CreateIssue(ctx, glProject, gitlab.CreateIssueOptions{Title: title, Description: desc, Labels: "ai-generated," + mainCanceledLabel}); err != nil {
 				return fmt.Errorf("creating the main-canceled issue: %w", err)

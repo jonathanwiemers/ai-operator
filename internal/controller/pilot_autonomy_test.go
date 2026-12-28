@@ -283,8 +283,31 @@ func TestPilotManagedSaysWhenItHasNothingToRun(t *testing.T) {
 	e.proposeFor(1, "event/a", aiv1.PilotAction{Tool: "merge", IssueIID: 1})
 	e.reconcile()
 	notes := botNotesSince(e, tracking, seen)
-	if len(notes) != 1 || !strings.Contains(notes[0], "proposed nothing the operator runs") || !strings.HasSuffix(notes[0], "cc @alice") {
-		t.Fatalf("its assessment pinged nobody, so this does: %q", notes)
+	if len(notes) != 1 || !strings.Contains(notes[0], "proposed nothing the operator runs") || strings.Contains(notes[0], "cc @") {
+		t.Fatalf("it says so and mentions nobody: %q", notes)
+	}
+}
+
+// Without the autopilot no hand-over follows, so the comment mentions them.
+func TestProposalWithNothingToRunMentionsWithoutAutopilot(t *testing.T) {
+	e := newManagedEnv(t)
+	tracking := e.autopilot().TrackingIssueIID
+	st, coord, project := e.task(specTaskName), e.pilot(), e.project()
+	coord.Status.Pilot = &aiv1.PilotStatus{Proposed: []aiv1.PilotProposal{{Summary: "merge it", Source: "event/a", Trigger: 1, Quiet: true,
+		Actions: []aiv1.PilotAction{{Tool: "merge", IssueIID: 1}}}}}
+	for phase, want := range map[aiv1.AutopilotPhase]int{aiv1.AutopilotOff: 1, aiv1.AutopilotRunning: 0} {
+		seen := len(botComments(e, tracking))
+		st := st.DeepCopy()
+		st.Status.Autopilot.Phase = phase
+		e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) { s.Pilot = coord.Status.Pilot.DeepCopy() })
+		pilot := e.pilot()
+		if _, err := e.r.postProposals(e.ctx, e.gl, &project, project.Spec.WithDefaults(), st, &pilot, tracking); err != nil {
+			t.Fatal(err)
+		}
+		notes := botNotesSince(e, tracking, seen)
+		if len(notes) != 1 || strings.Count(notes[0], "cc @alice") != want {
+			t.Errorf("%s: want %d mentions: %q", phase, want, notes)
+		}
 	}
 }
 

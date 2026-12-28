@@ -3730,6 +3730,13 @@ spec:
                       branch.
                     format: int64
                     type: integer
+                  ownersUntold:
+                    description: |-
+                      OwnersUntold: that issue was opened without mentioning the owners, as
+                      a managing pilot looks after the default branch, and no hand-over
+                      comment told them since. They are mentioned on the issue once no
+                      problem in status.problems follows the branch any more.
+                    type: boolean
                   pipelineID:
                     format: int64
                     type: integer

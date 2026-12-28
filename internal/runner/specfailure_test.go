@@ -97,7 +97,7 @@ func (e *specFailEnv) trackingNote(t *testing.T) string {
 	return notes[0].Body
 }
 
-func TestSpecRunFailingOnGitLabIsRetriedAndPings(t *testing.T) {
+func TestSpecRunFailingOnGitLabIsRetriedWithoutAPing(t *testing.T) {
 	e := newSpecFailEnv(t, nil)
 	e.gl.CreateIssueError = timeoutErr("/projects/group%2Fapp/issues")
 	run := e.step(t, &planEngine{})
@@ -105,10 +105,13 @@ func TestSpecRunFailingOnGitLabIsRetriedAndPings(t *testing.T) {
 		t.Fatalf("a GitLab timeout is an outside failure: %+v", run)
 	}
 	body := e.trackingNote(t)
-	for _, want := range []string{"🤖 Planning failed", "creating issue", "plans again at 2026-10-26 12:30 UTC (`lifecycle.infraRetryAfter`), once", "cc @alice"} {
+	for _, want := range []string{"🤖 Planning failed", "creating issue", "plans again at 2026-10-26 12:30 UTC (`lifecycle.infraRetryAfter`), once"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the tracking comment misses %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, "cc @") {
+		t.Fatalf("the operator plans again, so nobody is mentioned:\n%s", body)
 	}
 }
 

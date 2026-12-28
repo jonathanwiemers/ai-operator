@@ -604,3 +604,144 @@ func TestMainHealthCanceledKeepsTheNewest(t *testing.T) {
 		t.Fatalf("the status keeps the newest %d, got %+v", maxCanceled, st.Canceled)
 	}
 }
+
+// pilotRed is a milestone whose default branch turned red for good, with its
+// main-red issue. setup changes the pilot before.
+func pilotRed(t *testing.T, setup func(e *projectEnv)) (*projectEnv, *gitlab.Issue) {
+	t.Helper()
+	e := newManagedEnv(t)
+	e.setNotify(aiv1.NotifySpec{Users: []string{"alice"}})
+	e.setMainHealth(aiv1.MainHealthSpec{RetryFailedJobs: new(false)})
+	setup(e)
+	e.later(time.Minute)
+	e.gl.AddPipeline("red1", "main", "failed", coverageJob())
+	e.later(aiv1.DefaultMainHealthInterval)
+	red := e.issuesWith(mainRedLabel)
+	if len(red) != 1 {
+		t.Fatalf("%d main-red issues", len(red))
+	}
+	return e, red[0]
+}
+
+func TestMainRedIssueMentionsWithoutAManagingPilot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup    func(e *projectEnv)
+		mentions bool
+	}{
+		"managing": {func(*projectEnv) {}, false},
+		"stopped":  {func(e *projectEnv) { e.gl.AddNote(e.tracking(), alice, "/pilot stop") }, true},
+		"propose": {func(e *projectEnv) {
+			e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Pilot.Autonomy = aiv1.PilotPropose })
+		}, true},
+		"no time limit": {noEscalation, true},
+		"no autopilot":  {func(e *projectEnv) { e.gl.Milestones[0].Description = "/agent spec\n/agent owners @alice" }, true},
+		"hand-overs mention nobody": {func(e *projectEnv) {
+			e.setNotify(aiv1.NotifySpec{Users: []string{"alice"}, Events: []aiv1.NotifyEvent{aiv1.NotifyMainRed}})
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, is := pilotRed(t, tc.setup)
+			if got := strings.Contains(is.Description, "cc @alice"); got != tc.mentions || e.mainHealth().OwnersUntold == tc.mentions {
+				t.Fatalf("mention %t, want %t; %+v", got, tc.mentions, e.mainHealth())
+			}
+		})
+	}
+}
+
+// noEscalation turns off the hand-over of what nothing moves.
+func noEscalation(e *projectEnv) {
+	e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Pilot.EscalateAfter = &metav1.Duration{} })
+}
+
+// The time limit goes, or the pilot stops and then the limit goes, while the
+// branch is red: no hand-over is sure to come, so the owners hear at once.
+func TestRedMainWithoutATimeLimitMentionsLate(t *testing.T) {
+	for name, stop := range map[string]bool{"managing": false, "stopped": true} {
+		t.Run(name, func(t *testing.T) {
+			e, is := pilotRed(t, func(*projectEnv) {})
+			if stop {
+				e.gl.AddNote(e.tracking(), alice, "/pilot stop")
+				e.later(time.Minute)
+			}
+			noEscalation(e)
+			for range 5 {
+				e.later(time.Hour)
+			}
+			if got := botComments(e, is.IID); len(got) != 1 || !strings.HasSuffix(got[0], "cc @alice") || e.mainHealth().OwnersUntold {
+				t.Fatalf("one late mention: %q", got)
+			}
+		})
+	}
+}
+
+func TestRedMainFixedInTimeMentionsNobody(t *testing.T) {
+	e, is := pilotRed(t, func(*projectEnv) {})
+	e.later(time.Hour)
+	e.gl.AddPipeline("green", "main", "success")
+	e.later(aiv1.DefaultMainHealthInterval)
+	e.later(3 * time.Hour)
+	if is.State != "closed" || strings.Contains(is.Description, "cc @") || e.mainHealth().OwnersUntold {
+		t.Fatalf("fixed: %s %+v", is.State, e.mainHealth())
+	}
+	for _, body := range e.mentions() {
+		if strings.Contains(body, "efault branch") {
+			t.Fatalf("nobody needs to hear of it:\n%s", body)
+		}
+	}
+}
+
+func TestRedMainIsMentionedOnceAtItsHandOver(t *testing.T) {
+	e, is := pilotRed(t, func(*projectEnv) {})
+	for range 8 {
+		e.ranPilot(pilotTaskName)
+		e.later(30 * time.Minute)
+	}
+	e.wantHandOver("nothing moved", specTaskName, is.IID, aiv1.HandOverNoProgress)
+	// Its autopilot goes later: they know already.
+	e.gl.Milestones[0].Description = "/agent spec\n/agent owners @alice"
+	e.later(time.Minute)
+	e.later(time.Minute)
+	n := 0
+	for _, body := range e.mentions() {
+		if strings.Contains(body, "efault branch is") {
+			n++
+		}
+	}
+	if n != 1 || strings.Contains(is.Description, "cc @") || e.mainHealth().OwnersUntold {
+		t.Fatalf("%d mentions of the red branch, want 1:\n%s", n, strings.Join(e.mentions(), "\n---\n"))
+	}
+}
+
+// The milestone leaves the autopilot before it handed the red branch over.
+func TestRedMainWithoutItsMilestoneMentionsLate(t *testing.T) {
+	e, is := pilotRed(t, func(*projectEnv) {})
+	e.gl.Milestones[0].Description = "/agent spec\n/agent owners @alice"
+	e.gl.NoteErrors = map[int64]error{is.IID: &gitlab.Error{StatusCode: 500, Method: "POST", Path: "notes"}}
+	e.gl.Clock = e.gl.Clock.Add(time.Minute)
+	_, _ = e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "shop"})
+	if !e.mainHealth().OwnersUntold {
+		t.Fatal("a failed comment is tried again")
+	}
+	e.gl.NoteErrors = nil
+	for range 3 {
+		e.later(time.Minute)
+	}
+	if got := botComments(e, is.IID); len(got) != 1 || !strings.Contains(got[0], "still red") || !strings.HasSuffix(got[0], "cc @alice") {
+		t.Fatalf("one late mention: %q", got)
+	}
+}
+
+// No problem follows a pipeline that was canceled twice.
+func TestCanceledTwiceMentionsWithAManagingPilot(t *testing.T) {
+	e := newManagedEnv(t)
+	e.setNotify(aiv1.NotifySpec{Users: []string{"alice"}})
+	e.gl.AddPipeline("base", "main", "success")
+	e.later(aiv1.DefaultMainHealthInterval)
+	pid := e.gl.AddPipeline("sha9", "main", "canceled")
+	e.later(aiv1.DefaultMainHealthInterval)
+	e.gl.SetPipelineStatus(pid, "canceled")
+	e.later(aiv1.DefaultMainHealthInterval)
+	if got := e.issuesWith(mainCanceledLabel); len(got) != 1 || !strings.Contains(got[0].Description, "cc @alice") {
+		t.Fatalf("reported with a mention: %+v", got)
+	}
+}

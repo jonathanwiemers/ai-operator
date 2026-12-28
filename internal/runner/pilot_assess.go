@@ -96,7 +96,12 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 			}
 		}
 		if body != "" {
-			note := "🧭 **Assessment:** " + what + "\n\n" + body + notify.Mention(task.Spec.Owners)
+			note := "🧭 **Assessment:** " + what + "\n\n" + body
+			// On autopilot and in the loose issues queue the hand-over of the
+			// problem mentions the owners.
+			if !task.Spec.Autopilot {
+				note += notify.Mention(task.Spec.Owners)
+			}
 			if _, err := gl.CreateIssueNote(ctx, spec.GitLab.Project, task.Spec.Issue.IID, note); err != nil {
 				failed = fmt.Errorf("posting the assessment of %s: %w", e.Key, err)
 				continue

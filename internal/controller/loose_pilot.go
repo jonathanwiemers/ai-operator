@@ -203,7 +203,7 @@ func (r *AgentProjectReconciler) syncQueuePilot(ctx context.Context, gl gitlab.A
 		func() error {
 			stalls := r.stallEvidenceOf(ctx, gl, spec, qt, coord, issues, tasks)
 			events := pilotEvents(spec, project.Status.MainHealth, gitLabLimitedUntil(project, r.now()), qt, issues, tasks, false, stalls, coord.Status.Pilot, r.now())
-			events = append(events, explainEvents(spec, qt, coord, tasks, events, metav1.NewTime(r.now()))...)
+			events = append(events, explainEvents(spec, qt, coord, tasks, events, 0, metav1.NewTime(r.now()))...)
 			return r.wakePilot(ctx, qt, coord, events, tasks)
 		},
 		func() error {

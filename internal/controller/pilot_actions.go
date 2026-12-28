@@ -159,11 +159,11 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 		}
 		if len(valid) == 0 {
 			log.FromContext(ctx).Info("the pilot proposed nothing the operator can run", "task", coord.Name, "actions", notes)
-			// The pilot manages, yet this needs an owner: its assessment did
-			// not ping them. The hand-over of a problem does.
+			// Its assessment did not ping the owners. On autopilot and in the
+			// loose issues queue the hand-over of the problem does.
 			if fromRun && p.Quiet && !slices.ContainsFunc(own, func(q aiv1.PilotProposal) bool { return q.Source == p.Source }) {
 				mention := ""
-				if promptMentions(spec, st, aiv1.Prompt{Source: aiv1.PromptSource{Kind: aiv1.PromptProposal, IssueIID: p.Trigger, Key: p.Source}}, st.Status.Problems) {
+				if ap := st.Status.Autopilot; ap == nil || ap.Phase == aiv1.AutopilotOff {
 					mention = notify.Mention(st.Spec.Owners)
 				}
 				bodies = append(bodies, fmt.Sprintf("🧭 The pilot proposed nothing the operator runs: %s\n\n%s%s",

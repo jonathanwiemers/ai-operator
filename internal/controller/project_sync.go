@@ -449,8 +449,12 @@ type mainHealthPhase struct {
 
 func (ph mainHealthPhase) run(ctx context.Context) {
 	r, gl, project, spec, lane := ph.r, ph.gl, ph.project, ph.spec, ph.lane
+	var pilot *aiv1.AgentTask
+	if lane != nil {
+		pilot = ph.pilots[lane.Spec.Milestone.IID]
+	}
 	// The Queue task is looked up: syncQueueTask runs in the autopilot phase.
-	if err := r.syncMainHealth(ctx, gl, project, spec, lane, ph.findQueueTask()); err != nil {
+	if err := r.syncMainHealth(ctx, gl, project, spec, lane, ph.findQueueTask(), redHandedOver(spec, lane, pilot)); err != nil {
 		ph.errs = append(ph.errs, fmt.Errorf("main health: %w", err))
 	}
 }
@@ -549,14 +553,21 @@ func (ph pilotPhase) run(ctx context.Context) {
 	// of this poll are known.
 	var records []problemRecord
 	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
-		records = append(records, r.newProblemRecord(spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks, ph.waits[iid]))
+		rec := r.newProblemRecord(spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks, ph.waits[iid])
+		rec.lane = rec.st == lane
+		records = append(records, rec)
 	}
 	if qt := ph.queueTask; qt != nil {
 		records = append(records, r.newProblemRecord(spec, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks, nil))
 	}
-	for _, rec := range records {
-		if err := r.syncProblems(ctx, rec); err != nil {
+	recorded := true
+	for i := range records {
+		// The lane is the oldest milestone at work: its record comes first.
+		rec := &records[i]
+		rec.redElsewhere = !rec.lane && rec.redIssue != 0 && hasProblem(lane, rec.redIssue)
+		if err := r.syncProblems(ctx, *rec); err != nil {
 			ph.errs = append(ph.errs, err)
+			recorded = false
 		}
 	}
 	// The prompts' GitLab comments, once answers have their outcome.
@@ -595,6 +606,11 @@ func (ph pilotPhase) run(ctx context.Context) {
 	// their comments.
 	for _, rec := range records {
 		if err := r.tellOwners(ctx, gl, project, rec); err != nil {
+			ph.errs = append(ph.errs, err)
+		}
+	}
+	if recorded { // else an entry may be missing
+		if err := r.tellOfUntoldRed(ctx, gl, project, spec, records); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}

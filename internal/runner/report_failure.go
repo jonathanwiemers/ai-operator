@@ -35,21 +35,26 @@ func (r *Runner) reportFailure(ctx context.Context, gl gitlab.API, spec aiv1.Age
 	body := fmt.Sprintf("🤖 The agent run failed:\n\n```\n%s\n```\n\n", r.failureText(runErr))
 	// The operator retries an infra failure once per run request.
 	retry := block == aiv1.BlockInfra && task.Spec.Source.InfraRetry != task.Spec.RunRequest
+	next := "waits for you"
+	if task.Spec.Autopilot {
+		next = "the operator works on it"
+	}
 	switch {
 	case retry:
 		body += fmt.Sprintf("The cause is outside the issue, so it is blocked (`%sinfra`) and the operator starts one new run at %s (`lifecycle.infraRetryAfter`). To try earlier, ",
 			wf.BlockedReasonPrefix, timefmt.UTCMinute(r.now().Add(spec.Lifecycle.InfraRetryAfter.Duration)))
 	case block == aiv1.BlockInfra:
-		body += fmt.Sprintf("This was the automatic retry, so the issue stays blocked (`%sinfra`) and waits for you. Once the cause is fixed, ", wf.BlockedReasonPrefix)
+		body += fmt.Sprintf("This was the automatic retry, so the issue stays blocked (`%sinfra`) and %s. Once the cause is fixed, ", wf.BlockedReasonPrefix, next)
 	case block != "":
-		body += fmt.Sprintf("The issue is blocked (`%s%s`) and waits for you. To try again, ", wf.BlockedReasonPrefix, block)
+		body += fmt.Sprintf("The issue is blocked (`%s%s`) and %s. To try again, ", wf.BlockedReasonPrefix, block, next)
 	default:
 		body += "To try again, "
 	}
 	body += fmt.Sprintf("%s (or move the issue back to `%s`).", r.steer(spec, task, fmt.Sprintf("comment `%s retry`", wf.CommandPrefix), "ask for a new run"), wf.ReadyLabel)
-	// On autopilot the pause on the tracking issue mentions the owners; a
-	// blocked issue does not pause it, and pings once it waits for a human.
-	if block != "" && !retry && spec.Notify.Wants(aiv1.NotifyBlocked) || block == "" && spec.Notify.Wants(aiv1.NotifyFailed) && !task.Spec.Autopilot {
+	// On autopilot and in the loose issues queue nobody is mentioned: the
+	// operator works on it, and its hand-over comment mentions the owners if
+	// it gets stuck. Elsewhere a blocked issue pings once it waits for a human.
+	if !task.Spec.Autopilot && (block != "" && !retry && spec.Notify.Wants(aiv1.NotifyBlocked) || block == "" && spec.Notify.Wants(aiv1.NotifyFailed)) {
 		body += notify.Mention(task.Spec.Owners)
 	}
 	if saved := r.run.checkpointText(); saved != "" {
@@ -105,8 +110,9 @@ func (r *Runner) reportSpecFailure(ctx context.Context, gl gitlab.API, spec aiv1
 		return
 	}
 	body := fmt.Sprintf("🤖 Planning failed:\n\n```\n%s\n```\n\n", r.failureText(runErr))
+	retry := block == aiv1.BlockInfra && task.Spec.Source.InfraRetry != task.Spec.RunRequest
 	switch {
-	case block == aiv1.BlockInfra && task.Spec.Source.InfraRetry != task.Spec.RunRequest:
+	case retry:
 		body += fmt.Sprintf("The cause is outside the plan, so the operator plans again at %s (`lifecycle.infraRetryAfter`), once.",
 			timefmt.UTCMinute(r.now().Add(spec.Lifecycle.InfraRetryAfter.Duration)))
 	case block == aiv1.BlockInfra:
@@ -114,8 +120,9 @@ func (r *Runner) reportSpecFailure(ctx context.Context, gl gitlab.API, spec aiv1
 	default:
 		body += "To plan again, change the milestone's spec."
 	}
-	// No autopilot pause covers planning: the owners hear of it here.
-	if spec.Notify.Wants(aiv1.NotifyFailed) {
+	// No hand-over covers planning: the owners hear of it here, once the
+	// operator does not plan again by itself.
+	if !retry && spec.Notify.Wants(aiv1.NotifyFailed) {
 		body += notify.Mention(task.Spec.Owners)
 	}
 	body += r.run.markdown(out.CostUSD)

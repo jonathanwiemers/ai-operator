@@ -59,7 +59,7 @@ func (p problemRecord) explain(e *aiv1.ProblemStatus, was aiv1.ProblemStatus) {
 
 // ownSummary explains e from the operator's facts.
 func (p problemRecord) ownSummary(e aiv1.ProblemStatus, limits string) *aiv1.ProblemSummary {
-	return problem.Summarize(problem.SummaryInput{Entry: e, Facts: p.facts(e.IssueIID), Reason: p.reason(e), Waits: p.waits,
+	return problem.Summarize(problem.SummaryInput{Entry: e, Branch: p.isRed(e.IssueIID) && e.Kind == string(aiv1.PauseMainRed), Facts: p.facts(e.IssueIID), Reason: p.reason(e), Waits: p.waits,
 		Exits: problem.Exits(e.Kind), Workflow: p.spec.Workflow, Loose: p.st.Spec.Type == aiv1.TaskTypeQueue, Limits: limits, Asks: len(p.openPrompts(e)) > 0})
 }
 
@@ -85,7 +85,8 @@ func (p problemRecord) facts(iid int64) problem.Facts {
 }
 
 // reason is the text of what e is about: its hold, the pause over it, its
-// task's block or stall, else the open question.
+// task's block or stall, the failed jobs of the red default branch, else the
+// open question.
 func (p problemRecord) reason(e aiv1.ProblemStatus) string {
 	ap, t := p.st.Status.Autopilot, p.tasks[e.IssueIID]
 	if h := heldItem(ap, e.IssueIID); h != nil {
@@ -100,6 +101,9 @@ func (p problemRecord) reason(e aiv1.ProblemStatus) string {
 	if t != nil && isStalled(t) {
 		c := meta.FindStatusCondition(t.Status.Conditions, aiv1.ConditionStalled)
 		return fmt.Sprintf("%s (stalled since %s)", stallAge.ReplaceAllString(c.Message, ""), timefmt.UTCMinute(c.LastTransitionTime.Time))
+	}
+	if p.isRed(e.IssueIID) && len(p.redJobs) > 0 {
+		return "failed jobs of its last pipeline: " + problem.JobList(p.redJobs)
 	}
 	if qs := p.openPrompts(e); len(qs) > 0 {
 		return qs[0].Question
