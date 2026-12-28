@@ -1,5 +1,5 @@
 import { plural, type Tone } from './format.ts'
-import type { LessonEvidence, LessonFigure, LessonProject, LessonRow, LessonsView } from './generated/views'
+import type { LessonEvidence, LessonFigure, LessonRow, LessonsView } from './generated/views'
 
 // The Lessons page (R5 and R7 of the milestone "Lessons"): the proposals'
 // words, their figures, the pages of the list and the #lesson-<id> anchors.
@@ -86,41 +86,25 @@ export function lessonFromHash(hash: string): number {
   return Number(/^#lesson-([1-9]\d{0,15})$/.exec(hash)?.[1] ?? 0)
 }
 
-// maxFindPages is how far a link looks for its proposal by itself.
-const maxFindPages = 10
+// pageSize is how many lessons a page of Results has. The server makes one
+// longer, up to 200, only on the way to the lesson asked for.
+const pageSize = 20
 
-// further: the pages after view may hold the proposal id. The decided ones
-// come by descending id, and the cursor is the last one's.
-export const further = (view: Pick<LessonsView, 'older'>, id: number): boolean => !!view.older && id > 0 && id < Number(view.older)
-
-export interface LessonPages extends LessonsView {
-  // pages is how many pages rows holds.
-  pages: number
-}
-
-// loadLessons reads the first pages of the list as one view, and more of
-// them until it holds the proposal wanted (0: none), at most maxFindPages.
-// A reload reads them all again: a decision moves a proposal between pages.
-export async function loadLessons(read: (before?: string) => Promise<LessonsView>, pages: number, wanted: number): Promise<LessonPages> {
+// loadLessons reads pages of Results as one view until it has at least that
+// many rows and the lesson wanted (0: none), as long as that one is still to
+// come: a longer page without it was cut. A reload reads them all again: a new
+// verdict moves a lesson between pages.
+export async function loadLessons(read: (before?: string) => Promise<LessonsView>, least: number, wanted: number): Promise<LessonsView> {
   let view = await read()
-  const out: LessonPages = { ...view, pages: 1 }
-  const has = () => out.rows.some((r) => r.id === wanted)
-  while (view.older && (out.pages < pages || (out.pages < maxFindPages && !has() && further(view, wanted)))) {
+  const out = { ...view }
+  const further = () => view.rows.length > pageSize && wanted > 0 && !out.rows.some((r) => r.id === wanted)
+  while (view.older && (out.rows.length < least || further())) {
     view = await read(view.older)
     const seen = new Set(out.rows.map((r) => r.id))
     out.rows = [...out.rows, ...view.rows.filter((r) => !seen.has(r.id))]
     out.older = view.older
-    out.pages++
   }
   return out
-}
-
-// nextRunText is when a project's next run comes, given its relative time.
-export function nextRunText(p: Pick<LessonProject, 'enabled' | 'running' | 'nextRun'>, now: number, rel: (iso: string, now: number) => string): string {
-  if (p.running) return 'A run is going'
-  if (!p.enabled) return 'Lessons are off (spec.lessons.enabled)'
-  if (!p.nextRun) return 'The first run is not planned yet'
-  return Date.parse(p.nextRun) <= now ? 'Next run is due' : `Next run ${rel(p.nextRun, now)}`
 }
 
 // whoMayAct names who may do what ("accept or dismiss") when the caller may
@@ -147,16 +131,4 @@ export function acceptEffect(r: Pick<LessonRow, 'target' | 'project'>, takes: bo
     merge:
       'The agents implement it. If the loose issues queue is on there and takes issues from you, it merges by itself once its pipeline is green and its review is clean, without a second approval. Otherwise the merge waits for a person.',
   }
-}
-
-// runNow is the Run now button for the picked project, with why it is
-// disabled or what it does.
-export function runNow(projects: readonly LessonProject[], picked: string | null, owners: readonly string[], me: string): { enabled: boolean; hint: string } {
-  const p = projects.find((q) => `${q.namespace}/${q.name}` === picked)
-  if (!p) return { enabled: false, hint: 'Pick one project to run its lessons now.' }
-  if (!p.canAct) return { enabled: false, hint: whoMayAct('run lessons now', owners, me) }
-  if (!p.enabled) return { enabled: false, hint: `Lessons are off for ${p.name} (spec.lessons.enabled).` }
-  if (!p.canRun) return { enabled: false, hint: `Run now needs the Desk chat, which is off for ${p.name} or for you.` }
-  if (p.running) return { enabled: false, hint: 'A run is already requested or going.' }
-  return { enabled: true, hint: `Look back over ${p.name} now. The run still needs evidence from 3 milestones.` }
 }

@@ -52,14 +52,9 @@ interface PilotRow {
 
 export const server = (view: LooseIssues = looseIssues): Server => ({ view, needsYou: 0, viewStatus: 200, open: { status: 200, json: { issues: looseOpenIssues } }, openReads: 0, replies: [], posts: [], problems: [], pilotPosts: [], pilotStatus: 200, pilotChat: [], thread421: looseThread421() })
 
-// serve answers the page's requests from s, at width.
-export async function serve(page: Page, baseURL: string | undefined, s: Server, width = 1280) {
-  const origin = new URL(baseURL ?? '').origin
-  await page.setViewportSize({ width, height: 900 })
-  await page.clock.install({ time: now })
-  page.on('pageerror', (err) => s.problems.push(err.message))
-  // A scripted event stream; __change sends a change event (a sync).
-  await page.addInitScript(() => {
+// fakeEvents scripts the event stream; __change sends a change event (sync).
+export const fakeEvents = (page: Page) =>
+  page.addInitScript(() => {
     const w = window as unknown as { __change: () => void; EventSource: unknown }
     class FakeEventSource extends EventTarget {
       readyState = 0
@@ -77,6 +72,14 @@ export async function serve(page: Page, baseURL: string | undefined, s: Server, 
     }
     w.EventSource = FakeEventSource
   })
+
+// serve answers the page's requests from s, at width.
+export async function serve(page: Page, baseURL: string | undefined, s: Server, width = 1280) {
+  const origin = new URL(baseURL ?? '').origin
+  await page.setViewportSize({ width, height: 900 })
+  await page.clock.install({ time: now })
+  page.on('pageerror', (err) => s.problems.push(err.message))
+  await fakeEvents(page)
   await page.route((url) => url.protocol !== 'data:' && url.protocol !== 'blob:' && url.origin !== origin, (r) => r.abort('blockedbyclient'))
   await page.route('**/api/v1/**', async (r) => {
     const req = r.request()

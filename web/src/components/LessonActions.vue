@@ -15,15 +15,16 @@ import { useBackClose } from '../ui/useBackClose'
 // LessonActions: Accept and Dismiss of an open proposal, for an owner. Accept
 // asks first (D1170-P1): with the loose issues queue on, this click is the
 // only human approval of the change. Results and refusals are toasts, as the
-// buttons are gone once the list reloads. opened tells the page to keep this
-// mounted from then on: a live reload may show the proposal as decided while
-// the dialog is open or the answer is on its way.
+// buttons are gone once the list reloads. opened tells the view to keep this
+// mounted until closed or decided: a live reload may no longer list the
+// proposal while the dialog is open or the answer is on its way.
 const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'))
 const props = defineProps<{ row: LessonRow }>()
-const emit = defineEmits<{ opened: []; decided: [] }>()
+const emit = defineEmits<{ opened: []; closed: []; decided: [] }>()
 const [accepting, dismissing, sending, checking] = [ref(false), ref(false), ref(false), ref(false)]
-useBackClose(accepting)
-useBackClose(dismissing)
+const onClose = () => void (sending.value || emit('closed'))
+useBackClose(accepting, { onClose })
+useBackClose(dismissing, { onClose })
 const reason = ref('')
 const toast = useToast()
 const long = 15_000

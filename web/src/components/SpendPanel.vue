@@ -16,19 +16,22 @@ import DataList, { type DataListColumn } from '../ui/DataList.vue'
 import ModelBar from './ModelBar.vue'
 import StatTile from './StatTile.vue'
 import {
-  avgCost,
   kindLines,
   per100Notes,
+  companionMark,
+  companionNote,
+  checkpointsLine,
+  checkpointsNote,
+  stepLinesLine,
+} from '../callNotes'
+import {
+  avgCost,
   avgTokens,
   barColors,
   callCost,
   childLabel,
   childRef,
-  companionMark,
-  companionNote,
   childScope,
-  checkpointsLine,
-  checkpointsNote,
   conflictRunLabel,
   costSourceLabel,
   kindModel,
@@ -48,7 +51,6 @@ import {
   spendCrumbs,
   spendLocation,
   spendTokenLabel,
-  stepLinesLine,
   tokenBreakdown as tokenTitle,
   spendUSD,
   subagentRoles,

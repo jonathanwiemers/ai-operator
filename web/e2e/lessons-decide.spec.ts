@@ -1,0 +1,149 @@
+// To decide of the Lessons page (LessonDecide.vue, LessonActions.vue): Accept
+// and Dismiss with their dialogs, the non-owner's view, the plain text and the
+// warning about hidden characters. Run with npm run e2e.
+import { expect, test } from '@playwright/test'
+import { change, hidden, lessons } from './fixtures/lessons'
+import { journeyAt } from './journey'
+import { axe, card, expectNumbers, ids, open, tab } from './lessons'
+import { sync } from './loose'
+
+test('an owner accepts one proposal and dismisses another; both leave the Inbox@1280', journeyAt(1280), async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons')
+  await expectNumbers(page, 'To decide 3', 'Results 48')
+  const inboxLink = page.getByRole('link', { name: /^Inbox/ }).first()
+  await expect(inboxLink).toContainText('3')
+
+  await card(page, 103).locator('[data-lesson-accept]').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('This opens an issue in shop,')
+  await expect(dialog).toContainText('there is no second approval')
+  expect(s.posts, 'nothing is sent before the confirmation').toEqual([])
+  await dialog.locator('[data-lesson-accept-confirm]').click()
+  await expect(page.getByText('Accepted: issue #512 is open', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open #512' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/512')
+  await expect(card(page, 103)).toHaveCount(0)
+  await expect(card(page, 102), 'the focus moves on to the next one').toBeFocused()
+
+  await card(page, 102).locator('[data-lesson-dismiss]').click()
+  await dialog.getByLabel('Reason (optional)').fill('We do this already.')
+  await dialog.locator('[data-lesson-dismiss-confirm]').click()
+  await expect(card(page, 102)).toHaveCount(0)
+  expect(s.posts).toEqual(['/projects/team-a/shop/lessons/103/accept', '/projects/team-a/shop/lessons/102/dismiss'])
+  expect(s.bodies).toEqual([{}, { reason: 'We do this already.' }])
+
+  await expectNumbers(page, 'To decide 1', 'Results 50')
+  await tab(page, 'Results').click()
+  await expect(card(page, 103)).toHaveAttribute('data-lesson-state', 'accepted')
+  await expect(card(page, 103).getByRole('link', { name: '#512' })).toBeVisible()
+  await expect(card(page, 103).locator('[data-lesson-accept]')).toHaveCount(0)
+  await expect(card(page, 102)).toHaveAttribute('data-lesson-state', 'dismissed')
+  await expect(card(page, 102).locator('[data-lesson-reason]')).toHaveText('Reason: We do this already.')
+
+  // The rail's count follows without a live event; the Inbox has the last one.
+  await expect(inboxLink).toContainText('1')
+  await inboxLink.click()
+  await expect(page.locator('main [data-inbox-kind="lesson"]')).toHaveCount(1)
+  expect(s.problems).toEqual([])
+})
+
+test('the order, the plain text and the evidence links@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons')
+  await expect(card(page, 103)).toBeVisible()
+  expect(await ids(page)).toEqual([103, 102, 101])
+
+  const pre = card(page, 103).locator('[data-lesson-change]')
+  expect(await pre.textContent()).toBe(change)
+  await expect(pre.locator('img, strong, h2')).toHaveCount(0)
+  expect(await pre.evaluate((e) => e.scrollWidth - e.clientWidth), 'the long line wraps').toBe(0)
+  await expect(card(page, 103).locator('[data-lesson-metric]')).toHaveText('Should improve Blocking review findings per issue')
+  await expect(card(page, 101).locator('[data-lesson-metric]')).toHaveCount(0)
+  await expect(card(page, 103).getByRole('link', { name: '%13' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/milestones/13')
+  await expect(card(page, 103).getByRole('link', { name: '#281' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/281')
+  expect(s.problems).toEqual([])
+})
+
+test("another project's proposals have no buttons but name who may act@1280", async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons')
+  await expect(card(page, 101).locator('[data-lesson-who]')).toHaveText("Only the project's owners may accept or dismiss: ada, bob.")
+  await expect(card(page, 101).getByRole('button')).toHaveCount(0)
+  await expect(card(page, 103).getByRole('button')).toHaveCount(2)
+  expect(s.problems).toEqual([])
+})
+
+test('Accept with the queue off, and for the operator@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons', { take: false })
+  const dialog = page.getByRole('dialog')
+  await card(page, 102).locator('[data-lesson-accept]').click()
+  await expect(dialog).toContainText("the operator's own project, not in shop")
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await card(page, 103).locator('[data-lesson-accept]').click()
+  await expect(dialog).toContainText('The merge then waits for a person.')
+  await dialog.locator('[data-lesson-accept-confirm]').click()
+  await expect(page.getByText("The project's loose issues queue is off.", { exact: true })).toBeVisible()
+  expect(s.posts).toEqual(['/projects/team-a/shop/lessons/103/accept'])
+  expect(s.problems).toEqual([])
+})
+
+test('a refused Accept shows the reason of the server@1280', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/lessons', { refuse: { status: 409, error: 'the proposal is already decided' } })
+  await card(page, 103).locator('[data-lesson-accept]').click()
+  await page.locator('[data-lesson-accept-confirm]').click()
+  await expect(page.getByText('the proposal is already decided', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('Accept without a GitLab connection offers to connect@1280', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/lessons', { refuse: { status: 409, error: 'connect your GitLab account first', login: '/oauth2/gitlab/login' } })
+  await card(page, 103).locator('[data-lesson-accept]').click()
+  await page.locator('[data-lesson-accept-confirm]').click()
+  await expect(page.getByRole('link', { name: 'Connect GitLab' })).toHaveAttribute('href', '/oauth2/gitlab/login?return=%2Flessons%23lesson-103')
+})
+
+test('a reload during Accept keeps the dialog until the answer@1280', async ({ page, baseURL }) => {
+  let answered = () => {}
+  const hold = new Promise<void>((resolve) => (answered = resolve))
+  const s = await open(page, baseURL, '/lessons', { hold })
+  await card(page, 103).locator('[data-lesson-accept]').click()
+  await page.locator('[data-lesson-accept-confirm]').click()
+  await expect.poll(() => s.posts.length).toBe(1)
+  // The live event reads the list again: the claim is in it, so To decide no
+  // longer has the proposal, but its dialog waits for the answer.
+  await sync(page)
+  await expectNumbers(page, 'To decide 2', 'Results 49')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  answered()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('Accepted: issue #512 is open', { exact: true })).toBeVisible()
+  await expect(card(page, 103)).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+test('hidden characters of a proposal are written out with a warning@1280', async ({ page, baseURL }) => {
+  const rows = lessons.rows.map((r) => (r.id === 103 ? { ...r, change: hidden } : r))
+  const s = await open(page, baseURL, '/lessons', { view: { ...lessons, rows } })
+  await expect(card(page, 103).locator('[data-lesson-change]')).toHaveText('Add a test.\\u{202E}\\u{E0041}')
+  await expect(card(page, 103).locator('[data-lesson-hidden]')).toContainText('normally invisible')
+  await expect(card(page, 102).locator('[data-lesson-hidden]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+for (const width of [375, 1280]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the dialogs are green in axe in ${colorScheme}@${width}`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ colorScheme })
+      const s = await open(page, baseURL, '/lessons', { width })
+      for (const action of ['accept', 'dismiss']) {
+        await card(page, 103).locator(`[data-lesson-${action}]`).click()
+        await expect(page.locator(`[data-lesson-${action}-confirm]`)).toBeEnabled()
+        // The dialog fades in; a colour half way is no finding.
+        await page.getByRole('dialog').evaluate((e) => Promise.allSettled(e.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => undefined))
+        await axe(page, '[role="dialog"]')
+        if (action === 'accept') await page.screenshot({ path: `e2e-results/lessons-accept-${colorScheme}-${width}.png` })
+        await page.getByRole('button', { name: 'Cancel' }).click()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+      }
+      expect(s.problems).toEqual([])
+    })
+  }
+}

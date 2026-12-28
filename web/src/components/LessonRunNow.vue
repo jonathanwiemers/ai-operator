@@ -8,7 +8,7 @@ import { primaryButton } from '../badgeTone'
 import { runLessons } from '../client'
 import { errorMessage } from '../format'
 import type { LessonProject } from '../generated/views'
-import { runNow } from '../lessons'
+import { runNow } from '../lessonRuns'
 
 // LessonRunNow asks the operator for a lessons run of the picked project. It
 // is disabled with its reason in the tooltip.

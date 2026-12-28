@@ -3,7 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import { relTime } from '../format'
 import type { LessonProject } from '../generated/views'
-import { nextRunText } from '../lessons'
+import { nextRunText } from '../lessonRuns'
 import { useNow } from '../live'
 import RelTime from './RelTime.vue'
 

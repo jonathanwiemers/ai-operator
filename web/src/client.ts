@@ -300,10 +300,12 @@ export function getDependencies(project?: string): Promise<DependenciesView> {
   return get<DependenciesView>(project ? `/dependencies?project=${encodeURIComponent(project)}` : '/dependencies')
 }
 
-// getLessons: GET /lessons, a page of the lessons proposals of every project,
-// or of one (namespace/name); before is the older cursor of a page.
-export function getLessons(project?: string, before?: string): Promise<LessonsView> {
-  return get<LessonsView>(`/lessons?${new URLSearchParams({ ...(project && { project }), ...(before && { before }) })}`)
+// getLessons: GET /lessons, a view of the lessons proposals of every project,
+// or of one (namespace/name). Results has pages: before is the older cursor of
+// one, and lesson (0: none) makes a page go on until it holds that lesson.
+export function getLessons(q: { view: 'decide' | 'results'; project?: string; before?: string; lesson?: number }): Promise<LessonsView> {
+  const { view, project, before, lesson } = q
+  return get<LessonsView>(`/lessons?${new URLSearchParams({ view, ...(project && { project }), ...(before && { before }), ...(lesson && { lesson: String(lesson) }) })}`)
 }
 
 // acceptLesson, dismissLesson and runLessons: POST .../lessons/{id}/accept,

@@ -8,12 +8,9 @@ import { getSpend, LoginRequiredError } from '../client'
 import { clockTime, duration, errorMessage, fullTime, plural, shortSHA, tokenCount } from '../format'
 import { writtenLabel } from '../lines'
 import { useNow } from '../live'
+import { callLines, callNudges, checkpointsLine, checkpointsNote } from '../callNotes'
 import {
   callCost,
-  callLines,
-  callNudges,
-  checkpointsLine,
-  checkpointsNote,
   costSourceLabel,
   legacyNote,
   runNumber,
