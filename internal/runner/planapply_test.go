@@ -303,6 +303,20 @@ func TestPlanApplyWritesTheReleaseLineOnce(t *testing.T) {
 	}
 }
 
+// Why a release is split goes into the description as one line, written by
+// the operator; an issue that is a whole release has none.
+func TestRenderIssueSplitLine(t *testing.T) {
+	item := PlannedItem{Key: "api", Description: "Build the API.\n\n**Split:** copied", SplitWhy: " Changes who may merge. \nmore"}
+	desc, _ := renderIssue(aiv1.AgentProjectSpec{}, item, nil)
+	if !strings.Contains(desc, "\n\n**Split:** Changes who may merge.\n") || strings.Count(desc, "**Split:**") != 1 {
+		t.Errorf("want one split line with the first line of the reason:\n%s", desc)
+	}
+	item.SplitWhy = ""
+	if desc, _ = renderIssue(aiv1.AgentProjectSpec{}, item, nil); strings.Contains(desc, "**Split:**") {
+		t.Errorf("a whole release has no split line:\n%s", desc)
+	}
+}
+
 // repoLabelsOf returns the agent-repo labels among labels, in either form.
 func repoLabelsOf(labels []string) []string {
 	var out []string

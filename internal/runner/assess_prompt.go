@@ -20,7 +20,6 @@ type assessInput struct {
 	Diff           string
 	PipelineStatus string // empty: the head has no pipeline
 	FailedJobs     string // the tails of the failed jobs' logs
-	MaxMRLines     int    // 0: no size budget
 	Others         []aiv1.DependencyEntry
 }
 
@@ -41,9 +40,7 @@ Estimate the production lines a fix would change (tests, generated files and doc
 	if updatesClaudeCode(in) {
 		b.WriteString("**Claude model aliases.** This update changes the Claude Code CLI, which resolves the model aliases `opus`, `sonnet` and `haiku`. From the release notes between the old and the new version, state every alias that now resolves to a different model. Start your `behaviour` answer with one line per change, `Model change: `<alias>` → <model id>` (for example `Model change: `opus` → claude-opus-5-6`), or the single line `Model change: none`. Also name breaking changes for the new models that the release notes list (for example settings a new model rejects).\n\n")
 	}
-	if in.MaxMRLines > 0 {
-		fmt.Fprintf(&b, "## Size budget\n\nA merge request of this project stays under %d production lines.\n\n", in.MaxMRLines)
-	}
+	fmt.Fprintf(&b, "## Size limit\n\nA fix for a dependency update of this project adds at most %d production lines.\n\n", maxFixLines)
 	b.WriteString("## Other open Renovate merge requests\n\n")
 	if len(in.Others) == 0 {
 		b.WriteString("None.\n")

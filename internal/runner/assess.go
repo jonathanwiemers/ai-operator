@@ -57,7 +57,6 @@ func (r *Runner) runAssess(ctx context.Context, gl gitlab.API, task *aiv1.AgentT
 	if err != nil {
 		return out, r.endAssess(ctx, e, nil, err)
 	}
-	in.MaxMRLines = spec.MaxMRLines()
 	for _, o := range task.Status.Dependencies.Entries {
 		if o.MR != e.MR && o.State != aiv1.DependencyLeft {
 			in.Others = append(in.Others, o)
@@ -77,7 +76,7 @@ func (r *Runner) runAssess(ctx context.Context, gl gitlab.API, task *aiv1.AgentT
 		}
 		return out, r.endAssess(ctx, e, res, s.fail(err))
 	}
-	verdict := dependencyVerdict(a, in.MaxMRLines)
+	verdict := dependencyVerdict(a)
 	s.done(agentResult(role, res, string(verdict)), "costUSD", res.CostUSD)
 	out.Summary = fmt.Sprintf("Assessed !%d: %s", e.MR, verdict)
 	now := metav1.NewTime(r.now())

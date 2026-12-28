@@ -82,7 +82,7 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 	inv.Role, inv.Kind = "spec", aiv1.CallKindSpec
 	inv.WebResearch = spec.Agents.Spec.WebResearch
 	inv.Resume = st.session("spec", role.Engine)
-	prompt := buildSpecPrompt(milestone, existing, spec.Agents.Profiles, spec.MaxMRLines(), task.Status.Run.RunCount > 0)
+	prompt := buildSpecPrompt(milestone, existing, spec.Agents.Profiles, task.Status.Run.RunCount > 0)
 	// Without links the agent only removes a folder of an earlier run.
 	links := attachmentLinks(planAttachmentProject(proj), milestone.Description)
 	if len(links) == 0 {
@@ -216,6 +216,9 @@ const maxReleaseWhy = 200
 
 // maxProfileWhy is the longest reason of a tier pick, in characters.
 const maxProfileWhy = 200
+
+// maxSplitWhy is the longest reason of a split release, in characters.
+const maxSplitWhy = 200
 
 // firstLine returns the first line of s, cut to n characters.
 func firstLine(s string, n int) string {
@@ -483,6 +486,10 @@ func hasAnyLabel(is *gitlab.Issue, labels []string) bool {
 // decision.
 var releaseLine = regexp.MustCompile(`(?m)^[ \t]*\*\*Release:\*\*.*$`)
 
+// splitLine is a line of an issue description that states why its release is
+// split.
+var splitLine = regexp.MustCompile(`(?m)^[ \t]*\*\*Split:\*\*.*$`)
+
 // tierLine is a line of an issue description that states its tier, as
 // renderIssue writes it or in bold.
 var tierLine = regexp.MustCompile(`(?m)^[ \t]*(?:\*\*Tier:\*\*|Tier:).*$`)
@@ -493,14 +500,20 @@ var tierLine = regexp.MustCompile(`(?m)^[ \t]*(?:\*\*Tier:\*\*|Tier:).*$`)
 func renderIssue(spec aiv1.AgentProjectSpec, item PlannedItem, keyToIID map[string]int64) (string, bool) {
 	var b strings.Builder
 	// The planner's text must not carry the operator's markers, nor a
-	// release or tier line of its own: the operator writes those.
+	// release, split or tier line of its own: the operator writes those.
 	unmark := strings.NewReplacer("<!-- ai-operator:", "<!-- ai-operator :")
-	text := tierLine.ReplaceAllString(releaseLine.ReplaceAllString(item.Description, ""), "")
+	text := item.Description
+	for _, line := range []*regexp.Regexp{releaseLine, splitLine, tierLine} {
+		text = line.ReplaceAllString(text, "")
+	}
 	b.WriteString(unmark.Replace(strings.TrimSpace(text)))
 	if item.Release {
 		fmt.Fprintf(&b, "\n\n**Release:** after this issue: %s", unmark.Replace(item.ReleaseWhy))
 	} else {
 		b.WriteString("\n\n**Release:** not after this issue")
+	}
+	if why := firstLine(item.SplitWhy, maxSplitWhy); why != "" {
+		fmt.Fprintf(&b, "\n\n**Split:** %s", unmark.Replace(why))
 	}
 	if p, ok := spec.Profile(item.Profile); ok {
 		fmt.Fprintf(&b, "\n\nTier: **%s** (%s)", p.Name, p.Setting())

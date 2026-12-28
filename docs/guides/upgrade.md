@@ -89,14 +89,15 @@ to you. Release dates are on the releases page.
 | `status.pilot.interventions` | AgentTask status field | the first release after 23 December 2026 | Nothing. `status.pilot.tries` replaces it, and running pilots start at 0; a stored value is dropped. |
 | `status.autopilot.escalation` | AgentTask status field | the first release after 28 December 2026 | Nothing. [`status.problems`](../reference/problem-status.md) replaces it, with `handedOverAt` and `noteURL`; a stored value is dropped. |
 | Inbox kind `escalation` | Desk API value | the first release after 28 December 2026 | Nothing in manifests. A client of `GET /api/v1/inbox` gets the same news as kind `problem`, with `handedOverAt`. |
+| `spec.houseRules.maxMRLines` | AgentProject field | the first release after 28 December 2026 | Delete it from your AgentProject and AgentProjectSet manifests before you upgrade. The planner plans [one merge request per release](write-a-milestone.md#one-merge-request-per-release) instead. If you still want a size limit, write it into the milestone's Constraints; `spec.houseRules.constraints` adds it to milestones drafted in the Desk. |
 
-`spec.pilot.maxInterventionsPerIssue` is the only item here that your own
-manifests can hold. It is a field of the
-[AgentProject](../concepts/glossary.md#agentproject), where it fails
+`spec.pilot.maxInterventionsPerIssue` and `spec.houseRules.maxMRLines` are the
+only items here that your own manifests can hold. They are fields of the
+[AgentProject](../concepts/glossary.md#agentproject), where they fail
 `kubectl apply`. In the `template` or a project entry of a
-[project set](../concepts/glossary.md#project-set) it passes, but then the
+[project set](../concepts/glossary.md#project-set) they pass, but then the
 whole set stops with
-[`InvalidTemplate`](../reference/agentprojectset.md) until you delete it.
+[`InvalidTemplate`](../reference/agentprojectset.md) until you delete them.
 
 The AgentTask status fields belong to the [task](../concepts/glossary.md#task) of a
 [milestone](../concepts/glossary.md#milestone): `pilot` is the
@@ -122,6 +123,10 @@ From the first release after 28 December 2026:
   covers more.** It was for a stuck milestone without tries. Now it covers
   every problem that nothing moves, also in the loose issues queue. Your value
   is kept. If you had set `0`, only this reason is off.
+- **One merge request per release.** The planner no longer cuts a milestone to a
+  number of lines or by layer, so you get fewer and larger merge requests.
+  Milestones whose constraints name a size limit are still split to it: delete
+  that line where you don't want it.
 - **`notify.events`: `autopilotPaused`** now switches the mention in that one
   message, not one per pause.
 - **A new service account.** In each of `agent.namespaces` the chart creates

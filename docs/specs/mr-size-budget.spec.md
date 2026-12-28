@@ -1,5 +1,8 @@
 # Merge request size budget per project
 
+Superseded by [One merge request per release](release-sized-issues.spec.md): the
+budget and `houseRules.maxMRLines` are removed.
+
 ## Problem
 
 Milestones land slowly because every merge request pays a fixed, serial cost:

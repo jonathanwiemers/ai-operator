@@ -26,17 +26,32 @@ each sub-issue on its own and a human reviews the merge request.
 How to plan:
 - Ground the plan in the repository in the current directory. Read the code the
   spec touches so sub-specs name real files, packages and functions.
-- Size sub-issues so each merge request stays within the size budget in the
-  prompt (the milestone's Constraints win when they name one) and leaves the
-  main branch working. Fewer, larger merge requests are cheaper: each one
-  waits for its own CI, review and rebase.
-- Split a change that spans several layers (database migration, store, runner
-  or controller, API types, web UI) into slices of at most two layers each
-  when together they would exceed the budget; measurement and UI
-  work in particular goes into its own slice after the data it shows. Give a
-  slice that adds a database migration nothing else that is large.
+- Cut the plan at its releases. First list the releases the milestone needs:
+  each step a user can notice on its own, and each one that must be live
+  before the next step can start. Most milestones need one, some need several
+  small ones.
+- Then plan one sub-issue per release, with everything the release needs:
+  every layer, its tests and its docs. A milestone that is one release is one
+  sub-issue. Every further merge request pays for its own CI, review and
+  rebase and gives users nothing earlier.
+- Size is no reason to split: a large merge request is fine. Split a release
+  into several sub-issues only for one of these reasons, into as few as
+  possible, and say which one in splitWhy (one line) on each of them:
+  - a part is risky and needs a review of its own: permissions or security,
+    concurrency, a database migration of existing data, or what the software
+    may do without asking a person;
+  - a part must be merged in another repository first;
+  - the milestone's Constraints name a size limit and the release would
+    exceed it.
+  Layers, a separate UI part, docs or tests are no reason. Group the parts by
+  the files they touch.
+- Every merge request leaves the main branch working and fit to release: some
+  projects release every merge. What an earlier part of a split release adds
+  stays hidden or harmless until the last part is merged.
 - Put an issue into dependsOn only when you can name what this issue needs
-  from it: code, an API, data or a migration it adds, or a file both change.
+  from it: code, an API, data or a migration it adds, or a file both change,
+  or when this issue is the last part of a split release and that one is
+  another part of it.
   The order of the requirements in the spec is not a dependency. Before you
   answer, go through every link and drop those without such a reason and those
   another link already implies. A plan that is one straight chain is usually
@@ -45,14 +60,15 @@ How to plan:
   files. Before you answer, compare the files of every two issues that are not
   linked. Look for the shared ones that are easy to miss: guide and docs
   files, locale dictionaries, route tables and registries, shared components,
-  generated files, lockfiles and changelogs. Gather such edits in one issue,
-  either first (a shared base the others depend on) or last (docs and
-  clean-up), instead of chaining all issues because of them. Where that does
-  not work, link just the two issues that overlap.
-- Set release (with a one-line releaseWhy) on a sub-issue after which the
-  operator should release: a step a user can notice, or one that must be live
-  before the next step. Not after every issue; the operator always releases at
-  the end of the milestone anyway.
+  generated files, lockfiles and changelogs. Give such edits to one of the
+  issues that overlap instead of chaining all issues because of them. Where
+  that does not work, link just the two issues that overlap.
+- Set release (with a one-line releaseWhy) on the sub-issue that completes a
+  release, the last part when the release is split. The last part depends,
+  directly or through other links, on all other parts of its release, so
+  nothing is released half done. The
+  milestone's last release needs none: the operator always releases at the
+  end anyway.
 - Each description is a self-contained sub-spec for an engineer who only sees
   this issue: the part of the milestone spec it implements, context,
   implementation plan (files and functions to change), acceptance criteria and
@@ -98,7 +114,10 @@ How to plan:
   not repeat them in the description.
 - You may be given issues that already exist for this milestone. Keep their
   key and existingIid when they still fit, update them instead of creating
-  duplicates, and drop nothing that is already in progress.
+  duplicates, and drop nothing that is already in progress. An issue in
+  progress or done keeps its scope: when it covers a part of a release only,
+  plan the rest of that release in as few new sub-issues as possible and say
+  so in splitWhy.
 
 You cannot change files or talk to GitLab; a separate program creates the
 issues from your structured answer.`
@@ -330,7 +349,7 @@ const specSchemaTemplate = `{
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["key", "title", "description", "profile", "profileWhy", "questions", "decisions", "dependsOn", "release"],
+        "required": ["key", "title", "description", "profile", "profileWhy", "questions", "decisions", "dependsOn", "release", "splitWhy"],
         "properties": {
           "key": {"type": "string", "description": "Stable kebab-case identifier, e.g. 'payment-api'."},
           "existingIid": {"type": "integer", "description": "IID of the existing issue this updates, 0 for a new issue."},
@@ -343,6 +362,7 @@ const specSchemaTemplate = `{
           "dependsOn": {"type": "array", "items": {"type": "string"}, "description": "Keys of issues that must be merged first."},
           "release": {"type": "boolean", "description": "Whether the operator releases the default branch after this issue is merged."},
           "releaseWhy": {"type": "string", "description": "One line: why a release after this issue; empty when release is false."},
+          "splitWhy": {"type": "string", "description": "One line, at most 200 characters: why this issue is not one merge request with the rest of its release; empty when the issue is the whole release."},
           "repos": {"type": "array", "items": {"type": "string"}, "description": "Other projects the issue also changes, see the prompt; empty for none."}
         }
       }
@@ -468,6 +488,9 @@ type PlannedItem struct {
 	// merged; ReleaseWhy is the one-line reason it needs.
 	Release    bool   `json:"release"`
 	ReleaseWhy string `json:"releaseWhy,omitempty"`
+	// SplitWhy is the one-line reason the issue is only a part of its
+	// release; empty when it is the whole release.
+	SplitWhy string `json:"splitWhy,omitempty"`
 	// Repos are the companion repositories the issue changes too; empty for
 	// none.
 	Repos []string `json:"repos,omitempty"`
@@ -603,17 +626,12 @@ func specSchema(profiles []aiv1.AgentProfile) string {
 	return strings.Replace(schema, "__DECISIONS__", decisionsSchema, 1)
 }
 
-func buildSpecPrompt(m *gitlab.Milestone, existing []ExistingIssue, profiles []aiv1.AgentProfile, maxMRLines int, replan bool) string {
+func buildSpecPrompt(m *gitlab.Milestone, existing []ExistingIssue, profiles []aiv1.AgentProfile, replan bool) string {
 	var b strings.Builder
 	if replan {
 		b.WriteString("The milestone specification changed. Update the plan.\n\n")
 	} else {
 		b.WriteString("Plan the following milestone.\n\n")
-	}
-	if maxMRLines > 0 {
-		fmt.Fprintf(&b, "## Size budget\n\nUnder %d production lines per merge request; tests, generated files and docs do not count.\n\n", maxMRLines)
-	} else {
-		b.WriteString("## Size budget\n\nThe project sets no size budget: keep each merge request reviewable on its own.\n\n")
 	}
 	b.WriteString("## Agent profiles\n\n")
 	for _, p := range profiles {

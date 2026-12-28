@@ -50,7 +50,7 @@ the milestone runs end to end while you steer.
    waits for its turn unless an owner starts it first.
 3. **The planner plans.** When its turn comes, the
    [planner](roles.md#planner) reads the spec and the code and writes one
-   [sub-issue](glossary.md#sub-issue) per merge request, each with a short
+   [sub-issue](glossary.md#sub-issue) per release, each with a short
    spec, acceptance criteria, its dependencies and whether a release follows
    it. On autopilot it asks no questions: it takes the default it would
    propose and records it as a [decision](glossary.md#decision).

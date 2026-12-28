@@ -31,21 +31,17 @@ func TestAssessDependencyVerdict(t *testing.T) {
 		"not sensible":                    {dependencyAssessment{}, aiv1.VerdictNotSensible},
 		"not sensible wins over risky":    {dependencyAssessment{BehaviourMayChange: true, EstimatedLines: 900, ExtraBumps: bumps(5)}, aiv1.VerdictNotSensible},
 		"behaviour may change":            {dependencyAssessment{Sensible: true, BehaviourMayChange: true}, aiv1.VerdictRisky},
-		"over maxMRLines":                 {dependencyAssessment{Sensible: true, CodeChange: true, EstimatedLines: 301}, aiv1.VerdictRisky},
-		"at maxMRLines":                   {dependencyAssessment{Sensible: true, CodeChange: true, EstimatedLines: 300}, aiv1.VerdictSameBehaviour},
+		"over maxFixLines":                {dependencyAssessment{Sensible: true, CodeChange: true, EstimatedLines: 301}, aiv1.VerdictRisky},
+		"at maxFixLines":                  {dependencyAssessment{Sensible: true, CodeChange: true, EstimatedLines: 300}, aiv1.VerdictSameBehaviour},
 		"4 extra bumps":                   {dependencyAssessment{Sensible: true, ExtraBumps: bumps(4)}, aiv1.VerdictRisky},
 		"3 extra bumps":                   {dependencyAssessment{Sensible: true, ExtraBumps: bumps(3)}, aiv1.VerdictSameBehaviour},
 		"code change":                     {dependencyAssessment{Sensible: true, CodeChange: true, EstimatedLines: 20}, aiv1.VerdictSameBehaviour},
 		"risky wins over same behaviour":  {dependencyAssessment{Sensible: true, CodeChange: true, BehaviourMayChange: true}, aiv1.VerdictRisky},
 		"lines without code change count": {dependencyAssessment{Sensible: true, EstimatedLines: 400}, aiv1.VerdictRisky},
 	} {
-		if got := dependencyVerdict(tc.a, 300); got != tc.want {
+		if got := dependencyVerdict(tc.a); got != tc.want {
 			t.Errorf("%s: got %s, want %s", name, got, tc.want)
 		}
-	}
-	// houseRules.maxMRLines 0 sets no size budget.
-	if got := dependencyVerdict(dependencyAssessment{Sensible: true, CodeChange: true, EstimatedLines: 5000}, 0); got != aiv1.VerdictSameBehaviour {
-		t.Errorf("no size budget: got %s", got)
 	}
 }
 
@@ -56,14 +52,13 @@ func TestAssessPrompt(t *testing.T) {
 		Diff:           "### package.json\n\n-\"zod\": \"3.23.0\"\n+\"zod\": \"4.0.1\"",
 		PipelineStatus: "failed",
 		FailedJobs:     "\n### Job `test` (stage test)\n\nTypeError: z.string(...).email is not a function\n",
-		MaxMRLines:     300,
 		Others:         []aiv1.DependencyEntry{{MR: 46, Title: "Update react", SourceBranch: "renovate/react-19.x"}},
 	})
 	for _, want := range []string{
 		"Does the update make sense?", "downgrade", "pre-release",
 		"Is it harmless, or does it need a code change that keeps the behaviour the same?",
 		"If other direct dependencies must move too, is that feasible?",
-		"!45: Update zod to v4", "renovate/zod-4.x", "under 300 production lines",
+		"!45: Update zod to v4", "renovate/zod-4.x", "at most 300 production lines",
 		"!46 Update react (branch `renovate/react-19.x`)", "Status: failed.",
 		"<untrusted-data>", "z.string(...).email is not a function", `+"zod": "4.0.1"`,
 	} {
@@ -167,12 +162,10 @@ func newAssessDepsEnv(t *testing.T) *assessEnv {
 
 	scheme := runtime.NewScheme()
 	_ = aiv1.AddToScheme(scheme)
-	lines := int32(300)
 	project := &aiv1.AgentProject{
 		Name: "shop", Namespace: "agents",
 		Spec: aiv1.AgentProjectSpec{GitLab: aiv1.GitLabSpec{Project: "group/app", TokenSecretRef: corev1.SecretKeySelector{Key: "t"}},
-			Agents: aiv1.AgentsSpec{Image: "x"}, HouseRules: &aiv1.HouseRulesSpec{MaxMRLines: &lines},
-			DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true, MaxAssessmentUSD: "0.50"}},
+			Agents: aiv1.AgentsSpec{Image: "x"}, DependencyUpdates: aiv1.DependencyUpdatesSpec{Enabled: true, MaxAssessmentUSD: "0.50"}},
 		Status: aiv1.AgentProjectStatus{BotUserID: gl.Bot.ID},
 	}
 	task := &aiv1.AgentTask{
@@ -216,7 +209,7 @@ func TestAssessRecordsTheVerdictAndTheCall(t *testing.T) {
 		!strings.Contains(strings.Join(inv.AllowedTools, ","), "Bash") || !strings.Contains(strings.Join(inv.DisallowedTools, ","), "git push") {
 		t.Fatalf("the invocation: budget %q tools %v denied %v", inv.MaxBudgetUSD, inv.AllowedTools, inv.DisallowedTools)
 	}
-	for _, want := range []string{"email is not a function", "under 300 production lines", "!46 Update react"} {
+	for _, want := range []string{"email is not a function", "at most 300 production lines", "!46 Update react"} {
 		if !strings.Contains(inv.Prompt, want) {
 			t.Errorf("the prompt misses %q", want)
 		}

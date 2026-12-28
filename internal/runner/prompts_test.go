@@ -314,8 +314,9 @@ func TestSubagentsNote(t *testing.T) {
 	}
 }
 
-// The plan schema requires the release decision of every issue; its reason
-// is optional (the runner turns a release without one into none).
+// The plan schema requires the release decision of every issue and why it is
+// only a part of its release (empty when it is the whole one); the release's
+// reason is optional (the runner turns a release without one into none).
 func TestSpecSchemaRequiresRelease(t *testing.T) {
 	var v struct {
 		Properties struct {
@@ -348,8 +349,8 @@ func TestSpecSchemaRequiresRelease(t *testing.T) {
 			missing = append(missing, r)
 		}
 	}
-	if !slices.Equal(missing, []string{"release"}) {
-		t.Fatalf("an answer without release fails the schema on release only, missing %v", missing)
+	if !slices.Equal(missing, []string{"release", "splitWhy"}) {
+		t.Fatalf("an answer without release fails the schema on release and splitWhy only, missing %v", missing)
 	}
 	// The plan item always carries the decision, its reason only when given.
 	b, _ := json.Marshal(PlannedItem{Key: "k"})

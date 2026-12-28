@@ -41,7 +41,6 @@ spec:
   autopilot:
     maxParallel: 2
   houseRules:
-    maxMRLines: 300
     constraints:
       - "Run `make test` before you push; CI runs it too."
   workflow:
@@ -139,15 +138,13 @@ memory requests fit on a node it may run on
 ## `spec.houseRules`
 
 The rules the Desk [planner](../concepts/glossary.md#planner) writes into a
-milestone draft's Constraints, and the planning agent sizes issues by. Each
-merge request pays a fixed cycle of CI, review and rebase, so a larger
-budget means fewer, larger merge requests and faster milestones. A
-milestone's own Constraints win over these.
+milestone draft's Constraints, next to the rule that each
+[release is one merge request](../guides/write-a-milestone.md#one-merge-request-per-release).
+A milestone's own Constraints win over these.
 
 | Field | Meaning | Default |
 |-------|---------|---------|
-| `maxMRLines` | Size budget of one merge request in production lines. Tests, generated files and docs do not count. `0` states no budget. | `300` |
-| `constraints` | More rules, one line each, e.g. a check CI runs. | – |
+| `constraints` | Rules, one line each, e.g. a check CI runs. | – |
 
 ## `spec.workflow`
 

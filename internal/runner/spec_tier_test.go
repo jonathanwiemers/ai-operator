@@ -109,7 +109,7 @@ func TestTierLineAndPromptOnCursor(t *testing.T) {
 	if !strings.Contains(desc, "\n\nTier: **fast** (cursor, auto)\n") || strings.Count(desc, "Tier:") != 1 {
 		t.Fatalf("cursor tier line without effort or reason, the planner's tier lines stripped:\n%s", desc)
 	}
-	prompt := buildSpecPrompt(&gitlab.Milestone{Title: "M"}, nil, spec.Agents.Profiles, 0, false)
+	prompt := buildSpecPrompt(&gitlab.Milestone{Title: "M"}, nil, spec.Agents.Profiles, false)
 	if !strings.Contains(prompt, "- fast (cursor, auto): simple\n") || !strings.Contains(prompt, "- balanced (claude-sonnet-5-5, effort high): more\n") {
 		t.Fatalf("profile list:\n%s", prompt)
 	}

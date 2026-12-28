@@ -842,15 +842,9 @@ func TestSpecSchemaListsProfiles(t *testing.T) {
 	if !strings.Contains(schema, `"enum": ["fast","balanced","strong","deep"]`) {
 		t.Fatalf("profiles missing from schema:\n%s", schema)
 	}
-	prompt := buildSpecPrompt(&gitlab.Milestone{Title: "M", Description: "spec"}, nil, aiv1.DefaultProfiles(), 300, false)
+	prompt := buildSpecPrompt(&gitlab.Milestone{Title: "M", Description: "spec"}, nil, aiv1.DefaultProfiles(), false)
 	if !strings.Contains(prompt, "- fast (sonnet, effort medium): Follows an existing pattern") || !strings.Contains(prompt, "- deep (opus, effort high): Concurrency") {
 		t.Fatalf("profiles missing from prompt:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "## Size budget\n\nUnder 300 production lines per merge request;") {
-		t.Fatalf("size budget missing from prompt:\n%s", prompt)
-	}
-	if none := buildSpecPrompt(&gitlab.Milestone{Title: "M", Description: "spec"}, nil, aiv1.DefaultProfiles(), 0, false); strings.Contains(none, "Under 0") || !strings.Contains(none, "sets no size budget") {
-		t.Fatalf("budget 0 in prompt:\n%s", none)
 	}
 }
 

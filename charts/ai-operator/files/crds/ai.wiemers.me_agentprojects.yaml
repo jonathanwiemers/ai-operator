@@ -2174,7 +2174,7 @@ spec:
               houseRules:
                 description: |-
                   HouseRules are the rules the Desk planner writes into a milestone's
-                  Constraints and the planning agent sizes issues by.
+                  Constraints.
                 properties:
                   constraints:
                     description: |-
@@ -2183,14 +2183,6 @@ spec:
                     items:
                       type: string
                     type: array
-                  maxMRLines:
-                    description: |-
-                      MaxMRLines is the size budget of one merge request in production
-                      lines; tests, generated files and docs do not count. Unset is 300,
-                      0 states no budget.
-                    format: int32
-                    minimum: 0
-                    type: integer
                 type: object
               lessons:
                 default: {}

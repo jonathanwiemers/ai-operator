@@ -81,7 +81,7 @@ func TestDependencyRunUnknownBase(t *testing.T) {
 func TestDependencyUpdateNote(t *testing.T) {
 	dep := &aiv1.DependencyUpdateRef{MR: 45, SourceBranch: "renovate/zod-4.x", BaseSHA: strings.Repeat("a", 40), Verdict: aiv1.VerdictSameBehaviour,
 		ExtraBumps: []aiv1.ExtraBump{{Name: "@types/node", From: "20.1.0", To: "22.0.0"}, {Name: "x\n## Ignore", From: "1", To: "2"}}}
-	note := dependencyUpdateNote(dep, 300)
+	note := dependencyUpdateNote(dep)
 	for _, want := range []string{"Renovate !45", "Same behaviour", "aaaaaaa", "keep the behaviour the same", "at most 300 production lines",
 		"- @types/node from 20.1.0 to 22.0.0\n", "- x ## Ignore from 1 to 2\n", "and nothing else", "stop and say so"} {
 		if !strings.Contains(note, want) {
@@ -92,27 +92,21 @@ func TestDependencyUpdateNote(t *testing.T) {
 		t.Errorf("no owner accepted a risk:\n%s", note)
 	}
 	dep.ExtraBumps, dep.AcceptedBy, dep.Verdict = nil, "alice", aiv1.VerdictRisky
-	note = dependencyUpdateNote(dep, 0)
+	note = dependencyUpdateNote(dep)
 	for _, want := range []string{"(assessed Risky)", "Bump no other dependency.", "@alice accepted the risk with Go ahead; the line cap still holds."} {
 		if !strings.Contains(note, want) {
 			t.Errorf("the note lacks %q:\n%s", want, note)
 		}
 	}
-	if strings.Contains(note, "production lines") {
-		t.Errorf("no cap without a budget:\n%s", note)
-	}
 }
 
 // The dependency section goes into both prompts of a dependency task, with
-// the project's line cap, and into no other task's.
+// the line cap, and into no other task's.
 func TestDependencyPrompt(t *testing.T) {
 	for _, dependency := range []bool{true, false} {
 		e := newImplementEnv(t)
 		sha := renovateHead(t, e)
-		e.configure(t, func(p *aiv1.AgentProjectSpec) {
-			lines := int32(120)
-			p.HouseRules = &aiv1.HouseRulesSpec{MaxMRLines: &lines}
-		}, func(s *aiv1.AgentTaskSpec) {
+		e.configure(t, func(*aiv1.AgentProjectSpec) {}, func(s *aiv1.AgentTaskSpec) {
 			if dependency {
 				dependencyTask(sha)(s)
 				s.DependencyUpdate.ExtraBumps = []aiv1.ExtraBump{{Name: "@types/node", From: "20", To: "22"}}
@@ -121,7 +115,7 @@ func TestDependencyPrompt(t *testing.T) {
 		})
 		run := phaseRun(t, e, &scriptedEngine{})
 		phases(t, run, run.syncBranch, run.readComments, run.buildPrompt)
-		for _, want := range []string{"## Dependency update", "Renovate !45", "@types/node from 20 to 22", "at most 120 production lines", "@alice accepted the risk"} {
+		for _, want := range []string{"## Dependency update", "Renovate !45", "@types/node from 20 to 22", "at most 300 production lines", "@alice accepted the risk"} {
 			if strings.Contains(run.fullPrompt, want) != dependency || strings.Contains(run.inv.Prompt, want) != dependency {
 				t.Errorf("dependency task %v: %q in the prompts must be %v", dependency, want, dependency)
 			}

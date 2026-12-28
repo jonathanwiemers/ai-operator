@@ -58,6 +58,12 @@ When the turn lists companion repositories, set a draft's companions to the
 targets whose allowed paths a requirement of the draft changes, exactly as
 named, and leave it empty otherwise.
 
+Plan by releases: under Suggested order, name each release of the milestone
+(a step a user can notice on its own, or one that must be live before the next
+step) and the requirements it ships. The planning agent builds each release as
+one merge request, so do not cut a requirement to the size of a merge request
+or by layer, and prefer one release when nothing is worth shipping earlier.
+
 Put the project's house rules, which the turn lists, into Constraints.
 
 When the checkout has .ai-operator/areas.yaml and the milestone adds a
@@ -203,7 +209,6 @@ type planTurnInput struct {
 	Area        *aiv1.PlanArea  // the area the plan was started for, sent on the first turn
 	Untitled    bool            // the plan has no title yet: ask for one
 	Drafts      []planDraftLine // the plan's drafts, in list order
-	MaxMRLines  int             // the project's size budget per MR, 0 for none
 	Constraints []string        // the project's further house rules
 	Companions  []planTarget    // the allowed projects (status.companionProjects)
 	// DecisionIDs are the current decisions' IDs and NextDecisionID the
@@ -221,12 +226,10 @@ type planTurnInput struct {
 }
 
 // houseRules renders the project's house rules for a plan turn.
-func houseRules(maxLines int, constraints []string) string {
+func houseRules(constraints []string) string {
 	var b strings.Builder
 	b.WriteString("## House rules\n\n")
-	if maxLines > 0 {
-		fmt.Fprintf(&b, "- Under %d production lines per merge request; tests, generated files and docs do not count.\n", maxLines)
-	}
+	b.WriteString("- One merge request per release. Split a release only when a part is risky and needs a review of its own, or must be merged in another repository first.\n")
 	b.WriteString("- When a requirement has to be narrowed, open a follow-up issue for the rest and say so in the steering log.\n")
 	for _, c := range constraints {
 		if c = strings.TrimSpace(c); c != "" {
@@ -286,7 +289,7 @@ func buildPlanPrompt(in planTurnInput) string {
 		b.WriteString(renderPlanArea(*in.Area))
 	}
 	fmt.Fprintf(&b, "## Repository\n\nThe checkout is the default branch %s at %s, fetched just now. Cite file refs at this SHA.\n\n", in.Branch, in.SHA)
-	b.WriteString(houseRules(in.MaxMRLines, in.Constraints))
+	b.WriteString(houseRules(in.Constraints))
 	b.WriteString(renderPlanTargets(in.Companions))
 	b.WriteString(renderPlanDrafts(in.Drafts))
 	if in.NextDecisionID > 1 {

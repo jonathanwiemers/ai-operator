@@ -46,8 +46,8 @@ when it needs a decision, and answers when you ask where things stand.
 </p>
 
 Put `/agent spec` and `/agent autopilot` in the milestone description, and
-it runs end to end. The planner splits the spec into one issue per merge
-request and takes a default for each open point, recorded as a decision.
+it runs end to end. The planner writes one issue, and so one merge request,
+per release the spec needs and takes a default for each open point, recorded as a decision.
 Each issue starts once the issues it depends on are merged. An agent pushes
 its work to a draft merge request and fixes red CI. Reviewers check every
 change. The operator merges once CI is green and the review is clean, and
@@ -74,7 +74,7 @@ you ([Steer from the Desk](docs/guides/steer-from-the-desk.md)).
 |--|--|
 | 🚀 **Autopilot** | `/agent autopilot` in a milestone: issues run in dependency order, several at once, and each merge request is merged once CI is green and the review is clean. The planner puts release points into the plan and the operator tags them as the queue gets there; an owner's `/agent release` on the tracking issue cuts one in between ([autopilot](docs/guides/autopilot.md), [releases](docs/guides/releases.md)). |
 | 🧑‍✈️ **A pilot per milestone** | It assesses what goes wrong (a pause, red CI, a run that hangs) and fixes it on its own within limits: run the issue again, rebase, ask for another review. Anything else becomes a prompt to you. Ask it anything in the Desk or with `/pilot`. When the milestone is done, it writes the retrospective ([pilot](docs/guides/pilot.md)). |
-| 🧭 **Plans with you** | A planner breaks the milestone spec into one sub-issue per merge request, with a sub-spec, acceptance criteria and its decisions. On autopilot it takes a default for each open point; otherwise you answer its questions in the Desk or on the issue. |
+| 🧭 **Plans with you** | A planner turns the milestone spec into one sub-issue, and so one merge request, per release, with a sub-spec, acceptance criteria and its decisions. On autopilot it takes a default for each open point; otherwise you answer its questions in the Desk or on the issue. |
 | 🛠️ **Implements and reviews** | The implementer works in steps on a draft MR. Bugbot and security reviewers check every diff, and blocking findings go back to the implementer. Each MR gets a description of the whole change (why, what, how, verification); your own text in it stays. |
 | 🟢 **Gets CI green** | The operator follows the pipeline, retries flaky jobs, and hands real failures and merge conflicts with `main` back to the agent. Nothing merges without green CI. |
 | 💬 **Chat with the agent** | In the Desk, chat with the agent on a task while it works or after it is done. `/agent <what to change>` on the issue or MR does the same from GitLab, and plain discussion costs nothing ([steering](docs/guides/steer-from-the-desk.md)). |

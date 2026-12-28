@@ -1748,7 +1748,7 @@ export interface AgentProjectSpec {
   autopilot?: AutopilotSpec;
   /**
    * HouseRules are the rules the Desk planner writes into a milestone's
-   * Constraints and the planning agent sizes issues by.
+   * Constraints.
    * +optional
    */
   houseRules?: HouseRulesSpec;
@@ -1840,14 +1840,6 @@ export interface AutopilotSpec {
  * requests.
  */
 export interface HouseRulesSpec {
-  /**
-   * MaxMRLines is the size budget of one merge request in production
-   * lines; tests, generated files and docs do not count. Unset is 300,
-   * 0 states no budget.
-   * +kubebuilder:validation:Minimum=0
-   * +optional
-   */
-  maxMRLines?: number /* int32 */;
   /**
    * Constraints are further rules, one line each, that every merge
    * request of the project follows.

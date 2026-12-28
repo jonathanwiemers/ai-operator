@@ -137,7 +137,7 @@ func TestSpecAttachments(t *testing.T) {
 		"- `https://gitlab.example/group/app/uploads/" + s(2) + "/app.log` → `.attachments/abc00002-app.log`\n" +
 		"- `/uploads/" + s(3) + "/gone.png` → not fetched: not found in GitLab\n\n"
 	base := buildSpecPrompt(&gitlab.Milestone{Title: "Show it", Description: rules.Spec(desc, "/agent")},
-		nil, aiv1.DefaultProfiles(), aiv1.DefaultMaxMRLines, false)
+		nil, aiv1.DefaultProfiles(), false)
 	if run.prompt != base+"\n"+want {
 		t.Fatalf("prompt:\n%q\nwant\n%q", run.prompt, base+"\n"+want)
 	}
@@ -226,7 +226,7 @@ func TestSpecWithoutAttachments(t *testing.T) {
 				f.SeedUpload("other/app", s, "x.png", pngHead)
 			}, nil)
 			want := buildSpecPrompt(&gitlab.Milestone{Title: "Show it", Description: rules.Spec(desc, "/agent")},
-				nil, aiv1.DefaultProfiles(), aiv1.DefaultMaxMRLines, false)
+				nil, aiv1.DefaultProfiles(), false)
 			if run.prompt != want {
 				t.Fatalf("prompt changed:\n got %q\nwant %q", run.prompt, want)
 			}

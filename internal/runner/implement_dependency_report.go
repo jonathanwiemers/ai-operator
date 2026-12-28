@@ -35,17 +35,17 @@ func (run *implementRun) dependencyReport(ctx context.Context) string {
 			}
 		}
 	}
-	rep.HoldReason = textutil.Truncate(holdReason(rep, dep, run.spec.MaxMRLines()), 299)
+	rep.HoldReason = textutil.Truncate(holdReason(rep, dep), 299)
 	run.out.Dependency = rep
 	return rep.HoldReason
 }
 
 // holdReason is why a fix may not merge alone (Decisions 3 and 4), "" when
-// it may: the first cause found, then the others. maxLines 0 is no cap.
-func holdReason(rep *aiv1.DependencyRunReport, dep *aiv1.DependencyUpdateRef, maxLines int) string {
+// it may: the first cause found, then the others.
+func holdReason(rep *aiv1.DependencyRunReport, dep *aiv1.DependencyUpdateRef) string {
 	var causes []string
-	if maxLines > 0 && int(rep.OwnLines) > maxLines {
-		causes = append(causes, fmt.Sprintf("the fix is bigger than %d lines", maxLines))
+	if rep.OwnLines > maxFixLines {
+		causes = append(causes, fmt.Sprintf("the fix is bigger than %d lines", maxFixLines))
 	}
 	if rep.BehaviourChanged {
 		causes = append(causes, "the fix would change behaviour")

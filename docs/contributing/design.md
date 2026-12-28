@@ -1075,14 +1075,15 @@ copy.
   `maxBudgetUSD` (claude), `maxRunsPerTask`.
 * **Structured output** (JSON schema) instead of free text that would need a
   second model call to parse.
-* **Slicing for cost.** The planner splits a change that spans several
-  layers (migration, store, runner or controller, API types, web UI) into
-  slices of at most two layers once it would exceed a few hundred lines,
-  measurement and UI after the data they show, and gives a migration slice
-  nothing else large (a bullet of `specSystemPrompt`). #179 put all five
-  layers into one 600-line slice and cost $53.88, four times the next
-  issue, mostly from that scope (a migration renumber and a pause came on
-  top). `budget.perIssueAlertUSD`
+* **One merge request per release.** The planner cuts a milestone at its
+  releases and plans one issue for each, whatever its size; layers, docs and
+  tests are no reason to split (`specSystemPrompt`). It splits a release only
+  for a risky part, for another repository that must merge first, or for a
+  size limit in the milestone's Constraints, and gives the reason in
+  `splitWhy`, which the runner writes as the issue's `**Split:**` line.
+  Every merge request pays for its own CI, review and rebase, about $3 in
+  Bloop before its size matters; see
+  [the spec](../specs/release-sized-issues.spec.md). `budget.perIssueAlertUSD`
   (and 80 % of an issue's budget) posts a heads-up with the issue's top
   kinds and models while such an issue is still running, without pausing.
 * Spend is visible per task: `kubectl get agenttasks` shows the accumulated

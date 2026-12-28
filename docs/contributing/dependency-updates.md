@@ -72,7 +72,7 @@ queue, so `maxConcurrentRuns` applies.
 2. Checks out the head with no push policy, so nothing can be pushed.
 3. Builds the input: the diff (at most 40000 characters), the pipeline status,
    up to 5 failed jobs with the last 200 lines of each log (redacted), the
-   project's `houseRules.maxMRLines` and the other open entries.
+   size limit of a fix (`maxFixLines`, 300) and the other open entries.
 4. Makes one call of kind `assess` on the **pilot role** (`agents.pilot`), with
    read tools and `Bash`, so it may build and run tests, and
    `MaxBudgetUSD` = `dependencyUpdates.maxAssessmentUSD`. The call is
@@ -84,7 +84,7 @@ queue, so `maxConcurrentRuns` applies.
 `dependencyVerdict` sets the verdict by these rules, in order:
 
 1. `sensible` false: **notSensible**.
-2. `behaviourMayChange`, or `estimatedLines` over `maxMRLines` (when set), or
+2. `behaviourMayChange`, or `estimatedLines` over `maxFixLines` (300), or
    more than 3 extra bumps: **risky**.
 3. `codeChange` or any extra bump: **sameBehaviour**.
 4. Otherwise **harmless**.

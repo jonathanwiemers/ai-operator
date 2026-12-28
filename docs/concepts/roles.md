@@ -27,7 +27,8 @@ work inside a role's run.
 ## Planner
 
 The planner reads the milestone [spec](glossary.md#spec) and the code, and
-writes one [sub-issue](glossary.md#sub-issue) per merge request. Each issue
+writes one [sub-issue](glossary.md#sub-issue), and so one merge request, per
+release the milestone needs. Each issue
 gets a short spec of its own, acceptance criteria, its dependencies, a
 [profile](glossary.md#profile) and whether a release follows it (a
 [release point](glossary.md#release-point)).

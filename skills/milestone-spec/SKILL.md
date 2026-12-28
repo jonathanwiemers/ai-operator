@@ -6,8 +6,8 @@ description: Write or review a GitLab milestone spec for ai-operator, the descri
 # Writing a milestone for ai-operator
 
 A milestone description is the whole spec of one feature. The planner reads
-it once, when the milestone's turn comes, and splits it into one issue per
-merge request. On autopilot nobody answers questions after that: every gap
+it once, when the milestone's turn comes, and plans one issue, and so one
+merge request, per release. On autopilot nobody answers questions after that: every gap
 in the spec becomes a default the agents pick on their own. So the spec has
 to say what you want, what you already decided, and what is out of scope.
 
@@ -90,7 +90,8 @@ questions you already answered.
 **Requirements.** Numbered `R1`, `R2` and so on, grouped under `###`
 headings by area (for example `Operator (Go)`, `UI server (Go)`, `Web`,
 `Infra (companion)`, `Docs`). Each requirement says what changes and how it
-is tested (`Tests: …`). Keep one requirement to about one merge request.
+is tested (`Tests: …`). Cut requirements by what they change for the user,
+not by layer and not to the size of a merge request.
 Always end with a `### Docs` group that names the pages by the layout in
 `docs/README.md` (`docs/guides/…`, `docs/reference/…`, `docs/concepts/…`,
 `docs/getting-started/…`, or `docs/contributing/…`), the spec file
@@ -98,8 +99,10 @@ Always end with a `### Docs` group that names the pages by the layout in
 `docs/specs/README.md`.
 
 **Constraints.** The rules every merge request follows:
-- the project's size budget per MR (`spec.houseRules.maxMRLines`, default
-  300 production lines) and its `houseRules.constraints`
+- one merge request per release, split only for a risky part or for another
+  repository that must merge first. Set no line limit: the planner would
+  split the milestone to fit it
+- the project's `houseRules.constraints`
 - what must not change (defaults, existing tests, prompts of other roles)
 - no new dependencies, unless a Decision says otherwise
 - the checks to run (`make test`, `go vet ./...`, `gofmt`, `make helm-lint`,
@@ -110,8 +113,10 @@ Always end with a `### Docs` group that names the pages by the layout in
 **Non-goals.** What a reader might expect but this milestone does not do.
 Name the tempting next step explicitly.
 
-**Suggested order.** One line, for example
-`R1 → R2 → R3, R4 → R5 → R6`. Commas mean the requirements are independent.
+**Suggested order.** The releases and what each one ships, for example
+`Release 1: R1–R4. Release 2: R5, R6.` A release is a step a user can notice
+on its own, or one that must be live before the next step. When nothing is
+worth shipping earlier, write `One release.`
 
 **Acceptance.** Scenarios you can check by hand once it is merged, in the
 form "On a milestone with …, … happens". Each Goal has at least one.
@@ -134,7 +139,8 @@ Go through this before you create the milestone:
 - [ ] Background is pinned to a SHA and a date, and names the milestones
       that run before this one
 - [ ] Every question you would ask later is a Decision
-- [ ] Every requirement has a test line and fits about one MR
+- [ ] Every requirement has a test line
+- [ ] Suggested order names the releases, and as few as make sense
 - [ ] A Docs group with pages named by the new layout, the spec file and an
       index line in `docs/specs/README.md`
 - [ ] Companion repository lines and an Infra group if another repo changes

@@ -36,19 +36,15 @@ var verdictWords = map[aiv1.DependencyVerdict]string{
 
 // dependencyUpdateNote tells the implementer of a dependency update what it
 // may do: keep behaviour the same, bump only the listed dependencies (at
-// most 3) and stay within maxLines production lines of its own (0: no cap).
+// most 3) and stay within maxFixLines production lines of its own.
 // The bump names come from the assessment, kept on one line each.
-func dependencyUpdateNote(dep *aiv1.DependencyUpdateRef, maxLines int) string {
+func dependencyUpdateNote(dep *aiv1.DependencyUpdateRef) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Dependency update\n\nThis issue lands the dependency update of Renovate !%d (assessed %s). "+
 		"Your branch starts at Renovate's head %s, so its commits are already on it and part of this merge request. "+
 		"The assessment is in the issue. If the update needs no change, commit nothing: that is a finished run.\n\n",
 		dep.MR, cmp.Or(verdictWords[dep.Verdict], string(dep.Verdict)), shortSHA(dep.BaseSHA))
-	b.WriteString("Any fix must keep the behaviour the same.")
-	if maxLines > 0 {
-		fmt.Fprintf(&b, " It may add at most %d production lines of its own (tests and generated files do not count).", maxLines)
-	}
-	b.WriteString("\n\n")
+	fmt.Fprintf(&b, "Any fix must keep the behaviour the same. It may add at most %d production lines of its own (tests and generated files do not count).\n\n", maxFixLines)
 	bumps := dep.ExtraBumps[:min(len(dep.ExtraBumps), 3)]
 	if len(bumps) == 0 {
 		b.WriteString("Bump no other dependency.\n\n")

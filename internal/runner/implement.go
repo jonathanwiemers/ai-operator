@@ -355,7 +355,7 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 		inv.Prompt = autopilotImplementNote + "\n\n" + inv.Prompt
 	}
 	if dep := task.Spec.DependencyUpdate; dep != nil {
-		note := dependencyUpdateNote(dep, run.spec.MaxMRLines())
+		note := dependencyUpdateNote(dep)
 		fullPrompt = note + "\n\n" + fullPrompt
 		inv.Prompt = note + "\n\n" + inv.Prompt
 	}

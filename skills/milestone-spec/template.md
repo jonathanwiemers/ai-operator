@@ -45,8 +45,9 @@ What exists:
 
 ## Constraints
 
-- Under 300 production lines per MR; tests, generated files and docs do not
-  count.
+- One merge request per release. Split a release only when a part is risky
+  and needs a review of its own, or must be merged in another repository
+  first.
 - With default settings the behaviour stays as before; existing tests pass
   unchanged.
 - Desk work follows [Scrolling and order](../../docs/contributing/web-ui.md#scrolling-and-order):
@@ -65,7 +66,7 @@ What exists:
 
 ## Suggested order
 
-R1 → R2 → R3 → R4.
+One release: R1–R4.
 
 ## Acceptance
 

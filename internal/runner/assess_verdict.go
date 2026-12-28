@@ -20,13 +20,16 @@ type dependencyAssessment struct {
 // before it is risky.
 const maxExtraBumps = 3
 
-// dependencyVerdict applies the verdict rules in order. maxMRLines is the
-// project's size budget (houseRules.maxMRLines); 0 sets none.
-func dependencyVerdict(a dependencyAssessment, maxMRLines int) aiv1.DependencyVerdict {
+// maxFixLines is the most production lines a fix may add to a dependency
+// update; a bigger one is risky, and held when a run makes it.
+const maxFixLines = 300
+
+// dependencyVerdict applies the verdict rules in order.
+func dependencyVerdict(a dependencyAssessment) aiv1.DependencyVerdict {
 	switch {
 	case !a.Sensible:
 		return aiv1.VerdictNotSensible
-	case a.BehaviourMayChange || maxMRLines > 0 && int(a.EstimatedLines) > maxMRLines || len(a.ExtraBumps) > maxExtraBumps:
+	case a.BehaviourMayChange || a.EstimatedLines > maxFixLines || len(a.ExtraBumps) > maxExtraBumps:
 		return aiv1.VerdictRisky
 	case a.CodeChange || len(a.ExtraBumps) > 0:
 		return aiv1.VerdictSameBehaviour

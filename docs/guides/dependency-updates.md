@@ -77,7 +77,7 @@ The operator then sets one verdict, using the first rule that fits:
 | Verdict | When |
 |---------|------|
 | **Doesn't make sense** | The answer to question 1 is no, for example a downgrade, a package that was replaced, or a pre-release. |
-| **Risky** | Behaviour may change, the estimated fix is longer than `houseRules.maxMRLines`, or more than 3 other dependencies must move too. |
+| **Risky** | Behaviour may change, the estimated fix is longer than 300 production lines, or more than 3 other dependencies must move too. |
 | **Same behaviour** | A code change or an extra bump is needed, and behaviour stays the same. |
 | **Harmless** | Otherwise. |
 
@@ -153,8 +153,8 @@ issue.
 These stay out of the queue until an owner acts:
 
 - **Risky** and **Doesn't make sense** merge requests.
-- A fix whose own production lines exceed `houseRules.maxMRLines`: "the fix
-  is bigger than 300 lines". The issue is
+- A fix with more than 300 production lines of its own: "the fix is bigger
+  than 300 lines". The issue is
   [held](../concepts/glossary.md#hold).
 - A fix that would change behaviour, or that needs more than 3 extra bumps or
   one the assessment did not list. The issue is held too.
@@ -169,7 +169,7 @@ In the Desk, open the row menu on the Dependencies page or tab:
 
 - **Go ahead** opens the issue and takes it like above. The run is told that
   the owner accepted the risk. The line cap still holds: a fix over
-  `maxMRLines` is held again.
+  300 lines is held again.
 - **Close MR** asks first, then closes Renovate's merge request with a note
   that names who closed it. Renovate then ignores that version.
 - **Dismiss** removes the Inbox entry only. The row stays.

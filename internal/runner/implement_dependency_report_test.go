@@ -50,7 +50,7 @@ func TestDependencyFixHold(t *testing.T) {
 		reason string
 	}{
 		{"within limits", 5, &DependencyAnswer{Bumped: []string{"@Types/node"}}, ""},
-		{"lines", 8, &DependencyAnswer{}, "the fix is bigger than 6 lines"},
+		{"lines", maxFixLines + 1, &DependencyAnswer{}, "the fix is bigger than 300 lines"},
 		{"behaviour", 2, &DependencyAnswer{BehaviourChanged: true}, "the fix would change behaviour"},
 		{"unlisted bump", 2, &DependencyAnswer{Bumped: []string{"lodash"}}, "the fix needs more extra bumps than allowed (1), lodash was not in the assessment"},
 	} {
@@ -59,8 +59,6 @@ func TestDependencyFixHold(t *testing.T) {
 			sha := renovateHead(t, e)
 			e.configure(t, func(p *aiv1.AgentProjectSpec) {
 				p.CI.Disabled = true
-				lines := int32(6)
-				p.HouseRules = &aiv1.HouseRulesSpec{MaxMRLines: &lines}
 			}, func(s *aiv1.AgentTaskSpec) {
 				dependencyTask(sha)(s)
 				s.DependencyUpdate.ExtraBumps = []aiv1.ExtraBump{{Name: "@types/node", From: "20", To: "22"}}
@@ -116,18 +114,17 @@ func TestDependencyHoldReason(t *testing.T) {
 	dep := &aiv1.DependencyUpdateRef{ExtraBumps: []aiv1.ExtraBump{{Name: "a"}, {Name: "b"}, {Name: "c"}}}
 	for _, c := range []struct {
 		rep  aiv1.DependencyRunReport
-		max  int
 		want string
 	}{
-		{aiv1.DependencyRunReport{OwnLines: 400, Bumped: []string{"a", "b", "c"}}, 300, "the fix is bigger than 300 lines"},
-		{aiv1.DependencyRunReport{OwnLines: 400}, 0, ""},
-		{aiv1.DependencyRunReport{Bumped: []string{"a", "b", "c", "d"}}, 300, "the fix needs more extra bumps than allowed (4), d was not in the assessment"},
-		{aiv1.DependencyRunReport{Bumped: []string{"A", " b", "c"}}, 300, ""},
-		{aiv1.DependencyRunReport{OwnLines: 301, BehaviourChanged: true, Bumped: []string{"x"}}, 300,
+		{aiv1.DependencyRunReport{OwnLines: 400, Bumped: []string{"a", "b", "c"}}, "the fix is bigger than 300 lines"},
+		{aiv1.DependencyRunReport{OwnLines: 300}, ""},
+		{aiv1.DependencyRunReport{Bumped: []string{"a", "b", "c", "d"}}, "the fix needs more extra bumps than allowed (4), d was not in the assessment"},
+		{aiv1.DependencyRunReport{Bumped: []string{"A", " b", "c"}}, ""},
+		{aiv1.DependencyRunReport{OwnLines: 301, BehaviourChanged: true, Bumped: []string{"x"}},
 			"the fix is bigger than 300 lines; the fix would change behaviour; the fix needs more extra bumps than allowed (1), x was not in the assessment"},
 	} {
-		if got := holdReason(&c.rep, dep, c.max); got != c.want {
-			t.Errorf("%+v (cap %d): %q, want %q", c.rep, c.max, got, c.want)
+		if got := holdReason(&c.rep, dep); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.rep, got, c.want)
 		}
 	}
 }

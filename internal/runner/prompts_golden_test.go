@@ -14,7 +14,7 @@ import (
 // these hashes (sha256 of the prompt).
 func TestSystemPromptsAreUnchanged(t *testing.T) {
 	for name, tc := range map[string]struct{ prompt, sha string }{
-		"spec":       {specSystemPrompt, "35169e33a022a970fc8acfd445794ea3b7039e065049dd368b62a72692074fda"},
+		"spec":       {specSystemPrompt, "5f8554056afcc514abae87365008b06e84a295d4183cb0ec8ce8146ee48d8508"},
 		"implement":  {implementSystemPrompt, "998ed5ee0c19056778dbb7dc6b1b4784852cb7dabc961ff73b67f02642d2491d"},
 		"bugbot":     {bugbotSystemPrompt, "22853472d19cf325d2ba58ec9d5f8d5b7c1b43ef8ecf5d81b74305a116105e50"},
 		"security":   {securitySystemPrompt, "9251740c21e1e3f4f12d08efbd0a08f133ad8520a515d0478c92de5631de1f69"},
@@ -24,7 +24,7 @@ func TestSystemPromptsAreUnchanged(t *testing.T) {
 		"describe":   {describeSystemPrompt, "602fe49622e80041a3e0bdce43c8d88040b51583e796d07f8c57a7b062c6bb0e"},
 		"research":   {researchSystemPrompt, "e8ded9ce76bf4b15b38ebdb9313e158d4d72d26489446bd76f3f40b762b44bea"},
 		"draft":      {draftSystemPrompt, "60e6df7e59924c3e7325284788a9196f6021accb7320bd31fe40ba0060366402"},
-		"plan":       {planSystemPrompt, "badae1935e2a5480b03c861e323a7203d4570e4536c219daa90f076d84cfaae4"},
+		"plan":       {planSystemPrompt, "08b8c45e5fe28507a251fb3a5ead11777b7039b182a5975d59ee017b5d5f2bb4"},
 		"lessons":    {lessonsSystemPrompt, "d685b2b3aaca8944ef387a40e2715e8f20ca5c74d2c3b106d73f6cfa15904748"},
 	} {
 		sum := sha256.Sum256([]byte(tc.prompt))

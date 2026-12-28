@@ -294,10 +294,7 @@ house style for these specs, with a
 A coding assistant that reads skills, such as Claude Code, can use it to
 write or review a spec with you.
 
-The project's house rules, such as the size budget of a merge request, are
-added to the planner's constraints (see
-[`spec.houseRules`](../reference/agentproject.md#spechouserules)). A
-milestone's own constraints win over them.
+The Desk planner writes the project's [house rules](../reference/agentproject.md#spechouserules) into a draft's constraints. A milestone's own constraints win over them.
 
 ## Marker lines
 
@@ -320,10 +317,13 @@ Every line is in [Commands](../reference/commands.md#in-the-milestone-descriptio
 
 ## What the planner makes
 
-The planner reads the spec and the repository and plans one
-[sub-issue](../concepts/glossary.md#sub-issue) per merge request. The
-operator creates them in the milestone. Each sub-issue holds a spec of its
-own:
+### One merge request per release
+
+The planner first lists the releases your milestone needs: each step users can notice on its own, or that must be live before the next one. Then it plans one [sub-issue](../concepts/glossary.md#sub-issue), and so one merge request, for each. A milestone that ships at once is one merge request, whatever its size. It splits a release only when a part is risky and needs a review of its own, when another repository must merge first, or when your constraints set a size limit. To get smaller steps, name the releases you want under *Suggested order*.
+
+### What an issue holds
+
+The operator creates the issues in the milestone. Each holds a spec of its own:
 
 - the part of the milestone it implements, with context and a plan;
 - acceptance criteria and a test plan;
@@ -333,16 +333,13 @@ own:
   users notice or must be live before the next one, else
   `not after this issue`. A release without a reason counts as none (see
   [Planned releases](../concepts/how-it-works.md#planned-releases));
+- a **Split:** line with the reason, when the issue is only a part of its release;
 - *Open questions*, each with the default the agent would pick;
 - the labels `ai-generated`, `agent::draft` and the [tier](../concepts/glossary.md#tier)
   the planner chose, such as `agent-profile::fast`, with a `Tier:` line near
   the end that says why.
 
-The planner records the choices it made for each issue as
-[decisions](../concepts/glossary.md#decision) in a comment on that issue.
-On autopilot it asks no questions: its defaults show up there. You can
-change each of them later, see
-[Decisions and Revisit](iterate-and-finish.md#decisions-and-revisit).
+The planner records the choices it made for each issue as [decisions](../concepts/glossary.md#decision) in a comment on that issue. On autopilot it asks no questions: its defaults show up there. You can change each of them later, see [Decisions and Revisit](iterate-and-finish.md#decisions-and-revisit).
 
 Without autopilot, the drafts wait for you: read them, answer the open
 questions and hand them over (see

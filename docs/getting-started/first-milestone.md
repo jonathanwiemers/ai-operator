@@ -47,8 +47,9 @@ The first four lines are [marker lines](../concepts/glossary.md#marker-line):
 lines that start with `/agent` and tell the operator what to do with the
 milestone.
 
-- **`/agent spec`** plans the milestone: the planner splits it into
-  [sub-issues](../concepts/glossary.md#sub-issue), one per merge request.
+- **`/agent spec`** plans the milestone: the planner writes one
+  [sub-issue](../concepts/glossary.md#sub-issue) per release it needs, and
+  each becomes one merge request.
 - **`/agent autopilot`** runs it end to end: each issue is implemented,
   reviewed and merged, and the next one starts once the issues it depends
   on are merged. The planner asks no questions on autopilot. It takes a

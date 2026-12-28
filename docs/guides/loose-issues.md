@@ -207,7 +207,7 @@ into `agent/renovate-45`. These issues behave like the ones you take:
 
 - They count against `maxParallel` and merge through the same gate.
 - A hold, such as a spent budget, stops only that issue. A fix that grows
-  past `houseRules.maxMRLines`, changes behaviour or needs more than 3 extra
+  past 300 production lines, changes behaviour or needs more than 3 extra
   bumps holds it too, and the Dependencies page shows why.
 - `budget.perIssueUSD` and `/agent budget` apply.
 - With the queue off, they are not taken at all.

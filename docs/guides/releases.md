@@ -52,8 +52,9 @@ ended. A done milestone keeps them, also after its tasks are gone.
 
 ## Release points in the plan
 
-The [planner](../concepts/glossary.md#planner) decides per issue whether a
-release follows it, and writes a `**Release:**` line into the issue
+The [planner](../concepts/glossary.md#planner) plans
+[one merge request per release](write-a-milestone.md#one-merge-request-per-release).
+It decides per issue whether a release follows it, and writes a `**Release:**` line into the issue
 description (see [Write a milestone](write-a-milestone.md)). That is a
 [release point](../concepts/glossary.md#release-point).
 
