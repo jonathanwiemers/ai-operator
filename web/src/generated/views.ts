@@ -924,6 +924,7 @@ export interface LooseIssues {
  */
 export interface LooseProblem {
   issueIID: number /* int64 */;
+  section: LooseSection;
   /**
    * What is wrong: the summary's sentence, else the operator's reason.
    */
@@ -969,6 +970,19 @@ export interface LooseQueue {
    * mainHealth.freezeAutopilot, nothing starts or merges. Unset: not frozen.
    */
   frozenAt?: string;
+  /**
+   * SlotsUsed are the active items, SlotsHeld those of them that are held:
+   * they keep their slot.
+   */
+  slotsUsed: number /* int32 */;
+  slotsHeld: number /* int32 */;
+  /**
+   * BlockedBy and Blocked, a sentence, say why nothing starts, BlockedUntil
+   * when that ends, if known. Unset while something can start.
+   */
+  blockedBy?: LooseBlock;
+  blocked?: string;
+  blockedUntil?: string;
 }
 /**
  * LooseItem is one issue of the queue. HeadSHA is the implement task's
@@ -979,6 +993,13 @@ export interface LooseItem {
   title: string;
   webURL: string;
   state: aiv1.AutopilotItemState;
+  section: LooseSection;
+  /**
+   * TakenBy is who took the issue: "@user" or "login via the Desk".
+   */
+  takenBy?: string;
+  takenAt?: string;
+  leftAt?: string;
   holdReason?: string;
   leftReason?: string;
   mergeRequestIID?: number /* int64 */;
@@ -991,6 +1012,10 @@ export interface LooseItem {
    * hold (ciGreenSinceHold).
    */
   ciGreenSinceHold?: boolean;
+  /**
+   * Doing is set for an active item.
+   */
+  doing?: LooseDoing;
 }
 /**
  * LooseOpen is GET .../loose-issues/open: the open issues without a milestone
@@ -1013,6 +1038,97 @@ export interface LooseIssue {
   webURL: string;
   inQueue: boolean;
 }
+
+//////////
+// source: loose_state.go
+
+/**
+ * LooseSection is the part of the Loose issues tab an issue or a problem is
+ * in: exactly one.
+ */
+/**
+ * LooseSectionNeedsYou: its problem is handed over or left by an owner, or it has
+ * a question that waits for an owner.
+ */
+export const LooseSectionNeedsYou = "needsYou";
+/**
+ * LooseSectionOnIt: the operator works on its problem or answers its question.
+ */
+export const LooseSectionOnIt = "onIt";
+/**
+ * LooseSectionWorking: active, without a problem or a question.
+ */
+export const LooseSectionWorking = "working";
+/**
+ * LooseSectionNext: pending, without a problem or a question.
+ */
+export const LooseSectionNext = "next";
+/**
+ * LooseSectionFinished: merged or left, whatever else is recorded.
+ */
+export const LooseSectionFinished = "finished";
+export type LooseSection = typeof LooseSectionNeedsYou | typeof LooseSectionOnIt | typeof LooseSectionWorking | typeof LooseSectionNext | typeof LooseSectionFinished;
+/**
+ * LooseWait is what an active issue without a run in progress waits for.
+ */
+/**
+ * LooseWaitUsageLimit: its run is held by the usage cap or deferred by a
+ * limit; until is the end.
+ */
+export const LooseWaitUsageLimit = "usageLimit";
+/**
+ * LooseWaitSlot: its run waits for a run slot or room on a node.
+ */
+export const LooseWaitSlot = "slot";
+/**
+ * LooseWaitCI: the pipeline of its last push.
+ */
+export const LooseWaitCI = "ci";
+/**
+ * LooseWaitMerge: ready, it waits for its turn to merge, or is rebased.
+ */
+export const LooseWaitMerge = "merge";
+/**
+ * LooseWaitReview: its merge request waits for the review.
+ */
+export const LooseWaitReview = "review";
+/**
+ * LooseWaitOperator: the operator's next check.
+ */
+export const LooseWaitOperator = "operator";
+export type LooseWait = typeof LooseWaitUsageLimit | typeof LooseWaitSlot | typeof LooseWaitCI | typeof LooseWaitMerge | typeof LooseWaitReview | typeof LooseWaitOperator;
+/**
+ * LooseDoing is what happens with an active issue: Step while a run is in
+ * progress, else Wait.
+ */
+export interface LooseDoing {
+  step?: string;
+  wait?: LooseWait;
+  /**
+   * Since is when the step or the wait began, Until when the wait ends;
+   * unset when not known.
+   */
+  since?: string;
+  until?: string;
+  /**
+   * CI and PipelineURL are the pipeline of the pushed head, unset until the
+   * operator follows it.
+   */
+  ci?: aiv1.CIState;
+  pipelineURL?: string;
+  /**
+   * LiveTask is the task whose run is in progress.
+   */
+  liveTask?: string;
+}
+/**
+ * LooseBlock is why the queue starts nothing.
+ */
+export const LooseBlockedPaused = "paused";
+export const LooseBlockedFrozen = "frozen";
+export const LooseBlockedSlots = "slots";
+export const LooseBlockedUsageCap = "usageCap";
+export type LooseBlock = typeof LooseBlockedPaused | typeof LooseBlockedFrozen | typeof LooseBlockedSlots | typeof LooseBlockedUsageCap;
 
 //////////
 // source: metrics.go
@@ -3315,6 +3431,11 @@ export interface ProjectDetail extends ProjectSummary {
    * LooseIssues: spec.looseIssues.enabled, the Loose issues tab is shown.
    */
   looseIssues: boolean;
+  /**
+   * LooseNeedsYou counts what waits for an owner on that tab: handed-over
+   * problems no owner left, issues with a question, and proposals.
+   */
+  looseNeedsYou?: number /* int */;
   /**
    * Dependencies: spec.dependencyUpdates.enabled, the Dependencies tab is
    * shown.

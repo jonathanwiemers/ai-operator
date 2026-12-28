@@ -167,6 +167,9 @@ type ProjectDetail struct {
 	ChatOff bool `json:"chatOff"`
 	// LooseIssues: spec.looseIssues.enabled, the Loose issues tab is shown.
 	LooseIssues bool `json:"looseIssues"`
+	// LooseNeedsYou counts what waits for an owner on that tab: handed-over
+	// problems no owner left, issues with a question, and proposals.
+	LooseNeedsYou int `json:"looseNeedsYou,omitempty"`
 	// Dependencies: spec.dependencyUpdates.enabled, the Dependencies tab is
 	// shown.
 	Dependencies bool `json:"dependencies"`
@@ -422,6 +425,9 @@ func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Project
 	sortTasks(d.Unplanned)
 	d.Queue = queue(p.Status.MilestoneOrder, tasks, costs)
 	d.Finishing = finishing(tasks, gl.WebURL)
+	if qt := queueTask(tasks); d.LooseIssues && qt != nil {
+		d.LooseNeedsYou = looseStateOf(qt, tasks, now).needsYou(queuePilot(tasks, qt.Name))
+	}
 	return d
 }
 

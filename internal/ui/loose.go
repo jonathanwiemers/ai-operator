@@ -54,7 +54,8 @@ type LooseIssues struct {
 // LooseProblem is what the operator knows about an open problem of the queue.
 // IssueIID is 0 for the queue's own. What and Trying are untrusted.
 type LooseProblem struct {
-	IssueIID int64 `json:"issueIID"`
+	IssueIID int64        `json:"issueIID"`
+	Section  LooseSection `json:"section"`
 	// What is wrong: the summary's sentence, else the operator's reason.
 	What string `json:"what"`
 	// Trying is what the pilot does about it now, or did last.
@@ -86,25 +87,41 @@ type LooseQueue struct {
 	// FrozenAt is when the freeze began: the default branch is red with
 	// mainHealth.freezeAutopilot, nothing starts or merges. Unset: not frozen.
 	FrozenAt *metav1.Time `json:"frozenAt,omitempty"`
+	// SlotsUsed are the active items, SlotsHeld those of them that are held:
+	// they keep their slot.
+	SlotsUsed int32 `json:"slotsUsed"`
+	SlotsHeld int32 `json:"slotsHeld"`
+	// BlockedBy and Blocked, a sentence, say why nothing starts, BlockedUntil
+	// when that ends, if known. Unset while something can start.
+	BlockedBy    LooseBlock   `json:"blockedBy,omitempty"`
+	Blocked      string       `json:"blocked,omitempty"`
+	BlockedUntil *metav1.Time `json:"blockedUntil,omitempty"`
 }
 
 // LooseItem is one issue of the queue. HeadSHA is the implement task's
 // pushed head, what "/agent merge #N <sha>" names.
 type LooseItem struct {
-	IID             int64                   `json:"iid"`
-	Title           string                  `json:"title"`
-	WebURL          string                  `json:"webURL"`
-	State           aiv1.AutopilotItemState `json:"state"`
-	HoldReason      string                  `json:"holdReason,omitempty"`
-	LeftReason      string                  `json:"leftReason,omitempty"`
-	MergeRequestIID int64                   `json:"mergeRequestIID,omitempty"`
-	MergeRequestURL string                  `json:"mergeRequestURL,omitempty"`
-	MergedAt        *metav1.Time            `json:"mergedAt,omitempty"`
-	Task            string                  `json:"task,omitempty"`
-	HeadSHA         string                  `json:"headSHA,omitempty"`
+	IID     int64                   `json:"iid"`
+	Title   string                  `json:"title"`
+	WebURL  string                  `json:"webURL"`
+	State   aiv1.AutopilotItemState `json:"state"`
+	Section LooseSection            `json:"section"`
+	// TakenBy is who took the issue: "@user" or "login via the Desk".
+	TakenBy         string       `json:"takenBy,omitempty"`
+	TakenAt         *metav1.Time `json:"takenAt,omitempty"`
+	LeftAt          *metav1.Time `json:"leftAt,omitempty"`
+	HoldReason      string       `json:"holdReason,omitempty"`
+	LeftReason      string       `json:"leftReason,omitempty"`
+	MergeRequestIID int64        `json:"mergeRequestIID,omitempty"`
+	MergeRequestURL string       `json:"mergeRequestURL,omitempty"`
+	MergedAt        *metav1.Time `json:"mergedAt,omitempty"`
+	Task            string       `json:"task,omitempty"`
+	HeadSHA         string       `json:"headSHA,omitempty"`
 	// CIGreenSinceHold: the held issue's pipeline turned green since the
 	// hold (ciGreenSinceHold).
 	CIGreenSinceHold bool `json:"ciGreenSinceHold,omitempty"`
+	// Doing is set for an active item.
+	Doing *LooseDoing `json:"doing,omitempty"`
 }
 
 // LooseOpen is GET .../loose-issues/open: the open issues without a milestone
@@ -141,7 +158,8 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 	}
 	queue := queueTask(tasks)
 	if queue != nil {
-		p := principalOf(r)
+		p, now := principalOf(r), time.Now()
+		state := looseStateOf(queue, tasks, now)
 		out.QueueTask = queue.Name
 		out.OwnerSubjects = append(out.OwnerSubjects, queue.Spec.OwnerSubjects...)
 		out.Take = s.queueTake(p, ap, queue)
@@ -152,10 +170,22 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Queue.PausedReason, out.Queue.FrozenAt = st.PausedReason, st.FrozenAt
 			out.Items = looseItems(ap, tasks, st.Items)
+			for i, it := range st.Items {
+				out.Items[i].Section = state.section(it.IID)
+				if it.State == aiv1.AutopilotItemActive {
+					out.Items[i].Doing = looseDoing(ap, it, issueTask(tasks, it.IID), now)
+				}
+			}
+			out.Queue.setSlots(ap, st.Items, now)
+		} else {
+			out.Queue.setSlots(ap, nil, now)
 		}
 		out.Problems = queueProblems(projectWeb(ap), queue, tasks, out.Items)
 		pilot := queuePilot(tasks, queue.Name)
-		out.Reports = looseProblems(queue, pilot, tasks, time.Now())
+		out.Reports = looseProblems(queue, pilot, tasks, now)
+		for i := range out.Reports {
+			out.Reports[i].Section = state.section(out.Reports[i].IssueIID)
+		}
 		if pilot != nil {
 			out.PilotTask = pilot.Name
 			if ps := pilot.Status.Pilot; ps != nil {
@@ -234,7 +264,8 @@ func looseItems(ap *aiv1.AgentProject, tasks []aiv1.AgentTask, items []aiv1.Auto
 	out := make([]LooseItem, 0, len(items))
 	for _, it := range items {
 		v := LooseItem{IID: it.IID, Title: it.Title, WebURL: fmt.Sprintf("%sissues/%d", web, it.IID), State: it.State,
-			LeftReason: it.LeftReason, MergeRequestIID: it.MergeRequestIID, MergeRequestURL: it.MergeRequestURL, MergedAt: it.MergedAt}
+			TakenBy: it.TakenBy, TakenAt: it.TakenAt, LeftAt: it.LeftAt, LeftReason: it.LeftReason,
+			MergeRequestIID: it.MergeRequestIID, MergeRequestURL: it.MergeRequestURL, MergedAt: it.MergedAt}
 		if it.Hold != nil {
 			v.HoldReason = it.Hold.Reason
 		}

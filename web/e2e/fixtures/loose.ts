@@ -9,11 +9,14 @@ import type { Facts } from '../../src/generated/problem'
 const web = 'https://gitlab.example.com/team-a/shop/-/'
 const issueURL = (iid: number) => `${web}issues/${iid}`
 
+const sections: Partial<Record<LooseItem['state'], LooseItem['section']>> = { Pending: 'next', Active: 'working' }
+
 const item = (iid: number, title: string, state: LooseItem['state'], extra: Partial<LooseItem> = {}): LooseItem => ({
   iid,
   title,
   webURL: issueURL(iid),
   state,
+  section: sections[state] ?? 'finished',
   ...extra,
 })
 
@@ -22,6 +25,7 @@ export const looseItems: LooseItem[] = [
   item(46, 'Cache the GitLab user lookup', 'Active', {
     task: 'shop-46-implement',
     headSHA: '9b1c0d2e3f4a',
+    section: 'onIt',
     holdReason: 'CI stays red after 3 fix rounds (job `unit`).',
     mergeRequestIID: 899,
     mergeRequestURL: `${web}merge_requests/899`,
@@ -52,7 +56,7 @@ export const looseOpenIssues: LooseIssue[] = [
 ]
 
 export const looseIssues: LooseIssues = {
-  queue: { phase: 'Running', maxParallel: 2 },
+  queue: { phase: 'Running', maxParallel: 2, slotsUsed: 2, slotsHeld: 1, blockedBy: 'slots', blocked: 'The next issue starts when one merges, or a held one is solved or dropped.' },
   items: looseItems,
   take: true,
   ownerSubjects: ['ada@example.com'],
@@ -76,6 +80,7 @@ const facts421: Facts = {
 // report421: #421 is handed over: the pilot has no tries left.
 const report421: LooseProblem = {
   issueIID: 421,
+  section: 'needsYou',
   what: 'The job `e2e` of #421 runs into its 10 minute limit.',
   trying: 'Retried the job e2e of #421',
   openedAt: ago(40),
@@ -101,11 +106,13 @@ const report421: LooseProblem = {
 
 export const loosePilot: LooseIssues = {
   ...looseIssues,
+  queue: { ...looseIssues.queue!, slotsUsed: 3, slotsHeld: 2 },
   items: [
     ...looseItems,
     item(421, 'Runner timeout in the e2e job', 'Active', {
       task: 'shop-421-implement',
       headSHA: '7c3e1a2b4d5f',
+      section: 'needsYou',
       holdReason: 'CI stays red after 3 fix rounds (job `e2e`).',
       mergeRequestIID: 905,
       mergeRequestURL: `${web}merge_requests/905`,
@@ -141,7 +148,7 @@ export const looseBoth: LooseIssues = {
   ...loosePilot,
   problems: [{ iid: 46, issue: { iid: 46, title: 'Cache the GitLab user lookup', url: issueURL(46) } }, facts421],
   reports: [
-    { issueIID: 46, what: 'The job unit of #46 fails.', trying: 'The pilot looks into it', openedAt: ago(50), prompts: [], report: { tried: [] } },
+    { issueIID: 46, section: 'onIt', what: 'The job unit of #46 fails.', trying: 'The pilot looks into it', openedAt: ago(50), prompts: [], report: { tried: [] } },
     report421,
   ],
   prompts: [

@@ -279,6 +279,67 @@ func TestProjectDetailLooseIssues(t *testing.T) {
 	}
 }
 
+// The badge of the tab counts what waits for an owner, not what the operator
+// works on or an owner left.
+func TestProjectDetailLooseNeedsYou(t *testing.T) {
+	left := func(e *aiv1.ProblemStatus) { handedOver(time.Minute)(e); e.LeftByOwner = true }
+	for name, tc := range map[string]struct {
+		tasks []aiv1.AgentTask
+		off   bool
+		want  int
+	}{
+		"no queue":    {},
+		"in work":     {tasks: heldQueue(nil)},
+		"handed over": {tasks: heldQueue(handedOver(time.Minute)), want: 1},
+		"left":        {tasks: heldQueue(left)},
+		"queue off":   {tasks: heldQueue(handedOver(time.Minute)), off: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ap := &aiv1.AgentProject{Spec: aiv1.AgentProjectSpec{LooseIssues: aiv1.LooseIssuesSpec{Enabled: !tc.off}}}
+			if d := detail(ap, tc.tasks, time.Now()); d.LooseNeedsYou != tc.want {
+				t.Errorf("looseNeedsYou %d, want %d", d.LooseNeedsYou, tc.want)
+			}
+		})
+	}
+}
+
+// One running, one held and one pending issue: each is in one section, and the
+// running one has its step.
+func TestLooseIssuesSections(t *testing.T) {
+	tasks := heldQueue(nil)
+	taken := ago(3 * time.Hour)
+	tasks[0].Status.Autopilot.Items = append(tasks[0].Status.Autopilot.Items,
+		aiv1.AutopilotItem{IID: 13, State: aiv1.AutopilotItemActive},
+		aiv1.AutopilotItem{IID: 14, State: aiv1.AutopilotItemPending, TakenBy: "@ada", TakenAt: &taken},
+		aiv1.AutopilotItem{IID: 15, State: aiv1.AutopilotItemLeft, LeftAt: &taken})
+	tasks = append(tasks, aiv1.AgentTask{Name: "orbit-13",
+		Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, RunRequest: 1, Issue: &aiv1.IssueRef{IID: 13, Title: "Search"}},
+		Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning,
+			Run: aiv1.RunStatus{ActiveRunRequest: 1, CurrentStep: "9 run implementer", CurrentStepSince: ptrAgo(time.Minute)}}})
+	v, _ := queueView(t, tasks)
+	want := []LooseSection{LooseSectionOnIt, LooseSectionWorking, LooseSectionNext, LooseSectionFinished}
+	if len(v.Items) != len(want) {
+		t.Fatalf("items %+v", v.Items)
+	}
+	for i, it := range v.Items {
+		if it.Section != want[i] || (it.Doing != nil) != (it.State == aiv1.AutopilotItemActive) {
+			t.Errorf("#%d: section %q, doing %+v; want %q", it.IID, it.Section, it.Doing, want[i])
+		}
+	}
+	if d := v.Items[1].Doing; d == nil || d.Step != "9 run implementer" || d.Since == nil || d.LiveTask != "orbit-13" || d.Wait != "" {
+		t.Errorf("running %+v", d)
+	}
+	if it := v.Items[2]; it.TakenBy != "@ada" || !it.TakenAt.Equal(&taken) || !v.Items[3].LeftAt.Equal(&taken) {
+		t.Errorf("taken %+v, left %+v", it, v.Items[3])
+	}
+	if len(v.Reports) != 1 || v.Reports[0].Section != LooseSectionOnIt {
+		t.Errorf("reports %+v", v.Reports)
+	}
+	if q := v.Queue; q.SlotsUsed != 2 || q.SlotsHeld != 1 || q.BlockedBy != LooseBlockedSlots {
+		t.Errorf("queue %+v", q)
+	}
+}
+
 func TestLooseOpenIssuesCap(t *testing.T) {
 	env, fake := looseEnv(t, true)
 	for i := int64(100); i < 700; i++ {

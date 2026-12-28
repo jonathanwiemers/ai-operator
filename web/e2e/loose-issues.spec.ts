@@ -164,7 +164,7 @@ for (const width of [375, 1280]) {
     s.replies[0] = 'Taken into the loose issues queue: #350, #421.'
     s.view = {
       ...looseIssues,
-      items: [...looseItems, { iid: 350, title: 'Flaky helm-lint', webURL: '', state: 'Pending' }, { iid: 421, title: 'Runner timeout in the e2e job', webURL: '', state: 'Pending' }],
+      items: [...looseItems, { iid: 350, title: 'Flaky helm-lint', webURL: '', state: 'Pending', section: 'next' }, { iid: 421, title: 'Runner timeout in the e2e job', webURL: '', state: 'Pending', section: 'next' }],
     }
     const reads = s.openReads
     await sync(page)
