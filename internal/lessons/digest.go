@@ -48,6 +48,8 @@ type Digest struct {
 	To   time.Time `json:"to"`
 	// Items are the newest first, with the refs E1 to En.
 	Items []Item `json:"items"`
+	// Cut says that older items were left out to keep to MaxBytes.
+	Cut bool `json:"cut"`
 	// Prompts and Guides are the figures per prompt version and per guide
 	// version, newest first. They have no ref: they belong to no milestone.
 	Prompts []Figures `json:"promptVersions"`
@@ -142,13 +144,14 @@ func Build(ctx context.Context, source Source, project store.ProjectKey, now tim
 	return d, nil
 }
 
-// limit cuts the last items until the digest's JSON has at most MaxBytes.
+// limit cuts the last items until the digest's JSON has at most MaxBytes, and
+// sets Cut when it left some out.
 func (d *Digest) limit() error {
 	all := d.Items
 	var err error
 	// The first number of items that is too many.
 	n := sort.Search(len(all)+1, func(n int) bool {
-		d.Items = all[:n]
+		d.Items, d.Cut = all[:n], n < len(all)
 		b, merr := json.Marshal(d)
 		if merr != nil {
 			err = merr
@@ -156,6 +159,7 @@ func (d *Digest) limit() error {
 		return len(b) > MaxBytes
 	})
 	d.Items = all[:max(n-1, 0)]
+	d.Cut = len(d.Items) < len(all)
 	return err
 }
 

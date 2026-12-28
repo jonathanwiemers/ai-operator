@@ -15,12 +15,34 @@ type LessonsRequest struct {
 	// +optional
 	PastTitles []string `json:"pastTitles,omitempty"`
 
+	// Live are the lessons whose problem the run looks for in the digest: the
+	// project's newest that are live, name no CI jobs and can still change
+	// their verdict. Their texts are untrusted data.
+	// +kubebuilder:validation:MaxItems=20
+	// +optional
+	Live []LiveLesson `json:"live,omitempty"`
+
 	// OperatorTarget allows proposals with target operator.
 	// +optional
 	OperatorTarget bool `json:"operatorTarget,omitempty"`
 
 	// RequestedAt is when the operator asked for the run.
 	RequestedAt metav1.Time `json:"requestedAt"`
+}
+
+// LiveLesson is an accepted lesson whose problem a run looks for.
+type LiveLesson struct {
+	// ID of the lesson.
+	ID int64 `json:"id"`
+
+	// Title of the lesson.
+	// +kubebuilder:validation:MaxLength=120
+	Title string `json:"title"`
+
+	// Problem is what the lesson should prevent, or its why when it names no
+	// problem.
+	// +kubebuilder:validation:MaxLength=1000
+	Problem string `json:"problem"`
 }
 
 // LessonsResult is the outcome of a lessons run: the proposals that passed the
@@ -34,9 +56,25 @@ type LessonsResult struct {
 	// +optional
 	Proposals []LessonProposal `json:"proposals,omitempty"`
 
-	// Dropped are the reasons of the proposals that failed a check.
+	// Recurrences are the marks: which evidence shows the problem of a lesson
+	// in the request's live again.
+	// +kubebuilder:validation:MaxItems=20
+	// +optional
+	Recurrences []LessonRecurrence `json:"recurrences,omitempty"`
+
+	// Dropped are the reasons of the proposals and marks that failed a check.
 	// +optional
 	Dropped []string `json:"dropped,omitempty"`
+}
+
+// LessonRecurrence is the evidence that shows the problem of an earlier
+// lesson, from before the lesson as well as after.
+type LessonRecurrence struct {
+	// Lesson is the lesson's id.
+	Lesson int64 `json:"lesson"`
+
+	// Refs are the refs (E<n>) of the digest's items.
+	Refs []string `json:"refs"`
 }
 
 // LessonTarget is what a proposal changes.

@@ -69,6 +69,7 @@ top of the page shows each project's last run with its outcome, and its next:
 | `3 proposals` | They are in the list and in your [Inbox](desk.md#inbox), which sends no notification for them. |
 | `0 proposals` | The agent found nothing worth a change. |
 | `1 proposal, 1 dropped: …` | The operator checked the answer and dropped a proposal, for example because "its evidence spans 2 milestones, at least 3 are needed". |
+| `…; 1 mark dropped: …` | The run also marks evidence that shows the problem of an earlier lesson again. The operator dropped such a mark, for example because its evidence does not exist. Your proposals are not affected. |
 | `not enough evidence` | Fewer than 3 milestones of the last 90 days left any evidence. No agent ran, so it cost nothing. |
 | `failed: …` | The run ended early, for example at its budget. |
 

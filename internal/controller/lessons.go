@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,9 @@ const (
 	// lessonsDBTimeout bounds the phase's database calls together, so that a
 	// hanging database leaves the sync time for its cleanup.
 	lessonsDBTimeout = 30 * time.Second
+	// maxLiveLessons is how many lessons a run looks for, as many as
+	// spec.lessons.live holds.
+	maxLiveLessons = 20
 )
 
 // LessonsDB is the research database the lessons runs read their evidence
@@ -185,7 +189,9 @@ func (ph lessonsPhase) recordLessons(ctx, dbctx context.Context, s *store.Store,
 		return true, nil
 	}
 	log.FromContext(ctx).Info("lessons run recorded", "runRequest", task.Spec.RunRequest, "outcome", lessonsOutcome(task))
-	return ph.patchLessonsTask(ctx, task, func(s *aiv1.AgentTaskSpec) { s.Lessons.Digest, s.Lessons.PastTitles = "", nil })
+	return ph.patchLessonsTask(ctx, task, func(s *aiv1.AgentTaskSpec) {
+		s.Lessons.Digest, s.Lessons.PastTitles, s.Lessons.Live = "", nil, nil
+	})
 }
 
 // lessonsResult is the result of the task's last run request, nil when that
@@ -266,6 +272,20 @@ func firstLessons(p store.ProjectKey, last *metav1.Time, now time.Time) time.Tim
 	return at
 }
 
+// liveLessons are the lessons whose problem the next run looks for.
+func liveLessons(ctx context.Context, s *store.Store, p store.ProjectKey) ([]aiv1.LiveLesson, error) {
+	found, err := s.LiveLessons(ctx, p, maxLiveLessons)
+	if err != nil {
+		return nil, fmt.Errorf("reading the live lessons: %w", err)
+	}
+	var out []aiv1.LiveLesson
+	for _, l := range found {
+		// A lesson from before the problem was asked for has only its why.
+		out = append(out, aiv1.LiveLesson{ID: l.ID, Title: l.Title, Problem: cmp.Or(l.Problem, l.Why)})
+	}
+	return out, nil
+}
+
 // scheduleLessons requests the next run once it is due, none is going and the
 // usage cap does not hold, and answers the task's Desk commands. A Run now
 // makes a run due at once, so one the cap holds starts after it. Too little
@@ -310,8 +330,12 @@ func (ph lessonsPhase) scheduleLessons(ctx, dbctx context.Context, s *store.Stor
 	if err != nil {
 		return fmt.Errorf("reading the past titles: %w", err)
 	}
+	live, err := liveLessons(dbctx, s, ph.key())
+	if err != nil {
+		return err
+	}
 	requested, err := ph.patchLessonsTask(ctx, task, func(s *aiv1.AgentTaskSpec) {
-		s.Lessons = &aiv1.LessonsRequest{Digest: string(b), PastTitles: past,
+		s.Lessons = &aiv1.LessonsRequest{Digest: string(b), PastTitles: past, Live: live,
 			OperatorTarget: ph.r.LessonsOperatorProject != "", RequestedAt: now}
 		s.RunRequest++
 		// In one write with the request, so a repeat neither starts a second

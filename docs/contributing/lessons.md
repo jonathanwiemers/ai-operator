@@ -16,9 +16,12 @@ Each AgentProject with lessons on has one AgentTask of type `Lessons`
 (`naming.LessonsTask`), like the
 [Dependencies task](dependency-updates.md#the-dependencies-task). It has no
 milestone. `spec.lessons` (`LessonsRequest`) is what the operator hands a
-run, as agent pods have no database access: `digest`, `pastTitles`,
-`operatorTarget` and `requestedAt`. `status.lessons` (`LessonsResult`) is the
-answer: `request`, `proposals` and `dropped`. In a project set, an idle
+run, as agent pods have no database access: `digest`, `pastTitles`, `live`,
+`operatorTarget` and `requestedAt`. `live` are the lessons whose problem the
+run looks for (`LiveLessons`): the newest 20 that are live, name no CI jobs and
+are not final, each with its `id`, `title` and `problem`, or its why when it
+has no problem. `status.lessons` (`LessonsResult`) is the
+answer: `request`, `proposals`, `recurrences` and `dropped`. In a project set, an idle
 Lessons task does not keep its project active.
 
 ## Schedule
@@ -36,7 +39,8 @@ else; its database calls share 30 seconds (`lessonsDBTimeout`). In order:
    existing task.
 4. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
 5. **Record.** Once the run ended, it resolves the proposals' refs against the
-   digest, stores them with `InsertLessons` and clears the digest.
+   digest, stores them with `InsertLessons` and clears the digest, the past
+   titles and `live`.
 6. **Schedule.** The first run is within 24 hours, at a hash of namespace and
    name; each start, also a Run now or one with too little evidence, puts
    `nextRun` 7 days later. A failed run waits for it too. A due run starts
@@ -91,7 +95,8 @@ loose issues queue have no milestone, so they do not count towards the 3.
 case.
 
 Items are ordered newest first and numbered `E1` to `En`. The JSON has at
-most 60 KB (`MaxBytes`); above it, the oldest items are left out. The
+most 60 KB (`MaxBytes`); above it, the oldest items are left out
+and `cut` is true. The
 figures per prompt and guide version, the newest 20 of each, have no ref:
 they belong to no milestone. Items in fewer than 3 milestones
 (`MinMilestones`) after the cut give `ErrNotEnoughEvidence`.
@@ -106,8 +111,8 @@ role's `maxBudgetUSD` when that is lower. Afterwards it resets the checkout.
 It posts nothing to GitLab.
 
 The prompt (`lessons_prompt.go`) holds the repository's `CLAUDE.md`, the
-roles' instructions, the past titles and the digest, each between tags its
-text cannot close. The built-in spec, implement and review prompts are in it
+roles' instructions, the past titles, the lessons in `live` and the digest, each
+between tags its text cannot close. The built-in spec, implement and review prompts are in it
 only with `operatorTarget`.
 
 A usage limit defers the run like any other. A call that fails, stops at its
@@ -130,6 +135,18 @@ Titles are compared without case, spaces and punctuation, with those of the
 answer itself and with `pastTitles`: the titles of the last 90 days in every
 state (`PastLessonTitles`). Proposals after the fifth are dropped too, and
 `dropped` keeps at most 20 reasons.
+
+## The check of marks
+
+The same call answers `recurrences`: for each lesson in `live`, the refs of the
+evidence that shows the same problem, from before the lesson as well as after.
+`lessons.CheckRecurrences` (`internal/lessons/recurrences.go`) joins the
+entries of one lesson and drops lessons that are not in `live`, refs that are not
+in the digest and entries without refs. An answer without the list has no marks
+and keeps its proposals. A mark never accepts, undoes or opens anything.
+
+The reasons go to `dropped` after those of the proposals, within the same 20.
+They start with `mark`, by which `lessons.Summary` counts them apart.
 
 ## Storage
 

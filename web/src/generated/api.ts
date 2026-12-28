@@ -5813,6 +5813,14 @@ export interface LessonsRequest {
    */
   pastTitles?: string[];
   /**
+   * Live are the lessons whose problem the run looks for in the digest: the
+   * project's newest that are live, name no CI jobs and can still change
+   * their verdict. Their texts are untrusted data.
+   * +kubebuilder:validation:MaxItems=20
+   * +optional
+   */
+  live?: LiveLesson[];
+  /**
    * OperatorTarget allows proposals with target operator.
    * +optional
    */
@@ -5821,6 +5829,26 @@ export interface LessonsRequest {
    * RequestedAt is when the operator asked for the run.
    */
   requestedAt: string;
+}
+/**
+ * LiveLesson is an accepted lesson whose problem a run looks for.
+ */
+export interface LiveLesson {
+  /**
+   * ID of the lesson.
+   */
+  id: number /* int64 */;
+  /**
+   * Title of the lesson.
+   * +kubebuilder:validation:MaxLength=120
+   */
+  title: string;
+  /**
+   * Problem is what the lesson should prevent, or its why when it names no
+   * problem.
+   * +kubebuilder:validation:MaxLength=1000
+   */
+  problem: string;
 }
 /**
  * LessonsResult is the outcome of a lessons run: the proposals that passed the
@@ -5838,10 +5866,31 @@ export interface LessonsResult {
    */
   proposals?: LessonProposal[];
   /**
-   * Dropped are the reasons of the proposals that failed a check.
+   * Recurrences are the marks: which evidence shows the problem of a lesson
+   * in the request's live again.
+   * +kubebuilder:validation:MaxItems=20
+   * +optional
+   */
+  recurrences?: LessonRecurrence[];
+  /**
+   * Dropped are the reasons of the proposals and marks that failed a check.
    * +optional
    */
   dropped?: string[];
+}
+/**
+ * LessonRecurrence is the evidence that shows the problem of an earlier
+ * lesson, from before the lesson as well as after.
+ */
+export interface LessonRecurrence {
+  /**
+   * Lesson is the lesson's id.
+   */
+  lesson: number /* int64 */;
+  /**
+   * Refs are the refs (E<n>) of the digest's items.
+   */
+  refs: string[];
 }
 /**
  * LessonTarget is what a proposal changes.

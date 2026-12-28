@@ -82,8 +82,8 @@ func TestLessonBuildOrderAndRoundTrip(t *testing.T) {
 	for _, it := range d.Items {
 		got = append(got, it.Ref+" "+it.Text)
 	}
-	if want := []string{"E1 a", "E2 b", "E3 middle", "E4 oldest"}; !slices.Equal(got, want) {
-		t.Errorf("items = %q, want %q", got, want)
+	if want := []string{"E1 a", "E2 b", "E3 middle", "E4 oldest"}; !slices.Equal(got, want) || d.Cut {
+		t.Errorf("items = %q, cut %v, want %q and not cut", got, d.Cut, want)
 	}
 	if len(d.Prompts) != maxFigures || d.Prompts[0].Version != "v0" || len(d.Guides) != 0 {
 		t.Errorf("figures = %d prompts from %q, %d guides", len(d.Prompts), d.Prompts[0].Version, len(d.Guides))
@@ -150,6 +150,9 @@ func TestLessonBuildCap(t *testing.T) {
 	size := len(encode(t, d))
 	if size > MaxBytes || size < MaxBytes-3000 || len(d.Items) == 0 || len(d.Items) >= n {
 		t.Fatalf("%d bytes with %d items, want just under %d bytes", size, len(d.Items), MaxBytes)
+	}
+	if !d.Cut {
+		t.Error("the digest does not say that it was cut")
 	}
 	for i, it := range d.Items {
 		if it.Ref != fmt.Sprintf("E%d", i+1) {

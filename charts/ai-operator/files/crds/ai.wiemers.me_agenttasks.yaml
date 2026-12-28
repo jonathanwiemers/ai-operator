@@ -295,6 +295,36 @@ spec:
                       untrusted data.
                     maxLength: 65536
                     type: string
+                  live:
+                    description: |-
+                      Live are the lessons whose problem the run looks for in the digest: the
+                      project's newest that are live, name no CI jobs and can still change
+                      their verdict. Their texts are untrusted data.
+                    items:
+                      description: LiveLesson is an accepted lesson whose problem
+                        a run looks for.
+                      properties:
+                        id:
+                          description: ID of the lesson.
+                          format: int64
+                          type: integer
+                        problem:
+                          description: |-
+                            Problem is what the lesson should prevent, or its why when it names no
+                            problem.
+                          maxLength: 1000
+                          type: string
+                        title:
+                          description: Title of the lesson.
+                          maxLength: 120
+                          type: string
+                      required:
+                      - id
+                      - problem
+                      - title
+                      type: object
+                    maxItems: 20
+                    type: array
                   operatorTarget:
                     description: OperatorTarget allows proposals with target operator.
                     type: boolean
@@ -3487,8 +3517,8 @@ spec:
                 description: Lessons is the result of a Lessons task's last run.
                 properties:
                   dropped:
-                    description: Dropped are the reasons of the proposals that failed
-                      a check.
+                    description: Dropped are the reasons of the proposals and marks
+                      that failed a check.
                     items:
                       type: string
                     type: array
@@ -3549,6 +3579,30 @@ spec:
                       - why
                       type: object
                     maxItems: 5
+                    type: array
+                  recurrences:
+                    description: |-
+                      Recurrences are the marks: which evidence shows the problem of a lesson
+                      in the request's live again.
+                    items:
+                      description: |-
+                        LessonRecurrence is the evidence that shows the problem of an earlier
+                        lesson, from before the lesson as well as after.
+                      properties:
+                        lesson:
+                          description: Lesson is the lesson's id.
+                          format: int64
+                          type: integer
+                        refs:
+                          description: Refs are the refs (E<n>) of the digest's items.
+                          items:
+                            type: string
+                          type: array
+                      required:
+                      - lesson
+                      - refs
+                      type: object
+                    maxItems: 20
                     type: array
                   request:
                     description: Request is the run request the result belongs to.

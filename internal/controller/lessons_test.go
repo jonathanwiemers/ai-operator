@@ -188,6 +188,53 @@ func TestLessonsWeeklyRun(t *testing.T) {
 	}
 }
 
+// TestLessonsRequestNamesTheLiveLessons: a run gets the newest 20 lessons that
+// are live, without job names and not final, and they go with the digest.
+func TestLessonsRequestNamesTheLiveLessons(t *testing.T) {
+	e := newLessonsEnv(t)
+	e.evidence(3)
+	e.reconcile()
+	e.now = e.status().NextRun.Time
+	add := func(title, problem string, final *time.Time, jobs ...string) {
+		t.Helper()
+		if _, err := e.s.InsertLessons(e.ctx, []store.Lesson{{Namespace: ns, Project: "shop", Run: "r", CreatedAt: e.now, Title: title,
+			Target: "repo", Change: "x", Why: "Why " + title, Problem: problem, Jobs: jobs, ExpiresAt: farAhead}}); err != nil {
+			t.Fatal(err)
+		}
+		id := e.open()[0].ID
+		e.accept(id, shopKey)
+		if err := e.s.SaveLessonResult(e.ctx, shopKey, id, store.LessonResult{LandedAt: &e.now, LiveAt: &e.now, CheckedAt: &e.now, FinalAt: final}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 21 {
+		add(fmt.Sprintf("L%d", i), "", nil)
+	}
+	add("final", "", &e.now)
+	add("with jobs", "", nil, "lint")
+	add("newest", "Tests are missing.", nil)
+	// Its issue has not landed, so the check of this sync leaves it not live.
+	e.accept(e.propose(aiv1.LessonTargetRepo, []string{"CLAUDE.md"}, nil), shopKey)
+	e.reconcile()
+	live := e.task().Spec.Lessons.Live
+	if len(live) != 20 {
+		t.Fatalf("%d lessons: %+v", len(live), live)
+	}
+	if l := live[0]; l.Title != "newest" || l.Problem != "Tests are missing." || l.ID == 0 {
+		t.Errorf("the newest: %+v", l)
+	}
+	for i, l := range live[1:] {
+		if want := fmt.Sprintf("L%d", 20-i); l.Title != want || l.Problem != "Why "+want {
+			t.Errorf("lesson %d: %+v, want %s with its why", i+1, l, want)
+		}
+	}
+	e.end(oneProposal())
+	e.reconcile()
+	if req := e.task().Spec.Lessons; req.Digest != "" || req.Live != nil {
+		t.Errorf("recorded, the request keeps %+v", req)
+	}
+}
+
 func TestLessonsNotEnoughEvidence(t *testing.T) {
 	e := newLessonsEnv(t)
 	e.evidence(2)

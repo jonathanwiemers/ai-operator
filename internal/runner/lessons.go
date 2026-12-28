@@ -12,14 +12,15 @@ import (
 )
 
 // maxLessonsDropped bounds the reasons in status.lessons.dropped: an answer
-// can hold any number of proposals.
+// can hold any number of proposals and marks.
 const maxLessonsDropped = 20
 
 // runLessons asks the lessons role for proposals from the digest in
 // spec.lessons: a read-only checkout of the default branch and one call. The
-// proposals that pass lessons.Check and why the others did not go to
-// status.lessons; nothing goes to GitLab. A failed call leaves the status as
-// it is, and Step defers or fails the run.
+// proposals that pass lessons.Check, the marks that pass
+// lessons.CheckRecurrences and why the others did not go to status.lessons;
+// nothing goes to GitLab. A failed call leaves the status as it is, and Step
+// defers or fails the run.
 func (r *Runner) runLessons(ctx context.Context, gl gitlab.API, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec) (*Outcome, error) {
 	out := &Outcome{Result: aiv1.RunResultSucceeded}
 	if done := task.Status.Lessons; done != nil && done.Request == task.Spec.RunRequest {
@@ -64,12 +65,14 @@ func (r *Runner) runLessons(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 		return out, s.fail(err)
 	}
 	result := &aiv1.LessonsResult{Request: task.Spec.RunRequest}
-	result.Proposals, result.Dropped = lessons.Check(a.Proposals, &digest, req.PastTitles, req.OperatorTarget)
-	if more := len(result.Dropped) - maxLessonsDropped; more > 0 {
-		result.Dropped = append(result.Dropped[:maxLessonsDropped], fmt.Sprintf("%d more", more))
-	}
+	var dropped, droppedMarks []string
+	result.Proposals, dropped = lessons.Check(a.Proposals, &digest, req.PastTitles, req.OperatorTarget)
+	// No list of marks is no failure: the call is paid for, and the proposals
+	// are useful without them.
+	result.Recurrences, droppedMarks = lessons.CheckRecurrences(a.Recurrences, &digest, req.Live)
+	result.Dropped = lessons.JoinDropped(dropped, droppedMarks, maxLessonsDropped)
 	out.Summary = lessons.Summary(result)
-	s.done(agentResult(role, res, out.Summary), "costUSD", res.CostUSD, "proposals", len(result.Proposals), "dropped", len(result.Dropped))
+	s.done(agentResult(role, res, out.Summary), "costUSD", res.CostUSD, "proposals", len(result.Proposals), "marks", len(result.Recurrences), "dropped", len(result.Dropped))
 	return out, r.patchStatus(ctx, func(s *aiv1.AgentTaskStatus) { s.Lessons = result })
 }
 
