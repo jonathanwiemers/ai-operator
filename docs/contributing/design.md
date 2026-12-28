@@ -525,7 +525,7 @@ tool `restartRun` (managed autonomy, or proposed) rechecks
 `Stalled=True` on execute and refuses with "the run is moving again"
 otherwise; the pilot system prompt has a short runbook (silent mechanical
 step → restart; long silent agent step → read the last tool use first;
-pending or crash loop → restart once, then escalate). When the tries
+pending or crash loop → restart once, then ask). When the tries
 on the problem are used up and the task is stalled again, or
 `MaxInterruptions` is reached, autopilot pauses with kind `stalled`; the
 pause reason holds the evidence without the logs (those stay in the Desk).
@@ -699,8 +699,8 @@ network error (`gitlab.IsTransient`), and the poll's `syncSpecTask` requests
 one new run `lifecycle.infraRetryAfter` after it, recorded in
 `spec.source.infraRetry` like above, in the same update as a re-plan for a
 changed spec. On autopilot the runner comments every planning failure on the
-tracking issue, with the owners' mention (event `failed`): no autopilot
-pause covers planning.
+tracking issue, with the owners' mention (event `failed`) when no automatic
+retry follows: no autopilot pause covers planning.
 
 The issue can stay open for months; resources are reclaimed in stages and
 nothing is lost.
@@ -2097,7 +2097,8 @@ job, with an occurrence comment that starts with
 tests and the log tail of the failed attempt, read by the recorded IDs,
 after the untrusted-data marker, once per pipeline (a repeated check finds
 its own comment); `status.mainHealth.flaky` keeps them for the pilot) or `red` (a `ci::main-red` issue with the
-defused log tails, the owners pinged); green again closes the issue. While a
+defused log tails, the owners pinged unless a managing pilot looks after it,
+see [Problems and the hand-over](#problems-and-the-hand-over)); green again closes the issue. While a
 retry runs, GitLab lists an older pipeline as the newest finished one, so
 pipelines older than the recorded one are ignored. The status is written only
 when every GitLab call of a check succeeded, so a failed one is repeated on
@@ -2342,8 +2343,8 @@ stateDiagram-v2
   `runFailed`, `needsInput`, `mergeRequest`, `companion`, `stalled`) holds
   that item (`items[].hold`: kind, reason, since, `resumeWhenReady`, the
   pushed head) instead of pausing the milestone. The tracking issue gets
-  `⏸️ #N is held: <reason>. The other issues go on.` with the ways out and
-  the owners' mention, once per reason. A held item is not driven, leaves
+  `⏸️ #N is held: <reason>. The other issues go on.` with the ways out,
+  once per reason and without a mention (see [Problems and the hand-over](#problems-and-the-hand-over)). A held item is not driven, leaves
   the landing lane (the next ready item lands) and frees its slot; an infra
   block of the gate stays on it until the hold ends.
   Milestone kinds (`owner`, `budget`, `mainRed`, `config`, `cycle`,
@@ -2490,8 +2491,8 @@ stateDiagram-v2
   kind above a limit of 1, holds the issue, see *Holds*) with a comment on
   the tracking issue, once per reason. The reason can quote job names, so
   it goes through `notify.Defuse` wherever it reaches GitLab (the pause
-  comment and the tracking description; the owners' mention is appended
-  after); `status.autopilot.pausedReason` keeps the raw text, and
+  comment and the tracking description) and mentions nobody (see
+  [Problems and the hand-over](#problems-and-the-hand-over)); `status.autopilot.pausedReason` keeps the raw text, and
   `pauseKind` the cause (`PauseKinds`: `owner`, `cycle`, `stuck`,
   `needsInput`, `runFailed`, `findings`, `reviewErrors`, `notReviewed`,
   `ciRed`, `ciCanceled`, `mergeRequest`, `mainRed`, `config`, `budget`,
@@ -3286,7 +3287,8 @@ counted tries per problem; more tools are later steps of
   reports among them) and the logs of the failed jobs of its pipeline (as
   in a CI fix run), together at most 30 kB, and the milestone's state (or
   why it could not be read: the event's own data is still assessed). The
-  answer (`assessSchema`: classification, evidence, what it would do, a
+  answer (`assessSchema`: a `summary` of what is wrong and why, a
+  classification, evidence, what it would do, a
   question and 2–4 options of `{label, detail, recommended, actions}`, the
   actions as in `actionSchema`) becomes a prompt (`proposePrompt`):
   `assessOptions` drops options without a label or whose actions
@@ -3361,7 +3363,9 @@ counted tries per problem; more tools are later steps of
   operator runs is left, or the shape is invalid, the options are "Look
   into it myself" (recommended) and "Do nothing", and the context gets the
   reason. Unlike a proposal it is not dropped when the state moved on: each
-  action is checked again when it runs. Its comment mentions the owners. A
+  action is checked again when it runs. On autopilot its comment mentions
+  nobody: the hand-over comment does. An option without actions but with
+  `steps` is a fix by hand, and choosing it runs nothing. A
   managing pilot (`manage`) runs the recommended option itself, audited
   like its proposals, only when all of that option's actions run on their
   own and its `state` still holds; otherwise the prompt goes to the owners
@@ -3591,8 +3595,56 @@ counted tries per problem; more tools are later steps of
     untrusted data, and the pilot may reuse an owner's hint as the `note` of an
     `instruct`, which is checked and counted like any other. The reads have 5
     seconds together; without a database or when one fails, events go without.
-  * *No second message:* `escalate` waits for the last look and posts nothing
-    while each held issue has such a prompt, open or answered since the last try.
+  * *Then the hand-over:* it waits for the last look (`lastLookDue`), so the
+    owners get one message with everything that was tried.
+* <a id="problems-and-the-hand-over"></a>**Problems and the hand-over**
+  (`internal/controller/problem_record.go`, `problem_handover.go`,
+  `handover_comment.go`). Near the end of a poll `syncProblems` brings
+  `status.problems` of the spec or Queue task up to date: one entry per open
+  problem (`problem.Open`, blocked and stalled active issues, and the red
+  default branch while a managing pilot looks after it). `handOver` is the one
+  place that decides whether the owners are asked; comments, prompts, the Inbox
+  and push read the entry.
+  * *Reasons,* the first that is true: `triesUsed`, `ownersChoice`,
+    `pilotUnavailable`, `noProgress`. A prompt with an `answerAt` ahead comes
+    before all of them: the problem is not handed over. A hand-over stays until
+    an owner acts (`ownerActedOn`), the problem ends or a new timed answer is
+    announced. A cause older than the owner's last action does not count again.
+  * *No progress:* `lastProgressAt` moves when `progressHash` changes, and on
+    every poll while a run that is not stalled or a pipeline goes on. A known
+    end of a wait (`waitEnd`) counts from that end.
+  * *The comment* is posted by `tellOwners` once `problem.Due` is true: the
+    pilot's summary is there or does not come, or 15 minutes are over. The
+    Inbox item appears by the same function, so both have the text. The
+    comment goes first and is found again by its marker; a later text edits it
+    without a mention (`noteHash`).
+  * *With `escalateAfter: 0`* a red default branch would never be handed over
+    for lack of progress, so its issue mentions the owners at once
+    (`managesRed`, `tellOfUntoldRed`).
+* **The explanation of a problem.** Each entry has a `summary`.
+  `problem.Summarize` makes it from facts, without a model, for every kind.
+  An assessment writes a better one into `status.pilot.summaries`
+  (`internal/runner/pilot_summary.go`: bounded, inert, links only to the
+  project's GitLab host and the Desk), and the next poll moves it into the entry.
+  A handed-over problem without one since its last progress wakes the pilot once
+  (`explain/…` events, `handover_summary.go`), not for the kinds that the
+  facts explain (`problem.OwnersKind`). `fixes` come from the open prompt, else
+  from the kind's ways out. `FitSummary` keeps an entry within 5 KB.
+* **What an assessment can read** (`internal/runner/pilot_investigate.go`,
+  `pilot_read_*.go`). The runner serves an MCP server on `127.0.0.1` with a
+  random port and bearer token while the call runs. It is written by hand
+  (POST only, no session) and refuses a foreign `Origin`. The call keeps its read-only tools
+  (`MCPServer.KeepTools`). Limits: 40 reads, 40,000 characters and 30 seconds
+  per read, $2 per assessment. Only a claude engine gets it; without it the
+  assessment runs and `limits` says why. GitLab reads go through a checked
+  project (`gate.resolve`) and leave out confidential issues; cluster reads
+  use the pilot's own service account (chart, `templates/pilot-rbac.yaml`;
+  `internal/controller/pilot_read.go` picks it and replaces an idle pod that
+  has another).
+  * *Known limits:* the operator's log needs `list` on AgentProjects to tell
+    lines about other projects, which the agent role does not grant, so the log
+    is withheld. Redaction knows the values `agents.env` had when the pilot's
+    pod started.
 * **Standing rules** (`internal/rules`, `internal/controller/pilot_rules.go`,
   `internal/runner/pilot_rules.go`). Lines `/agent rule R<n>: <kind> <text>`
   of the milestone description. `rules.Spec` leaves them out, with the
@@ -3759,8 +3811,9 @@ way.
   the recommended one marked, "Answer in the Desk" with the link (with the
   operator's `--desk-url`), "Owners can also reply here with the option's
   letter." for a milestone prompt with options on an issue or merge request
-  while the project takes `gitlab` input, a mention of the owners unless
-  the prompt is `quiet`, and `<!-- ai-operator:prompt=Q<n> posted=<unix> -->`. It has
+  while the project takes `gitlab` input, a mention of the owners if
+  `promptMentions` says so (never when `quiet`; on autopilot not for one about
+  a problem or an agent's question with an `answerAt`), and `<!-- ai-operator:prompt=Q<n> posted=<unix> -->`. It has
   no command syntax. The comment is recorded (`postedNoteID`,
   `postedNoteURL`) after it is posted; before posting, the bot's comments
   are searched for the marker, so a crash in between does not post twice.
@@ -4640,6 +4693,11 @@ after every read-only run); the boundary is the agent container itself.
   With a research database it also gets AgentResearches and patches
   `agentresearches/status` (the runner of a research pod), with jobs on the
   same for AgentJobs.
+* The pilot's service account (`<agent.serviceAccountName>-pilot`) has the
+  same role, and `get`, `list` on pods and events, `get` on `pods/log` in the
+  agent and release namespaces, and `get`, `list` on nodes. Never Secrets, no
+  write verb. RBAC cannot tell one project's pods from another's: the runner
+  refuses the logs of other projects' pods.
 * Optional NetworkPolicy (Helm `agent.networkPolicy`): no ingress, no egress
   to cloud metadata endpoints or private networks except allow-listed CIDRs
   (Kubernetes API, self-hosted GitLab, mirrors). NetworkPolicies apply per
@@ -5185,6 +5243,9 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/runner/ci.go` | CI fix prompt, log excerpts |
 | `internal/controller/ci.go` | CI feedback loop: pipeline tracking, retry, fix requests, final labels |
 | `internal/controller/mainhealth.go` | main health: default branch pipelines, retry, flaky and main-red issues |
+| `internal/problem` | what a problem is, its facts and kinds, the summary made of facts, when the owners are due to hear (`Due`) |
+| `internal/controller/problem_*.go`, `handover_*.go` | `status.problems`, when a problem is handed over, the owners' comment, the pilot's explanation |
+| `internal/runner/pilot_investigate.go`, `pilot_read_*.go`, `pilot_summary.go` | the read server of an assessment, its GitLab and cluster reads, the checked summary |
 | `internal/controller/commandgate.go` | `workflow.commandsFrom`: whose `/agent` comments count, the reply to the others |
 | `internal/controller/webhook.go` | self-registration of the project hook, the `WebhookRegistered` and `WebhookDeliveries` conditions |
 | `internal/webhook` | webhook receiver (`POST /hooks/gitlab`, token check), server, waker (debounce), deliveries |

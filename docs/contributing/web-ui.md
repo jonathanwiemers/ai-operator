@@ -501,7 +501,7 @@ build, so the CI `web:check` job enforces it. It prints
   the global stylesheet makes it 144.528 kB. Nothing else in the global
   stylesheet could be cut without changing a phone rule, so the raise is
   reported here for the owner to review. The cap rose to 144.6 kB.
-- 2026-12-02, the escalation notification (#936, R5 of the milestone "A
+- 2026-12-02, the stuck milestone's notification (#936, R5 of the milestone "A
   flaky red MR gets its jobs run again"): main measured 144.586 kB, 14
   bytes under its cap, and the new Inbox kind's notification text and
   route (`inboxNotify.ts`, `inboxRoute.ts`, both in the shell) make it

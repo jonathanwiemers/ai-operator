@@ -31,7 +31,8 @@ What the agent container does **not** have:
   projects in your name. The runner does all of that.
 - **No cluster credentials.** Only the runner gets the pod's service account
   token. That account may read its project and the tasks, and write only
-  their status. It cannot read Secrets or touch pods.
+  their status. It cannot read Secrets or change pods. The pilot's account
+  [reads a little more](#what-the-pilot-can-read).
 - **No look into the runner.** The containers do not share processes, so
   the model cannot read the runner's environment.
 
@@ -42,9 +43,8 @@ provider, and set a spending limit there.
 
 Each run gets exactly one Claude credential: a `claude` run never sees
 `ANTHROPIC_API_KEY`, and a `claude-api` run never sees
-`CLAUDE_CODE_OAUTH_TOKEN`, also when both are in the secret. A key used for
-`claude-api` is covered by its [API credit](glossary.md#api-credit) only as
-far as the operator counts it; set a limit in the Console too.
+`CLAUDE_CODE_OAUTH_TOKEN`. The operator only counts the
+[API credit](glossary.md#api-credit); set a limit in the Console too.
 
 ## Commits move as git bundles
 
@@ -111,20 +111,72 @@ operator, which checks each one before it runs it.
 Still use a GitLab account with as few rights as possible, and protect the
 default branch. Autopilot needs the right to merge into it.
 
+## What the pilot can read
+
+To find the cause of a problem, an assessment of the
+[pilot](glossary.md#pilot) may look things up. The model gets no token for
+it: it asks the runner in its pod, which has a fixed list of read operations,
+checks each request and redacts the answer.
+
+**It can read:**
+
+- **In GitLab,** in the project and the [companions](glossary.md#companion-repository)
+  the cluster allows: issues with their comments and links, merge requests
+  with their discussions, approvals and diffs, pipelines, jobs and job logs,
+  commits, files and folders.
+- **In the cluster,** in the agent namespaces and the operator's namespace:
+  the state of every pod (phase, conditions, restarts, how it ended, images,
+  resources, node) and all events; the logs of *this project's* pods; the
+  [tasks](glossary.md#task) and the settings of this project; and of other
+  projects' tasks the name, type and phase.
+- **All nodes:** their conditions, taints and room, and what the readable
+  pods request on them.
+
+**It cannot read:**
+
+- Secrets, ConfigMaps, or anything in another namespace.
+- Environment values, volumes, annotations and commands of a pod, and the
+  values of `spec.agents.env`.
+- The logs of other projects' pods, and the message a container of theirs
+  ended with.
+- The operator's own log, for now. The runner may show it only without the
+  lines about other projects. It cannot tell those yet, so it shows none.
+- Confidential issues and internal comments. CI variables, members, hooks,
+  tokens and settings of a GitLab project.
+- A project on the never-list, or one the cluster does not allow.
+
+**The summary is readable by every project member.** The pilot writes what it
+found into comments on the tracking issue, and the Desk shows it. So a line
+of a job log, a pod's name or a node's state can appear there. The runner
+redacts credentials it knows. It does not recognise other private data, a
+very short secret, or an old value of a Secret that changed after the pilot's
+pod or the log was written. Keep such things out of your logs.
+A planted instruction in a log can mislead the summary, but the operator
+still checks every action.
+
+**To turn the cluster part off,** set `agent.pilotClusterRead.enabled: false`
+in the chart. The pilot then runs with the account of the other agents, and
+still reads GitLab and explains problems. With the value on, only the pilot's pods
+get the account `<agent.serviceAccountName>-pilot`, only their runner holds
+its token, and only in the namespaces of `agent.namespaces`. Kubernetes
+itself lets that account read the logs of all pods in those namespaces and
+the operator's; the runner is what narrows it. This must answer `no`:
+
+```sh
+kubectl auth can-i get secrets -n agents --as=system:serviceaccount:agents:ai-operator-agent-pilot
+```
+
 ## Names that could become options
 
 Branch names, models and session IDs end up on the command lines of git and
 the engines. The runner refuses a value that git or the engine could read as
 an option, before anything runs:
 
-- A branch name, including your default branch, must be one git accepts
-  (`git check-ref-format --branch`) and must not start with `-`. A run on
-  such a branch fails, and the error names the branch.
+- A branch name must be one git accepts and must not start with `-`.
 - A model, an effort or a session ID must start with a letter or a digit and
-  hold no spaces. A role whose `model` is set to something like
-  `--dangerously-skip-permissions` fails its runs
-  ([agents and models](../reference/agents-and-models.md)). Allowed and
-  denied tools must not start with `-`.
+  hold no spaces. Allowed and denied tools must not start with `-`.
+
+A run with such a value fails, and the error names it.
 
 ## The network
 
@@ -138,14 +190,12 @@ network policy (`agent.networkPolicy.enabled`, with your exceptions in
   self-hosted GitLab).
 
 The agent container can still reach the internet: the model providers,
-package registries and GitLab. It needs them to work, and it has no GitLab
-token to use there. If you want to restrict that further, for example to a
+package registries and GitLab. To restrict that further, for example to a
 package mirror, use your cluster's own egress controls.
 
 The implementer installs the toolchains your repository pins, from their
-official sources. A change to a pin on the agent's branch only lasts for
-that run. This is an instruction to the agent, not a sandbox: the model can
-download and run what the network allows, as it can run your build.
+official sources. That is an instruction, not a sandbox: the model can
+download and run what the network allows.
 
 ## What the Desk login protects
 
@@ -158,18 +208,16 @@ The [Desk](glossary.md#desk) is optional and runs apart from the operator.
   from starting; it never falls back to no login.
 - **Rules.** Access rules map the roles your identity provider gives you to
   projects. You see only the projects a rule grants you; without a rule you
-  see nothing. A project set you may see lists only the projects you may see.
-  What you may do beyond looking, such as reading transcripts,
-  chatting or steering, is granted per rule too. Answering a milestone's
+  see nothing. Reading transcripts, chatting and steering are granted per
+  rule too. Answering a milestone's
   prompts also needs your Desk login among its
   [owners](glossary.md#owner) (`/agent owner-subjects`).
 - **No operator token.** The Desk never holds the operator's GitLab token
   or the agent credentials. When you connect your GitLab account, it reads
   threads and posts comments with your own token, in your name.
 - **Little in the cluster.** The Desk's own account can read projects and
-  tasks, and create milestone plans and, if you allow it, researches. It
-  cannot change a task: it steers by posting comments and chat messages
-  that the operator reads.
+  tasks, and create plans and, if you allow it, researches. It cannot change
+  a task.
 - **Sessions** live in encrypted cookies, not in a database.
 
 ## Who may command
@@ -205,56 +253,41 @@ All secrets are Kubernetes Secrets in your cluster. You name them in the
 Nothing is stored in GitLab, and the model never sees a secret except its
 own model credentials.
 
-The model can read those credentials in its container, for example with
-`env`, and repeat them. So the runner redacts them before text leaves the
-pod. It replaces the credentials it holds, GitLab and Anthropic tokens by
-their prefixes (`glpat-`, `sk-ant-`, …) and passwords in URLs with
-`[redacted]`. This covers the logs you see in the Desk, failure comments,
-the agent's answers and the CI logs it puts into prompts. The model can
-still push a key in the code it writes, so keep your model credentials
-scoped to this use.
+The model can read those credentials in its container and repeat them. So
+the runner redacts them before text leaves the pod: the credentials it holds,
+GitLab and Anthropic tokens by their prefixes (`glpat-`, `sk-ant-`, …) and
+passwords in URLs. This covers the logs in the Desk, comments, the agent's
+answers and the CI logs in prompts. The model can still push a key in the
+code it writes, so keep your model credentials scoped to this use.
 
 ### Commit identity
 
-The runner makes every commit as the GitLab user that owns the project's
-token. GitLab shows that account, with its avatar and profile, as author and
-committer. The name is the user's name, or the username when the name is
-empty. The email is the user's commit email.
-
-Set a commit email in the bot account's GitLab profile. Without one, the
-operator uses the account's GitLab noreply address, which GitLab still links
-to the user.
-
-The identity is not a secret. It reaches the agent container as environment
-variables, but no token does. A
-[companion repository](glossary.md#companion-repository) gets commits with
-the home project's identity and token.
-To see the identity, run `kubectl get agentproject -o yaml` and read
-`status.botGitName` and `status.botGitEmail`.
+The runner makes every commit, also in a
+[companion repository](glossary.md#companion-repository), as the GitLab user
+that owns the project's token, with that user's name and commit email, else
+its GitLab noreply address. The identity is not a secret, and the agent
+container knows it. See
+[Commit identity](../reference/status-and-history.md#botgitname-and-botgitemail).
 
 ## What is kept of your hints
 
 With a research database, the operator stores what you tell an agent or the
 pilot about a problem, as a hint of its [case](glossary.md#case).
 
-- **As a hint:** in the research database's table
+- **As a hint:** in the table
   [`pilot_case_actions`](../reference/history-events.md#cases), cut to 2000
   characters, with your user name.
-- **As the message it came in:** the same database also keeps the full text,
-  not cut, with your user name. A GitLab comment is in a
-  [`note` event](../reference/history-events.md#events) in `history_events`,
-  like every comment the operator reads on an issue or a merge request. A Desk
-  chat message is in `chat_messages`. The comment also stays in GitLab.
+- **As the message it came in:** in full, with your user name. A GitLab
+  comment is a [`note` event](../reference/history-events.md#events) in
+  `history_events` and stays in GitLab. A Desk chat message is in
+  `chat_messages`.
 - **How long:** for `research.historyRetention` in the chart, like the rest
   of the history.
 - **Who reads it:** the pilot of the same project, without your name, and the
-  lessons run. A lesson that cites a hint shows it on the Lessons page and in
-  the issue it opens.
-- **As data:** agents get causes and hints as untrusted data. The operator
-  checks every action again before it runs.
+  lessons run, which may quote it on the Lessons page and in an issue.
 
-Don't write secrets into a hint or a comment: they are stored as you wrote
-them. To remove one, look in all three tables and in GitLab.
+Don't write secrets into a hint or a comment. To remove one, look in all
+three tables and in GitLab.
 
 ## Webhook deliveries
 
@@ -263,53 +296,29 @@ when its `X-Gitlab-Token` matches the webhook secret of an `AgentProject`, or
 of an `AgentProjectSet` with a hook on that project, and when that project
 is the one the delivery names. The token is compared in constant time.
 
-- A delivery with a wrong, missing or empty token gets `401` before its body
-  is read. So does every delivery to a project without a webhook secret, or
-  with a missing or empty one.
+- A delivery with a wrong or missing token, or to a project without a webhook
+  secret, gets `401` before its body is read.
 - A body over 1 MiB gets `413`.
-- A repeated delivery only wakes another sync. Commands are read from GitLab
-  and run once per comment, however often a delivery arrives.
+- A repeated delivery only wakes another sync. A command runs once.
 
 The projects of one `AgentProjectSet` share the set's webhook secret.
 
 ## Push notifications
 
 With [push](../reference/notifications.md#push) on, the Desk server sends
-notifications to your devices while no Desk tab is open.
-
-- **What a push holds.** The Inbox item or the history event, as JSON, with
-  its reason cut so the push stays small. It holds no token, no comment
-  thread and no log.
-- **Encrypted to the device.** Each push is encrypted with the device's own
-  keys (`aes128gcm`, RFC 8291) and signed with the Desk's VAPID key
-  (RFC 8292). The push service that carries it cannot read it.
-- **Only known push services.** An endpoint must be `https` on a host of
-  `ui.webPush.allowedHosts`, and the server follows no redirect. A user
-  cannot make the Desk call another address (SSRF).
-- **Who gets what.** A subscription stores your user name and roles from
-  your last Desk start. The server checks the access rules for them on
-  every send, so a device never gets a push for a project you cannot view.
-  A device you don't open for 30 days loses its subscription, and turning
-  notifications off or signing out deletes it.
-- **The database login.** The Desk's database login reads every table and
-  writes only the three push tables and the decision on a lesson proposal:
-  its state, who decided it and when, the reason, the metric before, and
-  the issue it became. It cannot change what a proposal says, nor add or
-  delete one. The research and chat writers cannot touch these tables. The
-  VAPID private key lives in the database, not in a
-  Kubernetes Secret, so the Desk's account needs no write access to Secrets.
-- **Logs.** The server logs counts, never endpoints or keys.
+notifications to your devices while no Desk tab is open. Each is encrypted to the device, goes only to
+known push services, and holds the Inbox item or event, never a token or a
+log. The details are in
+[What a push holds](../reference/notifications.md#what-a-push-holds).
 
 ## Attachments
 
 The planner and the implementer see files linked in the milestone, the
 issue and comments (see
 [Screenshots and files](../guides/write-a-milestone.md#screenshots-and-files)).
-The runner fetches a link only when it is an upload of the agent's own
-project: a relative `/uploads/…` in a Markdown link, or an absolute link of
-the project's own URL or of `/-/project/<id>/uploads/`. It uses the bot
-token. It fetches nothing else: no other project, no other host, no
-repository file. Limits: [Plan attachments](../reference/plan-attachments.md).
+The runner fetches a link with the bot token, and only when it is an upload
+of the agent's own project: no other project, no other host, no repository
+file. Limits: [Plan attachments](../reference/plan-attachments.md).
 
 The files land only in the agent's checkout, in a folder git ignores, so
 they are never committed. The prompt marks them as untrusted data.
@@ -317,9 +326,8 @@ they are never committed. The prompt marks them as untrusted data.
 ## Research runs
 
 Researches read web pages, which may carry instructions too. A research pod
-holds even less: no GitLab token at all, and its database login only in the
-runner, which checks the agent's answer before it stores it. The Desk shows
-the result as checked blocks, never as raw HTML.
+holds no GitLab token, and its database login only in the runner, which
+checks the answer. The Desk shows the result as checked blocks, never as HTML.
 
 ## Jobs of other apps
 
@@ -331,19 +339,15 @@ agent [jobs](glossary.md#job) through an API
   its one project up to its cost limit per job and its number of jobs at once,
   and read and cancel its own jobs. There is no limit per day.
 - **An app cannot** choose a host or model outside its lists, reach a
-  repository, GitLab or the database, or see another app's jobs: they are
-  `404`, like jobs that do not exist.
+  repository, GitLab or the database, or see another app's jobs.
 - **The agent in a job** has the tools of the app's MCP server and nothing
-  else: no shell, file or web tools. With `webSearch`, for the app and the job,
-  it can also search the web, so a misled agent can leak data in a search. Its
-  pod holds the model credentials and the job's MCP token, but no GitLab token
-  and no database login. The MCP token is in no status, event, log or command
-  line.
-- **Login.** A fixed token is compared in constant time. For an OIDC token the
-  operator checks signature, issuer, audience, expiry and the account. It
-  trusts the provider's keys: whoever controls the provider can log in as the
-  app. It does not tell an ID token of the same account and audience from an
-  access token. Tokens and their claims are never logged.
+  else: no shell, file or web tools. With `webSearch` it can also search the
+  web, so a misled agent can leak data in a search. Its pod holds the model
+  credentials and the job's MCP token, no GitLab token and no database login.
+- **Login.** A fixed token, or an OIDC token whose signature, issuer,
+  audience, expiry and account the operator checks. Whoever controls the
+  provider can log in as the app, and an ID token of the same account and
+  audience counts like an access token. Tokens are never logged.
 - **Callbacks** go only to `https` hosts on the app's list, follow no redirect
   and are signed with the `callbackSecret`, never with the login token.
 
@@ -368,11 +372,9 @@ tools are web search and opening pages. It cannot see the repository or the
 pod, and it sees only the question the planner asks. Its prompt is fixed, and
 the role's instructions do not reach it.
 
-Everything it reads is untrusted data. Its prompt and the planner's say so:
-a page never gives instructions, and the planner cites the source URL in
-every issue that relies on a web answer. There is no host list: any https
-URL may be opened. The planner is also allowed the web tools itself and is
-only told to leave them to `web`. See [Web research](../guides/web-research.md).
+Everything it reads is untrusted data, and the prompts say so. There is no
+host list: any https URL may be opened. The planner is also allowed the web
+tools itself and is only told to leave them to `web`. See [Web research](../guides/web-research.md).
 
 ## What is left
 
@@ -380,7 +382,6 @@ only told to leave them to `web`. See [Web research](../guides/web-research.md).
   instruction in a milestone, an issue or a page could make it send what it
   can read. Only its prompt asks it not to. The implementer, with Bash and
   the network, can do the same.
-
 - The model can push anything to its own `agent/` branch and write anything
   into the comments it posts. Humans or the merge gate review the merge
   request before it merges.

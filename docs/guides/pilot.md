@@ -16,17 +16,16 @@ spec through it, and the retrospective it writes at the end.
   milestone's issues, for example "replaces #12".
 - **It assesses.** When autopilot [pauses](pauses.md) or holds an issue, an
   issue needs input, a run is blocked or hangs, or the default branch turns
-  red or flaky, the pilot looks into it. It names the cause (an outage, a
-  flaky test, a regression, the environment, a decision, or unknown), gives
-  the evidence from the run reports, comments and job logs, and says what it
-  would do.
+  red or flaky, the pilot [looks for the cause](#how-it-looks-for-the-cause)
+  and says what is wrong, why, how sure it is, and how to fix it.
 - **It fixes within limits.** On an autopilot milestone it may act on its
   own: run the issue again, ask for another review, rebase, or restart a run
   that hangs. See [When it acts on its own](#when-it-acts-on-its-own).
 - **It asks you.** Everything else becomes a
   [prompt](../concepts/glossary.md#prompt) to the
   [owners](owners-and-pings.md): a question with two to four options, one
-  recommended and one "Do nothing".
+  recommended and one "Do nothing". When it cannot get further, the problem is
+  [handed over](when-you-are-needed.md) to them, once.
 - **It sums up.** When the milestone is done, it writes the
   [retrospective](#the-retrospective).
 
@@ -38,13 +37,9 @@ inert: no mentions besides the owners', no quick actions.
 
 ## Talk to it in the Desk
 
-![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
-
 Open the milestone and its *Cockpit* tab: it starts with *Message the pilot*, the
 message box, under the pilot's autonomy, cost and a link to its task. Your
-message is the top step of the feed and the pilot's answer lands under it;
-*Show older* shows older steps. Old links with `?pilot=1` or
-`?tab=pilot` open the Cockpit tab.
+message is the top step of the feed and the pilot's answer lands under it.
 Stuck issues have their [problem thread](#the-problem-thread) on their problem page, linked from the *Cockpit*'s [*Where it stands*](desk.md#where-it-stands) card. Type your question there; the answer comes in the
 same thread.
 
@@ -60,21 +55,17 @@ your message goes out as a `/pilot` comment in your name; with neither you
 read the stream but cannot write. See
 [Owners and pings](owners-and-pings.md).
 
-The pilot is the only chat of a milestone: task pages have none. To tell an
-issue's running implementer something, write it to the pilot, such as
-"tell #712 to use the existing retry helper". An owner's own words go out
-at once, without a proposal, and the pilot says where they went: into the
-running agent, into its step that restarted with them, or into the issue's
-next run. See
+The pilot is the only chat of a milestone: task pages have none. To reach an
+issue's running implementer, write to the pilot, such as "tell #712 to use
+the existing retry helper". See
 [Tell a running implementer something](steer-from-the-desk.md#tell-a-running-implementer-something).
 
 ## The problem thread
 
 When an issue is stuck, the milestone's *Cockpit* pins one **problem**
 for it, not a pause, a hold and several questions side by side. Open it to
-see its thread. On top are the status and the cause, for example "the run
-failed: decoding implementer answer: no JSON object in agent result", and the
-[problem facts](../concepts/glossary.md#problem-facts), which the operator
+see its thread. On top are what is wrong, why, what was tried and the ways to
+fix it, and the [problem facts](../concepts/glossary.md#problem-facts), which the operator
 collects, not the pilot:
 
 - the issue, and the merge request with its head, the commits ahead of the
@@ -85,9 +76,7 @@ collects, not the pilot:
 - what waits on the issue, such as `#558 → #559 → #560`.
 
 Below them is the history, oldest first, like a chat: when it got stuck,
-each question and its answer, each retry, what the pilot did and why, and
-"stuck again" when it comes back. New entries appear at the bottom while you
-read there.
+each question and its answer, each retry, and what the pilot did and why.
 
 At the bottom is one place to act. While a question is open it shows its
 options; otherwise it shows the ways out of the pause or hold. Each option
@@ -99,11 +88,34 @@ not react within a minute, a note says so and links the task's logs.
 Under it is the text box. What you write goes to the pilot as
 `problem: #558`, in the same chat as the Cockpit's message box. If you clearly ask for an action ("rerun it with a hint to answer in JSON"), the pilot runs it and logs it in the thread. Otherwise it asks back.
 
-The pilot stays up while a problem is open, so it answers within seconds.
-Opening a thread wakes it if it is asleep, for owners only. The longest it stays
-up is set by
-[`problemWarmMax`](../reference/lifecycle-and-ci.md#speclifecycle). An idle
-pod costs no tokens.
+The pilot stays up while a problem is open, so it answers within seconds, at
+most for [`problemWarmMax`](../reference/lifecycle-and-ci.md#speclifecycle).
+An idle pod costs no tokens.
+
+## How it looks for the cause
+
+For an assessment the pilot does not only get the operator's facts. It may
+also read, up to 40 times:
+
+- **GitLab:** issues with their comments and links, merge requests with their
+  discussions and diffs, pipelines, job logs, commits and files, in this
+  project and the [companions](../concepts/glossary.md#companion-repository)
+  the cluster allows. Never a confidential issue.
+- **The cluster:** pods and why they ended, the logs of this project's pods,
+  events and nodes. Never Secrets.
+
+So it can say "the pod of #12 was killed for memory (OOMKilled) at its limit
+of 2Gi" where the operator only knows that the run failed. It reads through
+the operator's runner and never holds a token. What it finds goes into a
+[summary every project member can read](../concepts/security.md#what-the-pilot-can-read),
+which says when it could not look further.
+
+- One assessment spends at most $2, within
+  [`pilot.maxBudgetUSD`](../reference/agentproject.md#specpilot).
+- Only the engines `claude` and `claude-api` can read this way, and only
+  while `agents.pilot.allowedTools` has nothing but read-only tools.
+- Your conversation with the pilot does not have these reads. Ask it about an
+  open problem and it answers from what it already knows.
 
 ## Talk to it in GitLab
 
@@ -169,18 +181,15 @@ see [Tries per problem](when-you-are-needed.md#tries-per-problem). Each time
 it acts, the tracking issue gets an audit comment, "🧭 The pilot acted on its
 own", with what it did, why, and the tries left. The audit pings nobody.
 
-The Desk shows the same actions. Linked from the milestone's
-[*Where it stands* card in the *Cockpit*](desk.md#where-it-stands), each shows in its problem's thread,
-with what the pilot did, why and the result, marked "Pilot" or with the
-owner who accepted it. The
-[Inbox](desk.md#inbox) shows those of the last 7 days under *Handled*. The
-audit comment stays. An action that came from a question is not listed
-twice: its outcome is in the question's answer. A run the pilot starts keeps
-the issue's count of CI fix rounds, so it does not start a new set of them.
+The Desk shows each action in its problem's thread, with why and the result,
+marked "Pilot" or with the owner who accepted it. The
+[Inbox](desk.md#inbox) shows those of the last 7 days under *Handled*. A run
+the pilot starts keeps the issue's count of CI fix rounds.
 
 Of an assessment, it runs the recommended option only, and only if all of
 its actions may run on their own. Past the limit, and for everything else, it
-puts a prompt to you and mentions the owners. The recommended answer of some
+puts a prompt to you. An option can also be a fix you do by hand: it lists
+the steps, and choosing it runs nothing. The recommended answer of some
 prompts is [taken when nobody answers](when-you-are-needed.md#answers-taken-without-you).
 These always wait for you:
 
@@ -285,10 +294,9 @@ closing or pushing. Such a rule is refused with the reason, and a
 hand-written one is listed as "not applied". Two switches of the same
 setting are not applied until you decide.
 
-A rule has the authority of the milestone description it is in, which is
-already the spec every agent of the milestone works from. Editing it needs
-the GitLab role that may manage milestones. So a rule opens no new way in,
-and every action that needs an owner's yes still needs one.
+A rule has the authority of the milestone description it is in. Editing that
+needs the GitLab role that may manage milestones, and every action that needs
+an owner's yes still needs one.
 
 ## Spec changes through the pilot
 
@@ -328,8 +336,6 @@ It is written once, from the operator's facts, by the implementer's model
 rest of the pilot's budget. Without budget it lists the facts only. A failed one is not
 tried again.
 
-![Retrospective tab on the Desk: cost drivers by issue and role, and the numbered leftovers](../assets/screenshots/milestone-retrospective.webp)
-
 **In the Desk**, the milestone's *Retrospective* tab shows the text, the
 cost drivers, and each follow-up with what came of it: *open*, *opened as
 #N*, *taken by %N* or *dismissed*. It stays there after the milestone is
@@ -344,17 +350,7 @@ closed. Owners turn the open follow-ups into a new milestone there:
 
 The Desk creates the milestone in GitLab in your name, with the project's
 spec and autopilot lines, the owners of the old milestone, and a line that
-names the follow-ups it takes:
-
-```text
-Finish the checkout: partial refunds and receipts.
-
-/agent spec
-/agent autopilot
-/agent owners @alice @bob
-/agent owner-subjects alice
-/agent followup-of 12 1 3
-```
+names the follow-ups it takes, such as `/agent followup-of 12 1 3`.
 
 To drop the rest instead, click *Dismiss remaining*, then *Dismiss them*.
 

@@ -116,7 +116,7 @@ kubectl -n agents describe agentproject shop
 A prompt is a question to the owners with two to four options, one of them
 recommended. The [pilot](../concepts/glossary.md#pilot), which watches the
 milestone for you, asks one when it needs a decision: for example when CI
-stays red, or a budget runs out. Every open prompt is in your *Inbox* and
+stays red, or a budget runs out. A prompt that waits for you is in your *Inbox* and
 pinned on top of the milestone's *Cockpit*.
 
 You do not have to wait for a problem to try it. In the *Issues* tab's *Lanes* view, each

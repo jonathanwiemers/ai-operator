@@ -1,29 +1,112 @@
 # When you are needed
 
 Most problems on an [autopilot](../concepts/glossary.md#autopilot) milestone
-end without you. This page shows what the
-[pilot](../concepts/glossary.md#pilot) solves alone, when it stops trying and
-asks, which answers the operator takes when you don't, what always waits for
-you, what is kept of your hints, and how to turn each part off.
+or in the [loose issues queue](../concepts/glossary.md#loose-issues-queue)
+end without you. While the operator or its
+[pilot](../concepts/glossary.md#pilot) works on one, nobody is notified. You
+hear once, when they cannot get further: the problem is **handed over** to
+the [owners](../concepts/glossary.md#owner). This page shows what that
+message contains, when it comes, what stays quiet, what the pilot solves
+alone, and how to turn each part off.
 
 ## An example
 
 CI of #12 is red after its fix rounds, so #12 is
-[held](../concepts/glossary.md#hold). The pilot rebases it. CI is red again,
-so the pilot looks again and runs something else. When it has no tries left,
-the [owners](../concepts/glossary.md#owner) get one
-[prompt](../concepts/glossary.md#prompt). It starts with what was done:
+[held](../concepts/glossary.md#hold). The pilot rebases it, runs it again
+with a hint, and runs the failed jobs again. CI stays red. The pilot has no
+tries left, looks one last time, and you get one comment on the
+[tracking issue](../concepts/glossary.md#tracking-issue):
 
 ```text
-**Already tried** by the pilot, which has no tries left:
+cc @alice
 
+🤖 🙋 #12 needs an owner. #12 cannot be merged: the job lint fails because
+the generated client is out of date.
+
+Why:
+> The merge request changes the API description, but not the client made
+> from it. The generator needs a login that the agent does not have.
+
+This is the likely cause. It is not certain.
+
+Evidence:
+- lint: "the generated client is out of date" (https://gitlab.com/acme/shop/-/jobs/881)
+
+Why you are asked: The pilot has no tries left.
+
+Already tried by the pilot:
 - rebase: did not help
-- instruct ci-fix (hint: the lint job needs the generated client): did not help
+- instruct ci-fix (hint: run the client generator): did not help
 - retryJobs: did not help
+
+Ways to fix it (comment a command here, unless its line names another place):
+- Generate the client yourself: answer Q3 with A
+  By hand: check out the branch of !34, run "make client" and push.
+- Skip #12: answer Q3 with B
+
+See it in the Desk · Answer Q3
 ```
 
-You answer once. If you solve it with a hint, the pilot sees your hint the
-next time a similar problem comes up.
+The [Desk](../concepts/glossary.md#desk) shows the same on the problem's
+card, with a button for each fix it can do. Your
+[Inbox](desk.md#inbox) gets one item, and your browser or phone one
+[notification](notifications.md) with the first sentence.
+
+## What the message says
+
+- **What is wrong,** in one sentence. When nothing can start, it names the
+  issues: "#14 and #15 wait for #12, which was skipped."
+- **Why,** with evidence, and whether the cause is certain.
+- **Why you are asked,** and why there is no deeper analysis if the pilot
+  could not look into it.
+- **What was tried,** each try with its hint and how it ended.
+- **Ways to fix it:** a command, an answer to a
+  [prompt](../concepts/glossary.md#prompt), or steps you do by hand. After a
+  fix by hand you need no command: most problems
+  [end by themselves](#holds-that-end-by-themselves).
+
+The pilot writes this after [looking for the cause](pilot.md#how-it-looks-for-the-cause).
+If its text is not there 15 minutes after the hand-over, you get the
+operator's own facts instead. A better text that comes later replaces the
+comment without a second notification.
+
+## When you hear
+
+A problem is handed over as soon as one of these is true:
+
+| Reason | For example |
+|--------|-------------|
+| The pilot has no [tries](#tries-per-problem) left | CI stays red after the last try, and the pilot has looked once more. |
+| Only an owner may choose | A budget is used up, a plan has no issues, a [companion](../concepts/glossary.md#companion-repository) is refused, or a prompt [waits for you](#what-always-waits-for-you). |
+| The pilot cannot work on it | There is no pilot, its budget is used up, or its assessment failed. |
+| Nothing moves | No push, run, CI result, try or answer for [`pilot.escalateAfter`](../reference/agentproject.md#specpilot). A run that still works and a running pipeline count as movement. |
+
+**What you do takes it back.** A command, a button or an answer about the
+problem ends the hand-over, and the operator works on it again. If it gets
+stuck once more, you get a new message.
+
+**"Do nothing"** leaves the problem open and quiet. The Desk marks it *Left
+by an owner*. You hear again only after a new push, a new run or another
+kind of trouble.
+
+## What stays quiet
+
+- A hold, a pause or a blocked issue the operator works on. Its comment on
+  the tracking issue mentions nobody and ends with "The operator works on it
+  and asks you if it gets stuck."
+- A question whose [recommended answer](#answers-taken-without-you) is taken
+  when nobody answers.
+- Your own `/agent pause`.
+- A wait with a known end: a usage limit, a GitLab limit or a retry the
+  operator has scheduled.
+- A flaky job while the default branch is green.
+
+You can still follow the first two: the Inbox lists them under *The operator
+is on it*, with what is tried. That list counts nowhere and sends no
+notification.
+
+Milestones without autopilot, and loose issues outside the queue, keep
+[all their mentions](owners-and-pings.md#when-the-owners-get-pinged).
 
 ## What the pilot solves alone
 
@@ -86,16 +169,16 @@ limited number of tries for each,
 - **What does not count:** an action you asked for or accepted, and one the
   operator refused before it ran.
 
-After the last try, the pilot looks one last time and asks the owners with
-"Already tried". Each line has the action, its hint and how it ended. You get
-that prompt once, not again in a second message.
+After the last try, the pilot looks one last time. Then the problem is
+[handed over](#when-you-hear) to you, with what was already tried.
 
 ## Answers taken without you
 
 A prompt with a recommended answer does not wait forever. When no owner
 answers for [`pilot.answerAfter`](../reference/agentproject.md#specpilot), the
-operator takes the recommended answer. The prompt says so from the start. In
-the Desk, in your time zone:
+operator takes the recommended answer. Such a prompt notifies nobody. It says
+so from the start, and you can answer it earlier. In the Desk, in your time
+zone:
 
 ```text
 If nobody answers, Retry with the hint is taken at 17:30.
@@ -109,12 +192,13 @@ And in its GitLab comment:
 
 Afterwards the prompt, the Inbox under *Handled* and the text the agent gets
 say "taken by the operator, no owner answered within 2 h". A prompt without
-such a line waits for you.
+such a line waits for you. If the time passes and the answer no longer
+applies, the problem is handed over to you at once.
 
 | Prompt | When its answer is taken |
 |--------|--------------------------|
 | An agent's questions | All open questions of the run together, and only when each has a recommended answer. The run then starts. This also works without autopilot and without a pilot. |
-| The pilot's assessments and proposals, and a red or flaky default branch | Only when the pilot manages and may run every action of the answer alone. The operator checks each action again first. When one no longer applies, the prompt stays open. |
+| The pilot's assessments and proposals, and a red or flaky default branch | Only when the pilot manages and may run every action of the answer alone. The operator checks each action again first. When one no longer applies, the prompt stays open and waits for you. |
 
 An action taken this way counts as one of the pilot's tries.
 
@@ -171,7 +255,8 @@ Cases from before the release that added them are not filled in.
 ```
 
 The pilot then proposes every action and no answer is taken for you, until
-`/pilot go`. It still answers and assesses, and autopilot still merges.
+`/pilot go`. Each proposal then waits for you, so you hear of it at once. The
+pilot still answers and assesses, and autopilot still merges.
 
 **For a project,** set the fields of `spec.pilot`. This project asks before
 every pilot action and waits for every answer:
@@ -199,6 +284,9 @@ spec:
 | The pilot's own actions, and every answer taken for you | `autonomy: propose` |
 | Only the answers taken for you | `answerAfter: "0"` |
 | Most repeated tries | `maxTriesPerProblem: 1`, the lowest value: one try per problem, then it asks. |
+| The message when nothing moves | `escalateAfter: "0"`. The other three reasons stay. |
+| The mention in GitLab | Leave `autopilotPaused` out of [`notify.events`](../reference/agentproject.md#specnotify). The comment and the Desk notification still come. |
+| The pilot's view of the cluster | A chart value, see [What the pilot can read](../concepts/security.md#what-the-pilot-can-read). |
 | The recorded cases | Nothing of their own: they are kept while the operator has a research database. |
 
 Leaving `autonomy` out is not the same as `propose`: on a milestone without

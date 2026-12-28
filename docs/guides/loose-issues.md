@@ -132,14 +132,17 @@ other queue issue, with no second approval.
 
 The queue has its own owners, like a milestone:
 
-- `owners` are GitLab users. The operator mentions them and they may command
-  the queue. Left empty, they are `spec.notify.users`.
+- `owners` are GitLab users. The operator mentions them when it cannot get
+  further, and they may command the queue. Left empty, they are `spec.notify.users`.
 - `ownerSubjects` are Desk logins. Only they may take issues in the Desk and
   answer the agent's questions on a queue issue. There is no fallback. A queue
   without them runs, but nobody can act on it in the Desk, and the tab says so.
 
-The agent's questions on a queue issue reach your Inbox like any other. See
-[Owners and pings](owners-and-pings.md).
+A held issue notifies nobody while the operator works on it. You hear once,
+when it is [handed over](when-you-are-needed.md) to you: one comment with a
+mention on the `🤖 Loose issues` issue, and one item in your
+[Inbox](desk.md#inbox). The agent's questions reach your Inbox when no
+answer is taken for you. See [Owners and pings](owners-and-pings.md).
 
 ## Flaky issues
 
@@ -156,9 +159,11 @@ stuck queue issues, red CI after the fix rounds, stalled runs and holds. It
 posts its assessment on the `🤖 Loose issues` issue and answers the queue's
 owners.
 
-**In the Desk.** The **Loose issues** tab shows a card per problem under
-*Needs you*: a held issue, the queue's pause, or an open assessment. Below
-the cards, type into *Message the queue's pilot…* and send with Ctrl+Enter
+**In the Desk.** The **Loose issues** tab has two lists. *Needs you* shows a
+card per problem that is handed over to you: what is wrong, why, what was
+tried, and the ways to fix it. *The operator is on it* lists the others in
+short, with what is tried and, for a question, when the operator answers it;
+**Answer now** lets you answer earlier. Below the lists, type into *Message the queue's pilot…* and send with Ctrl+Enter
 (Cmd+Enter on a Mac). Accept or reject its proposals on the tab. Only the
 queue's `ownerSubjects` may write; others read "Read-only: only the queue's
 owners can message the pilot."
@@ -177,7 +182,7 @@ as a command:
 - "failed: …" at the end of the line, with the first sentence of the reason,
   when the operator refuses the command.
 
-**History of a problem.** Each problem card has a *History* button. It opens
+**History of a problem.** Each card under *Needs you* has a *History* button. It opens
 the issue's thread under the card, and a second click closes it. The thread
 shows, newest first, the issue's events since it got stuck (holds, runs,
 reviews and the pilot's actions) and the chat about it. Owners write to the
@@ -188,10 +193,6 @@ the message. *Show older* loads more. The thread lasts while the card does.
 the Overview's Cockpit carries a *Loose issues* chip that opens this tab. A
 step of a milestone's pilot carries the milestone's `%` chip. The milestone's
 own Cockpit shows neither.
-
-A held issue and an open assessment also reach your
-[Inbox](desk.md#inbox) as a problem, so the browser and push notifications
-for stuck issues reach them. The entry opens the tab with the card in view.
 
 **On GitLab.** Comment on the tracking issue or on a queue issue:
 
@@ -275,7 +276,8 @@ queue on again and the same tracking issue reopens.
 - [When autopilot pauses](pauses.md): holds and how they end.
 - [Lessons](lessons.md): weekly proposals whose issues join the queue.
 - [The pilot](pilot.md): what a pilot does and how you talk to it.
-- [When you are needed](when-you-are-needed.md): what waits for you.
+- [When you are needed](when-you-are-needed.md): when you hear of a problem,
+  and what waits for you.
 - [Answer and hand over](answer-and-hand-over.md): hand one issue over by
   label.
 - [AgentProject](../reference/agentproject.md#speclooseissues): the fields.

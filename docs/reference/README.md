@@ -44,5 +44,7 @@ here once, and the guides link to them. The Helm chart values are in the
     database behind the Desk's streams, lines and pauses, with their `data`.
 16. **[Jobs API](jobs-api.md)**: how a registered app logs in, starts, reads
     and cancels agent jobs, with fields, status codes and the callback.
-17. **[AgentJob](agentjob.md)**: the resource behind each job, with its
+17. **[Problem status](problem-status.md)**: the open problems with their
+    explanation, whether the owners know, the pilot's tries and timed answers.
+18. **[AgentJob](agentjob.md)**: the resource behind each job, with its
     fields, phases, the cancel annotation and how long it is kept.

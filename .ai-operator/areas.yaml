@@ -48,7 +48,7 @@ areas:
       - web/src/projectCards.ts
       - internal/ui/overview.go
       - internal/ui/plan_inbox.go
-      - internal/ui/problems.go
+      - internal/ui/problem*.go
 
   - name: Metrics and spend
     description: The Metrics page with prompt versions, review findings and how often an owner was needed, the Costs page, spend per project, plan and issue, and the sidebar's usage and credit meters.
@@ -130,24 +130,28 @@ areas:
       - internal/runner/usage_cap*.go
 
   - name: Pilot
-    description: The pilot that watches a project, answers your questions and acts on its milestones, its tries per problem, the recorded cases it learns from, and the answers taken when no owner answers.
+    description: The pilot that answers you and acts on milestones, its tries and cases, what it reads in GitLab and the cluster, the summary of a problem, its hand-over to the owners, and timed answers.
     paths:
       - internal/controller/pilot*.go
-      - internal/controller/cases.go
-      - internal/controller/case_*.go
-      - internal/controller/past_cases.go
+      - internal/controller/*case*.go
       - internal/controller/timed_answers.go
+      - internal/controller/problem_*.go
+      - internal/controller/handover_*.go
       - internal/history/cases.go
-      - internal/problem/case.go
+      - internal/problem
       - internal/research/store/cases.go
-      - internal/runner/pilot*.go
-      - internal/runner/prompts_pilot.go
+      - internal/runner/*pilot*.go
       - internal/ui/chat.go
+      - internal/ui/handling.go
       - web/src/pilotCommandLine.ts
+      - web/src/problemSummary.ts
+      - web/src/components/LooseHandling.vue
+      - web/src/components/ProblemSummary.vue
       - web/src/components/LoosePilotChat.vue
       - web/src/components/cockpit
       - api/v1alpha1/pilot.go
-      - api/v1alpha1/agenttask_pilot_types.go
+      - api/v1alpha1/agenttask_p*_types.go
+      - charts/ai-operator/templates/pilot-rbac.yaml
 
   - name: Helm chart
     description: Installing and configuring the operator and the Desk with Helm.

@@ -9,15 +9,15 @@ notifications on, pick categories and install the Desk is in the
 ## Example
 
 Two issues of an [autopilot](../concepts/glossary.md#autopilot) milestone
-get stuck, and later its release is published. With the default categories,
+get stuck, the pilot cannot solve them, and later a release is published. With the default categories,
 a Desk tab shows three notifications:
 
 ```text
-#712 stuck · Docs: notifications
-The merge request's CI failed three times on the same job.
+#712 held · Docs: notifications
+#712 cannot be merged: the job docs fails on a broken link.
 
 #714 held · Desk: the Notifications dialog
-Waits for the companion merge request.
+#714 waits for a companion merge request that cannot be merged.
 
 Released 2026.11.4 · ai-operator
 Desk: notifications you choose
@@ -32,8 +32,8 @@ The order is the order of the Notifications dialog.
 
 | Category | Default | What notifies | Title |
 |----------|---------|---------------|-------|
-| *Problems* | on | A [problem](../concepts/glossary.md#problem-thread) Inbox item: a stuck issue, a [hold](../concepts/glossary.md#hold), a paused milestone, or a milestone stuck past [`pilot.escalateAfter`](agentproject.md#specpilot) with no pilot tries left. One per milestone, issue and pause kind. | `#712 stuck · <issue>`, `#712 held · <issue>`, `Milestone paused · <milestone>`, `Milestone stuck · <milestone>` |
-| *Questions* | on | A [prompt](../concepts/glossary.md#prompt) of an agent or the pilot, and a task that needs your input. | `Question Q3 · <project>`, `#712 needs input` |
+| *Problems* | on | A [problem](../concepts/glossary.md#problem-thread) of an autopilot milestone or of the loose issues queue that is [handed over](../concepts/glossary.md#hand-over) to the owners. One per hand-over. Also a dependency update that waits for you. | `#712 stuck · <issue>`, `#712 held · <issue>`, `Milestone paused · <milestone>` |
+| *Questions* | on | A [prompt](../concepts/glossary.md#prompt) of an agent or the pilot, and a task that needs your input. Not one whose recommended answer [is taken for you](../guides/when-you-are-needed.md#answers-taken-without-you), nor one about a problem: the problem's own notification stands for it. | `Question Q3 · <project>`, `#712 needs input` |
 | *Proposals* | on | A pilot proposal that waits for your answer. | `Proposal P4 · <project>` |
 | *Companions ready* | on | A [companion](../concepts/glossary.md#companion-repository) merge request ready for you to merge. | `Companion ready to merge · <project>` |
 | *Budget warnings* | on | An issue that spent 80 % of its [budget](../concepts/glossary.md#budget). | `Budget at 80 % · #712 · <project>` |
@@ -41,17 +41,19 @@ The order is the order of the Notifications dialog.
 | *Milestone started* | on | A `milestone.started` event: the planner split the milestone into issues. Needs the history database. | `Milestone started · <project>` |
 | *Milestone done* | on | An `autopilot` event with phase `Done`. Needs the history database. | `Milestone done · <project>` |
 | *Releases* | on | A `release.ended` event with state `Released` or `Failed`. Needs the history database. | `Released <version> · <project>`, `Release failed · <project>` |
-| *Failed or blocked tasks* | off | A task that failed or is blocked. | `#712 failed`, `#712 blocked` |
+| *Failed or blocked tasks* | off | A task that failed or is blocked, of a milestone without autopilot or outside the loose issues queue. | `#712 failed`, `#712 blocked` |
 
 - The body of an Inbox notification is the item's reason or title; times in
-  it are in your browser's time zone.
+  it are in your browser's time zone. For a problem it is one sentence that
+  says what is wrong.
+- What the Inbox lists under *The operator is on it* never notifies.
 - A milestone or release notification has the milestone's title in its body.
   A failed release has its reason first.
 - A rejected status write of the pilot is an Inbox item that never
   notifies.
 - An Inbox item notifies once while it stays in the Inbox. When it leaves
-  and comes back, it notifies again. A problem keeps its identity when its
-  reason text changes.
+  and comes back, it notifies again. A problem handed over a second time
+  notifies again; a new text for the same hand-over does not.
 
 ## Ready plans
 
@@ -127,6 +129,26 @@ shows no in-tab notifications; the push shows each one.
 - Turning notifications off, or signing out, deletes the device's
   subscription. Deleting the Desk's key row rotates the key; devices
   subscribe again on their next start.
+
+### What a push holds
+
+- **What a push holds.** The Inbox item or the history event, as JSON, with
+  its reason cut so the push stays small. It holds no token, no comment
+  thread and no log.
+- **Encrypted to the device.** Each push is encrypted with the device's own
+  keys (`aes128gcm`, RFC 8291) and signed with the Desk's VAPID key
+  (RFC 8292). The push service that carries it cannot read it.
+- **Only known push services.** An endpoint must be `https` on a host of
+  `ui.webPush.allowedHosts`, and the server follows no redirect. A user
+  cannot make the Desk call another address (SSRF).
+- **Who gets what.** The server checks the access rules for your user name
+  and roles on every send, so a device never gets a push for a project you
+  cannot view. Signing out deletes the subscription.
+- **The database login.** The Desk's database login reads every table and
+  writes only the three push tables and the decision on a lesson proposal,
+  not its text. The VAPID private key lives in the database, so the Desk's
+  account needs no write access to Secrets.
+- **Logs.** The server logs counts, never endpoints or keys.
 
 ## Browsers
 

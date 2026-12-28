@@ -39,28 +39,44 @@ nobody can answer the milestone's prompts in the Desk.
 ## When the owners get pinged
 
 The operator mentions the owners (`cc @alice @bob`) in the comments that
-need a human, so GitLab sends them a mail and a to-do:
+need a human, so GitLab sends them a mail and a to-do.
+
+**On autopilot and in the loose issues queue** the owners hear once per
+problem, when the operator cannot get further. That one comment on the
+[tracking issue](../concepts/glossary.md#tracking-issue) says what is wrong,
+why, what was tried and how to fix it. Comments about a hold, a pause, a
+failed run or a blocked issue mention nobody. See
+[When you are needed](when-you-are-needed.md).
+
+The other mentions there:
 
 | When | Where |
 |------|-------|
-| a run failed (not on autopilot) | the issue |
-| a run gave up for an outside reason and the issue stays blocked: after 20 usage-limit waits, or when the automatic retry after an outside failure failed too | the issue, also on autopilot |
-| the agent asks questions (not on autopilot) | the issue, in the first question's comment |
-| the agent could not finish alone, for example conflicts it could not resolve | the merge request's report |
-| CI is still red after the fix rounds (not on autopilot) | the issue |
-| the issue reached review (not on autopilot) | the merge request's report, or "Ready for review" on the merge request once CI passed. The owners also become its reviewers if it has none. |
-| autopilot paused or is done | the [tracking issue](../concepts/glossary.md#tracking-issue) |
-| planning failed (autopilot) | the tracking issue, saying whether a retry follows |
-| the default branch stayed red after a retry | the new `ci::main-red` issue, with the project's owners |
+| the agent asks a question that has no [recommended answer to take](when-you-are-needed.md#answers-taken-without-you) | the issue |
+| a prompt that is about no problem: a [revisit](../concepts/glossary.md#revisit), a flaky job that waits for your answer, or a proposal you asked for in the Desk | the prompt's comment |
+| planning failed and no automatic retry follows | the tracking issue |
+| autopilot is done | the tracking issue |
+| a companion merge request waits for a human | its issue |
+| the default branch stayed red and no managing pilot looks after it, or `pilot.escalateAfter` is `0` | the new `ci::main-red` issue, with the project's owners |
 | a default-branch pipeline was canceled twice | the new `ci::main-canceled` issue, with the project's owners |
 
-Only new comments carry the mention, never the progress comment that is
-updated while a run goes on. On autopilot, failed runs, questions and red
-CI ping through the pause on the tracking issue instead, and the pilot
-asks the owners in the Desk (see
-[When it pauses](pauses.md#when-it-pauses)).
+**Everywhere else,** on milestones without autopilot and on loose issues
+outside the queue:
 
-To pick the situations, set `spec.notify.events`. To keep the reviewers of
+| When | Where |
+|------|-------|
+| a run failed | the issue |
+| a run gave up for an outside reason and the issue stays blocked: after 20 usage-limit waits, or when the automatic retry after an outside failure failed too | the issue |
+| the agent asks questions | the issue, in the first question's comment |
+| the agent could not finish alone, for example conflicts it could not resolve | the merge request's report |
+| CI is still red after the fix rounds | the issue |
+| the issue reached review | the merge request's report, or "Ready for review" on the merge request once CI passed. The owners also become its reviewers if it has none. |
+
+Only new comments carry the mention, never the progress comment that is
+updated while a run goes on, nor an edit.
+
+To pick the situations, set `spec.notify.events`; `autopilotPaused` is the
+one comment per problem. To keep the reviewers of
 merge requests to yourself, set `spec.notify.requestReview: false`. Both
 are in [`spec.notify`](../reference/agentproject.md#specnotify). Owners
 must be members of the project to be notified.
@@ -86,6 +102,7 @@ In the Desk, the owner-subjects decide the same things, whatever
 
 ## Next
 
+- [When you are needed](when-you-are-needed.md): the one message per problem.
 - [While the agent works](while-the-agent-works.md): the merge request, CI
   and conflicts.
 - [Iterate and finish](iterate-and-finish.md): change requests, decisions

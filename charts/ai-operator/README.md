@@ -389,8 +389,8 @@ the database, and the operator acts on them.
 namespace of their `AgentProject`, and every such namespace needs the
 `ai-operator-agent` service account bound to the agent ClusterRole (read
 tasks and projects, patch `agenttasks/status`); the chart creates both for
-every namespace in `agent.namespaces`. Without the chart, create them
-yourself:
+every namespace in `agent.namespaces`. Without the chart, the pilot cannot
+read the cluster, and you create the account yourself:
 
 ```sh
 make deploy

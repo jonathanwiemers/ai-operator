@@ -375,7 +375,7 @@ see them. Limits: [Plan attachments](../reference/plan-attachments.md).
 
 If planning fails for an outside reason, such as a GitLab or network error or a lost pod, the operator plans once more, after [`lifecycle.infraRetryAfter`](../reference/lifecycle-and-ci.md#speclifecycle). Issues a failed run created stay, and the next run finds them again.
 
-Any other failure, or a retry that fails too, waits for you: change the spec to plan again. On autopilot every planning failure is a comment on the milestone's [tracking issue](../concepts/glossary.md#tracking-issue) with the error and whether a retry follows, and it mentions the owners. Without autopilot, the task's status and the spec pod's log have it (see [Watch from Kubernetes](watch-from-kubernetes.md)).
+Any other failure, or a retry that fails too, waits for you: change the spec to plan again. On autopilot every planning failure is a comment on the milestone's [tracking issue](../concepts/glossary.md#tracking-issue) with the error and whether a retry follows. It mentions the owners when none does. Without autopilot, the task's status and the spec pod's log have it (see [Watch from Kubernetes](watch-from-kubernetes.md)).
 
 ## Dependencies
 

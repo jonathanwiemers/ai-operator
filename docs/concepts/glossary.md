@@ -87,12 +87,17 @@ by side, set in `agents.implement.experiment`. Each issue runs on one arm,
 and the Desk's Metrics page compares the arms' cost per written line. See
 [Cost levers](../guides/cost-levers.md).
 
+### Hand-over
+
+The moment the operator and its [pilot](#pilot) cannot get further with a
+problem and ask the [owners](#owner), once: one comment with a mention, one
+Inbox item, one notification. See [When you are needed](../guides/when-you-are-needed.md#when-you-hear).
+
 ### Hold
 
-With a parallel limit above 1, a problem of one issue (red CI, a failed run,
-blocking findings) holds only that issue and the others go on. If every
-running issue is held and nothing can start, the milestone [pauses](#pause)
-as `stuck`. A hold ends when the cause is gone, or with `/agent resume #N`; see [When autopilot pauses](../guides/pauses.md#pause-or-hold).
+A problem of one issue, such as red CI, holds only that issue when the
+parallel limit is above 1. If every running issue is held and nothing can
+start, the milestone [pauses](#pause) as `stuck`. A hold ends when the cause is gone, or with `/agent resume #N`; see [When autopilot pauses](../guides/pauses.md#pause-or-hold).
 
 ### Implementer
 
@@ -172,10 +177,9 @@ background reads wait for the reset and the work of runs goes first. See
 ### Pause
 
 Autopilot stops the whole milestone: nothing new starts until the pause
-ends. Each pause has a kind with its ways out, shown on a pause card. Some
-kinds, such as `budget`, `mainRed` or `stuck`, always pause the milestone;
-others, such as `ciRed`, only [hold](#hold) the issue when the parallel limit
-is above 1. See [When autopilot pauses](../guides/pauses.md).
+ends. Each pause has a kind with its ways out. Kinds such as `budget` always
+pause the milestone; others, such as `ciRed`, only [hold](#hold) the issue
+when the parallel limit is above 1. See [When autopilot pauses](../guides/pauses.md).
 
 ### Pilot
 
@@ -203,9 +207,8 @@ The agent that turns a milestone [spec](#spec) into [sub-issues](#sub-issue). Se
 ### Problem thread
 
 One stuck issue, or the milestone's own pause, pinned in a milestone's *Cockpit*
-as a chat: its status, the cause and the
-[problem facts](#problem-facts) on top, everything that happened oldest
-first, and one place to act at the bottom, with the pilot chat. See [The problem thread](../guides/pilot.md#the-problem-thread).
+as a chat: what is wrong and why, the [problem facts](#problem-facts), what
+happened, and one place to act, with the pilot chat. See [The problem thread](../guides/pilot.md#the-problem-thread).
 
 ### Problem facts
 

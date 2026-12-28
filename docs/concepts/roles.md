@@ -106,7 +106,7 @@ Every milestone with a [tracking issue](glossary.md#tracking-issue) has a
 knows the spec, the queue, every issue's state, CI and last run, and the
 health of the default branch.
 
-It does four things:
+It does five things:
 
 - **Answers you.** Ask it where things stand or why the milestone is paused.
 - **Fixes what it may.** On an autopilot milestone it may act on its own
@@ -115,8 +115,12 @@ It does four things:
   issue. Each action is counted and reported on the tracking issue. Past a
   few tries on the same problem it stops acting and asks instead.
   `/pilot stop` makes it ask before every action.
-- **Asks you.** When it needs a decision, it puts options to the
-  [owners](glossary.md#owner) as a prompt, with the one it recommends.
+- **Finds the cause.** For an assessment it may
+  [read GitLab and the cluster](security.md#what-the-pilot-can-read), and
+  writes down what is wrong, why and how to fix it.
+- **Asks you.** When it cannot get further, the problem is
+  [handed over](glossary.md#hand-over) to the [owners](glossary.md#owner),
+  once, with that explanation and the options as a prompt.
 - **Sums up.** When the milestone is done, it writes the
   [retrospective](glossary.md#retrospective).
 

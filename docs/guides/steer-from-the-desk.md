@@ -240,7 +240,7 @@ nothing" option.
 
 You find prompts:
 
-- in the Inbox, with a [browser notification](notifications.md) if you turned them on;
+- in the Inbox, with a [browser notification](notifications.md), unless the operator [takes the answer](when-you-are-needed.md#answers-taken-without-you) itself;
 - pinned on top of the milestone's *Cockpit*, at the bottom of their issue's
   [problem thread](pilot.md#the-problem-thread); closed ones stay in the
   thread's history;
@@ -255,8 +255,7 @@ asks one follow-up question. On an agent's question your text is the
 answer. See [Answer and hand over](answer-and-hand-over.md).
 
 A prompt takes one answer. A second one is refused and names the first.
-Afterwards the card shows who answered, which option, when and where (Desk
-or GitLab). A prompt also closes when its cause goes away, such as the
+Afterwards the card shows who answered, which option, when and where. A prompt also closes when its cause goes away, such as the
 default branch turning green again, the issue being merged or a newer
 prompt; a proposal expires after 24 hours. A card that says "If nobody answers, …" is [answered for you](when-you-are-needed.md#answers-taken-without-you) then.
 
@@ -290,12 +289,14 @@ card has a text box and *Comment*, or write
 ## Pause and hold cards
 
 When autopilot [pauses](../concepts/glossary.md#pause), the milestone's
-*Cockpit* pins the pause card on top: why it paused, the paused issue with its
-merge request and pushed head, and *Way out*: first what ends the pause by
+*Cockpit* pins the pause card on top. Its title says what is wrong, such as
+"#14 and #15 wait for #12, which was skipped." Below are why, what was tried,
+the evidence, *Ways to fix it* and *Way out*: first what ends the pause by
 itself, with its state, then what you can do. Each
 [hold](../concepts/glossary.md#hold) of a single issue has a card of its own
-with *Resume*. The Inbox and the *Issues* tab show a short card
-with *Open*, which leads to the *Cockpit*; a project's *Cockpit* pins the full card.
+with *Resume*. A cause that is not certain says so. A fix the Desk can do is
+a button; one you do by hand lists its steps. Without the right to answer you
+see the text without buttons.
 
 The buttons depend on the kind of pause:
 
@@ -356,9 +357,8 @@ are in [Write a milestone](write-a-milestone.md#draft-it-in-the-desk).
   *Autopilot*, the `/agent` lines it adds, and an estimate of the cost from
   your finished milestones. It creates the milestone in GitLab with your
   token. A plan creates one milestone only.
-- **Idle plans.** After a while without a message the plan's pod stops;
-  the next message picks up where it left. A plan is deleted some time
-  after its last message.
+- **Idle plans.** After a while without a message the plan's pod stops; the
+  next message picks up where it left. Old plans are deleted.
 
 The caps, the idle time and how long plans are kept, with their defaults,
 are in the [chart README](../../charts/ai-operator/README.md#plan).
@@ -389,8 +389,7 @@ have them. The bar hides while you type.
 - Text that is cut off opens with a tap.
 - Prompts, pause cards, chat and *Restart run* work as on a desktop.
 
-Turn on [notifications](notifications.md) to hear of a problem or a prompt
-while a Desk tab is open, and
+Turn on [notifications](notifications.md) and
 [install the Desk](notifications.md#install-the-desk) for its own icon.
 
 ## Next

@@ -143,10 +143,10 @@ banner until the cluster runs yet another version.
 The *Inbox* lists what needs you across your projects, newest first. The
 count also shows in the browser tab's title, as `(3) Desk`:
 
-- prompts and questions from an agent or the pilot;
-- tasks that failed or are blocked;
-- paused autopilots, as a short pause card. A strip on top says how many
-  autopilots are paused and for how long, longest first;
+- problems [handed over](when-you-are-needed.md) to you, one row per issue,
+  with what is wrong. A strip on top says how many autopilots are paused;
+- prompts and questions no answer is taken for;
+- tasks outside autopilot that failed or are blocked;
 - [companion](../concepts/glossary.md#companion-repository) merge requests
   ready for the owners to merge;
 - issues that spent 80 % of their own [budget](../concepts/glossary.md#budget);
@@ -154,17 +154,17 @@ count also shows in the browser tab's title, as `(3) Desk`:
 - open proposals of the [lessons](lessons.md) runs, until an owner decides or they expire.
   They send no notification.
 
+*The operator is on it (n)* below lists the problems you need not act on, with what is tried, and the questions the operator answers itself, with a countdown and *Answer now*. They count nowhere and send no notification.
+
 A row opens where you act: the milestone's *Cockpit* with its card open and in view, or the task page.
 
 The *Open | Handled* switch on top changes the list. *Handled* shows up to
 50 rows that closed in the last 7 days, newest first: the prompts, with who
-closed them and why, and the actions the pilot ran on its own or after an
-owner accepted them. A row opens its card in the milestone's *Cockpit*;
+closed them and why, and the pilot's actions. A row opens its card in the milestone's *Cockpit*;
 `/inbox?view=handled` opens *Handled* directly.
 
 *Notify me* in the Inbox header, or **Notifications** in the account menu,
-picks what raises a browser notification:
-see [Notifications and the Desk on your phone](notifications.md).
+picks what notifies: see [Notifications and the Desk on your phone](notifications.md).
 
 ## Overview
 
@@ -242,7 +242,7 @@ The feed shows 20 steps; *Show older* shows 20 more. When a step arrives while y
 
 ![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
 
-A card under the message box says in one line what the milestone does, for example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When nothing needs you, it says what the milestone waits for (`#920 ready to land`). The top need follows with its buttons: the pause or hold with its remedies (*Retry*, *Skip*, *Resume*), a question with its options, or a
+A card under the message box says in one line what the milestone does, for example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When nothing needs you, it says what the milestone waits for (`#920 ready to land`). The top need follows with its buttons: the pause or hold with what is wrong, why, and the ways to fix it (*Retry*, *Skip*, *Resume*), a question with its options, or a
 pilot proposal with *Accept* and *Reject*. The other needs are rows you expand; the *Cockpit* tab counts them all.
 Each [problem](../concepts/glossary.md#problem-thread) has its own page (*Open its problem*, or a `#prompt-Q3` or `#problem-280` link):
 the card, then the problem's **thread**, with one place to act ([The problem thread](pilot.md#the-problem-thread)).

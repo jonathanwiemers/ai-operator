@@ -27,11 +27,18 @@ stops one issue only.
   held and nothing else can start, the milestone pauses as `stuck`.
 
 The [tracking issue](../concepts/glossary.md#tracking-issue) says what
-happened and mentions the milestone's [owners](owners-and-pings.md):
+happened. The comment mentions nobody:
 
 ```text
 ⏸️ #12 is held: CI is red after the fix rounds. The other issues go on.
+
+The operator works on it and asks you if it gets stuck.
 ```
+
+The [owners](owners-and-pings.md) hear once, when the operator cannot get
+further, with the cause and the ways to fix it: see
+[When you are needed](when-you-are-needed.md). For `budget`, `emptyPlan` and
+`companionMissing` only you can choose, so you hear at once.
 
 The comment names the reason and the ways out of its kind: first what ends
 it by itself, then the commands, labels or GitLab actions that end it, with
@@ -41,14 +48,9 @@ description lists every hold under its status line.
 
 ## In the Desk
 
-Times in a reason are written in UTC, with the date: "resets 2026-11-21
-16:00 UTC". The Desk shows them in your time zone, so in Berlin you read
-"resets 17:00"; hover over one for the local time with the zone and the UTC
-time as written.
-
 The [*Cockpit*](desk.md#where-it-stands) shows a pause or hold of one issue
-in that issue's [problem thread](pilot.md#the-problem-thread): the cause,
-what ends it by itself, and buttons for the ways out, which send the same
+in that issue's [problem thread](pilot.md#the-problem-thread): what is wrong,
+why, what was tried, what ends it by itself, and buttons for the ways out, which send the same
 commands as the comments below. A `mainRed` or `budget` pause shows its
 [prompt](../concepts/glossary.md#prompt) instead of a bare *Resume*. An ended
 pause stays under *Handled*, with who ended it and how. The buttons are in
@@ -58,12 +60,12 @@ pause stays under *Handled*, with who ended it and how. The buttons are in
 
 Runs that were already asked for still finish, and your `/agent` comments still reach the agent. Nothing new starts and nothing is merged. A run of the paused issue gets the reason in its prompt, so `/agent investigate the root and fix it` on that issue knows what "it" is.
 
-Autopilot checks a pause over an issue on every poll. When the reason is gone but the issue fails the [merge gate](autopilot.md#the-merge-gate) for another reason, you get a new comment with the new reason.
+When the reason of a pause is gone but the issue fails the [merge gate](autopilot.md#the-merge-gate) for another reason, a new comment gives the new reason.
 
 The pilot looks at every pause but your own `/agent pause`. When it
 [manages](pilot.md#when-it-acts-on-its-own) the milestone, it may retry,
-re-review, rebase or restart a run on its own, a few times per problem. Else it
-asks you in a prompt. See [When you are needed](when-you-are-needed.md).
+re-review, rebase or restart a run on its own, a few times per problem. Else it asks
+you in a prompt.
 
 ## How it ends
 
@@ -90,10 +92,9 @@ the Desk. It lifts the pause and every hold. `/agent resume #12` lifts the
 hold of #12 only. Neither checks the cause: an issue whose problem is still
 there is held or paused again on the next poll.
 
-When a pause ends, a block of the issue for `infra` is lifted and the issue
-gets its label back. A block after a run that failed for an outside reason
-waits for a new run instead. Autopilot asks for one re-review per head: if
-the reviewers fail on a head they checked again already, it pauses at once.
+When a pause ends, a block of the issue for `infra` is lifted, unless its run
+failed for an outside reason: that waits for a new run. Autopilot asks for one re-review per head: if the
+reviewers fail on a head they checked again already, it pauses at once.
 
 **A pause that nothing moves.** If nothing in the pause changes for
 [`pilot.stuckAfter`](../reference/agentproject.md#specpilot), the pilot
@@ -120,7 +121,8 @@ that hold.
 #### `owner`
 
 An owner paused the milestone with `/agent pause` or *Pause* in the Desk.
-Nothing ends it by itself, and the pilot does not assess it.
+Nothing ends it by itself, the pilot does not assess it, and nobody is
+notified.
 
 - `/agent resume`, or *Resume* in the Desk: autopilot continues.
 
@@ -138,7 +140,7 @@ pilot assesses it and asks you in a prompt.
 
 #### `stuck`
 
-Nothing can start and no issue runs. The remaining issues wait for skipped issues, for issues outside the queue ("blocked by" links), or for each other. Above a limit of 1 it is also `stuck` when every running issue is held. Issues that wait for a running issue, or for an issue held as `companionMissing`, are no reason to pause.
+Nothing can start and no issue runs. The card and the message name each waiting issue and what it waits for, such as "#14 and #15 wait for #12, which was skipped." The remaining issues wait for skipped issues, for issues outside the queue ("blocked by" links), or for each other. Above a limit of 1 it is also `stuck` when every running issue is held. Issues that wait for a running issue, or for an issue held as `companionMissing`, are no reason to pause.
 
 It ends by itself once an issue can start: a skipped dependency closed as done, a link removed, an unskip, a start anyway, or a hold that ends. The pilot gives you a prompt with options such as "Mark #83 done" (another milestone replaced it) or "Start #88 anyway". It never runs them without your answer. You can also:
 
@@ -153,7 +155,7 @@ It ends by itself once an issue can start: a skipped dependency closed as done, 
   the others;
 - `/agent resume`: autopilot looks for an issue that can start again.
 
-When the pilot cannot move any held issue, the owners hear about it: see [A red merge request and a stuck milestone](stuck-ci-holds.md#when-the-milestone-stays-stuck).
+When every running issue is held, you hear about each held issue, not about the milestone: see [A red merge request and a stuck milestone](stuck-ci-holds.md#when-the-milestone-stays-stuck).
 
 #### `needsInput`
 
@@ -378,10 +380,9 @@ It ends by itself once a new plan gives the issue a companion the cluster
 allows, for example after you allowed the project in the chart and the
 milestone was planned again. The issue then runs as a companion change.
 
-The operator asks the owners once, in one prompt for all held issues, with
-three answers: *Do it by hand* (recommended; the issues are skipped),
+One prompt for all held issues has three answers: *Do it by hand* (recommended; the issues are skipped),
 *Drop the issues* (closed with a comment and skipped) or *Decide later*.
-Only owners can answer. You can also:
+You can also:
 
 - Make the change by hand, set `agent::done` on the issue and close it: it
   counts as merged. Closed otherwise, it counts as skipped.

@@ -277,8 +277,8 @@ blocks an issue the same way.
   the operator starts one new run by itself, and the issue shows
   `agent::working` again. The failure comment says when.
 - If that run fails the same way, the issue stays blocked and waits for you.
-  The comment says so and mentions the [owners](owners-and-pings.md), also
-  on autopilot. There is one automatic retry per run request, so
+  The comment says so and mentions the [owners](owners-and-pings.md). On
+  autopilot they hear [once the pilot cannot help](when-you-are-needed.md). There is one automatic retry per run request, so
   `/agent retry` (or a move to `agent::ready`) starts a run that gets its
   own retry.
 - Any `/agent …` comment or a move to `agent::ready` lifts the block at once

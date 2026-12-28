@@ -49,8 +49,8 @@ In the Desk, *Plan milestone* adds these lines when you switch on
    milestone as usual but asks no questions. It takes the default it would
    propose and records it as a
    [decision](iterate-and-finish.md#decisions-and-revisit) on each issue.
-   A planning failure is a comment on the tracking issue that mentions the
-   owners.
+   A planning failure is a comment on the tracking issue. It mentions the
+   owners when no automatic retry follows.
 3. **Issues start.** An issue starts once every issue it depends on is
    merged and a slot is free. "Blocked by" links count too. The operator
    moves it to `agent::ready`.

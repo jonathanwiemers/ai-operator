@@ -19,8 +19,10 @@ categories, their defaults and which browsers show what are in the
 4. Close the dialog. The Inbox button now reads *Notifications on*.
 
 From now on, each new item of a category you picked raises one
-notification. Two stuck issues of one milestone raise two notifications, one
-per issue. An item notifies once. If it leaves the
+notification. On autopilot and in the loose issues queue, a problem notifies
+only when the operator [cannot get further](when-you-are-needed.md#when-you-hear);
+until then the Inbox lists it under *The operator is on it*. Two such issues
+of one milestone raise two notifications, one per issue. An item notifies once. If it leaves the
 [Inbox](desk.md#inbox) and comes back later, it notifies again. Items that
 were already there when you opened the tab or turned notifications on don't
 notify.
@@ -167,6 +169,7 @@ icon, as [above](#on-an-iphone-or-ipad).
 - [The Desk](desk.md): the Inbox and the account menu.
 - [Steer from the Desk](steer-from-the-desk.md#on-a-phone): the Desk on a
   phone.
-- [When autopilot pauses](pauses.md): what to do when a problem notifies.
+- [When you are needed](when-you-are-needed.md): when a problem notifies, and
+  what the message says.
 - [Write a milestone](write-a-milestone.md#draft-it-in-the-desk): plan a
   milestone with an agent in the Desk.

@@ -53,8 +53,8 @@ release.
 [lifecycle and CI](reference/lifecycle-and-ci.md) and the
 [agent image](reference/agent-image.md), the
 [`AgentResearch` fields](reference/agentresearch.md), the
-[status fields](reference/status-and-history.md) and
-[history events](reference/history-events.md), the
+[status fields](reference/status-and-history.md), the
+[problem status](reference/problem-status.md) and [history events](reference/history-events.md), the
 [notification categories](reference/notifications.md) and the
 [Desk API](reference/desk-api.md), its [plan attachments](reference/plan-attachments.md), the [areas file](reference/areas-file.md) and [Push API](reference/push-api.md), the
 [jobs API](reference/jobs-api.md) for other apps and the

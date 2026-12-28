@@ -2,11 +2,10 @@
 
 This page is for scripts and dashboards that read the status fields the
 operator writes on an AgentTask, an AgentProject and an AgentPlan: merged
-lines, owner messages, queues, the run order, the
-pilot's [tries and timed answers](#tries-and-timed-answers), the
-[GitLab rate limit](#gitlab-rate-limit) with its metrics, CI, and
-[review findings and versions](#review-findings-and-versions). The events in
-the research database are in [History events](history-events.md).
+lines, owner messages, queues, the run order, the [GitLab rate limit](#gitlab-rate-limit) with its metrics, CI, and
+[review findings and versions](#review-findings-and-versions). Problems, the
+pilot's tries and timed answers are in [Problem status](problem-status.md), the events in
+the research database in [History events](history-events.md).
 
 ## Example
 
@@ -137,31 +136,6 @@ milestone, named `<project>-loose-issues-pilot`. Its fields for the queue:
 | `spec.source.pilotRound` | The current round, copied from the Queue task: `number`, `startedAt`, `note` and `startCostUSD`. A new `number` starts a fresh session. |
 | `spec.source.roundNote` | The run request that asks for the note of the round that ends. |
 | `status.pilot.roundNote` | The answer, the newest only: `request`, `note`, or `failed` with why there is no note. Then the operator posts a note of the facts. |
-
-## Tries and timed answers
-
-What the pilot tried on each [problem](../guides/when-you-are-needed.md#tries-per-problem) is on its `Coordinate` task. When a prompt is [answered without an owner](../guides/when-you-are-needed.md#answers-taken-without-you) is on the task that holds the prompt: the milestone's, the queue's or the issue's.
-
-```yaml
-status:
-  pilot:
-    tries:
-      12/ciRed:
-        count: 1
-        lastAt: "2026-12-23T14:10:00Z"
-        seq: 1
-        actions:
-          - {tool: instruct, kind: ci-fix, hint: generate the client first, hintHash: 5d1c0a9e27b4f316, at: "2026-12-23T14:10:00Z"}
-```
-
-| Field | Meaning |
-|-------|---------|
-| `status.pilot.tries` | By `<issue>/<kind>`; issue 0 is the milestone. `count` is the tries used, `lastAt` the last one, `goneAt` since when the problem is over. `seq` moves on with each try and each owner's action. `actions` are the last 20, with the hint cut to 300 characters. |
-| `status.prompts[].answerAt` | When the operator takes the recommended option. Absent: the prompt waits for an owner. |
-| `status.prompts[].answer` | `via` is `desk`, `gitlab` or `timeout`. With `timeout`, `by` is empty and `after` is how long no owner answered. |
-| `status.prompts[].triesUsed` | The pilot had no tries left. Its `context` starts with what was tried. |
-
-The research database keeps what was done about each problem as [cases](history-events.md#cases).
 
 ## Dependency updates
 
@@ -392,6 +366,7 @@ The research database keeps both, also of deleted tasks, for `research.historyRe
 
 ## Next
 
+- [Problem status](problem-status.md): open problems, summaries and tries.
 - [History events](history-events.md): the research database's events with their `data`.
 - [Lines of code](../guides/lines-of-code.md): written and merged lines.
 - [Desk API](desk-api.md#activity-and-spend): endpoints that sum lines and spend.

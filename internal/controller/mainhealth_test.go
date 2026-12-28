@@ -633,7 +633,7 @@ func TestMainRedIssueMentionsWithoutAManagingPilot(t *testing.T) {
 		"propose": {func(e *projectEnv) {
 			e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Pilot.Autonomy = aiv1.PilotPropose })
 		}, true},
-		"no time limit": {noEscalation, true},
+		"no time limit": {handOverTimeOff, true},
 		"no autopilot":  {func(e *projectEnv) { e.gl.Milestones[0].Description = "/agent spec\n/agent owners @alice" }, true},
 		"hand-overs mention nobody": {func(e *projectEnv) {
 			e.setNotify(aiv1.NotifySpec{Users: []string{"alice"}, Events: []aiv1.NotifyEvent{aiv1.NotifyMainRed}})
@@ -648,8 +648,8 @@ func TestMainRedIssueMentionsWithoutAManagingPilot(t *testing.T) {
 	}
 }
 
-// noEscalation turns off the hand-over of what nothing moves.
-func noEscalation(e *projectEnv) {
+// handOverTimeOff turns off the hand-over of what nothing moves.
+func handOverTimeOff(e *projectEnv) {
 	e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Pilot.EscalateAfter = &metav1.Duration{} })
 }
 
@@ -663,7 +663,7 @@ func TestRedMainWithoutATimeLimitMentionsLate(t *testing.T) {
 				e.gl.AddNote(e.tracking(), alice, "/pilot stop")
 				e.later(time.Minute)
 			}
-			noEscalation(e)
+			handOverTimeOff(e)
 			for range 5 {
 				e.later(time.Hour)
 			}

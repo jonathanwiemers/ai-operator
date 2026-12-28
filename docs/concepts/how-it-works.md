@@ -110,8 +110,9 @@ not fix, a failed run, review findings that stay, a spent
   a [pause](glossary.md#pause). Nothing new starts until it ends.
 
 The [pilot](roles.md#pilot) looks at each pause. It fixes what it may fix on
-its own, such as starting a run again, and asks the owners in a
-[prompt](glossary.md#prompt) when it needs a decision. Many holds and pauses
+its own, such as starting a run again. When it cannot get further, the
+problem is [handed over](glossary.md#hand-over) to the owners, once, with the
+cause and the ways to fix it. Many holds and pauses
 end by themselves once their cause is gone, for example when a later run
 gets CI green.
 

@@ -119,7 +119,7 @@ reports such a limit, the run is **put off, not failed**:
   open findings.
 - After 20 put-offs of the same run, it is reported as failed, in case an
   error was taken for a limit. The issue stays blocked, and the comment
-  mentions the owners. `/agent retry` or `agent::ready` starts it again.
+  mentions the owners (on autopilot: [once it is handed over](when-you-are-needed.md)). `/agent retry` or `agent::ready` starts it again.
 
 With a [fallback engine](../reference/agents-and-models.md#fallback-engine)
 for the role, a limit does not block the issue: the work goes on on the

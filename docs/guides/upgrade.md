@@ -2,8 +2,9 @@
 
 This page is for when you move ai-operator to a new release. It shows the
 upgrade command, why a manifest that still sets a removed field stops
-applying, why a removed Helm value goes unnoticed, and what each release
-removed, so you know what to delete from your manifests and values file.
+applying, why a removed Helm value goes unnoticed, what each release
+removed, so you know what to delete from your manifests and values file, and
+[what works differently](#what-works-differently).
 
 ## Upgrade the chart
 
@@ -86,6 +87,8 @@ to you. Release dates are on the releases page.
 | `agent-blocked::dependency` | GitLab label | the first release after 22 November 2026 | Remove it from your issues if you set it, and delete it from the project's labels if you created it. The operator never set it: no block has this reason, and it no longer removes the label. |
 | `spec.pilot.maxInterventionsPerIssue` | AgentProject field | the first release after 23 December 2026 | Delete it from your AgentProject manifests before you upgrade. Set [`spec.pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot) after the upgrade if you want a limit other than the default. Your old value is not carried over: it counted per pushed head, the new field counts per problem. |
 | `status.pilot.interventions` | AgentTask status field | the first release after 23 December 2026 | Nothing. `status.pilot.tries` replaces it, and running pilots start at 0; a stored value is dropped. |
+| `status.autopilot.escalation` | AgentTask status field | the first release after 28 December 2026 | Nothing. [`status.problems`](../reference/problem-status.md) replaces it, with `handedOverAt` and `noteURL`; a stored value is dropped. |
+| Inbox kind `escalation` | Desk API value | the first release after 28 December 2026 | Nothing in manifests. A client of `GET /api/v1/inbox` gets the same news as kind `problem`, with `handedOverAt`. |
 
 `spec.pilot.maxInterventionsPerIssue` is the only item here that your own
 manifests can hold. It is a field of the
@@ -95,7 +98,7 @@ manifests can hold. It is a field of the
 whole set stops with
 [`InvalidTemplate`](../reference/agentprojectset.md) until you delete it.
 
-The three AgentTask fields belong to the [task](../concepts/glossary.md#task) of a
+The AgentTask status fields belong to the [task](../concepts/glossary.md#task) of a
 [milestone](../concepts/glossary.md#milestone): `pilot` is the
 [pilot](../concepts/glossary.md#pilot)'s bookkeeping, `autopilot` the
 [autopilot](../concepts/glossary.md#autopilot) queue.
@@ -107,6 +110,30 @@ routes that remain.
 
 This release removes no Helm value: the chart reads every value its values
 file lists, so your values file needs no change.
+
+## What works differently
+
+From the first release after 28 December 2026:
+
+- **You are asked later, and once.** On autopilot and in the loose issues
+  queue, a hold, a pause or a failed run mentions nobody. You get one message
+  when the operator [cannot get further](when-you-are-needed.md).
+- **[`spec.pilot.escalateAfter`](../reference/agentproject.md#specpilot)
+  covers more.** It was for a stuck milestone without tries. Now it covers
+  every problem that nothing moves, also in the loose issues queue. Your value
+  is kept. If you had set `0`, only this reason is off.
+- **`notify.events`: `autopilotPaused`** now switches the mention in that one
+  message, not one per pause.
+- **A new service account.** In each of `agent.namespaces` the chart creates
+  `<agent.serviceAccountName>-pilot`, with read access to pods, pod logs and
+  events there and in the release namespace, and to nodes. Whoever upgrades the
+  chart needs the right to create these roles. If you added pull secrets to the
+  agent service account by hand, set `imagePullSecrets` instead. To go without
+  it, set `agent.pilotClusterRead.enabled: false`. See
+  [What the pilot can read](../concepts/security.md#what-the-pilot-can-read).
+- **Problems that are open during the upgrade** may each lead to one message,
+  also when you already heard of them: the operator has no record yet that it
+  told you.
 
 ## Example: delete a removed field
 

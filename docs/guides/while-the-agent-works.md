@@ -247,7 +247,7 @@ reads the newest finished pipeline, and acts on it:
 | green | nothing; an open `ci::main-red` issue gets "✅ green again" and is closed |
 | red, first time | its failed jobs are retried once |
 | green after the retry | flaky: one issue per job, "🔁 Flaky CI job: `<job>`" (label `ci::flaky`), with a comment for each time it happens: the failing tests and the end of the failed log |
-| still red after the retry | an issue "🚑 `main` is red: `<jobs>`" (label `ci::main-red`) with the pipeline, the commit and the end of the failed logs; it mentions the project's owners |
+| still red after the retry | an issue "🚑 `main` is red: `<jobs>`" (label `ci::main-red`) with the pipeline, the commit and the end of the failed logs; it mentions the project's owners, unless a pilot that manages looks after it: then they hear when [it cannot get further](when-you-are-needed.md) |
 | red again, other jobs | a comment on the `ci::main-red` issue, and its title follows |
 | canceled, and no newer pipeline replaced it | retried once, unless the commit has a green pipeline of its own |
 | canceled again | a comment on the open `ci::main-red` issue, else an issue "⏹️ `main`: pipeline canceled twice" (label `ci::main-canceled`). It freezes nothing; close it by hand |
@@ -273,8 +273,8 @@ hand it over yourself with `agent::ready`. Its task is to make the branch
 green: fix the cause, and stabilise or quarantine a test that fails only
 sometimes, never delete it. On autopilot, the oldest autopilot milestone
 that is not done runs this fix through the same merge gate, and it is the
-only merge during the freeze. If it cannot be merged, autopilot pauses and
-mentions the owners. Without autopilot, you merge it. Switch `autoFix` on
+only merge during the freeze. If it cannot be merged, autopilot pauses, and you hear
+once the pilot [cannot get further](when-you-are-needed.md). Without autopilot, you merge it. Switch `autoFix` on
 only where that is wanted: whoever can make the default branch fail starts
 an agent run.
 

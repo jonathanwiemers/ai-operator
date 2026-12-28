@@ -32,17 +32,17 @@ Three things run its failed jobs again:
 When a milestone is paused [`stuck`](pauses.md#stuck) and every held issue
 has used up its [tries](when-you-are-needed.md#tries-per-problem)
 ([`pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot)), you
-get one prompt per problem that lists what was already tried. A new push does
-not start the tries again.
+get [one message](when-you-are-needed.md#an-example) per held issue: a comment on
+the tracking issue and a *Problems*
+[notification](../reference/notifications.md). It says why the issue is red,
+what was tried and how to fix it. The stuck milestone itself sends no message
+of its own then. A new push does not start the tries again.
 
-An issue may have no such prompt, for example because the milestone has no
-pilot. Then the operator waits
-[`pilot.escalateAfter`](../reference/agentproject.md#specpilot) and
-posts one comment on the tracking issue. It mentions the owners and
-lists each held issue with its reason and the ways out. The Desk raises a
-*Problems* [notification](../reference/notifications.md) "Milestone stuck ·
-<milestone>" that opens that event. A new pause, a new head or a resume
-arms it again.
+Without a pilot, or when nothing moves for
+[`pilot.escalateAfter`](../reference/agentproject.md#specpilot), you hear
+earlier. The queue of [loose issues](loose-issues.md) follows the same rule.
+After a command or an answer from you the operator works on the issue again,
+and you hear again only if it gets stuck once more.
 
 ## Next
 
