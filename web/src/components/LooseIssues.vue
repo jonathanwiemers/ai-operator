@@ -3,17 +3,16 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import { computed, useTemplateRef, watch } from 'vue'
 import type { ChatCommand } from '../chatState'
 import { getLooseIssues } from '../client'
-import { useResource } from '../live'
-import { answerToast, ownersNote } from '../looseIssues'
+import { useNow, useResource } from '../live'
+import { answerToast, headLine, ownersNote } from '../looseIssues'
 import { useCommandSend } from '../useCommandSend'
 import { useLooseLink } from '../useLooseLink'
 import LooseNeeds from './LooseNeeds.vue'
 import LooseOpenIssues from './LooseOpenIssues.vue'
 import LooseWork from './LooseWork.vue'
-import RelTime from './RelTime.vue'
 
-// LooseIssues: a project's Loose issues tab (R8 of "Loose issues"): the queue's
-// state, the problems and questions with the pilot's conversation (LooseNeeds),
+// LooseIssues: a project's Loose issues tab (R8 of "Loose issues"): the head
+// line, the problems and questions with the pilot's conversation (LooseNeeds),
 // the queue by section (LooseWork), and below it the open issues without a
 // milestone, which load by themselves (LooseOpenIssues).
 // Commands go to the Queue task's chat; their answer shows as a toast, then
@@ -27,6 +26,7 @@ const { data, error, loading, reload } = useResource(
   ['task'],
 )
 
+const now = useNow()
 const items = computed(() => data.value?.items ?? [])
 const take = computed(() => !!data.value?.take && !!data.value.queueTask)
 
@@ -63,17 +63,7 @@ useLooseLink(root, () => data.value, () => !!needs.value?.settled, (id) => {
     <div v-if="error" class="text-(--text-3)" role="alert">{{ error }}</div>
     <div v-if="loading && !data" class="empty">Loading…</div>
     <template v-if="data">
-      <p class="m-0 text-(--text-2) [overflow-wrap:anywhere]" data-loose-queue-state>
-        <template v-if="!data.queue">The queue starts once the operator has created its task.</template>
-        <template v-else>
-          <template v-if="data.queue.frozenAt">
-            Frozen since <RelTime :time="data.queue.frozenAt" />: the default branch is red, nothing starts or merges.
-          </template>
-          <template v-else-if="data.queue.phase === 'Paused'">Paused{{ data.queue.pausedReason ? `: ${data.queue.pausedReason}` : '.' }}</template>
-          <template v-else>Running.</template>
-          Up to {{ data.queue.maxParallel }} at a time.
-        </template>
-      </p>
+      <p class="m-0 text-(--text-2) tabular-nums wrap-anywhere" data-loose-head>{{ headLine(data.queue, data.round, now) }}</p>
       <p v-if="!take" class="m-0 text-(--text-2)" data-loose-owners>{{ ownersNote(data.ownerSubjects) }}</p>
       <LooseNeeds ref="needs" :namespace="namespace" :name="name" :view="data" :take="take" :sending="cmds.sending.value" @sent="reload" @command="send" />
 

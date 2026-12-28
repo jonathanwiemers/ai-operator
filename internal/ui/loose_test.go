@@ -454,10 +454,10 @@ func TestLooseIssuesReports(t *testing.T) {
 		over, left bool
 		prompts    []string
 	}{
-		"in work":      {what: "The job lint of #12 fails.", prompts: []string{"Q1"}},
+		"in work":      {what: "The job lint of #12 fails.", prompts: []string{"Q1", "Q2"}},
 		"handed over":  {change: handedOver(time.Minute), what: "The clock of #12 is not pinned.", over: true, prompts: []string{"Q1", "Q2"}},
-		"left":         {change: left, what: "The clock of #12 is not pinned.", over: true, left: true, prompts: []string{"Q1"}},
-		"not recorded": {unrecorded: true, what: "held (ciRed): CI is red", prompts: []string{"Q1"}},
+		"left":         {change: left, what: "The clock of #12 is not pinned.", over: true, left: true, prompts: []string{"Q1", "Q2"}},
+		"not recorded": {unrecorded: true, what: "held (ciRed): CI is red", prompts: []string{"Q1", "Q2"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tasks := heldQueue(tc.change)

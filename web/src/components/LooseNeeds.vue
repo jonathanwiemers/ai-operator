@@ -1,31 +1,27 @@
 <script setup lang="ts">
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import UEmpty from '@nuxt/ui/components/Empty.vue'
 import { computed, ref } from 'vue'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { postTaskChat } from '../client'
 import type { ChatCommand } from '../chatState'
 import type { LooseIssues } from '../generated/views'
-import { useNow } from '../live'
-import { looseAnchor, queueFixes, queueNeeds, roundLine } from '../looseIssues'
+import { looseAnchor, queueNeeds } from '../looseIssues'
 import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
 import LooseHandling from './LooseHandling.vue'
 import LooseItemMenu from './LooseItemMenu.vue'
 import LoosePilotChat from './LoosePilotChat.vue'
-import LooseProblemHistory from './LooseProblemHistory.vue'
+import LooseProblemDetails from './LooseProblemDetails.vue'
 import Markdown from './Markdown.vue'
-import ProblemFacts from './ProblemFacts.vue'
-import ProblemSummary from './ProblemSummary.vue'
-import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
 
 // LooseNeeds is the top of the Loose issues tab (R6 of "a pilot for the
-// queue"): the pilot's round line; "Needs you" with the queue's
-// problem cards (the Cockpit's card pieces: the summary with its fixes, facts
-// and prompts answered in place, and the History, LooseProblemHistory) and the
-// pilot's open proposals with Accept and Reject; "The operator is on it"
+// queue"): "Needs you" with a card per
+// problem (LooseProblemDetails), the pilot's open proposals with Accept and
+// Reject, and what counts nowhere: the queue's pause and what an owner left; "The operator is on it"
 // (LooseHandling); and the composer to the queue's pilot for its owners (take)
 // with the conversation (LoosePilotChat). Each card and row has an id
 // (looseAnchor) the Inbox links to, and for an owner the ⋯ menu of its issue.
@@ -33,11 +29,9 @@ import RelTime from './RelTime.vue'
 const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean; sending: string }>()
 const emit = defineEmits<{ sent: []; command: [cmd: ChatCommand, key: string] }>()
 
-const now = useNow()
-const round = computed(() => roundLine(props.view.round, now.value))
 const needs = computed(() => queueNeeds(props.view))
 // The queue's own entry is loose-0; without one the top of the tab is.
-const own = computed(() => [...needs.value.problems, ...needs.value.handling].some((p) => p.anchor === looseAnchor({ issue: 0 })))
+const own = computed(() => [...needs.value.problems, ...needs.value.others, ...needs.value.handling].some((p) => p.anchor === looseAnchor({ issue: 0 })))
 const pilot = computed(() => props.view.pilotTask ?? '')
 const canWrite = computed(() => props.take && !!pilot.value)
 
@@ -66,61 +60,55 @@ async function decide(cmd: 'accept' | 'reject', proposal: number) {
   }
 }
 
-const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
+const chip = { color: 'neutral', variant: 'outline', size: 'sm', class: 'min-h-11 tablet:min-h-0' } as const
 </script>
 
 <template>
   <div :id="own ? undefined : looseAnchor({ issue: 0 })" class="grid min-w-0 gap-4" data-loose-needs>
-    <p v-if="round" class="m-0 text-(--text-2) tabular-nums" data-loose-round>{{ round }}</p>
-
-    <section v-if="needs.count" class="grid min-w-0 gap-2" aria-labelledby="loose-problems">
-      <h2 id="loose-problems" class="m-0 text-sm font-semibold">Needs you ({{ needs.count }})</h2>
-      <article
-        v-for="p in needs.problems"
-        :id="p.anchor"
-        :key="p.key"
-        class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
-        :aria-label="p.iid ? `#${p.iid} ${p.title}` : p.title"
-        :data-loose-problem="p.iid"
-      >
-        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <ExtLink v-if="p.iid && p.url" :href="p.url" class="font-mono text-xs max-tablet:min-h-6 max-tablet:min-w-6">#{{ p.iid }}</ExtLink>
-          <b class="min-w-0 wrap-anywhere">{{ p.title }}</b>
-          <Badge v-if="p.item?.ciGreenSinceHold" tone="success" :data-ci-green-since-hold="p.iid">CI green since the hold</Badge>
-          <LooseItemMenu v-if="take && p.item && p.anchor" class="ml-auto self-center" :item="p.item" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
-        </div>
-        <p v-if="p.what" class="m-0 min-w-0 font-medium wrap-anywhere" data-loose-cause><Markdown mode="inline" :text="p.what" /></p>
-        <ProblemSummary
-          v-if="p.report"
-          :report="p.report"
-          :fixes="queueFixes(p)"
-          :can-send="take"
-          :sending="sending"
-          @fix="(f) => f.cmd && emit('command', f.cmd, f.key)"
-        />
-        <ProblemFacts v-if="p.facts" :namespace="namespace" :name="name" :facts="p.facts" />
-        <PromptCard v-for="q in p.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" :facts="p.facts" />
-        <LooseProblemHistory v-if="p.iid && p.report" :namespace="namespace" :name="name" :iid="p.iid" />
-      </article>
-      <article
-        v-for="p in needs.proposals"
-        :id="looseAnchor({ proposal: p.id })"
-        :key="`P${p.id}`"
-        class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
-        :aria-label="`Proposal P${p.id}`"
-        :data-proposal="p.id"
-      >
-        <div class="flex flex-wrap items-baseline gap-x-2">
-          <b>🧭 P{{ p.id }}</b>
-          <RelTime v-if="p.postedAt" class="faint ml-auto text-xs" :time="p.postedAt" />
-        </div>
-        <!-- The summary is the pilot's untrusted text: markdown without HTML. -->
-        <Markdown class="min-w-0 wrap-anywhere" :text="p.summary" />
-        <div v-if="canWrite" class="flex flex-wrap gap-1.5">
-          <UButton v-bind="chip" label="Accept" :disabled="deciding != null" @click="decide('accept', p.id)" />
-          <UButton v-bind="chip" label="Reject" :disabled="deciding != null" @click="decide('reject', p.id)" />
-        </div>
-      </article>
+    <UEmpty v-if="!needs.count && !needs.others.length" variant="naked" size="sm" title="Nothing needs you." data-loose-nothing />
+    <section v-else class="grid min-w-0 gap-2" aria-labelledby="loose-problems">
+      <h2 id="loose-problems" class="m-0 text-sm font-semibold">Needs you{{ needs.count ? ` (${needs.count})` : '' }}</h2>
+      <template v-for="(list, i) in [needs.problems, needs.others]" :key="i">
+        <article
+          v-for="p in list"
+          :id="p.anchor"
+          :key="p.key"
+          class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
+          :aria-label="p.iid ? `#${p.iid} ${p.title}` : p.title"
+          :data-loose-problem="p.iid"
+        >
+          <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <ExtLink v-if="p.iid && p.url" :href="p.url" class="font-mono text-xs max-tablet:min-h-6 max-tablet:min-w-6">#{{ p.iid }}</ExtLink>
+            <b class="min-w-0 wrap-anywhere">{{ p.title }}</b>
+            <Badge v-if="p.report?.leftByOwner" tone="neutral">Left by an owner</Badge>
+            <Badge v-if="p.item?.ciGreenSinceHold" tone="success" :data-ci-green-since-hold="p.iid">CI green since the hold</Badge>
+            <LooseItemMenu v-if="take && p.item && p.anchor" class="ml-auto self-center" :item="p.item" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
+          </div>
+          <p v-if="p.what" class="m-0 min-w-0 font-medium wrap-anywhere" data-loose-cause><Markdown mode="inline" :text="p.what" /></p>
+          <LooseProblemDetails :namespace="namespace" :name="name" :problem="p" :take="take" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
+        </article>
+        <template v-if="!i">
+          <article
+            v-for="p in needs.proposals"
+            :id="looseAnchor({ proposal: p.id })"
+            :key="`P${p.id}`"
+            class="card grid min-w-0 gap-2 px-3.5 py-3 text-sm"
+            :aria-label="`Proposal P${p.id}`"
+            :data-proposal="p.id"
+          >
+            <div class="flex flex-wrap items-baseline gap-x-2">
+              <b>🧭 P{{ p.id }}</b>
+              <RelTime v-if="p.postedAt" class="faint ml-auto text-xs" :time="p.postedAt" />
+            </div>
+            <!-- The summary is the pilot's untrusted text: markdown without HTML. -->
+            <Markdown class="min-w-0 wrap-anywhere" :text="p.summary" />
+            <div v-if="canWrite" class="flex flex-wrap gap-1.5">
+              <UButton v-bind="chip" label="Accept" :disabled="deciding != null" @click="decide('accept', p.id)" />
+              <UButton v-bind="chip" label="Reject" :disabled="deciding != null" @click="decide('reject', p.id)" />
+            </div>
+          </article>
+        </template>
+      </template>
       <UAlert v-if="decideError" :color="alertColor('danger')" variant="subtle" :description="decideError" />
     </section>
 

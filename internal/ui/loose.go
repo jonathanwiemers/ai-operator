@@ -311,15 +311,15 @@ func queueProblems(web string, qt *aiv1.AgentTask, tasks []aiv1.AgentTask, items
 }
 
 // looseProblems are the open problems of the Queue task qt, by IID. The
-// prompts of each are those the Inbox shows with it (handOverWork.problem).
+// prompts of each are all that act on it, as for its section
+// (looseState.belongs): the Inbox lists a revisit of a problem in work by itself.
 func looseProblems(ap *aiv1.AgentProject, qt, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask, state looseState, now time.Time) []LooseProblem {
 	out, tries := []LooseProblem{}, looseTriesOf(ap, qt, pilot, tasks)
 	for _, e := range openProblems(qt, func(iid int64) *aiv1.AgentTask { return issueTask(tasks, iid) }, now) {
 		v := LooseProblem{IssueIID: e.IssueIID, Section: state.section(e.IssueIID), What: causeOf(qt, e.IssueIID), Trying: tryingFor(pilot, e), OpenedAt: e.OpenedAt.Time,
 			Report: problemReport(qt, pilot, e.IssueIID), Prompts: []string{}}
-		asks := e.HandedOverAt != nil && !e.LeftByOwner
 		for _, q := range qt.Status.Prompts {
-			if !q.State.Closed() && (problem.About(e, q) || asks && problem.ActsOn(e, q) && !problem.AnswerAhead(q)) {
+			if !q.State.Closed() && problem.ActsOn(e, q) {
 				v.Prompts = append(v.Prompts, q.ID)
 			}
 		}
