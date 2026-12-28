@@ -136,3 +136,10 @@ func LessonCasesQuery(p ProjectKey, since time.Time) (string, []any) {
 	st := lessonCasesSQL(p, since)
 	return st.sql, st.args
 }
+
+// LessonIssuesQuery is the SQL and arguments LessonIssues runs, for EXPLAIN
+// tests.
+func LessonIssuesQuery(p ProjectKey, jobs []string, from, now time.Time) (string, []any) {
+	st := lessonIssuesSQL(p, jobs, from, now)
+	return st.sql, st.args
+}
