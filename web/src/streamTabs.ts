@@ -364,3 +364,12 @@ export function tabQuery<Q extends Record<string, unknown>>(
   const { tab: _, ...rest } = query
   return tab === tabs[0]!.id ? rest : { ...rest, tab }
 }
+
+// projectBadges are a project page's tab badges: the Loose issues tab
+// counts what waits for an owner (ProjectDetail.looseNeedsYou), nothing at
+// 0 or without the field (the operator still works on the problems). A
+// milestone page keeps the Cockpit's badge from needsOpen (Stream.vue).
+export function projectBadges(project: { looseNeedsYou?: number }): { loose: number } | undefined {
+  const n = project.looseNeedsYou
+  return n ? { loose: n } : undefined
+}

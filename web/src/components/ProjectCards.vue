@@ -77,7 +77,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
         <div v-for="g in groups(c)" :key="g.key" class="flex flex-col gap-1" :data-card-milestone="g.iid">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <UButton v-if="g.iid" v-bind="link" :to="milestoneTo(c, g.iid)" class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ g.title }}</UButton>
-            <span v-else class="text-meta font-semibold">{{ g.title }}</span>
+            <UButton v-else v-bind="link" :to="projectTo(c, 'loose')" class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ g.title }}</UButton>
             <template v-if="g.milestone">
               <Badge :tone="stateTone(g.milestone.state)">{{ label(g.milestone.state) }}</Badge>
               <span class="flex min-w-32 flex-1 items-center gap-2">

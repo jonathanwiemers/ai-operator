@@ -90,6 +90,17 @@ export const cardOverview: OverviewView = {
       step: '2 review',
       stepSince: ago(9),
     },
+    // A running loose issue: the card's Loose issues group (R7).
+    {
+      namespace: 'team-a',
+      project: 'shop',
+      issueIID: 301,
+      title: 'Keep the cart after sign-in',
+      task: 'shop-301-implement',
+      since: ago(8),
+      step: '1 run implementer',
+      stepSince: ago(3),
+    },
   ],
 }
 

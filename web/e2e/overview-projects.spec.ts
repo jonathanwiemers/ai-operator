@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { journeyAt } from './journey'
 import { answer, now } from './fixtures'
 import { cardInbox, cardMilestones, cardOverview, cardProjects, shopNeeds } from './fixtures/projectCards'
+import { shopDetail } from './fixtures/stream'
 
 // open loads path at width with the fixtures; projects replaces the
 // answer of GET /projects (status and body).
@@ -38,6 +39,7 @@ async function open(
     if (p === '/milestones' && url.searchParams.get('state') === 'open') body = cardMilestones
     else if (p === '/overview') body = cardOverview
     else if (p === '/inbox') body = cardInbox
+    else if (p === '/projects/team-a/shop') body = { ...shopDetail, looseIssues: true }
     else body = answer(p, url.searchParams)
     if (body === undefined) {
       problems.push(`GET ${url.pathname}`)
@@ -98,6 +100,11 @@ for (const width of [1280, 390]) {
     await expect(issues.nth(0)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-277')
     await expect(issues.nth(1)).toHaveText(/^#283 Guest checkout: confirmation mail · 2 review · 9 min/)
     await expect(issues.nth(1)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-283')
+
+    // Running loose issues: the group's title opens the Loose issues tab (R7).
+    const loose = card.getByRole('link', { name: 'Loose issues' })
+    await expect(loose).toHaveAttribute('href', '/projects/team-a/shop?tab=loose')
+    await expect(card.locator('[data-card-issue="301"]')).toHaveAttribute('href', '/projects/team-a/shop?tab=loose')
 
     // Up next: three in queue order, each with its place in a muted column.
     const next = card.locator('[data-card-next] li')
@@ -182,6 +189,14 @@ test('the issue link opens its thread in the milestone Cockpit@1280', async ({ p
   await shop(page).locator('[data-card-issue="277"]').click()
   await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/12\?tab=cockpit#issue-277$/)
   await expect(page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: /^Cockpit/ })).toHaveAttribute('aria-current', 'page')
+  expect(problems).toEqual([])
+})
+
+test('the Loose issues group title opens the project\'s Loose issues tab@1280', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/', 1280)
+  await shop(page).getByRole('link', { name: 'Loose issues' }).click()
+  await expect(page).toHaveURL(/\/projects\/team-a\/shop\?tab=loose$/)
+  await expect(page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: /^Loose issues/ })).toHaveAttribute('aria-current', 'page')
   expect(problems).toEqual([])
 })
 

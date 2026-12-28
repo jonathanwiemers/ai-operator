@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { now } from './fixtures'
-import { paymentsMilestone } from './fixtures/stream'
+import { paymentsMilestone, shopDetail } from './fixtures/stream'
 import { shopURL } from './fixtures/task'
 import { widths, projectMilestonesReady, projectCockpitReady, routes, pilotRoute, type Problems, mockAPI, watch } from './desk'
 
@@ -196,6 +196,58 @@ test.describe('Cockpit, Milestones and Timeline tabs', () => {
     await expect(page.locator('main [data-cockpit]')).toBeVisible()
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   })
+})
+
+// The Loose issues tab's badge (R7 of "Desk: the Loose issues tab shows
+// what is worked on and where it is stuck"): the project's looseNeedsYou,
+// nothing while the operator works on the problems, then 1 once the
+// problem is handed over, without a reload of the page.
+test('a project page with looseIssues shows no Loose issues badge, then 1 after a live event@1280', async ({ page, baseURL }) => {
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  let detail = { ...shopDetail, looseIssues: true }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  // A scripted event stream; __change sends a project change, which reloads
+  // the project detail (Stream.vue).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __change: (kind?: string) => void; EventSource: unknown }
+    class FakeEventSource extends EventTarget {
+      readyState = 0
+      constructor() {
+        super()
+        w.__change = (kind = 'project') => this.dispatchEvent(new MessageEvent('change', { data: JSON.stringify({ kind }) }))
+        setTimeout(() => {
+          this.readyState = 1
+          this.dispatchEvent(new Event('open'))
+        }, 50)
+      }
+      close() {
+        this.readyState = 2
+      }
+    }
+    w.EventSource = FakeEventSource
+  })
+  await mockAPI(page, { name: 'tabs', path: '/projects/team-a/shop', ready: async () => {} }, problems)
+  await page.route((url) => url.pathname === '/api/v1/projects/team-a/shop', async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback()
+    return r.fulfill({ status: 200, json: detail })
+  })
+  await page.goto('/projects/team-a/shop')
+  await projectMilestonesReady(page)
+
+  const loose = page.locator('main').getByRole('navigation', { name: 'View' }).getByRole('link', { name: /^Loose issues/ })
+  await expect(loose).toBeVisible()
+  await expect(loose.locator('[data-slot="linkTrailingBadge"]')).toHaveCount(0)
+  await page.evaluate(() => {
+    ;(window as unknown as { __kept: boolean }).__kept = true
+  })
+
+  detail = { ...detail, looseNeedsYou: 1 }
+  await page.evaluate(() => (window as unknown as { __change: (kind?: string) => void }).__change('project'))
+  await expect(loose.locator('[data-slot="linkTrailingBadge"]')).toHaveText('1')
+  expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept), 'the page did not reload').toBe(true)
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
 
 // The project header (Stream.vue, docs/contributing/web-ui.md "Stream

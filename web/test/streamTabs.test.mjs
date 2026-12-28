@@ -13,6 +13,7 @@ import {
   planPaneTabs,
   planTabs,
   projectAlias,
+  projectBadges,
   projectTabFromRoute,
   projectTabsFor,
   tabAlias,
@@ -277,6 +278,12 @@ test('project tabs: Milestones · History · Cockpit · Decisions · Metrics, Lo
   assert.equal(tabFromQuery('decisions', projectTabsFor(false)), 'decisions')
   assert.equal(tabFromQuery('plans', projectTabsFor(true)), 'plans')
   assert.deepEqual(tabQuery({}, 'plans', projectTabsFor(true)), { tab: 'plans' })
+})
+
+test('projectBadges: the Loose issues tab shows how many need you, nothing at 0 or without the field', () => {
+  assert.equal(projectBadges({}), undefined)
+  assert.equal(projectBadges({ looseNeedsYou: 0 }), undefined)
+  assert.deepEqual(projectBadges({ looseNeedsYou: 1 }), { loose: 1 })
 })
 
 test('project tabs: Milestones is the default and drops ?tab=, the Cockpit sets it', () => {

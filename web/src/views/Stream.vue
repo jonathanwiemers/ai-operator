@@ -63,6 +63,7 @@ import {
   milestoneAlias,
   projectAlias,
   projectTabFromRoute,
+  projectBadges,
   projectTabsFor,
   tabQuery,
 } from '../streamTabs'
@@ -108,8 +109,13 @@ const tabs = computed(() => {
 })
 // The header's Needs you count is the badge of the Cockpit tab: its link
 // opens the Cockpit, whose top is the pinned cards it counts (R10, R14 of
-// "Desk: the Cockpit").
-const tabBadges = computed(() => (milestoneIID.value && needsCount.value ? { cockpit: needsCount.value } : undefined))
+// "Desk: the Cockpit"). A project page's Loose issues tab shows how many
+// problems, questions and proposals need an owner (R7 of "Desk: the Loose
+// issues tab shows what is worked on and where it is stuck").
+const tabBadges = computed(() => {
+  if (milestoneIID.value) return needsCount.value ? { cockpit: needsCount.value } : undefined
+  return pageProject.value ? projectBadges(pageProject.value) : undefined
+})
 // A milestone's tab is read against all its tabs while it loads, so a
 // ?tab=retrospective or ?tab=timeline link waits for it; once loaded, a hidden tab falls
 // back to the first one, Issues (Decision 7). A link to a Cockpit card
