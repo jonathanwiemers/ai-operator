@@ -164,3 +164,59 @@ func TestPilotClusterReadValidate(t *testing.T) {
 		}
 	}
 }
+
+// The pilot's runner gets the values agents.env takes from Secrets and
+// ConfigMaps, to redact them; no other runner does.
+func TestPilotRunnerHoldsValuesToRedact(t *testing.T) {
+	spec := testProject().Spec.WithDefaults()
+	secret := &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "db"}, Key: "password"}}
+	spec.Agents.Env = []corev1.EnvVar{{Name: "PLAIN", Value: "x"}, {Name: "DB", ValueFrom: secret}, {Name: "DB_AGAIN", ValueFrom: secret},
+		{Name: "MODE", ValueFrom: &corev1.EnvVarSource{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "conf"}, Key: "mode"}}},
+		{Name: "POD", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}}}}
+	build := func(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec) (*corev1.Pod, map[string]corev1.EnvVar) {
+		pod := buildPod(task, spec, "", crossRepoLists{}, "", gitIdentity{}, testPilotRead())
+		env := map[string]corev1.EnvVar{}
+		for _, e := range container(pod, RunnerContainer).Env {
+			if strings.HasPrefix(e.Name, "AI_PILOT_REDACT_") {
+				env[e.Name] = e
+			}
+		}
+		return pod, env
+	}
+	pilot := newPilotTask("pilot")
+	pod, env := build(pilot, spec)
+	if len(env) != 3 || env[aiv1.EnvRedactRefs].Value != "secret/db/password,configmap/conf/mode" {
+		t.Fatalf("runner environment: %v", env)
+	}
+	if s := env[aiv1.EnvRedactValue(0)].ValueFrom.SecretKeyRef; s.Name != "db" || s.Key != "password" || !*s.Optional {
+		t.Errorf("secret: %v", s)
+	}
+	if m := env[aiv1.EnvRedactValue(1)].ValueFrom.ConfigMapKeyRef; m.Name != "conf" || m.Key != "mode" || !*m.Optional {
+		t.Errorf("config map: %v", m)
+	}
+	if secret.SecretKeyRef.Optional != nil {
+		t.Error("the project's spec was changed")
+	}
+	impl := newImplTask("x", 1)
+	implPod, env := build(impl, spec)
+	if len(env) != 0 {
+		t.Errorf("another runner has the values: %v", env)
+	}
+
+	changed := spec
+	changed.Agents.Env = spec.Agents.Env[:3]
+	for name, tc := range map[string]struct {
+		pod  *corev1.Pod
+		task *aiv1.AgentTask
+		spec aiv1.AgentProjectSpec
+		want bool
+	}{
+		"same":     {pod, pilot, spec, false},
+		"changed":  {pod, pilot, changed, true},
+		"no pilot": {implPod, impl, changed, false},
+	} {
+		if got := podOutdated(tc.pod, tc.task, tc.spec, crossRepoLists{}, testPilotRead()); got != tc.want {
+			t.Errorf("%s: outdated %v, want %v", name, got, tc.want)
+		}
+	}
+}

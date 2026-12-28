@@ -413,9 +413,9 @@ func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRe
 // podOutdated reports whether pod was started with other agent resources than
 // spec asks for now (pods from before the annotation count as current), with
 // another companion token than the task needs now, or, for a pilot, with
-// another service account than it should have (read).
+// another service account or other values to redact than it should have (read).
 func podOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists, read PilotClusterRead) bool {
-	if task.Spec.Type == aiv1.TaskTypeCoordinate && pod.Spec.ServiceAccountName != read.account(task, spec) {
+	if task.Spec.Type == aiv1.TaskTypeCoordinate && (pod.Spec.ServiceAccountName != read.account(task, spec) || read.redactOutdated(pod, task, spec)) {
 		return true
 	}
 	_, companion := companionToken(task, spec, cr)

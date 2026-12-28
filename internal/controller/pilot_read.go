@@ -77,8 +77,57 @@ func (p PilotClusterRead) env(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec) 
 	if !p.grants(task, spec) {
 		return nil
 	}
-	return []corev1.EnvVar{
+	env := []corev1.EnvVar{
 		{Name: PilotReadNamespacesEnv, Value: strings.Join(p.Namespaces, ",")},
 		{Name: OperatorNamespaceEnv, Value: p.OperatorNamespace},
 	}
+	return append(env, redactEnv(spec.Agents.Env)...)
+}
+
+// redactEnv gives the runner the values agents.env takes from Secrets and
+// ConfigMaps, only to redact them from what the pilot reads: an agent can
+// print its environment. The agent container of the same pod has them anyway.
+// Known limit: they are the values from when the pilot's pod started. A log
+// written with another value can show it: after a Secret or ConfigMap changed
+// or got the key, or after a variable was changed in or removed from agents.env.
+func redactEnv(agentsEnv []corev1.EnvVar) []corev1.EnvVar {
+	var refs []string
+	var env []corev1.EnvVar
+	for _, e := range agentsEnv {
+		ref := aiv1.EnvRef(e)
+		if ref == "" || slices.Contains(refs, ref) {
+			continue
+		}
+		from := e.ValueFrom.DeepCopy()
+		// A missing key must not keep the runner from starting.
+		if from.SecretKeyRef != nil {
+			from.SecretKeyRef.Optional = new(true)
+		} else {
+			from.ConfigMapKeyRef.Optional = new(true)
+		}
+		env = append(env, corev1.EnvVar{Name: aiv1.EnvRedactValue(len(refs)), ValueFrom: from})
+		refs = append(refs, ref)
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	return append(env, corev1.EnvVar{Name: aiv1.EnvRedactRefs, Value: strings.Join(refs, ",")})
+}
+
+// redactOutdated reports whether pod's runner holds other values to redact
+// than task's pod should: it refuses the cluster reads then.
+func (p PilotClusterRead) redactOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec) bool {
+	refs := func(env []corev1.EnvVar) string {
+		i := slices.IndexFunc(env, func(e corev1.EnvVar) bool { return e.Name == aiv1.EnvRedactRefs })
+		if i < 0 {
+			return ""
+		}
+		return env[i].Value
+	}
+	for _, c := range pod.Spec.Containers {
+		if c.Name == RunnerContainer {
+			return refs(c.Env) != refs(p.env(task, spec))
+		}
+	}
+	return false
 }
