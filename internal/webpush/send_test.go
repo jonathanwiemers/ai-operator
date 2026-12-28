@@ -66,7 +66,7 @@ func TestAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Unix(1_800_000_000, 0)
-	header, err := Authorization("https://fcm.googleapis.com:8443/fcm/send/abc?x=1", key, "https://desk.example.com", now)
+	header, err := authorization("https://fcm.googleapis.com:8443/fcm/send/abc?x=1", key, "https://desk.example.com", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestAuthorization(t *testing.T) {
 	}
 
 	for _, endpoint := range []string{"/relative/secret", "https://%zz/secret", ""} {
-		_, err := Authorization(endpoint, key, "https://desk.example.com", now)
+		_, err := authorization(endpoint, key, "https://desk.example.com", now)
 		if err == nil {
 			t.Errorf("%q: no error", endpoint)
 		} else if endpoint != "" && strings.Contains(err.Error(), "secret") {

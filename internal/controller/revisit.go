@@ -78,7 +78,7 @@ func (r *AgentProjectReconciler) syncRevisits(ctx context.Context, gl gitlab.API
 		}
 		key := strconv.FormatInt(t.iid, 10)
 		for _, n := range notes {
-			if n.ID <= rs.LastNoteIDs[key] || !IsCommand(n, project.Status.BotUserID, spec.Workflow.CommandPrefix) ||
+			if n.ID <= rs.LastNoteIDs[key] || !isCommand(n, project.Status.BotUserID, spec.Workflow.CommandPrefix) ||
 				n.CreatedAt == nil || n.CreatedAt.Before(rs.Since.Time) || (t.from != nil && n.CreatedAt.Before(*t.from)) {
 				continue
 			}

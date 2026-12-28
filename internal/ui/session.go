@@ -78,8 +78,8 @@ const loginStateTTL = 10 * time.Minute
 // maxCookieSize stays below the 4096 bytes browsers keep per cookie.
 const maxCookieSize = 3800
 
-// NewSessions derives the cookie key from the session key.
-func NewSessions(key string, secure bool, ttl time.Duration) (*Sessions, error) {
+// newSessions derives the cookie key from the session key.
+func newSessions(key string, secure bool, ttl time.Duration) (*Sessions, error) {
 	sum := sha256.Sum256([]byte(key))
 	block, err := aes.NewCipher(sum[:])
 	if err != nil {

@@ -104,7 +104,7 @@ func TestLessonDecisionRefused(t *testing.T) {
 		refused("invisible", "/api/v1/projects/team-b/billing/lessons/1/"+action, 404, "")
 		refused("no database", lessonPath(1, action), 503, "the history database is not connected yet")
 		authz := env.server.authz
-		env.server.authz = NewAuthorizer(oidcConfig(Rule{Roles: []string{"devs"}, Projects: []string{"team-a/*"}, Chat: true}))
+		env.server.authz = newAuthorizer(oidcConfig(Rule{Roles: []string{"devs"}, Projects: []string{"team-a/*"}, Chat: true}))
 		refused("owner without steer", lessonPath(1, action), 403, "no access to steering")
 		env.server.authz = authz
 	}
@@ -153,7 +153,7 @@ func TestLessonsRunRefused(t *testing.T) {
 	refused("project chat off", 409, chatOffError)
 	update(t, env, "shop", func(ap *aiv1.AgentProject) { ap.Spec.Agents.Chat, ap.Spec.Lessons.Enabled = &on, &off })
 	refused("lessons off", 409, "lessons are off for this project (spec.lessons.enabled: false)")
-	env.server.authz = NewAuthorizer(oidcConfig(Rule{Roles: []string{"devs"}, Projects: []string{"team-a/*"}, Steer: true}))
+	env.server.authz = newAuthorizer(oidcConfig(Rule{Roles: []string{"devs"}, Projects: []string{"team-a/*"}, Steer: true}))
 	refused("no chat grant", 403, "no access to chat: Run now is a Desk command and needs the chat grant")
 	env.server.cfg.ChatDBUser = ""
 	if code, _ := env.postJSON(t, shopLessons+"run", nil); code != http.StatusNotFound {

@@ -119,7 +119,7 @@ func (s *Server) SetLogSource(l LogSource) { s.logs = l }
 // NewServer wires the server. reader is a cache-backed client; static holds
 // the built single page app.
 func NewServer(cfg *Config, reader client.Reader, hub *Hub, static fs.FS, log logr.Logger) (*Server, error) {
-	s := &Server{cfg: cfg, reader: reader, hub: hub, authz: NewAuthorizer(cfg), log: log, streams: map[string]int{},
+	s := &Server{cfg: cfg, reader: reader, hub: hub, authz: newAuthorizer(cfg), log: log, streams: map[string]int{},
 		notes: ratelimit.NewRateLimiter(notesPerWindow, notesWindow), creates: ratelimit.NewRateLimiter(createsPerWindow, createsWindow),
 		planCreates: ratelimit.NewRateLimiter(plansPerWindow, createsWindow),
 		chats:       ratelimit.NewRateLimiter(notesPerWindow, notesWindow), historyRetention: history.DefaultRetention,
@@ -137,7 +137,7 @@ func NewServer(cfg *Config, reader client.Reader, hub *Hub, static fs.FS, log lo
 		if err != nil {
 			return nil, err
 		}
-		if s.sessions, err = NewSessions(cfg.SessionKey, cfg.Secure(), cfg.Auth.SessionTTL.Duration); err != nil {
+		if s.sessions, err = newSessions(cfg.SessionKey, cfg.Secure(), cfg.Auth.SessionTTL.Duration); err != nil {
 			return nil, err
 		}
 		if !slices.Contains(cfg.OIDC.Scopes, "offline_access") {

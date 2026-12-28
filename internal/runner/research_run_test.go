@@ -136,7 +136,7 @@ func TestResearchRunSecondFlashGetsPreviousURLs(t *testing.T) {
 	if err := e.owner.StartRun(t.Context(), prev); err != nil {
 		t.Fatal(err)
 	}
-	old, err := RunResearch(t.Context(), &researchAgent{answers: []func(Invocation) (*Result, error){textAnswer(validAnswer)}}, researchRequest())
+	old, err := runResearch(t.Context(), &researchAgent{answers: []func(Invocation) (*Result, error){textAnswer(validAnswer)}}, researchRequest())
 	if err != nil {
 		t.Fatal(err)
 	}

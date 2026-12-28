@@ -88,7 +88,7 @@ func buildCIPrompt(ctx context.Context, gl gitlab.API, glProject string, pipelin
 	var b strings.Builder
 	if companion {
 		fmt.Fprintf(&b, "The companion repository's pipeline failed (%s, pipeline %d), checkout %s. Find and fix the cause there, then run the relevant checks locally.\n",
-			glProject, pipelineID, CompanionDir(agentWorkspaceRoot, naming.ProjectSlug(glProject)))
+			glProject, pipelineID, companionDir(agentWorkspaceRoot, naming.ProjectSlug(glProject)))
 	} else {
 		fmt.Fprintf(&b, "The CI pipeline for your last push failed (pipeline %d). Find and fix the cause, then run the relevant checks locally.\n", pipelineID)
 	}

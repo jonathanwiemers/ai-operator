@@ -168,7 +168,7 @@ func (s *ClaudeSession) Prompt(ctx context.Context, text string, fn func(Event))
 			}
 			if ev.Type != "control_response" && tr.consume(line) {
 				s.rememberID(line)
-				res, err := ParseResult(tr.result)
+				res, err := parseResult(tr.result)
 				if err != nil {
 					return nil, err
 				}

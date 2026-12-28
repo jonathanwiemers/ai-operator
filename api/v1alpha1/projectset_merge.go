@@ -8,10 +8,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// MergePatch applies patch to target as a JSON Merge Patch (RFC 7386):
+// mergePatch applies patch to target as a JSON Merge Patch (RFC 7386):
 // objects merge recursively, null deletes a key, arrays and scalars replace.
 // An empty target is null. Numbers keep their text.
-func MergePatch(target, patch []byte) ([]byte, error) {
+func mergePatch(target, patch []byte) ([]byte, error) {
 	var t any
 	if len(bytes.TrimSpace(target)) > 0 {
 		var err error
@@ -61,7 +61,7 @@ func mergeValue(target, patch any) any {
 }
 
 // EntrySpec is the spec of projects[i]'s child, without the set's GitLab:
-// the template with the entry's spec merged on top (MergePatch), decoded as
+// the template with the entry's spec merged on top (mergePatch), decoded as
 // strictly as DecodeTemplate. The error starts with "projects[i]".
 func (s AgentProjectSetSpec) EntrySpec(i int) (AgentProjectSpec, error) {
 	field := fmt.Sprintf("projects[%d]", i)
@@ -72,7 +72,7 @@ func (s AgentProjectSetSpec) EntrySpec(i int) (AgentProjectSpec, error) {
 	merged := tmpl
 	if e := s.Projects[i].Spec; e != nil && len(bytes.TrimSpace(e.Raw)) > 0 {
 		var err error
-		if merged, err = MergePatch(tmpl, e.Raw); err != nil {
+		if merged, err = mergePatch(tmpl, e.Raw); err != nil {
 			return AgentProjectSpec{}, fmt.Errorf("%s: %w", field, err)
 		}
 	}

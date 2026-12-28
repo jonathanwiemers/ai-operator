@@ -34,7 +34,7 @@ func TestChartJobsConfig(t *testing.T) {
 	if err := yaml.Unmarshal(out, &cm); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Parse([]byte(cm.Data["jobs.yaml"]))
+	got, err := parse([]byte(cm.Data["jobs.yaml"]))
 	if err != nil {
 		t.Fatal(err)
 	}

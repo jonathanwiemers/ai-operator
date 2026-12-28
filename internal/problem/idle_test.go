@@ -45,8 +45,8 @@ func TestIdleClock(t *testing.T) {
 		"without a time":                {failed(func(t *aiv1.AgentTask) { t.Status.Run.LastActivityTime = nil }), time.Time{}},
 		"the pilot is not retried":      {failed(func(t *aiv1.AgentTask) { t.Spec.Type = aiv1.TaskTypeCoordinate }), time.Time{}},
 	} {
-		if got := WaitEnd(spec, tc.task); !got.Equal(tc.want) {
-			t.Errorf("WaitEnd, %s: %v, want %v", name, got, tc.want)
+		if got := waitEnd(spec, tc.task); !got.Equal(tc.want) {
+			t.Errorf("waitEnd, %s: %v, want %v", name, got, tc.want)
 		}
 	}
 

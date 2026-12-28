@@ -35,7 +35,7 @@ func (a *autopilot) looseCommands(ctx context.Context) error {
 	}
 	prefix := a.spec.Workflow.CommandPrefix
 	for _, n := range a.notes {
-		if n.ID <= a.ap.LastCommandNoteID || !IsCommand(n, a.project.Status.BotUserID, prefix) {
+		if n.ID <= a.ap.LastCommandNoteID || !isCommand(n, a.project.Status.BotUserID, prefix) {
 			continue
 		}
 		if renovateCommand(n, a.project.Status.BotUserID, prefix) {

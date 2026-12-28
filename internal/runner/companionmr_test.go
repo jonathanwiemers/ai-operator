@@ -74,7 +74,7 @@ func (e *companionEnv) taskStatus(t *testing.T) aiv1.RunStatus {
 
 func (e *companionEnv) companionRunner(t *testing.T, edit func(dir string)) (*Runner, *companionEngine) {
 	t.Helper()
-	engine := &companionEngine{dir: CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: edit}
+	engine := &companionEngine{dir: companionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: edit}
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, engine, e.task.Name)
 	r.CompanionToken = "companion-token"
 	return r, engine

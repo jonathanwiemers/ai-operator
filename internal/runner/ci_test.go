@@ -126,7 +126,7 @@ func TestCIDisabledGoesToReview(t *testing.T) {
 // its companion-only push counts the shared fix round and waits for CI.
 func TestCIFixRunOfTheCompanion(t *testing.T) {
 	e := newCompanionEnv(t)
-	engine := &companionEngine{dir: CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: companionEdits()}
+	engine := &companionEngine{dir: companionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: companionEdits()}
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionFixEngine{companionEngine: engine}, e.task.Name)
 	r.CompanionToken = "companion-token"
 	ctx := context.Background()

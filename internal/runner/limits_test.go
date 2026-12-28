@@ -39,12 +39,12 @@ func TestClassifyLimit(t *testing.T) {
 	}
 	for _, msg := range limited {
 		err := classifyLimit(aiv1.EngineClaude, errors.New(msg), nil)
-		if _, ok := AsUsageLimit(err); !ok {
+		if _, ok := asUsageLimit(err); !ok {
 			t.Errorf("%q should be a usage limit", msg)
 		}
 	}
 	for _, msg := range []string{"exit status 1: tests failed", "invalid model: does-not-exist", "context deadline exceeded", "server.js:429: unexpected token"} {
-		if _, ok := AsUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New(msg), nil)); ok {
+		if _, ok := asUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New(msg), nil)); ok {
 			t.Errorf("%q must not be a usage limit", msg)
 		}
 	}
@@ -54,24 +54,24 @@ func TestClassifyLimit(t *testing.T) {
 	}
 	// The limit text may only be in the result of a failed invocation.
 	err := classifyLimit(aiv1.EngineCursor, errors.New("cursor-agent reported an error"), &Result{Text: "Usage limit reached"})
-	lim, ok := AsUsageLimit(err)
+	lim, ok := asUsageLimit(err)
 	if !ok || lim.Engine != aiv1.EngineCursor {
 		t.Fatalf("expected cursor limit, got %v", err)
 	}
 	// Claude's reset epoch is parsed.
-	lim, _ = AsUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("Claude AI usage limit reached|1760000000"), nil))
+	lim, _ = asUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("Claude AI usage limit reached|1760000000"), nil))
 	if !lim.ResetAt.Equal(time.Unix(1760000000, 0)) {
 		t.Fatalf("reset time not parsed: %v", lim.ResetAt)
 	}
 	// Cursor's reset date (its real message) is the start of that day, UTC.
 	cursor := "cursor-agent failed: exit status 1: ActionRequiredError: You've hit your usage limit You've saved $496 on API model usage this month with Pro. " +
 		"Switch to a different model or set a Spend Limit to continue with Auto. Your usage limits will reset when your monthly cycle ends on 10/13/2026."
-	lim, _ = AsUsageLimit(classifyLimit(aiv1.EngineCursor, errors.New(cursor), nil))
+	lim, _ = asUsageLimit(classifyLimit(aiv1.EngineCursor, errors.New(cursor), nil))
 	if want := time.Date(2026, 10, 13, 0, 0, 0, 0, time.UTC); !lim.ResetAt.Equal(want) {
 		t.Fatalf("cursor reset date: got %v, want %v", lim.ResetAt, want)
 	}
 	// Claude's epoch wins over a date in the text.
-	lim, _ = AsUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("usage limit reached|1760000000, resets 11/01/2026"), nil))
+	lim, _ = asUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("usage limit reached|1760000000, resets 11/01/2026"), nil))
 	if !lim.ResetAt.Equal(time.Unix(1760000000, 0)) {
 		t.Fatalf("the epoch must win: %v", lim.ResetAt)
 	}
@@ -80,17 +80,17 @@ func TestClassifyLimit(t *testing.T) {
 	at := func(h int) *metav1.Time { return &metav1.Time{Time: time.Date(2026, 10, 28, h, 0, 0, 0, time.UTC)} }
 	reading := &Result{Usage: &aiv1.EngineUsage{Status: "rejected", Windows: []aiv1.UsageWindow{
 		{Name: "five_hour", Percent: 100, ResetsAt: at(19)}, {Name: "seven_day", Percent: 60, ResetsAt: at(23)}}}}
-	lim, _ = AsUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("5-hour limit reached ∙ resets 7pm"), reading))
+	lim, _ = asUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("5-hour limit reached ∙ resets 7pm"), reading))
 	if !lim.ResetAt.Equal(at(19).Time) {
 		t.Fatalf("expected the full five_hour window's reset, got %v", lim.ResetAt)
 	}
 	reading.Usage.Windows[0].Percent = 97
-	lim, _ = AsUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("You've hit your limit · resets 7pm"), reading))
+	lim, _ = asUsageLimit(classifyLimit(aiv1.EngineClaude, errors.New("You've hit your limit · resets 7pm"), reading))
 	if !lim.ResetAt.Equal(at(19).Time) {
 		t.Fatalf("without a full window the fullest one counts, got %v", lim.ResetAt)
 	}
 	// A limit without a date has no reset time.
-	lim, _ = AsUsageLimit(classifyLimit(aiv1.EngineCursor, errors.New("You've hit your usage limit"), nil))
+	lim, _ = asUsageLimit(classifyLimit(aiv1.EngineCursor, errors.New("You've hit your usage limit"), nil))
 	if !lim.ResetAt.IsZero() {
 		t.Fatalf("no date, no reset time: %v", lim.ResetAt)
 	}

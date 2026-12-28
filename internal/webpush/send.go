@@ -32,7 +32,7 @@ func Send(ctx context.Context, client *http.Client, sub Subscription, key Key, s
 	if err != nil {
 		return 0, err
 	}
-	auth, err := Authorization(sub.Endpoint, key, subject, time.Now())
+	auth, err := authorization(sub.Endpoint, key, subject, time.Now())
 	if err != nil {
 		return 0, err
 	}

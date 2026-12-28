@@ -351,7 +351,7 @@ func TestWebPushConfig(t *testing.T) {
 		return cfg
 	}
 	cfg := load("")
-	if !cfg.WebPush.On() || !slices.Equal(cfg.WebPush.AllowedHosts, DefaultPushHosts) {
+	if !cfg.WebPush.On() || !slices.Equal(cfg.WebPush.AllowedHosts, defaultPushHosts) {
 		t.Errorf("defaults: %+v", cfg.WebPush)
 	}
 	cfg = load("webPush:\n  enabled: false\n  allowedHosts: [push.example.com]\n")

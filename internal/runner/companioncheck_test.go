@@ -199,7 +199,7 @@ func TestCheckCompanion(t *testing.T) {
 				}
 				return
 			}
-			v, ok := AsCompanionViolation(err)
+			v, ok := asCompanionViolation(err)
 			if !ok {
 				t.Fatalf("expected a *CompanionViolation, got %v", err)
 			}
@@ -240,7 +240,7 @@ func TestCheckCompanionStartsAtTheMergeBase(t *testing.T) {
 	c.write(allowedTree+"/ok.yaml", "ok: 1\n")
 	c.commit("unrelated")
 	gitCmd(t, c.work, "push", "--quiet", "--force", c.mirror.Dir, "HEAD:refs/heads/agent/x")
-	if _, ok := AsCompanionViolation(c.mirror.CheckCompanion(ctx, "main", "refs/heads/agent/x", paths, companionMaxBytes)); !ok {
+	if _, ok := asCompanionViolation(c.mirror.CheckCompanion(ctx, "main", "refs/heads/agent/x", paths, companionMaxBytes)); !ok {
 		t.Fatal("a branch without common history must be refused")
 	}
 	if err := c.mirror.CheckCompanion(ctx, "nope", "refs/heads/agent/x", paths, companionMaxBytes); err == nil {
@@ -280,7 +280,7 @@ func TestImplementCompanionViolationPushesNeitherTree(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newCompanionEnv(t)
-			companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+			companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 			r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionEngine{dir: companionDir, edit: tc.edit}, e.task.Name)
 			r.CompanionToken = "companion-token"
 			infraBefore := remoteHeads(t, e.tmp, e.infraOrigin)
@@ -336,7 +336,7 @@ func (s *stepCompanionEngine) Run(ctx context.Context, inv Invocation) (*Result,
 // later step runs.
 func TestCompanionViolationStopsStepPushes(t *testing.T) {
 	e := newCompanionEnv(t)
-	companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+	companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 	steps := &stepEngine{gl: e.implementEnv.gl, lastChanges: true}
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, &stepCompanionEngine{stepEngine: steps, dir: companionDir}, e.task.Name)
 	r.CompanionToken = "companion-token"

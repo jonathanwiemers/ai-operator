@@ -286,7 +286,7 @@ func (r *Runner) chatTurn(ctx context.Context, task *aiv1.AgentTask, project *ai
 		r.Log.Info("chat turn lost the agent, will retry", "messageID", msg.ID, "error", err.Error())
 		return err // keep ChatInFlight
 	}
-	if lim, ok := AsUsageLimit(err); ok {
+	if lim, ok := asUsageLimit(err); ok {
 		return r.finishChatTurn(ctx, &st, msg, text, shortUsageLimit(lim), call, start, false)
 	}
 	if err != nil {

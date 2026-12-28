@@ -35,7 +35,7 @@ func (r *Runner) invoke(ctx context.Context, role aiv1.RoleSpec, inv Invocation,
 		}
 	}
 	res, err := r.invokeOn(ctx, role, inv, fullPrompt)
-	if lim, ok := AsUsageLimit(err); ok {
+	if lim, ok := asUsageLimit(err); ok {
 		lim.Model = inv.Model
 		if role.Fallback != nil {
 			return r.fallBack(ctx, role, inv, fullPrompt, res, err, lim)

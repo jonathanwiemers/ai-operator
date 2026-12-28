@@ -149,7 +149,7 @@ func (s *step) fail(err error) error {
 	if s.ended {
 		return err
 	}
-	if _, limited := AsUsageLimit(err); limited {
+	if _, limited := asUsageLimit(err); limited {
 		s.end("usage limit")
 		s.log.Info("step deferred", "durationMs", s.elapsed.Milliseconds(), "reason", err.Error())
 		return err

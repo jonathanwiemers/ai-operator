@@ -139,7 +139,7 @@ func TestStepGateCadence(t *testing.T) {
 	if want := []int{1, 6, 11}; !slices.Equal(nudged, want) {
 		t.Fatalf("nudges at calls %v, want %v", nudged, want)
 	}
-	if n := StepGateNudges(state, "sess-1"); n != 3 {
+	if n := stepGateNudges(state, "sess-1"); n != 3 {
 		t.Fatalf("StepGateNudges %d, want 3", n)
 	}
 	data, err := os.ReadFile(filepath.Join(state, "step-gate-sess-1.json"))
@@ -150,7 +150,7 @@ func TestStepGateCadence(t *testing.T) {
 		t.Fatalf("state file %s, want %s", data, want)
 	}
 	// Another session has its own state, and ignored tools do not count.
-	if n := StepGateNudges(state, "other"); n != 0 {
+	if n := stepGateNudges(state, "other"); n != 0 {
 		t.Fatalf("StepGateNudges of another session %d, want 0", n)
 	}
 	if got, err := runStepGate(t, stepGateHook(t, "other", "Read", repo), 10, state); got != "" || err != nil {
@@ -188,7 +188,7 @@ func TestStepGateBelowLimitCountsCalls(t *testing.T) {
 	if call() == "" {
 		t.Fatal("over the limit after 5 calls: no nudge")
 	}
-	if n := StepGateNudges(state, "s"); n != 2 {
+	if n := stepGateNudges(state, "s"); n != 2 {
 		t.Fatalf("StepGateNudges %d, want 2", n)
 	}
 }
@@ -209,7 +209,7 @@ func TestStepGateFailsOpenOnState(t *testing.T) {
 	if got, err := runStepGate(t, hook, 10, state); got != "" || err == nil {
 		t.Fatalf("corrupt state: output %q, error %v", got, err)
 	}
-	if n := StepGateNudges(state, "s"); n != 0 {
+	if n := stepGateNudges(state, "s"); n != 0 {
 		t.Fatalf("StepGateNudges of a corrupt state %d, want 0", n)
 	}
 	// A limit that is not positive.
@@ -226,7 +226,7 @@ func TestStepGateDefaultStateDir(t *testing.T) {
 	if got, err := runStepGate(t, stepGateHook(t, "d", "Write", repo), 10, ""); got == "" || err != nil {
 		t.Fatalf("output %q, error %v", got, err)
 	}
-	if n := StepGateNudges("", "d"); n != 1 {
+	if n := stepGateNudges("", "d"); n != 1 {
 		t.Fatalf("StepGateNudges %d, want 1", n)
 	}
 	if _, err := os.Stat(filepath.Join(tmp, "step-gate-d.json")); err != nil {

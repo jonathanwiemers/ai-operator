@@ -144,7 +144,7 @@ func (a *LocalAgent) Run(ctx context.Context, engine aiv1.Engine, inv Invocation
 	}
 	// Sessions are resumed across calls and the gate's count is per
 	// session: the call's nudges are the difference.
-	nudgesBefore := StepGateNudges(a.StepGateDir, inv.Resume)
+	nudgesBefore := stepGateNudges(a.StepGateDir, inv.Resume)
 	if inv.StreamInput {
 		ctx = context.WithValue(ctx, liveInputKey{}, a.setLive)
 		defer a.setLive(nil)
@@ -173,7 +173,7 @@ func (a *LocalAgent) countNudges(res *Result, resumed string, before int) {
 	if res.SessionID != resumed {
 		before = 0
 	}
-	n := StepGateNudges(a.StepGateDir, res.SessionID) - before
+	n := stepGateNudges(a.StepGateDir, res.SessionID) - before
 	if n <= 0 {
 		return
 	}
@@ -403,12 +403,12 @@ func (a *LocalAgent) tree(repo string) (*Workspace, error) {
 	if a.Workspaces == "" {
 		return nil, fmt.Errorf("repo %q: the agent has no workspace root for companion checkouts", repo)
 	}
-	return &Workspace{Dir: CompanionDir(a.Workspaces, repo), AuthorName: a.Workspace.AuthorName, AuthorEmail: a.Workspace.AuthorEmail}, nil
+	return &Workspace{Dir: companionDir(a.Workspaces, repo), AuthorName: a.Workspace.AuthorName, AuthorEmail: a.Workspace.AuthorEmail}, nil
 }
 
-// CompanionDir is the checkout of the companion with the given (valid)
+// companionDir is the checkout of the companion with the given (valid)
 // slug under the agent's workspace root.
-func CompanionDir(root, slug string) string { return filepath.Join(root, "repos", slug) }
+func companionDir(root, slug string) string { return filepath.Join(root, "repos", slug) }
 
 func (a *LocalAgent) RemoteRefs(ctx context.Context, repo string) (map[string]string, error) {
 	w, err := a.tree(repo)

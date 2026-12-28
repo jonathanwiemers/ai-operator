@@ -63,7 +63,7 @@ func (r *Runner) fallBack(ctx context.Context, role aiv1.RoleSpec, inv Invocatio
 	r.usageMu.Unlock()
 	inv.Model, inv.Effort, inv.FallbackFrom = fb.Model, fb.Effort, lim.Engine
 	fres, ferr := r.invokeOn(ctx, fb, inv, fullPrompt)
-	if flim, limited := AsUsageLimit(ferr); limited {
+	if flim, limited := asUsageLimit(ferr); limited {
 		if lim.Soft {
 			// The fallback has nothing left either: the role's own engine,
 			// which has, runs after all.
@@ -186,7 +186,7 @@ func (r *Runner) nearLimit(ctx context.Context, role aiv1.RoleSpec) *UsageLimitE
 // the engine the reset stays zero and the usual backoff applies.
 func (r *Runner) classifyLimit(engine aiv1.Engine, err error, res *Result) error {
 	err = classifyLimit(engine, err, res)
-	if lim, ok := AsUsageLimit(err); ok && lim.Credit {
+	if lim, ok := asUsageLimit(err); ok && lim.Credit {
 		if credit, ok := r.projectSpec.Agents.Credit(lim.Engine); ok {
 			_, lim.ResetAt = aiv1.CreditPeriod(int(credit.ResetDay), r.now())
 		}

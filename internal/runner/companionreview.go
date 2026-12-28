@@ -53,7 +53,7 @@ func (run *implementRun) reviewInput(ctx context.Context) (reviewInput, error) {
 		}
 		if strings.TrimSpace(cdiff) != "" {
 			in.companions = append(in.companions, &companionReview{project: c.spec.Project, paths: c.spec.Paths,
-				dir: CompanionDir(agentWorkspaceRoot, c.slug), base: c.base, stat: cstat, diff: cdiff})
+				dir: companionDir(agentWorkspaceRoot, c.slug), base: c.base, stat: cstat, diff: cdiff})
 		}
 	}
 	return in, nil

@@ -20,8 +20,8 @@ func OwnersKind(kind string) bool {
 	return false
 }
 
-// ByPilot reports whether e has a summary of the pilot.
-func ByPilot(e aiv1.ProblemStatus) bool {
+// byPilot reports whether e has a summary of the pilot.
+func byPilot(e aiv1.ProblemStatus) bool {
 	return e.Summary != nil && e.Summary.By == aiv1.SummaryByPilot
 }
 
@@ -30,7 +30,7 @@ func ByPilot(e aiv1.ProblemStatus) bool {
 // into, as the summary's limits say.
 func NeedsPilot(e aiv1.ProblemStatus) bool {
 	return e.HandedOverAt != nil && !e.LeftByOwner && e.HandedOverFor != aiv1.HandOverPilotUnavailable && !OwnersKind(e.Kind) &&
-		!ByPilot(e) && (e.Summary == nil || e.Summary.Limits == "")
+		!byPilot(e) && (e.Summary == nil || e.Summary.Limits == "")
 }
 
 // Due reports whether the owners are to be told of e at now: it is handed over

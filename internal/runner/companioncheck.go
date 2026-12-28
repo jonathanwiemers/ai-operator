@@ -43,8 +43,8 @@ func (v *CompanionViolation) Error() string {
 	return b.String()
 }
 
-// AsCompanionViolation returns the violation in err's chain, if any.
-func AsCompanionViolation(err error) (*CompanionViolation, bool) {
+// asCompanionViolation returns the violation in err's chain, if any.
+func asCompanionViolation(err error) (*CompanionViolation, bool) {
 	var v *CompanionViolation
 	ok := errors.As(err, &v)
 	return v, ok

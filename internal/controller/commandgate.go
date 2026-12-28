@@ -9,7 +9,7 @@ import (
 )
 
 // commandGate decides whose "/agent" comments count as commands
-// (workflow.commandsFrom): with "members" every human's (IsCommand), with
+// (workflow.commandsFrom): with "members" every human's (isCommand), with
 // "owners" only the owners'. It looks the owners' user IDs up when first
 // needed and keeps them for the poll, so "members" costs no GitLab call.
 // A project that takes no GitLab input (workflow.inputs) counts nobody's.
@@ -35,7 +35,7 @@ func (r *AgentProjectReconciler) commandGate(gl gitlab.API, project *aiv1.AgentP
 
 // counts reports whether n is a command of someone who may give one.
 func (g *commandGate) counts(ctx context.Context, n gitlab.Note, owners []string) (bool, error) {
-	if !IsCommand(n, g.botID, g.spec.Workflow.CommandPrefix) || g.desk {
+	if !isCommand(n, g.botID, g.spec.Workflow.CommandPrefix) || g.desk {
 		return false, nil
 	}
 	if g.spec.Workflow.CommandsFrom != aiv1.CommandsFromOwners {
@@ -76,7 +76,7 @@ func (g *commandGate) split(ctx context.Context, notes []gitlab.Note, owners []s
 		switch {
 		case err != nil:
 			return nil, nil, err
-		case ok || !IsCommand(n, g.botID, g.spec.Workflow.CommandPrefix):
+		case ok || !isCommand(n, g.botID, g.spec.Workflow.CommandPrefix):
 			kept = append(kept, n)
 		default:
 			denied = append(denied, n)

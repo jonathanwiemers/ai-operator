@@ -74,18 +74,18 @@ var PauseKinds = []PauseKind{
 	PauseEmptyPlan, PauseRelease, PauseStalled, PauseCompanionMissing,
 }
 
-// ItemPauseKinds are the kinds of a problem with one issue: they hold that
+// itemPauseKinds are the kinds of a problem with one issue: they hold that
 // issue (AutopilotItem.Hold), not the milestone. The others (owner, budget,
 // mainRed, config, cycle, emptyPlan, release, stuck) always pause the
 // milestone.
-var ItemPauseKinds = []PauseKind{
+var itemPauseKinds = []PauseKind{
 	PauseCIRed, PauseCICanceled, PauseFindings, PauseReviewErrors, PauseNotReviewed, PauseRunFailed,
 	PauseNeedsInput, PauseMergeRequest, PauseCompanion, PauseStalled, PauseCompanionMissing,
 }
 
 // ItemKind says whether k holds one issue rather than pausing the milestone.
 func (k PauseKind) ItemKind() bool {
-	return slices.Contains(ItemPauseKinds, k)
+	return slices.Contains(itemPauseKinds, k)
 }
 
 // The exits several kinds share.

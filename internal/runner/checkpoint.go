@@ -70,7 +70,7 @@ func (r *Runner) cutReason(ctx context.Context, inv Invocation, res *Result, err
 	if err == nil || !r.cutsOff(inv) || retriedFresh(inv, res, err) {
 		return ""
 	}
-	if _, ok := AsUsageLimit(err); ok {
+	if _, ok := asUsageLimit(err); ok {
 		if r.cut.skipLimit {
 			return ""
 		}
@@ -102,7 +102,7 @@ func implementerKind(kind string) bool {
 // after the call that resumed inv.Resume ended with err.
 func retriedFresh(inv Invocation, res *Result, err error) bool {
 	var lost *AgentLostError
-	_, limited := AsUsageLimit(err)
+	_, limited := asUsageLimit(err)
 	return inv.Resume != "" && err != nil && !limited && !errors.As(err, &lost) && (res == nil || res.SessionID == "")
 }
 
@@ -238,7 +238,7 @@ func (r *Runner) publishFold(ctx context.Context, branch, base, head string, ski
 		}
 		s.done(fmt.Sprintf("%s replaces the checkpoint %s (--force-with-lease)", shortSHA(head), shortSHA(lease)), "sha", head)
 		return true, nil
-	case !errors.Is(err, ErrLeaseRejected) && !errors.As(err, &refused):
+	case !errors.Is(err, errLeaseRejected) && !errors.As(err, &refused):
 		return false, s.fail(err)
 	}
 	r.foldLease, r.foldCommit = "", ""
@@ -318,7 +318,7 @@ func (r *Runner) endCut(ctx context.Context, err error) {
 		r.cut = nil
 		return
 	}
-	if _, limited := AsUsageLimit(err); err != nil && !limited && !isBudgetStop(err) {
+	if _, limited := asUsageLimit(err); err != nil && !limited && !isBudgetStop(err) {
 		if !tried {
 			if cp, sha := r.checkpoint(ctx, cutRunFailed, nil, true); sha != "" {
 				left = 0

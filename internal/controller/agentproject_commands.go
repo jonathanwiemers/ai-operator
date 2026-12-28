@@ -45,7 +45,7 @@ func commandNotes(ctx context.Context, gl gitlab.API, gate *commandGate, glProje
 			return 0, nil, nil, nil, err
 		}
 		for _, n := range kept {
-			if IsCommand(n, gate.botID, prefix) && !command.IsRoutingOnly(n.Body, prefix) && n.ID > latest {
+			if isCommand(n, gate.botID, prefix) && !command.IsRoutingOnly(n.Body, prefix) && n.ID > latest {
 				latest = n.ID
 			}
 		}
@@ -88,7 +88,7 @@ func reviewOnly(notes []gitlab.Note, since, botID int64, prefix string) bool {
 // run or a review.
 func runCommands(notes []gitlab.Note, since, botID int64, prefix string) []gitlab.Note {
 	return slices.DeleteFunc(slices.Clone(notes), func(n gitlab.Note) bool {
-		return n.ID <= since || !IsCommand(n, botID, prefix) || command.IsRoutingOnly(n.Body, prefix) || renovateCommand(n, botID, prefix)
+		return n.ID <= since || !isCommand(n, botID, prefix) || command.IsRoutingOnly(n.Body, prefix) || renovateCommand(n, botID, prefix)
 	})
 }
 
@@ -262,7 +262,7 @@ func (r *AgentProjectReconciler) applyRouting(ctx context.Context, gl gitlab.API
 	var found []note
 	for i, list := range [][]gitlab.Note{issueNotes, mrNotes} {
 		for _, n := range list {
-			if n.ID <= since || !IsCommand(n, botID, prefix) {
+			if n.ID <= since || !isCommand(n, botID, prefix) {
 				continue
 			}
 			if _, ok := command.ParseRouting(n.Body, prefix); ok {
@@ -301,8 +301,8 @@ func (r *AgentProjectReconciler) applyRouting(ctx context.Context, gl gitlab.API
 	return reply, nil
 }
 
-// IsCommand reports whether a note is a human "/agent ..." command.
-func IsCommand(n gitlab.Note, botID int64, prefix string) bool {
+// isCommand reports whether a note is a human "/agent ..." command.
+func isCommand(n gitlab.Note, botID int64, prefix string) bool {
 	if n.System || n.Author.ID == botID || prefix == "" {
 		return false
 	}

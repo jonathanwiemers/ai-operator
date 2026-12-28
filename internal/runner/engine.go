@@ -993,7 +993,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 			if in != nil {
 				in.close() // the answer is in: the CLI may exit
 			}
-			if r, perr := ParseResult(line); perr != nil {
+			if r, perr := parseResult(line); perr != nil {
 				tr.log.Info("skipping an unreadable result line", "error", perr.Error())
 			} else if last, usage = r, addUsage(usage, r.CallUsage); !r.IsError && r.Structured != nil {
 				answer = r
@@ -1035,7 +1035,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	}
 	res, parseErr := last, error(nil)
 	if res == nil {
-		res, parseErr = ParseResult(tr.result)
+		res, parseErr = parseResult(tr.result)
 	} else {
 		res.CallUsage = usage
 	}
@@ -1053,10 +1053,10 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	return res, nil
 }
 
-// ParseResult parses the result event of `claude -p` and `cursor-agent -p`
+// parseResult parses the result event of `claude -p` and `cursor-agent -p`
 // (the last line of stream-json, or the object of --output-format json);
 // both share the session_id / is_error / result fields.
-func ParseResult(out []byte) (*Result, error) {
+func parseResult(out []byte) (*Result, error) {
 	var raw struct {
 		SessionID string `json:"session_id"`
 		Subtype   string `json:"subtype"`

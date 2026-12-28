@@ -55,7 +55,7 @@ func TestStageOf(t *testing.T) {
 		{"planned", task(spec, 1, 1, aiv1.TaskPhaseIdle, aiv1.RunResultSucceeded, nil), StagePlanned},
 	}
 	for _, tc := range cases {
-		if got := StageOf(tc.t, 10*time.Minute, time.Now()); got != tc.want {
+		if got := stageOf(tc.t, 10*time.Minute, time.Now()); got != tc.want {
 			t.Errorf("%s: stage %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -93,7 +93,7 @@ func TestStageOfPush(t *testing.T) {
 		{"push never followed, old pipeline red", pushed(time.Hour, &aiv1.CIStatus{SHA: "old", State: aiv1.CIStateFailed}), window, StageReview},
 	}
 	for _, tc := range cases {
-		if got := StageOf(tc.t, tc.ciWindow, now); got != tc.want {
+		if got := stageOf(tc.t, tc.ciWindow, now); got != tc.want {
 			t.Errorf("%s: stage %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -102,7 +102,7 @@ func TestStageOfPush(t *testing.T) {
 	suspended.Spec.Suspend = true
 	suspended.Spec.RunRequest = 3
 	suspended.Status.Phase = aiv1.TaskPhaseHibernated
-	if got := StageOf(suspended, window, now); got != StageWaiting {
+	if got := stageOf(suspended, window, now); got != StageWaiting {
 		t.Errorf("suspended task with a requested run: stage %q, want %q", got, StageWaiting)
 	}
 }

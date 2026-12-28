@@ -21,8 +21,8 @@ type aLink struct {
 	Href string `xml:"href,attr"`
 }
 
-// Parse detects RSS 2.0 or Atom 1.0 and returns its entries.
-func Parse(r io.Reader) ([]Entry, error) {
+// parse detects RSS 2.0 or Atom 1.0 and returns its entries.
+func parse(r io.Reader) ([]Entry, error) {
 	dec := xml.NewDecoder(r)
 	dec.Strict, dec.CharsetReader = false, charsetReader
 	for {

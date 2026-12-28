@@ -58,7 +58,7 @@ func (r *Runner) runSteps(ctx context.Context, gl gitlab.API, glProject string, 
 		if pushSteps {
 			s := r.step(ctx, fmt.Sprintf("push step %d", step), "branch", branch)
 			pushed, err := r.publish(ctx, branch, base, true)
-			if _, refused := AsCompanionViolation(err); refused {
+			if _, refused := asCompanionViolation(err); refused {
 				// Not a race with another push: the run fails, unpushed.
 				return res, seen, s.fail(err)
 			}

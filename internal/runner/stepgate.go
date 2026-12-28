@@ -125,9 +125,9 @@ func stepGateLines(dir string) (int64, error) {
 	return added + deleted, err
 }
 
-// StepGateNudges returns how often the step-size gate nudged the session,
+// stepGateNudges returns how often the step-size gate nudged the session,
 // 0 when it never did or the state cannot be read.
-func StepGateNudges(stateDir, sessionID string) int {
+func stepGateNudges(stateDir, sessionID string) int {
 	if !stepGateSessionID.MatchString(sessionID) {
 		return 0
 	}

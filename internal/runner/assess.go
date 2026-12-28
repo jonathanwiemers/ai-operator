@@ -152,7 +152,7 @@ func assessJobLogs(ctx context.Context, gl gitlab.API, glProject string, pipelin
 // stays assessing and the next attempt assesses it. Any other failure
 // leaves the entry notAssessed with a short reason, and the run succeeds.
 func (r *Runner) endAssess(ctx context.Context, e aiv1.DependencyEntry, res *Result, err error) error {
-	if _, limited := AsUsageLimit(err); limited || isBudgetStop(err) || gitLabTransient(err) {
+	if _, limited := asUsageLimit(err); limited || isBudgetStop(err) || gitLabTransient(err) {
 		return err
 	}
 	now := metav1.NewTime(r.now())

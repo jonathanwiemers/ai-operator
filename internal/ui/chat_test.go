@@ -188,7 +188,7 @@ func TestChatGrantValidation(t *testing.T) {
 }
 
 func TestCanChat(t *testing.T) {
-	a := NewAuthorizer(&Config{
+	a := newAuthorizer(&Config{
 		Auth: AuthConfig{Mode: AuthOIDC},
 		Authorization: AuthorizationConfig{Rules: []Rule{
 			{Roles: []string{"chatters"}, Projects: []string{"team-a/shop"}, Chat: true},

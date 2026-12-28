@@ -58,10 +58,10 @@ func TestFindings(t *testing.T) {
 		{"a later run with a review", task("1", two), task("2", all(two, bump, withFindings(3, 1))), []string{"finding/u1/3/1/0"}},
 		// Round 1 is cut to 10 of its 30 findings: no key moves.
 		{"cut round", task("1", withFindings(2, 30)), task("2", all(withFindings(2, 30), withFindings(2, 40))),
-			findingKeys(Findings(nil, task("2", all(withFindings(2, 30), withFindings(2, 40)))))[10:]},
+			findingKeys(findings(nil, task("2", all(withFindings(2, 30), withFindings(2, 40)))))[10:]},
 		{"none", nil, task("1", nil), nil},
 	} {
-		if got := findingKeys(Findings(tc.old, tc.cur)); !slices.Equal(got, tc.want) {
+		if got := findingKeys(findings(tc.old, tc.cur)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -70,7 +70,7 @@ func TestFindings(t *testing.T) {
 	want := store.Finding{Key: "finding/u1/2/1/1", At: now, Namespace: "agents", Project: "orbit", MilestoneIID: 20,
 		IssueIID: 148, MergeRequestIID: 702, Task: "orbit-148", Run: 2, Round: 1, Reviewer: "bugbot", Severity: "major",
 		Blocking: true, Title: "Nil map write", File: "a.go", Line: 2}
-	if got := Findings(nil, cur)[1]; got != want {
+	if got := findings(nil, cur)[1]; got != want {
 		t.Errorf("finding %+v, want %+v", got, want)
 	}
 }
@@ -82,7 +82,7 @@ func TestRecorderWritesFindings(t *testing.T) {
 	old := task("1", withFindings(2, 2))
 	cur := task("2", all(withFindings(2, 2), withFindings(2, 1)))
 	r := NewRecorder(readyDB{s}, time.Hour, clock.RealClock{}, testLogger(t))
-	r.existingFindings = func(context.Context) ([]store.Finding, error) { return Findings(nil, old), nil }
+	r.existingFindings = func(context.Context) ([]store.Finding, error) { return findings(nil, old), nil }
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- r.Start(ctx) }()
@@ -112,7 +112,7 @@ func TestRecorderWritesFindings(t *testing.T) {
 		}
 	}
 	take(2)
-	for _, f := range Findings(old, cur) {
+	for _, f := range findings(old, cur) {
 		r.RecordFinding(f)
 	}
 	take(1)

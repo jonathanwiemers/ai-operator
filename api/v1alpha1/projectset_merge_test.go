@@ -30,7 +30,7 @@ func TestMergePatchRFC7386(t *testing.T) {
 		{``, `{"a":{"b":null,"c":1}}`, `{"a":{"c":1}}`},
 		{`{"n":12345678901234567890}`, `{"m":1}`, `{"m":1,"n":12345678901234567890}`},
 	} {
-		got, err := MergePatch([]byte(tc.target), []byte(tc.patch))
+		got, err := mergePatch([]byte(tc.target), []byte(tc.patch))
 		if err != nil {
 			t.Errorf("%s + %s: %v", tc.target, tc.patch, err)
 			continue
@@ -44,7 +44,7 @@ func TestMergePatchRFC7386(t *testing.T) {
 		{`{}`, `{} {}`, "patch: trailing data"},
 		{`{}`, ``, "patch: "},
 	} {
-		if _, err := MergePatch([]byte(tc.target), []byte(tc.patch)); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+		if _, err := mergePatch([]byte(tc.target), []byte(tc.patch)); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
 			t.Errorf("%q + %q: error %v, want %q", tc.target, tc.patch, err, tc.want)
 		}
 	}

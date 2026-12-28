@@ -26,7 +26,7 @@ func replayStream(t *testing.T, name string) *Result {
 	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		tr.consume([]byte(line))
 	}
-	res, err := ParseResult(tr.result)
+	res, err := parseResult(tr.result)
 	if err != nil {
 		t.Fatal(err)
 	}

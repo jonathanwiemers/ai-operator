@@ -117,7 +117,7 @@ func TestClaudeAPIWithoutKeyIsALimit(t *testing.T) {
 	_, runErr := c.Run(context.Background(), Invocation{Prompt: "hi"})
 	_, sessErr := c.StartSession(context.Background(), Invocation{})
 	for name, err := range map[string]error{"run": runErr, "session": sessErr} {
-		lim, ok := AsUsageLimit(err)
+		lim, ok := asUsageLimit(err)
 		if !ok || lim.Engine != aiv1.EngineClaudeAPI || lim.Message != "ANTHROPIC_API_KEY is not set" ||
 			lim.ResetAt.Before(before.Add(missingKeyRetry)) || lim.ResetAt.After(time.Now().Add(missingKeyRetry)) {
 			t.Errorf("%s: %v, want a claude-api limit for 1h", name, err)
@@ -126,7 +126,7 @@ func TestClaudeAPIWithoutKeyIsALimit(t *testing.T) {
 	// The limit crosses the agent server as text and keeps its reset.
 	reset := time.Date(2026, 12, 2, 13, 0, 0, 0, time.UTC)
 	wire := (&UsageLimitError{Engine: aiv1.EngineClaudeAPI, ResetAt: reset, Message: "ANTHROPIC_API_KEY is not set"}).Error()
-	lim, ok := AsUsageLimit(classifyLimit(aiv1.EngineClaudeAPI, remoteErr(wire), nil))
+	lim, ok := asUsageLimit(classifyLimit(aiv1.EngineClaudeAPI, remoteErr(wire), nil))
 	if !ok || !lim.ResetAt.Equal(reset) || !strings.Contains(lim.Message, "ANTHROPIC_API_KEY is not set") {
 		t.Errorf("classified %+v, want the reset %s", lim, reset)
 	}
@@ -195,12 +195,12 @@ func TestClassifyCreditBalanceLimit(t *testing.T) {
 		"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
 		"Credit balance too low · Add funds: https://console.anthropic.com/settings/billing",
 	} {
-		lim, ok := AsUsageLimit(classifyLimit(aiv1.EngineClaudeAPI, remoteErr(msg), nil))
+		lim, ok := asUsageLimit(classifyLimit(aiv1.EngineClaudeAPI, remoteErr(msg), nil))
 		if !ok || lim.Engine != aiv1.EngineClaudeAPI || !lim.Credit || !lim.ResetAt.IsZero() {
 			t.Errorf("%q: %+v, want a credit limit of claude-api without a reset", msg, lim)
 		}
 	}
-	if lim, _ := AsUsageLimit(classifyLimit(aiv1.EngineClaude, remoteErr("429 Too Many Requests"), nil)); lim == nil || lim.Credit {
+	if lim, _ := asUsageLimit(classifyLimit(aiv1.EngineClaude, remoteErr("429 Too Many Requests"), nil)); lim == nil || lim.Credit {
 		t.Errorf("a rate limit is not a credit limit: %+v", lim)
 	}
 }
@@ -221,7 +221,7 @@ func TestCreditLimitReset(t *testing.T) {
 	} {
 		r := &Runner{Now: func() time.Time { return now }}
 		r.projectSpec.Agents.Credits = tc.credits
-		lim, ok := AsUsageLimit(r.classifyLimit(aiv1.EngineClaudeAPI, msg, nil))
+		lim, ok := asUsageLimit(r.classifyLimit(aiv1.EngineClaudeAPI, msg, nil))
 		if !ok || !lim.ResetAt.Equal(tc.want) {
 			t.Errorf("%s: %+v, want reset %v", name, lim, tc.want)
 		}

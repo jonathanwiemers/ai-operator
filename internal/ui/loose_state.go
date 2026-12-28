@@ -189,7 +189,7 @@ func looseDoing(ap *aiv1.AgentProject, it aiv1.AutopilotItem, t *aiv1.AgentTask,
 				return d
 			}
 		}
-		stage = StageOf(t, ciWindow(ap), now)
+		stage = stageOf(t, ciWindow(ap), now)
 	}
 	switch {
 	case stage == StageCI:

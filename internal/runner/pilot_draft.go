@@ -44,7 +44,7 @@ func (r *Runner) runFollowUpDraft(ctx context.Context, task *aiv1.AgentTask, spe
 	inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindFollowUpDraft, aiv1.ShowCost(left), prompt
 	s := r.step(ctx, "run follow-up draft", "engine", role.Engine, "model", role.Model, "followUps", req.Numbers)
 	a, res, err := invokeAs[DraftAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
-	if _, limited := AsUsageLimit(err); limited {
+	if _, limited := asUsageLimit(err); limited {
 		return out, s.fail(err) // the run is deferred and writes it then
 	}
 	if err == nil {

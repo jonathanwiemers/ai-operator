@@ -881,7 +881,7 @@ milestones, issues and comments.
   its choice. The relative form counts only in Markdown links.
 - *Names.* `CleanName` keeps the base name, replaces what is outside
   `[A-Za-z0-9._-]` with `_` and strips leading dots, so `../x.png` and
-  `%2e%2e` cannot leave the directory. `LocalName` prefixes the first 8
+  `%2e%2e` cannot leave the directory. `localName` prefixes the first 8
   characters of the secret, so two uploads of `image.png` do not collide.
 - *Caps.* `Fetch` reads each file under the per-file cap, checks it with
   `Allowed`, and stops taking files at the file and byte caps of a turn. One
@@ -988,7 +988,7 @@ copy.
   only force push the operator does**: it is limited to the agent branch
   by the push policy, and the mirror itself checks (with its own git, not
   the agent's answer) that every commit it removes from the branch is a
-  checkpoint. A rejected lease (`ErrLeaseRejected`, someone pushed) or a
+  checkpoint. A rejected lease (`errLeaseRejected`, someone pushed) or a
   refused fold makes the runner `Unfold`: the fold commit, and any commit
   on it, are re-created on top of the checkpoint (same trees and
   messages), which is published with a normal push and so hits the usual
@@ -2538,7 +2538,7 @@ stateDiagram-v2
   it (a re-review), voids the override; a rebase that keeps the change
   carries it like the review. Applying it again changes nothing.
 * **Ways out.** The ways out of each kind are one table, `PauseExits` in
-  `api/v1alpha1/pause.go` (`ItemPauseKinds` are the kinds that hold an
+  `api/v1alpha1/pause.go` (`itemPauseKinds` are the kinds that hold an
   issue). The pause comment renders it, the pilot gets it in its state
   (`pauseExits`) and the Desk in the milestone view (`exits`), so all three
   name the same ways out. `TestPauseKindsDocumented` keeps
@@ -3625,7 +3625,7 @@ counted tries per problem; more tools are later steps of
     announced. A cause older than the owner's last action does not count again.
   * *No progress:* `lastProgressAt` moves when `progressHash` changes, and on
     every poll while a run that is not stalled or a pipeline goes on. A known
-    end of a wait (`WaitEnd`) counts from that end. The clock is `IdleSince` in
+    end of a wait (`waitEnd`) counts from that end. The clock is `IdleSince` in
     `internal/problem/idle.go`, which the Loose issues tab reads too.
   * *The comment* is posted by `tellOwners` once `problem.Due` is true: the
     pilot's summary is there or does not come, or 15 minutes are over. The

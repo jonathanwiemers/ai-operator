@@ -40,8 +40,8 @@ func (e *UsageLimitError) Error() string {
 	return fmt.Sprintf("%s usage limit until %s: %s", e.Engine, e.ResetAt.UTC().Format(time.RFC3339), e.Message)
 }
 
-// AsUsageLimit unwraps a UsageLimitError.
-func AsUsageLimit(err error) (*UsageLimitError, bool) {
+// asUsageLimit unwraps a UsageLimitError.
+func asUsageLimit(err error) (*UsageLimitError, bool) {
 	var lim *UsageLimitError
 	ok := errors.As(err, &lim)
 	return lim, ok
@@ -87,7 +87,7 @@ func classifyLimit(engine aiv1.Engine, err error, res *Result) error {
 	if err == nil {
 		return nil
 	}
-	if _, ok := AsUsageLimit(err); ok {
+	if _, ok := asUsageLimit(err); ok {
 		return err
 	}
 	text := err.Error()
@@ -158,7 +158,7 @@ func isTransient(err error) bool {
 	if err == nil {
 		return false
 	}
-	if _, ok := AsUsageLimit(err); ok {
+	if _, ok := asUsageLimit(err); ok {
 		return false
 	}
 	return transientPatterns.MatchString(err.Error())

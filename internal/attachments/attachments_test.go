@@ -160,9 +160,9 @@ func TestLocalName(t *testing.T) {
 		"a b.log":                        "0123abcd-a_b.log",
 		strings.Repeat("z", 200) + ".md": "0123abcd-" + strings.Repeat("z", 88) + ".md",
 	} {
-		got := LocalName(Link{Secret: secret, Filename: file})
+		got := localName(Link{Secret: secret, Filename: file})
 		if got != want {
-			t.Errorf("LocalName(%q) = %q, want %q", file, got, want)
+			t.Errorf("localName(%q) = %q, want %q", file, got, want)
 		}
 	}
 	for _, l := range []Link{
@@ -171,9 +171,9 @@ func TestLocalName(t *testing.T) {
 		{Secret: "ab/", Filename: `..\..`},
 		{Secret: "..", Filename: ".."},
 	} {
-		name := LocalName(l)
+		name := localName(l)
 		if !filepath.IsLocal(name) || filepath.Dir(filepath.Join(dir, name)) != dir {
-			t.Errorf("LocalName(%+v) = %q escapes the directory", l, name)
+			t.Errorf("localName(%+v) = %q escapes the directory", l, name)
 		}
 	}
 }

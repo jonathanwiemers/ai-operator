@@ -39,7 +39,7 @@ type Result struct {
 // Fetch downloads links of project into dir, in the given order (callers put
 // the newest first), and returns one Result per link. Each file is read with
 // caps.FileBytes as the limit, must pass Allowed, and is written to
-// dir/LocalName(l). Once caps.Files files or caps.Bytes bytes are written,
+// dir/localName(l). Once caps.Files files or caps.Bytes bytes are written,
 // the remaining links are refused; a smaller file later may still fit the
 // byte cap. A link given twice gets the result of its first time. One failure
 // never stops the rest.
@@ -57,7 +57,7 @@ func Fetch(ctx context.Context, dl Downloader, project string, links []Link, dir
 	out := make([]Result, len(links))
 	first := map[string]int{} // local name -> index of its first link
 	for i, l := range links {
-		name := LocalName(l)
+		name := localName(l)
 		if j, ok := first[name]; ok {
 			out[i] = out[j]
 			if links[j].Secret != l.Secret || links[j].Filename != l.Filename {

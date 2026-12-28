@@ -84,7 +84,7 @@ func TestClaudeProbe(t *testing.T) {
 				}
 			case ev.Type == "result":
 				results++
-				if r, perr := ParseResult(line); perr == nil && results == 1 {
+				if r, perr := parseResult(line); perr == nil && results == 1 {
 					acted = strings.Contains(r.Text, word)
 				}
 				_ = stdin.Close() // the answer is in: let the CLI exit

@@ -240,8 +240,8 @@ func TestLoginOIDC(t *testing.T) {
 		"alg none":         {jwt(map[string]any{"alg": "none"}, claims, nil), `"invalid token"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			lt.want(t, tc.token, "", ErrUnauthorized, tc.reason)
-			lt.want(t, tc.token, "", ErrUnauthorized, `"client"="paintbox"`)
+			lt.want(t, tc.token, "", errUnauthorized, tc.reason)
+			lt.want(t, tc.token, "", errUnauthorized, `"client"="paintbox"`)
 		})
 	}
 }
@@ -260,7 +260,7 @@ func TestLoginStrangers(t *testing.T) {
 		"empty":             "",
 	} {
 		t.Run(name, func(t *testing.T) {
-			lt.want(t, token, "", ErrUnauthorized, "no client has this login")
+			lt.want(t, token, "", errUnauthorized, "no client has this login")
 		})
 	}
 	lt.want(t, fixedToken, "gallery", nil, "")
@@ -274,10 +274,10 @@ func TestLoginStrangers(t *testing.T) {
 func TestLoginComparesVerifiedAccount(t *testing.T) {
 	lt := newLoginTest(t)
 	c := lt.clients[1]
-	if err := lt.verify(context.Background(), c, lt.token(map[string]any{"sub": "stranger"})); err != ErrUnauthorized {
+	if err := lt.verify(context.Background(), c, lt.token(map[string]any{"sub": "stranger"})); err != errUnauthorized {
 		t.Errorf("another account's token: error %v", err)
 	}
-	if err := lt.verify(context.Background(), c, lt.token(map[string]any{"iss": "https://stranger.example.com"})); err != ErrUnauthorized {
+	if err := lt.verify(context.Background(), c, lt.token(map[string]any{"iss": "https://stranger.example.com"})); err != errUnauthorized {
 		t.Errorf("another issuer's token: error %v", err)
 	}
 }
@@ -285,12 +285,12 @@ func TestLoginComparesVerifiedAccount(t *testing.T) {
 func TestLoginProviderDownBeforeDiscovery(t *testing.T) {
 	lt := newLoginTest(t)
 	lt.provider.set(func(p *fakeProvider) { p.down = true })
-	lt.want(t, lt.token(nil), "", ErrProviderUnavailable, `"provider unavailable"`)
+	lt.want(t, lt.token(nil), "", errProviderUnavailable, `"provider unavailable"`)
 	lt.want(t, fixedToken, "gallery", nil, "")
 	lt.provider.set(func(p *fakeProvider) { p.down = false })
 
 	lt.clock = lt.clock.Add(discoveryPause - time.Second)
-	lt.want(t, lt.token(nil), "", ErrProviderUnavailable, `"provider unavailable"`)
+	lt.want(t, lt.token(nil), "", errProviderUnavailable, `"provider unavailable"`)
 	if got := lt.provider.requests(); got != [2]int{1, 0} {
 		t.Errorf("requests during the pause: %v", got)
 	}
@@ -316,9 +316,9 @@ func TestLoginProviderDownAfterDiscovery(t *testing.T) {
 
 	claims := map[string]any{"iss": lt.provider.srv.URL, "aud": testAudience, "sub": testSubject, "exp": lt.clock.Add(time.Hour).Unix()}
 	rotated := jwt(map[string]any{"alg": "RS256", "kid": "two"}, claims, testKeys()[1])
-	lt.want(t, rotated, "", ErrProviderUnavailable, `"provider unavailable"`)
+	lt.want(t, rotated, "", errProviderUnavailable, `"provider unavailable"`)
 	lt.provider.srv.Close() // no connection at all
-	lt.want(t, rotated, "", ErrProviderUnavailable, `"provider unavailable"`)
+	lt.want(t, rotated, "", errProviderUnavailable, `"provider unavailable"`)
 	lt.want(t, lt.token(nil), "paintbox", nil, "")
 }
 
@@ -330,7 +330,7 @@ func TestLoginKeysBroken(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lt := newLoginTest(t)
 			lt.provider.set(change)
-			lt.want(t, lt.token(nil), "", ErrProviderUnavailable, `"provider unavailable"`)
+			lt.want(t, lt.token(nil), "", errProviderUnavailable, `"provider unavailable"`)
 			lt.provider.set(func(p *fakeProvider) { p.keysStatus, p.keysBody = 0, "" })
 			lt.want(t, lt.token(nil), "paintbox", nil, "")
 		})
@@ -344,7 +344,7 @@ func TestLoginRotatedKey(t *testing.T) {
 	lt.provider.set(func(p *fakeProvider) { p.kid, p.key = "two", testKeys()[1] })
 	claims := map[string]any{"iss": lt.provider.srv.URL, "aud": testAudience, "sub": testSubject, "exp": lt.clock.Add(time.Hour).Unix()}
 	lt.want(t, jwt(map[string]any{"alg": "RS256", "kid": "two"}, claims, testKeys()[1]), "paintbox", nil, "")
-	lt.want(t, old, "", ErrUnauthorized, `"invalid signature"`)
+	lt.want(t, old, "", errUnauthorized, `"invalid signature"`)
 }
 
 // A slow provider holds up neither fixed tokens nor other providers.
@@ -365,7 +365,7 @@ func TestLoginFixedTokens(t *testing.T) {
 	const museum, rotated = "museum-token-0123456789-0123456789", "rotated-token-0123456789-0123456789"
 	lt.want(t, fixedToken, "gallery", nil, "")
 	lt.want(t, museum, "museum", nil, "")
-	lt.want(t, fixedToken+"x", "", ErrUnauthorized, "")
+	lt.want(t, fixedToken+"x", "", errUnauthorized, "")
 
 	set := func(token string) {
 		t.Helper()
@@ -375,21 +375,21 @@ func TestLoginFixedTokens(t *testing.T) {
 	}
 	set(rotated)
 	lt.want(t, rotated, "gallery", nil, "")
-	lt.want(t, fixedToken, "", ErrUnauthorized, "")
+	lt.want(t, fixedToken, "", errUnauthorized, "")
 
 	set(museum) // the same value in two Secrets
-	lt.want(t, museum, "", ErrUnauthorized, `"client"="gallery" "other"="museum"`)
+	lt.want(t, museum, "", errUnauthorized, `"client"="gallery" "other"="museum"`)
 
 	short := strings.Repeat("s", minTokenLength-1)
 	set(short + "\n")
-	lt.want(t, short, "", ErrUnauthorized, `too short" "client"="gallery"`)
+	lt.want(t, short, "", errUnauthorized, `too short" "client"="gallery"`)
 	set(short + "s")
 	lt.want(t, short+"s", "gallery", nil, "")
 
 	if err := lt.secrets.Delete(ctx, tokenSecret("gallery", "")); err != nil {
 		t.Fatal(err)
 	}
-	lt.want(t, "", "", ErrUnauthorized, `"client"="gallery"`)
+	lt.want(t, "", "", errUnauthorized, `"client"="gallery"`)
 	lt.want(t, museum, "museum", nil, "")
 	lt.want(t, lt.token(nil), "paintbox", nil, "")
 }

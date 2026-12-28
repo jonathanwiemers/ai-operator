@@ -16,7 +16,7 @@ import (
 )
 
 // researchAgent answers research calls in order; the rest of Agent is not
-// used by RunResearch.
+// used by runResearch.
 type researchAgent struct {
 	Agent
 	answers []func(Invocation) (*Result, error)
@@ -69,7 +69,7 @@ func TestResearchValidFirstAnswer(t *testing.T) {
 	a := &researchAgent{answers: []func(Invocation) (*Result, error){func(Invocation) (*Result, error) {
 		return &Result{Text: validAnswer, CostUSD: 0.4, Usage: five, SessionID: "s1"}, nil
 	}}}
-	ans, err := RunResearch(context.Background(), a, researchRequest())
+	ans, err := runResearch(context.Background(), a, researchRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestResearchRepairRound(t *testing.T) {
 		},
 		func(Invocation) (*Result, error) { return &Result{Text: validAnswer, CostUSD: 0.25, Usage: newer}, nil },
 	}}
-	ans, err := RunResearch(context.Background(), a, researchRequest())
+	ans, err := runResearch(context.Background(), a, researchRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestResearchRepairRound(t *testing.T) {
 
 func TestResearchRepairWithoutSessionResendsThePrompt(t *testing.T) {
 	a := &researchAgent{answers: []func(Invocation) (*Result, error){textAnswer(invalidAnswer), textAnswer(validAnswer)}}
-	if _, err := RunResearch(context.Background(), a, researchRequest()); err != nil {
+	if _, err := runResearch(context.Background(), a, researchRequest()); err != nil {
 		t.Fatal(err)
 	}
 	repair := a.calls[1]
@@ -132,7 +132,7 @@ func TestResearchRepairWithoutSessionResendsThePrompt(t *testing.T) {
 
 func TestResearchDegradedAfterFailedRepair(t *testing.T) {
 	a := &researchAgent{answers: []func(Invocation) (*Result, error){textAnswer(invalidAnswer), textAnswer(invalidAnswer + " <img src=x onerror=alert(1)>")}}
-	ans, err := RunResearch(context.Background(), a, researchRequest())
+	ans, err := runResearch(context.Background(), a, researchRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestResearchRepairCallFailureDegrades(t *testing.T) {
 	a := &researchAgent{answers: []func(Invocation) (*Result, error){textAnswer(invalidAnswer), func(Invocation) (*Result, error) {
 		return nil, errors.New("claude failed: exit status 1")
 	}}}
-	ans, err := RunResearch(context.Background(), a, researchRequest())
+	ans, err := runResearch(context.Background(), a, researchRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestResearchUsageLimit(t *testing.T) {
 		"repair call": {textAnswer(invalidAnswer), limit},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RunResearch(context.Background(), &researchAgent{answers: answers}, researchRequest())
+			_, err := runResearch(context.Background(), &researchAgent{answers: answers}, researchRequest())
 			var lim *UsageLimitError
 			if !errors.As(err, &lim) || err != error(lim) || lim.Engine != aiv1.EngineClaude || lim.ResetAt.Unix() != 1793000000 {
 				t.Fatalf("expected the usage limit unchanged, got %#v", err)
@@ -194,8 +194,8 @@ func TestResearchCallError(t *testing.T) {
 	a := &researchAgent{answers: []func(Invocation) (*Result, error){func(Invocation) (*Result, error) {
 		return nil, errors.New("engine \"cursor\" is not available")
 	}}}
-	ans, err := RunResearch(context.Background(), a, researchRequest())
-	if _, ok := AsUsageLimit(err); ok || err == nil || !strings.Contains(err.Error(), "research call: engine") {
+	ans, err := runResearch(context.Background(), a, researchRequest())
+	if _, ok := asUsageLimit(err); ok || err == nil || !strings.Contains(err.Error(), "research call: engine") {
 		t.Fatalf("expected the call's error, got %v", err)
 	}
 	if len(ans.Calls) != 1 || ans.Calls[0].CostSource != aiv1.CostUnknown || ans.Calls[0].CostUSD != "" {
@@ -210,7 +210,7 @@ func TestResearchAnswerJSON(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := &researchAgent{answers: []func(Invocation) (*Result, error){func(Invocation) (*Result, error) { return res, nil }}}
-			ans, err := RunResearch(context.Background(), a, researchRequest())
+			ans, err := runResearch(context.Background(), a, researchRequest())
 			if err != nil || len(a.calls) != 1 || ans.Status != store.StatusSucceeded {
 				t.Fatalf("expected a valid first answer: %d calls, %+v, %v", len(a.calls), ans, err)
 			}

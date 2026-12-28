@@ -102,7 +102,7 @@ func issueRevisits(is *gitlab.Issue, notes []gitlab.Note, botID int64, prefix st
 		out = append(out, r)
 	}
 	for _, n := range notes {
-		if !IsCommand(n, botID, prefix) {
+		if !isCommand(n, botID, prefix) {
 			continue
 		}
 		m := marker.Revisit.FindStringSubmatch(n.Body)

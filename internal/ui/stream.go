@@ -794,7 +794,7 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 		if t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil && over.active[issueRef(t, t.Spec.Issue.IID)] {
 			continue // the operator works on it: its problem is the item, once handed over
 		}
-		switch stage := StageOf(t, ciWindow(ap), now); stage {
+		switch stage := stageOf(t, ciWindow(ap), now); stage {
 		case StageNeedsInput, StageFailed, StageBlocked:
 			if needsInputPrompt && stage == StageNeedsInput {
 				continue // the prompt is the item

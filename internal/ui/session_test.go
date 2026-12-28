@@ -12,7 +12,7 @@ import (
 
 func newTestSessions(t *testing.T, key string) *Sessions {
 	t.Helper()
-	s, err := NewSessions(key, true, time.Hour)
+	s, err := newSessions(key, true, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestRefreshCookieRoundTrip(t *testing.T) {
 func TestRefreshCookieName(t *testing.T) {
 	// The secure name, __Host-ai-operator-refresh, is checked in
 	// TestRefreshCookieRoundTrip.
-	s, err := NewSessions("k", false, time.Hour)
+	s, err := newSessions("k", false, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

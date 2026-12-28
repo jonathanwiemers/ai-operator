@@ -39,7 +39,7 @@ func TestAuthorizerResearch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a := NewAuthorizer(config(tc.mode, tc.research, tc.allowCreate))
+			a := newAuthorizer(config(tc.mode, tc.research, tc.allowCreate))
 			p := Principal{Roles: tc.roles}
 			anyRead, anyWrite := a.ResearchAccess(p)
 			got := want{
@@ -56,7 +56,7 @@ func TestAuthorizerResearch(t *testing.T) {
 		})
 	}
 
-	a := NewAuthorizer(config(AuthOIDC, true, true))
+	a := newAuthorizer(config(AuthOIDC, true, true))
 	news := Principal{Roles: []string{"news"}}
 	if a.CanReadResearch(news, "agents", "weekly-report") || a.CanReadResearch(news, "other", "news-morning") {
 		t.Error("researches patterns must limit the rule")
@@ -78,7 +78,7 @@ func TestAuthorizer(t *testing.T) {
 			{Roles: []string{"*"}, Projects: []string{"public/*"}},
 		}},
 	}
-	a := NewAuthorizer(cfg)
+	a := newAuthorizer(cfg)
 	cases := []struct {
 		roles   []string
 		ns, prj string
@@ -97,10 +97,10 @@ func TestAuthorizer(t *testing.T) {
 			t.Errorf("CanView(%v, %s/%s) = %v, want %v", tc.roles, tc.ns, tc.prj, got, tc.want)
 		}
 	}
-	if !NewAuthorizer(&Config{Auth: AuthConfig{Mode: AuthNone}}).CanView(Principal{}, "x", "y") {
+	if !newAuthorizer(&Config{Auth: AuthConfig{Mode: AuthNone}}).CanView(Principal{}, "x", "y") {
 		t.Error("auth mode none must show everything")
 	}
-	if NewAuthorizer(&Config{Auth: AuthConfig{Mode: AuthOIDC}}).CanView(Principal{Roles: []string{"admin"}}, "x", "y") {
+	if newAuthorizer(&Config{Auth: AuthConfig{Mode: AuthOIDC}}).CanView(Principal{Roles: []string{"admin"}}, "x", "y") {
 		t.Error("no rules must show nothing")
 	}
 }

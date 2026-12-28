@@ -19,12 +19,12 @@ const tokenLifetime = 12 * time.Hour
 // jwtHeader is the fixed JOSE header of a VAPID token, base64url.
 var jwtHeader = base64.RawURLEncoding.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`))
 
-// Authorization returns the Authorization header for a push to endpoint
+// authorization returns the authorization header for a push to endpoint
 // (RFC 8292): "vapid t=<jwt>, k=<public key>". The JWT is signed with key
 // (ES256), its audience is the endpoint's origin, it expires 12 hours after
 // now, and its subject is subject, a contact URL of the application server.
 // Errors do not contain the endpoint.
-func Authorization(endpoint string, key Key, subject string, now time.Time) (string, error) {
+func authorization(endpoint string, key Key, subject string, now time.Time) (string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return "", errors.New("webpush: authorization: the endpoint is not an absolute URL")

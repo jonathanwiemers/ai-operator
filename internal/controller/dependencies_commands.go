@@ -27,7 +27,7 @@ const (
 // renovateCommand reports whether n is an "/agent renovate" comment. Only
 // the Dependencies task answers it, so the other command handlers skip it.
 func renovateCommand(n gitlab.Note, botID int64, prefix string) bool {
-	if !IsCommand(n, botID, prefix) {
+	if !isCommand(n, botID, prefix) {
 		return false
 	}
 	f := commandFields(n.Body, prefix)

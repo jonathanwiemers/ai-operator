@@ -131,7 +131,7 @@ func TestLessonUndoRefused(t *testing.T) {
 func TestLessonUndoNoSteer(t *testing.T) {
 	env := newAcceptEnv(t, true)
 	id := env.worseLesson(t, shopKey[0], nil)
-	env.server.authz = NewAuthorizer(oidcConfig(Rule{Roles: []string{"leads"}, Projects: []string{"team-a/*"}, Chat: true}))
+	env.server.authz = newAuthorizer(oidcConfig(Rule{Roles: []string{"leads"}, Projects: []string{"team-a/*"}, Chat: true}))
 	if code, _ := env.undo(t, id); code != http.StatusForbidden || len(env.shop.Issues) != 0 {
 		t.Errorf("undo: %d, %d issues", code, len(env.shop.Issues))
 	}

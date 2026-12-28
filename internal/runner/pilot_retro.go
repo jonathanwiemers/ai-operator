@@ -82,7 +82,7 @@ func (r *Runner) runRetrospective(ctx context.Context, gl gitlab.API, task *aiv1
 		if err == nil && strings.TrimSpace(a.Summary) == "" {
 			err = fmt.Errorf("the retrospective has no summary")
 		}
-		if _, limited := AsUsageLimit(err); limited {
+		if _, limited := asUsageLimit(err); limited {
 			return out, s.fail(err) // the run is deferred and writes it then
 		}
 		if err != nil {

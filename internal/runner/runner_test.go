@@ -71,7 +71,7 @@ func TestCursorFoldsInstructionsIntoPrompt(t *testing.T) {
 }
 
 func TestParseResultAndDecode(t *testing.T) {
-	res, err := ParseResult([]byte(`{"type":"result","is_error":false,"session_id":"abc","total_cost_usd":0.42,"result":"done","structured_output":{"status":"done","summary":"s","commitMessage":"c","questions":[]}}`))
+	res, err := parseResult([]byte(`{"type":"result","is_error":false,"session_id":"abc","total_cost_usd":0.42,"result":"done","structured_output":{"status":"done","summary":"s","commitMessage":"c","questions":[]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestParseResultAndDecode(t *testing.T) {
 	}
 
 	// cursor-agent style: JSON in a fenced text result, log noise before it.
-	res, err = ParseResult([]byte("some log line\n{\"type\":\"result\",\"session_id\":\"c1\",\"result\":\"Here you go:\\n```json\\n{\\\"summary\\\":\\\"ok\\\",\\\"findings\\\":[]}\\n```\"}"))
+	res, err = parseResult([]byte("some log line\n{\"type\":\"result\",\"session_id\":\"c1\",\"result\":\"Here you go:\\n```json\\n{\\\"summary\\\":\\\"ok\\\",\\\"findings\\\":[]}\\n```\"}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestParseResultCallUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := ParseResult(line)
+	res, err := parseResult(line)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestClaudeStreamSubagent(t *testing.T) {
 			tr.consume([]byte(line))
 		}
 		tr.consume([]byte(`{"type":"result","subtype":"success","is_error":false,"result":"Done.","usage":{"input_tokens":11}}`))
-		res, err := ParseResult(tr.result)
+		res, err := parseResult(tr.result)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -265,8 +265,8 @@ func TestMirrorPushWithLeaseRejected(t *testing.T) {
 	human := gitCmd(t, dir, "--git-dir", origin, "commit-tree", cp+"^{tree}", "-p", cp, "-m", "Human fix")
 	gitCmd(t, dir, "--git-dir", origin, "update-ref", "refs/heads/agent/42-x", human)
 	err := m.PushWithLease(ctx, "agent/42-x", cp, false)
-	if !errors.Is(err, ErrLeaseRejected) {
-		t.Fatalf("want ErrLeaseRejected, got %v", err)
+	if !errors.Is(err, errLeaseRejected) {
+		t.Fatalf("want errLeaseRejected, got %v", err)
 	}
 	if got := originHead(t, origin); got != human {
 		t.Fatalf("the human commit must stay: %s", got)
@@ -310,7 +310,7 @@ func TestMirrorPushWithLeaseRefuses(t *testing.T) {
 			before := remoteRefs(t, origin)
 			err := m.PushWithLease(ctx, "agent/42-x", expect, false)
 			var ge *gitlab.GuardError
-			if !errors.As(err, &ge) || errors.Is(err, ErrLeaseRejected) {
+			if !errors.As(err, &ge) || errors.Is(err, errLeaseRejected) {
 				t.Fatalf("want a *GuardError, got %v", err)
 			}
 			if after := remoteRefs(t, origin); after != before {

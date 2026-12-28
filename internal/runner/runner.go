@@ -684,7 +684,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 	r.run.finish(err)
 	moreMemory := r.oomRetry(err, task, spec)
 	var lost *AgentLostError
-	_, usageLimited := AsUsageLimit(err)
+	_, usageLimited := asUsageLimit(err)
 	onGitLab := gitLabTransient(err) && !errors.As(err, &lost) && !usageLimited && !isBudgetStop(err) && moreMemory == ""
 	deferOnGitLab := onGitLab && task.Status.Run.Deferrals < MaxDeferrals
 	if r.progress != nil && deferOnGitLab {
@@ -697,7 +697,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		// The report replaced the live view; otherwise say how it ended.
 		// Also when the pod is stopping: the comment must not stay "working".
 		headline := ""
-		if _, ok := AsUsageLimit(err); ok && task.Status.Run.Deferrals < MaxDeferrals {
+		if _, ok := asUsageLimit(err); ok && task.Status.Run.Deferrals < MaxDeferrals {
 			headline = "⏸️ Paused by a usage limit; the run continues once it resets."
 		} else if isBudgetStop(err) {
 			headline = "⏸️ Stopped between agent calls: the budget is used. The run continues once it is raised."
@@ -722,7 +722,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 	if isBudgetStop(err) {
 		return false, r.deferForBudget(ctx, gl, spec, task, out, err)
 	}
-	if lim, ok := AsUsageLimit(err); ok {
+	if lim, ok := asUsageLimit(err); ok {
 		if task.Status.Run.Deferrals < MaxDeferrals {
 			return false, r.deferRun(ctx, gl, spec, task, out, lim)
 		}

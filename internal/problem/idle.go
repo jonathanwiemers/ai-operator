@@ -7,7 +7,7 @@ import (
 )
 
 // IdleSince is since when nothing moves on problem e: its last progress or
-// owner's action, or the end of a wait that is known (WaitEnd), also one
+// owner's action, or the end of a wait that is known (waitEnd), also one
 // ahead. waiting are the tasks whose wait counts, nil ones too: the pilot and
 // the issue's, for a problem of the milestone or queue itself its own task and
 // those of the active issues. The operator hands a problem over, and the Desk
@@ -23,15 +23,15 @@ func IdleSince(spec aiv1.AgentProjectSpec, e aiv1.ProblemStatus, waiting []*aiv1
 		later(e.OwnerActedAt.Time)
 	}
 	for _, t := range waiting {
-		later(WaitEnd(spec, t))
+		later(waitEnd(spec, t))
 	}
 	return since
 }
 
-// WaitEnd is when the wait of t's run ends that has a known end, also once it
+// waitEnd is when the wait of t's run ends that has a known end, also once it
 // has passed: a limit that deferred it, or the retry of one that failed for an
 // outside reason. Zero without one.
-func WaitEnd(spec aiv1.AgentProjectSpec, t *aiv1.AgentTask) time.Time {
+func waitEnd(spec aiv1.AgentProjectSpec, t *aiv1.AgentTask) time.Time {
 	if t == nil {
 		return time.Time{}
 	}

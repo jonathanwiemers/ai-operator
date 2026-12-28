@@ -46,7 +46,7 @@ func (e *twoCompanionEnv) docs() *gitlabfake.Fake { return e.gl.Add("group/docs"
 
 // docsDir is the agent's checkout of group/docs.
 func (e *twoCompanionEnv) docsDir() string {
-	return CompanionDir(filepath.Join(e.tmp, "agent"), "group-docs")
+	return companionDir(filepath.Join(e.tmp, "agent"), "group-docs")
 }
 
 // twoEdits edits the infra checkout with infra (nil leaves it) and the
@@ -223,7 +223,7 @@ func TestImplementTwoCompanionsSession(t *testing.T) {
 	if len(calls) == 0 {
 		t.Fatal("no implementer call")
 	}
-	dirs := []string{CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra"), e.docsDir()}
+	dirs := []string{companionDir(filepath.Join(e.tmp, "agent"), "group-infra"), e.docsDir()}
 	for i, c := range calls {
 		if !slices.Equal(c.Companions, []string{"group-infra", "group-docs"}) || !slices.Equal(c.AddDirs, dirs) {
 			t.Errorf("call %d: companions %v, add dirs %v", i, c.Companions, c.AddDirs)
@@ -247,7 +247,7 @@ func TestImplementTwoCompanionsSession(t *testing.T) {
 // docs tree; home and group/infra keep their heads.
 func TestCIFixRunOfTheSecondCompanion(t *testing.T) {
 	e := newTwoCompanionEnv(t)
-	engine := &companionEngine{dir: CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: e.twoEdits(companionEdits(), docsEdit)}
+	engine := &companionEngine{dir: companionDir(filepath.Join(e.tmp, "agent"), "group-infra"), edit: e.twoEdits(companionEdits(), docsEdit)}
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionFixEngine{companionEngine: engine}, e.task.Name)
 	r.CompanionToken = "companion-token"
 	ctx := context.Background()

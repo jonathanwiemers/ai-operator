@@ -79,7 +79,7 @@ func TestDependencyActionsOwner(t *testing.T) {
 		t.Errorf("close past every check without the chat database: %d, want 503", code)
 	}
 	// The same user, whose rule now lacks the chat grant.
-	env.server.authz = NewAuthorizer(oidcConfig(Rule{Roles: []string{"leads"}, Projects: []string{"team-a/*", "team-b/*"}}))
+	env.server.authz = newAuthorizer(oidcConfig(Rule{Roles: []string{"leads"}, Projects: []string{"team-a/*", "team-b/*"}}))
 	code, msg = env.postChatErr(t, shopMR+"dismiss", map[string]string{})
 	if code != http.StatusForbidden || msg != "no access to chat: Dismiss is a Desk command and needs the chat grant" {
 		t.Errorf("owner without chat: %d %q", code, msg)

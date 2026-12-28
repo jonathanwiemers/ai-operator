@@ -10,7 +10,7 @@ import (
 )
 
 func TestParseRSS(t *testing.T) {
-	ents, err := Parse(mustOpen(t, "rss.xml"))
+	ents, err := parse(mustOpen(t, "rss.xml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestParseRSS(t *testing.T) {
 }
 
 func TestParseAtom(t *testing.T) {
-	ents, err := Parse(mustOpen(t, "atom.xml"))
+	ents, err := parse(mustOpen(t, "atom.xml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestParseAtom(t *testing.T) {
 }
 
 func TestParseISO88591(t *testing.T) {
-	ents, err := Parse(mustOpen(t, "iso88591.xml"))
+	ents, err := parse(mustOpen(t, "iso88591.xml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestParseISO88591(t *testing.T) {
 }
 
 func TestParseUnknownRoot(t *testing.T) {
-	_, err := Parse(mustOpen(t, "unknown.xml"))
+	_, err := parse(mustOpen(t, "unknown.xml"))
 	if err == nil || !strings.Contains(err.Error(), "unknown root") {
 		t.Fatalf("got %v", err)
 	}
@@ -99,7 +99,7 @@ func TestLongSummaryCut(t *testing.T) {
 	long := strings.Repeat("word ", 200)
 	body := `<?xml version="1.0"?><rss version="2.0"><channel><link>https://example.com/</link>` +
 		`<item><title>t</title><link>https://example.com/x</link><description>` + long + `</description></item></channel></rss>`
-	ents, err := Parse(strings.NewReader(body))
+	ents, err := parse(strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}

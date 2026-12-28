@@ -76,7 +76,7 @@ func TestReportRecordsAndPostsOnce(t *testing.T) {
 		t.Errorf("entry %+v", f)
 	}
 	notes := gl.IssueNotes[tracking]
-	if len(notes) != 1 || notes[0].Body != Line("runner/recordRetro", rejected) {
+	if len(notes) != 1 || notes[0].Body != line("runner/recordRetro", rejected) {
 		t.Fatalf("want one line on the tracking issue, got %+v", notes)
 	}
 }

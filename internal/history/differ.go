@@ -114,7 +114,7 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 		tasks, err := list(ctx)
 		var out []store.Call
 		for i := range tasks {
-			out = append(out, Calls(nil, &tasks[i])...)
+			out = append(out, calls(nil, &tasks[i])...)
 		}
 		return out, err
 	}
@@ -122,7 +122,7 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 		tasks, err := list(ctx)
 		var out []store.Finding
 		for i := range tasks {
-			out = append(out, Findings(nil, &tasks[i])...)
+			out = append(out, findings(nil, &tasks[i])...)
 		}
 		return out, err
 	}
@@ -130,7 +130,7 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 		tasks, err := list(ctx)
 		var out []store.Event
 		for i := range tasks {
-			out = append(out, Checkpoints(nil, &tasks[i], clk())...)
+			out = append(out, checkpoints(nil, &tasks[i], clk())...)
 		}
 		return out, err
 	}
@@ -148,15 +148,15 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 	_, err = inf.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
 		AddFunc: func(o any) {
 			if t, ok := o.(*aiv1.AgentTask); ok {
-				for _, call := range Calls(nil, t) {
+				for _, call := range calls(nil, t) {
 					r.RecordCall(call)
 				}
-				for _, f := range Findings(nil, t) {
+				for _, f := range findings(nil, t) {
 					r.RecordFinding(f)
 				}
 				// Idempotent like the calls: checkpoints pushed while the
 				// operator did not watch.
-				for _, e := range Checkpoints(nil, t, clk()) {
+				for _, e := range checkpoints(nil, t, clk()) {
 					r.Record(e)
 				}
 				r.snapshotTask(t, clk())
@@ -169,10 +169,10 @@ func Watch(ctx context.Context, c cache.Cache, r *Recorder, clk func() time.Time
 				for _, e := range d.Update(old, cur, clk()) {
 					r.Record(e)
 				}
-				for _, call := range Calls(old, cur) {
+				for _, call := range calls(old, cur) {
 					r.RecordCall(call)
 				}
-				for _, f := range Findings(old, cur) {
+				for _, f := range findings(old, cur) {
 					r.RecordFinding(f)
 				}
 				r.snapshotTask(cur, clk())
@@ -296,7 +296,7 @@ func (d *Differ) Update(old, cur *aiv1.AgentTask, now time.Time) []store.Event {
 	out = append(out, holds(cur, prev.Autopilot, ns.Autopilot, now)...)
 	out = append(out, acted(cur, prev.Pilot, ns.Pilot, now)...)
 	out = append(out, problems(cur, old, cur, now)...)
-	out = append(out, Checkpoints(old, cur, now)...)
+	out = append(out, checkpoints(old, cur, now)...)
 	return out
 }
 
@@ -713,10 +713,10 @@ func (d *Differ) Delete(t *aiv1.AgentTask, now time.Time) store.Event {
 	return e
 }
 
-// Calls returns the agent calls of cur whose seq is not among old's calls
+// calls returns the agent calls of cur whose seq is not among old's calls
 // (all of them when old is nil), keyed by the task's UID and the seq. At is
 // the call's start, ExpiresAt is left to the recorder.
-func Calls(old, cur *aiv1.AgentTask) []store.Call {
+func calls(old, cur *aiv1.AgentTask) []store.Call {
 	seen := map[int64]bool{}
 	if old != nil {
 		for _, c := range old.Status.Run.Calls {
@@ -738,11 +738,11 @@ func Calls(old, cur *aiv1.AgentTask) []store.Call {
 	return out
 }
 
-// Findings returns the review findings of cur that old does not have (all of
+// findings returns the review findings of cur that old does not have (all of
 // them when old is nil), keyed by the task's UID, the run, the round and the
 // position in the round: a round is only ever cut at its end, so positions
 // are stable. ExpiresAt is left to the recorder.
-func Findings(old, cur *aiv1.AgentTask) []store.Finding {
+func findings(old, cur *aiv1.AgentTask) []store.Finding {
 	seen := map[string]bool{}
 	if old != nil {
 		eachFinding(old, func(key string, _ aiv1.ReviewFinding) { seen[key] = true })
@@ -932,13 +932,13 @@ func short(sha string) string {
 	return sha
 }
 
-// Checkpoints returns the events of cur's call-less checkpoints
+// checkpoints returns the events of cur's call-less checkpoints
 // (status.run.runCheckpoints) that old does not have (all of them when old
 // is nil), one per checkpoint, at its push (now if unknown). The key holds
 // the run and the commit, so a replayed update or an add of a task already
 // seen is no new event. The spend queries count these with the calls that
 // carry a checkpoint.
-func Checkpoints(old, cur *aiv1.AgentTask, now time.Time) []store.Event {
+func checkpoints(old, cur *aiv1.AgentTask, now time.Time) []store.Event {
 	type id struct {
 		run int64
 		sha string

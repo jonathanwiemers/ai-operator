@@ -94,7 +94,7 @@ func (rr *ResearchRun) Run(ctx context.Context) error {
 	// The store keeps an error for failed and limited runs only; a degraded
 	// run's reason is in its warnings.
 	var status, message, storeErr string
-	switch lim, limited := AsUsageLimit(err); {
+	switch lim, limited := asUsageLimit(err); {
 	case limited:
 		until := lim.ResetAt
 		if !until.After(rr.clock()) {
@@ -163,7 +163,7 @@ func (rr *ResearchRun) research(ctx context.Context, db *store.Store, res *aiv1.
 		cancel()
 		req.Feeds, feedWarnings = selectFeedEntries(srcs, results, prevURLs, prevStart, rr.clock())
 	}
-	ans, err := RunResearch(logr.NewContext(ctx, rr.Log), rr.Agent, req)
+	ans, err := runResearch(logr.NewContext(ctx, rr.Log), rr.Agent, req)
 	if err != nil {
 		return ans, err
 	}

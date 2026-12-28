@@ -70,7 +70,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c, err := a.login(r)
 	var rep reply
 	switch {
-	case errors.Is(err, ErrProviderUnavailable):
+	case errors.Is(err, errProviderUnavailable):
 		rep = refusal(http.StatusServiceUnavailable, "the login provider is not available, try again")
 	case err != nil:
 		w.Header().Set("WWW-Authenticate", "Bearer")
@@ -102,7 +102,7 @@ func (a *API) login(r *http.Request) (Client, error) {
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	token = strings.TrimSpace(token)
 	if !strings.EqualFold(scheme, "Bearer") || token == "" {
-		return Client{}, ErrUnauthorized
+		return Client{}, errUnauthorized
 	}
 	return a.Login.Client(r.Context(), token)
 }

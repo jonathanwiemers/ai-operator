@@ -162,7 +162,7 @@ func TestDependenciesCheckRefused(t *testing.T) {
 func TestDependenciesCheckOwnerWithoutChatGrant(t *testing.T) {
 	env := depsEnv(t, nil, nil, "ada@example.com")
 	// The same user, whose rule now lacks the chat grant.
-	env.server.authz = NewAuthorizer(oidcConfig(Rule{Roles: []string{"leads"}, Projects: []string{"team-a/*", "team-b/*"}}))
+	env.server.authz = newAuthorizer(oidcConfig(Rule{Roles: []string{"leads"}, Projects: []string{"team-a/*", "team-b/*"}}))
 	code, msg := env.postChatErr(t, shopCheck, map[string]string{})
 	if code != http.StatusForbidden || msg != "no access to chat: Check now is a Desk command and needs the chat grant" {
 		t.Errorf("owner without chat: %d %q", code, msg)

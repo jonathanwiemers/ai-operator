@@ -103,7 +103,7 @@ func (c *Client) Fetch(ctx context.Context, rawURL string) ([]Entry, error) {
 	if len(b) > MaxBody {
 		return nil, fmt.Errorf("feed larger than 4 MiB")
 	}
-	return Parse(bytes.NewReader(b))
+	return parse(bytes.NewReader(b))
 }
 
 // FetchAll fetches urls with at most 4 in flight; results match urls order.

@@ -75,8 +75,8 @@ func TestPauseKindsClassified(t *testing.T) {
 	item := []PauseKind{PauseCIRed, PauseCICanceled, PauseFindings, PauseReviewErrors, PauseNotReviewed, PauseRunFailed,
 		PauseNeedsInput, PauseMergeRequest, PauseCompanion, PauseStalled, PauseCompanionMissing}
 	milestone := []PauseKind{PauseOwner, PauseBudget, PauseMainRed, PauseConfig, PauseCycle, PauseEmptyPlan, PauseRelease, PauseStuck}
-	if !slices.Equal(ItemPauseKinds, item) {
-		t.Fatalf("ItemPauseKinds = %v, want %v", ItemPauseKinds, item)
+	if !slices.Equal(itemPauseKinds, item) {
+		t.Fatalf("itemPauseKinds = %v, want %v", itemPauseKinds, item)
 	}
 	for _, k := range PauseKinds {
 		if k.ItemKind() == slices.Contains(milestone, k) {

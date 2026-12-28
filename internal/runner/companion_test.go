@@ -167,7 +167,7 @@ func newCompanionEnv(t *testing.T) *companionEnv {
 
 func TestImplementPreparesAndImportsTheCompanion(t *testing.T) {
 	e := newCompanionEnv(t)
-	companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+	companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 	engine := &companionEngine{dir: companionDir}
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, engine, e.task.Name)
 	r.CompanionToken = "companion-token"
@@ -233,7 +233,7 @@ func TestImplementCompanionStartsOnItsExistingBranch(t *testing.T) {
 	gitCmd(t, e.infraSeed, "push", "origin", companionBranch)
 	pushed := gitCmd(t, e.infraSeed, "rev-parse", "HEAD")
 
-	companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+	companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionEngine{dir: companionDir}, e.task.Name)
 	r.CompanionToken = "companion-token"
 	if ran, err := r.Step(context.Background()); err != nil || !ran {
@@ -257,7 +257,7 @@ func TestImplementCompanionStartsOnItsExistingBranch(t *testing.T) {
 // only and says so in the report.
 func TestImplementWithoutCompanionTokenLeavesItOut(t *testing.T) {
 	e := newCompanionEnv(t)
-	companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+	companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionEngine{dir: companionDir}, e.task.Name)
 	if ran, err := r.Step(context.Background()); err != nil || !ran {
 		t.Fatalf("ran=%v err=%v", ran, err)
@@ -384,7 +384,7 @@ func TestImplementCompanionPromptAndAddDir(t *testing.T) {
 	}
 
 	e := newCompanionEnv(t)
-	companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+	companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 	rec := &recordedEngine{next: &companionEngine{dir: companionDir}}
 	r := newTestRunner(t, e.tmp, e.k8s, e.gl, rec, e.task.Name)
 	r.CompanionToken = "companion-token"
@@ -464,7 +464,7 @@ func TestImplementCompanionRoutesCursorToClaude(t *testing.T) {
 			e := newCompanionEnv(t)
 			e.configure(t, func(p *aiv1.AgentProjectSpec) { tc.agents(&p.Agents) }, func(*aiv1.AgentTaskSpec) {})
 			e.implementEnv.gl.SetLabels(42, "agent::working", "agent-profile::fast")
-			companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+			companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 			rec := &recordedEngine{next: &companionEngine{dir: companionDir}}
 			r := newTestRunner(t, e.tmp, e.k8s, e.gl, rec, e.task.Name)
 			r.CompanionToken = "companion-token"

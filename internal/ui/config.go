@@ -72,8 +72,8 @@ type Config struct {
 	ChatDBPassword     string `json:"-"`
 }
 
-// DefaultPushHosts are the push services endpoints may point to.
-var DefaultPushHosts = []string{
+// defaultPushHosts are the push services endpoints may point to.
+var defaultPushHosts = []string{
 	"fcm.googleapis.com",
 	"*.push.apple.com",
 	"updates.push.services.mozilla.com",
@@ -86,7 +86,7 @@ type WebPushConfig struct {
 	// database and externalURL.
 	Enabled *bool `json:"enabled,omitempty"`
 	// AllowedHosts are the host names push endpoints must be on: exact names
-	// or "*." plus a name for any subdomain. Nil means DefaultPushHosts; an
+	// or "*." plus a name for any subdomain. Nil means defaultPushHosts; an
 	// empty list allows no host.
 	AllowedHosts []string `json:"allowedHosts,omitempty"`
 }
@@ -327,7 +327,7 @@ func (c *Config) Default() {
 		c.Research.Database.SSLMode = "require"
 	}
 	if c.WebPush.AllowedHosts == nil {
-		c.WebPush.AllowedHosts = slices.Clone(DefaultPushHosts)
+		c.WebPush.AllowedHosts = slices.Clone(defaultPushHosts)
 	}
 	if c.Plan.MaxBudgetUSD == "" {
 		c.Plan.MaxBudgetUSD = DefaultPlanMaxBudgetUSD

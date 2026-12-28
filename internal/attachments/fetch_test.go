@@ -80,7 +80,7 @@ func TestFetchWritesFiles(t *testing.T) {
 	rs := Fetch(context.Background(), dl, "group/app", links, dir, Caps{})
 	check(t, rs, links, []string{"", "", ""})
 	for i, content := range [][]byte{pngBytes, textBytes, pdfBytes} {
-		want := filepath.Join(dir, LocalName(links[i]))
+		want := filepath.Join(dir, localName(links[i]))
 		if rs[i].Path != want {
 			t.Errorf("path %q, want %q", rs[i].Path, want)
 		}
@@ -137,7 +137,7 @@ func TestFetchByteCaps(t *testing.T) {
 			t.Errorf("max %d passed down, want 200", m)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(rs[0].Path), LocalName(links[1]))); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(rs[0].Path), localName(links[1]))); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("file over the byte cap written: %v", err)
 	}
 }
@@ -218,7 +218,7 @@ func TestFetchUnwritableDir(t *testing.T) {
 
 	// The directory exists but the file cannot be written.
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, LocalName(links[0])), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, localName(links[0])), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	check(t, Fetch(context.Background(), dl, "p", links, dir, Caps{}), links, []string{"could not be saved"})

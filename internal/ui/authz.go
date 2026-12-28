@@ -22,10 +22,10 @@ type Authorizer struct {
 	research, allowCreate bool
 }
 
-// NewAuthorizer returns the authorizer of the config. With auth mode none
+// newAuthorizer returns the authorizer of the config. With auth mode none
 // every project and research is visible, and researches are writable with
 // research.allowCreate.
-func NewAuthorizer(c *Config) *Authorizer {
+func newAuthorizer(c *Config) *Authorizer {
 	return &Authorizer{mode: c.Auth.Mode, rules: c.Authorization.Rules,
 		research: c.Research.Enabled(), allowCreate: c.Research.AllowCreate}
 }

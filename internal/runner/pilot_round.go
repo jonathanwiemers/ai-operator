@@ -124,7 +124,7 @@ func (r *Runner) roundNote(ctx context.Context, gl gitlab.API, task *aiv1.AgentT
 	inv.Resume = st.session("pilot", role.Engine)
 	s = r.step(ctx, "run round note", "engine", role.Engine, "model", role.Model, "resume", inv.Resume != "")
 	a, res, err := invokeAs[RoundNoteAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
-	if _, limited := AsUsageLimit(err); limited {
+	if _, limited := asUsageLimit(err); limited {
 		// Not deferred: the operator posts the facts and starts the next
 		// round. Not wrapped, so the run is not deferred either.
 		return "", s.fail(fmt.Errorf("the call hit a usage limit: %v", err))

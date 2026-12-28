@@ -480,13 +480,13 @@ func (s AgentProjectStatus) FullestWindow(engine Engine, now time.Time) (UsageWi
 	return fullest, found
 }
 
-// AllNotifyEvents are the events that mention the owners by default.
-var AllNotifyEvents = []NotifyEvent{NotifyFailed, NotifyNeedsInput, NotifyCIFailed, NotifyReview, NotifyAutopilotPaused, NotifyAutopilotDone, NotifyMainRed, NotifyBlocked}
+// allNotifyEvents are the events that mention the owners by default.
+var allNotifyEvents = []NotifyEvent{NotifyFailed, NotifyNeedsInput, NotifyCIFailed, NotifyReview, NotifyAutopilotPaused, NotifyAutopilotDone, NotifyMainRed, NotifyBlocked}
 
 // WithDefaults fills in notification defaults.
 func (n NotifySpec) WithDefaults() NotifySpec {
 	if n.Events == nil {
-		n.Events = AllNotifyEvents
+		n.Events = allNotifyEvents
 	}
 	if n.RequestReview == nil {
 		t := true
@@ -526,22 +526,22 @@ func (c CISpec) WithDefaults() CISpec {
 	return c
 }
 
-// DefaultCIInfraFailureReasons are the GitLab failure_reason values of the
+// defaultCIInfraFailureReasons are the GitLab failure_reason values of the
 // runner's failures.
-var DefaultCIInfraFailureReasons = []string{"runner_system_failure", "stuck_or_timeout_failure"}
+var defaultCIInfraFailureReasons = []string{"runner_system_failure", "stuck_or_timeout_failure"}
 
-// DefaultCIInfraLogPatterns are log lines of the runner's failures: DNS
+// defaultCIInfraLogPatterns are log lines of the runner's failures: DNS
 // and an OOM-killed runner pod.
-var DefaultCIInfraLogPatterns = []string{"EAI_AGAIN", "error resolving DNS", "Temporary failure in name resolution", "OOMKilled"}
+var defaultCIInfraLogPatterns = []string{"EAI_AGAIN", "error resolving DNS", "Temporary failure in name resolution", "OOMKilled"}
 
 // WithDefaults fills in the defaults of the infra failure check; a list
 // that is set replaces its default.
 func (c CIInfraSpec) WithDefaults() CIInfraSpec {
 	if c.FailureReasons == nil {
-		c.FailureReasons = slices.Clone(DefaultCIInfraFailureReasons)
+		c.FailureReasons = slices.Clone(defaultCIInfraFailureReasons)
 	}
 	if c.LogPatterns == nil {
-		c.LogPatterns = slices.Clone(DefaultCIInfraLogPatterns)
+		c.LogPatterns = slices.Clone(defaultCIInfraLogPatterns)
 	}
 	if c.MaxRetries == nil {
 		n := int32(DefaultCIInfraMaxRetries)

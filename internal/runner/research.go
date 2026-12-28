@@ -164,10 +164,10 @@ func researchInvocation(req ResearchRequest) Invocation {
 	return inv
 }
 
-// RunResearch asks the agent, validates its answer and gives it one repair
+// runResearch asks the agent, validates its answer and gives it one repair
 // round. An answer that is still invalid is kept as a degraded result. A
 // usage limit is returned as *UsageLimitError.
-func RunResearch(ctx context.Context, agent Agent, req ResearchRequest) (ResearchAnswer, error) {
+func runResearch(ctx context.Context, agent Agent, req ResearchRequest) (ResearchAnswer, error) {
 	ans := ResearchAnswer{Engine: req.Engine, Model: req.Model}
 	inv := researchInvocation(req)
 	call := func(inv Invocation) (*Result, error) {
@@ -186,7 +186,7 @@ func RunResearch(ctx context.Context, agent Agent, req ResearchRequest) (Researc
 	}
 	res, err := call(inv)
 	if err != nil {
-		if _, ok := AsUsageLimit(err); ok {
+		if _, ok := asUsageLimit(err); ok {
 			return ans, err
 		}
 		return ans, fmt.Errorf("research call: %w", err)
@@ -203,7 +203,7 @@ func RunResearch(ctx context.Context, agent Agent, req ResearchRequest) (Researc
 			inv.Prompt += "\n\n## Repair\n\n" + repair
 		}
 		res, err = call(inv)
-		switch _, limited := AsUsageLimit(err); {
+		switch _, limited := asUsageLimit(err); {
 		case limited:
 			return ans, err
 		case err != nil:

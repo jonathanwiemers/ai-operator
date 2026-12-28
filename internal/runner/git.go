@@ -356,9 +356,9 @@ func (m *Mirror) pushArgs(ctx context.Context, skipCI bool, lease, refspec strin
 	return push()
 }
 
-// ErrLeaseRejected is the error of PushWithLease when the branch on the
+// errLeaseRejected is the error of PushWithLease when the branch on the
 // remote is no longer the commit it expected: someone pushed to it.
-var ErrLeaseRejected = errors.New("the branch moved on the remote, the lease was rejected")
+var errLeaseRejected = errors.New("the branch moved on the remote, the lease was rejected")
 
 var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 
@@ -367,7 +367,7 @@ var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 // checkpoints into a step's commit, the only forced push there is. On top
 // of the policy (checkPush) it refuses unless every commit it removes from
 // the branch is a checkpoint. If the branch on the remote is no longer
-// expect, nothing is pushed and the error is ErrLeaseRejected.
+// expect, nothing is pushed and the error is errLeaseRejected.
 func (m *Mirror) PushWithLease(ctx context.Context, branch, expect string, skipCI bool) error {
 	ref := "refs/heads/" + branch
 	if err := m.checkPush(ctx, ref, ref); err != nil {
@@ -388,7 +388,7 @@ func (m *Mirror) PushWithLease(ctx context.Context, branch, expect string, skipC
 	}
 	err = m.pushArgs(ctx, skipCI, "--force-with-lease="+ref+":"+expect, ref+":"+ref)
 	if err != nil && strings.Contains(err.Error(), "stale info") {
-		return fmt.Errorf("%w: %s", ErrLeaseRejected, err.Error())
+		return fmt.Errorf("%w: %s", errLeaseRejected, err.Error())
 	}
 	return err
 }

@@ -142,9 +142,9 @@ func CleanName(name string) string {
 	return s
 }
 
-// LocalName is the file name Fetch writes a link to: the first 8 characters
+// localName is the file name Fetch writes a link to: the first 8 characters
 // of its secret, a dash and its cleaned file name, for example
 // "0123abcd-screenshot.png".
-func LocalName(l Link) string {
+func localName(l Link) string {
 	return CleanName(l.Secret[:min(8, len(l.Secret))] + "-" + CleanName(l.Filename))
 }

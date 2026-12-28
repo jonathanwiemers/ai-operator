@@ -145,7 +145,7 @@ func (jr *JobRun) call(ctx context.Context, job *aiv1.AgentJob) (aiv1.AgentJobSt
 		return report, fmt.Errorf("the job did not finish within %d s", job.Spec.TimeoutSeconds)
 	}
 	err = jobError(engine, inv, res, err)
-	if lim, ok := AsUsageLimit(err); ok {
+	if lim, ok := asUsageLimit(err); ok {
 		until := lim.ResetAt
 		if !until.After(jr.clock()) {
 			until = jr.clock().Add(jobLimitBackoff)

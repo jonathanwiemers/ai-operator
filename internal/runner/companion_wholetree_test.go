@@ -89,7 +89,7 @@ func TestCheckCompanionWholeTree(t *testing.T) {
 				}
 				return
 			}
-			v, ok := AsCompanionViolation(err)
+			v, ok := asCompanionViolation(err)
 			if !ok {
 				t.Fatalf("expected a *CompanionViolation, got %v", err)
 			}
@@ -140,7 +140,7 @@ func TestImplementWholeTreeCompanion(t *testing.T) {
 	t.Run("anywhere", func(t *testing.T) {
 		e := newCompanionEnv(t)
 		setCompanionPaths(t, e, nil)
-		companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+		companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 		rec := &recordedEngine{next: &companionEngine{dir: companionDir, edit: func(dir string) {
 			_ = os.MkdirAll(filepath.Join(dir, "src"), 0o755)
 			_ = os.WriteFile(filepath.Join(dir, "src", "app.go"), []byte("package app\n"), 0o644)
@@ -178,7 +178,7 @@ func TestImplementWholeTreeCompanion(t *testing.T) {
 	t.Run("ci config", func(t *testing.T) {
 		e := newCompanionEnv(t)
 		setCompanionPaths(t, e, nil)
-		companionDir := CompanionDir(filepath.Join(e.tmp, "agent"), "group-infra")
+		companionDir := companionDir(filepath.Join(e.tmp, "agent"), "group-infra")
 		r := newTestRunner(t, e.tmp, e.k8s, e.gl, &companionEngine{dir: companionDir, edit: func(dir string) {
 			_ = os.WriteFile(filepath.Join(dir, ".gitlab-ci.yml"), []byte("stages: []\n"), 0o644)
 		}}, e.task.Name)

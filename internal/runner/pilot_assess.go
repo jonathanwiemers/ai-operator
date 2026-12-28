@@ -61,7 +61,7 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 			if err == nil {
 				sum, err = r.cleanAssessment(spec, &a, limits)
 			}
-			switch _, limited := AsUsageLimit(err); {
+			switch _, limited := asUsageLimit(err); {
 			case limited:
 				return s.fail(err) // the run is deferred and assesses the rest
 			case err != nil:

@@ -336,11 +336,11 @@ func TestIsCommand(t *testing.T) {
 		"":                     false,
 	}
 	for body, want := range cases {
-		if got := IsCommand(gitlab.Note{Body: body, Author: human}, 999, "/agent"); got != want {
-			t.Errorf("IsCommand(%q) = %v, want %v", body, got, want)
+		if got := isCommand(gitlab.Note{Body: body, Author: human}, 999, "/agent"); got != want {
+			t.Errorf("isCommand(%q) = %v, want %v", body, got, want)
 		}
 	}
-	if IsCommand(gitlab.Note{Body: "/agent", System: true, Author: human}, 999, "/agent") {
+	if isCommand(gitlab.Note{Body: "/agent", System: true, Author: human}, 999, "/agent") {
 		t.Error("system notes are never commands")
 	}
 }

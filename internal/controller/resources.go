@@ -73,9 +73,9 @@ const (
 	ServiceAccountMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
 )
 
-// DefaultRunnerResources is used when agents.runnerResources is not set. The
+// defaultRunnerResources is used when agents.runnerResources is not set. The
 // runner only talks to GitLab and Kubernetes and moves git bundles.
-var DefaultRunnerResources = corev1.ResourceRequirements{
+var defaultRunnerResources = corev1.ResourceRequirements{
 	Requests: corev1.ResourceList{
 		corev1.ResourceCPU:    resource.MustParse("50m"),
 		corev1.ResourceMemory: resource.MustParse("128Mi"),
@@ -334,7 +334,7 @@ func runnerResources(agents aiv1.AgentsSpec) corev1.ResourceRequirements {
 	if agents.RunnerResources != nil {
 		return *agents.RunnerResources
 	}
-	return DefaultRunnerResources
+	return defaultRunnerResources
 }
 
 func containerSecurity(readOnlyRoot bool) *corev1.SecurityContext {

@@ -89,7 +89,7 @@ func (r *Runner) runPilot(ctx context.Context, gl gitlab.API, task *aiv1.AgentTa
 	}
 	// A refine needs only its prompt, not the milestone's state.
 	refineErr := r.refinePrompts(ctx, task, spec, out, refines, &st)
-	if _, limited := AsUsageLimit(refineErr); limited {
+	if _, limited := asUsageLimit(refineErr); limited {
 		return out, refineErr
 	}
 	if len(msgs)+len(events) == 0 {
@@ -107,7 +107,7 @@ func (r *Runner) runPilot(ctx context.Context, gl gitlab.API, task *aiv1.AgentTa
 		}
 		// The events' own data is still worth an assessment.
 		aerr := r.assessEvents(ctx, gl, task, spec, project.Status.BotUserID, fmt.Sprintf("(the %s's state could not be read: %v)", what, err), nil, nil, out, events, &st)
-		if _, limited := AsUsageLimit(aerr); limited {
+		if _, limited := asUsageLimit(aerr); limited {
 			return out, aerr
 		}
 		return out, s.fail(err)
@@ -132,7 +132,7 @@ func (r *Runner) runPilot(ctx context.Context, gl gitlab.API, task *aiv1.AgentTa
 			inv.Prompt = prompt
 			s := r.step(ctx, "run pilot", "engine", role.Engine, "model", role.Model, "note", m.NoteID, "resume", inv.Resume != "")
 			a, res, err := invokeAs[PilotAnswer](ctx, r, role, inv, prompt, &out.CostUSD)
-			switch _, limited := AsUsageLimit(err); {
+			switch _, limited := asUsageLimit(err); {
 			case limited:
 				return out, s.fail(err) // the run is deferred and answers the rest
 			case err != nil:
@@ -170,7 +170,7 @@ func (r *Runner) runPilot(ctx context.Context, gl gitlab.API, task *aiv1.AgentTa
 	}
 	err = r.assessEvents(ctx, gl, task, spec, project.Status.BotUserID, state, stateOf, factsOf, out, events, &st)
 	out.Summary = fmt.Sprintf("answered %d messages, assessed %d events, refined %d answers", len(msgs), len(events), len(refines))
-	if _, limited := AsUsageLimit(err); limited || failed == nil {
+	if _, limited := asUsageLimit(err); limited || failed == nil {
 		return out, err
 	}
 	return out, failed

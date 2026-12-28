@@ -215,7 +215,7 @@ func (r *Runner) checkCompanion(ctx context.Context, c *companionTree) error {
 		return s.fail(fmt.Errorf("companion %s: its allowed paths do not compile: %w", c.spec.Project, err))
 	}
 	if err := c.mirror.CheckCompanion(ctx, c.base, head, paths, companionMaxBytes); err != nil {
-		if v, ok := AsCompanionViolation(err); ok {
+		if v, ok := asCompanionViolation(err); ok {
 			r.log().Info("companion change refused", "project", c.spec.Project, "path", v.Path, "reason", v.Reason, "commit", v.Commit)
 		}
 		return s.fail(fmt.Errorf("companion %s: %w", c.spec.Project, err))
@@ -274,7 +274,7 @@ func (r *Runner) commitCompanions(ctx context.Context, cs []*companionTree, mess
 
 // agentWorkspaceRoot is the agent container's workspace mount
 // (controller.WorkspaceMountPath): the prompt names the companion checkout
-// as the agent sees it, CompanionDir(agentWorkspaceRoot, slug).
+// as the agent sees it, companionDir(agentWorkspaceRoot, slug).
 const agentWorkspaceRoot = "/workspace"
 
 // companionPrompt is the "Companion repository" section of the
@@ -295,7 +295,7 @@ func companionPrompt(cs []*companionTree) string {
 		"Edit each in its checkout, next to this repository.\n\n", inlineCodeList(projects))
 	for _, c := range cs {
 		fmt.Fprintf(&b, "### Companion `%s`\n\n", c.spec.Project)
-		fmt.Fprintf(&b, "Its checkout is `%s`, on the branch `%s`.\n\n", CompanionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
+		fmt.Fprintf(&b, "Its checkout is `%s`, on the branch `%s`.\n\n", companionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
 		companionRules(&b, c, "no repository")
 	}
 	b.WriteString("Each companion's merge request lands only after the change in this repository is merged and released, " +
@@ -311,7 +311,7 @@ func oneCompanionPrompt(c *companionTree) string {
 	b.WriteString("## Companion repository\n\n")
 	fmt.Fprintf(&b, "This issue also changes the companion repository `%s`, in this run and this session. "+
 		"Its checkout is `%s`, on the branch `%s`; edit it there, next to this repository.\n\n",
-		c.spec.Project, CompanionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
+		c.spec.Project, companionDir(agentWorkspaceRoot, c.slug), c.spec.Branch)
 	companionRules(&b, c, "neither repository")
 	b.WriteString("The companion's merge request lands only after the change in this repository is merged and released, " +
 		"so the companion change may rely on it.\n\n")

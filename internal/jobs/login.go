@@ -21,11 +21,11 @@ import (
 
 // The two ways a login fails. Neither says why: the reason is in the log.
 var (
-	// ErrUnauthorized is a token that belongs to no client (401).
-	ErrUnauthorized = errors.New("jobs: not authorised")
-	// ErrProviderUnavailable is an OIDC provider that cannot be asked right
+	// errUnauthorized is a token that belongs to no client (401).
+	errUnauthorized = errors.New("jobs: not authorised")
+	// errProviderUnavailable is an OIDC provider that cannot be asked right
 	// now (503): the same token may work later.
-	ErrProviderUnavailable = errors.New("jobs: provider unavailable")
+	errProviderUnavailable = errors.New("jobs: provider unavailable")
 )
 
 const (
@@ -87,7 +87,7 @@ func NewLogin(registry *Config, secrets client.Reader, hc *http.Client, log logr
 }
 
 // Client returns the registered client the bearer token belongs to, or
-// ErrUnauthorized or ErrProviderUnavailable.
+// errUnauthorized or errProviderUnavailable.
 //
 // The token ends here. An access token changes while a job lives on, so
 // nothing about a job may depend on it: the result is the client as
@@ -107,7 +107,7 @@ func (l *Login) Client(ctx context.Context, token string) (Client, error) {
 		}
 	}
 	l.log.Info("Job client login refused", "reason", "no client has this login")
-	return Client{}, ErrUnauthorized
+	return Client{}, errUnauthorized
 }
 
 // byFixedToken compares the token with the Secrets of all clients that have
@@ -145,7 +145,7 @@ func (l *Login) byFixedToken(ctx context.Context, token string) (Client, bool, e
 	}
 	// Different Secrets with the same value: nobody can tell who is asking.
 	l.log.Info("Job client login refused: two clients have the same fixed token", "client", matches[0].Name, "other", matches[1].Name)
-	return Client{}, false, ErrUnauthorized
+	return Client{}, false, errUnauthorized
 }
 
 // unverifiedAccount reads iss and sub from a JWT without checking anything.
@@ -176,9 +176,9 @@ func (l *Login) verify(ctx context.Context, c Client, token string) error {
 	refuse := func(reason string) error {
 		l.log.Info("Job client login refused", "client", c.Name, "issuer", c.OIDC.Issuer, "reason", reason)
 		if reason == reasonUnavailable {
-			return ErrProviderUnavailable
+			return errProviderUnavailable
 		}
-		return ErrUnauthorized
+		return errUnauthorized
 	}
 	p := l.issuers[c.OIDC.Issuer].discover(ctx, l.now)
 	if p == nil {

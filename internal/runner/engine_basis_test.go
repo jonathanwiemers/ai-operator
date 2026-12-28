@@ -306,7 +306,7 @@ func rawResults(t *testing.T, path string) []*Result {
 		if err := json.Unmarshal([]byte(raw), &l); err != nil || l.Type != "result" {
 			continue
 		}
-		res, err := ParseResult([]byte(raw))
+		res, err := parseResult([]byte(raw))
 		if err != nil || res.CallUsage == nil {
 			t.Fatalf("result line %d: %v, CallUsage %v", len(out), err, res)
 		}

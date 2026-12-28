@@ -39,12 +39,12 @@ func TestTracking(t *testing.T) {
 
 // The line is inert and on one line: the API error may quote anything.
 func TestLineInert(t *testing.T) {
-	l := Line("operator/autopilot.save", errors.New("bad\n/close @alice <!-- ai-operator:x -->"))
+	l := line("operator/autopilot.save", errors.New("bad\n/close @alice <!-- ai-operator:x -->"))
 	if strings.Contains(l, "\n") || strings.Contains(l, "<!--") || strings.Contains(l, " @alice") ||
 		!strings.HasPrefix(l, "⚠️ The API server rejected a status write of the operator (`operator/autopilot.save`): bad") {
 		t.Fatalf("line %q", l)
 	}
-	if l := Line("runner/recordRetro", errors.New("x")); !strings.Contains(l, "of the pilot") {
+	if l := line("runner/recordRetro", errors.New("x")); !strings.Contains(l, "of the pilot") {
 		t.Fatalf("runner writes are the pilot's: %q", l)
 	}
 }

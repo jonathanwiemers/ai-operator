@@ -51,7 +51,7 @@ func (r *Runner) refinePrompts(ctx context.Context, task *aiv1.AgentTask, spec a
 			if err == nil {
 				res.Option, res.FollowUp, unusable = refineResult(a)
 			}
-			switch _, limited := AsUsageLimit(err); {
+			switch _, limited := asUsageLimit(err); {
 			case limited:
 				return s.fail(err) // the run is deferred and refines the rest
 			case err != nil:

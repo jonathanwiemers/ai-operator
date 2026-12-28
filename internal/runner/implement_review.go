@@ -101,7 +101,7 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 		if res != nil {
 			out.CostUSD += res.CostUSD
 		}
-		if _, limited := AsUsageLimit(err); limited {
+		if _, limited := asUsageLimit(err); limited {
 			// Keep what is done: publish it with the open findings instead
 			// of throwing the work away until the limit resets.
 			run.reviewNotes = append(run.reviewNotes, "fix round skipped: "+err.Error())
@@ -223,7 +223,7 @@ func (r *Runner) review(ctx context.Context, spec aiv1.ReviewSpec, issue *gitlab
 // the reset, if known), an outage, or anything else.
 func reviewErrorOf(reviewer aiv1.ReviewerKind, err error) aiv1.ReviewError {
 	e := aiv1.ReviewError{Reviewer: reviewer, Kind: aiv1.ReviewErrorOther}
-	switch lim, ok := AsUsageLimit(err); {
+	switch lim, ok := asUsageLimit(err); {
 	case ok:
 		e.Kind, e.Engine = aiv1.ReviewErrorUsageLimit, lim.Engine
 		if !lim.ResetAt.IsZero() {

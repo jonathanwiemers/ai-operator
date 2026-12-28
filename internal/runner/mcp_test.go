@@ -221,7 +221,7 @@ func TestMCPConfigRefused(t *testing.T) {
 // TestParseResultErrors: an errors field of another shape leaves the result
 // readable.
 func TestParseResultErrors(t *testing.T) {
-	res, err := ParseResult([]byte(`{"type":"result","subtype":"error_x","errors":[{"message":"m"}],"total_cost_usd":0.5}`))
+	res, err := parseResult([]byte(`{"type":"result","subtype":"error_x","errors":[{"message":"m"}],"total_cost_usd":0.5}`))
 	if err != nil || res.Subtype != "error_x" || res.CostUSD != 0.5 {
 		t.Fatalf("%+v, %v", res, err)
 	}

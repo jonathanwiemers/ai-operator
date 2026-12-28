@@ -80,15 +80,15 @@ func Report(ctx context.Context, c client.Client, gl gitlab.API, glProject strin
 	if !added || gl == nil || tracking == 0 {
 		return nil
 	}
-	if _, nerr := gl.CreateIssueNote(ctx, glProject, tracking, Line(source, err)); nerr != nil {
+	if _, nerr := gl.CreateIssueNote(ctx, glProject, tracking, line(source, err)); nerr != nil {
 		return fmt.Errorf("posting the rejected status write of %s on #%d: %w", source, tracking, nerr)
 	}
 	return nil
 }
 
-// Line is the tracking issue's line for a rejected write, inert and on
+// line is the tracking issue's line for a rejected write, inert and on
 // one line.
-func Line(source string, err error) string {
+func line(source string, err error) string {
 	who := "operator"
 	if strings.HasPrefix(source, "runner/") {
 		who = "pilot"

@@ -43,10 +43,10 @@ const (
 	StageBlocked Stage = "blocked"
 )
 
-// StageOf derives a task's stage from its status at now. ciWindow is how
+// stageOf derives a task's stage from its status at now. ciWindow is how
 // long a push waits for its pipeline to be followed (see ciWindow), zero
 // for projects without the CI loop.
-func StageOf(t *aiv1.AgentTask, ciWindow time.Duration, now time.Time) Stage {
+func stageOf(t *aiv1.AgentTask, ciWindow time.Duration, now time.Time) Stage {
 	if t.Status.Phase == aiv1.TaskPhaseBlocked {
 		return StageBlocked
 	}
@@ -296,7 +296,7 @@ func taskView(t *aiv1.AgentTask, p *aiv1.AgentProject, now time.Time) Task {
 		Autopilot:  t.Spec.Autopilot,
 		RunRequest: t.Spec.RunRequest,
 		RunPending: t.RunPending(),
-		Stage:      StageOf(t, ciWindow(p), now),
+		Stage:      stageOf(t, ciWindow(p), now),
 		CreatedAt:  t.CreationTimestamp,
 		Status:     t.Status,
 		Companions: taskCompanions(t, p),
@@ -350,7 +350,7 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 	var cost float64
 	for i := range tasks {
 		t := &tasks[i]
-		s.Stages[StageOf(t, ciWindow(p), now)]++
+		s.Stages[stageOf(t, ciWindow(p), now)]++
 		cost += aiv1.CostOf(t.Status.Run.CostUSD)
 		if at := t.Status.Run.LastActivityTime; at != nil && (s.LastActivityAt == nil || at.After(s.LastActivityAt.Time)) {
 			s.LastActivityAt = at

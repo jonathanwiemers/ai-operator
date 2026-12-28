@@ -108,13 +108,13 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Parse(b)
+	return parse(b)
 }
 
-// Parse parses a clients file, see Load. It reports all invalid values of the
+// parse parses a clients file, see Load. It reports all invalid values of the
 // file together, each with its client and field; a file of the wrong shape (an
 // unknown key, a number where text belongs) fails before that, in the decoder.
-func Parse(b []byte) (*Config, error) {
+func parse(b []byte) (*Config, error) {
 	var file struct {
 		Clients []fileClient `json:"clients"`
 	}

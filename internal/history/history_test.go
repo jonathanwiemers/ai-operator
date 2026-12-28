@@ -321,7 +321,7 @@ func keys(cs []store.Call) []string {
 func TestCallsOfAnUpdate(t *testing.T) {
 	old := task("1", withCalls(1, 2))
 	cur := task("2", withCalls(1, 5))
-	got := Calls(old, cur)
+	got := calls(old, cur)
 	if want := []string{"call/u1/3", "call/u1/4", "call/u1/5"}; !slices.Equal(keys(got), want) {
 		t.Fatalf("keys = %v, want %v", keys(got), want)
 	}
@@ -336,20 +336,20 @@ func TestCallsOfAnUpdate(t *testing.T) {
 	}
 	// Calls trimmed from the front of the list are not new.
 	trimmed := task("3", withCalls(4, 6))
-	if got := keys(Calls(cur, trimmed)); !slices.Equal(got, []string{"call/u1/6"}) {
+	if got := keys(calls(cur, trimmed)); !slices.Equal(got, []string{"call/u1/6"}) {
 		t.Errorf("after trimming: %v, want call/u1/6", got)
 	}
-	if got := Calls(cur, cur); len(got) != 0 {
+	if got := calls(cur, cur); len(got) != 0 {
 		t.Errorf("no change: %v", keys(got))
 	}
 }
 
 func TestCallsOfAnAdd(t *testing.T) {
-	got := Calls(nil, task("1", withCalls(7, 9)))
+	got := calls(nil, task("1", withCalls(7, 9)))
 	if want := []string{"call/u1/7", "call/u1/8", "call/u1/9"}; !slices.Equal(keys(got), want) {
 		t.Errorf("keys = %v, want %v", keys(got), want)
 	}
-	if got := Calls(nil, task("1", nil)); len(got) != 0 {
+	if got := calls(nil, task("1", nil)); len(got) != 0 {
 		t.Errorf("task without calls: %v", keys(got))
 	}
 }
@@ -367,7 +367,7 @@ func TestCallsCostAndDetail(t *testing.T) {
 				Models: []aiv1.CallModelUsage{{Model: "claude-opus-5-5", OutputTokens: 9, CostUSD: "1.2500"}, {Model: "claude-haiku-5-5"}}},
 		}
 	})
-	got := Calls(nil, cur)
+	got := calls(nil, cur)
 	if len(got) != 4 {
 		t.Fatalf("calls = %v", keys(got))
 	}
@@ -410,7 +410,7 @@ func TestRecorderEstimatesUnknownCosts(t *testing.T) {
 	r := NewRecorder(nil, time.Hour, clock.RealClock{}, testLogger(t))
 	r.Pricing = prices
 	r.started.Store(true)
-	for _, c := range Calls(nil, cur) {
+	for _, c := range calls(nil, cur) {
 		r.RecordCall(c)
 	}
 	close(r.calls)
@@ -493,7 +493,7 @@ func TestCallsAreWrittenOnce(t *testing.T) {
 	r := NewRecorder(readyDB{s}, time.Hour, clock.RealClock{}, testLogger(t))
 	r.started.Store(true)
 	for range 2 {
-		for _, c := range Calls(old, cur) {
+		for _, c := range calls(old, cur) {
 			r.RecordCall(c)
 		}
 	}
@@ -519,7 +519,7 @@ func TestCallsAreWrittenOnce(t *testing.T) {
 
 	// The restarted operator's recorder writes the calls of every task.
 	other := task("1", func(t *aiv1.AgentTask) { t.UID = "u2"; withCalls(1, 1)(t) })
-	all := append(Calls(nil, cur), Calls(nil, other)...)
+	all := append(calls(nil, cur), calls(nil, other)...)
 	r.existing = func(context.Context) ([]store.Call, error) { return all, nil }
 	r.writeExisting(ctx)
 	for i := range all {
@@ -528,7 +528,7 @@ func TestCallsAreWrittenOnce(t *testing.T) {
 	if n := written(all); n != 0 {
 		t.Errorf("%d calls were missing after the start, want all 6 written", n)
 	}
-	if n := written(Calls(nil, task("4", withCalls(6, 6)))); n != 1 {
+	if n := written(calls(nil, task("4", withCalls(6, 6)))); n != 1 {
 		t.Errorf("a new call wrote %d rows, want 1", n)
 	}
 }
@@ -819,7 +819,7 @@ func TestDifferCheckpoints(t *testing.T) {
 		t.Errorf("a checkpoint without a time is at the update: %v", es[0].At)
 	}
 	// An add (start, resync) yields the same keys, so the store keeps one each.
-	if got := kinds(Checkpoints(nil, withCps("4", lost, budget), now)); !slices.Equal(got,
+	if got := kinds(checkpoints(nil, withCps("4", lost, budget), now)); !slices.Equal(got,
 		[]string{"checkpoint task/u1/checkpoint/2/aaaaaaaaaa", "checkpoint task/u1/checkpoint/4/bbbbbbbbbb"}) {
 		t.Errorf("add: %v", got)
 	}
@@ -838,10 +838,10 @@ func TestCheckpointEventsAreWrittenOnce(t *testing.T) {
 		t.Status.Run.RunCheckpoints = []aiv1.RunCheckpoint{{Reason: "pod-lost", SHA: "aaaaaaaaaa", Run: 2, At: metav1.Time{Time: now}}}
 	})
 	r := NewRecorder(readyDB{s}, time.Hour, clock.RealClock{}, testLogger(t))
-	r.existingEvents = func(context.Context) ([]store.Event, error) { return Checkpoints(nil, cur, now), nil }
+	r.existingEvents = func(context.Context) ([]store.Event, error) { return checkpoints(nil, cur, now), nil }
 	r.writeExistingEvents(ctx)
 	r.writeExistingEvents(ctx)
-	es := Checkpoints(nil, cur, now)
+	es := checkpoints(nil, cur, now)
 	r.prepareEvent(&es[0])
 	if !es[0].ExpiresAt.Equal(now.Add(time.Hour)) {
 		t.Errorf("expires at %v, want an hour after the push", es[0].ExpiresAt)

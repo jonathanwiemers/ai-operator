@@ -357,7 +357,7 @@ func TestAllowedPushEndpoint(t *testing.T) {
 		{"https://fcm.googleapis.com/%zz", false},
 	}
 	for _, c := range cases {
-		if got := allowedPushEndpoint(c.endpoint, DefaultPushHosts); got != c.want {
+		if got := allowedPushEndpoint(c.endpoint, defaultPushHosts); got != c.want {
 			t.Errorf("allowedPushEndpoint(%q) = %v, want %v", c.endpoint, got, c.want)
 		}
 	}

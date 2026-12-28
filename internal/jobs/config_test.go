@@ -46,7 +46,7 @@ func TestLoadExample(t *testing.T) {
 		MaxTimeout:     15 * time.Minute,
 		MaxConcurrent:  2,
 	}
-	if c, err := Parse([]byte(edit(t, "callbackHosts", "webSearch: true\n    callbackHosts: [paintbox.example.com]"))); err != nil || !c.Clients[0].WebSearch {
+	if c, err := parse([]byte(edit(t, "callbackHosts", "webSearch: true\n    callbackHosts: [paintbox.example.com]"))); err != nil || !c.Clients[0].WebSearch {
 		t.Errorf("webSearch: true is not read: %+v, %v", c, err)
 	}
 	if got, ok := c.Client("paintbox"); !ok || !reflect.DeepEqual(got, want) {
@@ -94,7 +94,7 @@ func TestParseAccepts(t *testing.T) {
 		"longest timeout":   {"maxTimeout", "maxTimeout: 24h"},
 		"longest name":      {"name", "name: " + strings.Repeat("a", 30)},
 	} {
-		if _, err := Parse([]byte(edit(t, tc.field, tc.line))); err != nil {
+		if _, err := parse([]byte(edit(t, tc.field, tc.line))); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -152,7 +152,7 @@ func TestParseRefuses(t *testing.T) {
 		"wildcard callback":     {"callbackHosts", `callbackHosts: ["*.example.com"]`, paintbox + `callbackHosts: "*.example.com" is not an exact host name`},
 		"wildcard MCP, exactly": {"mcpHosts", `mcpHosts: ["*.example.com"]`, paintbox + `mcpHosts: "*.example.com" is not an exact host name`},
 	} {
-		c, err := Parse([]byte(edit(t, tc.field, tc.line)))
+		c, err := parse([]byte(edit(t, tc.field, tc.line)))
 		if err == nil || c != nil || !strings.HasPrefix(err.Error(), "jobs: ") || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: error %v, want %q", name, err, tc.want)
 		}
@@ -161,11 +161,11 @@ func TestParseRefuses(t *testing.T) {
 		}
 	}
 	for _, file := range []string{"", "clients: []", "clients:"} {
-		if _, err := Parse([]byte(file)); err == nil || !strings.Contains(err.Error(), "at least one client") {
+		if _, err := parse([]byte(file)); err == nil || !strings.Contains(err.Error(), "at least one client") {
 			t.Errorf("file %q: error %v", file, err)
 		}
 	}
-	if _, err := Parse([]byte(example + "enabled: true\n")); err == nil || !strings.Contains(err.Error(), "enabled") {
+	if _, err := parse([]byte(example + "enabled: true\n")); err == nil || !strings.Contains(err.Error(), "enabled") {
 		t.Errorf("unknown key: error %v", err)
 	}
 }
@@ -200,7 +200,7 @@ func TestParseRefusesSharedLogins(t *testing.T) {
 		"other issuer":   {login, strings.Replace(login, "login.", "id.", 1), ""},
 	} {
 		second := strings.Replace(edit(t, "tokenSecret", tc.second), "name: paintbox\n", "name: gallery\n", 1)
-		_, err := Parse([]byte(edit(t, "tokenSecret", tc.first) + strings.TrimPrefix(second, "clients:\n")))
+		_, err := parse([]byte(edit(t, "tokenSecret", tc.first) + strings.TrimPrefix(second, "clients:\n")))
 		want := `jobs: client "gallery": ` + tc.want
 		if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != want) {
 			t.Errorf("%s: error %v, want %q", name, err, tc.want)
@@ -211,7 +211,7 @@ func TestParseRefusesSharedLogins(t *testing.T) {
 // All errors of a file come together, each with its client.
 func TestParseReportsAllErrors(t *testing.T) {
 	second := strings.TrimPrefix(example, "clients:\n")
-	_, err := Parse([]byte(strings.Replace(edit(t, "maxCostUSD", `maxCostUSD: "0"`), "15m", "2d", 1) + second +
+	_, err := parse([]byte(strings.Replace(edit(t, "maxCostUSD", `maxCostUSD: "0"`), "15m", "2d", 1) + second +
 		strings.Replace(strings.Replace(second, "paintbox", "gallery", 1), "maxConcurrent: 2", "maxConcurrent: -1", 1)))
 	if err == nil {
 		t.Fatal("no error")
