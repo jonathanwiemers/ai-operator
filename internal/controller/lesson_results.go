@@ -75,6 +75,13 @@ func lessonResult(ctx context.Context, s *store.Store, l store.Lesson, now time.
 	var verdict lessons.Verdict
 	if res.LiveAt != nil {
 		end := res.LiveAt.Add(lessons.ResultFor)
+		undone, err := lessonUndone(ctx, s, l, now)
+		if err != nil {
+			return res, err
+		}
+		if undone != nil && undone.Before(end) {
+			end = *undone
+		}
 		span.End = &end
 		if !now.Before(end) {
 			res.FinalAt = &end
@@ -122,6 +129,19 @@ func lessonLife(ctx context.Context, s *store.Store, l store.Lesson, now time.Ti
 		live = landed
 	}
 	return landed, live, nil
+}
+
+// lessonUndone returns when the issue that takes the lesson back landed, nil
+// without one or until then.
+func lessonUndone(ctx context.Context, s *store.Store, l store.Lesson, now time.Time) (*time.Time, error) {
+	if l.UndoIID == 0 {
+		return nil, nil
+	}
+	at, err := s.LessonLanded(ctx, store.ProjectKey{Namespace: l.UndoNamespace, Name: l.UndoProject}, l.UndoIID, now)
+	if err != nil {
+		return nil, fmt.Errorf("reading the landing of its undo: %w", err)
+	}
+	return at, nil
 }
 
 // countLessonJobs counts the merged issues of the lesson's own project in

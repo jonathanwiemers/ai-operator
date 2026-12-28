@@ -184,10 +184,11 @@ func parseVersion(base string) (int64, error) {
 }
 
 // lessonDecisionColumns are the columns of lesson_proposals the reader may
-// update: an owner decides a proposal in the Desk, but nobody there changes
-// what it says.
+// update: an owner decides a proposal in the Desk and undoes a lesson, but
+// nobody there changes what it says or how it did.
 const lessonDecisionColumns = "state, decided_by, decided_at, reason, baseline, " +
-	"issue_url, issue_namespace, issue_project, issue_iid"
+	"issue_url, issue_namespace, issue_project, issue_iid, " +
+	"undo_by, undo_at, undo_url, undo_namespace, undo_project, undo_iid"
 
 // grant gives the reader and the writers their rights in the current schema,
 // now and, by default privileges, on tables the owner creates later. Role

@@ -160,6 +160,45 @@ func TestLessonFinal(t *testing.T) {
 	}
 }
 
+// TestLessonUndoLanded: the count stops when the undo issue lands.
+func TestLessonUndoLanded(t *testing.T) {
+	e := newLessonsEnv(t)
+	operator := store.ProjectKey{Namespace: "ops", Name: "operator"}
+	e.issues(1, 60, t0.AddDate(0, 0, -3), fiveJobs[0])
+	id := e.propose(aiv1.LessonTargetRepo, []string{"CLAUDE.md"}, fiveJobs)
+	e.accept(id, shopKey)
+	e.event(shopKey, 500, "merged", t0, nil)
+	e.issues(100, 10, t0.Add(time.Hour), fiveJobs...)
+	before, after := lessons.Tally{Cases: 1, Total: 60}, lessons.Tally{Cases: 5, Total: 10}
+	hour := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Hour) }
+	e.check("worse", id, hour(2), lessons.GotWorse, before, after)
+
+	if _, err := e.s.ClaimLessonUndo(e.ctx, shopKey, id, "ada", e.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.SetLessonUndo(e.ctx, shopKey, id, store.LessonIssue{URL: "https://gitlab.example/i/600", Project: operator, IID: 600}); err != nil {
+		t.Fatal(err)
+	}
+	// The same number in the lesson's own project is another issue.
+	e.event(shopKey, 600, "merged", hour(2), nil)
+	if l, _ := e.check("not landed", id, hour(3), lessons.GotWorse, before, after); l.FinalAt != nil {
+		t.Fatalf("final at %v before the undo landed", l.FinalAt)
+	}
+	landed := hour(3).Add(time.Minute)
+	e.event(operator, 600, "merged", landed, nil)
+	e.issues(200, 100, landed.Add(time.Minute))
+	final, _ := e.check("landed", id, hour(5), lessons.GotWorse, before, after)
+	if !isAt(final.FinalAt, landed) {
+		t.Fatalf("final at %v, want %v", final.FinalAt, landed)
+	}
+	e.issues(300, 100, landed.Add(time.Hour))
+	e.now = hour(48)
+	e.reconcile()
+	if got := e.lesson(id); !reflect.DeepEqual(got, final) {
+		t.Fatalf("changed after the undo:\n%+v\nwant\n%+v", got, final)
+	}
+}
+
 // restart is a start of the operator with these built-in prompts.
 func (e *lessonsEnv) restart(prompts map[string]string) {
 	e.r.BuiltInPrompts, e.r.promptsRecorded = prompts, false

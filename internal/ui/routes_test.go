@@ -194,6 +194,11 @@ func (f *storeSpy) LessonChanges(_ context.Context, spans []store.LessonSpan) (m
 	return nil, nil
 }
 
+// LessonMarked asks by the ids of rows that were read for the projects.
+func (f *storeSpy) LessonMarked(context.Context, []int64) (map[int64][]store.LessonEvidence, error) {
+	return nil, nil
+}
+
 func (f *storeSpy) LessonRunCosts(_ context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error) {
 	f.ask(slices.Collect(maps.Keys(since))...)
 	return nil, nil

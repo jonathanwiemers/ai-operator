@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -132,6 +133,44 @@ func TestSaveLessonMarks(t *testing.T) {
 	}
 	exec(t, s.Pool(), "DELETE FROM lesson_proposals WHERE id = $1", ids["a"])
 	wantMilestones(t, "lesson deleted", "b 2: 12-23: ")
+}
+
+// TestLessonMarked: the Desk's login reads the marks of the asked lessons, an
+// item of several milestones and runs once.
+func TestLessonMarked(t *testing.T) {
+	s := storetest.New(t)
+	ids := addLessons(t, s, shop, lessonNow, "a", "many", "none", "not asked")
+	at := func(day int, ref string, e store.MarkedEvidence, issues ...int64) store.MarkedEvidence {
+		e.At, e.Ref, e.Issues = lessonDay(day), ref, issues
+		return e
+	}
+	many := store.LessonMarks{Lesson: ids["many"]}
+	for i := range 25 {
+		many.Evidence = append(many.Evidence, at(i, "E1", marked("finding", fmt.Sprintf("m%02d", i), 1)))
+	}
+	for _, marks := range [][]store.LessonMarks{
+		{{Lesson: ids["a"], Evidence: []store.MarkedEvidence{at(1, "E1", marked("finding", "Missing test", 1, 2), 11, 12), at(2, "E2", marked("prompt", "Why?", 2))}},
+			many, {Lesson: ids["none"]}, {Lesson: ids["not asked"], Evidence: []store.MarkedEvidence{marked("finding", "x", 1)}}},
+		{{Lesson: ids["a"], Evidence: []store.MarkedEvidence{at(3, "E7", marked("finding", "missing TEST", 2, 3), 12, 13)}}},
+	} {
+		if err := s.SaveLessonMarks(t.Context(), shop, marks, lessonDay(-90), lessonNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := asReader(t, s).LessonMarked(t.Context(), []int64{ids["a"], ids["many"], ids["none"]})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("LessonMarked = %+v, %v", got, err)
+	}
+	want := []store.LessonEvidence{
+		{Ref: "E7", Kind: "finding", Text: "missing TEST", Milestones: []int64{1, 2, 3}, Issues: []int64{11, 12, 13}},
+		{Ref: "E2", Kind: "prompt", Text: "Why?", Milestones: []int64{2}, Issues: []int64{}},
+	}
+	if !reflect.DeepEqual(got[ids["a"]], want) {
+		t.Errorf("marked %+v, want %+v", got[ids["a"]], want)
+	}
+	if m := got[ids["many"]]; len(m) != 20 || m[0].Text != "m24" || m[19].Text != "m05" {
+		t.Errorf("many: %+v", m)
+	}
 }
 
 // TestLessonMilestonesCited: a cited milestone is a case without a mark, once

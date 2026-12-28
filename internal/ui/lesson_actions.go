@@ -71,13 +71,17 @@ func lessonsOwner(w http.ResponseWriter, r *http.Request, ap *aiv1.AgentProject,
 	return false
 }
 
-// lessonError answers a failed read or decision of a proposal.
+// lessonError answers a failed read, decision or undo of a proposal.
 func (s *Server) lessonError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		notFound(w)
 	case errors.Is(err, store.ErrLessonDecided):
 		writeError(w, http.StatusConflict, "the proposal is already decided")
+	case errors.Is(err, store.ErrLessonNotWorse):
+		writeError(w, http.StatusConflict, "only a lesson that got worse can be undone")
+	case errors.Is(err, store.ErrLessonUndone):
+		writeError(w, http.StatusConflict, "the lesson already has an undo issue, or one is being opened")
 	default:
 		s.internalError(w, err)
 	}

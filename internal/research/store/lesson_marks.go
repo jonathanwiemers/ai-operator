@@ -102,3 +102,43 @@ func (s *Store) LessonMilestones(ctx context.Context, l Lesson, now time.Time) (
 		ORDER BY m.started_at, m.iid`, l.Namespace, l.Project, l.ID, cited, now)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[LessonMilestone])
 }
+
+// maxLessonMarks is how many marked items LessonMarked returns per lesson.
+const maxLessonMarks = 20
+
+// LessonMarked returns the evidence the runs marked for the lessons, by
+// lesson: newest first, at most 20 each. Items of the same kind and text,
+// compared without case, are one: the newest, with the milestones and issues
+// of all of them. A lesson without a mark is not in it.
+func (s *Store) LessonMarked(ctx context.Context, lessons []int64) (map[int64][]LessonEvidence, error) {
+	if len(lessons) == 0 {
+		return nil, nil
+	}
+	rows, _ := s.pool.Query(ctx, `WITH marks AS (
+			SELECT m.lesson_id, m.milestone_iid, e.item, (e.item->>'at')::timestamptz AS at, i.iid AS issue
+			FROM lesson_milestones m CROSS JOIN jsonb_array_elements(m.evidence) AS e (item)
+				LEFT JOIN LATERAL jsonb_array_elements_text(
+					CASE jsonb_typeof(e.item->'issues') WHEN 'array' THEN e.item->'issues' ELSE '[]' END) AS i (iid) ON true
+			WHERE m.lesson_id = ANY($1)
+		), items AS (
+			SELECT lesson_id, (array_agg(item ORDER BY at DESC, milestone_iid DESC))[1] AS item, max(at) AS at,
+				array_agg(DISTINCT milestone_iid) AS milestones,
+				coalesce(array_agg(DISTINCT issue::bigint) FILTER (WHERE issue IS NOT NULL), '{}') AS issues
+			FROM marks GROUP BY lesson_id, item->>'kind', lower(item->>'text')
+		), ranked AS (
+			SELECT *, row_number() OVER (PARTITION BY lesson_id ORDER BY at DESC, item->>'kind', item->>'text') AS n FROM items
+		)
+		SELECT lesson_id, item->>'ref', item->>'kind', item->>'text', milestones, issues
+		FROM ranked WHERE n <= $2 ORDER BY lesson_id, n`, lessons, maxLessonMarks)
+	out := map[int64][]LessonEvidence{}
+	for rows.Next() {
+		var id int64
+		var e LessonEvidence // new slices for each row
+		if err := rows.Scan(&id, &e.Ref, &e.Kind, &e.Text, &e.Milestones, &e.Issues); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[id] = append(out[id], e)
+	}
+	return out, rows.Err()
+}

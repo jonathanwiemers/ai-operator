@@ -819,6 +819,16 @@ export interface LessonRow {
    * lesson was live until its end or now; absent until it is live.
    */
   changed?: LessonChanged;
+  /**
+   * Undo is the issue that takes a lesson back that got worse, absent until
+   * it is created.
+   */
+  undo?: LessonIssue;
+  /**
+   * Marked is the evidence the weekly runs marked as the lesson's problem,
+   * newest first, at most 20; absent without any.
+   */
+  marked?: LessonEvidence[];
 }
 /**
  * LessonChanged are the oldest changes, at most 10, and how many more there
@@ -877,7 +887,8 @@ export interface LessonWeek extends LessonTally {
   week: string;
 }
 /**
- * LessonEvidence is one item of the digest a proposal cites.
+ * LessonEvidence is one item of a digest: one a proposal cites, or one a later
+ * run marked, with the Ref it had there.
  */
 export interface LessonEvidence {
   ref: string;
@@ -894,7 +905,7 @@ export interface LessonLink {
   webURL: string;
 }
 /**
- * LessonIssue is the issue of an accepted proposal. Namespace and Project
+ * LessonIssue is the issue of an accepted proposal, or its undo. Namespace and Project
  * name its AgentProject, absent when the caller may not see that one.
  */
 export interface LessonIssue {
@@ -904,7 +915,7 @@ export interface LessonIssue {
   project?: string;
 }
 /**
- * LessonAccepted is POST .../lessons/{id}/accept: the issue it opened, and
+ * LessonAccepted is POST .../lessons/{id}/accept and .../undo: the issue it opened, and
  * whether the loose issues queue of its project takes it.
  */
 export interface LessonAccepted {

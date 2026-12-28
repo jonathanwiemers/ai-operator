@@ -28,6 +28,8 @@ type fakeLessons struct {
 	figure  store.LessonFigure
 	changes map[int64]store.LessonChanges
 	spans   []store.LessonSpan // asked for
+	marked  map[int64][]store.LessonEvidence
+	asked   [][]int64 // the lessons whose marks were asked for, per query
 	costs   map[store.ProjectKey]float64
 	runs    map[store.ProjectKey]time.Time // asked for
 	from    []time.Time                    // of the figures asked for
@@ -85,6 +87,11 @@ func (f *fakeLessons) LessonNumbers(_ context.Context, projects []store.ProjectK
 func (f *fakeLessons) LessonChanges(_ context.Context, spans []store.LessonSpan) (map[int64]store.LessonChanges, error) {
 	f.spans = spans
 	return f.changes, f.err
+}
+
+func (f *fakeLessons) LessonMarked(_ context.Context, lessons []int64) (map[int64][]store.LessonEvidence, error) {
+	f.asked = append(f.asked, lessons)
+	return f.marked, f.err
 }
 
 func (f *fakeLessons) LessonRunCosts(_ context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error) {
@@ -306,6 +313,40 @@ func TestLessonsResult(t *testing.T) {
 	if got[3].Verdict != "" || got[2].Counts != nil || got[2].Verdict != "" || got[1].Verdict != "" || len(got) != 6 {
 		t.Errorf("without a verdict: %+v", got)
 	}
+}
+
+// TestLessonsUndoAndMarked: a row has its undo issue, without the name of a
+// project the caller may not see, and the marked evidence with links, read
+// with one query.
+func TestLessonsUndoAndMarked(t *testing.T) {
+	undone := func(id int64, namespace, project string) store.Lesson {
+		l := shopLesson(id, store.LessonAccepted)
+		l.UndoIID, l.UndoURL, l.UndoNamespace, l.UndoProject = 9, "https://gitlab.example/x/-/issues/9", namespace, project
+		return l
+	}
+	claimed := shopLesson(1, store.LessonAccepted)
+	claimed.UndoBy, claimed.UndoAt = "ada", new(time.Now())
+	fake := &fakeLessons{rows: []store.Lesson{undone(3, "team-a", "shop"), undone(2, "team-b", "billing"), claimed},
+		marked: map[int64][]store.LessonEvidence{3: {{Ref: "E4", Kind: "finding", Text: "<b>again</b>", Milestones: []int64{5}, Issues: []int64{42}}}}}
+	env := lessonsEnv(t, fake)
+	rows := getLessons(t, env, "?view=results").Rows
+	if len(rows) != 3 || len(fake.asked) != 1 || !slices.Equal(fake.asked[0], []int64{3, 2, 1}) {
+		t.Fatalf("%d rows, marks asked for %v", len(rows), fake.asked)
+	}
+	issue := LessonIssue{IID: 9, WebURL: "https://gitlab.example/x/-/issues/9"}
+	if got := rows[1].Undo; got == nil || *got != issue {
+		t.Errorf("invisible project: undo %+v, want %+v", got, issue)
+	}
+	issue.Namespace, issue.Project = "team-a", "shop"
+	if got := rows[0].Undo; got == nil || *got != issue {
+		t.Errorf("undo %+v, want %+v", got, issue)
+	}
+	if rows[2].Undo != nil || rows[2].Marked != nil {
+		t.Errorf("a claim: %+v", rows[2])
+	}
+	web := gitLabRef(get[aiv1.AgentProject](t, env, "shop")).WebURL
+	sameJSON(t, rows[0].Marked, fmt.Sprintf(`[{"ref": "E4", "kind": "finding", "text": "<b>again</b>",
+		"milestones": [{"iid": 5, "webURL": "%[1]s/-/milestones/5"}], "issues": [{"iid": 42, "webURL": "%[1]s/-/issues/42"}]}]`, web))
 }
 
 // TestLessonsChanged: a live lesson has what else changed until its end or

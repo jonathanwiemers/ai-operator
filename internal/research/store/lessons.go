@@ -33,8 +33,8 @@ const (
 const (
 	// LessonOpenFor is how long a proposal stays open without a decision.
 	LessonOpenFor = 30 * 24 * time.Hour
-	// lessonClaimFor is how long an accept may take to create its issue
-	// before another accept can take the proposal over.
+	// lessonClaimFor is how long an accept or an undo may take to create its
+	// issue before another one can take the proposal over.
 	lessonClaimFor = time.Minute
 
 	defaultLessonLimit = 20
@@ -44,6 +44,13 @@ const (
 // ErrLessonDecided is the error of a decision on a proposal that is decided
 // already, or that another accept is working on.
 var ErrLessonDecided = errors.New("the proposal is already decided")
+
+// The errors of an undo: the lesson's verdict is not that it got worse, or it
+// has an undo issue already or one that is being created.
+var (
+	ErrLessonNotWorse = errors.New("the lesson did not get worse")
+	ErrLessonUndone   = errors.New("the lesson already has an undo issue")
+)
 
 // LessonEvidence is one item of the digest a proposal cites: its ref
 // (E<n>), what it is, and the milestones and issues it comes from.
@@ -61,7 +68,8 @@ type LessonEvidence struct {
 // green, empty when the weekly runs look for the problem. Metric is "" for a
 // newer proposal. Baseline is the metric before the accept, as JSON. The
 // Issue fields say where the accepted proposal's issue landed: IssueNamespace
-// and IssueProject name an AgentProject.
+// and IssueProject name an AgentProject. The Undo fields are the same for the
+// issue that takes the lesson back.
 type Lesson struct {
 	ID             int64
 	Namespace      string
@@ -86,12 +94,18 @@ type Lesson struct {
 	IssueNamespace string
 	IssueProject   string
 	IssueIID       int64
+	UndoBy         string
+	UndoAt         *time.Time
+	UndoURL        string
+	UndoNamespace  string
+	UndoProject    string
+	UndoIID        int64
 	ExpiresAt      time.Time
 	LessonResult
 }
 
-// LessonIssue is the issue an accepted proposal became, in the AgentProject
-// Project.
+// LessonIssue is the issue an accepted proposal became, or the one that undoes
+// it, in the AgentProject Project.
 type LessonIssue struct {
 	URL     string
 	Project ProjectKey
@@ -99,7 +113,8 @@ type LessonIssue struct {
 }
 
 const lessonColumns = `id, namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, metric,
-	state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid, expires_at,
+	state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid,
+	undo_by, undo_at, undo_url, undo_namespace, undo_project, undo_iid, expires_at,
 	landed_at, live_at, verdict, counts, checked_at, final_at`
 
 // InsertLessons stores the proposals of a run as open, each with its
@@ -231,6 +246,68 @@ func (s *Store) ReopenLesson(ctx context.Context, claim Lesson) error {
 	_, err := s.changeLesson(ctx, ProjectKey{claim.Namespace, claim.Project}, claim.ID,
 		`state = 'open', decided_by = '', decided_at = NULL, baseline = NULL`,
 		`state = 'accepted' AND issue_url = '' AND decided_at = $4`, claim.DecidedAt)
+	return err
+}
+
+// CanUndo is nil when an undo issue may be opened for l, else ErrLessonUndone
+// or ErrLessonNotWorse. It does not know of a claim.
+func (l Lesson) CanUndo() error {
+	switch {
+	case l.UndoURL != "":
+		return ErrLessonUndone
+	case l.State != LessonAccepted || l.Verdict != "gotWorse":
+		return ErrLessonNotWorse
+	}
+	return nil
+}
+
+// ClaimLessonUndo claims the undo of the project's lesson id for by, before
+// its issue is created, and returns the lesson as claimed. The lesson got
+// worse and has no undo issue; a claim older than a minute can be taken over.
+// Otherwise the error is ErrNotFound, ErrLessonNotWorse or ErrLessonUndone.
+// The caller then creates the issue and calls SetLessonUndo, or
+// ReleaseLessonUndo when there is none.
+func (s *Store) ClaimLessonUndo(ctx context.Context, p ProjectKey, id int64, by string, now time.Time) (Lesson, error) {
+	claim, err := s.changeLesson(ctx, p, id, `undo_by = $4, undo_at = $5`,
+		`state = 'accepted' AND verdict = 'gotWorse' AND undo_url = '' AND (undo_at IS NULL OR undo_at < $6)`,
+		by, now, now.Add(-lessonClaimFor))
+	if !errors.Is(err, ErrLessonDecided) {
+		return claim, err
+	}
+	l, err := s.GetLesson(ctx, p, id)
+	if err == nil {
+		err = l.CanUndo()
+	}
+	if err == nil {
+		err = ErrLessonUndone // another claim
+	}
+	return Lesson{}, err
+}
+
+// SetLessonUndo stores the issue that undoes the project's lesson id. One
+// that is already stored stays. The verdict may have changed since the claim.
+func (s *Store) SetLessonUndo(ctx context.Context, p ProjectKey, id int64, issue LessonIssue) error {
+	_, err := s.changeLesson(ctx, p, id,
+		`undo_url = $4, undo_namespace = $5, undo_project = $6, undo_iid = $7`,
+		`undo_at IS NOT NULL AND undo_url = ''`,
+		issue.URL, issue.Project.Namespace, issue.Project.Name, issue.IID)
+	return undoError(err)
+}
+
+// ReleaseLessonUndo gives back claim, the lesson as ClaimLessonUndo returned
+// it, when no issue was created. One with an undo issue, or that another claim
+// has taken over since, stays as it is.
+func (s *Store) ReleaseLessonUndo(ctx context.Context, claim Lesson) error {
+	_, err := s.changeLesson(ctx, ProjectKey{claim.Namespace, claim.Project}, claim.ID,
+		`undo_by = '', undo_at = NULL`, `undo_url = '' AND undo_at = $4`, claim.UndoAt)
+	return undoError(err)
+}
+
+// undoError is changeLesson's err for a change of an undo.
+func undoError(err error) error {
+	if errors.Is(err, ErrLessonDecided) {
+		return ErrLessonUndone
+	}
 	return err
 }
 

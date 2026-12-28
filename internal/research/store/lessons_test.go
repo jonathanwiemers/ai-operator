@@ -215,6 +215,106 @@ func TestAcceptLessonConcurrently(t *testing.T) {
 	}
 }
 
+// gotWorse accepts the shop's proposal id with an issue and gives it the
+// verdict that allows an undo.
+func gotWorse(t *testing.T, s *store.Store, id int64) {
+	t.Helper()
+	if _, err := s.AcceptLesson(t.Context(), shop, id, "ada", nil, lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetLessonIssue(t.Context(), shop, id, store.LessonIssue{URL: "https://gitlab.example/i/1", Project: shop, IID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	setVerdict(t, s, id, "gotWorse")
+}
+
+func setVerdict(t *testing.T, s *store.Store, id int64, verdict string) {
+	t.Helper()
+	if err := s.SaveLessonResult(t.Context(), shop, id, store.LessonResult{Verdict: verdict}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLessonUndo(t *testing.T) {
+	s := storetest.New(t)
+	ctx := t.Context()
+	id := addLessons(t, s, shop, lessonNow, "a")["a"]
+	issue := store.LessonIssue{URL: "https://gitlab.example/i/9", Project: store.ProjectKey{Namespace: "ops", Name: "operator"}, IID: 9}
+	refused := func(what string, p store.ProjectKey, now time.Time, want error) {
+		t.Helper()
+		_, err := s.ClaimLessonUndo(ctx, p, id, "bob", now)
+		wantErr(t, what, err, want)
+	}
+	refused("an open proposal", shop, lessonNow, store.ErrLessonNotWorse)
+	gotWorse(t, s, id)
+	refused("another project's", blog, lessonNow, store.ErrNotFound)
+	for _, v := range []string{"", "notLive", "tooEarly", "helped", "noChange"} {
+		setVerdict(t, s, id, v)
+		refused("verdict "+v, shop, lessonNow, store.ErrLessonNotWorse)
+	}
+	setVerdict(t, s, id, "gotWorse")
+	wantErr(t, "issue without a claim", s.SetLessonUndo(ctx, shop, id, issue), store.ErrLessonUndone)
+
+	before := getLesson(t, s, shop, id)
+	claim, err := s.ClaimLessonUndo(ctx, shop, id, "ada", lessonNow)
+	if err != nil || claim.UndoBy != "ada" || claim.UndoAt == nil || !claim.UndoAt.Equal(lessonNow) {
+		t.Fatalf("claim = %+v, %v", claim, err)
+	}
+	refused("a claim within a minute", shop, lessonNow.Add(time.Minute), store.ErrLessonUndone)
+	if err := s.ReleaseLessonUndo(ctx, claim); err != nil {
+		t.Fatal(err)
+	}
+	if got := getLesson(t, s, shop, id); !reflect.DeepEqual(got, before) {
+		t.Errorf("released = %+v, want %+v", got, before)
+	}
+	// A claim older than a minute is taken over, and the first one can no
+	// longer give it back.
+	if claim, err = s.ClaimLessonUndo(ctx, shop, id, "ada", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.ClaimLessonUndo(ctx, shop, id, "bob", lessonNow.Add(61*time.Second))
+	if err != nil || second.UndoBy != "bob" {
+		t.Fatalf("second claim = %+v, %v", second, err)
+	}
+	wantErr(t, "release a claim taken over", s.ReleaseLessonUndo(ctx, claim), store.ErrLessonUndone)
+
+	// The issue exists, so a verdict that changed since does not matter.
+	setVerdict(t, s, id, "noChange")
+	if err := s.SetLessonUndo(ctx, shop, id, issue); err != nil {
+		t.Fatal(err)
+	}
+	if l := getLesson(t, s, shop, id); l.UndoURL != issue.URL || l.UndoNamespace != "ops" || l.UndoProject != "operator" || l.UndoIID != 9 || l.IssueIID != 1 {
+		t.Errorf("with its undo issue = %+v", l)
+	}
+	refused("with an undo issue", shop, lessonNow.Add(time.Hour), store.ErrLessonUndone)
+	wantErr(t, "second undo issue", s.SetLessonUndo(ctx, shop, id, issue), store.ErrLessonUndone)
+	wantErr(t, "release with an undo issue", s.ReleaseLessonUndo(ctx, second), store.ErrLessonUndone)
+}
+
+// TestClaimLessonUndoConcurrently: of concurrent undos exactly one wins.
+func TestClaimLessonUndoConcurrently(t *testing.T) {
+	s := storetest.New(t)
+	id := addLessons(t, s, shop, lessonNow, "a")["a"]
+	gotWorse(t, s, id)
+	errs := make([]error, 8)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() { _, errs[i] = s.ClaimLessonUndo(t.Context(), shop, id, fmt.Sprint(i), lessonNow) })
+	}
+	wg.Wait()
+	won := 0
+	for _, err := range errs {
+		if err == nil {
+			won++
+		} else {
+			wantErr(t, "losing undo", err, store.ErrLessonUndone)
+		}
+	}
+	if won != 1 {
+		t.Errorf("%d undos won, want 1", won)
+	}
+}
+
 func TestSettleLessons(t *testing.T) {
 	s := storetest.New(t)
 	ctx := t.Context()
@@ -366,10 +466,11 @@ func TestDeleteExpiredLessons(t *testing.T) {
 func TestLessonResultsMigration(t *testing.T) {
 	s := storetest.New(t)
 	exec(t, s.Pool(), "DROP TABLE lesson_milestones, lesson_proposals")
-	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (20261223092916, 20261228173258, 20261228195910)")
+	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (20261223092916, 20261228173258, 20261228195910, 20261228205538)")
 	old := embeddedPlus(t, nil)
 	delete(old, "migrations/20261228173258_lesson_results.sql")
 	delete(old, "migrations/20261228195910_lesson_milestones.sql")
+	delete(old, "migrations/20261228205538_lesson_undo.sql")
 	if err := s.MigrateFS(t.Context(), old, store.Grants{}); err != nil {
 		t.Fatal(err)
 	}
@@ -430,6 +531,19 @@ func TestLessonGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := reader.DismissLesson(ctx, shop, ids["d"], "ada", "no", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	setVerdict(t, s, ids["a"], "gotWorse")
+	if claim, err = reader.ClaimLessonUndo(ctx, shop, ids["a"], "ada", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.ReleaseLessonUndo(ctx, claim); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.ClaimLessonUndo(ctx, shop, ids["a"], "ada", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.SetLessonUndo(ctx, shop, ids["a"], store.LessonIssue{URL: "https://gitlab.example/i/2", Project: shop, IID: 2}); err != nil {
 		t.Fatal(err)
 	}
 

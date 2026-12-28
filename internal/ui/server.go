@@ -196,6 +196,7 @@ func (s *Server) routes() []route {
 		{"GET /api/v1/lessons", s.authed(s.lessons)},
 		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/accept", s.authed(s.acceptLesson)},
 		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/dismiss", s.authed(s.dismissLesson)},
+		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/undo", s.authed(s.undoLesson)},
 		{"POST /api/v1/projects/{namespace}/{name}/lessons/run", s.authed(s.runLessons)},
 		{"GET /api/v1/projects/{namespace}/{name}/tasks/{task}", s.authed(s.task)},
 		{"GET /api/v1/milestones", s.authed(s.milestones)},

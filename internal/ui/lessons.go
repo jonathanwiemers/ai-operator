@@ -95,6 +95,12 @@ type LessonRow struct {
 	// Changed is what else started in the project from 7 days before the
 	// lesson was live until its end or now; absent until it is live.
 	Changed *LessonChanged `json:"changed,omitempty"`
+	// Undo is the issue that takes a lesson back that got worse, absent until
+	// it is created.
+	Undo *LessonIssue `json:"undo,omitempty"`
+	// Marked is the evidence the weekly runs marked as the lesson's problem,
+	// newest first, at most 20; absent without any.
+	Marked []LessonEvidence `json:"marked,omitempty"`
 }
 
 // LessonChanged are the oldest changes, at most 10, and how many more there
@@ -149,7 +155,8 @@ type LessonWeek struct {
 	Week        string `json:"week"`
 }
 
-// LessonEvidence is one item of the digest a proposal cites.
+// LessonEvidence is one item of a digest: one a proposal cites, or one a later
+// run marked, with the Ref it had there.
 type LessonEvidence struct {
 	Ref        string       `json:"ref"`
 	Kind       string       `json:"kind"`
@@ -164,7 +171,7 @@ type LessonLink struct {
 	WebURL string `json:"webURL"`
 }
 
-// LessonIssue is the issue of an accepted proposal. Namespace and Project
+// LessonIssue is the issue of an accepted proposal, or its undo. Namespace and Project
 // name its AgentProject, absent when the caller may not see that one.
 type LessonIssue struct {
 	IID       int64  `json:"iid"`
@@ -173,7 +180,7 @@ type LessonIssue struct {
 	Project   string `json:"project,omitempty"`
 }
 
-// LessonAccepted is POST .../lessons/{id}/accept: the issue it opened, and
+// LessonAccepted is POST .../lessons/{id}/accept and .../undo: the issue it opened, and
 // whether the loose issues queue of its project takes it.
 type LessonAccepted struct {
 	Issue LessonIssue `json:"issue"`
@@ -228,6 +235,7 @@ type lessonReader interface {
 	LessonResults(ctx context.Context, projects []store.ProjectKey, after store.LessonCursor, wanted int64, limit int) ([]store.Lesson, *store.LessonCursor, error)
 	LessonNumbers(ctx context.Context, projects []store.ProjectKey) (store.LessonNumbers, error)
 	LessonChanges(ctx context.Context, spans []store.LessonSpan) (map[int64]store.LessonChanges, error)
+	LessonMarked(ctx context.Context, lessons []int64) (map[int64][]store.LessonEvidence, error)
 	LessonRunCosts(ctx context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error)
 	LessonLanded(ctx context.Context, p store.ProjectKey, issue int64, now time.Time) (*time.Time, error)
 	LessonFigure(ctx context.Context, p store.ProjectKey, metric string, from, to, now time.Time) (store.LessonFigure, error)
@@ -314,6 +322,14 @@ func (s *Server) readLessons(ctx context.Context, st lessonReader, page lessonPa
 	if err != nil {
 		return err
 	}
+	ids := make([]int64, 0, len(found))
+	for _, l := range found {
+		ids = append(ids, l.ID)
+	}
+	marked, err := st.LessonMarked(ctx, ids)
+	if err != nil {
+		return err
+	}
 	if err := addRunCosts(ctx, st, out.Projects); err != nil {
 		return err
 	}
@@ -322,7 +338,9 @@ func (s *Server) readLessons(ctx context.Context, st lessonReader, page lessonPa
 		if ap == nil {
 			continue
 		}
-		row := lessonRow(l, gitLabRef(ap).WebURL, visible)
+		web := gitLabRef(ap).WebURL
+		row := lessonRow(l, web, visible)
+		row.Marked = lessonEvidence(marked[l.ID], web)
 		if l.LiveAt != nil {
 			row.Changed = lessonChanged(changed[l.ID])
 		}
@@ -355,7 +373,7 @@ func projectKeys(projects map[string]*aiv1.AgentProject) []store.ProjectKey {
 // GitLab.
 func lessonRow(l store.Lesson, web string, visible map[string]*aiv1.AgentProject) LessonRow {
 	row := LessonRow{ID: l.ID, Namespace: l.Namespace, Project: l.Project, CreatedAt: l.CreatedAt, Title: l.Title, Target: l.Target,
-		Files: append([]string{}, l.Files...), Change: l.Change, Why: l.Why, Evidence: []LessonEvidence{}, Metric: l.Metric,
+		Files: append([]string{}, l.Files...), Change: l.Change, Why: l.Why, Evidence: lessonEvidence(l.Evidence, web), Metric: l.Metric,
 		State: l.State, DecidedBy: l.DecidedBy, DecidedAt: l.DecidedAt, Reason: l.Reason,
 		Problem: l.Problem, Jobs: l.Jobs, LandedAt: l.LandedAt, LiveAt: l.LiveAt, Final: l.FinalAt != nil}
 	if l.LiveAt != nil {
@@ -364,6 +382,23 @@ func lessonRow(l store.Lesson, web string, visible map[string]*aiv1.AgentProject
 	if l.State == store.LessonAccepted {
 		row.Verdict = cmp.Or(l.Verdict, string(lessons.NotLive)) // "" before the first check
 	}
+	issue := func(iid int64, url, namespace, project string) *LessonIssue {
+		if url == "" {
+			return nil
+		}
+		is := &LessonIssue{IID: iid, WebURL: url}
+		if visible[namespace+"/"+project] != nil {
+			is.Namespace, is.Project = namespace, project
+		}
+		return is
+	}
+	row.Issue = issue(l.IssueIID, l.IssueURL, l.IssueNamespace, l.IssueProject)
+	row.Undo = issue(l.UndoIID, l.UndoURL, l.UndoNamespace, l.UndoProject)
+	return row
+}
+
+// lessonEvidence is the view of evidence from the project web in GitLab.
+func lessonEvidence(evidence []store.LessonEvidence, web string) []LessonEvidence {
 	links := func(kind string, iids []int64) []LessonLink {
 		out := make([]LessonLink, 0, len(iids))
 		for _, iid := range iids {
@@ -371,17 +406,12 @@ func lessonRow(l store.Lesson, web string, visible map[string]*aiv1.AgentProject
 		}
 		return out
 	}
-	for _, e := range l.Evidence {
-		row.Evidence = append(row.Evidence, LessonEvidence{Ref: e.Ref, Kind: e.Kind, Text: e.Text,
+	out := make([]LessonEvidence, 0, len(evidence))
+	for _, e := range evidence {
+		out = append(out, LessonEvidence{Ref: e.Ref, Kind: e.Kind, Text: e.Text,
 			Milestones: links("milestones", e.Milestones), Issues: links("issues", e.Issues)})
 	}
-	if l.IssueURL != "" {
-		row.Issue = &LessonIssue{IID: l.IssueIID, WebURL: l.IssueURL}
-		if visible[l.IssueNamespace+"/"+l.IssueProject] != nil {
-			row.Issue.Namespace, row.Issue.Project = l.IssueNamespace, l.IssueProject
-		}
-	}
-	return row
+	return out
 }
 
 // lessonCounts are the counts the operator stored with l, nil without any.

@@ -164,9 +164,15 @@ until the history retention ends.
 
 **Grants.** The operator writes as the owner. The UI's reader login may read
 the table and update only `lessonDecisionColumns` (`store/migrate.go`): the
-state, who decided and when, the reason, the baseline and the issue. So it
-cannot change what was proposed. Each decision is one conditional `UPDATE`, so
-of two accepts one wins. Research writers have no right on the table.
+state, who decided and when, the reason, the baseline, the issue and the undo
+issue. So it cannot change what was proposed, nor the verdict and its counts.
+Each decision is one conditional `UPDATE`, so of two accepts one wins. Research writers have no right on the table.
+
+**Undo.** An accepted lesson whose verdict is `gotWorse` can get one undo
+issue. `ClaimLessonUndo` claims it, then `SetLessonUndo` stores the issue or
+`ReleaseLessonUndo` gives the claim back. `undo_at` without `undo_url` is only a
+claim, which another undo can take over after a minute. When the undo issue
+lands, the count stops at that time and the result is final.
 
 **Events.** `InsertLessons` writes `lesson.proposed` with the row. The UI may
 not write history, so `SettleLessons` adds `lesson.accepted`,
