@@ -34,10 +34,10 @@ test('an owner accepts one proposal and dismisses another; both leave the Inbox@
   await expectNumbers(page, 'To decide 1', 'Results 50')
   await tab(page, 'Results').click()
   await expect(card(page, 103)).toHaveAttribute('data-lesson-state', 'accepted')
-  await expect(card(page, 103).getByRole('link', { name: '#512' })).toBeVisible()
+  await expect(card(page, 103).locator('[data-lesson-line]')).toHaveText('shop · its issue #512 is open')
   await expect(card(page, 103).locator('[data-lesson-accept]')).toHaveCount(0)
   await expect(card(page, 102)).toHaveAttribute('data-lesson-state', 'dismissed')
-  await expect(card(page, 102).locator('[data-lesson-reason]')).toHaveText('Reason: We do this already.')
+  await expect(card(page, 102).locator('[data-lesson-line]')).toHaveText(/^shop · dismissed by jo on .+: We do this already\.$/)
 
   // The rail's count follows without a live event; the Inbox has the last one.
   await expect(inboxLink).toContainText('1')

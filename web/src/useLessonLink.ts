@@ -3,9 +3,10 @@ import { lessonAnchor } from './lessons'
 
 // useLessonLink follows a #lesson-<id> link (wanted, 0 for none) in the view
 // that shows it: once its row is there, the page scrolls to it and the focus
-// moves to it. It returns the row to highlight for a moment, 0 for none. A
-// live reload does not scroll again.
-export function useLessonLink(wanted: () => number, rows: () => readonly { id: number }[]): Ref<number> {
+// moves to it. reveal opens the row before that. It returns the row to
+// highlight for a moment, 0 for none. A live reload does not scroll or open
+// again.
+export function useLessonLink(wanted: () => number, rows: () => readonly { id: number }[], reveal?: (id: number) => void): Ref<number> {
   const linked = ref(0)
   let followed = 0
   let flash: ReturnType<typeof setTimeout> | undefined
@@ -15,6 +16,7 @@ export function useLessonLink(wanted: () => number, rows: () => readonly { id: n
       if (!id) followed = 0
       if (!id || id === followed || !list.some((r) => r.id === id)) return
       followed = id
+      reveal?.(id)
       await nextTick()
       const row = document.getElementById(lessonAnchor(id))
       row?.scrollIntoView({ block: 'start' })

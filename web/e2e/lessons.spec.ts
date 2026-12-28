@@ -75,6 +75,7 @@ for (const width of [375, 1280]) {
         await expectView(page, view)
         await expect(card(page, id)).toBeInViewport()
         await expect(card(page, id)).toBeFocused()
+        await expect(card(page, id).locator('[data-lesson-change]')).toBeVisible()
         await expect(page.locator('[data-lesson-missing]')).toHaveCount(0)
       }
     }
@@ -157,6 +158,8 @@ test('an Inbox entry opens its proposal, or its result when it was accepted sinc
   await expectView(page, 'Results')
   await expect(card(page, 101)).toBeInViewport()
   await expect(card(page, 101)).toBeFocused()
+  await expect(card(page, 101).locator('[data-lesson-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(card(page, 101).locator('[data-lesson-change]')).toBeVisible()
   expect(s.problems).toEqual([])
 })
 

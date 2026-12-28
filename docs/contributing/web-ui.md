@@ -3529,6 +3529,11 @@ feature. The server filters (`?project=`) and pages the list.
 - **Anchors.** `#lesson-<id>` is the link of the accepted issue and of the
   Inbox entry. The page reads up to 10 pages to find it, else a notice says
   whether it is further down.
+- **Results.** `LessonResults.vue` shows a row per decided proposal, and
+  `src/lessonResults.ts` words it: the badge, what was counted, the shares and
+  the line above the list. The operator judges; the page computes no verdict.
+  All rows start closed, a link opens its own once (`useLessonLink`), and the
+  open ones are kept by lesson over a live reload.
 - **Text.** An owner approves the exact change, so it is preformatted plain
   text with wrapped lines. No text of a proposal is rendered as Markdown.
   Invisible characters (bidi, zero width, tags) could hide instructions:
