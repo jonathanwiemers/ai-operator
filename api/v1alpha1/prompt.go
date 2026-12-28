@@ -558,16 +558,6 @@ func (p Prompt) Recommended() *PromptOption {
 	return nil
 }
 
-// DoNothing is the first option that DoesNothing, nil if there is none.
-func (p Prompt) DoNothing() *PromptOption {
-	for i := range p.Options {
-		if p.Options[i].DoesNothing() {
-			return &p.Options[i]
-		}
-	}
-	return nil
-}
-
 // MaxQuestionDrafts bounds status.run.questions.
 const MaxQuestionDrafts = 5
 

@@ -128,7 +128,7 @@ func TestStream(t *testing.T) {
 
 func TestParseCursor(t *testing.T) {
 	at := time.Date(2026, 11, 2, 14, 0, 0, 5, time.UTC)
-	c, err := parseCursor(formatCursor(store.Event{At: at, ID: 9}))
+	c, err := parseCursor(formatStreamCursor(StreamEvent{At: at, ID: 9}))
 	if err != nil || !c.At.Equal(at) || c.ID != 9 {
 		t.Errorf("round trip = %+v, %v", c, err)
 	}

@@ -266,11 +266,10 @@ type Branch struct {
 
 // Commit is a commit of a merge request version or a repository compare.
 type Commit struct {
-	ID             string `json:"id"`
-	Title          string `json:"title"`
-	AuthorName     string `json:"author_name"`
-	AuthorEmail    string `json:"author_email"`
-	CommitterEmail string `json:"committer_email"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	AuthorName  string `json:"author_name"`
+	AuthorEmail string `json:"author_email"`
 	// ParentIDs, the first parent first.
 	ParentIDs []string `json:"parent_ids,omitempty"`
 	// CommittedDate is when the commit was made: for a merge commit, when

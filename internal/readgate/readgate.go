@@ -95,15 +95,6 @@ func logAllowed(stderr io.Writer, err error) {
 	fmt.Fprintf(stderr, "read-gate: allowed after error: %s\n", msg)
 }
 
-// Decide reports whether the gate denies the call and why. Errors allow.
-func Decide(in Input, minLines int, subagents []string) (deny bool, reason string) {
-	deny, reason, err := decide(in, minLines, subagents)
-	if err != nil {
-		return false, ""
-	}
-	return deny, reason
-}
-
 func decide(in Input, minLines int, subagents []string) (bool, string, error) {
 	if in.AgentID != "" {
 		return false, "", nil

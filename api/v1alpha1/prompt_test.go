@@ -148,12 +148,6 @@ func TestPromptOption(t *testing.T) {
 			t.Errorf("Option(%q) = %+v, want option %d", id, got, want)
 		}
 	}
-	if got := p.DoNothing(); got != &p.Options[2] {
-		t.Errorf("DoNothing() = %+v, want C", got)
-	}
-	if got := promptOf(PromptProposal, rec, hand).DoNothing(); got != nil {
-		t.Errorf("DoNothing() without one = %+v", got)
-	}
 }
 
 func TestPromptStateClosed(t *testing.T) {

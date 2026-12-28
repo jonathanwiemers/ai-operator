@@ -777,18 +777,6 @@ func checkpointMessage(req CheckpointRequest, stat string) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// IsCheckpoint reports whether a commit message carries the Agent-Checkpoint
-// trailer (in its last paragraph).
-func IsCheckpoint(message string) bool {
-	paras := strings.Split(strings.TrimSpace(strings.ReplaceAll(message, "\r\n", "\n")), "\n\n")
-	for line := range strings.SplitSeq(paras[len(paras)-1], "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), checkpointTrailer) {
-			return true
-		}
-	}
-	return false
-}
-
 // unmerged lists the files with unresolved conflicts in the index.
 func (w *Workspace) unmerged(ctx context.Context) ([]string, error) {
 	out, err := w.git(ctx, "diff", "--name-only", "--diff-filter=U")

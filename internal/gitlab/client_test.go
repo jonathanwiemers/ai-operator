@@ -766,7 +766,7 @@ func TestCreateMilestone(t *testing.T) {
 		}
 		var got map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&got)
-		want := map[string]string{"title": "Next", "description": "d", "due_date": "2026-12-01"}
+		want := map[string]string{"title": "Next", "description": "d"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("body = %v, want %v", got, want)
 		}
@@ -775,7 +775,7 @@ func TestCreateMilestone(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m, err := New(srv.URL, "tok").CreateMilestone(context.Background(), "group/app", CreateMilestoneOptions{Title: "Next", Description: "d", DueDate: "2026-12-01"})
+	m, err := New(srv.URL, "tok").CreateMilestone(context.Background(), "group/app", CreateMilestoneOptions{Title: "Next", Description: "d"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -883,7 +883,7 @@ func TestMergeRequestVersionsAndCompare(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/versions"):
 			_, _ = w.Write([]byte(`[{"id":8,"head_commit_sha":"h1","base_commit_sha":"b1","start_commit_sha":"s1","created_at":"2026-11-01T09:00:00Z","state":"collected"}]`))
 		case strings.HasSuffix(r.URL.Path, "/versions/8"):
-			_, _ = w.Write([]byte(`{"id":8,"head_commit_sha":"h1","commits":[{"id":"c1","title":"t","author_name":"A","author_email":"a@x","committer_email":"c@x"}],
+			_, _ = w.Write([]byte(`{"id":8,"head_commit_sha":"h1","commits":[{"id":"c1","title":"t","author_name":"A","author_email":"a@x"}],
 				"diffs":[{"old_path":"a.go","new_path":"a.go","diff":"+x\n","too_large":true,"collapsed":true}]}`))
 		default:
 			_, _ = w.Write([]byte(`{"commits":[{"id":"c2","title":"u"}],"diffs":[{"new_path":"b.go","new_file":true}]}`))
@@ -898,7 +898,7 @@ func TestMergeRequestVersionsAndCompare(t *testing.T) {
 		t.Fatalf("versions %+v %v", vs, err)
 	}
 	d, err := c.GetMergeRequestVersion(ctx, "group/app", 3, 8)
-	if err != nil || d.ID != 8 || len(d.Commits) != 1 || d.Commits[0].AuthorEmail != "a@x" || d.Commits[0].CommitterEmail != "c@x" ||
+	if err != nil || d.ID != 8 || len(d.Commits) != 1 || d.Commits[0].AuthorEmail != "a@x" ||
 		d.Commits[0].AuthorName != "A" || len(d.Diffs) != 1 || !d.Diffs[0].TooLarge || !d.Diffs[0].Collapsed {
 		t.Fatalf("detail %+v %v", d, err)
 	}

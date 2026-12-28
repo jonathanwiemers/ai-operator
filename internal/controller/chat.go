@@ -126,11 +126,6 @@ func (c *Chat) listenLoop(ctx context.Context, wake chan<- struct{}) {
 	}
 }
 
-// dispatchQueued is the unit-test entry for one poll of queued rows.
-func (c *Chat) dispatchQueued(ctx context.Context) {
-	c.dispatch(ctx)
-}
-
 func (c *Chat) dispatch(ctx context.Context) {
 	s := c.DB.Store()
 	if s == nil {

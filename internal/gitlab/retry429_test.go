@@ -16,7 +16,9 @@ func record429Waits(t *testing.T) func() []time.Duration {
 	t.Helper()
 	var mu sync.Mutex
 	var waits []time.Duration
-	t.Cleanup(SkipRateLimitWaits())
+	prevLimit, prevPace := limitSleep, paceSleep
+	t.Cleanup(func() { limitSleep, paceSleep = prevLimit, prevPace })
+	paceSleep = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 	limitSleep = func(ctx context.Context, d time.Duration) error {
 		mu.Lock()
 		waits = append(waits, d)

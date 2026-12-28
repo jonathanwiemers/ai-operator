@@ -107,9 +107,6 @@ func TestCheckpointDirtyTree(t *testing.T) {
 	if got := gitCmd(t, w.Dir, "log", "-1", "--format=%(trailers:key=Agent-Checkpoint,valueonly)"); got != "3/2 usage limit" {
 		t.Fatalf("git does not see the trailer: %q", got)
 	}
-	if !IsCheckpoint(gitCmd(t, w.Dir, "log", "-1", "--format=%B")) {
-		t.Fatal("IsCheckpoint must recognise the checkpoint")
-	}
 	if s := gitCmd(t, w.Dir, "status", "--porcelain"); s != "" {
 		t.Fatalf("everything must be committed, left %q", s)
 	}
@@ -287,21 +284,6 @@ func TestCheckpointRefusals(t *testing.T) {
 				t.Fatalf("a refusal must leave the tree alone, status %q", s)
 			}
 		})
-	}
-}
-
-func TestIsCheckpoint(t *testing.T) {
-	for msg, want := range map[string]bool{
-		"chore(wip): checkpoint #7 step 2 (usage limit)\n\nstat\n\nAgent-Checkpoint: 3/2 usage limit\n": true,
-		"chore(wip): x\n\nRefs #7\nAgent-Checkpoint: 3/2 budget stop":                                   true,
-		"feat: add x\n\nRefs #7":                                         false,
-		"feat: add x\n\nAgent-Checkpoint: 1/1 x\n\nRefs #7":              false,
-		"Agent-Checkpoint: in the subject only is not a trailer\n\nbody": false,
-		"": false,
-	} {
-		if got := IsCheckpoint(msg); got != want {
-			t.Errorf("IsCheckpoint(%q) = %v, want %v", msg, got, want)
-		}
 	}
 }
 

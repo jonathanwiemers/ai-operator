@@ -459,12 +459,8 @@ func (s *Server) milestoneIssues(r *http.Request, namespace, name string, iid in
 	return issues, nil
 }
 
-// Cursors: "c:<unix nanoseconds>:<id>" is an event's position, "t:<RFC 3339
-// time>" a point in time (before only: what is older).
-func formatCursor(e store.Event) string {
-	return fmt.Sprintf("c:%d:%d", e.At.UnixNano(), e.ID)
-}
-
+// parseCursor reads a cursor: "c:<unix nanoseconds>:<id>" is an event's
+// position, "t:<RFC 3339 time>" a point in time (before only: what is older).
 func parseCursor(s string) (*store.Cursor, error) {
 	if s == "" {
 		return nil, nil

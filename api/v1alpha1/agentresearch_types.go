@@ -377,9 +377,3 @@ func (s AgentProjectSpec) ResolveResearchAgent(a ResearchAgent) (ResearchAgent, 
 	}
 	return ResearchAgent{Engine: o.Engine, Model: o.Model, Effort: a.Effort}, nil
 }
-
-// ValidateResearchAgent checks a research's fixed agent against the project.
-func ValidateResearchAgent(project AgentProjectSpec, a ResearchAgent) error {
-	_, err := project.ResolveResearchAgent(a)
-	return err
-}

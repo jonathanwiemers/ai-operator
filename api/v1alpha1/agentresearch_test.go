@@ -65,9 +65,6 @@ func TestValidateResearchAgent(t *testing.T) {
 		} else if err == nil || !strings.Contains(err.Error(), tc.err) {
 			t.Errorf("%+v: error %v, want %q", tc.agent, err, tc.err)
 		}
-		if verr := ValidateResearchAgent(s, tc.agent); (verr == nil) != (err == nil) {
-			t.Errorf("%+v: ValidateResearchAgent %v, ResolveResearchAgent %v", tc.agent, verr, err)
-		}
 	}
 }
 

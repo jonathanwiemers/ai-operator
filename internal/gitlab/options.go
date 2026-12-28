@@ -89,13 +89,10 @@ type CreateIssueOptions struct {
 	MilestoneID int64  `json:"milestone_id,omitempty"`
 }
 
-// CreateMilestoneOptions creates a milestone. Dates are YYYY-MM-DD and
-// optional.
+// CreateMilestoneOptions creates a milestone.
 type CreateMilestoneOptions struct {
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
-	StartDate   string `json:"start_date,omitempty"`
-	DueDate     string `json:"due_date,omitempty"`
 }
 
 // UpdateIssueOptions updates an issue. Empty fields are left untouched.

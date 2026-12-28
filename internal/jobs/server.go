@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -40,10 +39,6 @@ func (s *Server) NeedLeaderElection() bool { return true }
 // Start listens on Addr and serves until ctx ends, then shuts down gracefully.
 func (s *Server) Start(ctx context.Context) error {
 	return httpserver.Start(ctx, s.Addr, s.Handler, writeTimeout)
-}
-
-func (s *Server) serve(ctx context.Context, ln net.Listener) error {
-	return httpserver.Serve(ctx, ln, s.Handler, writeTimeout)
 }
 
 // API answers the requests of the registered clients.

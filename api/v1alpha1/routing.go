@@ -147,16 +147,6 @@ func (s AgentProjectSpec) FallbackErrors() []string {
 	return errs
 }
 
-// ModelLabel returns the label that selects a model.
-func (s AgentProjectSpec) ModelLabel(o ModelOption) string {
-	return s.Workflow.ModelLabelPrefix + o.String()
-}
-
-// EffortLabel returns the label that selects an effort.
-func (s AgentProjectSpec) EffortLabel(effort string) string {
-	return s.Workflow.EffortLabelPrefix + effort
-}
-
 // CapEffort lowers an effort to agents.maxEffort; lowered tells whether it
 // did.
 func (s AgentProjectSpec) CapEffort(effort string) (string, bool) {

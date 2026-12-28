@@ -100,12 +100,3 @@ func Problem(base string, holder *aiv1.AgentTask, iid int64) string {
 	}
 	return link
 }
-
-// Markdown is the link text for comments: a link to the Desk, or plain text
-// when there is no URL.
-func Markdown(u string) string {
-	if u == "" {
-		return "in the Desk"
-	}
-	return "[Answer in the Desk](" + u + ")"
-}

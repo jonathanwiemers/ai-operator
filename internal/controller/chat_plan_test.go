@@ -76,7 +76,7 @@ func TestChatDispatchPlanDelivered(t *testing.T) {
 	one := e.insertPlanUser(chatPlanName, "and the version", "message", "p2")
 	two := e.insertPlanUser(chatPlanName, "remove the strip", "message", "p1")
 	task := e.insertUser(chatTaskName, "hello", "message", "t1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 
 	for _, id := range []int64{one, two} {
 		if st, reason := e.planMsgState(id, chatPlanName); st != "delivered" || reason != "" {
@@ -112,7 +112,7 @@ func TestChatDispatchPlanDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	plain := e.insertPlanUser(chatPlanName, "and the version", "message", "pd2")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 
 	msgs := e.plan(chatPlanName).Spec.ChatMessages
 	if len(msgs) != 2 || msgs[0].ID != id || msgs[1].ID != plain {
@@ -142,11 +142,11 @@ func TestPlanAnswers(t *testing.T) {
 func TestChatDispatchPlanIdempotent(t *testing.T) {
 	e, woke := newPlanChatEnv(t, chatProject(true), chatPlan(chatPlanName))
 	id := e.insertPlanUser(chatPlanName, "hello", "message", "pi1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if err := e.store.SetMessageState(e.ctx, []int64{id}, "queued", ""); err != nil {
 		t.Fatal(err)
 	}
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 
 	if msgs := e.plan(chatPlanName).Spec.ChatMessages; len(msgs) != 1 || msgs[0].ID != id {
 		t.Fatalf("duplicated plan chatMessages = %+v", msgs)
@@ -165,7 +165,7 @@ func TestChatDispatchPlanWaitsForSetProject(t *testing.T) {
 	plan.Status = aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanStarting, Message: planWaitMessage}
 	e, woke := newPlanChatEnv(t, plan)
 	id := e.insertPlanUser(chatPlanName, "plan a CSV export", "message", "w1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if st, reason := e.planMsgState(id, chatPlanName); st != "queued" || reason != "" || len(*woke) != 0 {
 		t.Fatalf("state = %q %q, wakes %v; want queued while the set creates the project", st, reason, *woke)
 	}
@@ -173,7 +173,7 @@ func TestChatDispatchPlanWaitsForSetProject(t *testing.T) {
 	if err := e.c.Create(e.ctx, chatProject(true)); err != nil {
 		t.Fatal(err)
 	}
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if st, _ := e.planMsgState(id, chatPlanName); st != "delivered" || len(*woke) != 1 {
 		t.Fatalf("state = %q, wakes %v; want delivered once the project exists", st, *woke)
 	}
@@ -188,7 +188,7 @@ func TestChatDispatchFailedWaitingPlan(t *testing.T) {
 	plan.Status = aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanFailed, Message: "The project set did not create shop: archived"}
 	e, _ := newPlanChatEnv(t, plan)
 	id := e.insertPlanUser(chatPlanName, "plan a CSV export", "message", "f1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if st, reason := e.planMsgState(id, chatPlanName); st != "failed" || reason != plan.Status.Message {
 		t.Fatalf("state = %q %q, want failed with the plan's message", st, reason)
 	}
@@ -241,7 +241,7 @@ func TestChatDispatchPlanRefused(t *testing.T) {
 				body = `{"cmd":"retry"}`
 			}
 			id := e.insertPlanUser(chatPlanName, body, tc.kind, "r-"+tc.name)
-			e.chat.dispatchQueued(e.ctx)
+			e.chat.dispatch(e.ctx)
 
 			st, reason := e.planMsgState(id, chatPlanName)
 			if tc.reason == "" {
@@ -269,7 +269,7 @@ func TestChatSweepFailsMessagesOfRemovedPlans(t *testing.T) {
 	e, _ := newPlanChatEnv(t, chatProject(true), chatPlan(chatPlanName), chatPlan("shop-plan-gone"))
 	kept := e.insertPlanUser(chatPlanName, "hello", "message", "ps1")
 	lost := e.insertPlanUser("shop-plan-gone", "hello", "message", "ps2")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if err := e.c.Delete(e.ctx, e.plan("shop-plan-gone")); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func planReplyEnv(t *testing.T, rep aiv1.ChatReply) (*chatEnv, int64) {
 	t.Helper()
 	e, _ := newPlanChatEnv(t, chatProject(true), chatPlan(chatPlanName))
 	id := e.insertPlanUser(chatPlanName, "remove the strip", "message", "r1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	plan := e.plan(chatPlanName)
 	orig := plan.DeepCopy()
 	rep.MessageID, rep.At = id, metav1.NewTime(e.now)

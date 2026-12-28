@@ -47,12 +47,8 @@ func TestMatch(t *testing.T) {
 		{"jo.wiemers/**", "", false},
 		{"jo.wiemers/**", "/", false},
 	} {
-		m, err := Compile([]string{tc.pattern})
-		if err != nil {
-			t.Fatalf("Compile(%q): %v", tc.pattern, err)
-		}
-		if got := m.Match(tc.path); got != tc.want {
-			t.Errorf("%q matches %q = %v, want %v", tc.pattern, tc.path, got, tc.want)
+		if err := Validate(tc.pattern); err != nil {
+			t.Fatal(err)
 		}
 		if got := MatchAny([]string{tc.pattern}, tc.path); got != tc.want {
 			t.Errorf("MatchAny(%q, %q) = %v, want %v", tc.pattern, tc.path, got, tc.want)
@@ -61,28 +57,14 @@ func TestMatch(t *testing.T) {
 }
 
 func TestMatchSeveralPatterns(t *testing.T) {
-	m, err := Compile([]string{"a/x", "b/**"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for path, want := range map[string]bool{"a/x": true, "b/c/d": true, "a/y": false, "b": false} {
-		if got := m.Match(path); got != want {
-			t.Errorf("Match(%q) = %v, want %v", path, got, want)
+		if got := MatchAny([]string{"a/x", "b/**"}, path); got != want {
+			t.Errorf("MatchAny(%q) = %v, want %v", path, got, want)
 		}
 	}
 }
 
-func TestEmptyMatcherMatchesNothing(t *testing.T) {
-	var nilMatcher *Matcher
-	empty, err := Compile(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range []*Matcher{nilMatcher, empty} {
-		if m.Match("a/b") {
-			t.Errorf("%v matches a/b", m)
-		}
-	}
+func TestNoPatternsMatchNothing(t *testing.T) {
 	if MatchAny(nil, "a/b") {
 		t.Error("MatchAny(nil) matches a/b")
 	}
@@ -117,9 +99,6 @@ func TestRefused(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "pattern ") {
 			t.Errorf("Validate(%q) = %q, want it to name the pattern", tc.pattern, err)
-		}
-		if _, err := Compile([]string{"ok/**", tc.pattern}); err == nil {
-			t.Errorf("Compile with %q = nil error", tc.pattern)
 		}
 	}
 	for _, ok := range []string{"a", "a/b", "jo.wiemers/**", "a/**/b", "dev*", "*", "**", "my-group/sub_group/x.y", "/a/b/"} {

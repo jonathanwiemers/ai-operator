@@ -26,10 +26,7 @@ type planGitLab interface {
 
 // planTools reads code; find and git grep are left out: -exec and -O run
 // any command (Glob and Grep do their job).
-var (
-	planTools  = append(slices.Clone(readOnlyTools), "Bash(cat:*)", "Bash(wc:*)", "Bash(grep:*)", "Bash(git ls-files:*)")
-	planDenied = []string{"Bash(git push:*)", "Edit", "Write", "NotebookEdit"}
-)
+var planTools = append(slices.Clone(readOnlyTools), "Bash(cat:*)", "Bash(wc:*)", "Bash(grep:*)", "Bash(git ls-files:*)")
 
 const planContextIssues, planContextClosed, planContextMax = 50, 5, 16 << 10
 

@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"time"
 
@@ -25,10 +24,6 @@ func (s *Server) NeedLeaderElection() bool { return true }
 // Start listens on Addr and serves until ctx ends, then shuts down gracefully.
 func (s *Server) Start(ctx context.Context) error {
 	return httpserver.Start(ctx, s.Addr, s.mux(), writeTimeout)
-}
-
-func (s *Server) serve(ctx context.Context, ln net.Listener) error {
-	return httpserver.Serve(ctx, ln, s.mux(), writeTimeout)
 }
 
 func (s *Server) mux() http.Handler {

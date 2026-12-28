@@ -91,7 +91,7 @@ func TestReviewHeadsAndKeySortedByProject(t *testing.T) {
 	}
 }
 
-func TestUnreviewedCompanionWithTwo(t *testing.T) {
+func TestCompanionUnreviewedWithTwo(t *testing.T) {
 	s := RunStatus{
 		PushedSHA: "home", ReviewedSHA: "home", LastResult: RunResultSucceeded,
 		Companions: []CompanionRun{
@@ -99,16 +99,12 @@ func TestUnreviewedCompanionWithTwo(t *testing.T) {
 			{Project: "group/a", PushedSHA: "a1", ReviewedSHA: "a1"},
 		},
 	}
-	if s.CompanionUnreviewed() || s.UnreviewedCompanion() != "" || !s.FullyReviewed() {
+	if s.CompanionUnreviewed() || !s.FullyReviewed() {
 		t.Fatal("both companions reviewed at their heads")
 	}
 	s.Companions[1].PushedSHA = "a2"
-	if !s.CompanionUnreviewed() || s.UnreviewedCompanion() != "group/a" || s.FullyReviewed() {
-		t.Fatalf("group/a unreviewed: got %q", s.UnreviewedCompanion())
-	}
-	s.Companions[0].PushedSHA = "b2"
-	if got := s.UnreviewedCompanion(); got != "group/b" {
-		t.Fatalf("UnreviewedCompanion = %q, want the first in list order, group/b", got)
+	if !s.CompanionUnreviewed() || s.FullyReviewed() {
+		t.Fatal("group/a is not reviewed at its head")
 	}
 	noProject := RunStatus{PushedSHA: "home", ReviewedSHA: "home", LastResult: RunResultSucceeded,
 		Companions: []CompanionRun{{PushedSHA: "x2", ReviewedSHA: "x1"}}}

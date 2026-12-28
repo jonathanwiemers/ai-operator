@@ -460,8 +460,8 @@ func TestSpendOldBasis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mixed.Totals; got.OldBasisCalls != 1 || got.Calls != 2 || !got.MixedBasis() || got.OldBasis() {
-		t.Errorf("milestone 7 totals = %+v, want 1 of 2 calls on the old basis, mixed", got)
+	if got := mixed.Totals; got.OldBasisCalls != 1 || got.Calls != 2 {
+		t.Errorf("milestone 7 totals = %+v, want 1 of 2 calls on the old basis", got)
 	}
 	for _, c := range mixed.Children {
 		want := map[string]int64{"501": 1, "502": 0}[c.Key]
@@ -475,15 +475,12 @@ func TestSpendOldBasis(t *testing.T) {
 			t.Errorf("by model %s: %d old basis calls, want %d", b.Key, b.Totals.OldBasisCalls, want)
 		}
 	}
-	if got := (store.SpendTotals{Calls: 1, OldBasisCalls: 1}); !got.OldBasis() || got.MixedBasis() {
-		t.Errorf("all old: OldBasis %v, MixedBasis %v; want true, false", got.OldBasis(), got.MixedBasis())
-	}
 
 	current, err := s.Spend(ctx, store.SpendScope{Namespace: "agents", Project: "bases", MilestoneIID: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := current.Totals; got.OldBasisCalls != 0 || got.Calls != 1 || got.MixedBasis() || got.OldBasis() {
+	if got := current.Totals; got.OldBasisCalls != 0 || got.Calls != 1 {
 		t.Errorf("milestone 8 totals = %+v, want no old basis call (the legacy run is none)", got)
 	}
 
@@ -491,7 +488,7 @@ func TestSpendOldBasis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := project.Totals; got.OldBasisCalls != 1 || got.Calls != 3 || !got.MixedBasis() {
+	if got := project.Totals; got.OldBasisCalls != 1 || got.Calls != 3 {
 		t.Errorf("project totals = %+v, want 1 of 3 calls on the old basis", got)
 	}
 	if len(project.Children) != 2 {

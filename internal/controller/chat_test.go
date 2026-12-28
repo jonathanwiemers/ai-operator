@@ -124,7 +124,7 @@ func (e *chatEnv) task(name string) *aiv1.AgentTask {
 func TestChatDispatchDelivered(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "hello", "message", "d1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 
 	st, reason := e.msgState(id, chatTaskName)
 	if st != "delivered" || reason != "" {
@@ -141,7 +141,7 @@ func TestChatDispatchDelivered(t *testing.T) {
 func TestChatDispatchChatUnset(t *testing.T) {
 	e := newChatEnv(t, testProject(), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "hello", "message", "u1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if st, reason := e.msgState(id, chatTaskName); st != "delivered" || reason != "" {
 		t.Fatalf("state = %q %q, want delivered", st, reason)
 	}
@@ -150,11 +150,11 @@ func TestChatDispatchChatUnset(t *testing.T) {
 func TestChatDispatchIdempotent(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "hello", "message", "i1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if err := e.store.SetMessageState(e.ctx, []int64{id}, "queued", ""); err != nil {
 		t.Fatal(err)
 	}
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	msgs := e.task(chatTaskName).Spec.Source.ChatMessages
 	if len(msgs) != 1 || msgs[0].ID != id {
 		t.Fatalf("duplicated chatMessages = %+v", msgs)
@@ -168,7 +168,7 @@ func TestChatDispatchIdempotent(t *testing.T) {
 func TestChatDispatchChatDisabled(t *testing.T) {
 	e := newChatEnv(t, chatProject(false), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "hello", "message", "off1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason := e.msgState(id, chatTaskName)
 	if st != "failed" || reason != "live chat is not enabled" {
 		t.Fatalf("state = %q %q", st, reason)
@@ -181,7 +181,7 @@ func TestChatDispatchChatDisabled(t *testing.T) {
 func TestChatDispatchMissingTask(t *testing.T) {
 	e := newChatEnv(t, chatProject(true))
 	id := e.insertUser("missing-task", "hello", "message", "m1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason := e.msgState(id, "missing-task")
 	if st != "failed" || reason != "task not found" {
 		t.Fatalf("state = %q %q", st, reason)
@@ -194,7 +194,7 @@ func TestChatDispatchCommand(t *testing.T) {
 	e.chat.Wake = func(n types.NamespacedName) { woke = append(woke, n) }
 
 	id := e.insertUser(chatTaskName, `{"cmd":"retry"}`, "command", "c-retry")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason := e.msgState(id, chatTaskName)
 	if st != "delivered" || reason != "" {
 		t.Fatalf("retry state = %q %q", st, reason)
@@ -208,14 +208,14 @@ func TestChatDispatchCommand(t *testing.T) {
 	}
 
 	bad := e.insertUser(chatTaskName, `{"cmd":"nope"}`, "command", "c-bad")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason = e.msgState(bad, chatTaskName)
 	if st != "failed" || !strings.Contains(reason, "unknown cmd") {
 		t.Fatalf("invalid body = %q %q", st, reason)
 	}
 
 	pause := e.insertUser(chatTaskName, `{"cmd":"pause"}`, "command", "c-pause")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason = e.msgState(pause, chatTaskName)
 	if st != "failed" || reason != "not supported on this task yet" {
 		t.Fatalf("pause on implement = %q %q", st, reason)
@@ -228,14 +228,14 @@ func TestChatDispatchCommandOnSpecTask(t *testing.T) {
 	task.Spec.Issue = nil
 	e := newChatEnv(t, chatProject(true), task)
 	id := e.insertUser(task.Name, `{"cmd":"retry"}`, "command", "c-spec")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason := e.msgState(id, task.Name)
 	if st != "failed" || reason != "not supported on this task yet" {
 		t.Fatalf("state = %q %q", st, reason)
 	}
 
 	pause := e.insertUser(task.Name, `{"cmd":"pause"}`, "command", "c-pause-no-ap")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason = e.msgState(pause, task.Name)
 	if st != "failed" || reason != "not supported on this task yet" {
 		t.Fatalf("pause without autopilot = %q %q", st, reason)
@@ -247,7 +247,7 @@ func TestChatDispatchCommandOnSpecTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok := e.insertUser(task.Name, `{"cmd":"pause"}`, "command", "c-pause-ap")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason = e.msgState(ok, task.Name)
 	if st != "delivered" || reason != "" {
 		t.Fatalf("pause on autopilot Spec = %q %q", st, reason)
@@ -261,21 +261,21 @@ func TestChatDispatchCommandOnCoordinateTask(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), task)
 
 	retry := e.insertUser(task.Name, `{"cmd":"retry"}`, "command", "c-coord-retry")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason := e.msgState(retry, task.Name)
 	if st != "failed" || reason != "not supported on this task yet" {
 		t.Fatalf("retry on Coordinate = %q %q", st, reason)
 	}
 
 	accept := e.insertUser(task.Name, `{"cmd":"accept","proposal":3}`, "command", "c-coord-accept")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason = e.msgState(accept, task.Name)
 	if st != "delivered" || reason != "" {
 		t.Fatalf("accept on Coordinate = %q %q", st, reason)
 	}
 
 	answer := e.insertUser(task.Name, `{"cmd":"answer","prompt":"Q3","option":"A"}`, "command", "c-coord-answer")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, reason = e.msgState(answer, task.Name)
 	if st != "delivered" || reason != "" {
 		t.Fatalf("answer on Coordinate = %q %q", st, reason)
@@ -285,7 +285,7 @@ func TestChatDispatchCommandOnCoordinateTask(t *testing.T) {
 func TestChatReplyCopiesAnswer(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, `{"cmd":"retry"}`, "command", "ans1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	task := e.task(chatTaskName)
 	task.Spec.Source.ChatAnswers = []aiv1.ChatReply{{
 		MessageID: id, Text: "🤖 A new run is requested.", At: metav1.NewTime(e.now),
@@ -348,7 +348,7 @@ func TestChatDispatchCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := e.insertUser(chatTaskName, "overflow", "message", "cap1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	st, _ := e.msgState(id, chatTaskName)
 	if st != "queued" {
 		t.Fatalf("state = %q, want queued", st)
@@ -361,7 +361,7 @@ func TestChatDispatchCap(t *testing.T) {
 func TestChatReplyCopied(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "q", "message", "r1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 
 	task := e.task(chatTaskName)
 	orig := task.DeepCopy()
@@ -405,7 +405,7 @@ func TestChatReplyCopied(t *testing.T) {
 func TestChatReplyError(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "q", "message", "e1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	task := e.task(chatTaskName)
 	orig := task.DeepCopy()
 	task.Status.Chat = &aiv1.ChatStatus{Replies: []aiv1.ChatReply{{
@@ -436,7 +436,7 @@ func TestChatReplyError(t *testing.T) {
 func TestChatReplyIdempotent(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName))
 	id := e.insertUser(chatTaskName, "q", "message", "dup1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	task := e.task(chatTaskName)
 	orig := task.DeepCopy()
 	task.Status.Chat = &aiv1.ChatStatus{Replies: []aiv1.ChatReply{{
@@ -553,7 +553,7 @@ func TestChatDispatchStaleTaskConflicts(t *testing.T) {
 	e.chat.APIReader = staleReader{Reader: e.c, task: stale}
 
 	id := e.insertUser(chatTaskName, "hello", "message", "stale1")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 
 	// The patch from the stale copy would replace the list and drop 9000:
 	// it conflicts instead, and the row stays queued for the next round.
@@ -565,7 +565,7 @@ func TestChatDispatchStaleTaskConflicts(t *testing.T) {
 		t.Fatalf("chatMessages = %+v, want only 9000 kept", msgs)
 	}
 	e.chat.APIReader = nil
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if msgs := e.task(chatTaskName).Spec.Source.ChatMessages; len(msgs) != 2 {
 		t.Fatalf("after a fresh read chatMessages = %+v, want both", msgs)
 	}
@@ -576,7 +576,7 @@ func TestChatSweepFailsMessagesOfRemovedTasks(t *testing.T) {
 	e := newChatEnv(t, chatProject(true), chatTask(chatTaskName), gone)
 	kept := e.insertUser(chatTaskName, "hello", "message", "s1")
 	lost := e.insertUser(gone.Name, "hello", "message", "s2")
-	e.chat.dispatchQueued(e.ctx)
+	e.chat.dispatch(e.ctx)
 	if err := e.c.Delete(e.ctx, e.task(gone.Name)); err != nil {
 		t.Fatal(err)
 	}

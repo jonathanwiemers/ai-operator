@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/manager"
+
+	"github.com/jonathanwiemers/ai-operator/internal/httpserver"
 )
 
 var _ manager.LeaderElectionRunnable = &Server{}
@@ -26,7 +28,7 @@ func TestServerServesOnlyHookPathUntilContextEnds(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- s.serve(ctx, ln) }()
+	go func() { done <- httpserver.Serve(ctx, ln, s.mux(), writeTimeout) }()
 
 	// A client of its own, not http.DefaultClient: Shutdown closes idle
 	// connections at once, but waits for one the server still sees as new

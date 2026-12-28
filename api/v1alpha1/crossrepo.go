@@ -214,17 +214,6 @@ func (s RunStatus) CompanionUnreviewed() bool {
 	return false
 }
 
-// UnreviewedCompanion returns the project of the first companion in
-// status.run.companions whose pushed head the last review did not see, or "".
-func (s RunStatus) UnreviewedCompanion() string {
-	for _, c := range s.Companions {
-		if c.unreviewed() {
-			return c.Project
-		}
-	}
-	return ""
-}
-
 // unreviewed reports whether the companion has a pushed head the last
 // review did not see.
 func (c CompanionRun) unreviewed() bool {

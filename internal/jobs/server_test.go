@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/manager"
+
+	"github.com/jonathanwiemers/ai-operator/internal/httpserver"
 )
 
 var _ manager.LeaderElectionRunnable = &Server{}
@@ -30,7 +32,7 @@ func TestServerServesUntilContextEnds(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- s.serve(ctx, ln) }()
+	go func() { done <- httpserver.Serve(ctx, ln, s.Handler, writeTimeout) }()
 
 	hc := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	url := "http://" + ln.Addr().String() + Path

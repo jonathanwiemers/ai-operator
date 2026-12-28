@@ -50,9 +50,7 @@ func WithPriority(ctx context.Context, p Priority) context.Context {
 }
 
 // PriorityOf returns the priority set with WithPriority, Work by default.
-func PriorityOf(ctx context.Context) Priority { return priorityOf(ctx) }
-
-func priorityOf(ctx context.Context) Priority {
+func PriorityOf(ctx context.Context) Priority {
 	p, _ := ctx.Value(priorityKey{}).(Priority)
 	return p
 }
@@ -212,7 +210,7 @@ func (c *Client) pace(ctx context.Context, r request) error {
 	}
 	p := Work
 	if r.safe {
-		p = priorityOf(ctx)
+		p = PriorityOf(ctx)
 	}
 	if wait := c.limit.wait(p, time.Now()); wait > 0 {
 		if d, has := ctx.Deadline(); has && time.Until(d) < wait {

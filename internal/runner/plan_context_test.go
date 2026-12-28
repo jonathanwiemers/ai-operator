@@ -98,11 +98,6 @@ func TestPlanToolsAreReadOnly(t *testing.T) {
 			t.Errorf("planTools lacks %q", want)
 		}
 	}
-	for _, want := range []string{"Bash(git push:*)", "Edit", "Write", "NotebookEdit"} {
-		if !slices.Contains(planDenied, want) {
-			t.Errorf("planDenied lacks %q", want)
-		}
-	}
 	if !slices.Equal(planTools[:len(readOnlyTools)], readOnlyTools) {
 		t.Errorf("planTools = %v, want readOnlyTools first", planTools)
 	}

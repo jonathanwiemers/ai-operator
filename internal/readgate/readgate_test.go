@@ -96,7 +96,7 @@ func TestDecideRead(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := Input{Cwd: tc.cwd, ToolName: "Read", ToolInput: readInputJSON(t, tc.input)}
-			deny, reason := Decide(in, minLines, []string{"scout"})
+			deny, reason, _ := decide(in, minLines, []string{"scout"})
 			if deny != tc.deny {
 				t.Fatalf("deny = %v (%q), want %v", deny, reason, tc.deny)
 			}
@@ -225,7 +225,7 @@ func TestDecideBash(t *testing.T) {
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			in := Input{Cwd: dir, ToolName: "Bash", ToolInput: readInputJSON(t, map[string]any{"command": tc.command})}
-			deny, reason := Decide(in, minLines, nil)
+			deny, reason, _ := decide(in, minLines, nil)
 			if deny != tc.deny {
 				t.Fatalf("deny = %v (%q), want %v", deny, reason, tc.deny)
 			}
@@ -239,17 +239,17 @@ func TestDecideBash(t *testing.T) {
 func TestDenyReason(t *testing.T) {
 	dir := fixture(t)
 	read := Input{Cwd: dir, ToolName: "Read", ToolInput: readInputJSON(t, map[string]any{"file_path": "big.ts"})}
-	_, reason := Decide(read, minLines, []string{"scout", "writer"})
+	_, reason, _ := decide(read, minLines, []string{"scout", "writer"})
 	want := "File big.ts is over 350 lines (3.9 KiB; read gate: 350). Ask a subagent (scout, writer) for what you need from it, or read only the section you edit with offset/limit."
 	if reason != want {
 		t.Errorf("Read reason\n got %q\nwant %q", reason, want)
 	}
-	_, reason = Decide(read, minLines, nil)
+	_, reason, _ = decide(read, minLines, nil)
 	if !strings.Contains(reason, "Ask a subagent such as Explore for what you need") {
 		t.Errorf("Read reason without subagents = %q", reason)
 	}
 	bash := Input{Cwd: dir, ToolName: "Bash", ToolInput: readInputJSON(t, map[string]any{"command": "cat small.ts glob/*.ts"})}
-	_, reason = Decide(bash, minLines, []string{"scout"})
+	_, reason, _ = decide(bash, minLines, []string{"scout"})
 	want = "File glob/b.ts is over 350 lines (3.9 KiB; read gate: 350). Ask a subagent (scout) for what you need from it, or read only the section you edit with sed -n 'A,Bp' or the Read tool with offset/limit."
 	if reason != want {
 		t.Errorf("Bash reason\n got %q\nwant %q", reason, want)
@@ -367,7 +367,7 @@ func BenchmarkDecideBigFile(b *testing.B) {
 	}
 	in := Input{ToolName: "Read", ToolInput: json.RawMessage(`{"file_path":"` + p + `"}`)}
 	for b.Loop() {
-		if deny, _ := Decide(in, minLines, nil); !deny {
+		if deny, _, _ := decide(in, minLines, nil); !deny {
 			b.Fatal("not denied")
 		}
 	}

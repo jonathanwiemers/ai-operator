@@ -92,16 +92,6 @@ func nextMinute(t time.Time) time.Time { return t.Truncate(time.Minute).Add(time
 // limitSleep waits out a 429, or until ctx is done; tests replace it.
 var limitSleep = sleepCtx
 
-// SkipRateLimitWaits makes the client's waits for GitLab's rate limit (429
-// retries and pacing) return at once, for the tests of other packages, and
-// returns a function that restores them.
-func SkipRateLimitWaits() (restore func()) {
-	prevLimit, prevPace := limitSleep, paceSleep
-	skip := func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
-	limitSleep, paceSleep = skip, skip
-	return func() { limitSleep, paceSleep = prevLimit, prevPace }
-}
-
 // sleepCtx waits d or until ctx is done.
 func sleepCtx(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)

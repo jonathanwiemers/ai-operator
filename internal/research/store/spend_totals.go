@@ -9,7 +9,7 @@ import "encoding/json"
 // the calls with neither a cost nor tokens (cursor's ACP reports no
 // usage), a part of UnknownCalls. OldBasisCalls are the calls recorded
 // before the token basis was stored (token_basis 0): their tokens are not
-// comparable with newer calls', see MixedBasis and OldBasis; runs without
+// comparable with newer calls'; runs without
 // calls and checkpoint events are no calls and never count. Checkpoints
 // are the calls that saved a checkpoint plus the checkpoints no call
 // carries (checkpoint events: budget stop, lost pod, OOM kill); those add
@@ -72,13 +72,6 @@ func (t SpendTotals) Add(u SpendTotals) SpendTotals {
 		LinesDeleted:     t.LinesDeleted + u.LinesDeleted,
 	}
 }
-
-// MixedBasis is true when some but not all calls are on the old token
-// basis (OldBasisCalls).
-func (t SpendTotals) MixedBasis() bool { return t.OldBasisCalls > 0 && t.OldBasisCalls < t.Calls }
-
-// OldBasis is true when there are calls and all are on the old token basis.
-func (t SpendTotals) OldBasis() bool { return t.Calls > 0 && t.OldBasisCalls == t.Calls }
 
 // Tokens is the sum of all tokens: input, output and cache.
 func (t SpendTotals) Tokens() int64 {

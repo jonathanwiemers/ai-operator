@@ -30,12 +30,6 @@ import (
 	"unicode"
 )
 
-// Matcher matches project paths against compiled patterns. A nil or empty
-// Matcher matches nothing.
-type Matcher struct {
-	patterns [][]string
-}
-
 // normalize is the form patterns and paths are compared in, as
 // v1alpha1.NormalizeProject (kept local: v1alpha1 imports this package).
 func normalize(p string) string {
@@ -47,37 +41,6 @@ func normalize(p string) string {
 func Validate(pattern string) error {
 	_, err := compile(pattern)
 	return err
-}
-
-// Compile compiles the patterns. The error names the first invalid one.
-func Compile(patterns []string) (*Matcher, error) {
-	m := &Matcher{}
-	for _, p := range patterns {
-		segs, err := compile(p)
-		if err != nil {
-			return nil, err
-		}
-		m.patterns = append(m.patterns, segs)
-	}
-	return m, nil
-}
-
-// Match reports whether the path matches one of the patterns.
-func (m *Matcher) Match(p string) bool {
-	if m == nil {
-		return false
-	}
-	p = normalize(p)
-	if p == "" {
-		return false
-	}
-	segs := strings.Split(p, "/")
-	for _, pat := range m.patterns {
-		if match(pat, segs) {
-			return true
-		}
-	}
-	return false
 }
 
 // MatchAny reports whether the path matches one of the patterns, each
