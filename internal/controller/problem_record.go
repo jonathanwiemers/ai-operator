@@ -16,14 +16,11 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
-// syncProblems brings status.problems of st, an autopilot milestone's spec
-// task or the Queue task, up to date (problemRecord.next). It runs at the end
-// of a poll, when the holds, prompts and tries are known, and writes only a
-// change. pilot is st's, nil without one; waits is what
-// the pending issues wait for, if none can start. Answers that are overdue lapse first
-// (lapseOverdue). The pilot's summaries move from its task into the entries.
-func (r *AgentProjectReconciler) syncProblems(ctx context.Context, spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, st, pilot *aiv1.AgentTask,
-	tasks map[int64]*aiv1.AgentTask, waits []problem.Wait) error {
+// newProblemRecord is the record of st, an autopilot milestone's spec task or
+// the Queue task, as of now. pilot is st's, nil without one; waits is what the
+// pending issues wait for, if none can start.
+func (r *AgentProjectReconciler) newProblemRecord(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, st, pilot *aiv1.AgentTask,
+	tasks map[int64]*aiv1.AgentTask, waits []problem.Wait) problemRecord {
 	rec := problemRecord{spec: spec, st: st, pilot: pilot, tasks: tasks, waits: waits, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
 		now: metav1.NewTime(r.now().Truncate(time.Second))} // as the API server stores it
 	if rec.mainRed {
@@ -32,6 +29,15 @@ func (r *AgentProjectReconciler) syncProblems(ctx context.Context, spec aiv1.Age
 	if pilot != nil {
 		rec.tries = pilotTries(pilot)
 	}
+	return rec
+}
+
+// syncProblems brings status.problems of rec's milestone or queue up to date
+// (problemRecord.next). It runs near the end of a poll, when the holds, prompts
+// and tries are known, and writes only a change. Answers that are overdue lapse
+// first (lapseOverdue). The pilot's summaries move from its task into the entries.
+func (r *AgentProjectReconciler) syncProblems(ctx context.Context, rec problemRecord) error {
+	st, pilot, tasks := rec.st, rec.pilot, rec.tasks
 	holders := []*aiv1.AgentTask{st}
 	for _, iid := range rec.open() {
 		if t := tasks[iid]; t != nil {

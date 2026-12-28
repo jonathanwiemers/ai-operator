@@ -515,8 +515,9 @@ func (ph autopilotPhase) run(ctx context.Context) {
 }
 
 // pilotPhase closes the prompts whose source resolved, runs the pilots,
-// mirrors the prompts to GitLab, replies to the commands the operator does not
-// act on and records the open problems.
+// records the open problems, mirrors the prompts to GitLab, replies to the
+// commands the operator does not act on and tells the owners of the problems
+// that are handed over.
 type pilotPhase struct {
 	*projectPoll
 }
@@ -544,27 +545,45 @@ func (ph pilotPhase) run(ctx context.Context) {
 	}
 	// The agents' questions, now that every command of this poll was read.
 	ph.takeQuestions(ctx)
+	// The record of the open problems, now that the holds, prompts and tries
+	// of this poll are known.
+	var records []problemRecord
+	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
+		records = append(records, r.newProblemRecord(spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks, ph.waits[iid]))
+	}
+	if qt := ph.queueTask; qt != nil {
+		records = append(records, r.newProblemRecord(spec, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks, nil))
+	}
+	for _, rec := range records {
+		if err := r.syncProblems(ctx, rec); err != nil {
+			ph.errs = append(ph.errs, err)
+		}
+	}
 	// The prompts' GitLab comments, once answers have their outcome.
 	for _, st := range specTasks {
 		tracking := trackingIssue(st, pilots[st.Spec.Milestone.IID])
 		if ap := st.Status.Autopilot; tracking == 0 && ap != nil {
 			tracking = ap.TrackingIssueIID
 		}
-		if err := r.mirrorPrompts(ctx, gl, project, spec, st, tracking); err != nil {
+		if err := r.mirrorPrompts(ctx, gl, project, spec, st, tracking, st.Status.Problems); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
 	if qt := ph.queueTask; qt != nil {
 		err := r.skipClosedPrompts(ctx, qt)
 		if err == nil {
-			err = r.mirrorPrompts(ctx, gl, project, spec, qt, queueTracking(spec, qt))
+			err = r.mirrorPrompts(ctx, gl, project, spec, qt, queueTracking(spec, qt), qt.Status.Problems)
 		}
 		if err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
+	var problems []aiv1.ProblemStatus
+	for _, rec := range records {
+		problems = append(problems, rec.st.Status.Problems...)
+	}
 	for _, t := range implTasks {
-		if err := r.mirrorPrompts(ctx, gl, project, spec, t, 0); err != nil {
+		if err := r.mirrorPrompts(ctx, gl, project, spec, t, 0, problems); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}
@@ -572,15 +591,10 @@ func (ph pilotPhase) run(ctx context.Context) {
 	// Commands on watched issues the operator does not act on get a reply.
 	r.syncCommandReplies(ctx, gl, project, spec, autopilots, ph.queueTask, started)
 
-	// The record of the open problems, now that the holds, prompts and tries
-	// of this poll are known.
-	for _, iid := range slices.Sorted(maps.Keys(autopilots)) {
-		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, autopilots[iid], pilots[iid], implTasks, ph.waits[iid]); err != nil {
-			ph.errs = append(ph.errs, err)
-		}
-	}
-	if qt := ph.queueTask; qt != nil {
-		if err := r.syncProblems(ctx, spec, project.Status.MainHealth, qt, ph.findQueuePilot(), implTasks, nil); err != nil {
+	// The owners hear of what is handed over, once the prompts to link to have
+	// their comments.
+	for _, rec := range records {
+		if err := r.tellOwners(ctx, gl, project, rec); err != nil {
 			ph.errs = append(ph.errs, err)
 		}
 	}

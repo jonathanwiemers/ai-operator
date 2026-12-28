@@ -285,9 +285,9 @@ func TestStalledPauseWayOutStartsTheWaitingIssue(t *testing.T) {
 			}
 			q := st.Status.Prompts[i]
 			if got := optionLabels(q); got != "A:Start #2 without #1* B:Mark #1 done C:Do nothing" || q.Source.Kind != aiv1.PromptAssessment || q.Quiet {
-				t.Fatalf("every option passes the operator's checks and the owners are pinged: %s %+v", got, q)
+				t.Fatalf("every option passes the operator's checks: %s %+v", got, q)
 			}
-			if !strings.Contains(e.promptNote(q.ID).Body, "@alice") || e.itemState(2) != aiv1.AutopilotItemPending || e.autopilot().PauseKind != aiv1.PauseStuck {
+			if strings.Contains(e.promptNote(q.ID).Body, "@alice") || e.itemState(2) != aiv1.AutopilotItemPending || e.autopilot().PauseKind != aiv1.PauseStuck {
 				t.Fatalf("nothing runs before the answer: %+v", e.autopilot())
 			}
 			e.choose(q.ID, tc.option, alice)

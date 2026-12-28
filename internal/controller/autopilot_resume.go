@@ -339,7 +339,7 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 		return a.reReview(ctx, it, task)
 	case g.state == gateFailed && a.about(it, g.reason) != p.reason:
 		// A later run fixed the old reason, but something else holds the
-		// issue now: say so (and mention the owners), instead of keeping
+		// issue now: say so, instead of keeping
 		// the stale reason.
 		a.log.Info("autopilot stays paused for another reason", "issue", it.IID, "was", p.reason, "now", g.reason)
 		return a.failGate(ctx, it, is, task, g)

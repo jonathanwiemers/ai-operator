@@ -6853,6 +6853,12 @@ export interface ProblemStatus {
    */
   noteURL?: string;
   /**
+   * NoteHash is a hash of the text that comment shows: it is edited when
+   * the text changes.
+   * +optional
+   */
+  noteHash?: string;
+  /**
    * LeftByOwner: an owner answered "Do nothing". The problem stays open.
    * +optional
    */
@@ -9100,7 +9106,9 @@ export interface Prompt {
   allowFreeText?: boolean;
   /**
    * Quiet: the producer mentioned the owners itself, so the GitLab
-   * comment that mirrors the prompt does not.
+   * comment that mirrors the prompt does not. On autopilot the operator also
+   * sets it on an agent's question or a flaky job's prompt whose comment
+   * mentioned nobody, until a later comment does.
    * +optional
    */
   quiet?: boolean;

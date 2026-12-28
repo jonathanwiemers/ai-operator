@@ -25,6 +25,8 @@ func TestLinks(t *testing.T) {
 		"task":            {Task(base, "ns", "proj", "impl-7"), base + "/projects/ns/proj/tasks/impl-7"},
 		"escaped":         {Task(base, "n s", "p/q", "t?#"), base + "/projects/n%20s/p%2Fq/tasks/t%3F%23"},
 		"spec prompt":     {Prompt(base, holder(aiv1.TaskTypeSpec), "Q2"), base + "/projects/ns/proj/milestones/4#prompt-Q2"},
+		"problem":         {Problem(base, holder(aiv1.TaskTypeSpec), 7), base + "/projects/ns/proj/milestones/4#problem-7"},
+		"queue problem":   {Problem(base, &aiv1.AgentTask{Namespace: "ns", Spec: aiv1.AgentTaskSpec{ProjectRef: "proj", Type: aiv1.TaskTypeQueue}}, 7), base + "/projects/ns/proj?tab=loose#loose-7"},
 		"implement":       {Prompt(base, holder(aiv1.TaskTypeImplement), "Q1"), base + "/projects/ns/proj/tasks/impl-7#prompt-Q1"},
 		"markdown":        {Markdown("https://x/y"), "[Answer in the Desk](https://x/y)"},
 		"markdown no url": {Markdown(""), "in the Desk"},
@@ -40,6 +42,8 @@ func TestEmptyBase(t *testing.T) {
 		"milestone": Milestone("", "ns", "proj", 4),
 		"task":      Task("", "ns", "proj", "t"),
 		"prompt":    Prompt("", holder(aiv1.TaskTypeSpec), "Q1"),
+		"problem":   Problem("", holder(aiv1.TaskTypeSpec), 7),
+		"queue":     Problem("", &aiv1.AgentTask{}, 7),
 		"no holder": Prompt("https://x", nil, "Q1"),
 	} {
 		if got != "" {

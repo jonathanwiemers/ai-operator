@@ -410,8 +410,8 @@ func TestAutopilotPauseDefusesReason(t *testing.T) {
 	if !strings.Contains(desc, defused) || strings.Contains(desc, ap.PausedReason) {
 		t.Fatalf("the tracking description must use the defused reason, not the raw one:\n%s", desc)
 	}
-	if !strings.Contains(comment, "cc @alice") || strings.Contains(comment, "cc @\u200balice") {
-		t.Fatalf("the owners' mention must stay a real ping:\n%s", comment)
+	if strings.Contains(comment, "cc @") {
+		t.Fatalf("the pause mentions nobody:\n%s", comment)
 	}
 }
 

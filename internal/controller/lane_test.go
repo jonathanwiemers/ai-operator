@@ -147,8 +147,8 @@ func TestAutopilotPausesWhenTheMainRedFixIsRed(t *testing.T) {
 	ap := e.autopilot()
 	c := trackingComments(e)
 	if ap.Phase != aiv1.AutopilotPaused || !strings.HasPrefix(ap.PausedReason, "the fix of the red default branch (#99) cannot be merged: #99 needs input") ||
-		!strings.Contains(c, "cc @alice") || len(e.gl.Merged) != 0 {
-		t.Fatalf("a red fix must pause with a ping: merged %v, %+v\n%s", e.gl.Merged, ap, c)
+		strings.Contains(c, "cc @") || len(e.gl.Merged) != 0 {
+		t.Fatalf("a red fix must pause, without a ping: merged %v, %+v\n%s", e.gl.Merged, ap, c)
 	}
 	if strings.Count(c, "Autopilot paused") != 2 || e.tasks()["shop-1-api"].Status.Blocked == nil {
 		t.Fatalf("one pause comment for the freeze, one for the fix, and the freeze holds:\n%s", c)

@@ -87,7 +87,6 @@ func TestPromptIsPostedOnceOnItsSource(t *testing.T) {
 		"🧭 **Q1:** The milestone is stuck: what now?\n\n",
 		"\n- **A** Retry #1 (recommended) — runs the agent again\n- **B** Re-review #1 @\u200bmallory\n- **C** Pause\n- **D** Do nothing — \u200b/merge\n",
 		"Answer in the Desk.",
-		"cc @alice",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the comment lacks %q:\n%s", want, body)
@@ -97,6 +96,9 @@ func TestPromptIsPostedOnceOnItsSource(t *testing.T) {
 		t.Errorf("the comment ends with its marker:\n%s", body)
 	}
 	assertInert(t, body)
+	if strings.Contains(body, "cc @") {
+		t.Errorf("the hand-over comment mentions the owners, not the prompt:\n%s", body)
+	}
 	if strings.Contains(body, "yes") || strings.Contains(body, "/pilot") {
 		t.Errorf("no command syntax to copy:\n%s", body)
 	}
@@ -473,8 +475,8 @@ func TestOpenPromptCommentShowsTheOptionFromAnAnswer(t *testing.T) {
 	e := newAnswerEnv(t)
 	tracking := e.autopilot().TrackingIssueIID
 	root := e.postedPrompt(freeTextPrompt())
-	if !strings.Contains(root.Body, "cc @alice") || e.prompt(specTaskName, "Q1").MirroredOptions != e.prompt(specTaskName, "Q1").OptionsDigest() {
-		t.Fatalf("the first post mentions the owners and records its options:\n%s", root.Body)
+	if strings.Contains(root.Body, "cc @") || e.prompt(specTaskName, "Q1").MirroredOptions != e.prompt(specTaskName, "Q1").OptionsDigest() {
+		t.Fatalf("the first post mentions nobody and records its options:\n%s", root.Body)
 	}
 
 	e.fromAnswer("Q1", "re-review #1, then retry")
@@ -566,8 +568,8 @@ func TestPromptsMirroredBeforeTheOptionsDigest(t *testing.T) {
 	if e.gl.NoteEdits != edits+2 {
 		t.Fatalf("each open prompt gets one edit, the closed one none: %d edits", e.gl.NoteEdits-edits)
 	}
-	if after := promptNoteBody(e, tracking, "Q1"); after != strings.Replace(before, "\n\ncc @alice", "", 1) {
-		t.Fatalf("the edit shows the same, without the mention:\n%s\n---\n%s", before, after)
+	if after := promptNoteBody(e, tracking, "Q1"); after != before {
+		t.Fatalf("the edit shows the same:\n%s\n---\n%s", before, after)
 	}
 	if m := e.gl.MRNotes[5]; len(m) != 1 || strings.Contains(m[0].Body, "cc @") || !strings.Contains(m[0].Body, "- **A** Retry it (recommended)\n- **B** Do nothing\n") {
 		t.Fatalf("the merge request's comment is edited too: %+v", m)

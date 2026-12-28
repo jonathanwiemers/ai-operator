@@ -11,6 +11,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // pause stops the queue over issue iid (0: none) and says why and the ways
@@ -37,9 +38,9 @@ func (a *autopilot) pause(ctx context.Context, kind aiv1.PauseKind, iid int64, r
 	}
 	a.log.Info("autopilot paused", "reason", reason)
 	// Comment first: if it fails, the pause is tried again on the next poll.
-	// Defuse the reason (it can quote job names and titles); the owners'
-	// mention is appended after, so it stays a real ping.
-	if err := a.comment(ctx, fmt.Sprintf("⏸️ Autopilot paused: %s.\n\nWays out:\n%s", notify.Defuse(reason), a.exitLines(kind, iid, false))+a.mention(aiv1.NotifyAutopilotPaused)); err != nil {
+	// The reason can quote job names and titles. Nobody is mentioned: the
+	// hand-over comment does that (tellOwners).
+	if err := a.comment(ctx, fmt.Sprintf("⏸️ Autopilot paused: %s.\n\nWays out:\n%s", notify.Defuse(reason), a.exitLines(kind, iid, false))+workedOn(kind)); err != nil {
 		return err
 	}
 	a.startPause(kind, iid)
@@ -50,6 +51,15 @@ func (a *autopilot) pause(ctx context.Context, kind aiv1.PauseKind, iid int64, r
 	}
 	freeLane()
 	return nil
+}
+
+// workedOn ends the comment about a hold or pause of kind, unless only an owner
+// may choose the way out.
+func workedOn(kind aiv1.PauseKind) string {
+	if problem.OwnersKind(string(kind)) {
+		return ""
+	}
+	return "\n\nThe operator works on it and asks you if it gets stuck."
 }
 
 // holdsItems: issue problems hold the issue rather than pause the milestone,
@@ -65,7 +75,7 @@ func (a *autopilot) hold(ctx context.Context, it *aiv1.AutopilotItem, kind aiv1.
 		return nil
 	}
 	a.log.Info("autopilot holds an issue", "issue", it.IID, "reason", reason)
-	if err := a.comment(ctx, fmt.Sprintf("⏸️ #%d is held: %s. The other issues go on.\n\nWays out:\n%s", it.IID, notify.Defuse(reason), a.exitLines(kind, it.IID, true))+a.mention(aiv1.NotifyAutopilotPaused)); err != nil {
+	if err := a.comment(ctx, fmt.Sprintf("⏸️ #%d is held: %s. The other issues go on.\n\nWays out:\n%s", it.IID, notify.Defuse(reason), a.exitLines(kind, it.IID, true))+workedOn(kind)); err != nil {
 		return err
 	}
 	h := aiv1.ItemHold{Kind: kind, Reason: reason, Since: metav1.Time{Time: a.r.now()}}
@@ -133,8 +143,8 @@ func (a *autopilot) exitLines(kind aiv1.PauseKind, iid int64, held bool) string 
 	}
 	var b strings.Builder
 	for _, e := range aiv1.PauseExits(kind) {
-		if a.loose && (e.Prompt || e.Command == "skip" || e.Command == "unskip" || e.Command == "startAnyway") {
-			continue // the loose issues queue has no pilot and does not skip; drop takes an issue off
+		if a.loose && (e.Command == "skip" || e.Command == "unskip" || e.Command == "startAnyway") {
+			continue // the loose issues queue does not skip; drop takes an issue off
 		}
 		var how string
 		switch {
@@ -168,7 +178,6 @@ func (a *autopilot) lift(by aiv1.PauseResolver, via aiv1.PauseResumeVia) {
 	a.ap.PausedFor, a.ap.ResumeWhenReady, a.ap.MergeCause = 0, false, ""
 	a.ap.PausedAt, a.ap.ResumedBy, a.ap.ResumedVia = nil, by, via
 	a.ap.PauseRunBy, a.ap.PauseRunHead = "", ""
-	a.ap.Escalation = nil
 	a.clearPauseInput()
 }
 

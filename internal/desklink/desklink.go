@@ -78,6 +78,29 @@ func Prompt(base string, holder *aiv1.AgentTask, promptID string) string {
 	return link + "#prompt-" + url.PathEscape(promptID)
 }
 
+// Problem links to the card of a problem of issue iid (0: of all) of holder, a
+// milestone's Spec task or the Queue task: on the milestone's page or on the
+// project's Loose issues tab.
+func Problem(base string, holder *aiv1.AgentTask, iid int64) string {
+	id := strconv.FormatInt(iid, 10)
+	if m := holder.Spec.Milestone; m != nil {
+		link := Milestone(base, holder.Namespace, holder.Spec.ProjectRef, m.IID)
+		if link == "" {
+			return ""
+		}
+		return link + "#problem-" + id
+	}
+	link := project(base, holder.Namespace, holder.Spec.ProjectRef)
+	if link == "" {
+		return ""
+	}
+	link += "?tab=loose"
+	if iid != 0 {
+		link += "#loose-" + id
+	}
+	return link
+}
+
 // Markdown is the link text for comments: a link to the Desk, or plain text
 // when there is no URL.
 func Markdown(u string) string {

@@ -469,8 +469,8 @@ func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 	if ps := e.pilot().Status.Pilot; ps.Tries["1/ciRed"].Count != 1 || !slices.Equal(e.gl.Rebased, []int64{1}) {
 		t.Fatalf("one rebase for #1's red CI: %+v, rebased %v", ps.Tries, e.gl.Rebased)
 	}
-	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**rebase** #1") || !strings.Contains(p.Body, "ran before for this problem") || !strings.Contains(p.Body, "@alice") {
-		t.Fatalf("the second it proposes and pings the owners:\n%s", p.Body)
+	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**rebase** #1") || !strings.Contains(p.Body, "ran before for this problem") || strings.Contains(p.Body, "@alice") {
+		t.Fatalf("the second it proposes, and the hand-over pings the owners:\n%s", p.Body)
 	}
 }
 
@@ -547,7 +547,7 @@ func TestPilotManagedProposesARestartPastTheLimit(t *testing.T) {
 	e.proposeFor(1, "event/"+aiv1.RunStalledEventPrefix+"1/1", aiv1.PilotAction{Tool: "restartRun", IssueIID: 1})
 	e.reconcile()
 	p := e.promptNote("Q1")
-	if !e.podOf1() || !strings.Contains(p.Body, "**restartRun** #1") || !strings.Contains(p.Body, "@alice") {
+	if !e.podOf1() || !strings.Contains(p.Body, "**restartRun** #1") || strings.Contains(p.Body, "@alice") {
 		t.Fatalf("past maxTriesPerProblem the restart is left to the owners:\n%s", p.Body)
 	}
 	e.choose("Q1", "A", alice)

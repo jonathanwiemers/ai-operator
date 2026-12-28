@@ -5378,6 +5378,11 @@ spec:
                       description: 'LeftByOwner: an owner answered "Do nothing". The
                         problem stays open.'
                       type: boolean
+                    noteHash:
+                      description: |-
+                        NoteHash is a hash of the text that comment shows: it is edited when
+                        the text changes.
+                      type: string
                     noteURL:
                       description: NoteURL is the comment on the tracking issue that
                         told the owners.
@@ -5765,7 +5770,9 @@ spec:
                     quiet:
                       description: |-
                         Quiet: the producer mentioned the owners itself, so the GitLab
-                        comment that mirrors the prompt does not.
+                        comment that mirrors the prompt does not. On autopilot the operator also
+                        sets it on an agent's question or a flaky job's prompt whose comment
+                        mentioned nobody, until a later comment does.
                       type: boolean
                     replacedBy:
                       description: ReplacedBy is the ID of the newer prompt that replaced

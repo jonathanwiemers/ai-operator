@@ -13,6 +13,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/desklink"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
@@ -36,16 +37,17 @@ const (
 
 // mirrorPrompts brings the GitLab comments of holder's prompts up to their
 // state. tracking is the milestone's tracking issue, where prompts without
-// an issue or merge request go (0: none). Only errors writing the status
+// an issue or merge request go (0: none), problems the recorded ones that
+// decide who is mentioned (promptMentions). Only errors writing the status
 // are returned.
 func (r *AgentProjectReconciler) mirrorPrompts(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	holder *aiv1.AgentTask, tracking int64) error {
+	holder *aiv1.AgentTask, tracking int64, problems []aiv1.ProblemStatus) error {
 	var errs []error
 	for _, p := range slices.Clone(holder.Status.Prompts) {
 		if p.State == "" || p.State == p.MirroredState && !optionsChanged(p) {
 			continue
 		}
-		if err := r.mirrorPrompt(ctx, gl, project, spec, holder, tracking, p); err != nil {
+		if err := r.mirrorPrompt(ctx, gl, project, spec, holder, tracking, p, problems); err != nil {
 			errs = append(errs, fmt.Errorf("mirroring prompt %s of %s: %w", p.ID, holder.Name, err))
 		}
 	}
@@ -85,7 +87,7 @@ func optionsChanged(p aiv1.Prompt) bool {
 // An answer whose option has actions waits for their outcome, two polls
 // at most.
 func (r *AgentProjectReconciler) mirrorPrompt(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	holder *aiv1.AgentTask, tracking int64, p aiv1.Prompt) error {
+	holder *aiv1.AgentTask, tracking int64, p aiv1.Prompt, problems []aiv1.ProblemStatus) error {
 	logger := log.FromContext(ctx).WithValues("task", holder.Name, "prompt", p.ID)
 	n := promptNoteOf(gl, spec, holder, p, tracking)
 	if n.iid == 0 {
@@ -99,7 +101,7 @@ func (r *AgentProjectReconciler) mirrorPrompt(ctx context.Context, gl gitlab.API
 	link := desklink.Prompt(r.DeskURL, holder, p.ID)
 	body := promptBody(p, link, supersededBy(holder.Status.Prompts, p), "", noteBodyBytes)
 	digest := p.OptionsDigest()
-	id, url, posted := p.PostedNoteID, p.PostedNoteURL, false
+	id, url, posted, quiet := p.PostedNoteID, p.PostedNoteURL, false, p.Quiet
 	if id == 0 {
 		notes, err := n.list(ctx)
 		if err != nil {
@@ -110,11 +112,13 @@ func (r *AgentProjectReconciler) mirrorPrompt(ctx context.Context, gl gitlab.API
 		switch {
 		case id == 0 && (p.State == aiv1.PromptSuperseded || p.State == aiv1.PromptExpired):
 			// Closed before anyone saw it: nothing to show.
-			return r.recordMirror(ctx, holder, p.ID, 0, "", p.State, digest)
+			return r.recordMirror(ctx, holder, p.ID, 0, "", p.State, digest, p.Quiet)
 		case id == 0:
 			extra := letterLine(spec, holder, p, n)
-			if p.State == aiv1.PromptOpen && !p.Quiet {
+			if p.State == aiv1.PromptOpen && promptMentions(spec, holder, p, problems) {
 				extra += notify.Mention(holder.Spec.Owners)
+			} else {
+				quiet = quiet || holder.Spec.Type == aiv1.TaskTypeImplement || lateMention(spec, holder, p, problems)
 			}
 			note, err := n.create(ctx, promptBody(p, link, "", extra, noteBodyBytes))
 			if err != nil {
@@ -129,6 +133,15 @@ func (r *AgentProjectReconciler) mirrorPrompt(ctx context.Context, gl gitlab.API
 		if err := n.update(ctx, id, promptBody(p, link, "", letterLine(spec, holder, p, n), noteBodyBytes)); err != nil {
 			logger.Info("could not edit the comment of a prompt", "note", id, "error", err.Error())
 			return nil
+		}
+		if p.Quiet && !problem.AnswerAhead(p) && lateMention(spec, holder, p, problems) {
+			// A new comment, as only that notifies.
+			body := fmt.Sprintf("🧭 **%s** waits for an owner's answer after all.%s\n\n%s", p.ID, notify.Mention(holder.Spec.Owners), waitsMarker(p))
+			if _, err := n.reply(ctx, bot, id, body, waitsMarker(p)); err != nil {
+				logger.Info("could not say that a prompt waits for an owner", "note", id, "error", err.Error())
+				return nil
+			}
+			quiet = false
 		}
 	}
 	if p.State != aiv1.PromptOpen {
@@ -147,7 +160,50 @@ func (r *AgentProjectReconciler) mirrorPrompt(ctx context.Context, gl gitlab.API
 		}
 	}
 	logger.Info("prompt mirrored", "state", p.State, "note", id)
-	return r.recordMirror(ctx, holder, p.ID, id, url, p.State, digest)
+	return r.recordMirror(ctx, holder, p.ID, id, url, p.State, digest, quiet)
+}
+
+// promptMentions reports whether the new comment of open prompt p of holder
+// mentions the owners. On autopilot and in the loose issues queue one about a
+// problem (of problems) does not: the hand-over comment does. Only an agent's
+// question asks by itself, when no answer is taken without an owner and no
+// hand-over comment told them of its problem (one mentions them only if
+// notify.events wants it).
+func promptMentions(spec aiv1.AgentProjectSpec, holder *aiv1.AgentTask, p aiv1.Prompt, problems []aiv1.ProblemStatus) bool {
+	if p.Quiet {
+		return false
+	}
+	if holder.Spec.Type == aiv1.TaskTypeImplement {
+		told := spec.Notify.Wants(aiv1.NotifyAutopilotPaused)
+		return !holder.Spec.Autopilot || p.AnswerAt == nil && !slices.ContainsFunc(problems, func(e aiv1.ProblemStatus) bool {
+			return told && e.IssueIID == p.Source.IssueIID && e.NoteURL != ""
+		})
+	}
+	if ap := holder.Status.Autopilot; ap == nil || ap.Phase == aiv1.AutopilotOff {
+		return true
+	}
+	switch p.Source.Kind {
+	case aiv1.PromptAssessment:
+		return false // it makes a problem, if there is none
+	case aiv1.PromptMainHealth:
+		if problem.AnswerAhead(p) {
+			return false // lateMention asks once it waits for an owner after all
+		}
+	case aiv1.PromptBudget, aiv1.PromptCompanionMissing:
+		return !slices.ContainsFunc(problems, func(e aiv1.ProblemStatus) bool { return problem.ActsOn(e, p) })
+	}
+	return !slices.ContainsFunc(problems, func(e aiv1.ProblemStatus) bool { return problem.About(e, p) })
+}
+
+// lateMention reports whether the comment of p mentions nobody only because the
+// operator answers p: a flaky job, about which no hand-over comment follows. If
+// it waits for an owner after all, a reply mentions them, once (Quiet until then).
+func lateMention(spec aiv1.AgentProjectSpec, holder *aiv1.AgentTask, p aiv1.Prompt, problems []aiv1.ProblemStatus) bool {
+	if p.Source.Kind != aiv1.PromptMainHealth {
+		return false
+	}
+	p.AnswerAt, p.Quiet = nil, false
+	return promptMentions(spec, holder, p, problems)
 }
 
 // letterLine tells the owners of an open prompt that takes letter replies
@@ -175,9 +231,10 @@ func (r *AgentProjectReconciler) outcomeDue(spec aiv1.AgentProjectSpec, p aiv1.P
 // recordMirror records the comment of prompt id on holder (kept when it
 // has one), the state it shows and options, the digest of the options it
 // shows: those of the prompt that was rendered, not of the server's copy,
-// so options changed meanwhile are mirrored next poll.
+// so options changed meanwhile are mirrored next poll. quiet: its comment
+// mentions nobody (Prompt.Quiet).
 func (r *AgentProjectReconciler) recordMirror(ctx context.Context, holder *aiv1.AgentTask, id string, noteID int64, url string,
-	state aiv1.PromptState, options string) error {
+	state aiv1.PromptState, options string, quiet bool) error {
 	return r.patchPrompts(ctx, holder, func(list []aiv1.Prompt) []aiv1.Prompt {
 		for i := range list {
 			if q := &list[i]; q.ID == id {
@@ -185,6 +242,7 @@ func (r *AgentProjectReconciler) recordMirror(ctx context.Context, holder *aiv1.
 					q.PostedNoteID, q.PostedNoteURL = noteID, url
 				}
 				q.MirroredState, q.MirroredOptions = state, options
+				q.Quiet = quiet
 			}
 		}
 		return list
@@ -200,6 +258,11 @@ func promptMarker(p aiv1.Prompt) string {
 
 func answerMarker(p aiv1.Prompt) string {
 	return fmt.Sprintf("<!-- ai-operator:prompt-answer=%s posted=%d -->", p.ID, postedUnix(p))
+}
+
+// waitsMarker finds the reply that says that p waits for an owner after all.
+func waitsMarker(p aiv1.Prompt) string {
+	return fmt.Sprintf("<!-- ai-operator:prompt-waits=%s posted=%d -->", p.ID, postedUnix(p))
 }
 
 // postedUnix tells a prompt from one with the same id before it, e.g. of a
@@ -401,13 +464,22 @@ func optionList(p aiv1.Prompt) string {
 		default:
 			line = "~~" + line + "~~"
 		}
-		if s := notify.Inert(o.Steps); s != "" && (p.State != aiv1.PromptAnswered || o.ID == chosen) {
-			// Indented: they stay inside the option's list item.
-			line += "\n\n  **By hand:**\n\n  " + strings.ReplaceAll(s, "\n", "\n  ") + "\n"
+		if p.State != aiv1.PromptAnswered || o.ID == chosen {
+			line += byHand(o)
 		}
 		lines = append(lines, "- "+line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// byHand is the steps of option o, inert, to follow its line in a list; "" for
+// one without. Indented: they stay inside the list item.
+func byHand(o aiv1.PromptOption) string {
+	s := notify.Inert(o.Steps)
+	if s == "" {
+		return ""
+	}
+	return "\n\n  **By hand:**\n\n  " + strings.ReplaceAll(s, "\n", "\n  ") + "\n"
 }
 
 // deskLine points to the prompt in the Desk.

@@ -822,8 +822,8 @@ func TestCompanionAutopilotMergeAndRedDefaultBranch(t *testing.T) {
 		t.Fatalf("a red default branch after the merge pauses with kind companion: %+v", ap)
 	}
 	comments := trackingComments(e)
-	if strings.Count(comments, "Autopilot paused: the companion group/infra!1 of #1 cannot land") != 1 || !strings.Contains(comments, "cc @alice") {
-		t.Fatalf("one pause comment, mentioning the owners:\n%s", comments)
+	if strings.Count(comments, "Autopilot paused: the companion group/infra!1 of #1 cannot land") != 1 || strings.Contains(comments, "cc @") {
+		t.Fatalf("one pause comment, without a mention:\n%s", comments)
 	}
 	if len(infra.MRNotes[cmr.IID]) != 0 {
 		t.Fatalf("on autopilot the companion merge request gets no comment: %+v", infra.MRNotes[cmr.IID])

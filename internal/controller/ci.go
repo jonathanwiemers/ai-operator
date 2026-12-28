@@ -624,7 +624,7 @@ func (r *AgentProjectReconciler) finishCI(ctx context.Context, gl gitlab.API, sp
 	var event aiv1.NotifyEvent
 	switch {
 	case task.Spec.Autopilot:
-		// Autopilot pauses over it and mentions the owners there.
+		// Autopilot pauses over it; the owners hear once it is stuck.
 	case failed:
 		event = aiv1.NotifyCIFailed
 	case review:

@@ -181,15 +181,16 @@ func TestCIGreenWithoutReviewEvent(t *testing.T) {
 	}
 }
 
-func TestAutopilotPauseMentionsOwners(t *testing.T) {
+func TestAutopilotPauseMentionsNobody(t *testing.T) {
 	e := newAutopilotEnv(t)
 	e.r.DefaultOwners = []string{"alice"}
 	e.reconcile()
 	e.reconcile()
 	e.finishRun(1, "sha-api", func(r *aiv1.RunStatus) { r.BlockingFindings = 2 })
 	e.reconcile()
-	if c := trackingComments(e); !strings.Contains(c, "Autopilot paused") || !strings.Contains(c, "cc @alice") {
-		t.Fatalf("the pause must mention the owners:\n%s", c)
+	if c := trackingComments(e); !strings.Contains(c, "Autopilot paused") || strings.Contains(c, "cc @") ||
+		!strings.Contains(c, "The operator works on it and asks you if it gets stuck.") {
+		t.Fatalf("the pause says that the operator works on it, and mentions nobody:\n%s", c)
 	}
 }
 
@@ -294,8 +295,8 @@ func TestAutopilotAnnouncesANewReasonWhilePaused(t *testing.T) {
 	ap := e.autopilot()
 	c := trackingComments(e)
 	if ap.Phase != aiv1.AutopilotPaused || !strings.Contains(ap.PausedReason, "also fail on the default branch") ||
-		strings.Count(c, "Autopilot paused") != 2 || strings.Count(c, "cc @alice") != 2 {
-		t.Fatalf("the new reason must be announced, with the owners: %+v\n%s", ap, c)
+		strings.Count(c, "Autopilot paused") != 2 || strings.Contains(c, "cc @") {
+		t.Fatalf("the new reason must be announced, without a mention: %+v\n%s", ap, c)
 	}
 	if !ap.ResumeWhenReady || ap.PausedFor != 1 {
 		t.Fatalf("it still ends by itself once fixed: %+v", ap)

@@ -75,8 +75,8 @@ func TestAgentQuestionsBecomePromptsOnce(t *testing.T) {
 		!strings.Contains(notes[1].Body, "🧭 **Q2:** Keep the old API?") {
 		t.Fatalf("each question is a comment on the issue: %+v", notes)
 	}
-	if !q1.Quiet || strings.Contains(notes[0].Body, "cc @") {
-		t.Fatalf("on autopilot nobody is mentioned: %s", notes[0].Body)
+	if q1.Quiet || !strings.Contains(notes[0].Body, "cc @alice") || strings.Contains(notes[1].Body, "cc @") {
+		t.Fatalf("only an owner answers them, so the first mentions them: %s", notes[0].Body)
 	}
 
 	// The next run's questions are prompts of their own.

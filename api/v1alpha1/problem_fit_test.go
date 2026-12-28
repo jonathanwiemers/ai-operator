@@ -16,7 +16,7 @@ import (
 func fullProblem(c string) *ProblemStatus {
 	at := metav1.NewTime(time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC))
 	return &ProblemStatus{IssueIID: 1213, Kind: string(PauseCompanionMissing), OpenedAt: at, LastProgressAt: at, ProgressHash: "0123456789abcdef",
-		HandedOverAt: &at, HandedOverFor: HandOverPilotUnavailable, NoteURL: "https://gitlab.example/group/app/-/issues/3#note_123456", LeftByOwner: true, OwnerActedAt: &at,
+		HandedOverAt: &at, HandedOverFor: HandOverPilotUnavailable, NoteURL: "https://gitlab.example/group/app/-/issues/3#note_123456", NoteHash: "0123456789abcdef", LeftByOwner: true, OwnerActedAt: &at,
 		Summary: &ProblemSummary{What: strings.Repeat(c, MaxProblemWhat), Why: strings.Repeat(c, MaxProblemWhy), Confidence: ProblemUnknown, By: SummaryByOperator, At: at,
 			Limits:   strings.Repeat(c, MaxProblemLimits),
 			Evidence: slices.Repeat([]ProblemEvidence{{Text: strings.Repeat(c, MaxProblemEvidenceText), URL: "https://gitlab.example/" + strings.Repeat("a", 400)}}, 5),

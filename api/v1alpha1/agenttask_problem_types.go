@@ -48,6 +48,10 @@ type ProblemStatus struct {
 	// NoteURL is the comment on the tracking issue that told the owners.
 	// +optional
 	NoteURL string `json:"noteURL,omitempty"`
+	// NoteHash is a hash of the text that comment shows: it is edited when
+	// the text changes.
+	// +optional
+	NoteHash string `json:"noteHash,omitempty"`
 	// LeftByOwner: an owner answered "Do nothing". The problem stays open.
 	// +optional
 	LeftByOwner bool `json:"leftByOwner,omitempty"`

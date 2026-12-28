@@ -66,8 +66,8 @@ func TestPilotAssessmentOptionsBecomeAPrompt(t *testing.T) {
 		t.Fatalf("the operator takes it out: %+v", ps.Proposed)
 	}
 	notes := promptNotes(e, 1)
-	if len(notes) != 1 || !strings.Contains(notes[0].Body, "cc @alice") || !strings.Contains(notes[0].Body, "Retry #1") || strings.Contains(notes[0].Body, "Merge it") {
-		t.Fatalf("its comment, on the issue it is about, pings the owners: nobody did before: %+v", notes)
+	if len(notes) != 1 || strings.Contains(notes[0].Body, "cc @") || !strings.Contains(notes[0].Body, "Retry #1") || strings.Contains(notes[0].Body, "Merge it") {
+		t.Fatalf("its comment is on the issue it is about and pings nobody: %+v", notes)
 	}
 	e.gl.AddReply(1, notes[0].ID, alice, "A")
 	e.reconcile()

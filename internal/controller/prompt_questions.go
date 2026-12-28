@@ -34,8 +34,8 @@ func questionKey(run int32, i int) string {
 // a prompt of every question of its last run that has none yet, unless a
 // newer run is requested (it would supersede them). st is the milestone's
 // spec task, whose counter gives the ids (nil: the task's own). The first
-// prompt of a run mentions the owners, unless notifications or the
-// autopilot say otherwise. The open ones say when the operator answers them
+// prompt of a run mentions the owners, unless notifications say otherwise
+// or, on autopilot, the operator answers it (promptMentions). The open ones say when the operator answers them
 // (announceAnswers), unless notWorkedOn says why the issue is not worked on;
 // pilot is the one over the issue, nil without any.
 func (r *AgentProjectReconciler) syncQuestions(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st, task, pilot *aiv1.AgentTask, notWorkedOn string) error {
@@ -56,7 +56,7 @@ func (r *AgentProjectReconciler) postQuestions(ctx context.Context, gl gitlab.AP
 	if run.LastResult != aiv1.RunResultNeedsInput || task.RunPending() || task.Spec.Issue == nil {
 		return nil
 	}
-	quiet := task.Spec.Autopilot || !spec.Notify.Wants(aiv1.NotifyNeedsInput)
+	quiet := !spec.Notify.Wants(aiv1.NotifyNeedsInput)
 	for i, d := range run.Questions {
 		key := questionKey(run.RunCount, i)
 		if slices.ContainsFunc(task.Status.Prompts, func(p aiv1.Prompt) bool {

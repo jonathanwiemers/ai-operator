@@ -221,7 +221,9 @@ type Prompt struct {
 	// +optional
 	AllowFreeText bool `json:"allowFreeText,omitempty"`
 	// Quiet: the producer mentioned the owners itself, so the GitLab
-	// comment that mirrors the prompt does not.
+	// comment that mirrors the prompt does not. On autopilot the operator also
+	// sets it on an agent's question or a flaky job's prompt whose comment
+	// mentioned nobody, until a later comment does.
 	// +optional
 	Quiet bool `json:"quiet,omitempty"`
 	// TriesUsed: the pilot had used up its tries on the problem when it was
@@ -499,7 +501,17 @@ func TakenByOperator(after *metav1.Duration) string {
 	if after == nil {
 		return taken + "in time"
 	}
-	d := after.Round(time.Second)
+	d := ShowDuration(after.Duration)
+	if d == "" {
+		return taken + "in time"
+	}
+	return taken + "within " + d
+}
+
+// ShowDuration is d for a reader, to the second: "2 h", "1 h 30 min"; "" for
+// none.
+func ShowDuration(d time.Duration) string {
+	d = d.Round(time.Second)
 	var parts []string
 	for _, u := range []struct {
 		of   time.Duration
@@ -510,10 +522,7 @@ func TakenByOperator(after *metav1.Duration) string {
 		}
 		d %= u.of
 	}
-	if len(parts) == 0 {
-		return taken + "in time"
-	}
-	return taken + "within " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
 // OptionsDigest is a short digest of what the GitLab comment shows of the

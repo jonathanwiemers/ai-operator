@@ -398,8 +398,6 @@ func (a *autopilot) budgetPrompt(key string, limit, spent float64) aiv1.Prompt {
 			{ID: "C", Label: "End the milestone here", Actions: []aiv1.PilotAction{{Tool: "endMilestone"}},
 				Detail: "No further issue is picked: the pending ones are skipped, and so is the active one, which cannot go on without spend. Autopilot is done."},
 			{ID: "D", Label: "Stay paused", Detail: "Nothing changes; autopilot continues once the budget line is above the spend."}}
-		// The pause comment mentioned the owners.
-		p.Quiet = a.spec.Notify.Wants(aiv1.NotifyAutopilotPaused)
 		return p
 	}
 	p.Question = fmt.Sprintf("The milestone spent $%s of its budget of $%s (%.0f %%). How should it go on?",

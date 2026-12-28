@@ -212,4 +212,7 @@ func TestLooseHoldExitsNameNoSkip(t *testing.T) {
 	if got := loose.exitLines(aiv1.PauseMergeRequest, 5, true); strings.Contains(got, "`/agent skip") || !strings.Contains(got, "`/agent rebase #5`") {
 		t.Fatalf("the queue's hold names no skip, which it refuses:\n%s", got)
 	}
+	if got := loose.exitLines(aiv1.PauseStuck, 0, false); !strings.Contains(got, "Answer the pilot's prompt") {
+		t.Fatalf("the queue has a pilot, whose prompt is a way out:\n%s", got)
+	}
 }

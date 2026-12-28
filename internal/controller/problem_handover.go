@@ -231,7 +231,9 @@ func lastLookDue(spec aiv1.AgentProjectSpec, st, coord, task *aiv1.AgentTask, t 
 }
 
 // clearHandOver forgets that e was handed over.
-func clearHandOver(e *aiv1.ProblemStatus) { e.HandedOverAt, e.HandedOverFor, e.NoteURL = nil, "", "" }
+func clearHandOver(e *aiv1.ProblemStatus) {
+	e.HandedOverAt, e.HandedOverFor, e.NoteURL, e.NoteHash = nil, "", "", ""
+}
 
 // ownerActedOn records on e that an owner acted on it at at: the operator
 // works on it again.

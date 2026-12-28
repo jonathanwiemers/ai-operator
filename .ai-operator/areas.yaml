@@ -137,7 +137,6 @@ areas:
       - internal/controller/case_*.go
       - internal/controller/past_cases.go
       - internal/controller/timed_answers.go
-      - internal/controller/escalate.go
       - internal/history/cases.go
       - internal/problem/case.go
       - internal/research/store/cases.go
