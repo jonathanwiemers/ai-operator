@@ -7,31 +7,31 @@ import { useChatSend } from '../chatSend'
 import { localMessage, type DeskChatMessage } from '../chatView'
 import { getTaskChat } from '../client'
 import { errorMessage } from '../format'
-import type { PromptView } from '../generated/views'
-import { live } from '../live'
+import type { LooseRoundView, PromptView } from '../generated/views'
+import { live, useNow } from '../live'
 import { PAGE_SIZE } from '../listWindow'
+import { roundLine } from '../looseIssues'
 import { pilotChatMessages } from '../pilotCommandLine'
 import type { ChatMessage } from '../types'
 import DeskChat from '../ui/DeskChat.vue'
 import Composer, { type ComposerSend } from './Composer.vue'
 
-// LoosePilotChat is the conversation with the queue's pilot on the Loose
-// issues tab (D1, D3, D7 of "see your conversation with the queue's
+// LoosePilotChat is the Pilot view of the Loose issues tab: the pilot's round
+// and the conversation with it (D1, D3, D7 of "see your conversation with the queue's
 // pilot"): the pilot task's chat in DeskChat, newest first, 20 per page;
 // the Composer in place of the text box for the queue's owners (take), the
 // read-only line for others. A sent message shows at once; the typing
 // indicator stays until the pilot's reply to it arrives, at most 5 minutes
 // (waitForAnswer). Commands (Accept, Reject, answers) are one short line.
-const props = defineProps<{ namespace: string; name: string; pilot: string; take: boolean; prompts?: PromptView[] }>()
+const props = defineProps<{ namespace: string; name: string; pilot: string; round?: LooseRoundView; take: boolean; prompts?: PromptView[] }>()
 const emit = defineEmits<{ sent: [] }>()
+const now = useNow()
 
 // rows: the loaded chat rows by id.
 const rows = ref(new Map<number, ChatMessage>())
 const older = ref(false)
 const loadingOlder = ref(false)
 const failed = ref('')
-// settled: the first load ended, with messages or an error.
-const settled = ref(false)
 let seq = 0
 
 function merge(page: ChatMessage[]) {
@@ -52,8 +52,6 @@ async function loadNewest() {
     failed.value = ''
   } catch (e) {
     if (mine === seq) failed.value = errorMessage(e)
-  } finally {
-    if (mine === seq) settled.value = true
   }
 }
 
@@ -138,16 +136,13 @@ const messages = computed((): DeskChatMessage[] => {
   return out
 })
 const waiting = computed(() => (sending.value && sentKind === 'message') || waitingFor.value != null)
-
-// reload: LooseNeeds shows its Accept and Reject at once. settled: a link to a
-// row below waits for it (useLooseLink).
-defineExpose({ reload: loadNewest, settled })
 </script>
 
 <template>
-  <section class="grid min-w-0 gap-1.5" aria-labelledby="loose-pilot-chat" data-loose-pilot-chat>
+  <section class="grid min-w-0 gap-1.5" aria-labelledby="loose-pilot-chat" data-loose-view="pilot" data-loose-pilot-chat>
     <div class="flex flex-wrap items-center gap-x-2">
-      <h2 id="loose-pilot-chat" class="m-0 text-sm font-semibold">Conversation with the queue's pilot</h2>
+      <h2 id="loose-pilot-chat" class="sr-only">Conversation with the queue's pilot</h2>
+      <p v-if="round" class="m-0 min-w-0 text-(--text-2) tabular-nums wrap-anywhere" data-loose-round>{{ roundLine(round, now) }}</p>
       <RouterLink class="ml-auto inline-flex min-h-11 items-center text-meta tablet:min-h-0" :to="{ name: 'task', params: { namespace, name, task: pilot } }">Pilot task</RouterLink>
     </div>
     <UAlert v-if="failed" :color="alertColor('danger')" variant="subtle" :description="`The conversation could not be loaded: ${failed}`" />

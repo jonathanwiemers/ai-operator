@@ -13,17 +13,15 @@ import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
 import LooseHandling from './LooseHandling.vue'
 import LooseItemMenu from './LooseItemMenu.vue'
-import LoosePilotChat from './LoosePilotChat.vue'
 import LooseProblemDetails from './LooseProblemDetails.vue'
 import Markdown from './Markdown.vue'
 import RelTime from './RelTime.vue'
 
-// LooseNeeds is the top of the Loose issues tab (R6 of "a pilot for the
-// queue"): "Needs you" with a card per
-// problem (LooseProblemDetails), the pilot's open proposals with Accept and
-// Reject, and what counts nowhere: the queue's pause and what an owner left; "The operator is on it"
-// (LooseHandling); and the composer to the queue's pilot for its owners (take)
-// with the conversation (LoosePilotChat). Each card and row has an id
+// LooseNeeds is the top of the Loose issues tab's Queue view (R6 of "a pilot
+// for the queue"): "Needs you" with a card per problem (LooseProblemDetails),
+// the pilot's open proposals with Accept and Reject for the queue's owners
+// (take), and what counts nowhere: the queue's pause and what an owner left;
+// and "The operator is on it" (LooseHandling). Each card and row has an id
 // (looseAnchor) the Inbox links to, and for an owner the ⋯ menu of its issue.
 // command: a command for the Queue task; sending: the key of the one on its way.
 const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean; sending: string }>()
@@ -37,10 +35,7 @@ const canWrite = computed(() => props.take && !!pilot.value)
 
 // reveal shows the row a link leads to (useLooseLink).
 const handling = ref<InstanceType<typeof LooseHandling> | null>(null)
-const chat = ref<InstanceType<typeof LoosePilotChat> | null>(null)
-// settled: the conversation, if there is one, has its content.
-const settled = computed(() => !pilot.value || !!chat.value?.settled)
-defineExpose({ reveal: (id: string) => handling.value?.reveal(id), settled })
+defineExpose({ reveal: (id: string) => handling.value?.reveal(id) })
 
 // Accept and Reject send the pilot the chat command the Cockpit's do.
 const deciding = ref<number | null>(null)
@@ -52,7 +47,6 @@ async function decide(cmd: 'accept' | 'reject', proposal: number) {
   try {
     await postTaskChat(props.namespace, props.name, pilot.value, { body: JSON.stringify({ cmd, proposal }), clientKey: crypto.randomUUID(), kind: 'command' })
     emit('sent')
-    void chat.value?.reload()
   } catch (e) {
     decideError.value = chatPostError(e)
   } finally {
@@ -113,7 +107,5 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm', class: 'min-h-1
     </section>
 
     <LooseHandling v-if="needs.handling.length" ref="handling" :namespace="namespace" :name="name" :rows="needs.handling" :take="take" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
-
-    <LoosePilotChat v-if="pilot" ref="chat" :namespace="namespace" :name="name" :pilot="pilot" :take="take" :prompts="view.prompts" @sent="emit('sent')" />
   </div>
 </template>

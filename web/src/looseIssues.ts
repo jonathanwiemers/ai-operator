@@ -130,27 +130,23 @@ export function answerToast(a: CommandAnswer): { title: string; description?: st
   }
 }
 
-// roundLine is the pilot's round on the tab: "Round 3 · started 09:12 ·
-// 2 of 5 issues · $1.40". The start is local time, with the date when the
+// roundLine is the pilot's round in the Pilot view: "Round 3, started 09:12.
+// 2 of 5 issues, $1.40." The start is local time, with the date when the
 // round did not start on now's day; a 0 issue limit is "no issue limit".
-// No round (before the first) is ''.
-function roundLine(round: LooseRoundView | undefined, now: number): string {
-  if (!round) return ''
+export function roundLine(round: LooseRoundView, now: number): string {
   const t = new Date(round.startedAt)
-  const parts = [`Round ${round.number}`]
+  let start = ''
   if (!Number.isNaN(t.getTime())) {
     const n = new Date(now)
     const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(t)
     const today = t.toDateString() === n.toDateString()
     const year = t.getFullYear() === n.getFullYear() ? undefined : 'numeric'
     const date = today ? '' : `${new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year }).format(t)}, `
-    parts.push(`started ${date}${clock}`)
+    start = `, started ${date}${clock}`
   }
   const issues = round.roundIssues > 0 ? round.roundIssues : round.finished
   const limit = round.roundIssues > 0 ? `${round.finished} of ${issues}` : `${issues}`
-  parts.push(`${limit} ${plural(issues, 'issue')}${round.roundIssues > 0 ? '' : ', no issue limit'}`)
-  parts.push(cost(round.costUSD))
-  return parts.join(' · ')
+  return `Round ${round.number}${start}. ${limit} ${plural(issues, 'issue')}${round.roundIssues > 0 ? '' : ', no issue limit'}, ${cost(round.costUSD)}.`
 }
 
 // slotsText is how many of the queue's slots are used, and how many of those
@@ -163,16 +159,16 @@ function slotsText({ slotsUsed: used, slotsHeld: held, maxParallel: max }: Loose
   return `${text}, ${used === 1 ? '' : used === 2 ? 'both ' : 'all '}${by}`
 }
 
-// headLine is the first line of the tab: the queue's state, its slots, why
-// nothing starts, and the pilot's round. A pause comes before a freeze, as in
+// headLine is the tab's status line: the queue's state, its slots and why
+// nothing starts. A pause comes before a freeze, as in
 // the server's reason. Times are local.
-export function headLine(queue: LooseQueue | null | undefined, round: LooseRoundView | undefined, now: number): string {
+export function headLine(queue: LooseQueue | null | undefined, now: number): string {
   if (!queue) return 'The queue starts once the operator has created its task.'
   const since = clockTime(queue.frozenAt, now)
   const until = clockTime(queue.blockedUntil, now)
   const state = queue.phase === 'Paused' ? 'Paused.' : queue.frozenAt ? `Frozen${since ? ` since ${since}` : ''}: the default branch is red.` : 'Running.'
   const blocked = until ? queue.blocked?.replace(/\.?$/, ` (${until}).`) : queue.blocked
-  return [state, `${slotsText(queue)}.`, blocked, roundLine(round, now)].filter(Boolean).join(' ')
+  return [state, `${slotsText(queue)}.`, blocked].filter(Boolean).join(' ')
 }
 
 // QueueProblem is a problem of the queue, or open prompts that belong to none:
@@ -324,7 +320,7 @@ export function rowOf(rows: readonly QueueRow[], id: string): number {
 }
 
 // looseAnchor is the element id of a card on the Loose issues tab
-// (LooseNeeds.vue, LooseHandling.vue, LooseWork.vue): an issue's card or row, the queue's own (iid 0) or a
+// (LooseNeeds.vue, LooseHandling.vue, LooseWork.vue, LooseDone.vue): an issue's card or row, the queue's own (iid 0) or a
 // proposal of the queue's pilot. inboxRoute links them by the same names.
 export function looseAnchor(card: { issue: number } | { proposal: number }): string {
   return 'issue' in card ? `loose-${card.issue}` : `loose-P${card.proposal}`

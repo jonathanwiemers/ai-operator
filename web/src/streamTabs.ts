@@ -365,6 +365,14 @@ export function tabQuery<Q extends Record<string, unknown>>(
   return tab === tabs[0]!.id ? rest : { ...rest, tab }
 }
 
+// projectTabQuery is tabQuery on a project page, where ?view= belongs to the
+// open tab (Milestones, Loose issues): only a link to that tab keeps it, so
+// every other tab opens on its first view.
+export function projectTabQuery<Q extends Record<string, unknown>>(query: Q, tab: string, open: string, tabs: readonly Tab<string>[]) {
+  const { view: _, ...viewless } = query
+  return tabQuery(tab === open ? query : viewless, tab, tabs)
+}
+
 // projectBadges are a project page's tab badges: the Loose issues tab
 // counts what waits for an owner (ProjectDetail.looseNeedsYou), nothing at
 // 0 or without the field (the operator still works on the problems). A

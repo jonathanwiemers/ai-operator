@@ -15,6 +15,7 @@ import {
   projectAlias,
   projectBadges,
   projectTabFromRoute,
+  projectTabQuery,
   projectTabsFor,
   tabAlias,
   tabFromQuery,
@@ -55,6 +56,17 @@ test('tabQuery: the first tab drops the parameter, other tabs set it', () => {
   assert.deepEqual(tabQuery({ tab: 'cockpit', q: 'x' }, 'milestones', projectTabs), { q: 'x' })
   assert.deepEqual(tabQuery({ q: 'x' }, 'cockpit', projectTabs), { q: 'x', tab: 'cockpit' })
   assert.deepEqual(tabQuery({}, 'milestones', projectTabs), {})
+})
+
+test('projectTabQuery: ?view= stays only for the open tab', () => {
+  const tabs = projectTabsFor(false, true)
+  const loose = { tab: 'loose', view: 'done', q: 'x' }
+  const milestones = { view: 'issues', q: 'x' }
+  assert.deepEqual(projectTabQuery(loose, 'milestones', 'loose', tabs), { q: 'x' })
+  assert.deepEqual(projectTabQuery(milestones, 'loose', 'milestones', tabs), { q: 'x', tab: 'loose' })
+  assert.deepEqual(projectTabQuery(loose, 'cockpit', 'loose', tabs), { q: 'x', tab: 'cockpit' })
+  assert.deepEqual(projectTabQuery(loose, 'loose', 'loose', tabs), loose)
+  assert.deepEqual(projectTabQuery(milestones, 'milestones', 'milestones', tabs), milestones)
 })
 
 test('dashboard tabs: Projects · Timeline · Cockpit, Projects is the default, the old Overview opens it, Activity the Cockpit', () => {

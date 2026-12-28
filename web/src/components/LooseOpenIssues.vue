@@ -86,7 +86,7 @@ const columns = computed((): DataListColumn[] => [
 </script>
 
 <template>
-  <section class="grid min-w-0 gap-2" aria-labelledby="loose-open" data-loose-open>
+  <section class="grid min-w-0 gap-2" aria-labelledby="loose-open" data-loose-view="add" data-loose-open>
     <h2 id="loose-open" class="m-0 text-sm font-semibold">Issues without a milestone</h2>
     <UAlert v-if="error" role="alert" :color="alertColor('warning')" variant="subtle" icon="i-lucide-triangle-alert" :title="error" :actions="connect" data-loose-open-error />
     <div v-if="loading && !data" class="empty">Loading…</div>

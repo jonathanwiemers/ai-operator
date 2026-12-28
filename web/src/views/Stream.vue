@@ -64,6 +64,7 @@ import {
   projectAlias,
   projectTabFromRoute,
   projectBadges,
+  projectTabQuery,
   projectTabsFor,
   tabQuery,
 } from '../streamTabs'
@@ -136,12 +137,10 @@ const tab = computed((): string => {
 // milestone's route.
 // ?live= (a Now & next row's Live transcript) belongs to the Cockpit: a
 // link to another tab drops it, or the D6 rewrite would send it back. On a
-// project, ?view= (the Milestones tab's Issues view) belongs to Milestones:
-// a link to another tab drops it, so Milestones reopens on its Queue.
+// project, each tab keeps only its own ?view= (projectTabQuery).
 function tabTo(id: string) {
   const base = id === 'cockpit' ? route.query : liveless(route.query)
-  const { view: _view, ...viewless } = base
-  const query = tabQuery(milestoneIID.value || id === 'milestones' ? base : viewless, id, tabs.value)
+  const query = milestoneIID.value ? tabQuery(base, id, tabs.value) : projectTabQuery(base, id, tab.value, tabs.value)
   if (!props.problem) return { query }
   return { name: 'stream-milestone' as const, params: { namespace: props.namespace, name: props.name, iid: props.iid }, query }
 }
@@ -216,7 +215,7 @@ const cockpitBeforeDay = computed(() =>
 function jumpDay(day: string) {
   cockpitDay.value = day
   contextOpen.value = false
-  if (tab.value !== 'cockpit') void router.push({ query: tabQuery(route.query, 'cockpit', tabs.value) })
+  if (tab.value !== 'cockpit') void router.push({ query: projectTabQuery(route.query, 'cockpit', tab.value, tabs.value) })
 }
 
 // The Milestones tab's views (D2 of "Desk: a project's Milestones tab"):
@@ -248,7 +247,7 @@ const openMilestones = useResource(
 const summary = computed(() =>
   milestonesSummary(project.value?.queue ?? [], project.value?.finishing?.length ?? 0, openMilestones.data.value?.milestones ?? []),
 )
-const historyTo = computed(() => ({ query: tabQuery(route.query, 'history', tabs.value) }))
+const historyTo = computed(() => ({ query: projectTabQuery(route.query, 'history', tab.value, tabs.value) }))
 function openContext(e: MouseEvent) {
   panelOpener.value = e.currentTarget as HTMLElement
   contextOpen.value = true
@@ -623,9 +622,8 @@ watch(
         <MilestoneSections :namespace="namespace" :name="name" done-only :limit="200" title="Done" />
       </div>
       <div v-else-if="tab === 'loose' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
-        <!-- The loose issues queue and the issues without a milestone (R8
-             of "Loose issues"). -->
-        <LooseIssues :namespace="namespace" :name="name" />
+        <!-- The loose issues queue, in views of its own (?view=). -->
+        <LooseIssues :key="`${namespace}/${name}`" :namespace="namespace" :name="name" />
       </div>
       <div v-else-if="tab === 'dependencies' && !milestoneIID && namespace && name" class="scroll board" data-scroll="page">
         <!-- The project's open Renovate merge requests and Check now (R9 of

@@ -146,11 +146,11 @@ test('answerToast: the answer as it is, refusals as a warning', () => {
   assert.equal(answerToast({ state: 'answered', text: '', redacted: true }).description, undefined)
 })
 
-// headLines is headLine of each [queue, round] at now, in a fresh node in
+// lines is fn (headLine, roundLine) of each value at now, in a fresh node in
 // Europe/Berlin and en_US: ICU takes the locale from the environment.
-function headLines(heads, now) {
+function lines(fn, values, now) {
   const mod = new URL('../src/looseIssues.ts', import.meta.url).href
-  const code = `import { headLine } from ${JSON.stringify(mod)}; console.log(JSON.stringify(${JSON.stringify(heads)}.map(([q, r]) => headLine(q, r ?? undefined, ${now}))))`
+  const code = `import { ${fn} } from ${JSON.stringify(mod)}; console.log(JSON.stringify(${JSON.stringify(values)}.map((v) => ${fn}(v, ${now}))))`
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], {
     env: { ...process.env, TZ: 'Europe/Berlin', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
     encoding: 'utf8',
@@ -161,23 +161,24 @@ const queue = { phase: 'Running', maxParallel: 2, slotsUsed: 0, slotsHeld: 0 }
 
 test("headLine: the queue's state, its slots, why nothing starts and until when", () => {
   const solve = 'Nothing starts until one is solved or dropped.'
-  const lines = headLines(
+  const got = lines(
+    'headLine',
     [
-      [null],
-      [queue],
-      [{ ...queue, slotsUsed: 1, slotsHeld: 1 }],
-      [{ ...queue, maxParallel: 1, slotsUsed: 1, slotsHeld: 1, blocked: solve }],
-      [{ ...queue, slotsUsed: 2, slotsHeld: 1 }],
-      [{ ...queue, slotsUsed: 2, slotsHeld: 2, blocked: solve }],
-      [{ ...queue, maxParallel: 3, slotsUsed: 3, slotsHeld: 2 }],
-      [{ ...queue, maxParallel: 3, slotsUsed: 3, slotsHeld: 3 }],
-      [{ ...queue, frozenAt: '2026-11-26T08:12:00Z', blocked: 'Nothing starts or merges until the default branch is green.' }],
-      [{ ...queue, phase: 'Paused', pausedReason: 'by ada', frozenAt: '2026-11-26T08:12:00Z', blocked: 'Nothing starts while the queue is paused.' }],
-      [{ ...queue, slotsUsed: 1, blocked: 'No run starts until the usage window resets.', blockedUntil: '2026-11-26T17:30:00Z' }],
+      null,
+      queue,
+      { ...queue, slotsUsed: 1, slotsHeld: 1 },
+      { ...queue, maxParallel: 1, slotsUsed: 1, slotsHeld: 1, blocked: solve },
+      { ...queue, slotsUsed: 2, slotsHeld: 1 },
+      { ...queue, slotsUsed: 2, slotsHeld: 2, blocked: solve },
+      { ...queue, maxParallel: 3, slotsUsed: 3, slotsHeld: 2 },
+      { ...queue, maxParallel: 3, slotsUsed: 3, slotsHeld: 3 },
+      { ...queue, frozenAt: '2026-11-26T08:12:00Z', blocked: 'Nothing starts or merges until the default branch is green.' },
+      { ...queue, phase: 'Paused', pausedReason: 'by ada', frozenAt: '2026-11-26T08:12:00Z', blocked: 'Nothing starts while the queue is paused.' },
+      { ...queue, slotsUsed: 1, blocked: 'No run starts until the usage window resets.', blockedUntil: '2026-11-26T17:30:00Z' },
     ],
     Date.parse('2026-11-26T14:00:00Z'),
   )
-  assert.deepEqual(lines, [
+  assert.deepEqual(got, [
     'The queue starts once the operator has created its task.',
     'Running. 0 of 2 slots used.',
     'Running. 1 of 2 slots used, by a held issue.',
@@ -192,25 +193,26 @@ test("headLine: the queue's state, its slots, why nothing starts and until when"
   ])
 })
 
-test("headLine: the pilot's round with its local start, the date when not today, the issue limit and the spend", () => {
+test("roundLine: the pilot's round with its local start, the date when not today, the issue limit and the spend", () => {
   const round = { number: 3, startedAt: '2026-11-26T08:12:00Z', finished: 2, roundIssues: 5, roundHours: 24, costUSD: '1.40' }
-  const lines = headLines(
+  const got = lines(
+    'roundLine',
     [
       round,
       { ...round, startedAt: '2026-11-25T22:30:00Z', finished: 1 },
       { ...round, startedAt: '2025-12-31T08:12:00Z' },
       { ...round, roundIssues: 0, finished: 1 },
       { ...round, roundIssues: 0, finished: 0, costUSD: '0.00' },
-    ].map((r) => [queue, r]),
+    ],
     Date.parse('2026-11-26T14:00:00Z'),
   )
-  assert.deepEqual(lines.map((l) => l.replace('Running. 0 of 2 slots used. ', '')), [
-    'Round 3 · started 09:12 AM · 2 of 5 issues · $1.40',
+  assert.deepEqual(got, [
+    'Round 3, started 09:12 AM. 2 of 5 issues, $1.40.',
     // 23:30 in Berlin is the day before.
-    'Round 3 · started Nov 25, 11:30 PM · 1 of 5 issues · $1.40',
-    'Round 3 · started Dec 31, 2025, 09:12 AM · 2 of 5 issues · $1.40',
-    'Round 3 · started 09:12 AM · 1 issue, no issue limit · $1.40',
-    'Round 3 · started 09:12 AM · 0 issues, no issue limit · $0',
+    'Round 3, started Nov 25, 11:30 PM. 1 of 5 issues, $1.40.',
+    'Round 3, started Dec 31, 2025, 09:12 AM. 2 of 5 issues, $1.40.',
+    'Round 3, started 09:12 AM. 1 issue, no issue limit, $1.40.',
+    'Round 3, started 09:12 AM. 0 issues, no issue limit, $0.',
   ])
 })
 
