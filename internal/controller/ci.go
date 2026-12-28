@@ -149,7 +149,6 @@ func (r *AgentProjectReconciler) currentCI(task *aiv1.AgentTask) *aiv1.CIStatus 
 	}
 	var fresh map[string]bool
 	ci.Companions, fresh = r.companionCIs(task)
-	ci.Companion = nil // only the list is written
 	if !homeNew && len(fresh) == 0 {
 		return ci
 	}
@@ -173,12 +172,12 @@ func (r *AgentProjectReconciler) currentCI(task *aiv1.AgentTask) *aiv1.CIStatus 
 // label order (spec.companions); one the spec no longer names goes last.
 func pushedCompanions(task *aiv1.AgentTask) []aiv1.CompanionRun {
 	var out []aiv1.CompanionRun
-	for _, c := range task.Status.Run.CompanionList() {
+	for _, c := range task.Status.Run.Companions {
 		if c.PushedSHA != "" {
 			out = append(out, c)
 		}
 	}
-	specs := task.Spec.CompanionList()
+	specs := task.Spec.Companions
 	rank := func(c aiv1.CompanionRun) int {
 		i := slices.IndexFunc(specs, func(s aiv1.CompanionSpec) bool {
 			return aiv1.NormalizeProject(s.Project) == aiv1.NormalizeProject(c.Project)
@@ -199,7 +198,7 @@ func (r *AgentProjectReconciler) companionCIs(task *aiv1.AgentTask) (list []aiv1
 	for _, c := range pushedCompanions(task) {
 		if cur := task.Status.CI.CompanionCI(c.Project); cur != nil && cur.SHA == c.PushedSHA {
 			cc := cur.DeepCopy()
-			cc.Project = c.Project // empty in the deprecated single field
+			cc.Project = c.Project // as the run spells it
 			list = append(list, *cc)
 			continue
 		}
@@ -463,7 +462,6 @@ func (r *AgentProjectReconciler) syncReviewCI(ctx context.Context, gl gitlab.API
 	}
 	cur := task.Status.CI.DeepCopy()
 	cur.Companions, _ = r.companionCIs(task)
-	cur.Companion = nil
 	if !cur.Done() {
 		return r.backToWorking(ctx, gl, spec, is.IID)
 	}
@@ -609,7 +607,7 @@ func (r *AgentProjectReconciler) finishCI(ctx context.Context, gl gitlab.API, sp
 	}
 	logger := log.FromContext(ctx)
 	kv := []any{"task", task.Name, "state", ci.State, "label", next}
-	if cs := ci.CompanionList(); len(cs) > 0 {
+	if cs := ci.Companions; len(cs) > 0 {
 		states := make([]string, len(cs))
 		for i, cc := range cs {
 			states[i] = cc.Project + "=" + string(cc.State)

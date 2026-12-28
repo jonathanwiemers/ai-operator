@@ -242,10 +242,6 @@ type PilotStatus struct {
 	// +kubebuilder:validation:MaxItems=5
 	Refined []PromptRefinement `json:"refined,omitempty"`
 
-	// LastProposal is the ID of the newest proposal.
-	// +optional
-	LastProposal int64 `json:"lastProposal,omitempty"`
-
 	// LastChatAccepted is the newest chat message whose request ran as its
 	// owner: a message's request runs once, never one older than it.
 	// +optional

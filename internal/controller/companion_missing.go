@@ -19,10 +19,13 @@ func companionMissingHeld(it *aiv1.AutopilotItem) bool {
 
 // missingCompanions are the companions the plan gives issue iid although
 // the milestone has no repo line for them, nil for none.
-func (a *autopilot) missingCompanions(iid int64) []string {
+func (a *autopilot) missingCompanions(iid int64) (projects []string) {
 	for _, p := range a.st.Status.Plan {
 		if p.IID == iid {
-			return p.MissingCompanionList()
+			for _, m := range p.MissingCompanions {
+				projects = append(projects, m.Project)
+			}
+			return projects
 		}
 	}
 	return nil

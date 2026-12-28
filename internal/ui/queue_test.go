@@ -3,9 +3,6 @@ package ui
 import (
 	"net/http"
 	"testing"
-	"time"
-
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -29,10 +26,6 @@ func planned(phase aiv1.AutopilotPhase, states ...aiv1.AutopilotItemState) *aiv1
 }
 
 func TestQueue(t *testing.T) {
-	mark := planned(aiv1.AutopilotRunning)
-	mark.StartRequestedBy, mark.StartRequestedAt = "@ada", &metav1.Time{Time: time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)}
-	legacyStart := planned(aiv1.AutopilotRunning)
-	legacyStart.StartRequestedBy = "@ada" // no time: plans ahead, no mark
 	paused := planned(aiv1.AutopilotPaused, aiv1.AutopilotItemActive)
 	paused.PauseKind, paused.PausedReason = aiv1.PauseCIRed, "CI is red"
 	budget := planned(aiv1.AutopilotPaused, aiv1.AutopilotItemActive)
@@ -55,18 +48,15 @@ func TestQueue(t *testing.T) {
 		tasks []aiv1.AgentTask
 		want  []row
 	}{
-		{"age order without a stored order or marks", nil, []aiv1.AgentTask{
+		{"age order without a stored order", nil, []aiv1.AgentTask{
 			queueSpec(5, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemPending)),
 			queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemMerged, aiv1.AutopilotItemActive)),
 		}, []row{{3, "running", 0}, {5, "holding", 3}}},
-		{"without a stored order a mark passes an older milestone", nil, []aiv1.AgentTask{
-			queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemActive)), queueSpec(5, mark),
-		}, []row{{5, "running", 0}, {3, "holding", 5}}},
-		{"a start without a time is no mark", nil, []aiv1.AgentTask{
-			queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemActive)), queueSpec(5, legacyStart),
+		{"a started milestone without items waits", nil, []aiv1.AgentTask{
+			queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemActive)), queueSpec(5, planned(aiv1.AutopilotRunning)),
 		}, []row{{3, "running", 0}, {5, "waiting", 3}}},
-		{"stored order, marks or not", []int64{6, 3, 5}, []aiv1.AgentTask{
-			queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemActive)), queueSpec(5, mark), queueSpec(6, nil),
+		{"stored order", []int64{6, 3, 5}, []aiv1.AgentTask{
+			queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemActive)), queueSpec(5, planned(aiv1.AutopilotRunning)), queueSpec(6, nil),
 		}, []row{{6, "running", 0}, {3, "holding", 6}, {5, "waiting", 6}}},
 		{"unlisted milestones at the bottom by iid", []int64{5}, []aiv1.AgentTask{
 			queueSpec(6, nil), queueSpec(3, planned(aiv1.AutopilotRunning, aiv1.AutopilotItemActive)), queueSpec(5, nil),
@@ -110,7 +100,7 @@ func TestQueue(t *testing.T) {
 	}
 
 	// The fields of one entry.
-	q := queue([]int64{5, 3}, []aiv1.AgentTask{queueSpec(3, paused), queueSpec(5, mark), other}, map[int64]float64{3: 1.25})
+	q := queue([]int64{5, 3}, []aiv1.AgentTask{queueSpec(3, paused), queueSpec(5, planned(aiv1.AutopilotRunning)), other}, map[int64]float64{3: 1.25})
 	if e := q[0]; e.IID != 5 || e.Task != "shop-spec-m5" || e.Title != "M5" {
 		t.Errorf("first entry = %+v", e)
 	}

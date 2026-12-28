@@ -147,7 +147,7 @@ func TestLooseCompanionHold(t *testing.T) {
 	e, tracking := newLooseRunEnv(t, 0)
 	e.reconcile()
 	e.finishRun(350, "sha-350", func(r *aiv1.RunStatus) {
-		r.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, PushedSHA: "c-1"}
+		r.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 3, PushedSHA: "c-1"}}
 	})
 	e.reconcile()
 	e.reconcile()
@@ -184,7 +184,7 @@ func TestLooseCompanionHoldEndsWithoutACompanion(t *testing.T) {
 	e, tracking := newLooseRunEnv(t, 0)
 	e.reconcile()
 	name := e.finishRun(350, "sha-350", func(r *aiv1.RunStatus) {
-		r.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, PushedSHA: "c-1", ReviewedSHA: "c-1"}
+		r.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 3, PushedSHA: "c-1", ReviewedSHA: "c-1"}}
 	})
 	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) {
 		s.CI.Companions = []aiv1.CompanionCI{{Project: "group/infra", SHA: "c-1", State: aiv1.CIStateSuccess}}
@@ -198,7 +198,7 @@ func TestLooseCompanionHoldEndsWithoutACompanion(t *testing.T) {
 	e.wantNotes(tracking, "⏸️ #350 is held", 1)
 	e.wantNotes(tracking, "▶️ #350 goes on", 0)
 
-	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.Run.Companion, s.CI.Companions = nil, nil })
+	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.Run.Companions, s.CI.Companions = nil, nil })
 	e.pollUntil(4, "#350 merges without a companion", func() bool { return e.looseItem(350).State == merged })
 	e.wantNotes(tracking, "⏸️ #350 is held", 1)
 	e.wantNotes(tracking, "▶️ #350 goes on: #350 has no companion any more", 1)

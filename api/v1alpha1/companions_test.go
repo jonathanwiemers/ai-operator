@@ -5,148 +5,54 @@ import (
 	"testing"
 )
 
-func TestCompanionListReadsSingleFieldAsOneEntry(t *testing.T) {
-	a := CompanionSpec{Project: "group/a", Branch: "agent/a"}
-	b := CompanionSpec{Project: "group/b", Branch: "agent/b"}
-	old := CompanionSpec{Project: "group/old", Branch: "agent/old"}
-	for _, tc := range []struct {
-		name string
-		spec AgentTaskSpec
-		want []CompanionSpec
-	}{
-		{"none", AgentTaskSpec{}, nil},
-		{"single", AgentTaskSpec{Companion: &old}, []CompanionSpec{old}},
-		{"list", AgentTaskSpec{Companions: []CompanionSpec{a, b}}, []CompanionSpec{a, b}},
-		{"list wins", AgentTaskSpec{Companion: &old, Companions: []CompanionSpec{b}}, []CompanionSpec{b}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := tc.spec.CompanionList()
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("CompanionList() = %+v, want %+v", got, tc.want)
-			}
-			if len(got) == 1 && tc.spec.Companion != nil && len(tc.spec.Companions) == 0 {
-				got[0].Branch = "changed"
-				if tc.spec.Companion.Branch == "changed" {
-					t.Fatal("CompanionList returned the single field itself")
-				}
-			}
-		})
-	}
-
-	s := AgentTaskSpec{Companion: &old, Companions: []CompanionSpec{a, b}}
-	if c := s.CompanionSpecFor(" Group/B/ "); c == nil || c.Branch != "agent/b" {
+func TestCompanionByProject(t *testing.T) {
+	spec := AgentTaskSpec{Companions: []CompanionSpec{{Project: "group/a", Branch: "agent/a"}, {Project: "group/b", Branch: "agent/b"}}}
+	if c := spec.CompanionSpecFor(" Group/B/ "); c == nil || c.Branch != "agent/b" {
 		t.Fatalf("CompanionSpecFor(group/b) = %+v", c)
 	}
-	if c := s.CompanionSpecFor("group/old"); c != nil {
-		t.Fatalf("CompanionSpecFor ignores the single field next to the list, got %+v", c)
+	if c := spec.CompanionSpecFor("group/c"); c != nil {
+		t.Fatalf("CompanionSpecFor(group/c) = %+v, want nil", c)
 	}
-	if c := (AgentTaskSpec{Companion: &old}).CompanionSpecFor("GROUP/OLD"); c == nil || c.Branch != "agent/old" {
-		t.Fatalf("CompanionSpecFor(old single) = %+v", c)
-	}
-}
-
-func TestRunStatusCompanionList(t *testing.T) {
-	old := CompanionRun{Project: "group/old", PushedSHA: "o1"}
-	a := CompanionRun{Project: "group/a", PushedSHA: "a1"}
-	if got := (RunStatus{}).CompanionList(); got != nil {
-		t.Fatalf("empty = %+v", got)
-	}
-	if got := (RunStatus{Companion: &old}).CompanionList(); !reflect.DeepEqual(got, []CompanionRun{old}) {
-		t.Fatalf("single = %+v", got)
-	}
-	s := RunStatus{Companion: &old, Companions: []CompanionRun{a}}
-	if got := s.CompanionList(); !reflect.DeepEqual(got, []CompanionRun{a}) {
-		t.Fatalf("list wins = %+v", got)
-	}
-	if c := s.CompanionRun("Group/A"); c == nil || c.PushedSHA != "a1" {
+	run := RunStatus{Companions: []CompanionRun{{Project: "group/a", PushedSHA: "a1"}}}
+	if c := run.CompanionRun("Group/A"); c == nil || c.PushedSHA != "a1" {
 		t.Fatalf("CompanionRun(group/a) = %+v", c)
 	}
-	if c := s.CompanionRun("group/old"); c != nil {
-		t.Fatalf("CompanionRun(group/old) = %+v, want nil", c)
+	if c := run.CompanionRun("group/b"); c != nil {
+		t.Fatalf("CompanionRun(group/b) = %+v, want nil", c)
+	}
+	var none *CIStatus
+	if c := none.CompanionCI("group/a"); c != nil {
+		t.Fatalf("a nil CIStatus has no companions, got %+v", c)
+	}
+	ci := &CIStatus{Companions: []CompanionCI{{Project: "group/a", SHA: "a1"}}}
+	if c := ci.CompanionCI("GROUP/A"); c == nil || c.SHA != "a1" {
+		t.Fatalf("CompanionCI(group/a) = %+v", c)
+	}
+	if c := ci.CompanionCI("group/b"); c != nil {
+		t.Fatalf("CompanionCI(group/b) = %+v, want nil", c)
 	}
 }
 
 func TestSetCompanionRun(t *testing.T) {
-	old := CompanionRun{Project: "group/old", PushedSHA: "o1"}
-	a := CompanionRun{Project: "group/a", PushedSHA: "a1"}
-	s := RunStatus{Companion: &old}
-	if c := s.FirstCompanion(); c == nil || c.Project != "group/old" {
-		t.Fatalf("FirstCompanion(single) = %+v", c)
-	}
+	a, b := CompanionRun{Project: "group/a", PushedSHA: "a1"}, CompanionRun{Project: "group/b", PushedSHA: "b1"}
+	var s RunStatus
 	s.SetCompanionRun("group/a", &a)
-	if s.Companion != nil || !reflect.DeepEqual(s.Companions, []CompanionRun{old, a}) {
-		t.Fatalf("add: single %+v, list %+v; want the single entry moved to the list", s.Companion, s.Companions)
+	s.SetCompanionRun("group/b", &b)
+	if !reflect.DeepEqual(s.Companions, []CompanionRun{a, b}) {
+		t.Fatalf("add: %+v", s.Companions)
 	}
-	a2 := CompanionRun{Project: "group/a", PushedSHA: "a2"}
-	s.SetCompanionRun("GROUP/A", &a2)
-	if !reflect.DeepEqual(s.Companions, []CompanionRun{old, a2}) {
+	b2 := CompanionRun{Project: "group/b", PushedSHA: "b2"}
+	s.SetCompanionRun("GROUP/B", &b2)
+	if !reflect.DeepEqual(s.Companions, []CompanionRun{a, b2}) {
 		t.Fatalf("replace: %+v", s.Companions)
 	}
-	s.SetCompanionRun("group/old", nil)
-	if !reflect.DeepEqual(s.Companions, []CompanionRun{a2}) {
+	s.SetCompanionRun("group/a", nil)
+	if !reflect.DeepEqual(s.Companions, []CompanionRun{b2}) {
 		t.Fatalf("remove: %+v", s.Companions)
 	}
-	if c := s.FirstCompanion(); c == nil || c.PushedSHA != "a2" {
-		t.Fatalf("FirstCompanion = %+v", c)
-	}
-	s.SetCompanionRun("group/a", nil)
-	if s.Companions != nil || s.Companion != nil || s.FirstCompanion() != nil {
-		t.Fatalf("remove last: %+v", s)
-	}
-	s = RunStatus{Companion: &old}
-	s.SetCompanionRun("group/old", nil)
-	if s.Companion != nil || s.Companions != nil {
-		t.Fatalf("remove single: %+v", s)
-	}
-}
-
-func TestCIStatusCompanionList(t *testing.T) {
-	var nilStatus *CIStatus
-	if nilStatus.CompanionList() != nil || nilStatus.CompanionCI("group/a") != nil {
-		t.Fatal("a nil CIStatus has no companions")
-	}
-	old := CompanionCI{SHA: "o1", State: CIStatePending}
-	s := &CIStatus{Companion: &old}
-	if got := s.CompanionList(); !reflect.DeepEqual(got, []CompanionCI{old}) {
-		t.Fatalf("single = %+v", got)
-	}
-	if c := s.CompanionCI("group/any"); c == nil || c.SHA != "o1" {
-		t.Fatalf("single without project matches any project, got %+v", c)
-	}
-	s.Companion.Project = "group/old"
-	if c := s.CompanionCI("group/other"); c != nil {
-		t.Fatalf("single with another project = %+v, want nil", c)
-	}
-	if c := s.CompanionCI("Group/Old"); c == nil {
-		t.Fatal("single with its project not found")
-	}
-
-	a := CompanionCI{Project: "group/a", SHA: "a1", State: CIStateSuccess}
-	s.Companions = []CompanionCI{a}
-	if got := s.CompanionList(); !reflect.DeepEqual(got, []CompanionCI{a}) {
-		t.Fatalf("list wins = %+v", got)
-	}
-	if c := s.CompanionCI("group/old"); c != nil {
-		t.Fatalf("CompanionCI ignores the single field next to the list, got %+v", c)
-	}
-	if c := s.CompanionCI("group/a"); c == nil || c.SHA != "a1" {
-		t.Fatalf("CompanionCI(group/a) = %+v", c)
-	}
-}
-
-func TestMissingCompanionList(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		p    PlannedIssue
-		want []string
-	}{
-		{"none", PlannedIssue{}, nil},
-		{"single", PlannedIssue{MissingCompanion: "group/old"}, []string{"group/old"}},
-		{"list wins", PlannedIssue{MissingCompanion: "group/old", MissingCompanions: []MissingCompanion{{Project: "group/a"}, {Project: "group/b", Target: true}}}, []string{"group/a", "group/b"}},
-	} {
-		if got := tc.p.MissingCompanionList(); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: MissingCompanionList() = %v, want %v", tc.name, got, tc.want)
-		}
+	s.SetCompanionRun("group/b", nil)
+	if s.Companions != nil {
+		t.Fatalf("remove last: %+v", s.Companions)
 	}
 }
 
@@ -158,14 +64,9 @@ func TestReviewHeadsAndKeySortedByProject(t *testing.T) {
 		t.Fatalf("ReviewHeads keeps the given order and skips empty heads, got %q", got)
 	}
 
-	// One companion, old single field: byte-identical to the key before lists.
-	single := RunStatus{PushedSHA: "home", Companion: &CompanionRun{Project: "group/infra", PushedSHA: "c1"}}
+	single := RunStatus{PushedSHA: "home", Companions: []CompanionRun{{Project: "group/infra", PushedSHA: "c1"}}}
 	if got := single.ReviewKey(); got != "home+c1" {
 		t.Fatalf("single ReviewKey = %q, want home+c1", got)
-	}
-	listed := RunStatus{PushedSHA: "home", Companions: []CompanionRun{{Project: "group/infra", PushedSHA: "c1"}}}
-	if listed.ReviewKey() != single.ReviewKey() {
-		t.Fatalf("one-entry list key %q differs from the single field's %q", listed.ReviewKey(), single.ReviewKey())
 	}
 
 	// Two companions in label order b, a: the key sorts by project.
@@ -210,7 +111,7 @@ func TestUnreviewedCompanionWithTwo(t *testing.T) {
 		t.Fatalf("UnreviewedCompanion = %q, want the first in list order, group/b", got)
 	}
 	noProject := RunStatus{PushedSHA: "home", ReviewedSHA: "home", LastResult: RunResultSucceeded,
-		Companion: &CompanionRun{PushedSHA: "x2", ReviewedSHA: "x1"}}
+		Companions: []CompanionRun{{PushedSHA: "x2", ReviewedSHA: "x1"}}}
 	if !noProject.CompanionUnreviewed() || noProject.FullyReviewed() {
 		t.Fatal("an unreviewed companion without a project still counts as unreviewed")
 	}
@@ -238,8 +139,6 @@ func TestCIStatusDoneWithTwoCompanions(t *testing.T) {
 		{"one pending", two(CIStateSuccess, CIStateSuccess, CIStatePending), false},
 		{"all green", two(CIStateSuccess, CIStateSuccess, CIStateSuccess), true},
 		{"companions green, home pending", two(CIStatePending, CIStateSuccess, CIStateSuccess), false},
-		{"old single pending", &CIStatus{State: CIStateSuccess, Companion: &CompanionCI{State: CIStatePending}}, false},
-		{"old single red", &CIStatus{State: CIStatePending, Companion: &CompanionCI{State: CIStateFailed}}, true},
 		{"no companion", &CIStatus{State: CIStateSuccess}, true},
 	} {
 		if got := tc.s.Done(); got != tc.want {

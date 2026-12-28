@@ -42,8 +42,9 @@ func estimateEnv(t *testing.T) (*testEnv, *fakeEstimates) {
 	t.Helper()
 	env := planEnv(t, true, "devs")
 	pl := &aiv1.AgentPlan{Namespace: "team-a", Name: "shop-plan-r",
-		Spec:   aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "ada@example.com"},
-		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Draft: "## Requirements\n\n- **R1** one\n- **R2** two\n- **R3** three, see R1\n"}}
+		Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "ada@example.com"},
+		Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Drafts: []aiv1.PlanDraft{
+			{Key: 1, Draft: "## Requirements\n\n- **R1** one\n- **R2** two\n- **R3** three, see R1\n"}}}}
 	if err := env.reader.Create(context.Background(), pl); err != nil {
 		t.Fatal(err)
 	}

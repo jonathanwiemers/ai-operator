@@ -54,9 +54,9 @@ func companionTask(name string, iid int64, run *aiv1.CompanionRun) aiv1.AgentTas
 	t := aiv1.AgentTask{Namespace: "agents", Name: name,
 		Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: iid},
 			Milestone: &aiv1.MilestoneRef{IID: 3, Title: "Checkout"}}}
-	t.Status.Run.Companion = run
 	if run != nil {
-		t.Spec.Companion = &aiv1.CompanionSpec{Project: run.Project, AutoMerge: true}
+		t.Status.Run.Companions = []aiv1.CompanionRun{*run}
+		t.Spec.Companions = []aiv1.CompanionSpec{{Project: run.Project, AutoMerge: true}}
 	}
 	return t
 }
@@ -193,7 +193,7 @@ func TestSpendCompanionMarker(t *testing.T) {
 	p := &aiv1.AgentProject{Namespace: "agents", Name: "shop"}
 	p.Status.Companions = []aiv1.CompanionStatus{{HomeIssueIID: 5, Project: "acme/infra", MRIID: 11, State: aiv1.LandingMerged}}
 	optedIn := companionTask("shop-3", 3, nil)
-	optedIn.Spec.Companion = &aiv1.CompanionSpec{Project: "acme/docs"}
+	optedIn.Spec.Companions = []aiv1.CompanionSpec{{Project: "acme/docs"}}
 	tasks := []aiv1.AgentTask{companionTask("shop-2", 2, &aiv1.CompanionRun{Project: "acme/infra", MRIID: 9}), optedIn, companionTask("shop-4", 4, nil)}
 	v := spendView(store.Spend{Children: []store.SpendChild{
 		{Level: store.SpendIssue, Key: "2"}, {Level: store.SpendIssue, Key: "3"}, {Level: store.SpendIssue, Key: "4"},

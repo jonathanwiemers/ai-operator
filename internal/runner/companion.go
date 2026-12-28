@@ -16,7 +16,7 @@ import (
 // (docs/specs/cross-repo-changes.spec.md, decision 5): the runner keeps its
 // own mirror of it (/runner/mirrors/<slug>.git), the agent container its own
 // checkout (/workspace/repos/<slug>), and commits move between the two by
-// git bundle like the home tree's. The operator writes spec.companion; the
+// git bundle like the home tree's. The operator writes spec.companions; the
 // runner only reads it.
 
 // companionTree is the companion of the current implement run.
@@ -68,7 +68,7 @@ func (r *Runner) companionGitLab(spec aiv1.AgentProjectSpec, task *aiv1.AgentTas
 // operator left the companions out of the pod (their targets are no longer
 // valid): the run goes on without them, with a notice each.
 func (run *implementRun) readCompanions(ctx context.Context) error {
-	r, cs := run.r, run.task.Spec.CompanionList()
+	r, cs := run.r, run.task.Spec.Companions
 	for i := range cs {
 		c := &cs[i]
 		if r.CompanionToken == "" {

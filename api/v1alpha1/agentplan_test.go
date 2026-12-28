@@ -1,7 +1,6 @@
 package v1alpha1
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -43,8 +42,6 @@ func TestAgentPlanActiveDrafts(t *testing.T) {
 		"some created, Created": {AgentPlanStatus{Phase: AgentPlanCreated, Drafts: two(41, 0)}, true},
 		"all created":           {AgentPlanStatus{Phase: AgentPlanCreated, Drafts: two(41, 42)}, false},
 		"failed":                {AgentPlanStatus{Phase: AgentPlanFailed, Drafts: two(0, 0)}, false},
-		"old created":           {AgentPlanStatus{Phase: AgentPlanCreated, Draft: "# Goal", CreatedMilestoneIID: 7}, false},
-		"old claimed":           {AgentPlanStatus{Phase: AgentPlanCreated, Draft: "# Goal"}, false},
 		"claimed, none created": {AgentPlanStatus{Phase: AgentPlanCreated, Drafts: two(0, 0)}, false},
 	} {
 		p := &AgentPlan{Status: tc.st}
@@ -67,50 +64,6 @@ func TestAgentPlanAllDraftsCreated(t *testing.T) {
 		if got := p.AllDraftsCreated(); got != tc.want {
 			t.Errorf("%v: AllDraftsCreated() = %v, want %v", tc.iids, got, tc.want)
 		}
-	}
-}
-
-func TestAgentPlanDraftList(t *testing.T) {
-	for name, tc := range map[string]struct {
-		st         AgentPlanStatus
-		want       []PlanDraft
-		allCreated bool
-	}{
-		"empty": {AgentPlanStatus{Title: "Refunds"}, nil, false},
-		"drafts": {AgentPlanStatus{Drafts: []PlanDraft{{Key: 2, Draft: "a"}, {Key: 4, Draft: "b", CreatedMilestoneIID: 9}}, Draft: "stale"},
-			[]PlanDraft{{Key: 2, Draft: "a"}, {Key: 4, Draft: "b", CreatedMilestoneIID: 9}}, false},
-		"old draft": {AgentPlanStatus{Title: "Refunds", Draft: "# Goal", DraftRevision: 3, DraftBy: "owner", DraftSHA: "abc"},
-			[]PlanDraft{{Key: 1, Title: "Refunds", Draft: "# Goal", Revision: 3, By: "owner", SHA: "abc"}}, false},
-		"old milestone only": {AgentPlanStatus{CreatedMilestoneIID: 22, CreatedMilestoneURL: "https://gl/m/22"},
-			[]PlanDraft{{Key: 1, CreatedMilestoneIID: 22, CreatedMilestoneURL: "https://gl/m/22"}}, true},
-	} {
-		p := &AgentPlan{Status: tc.st}
-		if got := p.DraftList(); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: DraftList() = %+v, want %+v", name, got, tc.want)
-		}
-		if got := p.AllDraftsCreated(); got != tc.allCreated {
-			t.Errorf("%s: AllDraftsCreated() = %v, want %v", name, got, tc.allCreated)
-		}
-	}
-}
-
-func TestAgentPlanMoveDrafts(t *testing.T) {
-	s := AgentPlanStatus{Title: "Refunds", Draft: "# Goal", DraftRevision: 3, DraftBy: "agent", DraftSHA: "abc",
-		CreatedMilestoneIID: 22, CreatedMilestoneURL: "https://gl/m/22"}
-	s.MoveDrafts()
-	want := AgentPlanStatus{Title: "Refunds", CreatedMilestoneIID: 22, DraftSeq: 1, Drafts: []PlanDraft{{Key: 1, Title: "Refunds",
-		Draft: "# Goal", Revision: 3, By: "agent", SHA: "abc", CreatedMilestoneIID: 22, CreatedMilestoneURL: "https://gl/m/22"}}}
-	if !reflect.DeepEqual(s, want) {
-		t.Fatalf("moved: %+v, want %+v", s, want)
-	}
-	s.Drafts[0].Draft = "# Goal 2"
-	s.MoveDrafts()
-	if want.Drafts[0].Draft = "# Goal 2"; !reflect.DeepEqual(s, want) {
-		t.Fatalf("a second move must be a no-op: %+v", s)
-	}
-	empty := AgentPlanStatus{Title: "Refunds"}
-	if empty.MoveDrafts(); empty.Drafts != nil || empty.DraftSeq != 0 {
-		t.Fatalf("nothing to move: %+v", empty)
 	}
 }
 
@@ -140,7 +93,7 @@ func TestAgentPlanSchema(t *testing.T) {
 		ok := map[string]any{
 			"spec": map[string]any{"projectRef": "shop", "createdBy": "jo", "maxBudgetUSD": "7.5",
 				"chatMessages": []any{map[string]any{"id": 1, "kind": "message", "text": "hi", "author": "jo", "at": "2026-11-14T10:00:00Z"}}},
-			"status": map[string]any{"phase": "Working", "draft": "# Goal", "draftRevision": 2, "draftBy": "owner", "createdMilestoneIID": 22,
+			"status": map[string]any{"phase": "Working", "createdMilestoneIID": 22,
 				"title": "Desk: version in the rail", "draftSeq": 5,
 				"drafts": repeat(map[string]any{"key": 1, "title": "Refunds", "draft": strings.Repeat("x", 65536), "revision": 2, "by": "agent",
 					"sha": "abc", "createdMilestoneIID": 41, "createdMilestoneURL": "https://gl/m/41"}, 5)},
@@ -158,8 +111,6 @@ func TestAgentPlanSchema(t *testing.T) {
 			"budget":       {map[string]any{"projectRef": "shop", "createdBy": "jo", "maxBudgetUSD": "$5"}, nil, "spec.maxBudgetUSD"},
 			"messages":     {map[string]any{"projectRef": "shop", "createdBy": "jo", "chatMessages": repeat(map[string]any{"id": 1, "kind": "message", "text": "x", "author": "jo", "at": "2026-11-14T10:00:00Z"}, 21)}, nil, "spec.chatMessages"},
 			"phase":        {map[string]any{"projectRef": "shop", "createdBy": "jo"}, map[string]any{"phase": "Done"}, "status.phase"},
-			"draft by":     {map[string]any{"projectRef": "shop", "createdBy": "jo"}, map[string]any{"draftBy": "pilot"}, "status.draftBy"},
-			"long draft":   {map[string]any{"projectRef": "shop", "createdBy": "jo"}, map[string]any{"draft": strings.Repeat("x", 65537)}, "status.draft"},
 			"long title":   {map[string]any{"projectRef": "shop", "createdBy": "jo"}, map[string]any{"title": strings.Repeat("x", 256)}, "status.title"},
 			"unknown spec": {map[string]any{"projectRef": "shop", "createdBy": "jo", "owner": "jo"}, nil, "spec.owner"},
 			"6 drafts":     {map[string]any{"projectRef": "shop", "createdBy": "jo"}, map[string]any{"drafts": repeat(map[string]any{"key": 1}, 6)}, "status.drafts"},

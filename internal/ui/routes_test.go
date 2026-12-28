@@ -238,7 +238,7 @@ func secretObjects() []client.Object {
 			Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning, PodName: "p-42-zq7"}},
 		&aiv1.AgentPlan{Namespace: "ns", Name: "p-plan-zq7",
 			Spec:   aiv1.AgentPlanSpec{ProjectRef: "p", Title: "zq7 plan", CreatedBy: "ada@example.com"},
-			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Draft: "# zq7"}},
+			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Drafts: []aiv1.PlanDraft{{Key: 1, Draft: "# zq7"}}}},
 		&aiv1.AgentProjectSet{Namespace: "ns", Name: "visible",
 			Status: aiv1.AgentProjectSetStatus{Projects: []aiv1.ProjectSetProjectStatus{
 				{Path: "acme/zq7", State: aiv1.ProjectSetActive, Child: "p"}}}},

@@ -18,8 +18,8 @@ func companionPromptEnv(t *testing.T, project string) *projectEnv {
 	e.r.CrossRepoNever = []string{"group/secrets"}
 	e.gl.Users = []gitlab.User{alice, mallory}
 	e.gl.Milestones[0].Description += "\n/agent owners @alice\n/agent owner-subjects alice@example.com"
-	e.setMissingCompanion(1, project)
-	e.setMissingCompanion(4, project)
+	e.setMissingCompanions(1, project)
+	e.setMissingCompanions(4, project)
 	e.reconcile()
 	e.reconcile()
 	return e
@@ -72,7 +72,7 @@ func TestCompanionMissingPromptOnceForTheSet(t *testing.T) {
 
 	// A re-plan that gives #1 its companion changes the set: the old prompt
 	// gives way, a new one asks about #4 alone.
-	e.setMissingCompanion(1, "")
+	e.setMissingCompanions(1)
 	e.reconcile()
 	e.reconcile()
 	ps := e.companionPrompts()
@@ -80,7 +80,7 @@ func TestCompanionMissingPromptOnceForTheSet(t *testing.T) {
 		t.Fatalf("the changed set asks again: %s", promptStates(e.task(specTaskName)))
 	}
 	// Nothing held any more: the open prompt closes.
-	e.setMissingCompanion(4, "")
+	e.setMissingCompanions(4)
 	e.reconcile()
 	e.reconcile()
 	if ps := e.companionPrompts(); len(ps) != 2 || ps[1].State != aiv1.PromptSuperseded || ps[1].ClosedReason != aiv1.ClosedPauseOver {

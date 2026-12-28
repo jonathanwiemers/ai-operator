@@ -97,7 +97,7 @@ func TestPlanApplyMarksARefusedCompanion(t *testing.T) {
 			if len(repoLabelsOf(is.Labels)) != 0 || !is.HasLabel(spec.Workflow.DraftLabel) || !strings.Contains(is.Description, "Config.") {
 				t.Fatalf("a draft with the plan's text and no repo label: %v\n%s", is.Labels, is.Description)
 			}
-			if l := out[0].MissingCompanionList(); len(l) != 1 || l[0] != tc.project || out[0].MissingCompanion != "" || len(out[1].MissingCompanions) != 0 {
+			if l := out[0].MissingCompanions; len(l) != 1 || l[0].Project != tc.project || len(out[1].MissingCompanions) != 0 {
 				t.Fatalf("status.plan = %+v", out)
 			}
 			body := planNote(t, gl, 1)
@@ -114,7 +114,7 @@ func TestPlanApplyMarksARefusedCompanion(t *testing.T) {
 func TestPlanApplyLooksUpACompanionOnce(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
 	plan := repoPlan("group/infra")
-	plan.Issues[1].Repo = "Group/Infra"
+	plan.Issues[1].Repos = []string{"Group/Infra"}
 	lgl := &lookupGL{countingGL: gl}
 	if gaps, _ := applyGapPlan(t, lgl, m, spec, testPlanRepos(), plan); len(gaps) != 0 || lgl.lookups != 1 {
 		t.Fatalf("gaps %+v, %d lookups", gaps, lgl.lookups)
@@ -131,7 +131,7 @@ func TestPlanApplyLooksUpACompanionOnce(t *testing.T) {
 // A plan without repos has no gap.
 func TestPlanApplyNoGap(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
-	if gaps, _ := applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, nil, repoPlan("")); len(gaps) != 0 {
+	if gaps, _ := applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, nil, repoPlan()); len(gaps) != 0 {
 		t.Fatalf("gaps = %+v", gaps)
 	}
 }
@@ -140,21 +140,21 @@ func TestPlanApplyNoGap(t *testing.T) {
 // owner's repo label on a draft gives it that companion, and only that one.
 func TestPlanApplyGapOnlyForDrafts(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
-	applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), repoPlan(""))
+	applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), repoPlan())
 	if _, err := gl.UpdateIssue(context.Background(), "g/p", 1, gitlab.UpdateIssueOptions{RemoveLabels: []string{spec.Workflow.DraftLabel}}); err != nil {
 		t.Fatal(err)
 	}
 	gl.LabelBy(2, gitlab.User{ID: 7, Username: "alice"}, "agent-repo:group/secrets")
 	gl.LabelBy(2, gitlab.User{ID: 7, Username: "alice"}, infraLabel)
 	plan := repoPlan("group/secrets")
-	plan.Issues[1].Repo = "group/secrets"
+	plan.Issues[1].Repos = []string{"group/secrets"}
 	if gaps, out := applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), plan); len(gaps) != 0 || len(out[0].MissingCompanions) != 0 {
 		t.Fatalf("gaps %+v, plan %+v", gaps, out)
 	}
 
 	// An owner's label of another project leaves the refused one's gap.
 	gl.LabelBy(2, gitlab.User{ID: 7, Username: "alice"}, "agent-repo:group/c")
-	plan.Issues[1].Repo, plan.Issues[1].Repos = "", []string{"group/a", "group/secrets"}
+	plan.Issues[1].Repos = []string{"group/a", "group/secrets"}
 	gl.Issues[2].Labels = slices.DeleteFunc(gl.Issues[2].Labels, func(l string) bool { return l == "agent-repo:group/secrets" })
 	if gaps, _ := applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), plan); len(gaps["code"]) != 1 || gaps["code"][0].Project != "group/secrets" {
 		t.Fatalf("gaps %+v", gaps)
@@ -166,7 +166,7 @@ func TestPlanApplyGapOnlyForDrafts(t *testing.T) {
 // label.
 func TestPlanApplySeveralRepos(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
-	plan := repoPlan("")
+	plan := repoPlan()
 	plan.Issues[0].Repos = []string{"group/a", "Group/B", "group/a"}
 	gaps, out := applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), plan)
 	is := gl.Issues[1]
@@ -184,7 +184,7 @@ func TestPlanApplySeveralRepos(t *testing.T) {
 	if g := gaps["infra"]; len(g) != 1 || g[0].Project != "group/secrets" {
 		t.Fatalf("gaps = %+v", gaps)
 	}
-	if l := out[0].MissingCompanionList(); len(l) != 1 || l[0] != "group/secrets" || out[0].MissingCompanion != "" {
+	if l := out[0].MissingCompanions; len(l) != 1 || l[0].Project != "group/secrets" {
 		t.Fatalf("status.plan = %+v", out[0])
 	}
 	if l := repoLabelsOf(is.Labels); len(l) != 1 || l[0] != "agent-repo:group/a" || !strings.Contains(is.Description, "plan-repo=group/a -->") {
@@ -199,7 +199,7 @@ func TestPlanApplySeveralRepos(t *testing.T) {
 // owner's label, and keeps the plan's label of a project still listed.
 func TestPlanApplyReplanDropsOnlyThePlansLabel(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
-	plan := repoPlan("")
+	plan := repoPlan()
 	plan.Issues[0].Repos = []string{"group/a", "group/b"}
 	applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), plan)
 	gl.LabelBy(1, gitlab.User{ID: 7, Username: "alice"}, "agent-repo:group/c")
@@ -223,11 +223,11 @@ func TestPlanApplyReplanDropsOnlyThePlansLabel(t *testing.T) {
 // form, is removed by a re-plan without it.
 func TestPlanApplyReadsTheOldMarker(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
-	applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), repoPlan(""))
+	applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), repoPlan())
 	gl.Issues[1].Description += "\n<!-- ai-operator:plan-repo=group/infra -->"
 	gl.LabelBy(1, gl.Bot, "agent-repo::group/infra")
 
-	plan := repoPlan("")
+	plan := repoPlan()
 	plan.Issues[0].Repos = []string{"group/a"}
 	applyGapPlan(t, &lookupGL{countingGL: gl}, m, spec, testPlanRepos(), plan)
 	if l := repoLabelsOf(gl.Issues[1].Labels); len(l) != 1 || l[0] != "agent-repo:group/a" {

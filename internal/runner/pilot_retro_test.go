@@ -366,7 +366,7 @@ func TestRetrospectiveListsTheCompanions(t *testing.T) {
 			if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop-1-api"}, &impl); err != nil {
 				t.Fatal(err)
 			}
-			impl.Status.Run.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 6}
+			impl.Status.Run.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 6}}
 			if err := e.k8s.Status().Update(ctx, &impl); err != nil {
 				t.Fatal(err)
 			}

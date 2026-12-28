@@ -494,11 +494,6 @@ type PlannedItem struct {
 	// Repos are the companion repositories the issue changes too; empty for
 	// none.
 	Repos []string `json:"repos,omitempty"`
-	// Repo is one companion repository, as plans wrote it before repos.
-	// applyPlan reads it as one more entry of Repos.
-	//
-	// Deprecated: removed after one release.
-	Repo string `json:"repo,omitempty"`
 }
 
 // ImplementAnswer is the implementer's answer.

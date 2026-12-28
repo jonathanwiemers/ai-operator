@@ -163,9 +163,9 @@ var testCrossRepo = CrossRepo{Allowed: []string{"group/**"}, Never: []string{"gr
 func testPlanRepos() *planRepos { return &planRepos{home: "g/p", gate: testCrossRepo} }
 
 // repoPlan is a plan whose first item changes the companion group/infra.
-func repoPlan(repo string) SpecPlan {
+func repoPlan(repos ...string) SpecPlan {
 	return SpecPlan{Issues: []PlannedItem{
-		{Key: "infra", Title: "Turn it on", Description: "Config.", Repo: repo},
+		{Key: "infra", Title: "Turn it on", Description: "Config.", Repos: repos},
 		{Key: "code", Title: "The feature", Description: "Code."},
 	}}
 }
@@ -190,8 +190,8 @@ func TestPlanApplySetsTheRepoLabelOnCreateAndUpdate(t *testing.T) {
 	}
 
 	// The re-plan moves the companion to the second issue.
-	plan := repoPlan("")
-	plan.Issues[1].Repo = "group/infra"
+	plan := repoPlan()
+	plan.Issues[1].Repos = []string{"group/infra"}
 	applyRepoPlan(t, gl, m, spec, plan, "s#2")
 	if len(repoLabelsOf(gl.Issues[1].Labels)) != 0 || strings.Contains(gl.Issues[1].Description, "plan-repo") {
 		t.Fatalf("the plan-set label is removed with repo: %v\n%s", gl.Issues[1].Labels, gl.Issues[1].Description)
@@ -209,7 +209,7 @@ func TestPlanApplySetsTheRepoLabelOnCreateAndUpdate(t *testing.T) {
 
 func TestPlanApplyKeepsAnOwnersRepoLabel(t *testing.T) {
 	gl, m, spec, _ := planApplyEnv(t)
-	applyRepoPlan(t, gl, m, spec, repoPlan(""), "s#1")
+	applyRepoPlan(t, gl, m, spec, repoPlan(), "s#1")
 	owner := gitlab.User{ID: 7, Username: "alice"}
 	// An owner gives #2 the companion, and re-adds the plan's label on #1
 	// after the plan set it.
@@ -220,7 +220,7 @@ func TestPlanApplyKeepsAnOwnersRepoLabel(t *testing.T) {
 	}
 	gl.LabelBy(1, owner, infraLabel)
 
-	applyRepoPlan(t, gl, m, spec, repoPlan(""), "s#3")
+	applyRepoPlan(t, gl, m, spec, repoPlan(), "s#3")
 	if !gl.Issues[1].HasLabel(infraLabel) {
 		t.Errorf("a label an owner added again stays: %v", gl.Issues[1].Labels)
 	}

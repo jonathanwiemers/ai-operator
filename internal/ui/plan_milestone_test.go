@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -226,43 +225,6 @@ func TestPlanMilestoneGitLabRefuses(t *testing.T) {
 	}
 	if st := env.getPlan(t, "shop-plan-new").Status; st.Title != "Refunds" {
 		t.Errorf("the milestone's title settles the agent's: %q", st.Title)
-	}
-}
-
-// A plan from before status.drafts shows its single draft with the plan's
-// title, and the first write moves it to key 1 with that title: the
-// deprecated fields are empty after the edit, and the milestone is recorded
-// on key 1.
-func TestPlanOldDraftEditAndCreate(t *testing.T) {
-	env, _ := planSteerer(t)
-	pl := env.getPlan(t, "shop-plan-new")
-	pl.Status.Draft, pl.Status.DraftRevision, pl.Status.DraftBy, pl.Status.DraftSHA, pl.Status.Title = "## Old", 2, "agent", "abc", "Old"
-	if err := env.reader.Status().Update(context.Background(), pl); err != nil {
-		t.Fatal(err)
-	}
-	var v PlanView
-	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || len(v.Drafts) != 1 || !reflect.DeepEqual(firstDraft(v), PlanDraftView{Key: 1, Title: "Old", Draft: "## Old", Revision: 2, By: "agent", SHA: "abc", Companions: []string{}}) {
-		t.Fatalf("view: %d %+v", code, v)
-	}
-	if code := env.send(t, http.MethodPut, newDraft, draftEdit{2, "## Owner"}, &v); code != http.StatusOK || firstDraft(v).Draft != "## Owner" || firstDraft(v).Revision != 3 {
-		t.Fatalf("edit: %d %+v", code, v)
-	}
-	st := env.getPlan(t, "shop-plan-new").Status
-	want := []aiv1.PlanDraft{{Key: 1, Title: "Old", Draft: "## Owner", Revision: 3, By: "owner", SHA: "abc"}}
-	if !reflect.DeepEqual(st.Drafts, want) || st.DraftSeq != 1 || st.Draft != "" || st.DraftRevision != 0 || st.DraftBy != "" || st.DraftSHA != "" {
-		t.Fatalf("not moved to key 1: %+v", st)
-	}
-	if code, out := env.postJSON(t, newPlanMilestone, planMilestoneBody(true, true)); code != http.StatusCreated {
-		t.Fatalf("create: %d %v", code, out)
-	}
-	url := env.server.cfg.GitLab.URL + "/acme/shop/-/milestones/1"
-	st = env.getPlan(t, "shop-plan-new").Status
-	if d := st.Drafts; len(d) != 1 || d[0].Key != 1 || d[0].CreatedMilestoneIID != 1 || d[0].CreatedMilestoneURL != url || d[0].Revision != 4 ||
-		st.CreatedMilestoneIID != 1 || st.CreatedMilestoneURL != "" {
-		t.Fatalf("milestone not on key 1: %+v", st)
-	}
-	if code := env.get(t, shopPlans+"/shop-plan-new", &v); code != http.StatusOK || v.CreatedMilestoneIID != 1 || v.CreatedMilestoneURL != url {
-		t.Fatalf("view after create: %d %+v", code, v.PlanListItem)
 	}
 }
 

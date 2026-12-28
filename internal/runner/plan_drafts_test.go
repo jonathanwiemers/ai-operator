@@ -110,22 +110,6 @@ func TestApplyPlanDraftsKeyTwice(t *testing.T) {
 	}
 }
 
-// A plan from before status.drafts: its single draft becomes key 1 and the
-// change applies to it.
-func TestApplyPlanDraftsMovesOldDraft(t *testing.T) {
-	s := aiv1.AgentPlanStatus{Title: "Old", Draft: "Old words.", DraftRevision: 3, DraftBy: "owner"}
-	notes, refused := applyPlanDrafts(&s, map[int64]int64{1: 3}, []planTurnDraft{{Key: 1, Draft: "New words."}}, "new", CrossRepo{}, "")
-	if len(notes) != 0 || !maps.Equal(refused, map[int64]bool{1: false}) || s.Draft != "" || s.DraftSeq != 1 ||
-		!reflect.DeepEqual(s.Drafts, []aiv1.PlanDraft{{Key: 1, Title: "Old", Draft: "New words.", Revision: 4, By: "agent", SHA: "new"}}) {
-		t.Fatalf("notes %q, refused %v, status %+v", notes, refused, s)
-	}
-	// Even without a change, the move happens.
-	s = aiv1.AgentPlanStatus{Draft: "Old words.", DraftRevision: 3}
-	if _, refused := applyPlanDrafts(&s, nil, nil, "new", CrossRepo{}, ""); len(refused) != 0 || len(s.Drafts) != 1 || s.Drafts[0].Key != 1 || s.Draft != "" {
-		t.Fatalf("not moved: %+v", s)
-	}
-}
-
 func TestAllPlanDraftsRefused(t *testing.T) {
 	for _, tc := range []struct {
 		refused map[int64]bool
@@ -190,7 +174,7 @@ func TestPlanTurnSeveralDrafts(t *testing.T) {
 
 // firstPlanDraft is the plan's first draft; zero without one.
 func firstPlanDraft(plan *aiv1.AgentPlan) aiv1.PlanDraft {
-	if list := plan.DraftList(); len(list) > 0 {
+	if list := plan.Status.Drafts; len(list) > 0 {
 		return list[0]
 	}
 	return aiv1.PlanDraft{}
@@ -231,36 +215,6 @@ func TestPlanTurnWritesDraftFiles(t *testing.T) {
 	}
 	if out := gitCmd(t, repo, "status", "--porcelain"); strings.TrimSpace(out) != "" {
 		t.Fatalf("git status shows: %s", out)
-	}
-}
-
-// A state from before several drafts: its PlanSeenRevision is draft 1's, so
-// the owner's edit is not sent again; the turn writes PlanSeen.
-func TestPlanSeenFromOldRevision(t *testing.T) {
-	e := newPlanEnv(t, planAnswer("s", "Ok.", ""), planAnswer("s", "Ok.", ""))
-	p := e.plan(t)
-	p.Status.Draft, p.Status.DraftRevision, p.Status.DraftBy = "## Goal\n\nOld words.", 3, "owner"
-	if err := e.k8s.Status().Update(context.Background(), p); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.run.saveState(state{PlanSeenRevision: 3}); err != nil {
-		t.Fatal(err)
-	}
-	e.turn(t, 10, "go on")
-	if strings.Contains(e.engine.calls[0].Prompt, "The owner edited") {
-		t.Fatalf("the seen edit is sent again:\n%s", e.engine.calls[0].Prompt)
-	}
-	if st := savedState(t, e.run.Runner); st.PlanSeenRevision != 0 || !maps.Equal(st.PlanSeen, map[int64]int64{1: 3}) {
-		t.Fatalf("state: seen %v, old %d", st.PlanSeen, st.PlanSeenRevision)
-	}
-	// A newer owner revision of draft 1 is sent once.
-	e.ownerSave(t, "## Goal\n\nNewer words.")
-	e.turn(t, 11, "and now")
-	if !strings.Contains(e.engine.calls[1].Prompt, planEditedRelay(1)) {
-		t.Fatalf("the newer edit is not sent:\n%s", e.engine.calls[1].Prompt)
-	}
-	if st := savedState(t, e.run.Runner); !maps.Equal(st.PlanSeen, map[int64]int64{1: 4}) {
-		t.Fatalf("seen %v", st.PlanSeen)
 	}
 }
 

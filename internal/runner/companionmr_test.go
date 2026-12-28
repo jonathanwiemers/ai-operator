@@ -90,6 +90,14 @@ func failedRunSteps(r *Runner) []string {
 	return out
 }
 
+// firstCompanion is the first entry of status.run.companions, nil without one.
+func firstCompanion(s aiv1.RunStatus) *aiv1.CompanionRun {
+	if len(s.Companions) == 0 {
+		return nil
+	}
+	return &s.Companions[0]
+}
+
 // TestImplementCompanionPushAndMergeRequest: a run with a companion change
 // pushes both branches and opens the companion's draft merge request once,
 // labelled, with the "Lands after" line; the home merge request gets the
@@ -157,8 +165,8 @@ func TestImplementCompanionPushAndMergeRequest(t *testing.T) {
 
 	st := e.taskStatus(t)
 	want := aiv1.CompanionRun{Project: "group/infra", MRIID: 1, MRURL: cmr.WebURL, Branch: companionBranch, PushedSHA: pushed, ReviewedSHA: pushed}
-	if st.Companion != nil || st.FirstCompanion() == nil || *st.FirstCompanion() != want {
-		t.Fatalf("status.run.companions[0] = %+v (single field must be cleared), want %+v", st.FirstCompanion(), want)
+	if firstCompanion(st) == nil || *firstCompanion(st) != want {
+		t.Fatalf("status.run.companions[0] = %+v, want %+v", firstCompanion(st), want)
 	}
 	if !strings.Contains(e.allNotes(), "Opened the companion merge request group/infra!1 as a draft") {
 		t.Fatalf("the report must say the companion MR was opened:\n%s", e.allNotes())
@@ -188,8 +196,8 @@ func TestImplementCompanionPushAndMergeRequest(t *testing.T) {
 	if again == pushed {
 		t.Fatal("the second run must push the companion again")
 	}
-	if st := e.taskStatus(t); st.FirstCompanion() == nil || st.FirstCompanion().PushedSHA != again || st.FirstCompanion().MRIID != 1 {
-		t.Fatalf("status.run.companion after the second run: %+v", st.FirstCompanion())
+	if st := e.taskStatus(t); firstCompanion(st) == nil || firstCompanion(st).PushedSHA != again || firstCompanion(st).MRIID != 1 {
+		t.Fatalf("status.run.companions after the second run: %+v", firstCompanion(st))
 	}
 	if body, _ := managedDescription(e.implementEnv.gl.MRs[1].Description); strings.Count(body, "Companion: group/infra!1") != 1 {
 		t.Fatalf("the home MR keeps one Companion line:\n%s", e.implementEnv.gl.MRs[1].Description)
@@ -214,8 +222,8 @@ func TestImplementWithoutCompanionChangeOpensNoMergeRequest(t *testing.T) {
 	if heads := remoteHeads(t, e.tmp, e.infraOrigin); strings.Contains(heads, companionBranch) {
 		t.Fatalf("nothing is pushed to the companion: %s", heads)
 	}
-	if st := e.taskStatus(t); st.FirstCompanion() != nil {
-		t.Fatalf("no status.run.companion: %+v", st.FirstCompanion())
+	if st := e.taskStatus(t); firstCompanion(st) != nil {
+		t.Fatalf("no status.run.companions: %+v", firstCompanion(st))
 	}
 	if strings.Contains(e.implementEnv.gl.MRs[1].Description, "Companion:") {
 		t.Fatalf("no Companion line:\n%s", e.implementEnv.gl.MRs[1].Description)
@@ -225,7 +233,7 @@ func TestImplementWithoutCompanionChangeOpensNoMergeRequest(t *testing.T) {
 // TestImplementCompanionRemovalClosesMergeRequest: a later run that ends
 // without the companion change (the agent reverted it, or the issue lost
 // its companion) closes the merge request, deletes its branch, removes the
-// home link and clears status.run.companion.
+// home link and clears status.run.companions.
 func TestImplementCompanionRemovalClosesMergeRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -235,7 +243,7 @@ func TestImplementCompanionRemovalClosesMergeRequest(t *testing.T) {
 			engine.edit = func(dir string) { _ = os.Remove(filepath.Join(dir, "clusters", "app", "paypal.yaml")) }
 		}},
 		{name: "label removed", remove: func(t *testing.T, e *companionEnv, engine *companionEngine) {
-			e.configure(t, func(*aiv1.AgentProjectSpec) {}, func(s *aiv1.AgentTaskSpec) { s.Companion = nil })
+			e.configure(t, func(*aiv1.AgentProjectSpec) {}, func(s *aiv1.AgentTaskSpec) { s.Companions = nil })
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -245,7 +253,7 @@ func TestImplementCompanionRemovalClosesMergeRequest(t *testing.T) {
 				t.Fatalf("ran=%v err=%v", ran, err)
 			}
 			infra := e.infra()
-			if len(infra.MRs) != 1 || e.taskStatus(t).FirstCompanion() == nil {
+			if len(infra.MRs) != 1 || firstCompanion(e.taskStatus(t)) == nil {
 				t.Fatalf("the first run opens the companion MR: %d", len(infra.MRs))
 			}
 
@@ -260,8 +268,8 @@ func TestImplementCompanionRemovalClosesMergeRequest(t *testing.T) {
 			if !slices.Equal(infra.DeletedBranches, []string{companionBranch}) {
 				t.Fatalf("deleted branches %v", infra.DeletedBranches)
 			}
-			if st := e.taskStatus(t); st.FirstCompanion() != nil {
-				t.Fatalf("status.run.companion must be cleared: %+v", st.FirstCompanion())
+			if st := e.taskStatus(t); firstCompanion(st) != nil {
+				t.Fatalf("status.run.companions must be cleared: %+v", firstCompanion(st))
 			}
 			hmr := e.implementEnv.gl.MRs[1]
 			if _, ok := managedDescription(hmr.Description); !ok || strings.Contains(hmr.Description, "Companion:") {
@@ -297,8 +305,8 @@ func TestImplementCompanionPushFailureFailsTheRun(t *testing.T) {
 	if st.PushedSHA == "" {
 		t.Fatal("the home branch was pushed first and is recorded")
 	}
-	if st.FirstCompanion() != nil {
-		t.Fatalf("nothing recorded for the companion: %+v", st.FirstCompanion())
+	if firstCompanion(st) != nil {
+		t.Fatalf("nothing recorded for the companion: %+v", firstCompanion(st))
 	}
 	if len(e.infra().MRs) != 0 {
 		t.Fatal("no companion merge request without its push")
@@ -316,8 +324,8 @@ func TestImplementCompanionPushFailureFailsTheRun(t *testing.T) {
 	if failed := failedRunSteps(r); len(failed) > 0 {
 		t.Fatalf("retry: failed steps %v", failed)
 	}
-	if st := e.taskStatus(t); st.FirstCompanion() == nil || st.FirstCompanion().MRIID != 1 || st.FirstCompanion().PushedSHA == "" {
-		t.Fatalf("the retry pushes the companion and opens its MR: %+v", st.FirstCompanion())
+	if st := e.taskStatus(t); firstCompanion(st) == nil || firstCompanion(st).MRIID != 1 || firstCompanion(st).PushedSHA == "" {
+		t.Fatalf("the retry pushes the companion and opens its MR: %+v", firstCompanion(st))
 	}
 }
 

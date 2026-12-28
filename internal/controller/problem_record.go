@@ -276,7 +276,7 @@ func taskMoves(t *aiv1.AgentTask) bool {
 	if ci == nil || t.Status.Blocked != nil || t.RunPending() || ci.SHA != run.PushedSHA {
 		return false
 	}
-	return ci.State == aiv1.CIStateRunning || slices.ContainsFunc(ci.CompanionList(), func(c aiv1.CompanionCI) bool { return c.State == aiv1.CIStateRunning })
+	return ci.State == aiv1.CIStateRunning || slices.ContainsFunc(ci.Companions, func(c aiv1.CompanionCI) bool { return c.State == aiv1.CIStateRunning })
 }
 
 // progressHash hashes what counts as progress on iid when it changes, for 0
@@ -341,13 +341,13 @@ func writeRun(runs, b *strings.Builder, t *aiv1.AgentTask) {
 	if c := run.Checkpoint; c != nil {
 		fmt.Fprintf(runs, " saved %s", c.SHA)
 	}
-	for _, c := range run.CompanionList() {
+	for _, c := range run.Companions {
 		fmt.Fprintf(runs, " %s %s", c.Project, c.PushedSHA)
 	}
 	runs.WriteString("\n")
 	if ci := t.Status.CI; ci != nil {
 		fmt.Fprintf(b, " ci %s %d", ci.State, ci.PipelineID)
-		for _, c := range ci.CompanionList() {
+		for _, c := range ci.Companions {
 			fmt.Fprintf(b, " %s %s %d", c.Project, c.State, c.PipelineID)
 		}
 	}

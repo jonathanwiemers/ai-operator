@@ -427,10 +427,10 @@ func TestAutopilotMergeGate(t *testing.T) {
 		{name: "reviewer failed", run: func(r *aiv1.RunStatus) { r.ReviewErrors = 1 }, reason: "reviewers failed", kind: aiv1.PauseReviewErrors},
 		{name: "unreviewed head", run: func(r *aiv1.RunStatus) { r.ReviewedSHA = "older" }, reason: "was not reviewed", kind: aiv1.PauseNotReviewed},
 		{name: "unreviewed companion head", run: func(r *aiv1.RunStatus) {
-			r.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, PushedSHA: "sha-infra-2", ReviewedSHA: "sha-infra-1"}
+			r.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 3, PushedSHA: "sha-infra-2", ReviewedSHA: "sha-infra-1"}}
 		}, reason: "companion head of #1 (group/infra, sha-infr) was not reviewed", kind: aiv1.PauseNotReviewed},
 		{name: "companion never reviewed", run: func(r *aiv1.RunStatus) {
-			r.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, PushedSHA: "sha-infra-1"}
+			r.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 3, PushedSHA: "sha-infra-1"}}
 		}, reason: "the last review saw none", kind: aiv1.PauseNotReviewed},
 		{name: "findings", run: func(r *aiv1.RunStatus) { r.BlockingFindings = 1 }, reason: "blocking review findings", kind: aiv1.PauseFindings},
 		{name: "run failed", run: func(r *aiv1.RunStatus) { r.LastResult = aiv1.RunResultFailed }, reason: "ended with", kind: aiv1.PauseRunFailed},
@@ -454,8 +454,8 @@ func TestAutopilotMergeGate(t *testing.T) {
 			}
 			// A companion's pipeline is green: the CI loop is done.
 			e.patchStatus(name, func(s *aiv1.AgentTaskStatus) {
-				if cr := s.Run.Companion; cr != nil && s.CI != nil {
-					s.CI.Companions = []aiv1.CompanionCI{{Project: cr.Project, SHA: cr.PushedSHA, State: aiv1.CIStateSuccess}}
+				if cs := s.Run.Companions; len(cs) > 0 && s.CI != nil {
+					s.CI.Companions = []aiv1.CompanionCI{{Project: cs[0].Project, SHA: cs[0].PushedSHA, State: aiv1.CIStateSuccess}}
 				}
 			})
 			if c.mr != nil {

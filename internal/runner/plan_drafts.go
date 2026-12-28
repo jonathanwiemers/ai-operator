@@ -34,8 +34,7 @@ type planTurnDraft struct {
 }
 
 // applyPlanDrafts applies the drafts the agent changed to s, each on its
-// own, after moving a plan's single draft from before status.drafts to key
-// 1. Key 0 adds a draft, up to maxPlanDrafts; a known key changes its draft
+// own. Key 0 adds a draft, up to maxPlanDrafts; a known key changes its draft
 // unless that one is created or the owner saved a revision other than base,
 // the revisions the turn started from. Empty or unchanged text is no change.
 // A turn's companions of a draft replace its own: each must be a project the
@@ -45,7 +44,6 @@ type planTurnDraft struct {
 // every draft changed, by key (0 for a draft not added): true when the change
 // was not applied.
 func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string, gate CrossRepo, home string) (notes []string, refused map[int64]bool) {
-	s.MoveDrafts()
 	refused = map[int64]bool{}
 	refuse := func(key int64, note string) { notes, refused[key] = append(notes, note), true }
 	for _, t := range in {
@@ -185,14 +183,4 @@ func planDraftLines(drafts []aiv1.PlanDraft, seen map[int64]int64) (lines []plan
 		revs[d.Key] = d.Revision
 	}
 	return lines, revs
-}
-
-// planSeen is the newest revision of each draft a plan turn sent, by key. A
-// state from before several drafts has draft 1's alone, so a pod on the new
-// image does not send it again.
-func (st *state) planSeen() map[int64]int64 {
-	if len(st.PlanSeen) == 0 && st.PlanSeenRevision != 0 {
-		return map[int64]int64{1: st.PlanSeenRevision}
-	}
-	return st.PlanSeen
 }

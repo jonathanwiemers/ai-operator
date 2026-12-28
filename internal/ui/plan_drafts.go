@@ -22,7 +22,6 @@ func (s *Server) removePlanDraft(w http.ResponseWriter, r *http.Request) {
 	key, err := strconv.ParseInt(r.PathValue("key"), 10, 64)
 	base := pl.DeepCopy()
 	st := &pl.Status
-	st.MoveDrafts()
 	i := st.DraftIndex(key)
 	switch {
 	case planDraftsLocked(base) != "":
@@ -54,7 +53,6 @@ func (s *Server) orderPlanDrafts(w http.ResponseWriter, r *http.Request) {
 	}
 	base := pl.DeepCopy()
 	st := &pl.Status
-	st.MoveDrafts()
 	order := make([]aiv1.PlanDraft, 0, len(req.Keys))
 	for _, k := range req.Keys {
 		if i := st.DraftIndex(k); i >= 0 && !slices.ContainsFunc(order, func(d aiv1.PlanDraft) bool { return d.Key == k }) {

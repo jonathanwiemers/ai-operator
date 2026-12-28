@@ -199,7 +199,7 @@ status:
 
 | Rule | What happens |
 |------|--------------|
-| Empty list | The operator seeds it from the old run-next marks (earliest mark first), then by iid, so nothing moves on upgrade. |
+| Empty list | The operator fills it with the open autopilot milestones by iid. |
 | New milestone | It is ranked after the listed ones, by iid, and appended on the next sync. |
 | Done, closed or off autopilot | It is dropped on the next sync. |
 | `/agent move` or a drag in the Desk | The operator rewrites the list. |

@@ -179,7 +179,7 @@ func (e *projectEnv) finishCompanionRun(infra *gitlabfake.Fake, iid int64, sha, 
 	}
 	infra.MRs[cmr.IID].SHA = csha
 	name := e.finishRun(iid, sha, func(r *aiv1.RunStatus) {
-		r.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: cmr.IID, Branch: "agent/app-1-api", PushedSHA: csha, ReviewedSHA: csha}
+		r.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: cmr.IID, Branch: "agent/app-1-api", PushedSHA: csha, ReviewedSHA: csha}}
 		if mutate != nil {
 			mutate(r)
 		}
@@ -232,7 +232,7 @@ func TestCompanionGateHoldsTheHomeMerge(t *testing.T) {
 		kind   aiv1.PauseKind
 		reason string
 	}{
-		{name: "unreviewed", ci: aiv1.CIStateSuccess, run: func(r *aiv1.RunStatus) { r.Companion.ReviewedSHA = "sha-infra-0" },
+		{name: "unreviewed", ci: aiv1.CIStateSuccess, run: func(r *aiv1.RunStatus) { r.Companions[0].ReviewedSHA = "sha-infra-0" },
 			kind: aiv1.PauseNotReviewed, reason: "the companion head of #1 (group/infra, sha-infr) was not reviewed"},
 		{name: "red after the fix rounds", ci: aiv1.CIStateFailed, labels: []string{"ai-generated", "agent::needs-input"},
 			kind: aiv1.PauseCIRed, reason: "CI of the companion group/infra!1 is still red"},
@@ -311,7 +311,7 @@ func TestCompanionGateRebaseKeepsTheReview(t *testing.T) {
 	e.reconcile() // rebased
 	cmr.DetailedMergeStatus = "draft_status"
 	e.reconcile() // the new head is taken over
-	c := e.tasks()[name].Status.Run.FirstCompanion()
+	c := e.tasks()[name].Status.Run.Companions[0]
 	if c.PushedSHA != "sha-infra-rebased" || c.ReviewedSHA != "sha-infra-rebased" {
 		t.Fatalf("the rebased companion head keeps its review: %+v", c)
 	}
@@ -338,7 +338,7 @@ func TestCompanionGateMergeOverrideKeepsCompanionCI(t *testing.T) {
 	e.gl.Users = []gitlab.User{alice}
 	e.gl.Milestones[0].Description = "/agent owners @alice\n" + e.gl.Milestones[0].Description
 	name, _ := e.finishCompanionRun(infra, 1, "sha-api", "sha-infra", aiv1.CIStateFailed, func(r *aiv1.RunStatus) {
-		r.ReviewedSHA, r.Companion.ReviewedSHA = "older", "older"
+		r.ReviewedSHA, r.Companions[0].ReviewedSHA = "older", "older"
 	})
 	e.reconcile()
 	expectPause(t, e, aiv1.PauseNotReviewed, "was not reviewed")
@@ -376,7 +376,7 @@ func TestAutopilotCompanionReviewGate(t *testing.T) {
 			e, infra := newCompanionGateEnv(t)
 			e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Workflow.ConventionalCommits = c.opt })
 			name, cmr := e.finishCompanionRun(infra, 1, "sha-api", "sha-infra-2", aiv1.CIStateSuccess, func(r *aiv1.RunStatus) {
-				r.Companion.ReviewedSHA = "sha-infra-1"
+				r.Companions[0].ReviewedSHA = "sha-infra-1"
 			})
 			cmr.DetailedMergeStatus = "draft_status"
 			e.gl.MRs[1].Title = "Draft: feat(ui): add x"
@@ -391,7 +391,7 @@ func TestAutopilotCompanionReviewGate(t *testing.T) {
 				t.Fatalf("the companion was merged: %v", infra.Merged)
 			}
 
-			e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.Run.Companion.ReviewedSHA = "sha-infra-2" })
+			e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.Run.Companions[0].ReviewedSHA = "sha-infra-2" })
 			for range 4 {
 				e.reconcile()
 			}

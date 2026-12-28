@@ -184,44 +184,11 @@ export interface AgentPlanStatus {
    */
   draftSeq?: number /* int64 */;
   /**
-   * Draft is the milestone description in markdown.
-   * Deprecated: the single draft of a plan from before Drafts; MoveDrafts
-   * moves it to key 1.
-   * +optional
-   * +kubebuilder:validation:MaxLength=65536
-   */
-  draft?: string;
-  /**
-   * DraftRevision counts the draft's versions, by agent or owner.
-   * Deprecated: see Draft.
-   * +optional
-   */
-  draftRevision?: number /* int64 */;
-  /**
-   * DraftBy is who wrote the current draft.
-   * Deprecated: see Draft.
-   * +optional
-   * +kubebuilder:validation:Enum=agent;owner
-   */
-  draftBy?: string;
-  /**
-   * DraftSHA is the default branch SHA the agent read for the draft.
-   * Deprecated: see Draft.
-   * +optional
-   */
-  draftSHA?: string;
-  /**
    * CreatedMilestoneIID is the first milestone created from the plan, for
    * the printer column.
    * +optional
    */
   createdMilestoneIID?: number /* int64 */;
-  /**
-   * CreatedMilestoneURL is the created milestone's web URL.
-   * Deprecated: see Draft; each draft holds its own.
-   * +optional
-   */
-  createdMilestoneURL?: string;
   /**
    * SpendUSD is the plan's model spend as a decimal string (4 decimals).
    * +optional
@@ -2567,9 +2534,9 @@ export interface AgentProjectStatus {
   activeMilestones?: number /* int32 */;
   /**
    * MilestoneOrder is the open autopilot milestones' iids in run order;
-   * the first may start new issues. Each sync seeds it once from the
-   * run-next marks, drops milestones that are done, closed or off
-   * autopilot and appends new ones by iid (internal/milestoneorder).
+   * the first may start new issues. Each sync drops milestones that
+   * are done, closed or off autopilot and appends new ones by iid
+   * (internal/milestoneorder).
    * +optional
    * +listType=atomic
    */
@@ -3599,29 +3566,10 @@ export interface PlannedIssue {
    */
   profileWhy?: string;
   /**
-   * MissingCompanion is the companion project the plan gave this issue
-   * although the milestone has no `/agent repo` line for it (as the
-   * cluster's list names it, or as the plan wrote it when it is not
-   * listed). Autopilot holds the pending issue (companionMissing) while
-   * it is set.
-   * Deprecated: read through MissingCompanionList(); removed after one
-   * release.
-   * +optional
-   */
-  missingCompanion?: string;
-  /**
-   * MissingCompanionTarget: MissingCompanion is one of the project's
-   * companion projects, so a repo line on the milestone would give it.
-   * Deprecated: read MissingCompanions[].Target; removed after one release.
-   * +optional
-   */
-  missingCompanionTarget?: boolean;
-  /**
    * MissingCompanions are the companion projects the plan gave this issue
    * although the milestone has no `/agent repo` line for them, one per
    * project. Autopilot holds the pending issue (companionMissing) while one
-   * is set. Read them through MissingCompanionList, which falls back to the
-   * deprecated MissingCompanion.
+   * is set.
    * +optional
    * +listType=map
    * +listMapKey=project
@@ -4006,22 +3954,6 @@ export interface AutopilotStatus {
    * +optional
    */
   mergeOverride?: MergeOverride;
-  /**
-   * StartRequestedBy is the owner who set a run-next mark with the
-   * `start` command.
-   * Deprecated: the project's status.milestoneOrder ranks milestones. The
-   * operator no longer writes this field and reads it only to seed that
-   * order.
-   * +optional
-   */
-  startRequestedBy?: string;
-  /**
-   * StartRequestedAt is the time of the run-next mark (set with
-   * StartRequestedBy).
-   * Deprecated: read only to seed the project's status.milestoneOrder.
-   * +optional
-   */
-  startRequestedAt?: string;
   /**
    * Items in queue order: dependencies first, ties in plan order.
    * +optional
@@ -5035,7 +4967,7 @@ export interface PlanDecisionAnswer {
  */
 export interface CompanionRun {
   /**
-   * Project is the companion's full path (spec.companion.project).
+   * Project is the companion's full path (spec.companions[].project).
    */
   project: string;
   /**
@@ -5048,7 +4980,7 @@ export interface CompanionRun {
    */
   mrURL?: string;
   /**
-   * Branch is the companion branch (spec.companion.branch).
+   * Branch is the companion branch (spec.companions[].branch).
    * +optional
    */
   branch?: string;
@@ -5250,19 +5182,8 @@ export interface CIStatus {
    */
   infra?: CIInfraRetry;
   /**
-   * Companion is the pipeline of the companion's pushed head
-   * (status.run.companion.pushedSHA); unset without a pushed companion.
-   * Its project may be empty: it is the task's only companion.
-   * Deprecated: read through CompanionList(); removed after one release.
-   * It is read as a one-entry list while Companions is empty.
-   * +optional
-   */
-  companion?: CompanionCI;
-  /**
    * Companions are the pipelines of the companions' pushed heads
-   * (status.run.companions[].pushedSHA), one per project. Read them through
-   * CompanionList or CompanionCI, which fall back to the deprecated
-   * Companion.
+   * (status.run.companions[].pushedSHA), one per project.
    * +optional
    * +listType=map
    * +listMapKey=project
@@ -5275,8 +5196,7 @@ export interface CIStatus {
  */
 export interface CompanionCI {
   /**
-   * Project is the companion's full path. It is empty in the deprecated
-   * CIStatus.Companion written before CIStatus.Companions.
+   * Project is the companion's full path.
    */
   project: string;
   /**
@@ -6309,11 +6229,6 @@ export interface PilotStatus {
    */
   refined?: PromptRefinement[];
   /**
-   * LastProposal is the ID of the newest proposal.
-   * +optional
-   */
-  lastProposal?: number /* int64 */;
-  /**
    * LastChatAccepted is the newest chat message whose request ran as its
    * owner: a message's request runs once, never one older than it.
    * +optional
@@ -7327,21 +7242,10 @@ export interface AgentTaskSpec {
    */
   repos?: MilestoneRepo[];
   /**
-   * Companion is the companion repository the issue changes too
-   * (Implement tasks), written by the operator from the issue's
-   * agent-repo label once it counts; unset without one. The runner only
-   * reads it. Changing it requests no run.
-   * Deprecated: read through CompanionList(); removed after one release.
-   * It is read as a one-entry list while Companions is empty.
-   * +optional
-   */
-  companion?: CompanionSpec;
-  /**
    * Companions are the companion repositories the issue changes too
    * (Implement tasks), one per project, written by the operator from the
    * issue's agent-repo labels that count; empty without one. The runner
-   * only reads them. Changing them requests no run. Read them through
-   * CompanionList, which falls back to the deprecated Companion.
+   * only reads them. Changing them requests no run.
    * +optional
    * +listType=map
    * +listMapKey=project
@@ -8366,20 +8270,9 @@ export interface RunStatus {
    */
   runCheckpoints?: RunCheckpoint[];
   /**
-   * Companion is the companion repository's side of the run
-   * (spec.companion): its branch, last push and draft merge request. Set
-   * by the run that first pushes a companion change, cleared (and the
-   * merge request closed) by a run that ends without one.
-   * Deprecated: read through CompanionList(); removed after one release.
-   * It is read as a one-entry list while Companions is empty.
-   * +optional
-   */
-  companion?: CompanionRun;
-  /**
    * Companions are the companion repositories' sides of the run
    * (spec.companions), one per project: branch, last push and draft merge
-   * request. Read them through CompanionList, which falls back to the
-   * deprecated Companion.
+   * request.
    * +optional
    * +listType=map
    * +listMapKey=project
@@ -8622,7 +8515,7 @@ export interface CompanionStatus {
    */
   release?: string;
   /**
-   * AutoMerge is the home task's spec.companion.autoMerge at the home
+   * AutoMerge is the home task's spec.companions[].autoMerge at the home
    * merge: autopilot may merge the companion, if the milestone line's
    * "merge", the autopilot marker and the target's autoMerge still allow
    * it when it is ready. It is cleared once the owners are asked instead.

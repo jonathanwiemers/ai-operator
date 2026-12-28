@@ -190,7 +190,7 @@ func TestGuardedGitLab(t *testing.T) {
 		return err
 	}
 	withCompanion := func(autoMerge bool) *aiv1.AgentTask {
-		return &aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Companion: &aiv1.CompanionSpec{Project: "group/infra", AutoMerge: autoMerge}}}
+		return &aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Companions: []aiv1.CompanionSpec{{Project: "group/infra", AutoMerge: autoMerge}}}}
 	}
 	var ge *gitlab.GuardError
 	if err := merge(&aiv1.AgentTask{}, "group/app"); err != nil {

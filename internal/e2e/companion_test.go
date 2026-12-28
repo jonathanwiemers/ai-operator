@@ -238,7 +238,7 @@ func TestCompanionViolationPushesNothing(t *testing.T) {
 			homeBefore, infraBefore := e.heads(e.homeOrigin), e.heads(e.infraOrig)
 			impl := e.planAndImplement()
 			run := impl.Status.Run
-			if run.LastResult != aiv1.RunResultFailed || run.PushedSHA != "" || len(run.CompanionList()) != 0 {
+			if run.LastResult != aiv1.RunResultFailed || run.PushedSHA != "" || len(run.Companions) != 0 {
 				t.Fatalf("the run fails and pushes nothing: %+v", run)
 			}
 			// The home branch has only the start commit of the draft merge
@@ -307,11 +307,11 @@ func (e *env) planAndImplement() *aiv1.AgentTask {
 	e.reconcile() // the queue hands #2 over
 	e.reconcile() // its task
 	impl := e.task(aiv1.TaskTypeImplement, 2)
-	if impl == nil || len(impl.Spec.CompanionList()) != 1 {
+	if impl == nil || len(impl.Spec.Companions) != 1 {
 		t.Fatalf("#2 gets an implement task with its companion: %+v", impl)
 	}
 	want := aiv1.CompanionSpec{Project: infraProject, Paths: []string{allowedPaths}, Branch: companionBranch, AutoMerge: true}
-	if c := impl.Spec.CompanionList()[0]; c.Project != want.Project || !slices.Equal(c.Paths, want.Paths) || c.Branch != want.Branch || c.AutoMerge != want.AutoMerge {
+	if c := impl.Spec.Companions[0]; c.Project != want.Project || !slices.Equal(c.Paths, want.Paths) || c.Branch != want.Branch || c.AutoMerge != want.AutoMerge {
 		t.Fatalf("spec.companions[0] = %+v, want %+v", c, want)
 	}
 	e.run(impl)
@@ -322,8 +322,11 @@ func (e *env) planAndImplement() *aiv1.AgentTask {
 	}
 
 	// Two pushes: each tree's branch is at the head the run recorded.
-	c := run.FirstCompanion()
-	if c == nil || run.Branch != homeBranch || c.Branch != companionBranch || run.MergeRequestIID != 1 || c.MRIID != 1 {
+	if len(run.Companions) != 1 {
+		t.Fatalf("the run records its companion: %+v", run.Companions)
+	}
+	c := run.Companions[0]
+	if run.Branch != homeBranch || c.Branch != companionBranch || run.MergeRequestIID != 1 || c.MRIID != 1 {
 		t.Fatalf("the run records both branches and merge requests: %+v, companion %+v", run, c)
 	}
 	if heads := e.heads(e.homeOrigin); heads[homeBranch] != run.PushedSHA || run.ReviewedSHA != run.PushedSHA {
@@ -363,7 +366,7 @@ func (e *env) greenAndHomeMerged(impl *aiv1.AgentTask) {
 	t.Helper()
 	run := impl.Status.Run
 	e.home.AddPipeline(run.PushedSHA, run.Branch, "success")
-	e.infra.AddPipeline(run.FirstCompanion().PushedSHA, run.FirstCompanion().Branch, "success")
+	e.infra.AddPipeline(run.Companions[0].PushedSHA, run.Companions[0].Branch, "success")
 	e.pollUntil("autopilot merges the home merge request", func() bool { return len(e.home.Merged) > 0 })
 	if !slices.Equal(e.home.Merged, []int64{1}) || e.home.MergeOpts[1].SHA != run.PushedSHA {
 		t.Fatalf("autopilot merges the home head %s: %v, %+v", run.PushedSHA, e.home.Merged, e.home.MergeOpts[1])

@@ -92,7 +92,6 @@ func (e *planEnv) turn(t *testing.T, id int64, text string) *aiv1.AgentPlan {
 func (e *planEnv) ownerSave(t *testing.T, draft string) {
 	t.Helper()
 	p := e.plan(t)
-	p.Status.MoveDrafts()
 	if len(p.Status.Drafts) == 0 {
 		p.Status.Drafts = []aiv1.PlanDraft{{Key: p.Status.NextDraftKey()}}
 	}
@@ -202,30 +201,6 @@ func TestPlanTurnOwnerSaveDuringTurnWins(t *testing.T) {
 	}
 }
 
-// A plan from before status.drafts: its single draft is the agent's draft
-// 1, relayed as the owner's edit, and the turn moves it to key 1.
-func TestPlanTurnMovesOldDraft(t *testing.T) {
-	e := newPlanEnv(t, planAnswer("s", "Saw it.", ""), planKeyed("s", "Updated.", 1, "## Goal\n\nAgent's words."))
-	p := e.plan(t)
-	p.Status.Draft, p.Status.DraftRevision, p.Status.DraftBy, p.Status.DraftSHA = "## Goal\n\nOld words.", 3, "owner", "abc"
-	if err := e.k8s.Status().Update(context.Background(), p); err != nil {
-		t.Fatal(err)
-	}
-	p = e.turn(t, 10, "look at it")
-	if !strings.Contains(e.engine.calls[0].Prompt, planEditedRelay(1)) {
-		t.Fatalf("the old draft is not relayed:\n%s", e.engine.calls[0].Prompt)
-	}
-	s := p.Status
-	if len(s.Drafts) != 1 || s.Drafts[0].Key != 1 || s.Drafts[0].Draft != "## Goal\n\nOld words." || s.Drafts[0].Revision != 3 || s.DraftSeq != 1 ||
-		s.Draft != "" || s.DraftRevision != 0 || s.DraftBy != "" || s.DraftSHA != "" {
-		t.Fatalf("not moved to key 1: %+v", s)
-	}
-	p = e.turn(t, 11, "now write it")
-	if d := p.Status.Drafts; len(d) != 1 || d[0].Key != 1 || d[0].Draft != "## Goal\n\nAgent's words." || d[0].Revision != 4 || d[0].By != "agent" || d[0].SHA != e.mainSHA {
-		t.Fatalf("the agent's draft is not applied to key 1: %+v", d)
-	}
-}
-
 func TestPlanTurnInvalidAnswer(t *testing.T) {
 	e := newPlanEnv(t, func(Invocation) (*Result, error) {
 		return &Result{SessionID: "s", Text: "I think the draft should"}, nil
@@ -236,7 +211,7 @@ func TestPlanTurnInvalidAnswer(t *testing.T) {
 	if rep.Error != "The agent gave no answer; send your message again." || rep.Text != "I think the draft should" {
 		t.Fatalf("reply: %+v", rep)
 	}
-	if len(p.Status.Drafts) != 0 || p.Status.Draft != "" || p.Status.Phase != aiv1.AgentPlanReady {
+	if len(p.Status.Drafts) != 0 || p.Status.Phase != aiv1.AgentPlanReady {
 		t.Fatalf("status: %+v", p.Status)
 	}
 }

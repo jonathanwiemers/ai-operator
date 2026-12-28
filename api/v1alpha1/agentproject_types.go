@@ -817,9 +817,9 @@ type AgentProjectStatus struct {
 	ActiveMilestones int32 `json:"activeMilestones,omitempty"`
 
 	// MilestoneOrder is the open autopilot milestones' iids in run order;
-	// the first may start new issues. Each sync seeds it once from the
-	// run-next marks, drops milestones that are done, closed or off
-	// autopilot and appends new ones by iid (internal/milestoneorder).
+	// the first may start new issues. Each sync drops milestones that
+	// are done, closed or off autopilot and appends new ones by iid
+	// (internal/milestoneorder).
 	// +optional
 	// +listType=atomic
 	MilestoneOrder []int64 `json:"milestoneOrder,omitempty"`

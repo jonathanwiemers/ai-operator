@@ -347,17 +347,13 @@ type planRepos struct {
 	refused map[string]string
 }
 
-// resolveRepos resolves each of the item's repos, and the deprecated repo
-// when it is set, on its own, and keeps the granted ones in item.Repos,
-// normalized and without duplicates; item.Repo is cleared. Each refused
+// resolveRepos resolves each of the item's repos on its own and keeps the
+// granted ones in item.Repos, normalized and without duplicates. Each refused
 // project gives a line for the plan comment, naming it and the reason, and a
 // gap. A transient GitLab error that outlasts the retries is the error.
 func (r *planRepos) resolveRepos(ctx context.Context, gl gitlab.API, item *PlannedItem) (notes []string, gaps []companionGap, err error) {
-	raw := slices.Clone(item.Repos)
-	if item.Repo != "" {
-		raw = append(raw, item.Repo)
-	}
-	item.Repo, item.Repos = "", nil
+	raw := item.Repos
+	item.Repos = nil
 	seen := map[string]bool{}
 	for _, repo := range raw {
 		granted, note, gap, err := r.resolveRepo(ctx, gl, repo)

@@ -111,7 +111,7 @@ func (p *PlanRun) turn(ctx context.Context, plan *aiv1.AgentPlan, project *aiv1.
 		return ctx.Err() // the pod stops: still in flight
 	}
 	base, title := map[int64]int64{}, planTitleFrom(out.Title)
-	for _, d := range plan.DraftList() {
+	for _, d := range plan.Status.Drafts {
 		base[d.Key] = d.Revision
 	}
 	answers := msg.Decisions
@@ -266,7 +266,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 		return out, "", nil, nil, "fetching the default branch: " + textutil.Truncate(err.Error(), 200)
 	}
 	sha, _ = p.Mirror.resolve(ctx, "refs/remotes/origin/"+proj.DefaultBranch)
-	refs, drafts := planRefs(msg.Text), plan.DraftList()
+	refs, drafts := planRefs(msg.Text), plan.Status.Drafts
 	links := planAttachmentLinks(msg.Text, drafts, planAttachmentProject(proj))
 	milestones, files := p.writePlanFiles(ctx, plan.Spec.ProjectRef, spec.GitLab.Project, plan.Spec.Source, refs, drafts, links)
 	gl, err := planContext(ctx, p.GitLab, spec.GitLab.Project, milestones)
@@ -274,7 +274,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 		p.Log.Info("plan turn without the GitLab context", "error", err.Error())
 	}
 	role := spec.Agents.Spec.RoleSpec
-	lines, revs := planDraftLines(drafts, st.planSeen())
+	lines, revs := planDraftLines(drafts, st.PlanSeen)
 	inv := roleInvocation(role, planSystemPrompt, planTools, planTurnSchema, true)
 	inv.Role, inv.Kind, inv.Resume, inv.LogPrompt = "plan", aiv1.CallKindPlan, st.session("plan", role.Engine), spec.Agents.LogPrompts
 	inv.Prompt = buildPlanPrompt(planTurnInput{Message: msg.Text, Refs: planRefList(refs, milestones), Branch: proj.DefaultBranch, SHA: sha, GitLab: gl,
@@ -319,7 +319,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 		}
 		return out, sha, call, nil, planNoAnswer
 	}
-	st.PlanSeen, st.PlanSeenRevision = revs, 0
+	st.PlanSeen = revs
 	if res.CallUsage != nil {
 		webCalls = res.CallUsage.WebCalls
 	}

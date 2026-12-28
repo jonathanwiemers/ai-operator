@@ -116,7 +116,7 @@ func taskCompanions(t *aiv1.AgentTask, p *aiv1.AgentProject) []CompanionView {
 		}
 	}
 	var out []CompanionView
-	runs := t.Status.Run.CompanionList()
+	runs := t.Status.Run.Companions
 	for i := range runs {
 		run := &runs[i]
 		if j := slices.IndexFunc(entries, func(c *aiv1.CompanionStatus) bool { return sameCompanion(c, run) }); j >= 0 {
@@ -140,14 +140,14 @@ func taskCompanions(t *aiv1.AgentTask, p *aiv1.AgentProject) []CompanionView {
 			at[k] = len(out)
 			out = append(out, companionEntryView(c))
 		}
-		for _, s := range t.Spec.CompanionList() {
+		for _, s := range t.Spec.Companions {
 			if _, ok := at[aiv1.NormalizeProject(s.Project)]; !ok && s.Project != "" {
 				at[aiv1.NormalizeProject(s.Project)] = len(out)
 				out = append(out, draftCompanion(t, s.Project, 0, ""))
 			}
 		}
 	}
-	order := t.Spec.CompanionList()
+	order := t.Spec.Companions
 	rank := func(project string) int {
 		i := slices.IndexFunc(order, func(s aiv1.CompanionSpec) bool {
 			return aiv1.NormalizeProject(s.Project) == aiv1.NormalizeProject(project)
@@ -232,10 +232,10 @@ func issueCompanions(p *aiv1.AgentProject, tasks []aiv1.AgentTask) map[int64][]s
 		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil {
 			continue
 		}
-		for _, s := range t.Spec.CompanionList() {
+		for _, s := range t.Spec.Companions {
 			add(t.Spec.Issue.IID, s.Project)
 		}
-		for _, run := range t.Status.Run.CompanionList() {
+		for _, run := range t.Status.Run.Companions {
 			add(t.Spec.Issue.IID, run.Project)
 		}
 	}

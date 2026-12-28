@@ -8,7 +8,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
-// TestCompanionTokenOnlyInTheRunner: a task with spec.companion gets
+// TestCompanionTokenOnlyInTheRunner: a task with spec.companions gets
 // GITLAB_COMPANION_TOKEN from the home token, in the runner container only,
 // without a companion, or with a project the cluster refuses, there is none.
 func TestCompanionTokenOnlyInTheRunner(t *testing.T) {
@@ -16,7 +16,7 @@ func TestCompanionTokenOnlyInTheRunner(t *testing.T) {
 	spec := testProject().Spec.WithDefaults()
 	withCompanion := func(project string) *aiv1.AgentTask {
 		task := newImplTask("x", 1)
-		task.Spec.Companion = &aiv1.CompanionSpec{Project: project, Branch: "agent/app-1-x"}
+		task.Spec.Companions = []aiv1.CompanionSpec{{Project: project, Branch: "agent/app-1-x"}}
 		return task
 	}
 	token := func(c *corev1.Container) *corev1.EnvVar {
@@ -115,7 +115,7 @@ func TestPodOutdatedByCompanion(t *testing.T) {
 	cr := crossRepoLists{allowed: []string{"group/infra"}}
 	plain := newImplTask("x", 1)
 	companion := newImplTask("x", 1)
-	companion.Spec.Companion = &aiv1.CompanionSpec{Project: "group/infra", Branch: "agent/app-1-x"}
+	companion.Spec.Companions = []aiv1.CompanionSpec{{Project: "group/infra", Branch: "agent/app-1-x"}}
 
 	if podOutdated(buildPod(plain, spec, "", cr, "", gitIdentity{}, PilotClusterRead{}), plain, spec, cr, PilotClusterRead{}) {
 		t.Fatal("a pod without a companion is current")
@@ -135,14 +135,14 @@ func TestPodOutdatedByCompanion(t *testing.T) {
 }
 
 // TestCompanionTokenKeptForTheRecordedCompanion: a task that lost
-// spec.companion while status.run.companion still records its merge request
+// spec.companions while status.run.companions still records its merge request
 // keeps the token, so its next run can close the merge request; once the
 // runner cleared the record, or the project is no longer allowed, it goes.
 func TestCompanionTokenKeptForTheRecordedCompanion(t *testing.T) {
 	spec := testProject().Spec.WithDefaults()
 	cr := crossRepoLists{allowed: []string{"group/infra"}}
 	task := newImplTask("x", 1)
-	task.Status.Run.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, Branch: "agent/app-1-x"}
+	task.Status.Run.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 3, Branch: "agent/app-1-x"}}
 
 	if ref, project := companionToken(task, spec, cr); ref == nil || project != "group/infra" {
 		t.Fatalf("the recorded companion keeps its token: %v %q", ref, project)
@@ -153,7 +153,7 @@ func TestCompanionTokenKeptForTheRecordedCompanion(t *testing.T) {
 	if ref, _ := companionToken(task, spec, crossRepoLists{}); ref != nil {
 		t.Fatal("no token for a recorded companion whose project is no longer allowed")
 	}
-	task.Status.Run.Companion = nil
+	task.Status.Run.Companions = nil
 	if ref, _ := companionToken(task, spec, cr); ref != nil {
 		t.Fatal("no token once the record is cleared")
 	}

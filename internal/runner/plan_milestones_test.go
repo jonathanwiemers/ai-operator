@@ -8,9 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
@@ -60,11 +58,10 @@ func TestPlanMilestoneStatesAndQueue(t *testing.T) {
 	}{{2, "closed"}, {3, "active"}, {4, "active"}, {5, "active"}, {6, "active"}, {7, "active"}, {8, "active"}, {9, "active"}} {
 		gl.Milestones = append(gl.Milestones, gitlab.Milestone{IID: m.iid, Title: fmt.Sprintf("M%d", m.iid), State: m.state})
 	}
-	mark := metav1.NewTime(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
 	tasks := []aiv1.AgentTask{
 		planSpecTask(2, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, Items: planItems(2, 2)}),
 		planSpecTask(3, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: planItems(7, 3)}),
-		planSpecTask(4, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, StartRequestedBy: "@alice", StartRequestedAt: &mark}),
+		planSpecTask(4, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}),
 		planSpecTask(5, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PausedReason: "CI on main\nis red", Items: planItems(2, 0)}),
 		planSpecTask(6, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}),
 		planSpecTask(7, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, Items: planItems(1, 1)}),
@@ -99,7 +96,7 @@ func TestPlanMilestoneStatesAndQueue(t *testing.T) {
 		}
 	}
 
-	// A stored run order ranks, the old mark of %4 not: started ones first,
+	// A stored run order ranks: started ones first,
 	// in stored order, then the rest in stored order.
 	infos, err = writePlanMilestones(context.Background(), dir, gl, "group/app", tasks, []int64{6, 5, 4, 3}, nil)
 	if err != nil {

@@ -69,7 +69,7 @@ func (r *AgentProjectReconciler) syncCompanions(ctx context.Context, gl gitlab.A
 			continue
 		}
 		var todo []aiv1.CompanionRun // the companions with a merge request and no entry yet
-		for _, c := range run.CompanionList() {
+		for _, c := range run.Companions {
 			if c.MRIID != 0 && findCompanion(st.Companions, c.Project, c.MRIID) == nil {
 				todo = append(todo, c)
 			}

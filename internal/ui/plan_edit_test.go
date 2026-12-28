@@ -195,7 +195,7 @@ func TestPlanEditAccess(t *testing.T) {
 			if code := env.send(t, http.MethodPost, shopPlans+"/shop-plan-new/budget", map[string]string{"maxBudgetUSD": "6"}, nil); code != tc.want {
 				t.Errorf("budget: %d, want %d", code, tc.want)
 			}
-			if pl := env.getPlan(t, "shop-plan-new"); len(pl.DraftList()) != 0 || pl.Spec.MaxBudgetUSD != "" {
+			if pl := env.getPlan(t, "shop-plan-new"); len(pl.Status.Drafts) != 0 || pl.Spec.MaxBudgetUSD != "" {
 				t.Errorf("plan changed: %+v %+v", pl.Spec, pl.Status)
 			}
 		})

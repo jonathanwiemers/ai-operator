@@ -100,7 +100,7 @@ func planLive(pl *aiv1.AgentPlan) bool {
 // createdMilestone is the IID of the first of pl's drafts with a created
 // milestone; 0 when there is none.
 func createdMilestone(pl *aiv1.AgentPlan) int64 {
-	for _, d := range pl.DraftList() {
+	for _, d := range pl.Status.Drafts {
 		if d.CreatedMilestoneIID > 0 {
 			return d.CreatedMilestoneIID
 		}

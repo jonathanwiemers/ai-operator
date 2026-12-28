@@ -90,6 +90,11 @@ to you. Release dates are on the releases page.
 | `status.autopilot.escalation` | AgentTask status field | the first release after 28 December 2026 | Nothing. [`status.problems`](../reference/problem-status.md) replaces it, with `handedOverAt` and `noteURL`; a stored value is dropped. |
 | Inbox kind `escalation` | Desk API value | the first release after 28 December 2026 | Nothing in manifests. A client of `GET /api/v1/inbox` gets the same news as kind `problem`, with `handedOverAt`. |
 | `spec.houseRules.maxMRLines` | AgentProject field | the first release after 28 December 2026 | Delete it from your AgentProject and AgentProjectSet manifests before you upgrade. The planner plans [one merge request per release](write-a-milestone.md#one-merge-request-per-release) instead. If you still want a size limit, write it into the milestone's Constraints; `spec.houseRules.constraints` adds it to milestones drafted in the Desk. |
+| `spec.companion`, `status.run.companion`, `status.ci.companion` | AgentTask fields | the first release after 29 December 2026 | Nothing. The lists `spec.companions`, `status.run.companions` and `status.ci.companions` replace them; a stored value is dropped. If you upgrade from a release that has no lists yet, let running [milestones](../concepts/glossary.md#milestone) with [companions](../concepts/glossary.md#companion-repository) finish first: the operator no longer reads the single field, so it would lose track of their companion merge requests. |
+| `status.plan[].missingCompanion`, `status.plan[].missingCompanionTarget` | AgentTask status fields | the first release after 29 December 2026 | Nothing. `status.plan[].missingCompanions` replaces them; a stored value is dropped, so finish running milestones first as above. |
+| `status.autopilot.startRequestedBy`, `status.autopilot.startRequestedAt` | AgentTask status fields | the first release after 29 December 2026 | Nothing. The project's [`status.milestoneOrder`](../reference/status-and-history.md#milestoneorder) ranks milestones; a stored value is dropped. If you upgrade from a release without that order, open milestones start in the order of their number: put them in order again with `/agent move`. |
+| `status.pilot.lastProposal` | AgentTask status field | the first release after 29 December 2026 | Nothing. The operator stopped counting proposals when they became prompts; a stored value is dropped. |
+| `status.draft`, `status.draftRevision`, `status.draftBy`, `status.draftSHA`, `status.createdMilestoneURL` | AgentPlan status fields | the first release after 29 December 2026 | Nothing. `status.drafts` replaces them, with a `createdMilestoneURL` per draft; a stored value is dropped. If you upgrade from a release that has no `status.drafts` yet, create the milestones of your open plans first: their single draft is not carried over. |
 
 `spec.pilot.maxInterventionsPerIssue` and `spec.houseRules.maxMRLines` are the
 only items here that your own manifests can hold. They are fields of the
@@ -99,7 +104,7 @@ only items here that your own manifests can hold. They are fields of the
 whole set stops with
 [`InvalidTemplate`](../reference/agentprojectset.md) until you delete them.
 
-The AgentTask status fields belong to the [task](../concepts/glossary.md#task) of a
+The AgentTask fields belong to the [task](../concepts/glossary.md#task) of a
 [milestone](../concepts/glossary.md#milestone): `pilot` is the
 [pilot](../concepts/glossary.md#pilot)'s bookkeeping, `autopilot` the
 [autopilot](../concepts/glossary.md#autopilot) queue.

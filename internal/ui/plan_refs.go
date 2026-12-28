@@ -126,7 +126,6 @@ func (s *Server) dropPendingRefs(ctx context.Context, pl *aiv1.AgentPlan, key, i
 		}
 		base := pl.DeepCopy()
 		st := &pl.Status
-		st.MoveDrafts()
 		for _, f := range fills {
 			if i := st.DraftIndex(f.view.Key); i >= 0 && f.view.State == refFilled {
 				st.Drafts[i].Draft = strings.ReplaceAll(st.Drafts[i].Draft, f.text, "%"+strconv.FormatInt(iid, 10))

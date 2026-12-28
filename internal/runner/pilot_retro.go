@@ -256,7 +256,7 @@ func retroCompanions(entries []aiv1.CompanionStatus, mIID int64, items []aiv1.Au
 		if t == nil {
 			continue
 		}
-		for _, rc := range t.Status.Run.CompanionList() {
+		for _, rc := range t.Status.Run.Companions {
 			if rc.MRIID == 0 || recorded[key(rc.Project, rc.MRIID)] {
 				continue
 			}

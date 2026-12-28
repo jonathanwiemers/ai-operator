@@ -530,7 +530,7 @@ func (g *engine) Run(_ context.Context, inv runner.Invocation) (*runner.Result, 
 	switch inv.Role {
 	case "spec":
 		return out(runner.SpecPlan{Summary: "One issue with its companion.", Issues: []runner.PlannedItem{{
-			Key: "turn-on", Title: "Turn on the companion feature", Profile: "strong", Repo: infraProject,
+			Key: "turn-on", Title: "Turn on the companion feature", Profile: "strong", Repos: []string{infraProject},
 			Description: "Add the feature to the operator and enable it in " + valuesFile + ".",
 		}}})
 	case "implement":

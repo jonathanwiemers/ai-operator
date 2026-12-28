@@ -15,9 +15,9 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/rules"
 )
 
-// The companion repository of an issue (docs/specs/cross-repo-changes.spec.md,
+// The companion repositories of an issue (docs/specs/cross-repo-changes.spec.md,
 // decisions 3 and 4): the milestone's "/agent repo <project> [merge]" lines,
-// the issue's agent-repo label, and the AgentTask.spec.companion the
+// the issue's agent-repo labels, and the AgentTask.spec.companions the
 // operator writes from them for the runner.
 
 // milestoneRepos reads the repo lines of a milestone description for its
@@ -106,7 +106,7 @@ type issueMilestone struct {
 // (its label event; the bot adds it only on an owner's "/agent repo" or from
 // the plan). A label that does not count is ignored, and the issue is told
 // once: the returned notice, naming every newly ignored label, is to be
-// posted once the task is saved. The deprecated spec.companion is cleared.
+// posted once the task is saved.
 func (r *AgentProjectReconciler) syncIssueCompanions(ctx context.Context, gl gitlab.API, gate *commandGate, spec aiv1.AgentProjectSpec,
 	is gitlab.Issue, task *aiv1.AgentTask, ms issueMilestone, owners []string) (string, error) {
 	src := &task.Spec.Source
@@ -170,7 +170,7 @@ func (r *AgentProjectReconciler) syncIssueCompanions(ctx context.Context, gl git
 	// A label that goes or counts leaves the set: ignored again, it is told again.
 	sort.Strings(ignored)
 	src.CompanionNotice = strings.Join(ignored, "\n")
-	task.Spec.Companion, task.Spec.Companions = nil, companions
+	task.Spec.Companions = companions
 	return strings.Join(notices, "\n\n"), nil
 }
 

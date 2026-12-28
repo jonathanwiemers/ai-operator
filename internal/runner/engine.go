@@ -36,10 +36,6 @@ type Invocation struct {
 	// runner sends only the slugs; the agent side validates each and turns
 	// them into AddDirs, one per checkout.
 	Companions []string `json:"companions,omitempty"`
-	// Companion is the single slug an older runner sends. The agent side
-	// merges it into Companions; the runner no longer sets it. Kept for one
-	// release, removed with the single companion fields of the API.
-	Companion string `json:"companion,omitempty"`
 	// AddDirs are more directories the engine may work in, claude's
 	// --add-dir (claude only). Set by the agent side, like Dir; it never
 	// crosses the socket.

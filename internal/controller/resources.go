@@ -389,10 +389,10 @@ const AnnotationCompanion = "ai.wiemers.me/companion"
 // the pod then has no companion token.
 func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists) (*corev1.SecretKeySelector, string) {
 	var projects []string
-	for _, c := range task.Spec.CompanionList() {
+	for _, c := range task.Spec.Companions {
 		projects = append(projects, c.Project)
 	}
-	for _, run := range task.Status.Run.CompanionList() {
+	for _, run := range task.Status.Run.Companions {
 		if task.Spec.CompanionSpecFor(run.Project) == nil {
 			projects = append(projects, run.Project)
 		}

@@ -13,16 +13,19 @@ import (
 func missingCompanionEnv(t *testing.T, dependant bool, iid int64) *projectEnv {
 	t.Helper()
 	e := newParallelEnv(t, 2, dependant)
-	e.setMissingCompanion(iid, "group/cluster")
+	e.setMissingCompanions(iid, "group/cluster")
 	return e
 }
 
-func (e *projectEnv) setMissingCompanion(iid int64, project string) {
+func (e *projectEnv) setMissingCompanions(iid int64, projects ...string) {
 	e.t.Helper()
 	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
 		for i := range s.Plan {
 			if s.Plan[i].IID == iid {
-				s.Plan[i].MissingCompanion, s.Plan[i].MissingCompanionTarget = project, project != ""
+				s.Plan[i].MissingCompanions = nil
+				for _, p := range projects {
+					s.Plan[i].MissingCompanions = append(s.Plan[i].MissingCompanions, aiv1.MissingCompanion{Project: p})
+				}
 			}
 		}
 	})
@@ -95,7 +98,7 @@ func TestCompanionMissingLiftedByReplan(t *testing.T) {
 	e.reconcile()
 	e.wantStates("#4 held", map[int64]aiv1.AutopilotItemState{1: active, 2: active, 4: pending})
 	e.mergeItem(1)
-	e.setMissingCompanion(4, "")
+	e.setMissingCompanions(4)
 	e.reconcile()
 	e.reconcile()
 	if s := e.states()[4]; s != active {
@@ -145,20 +148,6 @@ func (e *projectEnv) hasTask(iid int64) bool {
 		}
 	}
 	return false
-}
-
-func (e *projectEnv) setMissingCompanions(iid int64, projects ...string) {
-	e.t.Helper()
-	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
-		for i := range s.Plan {
-			if s.Plan[i].IID == iid {
-				s.Plan[i].MissingCompanions = nil
-				for _, p := range projects {
-					s.Plan[i].MissingCompanions = append(s.Plan[i].MissingCompanions, aiv1.MissingCompanion{Project: p})
-				}
-			}
-		}
-	})
 }
 
 // The hold names every missing companion of the list and lifts only when

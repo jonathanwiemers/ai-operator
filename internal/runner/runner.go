@@ -167,7 +167,7 @@ type Outcome struct {
 	PushedSHA string
 	CIRound   int32
 	// CompanionPushed is set when the run pushed a new companion head (its
-	// status.run.companion is written by the run); CIRound goes with it too.
+	// status.run.companions is written by the run); CIRound goes with it too.
 	CompanionPushed bool
 	// CIFixedPipelineID is set by CI fix runs.
 	CIFixedPipelineID int64
@@ -248,11 +248,6 @@ type state struct {
 	// PlanSeen is the newest revision of each plan draft a plan turn sent,
 	// by draft key.
 	PlanSeen map[int64]int64 `json:"planSeen,omitempty"`
-	// PlanSeenRevision is draft 1's PlanSeen of a state from before several
-	// drafts.
-	//
-	// Deprecated: read by planSeen; a turn clears it.
-	PlanSeenRevision int64 `json:"planSeenRevision,omitempty"`
 }
 
 // inFlight marks an implementer call in progress (see state.InFlight).
@@ -488,8 +483,8 @@ func guardCompanions(task *aiv1.AgentTask) []aiv1.CompanionSpec {
 	if task == nil {
 		return nil
 	}
-	cs := slices.Clone(task.Spec.CompanionList())
-	for _, run := range task.Status.Run.CompanionList() {
+	cs := slices.Clone(task.Spec.Companions)
+	for _, run := range task.Status.Run.Companions {
 		if task.Spec.CompanionSpecFor(run.Project) == nil {
 			cs = append(cs, aiv1.CompanionSpec{Project: run.Project})
 		}

@@ -3162,7 +3162,7 @@ spec:
                   properties:
                     autoMerge:
                       description: |-
-                        AutoMerge is the home task's spec.companion.autoMerge at the home
+                        AutoMerge is the home task's spec.companions[].autoMerge at the home
                         merge: autopilot may merge the companion, if the milestone line's
                         "merge", the autopilot marker and the target's autoMerge still allow
                         it when it is ready. It is cleared once the owners are asked instead.
@@ -3772,9 +3772,9 @@ spec:
               milestoneOrder:
                 description: |-
                   MilestoneOrder is the open autopilot milestones' iids in run order;
-                  the first may start new issues. Each sync seeds it once from the
-                  run-next marks, drops milestones that are done, closed or off
-                  autopilot and appends new ones by iid (internal/milestoneorder).
+                  the first may start new issues. Each sync drops milestones that
+                  are done, closed or off autopilot and appends new ones by iid
+                  (internal/milestoneorder).
                 items:
                   format: int64
                   type: integer

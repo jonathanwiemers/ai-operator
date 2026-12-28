@@ -106,7 +106,7 @@ func (run *implementRun) companionGL() gitlab.API {
 // fails the run: the home branch is pushed already, and the next run tries
 // again.
 func (run *implementRun) pushCompanions(ctx context.Context) error {
-	prevs := slices.Clone(run.task.Status.Run.CompanionList())
+	prevs := slices.Clone(run.task.Status.Run.Companions)
 	if len(run.companions) == 0 && len(prevs) == 0 {
 		return nil
 	}
@@ -195,8 +195,7 @@ func (run *implementRun) pushCompanion(ctx context.Context, c *companionTree) er
 }
 
 // recordCompanion writes project's entry of status.run.companions (nil
-// removes it) and clears the deprecated status.run.companion in the same
-// patch (RunStatus.SetCompanionRun), also into the run's copy of the task.
+// removes it), also into the run's copy of the task.
 func (run *implementRun) recordCompanion(ctx context.Context, project string, rec *aiv1.CompanionRun) error {
 	if err := run.r.patchRun(ctx, func(s *aiv1.RunStatus) { s.SetCompanionRun(project, rec) }); err != nil {
 		return fmt.Errorf("recording the companion in the task status: %w", err)

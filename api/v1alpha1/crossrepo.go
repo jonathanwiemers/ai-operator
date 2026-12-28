@@ -206,7 +206,7 @@ func (s RunStatus) FullyReviewed() bool {
 // CompanionUnreviewed reports whether any companion's pushed head is not
 // the one the last review saw. Without a pushed companion head it is false.
 func (s RunStatus) CompanionUnreviewed() bool {
-	for _, c := range s.CompanionList() {
+	for _, c := range s.Companions {
 		if c.unreviewed() {
 			return true
 		}
@@ -215,9 +215,9 @@ func (s RunStatus) CompanionUnreviewed() bool {
 }
 
 // UnreviewedCompanion returns the project of the first companion in
-// CompanionList whose pushed head the last review did not see, or "".
+// status.run.companions whose pushed head the last review did not see, or "".
 func (s RunStatus) UnreviewedCompanion() string {
-	for _, c := range s.CompanionList() {
+	for _, c := range s.Companions {
 		if c.unreviewed() {
 			return c.Project
 		}
@@ -324,7 +324,7 @@ type CompanionStatus struct {
 	// for a docs-only change or a project that does not tag.
 	// +optional
 	Release string `json:"release,omitempty"`
-	// AutoMerge is the home task's spec.companion.autoMerge at the home
+	// AutoMerge is the home task's spec.companions[].autoMerge at the home
 	// merge: autopilot may merge the companion, if the milestone line's
 	// "merge", the autopilot marker and the target's autoMerge still allow
 	// it when it is ready. It is cleared once the owners are asked instead.

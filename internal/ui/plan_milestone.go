@@ -52,7 +52,6 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 	}
 	base := pl.DeepCopy()
 	st := &pl.Status
-	st.MoveDrafts()
 	i := st.DraftIndex(req.Key)
 	if req.Key == 0 {
 		i = planDraftIndex(st.Drafts)
@@ -162,7 +161,6 @@ func (s *Server) settleDraft(ctx context.Context, pl *aiv1.AgentPlan, key int64,
 			return err
 		}
 		base := pl.DeepCopy()
-		pl.Status.MoveDrafts()
 		i := pl.Status.DraftIndex(key)
 		if i < 0 || pl.Status.Drafts[i].CreatedMilestoneIID != draftCreating {
 			return nil

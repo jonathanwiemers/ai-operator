@@ -592,12 +592,6 @@ spec:
                   the printer column.
                 format: int64
                 type: integer
-              createdMilestoneURL:
-                description: |-
-                  CreatedMilestoneURL is the created milestone's web URL.
-
-                  Deprecated: see Draft; each draft holds its own.
-                type: string
               decisionSeq:
                 description: |-
                   DecisionSeq is the highest decision number ever issued, so a dropped
@@ -695,36 +689,6 @@ spec:
                 maxItems: 30
                 type: array
                 x-kubernetes-list-type: atomic
-              draft:
-                description: |-
-                  Draft is the milestone description in markdown.
-
-                  Deprecated: the single draft of a plan from before Drafts; MoveDrafts
-                  moves it to key 1.
-                maxLength: 65536
-                type: string
-              draftBy:
-                description: |-
-                  DraftBy is who wrote the current draft.
-
-                  Deprecated: see Draft.
-                enum:
-                - agent
-                - owner
-                type: string
-              draftRevision:
-                description: |-
-                  DraftRevision counts the draft's versions, by agent or owner.
-
-                  Deprecated: see Draft.
-                format: int64
-                type: integer
-              draftSHA:
-                description: |-
-                  DraftSHA is the default branch SHA the agent read for the draft.
-
-                  Deprecated: see Draft.
-                type: string
               draftSeq:
                 description: |-
                   DraftSeq is the highest draft key ever given, so a removed draft's key

@@ -429,7 +429,7 @@ func TestAutopilotItemHealedOnAdmitted(t *testing.T) {
 func TestCompanionWithoutPathsAdmitted(t *testing.T) {
 	crd := loadCRD(t, "agenttasks")
 	companion := map[string]any{"project": "jo.wiemers/infra/cluster", "branch": "agent/1060"}
-	if _, errs := crd.admit(map[string]any{"spec": map[string]any{"projectRef": "ai-operator", "type": "Implement", "companion": companion}}); len(errs) > 0 {
+	if _, errs := crd.admit(map[string]any{"spec": map[string]any{"projectRef": "ai-operator", "type": "Implement", "companions": []any{companion}}}); len(errs) > 0 {
 		t.Fatalf("companion without paths rejected: %v", errs)
 	}
 }

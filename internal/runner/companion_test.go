@@ -127,7 +127,7 @@ type companionEnv struct {
 const companionBranch = "agent/app-42-add-paypal-button"
 
 // newCompanionEnv is newImplementEnv with a second bare remote, the
-// companion group/infra, and the task's spec.companion on it.
+// companion group/infra, and the task's spec.companions on it.
 func newCompanionEnv(t *testing.T) *companionEnv {
 	t.Helper()
 	e := newImplementEnv(t)
@@ -149,7 +149,7 @@ func newCompanionEnv(t *testing.T) *companionEnv {
 	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: e.task.Name}, &task); err != nil {
 		t.Fatal(err)
 	}
-	task.Spec.Companion = &aiv1.CompanionSpec{Project: "group/infra", Paths: []string{"clusters/app/"}, Branch: companionBranch}
+	task.Spec.Companions = []aiv1.CompanionSpec{{Project: "group/infra", Paths: []string{"clusters/app/"}, Branch: companionBranch}}
 	if err := e.k8s.Update(ctx, &task); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ while read -r line; do :; done
 	client := serveAgent(t, &AgentServer{Agent: local, Log: logr.Discard()})
 	ctx := context.Background()
 
-	if _, err := client.OpenSession(ctx, aiv1.EngineClaude, Invocation{Companion: "group-infra", AddDirs: []string{"/etc"}}); err != nil {
+	if _, err := client.OpenSession(ctx, aiv1.EngineClaude, Invocation{Companions: []string{"group-infra"}, AddDirs: []string{"/etc"}}); err != nil {
 		t.Fatal(err)
 	}
 	defer local.CloseSession(ctx)
@@ -334,11 +334,11 @@ while read -r line; do :; done
 		t.Fatalf("the session must add the companion checkout only: %v", args)
 	}
 
-	if _, err := client.OpenSession(ctx, aiv1.EngineCursor, Invocation{Companion: "group-infra"}); err == nil || !strings.Contains(err.Error(), "only claude") {
+	if _, err := client.OpenSession(ctx, aiv1.EngineCursor, Invocation{Companions: []string{"group-infra"}}); err == nil || !strings.Contains(err.Error(), "only claude") {
 		t.Fatalf("cursor must refuse a companion: %v", err)
 	}
 	for _, slug := range []string{"../x", "/etc", "a/b"} {
-		if _, err := client.Run(ctx, aiv1.EngineClaude, Invocation{Companion: slug}); err == nil {
+		if _, err := client.Run(ctx, aiv1.EngineClaude, Invocation{Companions: []string{slug}}); err == nil {
 			t.Errorf("companion %q must be refused", slug)
 		}
 	}
@@ -502,9 +502,8 @@ func TestImplementCompanionRoutesCursorToClaude(t *testing.T) {
 }
 
 // TestAgentSessionAddsEveryCompanionDir: the agent side gives a claude
-// session one --add-dir per companion slug, in order, with the single
-// field of an older runner merged in once; one slug that does not resolve
-// refuses the call.
+// session one --add-dir per companion slug, in order; one slug that does not
+// resolve refuses the call.
 func TestAgentSessionAddsEveryCompanionDir(t *testing.T) {
 	bin := sessionFake(t, `#!/bin/sh
 printf '%s\n' "$@" > "$(dirname "$0")/args.tmp"
@@ -517,7 +516,7 @@ while read -r line; do :; done
 	client := serveAgent(t, &AgentServer{Agent: local, Log: logr.Discard()})
 	ctx := context.Background()
 
-	inv := Invocation{Companions: []string{"group-infra", "group-docs"}, Companion: "group-old"}
+	inv := Invocation{Companions: []string{"group-infra", "group-docs"}}
 	if _, err := client.OpenSession(ctx, aiv1.EngineClaude, inv); err != nil {
 		t.Fatal(err)
 	}
@@ -538,12 +537,9 @@ while read -r line; do :; done
 			dirs = append(dirs, args[i+1])
 		}
 	}
-	want := []string{filepath.Join(root, "repos", "group-infra"), filepath.Join(root, "repos", "group-docs"), filepath.Join(root, "repos", "group-old")}
+	want := []string{filepath.Join(root, "repos", "group-infra"), filepath.Join(root, "repos", "group-docs")}
 	if !slices.Equal(dirs, want) {
 		t.Fatalf("one --add-dir per companion: %v, want %v", dirs, want)
-	}
-	if got := invocationCompanions(Invocation{Companions: []string{"a"}, Companion: "a"}); !slices.Equal(got, []string{"a"}) {
-		t.Fatalf("the single field is merged once: %v", got)
 	}
 
 	if _, err := client.OpenSession(ctx, aiv1.EngineCursor, Invocation{Companions: []string{"group-infra", "group-docs"}}); err == nil || !strings.Contains(err.Error(), "only claude") {

@@ -51,7 +51,7 @@ func (a *autopilot) openCompanions(ctx context.Context) ([]openCompanion, error)
 		if t == nil {
 			continue
 		}
-		for _, c := range t.Status.Run.CompanionList() {
+		for _, c := range t.Status.Run.Companions {
 			if c.MRIID == 0 || findCompanion(entries, c.Project, c.MRIID) != nil {
 				continue // none yet, or its entry above says whether it is open
 			}
@@ -119,8 +119,8 @@ func (a *autopilot) companionsOf(iid int64) []string {
 			out = append(out, p)
 		}
 	}
-	if t := a.tasks[iid]; t != nil && len(t.Spec.CompanionList()) > 0 {
-		for _, c := range t.Spec.CompanionList() {
+	if t := a.tasks[iid]; t != nil && len(t.Spec.Companions) > 0 {
+		for _, c := range t.Spec.Companions {
 			add(c.Project)
 		}
 		return out

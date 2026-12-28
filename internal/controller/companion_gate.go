@@ -228,7 +228,6 @@ func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, 
 		if len(ci.Companions) == 0 {
 			ci.Companions = nil
 		}
-		ci.Companion = nil
 	}
 	if err := a.r.Status().Patch(ctx, task, client.MergeFrom(orig)); err != nil {
 		return err
@@ -242,9 +241,9 @@ func (a *autopilot) companionRebased(ctx context.Context, task *aiv1.AgentTask, 
 // autopilot (a rebase, a pipeline it started): the loop follows home again,
 // the companions' statuses stay.
 func homeCIReset(ci *aiv1.CIStatus, sha string) *aiv1.CIStatus {
-	if len(ci.CompanionList()) == 0 {
+	if ci == nil || len(ci.Companions) == 0 {
 		return nil
 	}
 	ci = ci.DeepCopy()
-	return &aiv1.CIStatus{SHA: sha, State: aiv1.CIStatePending, Companion: ci.Companion, Companions: ci.Companions}
+	return &aiv1.CIStatus{SHA: sha, State: aiv1.CIStatePending, Companions: ci.Companions}
 }

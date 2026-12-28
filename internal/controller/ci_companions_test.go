@@ -51,7 +51,7 @@ func TestCITwoCompanionsAreFollowed(t *testing.T) {
 	other.AddPipeline("osha1", "agent/app-42-add-paypal-button", "success")
 	e.reconcile()
 	ci := e.ciTask().Status.CI
-	if len(ci.Companions) != 2 || ci.Companion != nil || ci.Done() {
+	if len(ci.Companions) != 2 || ci.Done() {
 		t.Fatalf("two entries, only the list, not done: %+v", ci)
 	}
 	if e.compCI("group/infra").State != aiv1.CIStateRunning || e.compCI("group/other").State != aiv1.CIStateSuccess {
@@ -136,25 +136,6 @@ func TestCINewCompanionHeadResetsOnlyItsEntry(t *testing.T) {
 	}
 	if after := e.compCI("group/other"); after.SHA != "osha1" || after.State != aiv1.CIStateSuccess || after.PipelineID != opid || !after.Since.Equal(before.Since) {
 		t.Fatalf("other's entry stays: %+v", after)
-	}
-}
-
-// A task written before the list carries the single companion CI field: it
-// is read as the one companion's entry and written back as the list.
-func TestCIDeprecatedCompanionFieldMovesToTheList(t *testing.T) {
-	e := newCIEnv(t, "sha1")
-	infra := withCompanion(e)
-	e.companionPushed(ciTask, "isha1", 0, true)
-	e.gl.AddPipeline("sha1", "agent/42", "running")
-	ipid := infra.AddPipeline("isha1", "agent/app-42-add-paypal-button", "success")
-	e.patchStatus(ciTask, func(s *aiv1.AgentTaskStatus) {
-		s.CI = &aiv1.CIStatus{SHA: "sha1", State: aiv1.CIStateRunning,
-			Companion: &aiv1.CompanionCI{SHA: "isha1", State: aiv1.CIStateSuccess, PipelineID: ipid}}
-	})
-	e.reconcile()
-	ci := e.ciTask().Status.CI
-	if ci.Companion != nil || len(ci.Companions) != 1 || ci.Companions[0].Project != "group/infra" || ci.Companions[0].PipelineID != ipid {
-		t.Fatalf("the single field moves to the list: %+v", ci)
 	}
 }
 

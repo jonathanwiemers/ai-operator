@@ -64,9 +64,9 @@ func addPlans(t *testing.T, env *testEnv) {
 	for _, pl := range []*aiv1.AgentPlan{
 		{Namespace: "team-a", Name: "shop-plan-old", CreationTimestamp: metav1.NewTime(at),
 			Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", Title: "Refunds", CreatedBy: "ada@example.com", MaxBudgetUSD: "8"},
-			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanCreated, Draft: "# Refunds", DraftRevision: 4, DraftBy: "owner",
-				SpendUSD: "1.2000", Tokens: 900, CreatedMilestoneIID: 5, CreatedMilestoneURL: "https://gitlab.example.com/m/5",
-				Chat: &aiv1.ChatStatus{LastTurnTime: &turn}}},
+			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanCreated, SpendUSD: "1.2000", Tokens: 900, CreatedMilestoneIID: 5,
+				Drafts: []aiv1.PlanDraft{{Key: 1, Draft: "# Refunds", Revision: 4, By: "owner", CreatedMilestoneIID: 5, CreatedMilestoneURL: "https://gitlab.example.com/m/5"}},
+				Chat:   &aiv1.ChatStatus{LastTurnTime: &turn}}},
 		{Namespace: "team-a", Name: "shop-plan-new", CreationTimestamp: metav1.NewTime(at.Add(time.Hour)),
 			Spec: aiv1.AgentPlanSpec{ProjectRef: "shop", CreatedBy: "bea"}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle}},
 		{Namespace: "team-b", Name: "billing-plan", Spec: aiv1.AgentPlanSpec{ProjectRef: "billing", CreatedBy: "bea"}},

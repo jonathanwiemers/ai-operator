@@ -53,7 +53,7 @@ func (e *projectEnv) legacyProposal(id int64, summary string, actions ...aiv1.Pi
 		if s.Pilot == nil {
 			s.Pilot = &aiv1.PilotStatus{}
 		}
-		s.Pilot.Proposals, s.Pilot.LastProposal = append(s.Pilot.Proposals, p), id
+		s.Pilot.Proposals = append(s.Pilot.Proposals, p)
 	})
 	return e.gl.AddNote(e.tracking(), e.gl.Bot, fmt.Sprintf("🧭 **Proposal P%[1]d:** %[2]s\n\n<!-- ai-operator:proposal id=%[1]d state=%[3]s -->", id, summary, p.State))
 }
@@ -287,7 +287,7 @@ func TestPilotLegacyProposalIsAnsweredUntilItExpires(t *testing.T) {
 	p := e.legacyProposal(3, "retry #1", aiv1.PilotAction{Tool: "retry", IssueIID: 1})
 	e.propose("retry #1 later", aiv1.PilotAction{Tool: "retry", IssueIID: 1})
 	e.reconcile()
-	if ps := e.pilot().Status.Pilot; ps.LastProposal != 3 || len(ps.Proposals) != 1 || e.prompt(specTaskName, "Q1").Question != "retry #1 later" {
+	if ps := e.pilot().Status.Pilot; len(ps.Proposals) != 1 || ps.Proposals[0].ID != 3 || e.prompt(specTaskName, "Q1").Question != "retry #1 later" {
 		t.Fatalf("P3 stays open next to the new prompt Q1: %+v", ps)
 	}
 	e.gl.AddReply(tracking, p.ID, alice, "yes")

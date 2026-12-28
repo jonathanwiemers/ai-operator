@@ -704,7 +704,7 @@ func TestReviewCommandCoversTheCompanionHead(t *testing.T) {
 		task := e.tasks()[name]
 		orig := task.DeepCopy()
 		task.Status.Run.ObservedRunRequest, task.Status.Run.MergeRequestIID, task.Status.Run.PushedSHA = task.Spec.RunRequest, 1, "sha-head"
-		task.Status.Run.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 3, PushedSHA: companion, ReviewedSHA: "sha-infra-1"}
+		task.Status.Run.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 3, PushedSHA: companion, ReviewedSHA: "sha-infra-1"}}
 		task.Status.Run.ReviewedFor = reviewedFor
 		if err := e.c.Status().Patch(e.ctx, &task, client.MergeFrom(orig)); err != nil {
 			t.Fatal(err)

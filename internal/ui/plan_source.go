@@ -64,7 +64,7 @@ func planLinksMR(pl *aiv1.AgentPlan, mr int64) bool {
 	if pl.Status.Phase != aiv1.AgentPlanFailed || pl.Status.CreatedMilestoneIID > 0 {
 		return true
 	}
-	for _, d := range pl.DraftList() {
+	for _, d := range pl.Status.Drafts {
 		if d.CreatedMilestoneIID > 0 {
 			return true
 		}

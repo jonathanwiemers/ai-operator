@@ -37,8 +37,7 @@ func newTwoCompanionEnv(t *testing.T) *twoCompanionEnv {
 	gitCmd(t, seed, "push", "origin", "HEAD:main")
 	e.gl.Add("group/docs").Project.HTTPURLToRepo = origin
 	e.configure(t, func(*aiv1.AgentProjectSpec) {}, func(s *aiv1.AgentTaskSpec) {
-		s.Companions = []aiv1.CompanionSpec{*s.Companion, {Project: "group/docs", Branch: companionBranch}}
-		s.Companion = nil
+		s.Companions = []aiv1.CompanionSpec{s.Companions[0], {Project: "group/docs", Branch: companionBranch}}
 	})
 	return &twoCompanionEnv{companionEnv: e, docsOrigin: origin}
 }
@@ -117,7 +116,7 @@ func TestImplementTwoCompanionsPushBoth(t *testing.T) {
 		t.Fatalf("two Companion lines in label order:\n%s", desc)
 	}
 	st := e.taskStatus(t)
-	if st.Companion != nil || len(st.Companions) != 2 || st.CompanionRun("group/infra").MRIID != 1 || st.CompanionRun("group/docs").MRIID != 1 {
+	if len(st.Companions) != 2 || st.CompanionRun("group/infra").MRIID != 1 || st.CompanionRun("group/docs").MRIID != 1 {
 		t.Fatalf("two status.run.companions entries: %+v", st.Companions)
 	}
 	if want := aiv1.ReviewHeads(st.PushedSHA, st.CompanionRun("group/docs").PushedSHA, st.CompanionRun("group/infra").PushedSHA); st.ReviewKey() != want {
@@ -144,7 +143,7 @@ func TestImplementTwoCompanionsViolationPushesNothing(t *testing.T) {
 	if !strings.Contains(st.Summary, "group/docs") || !strings.Contains(st.Summary, ".gitlab-ci.yml") {
 		t.Fatalf("the failure must name the project and the path: %s", st.Summary)
 	}
-	if len(e.infra().MRs) != 0 || len(e.docs().MRs) != 0 || len(st.CompanionList()) != 0 {
+	if len(e.infra().MRs) != 0 || len(e.docs().MRs) != 0 || len(st.Companions) != 0 {
 		t.Fatalf("no companion merge request or record: %d %d %+v", len(e.infra().MRs), len(e.docs().MRs), st.Companions)
 	}
 }

@@ -312,11 +312,9 @@ func TestMilestoneRowsQueuePosition(t *testing.T) {
 		st.Spec.Autopilot = true
 		return *st
 	}
-	marked := metav1.NewTime(t0)
 	tasks := []aiv1.AgentTask{
-		// The started %8 first, then %6 and %5 in stored order; the old mark
-		// of %5 ranks nothing.
-		autopilot(5, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, StartRequestedBy: "ada", StartRequestedAt: &marked}),
+		// The started %8 first, then %6 and %5 in stored order.
+		autopilot(5, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}),
 		autopilot(6, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning}),
 		autopilot(7, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotDone, Items: []aiv1.AutopilotItem{{IID: 11}}}),
 		autopilot(8, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: []aiv1.AutopilotItem{{IID: 12}}}),

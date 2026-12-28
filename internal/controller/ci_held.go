@@ -34,7 +34,6 @@ func (r *AgentProjectReconciler) syncHeldCI(ctx context.Context, gl gitlab.API, 
 			return err
 		}
 	}
-	ci.Companions, ci.Companion = heldCompanions(ci, run), nil
 	stillRed, url := heldTreeRed(ci.State), ci.PipelineURL
 	for i := range ci.Companions {
 		cc := &ci.Companions[i]
@@ -89,20 +88,7 @@ func ciRedHold(cause aiv1.NeedsInputCause, ci *aiv1.CIStatus) bool {
 // companionFailed reports whether the pipeline of any companion failed for
 // good.
 func companionFailed(ci *aiv1.CIStatus) bool {
-	return slices.ContainsFunc(ci.CompanionList(), func(cc aiv1.CompanionCI) bool { return cc.State == aiv1.CIStateFailed })
-}
-
-// heldCompanions is a copy of ci's companion list, each entry with its
-// project: an entry of the deprecated single field gets the run's first
-// companion's.
-func heldCompanions(ci *aiv1.CIStatus, run aiv1.RunStatus) []aiv1.CompanionCI {
-	list := slices.Clone(ci.CompanionList())
-	for i := range list {
-		if c := run.FirstCompanion(); list[i].Project == "" && c != nil {
-			list[i].Project = c.Project
-		}
-	}
-	return list
+	return slices.ContainsFunc(ci.Companions, func(cc aiv1.CompanionCI) bool { return cc.State == aiv1.CIStateFailed })
 }
 
 // heldTreeRed reports whether a tree of a held issue is not green yet: failed,

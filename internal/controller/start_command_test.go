@@ -137,9 +137,6 @@ func TestStartMovesAPlannedMilestoneToTheFront(t *testing.T) {
 	e.gl.AddNote(tracking, alice, "/agent start")
 	e.reconcile()
 	e.wantOrder(3, 2)
-	if ap := e.specFor(3).Status.Autopilot; ap.StartRequestedBy != "" || ap.StartRequestedAt != nil {
-		t.Fatalf("start writes no run-next mark: %q, %v", ap.StartRequestedBy, ap.StartRequestedAt)
-	}
 	if !strings.Contains(e.notesOf(tracking), "⏫ Moved to the top (by @alice).") {
 		t.Fatalf("the move is said on the tracking issue:\n%s", e.notesOf(tracking))
 	}

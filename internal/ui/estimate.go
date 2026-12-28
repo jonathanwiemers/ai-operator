@@ -35,7 +35,7 @@ func estimateDraft(w http.ResponseWriter, r *http.Request, pl *aiv1.AgentPlan) (
 		badRequest(w, "draft must be a draft key")
 		return aiv1.PlanDraft{}, false
 	}
-	list := pl.DraftList()
+	list := pl.Status.Drafts
 	if i := slices.IndexFunc(list, func(d aiv1.PlanDraft) bool { return d.Key == key }); i >= 0 {
 		return list[i], true
 	}

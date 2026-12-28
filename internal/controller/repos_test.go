@@ -35,7 +35,7 @@ func newRepoEnv(t *testing.T, description string, labels ...string) *projectEnv 
 }
 
 // companion is the issue task's only companion, nil without one; it fails
-// the test with more than one or with the deprecated single field set.
+// the test with more than one.
 func (e *projectEnv) companion() *aiv1.CompanionSpec {
 	e.t.Helper()
 	cs := e.companions()
@@ -50,11 +50,7 @@ func (e *projectEnv) companion() *aiv1.CompanionSpec {
 
 func (e *projectEnv) companions() []aiv1.CompanionSpec {
 	e.t.Helper()
-	task := e.tasks()[issueTaskName]
-	if task.Spec.Companion != nil {
-		e.t.Fatalf("the deprecated spec.companion is written: %+v", task.Spec.Companion)
-	}
-	return task.Spec.Companions
+	return e.tasks()[issueTaskName].Spec.Companions
 }
 
 func companionProjects(cs []aiv1.CompanionSpec) []string {

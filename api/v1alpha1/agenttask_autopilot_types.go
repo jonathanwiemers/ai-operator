@@ -31,27 +31,10 @@ type PlannedIssue struct {
 	// ProfileWhy is the planner's one-line reason for Profile.
 	// +optional
 	ProfileWhy string `json:"profileWhy,omitempty"`
-	// MissingCompanion is the companion project the plan gave this issue
-	// although the milestone has no `/agent repo` line for it (as the
-	// cluster's list names it, or as the plan wrote it when it is not
-	// listed). Autopilot holds the pending issue (companionMissing) while
-	// it is set.
-	//
-	// Deprecated: read through MissingCompanionList(); removed after one
-	// release.
-	// +optional
-	MissingCompanion string `json:"missingCompanion,omitempty"`
-	// MissingCompanionTarget: MissingCompanion is one of the project's
-	// companion projects, so a repo line on the milestone would give it.
-	//
-	// Deprecated: read MissingCompanions[].Target; removed after one release.
-	// +optional
-	MissingCompanionTarget bool `json:"missingCompanionTarget,omitempty"`
 	// MissingCompanions are the companion projects the plan gave this issue
 	// although the milestone has no `/agent repo` line for them, one per
 	// project. Autopilot holds the pending issue (companionMissing) while one
-	// is set. Read them through MissingCompanionList, which falls back to the
-	// deprecated MissingCompanion.
+	// is set.
 	// +optional
 	// +listType=map
 	// +listMapKey=project
@@ -331,22 +314,6 @@ type AutopilotStatus struct {
 	// without a full review (the `merge` command). A new head voids it.
 	// +optional
 	MergeOverride *MergeOverride `json:"mergeOverride,omitempty"`
-
-	// StartRequestedBy is the owner who set a run-next mark with the
-	// `start` command.
-	//
-	// Deprecated: the project's status.milestoneOrder ranks milestones. The
-	// operator no longer writes this field and reads it only to seed that
-	// order.
-	// +optional
-	StartRequestedBy string `json:"startRequestedBy,omitempty"`
-
-	// StartRequestedAt is the time of the run-next mark (set with
-	// StartRequestedBy).
-	//
-	// Deprecated: read only to seed the project's status.milestoneOrder.
-	// +optional
-	StartRequestedAt *metav1.Time `json:"startRequestedAt,omitempty"`
 
 	// Items in queue order: dependencies first, ties in plan order.
 	// +optional

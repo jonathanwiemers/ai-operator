@@ -31,7 +31,6 @@ func TestSyncCompanionsSeveral(t *testing.T) {
 	}
 
 	task := companionTask(true)
-	task.Spec.Companion, task.Status.Run.Companion = nil, nil
 	task.Spec.Companions = []aiv1.CompanionSpec{
 		{Project: "group/infra", Branch: "agent/app-1-api", AutoMerge: true},
 		{Project: "group/ops", Branch: "agent/app-1-api", AutoMerge: true},

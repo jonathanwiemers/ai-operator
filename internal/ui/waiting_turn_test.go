@@ -34,11 +34,6 @@ func TestMilestoneViewQueuedBehind(t *testing.T) {
 			t.Errorf("%s: queuedBehind = %v", name, v.Autopilot.QueuedBehind)
 		}
 	}
-	// An old run-next mark no longer lets it plan ahead.
-	st.Status.Autopilot.StartRequestedBy = "@alice"
-	if v := milestoneView(p, []aiv1.AgentTask{st}, &st, nil, time.Now()); !slices.Equal(v.Autopilot.QueuedBehind, []int64{7, 8}) {
-		t.Errorf("an old mark: queuedBehind = %v", v.Autopilot.QueuedBehind)
-	}
 }
 
 // Waiting for its turn asks nothing of anyone: no Inbox item.

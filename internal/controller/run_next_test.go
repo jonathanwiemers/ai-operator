@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -30,38 +29,18 @@ func (e *projectEnv) wantOrder(want ...int64) {
 	}
 }
 
-// setMark sets the deprecated run-next mark of milestone iid.
-func (e *projectEnv) setMark(iid int64, by string) {
-	e.t.Helper()
-	e.patchStatus(e.specFor(iid).Name, func(s *aiv1.AgentTaskStatus) {
-		if s.Autopilot == nil {
-			s.Autopilot = &aiv1.AutopilotStatus{}
-		}
-		now := metav1.Now()
-		s.Autopilot.StartRequestedBy, s.Autopilot.StartRequestedAt = by, &now
-	})
-}
-
-// Right after the upgrade, the run-next marks seed the stored order once, so
-// the queue stays as it was; after that new milestones join at the bottom
-// and done, closed and off-autopilot ones leave the list.
-func TestMilestoneOrderIsSeededOnceAndPruned(t *testing.T) {
+// The first stored order is by age and a stored order is kept: new milestones
+// join at the bottom and done, closed and off-autopilot ones leave the list.
+func TestMilestoneOrderIsKeptAndPruned(t *testing.T) {
 	e := newProjectEnv(t)
 	e.gl.Milestones = []gitlab.Milestone{turnMilestone(5, "/agent autopilot\nM5."), turnMilestone(6, "/agent autopilot\nM6."), turnMilestone(7, "/agent autopilot\nM7.")}
 	e.reconcile()
 	e.wantOrder(5, 6, 7)
 
-	// The state before the upgrade: no stored order, %6 marked.
-	e.setMark(6, "@alice")
-	e.setOrder()
+	e.setOrder(6, 5, 7)
 	e.reconcile()
 	e.wantOrder(6, 5, 7)
 	e.wantWaiting(7, 6, 5)
-
-	// The marks are read once: a stored order is kept.
-	e.setMark(7, "@alice")
-	e.reconcile()
-	e.wantOrder(6, 5, 7)
 
 	// New milestones join at the bottom.
 	e.gl.Milestones = append(e.gl.Milestones, turnMilestone(8, "/agent autopilot\nM8."), turnMilestone(4, "/agent autopilot\nM4."))

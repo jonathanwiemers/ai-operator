@@ -158,21 +158,10 @@ type AgentTaskSpec struct {
 	// +optional
 	Repos []MilestoneRepo `json:"repos,omitempty"`
 
-	// Companion is the companion repository the issue changes too
-	// (Implement tasks), written by the operator from the issue's
-	// agent-repo label once it counts; unset without one. The runner only
-	// reads it. Changing it requests no run.
-	//
-	// Deprecated: read through CompanionList(); removed after one release.
-	// It is read as a one-entry list while Companions is empty.
-	// +optional
-	Companion *CompanionSpec `json:"companion,omitempty"`
-
 	// Companions are the companion repositories the issue changes too
 	// (Implement tasks), one per project, written by the operator from the
 	// issue's agent-repo labels that count; empty without one. The runner
-	// only reads them. Changing them requests no run. Read them through
-	// CompanionList, which falls back to the deprecated Companion.
+	// only reads them. Changing them requests no run.
 	// +optional
 	// +listType=map
 	// +listMapKey=project
@@ -985,20 +974,9 @@ type RunStatus struct {
 	// +kubebuilder:validation:MaxItems=20
 	RunCheckpoints []RunCheckpoint `json:"runCheckpoints,omitempty"`
 
-	// Companion is the companion repository's side of the run
-	// (spec.companion): its branch, last push and draft merge request. Set
-	// by the run that first pushes a companion change, cleared (and the
-	// merge request closed) by a run that ends without one.
-	//
-	// Deprecated: read through CompanionList(); removed after one release.
-	// It is read as a one-entry list while Companions is empty.
-	// +optional
-	Companion *CompanionRun `json:"companion,omitempty"`
-
 	// Companions are the companion repositories' sides of the run
 	// (spec.companions), one per project: branch, last push and draft merge
-	// request. Read them through CompanionList, which falls back to the
-	// deprecated Companion.
+	// request.
 	// +optional
 	// +listType=map
 	// +listMapKey=project

@@ -36,9 +36,9 @@ func TestSpecRetryDueNeedsARunThatEnded(t *testing.T) {
 }
 
 func TestSpecTurnHonoursAnOwnerPause(t *testing.T) {
-	paused := func(kind aiv1.PauseKind, startBy string) *aiv1.AgentTask {
+	paused := func(kind aiv1.PauseKind) *aiv1.AgentTask {
 		return &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{
-			Phase: aiv1.AutopilotPaused, PauseKind: kind, StartRequestedBy: startBy}}}
+			Phase: aiv1.AutopilotPaused, PauseKind: kind}}}
 	}
 	for _, tc := range []struct {
 		name  string
@@ -48,9 +48,9 @@ func TestSpecTurnHonoursAnOwnerPause(t *testing.T) {
 	}{
 		{"no status, nothing ahead", &aiv1.AgentTask{}, nil, true},
 		{"no status, older open", &aiv1.AgentTask{}, []int64{7}, false},
-		{"owner pause, nothing ahead", paused(aiv1.PauseOwner, ""), nil, false},
-		{"an old start mark does not jump the queue", paused(aiv1.PauseBudget, "@alice"), []int64{7}, false},
-		{"budget pause, nothing ahead", paused(aiv1.PauseBudget, ""), nil, true},
+		{"owner pause, nothing ahead", paused(aiv1.PauseOwner), nil, false},
+		{"budget pause, older open", paused(aiv1.PauseBudget), []int64{7}, false},
+		{"budget pause, nothing ahead", paused(aiv1.PauseBudget), nil, true},
 		{"running, nothing ahead", phaseTask(aiv1.AutopilotRunning), nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

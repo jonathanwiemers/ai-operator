@@ -173,9 +173,9 @@ func (p *projectPoll) syncMilestones(ctx context.Context) error {
 		p.descriptions[m.ID] = m.Description
 		p.openMilestones[m.IID] = true
 	}
-	// Before any spec task changes: the stored run order, seeded once from
-	// the run-next marks and kept to the open autopilot milestones, and the
-	// milestones ranked before each one that are still open.
+	// Before any spec task changes: the stored run order, kept to the open
+	// autopilot milestones, and the milestones ranked before each one that
+	// are still open.
 	entries := autopilotEntries(spec, p.titleRE, milestones, p.byMilestone)
 	project.Status.MilestoneOrder = milestoneorder.Normalize(project.Status.MilestoneOrder, entries)
 	p.ahead = milestoneorder.Ahead(project.Status.MilestoneOrder, entries)

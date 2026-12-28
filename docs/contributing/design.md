@@ -796,11 +796,7 @@ index. One that does not exist gets a line that says so.
 **The draft list.** `status.drafts` holds at most 5 `PlanDraft`s (`key`,
 `title`, `draft` up to 64 KiB, `revision`, `by`, `sha`,
 `createdMilestoneIID`, `createdMilestoneURL`). `NextDraftKey` gives out
-keys from `status.draftSeq`, so a key is never reused. `DraftList()`
-returns `status.drafts`, or for a plan from before them its old draft as
-key 1; `MoveDrafts()` moves that draft into the list on the first write and
-clears `draft`, `draftRevision`, `draftBy`, `draftSHA` and
-`createdMilestoneURL`, which stay in the CRD as deprecated.
+keys from `status.draftSeq`, so a key is never reused.
 `status.createdMilestoneIID` keeps the first created IID, for the printer column.
 `Active()` keeps a `Created` plan active until every draft has its
 milestone.
@@ -2380,9 +2376,7 @@ stateDiagram-v2
   ranking (`internal/milestoneorder`, used by `queuedAhead`, the planning
   hold, the plan agent's milestone files and the Desk *Queue* section): the
   stored `status.milestoneOrder` of the AgentProject, then open milestones
-  missing from it by iid. Each sync normalizes the list: an empty one is
-  seeded once from the deprecated run-next marks (`startRequestedBy` and
-  `startRequestedAt`, earliest first, then by iid), done, closed and
+  missing from it by iid. Each sync normalizes the list: done, closed and
   off-autopilot milestones are dropped and new ones appended by iid.
   `/agent start` or Desk `start` moves a milestone to the front. At most one
   milestone starts new issues; the others hold while their active issues
@@ -3412,7 +3406,6 @@ counted tries per problem; more tools are later steps of
   one whose source has a prompt already is not put again, so the prompt
   is written first and `status.pilot.proposed` cleared after, and a
   conflict on that patch only repeats the next poll.
-  `status.pilot.lastProposal` no longer counts.
   Owner and verbatim text of an action are cleared on proposals
   from a run: only `/pilot tell #N: …`, which the operator accepts as its
   owner without a model call, and a Desk chat turn's single `instruct`
@@ -4232,11 +4225,7 @@ allowed. Every companion uses the home token (`spec.gitlab.tokenSecretRef`,
 
 **Companion lists.** The lists are `spec.companions` (map by `project`),
 `status.run.companions` and `status.ci.companions`, and the plan's
-`PlannedItem.Repos` and `PlannedIssue.MissingCompanions`. The single fields
-(`spec.companion`, `status.run.companion`, `status.ci.companion`,
-`PlannedItem.Repo`, `MissingCompanion*`) are read as a one-entry list for one
-release, so a task running at the upgrade goes on; the operator and the runner
-write only the lists. The label is `agent-repo:<project>`, one per companion;
+`PlannedItem.Repos` and `PlannedIssue.MissingCompanions`. The label is `agent-repo:<project>`, one per companion;
 `agent-repo::<project>` still counts as one more entry, and `/agent repo A B`
 sets exactly that list. `Policy.ForCompanions` allows writes in each of the
 task's companions, and `AnnotationCompanion` lists all their projects.
@@ -4426,7 +4415,7 @@ leaves out, from the old usage page:
   levels. The plan's `agent-repo:<project>` labels are recorded in the issue
   description; a `repos` entry the cluster refuses gives no label, and the issue's
   plan comment names the reason. On a re-plan a label the plan set follows
-  the plan (replaced, or removed when the item drops that project from `repos`; the deprecated `repo` is read as a one-entry list for one release); a label an
+  the plan (replaced, or removed when the item drops that project from `repos`); a label an
   owner set stays. With an empty allow-list the planner's prompt is
   unchanged.
 * **The checkout.** The companion branch is checked out on its remote head
@@ -4610,8 +4599,7 @@ flowchart LR
   runs (annotation `ai.wiemers.me/companion`). A run whose pod has no token
   for its companion leaves the companion out and says so in its report.
 * The implementer call names every companion by its slug, in label order
-  (`Invocation.Companions`; the single `Companion` field of an older
-  runner is merged in for one release); the agent server resolves each
+  (`Invocation.Companions`); the agent server resolves each
   like a tree's `repo` and passes one `--add-dir` per checkout to claude
   (`AddDirs`, never sent over the socket). One slug that does not resolve
   refuses the call, and any other engine is refused companions.

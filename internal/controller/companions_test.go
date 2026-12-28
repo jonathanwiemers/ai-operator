@@ -591,10 +591,10 @@ func companionTask(autoMerge bool) aiv1.AgentTask {
 	t.Spec.Issue = &aiv1.IssueRef{IID: 1, Title: "API"}
 	t.Spec.Milestone = &aiv1.MilestoneRef{ID: 11, IID: 3, Title: "Checkout v2"}
 	t.Spec.Owners = []string{"alice"}
-	t.Spec.Companion = &aiv1.CompanionSpec{Project: "group/infra", Branch: "agent/app-1-api", AutoMerge: autoMerge}
+	t.Spec.Companions = []aiv1.CompanionSpec{{Project: "group/infra", Branch: "agent/app-1-api", AutoMerge: autoMerge}}
 	t.Status.Run.MergeRequestIID = 1
-	t.Status.Run.Companion = &aiv1.CompanionRun{Project: "group/infra", MRIID: 1, MRURL: "https://gitlab.example/group/infra/-/merge_requests/1",
-		PushedSHA: "c1", ReviewedSHA: "c1"}
+	t.Status.Run.Companions = []aiv1.CompanionRun{{Project: "group/infra", MRIID: 1, MRURL: "https://gitlab.example/group/infra/-/merge_requests/1",
+		PushedSHA: "c1", ReviewedSHA: "c1"}}
 	return t
 }
 

@@ -7,14 +7,14 @@ import (
 // CompanionRun is what the runner pushed and opened in the companion
 // project (docs/specs/cross-repo-changes.spec.md, decision 6).
 type CompanionRun struct {
-	// Project is the companion's full path (spec.companion.project).
+	// Project is the companion's full path (spec.companions[].project).
 	Project string `json:"project"`
 	// MRIID is the companion's draft merge request; MRURL its web URL.
 	// +optional
 	MRIID int64 `json:"mrIID,omitempty"`
 	// +optional
 	MRURL string `json:"mrURL,omitempty"`
-	// Branch is the companion branch (spec.companion.branch).
+	// Branch is the companion branch (spec.companions[].branch).
 	// +optional
 	Branch string `json:"branch,omitempty"`
 	// PushedSHA is the companion branch head the last push left.

@@ -119,7 +119,7 @@ func TestCompanionPatterns(t *testing.T) {
 	}
 }
 
-// setCompanionPaths sets the task's spec.companion.paths.
+// setCompanionPaths sets the task's spec.companions[].paths.
 func setCompanionPaths(t *testing.T, e *companionEnv, paths []string) {
 	t.Helper()
 	ctx := context.Background()
@@ -127,7 +127,7 @@ func setCompanionPaths(t *testing.T, e *companionEnv, paths []string) {
 	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: e.task.Name}, &task); err != nil {
 		t.Fatal(err)
 	}
-	task.Spec.Companion.Paths = paths
+	task.Spec.Companions[0].Paths = paths
 	if err := e.k8s.Update(ctx, &task); err != nil {
 		t.Fatal(err)
 	}

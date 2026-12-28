@@ -116,7 +116,7 @@ func (s *Server) planItem(pl *aiv1.AgentPlan, steer bool) PlanListItem {
 	if c := pl.Status.Chat; c != nil && c.LastTurnTime != nil && c.LastTurnTime.After(last) {
 		last = c.LastTurnTime.Time
 	}
-	list, created := pl.DraftList(), []PlanCreatedMilestone{}
+	list, created := pl.Status.Drafts, []PlanCreatedMilestone{}
 	for _, d := range list {
 		if d.CreatedMilestoneIID > 0 {
 			created = append(created, PlanCreatedMilestone{IID: d.CreatedMilestoneIID, URL: d.CreatedMilestoneURL})
@@ -133,7 +133,7 @@ func (s *Server) planItem(pl *aiv1.AgentPlan, steer bool) PlanListItem {
 // createdMilestoneURL is the URL of the plan's first created milestone, from
 // the draft that created it.
 func createdMilestoneURL(pl *aiv1.AgentPlan) string {
-	list := pl.DraftList()
+	list := pl.Status.Drafts
 	if i := slices.IndexFunc(list, func(d aiv1.PlanDraft) bool { return d.CreatedMilestoneIID == pl.Status.CreatedMilestoneIID }); i >= 0 && pl.Status.CreatedMilestoneIID != 0 {
 		return list[i].CreatedMilestoneURL
 	}
@@ -152,7 +152,7 @@ func planDraftIndex(list []aiv1.PlanDraft) int {
 
 // planDraft is the draft at planDraftIndex, zero without drafts.
 func planDraft(pl *aiv1.AgentPlan) aiv1.PlanDraft {
-	list := pl.DraftList()
+	list := pl.Status.Drafts
 	if i := planDraftIndex(list); i >= 0 {
 		return list[i]
 	}
@@ -297,7 +297,7 @@ func (s *Server) setPlanMilestones(ctx context.Context, items []PlanListItem, vi
 // projects).
 func (s *Server) planView(pl *aiv1.AgentPlan, ap *aiv1.AgentProject, steer bool) PlanView {
 	drafts := []PlanDraftView{}
-	for _, d := range pl.DraftList() {
+	for _, d := range pl.Status.Drafts {
 		drafts = append(drafts, PlanDraftView{Key: d.Key, Title: d.Title, Draft: d.Draft, Revision: d.Revision, By: d.By, SHA: d.SHA,
 			CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0), CreatedMilestoneURL: d.CreatedMilestoneURL, Creating: d.CreatedMilestoneIID < 0,
 			Companions: append([]string{}, d.Companions...)})
@@ -567,7 +567,6 @@ func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	base := pl.DeepCopy()
 	st := &pl.Status
-	st.MoveDrafts()
 	i := st.DraftIndex(req.Key)
 	if req.Key == 0 {
 		i = planDraftIndex(st.Drafts)

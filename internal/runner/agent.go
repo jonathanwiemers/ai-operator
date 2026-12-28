@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -252,8 +251,6 @@ func statusSink(ctx context.Context) func(string) {
 // checkouts. One slug that does not resolve refuses the call.
 func (a *LocalAgent) prepareInvocation(ctx context.Context, engine aiv1.Engine, inv *Invocation) error {
 	inv.AddDirs = nil
-	inv.Companions = invocationCompanions(*inv)
-	inv.Companion = ""
 	for _, slug := range inv.Companions {
 		if !engine.ClaudeCLI() {
 			return fmt.Errorf("engine %q cannot work on the companion checkout %q: only claude can (--add-dir)", engine, slug)
@@ -281,16 +278,6 @@ func (a *LocalAgent) prepareInvocation(ctx context.Context, engine aiv1.Engine, 
 	inv.SystemPrompt = agentlanguage.WithLanguageRule(inv.SystemPrompt, a.Language)
 	inv.Env = env
 	return nil
-}
-
-// invocationCompanions are the companion slugs of a call: Companions, then
-// the single Companion field of an older runner unless listed already.
-func invocationCompanions(inv Invocation) []string {
-	slugs := slices.Clone(inv.Companions)
-	if inv.Companion != "" && !slices.Contains(slugs, inv.Companion) {
-		slugs = append(slugs, inv.Companion)
-	}
-	return slugs
 }
 
 // OpenSession starts an engine session in the workspace. Engines without
@@ -760,7 +747,7 @@ func (s *AgentServer) Handler() http.Handler {
 		inv := req.Invocation
 		log := logr.FromContextOrDiscard(ctx)
 		log.Info("agent CLI started", "role", inv.Role, "engine", req.Engine, "model", inv.Model,
-			"readOnly", inv.ReadOnly, "resume", inv.Resume != "", "promptBytes", len(inv.Prompt), "perRunToolchains", inv.PerRunToolchains, "companions", invocationCompanions(inv))
+			"readOnly", inv.ReadOnly, "resume", inv.Resume != "", "promptBytes", len(inv.Prompt), "perRunToolchains", inv.PerRunToolchains, "companions", inv.Companions)
 		if inv.LogPrompt {
 			// agents.logPrompts: what the agent is told, for the web UI.
 			log.Info("agent prompt", "role", inv.Role, "engine", req.Engine, "model", inv.Model,

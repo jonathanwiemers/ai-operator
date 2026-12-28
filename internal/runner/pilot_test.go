@@ -297,7 +297,7 @@ func TestPilotStateHasTheCompanions(t *testing.T) {
 	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop-1-api"}, &impl); err != nil {
 		t.Fatal(err)
 	}
-	impl.Status.Run.Companion = &aiv1.CompanionRun{Project: "acme/infra", MRIID: 8, PushedSHA: "abc"}
+	impl.Status.Run.Companions = []aiv1.CompanionRun{{Project: "acme/infra", MRIID: 8, PushedSHA: "abc"}}
 	if err := e.k8s.Status().Update(ctx, &impl); err != nil {
 		t.Fatal(err)
 	}

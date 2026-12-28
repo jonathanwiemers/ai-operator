@@ -944,11 +944,6 @@ func (in *AgentTaskSpec) DeepCopyInto(out *AgentTaskSpec) {
 		*out = make([]MilestoneRepo, len(*in))
 		copy(*out, *in)
 	}
-	if in.Companion != nil {
-		in, out := &in.Companion, &out.Companion
-		*out = new(CompanionSpec)
-		(*in).DeepCopyInto(*out)
-	}
 	if in.Companions != nil {
 		in, out := &in.Companions, &out.Companions
 		*out = make([]CompanionSpec, len(*in))
@@ -1269,10 +1264,6 @@ func (in *AutopilotStatus) DeepCopyInto(out *AutopilotStatus) {
 		*out = new(MergeOverride)
 		(*in).DeepCopyInto(*out)
 	}
-	if in.StartRequestedAt != nil {
-		in, out := &in.StartRequestedAt, &out.StartRequestedAt
-		*out = (*in).DeepCopy()
-	}
 	if in.Items != nil {
 		in, out := &in.Items, &out.Items
 		*out = make([]AutopilotItem, len(*in))
@@ -1492,11 +1483,6 @@ func (in *CIStatus) DeepCopyInto(out *CIStatus) {
 	if in.Infra != nil {
 		in, out := &in.Infra, &out.Infra
 		*out = new(CIInfraRetry)
-		(*in).DeepCopyInto(*out)
-	}
-	if in.Companion != nil {
-		in, out := &in.Companion, &out.Companion
-		*out = new(CompanionCI)
 		(*in).DeepCopyInto(*out)
 	}
 	if in.Companions != nil {
@@ -4637,11 +4623,6 @@ func (in *RunStatus) DeepCopyInto(out *RunStatus) {
 		for i := range *in {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
-	}
-	if in.Companion != nil {
-		in, out := &in.Companion, &out.Companion
-		*out = new(CompanionRun)
-		**out = **in
 	}
 	if in.Companions != nil {
 		in, out := &in.Companions, &out.Companions
