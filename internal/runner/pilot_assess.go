@@ -56,10 +56,10 @@ func (r *Runner) assessEvents(ctx context.Context, gl gitlab.API, task *aiv1.Age
 			inv := roleInvocation(role, pilotSystem(task), readOnlyTools, assessSchema, true)
 			inv.Role, inv.Kind, inv.MaxBudgetUSD, inv.Prompt = "pilot", aiv1.CallKindPilot, aiv1.ShowCost(min(left, maxAssessUSD)), prompt
 			s := r.step(ctx, "run pilot", "engine", role.Engine, "model", role.Model, "event", e.Key)
-			a, res, err := invokeAs[PilotAssessment](ctx, r, role, inv, prompt, &out.CostUSD)
+			a, res, limits, err := r.assess(ctx, gl, task, spec, inv, &out.CostUSD)
 			var sum aiv1.ProblemSummary
 			if err == nil {
-				sum, err = r.cleanAssessment(spec, &a)
+				sum, err = r.cleanAssessment(spec, &a, limits)
 			}
 			switch _, limited := AsUsageLimit(err); {
 			case limited:
@@ -280,6 +280,9 @@ func renderAssessment(a PilotAssessment, sum aiv1.ProblemSummary) string {
 		if e.URL != "" && e.URL != e.Text {
 			b.WriteString(": " + e.URL)
 		}
+	}
+	if sum.Limits != "" {
+		b.WriteString("\n\n_" + sum.Limits + "_")
 	}
 	fmt.Fprintf(&b, "\n\n**Classification:** `%s`\n\n**Evidence:** %s\n\n**What I would do:** %s", c, notify.Inert(a.Evidence), notify.Inert(a.WouldDo))
 	return b.String()

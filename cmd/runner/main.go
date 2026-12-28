@@ -31,6 +31,7 @@ import (
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/kubernetes"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -190,9 +191,16 @@ func runRunner(ctx context.Context) {
 	log := ctrl.Log.WithName("runner")
 	scheme := runtime.NewScheme()
 	utilruntime.Must(aiv1.AddToScheme(scheme))
-	k8s, err := client.NewWithWatch(ctrl.GetConfigOrDie(), client.Options{Scheme: scheme})
+	config := ctrl.GetConfigOrDie()
+	k8s, err := client.NewWithWatch(config, client.Options{Scheme: scheme})
 	if err != nil {
 		log.Error(err, "creating kubernetes client")
+		os.Exit(1)
+	}
+	// controller-runtime's client cannot read pod logs.
+	core, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		log.Error(err, "creating kubernetes clientset")
 		os.Exit(1)
 	}
 
@@ -234,9 +242,10 @@ func runRunner(ctx context.Context) {
 			n, _ := strconv.ParseInt(os.Getenv("AI_AGENT_MEMORY_BYTES"), 10, 64)
 			return n
 		}(),
-		Cursor:    cursorusage.NewCursorUsage(os.Getenv("CURSOR_API_KEY")),
-		CrossRepo: runner.CrossRepoFromEnv(os.Getenv, log),
-		Log:       log,
+		Cursor:       cursorusage.NewCursorUsage(os.Getenv("CURSOR_API_KEY")),
+		CrossRepo:    runner.CrossRepoFromEnv(os.Getenv, log),
+		ClusterReads: runner.ClusterReadsFromEnv(os.Getenv, core),
+		Log:          log,
 	}
 	log.Info("runner started", "task", r.TaskName)
 	if err := r.Loop(ctx); err != nil {

@@ -58,9 +58,10 @@ const assessSummarySchema = `{
     }`
 
 // cleanAssessment makes the texts of a fit to be published, in place, and
-// returns its summary within the limits of the CRD. An answer without one is
-// an error.
-func (r *Runner) cleanAssessment(spec aiv1.AgentProjectSpec, a *PilotAssessment) (aiv1.ProblemSummary, error) {
+// returns its summary within the limits of the CRD. limits is why the pilot
+// could not look further, "" if it could. An answer without a summary is an
+// error.
+func (r *Runner) cleanAssessment(spec aiv1.AgentProjectSpec, a *PilotAssessment, limits string) (aiv1.ProblemSummary, error) {
 	t := modelText{secrets: append(processSecrets(), r.GitLabToken, r.CompanionToken)}
 	for _, base := range []string{spec.GitLab.URL, r.DeskURL} {
 		if o := origin(base); o != "" {
@@ -90,7 +91,7 @@ func (r *Runner) cleanAssessment(spec aiv1.AgentProjectSpec, a *PilotAssessment)
 		return aiv1.ProblemSummary{}, errors.New("the assessment has no summary")
 	}
 	s := aiv1.ProblemSummary{What: notify.Inert(oneLine(t.clean(a.Summary.What))), Why: notify.Inert(t.clean(a.Summary.Why)),
-		Confidence: aiv1.ProblemConfidence(a.Summary.Confidence), By: aiv1.SummaryByPilot, At: metav1.NewTime(r.now())}
+		Confidence: aiv1.ProblemConfidence(a.Summary.Confidence), By: aiv1.SummaryByPilot, At: metav1.NewTime(r.now()), Limits: limits}
 	if s.What == "" {
 		return aiv1.ProblemSummary{}, errors.New("the assessment's summary does not say what is wrong")
 	}

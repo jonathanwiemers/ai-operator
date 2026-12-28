@@ -57,7 +57,8 @@ type Invocation struct {
 	AllowedTools    []string
 	DisallowedTools []string
 	// MCP gives the call one MCP server and nothing else: no built-in tools,
-	// no other server (claude only). AllowedTools is not used then.
+	// no other server (claude only). AllowedTools must be empty then, unless
+	// the server keeps them (MCPServer.KeepTools).
 	MCP *MCPServer `json:"mcp,omitempty"`
 	// WebSearch adds the built-in WebSearch, and only that, to a call with
 	// MCP; without MCP it does nothing.
@@ -132,6 +133,12 @@ type MCPServer struct {
 	// ConfigPath is the claude MCP configuration (mcpConfig), a file in
 	// the exchange directory. It holds the server's bearer token.
 	ConfigPath string
+	// KeepTools gives the call its AllowedTools beside the server and no other
+	// built-in tool. They must all be read-only (checkEngineArgs).
+	KeepTools bool `json:",omitempty"`
+	// Note tells the model about the server, at the end of the system prompt
+	// (withMCP). It never crosses the socket.
+	Note string `json:"-"`
 	// token is the bearer token in ConfigPath, read by the agent side
 	// (LocalAgent.Run) to keep it out of everything the call returns. It
 	// never crosses the socket.
@@ -390,7 +397,10 @@ func (c *ClaudeCLI) Args(inv Invocation) []string {
 	}
 	if m := inv.MCP; m != nil {
 		builtin, allowed := "", "mcp__"+m.Name
-		if inv.WebSearch {
+		switch {
+		case m.KeepTools:
+			builtin, allowed = builtinTools(inv), strings.Join(inv.AllowedTools, ",")+","+allowed
+		case inv.WebSearch:
 			builtin, allowed = "WebSearch", allowed+",WebSearch"
 		}
 		args = append(args, "--strict-mcp-config", "--mcp-config", m.ConfigPath, "--tools", builtin, "--allowedTools", allowed)
@@ -422,6 +432,22 @@ func (c *ClaudeCLI) Args(inv Invocation) []string {
 		args = append(args, "--input-format", "stream-json", "--replay-user-messages")
 	}
 	return args
+}
+
+// builtinTools names the built-in tools inv.AllowedTools needs, for --tools:
+// allowing a tool alone does not take the others away, and in acceptEdits mode
+// the CLI would let the model edit files.
+func builtinTools(inv Invocation) string {
+	var names []string
+	for _, rule := range inv.AllowedTools {
+		if name, _, _ := strings.Cut(rule, "("); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	if inv.Agents != "" {
+		names = append(names, "Agent") // starts the role's subagents
+	}
+	return strings.Join(names, ",")
 }
 
 // Run executes the invocation. The prompt goes through stdin, so it is not

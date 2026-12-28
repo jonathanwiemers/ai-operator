@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -88,6 +89,9 @@ func checkEngineArgs(inv Invocation) error {
 		if m.ConfigPath == "" || strings.HasPrefix(m.ConfigPath, "-") {
 			return fmt.Errorf("MCP configuration path %q is not allowed", m.ConfigPath)
 		}
+		if err := checkMCPTools(inv); err != nil {
+			return err
+		}
 	}
 	for _, tool := range slices.Concat(inv.AllowedTools, inv.DisallowedTools) {
 		if strings.HasPrefix(tool, "-") {
@@ -95,6 +99,34 @@ func checkEngineArgs(inv Invocation) error {
 		}
 	}
 	return nil
+}
+
+// checkMCPTools accepts the two shapes of a call with an MCP server: nothing
+// but the server (and web search), or the server beside read-only built-in
+// tools.
+func checkMCPTools(inv Invocation) error {
+	switch {
+	case !inv.MCP.KeepTools && len(inv.AllowedTools) > 0:
+		return errors.New("an MCP call has no built-in tools unless it keeps them")
+	case !inv.MCP.KeepTools:
+		return nil
+	case !inv.ReadOnly || inv.WebSearch || len(inv.AllowedTools) == 0:
+		return errors.New("an MCP call that keeps its tools must be read-only, name them and have no web search")
+	}
+	if tool := notReadOnly(inv.AllowedTools); tool != "" {
+		return fmt.Errorf("tool %q is not allowed beside an MCP server: only %s are", tool, strings.Join(readOnlyTools, ", "))
+	}
+	return nil
+}
+
+// notReadOnly is the first of tools that is not one of readOnlyTools, or "".
+func notReadOnly(tools []string) string {
+	for _, tool := range tools {
+		if !slices.Contains(readOnlyTools, tool) {
+			return tool
+		}
+	}
+	return ""
 }
 
 // promptOperand keeps a prompt given as the last argument (cursor-agent's)

@@ -160,6 +160,31 @@ func TestEngineValueLikeFlagNeverReachesCLI(t *testing.T) {
 	}
 }
 
+// A call with an MCP server has nothing else, or only read-only tools beside it.
+func TestMCPCallKeepsOnlyReadOnlyTools(t *testing.T) {
+	only, beside := &MCPServer{Name: "reads", ConfigPath: "/exchange/m"}, &MCPServer{Name: "reads", ConfigPath: "/exchange/m", KeepTools: true}
+	for name, tc := range map[string]struct {
+		inv Invocation
+		ok  bool
+	}{
+		"only the server":             {Invocation{MCP: only}, true},
+		"only the server, web search": {Invocation{MCP: only, WebSearch: true}, true},
+		"beside the read-only tools":  {Invocation{MCP: beside, ReadOnly: true, AllowedTools: readOnlyTools}, true},
+		"tools that are not kept":     {Invocation{MCP: only, ReadOnly: true, AllowedTools: readOnlyTools}, false},
+		"no tools to keep":            {Invocation{MCP: beside, ReadOnly: true}, false},
+		"not read-only":               {Invocation{MCP: beside, AllowedTools: readOnlyTools}, false},
+		"web search beside tools":     {Invocation{MCP: beside, ReadOnly: true, WebSearch: true, AllowedTools: readOnlyTools}, false},
+		"Edit":                        {Invocation{MCP: beside, ReadOnly: true, AllowedTools: []string{"Read", "Edit"}}, false},
+		"Write":                       {Invocation{MCP: beside, ReadOnly: true, AllowedTools: []string{"Write"}}, false},
+		"any command":                 {Invocation{MCP: beside, ReadOnly: true, AllowedTools: []string{"Read", "Bash"}}, false},
+		"a list in one entry":         {Invocation{MCP: beside, ReadOnly: true, AllowedTools: []string{"Read,Edit"}}, false},
+	} {
+		if err := checkEngineArgs(tc.inv); (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want accepted: %v", name, err, tc.ok)
+		}
+	}
+}
+
 // cursor-agent takes the prompt as its last argument: a prompt that starts
 // like an option reaches it as the operand.
 func TestCursorPromptLikeFlagIsAnOperand(t *testing.T) {

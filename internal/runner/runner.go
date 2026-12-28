@@ -73,6 +73,9 @@ type Runner struct {
 	// CrossRepo is the cluster's companion gate (CrossRepoFromEnv); zero
 	// without an allow-list.
 	CrossRepo CrossRepo
+	// ClusterReads is what the pilot's assessments may read of the cluster
+	// (ClusterReadsFromEnv); zero: nothing.
+	ClusterReads ClusterReads
 
 	// projectStatus is the project's status at the start of the current
 	// run; it carries the project-wide usage limits.

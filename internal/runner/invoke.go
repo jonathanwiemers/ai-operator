@@ -61,7 +61,7 @@ func invokeAs[T any](ctx context.Context, r *Runner, role aiv1.RoleSpec, inv Inv
 // invokeOn runs a role on its own engine (see invoke). The result says
 // which engine and model ran.
 func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocation, fullPrompt string) (*Result, error) {
-	inv = r.withStepGate(role, r.withWebResearch(role, r.withReadGate(role, r.withSubagents(role, inv))))
+	inv = r.withStepGate(role, r.withWebResearch(role, r.withReadGate(role, r.withSubagents(role, withMCP(role, inv)))))
 	inv.LogPrompt = r.logPrompts
 	inv.CountLines = implementerKind(inv.Kind)
 	// A running claude implementer call can take a message (LocalAgent.Message).
@@ -201,6 +201,20 @@ func toolchainsRunName(id string) string {
 		name = strings.TrimLeft(name[len(name)-100:], "-")
 	}
 	return name
+}
+
+// withMCP fits a server that keeps the call's tools (MCPServer.KeepTools) to
+// the engine the call runs on, which can be a fallback: claude is told about it
+// (Note), any other engine runs without it.
+func withMCP(role aiv1.RoleSpec, inv Invocation) Invocation {
+	switch {
+	case inv.MCP == nil || !inv.MCP.KeepTools:
+	case role.Engine.ClaudeCLI():
+		inv.SystemPrompt += "\n\n" + inv.MCP.Note
+	default:
+		inv.MCP = nil
+	}
+	return inv
 }
 
 // withSubagents gives a claude call the role's subagents (--agents) and the

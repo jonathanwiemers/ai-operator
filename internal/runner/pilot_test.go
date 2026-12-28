@@ -37,12 +37,19 @@ type pilotEngine struct {
 	// JSON: the agent server passes it on as such).
 	raw string
 	err error
+	// act, when set, runs in every turn before the answer; its error ends it.
+	act func(Invocation) error
 }
 
 func (p *pilotEngine) Run(_ context.Context, inv Invocation) (*Result, error) {
 	p.calls = append(p.calls, inv)
 	if p.fail != "" && strings.Contains(inv.Prompt, p.fail) {
 		return nil, errors.New("engine crashed")
+	}
+	if p.act != nil {
+		if err := p.act(inv); err != nil {
+			return nil, err
+		}
 	}
 	if p.err != nil {
 		return nil, p.err

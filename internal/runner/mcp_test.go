@@ -28,6 +28,7 @@ func TestClaudeArgsMCP(t *testing.T) {
 	every := []string{"-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--model", "sonnet"}
 	denied := []string{"--disallowedTools", "ScheduleWakeup,CronCreate,CronDelete,RemoteTrigger"}
 	mcp := &MCPServer{Name: "paintbox", ConfigPath: "/exchange/mcp.json"}
+	beside := &MCPServer{Name: "paintbox", ConfigPath: "/exchange/mcp.json", KeepTools: true}
 	job := []string{"--strict-mcp-config", "--mcp-config", "/exchange/mcp.json", "--tools", "", "--allowedTools", "mcp__paintbox"}
 	for name, tc := range map[string]struct {
 		inv  Invocation
@@ -38,6 +39,10 @@ func TestClaudeArgsMCP(t *testing.T) {
 		"with MCP":           {Invocation{Model: "sonnet", MCP: mcp}, slices.Concat(every, job, denied)},
 		"MCP and web search": {Invocation{Model: "sonnet", MCP: mcp, WebSearch: true, AllowedTools: []string{"Bash", "WebFetch"}}, slices.Concat(every,
 			[]string{"--strict-mcp-config", "--mcp-config", "/exchange/mcp.json", "--tools", "WebSearch", "--allowedTools", "mcp__paintbox,WebSearch"}, denied)},
+		"MCP beside the tools": {Invocation{Model: "sonnet", MCP: beside, AllowedTools: readOnlyTools}, slices.Concat(every, []string{"--strict-mcp-config", "--mcp-config", "/exchange/mcp.json",
+			"--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(ls:*),mcp__paintbox"}, denied)},
+		"MCP beside the tools, subagents": {Invocation{Model: "sonnet", MCP: beside, AllowedTools: []string{"Read"}, Agents: "{}"}, slices.Concat(every, []string{"--strict-mcp-config", "--mcp-config", "/exchange/mcp.json",
+			"--tools", "Read,Agent", "--allowedTools", "Read,mcp__paintbox"}, denied, []string{"--agents", "{}"})},
 		"web search without MCP": {Invocation{Model: "sonnet", WebSearch: true}, slices.Concat(every, denied)},
 		"MCP replaces the tools": {Invocation{Model: "sonnet", MCP: mcp, AllowedTools: []string{"Bash"}}, slices.Concat(every, job, denied)},
 	} {

@@ -8,6 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/runner"
 )
 
 // testPilotRead is the read access as the chart passes it for the test
@@ -57,6 +58,21 @@ func TestPilotPodReadsTheCluster(t *testing.T) {
 		if runner := c.Name == RunnerContainer; token != runner || hasReadEnv(c) != runner {
 			t.Errorf("container %s: token mounted %v, read variables %v", c.Name, token, hasReadEnv(c))
 		}
+	}
+}
+
+// The runner reads the variables under the names the operator sets.
+func TestRunnerReadsThePilotsNamespaces(t *testing.T) {
+	task := newPilotTask("shop-pilot")
+	spec := aiv1.AgentProjectSpec{}
+	spec.Agents.ServiceAccountName = aiv1.DefaultServiceAccount
+	env := map[string]string{}
+	for _, e := range testPilotRead().env(task, spec) {
+		env[e.Name] = e.Value
+	}
+	got := runner.ClusterReadsFromEnv(func(k string) string { return env[k] }, nil)
+	if !slices.Equal(got.Namespaces, testPilotRead().Namespaces) || got.OperatorNamespace != "ai-operator-system" {
+		t.Fatalf("%+v from %v", got, env)
 	}
 }
 
