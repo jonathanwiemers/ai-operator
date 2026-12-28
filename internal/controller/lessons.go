@@ -157,10 +157,10 @@ func (ph lessonsPhase) patchLessonsTask(ctx context.Context, task *aiv1.AgentTas
 }
 
 // recordLessons brings status.lessons up to the task's last run and stores
-// its proposals once it ended. The digest in the spec marks a run that is not
-// recorded: it goes last, and each step before it can be repeated. The status
-// is written after the phase, so all of it that a lost write would miss comes
-// from the task again. It reports whether the task is recorded.
+// its proposals and marks once it ended. The digest in the spec marks a run
+// that is not recorded: it goes last, and each step before it can be repeated.
+// The status is written after the phase, so all of it that a lost write would
+// miss comes from the task again. It reports whether the task is recorded.
 func (ph lessonsPhase) recordLessons(ctx, dbctx context.Context, s *store.Store, task *aiv1.AgentTask, now metav1.Time) (bool, error) {
 	st, req := ph.project.Status.Lessons, task.Spec.Lessons
 	if req == nil {
@@ -173,12 +173,8 @@ func (ph lessonsPhase) recordLessons(ctx, dbctx context.Context, s *store.Store,
 		return true, nil
 	}
 	if req.Digest != "" {
-		found, err := ph.lessonProposals(task, now.Time)
-		if err != nil {
+		if err := ph.storeLessons(dbctx, s, task, now.Time); err != nil {
 			return false, err
-		}
-		if _, err := s.InsertLessons(dbctx, found); err != nil {
-			return false, fmt.Errorf("storing the proposals: %w", err)
 		}
 	}
 	// A look at too little evidence since then has its own outcome.
@@ -189,6 +185,10 @@ func (ph lessonsPhase) recordLessons(ctx, dbctx context.Context, s *store.Store,
 		return true, nil
 	}
 	log.FromContext(ctx).Info("lessons run recorded", "runRequest", task.Spec.RunRequest, "outcome", lessonsOutcome(task))
+	// The run's lessons are due: their counts show what it has seen at once.
+	if err := ph.checkLessons(dbctx, s, now.Time); err != nil {
+		ph.errs = append(ph.errs, fmt.Errorf("lesson results: %w", err)) // the next sync tries again
+	}
 	return ph.patchLessonsTask(ctx, task, func(s *aiv1.AgentTaskSpec) {
 		s.Lessons.Digest, s.Lessons.PastTitles, s.Lessons.Live = "", nil, nil
 	})
@@ -203,29 +203,85 @@ func lessonsResult(task *aiv1.AgentTask) *aiv1.LessonsResult {
 	return nil
 }
 
-// lessonProposals are the proposals of the task's last run as the store keeps
-// them, their refs resolved against the run's digest.
-func (ph lessonsPhase) lessonProposals(task *aiv1.AgentTask, now time.Time) ([]store.Lesson, error) {
+// storeLessons stores the proposals of the task's last run and what it says
+// about the lessons it was asked about. A run without a result has seen
+// nothing.
+func (ph lessonsPhase) storeLessons(ctx context.Context, s *store.Store, task *aiv1.AgentTask, now time.Time) error {
 	res := lessonsResult(task)
 	if res == nil {
-		return nil, nil
+		return nil
 	}
 	var digest lessons.Digest
 	if err := json.Unmarshal([]byte(task.Spec.Lessons.Digest), &digest); err != nil {
-		return nil, fmt.Errorf("reading the digest of the last run: %w", err)
+		return fmt.Errorf("reading the digest of the last run: %w", err)
 	}
 	items := map[string]lessons.Item{}
 	for _, it := range digest.Items {
 		items[it.Ref] = it
 	}
+	run := fmt.Sprintf("%s/%d", task.UID, res.Request)
+	if _, err := s.InsertLessons(ctx, ph.lessonProposals(run, res, items, now)); err != nil {
+		return fmt.Errorf("storing the proposals: %w", err)
+	}
+	marks := lessonMarks(task.Spec.Lessons.Live, res, items)
+	// The run read the same evidence for its proposals and cites what shows
+	// their problem.
+	proposed, err := s.RunLessons(ctx, ph.key(), run)
+	if err != nil {
+		return fmt.Errorf("reading the stored proposals: %w", err)
+	}
+	for _, l := range proposed {
+		if len(l.Jobs) == 0 {
+			marks = append(marks, store.LessonMarks{Lesson: l.ID})
+		}
+	}
+	since := digest.From
+	if n := len(digest.Items); digest.Cut && n > 0 {
+		since = digest.Items[n-1].At // the oldest
+	}
+	if err := s.SaveLessonMarks(ctx, ph.key(), marks, since, task.Spec.Lessons.RequestedAt.Time); err != nil {
+		return fmt.Errorf("storing the marks: %w", err)
+	}
+	return nil
+}
+
+// lessonMarks are the marks of a run for each lesson it was asked about, also
+// for those it found nothing for.
+func lessonMarks(live []aiv1.LiveLesson, res *aiv1.LessonsResult, items map[string]lessons.Item) []store.LessonMarks {
+	var out []store.LessonMarks
+	for _, l := range live {
+		m := store.LessonMarks{Lesson: l.ID}
+		for _, r := range res.Recurrences {
+			if r.Lesson != l.ID {
+				continue
+			}
+			for _, ref := range r.Refs {
+				if it, ok := items[ref]; ok {
+					m.Evidence = append(m.Evidence, store.MarkedEvidence{LessonEvidence: lessonEvidence(it), At: it.At})
+				}
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// lessonEvidence is an item of the digest as the store keeps it.
+func lessonEvidence(it lessons.Item) store.LessonEvidence {
+	return store.LessonEvidence{Ref: it.Ref, Kind: it.Kind, Text: it.Text, Milestones: it.Milestones, Issues: it.Issues}
+}
+
+// lessonProposals are the proposals of a run as the store keeps them, their
+// refs resolved against the items of the run's digest.
+func (ph lessonsPhase) lessonProposals(run string, res *aiv1.LessonsResult, items map[string]lessons.Item, now time.Time) []store.Lesson {
 	var out []store.Lesson
 	for _, p := range res.Proposals {
 		l := store.Lesson{Namespace: ph.project.Namespace, Project: ph.project.Name,
-			Run: fmt.Sprintf("%s/%d", task.UID, res.Request), CreatedAt: now, ExpiresAt: now.Add(ph.r.HistoryRetention),
+			Run: run, CreatedAt: now, ExpiresAt: now.Add(ph.r.HistoryRetention),
 			Title: p.Title, Target: string(p.Target), Files: p.Files, Change: p.Change, Why: p.Why, Problem: p.Problem}
 		for _, ref := range p.Evidence {
 			if it, ok := items[ref]; ok {
-				l.Evidence = append(l.Evidence, store.LessonEvidence{Ref: ref, Kind: it.Kind, Text: it.Text, Milestones: it.Milestones, Issues: it.Issues})
+				l.Evidence = append(l.Evidence, lessonEvidence(it))
 			}
 		}
 		for _, ref := range p.Jobs {
@@ -235,7 +291,7 @@ func (ph lessonsPhase) lessonProposals(task *aiv1.AgentTask, now time.Time) ([]s
 		}
 		out = append(out, l)
 	}
-	return out, nil
+	return out
 }
 
 // lessonsOutcome is how the task's last run ended, for status.lessons.

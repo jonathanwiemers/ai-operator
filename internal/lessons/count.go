@@ -46,7 +46,8 @@ type Counts struct {
 	After    Tally    `json:"after"`
 	Expected *float64 `json:"expected,omitempty"`
 	Needed   *int64   `json:"needed,omitempty"`
-	Weeks    []Week   `json:"weeks"`
+	// Weeks is empty for milestones: there are too few for a chart.
+	Weeks []Week `json:"weeks"`
 }
 
 // Before is the tally of the Days before the landing.
@@ -75,7 +76,7 @@ func Count(unit Unit, windows []int, s Span, obs []Observation) (Counts, Verdict
 	if s.Landed != nil {
 		landed = *s.Landed
 	}
-	c := Counts{Unit: unit}
+	c := Counts{Unit: unit, Weeks: []Week{}}
 	for _, days := range windows {
 		c.Before = Before{Tally: tally(obs, landed.Add(-time.Duration(days)*24*time.Hour), landed), Days: days}
 		if c.Before.Cases >= minCases {
@@ -88,7 +89,9 @@ func Count(unit Unit, windows []int, s Span, obs []Observation) (Counts, Verdict
 	}
 	j := Judge(c.Before.Tally, c.After)
 	c.Expected, c.Needed = j.Expected, j.Needed
-	c.Weeks = weeks(obs, monday(center).AddDate(0, 0, -7*chartWeeks), end)
+	if unit == Issues {
+		c.Weeks = weeks(obs, monday(center).AddDate(0, 0, -7*chartWeeks), end)
+	}
 	if !live {
 		return c, NotLive
 	}

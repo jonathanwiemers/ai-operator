@@ -365,10 +365,11 @@ func TestDeleteExpiredLessons(t *testing.T) {
 // names of the CI jobs it cites, one without CI job evidence gets none.
 func TestLessonResultsMigration(t *testing.T) {
 	s := storetest.New(t)
-	exec(t, s.Pool(), "DROP TABLE lesson_proposals")
-	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (20261223092916, 20261228173258)")
+	exec(t, s.Pool(), "DROP TABLE lesson_milestones, lesson_proposals")
+	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (20261223092916, 20261228173258, 20261228195910)")
 	old := embeddedPlus(t, nil)
 	delete(old, "migrations/20261228173258_lesson_results.sql")
+	delete(old, "migrations/20261228195910_lesson_milestones.sql")
 	if err := s.MigrateFS(t.Context(), old, store.Grants{}); err != nil {
 		t.Fatal(err)
 	}

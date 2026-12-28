@@ -69,7 +69,7 @@ func TestPoolConfig(t *testing.T) {
 func TestMigrateEmptyAndConcurrent(t *testing.T) {
 	s := storetest.New(t)
 	ctx := t.Context()
-	exec(t, s.Pool(), "DROP TABLE IF EXISTS builtin_prompts, lesson_proposals, push_sent, push_subscriptions, push_keys, desk_problems, plan_decision_signoffs, plan_decision_versions, desk_decision_revisits, desk_decisions, desk_backfill, desk_backfill_projects, desk_milestone_releases, desk_follow_ups, desk_milestone_issues, desk_milestones, pilot_case_actions, pilot_cases, review_findings, agent_calls, chat_messages, history_events, research_items, research_results, research_runs, schema_migrations CASCADE")
+	exec(t, s.Pool(), "DROP TABLE IF EXISTS builtin_prompts, lesson_milestones, lesson_proposals, push_sent, push_subscriptions, push_keys, desk_problems, plan_decision_signoffs, plan_decision_versions, desk_decision_revisits, desk_decisions, desk_backfill, desk_backfill_projects, desk_milestone_releases, desk_follow_ups, desk_milestone_issues, desk_milestones, pilot_case_actions, pilot_cases, review_findings, agent_calls, chat_messages, history_events, research_items, research_results, research_runs, schema_migrations CASCADE")
 	exec(t, s.Pool(), "DROP FUNCTION IF EXISTS chat_notify")
 
 	var wg sync.WaitGroup
@@ -83,7 +83,7 @@ func TestMigrateEmptyAndConcurrent(t *testing.T) {
 			t.Fatalf("concurrent Migrate: %v", err)
 		}
 	}
-	for _, table := range []string{"research_runs", "research_results", "research_items", "history_events", "chat_messages", "agent_calls", "review_findings", "pilot_cases", "pilot_case_actions", "lesson_proposals", "builtin_prompts", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs", "desk_problems", "push_keys", "push_subscriptions", "push_sent", "schema_migrations"} {
+	for _, table := range []string{"research_runs", "research_results", "research_items", "history_events", "chat_messages", "agent_calls", "review_findings", "pilot_cases", "pilot_case_actions", "lesson_proposals", "lesson_milestones", "builtin_prompts", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs", "desk_problems", "push_keys", "push_subscriptions", "push_sent", "schema_migrations"} {
 		var exists bool
 		if err := s.Pool().QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil || !exists {
 			t.Errorf("table %s missing (%v)", table, err)
@@ -227,7 +227,7 @@ func TestGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, table := range []string{"research_runs", "research_results", "research_items", "schema_migrations", "agent_calls", "review_findings", "pilot_cases", "pilot_case_actions", "lesson_proposals", "builtin_prompts", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs"} {
+	for _, table := range []string{"research_runs", "research_results", "research_items", "schema_migrations", "agent_calls", "review_findings", "pilot_cases", "pilot_case_actions", "lesson_proposals", "lesson_milestones", "builtin_prompts", "desk_milestones", "desk_milestone_issues", "desk_follow_ups", "desk_milestone_releases", "desk_backfill", "desk_backfill_projects", "desk_decisions", "desk_decision_revisits", "plan_decision_versions", "plan_decision_signoffs"} {
 		exec(t, reader.Pool(), "SELECT * FROM "+table)
 	}
 	mustFail(t, reader.Pool(), "reader writes calls", insertCall)
@@ -367,8 +367,8 @@ func TestGrantsRevokeHistoryFromOldWriters(t *testing.T) {
 	exec(t, s.Pool(), "DROP TABLE desk_decisions, desk_decision_revisits")
 	exec(t, s.Pool(), "DROP TABLE plan_decision_versions, plan_decision_signoffs")
 	exec(t, s.Pool(), "DROP TABLE push_sent, push_subscriptions, push_keys")
-	exec(t, s.Pool(), "DROP TABLE lesson_proposals, builtin_prompts")
-	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (2, 4, 6, 9, 20261110173852, 20261117231921, 20261119201113, 20261125085814, 20261223092916, 20261228173258, 20261228184206)")
+	exec(t, s.Pool(), "DROP TABLE lesson_milestones, lesson_proposals, builtin_prompts")
+	exec(t, s.Pool(), "DELETE FROM schema_migrations WHERE version IN (2, 4, 6, 9, 20261110173852, 20261117231921, 20261119201113, 20261125085814, 20261223092916, 20261228173258, 20261228184206, 20261228195910)")
 	if err := s.Migrate(ctx, store.Grants{Writers: []string{role}}); err != nil {
 		t.Fatal(err)
 	}
@@ -388,6 +388,7 @@ func TestGrantsRevokeHistoryFromOldWriters(t *testing.T) {
 	mustFail(t, writer.Pool(), "old writer writes the push key", insertPushKey)
 	mustFail(t, writer.Pool(), "old writer reads the lessons", "SELECT * FROM lesson_proposals")
 	mustFail(t, writer.Pool(), "old writer writes a lesson", insertLesson)
+	mustFail(t, writer.Pool(), "old writer reads the lessons' milestones", "SELECT * FROM lesson_milestones")
 	mustFail(t, writer.Pool(), "old writer reads the built-in prompts", "SELECT * FROM builtin_prompts")
 	exec(t, writer.Pool(), "SELECT * FROM research_runs")
 }

@@ -72,19 +72,22 @@ func lessonResult(ctx context.Context, s *store.Store, l store.Lesson, now time.
 		}
 	}
 	span := lessons.Span{Landed: res.LandedAt, Live: res.LiveAt, Now: now}
-	verdict := lessons.NotLive
+	var verdict lessons.Verdict
 	if res.LiveAt != nil {
-		verdict = lessons.TooEarly
 		end := res.LiveAt.Add(lessons.ResultFor)
 		span.End = &end
 		if !now.Before(end) {
 			res.FinalAt = &end
 		}
 	}
-	if len(l.Jobs) > 0 {
+	count := countLessonJobs
+	if len(l.Jobs) == 0 {
+		count = countLessonMilestones
+	}
+	if accepted || len(l.Jobs) > 0 {
 		var counts lessons.Counts
 		var err error
-		if counts, verdict, err = countLessonJobs(ctx, s, l, span); err != nil {
+		if counts, verdict, err = count(ctx, s, l, span); err != nil {
 			return res, err
 		}
 		if res.Counts, err = json.Marshal(counts); err != nil {
@@ -139,5 +142,20 @@ func countLessonJobs(ctx context.Context, s *store.Store, l store.Lesson, span l
 		obs = append(obs, lessons.Observation{Started: i.Started, Case: i.Failed})
 	}
 	counts, verdict := lessons.Count(lessons.Issues, lessons.IssueWindows, span, obs)
+	return counts, verdict, nil
+}
+
+// countLessonMilestones counts the milestones of the lesson's own project that
+// a weekly run has seen, by what the runs marked and the lesson cites.
+func countLessonMilestones(ctx context.Context, s *store.Store, l store.Lesson, span lessons.Span) (lessons.Counts, lessons.Verdict, error) {
+	seen, err := s.LessonMilestones(ctx, l, span.Now)
+	if err != nil {
+		return lessons.Counts{}, "", fmt.Errorf("counting its milestones: %w", err)
+	}
+	obs := make([]lessons.Observation, 0, len(seen))
+	for _, m := range seen {
+		obs = append(obs, lessons.Observation{Started: m.Started, Case: m.Case})
+	}
+	counts, verdict := lessons.Count(lessons.Milestones, lessons.MilestoneWindows, span, obs)
 	return counts, verdict, nil
 }

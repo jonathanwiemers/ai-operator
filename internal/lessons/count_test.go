@@ -129,3 +129,11 @@ func TestCountsJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestCountMilestonesHasNoWeeks(t *testing.T) {
+	landed := day(-20)
+	got, _ := Count(Milestones, MilestoneWindows, Span{Landed: &landed, Live: &landed, Now: countNow}, seen(3, day(-21), true))
+	if b, err := json.Marshal(got); err != nil || string(b) != `{"unit":"milestones","before":{"cases":3,"total":3,"days":90},"after":{"cases":0,"total":0},"expected":0,"needed":3,"weeks":[]}` {
+		t.Errorf("counts %s, %v", b, err)
+	}
+}

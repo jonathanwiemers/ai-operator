@@ -39,8 +39,10 @@ else; its database calls share 30 seconds (`lessonsDBTimeout`). In order:
    existing task.
 4. **Task.** One `Lessons` task with the subjects of `LessonsOwners`.
 5. **Record.** Once the run ended, it resolves the proposals' refs against the
-   digest, stores them with `InsertLessons` and clears the digest, the past
-   titles and `live`.
+   digest and stores them with `InsertLessons`, and stores the marks
+   (`SaveLessonMarks`) for every lesson in `live` and what the run has seen for
+   its new proposals without job names. Then it checks these lessons again and
+   clears the digest, the past titles and `live`. A failed run stores nothing.
 6. **Schedule.** The first run is within 24 hours, at a hash of namespace and
    name; each start, also a Run now or one with too little evidence, puts
    `nextRun` 7 days later. A failed run waits for it too. A due run starts
@@ -172,6 +174,15 @@ not write history, so `SettleLessons` adds `lesson.accepted`,
 `lesson/<id>/<state>`. An accepted one gets its event once it has its issue.
 The fields are in [History events](../reference/history-events.md).
 
+**Marks.** `lesson_milestones` (`store/lesson_marks.go`) has a row per lesson
+and milestone. `evidence` holds the items the runs marked in it, each once by
+kind and text without case. `seen_at` is when the first run saw all of the
+milestone's evidence: the milestone was done before the run was requested, and
+started within the time the digest covers, which begins at its oldest item when
+it was cut. Only seen milestones count, so a mark in a running milestone waits
+for a later run. The migration counts the milestones the proposing run looked
+back on as seen. The UI only reads the table.
+
 ## The accept
 
 `acceptLesson` (`internal/ui/lesson_accept.go`) works in this order:
@@ -217,8 +228,11 @@ seconds.
   start with this table, so a lesson that landed earlier is live from then on.
 - **Counts:** for a lesson with job names, `lessons.Count` over the merged
   issues of the lesson's own project (`LessonIssues`). An open proposal gets
-  the count before now and no verdict. A lesson without job names has no
-  counts and is `notLive` or `tooEarly`.
+  the count before now and no verdict. An accepted lesson without job names
+  counts the milestones a run has seen for it (`LessonMilestones`), with 90 days
+  before the landing and without weeks. A milestone is a case when it has
+  marked evidence or the lesson cites it. An open proposal without job names
+  gets no count.
 - **Final:** the first check 90 days or more after the live time counts up to
   that day and sets `final_at` to it. From then on `SaveLessonResult` changes
   nothing, so the result outlives its evidence.

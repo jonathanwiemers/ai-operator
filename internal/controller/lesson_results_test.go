@@ -196,15 +196,15 @@ func TestLessonOperatorLive(t *testing.T) {
 }
 
 // A lesson that landed before the first recorded prompt is live from then on,
-// and one without job names has no counts yet.
+// and one without job names counts milestones, none yet.
 func TestLessonLandedBeforeTheFirstPrompt(t *testing.T) {
 	e := newLessonsEnv(t)
 	e.restart(map[string]string{"spec": "A"})
 	id := e.propose(aiv1.LessonTargetOperator, []string{"prompt:spec"}, nil)
 	e.accept(id, shopKey)
 	e.event(shopKey, 500, "merged", t0.AddDate(0, 0, -4), nil)
-	l, _ := e.check("first start", id, t0, lessons.TooEarly, lessons.Tally{}, lessons.Tally{})
-	if !isAt(l.LiveAt, t0) || l.Counts != nil {
+	l, c := e.check("first start", id, t0, lessons.TooEarly, lessons.Tally{}, lessons.Tally{})
+	if !isAt(l.LiveAt, t0) || c.Unit != lessons.Milestones || c.Before.Days != 90 || len(c.Weeks) != 0 {
 		t.Fatalf("result %+v", l.LessonResult)
 	}
 }
