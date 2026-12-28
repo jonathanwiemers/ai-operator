@@ -7,11 +7,11 @@ import type {
   StreamPage,
   Task,
 } from '../../src/types'
-import type { IssueFiguresView } from '../../src/generated/views'
+import type { HandlingItem, IssueFiguresView } from '../../src/generated/views'
 import { ago, cost, now } from './clock'
 import { longCode, longTitle } from './long'
 import { stream as dashboardStream } from './overview'
-import { checkout, implementTask, payments, refunds, refundsPrompt, refundsTitle, shop, shopURL } from './task'
+import { checkout, implementTask, payments, refunds, refundsPrompt, refundsTask, refundsTitle, shop, shopURL } from './task'
 
 // The project and milestone pages of team-a/shop: GET /projects/team-a/shop,
 // …/history, …/milestones/{iid}, …/milestones/{iid}/issues/{issue} and
@@ -846,3 +846,40 @@ export function answerStream(q: URLSearchParams): StreamPage {
   if (!project) return dashboardStream
   return { events, newest: events[0] ? `c-${events[0].id}` : undefined, history: true }
 }
+
+// handling is what the operator is on (GET /inbox, handling), newest first:
+// #281's question it answers itself in two hours, a held issue under retry
+// and a problem an owner left. The default Inbox has none (rail.ts).
+export const handling: HandlingItem[] = [
+  {
+    namespace: 'team-a',
+    project: 'shop',
+    milestoneIID: payments.iid,
+    issueIID: 281,
+    title: refundsTitle,
+    what: refundsPrompt.question,
+    since: ago(5),
+    promptID: refundsPrompt.id,
+    task: refundsTask,
+    answerAt: ago(-119),
+  },
+  {
+    namespace: 'team-a',
+    project: 'shop',
+    milestoneIID: payments.iid,
+    issueIID: 282,
+    title: 'Partial captures for split shipments',
+    what: `CI is red: <b>the job</b> \`e2e\` failed on ${longCode}`,
+    trying: 'The pilot looks into it: reading the log of the failed job',
+    since: ago(20),
+  },
+  {
+    namespace: 'team-a',
+    project: 'shop',
+    milestoneIID: checkout.iid,
+    title: checkout.title,
+    what: 'Every remaining issue waits for #276, which was skipped.',
+    since: ago(60 * 5),
+    leftByOwner: true,
+  },
+]

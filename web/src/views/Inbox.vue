@@ -9,6 +9,7 @@ import UTabs from '@nuxt/ui/components/Tabs.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Badge from '../components/Badge.vue'
+import InboxHandling from '../components/InboxHandling.vue'
 import InboxList from '../components/InboxList.vue'
 import RelTime from '../components/RelTime.vue'
 import { duration, plural } from '../format'
@@ -142,5 +143,7 @@ const cover = 'text-(--text) after:absolute after:inset-0 hover:no-underline'
         <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-history" data-list-older @click="shownHandled += PAGE_SIZE">Show older</UButton>
       </div>
     </template>
+    <!-- What needs nobody comes last, also when nothing is open. -->
+    <InboxHandling v-if="data && view === 'open'" class="mt-6" :items="data.handling ?? []" />
   </div>
 </template>

@@ -1,3 +1,5 @@
+import { duration } from './format.ts'
+
 // waitForAnswer follows a chat message sent to a pilot until its answer is
 // there: it refreshes every 5 s (not while the page is hidden) and calls
 // onAnswer with what find returns, for at most 5 minutes. onEnd runs once
@@ -43,4 +45,13 @@ export function waitForAnswer<T>(opts: {
 // whose replyTo is id.
 export function chatReply<M extends { replyTo?: number }>(messages: readonly M[], id: number): M | undefined {
   return messages.find((m) => m.replyTo === id)
+}
+
+// answerCountdown says when the operator takes the recommended answer of a
+// question nobody answered: "The operator answers in 1 h 59 min", and once
+// the time has come that it does so now. Empty without a time.
+export function answerCountdown(answerAt: string | undefined, now: number): string {
+  const at = Date.parse(answerAt ?? '')
+  if (Number.isNaN(at)) return ''
+  return at <= now ? 'The operator answers now' : `The operator answers in ${duration(at - now)}`
 }
