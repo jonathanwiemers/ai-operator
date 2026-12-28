@@ -207,7 +207,7 @@ curl -sS -X POST -b "$COOKIE" -H 'Content-Type: application/json' \
                       "repos":[{"project":"acme/infra","merge":true}]}'
 ```
 
-`GET …/plans/{plan}` has `drafts`, in the order their milestones are created, never `null`. Each draft has `key`, `title`, `draft`, `revision`, `by` (`agent` or `owner`), `sha`, `createdMilestoneIID` and `createdMilestoneURL` once created, `creating: true` while its milestone is being created, and `companions`, the [companion repositories](../concepts/glossary.md#companion-repository) the draft changes (never `null`). The plan has `companionProjects`, the project's `status.companionProjects`: the projects an issue may change (never `null`). A key is given once per plan and never reused. A plan from before drafts shows its draft as key 1.
+`GET …/plans/{plan}` has `drafts`, in the order their milestones are created, never `null`. Each draft has `key`, `title`, `draft`, `revision`, `by` (`agent` or `owner`), `sha`, `createdMilestoneIID` and `createdMilestoneURL` once created, `creating: true` while its milestone is being created, and `companions`, the [companion repositories](../concepts/glossary.md#companion-repository) the draft changes (never `null`). The plan has `companionProjects`, the project's `status.companionProjects`: the projects an issue may change (never `null`). A key is given once per plan and never reused.
 
 The plan and the plan list have `draftsTotal`, `draftsCreated` and `createdMilestones`, a list of `iid` and `url` in draft order.
 
