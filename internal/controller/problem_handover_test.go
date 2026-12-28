@@ -349,6 +349,33 @@ func TestHandOverAfterTwoHoursWithoutProgress(t *testing.T) {
 	}
 }
 
+// The hand-over for lack of progress comes at problem.IdleSince plus
+// escalateAfter to the second, which is the time the Desk shows.
+func TestHandOverAtTheSharedClock(t *testing.T) {
+	for name, change := range map[string]func(rec *problemRecord, e *aiv1.ProblemStatus){
+		"the last progress": func(*problemRecord, *aiv1.ProblemStatus) {},
+		"an owner acted":    func(_ *problemRecord, e *aiv1.ProblemStatus) { e.OwnerActedAt = before(10 * time.Minute) },
+		"a usage limit": func(rec *problemRecord, _ *aiv1.ProblemStatus) {
+			rec.tasks[1].Spec.RunRequest = 3
+			rec.tasks[1].Status.Run.DeferredUntil = before(-5 * time.Hour)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, e := heldRecord()
+			change(rec, e)
+			at := problem.IdleSince(rec.spec, *e, []*aiv1.AgentTask{rec.pilot, rec.tasks[1]}).Add(rec.spec.Pilot.EscalateAfterOf())
+			rec.now = metav1.NewTime(at.Add(-time.Second))
+			if got := rec.handOver(*e); got != "" {
+				t.Errorf("a second before: %q", got)
+			}
+			rec.now = metav1.NewTime(at)
+			if got := rec.handOver(*e); got != aiv1.HandOverNoProgress {
+				t.Errorf("at %v: %q, want %q", at, got, aiv1.HandOverNoProgress)
+			}
+		})
+	}
+}
+
 func TestEscalateAfterZeroTurnsNoProgressOff(t *testing.T) {
 	e, _ := heldLoose(t)
 	e.patchProject(func(p *aiv1.AgentProject) { p.Spec.Pilot.EscalateAfter = &metav1.Duration{} })

@@ -942,6 +942,20 @@ export interface LooseProblem {
    * Prompts are the IDs of the open prompts that belong to it.
    */
   prompts: string[];
+  /**
+   * Try is the pilot's newest try, unset before the first. Try, Next and
+   * HandOverAt are set only in section onIt.
+   */
+  try?: LooseTry;
+  /**
+   * Next is what the operator does next, one sentence.
+   */
+  next?: string;
+  /**
+   * HandOverAt is when the problem is handed over to the owners if nothing
+   * moves until then; unset when that does not happen by time.
+   */
+  handOverAt?: string;
 }
 /**
  * LooseRoundView is the current round of the queue's pilot. RoundIssues and
@@ -1129,6 +1143,28 @@ export const LooseBlockedFrozen = "frozen";
 export const LooseBlockedSlots = "slots";
 export const LooseBlockedUsageCap = "usageCap";
 export type LooseBlock = typeof LooseBlockedPaused | typeof LooseBlockedFrozen | typeof LooseBlockedSlots | typeof LooseBlockedUsageCap;
+
+//////////
+// source: loose_tries.go
+
+/**
+ * LooseTry is the pilot's newest try on a problem: Used of Max, itself
+ * included.
+ */
+export interface LooseTry {
+  used: number /* int32 */;
+  max: number /* int32 */;
+  /**
+   * Action is a short label of what it did, such as "rebase".
+   */
+  action?: string;
+  at?: string;
+  /**
+   * Running: its effect is not known yet, a run is pending or a pipeline is
+   * not final.
+   */
+  running?: boolean;
+}
 
 //////////
 // source: metrics.go

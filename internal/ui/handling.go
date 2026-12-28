@@ -285,21 +285,25 @@ func tryingFor(pilot *aiv1.AgentTask, e aiv1.ProblemStatus) string {
 	if pilot == nil {
 		return ""
 	}
-	run := pilot.Status.Run
-	mainRed := e.Kind == string(aiv1.PauseMainRed)
-	if pilot.RunPending() && pilot.Status.Phase == aiv1.TaskPhaseRunning &&
-		slices.ContainsFunc(pilot.Spec.Source.PilotEvents, func(ev aiv1.PilotEvent) bool {
-			return ev.Request == run.ActiveRunRequest && (ev.IssueIID == e.IssueIID || mainRed && strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix))
-		}) {
-		if run.CurrentStep == "" {
-			return "The pilot looks into it"
+	if pilotLooksAt(pilot, e) {
+		if step := pilot.Status.Run.CurrentStep; step != "" {
+			return "The pilot looks into it: " + step
 		}
-		return "The pilot looks into it: " + run.CurrentStep
+		return "The pilot looks into it"
 	}
 	if tried := triedFor(pilot, e); len(tried) > 0 {
 		return tried[0].What
 	}
 	return ""
+}
+
+// pilotLooksAt reports whether the run of pilot, which can be nil, assesses e now.
+func pilotLooksAt(pilot *aiv1.AgentTask, e aiv1.ProblemStatus) bool {
+	mainRed := e.Kind == string(aiv1.PauseMainRed)
+	return pilot != nil && pilot.RunPending() && pilot.Status.Phase == aiv1.TaskPhaseRunning &&
+		slices.ContainsFunc(pilot.Spec.Source.PilotEvents, func(ev aiv1.PilotEvent) bool {
+			return ev.Request == pilot.Status.Run.ActiveRunRequest && (ev.IssueIID == e.IssueIID || mainRed && strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix))
+		})
 }
 
 // openAgentQuestions are the open questions of the agent of t, which can be nil.

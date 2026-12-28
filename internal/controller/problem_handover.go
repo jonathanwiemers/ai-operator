@@ -165,18 +165,8 @@ func (p problemRecord) assessmentFailed(e aiv1.ProblemStatus, t aiv1.PilotTries)
 	}), run.LastActivityTime.Time
 }
 
-// idleSince is since when nothing moves on e: its last progress or owner's
-// action, or the end of a wait that is known, also one ahead.
+// idleSince is since when nothing moves on e (problem.IdleSince).
 func (p problemRecord) idleSince(e aiv1.ProblemStatus) time.Time {
-	since := e.LastProgressAt.Time
-	later := func(at time.Time) {
-		if at.After(since) {
-			since = at
-		}
-	}
-	if e.OwnerActedAt != nil {
-		later(e.OwnerActedAt.Time)
-	}
 	waiting := []*aiv1.AgentTask{p.pilot, p.tasks[e.IssueIID]}
 	if e.IssueIID == 0 {
 		waiting = append(waiting, p.st)
@@ -186,28 +176,7 @@ func (p problemRecord) idleSince(e aiv1.ProblemStatus) time.Time {
 			}
 		}
 	}
-	for _, t := range waiting {
-		later(waitEnd(p.spec, t))
-	}
-	return since
-}
-
-// waitEnd is when the wait of t's run ends that has a known end, also once it
-// has passed: a limit that deferred it, or the retry of one that failed for an
-// outside reason. Zero without one.
-func waitEnd(spec aiv1.AgentProjectSpec, t *aiv1.AgentTask) time.Time {
-	if t == nil {
-		return time.Time{}
-	}
-	run := t.Status.Run
-	switch {
-	case t.RunPending() && run.DeferredUntil != nil:
-		return run.DeferredUntil.Time
-	case !t.RunPending() && run.LastResult == aiv1.RunResultFailed && run.BlockReason == aiv1.BlockInfra &&
-		t.Spec.Source.InfraRetry != run.ObservedRunRequest && run.LastActivityTime != nil && t.Spec.Type != aiv1.TaskTypeCoordinate:
-		return run.LastActivityTime.Add(spec.Lifecycle.InfraRetryAfter.Duration)
-	}
-	return time.Time{}
+	return problem.IdleSince(p.spec, e, waiting)
 }
 
 // lastLookDue reports whether pilot coord has yet to look at issue iid's

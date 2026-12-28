@@ -65,6 +65,14 @@ type LooseProblem struct {
 	Report *ProblemReport `json:"report,omitempty"`
 	// Prompts are the IDs of the open prompts that belong to it.
 	Prompts []string `json:"prompts"`
+	// Try is the pilot's newest try, unset before the first. Try, Next and
+	// HandOverAt are set only in section onIt.
+	Try *LooseTry `json:"try,omitempty"`
+	// Next is what the operator does next, one sentence.
+	Next string `json:"next,omitempty"`
+	// HandOverAt is when the problem is handed over to the owners if nothing
+	// moves until then; unset when that does not happen by time.
+	HandOverAt *time.Time `json:"handOverAt,omitempty"`
 }
 
 // LooseRoundView is the current round of the queue's pilot. RoundIssues and
@@ -182,10 +190,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Problems = queueProblems(projectWeb(ap), queue, tasks, out.Items)
 		pilot := queuePilot(tasks, queue.Name)
-		out.Reports = looseProblems(queue, pilot, tasks, now)
-		for i := range out.Reports {
-			out.Reports[i].Section = state.section(out.Reports[i].IssueIID)
-		}
+		out.Reports = looseProblems(ap, queue, pilot, tasks, state, now)
 		if pilot != nil {
 			out.PilotTask = pilot.Name
 			if ps := pilot.Status.Pilot; ps != nil {
@@ -307,16 +312,19 @@ func queueProblems(web string, qt *aiv1.AgentTask, tasks []aiv1.AgentTask, items
 
 // looseProblems are the open problems of the Queue task qt, by IID. The
 // prompts of each are those the Inbox shows with it (handOverWork.problem).
-func looseProblems(qt, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask, now time.Time) []LooseProblem {
-	out := []LooseProblem{}
+func looseProblems(ap *aiv1.AgentProject, qt, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask, state looseState, now time.Time) []LooseProblem {
+	out, tries := []LooseProblem{}, looseTriesOf(ap, qt, pilot, tasks)
 	for _, e := range openProblems(qt, func(iid int64) *aiv1.AgentTask { return issueTask(tasks, iid) }, now) {
-		v := LooseProblem{IssueIID: e.IssueIID, What: causeOf(qt, e.IssueIID), Trying: tryingFor(pilot, e), OpenedAt: e.OpenedAt.Time,
+		v := LooseProblem{IssueIID: e.IssueIID, Section: state.section(e.IssueIID), What: causeOf(qt, e.IssueIID), Trying: tryingFor(pilot, e), OpenedAt: e.OpenedAt.Time,
 			Report: problemReport(qt, pilot, e.IssueIID), Prompts: []string{}}
 		asks := e.HandedOverAt != nil && !e.LeftByOwner
 		for _, q := range qt.Status.Prompts {
 			if !q.State.Closed() && (problem.About(e, q) || asks && problem.ActsOn(e, q) && !problem.AnswerAhead(q)) {
 				v.Prompts = append(v.Prompts, q.ID)
 			}
+		}
+		if v.Section == LooseSectionOnIt {
+			v.Try, v.Next, v.HandOverAt = tries.try(e), tries.next(e), tries.handOverAt(e)
 		}
 		out = append(out, v)
 	}
