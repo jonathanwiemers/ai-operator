@@ -277,6 +277,13 @@ func TestThreeFailedTriesEndInOnePrompt(t *testing.T) {
 		}
 		e.assess(fmt.Sprintf("event/%s@%d", last.Key, last.Request), aiv1.PromptOption{Label: "Tell the agent", Recommended: true,
 			Actions: []aiv1.PilotAction{{Tool: "instruct", IssueIID: 1, Kind: "rerun", Note: hint}}}, aiv1.PromptOption{Label: "Do nothing"})
+		// As the runner: each look explains the problem too, so the hand-over
+		// after the last one asks for no other explanation.
+		at := metav1.NewTime(e.r.now())
+		e.patchStatus(pilotTaskName, func(s *aiv1.AgentTaskStatus) {
+			s.Pilot.Summaries = []aiv1.PilotSummary{{IssueIID: 1, EventKey: last.Key, At: at,
+				Summary: aiv1.ProblemSummary{What: "The clock is not pinned.", By: aiv1.SummaryByPilot, At: at}}}
+		})
 		e.assessed()
 		e.reconcile()
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -202,6 +203,7 @@ func (r *AgentProjectReconciler) syncQueuePilot(ctx context.Context, gl gitlab.A
 		func() error {
 			stalls := r.stallEvidenceOf(ctx, gl, spec, qt, coord, issues, tasks)
 			events := pilotEvents(spec, project.Status.MainHealth, gitLabLimitedUntil(project, r.now()), qt, issues, tasks, false, stalls, coord.Status.Pilot, r.now())
+			events = append(events, explainEvents(spec, qt, coord, tasks, events, metav1.NewTime(r.now()))...)
 			return r.wakePilot(ctx, qt, coord, events, tasks)
 		},
 		func() error {

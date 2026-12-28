@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -461,6 +462,7 @@ func (r *AgentProjectReconciler) syncPilots(ctx context.Context, gl gitlab.API, 
 				if st == lane && mainRetryRuns(ctx, gl, spec, mh, coord.Status.Pilot) {
 					events = slices.DeleteFunc(events, func(ev aiv1.PilotEvent) bool { return strings.HasPrefix(ev.Key, aiv1.MainRedEventPrefix) })
 				}
+				events = append(events, explainEvents(spec, st, coord, tasks, events, metav1.NewTime(r.now()))...)
 				err = r.wakePilot(ctx, st, coord, events, tasks)
 			}
 			if err == nil {

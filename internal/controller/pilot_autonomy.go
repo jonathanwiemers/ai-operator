@@ -28,7 +28,7 @@ var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFl
 // proposals: valid, counted tools that did not run for their problem yet,
 // while it has tries left; of a proposal with its own options, the
 // recommended option when all of it may run, or nothing. It returns the
-// proposals left to post, with why a try was refused in their context, those
+// proposals left to post (all of an explanation: explainSource), with why a try was refused in their context, those
 // to run (accepted by nobody) and the new tries, nil when the pilot only
 // proposes.
 func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, limit gitLabLimit, now time.Time, proposed []aiv1.PilotProposal,
@@ -41,6 +41,10 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 		maps.Copy(tries, ps.Tries)
 	}
 	for _, p := range proposed {
+		if explainSource(p.Source) {
+			rest = append(rest, p) // the owners are asked, also with tries left
+			continue
+		}
 		actions := p.Actions
 		if len(p.Options) > 0 {
 			// The pilot's own options: it runs the recommended one when

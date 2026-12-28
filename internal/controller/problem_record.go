@@ -21,7 +21,7 @@ import (
 // of a poll, when the holds, prompts and tries are known, and writes only a
 // change. pilot is st's, nil without one; waits is what
 // the pending issues wait for, if none can start. Answers that are overdue lapse first
-// (lapseOverdue).
+// (lapseOverdue). The pilot's summaries move from its task into the entries.
 func (r *AgentProjectReconciler) syncProblems(ctx context.Context, spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, st, pilot *aiv1.AgentTask,
 	tasks map[int64]*aiv1.AgentTask, waits []problem.Wait) error {
 	rec := problemRecord{spec: spec, st: st, pilot: pilot, tasks: tasks, waits: waits, mainRed: mh != nil && mh.State == aiv1.MainHealthRed,
@@ -43,14 +43,19 @@ func (r *AgentProjectReconciler) syncProblems(ctx context.Context, spec aiv1.Age
 			return fmt.Errorf("the overdue answers of %s: %w", h.Name, err)
 		}
 	}
-	if equality.Semantic.DeepEqual(rec.next(), st.Status.Problems) {
+	if !equality.Semantic.DeepEqual(rec.next(), st.Status.Problems) {
+		if err := r.patchTaskStatus(ctx, st, func(s *aiv1.AgentTaskStatus) error {
+			s.Problems = rec.next() // of st, which is a fresh copy after a conflict
+			return nil
+		}); err != nil {
+			return fmt.Errorf("recording the problems of %s: %w", st.Name, err)
+		}
+	}
+	if pilot == nil || pilot.Status.Pilot == nil {
 		return nil
 	}
-	if err := r.patchTaskStatus(ctx, st, func(s *aiv1.AgentTaskStatus) error {
-		s.Problems = rec.next() // of st, which is a fresh copy after a conflict
-		return nil
-	}); err != nil {
-		return fmt.Errorf("recording the problems of %s: %w", st.Name, err)
+	if err := r.dropSummaries(ctx, pilot, slices.Clone(pilot.Status.Pilot.Summaries)); err != nil {
+		return fmt.Errorf("removing the summaries taken from %s: %w", pilot.Name, err)
 	}
 	return nil
 }
@@ -120,15 +125,17 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 		if e.Kind != was.Kind || runsOf(h) != runsOf(e.ProgressHash) {
 			e.LeftByOwner = false
 		}
+		news := known && (h != e.ProgressHash || e.Kind != was.Kind)
 		if h != e.ProgressHash || p.moves(iid) {
 			e.ProgressHash, e.LastProgressAt = h, p.now
 		}
-		p.answers(&e)
+		answered := p.answers(&e)
 		if why := p.handOver(e); why == "" {
 			clearHandOver(&e)
 		} else if e.HandedOverAt == nil {
 			e.HandedOverAt, e.HandedOverFor = p.now.DeepCopy(), why
 		}
+		e.Summary = p.pilotSummary(e, was, news, answered)
 		p.explain(&e, was)
 		out = append(out, e)
 	}
@@ -292,13 +299,17 @@ func writeRun(runs, b *strings.Builder, t *aiv1.AgentTask) {
 // answers counts the answers to the prompts about e as progress, and those of
 // an owner as their action; "Do nothing" about the problem leaves it to them, a
 // fix by hand does not (DoesNothing). They have a time of their own: hashed, a
-// prompt that leaves the bounded list would look like progress.
-func (p problemRecord) answers(e *aiv1.ProblemStatus) {
+// prompt that leaves the bounded list would look like progress. It returns the
+// time of the newest one.
+func (p problemRecord) answers(e *aiv1.ProblemStatus) (newest metav1.Time) {
 	count := func(q aiv1.Prompt) {
 		if q.Answer == nil || q.Answer.At.Before(&e.OpenedAt) {
 			return
 		}
 		at := q.Answer.At
+		if newest.Before(&at) {
+			newest = at
+		}
 		if e.LastProgressAt.Before(&at) {
 			e.LastProgressAt = at
 		}
@@ -318,4 +329,5 @@ func (p problemRecord) answers(e *aiv1.ProblemStatus) {
 			count(q)
 		}
 	}
+	return newest
 }

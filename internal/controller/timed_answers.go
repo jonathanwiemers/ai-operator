@@ -64,6 +64,8 @@ func waitsForOwner(spec aiv1.AgentProjectSpec, holder, coord *aiv1.AgentTask, ta
 		return "the pilot's tries are used up"
 	case strings.HasPrefix(p.Source.Key, "chat/"):
 		return "it came from a Desk chat"
+	case explainSource(p.Source.Key):
+		return "its problem is handed over to the owners"
 	case o == nil || len(o.Actions) == 0:
 		return "it recommends no action"
 	case slices.ContainsFunc(iids, func(iid int64) bool { return takenOut(holder, iid) }):

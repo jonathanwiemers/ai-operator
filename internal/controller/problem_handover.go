@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // handOver is why problem e is handed over to the owners as of now, "" while
@@ -42,11 +43,8 @@ func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 		}
 	}
 	since := p.troubleSince(e)
-	switch aiv1.PauseKind(e.Kind) {
-	case aiv1.PauseBudget, aiv1.PauseCompanionMissing, aiv1.PauseEmptyPlan:
-		if news(since) {
-			return aiv1.HandOverOwnersChoice
-		}
+	if problem.OwnersKind(e.Kind) && news(since) {
+		return aiv1.HandOverOwnersChoice
 	}
 	if slices.ContainsFunc(prompts, func(q aiv1.Prompt) bool {
 		asked, owners := p.ownersPrompt(q)

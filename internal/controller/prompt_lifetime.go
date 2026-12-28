@@ -232,7 +232,8 @@ func pauseSource(source string) bool {
 // pauseOver reports whether assessment p, of a pause event (pilotEvents), is
 // about a pause that ended or a state that moved on. A "stuck" event can also
 // be an issue's needs-input label or hold, so it stays while its head and the
-// pause or hold it could be about do.
+// pause or hold it could be about do. So does an explanation (explainKey), and
+// that of the milestone while its pause does.
 func pauseOver(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask) bool {
 	if st == nil || st.Status.Autopilot == nil {
 		return false
@@ -245,7 +246,9 @@ func pauseOver(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTas
 		return !paused || !strings.HasPrefix(key, fmt.Sprintf("pause-%s/0/", hashString(ap.PausedReason)))
 	case strings.HasPrefix(key, aiv1.StalledEventPrefix):
 		return !paused || key != fmt.Sprintf("%s%d", aiv1.StalledEventPrefix, ap.PausedAt.Unix())
-	case strings.HasPrefix(key, "stuck/"):
+	case strings.HasPrefix(key, explainPrefix) && p.Source.IssueIID == 0:
+		return !paused || aiv1.ProblemIssue(ap) != 0 || p.PostedAt != nil && ap.PausedAt.After(p.PostedAt.Time)
+	case headEvent(key):
 		iid := p.Source.IssueIID
 		if paused && ap.PausedFor == iid && p.PostedAt != nil && ap.PausedAt.After(p.PostedAt.Time) {
 			return true // a later pause of the issue
@@ -259,7 +262,13 @@ func pauseOver(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTas
 	return false
 }
 
-// ciHoldLifted reports whether assessment p, of a stuck event, is about a
+// headEvent reports whether key is that of an event about an issue's trouble
+// that ends with its head: a stuck event or an explanation.
+func headEvent(key string) bool {
+	return strings.HasPrefix(key, "stuck/") || strings.HasPrefix(key, explainPrefix)
+}
+
+// ciHoldLifted reports whether assessment p, of a headEvent, is about a
 // red-CI hold that lifted by itself: the pipeline of the same head turned
 // green after p was posted (status.ci.recoveredAt), and the issue is no
 // longer held, paused for or in needs-input for red CI. A hold that stays,
@@ -268,7 +277,7 @@ func ciHoldLifted(p aiv1.Prompt, st *aiv1.AgentTask, tasks map[int64]*aiv1.Agent
 	key := eventBase(p.Source.Key)
 	iid := p.Source.IssueIID
 	t := tasks[iid]
-	if !strings.HasPrefix(key, "stuck/") || t == nil || p.PostedAt == nil {
+	if !headEvent(key) || t == nil || p.PostedAt == nil {
 		return false
 	}
 	run, ci := t.Status.Run, t.Status.CI

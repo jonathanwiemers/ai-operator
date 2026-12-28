@@ -16,16 +16,24 @@ import (
 // on every check, and a summary is written again only for new facts.
 var stallAge = regexp.MustCompile(`(?: for|,) (?:\d+h)?\d+m(?: into the run)?`)
 
-// explain gives e the operator's own summary, unless the pilot wrote one. was
-// is the entry of the last poll: while the text is the same, so is its time.
+// explain completes the pilot's summary of e with the ways out, those of the
+// prompt or else the operator's commands, or gives e the operator's own. was is
+// the entry of the last poll: while the operator's text is the same, so is its
+// time.
 func (p problemRecord) explain(e *aiv1.ProblemStatus, was aiv1.ProblemStatus) {
 	old := was.Summary
-	if old != nil && old.By == aiv1.SummaryByPilot {
+	if s := e.Summary; s != nil {
+		if s.Fixes = p.promptFixes(*e); len(s.Fixes) == 0 {
+			s.Fixes = p.ownSummary(*e, "").Fixes
+		}
 		e.FitSummary()
 		return
 	}
+	if old != nil && old.By != aiv1.SummaryByOperator {
+		old = nil // the pilot's, and out of date
+	}
 	limits := p.pilotLimits(*e)
-	if limits == "" && e.HandedOverFor == aiv1.HandOverPilotUnavailable && old != nil {
+	if limits == "" && old != nil && e.HandedOverAt != nil && e.HandedOverAt.Equal(was.HandedOverAt) {
 		limits = old.Limits // the hand-over outlives its cause
 	}
 	ap := p.st.Status.Autopilot
@@ -36,8 +44,7 @@ func (p problemRecord) explain(e *aiv1.ProblemStatus, was aiv1.ProblemStatus) {
 		e.Summary = old.DeepCopy()
 		e.Summary.Limits = limits
 	} else {
-		e.Summary = problem.Summarize(problem.SummaryInput{Entry: *e, Facts: p.facts(e.IssueIID), Reason: p.reason(*e), Waits: p.waits,
-			Exits: problem.Exits(e.Kind), Workflow: p.spec.Workflow, Loose: p.st.Spec.Type == aiv1.TaskTypeQueue, Limits: limits, Asks: len(p.openPrompts(*e)) > 0})
+		e.Summary = p.ownSummary(*e, limits)
 	}
 	e.Summary.At = p.now
 	e.FitSummary()
@@ -48,6 +55,12 @@ func (p problemRecord) explain(e *aiv1.ProblemStatus, was aiv1.ProblemStatus) {
 			e.Summary.At = old.At
 		}
 	}
+}
+
+// ownSummary explains e from the operator's facts.
+func (p problemRecord) ownSummary(e aiv1.ProblemStatus, limits string) *aiv1.ProblemSummary {
+	return problem.Summarize(problem.SummaryInput{Entry: e, Facts: p.facts(e.IssueIID), Reason: p.reason(e), Waits: p.waits,
+		Exits: problem.Exits(e.Kind), Workflow: p.spec.Workflow, Loose: p.st.Spec.Type == aiv1.TaskTypeQueue, Limits: limits, Asks: len(p.openPrompts(e)) > 0})
 }
 
 // facts are the facts of issue iid, none for the milestone or queue.
@@ -94,14 +107,17 @@ func (p problemRecord) reason(e aiv1.ProblemStatus) string {
 	return ""
 }
 
-// pilotLimits says why the pilot could not look into e, which was handed over
-// for that; "" if it was not, or the pilot could now.
+// pilotLimits says why the pilot could not look into e, which is handed over;
+// "" if it can, or if the operator's facts are enough.
 func (p problemRecord) pilotLimits(e aiv1.ProblemStatus) string {
-	if e.HandedOverFor != aiv1.HandOverPilotUnavailable {
+	if e.HandedOverAt == nil || problem.OwnersKind(e.Kind) && e.HandedOverFor != aiv1.HandOverPilotUnavailable {
 		return ""
 	}
 	const not = "The pilot could not look into this: "
-	failed, _ := p.assessmentFailed(e, p.triesOf(e))
+	failed := p.explainFailed(e)
+	if e.HandedOverFor == aiv1.HandOverPilotUnavailable && !failed {
+		failed, _ = p.assessmentFailed(e, p.triesOf(e))
+	}
 	switch {
 	case p.pilot == nil:
 		return not + "there is no pilot."

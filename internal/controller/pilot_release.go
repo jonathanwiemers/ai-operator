@@ -18,7 +18,8 @@ const pilotDropped = "dropped by the pilot: "
 // pilotReleases validates and carries out the pilot's release decisions
 // (status.pilot.releaseDecisions of the milestone's Coordinate task) newer
 // than LastPilotRelease, once each, see docs/guides/releases.md. One that is
-// not applied gets one comment on the tracking issue; the watermark
+// not applied gets one comment on the tracking issue, but one made while
+// explaining a problem to the owners is ignored (explainSource); the watermark
 // advances either way. A failed comment is tried again on the next poll.
 func (a *autopilot) pilotReleases(ctx context.Context, coord *aiv1.AgentTask) error {
 	if coord == nil || coord.Status.Pilot == nil {
@@ -28,7 +29,9 @@ func (a *autopilot) pilotReleases(ctx context.Context, coord *aiv1.AgentTask) er
 		if d.Seq <= a.ap.LastPilotRelease {
 			continue
 		}
-		if answer := a.pilotRelease(d); answer != "" {
+		if explainSource(d.Source) {
+			a.log.Info("pilot release decision ignored: it was asked for an explanation only", "seq", d.Seq, "issue", d.IssueIID)
+		} else if answer := a.pilotRelease(d); answer != "" {
 			if err := a.comment(ctx, answer); err != nil {
 				return err
 			}
