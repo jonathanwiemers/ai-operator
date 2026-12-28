@@ -83,7 +83,7 @@ func TestHandoverHarmlessOpensAndTakesOneIssue(t *testing.T) {
 		got[0] != "🛠️ Taken into the loose issues queue by the dependency updates (Renovate !45) (active)." {
 		t.Fatalf("take comment: %q", got)
 	}
-	if it := e.looseItem(is.IID); it.TakenBy != "the dependency updates (Renovate !45)" || finished(it) {
+	if it := e.looseItem(is.IID); it.TakenBy != "the dependency updates (Renovate !45)" || finished(it) || it.Title != is.Title {
 		t.Fatalf("queue item: %+v", it)
 	}
 	en := e.entry45()

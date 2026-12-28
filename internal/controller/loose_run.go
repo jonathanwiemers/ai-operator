@@ -13,11 +13,13 @@ import (
 // loadQueueIssues reads the issue of every pending, active or held item of
 // the loose issues queue into a.issues, a map of its own: the queue is short,
 // and an issue closed or moved into a milestone must be seen too. An issue
-// that is gone is left out (leaveQueue counts it as closed).
+// that is gone is left out (leaveQueue counts it as closed). Each item's title
+// follows its issue's.
 func (a *autopilot) loadQueueIssues(ctx context.Context) error {
 	a.issues = map[int64]gitlab.Issue{}
-	for _, it := range a.ap.Items {
-		if finished(it) {
+	for i := range a.ap.Items {
+		it := &a.ap.Items[i]
+		if finished(*it) {
 			continue
 		}
 		is, err := a.gl.GetIssue(ctx, a.spec.GitLab.Project, it.IID)
@@ -27,9 +29,44 @@ func (a *autopilot) loadQueueIssues(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("getting issue #%d: %w", it.IID, err)
 		}
-		a.issues[it.IID] = *is
+		a.issues[it.IID], it.Title = *is, is.Title
 	}
 	return nil
+}
+
+// maxTitleReads is how many finished items without a title a poll reads from
+// GitLab.
+const maxTitleReads = 5
+
+// fillFinishedTitles gives the finished items from before titles were stored
+// theirs, newest first: from the implement task, else from GitLab. An issue
+// that is gone gets "#<iid>", so it is not asked for again. Any other error
+// is logged and the item tried again on the next poll.
+func (a *autopilot) fillFinishedTitles(ctx context.Context) {
+	reads := 0
+	for _, i := range newestFinished(a.ap.Items, len(a.ap.Items)) {
+		it := &a.ap.Items[i]
+		if it.Title != "" {
+			continue
+		}
+		if t := a.tasks[it.IID]; t != nil && t.Spec.Issue != nil && t.Spec.Issue.Title != "" {
+			it.Title = t.Spec.Issue.Title
+			continue
+		}
+		if reads == maxTitleReads {
+			continue // a later one may have its task
+		}
+		reads++
+		is, err := a.gl.GetIssue(ctx, a.spec.GitLab.Project, it.IID)
+		switch {
+		case gitlab.IsNotFound(err):
+			it.Title = fmt.Sprintf("#%d", it.IID)
+		case err != nil:
+			a.log.Error(err, "reading the title of a finished issue", "issue", it.IID)
+		default:
+			it.Title = is.Title
+		}
+	}
 }
 
 // leaveQueue takes the items whose issue was closed or got a milestone out of

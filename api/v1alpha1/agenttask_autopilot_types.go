@@ -534,6 +534,11 @@ type AutopilotItem struct {
 	IID   int64              `json:"iid"`
 	State AutopilotItemState `json:"state"`
 
+	// Title is the issue's title as of the last poll, untrusted text. Set on
+	// the loose issues queue only.
+	// +optional
+	Title string `json:"title,omitempty"`
+
 	// LeftReason is why the issue left the queue. Set on the loose issues
 	// queue only.
 	// +optional

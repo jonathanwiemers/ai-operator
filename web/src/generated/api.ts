@@ -4274,6 +4274,12 @@ export interface AutopilotItem {
   iid: number /* int64 */;
   state: AutopilotItemState;
   /**
+   * Title is the issue's title as of the last poll, untrusted text. Set on
+   * the loose issues queue only.
+   * +optional
+   */
+  title?: string;
+  /**
    * LeftReason is why the issue left the queue. Set on the loose issues
    * queue only.
    * +optional

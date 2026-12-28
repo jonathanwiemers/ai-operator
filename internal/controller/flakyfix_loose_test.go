@@ -61,7 +61,7 @@ func TestAutoFixFlakyWithTheLooseQueue(t *testing.T) {
 			is := e.issuesWith("ci::flaky")[0]
 			if !loose {
 				e.handedOver(is.IID, 3)
-				if !slices.ContainsFunc(e.autopilot().Items, func(it aiv1.AutopilotItem) bool { return it.IID == is.IID && it.FlakyFix }) {
+				if !slices.ContainsFunc(e.autopilot().Items, func(it aiv1.AutopilotItem) bool { return it.IID == is.IID && it.FlakyFix && it.Title == "" }) {
 					t.Fatalf("the issue joins the autopilot's queue: %+v", e.autopilot().Items)
 				}
 				if n := e.lastNote(is.IID); n != "🛠️ Handed to the agent (`mainHealth.autoFixFlaky`), in milestone \"Checkout v2\", queued on its autopilot." {
@@ -69,7 +69,9 @@ func TestAutoFixFlakyWithTheLooseQueue(t *testing.T) {
 				}
 				return
 			}
-			e.handedOverLoose(is.IID, "mainHealth.autoFixFlaky")
+			if it := e.handedOverLoose(is.IID, "mainHealth.autoFixFlaky"); it.Title == "" || it.Title != is.Title {
+				t.Fatalf("the queue item has the issue's title %q: %+v", is.Title, it)
+			}
 			if n := e.lastNote(is.IID); n != "🛠️ Handed to the agent (`mainHealth.autoFixFlaky`), in the loose issues queue." {
 				t.Fatalf("the note names the loose issues queue: %s", n)
 			}
@@ -177,7 +179,8 @@ func TestPilotFixFlakyOnAnOwnersYesWithTheLooseQueue(t *testing.T) {
 }
 
 // A failed description update takes the issue off the loose issues queue
-// again, and an issue taken by an owner before only gets the flag.
+// again, and an issue taken by an owner before only gets the flag
+// and the title.
 func TestHandOverFlakyLooseQueueUndoAndTakenBefore(t *testing.T) {
 	e := newPilotEnv(t)
 	e.withLoose(true)
@@ -195,12 +198,12 @@ func TestHandOverFlakyLooseQueueUndoAndTakenBefore(t *testing.T) {
 	e.gl.UpdateErrors = nil
 
 	taken := aiv1.AutopilotItem{IID: 40, State: aiv1.AutopilotItemPending, TakenBy: "@bob"}
-	items := looseFlakyItems([]aiv1.AutopilotItem{{IID: 40, State: aiv1.AutopilotItemMerged}, taken}, 40, "the pilot", e.project().CreationTimestamp, false)
-	if len(items) != 2 || !items[1].FlakyFix || items[1].TakenBy != "@bob" || items[1].State != aiv1.AutopilotItemPending {
-		t.Fatalf("an issue in the queue already only gets the flag: %+v", items)
+	items := looseFlakyItems([]aiv1.AutopilotItem{{IID: 40, State: aiv1.AutopilotItemMerged}, taken}, 40, "Flaky", "the pilot", e.project().CreationTimestamp, false)
+	if len(items) != 2 || !items[1].FlakyFix || items[1].TakenBy != "@bob" || items[1].State != aiv1.AutopilotItemPending || items[1].Title != "Flaky" || items[0].Title != "" {
+		t.Fatalf("an issue in the queue already only gets the flag and the title: %+v", items)
 	}
-	items = looseFlakyItems([]aiv1.AutopilotItem{{IID: 40, State: aiv1.AutopilotItemMerged}}, 40, "@alice", e.project().CreationTimestamp, true)
-	if len(items) != 1 || items[0].State != aiv1.AutopilotItemActive || !items[0].FlakyFix || items[0].TakenBy != "@alice" {
+	items = looseFlakyItems([]aiv1.AutopilotItem{{IID: 40, State: aiv1.AutopilotItemMerged}}, 40, "Flaky", "@alice", e.project().CreationTimestamp, true)
+	if len(items) != 1 || items[0].State != aiv1.AutopilotItemActive || !items[0].FlakyFix || items[0].TakenBy != "@alice" || items[0].Title != "Flaky" {
 		t.Fatalf("a merged item is taken again as a new one: %+v", items)
 	}
 }

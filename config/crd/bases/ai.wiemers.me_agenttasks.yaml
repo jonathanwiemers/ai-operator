@@ -1913,6 +1913,11 @@ spec:
                             TakenBy is who took the issue: "@user" or "login via the Desk". Set on
                             the loose issues queue only.
                           type: string
+                        title:
+                          description: |-
+                            Title is the issue's title as of the last poll, untrusted text. Set on
+                            the loose issues queue only.
+                          type: string
                       required:
                       - iid
                       - state
@@ -2329,6 +2334,11 @@ spec:
                       takenBy:
                         description: |-
                           TakenBy is who took the issue: "@user" or "login via the Desk". Set on
+                          the loose issues queue only.
+                        type: string
+                      title:
+                        description: |-
+                          Title is the issue's title as of the last poll, untrusted text. Set on
                           the loose issues queue only.
                         type: string
                     required:

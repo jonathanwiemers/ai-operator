@@ -145,7 +145,7 @@ func (r *AgentProjectReconciler) handOverFlaky(ctx context.Context, gl gitlab.AP
 		if loose.Status.Autopilot != nil {
 			prev = slices.Clone(loose.Status.Autopilot.Items)
 		}
-		if err := r.setLooseItems(ctx, loose, looseFlakyItems(slices.Clone(prev), is.IID, by, fix.At, byOwner)); err != nil {
+		if err := r.setLooseItems(ctx, loose, looseFlakyItems(slices.Clone(prev), is.IID, is.Title, by, fix.At, byOwner)); err != nil {
 			return fmt.Errorf("queueing flaky issue #%d in the loose issues queue: %w", is.IID, err)
 		}
 		undo = func() error { return r.setLooseItems(ctx, loose, prev) }
@@ -213,17 +213,18 @@ func flakyMilestone(spec aiv1.AgentProjectSpec, st *aiv1.AgentTask) int64 {
 	return st.Spec.Milestone.IID
 }
 
-// looseFlakyItems is items of the loose issues queue with flaky issue iid
-// appended as pending, flagged and taken by by at at, as the take command
-// does; one in the queue already gets the flag. An owner's choice (active)
-// is active at once: it gets the ready label in the same hand-over.
-func looseFlakyItems(items []aiv1.AutopilotItem, iid int64, by string, at metav1.Time, active bool) []aiv1.AutopilotItem {
+// looseFlakyItems is items of the loose issues queue with flaky issue iid,
+// titled title, appended as pending, flagged and taken by by at at, as the
+// take command does; one in the queue already gets the flag and the title. An
+// owner's choice (active) is active at once: it gets the ready label in the
+// same hand-over.
+func looseFlakyItems(items []aiv1.AutopilotItem, iid int64, title, by string, at metav1.Time, active bool) []aiv1.AutopilotItem {
 	state := aiv1.AutopilotItemPending
 	if active {
 		state = aiv1.AutopilotItemActive
 	}
 	if i := slices.IndexFunc(items, func(it aiv1.AutopilotItem) bool { return it.IID == iid && !finished(it) }); i >= 0 {
-		items[i].FlakyFix = true
+		items[i].FlakyFix, items[i].Title = true, title
 		if active {
 			items[i].State = state
 		}
@@ -231,7 +232,7 @@ func looseFlakyItems(items []aiv1.AutopilotItem, iid int64, by string, at metav1
 	}
 	// Taken again after it merged or left: a new item, at the end.
 	return append(slices.DeleteFunc(items, func(it aiv1.AutopilotItem) bool { return it.IID == iid }),
-		aiv1.AutopilotItem{IID: iid, State: state, FlakyFix: true, TakenBy: by, TakenAt: &at})
+		aiv1.AutopilotItem{IID: iid, Title: title, State: state, FlakyFix: true, TakenBy: by, TakenAt: &at})
 }
 
 // setLooseItems writes items into the status of Queue task qt, so the next

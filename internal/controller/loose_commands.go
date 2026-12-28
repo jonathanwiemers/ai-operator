@@ -277,7 +277,7 @@ func (a *autopilot) takeOne(ctx context.Context, iid int64, by string, at time.T
 	case is.HasLabel(wf.GeneratedLabel) && marker.IsTrackingIssue(is.Description):
 		return fmt.Sprintf("#%d is a tracking issue of the operator", iid), nil
 	}
-	it := aiv1.AutopilotItem{IID: iid, State: aiv1.AutopilotItemPending, TakenBy: by, TakenAt: &metav1.Time{Time: at}}
+	it := aiv1.AutopilotItem{IID: iid, Title: is.Title, State: aiv1.AutopilotItemPending, TakenBy: by, TakenAt: &metav1.Time{Time: at}}
 	where := fmt.Sprintf("position %d", 1+len(slices.DeleteFunc(slices.Clone(a.ap.Items), func(x aiv1.AutopilotItem) bool {
 		return x.State != aiv1.AutopilotItemPending
 	})))

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -342,4 +343,130 @@ func TestLooseCommandRepliesDoNotAnswerTheTrackingIssue(t *testing.T) {
 	if cr != nil && slices.Contains(cr.Replied, n.ID) {
 		t.Fatal("syncCommandReplies does not answer the queue's tracking issue")
 	}
+}
+
+// issueReads counts the issues read one by one and fails those in fail.
+type issueReads struct {
+	gitlab.API
+	fail map[int64]error
+	read map[int64]int
+}
+
+func (r *issueReads) GetIssue(ctx context.Context, project string, iid int64) (*gitlab.Issue, error) {
+	r.read[iid]++
+	if err := r.fail[iid]; err != nil {
+		return nil, err
+	}
+	return r.API.GetIssue(ctx, project, iid)
+}
+
+func (e *projectEnv) recordIssueReads() *issueReads {
+	r := &issueReads{API: e.gl, fail: map[int64]error{}, read: map[int64]int{}}
+	e.r.NewGitLab = func(string, string) gitlab.API { return r }
+	return r
+}
+
+func (e *projectEnv) wantTitle(what string, iid int64, want string) {
+	e.t.Helper()
+	if got := e.looseItem(iid).Title; got != want {
+		e.t.Fatalf("%s: title of #%d %q, want %q", what, iid, got, want)
+	}
+}
+
+func TestLooseItemTitles(t *testing.T) {
+	for name, take := range map[string]func(e *projectEnv, tracking int64){
+		"GitLab take": func(e *projectEnv, tracking int64) { e.sayLoose(tracking, bob, "/agent take #350 #421") },
+		"Desk take": func(e *projectEnv, _ int64) {
+			e.sendCommand(queueTaskName, 1, "alice@example.com", `{"cmd":"take","issues":[350,421]}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, tracking := newLooseCommandEnv(t)
+			e.gl.AddIssue(350, "Runner timeout")
+			e.gl.AddIssue(421, "Old name")
+			take(e, tracking)
+			e.wantTitle("active", 350, "Runner timeout")
+			e.wantTitle("pending", 421, "Old name")
+
+			e.gl.Issues[421].Title = "New name"
+			e.reconcile()
+			e.wantTitle("renamed", 421, "New name")
+			if d := e.gl.Issues[tracking].Description; !strings.Contains(d, "1. #421\n") || strings.Contains(d, "name") || strings.Contains(d, "timeout") {
+				t.Fatalf("the tracking issue shows no titles:\n%s", d)
+			}
+		})
+	}
+
+	t.Run("unfinished from before the upgrade", func(t *testing.T) {
+		e, _ := newLooseRunEnv(t, 0)
+		e.patchStatus(queueTaskName, func(s *aiv1.AgentTaskStatus) {
+			for i := range s.Autopilot.Items {
+				s.Autopilot.Items[i].Title = ""
+			}
+		})
+		e.wantTitle("before the poll", 421, "")
+		e.reconcile()
+		e.wantTitle("active", 350, "Loose 350")
+		e.wantTitle("pending", 421, "Loose 421")
+	})
+}
+
+func TestLooseFinishedItemTitles(t *testing.T) {
+	left := func(iid int64) aiv1.AutopilotItem {
+		return aiv1.AutopilotItem{IID: iid, State: aiv1.AutopilotItemLeft, LeftReason: "closed"}
+	}
+	t.Run("from the task, from GitLab, gone and failing", func(t *testing.T) {
+		e, tracking := newLooseRunEnv(t, 0)
+		e.reconcile()
+		e.taskOf(350)
+		// Dropped, it stays in work, so its task stays too.
+		e.say(tracking, bob, "/agent drop #350")
+		e.gl.AddIssue(60, "Sixty").State = "closed"
+		e.gl.AddIssue(62, "Sixty-two").State = "closed"
+		e.patchStatus(queueTaskName, func(s *aiv1.AgentTaskStatus) {
+			s.Autopilot.Items[0].Title = ""
+			s.Autopilot.Items = append(s.Autopilot.Items, left(60), left(61), left(62))
+		})
+		r := e.recordIssueReads()
+		r.fail[350] = &gitlab.Error{StatusCode: 500, Method: "GET", Path: "issue"} // not read: its task has the title
+		r.fail[62] = r.fail[350]
+		e.reconcile()
+		e.wantTitle("from its task", 350, "Loose 350")
+		e.wantTitle("from GitLab", 60, "Sixty")
+		e.wantTitle("gone", 61, "#61")
+		e.wantTitle("failed", 62, "")
+
+		delete(r.fail, 62)
+		e.reconcile()
+		e.wantTitle("read on the next poll", 62, "Sixty-two")
+		e.reconcile()
+		if r.read[60] != 1 || r.read[61] != 1 || r.read[62] != 2 {
+			t.Fatalf("no repeated call once there is a title: %v", r.read)
+		}
+	})
+
+	t.Run("at most five reads per poll", func(t *testing.T) {
+		e, _ := newLooseCommandEnv(t)
+		e.patchStatus(queueTaskName, func(s *aiv1.AgentTaskStatus) {
+			for iid := int64(60); iid < 67; iid++ {
+				s.Autopilot.Items = append(s.Autopilot.Items, left(iid))
+			}
+		})
+		titled := func() (n int) {
+			for _, it := range e.queue().Status.Autopilot.Items {
+				if it.Title != "" {
+					n++
+				}
+			}
+			return n
+		}
+		e.reconcile()
+		if n := titled(); n != maxTitleReads {
+			t.Fatalf("the first poll titles %d items, want %d", n, maxTitleReads)
+		}
+		e.reconcile()
+		if n := titled(); n != 7 {
+			t.Fatalf("the second poll titles the rest: %d of 7", n)
+		}
+	})
 }

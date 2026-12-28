@@ -183,6 +183,7 @@ func (a *autopilot) syncQueue(ctx context.Context, coord *aiv1.AgentTask) error 
 	if err := a.loadQueueIssues(ctx); err != nil {
 		return err
 	}
+	a.fillFinishedTitles(ctx)
 	if err := a.ensureTracking(ctx); err != nil {
 		return err
 	}
