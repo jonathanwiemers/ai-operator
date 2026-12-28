@@ -30,6 +30,8 @@ const rows = ref(new Map<number, ChatMessage>())
 const older = ref(false)
 const loadingOlder = ref(false)
 const failed = ref('')
+// settled: the first load ended, with messages or an error.
+const settled = ref(false)
 let seq = 0
 
 function merge(page: ChatMessage[]) {
@@ -50,6 +52,8 @@ async function loadNewest() {
     failed.value = ''
   } catch (e) {
     if (mine === seq) failed.value = errorMessage(e)
+  } finally {
+    if (mine === seq) settled.value = true
   }
 }
 
@@ -135,8 +139,9 @@ const messages = computed((): DeskChatMessage[] => {
 })
 const waiting = computed(() => (sending.value && sentKind === 'message') || waitingFor.value != null)
 
-// reload: LooseNeeds shows its Accept and Reject at once.
-defineExpose({ reload: loadNewest })
+// reload: LooseNeeds shows its Accept and Reject at once. settled: a link to a
+// row below waits for it (useLooseLink).
+defineExpose({ reload: loadNewest, settled })
 </script>
 
 <template>

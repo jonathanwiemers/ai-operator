@@ -3,6 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import { computed, reactive, ref } from 'vue'
 import { answerCountdown } from '../answerWait'
+import type { ChatCommand } from '../chatState'
 import { absTime } from '../format'
 import { PAGE_SIZE, windowed } from '../listWindow'
 import { useNow } from '../live'
@@ -11,15 +12,18 @@ import { promptAnchor } from '../promptCard'
 import Truncated from '../ui/Truncated.vue'
 import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
+import LooseItemMenu from './LooseItemMenu.vue'
 import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
 
 // LooseHandling is the Loose issues tab's list "The operator is on it": the
 // queue's problems nobody has to act on, and the questions the operator
 // answers itself when no owner does. A row's question opens its card in
-// place, where an owner answers it earlier. All texts are untrusted and shown
-// as plain text.
-const props = defineProps<{ namespace: string; name: string; rows: QueueRow[] }>()
+// place, where an owner answers it earlier. take: the user may act on the
+// queue, so each issue has its ⋯ menu; sending is the key of the command on its
+// way. All texts are untrusted and shown as plain text.
+const props = defineProps<{ namespace: string; name: string; rows: QueueRow[]; take: boolean; sending: string }>()
+const emit = defineEmits<{ command: [cmd: ChatCommand, key: string] }>()
 
 const now = useNow()
 const shown = ref(PAGE_SIZE)
@@ -48,7 +52,9 @@ defineExpose({ reveal })
           <span v-else-if="r.iid" class="font-mono text-xs">#{{ r.iid }}</span>
           <b class="min-w-0 wrap-anywhere">{{ r.title }}</b>
           <Badge v-if="r.report?.leftByOwner" tone="neutral">Left by an owner</Badge>
+          <Badge v-if="r.item?.ciGreenSinceHold" tone="success" :data-ci-green-since-hold="r.iid">CI green since the hold</Badge>
           <RelTime v-if="r.since" class="faint ml-auto text-xs" :time="r.since" />
+          <LooseItemMenu v-if="take && r.item && r.anchor" class="self-center" :item="r.item" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
         </div>
         <Truncated :lines="2" class="min-w-0" :text="r.what" />
         <Truncated v-if="r.trying" :lines="2" class="muted min-w-0" :text="r.trying" />

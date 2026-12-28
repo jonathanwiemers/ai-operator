@@ -1,13 +1,14 @@
 import type { ChatCommand } from './chatState'
-import { cost, plural, type Tone } from './format.ts'
+import { stepWords } from './cockpitLive.ts'
+import { clockTime, cost, plural } from './format.ts'
 import type { Facts } from './generated/problem'
-import type { LooseIssue, LooseIssues, LooseItem, LooseRoundView, ProblemReport, PromptView, ProposalView } from './generated/views'
+import type { LooseDoing, LooseIssue, LooseIssues, LooseItem, LooseRoundView, ProblemReport, PromptView, ProposalView } from './generated/views'
 import type { CommandAnswer } from './pauseCard'
 import { summaryFixes, type Fix } from './problemSummary.ts'
 import { promptAnchor, splitPrompts } from './promptCard.ts'
 
 // The Loose issues tab (R8 of "Loose issues", LooseIssues.vue): the queue's
-// state badges and row actions, the selection of issues without a
+// texts and row actions, the selection of issues without a
 // milestone, the search and the command texts; and the queue pilot's
 // problem cards and round line (R6 of "a pilot for the queue").
 
@@ -16,31 +17,36 @@ function finished(it: Pick<LooseItem, 'state'>): boolean {
   return it.state === 'Merged' || it.state === 'Left'
 }
 
-// itemState is an item's badge: Held while a hold stands on an unfinished
-// item, Pending with its place among the pending items (the next to start
-// is 1), else its state.
-export function itemState(it: LooseItem, items: readonly LooseItem[]): { label: string; tone: Tone } {
-  if (it.holdReason && !finished(it)) return { label: 'Held', tone: 'warning' }
-  switch (it.state) {
-    case 'Pending': {
-      const pending = items.filter((x) => x.state === 'Pending' && !x.holdReason)
-      return { label: `Pending · ${pending.indexOf(it) + 1}`, tone: 'muted' }
+// doingText is what happens with an active issue: its step in words, else what
+// it waits for.
+export function doingText(d: LooseDoing | undefined, now: number): string {
+  if (d?.step) {
+    const words = stepWords(d.step)
+    return words.charAt(0).toUpperCase() + words.slice(1)
+  }
+  switch (d?.wait) {
+    case 'usageLimit': {
+      const until = clockTime(d.until, now)
+      return `Waits for the usage limit${until ? ` until ${until}` : ''}`
     }
-    case 'Active':
-      return { label: 'Active', tone: 'progress' }
-    case 'Merged':
-      return { label: 'Merged', tone: 'success' }
-    case 'Left':
-      return { label: 'Left', tone: 'neutral' }
+    case 'slot':
+      return 'Waits for a run slot'
+    case 'ci':
+      return 'Waits for CI'
+    case 'merge':
+      return 'Waits to be merged'
+    case 'review':
+      return 'Waits for its review'
     default:
-      return { label: it.state, tone: 'neutral' }
+      return "Waits for the operator's next check"
   }
 }
 
-// itemReason is why an item is held or why it left, '' for neither.
-export function itemReason(it: LooseItem): string {
-  if (it.state === 'Left') return it.leftReason ?? ''
-  return finished(it) ? '' : (it.holdReason ?? '')
+// finishedRows are the finished items, newest first by when they merged or
+// left; those without a time last, the later in the queue first.
+export function finishedRows(items: readonly LooseItem[]): LooseItem[] {
+  const at = (it: LooseItem) => Date.parse(it.mergedAt ?? it.leftAt ?? '') || 0
+  return items.filter((it) => it.section === 'finished').reverse().sort((a, b) => at(b) - at(a))
 }
 
 export interface ItemAction {
@@ -149,13 +155,16 @@ export function roundLine(round: LooseRoundView | undefined, now: number): strin
 
 // QueueProblem is a problem of the queue, or open prompts that belong to none:
 // of one issue, or the queue's own (iid 0). Its texts are untrusted. anchor is
-// its element id, unset when another entry of the issue has it.
+// its element id, unset when another entry of the issue or its row in the queue
+// (LooseWork.vue) has it.
 interface QueueProblem {
   key: string
   anchor?: string
   iid: number
   title: string
   url?: string
+  // item is the issue in the queue; its ⋯ menu is on the entry with the anchor.
+  item?: LooseItem
   // what is wrong; '' for prompts without a problem.
   what: string
   report?: ProblemReport
@@ -185,11 +194,13 @@ export function queueNeeds(v: Pick<LooseIssues, 'problems' | 'reports' | 'prompt
   handling: QueueRow[]
 } {
   const open = splitPrompts(v.prompts).open
-  const anchored = new Set(v.reports.map((r) => r.issueIID))
+  // Issues with a row of their own: that row has the anchor and the menu.
+  const rows = new Set(v.items.filter((x) => x.section === 'working' || x.section === 'next' || x.section === 'finished').map((x) => x.iid))
+  const anchored = new Set([...rows, ...v.reports.map((r) => r.issueIID)])
   const entry = (iid: number, key: string, prompts: PromptView[]): QueueProblem => {
     const item = iid ? v.items.find((x) => x.iid === iid) : undefined
     const issue = v.problems.find((x) => x.iid === iid)?.issue
-    return { key, iid, title: iid ? issue?.title || item?.title || '' : 'The queue', url: issue?.url ?? item?.webURL, what: '', prompts }
+    return { key, iid, title: iid ? issue?.title || item?.title || '' : 'The queue', url: issue?.url ?? item?.webURL, item, what: '', prompts }
   }
   const problems: QueueProblem[] = []
   const handling: QueueRow[] = []
@@ -198,7 +209,7 @@ export function queueNeeds(v: Pick<LooseIssues, 'problems' | 'reports' | 'prompt
     const answerAt = prompts.find((p) => p.answerAt)?.answerAt
     const e: QueueProblem = {
       ...entry(r.issueIID, `${r.issueIID}`, prompts),
-      anchor: looseAnchor({ issue: r.issueIID }),
+      anchor: rows.has(r.issueIID) ? undefined : looseAnchor({ issue: r.issueIID }),
       what: r.what,
       report: r.report,
       facts: v.problems.find((f) => f.iid === r.issueIID),
@@ -251,7 +262,7 @@ export function rowOf(rows: readonly QueueRow[], id: string): number {
 }
 
 // looseAnchor is the element id of a card on the Loose issues tab
-// (LooseNeeds.vue, LooseHandling.vue): an issue's problem card or row, the queue's own (iid 0) or a
+// (LooseNeeds.vue, LooseHandling.vue, LooseWork.vue): an issue's card or row, the queue's own (iid 0) or a
 // proposal of the queue's pilot. inboxRoute links them by the same names.
 export function looseAnchor(card: { issue: number } | { proposal: number }): string {
   return 'issue' in card ? `loose-${card.issue}` : `loose-P${card.proposal}`

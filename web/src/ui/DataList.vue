@@ -29,7 +29,7 @@ const props = withDefaults(
     expanded?: (row: T) => boolean
   }>(),
   // A boolean prop left out is false: tabbable is true unless set.
-  { tabbable: true, expanded: undefined },
+  { tabbable: true },
 )
 
 defineSlots<Record<string, (props: { row: T }) => unknown>>()
@@ -63,10 +63,6 @@ const tableFrom = {
   },
 }
 const from = computed(() => tableFrom[props.wide ? 'desktop' : 'tablet'])
-
-function value(row: T, key: string): unknown {
-  return (row as Record<string, unknown>)[key]
-}
 </script>
 
 <template>
@@ -108,7 +104,7 @@ function value(row: T, key: string): unknown {
             >
               <span v-if="stack" aria-hidden="true" data-label class="text-xs font-semibold text-(--text-3)" :class="from.label">{{ c.label }}</span>
               <span class="min-w-0 break-words">
-                <slot :name="`cell-${c.key}`" :row="row">{{ value(row, c.key) }}</slot>
+                <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key as keyof T] }}</slot>
               </span>
             </td>
           </tr>

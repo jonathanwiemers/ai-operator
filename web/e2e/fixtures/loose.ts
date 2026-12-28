@@ -21,7 +21,20 @@ const item = (iid: number, title: string, state: LooseItem['state'], extra: Part
 })
 
 export const looseItems: LooseItem[] = [
-  item(128, 'Webhook retries log twice', 'Active', { task: 'shop-128-implement', headSHA: '4f2a9c1e8b7d', mergeRequestIID: 902, mergeRequestURL: `${web}merge_requests/902` }),
+  item(128, 'Webhook retries log twice', 'Active', {
+    task: 'shop-128-implement',
+    headSHA: '4f2a9c1e8b7d',
+    mergeRequestIID: 902,
+    mergeRequestURL: `${web}merge_requests/902`,
+    doing: { step: '3 run implementer, step 2', since: ago(4), liveTask: 'shop-128-implement' },
+  }),
+  item(131, 'Rate limit the search API', 'Active', {
+    task: 'shop-131-implement',
+    headSHA: '5a6b7c8d9e0f',
+    mergeRequestIID: 903,
+    mergeRequestURL: `${web}merge_requests/903`,
+    doing: { wait: 'ci', since: ago(6), ci: 'Running', pipelineURL: `${web}pipelines/7720` },
+  }),
   item(46, 'Cache the GitLab user lookup', 'Active', {
     task: 'shop-46-implement',
     headSHA: '9b1c0d2e3f4a',
@@ -30,10 +43,19 @@ export const looseItems: LooseItem[] = [
     mergeRequestIID: 899,
     mergeRequestURL: `${web}merge_requests/899`,
   }),
-  item(190, 'Typo in the install guide', 'Pending'),
+  item(190, 'Typo in the install guide', 'Pending', { takenBy: '@ada', takenAt: ago(30) }),
   item(58, 'Flaky e2e: checkout timeout', 'Merged', { mergeRequestIID: 880, mergeRequestURL: `${web}merge_requests/880`, mergedAt: ago(95) }),
-  item(677, 'Duplicate of #678', 'Left', { leftReason: 'dropped by @ada' }),
+  item(677, 'Duplicate of #678', 'Left', { leftReason: 'dropped by @ada', leftAt: ago(200) }),
 ]
+
+// looseFinished are 23 more finished issues, #600 the newest, each a day older.
+export const looseFinished: LooseItem[] = Array.from({ length: 23 }, (_, i) =>
+  item(600 + i, `Finished issue ${i + 1}`, 'Merged', { mergeRequestIID: 700 + i, mergeRequestURL: `${web}merge_requests/${700 + i}`, mergedAt: ago(1440 * (i + 1)) }),
+)
+
+// report46: the pilot works on #46, which is held with tries left.
+const report46: LooseProblem = { issueIID: 46, section: 'onIt', what: 'The job unit of #46 fails.', trying: 'The pilot looks into it', openedAt: ago(50), prompts: [], report: { tried: [] } }
+const facts46: Facts = { iid: 46, issue: { iid: 46, title: 'Cache the GitLab user lookup', url: issueURL(46) } }
 
 const issue = (iid: number, title: string, labels: string[], author: string, minutes: number, inQueue = false): LooseIssue => ({
   iid,
@@ -56,13 +78,13 @@ export const looseOpenIssues: LooseIssue[] = [
 ]
 
 export const looseIssues: LooseIssues = {
-  queue: { phase: 'Running', maxParallel: 2, slotsUsed: 2, slotsHeld: 1, blockedBy: 'slots', blocked: 'The next issue starts when one merges, or a held one is solved or dropped.' },
+  queue: { phase: 'Running', maxParallel: 3, slotsUsed: 3, slotsHeld: 1, blockedBy: 'slots', blocked: 'The next issue starts when one merges, or a held one is solved or dropped.' },
   items: looseItems,
   take: true,
   ownerSubjects: ['ada@example.com'],
   queueTask: 'shop-loose-issues',
-  problems: [],
-  reports: [],
+  problems: [facts46],
+  reports: [report46],
   prompts: [],
   proposals: [],
 }
@@ -106,7 +128,7 @@ const report421: LooseProblem = {
 
 export const loosePilot: LooseIssues = {
   ...looseIssues,
-  queue: { ...looseIssues.queue!, slotsUsed: 3, slotsHeld: 2 },
+  queue: { ...looseIssues.queue!, maxParallel: 4, slotsUsed: 4, slotsHeld: 2 },
   items: [
     ...looseItems,
     item(421, 'Runner timeout in the e2e job', 'Active', {
@@ -118,8 +140,8 @@ export const loosePilot: LooseIssues = {
       mergeRequestURL: `${web}merge_requests/905`,
     }),
   ],
-  problems: [facts421],
-  reports: [report421],
+  problems: [facts46, facts421],
+  reports: [report46, report421],
   prompts: [
     {
       id: 'Q9',
@@ -142,15 +164,10 @@ export const loosePilot: LooseIssues = {
   round: { number: 2, startedAt: ago(150), finished: 1, roundIssues: 5, roundHours: 24, costUSD: '0.85' },
 }
 
-// looseBoth is loosePilot with work of the operator: #46 held with tries left,
-// and a question about #190 that the operator answers in 1 h 30 min.
+// looseBoth is loosePilot with a question about #190 that the operator answers in 1 h 30 min.
 export const looseBoth: LooseIssues = {
   ...loosePilot,
-  problems: [{ iid: 46, issue: { iid: 46, title: 'Cache the GitLab user lookup', url: issueURL(46) } }, facts421],
-  reports: [
-    { issueIID: 46, section: 'onIt', what: 'The job unit of #46 fails.', trying: 'The pilot looks into it', openedAt: ago(50), prompts: [], report: { tried: [] } },
-    report421,
-  ],
+  items: loosePilot.items.map((it) => (it.iid === 190 ? { ...it, section: 'onIt' as const } : it)),
   prompts: [
     ...loosePilot.prompts,
     {

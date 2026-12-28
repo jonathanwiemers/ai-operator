@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { postTaskChat } from '../client'
@@ -10,8 +9,10 @@ import type { ChatCommand } from '../chatState'
 import type { LooseIssues } from '../generated/views'
 import { useNow } from '../live'
 import { looseAnchor, queueFixes, queueNeeds, roundLine } from '../looseIssues'
+import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
 import LooseHandling from './LooseHandling.vue'
+import LooseItemMenu from './LooseItemMenu.vue'
 import LoosePilotChat from './LoosePilotChat.vue'
 import LooseProblemHistory from './LooseProblemHistory.vue'
 import Markdown from './Markdown.vue'
@@ -27,10 +28,9 @@ import RelTime from './RelTime.vue'
 // pilot's open proposals with Accept and Reject; "The operator is on it"
 // (LooseHandling); and the composer to the queue's pilot for its owners (take)
 // with the conversation (LoosePilotChat). Each card and row has an id
-// (looseAnchor) the Inbox links to; the route's hash scrolls it into view once
-// it is shown. command: a fix for the Queue task; sending: the key of the one
-// on its way.
-const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean; sending?: string | null }>()
+// (looseAnchor) the Inbox links to, and for an owner the ⋯ menu of its issue.
+// command: a command for the Queue task; sending: the key of the one on its way.
+const props = defineProps<{ namespace: string; name: string; view: LooseIssues; take: boolean; sending: string }>()
 const emit = defineEmits<{ sent: []; command: [cmd: ChatCommand, key: string] }>()
 
 const now = useNow()
@@ -41,34 +41,12 @@ const own = computed(() => [...needs.value.problems, ...needs.value.handling].so
 const pilot = computed(() => props.view.pilotTask ?? '')
 const canWrite = computed(() => props.take && !!pilot.value)
 
-// Each navigation scrolls to the hash's card once, a repeated link to the
-// same card too: vue-router does not change the route then, but runs the
-// afterEach hooks (navs) and the router's scroll, which this one follows
-// a frame later.
-const route = useRoute()
-const navs = ref(0)
-onBeforeUnmount(useRouter().afterEach(() => void navs.value++))
+// reveal shows the row a link leads to (useLooseLink).
 const handling = ref<InstanceType<typeof LooseHandling> | null>(null)
-const root = ref<HTMLElement | null>(null)
-let scrolled = ''
-watch(
-  () => [route.hash, navs.value, needs.value, root.value] as const,
-  async ([hash, nav]) => {
-    const key = `${nav}${hash}`
-    if (!hash || key === scrolled) return
-    await nextTick()
-    handling.value?.reveal(hash.slice(1))
-    await new Promise(requestAnimationFrame)
-    const id = hash.slice(1)
-    const el = root.value?.id === id ? root.value : root.value?.querySelector(`[id="${CSS.escape(id)}"]`)
-    if (!el || key === scrolled) return
-    scrolled = key
-    el.scrollIntoView({ block: 'nearest' })
-  },
-  { immediate: true },
-)
-
 const chat = ref<InstanceType<typeof LoosePilotChat> | null>(null)
+// settled: the conversation, if there is one, has its content.
+const settled = computed(() => !pilot.value || !!chat.value?.settled)
+defineExpose({ reveal: (id: string) => handling.value?.reveal(id), settled })
 
 // Accept and Reject send the pilot the chat command the Cockpit's do.
 const deciding = ref<number | null>(null)
@@ -92,7 +70,7 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
 </script>
 
 <template>
-  <div ref="root" :id="own ? undefined : looseAnchor({ issue: 0 })" class="grid min-w-0 gap-4" data-loose-needs>
+  <div :id="own ? undefined : looseAnchor({ issue: 0 })" class="grid min-w-0 gap-4" data-loose-needs>
     <p v-if="round" class="m-0 text-(--text-2) tabular-nums" data-loose-round>{{ round }}</p>
 
     <section v-if="needs.count" class="grid min-w-0 gap-2" aria-labelledby="loose-problems">
@@ -108,6 +86,8 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
         <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <ExtLink v-if="p.iid && p.url" :href="p.url" class="font-mono text-xs max-tablet:min-h-6 max-tablet:min-w-6">#{{ p.iid }}</ExtLink>
           <b class="min-w-0 wrap-anywhere">{{ p.title }}</b>
+          <Badge v-if="p.item?.ciGreenSinceHold" tone="success" :data-ci-green-since-hold="p.iid">CI green since the hold</Badge>
+          <LooseItemMenu v-if="take && p.item && p.anchor" class="ml-auto self-center" :item="p.item" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
         </div>
         <p v-if="p.what" class="m-0 min-w-0 font-medium wrap-anywhere" data-loose-cause><Markdown mode="inline" :text="p.what" /></p>
         <ProblemSummary
@@ -144,7 +124,7 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
       <UAlert v-if="decideError" :color="alertColor('danger')" variant="subtle" :description="decideError" />
     </section>
 
-    <LooseHandling v-if="needs.handling.length" ref="handling" :namespace="namespace" :name="name" :rows="needs.handling" />
+    <LooseHandling v-if="needs.handling.length" ref="handling" :namespace="namespace" :name="name" :rows="needs.handling" :take="take" :sending="sending" @command="(cmd, key) => emit('command', cmd, key)" />
 
     <LoosePilotChat v-if="pilot" ref="chat" :namespace="namespace" :name="name" :pilot="pilot" :take="take" :prompts="view.prompts" @sent="emit('sent')" />
   </div>

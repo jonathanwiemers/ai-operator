@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { commandLabel } from '../src/chatState.ts'
-import { answerToast, filterIssues, itemActions, itemReason, itemState, markQueued, ownersNote, queueFixes, queueNeeds, rowOf, selectionOrder, takeCommand, unfinishedIIDs } from '../src/looseIssues.ts'
+import { answerToast, doingText, filterIssues, finishedRows, itemActions, markQueued, ownersNote, queueFixes, queueNeeds, rowOf, selectionOrder, takeCommand, unfinishedIIDs } from '../src/looseIssues.ts'
 import { projectTabFromRoute, projectTabsFor } from '../src/streamTabs.ts'
 
 test('projectTabsFor: Loose issues after the Cockpit only with the flag', () => {
@@ -25,13 +25,39 @@ const items = [
   { iid: 57, title: 'h', webURL: '', state: 'Active' },
 ]
 
-test('itemState: pending with its place, held over its state', () => {
-  assert.deepEqual(items.map((it) => itemState(it, items).label), ['Merged', 'Active', 'Held', 'Pending · 1', 'Held', 'Pending · 2', 'Left', 'Active'])
-  assert.equal(itemState(items[2], items).tone, 'warning')
+test('doingText: the step in words, else what it waits for', () => {
+  const now = new Date(2026, 11, 28, 12).getTime()
+  const text = (d) => doingText(d, now)
+  assert.equal(text({ step: '3 run implementer, step 2' }), 'Implementing')
+  assert.equal(text({ step: 'Starting' }), 'Starting')
+  assert.equal(text({ wait: 'ci' }), 'Waits for CI')
+  assert.equal(text({ wait: 'slot' }), 'Waits for a run slot')
+  assert.equal(text({ wait: 'review' }), 'Waits for its review')
+  assert.equal(text({ wait: 'merge' }), 'Waits to be merged')
+  assert.equal(text({ wait: 'operator' }), "Waits for the operator's next check")
+  assert.equal(text(undefined), "Waits for the operator's next check")
+  assert.equal(text({ wait: 'usageLimit' }), 'Waits for the usage limit')
+  assert.match(text({ wait: 'usageLimit', until: new Date(2026, 11, 28, 14).toISOString() }), /^Waits for the usage limit until (14:00|0?2:00\sPM)$/)
 })
 
-test('itemReason: the hold or the leave', () => {
-  assert.deepEqual(items.map(itemReason), ['', '', 'CI stays red', '', 'Budget spent', '', 'dropped by @ada', ''])
+test('finishedRows: newest first by the merge or the leave, without a time last', () => {
+  const it = (iid, section, over) => ({ iid, title: '', webURL: '', state: 'Merged', section, ...over })
+  const list = [
+    it(1, 'finished', { mergedAt: '2026-12-01T10:00:00Z' }),
+    it(2, 'finished', {}),
+    it(3, 'working', {}),
+    it(4, 'finished', { state: 'Left', leftAt: '2026-12-03T10:00:00Z' }),
+    it(5, 'finished', {}),
+    it(6, 'finished', { mergedAt: '2026-12-02T10:00:00Z' }),
+  ]
+  assert.deepEqual(finishedRows(list).map((x) => x.iid), [4, 6, 1, 5, 2])
+  assert.equal(list[0].iid, 1)
+})
+
+test("queueNeeds: an issue with a row of its own in the queue keeps the anchor there", () => {
+  const items = [{ iid: 2, title: '', webURL: '', state: 'Merged', section: 'finished' }, { iid: 3, title: '', webURL: '', state: 'Active', section: 'onIt' }]
+  const { handling } = needsOf({ items, reports: [report(2, {}), report(3, {})], prompts: [prompt('Q1', { issueIID: 2, answerAt })] })
+  assert.deepEqual(handling.map((r) => [r.key, r.anchor]), [['3', 'loose-3'], ['2', undefined], ['Q1', undefined]])
 })
 
 test('itemActions: resume held, drop unfinished, merge an active pushed head', () => {
