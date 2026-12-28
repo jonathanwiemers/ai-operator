@@ -6,6 +6,7 @@ import type { LooseItem } from '../generated/views'
 import { PAGE_SIZE, windowed } from '../listWindow'
 import { finishedRows, looseAnchor } from '../looseIssues'
 import DataList, { type DataListColumn } from '../ui/DataList.vue'
+import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
 import RelTime from './RelTime.vue'
 
@@ -28,11 +29,12 @@ const columns: DataListColumn[] = [
   { key: 'iid', label: 'Issue' },
   { key: 'title', label: 'Title' },
   { key: 'mr', label: 'MR' },
-  { key: 'result', label: 'Result' },
+  { key: 'outcome', label: 'Outcome' },
+  { key: 'when', label: 'When', class: 'tablet:whitespace-nowrap' },
 ]
 
-// Links in a card are at least 24 px high and wide (target-size).
-const link = 'font-mono text-xs max-desktop:min-h-6 max-desktop:min-w-6'
+// link: a link in a row, at least 44 px high on phones.
+const link = 'font-mono text-xs min-h-11 min-w-11 tablet:min-h-0 tablet:min-w-0'
 </script>
 
 <template>
@@ -44,12 +46,13 @@ const link = 'font-mono text-xs max-desktop:min-h-6 max-desktop:min-w-6'
         <ExtLink v-if="row.mergeRequestURL" :href="row.mergeRequestURL" :class="link">!{{ row.mergeRequestIID }}</ExtLink>
         <span v-else class="faint">—</span>
       </template>
-      <template #cell-result="{ row }">
-        <span class="wrap-anywhere" data-loose-result>
-          {{ row.state === 'Merged' ? 'Merged' : 'Left' }}
-          <RelTime v-if="row.mergedAt || row.leftAt" short :time="row.mergedAt || row.leftAt" /><template v-if="row.leftReason">: {{ row.leftReason }}</template>
+      <template #cell-outcome="{ row }">
+        <span class="wrap-anywhere" data-loose-outcome>
+          <template v-if="row.state === 'Merged'">Merged</template>
+          <template v-else><Badge>Left</Badge> {{ row.leftReason }}</template>
         </span>
       </template>
+      <template #cell-when="{ row }"><RelTime short :time="row.mergedAt || row.leftAt" /></template>
     </DataList>
     <UEmpty v-else variant="naked" size="sm" title="No issue is finished yet." data-loose-done-empty />
     <div v-if="page.hidden" class="flex justify-center">

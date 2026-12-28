@@ -1,21 +1,90 @@
 // The Done and Pilot views of the Loose issues tab: the finished issues
 // (LooseDone.vue), and the pilot's round and conversation
 // (LoosePilotChat.vue). Run with npm run e2e (built UI, Chromium).
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { now } from './fixtures'
 import { looseFinished, looseIssues, looseItems, loosePilot } from './fixtures/loose'
 import { journeyAt } from './journey'
 import { axe, fitViewport, open, row, server, showView, sync } from './loose'
 
 const doneRows = (page: Page) => page.locator('[data-loose-view="done"] tbody tr')
+// sideways: the elements of a view that scroll sideways.
+const sideways = (page: Page, view: string) =>
+  page.locator(`[data-loose-view="${view}"]`).evaluate((e) => [document.documentElement, e, ...e.querySelectorAll('*')].filter((x) => (x === e || x === document.documentElement || /auto|scroll/.test(getComputedStyle(x).overflowX)) && x.scrollWidth > x.clientWidth).length)
+
+for (const width of [375, 1280]) {
+  test(`Done reads without sideways scrolling, 20 finished issues and then the rest@${width}`, async ({ page, baseURL }) => {
+    const long = { ...looseItems.find((it) => it.iid === 677)!, leftReason: `<b>closed</b> as a duplicate of ${'x'.repeat(80)}` }
+    const s = server({ ...looseIssues, items: [...looseItems.filter((it) => it.iid !== 677), long, ...looseFinished] })
+    await open(page, baseURL, s, { width, view: 'done' })
+    await expect(doneRows(page)).toHaveCount(20)
+    if (width >= 760) await expect(page.locator('[data-loose-view="done"] thead th')).toHaveText(['Issue', 'Title', 'MR', 'Outcome', 'When'])
+    // The reason is text, never HTML.
+    await expect(row(page, 677).locator('[data-loose-outcome]')).toContainText('<b>closed</b> as a duplicate')
+    if (width < 760) {
+      const link = (await row(page, 58).getByRole('link', { name: '!880' }).boundingBox())!
+      expect(link.height).toBeGreaterThanOrEqual(44)
+    }
+    await page.getByRole('button', { name: 'Show older' }).click()
+    await expect(doneRows(page)).toHaveCount(25)
+    await expect(page.getByRole('button', { name: 'Show older' })).toHaveCount(0)
+    expect(await sideways(page, 'done')).toBe(0)
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    expect(s.problems).toEqual([])
+  })
+
+  test(`Pilot shows the round, the task link, the text box and 20 of 25 messages@${width}`, async ({ page, baseURL }) => {
+    const s = server(loosePilot)
+    for (let i = 1; i <= 25; i++) s.pilotChat.push({ id: i, role: i % 2 ? 'user' : 'agent', kind: 'message', body: `Message ${i}`, at: new Date(now.getTime() - (26 - i) * 60_000).toISOString() })
+    await open(page, baseURL, s, { width, view: 'pilot' })
+    const entries = page.locator('[data-loose-pilot-chat] [data-entry-key]')
+    await expect(entries).toHaveCount(20)
+    // From top to bottom: the round, the text box, the newest message.
+    const top = async (l: Locator) => (await l.boundingBox())!.y
+    const text = page.getByPlaceholder("Message the queue's pilot…")
+    const round = await top(page.locator('[data-loose-round]'))
+    expect(round).toBeLessThan(await top(text))
+    expect(await top(text)).toBeLessThan(await top(entries.first()))
+    await expect(entries.first()).toContainText('Message 25')
+    await expect(page.getByRole('link', { name: 'Pilot task' })).toBeVisible()
+    expect(await sideways(page, 'pilot')).toBe(0)
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    expect(s.problems).toEqual([])
+  })
+
+  test(`a queue without a pilot has no Pilot view@${width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await open(page, baseURL, s, { width, view: 'pilot' })
+    await expect(page.locator('[data-loose-view-switch]').getByRole('tab')).toHaveText([/^Queue/, 'Add issues', 'Done'])
+    await expect(page.locator('[data-loose-view="queue"]')).toBeVisible()
+    await expect(page.locator('[data-loose-pilot-chat]')).toHaveCount(0)
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('before the first round Pilot shows only the task link', async ({ page, baseURL }) => {
+  const s = server({ ...loosePilot, round: undefined })
+  await open(page, baseURL, s, { view: 'pilot' })
+  await expect(page.getByRole('link', { name: 'Pilot task' })).toBeVisible()
+  await expect(page.locator('[data-loose-round]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
 
 test('Done shows what came out of each issue, without a menu', async ({ page, baseURL }) => {
   const s = server(loosePilot)
   await open(page, baseURL, s, { view: 'done' })
   await expect(doneRows(page)).toHaveCount(2)
   // Merged in the short done form: #58 merged 95 minutes ago.
-  await expect(row(page, 58).locator('[data-loose-result]')).toHaveText('Merged 1h ago')
-  await expect(row(page, 677).locator('[data-loose-result]')).toHaveText('Left 3h ago: dropped by @ada')
+  await expect(row(page, 58).locator('[data-loose-outcome]')).toHaveText('Merged')
+  await expect(row(page, 58).locator('time')).toHaveText('1h ago')
+  await expect(row(page, 677).locator('[data-loose-outcome]')).toHaveText('Left dropped by @ada')
+  await expect(row(page, 677).locator('time')).toHaveText('3h ago')
+  // Only Left has a badge.
+  await expect(page.locator('[data-loose-outcome] [data-slot="base"]')).toHaveText(['Left'])
   await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
   expect(s.problems).toEqual([])
 })

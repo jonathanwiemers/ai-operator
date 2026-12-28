@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { ChatCommand } from '../chatState'
 import { getLooseIssues } from '../client'
 import { useNow, useResource } from '../live'
+import { tookAny } from '../looseAdd'
 import { answerToast, headLine, ownersNote, unfinishedIIDs } from '../looseIssues'
 import { hashView, looseView, looseViews, type LooseView } from '../looseViews'
 import { pillTabsUi, toolbarUi } from '../pageHeader'
@@ -71,7 +72,12 @@ const open = useTemplateRef('open')
 watch(cmds.answer, (a) => {
   const t = answerToast(a)
   if (!t) return
-  toast.add(t)
+  // A hand-over stays on Add issues; its toast leads to what it took. The
+  // reader may have left the page by the time they use it.
+  const path = route.path
+  const showQueue = () => void router[route.path === path ? 'replace' : 'push']({ path, query: { tab: 'loose' } })
+  const took = cmds.sent.value?.kind === 'take' && tookAny(a)
+  toast.add(took ? { ...t, duration: 15_000, actions: [{ label: 'Show queue', color: 'neutral', variant: 'outline', onClick: showQueue }] } : t)
   void reload()
   void open.value?.reload()
 })
