@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,10 +44,18 @@ type callbackTest struct {
 	secrets client.WithWatch
 	job     *aiv1.AgentJob
 	answer  http.HandlerFunc
-	// The last request and how many there were.
+	// The last request and how many there were. mu guards them: the app may
+	// still be answering when Send gives up.
+	mu     sync.Mutex
 	header http.Header
 	body   string
 	calls  int
+}
+
+func (ct *callbackTest) requests() int {
+	ct.mu.Lock()
+	defer ct.mu.Unlock()
+	return ct.calls
 }
 
 func newCallbackTest(t *testing.T) *callbackTest {
@@ -54,8 +63,10 @@ func newCallbackTest(t *testing.T) *callbackTest {
 	ct := &callbackTest{answer: func(http.ResponseWriter, *http.Request) {}}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
+		ct.mu.Lock()
 		ct.header, ct.body = r.Header, string(b)
 		ct.calls++
+		ct.mu.Unlock()
 		ct.answer(w, r)
 	}))
 	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
@@ -77,12 +88,12 @@ func newCallbackTest(t *testing.T) *callbackTest {
 // requests reached the app.
 func (ct *callbackTest) send(t *testing.T, want string, calls int) {
 	t.Helper()
-	before, got := ct.calls, ""
+	before, got := ct.requests(), ""
 	if err := ct.Send(t.Context(), ct.job, time.Unix(1798114500, 0)); err != nil {
 		got = err.Error()
 	}
-	if got != want || ct.calls-before != calls {
-		t.Errorf("error %q after %d requests, want %q after %d", got, ct.calls-before, want, calls)
+	if n := ct.requests() - before; got != want || n != calls {
+		t.Errorf("error %q after %d requests, want %q after %d", got, n, want, calls)
 	}
 }
 
@@ -114,7 +125,7 @@ func TestCallbackFailedAttempts(t *testing.T) {
 	if ct.http.Timeout != 10*time.Second {
 		t.Errorf("timeout %v", ct.http.Timeout)
 	}
-	ct.http.Timeout = 50 * time.Millisecond
+	ct.http.Timeout = 500 * time.Millisecond // covers the TLS handshake on a busy runner
 	ct.answer = func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
 	ct.send(t, "the app did not answer in time", 1)
 

@@ -51,8 +51,10 @@ jobs:
         run: make deadcode
       - name: test
         # Fails when a package is more than 0.2 points below its baseline.
+        # With -race, internal/controller needs more than go test's default 10m
+        # here; mise-tasks/test-coverage has the same limit.
         run: |
-          go test -race -coverprofile=coverage.out -covermode=atomic ./...
+          go test -race -timeout=20m -coverprofile=coverage.out -covermode=atomic ./...
           go run ./hack/coverage -profile coverage.out -baseline hack/coverage-baseline.txt
       - name: web UI (type-check and build)
         run: make ui

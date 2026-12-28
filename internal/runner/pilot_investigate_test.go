@@ -19,7 +19,10 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
-const plantedLogToken = "glpat-plantedInTheJobLog12"
+// plantedLogToken is shorter than a real token (20 characters after the
+// prefix): GitHub's push protection blocks the mirror's push for one that has
+// the real length.
+const plantedLogToken = "glpat-plantedInTheLog"
 
 // investigator is a stub agent that acts as the MCP client of its calls.
 type investigator struct {
