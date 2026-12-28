@@ -261,23 +261,15 @@ test('a ready plan notifies once with its category on, never with it off', () =>
   assert.deepEqual(newNotifications(seenKeys(items), [next], all), [next])
 })
 
-test('an escalation notifies once as a problem, a new one again', () => {
-  const escalation = (at) => ({
-    namespace: 'team',
-    project: 'shop',
-    kind: 'escalation',
-    task: 'shop-spec-m3',
-    milestoneIID: 3,
-    title: 'Checkout',
-    reason: 'No pilot tries left: #912 ciRed',
-    key: `team/shop/escalation/3/${at}`,
-    notify: 'problem',
-  })
-  assert.deepEqual(notificationText(escalation(1)), { title: 'Milestone stuck · Checkout', body: 'No pilot tries left: #912 ciRed' })
+test('a handed-over problem says what is wrong and notifies once per hand-over', () => {
+  const over = (at, reason) => problem(12, { hold: true, reason, handedOverAt: at, key: `team/shop/problem/3/12/${Date.parse(at) / 1000}` })
+  const first = over('2026-12-27T10:00:00Z', 'The job lint of #12 fails.')
+  assert.deepEqual(notificationText(first), { title: '#12 held · Issue 12', body: 'The job lint of #12 fails.' })
   const load = loader()
-  assert.deepEqual(load([escalation(1)]), ['team/shop/escalation/3/1'])
-  assert.deepEqual(load([escalation(1)]), [])
-  assert.deepEqual(load([escalation(2)]), ['team/shop/escalation/3/2'])
+  assert.deepEqual(load([first]), [first.key])
+  assert.deepEqual(load([over('2026-12-27T10:00:00Z', 'The clock of #12 is not pinned.')]), [])
+  const second = over('2026-12-27T14:00:00Z', 'The clock of #12 is not pinned.')
+  assert.deepEqual(load([second]), [second.key])
 })
 
 test('notificationText: a lessons proposal names its project and title', () => {

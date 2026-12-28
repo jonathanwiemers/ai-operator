@@ -85,7 +85,7 @@ func (r *AgentProjectReconciler) noteOwnerActed(ctx context.Context, st *aiv1.Ag
 // answer to prompt q does something about.
 func (r *AgentProjectReconciler) noteOwnerAnswered(ctx context.Context, st *aiv1.AgentTask, q aiv1.Prompt) {
 	for _, e := range slices.Clone(st.Status.Problems) {
-		if answerActsOn(e, q) {
+		if problem.ActsOn(e, q) {
 			r.noteOwnerActed(ctx, st, e.IssueIID)
 		}
 	}
@@ -176,7 +176,7 @@ func (p problemRecord) noProblem(iid int64, known bool) bool {
 	ap := p.st.Status.Autopilot
 	paused := ap.Phase == aiv1.AutopilotPaused
 	if iid == 0 {
-		return paused && (ap.PauseKind == aiv1.PauseOwner || ap.PauseKind == aiv1.PauseStuck && (&autopilot{ap: ap}).allHeld() != nil)
+		return problem.NoneOfItsOwn(ap)
 	}
 	if !waitEnds(p.tasks[iid]) {
 		return false
@@ -316,11 +316,11 @@ func (p problemRecord) answers(e *aiv1.ProblemStatus) (newest metav1.Time) {
 		if q.Answer.By != "" && (e.OwnerActedAt == nil || e.OwnerActedAt.Before(&at)) {
 			ownerActedOn(e, at)
 			o := q.Option(q.Answer.OptionID)
-			e.LeftByOwner = o != nil && o.DoesNothing() && aboutProblem(*e, q)
+			e.LeftByOwner = o != nil && o.DoesNothing() && problem.About(*e, q)
 		}
 	}
 	for _, q := range p.st.Status.Prompts {
-		if answerActsOn(*e, q) {
+		if problem.ActsOn(*e, q) {
 			count(q)
 		}
 	}

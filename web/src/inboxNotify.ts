@@ -33,13 +33,11 @@ interface NotificationText {
 // shows them in the browser's zone.
 export function notificationText(item: InboxItem): NotificationText {
   switch (item.kind) {
-    case 'problem':
-    case 'escalation': {
+    case 'problem': {
       // An open problem of an issue, stuck or held, or of the milestone
-      // (issue 0), which pauses it; an escalation: the owners were told that
-      // the stuck milestone cannot move, the reason lists the held issues.
+      // (issue 0), which pauses it. The reason says what is wrong.
       const name = item.title || item.project
-      const title = item.issueIID ? `#${item.issueIID} ${item.hold ? 'held' : 'stuck'} · ${name}` : `Milestone ${item.kind === 'problem' ? 'paused' : 'stuck'} · ${name}`
+      const title = item.issueIID ? `#${item.issueIID} ${item.hold ? 'held' : 'stuck'} · ${name}` : `Milestone paused · ${name}`
       return { title, body: item.reason }
     }
     case 'pause': {

@@ -160,8 +160,10 @@ test('eventRoute: an event opens its card in the milestone Cockpit, without a mi
   assert.deepEqual(eventRoute({ ...release, milestoneIID: 0 }).query, { tab: 'cockpit' })
 })
 
-test("inboxRoute: an escalation opens the stuck pause's thread in the Cockpit", () => {
-  assert.deepEqual(inboxRoute(item('escalation', { task: 'shop-spec-m3', milestoneIID: 3 })), thread('issue-0'))
+test('inboxRoute: a handed-over problem opens its thread, one of the queue its card', () => {
+  const over = { issueIID: 12, handedOverAt: '2026-12-27T10:00:00Z' }
+  assert.deepEqual(inboxRoute(item('problem', { ...over, milestoneIID: 3 })), thread('issue-12'))
+  assert.equal(inboxRoute(item('problem', { ...over, queue: true })).hash, '#loose-12')
 })
 
 test('inboxReason: a prompt kind by its name, other reasons as they are', () => {

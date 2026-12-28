@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -54,6 +55,18 @@ func TestInboxKeyAndCategory(t *testing.T) {
 	if inboxKey(pause) == inboxKey(hold) {
 		t.Errorf("a hold and the milestone's pause over the issue share the key %q", inboxKey(hold))
 	}
+	handed := func(at int64, kind aiv1.PauseKind, reason string) string {
+		over := time.Unix(at, 0)
+		return inboxKey(with(func(it *InboxItem) {
+			it.Kind, it.HandedOverAt, it.PauseKind, it.Reason = "problem", &over, kind, reason
+		}))
+	}
+	if got := handed(1000, aiv1.PauseCIRed, "CI is red"); got != "team/shop/problem/3/12/1000" || got != handed(1000, aiv1.PauseFindings, "The clock is not pinned") {
+		t.Errorf("a hand-over's key %q changes with its text or kind", got)
+	}
+	if handed(1000, aiv1.PauseCIRed, "") == handed(2000, aiv1.PauseCIRed, "") {
+		t.Error("a second hand-over keeps the key")
+	}
 	reworded := cases[11].item
 	reworded.Reason = "stuck: CI failed 3 times"
 	if inboxKey(reworded) != cases[11].key {
@@ -90,19 +103,21 @@ func TestInboxOfSetsKeys(t *testing.T) {
 	}
 }
 
-// TestInboxOfQueueProblem checks a held queue issue: one problem item with
+// TestInboxOfQueueProblem checks a handed-over queue issue: one problem item with
 // the queue flag and an empty milestone part in its key, its assessment
 // prompt folded in; the queue pilot's proposal carries the flag too, a
 // milestone's problem does not.
 func TestInboxOfQueueProblem(t *testing.T) {
 	since := metav1.NewTime(time.Now().Add(-time.Hour).Truncate(time.Second))
 	ap := &aiv1.AgentProject{Namespace: "agents", Name: "orbit"}
+	over := metav1.NewTime(since.Add(30 * time.Minute))
 	assess := aiv1.Prompt{ID: "Q1", State: aiv1.PromptOpen, Question: "Retry #421?", PostedAt: &since,
 		Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 421}}
 	tasks := []aiv1.AgentTask{
 		{Namespace: "agents", Name: "orbit-queue",
 			Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeQueue},
-			Status: aiv1.AgentTaskStatus{Prompts: []aiv1.Prompt{assess}, Autopilot: &aiv1.AutopilotStatus{Items: []aiv1.AutopilotItem{
+			Status: aiv1.AgentTaskStatus{Prompts: []aiv1.Prompt{assess}, Problems: []aiv1.ProblemStatus{{IssueIID: 421, Kind: "stuck", OpenedAt: since, HandedOverAt: &over,
+				HandedOverFor: aiv1.HandOverPilotUnavailable, Summary: &aiv1.ProblemSummary{What: "CI of #421 stays red."}}}, Autopilot: &aiv1.AutopilotStatus{Items: []aiv1.AutopilotItem{
 				{IID: 421, State: aiv1.AutopilotItemActive, Hold: &aiv1.ItemHold{Kind: aiv1.PauseStuck, Reason: "CI stays red", Since: since}},
 				{IID: 422, State: aiv1.AutopilotItemPending},
 			}}}},
@@ -125,9 +140,9 @@ func TestInboxOfQueueProblem(t *testing.T) {
 	if len(byKey) != 3 {
 		t.Fatalf("want the queue problem, the proposal and the milestone problem: %+v", byKey)
 	}
-	p, ok := byKey["agents/orbit/problem//421/stuck"]
+	p, ok := byKey["agents/orbit/problem//421/"+strconv.FormatInt(over.Unix(), 10)]
 	if !ok || !p.Queue || p.Notify != "problem" || p.Title != "Flaky helm-lint" || !p.Hold || p.MilestoneIID != 0 ||
-		p.Reason != "held (stuck): CI stays red" || p.At == nil || !p.At.Equal(since.Time) {
+		p.Reason != "CI of #421 stays red." || p.At == nil || !p.At.Equal(over.Time) || !p.PausedSince.Equal(since.Time) {
 		t.Errorf("queue problem %+v", p)
 	}
 	if pr, ok := byKey["agents/orbit/proposal//3"]; !ok || !pr.Queue || pr.Notify != "proposal" {
@@ -138,18 +153,27 @@ func TestInboxOfQueueProblem(t *testing.T) {
 	}
 }
 
-func TestProblemItemsQueue(t *testing.T) {
-	q := &aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeQueue}}
-	if got := problemItems(InboxItem{}, q, nil, time.Now()); got != nil {
-		t.Errorf("a queue without autopilot status: %+v", got)
-	}
-	q.Status.Autopilot = &aiv1.AutopilotStatus{Phase: aiv1.AutopilotOff}
-	if got := problemItems(InboxItem{}, q, nil, time.Now()); got != nil {
-		t.Errorf("an off queue: %+v", got)
-	}
-	q.Status.Autopilot = &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PausedReason: "main is red"}
-	got := problemItems(InboxItem{}, q, nil, time.Now())
-	if len(got) != 1 || got[0].IssueIID != 0 || got[0].Title != "Loose issues" {
-		t.Errorf("a paused queue: %+v", got)
+// A queue that is off or paused by an owner has no problem; one that is paused
+// for another reason is handled until the operator hands it over.
+func TestInboxOfQueuePause(t *testing.T) {
+	projects := map[string]*aiv1.AgentProject{"agents/orbit": {Namespace: "agents", Name: "orbit"}}
+	for name, tc := range map[string]struct {
+		ap       *aiv1.AutopilotStatus
+		handling int
+	}{
+		"no status":       {nil, 0},
+		"off":             {&aiv1.AutopilotStatus{Phase: aiv1.AutopilotOff}, 0},
+		"paused by owner": {&aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PauseKind: aiv1.PauseOwner}, 0},
+		"main is red":     {&aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PauseKind: aiv1.PauseMainRed, PausedReason: "main is red"}, 1},
+	} {
+		tasks := []aiv1.AgentTask{{Namespace: "agents", Name: "orbit-queue", Spec: aiv1.AgentTaskSpec{ProjectRef: "orbit", Type: aiv1.TaskTypeQueue},
+			Status: aiv1.AgentTaskStatus{Autopilot: tc.ap}}}
+		got := handlingOf(projects, tasks, time.Now())
+		if items := inboxOf(projects, tasks, time.Now()); len(items) != 0 || len(got) != tc.handling {
+			t.Errorf("%s: items %+v, handling %+v", name, items, got)
+		}
+		if len(got) == 1 && (got[0].Title != "Loose issues" || !got[0].Queue || got[0].What != "paused (mainRed): main is red") {
+			t.Errorf("%s: %+v", name, got[0])
+		}
 	}
 }

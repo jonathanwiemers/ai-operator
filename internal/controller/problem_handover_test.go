@@ -10,6 +10,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/chatcmd"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 var handOverNow = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
@@ -394,7 +395,7 @@ func TestPromptsOfAProblem(t *testing.T) {
 		"a companion":                    {0, aiv1.PauseCompanionMissing, prompt(aiv1.PromptCompanionMissing, 0, "c"), false, true},
 	} {
 		e := aiv1.ProblemStatus{IssueIID: tc.iid, Kind: string(tc.kind)}
-		if about, acts := aboutProblem(e, tc.q), answerActsOn(e, tc.q); about != tc.about || acts != tc.acts {
+		if about, acts := problem.About(e, tc.q), problem.ActsOn(e, tc.q); about != tc.about || acts != tc.acts {
 			t.Errorf("%s: about %v, acts on it %v, want %v and %v", name, about, acts, tc.about, tc.acts)
 		}
 	}

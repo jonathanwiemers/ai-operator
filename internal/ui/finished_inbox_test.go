@@ -33,6 +33,11 @@ func TestInboxOfAFinishedUpdate(t *testing.T) {
 		return aiv1.AgentTask{Namespace: "agents", Name: "shop-loose-issues", Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue},
 			Status: aiv1.AgentTaskStatus{Prompts: prompts, Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: []aiv1.AutopilotItem{it}}}}
 	}
+	// The operator handed the problem of #421 over.
+	over := func(t aiv1.AgentTask) aiv1.AgentTask {
+		t.Status.Problems = []aiv1.ProblemStatus{{IssueIID: 421, Kind: string(aiv1.PauseNotReviewed), OpenedAt: at, HandedOverAt: &at, HandedOverFor: aiv1.HandOverPilotUnavailable}}
+		return t
+	}
 	pilot := func(old ...aiv1.PilotProposal) aiv1.AgentTask {
 		return aiv1.AgentTask{Namespace: "agents", Name: "shop-loose-issues-pilot",
 			Spec:   aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeCoordinate, QueueTask: "shop-loose-issues"},
@@ -50,9 +55,9 @@ func TestInboxOfAFinishedUpdate(t *testing.T) {
 		before, after aiv1.AgentTask
 	}{
 		{"question", "prompt", impl(question), impl(done(question))},
-		{"held item, merged", "problem", queue(held), queue(through)},
-		{"held item, closed", "problem", queue(held), queue(left)},
-		{"assessment", "problem", queue(active, assessment), queue(through, done(assessment))},
+		{"held item, merged", "problem", over(queue(held)), queue(through)},
+		{"held item, closed", "problem", over(queue(held)), queue(left)},
+		{"assessment", "problem", over(queue(active, assessment)), queue(through, done(assessment))},
 		{"proposal", "prompt", queue(active, proposal), queue(left, done(proposal))},
 		{"old proposal", "proposal", pilot(aiv1.PilotProposal{ID: 3, Summary: "retry #421", PostedAt: &at}), pilot()},
 		{"dependency entry", "dependency", *depsTask("agents", "shop", nil, waiting), *depsTask("agents", "shop", nil, ended)},

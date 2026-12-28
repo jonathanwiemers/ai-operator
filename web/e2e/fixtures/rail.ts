@@ -164,6 +164,7 @@ export const inbox: InboxResponse = {
       notify: 'proposal',
     },
   ],
+  handling: [],
   // The Handled view: newest first, one of each label.
   handled: [
     {

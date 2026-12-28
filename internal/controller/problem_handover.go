@@ -23,7 +23,7 @@ func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	ap := p.st.Status.Autopilot
 	prompts := p.openPrompts(e)
 	switch {
-	case slices.ContainsFunc(prompts, answerAhead):
+	case slices.ContainsFunc(prompts, problem.AnswerAhead):
 		return ""
 	case e.HandedOverAt != nil:
 		return e.HandedOverFor
@@ -63,44 +63,11 @@ func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	return ""
 }
 
-// aboutProblem reports whether prompt q of the milestone or queue asks about
-// problem e. A question about the red default branch is about the pause for it
-// too. About no problem are a flaky job, a revisit, a budget or companion
-// prompt, a proposal from a Desk chat, and one that names no issue: it comes
-// from a comment on the tracking issue, about anything.
-func aboutProblem(e aiv1.ProblemStatus, q aiv1.Prompt) bool {
-	same := q.Source.IssueIID == e.IssueIID
-	switch q.Source.Kind {
-	case aiv1.PromptAssessment:
-		return same
-	case aiv1.PromptMainHealth:
-		return strings.HasPrefix(q.Source.Key, "event/"+aiv1.MainRedEventPrefix) &&
-			(e.Kind == string(aiv1.PauseMainRed) || same && e.IssueIID != 0)
-	case aiv1.PromptProposal:
-		return same && e.IssueIID != 0 && !strings.HasPrefix(q.Source.Key, "chat/")
-	}
-	return false
-}
-
-// answerActsOn reports whether an answer to q does something about problem e:
-// q is about it or names its issue, or is the budget or companion prompt of a
-// pause for that.
-func answerActsOn(e aiv1.ProblemStatus, q aiv1.Prompt) bool {
-	switch {
-	case aboutProblem(e, q):
-		return true
-	case e.IssueIID != 0:
-		return q.Source.IssueIID == e.IssueIID
-	}
-	return q.Source.Kind == aiv1.PromptBudget && e.Kind == string(aiv1.PauseBudget) ||
-		q.Source.Kind == aiv1.PromptCompanionMissing && e.Kind == string(aiv1.PauseCompanionMissing)
-}
-
 // openPrompts are the open prompts about e, with the questions of its agent.
 func (p problemRecord) openPrompts(e aiv1.ProblemStatus) []aiv1.Prompt {
 	var out []aiv1.Prompt
 	for _, q := range p.st.Status.Prompts {
-		if !q.State.Closed() && aboutProblem(e, q) {
+		if !q.State.Closed() && problem.About(e, q) {
 			out = append(out, q)
 		}
 	}
@@ -109,10 +76,6 @@ func (p problemRecord) openPrompts(e aiv1.ProblemStatus) []aiv1.Prompt {
 	}
 	return out
 }
-
-// answerAhead reports whether the operator will still take q's recommended
-// answer by itself. One that is due and has not lapsed is taken on a next poll.
-func answerAhead(q aiv1.Prompt) bool { return q.AnswerAt != nil && !q.AnswerLapsed }
 
 // ownersPrompt reports whether only an owner answers open prompt q, and since
 // when: its post, or the announced time that passed without the answer. One

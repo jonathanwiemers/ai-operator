@@ -64,16 +64,11 @@ const reason = 'muted min-w-0 text-meta [&[role=button]]:relative [&[role=button
           <RouterLink :to="inboxRoute(item)" :class="cover">
             <b v-if="item.kind === 'proposal' && item.proposalID != null">P{{ item.proposalID }}</b>
             <b v-else-if="item.kind === 'pilotError'">Pilot write rejected</b>
-            <b v-else-if="item.kind === 'escalation'">Milestone stuck</b>
             <b v-else-if="item.kind === 'dependency'">Renovate !{{ item.mr }}</b>
             <b v-else-if="item.kind === 'lesson'">Lesson</b>
             <b v-else-if="item.issueIID">#{{ item.issueIID }}</b>
             {{ item.title }}
           </RouterLink>
-          <!-- An escalation also links its comment on the tracking issue. -->
-          <template v-if="item.kind === 'escalation' && item.url">
-            {{ ' ' }}<ExtLink :href="item.url" class="relative z-1">Comment</ExtLink>
-          </template>
         </span>
         <Truncated :lines="2" :class="reason"><Markdown mode="inline" :text="inboxReason(item)" /></Truncated>
         <span class="faint flex flex-wrap items-center gap-2 text-xs">

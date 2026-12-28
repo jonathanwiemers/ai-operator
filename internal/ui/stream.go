@@ -591,7 +591,7 @@ func (t *HistoryTotals) add(d store.Day) {
 type InboxItem struct {
 	Namespace string `json:"namespace"`
 	Project   string `json:"project"`
-	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency' | 'lesson'"`
+	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'dependency' | 'lesson'"`
 	Task      string `json:"task,omitempty"`
 	// Plan is the ready plan's name (kind plan).
 	Plan         string `json:"plan,omitempty"`
@@ -619,6 +619,9 @@ type InboxItem struct {
 	// Queue: the item is the loose issues queue's (its Queue task or its
 	// pilot); the web opens the Loose issues tab for it.
 	Queue bool `json:"queue,omitempty"`
+	// HandedOverAt is when the operator handed the problem over to the owners
+	// (kind problem of an autopilot milestone or the queue).
+	HandedOverAt *time.Time `json:"handedOverAt,omitempty"`
 	// Key identifies the item, stable across loads (inboxKey).
 	Key string `json:"key"`
 	// Notify is the item's notification category, empty for none
@@ -629,6 +632,9 @@ type InboxItem struct {
 // InboxResponse is GET /api/v1/inbox.
 type InboxResponse struct {
 	Items []InboxItem `json:"items"`
+	// Handling is what the operator is on and nobody has to act on, newest
+	// first.
+	Handling []HandlingItem `json:"handling"`
 	// Handled are the prompts closed and the pilot's actions of the last
 	// handledWindow, newest first, at most handledMax.
 	Handled []HandledItem `json:"handled"`
@@ -679,7 +685,7 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	items := append(inboxOf(visible, tasks, now), planInboxOf(visible, plans, p.Username)...)
 	items = append(items, s.lessonItems(r.Context(), visible)...)
-	writeJSON(w, http.StatusOK, InboxResponse{Items: items, Handled: handledOf(visible, tasks, now)})
+	writeJSON(w, http.StatusOK, InboxResponse{Items: items, Handling: handlingOf(visible, tasks, now), Handled: handledOf(visible, tasks, now)})
 }
 
 // inboxTitleMax cuts a prompt's question in the Inbox.
@@ -696,8 +702,13 @@ func truncateRunes(s string, n int) string {
 	return s
 }
 
+// inboxOf lists what needs an owner on the tasks of projects, newest first. A
+// problem of an autopilot milestone or of the loose issues queue is one only
+// once it is handed over (handOversOf), as the push notifications, the
+// Overview's count and the milestones' needsYou read this list too.
 func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) []InboxItem {
-	items := []InboxItem{}
+	over := handOversOf(projects, tasks, now)
+	items := append([]InboxItem{}, over.items...)
 	for i := range tasks {
 		t := &tasks[i]
 		ap := projects[t.Namespace+"/"+t.Spec.ProjectRef]
@@ -726,17 +737,14 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 				items = append(items, it)
 			}
 		}
-		// A spec or Queue task's problems (problem.Open) are one item each;
-		// they stand for its assessment prompts, pause and holds.
-		problems := problemItems(base, t, tasks, now)
+		// Without autopilot a spec task's problems (problem.Open) are one item
+		// each; they stand for its assessment prompts, pause and holds.
+		problems := problemItems(base, t, now)
 		items = append(items, problems...)
 		items = append(items, dependencyItems(base, t)...)
-		if it, ok := escalationItem(base, t); ok {
-			items = append(items, it)
-		}
 		needsInputPrompt := false
 		for _, pr := range t.Status.Prompts {
-			if pr.State.Closed() || (problems != nil && pr.Source.Kind == aiv1.PromptAssessment) {
+			if pr.State.Closed() || over.folded[promptRef(t, pr.ID)] || (problems != nil && pr.Source.Kind == aiv1.PromptAssessment) {
 				continue
 			}
 			it := base
@@ -763,7 +771,7 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 		}
 		if a := t.Status.Autopilot; a != nil && t.Spec.Milestone != nil && (a.Phase == aiv1.AutopilotPaused || a.Phase == aiv1.AutopilotRunning) {
 			paused := a.Phase == aiv1.AutopilotPaused
-			if paused && problems == nil {
+			if paused && problems == nil && !handsOver(t) {
 				it := base
 				it.Kind, it.IssueIID, it.Title, it.Reason, it.PauseKind = "pause", a.PausedFor, t.Spec.Milestone.Title, a.PausedReason, a.PauseKind
 				if a.PausedAt != nil {
@@ -773,7 +781,7 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 				items = append(items, it)
 			}
 			for _, ai := range a.Items {
-				if h := ai.Hold; h != nil && ai.State == aiv1.AutopilotItemActive && problems == nil {
+				if h := ai.Hold; h != nil && ai.State == aiv1.AutopilotItemActive && problems == nil && !handsOver(t) {
 					it := base
 					it.Kind, it.IssueIID, it.Title, it.Reason, it.PauseKind, it.Hold = "pause", ai.IID, t.Spec.Milestone.Title, h.Reason, h.Kind, true
 					if !h.Since.IsZero() {
@@ -786,6 +794,9 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 			if paused {
 				continue
 			}
+		}
+		if t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil && over.active[issueRef(t, t.Spec.Issue.IID)] {
+			continue // the operator works on it: its problem is the item, once handed over
 		}
 		switch stage := StageOf(t, ciWindow(ap), now); stage {
 		case StageNeedsInput, StageFailed, StageBlocked:
@@ -820,8 +831,10 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 
 // inboxKey identifies it across loads: namespace/project/kind and the parts
 // of its kind, joined by "/", a zero number or empty string as an empty part.
-// A problem is keyed by milestone, issue and pause kind ("open" without one),
-// never by its reason, which changes over time.
+// A problem is keyed by milestone, issue and the time it was handed over: each
+// hand-over is new, another kind of trouble within it is not. One without a
+// hand-over has its pause kind ("open" without one) there. The reason, which
+// changes over time, is in neither.
 func inboxKey(it InboxItem) string {
 	num := func(n int64) string {
 		if n == 0 {
@@ -850,13 +863,6 @@ func inboxKey(it InboxItem) string {
 	case "budgetWarning":
 		// The reason names the budget: a raised one crossed again is new.
 		parts = append(parts, num(it.MilestoneIID), num(it.IssueIID), it.Reason)
-	case "escalation":
-		// A new escalation of the same pause is sent at a new time.
-		at := ""
-		if it.At != nil {
-			at = strconv.FormatInt(it.At.Unix(), 10)
-		}
-		parts = append(parts, num(it.MilestoneIID), at)
 	case "dependency":
 		// A merge request that turns waiting again, at a new time, is new.
 		at := ""
@@ -868,7 +874,10 @@ func inboxKey(it InboxItem) string {
 		parts = append(parts, num(it.LessonID))
 	case "problem":
 		kind := string(it.PauseKind)
-		if kind == "" {
+		switch {
+		case it.HandedOverAt != nil:
+			kind = strconv.FormatInt(it.HandedOverAt.Unix(), 10)
+		case kind == "":
 			kind = "open"
 		}
 		parts = append(parts, num(it.MilestoneIID), num(it.IssueIID), kind)
@@ -880,7 +889,7 @@ func inboxKey(it InboxItem) string {
 // (pilotError, lesson).
 func notifyCategory(it InboxItem) string {
 	switch it.Kind {
-	case "problem", "pause", "escalation", "dependency":
+	case "problem", "pause", "dependency":
 		return "problem"
 	case "prompt":
 		return "question"
@@ -901,57 +910,32 @@ func notifyCategory(it InboxItem) string {
 	return ""
 }
 
-// problemItems are the Inbox items of t's open problems, one per issue (0:
-// the milestone or the queue), while t is a spec task whose autopilot, if
-// any, runs or is paused, or a Queue task whose autopilot runs or is paused;
-// nil otherwise. A non-nil result, even empty, means the problems stand for
-// the task's assessment prompts, pause and holds. tasks give a queue issue's
-// title.
-func problemItems(base InboxItem, t *aiv1.AgentTask, tasks []aiv1.AgentTask, now time.Time) []InboxItem {
+// problemItems are the Inbox items of the open problems of t, a spec task of a
+// milestone without autopilot, one per issue (0: the milestone); nil for any
+// other task. A non-nil result, even empty, means the problems stand for the
+// task's assessment prompts, pause and holds.
+func problemItems(base InboxItem, t *aiv1.AgentTask, now time.Time) []InboxItem {
 	a := t.Status.Autopilot
-	switch {
-	case t.Spec.Type == aiv1.TaskTypeSpec && t.Spec.Milestone != nil:
-		if a != nil && a.Phase != aiv1.AutopilotPaused && a.Phase != aiv1.AutopilotRunning {
-			return nil
-		}
-	case t.Spec.Type == aiv1.TaskTypeQueue:
-		// An unset phase is the running queue, as the loose issues view reads it.
-		if a == nil || a.Phase != "" && a.Phase != aiv1.AutopilotPaused && a.Phase != aiv1.AutopilotRunning {
-			return nil
-		}
-	default:
+	if t.Spec.Type != aiv1.TaskTypeSpec || t.Spec.Milestone == nil || handsOver(t) ||
+		a != nil && a.Phase != aiv1.AutopilotPaused && a.Phase != aiv1.AutopilotRunning {
 		return nil
 	}
 	items := []InboxItem{}
 	for _, iid := range problem.Open(t) {
 		it := base
 		it.Kind, it.IssueIID, it.Reason = "problem", iid, problem.Why(t, iid)
-		if it.Title = issueTitle(t, iid); it.Title == "" && t.Spec.Milestone != nil {
+		if it.Title = issueTitle(t, iid); it.Title == "" {
 			it.Title = t.Spec.Milestone.Title
-		} else if it.Title == "" {
-			it.Title = queueIssueTitle(t, tasks, iid)
 		}
 		since := problemSince(t, iid, now)
 		it.At = &since
-		if kind, ok := problemKind(t.Status.Autopilot, iid); ok {
+		if kind, ok := problemKind(a, iid); ok {
 			it.PauseKind, it.PausedSince = kind, &since
-			it.Hold = iid != 0 && heldItem(t.Status.Autopilot, iid)
+			it.Hold = iid != 0 && heldItem(a, iid)
 		}
 		items = append(items, it)
 	}
 	return items
-}
-
-// queueIssueTitle is the title of the queue issue iid from its implement task
-// in qt's project, else "Loose issues" (also for 0, the queue itself).
-func queueIssueTitle(qt *aiv1.AgentTask, tasks []aiv1.AgentTask, iid int64) string {
-	for i := range tasks {
-		if t := &tasks[i]; iid != 0 && t.Namespace == qt.Namespace && t.Spec.ProjectRef == qt.Spec.ProjectRef &&
-			t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil && t.Spec.Issue.IID == iid && t.Spec.Issue.Title != "" {
-			return t.Spec.Issue.Title
-		}
-	}
-	return "Loose issues"
 }
 
 // heldItem is whether iid is an active item of ap with a hold.

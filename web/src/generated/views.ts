@@ -649,6 +649,53 @@ export interface ThreadResponse {
 }
 
 //////////
+// source: handling.go
+
+/**
+ * HandlingItem is a problem the operator or its pilot works on, one an owner
+ * left, or a prompt whose recommended answer the operator takes by itself. It
+ * needs nobody: it is no Inbox item, has no notification category and counts
+ * nowhere.
+ */
+export interface HandlingItem {
+  namespace: string;
+  project: string;
+  milestoneIID?: number /* int64 */;
+  /**
+   * IssueIID is unset for the milestone or the queue itself.
+   */
+  issueIID?: number /* int64 */;
+  /**
+   * Queue: it is the loose issues queue's.
+   */
+  queue?: boolean;
+  /**
+   * Title is the issue's, else the milestone's.
+   */
+  title: string;
+  /**
+   * What is wrong, or the prompt's question. Untrusted.
+   */
+  what: string;
+  /**
+   * Trying is what the pilot does about it now, or did last. Untrusted.
+   */
+  trying?: string;
+  since: string;
+  /**
+   * PromptID is the prompt the operator answers at AnswerAt with its
+   * recommended option, unless an owner answers first; Task holds it.
+   */
+  promptID?: string;
+  task?: string;
+  answerAt?: string;
+  /**
+   * LeftByOwner: an owner chose to do nothing about it.
+   */
+  leftByOwner?: boolean;
+}
+
+//////////
 // source: issue.go
 
 /**
@@ -2829,7 +2876,7 @@ export interface HistoryResponse {
 export interface InboxItem {
   namespace: string;
   project: string;
-  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'escalation' | 'dependency' | 'lesson';
+  kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'dependency' | 'lesson';
   task?: string;
   /**
    * Plan is the ready plan's name (kind plan).
@@ -2874,6 +2921,11 @@ export interface InboxItem {
    */
   queue?: boolean;
   /**
+   * HandedOverAt is when the operator handed the problem over to the owners
+   * (kind problem of an autopilot milestone or the queue).
+   */
+  handedOverAt?: string;
+  /**
    * Key identifies the item, stable across loads (inboxKey).
    */
   key: string;
@@ -2888,6 +2940,11 @@ export interface InboxItem {
  */
 export interface InboxResponse {
   items: InboxItem[];
+  /**
+   * Handling is what the operator is on and nobody has to act on, newest
+   * first.
+   */
+  handling: HandlingItem[];
   /**
    * Handled are the prompts closed and the pilot's actions of the last
    * handledWindow, newest first, at most handledMax.

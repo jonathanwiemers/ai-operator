@@ -124,7 +124,7 @@ func (p problemRecord) eventAbout(e aiv1.ProblemStatus, iid int64, key string) b
 	if aiv1.MainHealthEvent(aiv1.PilotEvent{Key: key}) {
 		q.Source.Kind = aiv1.PromptMainHealth
 	}
-	return aboutProblem(e, q)
+	return problem.About(e, q)
 }
 
 // troubled reports whether something is wrong with iid besides an open prompt:
@@ -166,7 +166,7 @@ func (p problemRecord) pilotSummary(e, was aiv1.ProblemStatus, news bool, answer
 func (p problemRecord) promptFixes(e aiv1.ProblemStatus) []aiv1.ProblemFix {
 	var out []aiv1.ProblemFix
 	for _, q := range slices.Backward(p.st.Status.Prompts) {
-		if q.State.Closed() || !aboutProblem(e, q) {
+		if q.State.Closed() || !problem.About(e, q) {
 			continue
 		}
 		for _, o := range q.Options {
