@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { commandLabel } from '../src/chatState.ts'
-import { answerToast, doingText, filterIssues, finishedRows, handOverIn, itemActions, markQueued, offersResume, opens, ownersNote, ownRows, queueFixes, queueRows, rowLine, selectionOrder, takeCommand, unfinishedIIDs } from '../src/looseIssues.ts'
+import { answerToast, doingText, filterIssues, finishedRows, handOverIn, itemActions, markQueued, offersResume, opens, ownersNote, queueFixes, queueRows, rowLine, selectionOrder, takeCommand, unfinishedIIDs } from '../src/looseIssues.ts'
 import { projectTabFromRoute, projectTabsFor } from '../src/streamTabs.ts'
 
 test('projectTabsFor: Loose issues after the Cockpit only with the flag', () => {
@@ -222,9 +222,9 @@ const report = (issueIID, record, over = {}) => ({
 })
 const over = { handedOverAt: '2026-12-28T10:30:00Z', handedOverFor: 'triesUsed' }
 const answerAt = '2026-12-28T12:00:00Z'
-const view = (v) => ({ items: [], problems: [], reports: [], prompts: [], ...v })
+const view = (v) => ({ items: [], problems: [], reports: [], prompts: [], proposals: [], ...v })
 const rowsOf = (v) => queueRows(view(v))
-const ownOf = (v) => ownRows(view(v))
+const ownOf = (v) => rowsOf(v).filter((r) => !r.iid)
 const issueItem = (iid, section, more = {}) => ({ iid, title: `Title ${iid}`, webURL: `https://gl/${iid}`, state: 'Active', section, ...more })
 const at = (time) => `2026-12-28T${time}:00Z`
 
@@ -358,13 +358,18 @@ test('rowLine: the place in line, who took the issue and when', () => {
   assert.deepEqual([1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 101, 111].map((n) => many[n - 1]), ['1st', '2nd', '3rd', '4th', '10th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th'])
 })
 
-test("ownRows: the queue's problem, its questions and its pause, with one way to resume", () => {
+test("queueRows: the queue's problem, its questions and its pause, with one way to resume", () => {
   const paused = { ...queue, phase: 'Paused', pausedReason: 'The budget is used up', pausedAt: at('09:00') }
   const fix = (command) => ({ ...over, summary: { what: 'x', by: 'operator', at: answerAt, fixes: [{ text: 'Resume', command }] } })
   const short = (rows) => rows.map((r) => [r.key, r.anchor, r.state, r.title, r.what, offersResume(r)])
   assert.deepEqual(ownOf({ queue }), [])
-  assert.deepEqual(short(ownOf({ queue: paused })), [['pause', 'loose-0', 'needsYou', 'The queue is paused', 'The budget is used up', true]])
-  assert.equal(ownOf({ queue: paused })[0].since, at('09:00'))
+  assert.deepEqual(short(ownOf({ queue: paused })), [['pause', 'loose-0', 'needsYou', 'The queue is paused', '', true]])
+  const [pause] = ownOf({ queue: paused })
+  assert.equal(pause.since, at('09:00'))
+  assert.equal(opens(pause), false)
+  // The reason is plain text, also when there is none.
+  assert.deepEqual(rowLine(pause, 0), { what: '', then: 'The budget is used up' })
+  assert.deepEqual(rowLine(ownOf({ queue: { ...paused, pausedReason: undefined } })[0], 0), { what: '', then: '' })
   // Its problem says it, also while the operator works on it.
   assert.deepEqual(short(ownOf({ queue: paused, reports: [report(0, over)] })), [['0', 'loose-0', 'needsYou', 'The queue', 'What 0', true]])
   assert.deepEqual(short(ownOf({ queue, reports: [report(0, {})] })), [['0', 'loose-0', 'onIt', 'The queue', 'What 0', false]])
@@ -374,11 +379,22 @@ test("ownRows: the queue's problem, its questions and its pause, with one way to
   assert.equal(offersResume(asked), false)
   // A question of no problem has its own card; the pause keeps the Resume.
   assert.deepEqual(short(ownOf({ queue: paused, prompts: [prompt('Q1', { kind: 'revisit' }), prompt('Q2', { issueIID: 5 })] })), [
-    ['0', 'loose-0', 'needsYou', 'The queue', '', false],
-    ['pause', undefined, 'needsYou', 'The queue is paused', 'The budget is used up', true],
+    ['pause', 'loose-0', 'needsYou', 'The queue is paused', '', true],
+    ['0', undefined, 'needsYou', 'The queue', '', false],
   ])
-  // None of it is in the list.
-  assert.deepEqual(rowsOf({ queue: paused, reports: [report(0, over)] }), [])
+})
+
+test("queueRows: the queue's own rows come before every issue, proposals the oldest first", () => {
+  const issues = { items: [issueItem(1, 'needsYou'), issueItem(2, 'working')], reports: [report(1, { ...over, handedOverAt: at('01:00') })] }
+  const proposals = [{ id: 4, summary: 'Drop #2', postedAt: at('11:00') }, { id: 3, summary: 'Rebase !905', postedAt: at('10:00') }]
+  const keys = (v) => rowsOf({ ...issues, proposals, ...v }).map((r) => `${r.key} ${r.state}`)
+  const p = ['P3 needsYou', 'P4 needsYou', '1 needsYou', '2 working']
+  assert.deepEqual(keys({ queue }), p)
+  assert.deepEqual(keys({ queue: { ...queue, phase: 'Paused' } }), ['pause needsYou', ...p])
+  // The operator works on the queue's own problem: still first.
+  assert.deepEqual(keys({ queue: { ...queue, phase: 'Paused' }, reports: [...issues.reports, report(0, {})] }), ['0 onIt', ...p])
+  const [p3] = rowsOf({ proposals })
+  assert.deepEqual([p3.anchor, p3.title, p3.proposal, p3.since, opens(p3), rowLine(p3, 0).what], ['loose-P3', 'Pilot proposal', 3, at('10:00'), true, 'Rebase !905'])
 })
 
 test('queueFixes: resume and drop are buttons, other commands text; none beside a question about the problem', () => {

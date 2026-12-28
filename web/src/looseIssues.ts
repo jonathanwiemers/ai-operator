@@ -3,7 +3,7 @@ import type { ChatCommand } from './chatState'
 import { stepWords } from './cockpitLive.ts'
 import { clockTime, cost, duration, plural, relTime, type Tone } from './format.ts'
 import type { Facts } from './generated/problem'
-import type { LooseDoing, LooseIssue, LooseIssues, LooseItem, LooseQueue, LooseRoundView, LooseTry, ProblemReport, PromptView } from './generated/views'
+import type { LooseDoing, LooseIssue, LooseIssues, LooseItem, LooseQueue, LooseRoundView, LooseTry, ProblemReport, PromptView, ProposalView } from './generated/views'
 import type { CommandAnswer } from './pauseCard'
 import { summaryFixes, type Fix } from './problemSummary.ts'
 import { splitPrompts } from './promptCard.ts'
@@ -182,7 +182,8 @@ export const queueBadge: Record<QueueState, { tone: Tone; label: string }> = {
 }
 
 // QueueRow is an issue in the Queue view with its problem and all its open
-// questions, or the queue's own entry (iid 0). Its texts are untrusted.
+// questions, or an entry of the queue itself (iid 0): its problem, its pause or
+// a proposal of its pilot. Its texts are untrusted.
 export interface QueueRow {
   key: string
   // anchor is its element id, unset when another element has it: the row of a
@@ -210,9 +211,13 @@ export interface QueueRow {
   place?: number
   // paused: it is the queue's own, and the queue is paused.
   paused?: boolean
+  // pausedReason is the second line of the pause, plain text.
+  pausedReason?: string
+  // proposal is the number of the pilot's proposal.
+  proposal?: number
 }
 
-type QueueView = Pick<LooseIssues, 'queue' | 'problems' | 'reports' | 'prompts' | 'items'>
+type QueueView = Pick<LooseIssues, 'queue' | 'problems' | 'reports' | 'prompts' | 'items' | 'proposals'>
 
 // oldest is the first time one of the questions was posted.
 const oldest = (prompts: readonly PromptView[]) => prompts.flatMap((p) => p.postedAt ?? []).sort((a, b) => Date.parse(a) - Date.parse(b))[0]
@@ -263,10 +268,11 @@ function rowOf(v: QueueView, iid: number): QueueRow {
   }
 }
 
-// queueRows are the rows of the Queue view, one per unfinished issue: what
-// needs you first, the longest waiting on top; then the questions of finished
-// issues, what an owner left, what the operator is on, the next to be handed
-// over first; what is worked on, and what is next. Ties are in queue order.
+// queueRows are the rows of the Queue view: the queue's own (ownRows), then one
+// per unfinished issue: what needs you first, the longest waiting on top; then
+// the questions of finished issues, what an owner left, what the operator is on,
+// the next to be handed over first; what is worked on, and what is next. Ties
+// are in queue order.
 export function queueRows(v: QueueView): QueueRow[] {
   const iids = new Set([...v.items.map((x) => x.iid), ...v.reports.filter((r) => r.section !== 'finished').map((r) => r.issueIID), ...v.prompts.map((p) => p.issueIID ?? 0)])
   iids.delete(0)
@@ -274,23 +280,30 @@ export function queueRows(v: QueueView): QueueRow[] {
   // || 0: two rows without a time.
   rows.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || 0)
   let place = 0
-  return rows.map((r) => (r.state === 'next' ? { ...r, place: ++place } : r))
+  return [...ownRows(v), ...rows.map((r) => (r.state === 'next' ? { ...r, place: ++place } : r))]
 }
 
-// ownRows are the queue's own entries: its problem and its questions, and its
-// pause unless the problem's entry says it.
-export function ownRows(v: QueueView): QueueRow[] {
-  const own = rowOf(v, 0)
-  const rows: QueueRow[] = opens(own) ? [{ ...own, paused: own.paused && !!own.what }] : []
-  if (own.paused && !own.what) {
-    rows.push({ ...own, key: 'pause', anchor: rows.length ? undefined : own.anchor, title: 'The queue is paused', state: 'needsYou', what: v.queue?.pausedReason ?? '', prompts: [], since: v.queue?.pausedAt })
+// ownRows are the queue's own rows: its pause, unless the row of its problem
+// says it; its problem and questions; and the pilot's proposals, oldest first.
+function ownRows(v: QueueView): QueueRow[] {
+  const own: QueueRow = { ...rowOf(v, 0), order: [-2, 0] }
+  const rows: QueueRow[] = []
+  const pause = own.paused && !own.what
+  if (pause) {
+    rows.push({ ...own, key: 'pause', title: 'The queue is paused', state: 'needsYou', prompts: [], since: v.queue?.pausedAt, pausedReason: v.queue?.pausedReason ?? '' })
+  }
+  if (opens(own)) rows.push(pause ? { ...own, anchor: undefined, paused: false } : own)
+  const posted = (p: ProposalView) => Date.parse(p.postedAt ?? '') || 0
+  for (const p of [...v.proposals].sort((a, b) => posted(a) - posted(b) || a.id - b.id)) {
+    rows.push({ key: `P${p.id}`, anchor: looseAnchor({ proposal: p.id }), iid: 0, title: 'Pilot proposal', state: 'needsYou', order: [-1, 0], what: p.summary, prompts: [], since: p.postedAt, proposal: p.id })
   }
   return rows
 }
 
-// opens: the row has a problem or a question, so it opens to its details.
-export function opens(r: Pick<QueueRow, 'what' | 'prompts'>): boolean {
-  return !!(r.what || r.prompts.length)
+// opens: the row has a problem, a question or a proposal, so it opens to its
+// details.
+export function opens(r: Pick<QueueRow, 'what' | 'prompts' | 'proposal'>): boolean {
+  return !!(r.what || r.prompts.length || r.proposal)
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -316,6 +329,7 @@ const sentences = (...texts: string[]) => texts.filter(Boolean).map((t, i, all) 
 // untrusted markdown; then is plain text: what the operator does about it, or
 // what happens with an issue without a problem.
 export function rowLine(r: QueueRow, now: number): { what: string; then: string } {
+  if (r.pausedReason !== undefined) return { what: '', then: r.pausedReason }
   if (r.state === 'working') return { what: '', then: doingText(r.item?.doing, now) }
   if (r.state === 'next') return { what: '', then: sentences(`${ordinal(r.place ?? 1)} in line`, takenText(r.item, now)).join(' ') }
   const asked = r.what ? undefined : (r.prompts.find((p) => !p.answerAt) ?? r.prompts[0])
@@ -364,14 +378,14 @@ export function queueFixes(p: Pick<QueueRow, 'iid' | 'report' | 'prompts'>): Fix
   })
 }
 
-// offersResume: the card of the paused queue has a Resume of its own, unless a
+// offersResume: the row of the paused queue has a Resume of its own, unless a
 // fix or a question about it is there to end the pause.
 export function offersResume(p: Pick<QueueRow, 'iid' | 'report' | 'prompts' | 'paused'>): boolean {
   return !!p.paused && !asksAbout(p) && !queueFixes(p).some((f) => f.cmd?.cmd === 'resume')
 }
 
-// looseAnchor is the element id of a card or row on the Loose issues tab
-// (LooseQueue.vue, LooseNeeds.vue, LooseDone.vue): an issue's, the queue's own (iid 0) or a
+// looseAnchor is the element id of a row on the Loose issues tab
+// (LooseQueue.vue, LooseDone.vue): an issue's, the queue's own (iid 0) or a
 // proposal of the queue's pilot. inboxRoute links them by the same names.
 export function looseAnchor(card: { issue: number } | { proposal: number }): string {
   return 'issue' in card ? `loose-${card.issue}` : `loose-P${card.proposal}`

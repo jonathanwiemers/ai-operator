@@ -30,6 +30,8 @@ export interface Server {
   problems: string[]
   // pilotPosts: the posts to the queue's pilot (its composer and cards).
   pilotPosts: { body: string; kind?: string }[]
+  // pilotStatus: the answer to such a post, when not 200.
+  pilotStatus: number
   // pilotChat: the pilot task's chat rows, oldest first.
   pilotChat: PilotRow[]
   // thread421: #421's History (GET .../loose-issues/problems/421).
@@ -43,9 +45,12 @@ interface PilotRow {
   body: string
   at: string
   replyTo?: number
+  // state failed, reason: a command the operator never got.
+  state?: string
+  reason?: string
 }
 
-export const server = (view: LooseIssues = looseIssues): Server => ({ view, needsYou: 0, viewStatus: 200, open: { status: 200, json: { issues: looseOpenIssues } }, openReads: 0, replies: [], posts: [], problems: [], pilotPosts: [], pilotChat: [], thread421: looseThread421() })
+export const server = (view: LooseIssues = looseIssues): Server => ({ view, needsYou: 0, viewStatus: 200, open: { status: 200, json: { issues: looseOpenIssues } }, openReads: 0, replies: [], posts: [], problems: [], pilotPosts: [], pilotStatus: 200, pilotChat: [], thread421: looseThread421() })
 
 // serve answers the page's requests from s, at width.
 export async function serve(page: Page, baseURL: string | undefined, s: Server, width = 1280) {
@@ -81,6 +86,7 @@ export async function serve(page: Page, baseURL: string | undefined, s: Server, 
     if (p === pilotChatPath && req.method() === 'POST') {
       const post = req.postDataJSON() as { body: string; kind?: string }
       s.pilotPosts.push(post)
+      if (s.pilotStatus !== 200) return r.fulfill({ status: s.pilotStatus, json: { error: 'not posted' } })
       const id = 800 + s.pilotPosts.length
       s.pilotChat.push({ id, role: 'user', kind: post.kind ?? 'message', body: post.body, at: new Date(now).toISOString() })
       return r.fulfill({ status: 200, json: { id } })

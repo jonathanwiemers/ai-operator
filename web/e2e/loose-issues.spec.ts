@@ -195,7 +195,7 @@ for (const take of [true, false]) {
       await expect(empty).toContainText('The queue is empty')
       await expect(empty).toContainText('The last finished issue is #58 Flaky e2e: checkout timeout, merged 2 hours ago.')
       await expect(rows(page)).toHaveCount(0)
-      await expect(page.locator('[data-loose-pilot-chat], [data-loose-view="done"], [data-loose-needs]')).toHaveCount(0)
+      await expect(page.locator('[data-loose-pilot-chat], [data-loose-view="done"], [data-proposal]')).toHaveCount(0)
       expect(await wider(page)).toBe(0)
       if (width < 760) await fitViewport(page, width)
       expect(await axe(page)).toEqual([])
@@ -291,11 +291,13 @@ for (const width of [375, 1280]) {
 
 test('a half-written answer and its focus survive the move of its row', async ({ page, baseURL }) => {
   const revisit = { ...looseBoth.prompts[1]!, id: 'Q12', kind: 'revisit' as const, issueIID: 46, question: 'Rebase #46 by hand?' }
-  const s = server({ ...looseBoth, prompts: [...looseBoth.prompts, revisit], reports: [looseBoth.reports[1]!, { ...report46, handOverAt: undefined, prompts: ['Q12'] }] })
+  const s = server({ ...looseBoth, proposals: [], prompts: [...looseBoth.prompts, revisit], reports: [looseBoth.reports[1]!, { ...report46, handOverAt: undefined, prompts: ['Q12'] }] })
   s.view.items = [...s.view.items].sort((a, b) => Number(b.iid === 190) - Number(a.iid === 190))
   await open(page, baseURL, s, { hash: '#prompt-Q12' })
+  await expect(details(page, 46)).toBeInViewport()
+  await details(page, 46).getByRole('button', { name: 'Answer in your own words' }).click()
   const box = details(page, 46).getByRole('textbox', { name: 'Answer Q12 in your words' })
-  await expect(box).toBeInViewport()
+  await expect(box).toBeFocused()
   await box.fill('Wait for the new runner')
   await box.press('Home')
   s.view = handedOver(s.view)
@@ -332,7 +334,8 @@ for (const width of [375, 1280]) {
     const s = server(looseBoth)
     await open(page, baseURL, s, { width })
     for (const it of s.view.items) await expect(row(page, it.iid)).toHaveCount(it.section === 'finished' ? 0 : 1)
-    await expect(rows(page)).toHaveCount(5)
+    // And P3.
+    await expect(rows(page)).toHaveCount(6)
     await expect(row(page, 131).getByRole('link', { name: 'Pipeline of #131: Running' })).toHaveAttribute('href', /pipelines\/7720$/)
     await expect(row(page, 131).getByRole('link', { name: '!903' })).toHaveAttribute('href', /merge_requests\/903$/)
     await expect(row(page, 131).getByRole('link', { name: '#131', exact: true })).toHaveAttribute('href', /issues\/131$/)
@@ -382,17 +385,17 @@ test('links lead to a row of the list, and a link to a question opens it', async
 })
 
 for (const take of [true, false]) {
-  test(`a paused queue shows above the list and a left problem in it, ${take ? 'with Resume for an owner' : 'without a button for others'}`, async ({ page, baseURL }) => {
+  test(`a paused queue is the first row, before a left problem, ${take ? 'with Resume for an owner' : 'without a button for others'}`, async ({ page, baseURL }) => {
     const reports = loosePilot.reports.map((r) => (r.issueIID === 421 ? { ...r, prompts: [], report: { ...r.report!, leftByOwner: true } } : r))
     const queue = { ...loosePilot.queue!, phase: 'Paused' as const, pausedReason: 'Paused by @ada for the <b>release</b>.' }
     const s = server({ ...loosePilot, take, queue, reports, prompts: [], proposals: [] })
     await open(page, baseURL, s, { width: 375 })
     const card = page.locator('#loose-0')
     await expect(card).toContainText('The queue is paused')
-    // Untrusted: the reason has no element of its own.
-    await expect(card.locator('[data-loose-cause]')).toContainText('Paused by @ada for the release.')
-    await expect(card.locator('[data-loose-cause] b')).toHaveCount(0)
-    expect((await order(page))[0]).toBe('#421 Left by an owner')
+    // Untrusted: the reason's tags stay text.
+    await expect(card.locator('[data-loose-line]')).toHaveText('Paused by @ada for the <b>release</b>.')
+    await expect(card.locator('[data-loose-toggle]')).toHaveCount(0)
+    expect((await order(page)).slice(0, 2)).toEqual(['#pause Needs you', '#421 Left by an owner'])
     await expect(details(page, 421)).toHaveCount(0)
     const resume = card.getByRole('button', { name: 'Resume the queue' })
     if (take) {
@@ -407,15 +410,155 @@ for (const take of [true, false]) {
   })
 }
 
-test("the queue's own problem shows above the list, also while the operator works on it", async ({ page, baseURL }) => {
+test("the queue's own problem is the first row, also while the operator works on it", async ({ page, baseURL }) => {
   const s = server({ ...four, reports: [{ ...report46, issueIID: 0, what: 'The pilot cannot start.' }, ...four.reports] })
   await open(page, baseURL, s, { hash: '#loose-0' })
   const card = page.locator('#loose-0')
   await expect(card).toBeInViewport()
   await expect(card).toContainText('Operator on it')
-  await expect(card.locator('[data-loose-cause]')).toHaveText('The pilot cannot start. Try 2 of 3: rebase, running for 4 min')
+  await expect(card.locator('[data-loose-line]')).toHaveText('The pilot cannot start. Try 2 of 3: rebase, running for 4 min')
+  // It opens like an issue's.
+  await expect(card.locator('[data-loose-details]')).toHaveCount(0)
+  await card.locator('[data-loose-toggle]').click()
   await expect(card).toContainText('The operator checks whether this try helped.')
-  await expect(rows(page)).toHaveCount(4)
+  expect((await order(page))[0]).toBe('#0 Operator on it')
+  await expect(rows(page)).toHaveCount(5)
+  expect(s.problems).toEqual([])
+})
+
+// The queue's own rows: its pause and the pilot's proposals.
+const pausedQueue = { ...loosePilot.queue!, phase: 'Paused' as const, pausedReason: 'Paused by @ada.', pausedAt: ago(120), blocked: 'Nothing starts while the queue is paused.' }
+const own = (page: Page, id: string) => page.locator(`#loose-${id}`)
+const primary = (l: Locator) => l.locator('button.bg-primary').filter({ visible: true })
+
+// Acceptance 7 of "the Loose issues tab has one view per job".
+for (const width of [375, 1280]) {
+  test(`a paused queue starts with the pause and Resume, and every view says that nothing starts@${width}`, async ({ page, baseURL }) => {
+    const s = server({ ...loosePilot, queue: pausedQueue, proposals: [] })
+    await open(page, baseURL, s, { width })
+    expect((await order(page))[0]).toBe('#pause Needs you')
+    await expect(own(page, '0').locator('time')).toHaveText('2 hours ago')
+    // An owner's own pause is not counted.
+    await expect(tabBadge(page)).toHaveCount(0)
+    expect(await wider(page)).toBe(0)
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    for (const name of ['Add issues', 'Done', 'Pilot', 'Queue'] as const) {
+      await showView(page, name)
+      await expect(statusLine(page)).toContainText('Paused.')
+      await expect(statusLine(page)).toContainText('Nothing starts while the queue is paused.')
+    }
+    await own(page, '0').getByRole('button', { name: 'Resume the queue' }).click()
+    await expect.poll(() => s.posts).toEqual(['{"cmd":"resume"}'])
+    expect(s.problems).toEqual([])
+  })
+
+  test(`Accept in the row of P3 sends the command, and the row goes with the answer@${width}`, async ({ page, baseURL }) => {
+    const s = server(loosePilot)
+    s.needsYou = 2
+    await open(page, baseURL, s, { width })
+    await expect(tabBadge(page)).toHaveText('2')
+    const p3 = own(page, 'P3')
+    await expect(p3.locator('[data-loose-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    await expect(p3.getByRole('button', { name: 'P3 Pilot proposal' })).toBeVisible()
+    await expect(primary(p3)).toHaveText(['Accept'])
+    expect(await wider(page)).toBe(0)
+    if (width < 760) {
+      for (const name of ['Accept P3', 'Reject P3']) expect((await p3.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await fitViewport(page, width)
+    }
+    expect(await axe(page)).toEqual([])
+    await p3.getByRole('button', { name: 'Accept P3' }).click()
+    await expect.poll(() => s.pilotPosts).toMatchObject([{ kind: 'command', body: '{"cmd":"accept","proposal":3}' }])
+    await expect(p3.getByRole('button', { name: 'Reject P3' })).toBeDisabled()
+    s.pilotChat.push({ id: 900, role: 'agent', kind: 'message', body: 'Proposal P3 accepted; the outcome follows.', replyTo: 801, at: ago(0) })
+    s.view = { ...s.view, proposals: [] }
+    await sync(page)
+    await expect(p3).toHaveCount(0)
+    expect(s.problems).toEqual([])
+  })
+
+  test(`a failed post, a failed command and a refusal each show in the row of their proposal@${width}`, async ({ page, baseURL }) => {
+    const s = server({ ...loosePilot, proposals: [{ id: 4, summary: 'Drop #190.', postedAt: ago(2) }, ...loosePilot.proposals] })
+    await open(page, baseURL, s, { width })
+    expect((await order(page)).slice(0, 3)).toEqual(['#P3 Needs you', '#P4 Needs you', '#421 Needs you'])
+    const [p3, p4] = [own(page, 'P3'), own(page, 'P4')]
+    s.pilotStatus = 429
+    await p3.getByRole('button', { name: 'Accept P3' }).click()
+    await expect(p3.getByRole('alert')).toHaveText('Too many messages; try again in a minute.')
+    await expect(p4.getByRole('alert')).toHaveCount(0)
+    s.pilotStatus = 200
+    await p4.getByRole('button', { name: 'Reject P4' }).click()
+    await expect.poll(() => s.pilotPosts[1]?.body).toBe('{"cmd":"reject","proposal":4}')
+    Object.assign(s.pilotChat[0]!, { state: 'failed', reason: 'the pilot was removed before an answer' })
+    await sync(page)
+    await expect(p4.getByRole('alert')).toHaveText('the pilot was removed before an answer')
+    await expect(p3.getByRole('alert')).toHaveText('Too many messages; try again in a minute.')
+    expect(await axe(page)).toEqual([])
+    // The operator refuses with a reply; the proposal stays and can be tried again.
+    await p3.getByRole('button', { name: 'Accept P3' }).click()
+    await expect.poll(() => s.pilotChat.length).toBe(2)
+    s.pilotChat.push({ id: 900, role: 'agent', kind: 'message', body: "Only the milestone's owners may answer proposals.", replyTo: s.pilotChat[1]!.id, at: ago(0) })
+    await sync(page)
+    await expect(p3.getByRole('status')).toHaveText("Only the milestone's owners may answer proposals.")
+    await expect(p3.getByRole('alert')).toHaveCount(0)
+    await expect(p3.getByRole('button', { name: 'Accept P3' })).toBeEnabled()
+    expect(s.problems).toEqual([])
+  })
+
+  test(`an open row has one primary button, and takes an answer in your own words@${width}`, async ({ page, baseURL }) => {
+    const second = { ...looseBoth.prompts[1]!, id: 'Q12', question: 'And the title?' }
+    const s = server({ ...looseBoth, prompts: [...looseBoth.prompts, second] })
+    await open(page, baseURL, s, { width })
+    await titleOf(page, 190).click()
+    await expect(details(page, 190).locator('[data-prompt]')).toHaveCount(2)
+    await expect(primary(row(page, 421))).toHaveText(['Retry the job'])
+    await expect(primary(row(page, 190))).toHaveText(['Yes, keep it there'])
+    const q10 = details(page, 190).locator('#prompt-Q10')
+    await expect(q10.getByRole('textbox')).toHaveCount(0)
+    const write = q10.getByRole('button', { name: 'Answer in your own words' })
+    if (width < 760) for (const b of [write, primary(row(page, 190))]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await write.click()
+    const box = q10.getByRole('textbox', { name: 'Answer Q10 in your words' })
+    await expect(box).toBeFocused()
+    await box.fill('Put it in both')
+    await expect(primary(row(page, 190))).toHaveCount(1)
+    expect(await wider(page)).toBe(0)
+    if (width < 760) await fitViewport(page, width)
+    expect(await axe(page)).toEqual([])
+    await q10.getByRole('button', { name: 'Send' }).click()
+    await expect.poll(() => s.pilotPosts.map((p) => JSON.parse(p.body))).toEqual([{ cmd: 'answer', prompt: 'Q10', text: 'Put it in both' }])
+    expect(s.problems).toEqual([])
+  })
+}
+
+for (const paused of [true, false]) {
+  test(`#loose-P3 and #loose-0 lead to their rows ${paused ? 'in a paused' : 'in a running'} queue`, async ({ page, baseURL }) => {
+    const s = server(paused ? { ...loosePilot, queue: pausedQueue } : loosePilot)
+    await open(page, baseURL, s, { width: 375, hash: '#loose-P3' })
+    await expect(own(page, 'P3')).toBeInViewport()
+    await expect(own(page, 'P3')).toHaveAttribute('data-loose-row', 'P3')
+    await page.goto(`${projectPath}?tab=loose#loose-0`)
+    await page.reload()
+    await expect(own(page, '0')).toHaveCount(1)
+    if (paused) await expect(own(page, '0')).toHaveAttribute('data-loose-row', 'pause')
+    await expect(rows(page).first()).toBeInViewport()
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('a paused queue with its own problem has one row for both, and keeps Resume; a later proposal is closed', async ({ page, baseURL }) => {
+  const s = server({ ...four, queue: pausedQueue, reports: [{ ...report46, issueIID: 0, what: 'The pilot cannot start.' }], items: [], prompts: [] })
+  await open(page, baseURL, s)
+  expect(await order(page)).toEqual(['#0 Operator on it'])
+  await expect(page.locator('[data-loose-empty]')).toContainText('The queue is empty')
+  expect(await top(page.locator('[data-loose-empty]'))).toBeGreaterThan(await top(own(page, '0')))
+  s.view = { ...s.view, proposals: loosePilot.proposals }
+  await sync(page)
+  await expect(own(page, 'P3').locator('[data-loose-toggle]')).toHaveAttribute('aria-expanded', 'false')
+  await own(page, '0').locator('[data-loose-toggle]').click()
+  await own(page, '0').getByRole('button', { name: 'Resume the queue' }).click()
+  await expect.poll(() => s.posts).toEqual(['{"cmd":"resume"}'])
   expect(s.problems).toEqual([])
 })
 

@@ -60,6 +60,10 @@ const props = defineProps<{
   // facts: the problem's facts (the problem thread); a retry option warns when
   // they show uncommitted lines (retryWarning).
   facts?: Facts
+  // inRow: the card shares a row with other actions (the Loose issues queue).
+  // The text box is behind a button and Send is neutral; only with 'primary'
+  // the recommended option is the primary button.
+  inRow?: 'primary' | 'neutral'
 }>()
 
 const anchor = computed(() => promptAnchor(props.prompt.id))
@@ -128,6 +132,13 @@ function pick(o: { id: string; label: string }) {
 
 const text = ref('')
 keepThroughSignIn(() => `prompt:${props.namespace}/${props.name}/${props.prompt.id}`, text)
+
+// In a row the text box opens on a click, and is open when it has text.
+const writing = ref(!props.inRow || !!text.value)
+function write() {
+  writing.value = true
+  refocus(() => el.value?.querySelector('textarea'))
+}
 async function sendText() {
   if (await answerWith(text.value.trim() || 'your answer', { text: text.value })) text.value = ''
 }
@@ -232,6 +243,7 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
           variant="link"
           size="xs"
           class="px-0"
+          :color="inRow ? 'neutral' : 'primary'"
           :aria-expanded="contextOpen"
           :label="contextOpen ? 'Show less' : 'Show more'"
           @click="contextOpen = !contextOpen"
@@ -252,8 +264,8 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
           <li v-for="o in options" :key="o.id" class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
             <UButton
               v-if="clickable"
-              :color="o.recommended ? 'primary' : 'neutral'"
-              :variant="o.recommended ? 'solid' : 'outline'"
+              :color="o.recommended && inRow !== 'neutral' ? 'primary' : 'neutral'"
+              :variant="o.recommended && inRow !== 'neutral' ? 'solid' : 'outline'"
               class="max-w-full text-left font-[550] wrap-anywhere"
               data-prompt-option
               @click="pick(o)"
@@ -281,7 +293,8 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
 
         <p v-if="takeAt && !settling" class="text-(--text-2)" :class="small" :title="takeTitle">{{ takeAt }}</p>
 
-        <form v-if="withText" class="grid gap-1.5" @submit.prevent="sendText">
+        <UButton v-if="withText && !writing" color="neutral" variant="outline" class="min-h-11 w-fit tablet:min-h-0" label="Answer in your own words" @click="write" />
+        <form v-else-if="withText" class="grid gap-1.5" @submit.prevent="sendText">
           <UTextarea
             v-model="text"
             :rows="2"
@@ -293,7 +306,7 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
           />
           <div class="flex flex-wrap items-center gap-2">
             <span class="min-w-0 flex-[1_1_160px] text-xs text-(--text-3)">{{ box.hint }}</span>
-            <UButton type="submit" color="primary" class="justify-center" label="Send" :disabled="!text.trim()" />
+            <UButton type="submit" :color="inRow ? 'neutral' : 'primary'" :variant="inRow ? 'outline' : 'solid'" class="justify-center" label="Send" :disabled="!text.trim()" />
           </div>
         </form>
 
