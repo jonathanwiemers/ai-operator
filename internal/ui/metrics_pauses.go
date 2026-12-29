@@ -75,7 +75,7 @@ func (s *Server) metricsPauses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Pauses are no calls: only the range and the projects apply.
-	q := store.CostQuery{Projects: p.q.Projects, From: p.q.From, To: p.q.To, Loc: p.q.Loc}
+	q := rangeQuery(p)
 	pr, err := st.PausesInRange(r.Context(), q, p.bucket, now)
 	if err != nil {
 		s.internalError(w, err)

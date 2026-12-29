@@ -56,9 +56,6 @@ watch(wanted, async () => {
 
 const view = computed(() => (wanted.value ? linked.value : lessonView(route.query.view, anyOpen.value)))
 const views = computed(() => lessonViews(data.value?.counts))
-// Nuxt UI's label of the selected pill is 3.2:1 on the red in dark; white is
-// 5.4:1, as on primaryButton. The other switches still have this gap (#641).
-const switchUi = { ...pillTabsUi, trigger: `${pillTabsUi.trigger} data-[state=active]:text-white` }
 function setView(v: string | number) {
   void router.replace({ query: { ...route.query, view: String(v) } })
 }
@@ -105,7 +102,7 @@ watch(data, () => {
           variant="pill"
           size="sm"
           :content="false"
-          :ui="switchUi"
+          :ui="pillTabsUi"
           aria-label="View"
           data-lesson-view-switch
           @update:model-value="setView"

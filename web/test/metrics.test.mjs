@@ -1,7 +1,7 @@
 // Tests of src/metrics.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activeFilters, byteLabel, filtersLabel, hasContext, issuesLabel, keyLabel, metricsTables, per100Label } from '../src/metrics.ts'
+import { activeFilters, byteLabel, contextProjects, filtersLabel, issuesLabel, keyLabel, metricsTables, per100Label } from '../src/metrics.ts'
 
 const group = (key, extra = {}) => ({ key, issues: 5, mergedLines: 500, costUSD: 11, tokens: 600, costPer100Lines: 2.2, low: false, ...extra })
 
@@ -55,18 +55,21 @@ test('byteLabel: B, kB, MB', () => {
   assert.equal(byteLabel(1_200_000), '1.2 MB')
 })
 
-test('hasContext: any base context or tool', () => {
-  assert.equal(hasContext([]), false)
-  assert.equal(hasContext([{ project: 'a/b', baseContext: [], topTools: [] }]), false)
-  assert.equal(hasContext([{ project: 'a/b', baseContext: [], topTools: [{ tool: 'Read', calls: 1, bytes: 4, tokens: 1 }] }]), true)
+test('contextProjects: those with a base context or tool, the most fresh calls first', () => {
+  const tool = { tool: 'Read', calls: 1, bytes: 4, tokens: 1 }
+  const none = { project: 'a/none', baseContext: [], topTools: [] }
+  const tools = { project: 'a/tools', baseContext: [], topTools: [tool] }
+  const busy = { project: 'a/busy', baseContext: [{ role: 'fix', calls: 3 }, { role: 'review', calls: 4 }], topTools: [] }
+  assert.deepEqual(contextProjects([none, tools, busy]).map((p) => p.project), ['a/busy', 'a/tools'])
+  assert.deepEqual(contextProjects([none]), [])
 })
 
 test('activeFilters counts the value filters not set to All', () => {
   assert.equal(activeFilters({}), 0)
-  assert.equal(activeFilters({ project: '', kind: undefined }), 0)
-  assert.equal(activeFilters({ project: 'team-a/shop' }), 1)
-  assert.equal(activeFilters({ project: 'team-a/shop', kind: 'implement', engine: 'claude' }), 3)
-  // The range and the grouping are no value filters.
+  assert.equal(activeFilters({ kind: '' }), 0)
+  assert.equal(activeFilters({ kind: 'implement', engine: 'claude' }), 2)
+  // The project is in the header; the range and the grouping are no value filters.
+  assert.equal(activeFilters({ project: 'team-a/shop' }), 0)
   assert.equal(activeFilters({ range: '7d', group: 'kind', engine: 'cursor' }), 1)
 })
 

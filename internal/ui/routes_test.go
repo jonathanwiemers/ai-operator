@@ -95,6 +95,11 @@ func (f *storeSpy) FlowInRange(_ context.Context, q store.CostQuery, _ string, _
 	return store.FlowRange{}, nil
 }
 
+func (f *storeSpy) PaceInRange(_ context.Context, q store.CostQuery, _ string, _ time.Time) (store.PaceRange, error) {
+	f.ask(q.Projects...)
+	return store.PaceRange{}, nil
+}
+
 func (f *storeSpy) CodeInRange(_ context.Context, q store.CostQuery, _ string) (store.CodeRange, error) {
 	f.ask(q.Projects...)
 	return store.CodeRange{}, nil

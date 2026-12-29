@@ -59,9 +59,24 @@ export function metricsTables(v: MetricsView): MetricsTable[] {
   ]
 }
 
-// hasContext: any project has a base context or tool results in the range.
-export function hasContext(c: ProjectContext[]): boolean {
-  return c.some((p) => p.baseContext.length > 0 || p.topTools.length > 0)
+// MetricsBy is what the section compares; Arm shows only with experiment
+// data in the range.
+export type MetricsBy = 'model' | 'effort' | 'stepSession' | 'arm'
+
+export function metricsSwitch(v: MetricsView): { value: MetricsBy; label: string }[] {
+  return [
+    { value: 'model', label: 'Model' },
+    { value: 'effort', label: 'Effort' },
+    { value: 'stepSession', label: 'Step session' },
+    ...(v.arms.length ? [{ value: 'arm' as const, label: 'Arm' }] : []),
+  ]
+}
+
+// contextProjects are the projects with a base context or tool results in
+// the range, the one with the most fresh calls first.
+export function contextProjects(c: ProjectContext[]): ProjectContext[] {
+  const calls = (p: ProjectContext) => p.baseContext.reduce((a, r) => a + r.calls, 0)
+  return c.filter((p) => p.baseContext.length > 0 || p.topTools.length > 0).sort((a, b) => calls(b) - calls(a))
 }
 
 // byteLabel abbreviates a size: 950 B, 81.2 kB, 1.2 MB (decimal units).
@@ -72,17 +87,16 @@ export function byteLabel(n: number): string {
   return `${v < 100 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)} ${unit}`
 }
 
-// The value filters of the Metrics page (project, kind, engine; there is no
-// model filter) that sit behind the phone's Filters button.
+// The value filters of the Metrics page's Cost tab (there is no model filter)
+// that sit behind the phone's Filters button.
 export interface ValueFilters {
-  project?: string
   kind?: string
   engine?: string
 }
 
 // activeFilters counts the value filters not set to All (absent or empty).
 export function activeFilters(f: ValueFilters): number {
-  return [f.project, f.kind, f.engine].filter((v) => !!v).length
+  return [f.kind, f.engine].filter((v) => !!v).length
 }
 
 // filtersLabel is the phone's Filters button: "Filters" at 0, "Filters (n)".

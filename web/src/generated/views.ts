@@ -1381,8 +1381,9 @@ export interface CaseCauseView {
  * MergedMilestones the milestones with an issue merged in the range, and
  * OwnerPerMilestone the ratio of the two, left out without such a milestone.
  * Buckets has one entry per bucket start of the range. Kinds are most cases
- * first, Causes the 10 most frequent across the projects, ties by text. The
- * kind and engine filters do not apply.
+ * first, Causes the 10 most frequent across the projects, ties by text.
+ * Previous has the same three counts of the period of equal length before
+ * From, left out when the history does not reach back to its start. The kind and engine filters do not apply.
  */
 export interface MetricsCasesView {
   range: '7d' | '30d' | '90d' | 'month' | 'lastMonth' | '12m' | 'custom';
@@ -1397,6 +1398,15 @@ export interface MetricsCasesView {
   buckets: CaseBucketView[];
   kinds: CaseKindView[];
   causes: CaseCauseView[];
+  previous?: CaseTotalsView;
+}
+/**
+ * CaseTotalsView is a period's counts of MetricsCasesView.
+ */
+export interface CaseTotalsView {
+  owner: number /* int64 */;
+  ownerInMilestones: number /* int64 */;
+  mergedMilestones: number /* int64 */;
 }
 
 //////////
@@ -1523,8 +1533,10 @@ export interface FlowTotalsView {
  * MetricsFlowView is the answer of GET /api/v1/metrics/flow: the issues of
  * the viewer's projects (or ?project=) merged in the range of local dates
  * in TZ, From to To inclusive, each once, at its latest merge in the range.
- * Buckets has one entry per bucket start of the range, by merge time. The
- * kind and engine filters do not apply, and research calls never count.
+ * Buckets has one entry per bucket start of the range, by merge time.
+ * Previous is the period of equal length before From, left out when the
+ * history does not reach back to its start. The kind and engine
+ * filters do not apply, and research calls never count.
  */
 export interface MetricsFlowView {
   range: '7d' | '30d' | '90d' | 'month' | 'lastMonth' | '12m' | 'custom';
@@ -1534,6 +1546,82 @@ export interface MetricsFlowView {
   tz: string;
   buckets: FlowBucketView[];
   totals: FlowTotalsView;
+  previous?: FlowTotalsView;
+}
+
+//////////
+// source: metrics_pace.go
+
+/**
+ * PaceFiguresView is how long finished milestones took. The minutes per 100
+ * lines are the time of all of them over the merged production lines (added
+ * plus deleted, companions included) of all of them; the medians are per
+ * milestone. Elapsed runs from the first run on one of a milestone's issues to
+ * its last merge, nights and pauses included; agent is the sum of all its
+ * calls' durations, planning included, so agents that worked in parallel add
+ * up. The agent figures
+ * are of the agentMilestones, those with recorded calls. A figure without a
+ * milestone is 0.
+ */
+export interface PaceFiguresView {
+  milestones: number /* int */;
+  lines: number /* int64 */;
+  elapsedMinPer100: number /* float64 */;
+  medianElapsedSec: number /* int64 */;
+  agentMilestones: number /* int */;
+  agentMinPer100: number /* float64 */;
+  medianAgentSec: number /* int64 */;
+}
+/**
+ * PaceBucketView is the milestones finished in one bucket (its local start
+ * date, YYYY-MM-DD). A bucket without one has zeros.
+ */
+export interface PaceBucketView {
+  bucket: string;
+  figures: PaceFiguresView;
+}
+/**
+ * PaceMilestoneView is a finished milestone: its merged issues, their merged
+ * production lines, and its times. Without recorded calls agentSec is left
+ * out.
+ */
+export interface PaceMilestoneView {
+  namespace: string;
+  project: string;
+  iid: number /* int64 */;
+  title: string;
+  finishedAt: string;
+  issues: number /* int64 */;
+  lines: number /* int64 */;
+  elapsedSec: number /* int64 */;
+  elapsedMinPer100: number /* float64 */;
+  agentSec?: number /* int64 */;
+}
+/**
+ * MetricsPaceView is the answer of GET /api/v1/metrics/pace: how long the
+ * milestones took that finished in the range of local dates in TZ, From to
+ * To inclusive, each once, whole, at its last merge. Buckets has one entry
+ * per bucket start of the range: days up to 14 days, weeks up to 180, months
+ * above. Previous is the period of equal length before From, left out when
+ * the history does not reach back to its start. Milestones are the latest 50.
+ * Unmeasured counts the finished milestones that are in no figure: without a
+ * run start, or without measured production lines. Partial counts those in the
+ * figures with a merge of which some files were not counted: with more
+ * lines, their time per 100 would be lower. The kind and engine filters do not apply, and research calls
+ * never count.
+ */
+export interface MetricsPaceView {
+  range: '7d' | '30d' | '90d' | 'month' | 'lastMonth' | '12m' | 'custom';
+  from: string;
+  to: string;
+  bucket: 'day' | 'week' | 'month';
+  tz: string;
+  buckets: PaceBucketView[];
+  totals: PaceFiguresView;
+  previous?: PaceFiguresView;
+  milestones: PaceMilestoneView[];
+  unmeasured: number /* int */;
+  partial: number /* int */;
 }
 
 //////////

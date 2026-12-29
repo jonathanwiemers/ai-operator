@@ -238,7 +238,7 @@ agent or the pilot about the problem, or your answer in your own words.
 - **[Lessons](lessons.md)** cite cases as evidence. A cause you solve again
   and again with the same hint becomes a proposal.
 - **The Metrics page** counts them under
-  [*Needed you*](budgets-and-spend.md#the-metrics-page).
+  [*Needed you*](metrics-page.md).
 
 A hint is cut to 2000 characters and kept as long as the rest of the history
 (`research.historyRetention` in the chart). The comment or Desk message it came

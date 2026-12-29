@@ -127,6 +127,13 @@ function usd(t: Pick<SpendTotals, 'costUSD' | 'costKnown'>): number {
   return t.costKnown && Number.isFinite(v) ? v : 0
 }
 
+// reachesBefore: the period of equal length before the range starts within the
+// history. Else the server's sums of it are too low to compare with.
+export function reachesBefore(v: Pick<CostsView, 'from' | 'to' | 'earliest'>): boolean {
+  const [from, to, earliest] = [v.from, v.to, v.earliest].map((d) => Date.parse(`${d}T00:00:00Z`)) as [number, number, number]
+  return from - (to - from) - 86_400_000 >= earliest
+}
+
 // costChange is the change of known cost against the previous period, in
 // percent; null when there is nothing to compare with: the previous known
 // cost is 0 or unknown, or this period's calls all have an unknown cost.
@@ -192,7 +199,7 @@ export function costKeyLabel(key: string): string {
   return key === '' ? 'before calls' : key
 }
 
-// breakdownLink is the route of a Where it goes row: the current filters
+// breakdownLink is the route of a Where it goes row: the Cost tab's current filters
 // with the row's key set as its dimension's filter, so a click filters the
 // whole page through the URL. Model rows have no filter (D366-P1), and
 // neither has the legacy key "" ("before calls") nor a key the filters would
@@ -207,7 +214,7 @@ export function breakdownLink(
   // The key must survive parseCostFilters, as a URL typed by hand would.
   const value = parseCostFilters({ [dimension]: key })[dimension]
   if (!value) return null
-  return { path: '/metrics', query: costFiltersQuery({ ...filters, [dimension]: value }) }
+  return { path: '/metrics', query: { ...costFiltersQuery({ ...filters, [dimension]: value }), tab: 'cost' } }
 }
 
 export type TopLevel = 'milestone' | 'issue' | 'run'

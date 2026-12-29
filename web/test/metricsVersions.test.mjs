@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { per100Label } from '../src/metrics.ts'
 import { perIssue } from '../src/metricsFlow.ts'
-import { versionIssues, versionKey, versionTables } from '../src/metricsVersions.ts'
+import { versionIssues, versionKey, versionProjects, versionTables } from '../src/metricsVersions.ts'
 
 const row = {
   project: 'team-a/shop', role: 'implement', version: '3f9a1c07be42',
@@ -15,24 +15,25 @@ const guide = { ...row, role: undefined, version: 'a81d5e90c6f3' }
 const keys = (t) => t.columns.map((c) => c.key)
 const figures = ['version', 'firstSeen', 'lastSeen', 'issues', 'reviews', 'blocking', 'fixes', 'per100']
 
-test('versionTables: prompts by project and role, guides by project', () => {
-  const [prompts, guides] = versionTables({ prompts: [row], guides: [guide] })
+test('versionTables: the prompts by role and the guides of one project', () => {
+  const other = { ...row, project: 'team-b/shop' }
+  const [prompts, guides] = versionTables({ prompts: [other, row], guides: [guide, { ...guide, project: 'team-b/shop' }] }, 'team-a/shop')
   assert.equal(prompts.title, 'Prompt versions')
-  assert.deepEqual(keys(prompts), ['project', 'role', ...figures])
+  assert.deepEqual(keys(prompts), ['role', ...figures])
   assert.deepEqual(prompts.rows, [row])
   assert.equal(guides.title, 'Guide versions')
-  assert.deepEqual(keys(guides), ['project', ...figures])
+  assert.deepEqual(keys(guides), figures)
   assert.deepEqual(guides.rows, [guide])
 })
 
-test('versionTables leaves out the project column with a project filter', () => {
-  const [prompts, guides] = versionTables({ prompts: [row], guides: [guide] }, 'team-a/shop')
-  assert.deepEqual(keys(prompts), ['role', ...figures])
-  assert.deepEqual(keys(guides), figures)
+test('versionTables keeps both tables without data', () => {
+  assert.deepEqual(versionTables({ prompts: [], guides: [] }, 'team-a/shop').map((t) => t.rows), [[], []])
 })
 
-test('versionTables keeps both tables without data', () => {
-  assert.deepEqual(versionTables({ prompts: [], guides: [] }).map((t) => t.rows), [[], []])
+test('versionProjects: each once, the newest version first', () => {
+  const newer = { ...guide, project: 'team-b/shop', firstSeen: '2026-11-05T08:00:00Z' }
+  assert.deepEqual(versionProjects({ prompts: [row], guides: [guide, newer] }), ['team-b/shop', 'team-a/shop'])
+  assert.deepEqual(versionProjects({ prompts: [], guides: [] }), [])
 })
 
 test('versionKey tells roles and projects with the same version apart', () => {

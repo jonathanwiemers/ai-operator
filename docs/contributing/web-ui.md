@@ -620,6 +620,14 @@ loads anyway.
   `web/vite.config.ts` marks these reads pure. If the route grows by about
   6 kB with a new Chart.js, check that its patterns still match. Merging
   repeated code hardly helps here, as gzip already folds it.
+  2026-12-29, the Metrics page in four tabs ([its
+  spec](../specs/metrics-tabs.spec.md)): 213.8 kB, up from 177.3. Most of
+  it is no new download: `RouteTabs`' `UNavigationMenu` and `UTooltip`, about
+  21 kB with what they share, are loaded by the shell on every page already,
+  but not in the initial set. The rest is `SwipeTabs`, the time figures and
+  the tiles. The figure counts all four tabs; *Cost*, *Speed* and *Quality*
+  are chunks that load when they open. The tabs need this, so the cap was
+  raised to 214 kB and the raise reported on the merge request.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -896,7 +904,8 @@ There are two filter kinds (decision 8 of
   at 375 and 1280 px that each toolbar sits below the tab row and does not
   overflow.
 - **Value filters** (project, kind, engine) are `USelectMenu`, single-select
-  with an *All* item and a search field. On the Metrics page they sit in one
+  with an *All* item and a search field. On the Metrics page the project is in
+  the header beside the range; kind and engine are on its *Cost* tab, in one
   wrapping row from 760 px; below, a *Filters (n)* button opens them in a
   `USlideover` from the bottom, `n` counting the filters not set to *All*
   (`activeFilters` in `metrics.ts`, plain *Filters* at 0). The range stays a
@@ -969,7 +978,9 @@ CSSOM (`element.style`), which `style-src 'self'` allows, so the CSP stays as
 it is. Libraries that inject styles (ApexCharts, unovis) are refused by that
 CSP, and ECharts is too large for the route budget (decision 7 of the Costs
 page spec). The chart SVGs elsewhere (context chart, sparkline, `ModelBar`, `LessonWeeks`)
-stay hand-drawn.
+stay hand-drawn, and so is `SparkLine.vue`, the small line in the Metrics
+page's tiles (`sparkPoints` in `chartData.ts`): it has no axes and is hidden
+from screen readers, as the tile's text has the figures.
 
 The wrappers are in `web/src/ui/charts/`, one per chart type, so the
 Chart.js options live in one place; a view passes them data shaped by
@@ -994,7 +1005,8 @@ Chart.js options live in one place; a view passes them data shaped by
   hover, the same options policy as `StackedBars.vue` (no animation, the
   tooltip per x value on hover and tap, fewer ticks below 760 px). A value
   `null` is no point. Used by *This month* with `cumulativeMonth` and
-  `monthSummary`.
+  `monthSummary`. With `points` every value has a point and the line goes on
+  over buckets without one: *Time to finish*, with `unit` minutes or hours.
 - `HorizontalBars.vue`: a `Bar` with `indexAxis: 'y'`, one value per row in
   its token colour, USD labels, the same options policy; a click on a bar
   with a link emits `select`. Used by *Where it goes* with `breakdownRows`.
@@ -1041,6 +1053,10 @@ stays selectable. Head and body cells are `px-3 py-1.5`; the head is
 
 A table with many columns sets `wide`: its rows stay cards up to the
 `desktop` width (1180 px), so it never scrolls sideways on a tablet.
+
+`top` shows only that many rows and a *Show all N* button (`data-list-all`) for
+the rest; the focus then moves to the first new row. It is for lists of a known, small size; a growing list uses
+[*Show older*](#scrolling-and-order).
 
 - `columns`: `{ key, label, class?, numeric? }`; `class` goes on the column's
   cells, `numeric` right-aligns header and cells from the tablet width up,
@@ -2688,67 +2704,110 @@ follow live changes. *Metrics across projects* above its drill-down opens
 the [Metrics page](#metrics-page) filtered to the project.
 ### Metrics page
 
-The user side is [The Metrics page](../guides/budgets-and-spend.md#the-metrics-page),
+The user side is [The Metrics page](../guides/metrics-page.md),
 [Lines of code](../guides/lines-of-code.md) and
 [Measure a prompt change](../guides/prompt-versions.md).
 
-*Metrics* (`/metrics`, `web/src/views/Metrics.vue`, its own chunk; it was
-the Costs page at `/costs`) shows what agents cost across every project you
-may see, and research when you may read it, from `GET /api/v1/costs`, with
-the sections below from `GET /api/v1/metrics/code`, `/metrics/flow`,
-`/metrics/pauses`, `/metrics/versions`, `/metrics/findings` and
-`/metrics/cases`. `/costs` redirects to `/metrics`
+*Metrics* (`/metrics`, `web/src/views/Metrics.vue`; it was the Costs page at
+`/costs`) shows what agents cost across every project you may see, and
+research when you may read it, how fast the work got done, and how often it
+needed someone. `/costs` redirects to `/metrics`
 with the same query and hash (`costsRedirect.ts`, a route without a name),
-so old links keep their filters. It is in the rail after *Overview*
-("cost, code, flow and pauses, across projects"), and so in the phone's
+so old links keep their filters. It is in the rail after *Overview*, and so in the phone's
 Projects sheet and the bottom bar. The entry shows with the research
 database (the `history` feature). The dashboard's *today* and *last 7 days*
 chips open it for the last 7 days. Without `?project=` it is the general
 view; a project stream's *Metrics* button (`data-project-metrics`) opens it
 with `?project=<namespace>/<name>`.
 
+**Tabs and sections** ([spec](../specs/metrics-tabs.spec.md)). `metricsTabs.ts`
+lists the four tabs and every section with its tab, its heading's `id` (the
+anchor), its title and more words to find it by. The page's *On this tab*
+links, the ⌘K entries (`searchItems.ts`) and the headings of the
+placeholders come from this list, so a new section starts with an entry
+there. A tab is a component (`MetricsOverviewTab.vue`, `MetricsCostTab.vue`,
+`MetricsSpeedTab.vue`, `MetricsQualityTab.vue`); all but *Overview* are
+chunks of their own.
+
+| Tab | Sections | Requests |
+| --- | --- | --- |
+| *Overview* | four tiles, *Time per 100 merged lines*, *Spend*, *Plan usage*, *Budgets* | `/costs`, `/metrics/pace`, `/metrics/flow`, `/metrics/cases` |
+| *Cost* | the KPI row, *Spend over time*, *Where it goes*, *This month*, *Most expensive*, *Tokens*, *Cost per 100 written lines* | `/costs`, `/costs/top`, `/costs/metrics` |
+| *Speed* | four tiles, *Time to finish*, *Latest milestones*, *Merged issues*, *Code*, *Pauses* | `/metrics/pace`, `/metrics/flow`, `/metrics/code`, `/metrics/pauses` |
+| *Quality* | five tiles, *Needed you*, *Review findings*, *Prompt versions*, *Context* | `/metrics/cases`, `/metrics/findings`, `/metrics/flow`, `/metrics/versions`, `/costs/metrics` |
+
+`?tab=` names the tab. Without it a section's anchor opens its tab,
+`group`, `kind` or `engine` open *Cost* (links from before the tabs), and
+anything else *Overview* (`metricsTab`). `useSectionLink.ts` scrolls to the
+section the hash names. It follows the section while parts above it still
+load, until you scroll yourself.
+
 The filters live in the URL, so a shared link shows the same page:
 `?range=` (`30d`, the default, `7d`, `90d`, `month`, `lastMonth`, `12m`) or
-`?from=&to=` (a custom range, `YYYY-MM-DD`, both), `?group=` (`project`,
-the default, `kind`, `model`, `engine`), `?project=<namespace>/<name>`,
+`?from=&to=` (a custom range, `YYYY-MM-DD`, both), `?project=<namespace>/<name>`,
+and for *Cost* `?group=` (`project`, the default, `kind`, `model`, `engine`),
 `?kind=` and `?engine=`. An unknown value counts as its default or no
 filter (`web/src/costs.ts`). Changing a filter replaces the query and
-reloads the figures, not the page. The range is a select beside *Download
-CSV*; the grouping and the value filters are a row from 760 px and a sheet
-behind *Filters (n)* below (see [Filters](#filters)). Days are the browser's time zone, which
+reloads the figures, not the page. The project and the range are selects in
+the header; the grouping, kind and engine are a row on *Cost* from 760 px and
+a sheet behind *Filters (n)* below (see [Filters](#filters)). The other tabs
+keep them in the URL but do not send them (`tabFilters`). Days are the
+browser's time zone, which
 is not in the URL: a shared link shows the same range in your own days.
 The project names come from the rail's list (`session.projects`), so the page
 does not load it. Until it is there, or when it fails, the filter shows *All
 projects* and the project of the URL.
 
-**How the parts load.** The page sends nine requests at once. Each is a
+**How the parts load.** A tab sends its requests at once. Each is a
 *part* (`metricsParts.ts`) with its state, its data and the filters the data
-was loaded with, and `MetricsPart.vue` shows it as soon as its answer is
-there, also before `/costs`:
+was loaded with. `MetricsPart.vue` (sections) and `MetricsTile.vue` (one
+tile) show it as soon as its answer is there:
 
-- *Order.* The sections never change their order: the tiles, *Spend over
-  time*, *This month*, *Where it goes* and *Tokens* (`/costs`), *Most
-  expensive*, *Cost per 100 written lines* and *Context* (one request),
-  *Prompt versions*, *Plan usage* and *Budgets* (`/costs` again), *Code*,
-  *Flow*, *Review findings*, *Needed you*, *Pauses*.
+- *Another tab.* A part that another tab loaded, or is loading, for the
+  same filters is not asked for again. A failed one is. Figures of other
+  filters are dropped when a tab opens (`dropOld`), as the tab may not even
+  show these filters.
 - *First load.* A part that is still loading holds its place: the section's
   heading, "Loading…" and a `USkeleton` of about its later height, hidden
-  from screen readers. A new section needs its heading and height there too.
-- *`/costs` decides the page.* *No calls* and the page's error replace every
-  part, also those that came first. Any other part that fails is left out.
-  *Download CSV* and the date line in the header belong to `/costs`.
+  from screen readers. A new section needs its height there too.
+- *Errors.* On *Overview* and *Cost*, `/costs` decides: *No calls* and the
+  page's error replace every part, also those that came first. On *Speed*
+  and *Quality* the page's error shows once every part has failed. Any other
+  part that fails says so under its headings.
+  *Download CSV* belongs to `/costs`, the date line in the header to the
+  first part that has its answer.
 - *Another range or filter.* The old figures stay, and the header says
   "Loading…" until every part has its answer or has failed. The line keeps
   room for the text that is not shown (`data-reserve`, an invisible
   `::after`), so it never changes its height at the end. A part whose new
   request fails loses its old figures. An answer to older filters is dropped.
-- *Old and new together.* While figures of different filters are on the page,
+- *Old and new together.* While figures of different filters are on the tab,
   the old ones are dimmed and have `aria-busy="true"` (`isOld`). Their text
   and links, Nuxt UI's too, take `--text-3`, which keeps its contrast, and
   only the charts fade; an opacity on the text would fail the axe check. A part's notes and
   links use the filters its data was loaded with, not those in the URL.
 
-The KPI row (two columns on phones, three on tablets, six on desktop):
+**Short lists.** `DataList` with `top` shows its first five rows and a
+*Show all N* button. `MetricsSwitch.vue` is the pill switch of a section, and
+`MetricsProjectPicker.vue` picks the one project *Prompt versions* and
+*Context* show while the page has no project filter. Neither is in the URL.
+
+**The tiles** (`metricsTiles.ts`) compare with the period of equal length
+before the range. Green means better and red worse: less cost, less time,
+fewer cases. Without history for that period (12 months, with a year's
+retention) they compare with nothing. A time within 5 % of the one before has no colour, and neither do
+more cost and more merged issues.
+
+*Time to finish* (`MetricsPace.vue`, `metricsPace.ts`, `getMetricsPace`):
+the elapsed time as a solid line and the time agents worked dashed, per 100
+merged production lines or as the median per milestone. A bucket without a
+finished milestone has no point; the table view has the milestones per
+bucket. Notes name a last week or month that still runs, and the finished
+milestones without a measurement. Agents that run at the same time are added
+up, so no text may call the gap between the lines waiting time. *Latest
+milestones* (`MetricsMilestones.vue`) lists the milestones of these figures.
+
+*Cost* starts with the KPI row (two columns on phones, three on tablets, six on desktop):
 
 - *Known cost* of the range, with the change against the period of equal
   length before it; no change when that period has no known cost or this
@@ -2814,8 +2873,8 @@ tokens are named (*N calls not metered*), never drawn as 0-token bars. A range
 that mixes token bases shows the basis note once, in this section.
 
 *Most expensive*: three lists (milestones, issues, runs), up to ten rows each,
-ranked by known cost in the range with the page's filters (`getCostsTop`; if
-it fails the section is left out). A row shows
+ranked by known cost in the range with the page's filters (`getCostsTop`), one at a time with a switch.
+A row shows
 its label, project, the kind for runs, and the known cost with *+N calls
 without cost* when some calls are unknown. A row with only unknown calls shows
 *n/a* or *not metered*, never $0.00. The label links into the Metrics drill-down
@@ -2824,28 +2883,25 @@ the milestone tab, an issue row to its issue, a run row to its task and run;
 a run without a milestone (research `research/<name>`, chat) opens the project
 tab with the scope query.
 
-*Cost per merged line* (`MetricsBreakdown.vue`) and *Context*
-(`MetricsContext.vue`): both from `getCostsMetrics` (if it fails, both
-sections are left out). The tables
+*Cost per 100 written lines* (`MetricsBreakdown.vue`) and, on *Quality*, *Context*
+(`MetricsContext.vue`): both from `getCostsMetrics`. The tables, one kind at
+a time with a switch
 (`metricsTables` in `metrics.ts`): one arm table per project with arms,
 titled with the project's experiment when it still has the arm, then by
 model, effort and step session. A `low` row is greyed out with the hint
 *fewer than 5 merged issues: too few to compare*; the cost per 100 lines
-carries the merged-issue count. The Context panel shows, per project, the
+carries the merged-issue count. The Context panel shows, for one project, the
 median base context per role and the top five tools by result tokens, as
 `DataList` tables, so both stack into cards on phones. The kind and engine
 filters do not apply, which the section's subtitle says when one is set.
 
 *Prompt versions* (`MetricsVersions.vue`, `metricsVersions.ts`,
-`getMetricsVersions`) comes after *Context* and is left out when its request
-fails. It has two `DataList` tables, prompt versions by project and role and
-guide versions by project, newest first by first seen as the server sends
-them. Each shows `PAGE_SIZE` rows, then *Show older*; a new answer (range or
-filter) starts again. The project column goes with a project filter. The
-tables are `wide`, so they stay cards below 1180 px. Per-issue figures are
+`getMetricsVersions`) has two `DataList` tables for one project: prompt
+versions by role, and guide versions, newest first by first seen as the
+server sends them. The tables are `wide`, so they stay cards below 1180 px.
+Per-issue figures are
 `—` without issues, the cost per 100 without lines; a `low` row is greyed
-out with `lowHint`. The section links the guide on the GitHub mirror and
-shows `metricsFilterNote` while Kind or Engine is set.
+out with `lowHint`. The section links the guide on the GitHub mirror.
 
 *Plan usage*: one card per engine with `EngineUsage.vue` (5 h and 7 day
 windows), the project the reading came from and its age (`RelTime`). It is
@@ -2861,31 +2917,29 @@ Unknown spend reads "unknown" with no bar, never $0. The first 10 show, *Show
 all* the rest; an empty state without budgets. Shown only: the page sets and
 enforces none. Live state, not bound to the range or the filters.
 
-*Code* (`MetricsCode.vue`, `metricsCode.ts`, `getMetricsCode`) and *Flow*
-(`MetricsFlow.vue`, `metricsFlow.ts`, `getMetricsFlow`) follow, before
-*Pauses*; each is left out when its request fails. Code draws the written
+*Merged issues* (`MetricsFlow.vue`, `metricsFlow.ts`, `getMetricsFlow`) and
+*Code* (`MetricsCode.vue`, `metricsCode.ts`, `getMetricsCode`) are side by
+side on a desktop. Code draws the written
 lines and the merged production lines (added plus deleted) per bucket side
 by side (`StackedBars` with `grouped`), tiles for written, merged by
 category and the cost per 100 merged production lines, and without a
 project filter a per-project table. Merged figures of a partial count read
 `≥`, the cost per 100 `≤`; it is `—` when the cost is unknown or there are no
 production lines, and its tile notes the measured issues ("2 of 3
-measured") and the cost's basis and unmetered notes. Flow draws the merged
+measured") and the cost's basis and unmetered notes. *Merged issues* draws the merged
 issues per bucket and tiles for the median wall and agent times
-(`durationShort`) and the review and fix calls per merged issue. Both show
-`metricsFilterNote` while Kind or Engine is set. The per-arm table above
-them is *Cost per 100 written lines*: its `mergedLines` are the implement
+(`durationShort`) and the review and fix calls per merged issue. The per-arm table on
+*Cost* is of written lines: its `mergedLines` are the implement
 calls' lines of merged issues, not the merged lines of Code.
 
 *Review findings* (`MetricsFindings.vue`, `metricsFindings.ts`,
-`getMetricsFindings`) comes after *Flow* and is left out when its request
-fails: a table of counts by project (without a project filter), reviewer and
-severity, all rows, and one of the 10 most frequent titles with their count
+`getMetricsFindings`): a table of counts by project (without a project filter), reviewer and
+severity, and one of the 10 most frequent titles with their count
 and milestones. Titles are untrusted agent text: rendered as text, and long
-ones wrap. It shows `metricsFilterNote` while Kind or Engine is set.
+ones wrap.
 
 *Needed you* (`MetricsCases.vue`, `metricsCases.ts`, `getMetricsCases`)
-comes right before *Pauses* and is left out when its request fails. Tiles
+and the tab's first tiles. The tiles
 show the cases an owner handled and that number per milestone with a merged
 issue (one decimal, `—` without one). The loose issues queue counts in the
 first only, so the second names the two figures it divides. A stacked chart
@@ -2893,17 +2947,16 @@ shows the cases per bucket by owner, pilot and operator, always all three.
 The table by kind counts closed cases, with the pilot's share; its labels
 are the pause card's, plus *blocked* and *stalled*. The last table has the 10
 most frequent causes an owner handled: untrusted text, rendered as text,
-long ones wrap. It shows `metricsFilterNote` while Kind or Engine is set.
+long ones wrap.
 
 *Pauses* (`MetricsPauses.vue`, `metricsPauses.ts`, `getMetricsPauses`)
-comes last and is left out when its request fails. It draws the pauses per
+draws the pauses per
 bucket stacked by kind and the paused hours per bucket, tiles for the
 pauses, paused time, mean time to resume and open now, tables by kind,
 resolver and via with the labels of the milestone's pause card
 (`pauseCard.ts`, `pauses.ts`), a per-project table without a project filter, and the ten
 longest pauses, each row linking to the milestone (`deskURL` of the
-API, `?tab=pilot`, which the Desk opens as the Cockpit). `pausesTruncatedNote` shows when the answer says `truncated`, and
-`metricsFilterNote` while Kind or Engine is set. The figures come from the
+API, `?tab=pilot`, which the Desk opens as the Cockpit). `pausesTruncatedNote` shows when the answer says `truncated`. The figures come from the
 `autopilot.paused` and `autopilot.resumed` events
 ([History](design.md#history)).
 
@@ -2941,37 +2994,30 @@ nothing else (`agent_calls`; only *Plan usage* and *Budgets* read live state):
   <date>*; no backfill, older research cost is only on the research page),
   and only for viewers who may read research: for others the calls of kind
   `research` are not in any figure, and the date is not shown.
-- *Buckets* follow the span: day up to 90 days, week (from Monday) up to
-  180, month above, in the viewer's time zone (`tz`, sent by the browser, so
+- *Buckets* follow the span: day up to 90 days (for the time figures 14),
+  week (from Monday) up to 180, month above, in the viewer's time zone (`tz`, sent by the browser, so
   a day edge is local midnight, also across a DST change).
 - *Retention.* Calls expire with `research.historyRetention` (a year by
   default); a range starts no earlier than today minus the retention (a named
   range is cut there, a custom `from` before it is refused).
-- *Chunk budget.* The `/costs` route chunk, Chart.js included, stays within
-  120 kB gzipped, checked by `npm run budget` ([Bundle budget](#bundle-budget)).
-  Final figure 117.1 kB; the initial bundle is 129.1 kB.
+- *Chunk budget.* See [Bundle budget](#bundle-budget).
 
-The e2e route cases `costs`, `costs-dark` and `costs-filtered` (`?range=90d&group=model&kind=implement`) at 375, 768 and 1280 px
-(`costs@<width>.png`, `costs-dark@<width>.png`) wait for both charts'
-canvases and check overflow and the CSP, `costs` is among the hit-area routes,
-`costs filters live in the URL, no reload@1280` checks that a filter change
-updates the URL and refetches without a reload, `metrics filters in a sheet
-on a phone@375` opens the sheet, picks a project and closes the sheet with
-back (`metrics-filters-sheet@375.png`), `metrics filters inline from 760
-px@1180` checks the one row and the menus' search, and `costs Spend over time
-legend, table and colours@375` and `@1280` check the canvas's summary, the
-legend's totals, the table view's figures and that the bars are drawn in the
-token colours of light and then dark. `costs This month legend and
-table@375` and `@1280` check the summary, the legend's month to date and
-same days with the change, the dashed swatch, the table's named columns
-and its last-month-only days, and that both lines are drawn.
-`metrics parts held back keep their place@<width>` holds back `/costs/top`
-and `/metrics/code` and compares the positions above them before and after,
-`metrics two quick range changes end with the second@<width>` checks a figure
-of every part and the dimmed one, both with axe in light and dark, `metrics
-no calls` and `metrics error replaces parts that came first@375` check what
-`/costs` decides, and `metrics loads the project list once@1280` counts the
-requests.
+The e2e route cases `metrics` (*Overview*), `metrics-cost`, `metrics-speed`,
+`metrics-quality`, `metrics-dark`, `metrics-speed-dark` and `metrics-filtered`
+(`?range=90d&group=model&kind=implement`, an old link that opens *Cost*) run
+at every width with the overflow, CSP and axe checks. `e2e/desk-metrics.spec.ts` has the page's own checks, among
+them:
+
+- `metrics tabs ask for their own figures`: which requests each tab sends;
+- `metrics sections are found by link and search`: an anchor, the links under
+  the tabs and ⌘K;
+- `metrics Time to finish and Latest milestones`;
+- `metrics part held back keeps its place`, `metrics two quick range changes
+  end with the second`, and `metrics no calls` and `metrics error replaces
+  parts that came first`: how the parts load, with axe in light and dark;
+- `metrics filters in a sheet on a phone` and `metrics filters inline from
+  760 px`;
+- one per section for its figures, legend, table view and colours.
 
 ### Research page
 

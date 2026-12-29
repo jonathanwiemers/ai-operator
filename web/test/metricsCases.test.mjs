@@ -1,7 +1,7 @@
 // Tests of src/metricsCases.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { caseCauseRows, caseKindLabel, caseKindRows, casesChart, caseTiles, hasCases } from '../src/metricsCases.ts'
+import { caseCauseRows, caseKindLabel, caseKindRows, casesChart, hasCases } from '../src/metricsCases.ts'
 
 const view = {
   range: '7d', from: '2026-11-09', to: '2026-11-10', bucket: 'day', tz: 'UTC',
@@ -20,13 +20,6 @@ const empty = { ...view, owner: 0, ownerInMilestones: 0, mergedMilestones: 0, ow
 
 test('caseKindLabel: the pause card\'s labels, blocked and stalled, else the kind', () => {
   assert.deepEqual(['ciRed', 'blocked', 'stalled', 'new'].map(caseKindLabel), ['CI is red', 'The issue is blocked', 'The run is stalled', 'new'])
-})
-
-test('caseTiles: one decimal per milestone, a dash without a milestone', () => {
-  assert.deepEqual(caseTiles(view).map((t) => [t.id, t.value, t.sub]), [['owner', '4', undefined], ['perMilestone', '1.5', '3 cases in 2 milestones with a merge']])
-  assert.equal(caseTiles({ ...view, ownerPerMilestone: 2 / 3 })[1].value, '0.7')
-  assert.equal(caseTiles({ ...view, ownerPerMilestone: 0 })[1].value, '0.0')
-  assert.equal(caseTiles(empty)[1].value, '—')
 })
 
 test('casesChart: owner, pilot and operator per bucket, a handler without cases too', () => {

@@ -339,7 +339,7 @@ test.describe('screen reader flows', () => {
 
     // Flow 4: read Metrics, including a chart as a table.
     test(`flow 4: read Metrics, including a chart as a table@${size.width}`, async ({ page, baseURL }) => {
-      const problems = await load(page, baseURL, 'metrics', size)
+      const problems = await load(page, baseURL, 'metrics-cost', size)
       await expect(page).toHaveTitle(`(${inbox.items.length}) Metrics · Desk`)
       await skipToMain(page)
       const spend = page.locator('[data-chart=spend]')

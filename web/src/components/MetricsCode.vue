@@ -2,19 +2,18 @@
 // Code (docs/contributing/web-ui.md, "Metrics page"; R14 of the milestone
 // "Desk: one Metrics page"): the written and merged production lines per
 // bucket, the range's tiles and, without a project filter, the merged
-// production lines and cost per 100 of each project. Kind and engine do not
-// apply.
+// production lines and cost per 100 of each project.
 import { computed } from 'vue'
 import type { MetricsCodeView } from '../generated/views'
 import { codeChart, codeProjectRows, codeTiles, type CodeProjectRow } from '../metricsCode'
-import { metricsFilterNote, pausesChartSummary } from '../metricsPauses'
+import { pausesChartSummary } from '../metricsPauses'
 import ChartLegend from '../ui/charts/ChartLegend.vue'
 import ChartTable from '../ui/charts/ChartTable.vue'
 import StackedBars from '../ui/charts/StackedBars.vue'
 import StatTile from './StatTile.vue'
 import DataList, { type DataListColumn } from '../ui/DataList.vue'
 
-const props = defineProps<{ code: MetricsCodeView; filtered: boolean; project?: string }>()
+const props = defineProps<{ code: MetricsCodeView; project?: string }>()
 
 const chart = computed(() => codeChart(props.code))
 const title = computed(() => `Written and merged production lines per ${props.code.bucket}`)
@@ -35,7 +34,6 @@ const projectKey = (r: CodeProjectRow) => r.project
       <h2 id="metrics-code">Code</h2>
       <span class="faint">Lines the agents wrote, and the lines merge requests merged, by category</span>
     </div>
-    <p v-if="filtered" class="faint mt-0 mb-2" data-metrics-filter-note>{{ metricsFilterNote }}</p>
 
     <div class="stat-tiles" data-code-tiles>
       <StatTile v-for="t in tiles" :key="t.id" :label="t.label" :value="t.value" :sub="t.note || undefined" :data-tile="t.id" />
@@ -50,7 +48,7 @@ const projectKey = (r: CodeProjectRow) => r.project
       </div>
       <div v-if="projects.length" class="min-w-0" data-code-table="project">
         <h3 class="m-0 pb-1 text-meta font-semibold">Per project</h3>
-        <DataList :columns="projectColumns" :rows="projects" :row-key="projectKey" />
+        <DataList :columns="projectColumns" :rows="projects" :row-key="projectKey" :top="5" />
       </div>
     </div>
   </section>

@@ -10,6 +10,7 @@ import UCommandPalette from '@nuxt/ui/components/CommandPalette.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import type { InputProps } from '@nuxt/ui'
 import { getMilestones, getSearch } from '../client'
+import { parseCostFilters } from '../costs'
 import { paletteGroups, searchQuery } from '../searchItems'
 import { paletteOpen } from '../searchPalette'
 import type { Feature, MilestoneRow, ProjectSummary, SearchResult } from '../generated/views'
@@ -53,6 +54,9 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 // Each open starts empty; this component stays mounted after the first.
 watch(paletteOpen, (v) => v || (term.value = ''))
 
+// Items are found by their hidden words too (Nuxt UI adds label and suffix).
+const fuse = { fuseOptions: { keys: ['words'] } }
+
 const groups = computed(() =>
   paletteGroups({
     projects: props.projects ?? [],
@@ -60,6 +64,7 @@ const groups = computed(() =>
     results: results.value,
     features: props.features ?? [],
     project: openProject.value,
+    metrics: route.name === 'metrics' ? parseCostFilters(route.query) : undefined,
   }),
 )
 </script>
@@ -76,6 +81,7 @@ const groups = computed(() =>
       <UCommandPalette
         v-model:search-term="term"
         :groups="groups"
+        :fuse="fuse"
         placeholder="Search projects, milestones, issues, !MR"
         :input="searchInput"
         :close="{ class: 'min-h-11 min-w-11 justify-center tablet:min-h-0 tablet:min-w-0' }"

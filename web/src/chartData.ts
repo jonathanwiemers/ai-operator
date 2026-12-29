@@ -161,8 +161,9 @@ export function formatUSD(usd: number): string {
 export const formatTokens = tokenCount
 
 // ChartUnit is what a chart's values are: known cost in USD, tokens, a
-// count (pauses) or hours. Count and hours charts have no unknown calls.
-export type ChartUnit = 'usd' | 'tokens' | 'count' | 'hours'
+// count (pauses), hours or minutes. Count and time charts have no unknown
+// calls.
+export type ChartUnit = 'usd' | 'tokens' | 'count' | 'hours' | 'minutes'
 
 // formatCount is a chart's whole count, thousands grouped ("1,234").
 export function formatCount(n: number): string {
@@ -172,6 +173,22 @@ export function formatCount(n: number): string {
 // formatHours is a chart's hours with at most one decimal ("2.5 h").
 export function formatHours(h: number): string {
   return `${(Number.isFinite(h) ? h : 0).toLocaleString('en-US', { maximumFractionDigits: 1 })} h`
+}
+
+// formatMinutes is a chart's minutes, with one decimal below 10 ("6.9 min").
+export function formatMinutes(m: number): string {
+  const v = Number.isFinite(m) ? m : 0
+  return `${v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 1 : 0 })} min`
+}
+
+// sparkPoints are the points of a sparkline in a box 100 wide and 24 high,
+// from 0 at the bottom to the largest value; "" with fewer than two values.
+export function sparkPoints(values: (number | null)[]): string {
+  const max = Math.max(0, ...values.map((v) => v ?? 0))
+  const step = values.length > 1 ? 100 / (values.length - 1) : 0
+  const round = (v: number) => Math.round(v * 10) / 10
+  const points = values.flatMap((v, i) => (v === null ? [] : [`${round(i * step)},${round(max > 0 ? 23 - (v / max) * 22 : 23)}`]))
+  return points.length > 1 ? points.join(' ') : ''
 }
 
 // unitFormat is the formatter of a chart unit.
@@ -185,11 +202,13 @@ export function unitFormat(unit: ChartUnit): (v: number) => string {
       return formatCount
     case 'hours':
       return formatHours
+    case 'minutes':
+      return formatMinutes
   }
 }
 
 // metered says whether a unit's charts mark calls of unknown cost or not
-// metered (cost and tokens); count and hours charts have none.
+// metered (cost and tokens); count and time charts have none.
 export function metered(unit: ChartUnit): boolean {
   return unit === 'usd' || unit === 'tokens'
 }

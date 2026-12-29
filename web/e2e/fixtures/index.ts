@@ -6,7 +6,7 @@ import { costs, costsMetrics, costsTop } from './costs'
 import { answerDecisions } from './decisions'
 import { doneMilestones, openMilestones, overview } from './overview'
 import { answerPlans, planAPI } from './plans'
-import { metricsCases, metricsCode, metricsFindings, metricsFlow, metricsPauses, metricsVersions } from './metrics'
+import { metricsCases, metricsCode, metricsFindings, metricsFlow, metricsPace, metricsPauses, metricsVersions } from './metrics'
 import { listProblems, problemThread, type ProblemsOpts } from './problems'
 import { inbox, projects, projectSets, researches } from './rail'
 import { researchAPI } from './research'
@@ -52,6 +52,7 @@ export const api: Record<string, Fixture> = {
   '/metrics/cases': metricsCases,
   '/metrics/code': metricsCode,
   '/metrics/flow': metricsFlow,
+  '/metrics/pace': metricsPace,
   '/metrics/pauses': metricsPauses,
   '/metrics/versions': metricsVersions,
   '/metrics/findings': metricsFindings,

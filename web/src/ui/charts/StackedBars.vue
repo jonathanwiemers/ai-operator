@@ -69,7 +69,7 @@ const data = computed<ChartData<'bar' | 'line'>>(() => {
 })
 
 // zeroLabel is a bucket's only tooltip line when nothing is in it.
-const zeroLabel: Record<ChartUnit, string> = { usd: 'No known cost', tokens: 'No metered tokens', count: 'None', hours: 'None' }
+const zeroLabel: Record<ChartUnit, string> = { usd: 'No known cost', tokens: 'No metered tokens', count: 'None', hours: 'None', minutes: 'None' }
 
 const isShare = (item: TooltipItem<'bar' | 'line'>) => item.dataset.yAxisID === 'share'
 

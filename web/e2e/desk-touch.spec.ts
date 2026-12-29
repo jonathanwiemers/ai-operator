@@ -48,7 +48,7 @@ test.describe('touch', () => {
 // tapped (hidden from assistive technology, transparent, or a disabled
 // checkbox of a markdown task list). A switch is measured by its row.
 // Exceptions are listed in hitAllowlist; a switch never is.
-const hitRoutes = ['overview', 'overview-dark', 'inbox', 'metrics', 'metrics-filtered', 'researches', 'research-new', 'task', 'task-logs', 'task-calls', 'stream-milestone-retrospective', 'stream-milestone-metrics', 'research', 'research-report', 'research-run']
+const hitRoutes = ['overview', 'overview-dark', 'inbox', 'metrics', 'metrics-cost', 'metrics-speed', 'metrics-quality', 'metrics-filtered', 'researches', 'research-new', 'task', 'task-logs', 'task-calls', 'stream-milestone-retrospective', 'stream-milestone-metrics', 'research', 'research-report', 'research-run']
 
 // "<route> <element as reported>" → why it may stay under 44 px.
 const hitAllowlist: Record<string, string> = {

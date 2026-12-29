@@ -45,43 +45,45 @@ In the order you need them for a milestone:
 14. [Read and revisit decisions](decisions.md): the Decisions tabs, search,
     the card, the chain of revisits and what Revisit does.
 15. [Budgets and spend](budgets-and-spend.md): what counts as spend, a monthly API credit, budgets
-    for a milestone and its issues, and the Metrics tab and Metrics page.
-16. [Cost levers](cost-levers.md): try fresh step sessions, a lower effort
+    for a milestone and its issues, and the Metrics tab.
+16. [The Metrics page](metrics-page.md): cost, speed and quality across
+    projects: what each tab shows, how long the work takes, and the export.
+17. [Cost levers](cost-levers.md): try fresh step sessions, a lower effort
     and a cheaper profile side by side in an experiment, and read the arm
     table and the Context panel.
-17. [Releases](releases.md): release points in the plan, `/agent release`,
+18. [Releases](releases.md): release points in the plan, `/agent release`,
     the final release, the sweep and the version format.
-18. [Cross-repo changes](cross-repo-changes.md): a change that spans a
+19. [Cross-repo changes](cross-repo-changes.md): a change that spans a
     companion repository, and how its merge request lands.
-19. [Watch from Kubernetes](watch-from-kubernetes.md): `kubectl` views of
+20. [Watch from Kubernetes](watch-from-kubernetes.md): `kubectl` views of
     projects and tasks, run logs, and what happens when an agent container
     or a pod is lost.
-20. [Research](research.md): news flashes and one-off reports, turning
+21. [Research](research.md): news flashes and one-off reports, turning
     research on, choosing agents, retention and troubleshooting.
-21. [Project sets](project-sets.md): one AgentProjectSet for a whole GitLab
+22. [Project sets](project-sets.md): one AgentProjectSet for a whole GitLab
     group, active and dormant projects, globs and the request budget.
-22. [Upgrade](upgrade.md): move to a new release, and what each release
+23. [Upgrade](upgrade.md): move to a new release, and what each release
     removed from manifests and Helm values.
-23. [Attach files to a plan](attach-files-to-a-plan.md): screenshots, PDFs and
+24. [Attach files to a plan](attach-files-to-a-plan.md): screenshots, PDFs and
     logs in a plan message, and where the files live.
-24. [Loose issues](loose-issues.md): a queue that runs and merges the issues
+25. [Loose issues](loose-issues.md): a queue that runs and merges the issues
     you pick without a milestone, what holds them and how flaky fixes join.
-25. [Lines of code](lines-of-code.md): the written and merged lines next to the
+26. [Lines of code](lines-of-code.md): the written and merged lines next to the
     cost.
-26. [Dependency updates](dependency-updates.md): assess Renovate merge
+27. [Dependency updates](dependency-updates.md): assess Renovate merge
     requests, the four verdicts, the Dependencies page and tab, Check now and
     `/agent renovate`, and project sets.
-27. [Web research](web-research.md): let the planner and the plan chat look
+28. [Web research](web-research.md): let the planner and the plan chat look
     things up on the web through a subagent, and what that risks.
-28. [Measure a prompt change](prompt-versions.md): compare how issues went
+29. [Measure a prompt change](prompt-versions.md): compare how issues went
     before and after you change a prompt or `CLAUDE.md`, and see what
     reviewers find most often.
-29. [Lessons](lessons.md): weekly proposals to improve prompts and house
+30. [Lessons](lessons.md): weekly proposals to improve prompts and house
     rules, their evidence, what *Accept* does, and before and after.
-30. [When you are needed](when-you-are-needed.md): the one message per problem,
+31. [When you are needed](when-you-are-needed.md): the one message per problem,
     when it comes and what it says, what stays quiet, what the pilot solves
     alone, answers taken when nobody answers, and how to turn it off.
-31. [Run jobs from your app](run-jobs-from-your-app.md): register another app,
+32. [Run jobs from your app](run-jobs-from-your-app.md): register another app,
     let it start small agent jobs through an API, and check the callback.
 
 ## Next

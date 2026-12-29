@@ -31,9 +31,13 @@ func TestMetricsFlow(t *testing.T) {
 		t.Fatalf("status %d", code)
 	}
 	// Only the viewer's project reaches the store, over the range; kind and
-	// engine do not apply and research is never added.
-	if len(fake.flowCalls) != 1 {
+	// engine do not apply and research is never added. The second query is
+	// the period before.
+	if len(fake.flowCalls) != 2 {
 		t.Fatalf("queries %d", len(fake.flowCalls))
+	}
+	if b, c := fake.flowCalls[1].q, fake.flowCalls[0].q; !b.To.Equal(c.From) || b.To.Sub(b.From) != c.To.Sub(c.From) || !slices.Equal(b.Projects, shopKey) {
+		t.Errorf("period before = %+v", b)
 	}
 	if c := fake.flowCalls[0]; !slices.Equal(c.q.Projects, shopKey) || c.q.Kind != "" || c.q.Engine != "" || c.q.ExcludeKinds != nil ||
 		c.q.To.Sub(c.q.From).Hours() != 7*24 || c.bucket != "day" {
@@ -47,17 +51,18 @@ func TestMetricsFlow(t *testing.T) {
 	sameJSON(t, v.Buckets[6], `{"bucket": "`+today+`", "merged": 3}`)
 	sameJSON(t, v.Totals, `{"mergedIssues": 3, "wallIssues": 2, "medianWallSec": 10800, "agentIssues": 3, "medianAgentSec": 1350,
 		"reviewCallsPerIssue": 1, "fixCallsPerIssue": 0.5}`)
+	sameJSON(t, v.Previous.MergedIssues, `3`)
 
 	// The project filter and a 90-day range by day in a zone; 12 months by
 	// month.
 	if code := env.get(t, "/api/v1/metrics/flow?range=90d&project=team-a/shop&tz=Europe/Berlin", &v); code != http.StatusOK {
 		t.Fatalf("project: status %d", code)
 	}
-	if c := fake.flowCalls[1]; !slices.Equal(c.q.Projects, shopKey) || c.q.Loc.String() != "Europe/Berlin" || c.bucket != "day" ||
+	if c := fake.flowCalls[2]; !slices.Equal(c.q.Projects, shopKey) || c.q.Loc.String() != "Europe/Berlin" || c.bucket != "day" ||
 		v.TZ != "Europe/Berlin" || len(v.Buckets) != 90 {
 		t.Errorf("90d: query %+v, %d buckets", c, len(v.Buckets))
 	}
-	if code := env.get(t, "/api/v1/metrics/flow?range=12m", &v); code != http.StatusOK || fake.flowCalls[2].bucket != "month" ||
+	if code := env.get(t, "/api/v1/metrics/flow?range=12m", &v); code != http.StatusOK || fake.flowCalls[4].bucket != "month" ||
 		len(v.Buckets) == 0 || v.Bucket != "month" {
 		t.Errorf("12m: status %d, bucket %s", code, v.Bucket)
 	}
@@ -75,8 +80,10 @@ func TestMetricsFlow(t *testing.T) {
 			t.Errorf("%s: status %d", path, code)
 		}
 	}
-	if len(fake.flowCalls) != 3 {
-		t.Errorf("queries %d, want 3", len(fake.flowCalls))
+	// Two each for the first ranges, one for 12m: the history does not reach
+	// back to the year before.
+	if len(fake.flowCalls) != 5 {
+		t.Errorf("queries %d, want 5", len(fake.flowCalls))
 	}
 
 	none, _ := costsEnv(t, true, "devs")

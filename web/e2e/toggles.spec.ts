@@ -300,7 +300,7 @@ test('Notifications dialog header clears the close button@375', async ({ page, b
 // apply to it.
 
 test('Metrics filter sheet header clears the close button@375', async ({ page, baseURL }, testInfo) => {
-  const problems = await phoneAt375(page, baseURL, '/metrics')
+  const problems = await phoneAt375(page, baseURL, '/metrics?tab=cost')
   await page.getByRole('button', { name: /^Filters/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Filters' })
   await expect(dialog).toBeVisible()
@@ -329,7 +329,8 @@ const pillRoutes: [string, string][] = [
   ['stream-milestone-lanes', '/projects/team-a/shop/milestones/14?tab=issues&view=lanes'],
   ['stream-project-decisions', '/projects/team-a/shop?tab=decisions'],
   ['stream-project-metrics', '/projects/team-a/shop?tab=metrics'],
-  ['metrics', '/metrics?range=30d&project=team-a/shop'],
+  ['metrics-cost', '/metrics?range=30d&project=team-a/shop&tab=cost'],
+  ['metrics-speed', '/metrics?range=30d&project=team-a/shop&tab=speed'],
   ['task-logs', '/projects/team-a/shop/tasks/shop-281-implement?tab=logs'],
 ]
 

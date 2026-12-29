@@ -1,11 +1,10 @@
 import type { CaseCauseView, MetricsCasesView } from './generated/views.ts'
-import { bucketLabel, formatCount, formatPercent, type StackedChart } from './chartData.ts'
-import { plural } from './format.ts'
+import { bucketLabel, formatPercent, type StackedChart } from './chartData.ts'
 import { pauseKindLabel } from './pauseCard.ts'
 import type { DataListColumn } from './ui/DataList.vue'
 
 // The Needed you section of the Metrics page: GET /api/v1/metrics/cases
-// shaped into the tiles, the chart and the tables. Pure: no Vue.
+// shaped into the chart and the tables. Pure: no Vue.
 
 // The kinds a case has beyond those of the pause card (pauseCard.ts).
 const caseKinds = new Map([
@@ -22,28 +21,6 @@ export function caseKindLabel(kind: string): string {
 // closed one.
 export function hasCases(v: MetricsCasesView): boolean {
   return v.kinds.length > 0 || v.buckets.some((b) => b.owner + b.pilot + b.operator > 0)
-}
-
-export interface CaseTile {
-  id: 'owner' | 'perMilestone'
-  label: string
-  value: string
-  sub?: string
-}
-
-// caseTiles are the cases an owner handled, in total and per milestone with
-// a merged issue ("—" without one), with the two figures the ratio is of.
-export function caseTiles(v: MetricsCasesView): CaseTile[] {
-  const per = v.ownerPerMilestone
-  return [
-    { id: 'owner', label: 'Cases you handled', value: formatCount(v.owner) },
-    {
-      id: 'perMilestone',
-      label: 'Per milestone',
-      value: per === undefined ? '—' : per.toFixed(1),
-      sub: per === undefined ? 'No milestone with a merge' : `${formatCount(v.ownerInMilestones)} ${plural(v.ownerInMilestones, 'case')} in ${formatCount(v.mergedMilestones)} ${plural(v.mergedMilestones, 'milestone')} with a merge`,
-    },
-  ]
 }
 
 // Who handled a case, in the stack's order. The three are always drawn, each

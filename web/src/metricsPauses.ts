@@ -8,10 +8,6 @@ import { pauseDuration, pausesSummary, type PauseResolverRow, type PauseViaRow }
 // the charts, tiles and tables. Kinds, resolvers and vias carry the labels
 // of the milestone's pause card (pauseCard.ts, pauses.ts). Pure: no Vue.
 
-// metricsFilterNote is what the Code, Flow and Pauses sections say while the
-// Kind or Engine filter is set (decision 8).
-export const metricsFilterNote = 'Kind and engine filter cost and tokens only'
-
 // pausesTruncatedNote is what the section says when the server read only the
 // newest pause events.
 export const pausesTruncatedNote = 'Counts only the newest 20000 pause events.'

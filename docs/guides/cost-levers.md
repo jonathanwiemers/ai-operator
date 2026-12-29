@@ -184,8 +184,8 @@ In this example the `sonnet` row is greyed out: it has only 3 merged issues.
 
 ## Read the Context panel
 
-The *Context* section of the Metrics page shows, per project, what fills an
-agent's context:
+The *Context* section of the Metrics page, on its *Quality* tab, shows for one
+project what fills an agent's context:
 
 - **Base context by role:** the median context of a fresh session's first
   turn, before the agent does anything. It holds the system prompt, the
@@ -231,8 +231,8 @@ no arm.
 
 ## Next
 
-- [Budgets and spend](budgets-and-spend.md#the-metrics-page): the rest of
-  the Metrics page, lines of code, and budgets.
+- [The Metrics page](metrics-page.md): its other figures.
+- [Budgets and spend](budgets-and-spend.md): what counts as spend, and budgets.
 - [Experiment](../reference/experiment.md): every field
   and rule of an experiment.
 - [Profiles](../reference/agents-and-models.md#profiles): how the planner

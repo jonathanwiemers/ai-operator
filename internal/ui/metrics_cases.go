@@ -44,8 +44,9 @@ type CaseCauseView struct {
 // MergedMilestones the milestones with an issue merged in the range, and
 // OwnerPerMilestone the ratio of the two, left out without such a milestone.
 // Buckets has one entry per bucket start of the range. Kinds are most cases
-// first, Causes the 10 most frequent across the projects, ties by text. The
-// kind and engine filters do not apply.
+// first, Causes the 10 most frequent across the projects, ties by text.
+// Previous has the same three counts of the period of equal length before
+// From, left out when the history does not reach back to its start. The kind and engine filters do not apply.
 type MetricsCasesView struct {
 	Range             string           `json:"range" tstype:"'7d' | '30d' | '90d' | 'month' | 'lastMonth' | '12m' | 'custom'"`
 	From              string           `json:"from"`
@@ -59,6 +60,14 @@ type MetricsCasesView struct {
 	Buckets           []CaseBucketView `json:"buckets"`
 	Kinds             []CaseKindView   `json:"kinds"`
 	Causes            []CaseCauseView  `json:"causes"`
+	Previous          *CaseTotalsView  `json:"previous,omitempty"`
+}
+
+// CaseTotalsView is a period's counts of MetricsCasesView.
+type CaseTotalsView struct {
+	Owner             int64 `json:"owner"`
+	OwnerInMilestones int64 `json:"ownerInMilestones"`
+	MergedMilestones  int64 `json:"mergedMilestones"`
 }
 
 // metricsCases answers how often an owner was needed over the viewer's
@@ -70,16 +79,27 @@ func (s *Server) metricsCases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Cases are no calls: only the range and the projects apply.
-	q := store.CostQuery{Projects: p.q.Projects, From: p.q.From, To: p.q.To, Loc: p.q.Loc}
+	q := rangeQuery(p)
 	cr, err := st.CasesInRange(r.Context(), q, p.bucket)
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, metricsCasesView(p, cr))
+	v := metricsCasesView(p, cr)
+	if bq, ok := periodBefore(p, q); ok {
+		before, err := st.CasesInRange(r.Context(), bq, p.bucket)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		totals := CaseTotalsView(before.Totals)
+		v.Previous = &totals
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
-// metricsCasesView turns the store's cases of p's range into the view.
+// metricsCasesView turns the store's cases of p's range into the view, without
+// the period before.
 func metricsCasesView(p costParams, cr store.CasesRange) MetricsCasesView {
 	t := cr.Totals
 	v := MetricsCasesView{

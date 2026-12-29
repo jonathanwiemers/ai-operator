@@ -1,5 +1,5 @@
 import type { SpendTotals } from '../../src/generated/store'
-import type { CaseBucketView, CodeBucketView, CodeTotalsView, MetricsCasesView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, PauseBucketView, VersionGroupView } from '../../src/generated/views'
+import type { CaseBucketView, CodeBucketView, CodeTotalsView, MetricsCasesView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPaceView, MetricsPausesView, MetricsVersionsView, PaceFiguresView, PaceMilestoneView, PauseBucketView, VersionGroupView } from '../../src/generated/views'
 import { now } from './clock'
 
 // GET /api/v1/metrics/pauses?range=&from=&to=&project=&tz=: the milestone's
@@ -186,7 +186,64 @@ export function metricsFlow(q: URLSearchParams): MetricsFlowView {
       reviewCallsPerIssue: 1.5,
       fixCallsPerIssue: one ? 0.5 : 0.71,
     },
+    previous: { mergedIssues: 4, wallIssues: 4, medianWallSec: 5 * 3600, agentIssues: 4, medianAgentSec: 3600, reviewCallsPerIssue: 1.8, fixCallsPerIssue: 0.75 },
   }
+}
+
+// GET /api/v1/metrics/pace: seven milestones of shop finished in the last 30
+// days by week, none in the second week; the newest has no measured call.
+// One more milestone without measured lines is in no figure.
+const pace = (milestones: number, elapsedMinPer100: number, agentMinPer100: number, hours: number, agentMilestones = milestones): PaceFiguresView => ({
+  milestones,
+  lines: milestones * 1800,
+  elapsedMinPer100,
+  medianElapsedSec: hours * 3600,
+  agentMilestones,
+  agentMinPer100,
+  medianAgentSec: agentMilestones ? hours * 1500 : 0,
+})
+const finished = (i: number, title: string, over: Partial<PaceMilestoneView> = {}): PaceMilestoneView => ({
+  ...shop,
+  iid: 13 - i,
+  title,
+  finishedAt: new Date(now.getTime() - (i * 4 + 1) * 86_400_000).toISOString(),
+  issues: 3 + (i % 3),
+  lines: 1200 + i * 310,
+  elapsedSec: (3 + i) * 3600,
+  elapsedMinPer100: ((3 + i) * 60) / (12 + i * 3.1),
+  agentSec: (2 + i) * 1800,
+  ...over,
+})
+const paceView: MetricsPaceView = {
+  range: '30d',
+  from: days[0]!,
+  to: days[days.length - 1]!,
+  bucket: 'week',
+  tz: 'UTC',
+  buckets: [
+    { bucket: '2026-10-12', figures: pace(2, 31, 9.4, 6.5) },
+    { bucket: '2026-10-19', figures: pace(0, 0, 0, 0) },
+    { bucket: '2026-10-26', figures: pace(2, 16, 6.2, 4) },
+    { bucket: '2026-11-02', figures: pace(2, 13.5, 5.1, 3.2) },
+    { bucket: '2026-11-09', figures: pace(1, 15, 0, 3, 0) },
+  ],
+  totals: pace(7, 17, 6.9, 3.5, 6),
+  previous: pace(4, 24.2, 7, 4.2),
+  milestones: [
+    finished(0, 'Refund receipts', { agentSec: undefined }),
+    finished(1, 'Guest checkout'),
+    finished(2, `Provider retries in ${'payments/providers/refunds/'.repeat(4)}retry`),
+    finished(3, 'Order export'),
+    finished(4, 'Search filters'),
+    finished(5, 'Mail templates'),
+    finished(6, 'Stock alerts'),
+  ],
+  unmeasured: 1,
+  partial: 0,
+}
+
+export function metricsPace(): MetricsPaceView {
+  return paceView
 }
 
 // GET /api/v1/metrics/versions: 23 prompt versions of shop, one a day back
@@ -272,6 +329,7 @@ const shopCases: MetricsCasesView = {
   ownerInMilestones: 4,
   mergedMilestones: 2,
   ownerPerMilestone: 2,
+  previous: { owner: 7, ownerInMilestones: 6, mergedMilestones: 2 },
   buckets: days.map((bucket) => ({ bucket, ...(handled[bucket] ?? { owner: 0, pilot: 0, operator: 0 }) })),
   kinds: [
     { kind: 'ciRed', closed: 6, pilot: 4, pilotShare: 4 / 6 },

@@ -6,13 +6,12 @@ import UEmpty from '@nuxt/ui/components/Empty.vue'
 // milestone "Desk: one Metrics page"): the milestone pauses that started in the
 // range, per bucket by kind and in paused hours, the totals, who and how
 // ended them, per project without a project filter, and the ten longest,
-// each opening its milestone's Cockpit. Kind and engine do not apply.
+// each opening its milestone's Cockpit.
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { MetricsPausesView } from '../generated/views'
 import {
   longPauseRows,
-  metricsFilterNote,
   pauseKindsChart,
   pausedHoursChart,
   pauseProjectRows,
@@ -31,7 +30,7 @@ import StackedBars from '../ui/charts/StackedBars.vue'
 import StatTile from './StatTile.vue'
 import DataList, { type DataListColumn } from '../ui/DataList.vue'
 
-const props = defineProps<{ pauses: MetricsPausesView; filtered: boolean; project?: string }>()
+const props = defineProps<{ pauses: MetricsPausesView; project?: string }>()
 
 const kinds = computed(() => pauseKindsChart(props.pauses))
 const kindsTitle = computed(() => `Pauses per ${props.pauses.bucket} by kind`)
@@ -85,7 +84,6 @@ const tableTitle = 'm-0 pb-1 text-meta font-semibold'
       <h2 id="metrics-pauses">Pauses</h2>
       <span class="faint">Milestone pauses that started in the range, open ones up to now</span>
     </div>
-    <p v-if="filtered" class="faint mt-0 mb-2" data-metrics-filter-note>{{ metricsFilterNote }}</p>
     <UAlert v-if="pauses.truncated" data-pauses-truncated :color="alertColor('neutral')" variant="subtle" class="mb-2" :description="pausesTruncatedNote" />
 
     <div class="stat-tiles" data-pauses-tiles>
@@ -94,16 +92,18 @@ const tableTitle = 'm-0 pb-1 text-meta font-semibold'
 
     <UEmpty v-if="!pauses.totals.count" icon="i-lucide-flag" title="No milestone paused in this range." size="sm" class="mt-3" data-pauses-empty />
     <div v-else class="mt-3 grid min-w-0 gap-3">
-      <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="pauses">
-        <h3 class="m-0 text-meta font-semibold">{{ kindsTitle }}</h3>
-        <StackedBars :chart="kinds" :summary="pausesChartSummary(kindsTitle, kinds, 'count')" unit="count" />
-        <ChartLegend :chart="kinds" unit="count" />
-        <ChartTable :chart="kinds" unit="count" :label="`${kindsTitle}, as a table`" />
-      </div>
-      <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="paused-hours">
-        <h3 class="m-0 text-meta font-semibold">{{ hoursTitle }}</h3>
-        <StackedBars :chart="hours" :summary="pausesChartSummary(hoursTitle, hours, 'hours')" unit="hours" />
-        <ChartTable :chart="hours" unit="hours" :label="`${hoursTitle}, as a table`" />
+      <div class="grid min-w-0 gap-3 desktop:grid-cols-2">
+        <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="pauses">
+          <h3 class="m-0 text-meta font-semibold">{{ kindsTitle }}</h3>
+          <StackedBars :chart="kinds" :summary="pausesChartSummary(kindsTitle, kinds, 'count')" unit="count" />
+          <ChartLegend :chart="kinds" unit="count" />
+          <ChartTable :chart="kinds" unit="count" :label="`${kindsTitle}, as a table`" />
+        </div>
+        <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4" data-chart="paused-hours">
+          <h3 class="m-0 text-meta font-semibold">{{ hoursTitle }}</h3>
+          <StackedBars :chart="hours" :summary="pausesChartSummary(hoursTitle, hours, 'hours')" unit="hours" />
+          <ChartTable :chart="hours" unit="hours" :label="`${hoursTitle}, as a table`" />
+        </div>
       </div>
 
       <div class="grid min-w-0 gap-3 tablet:grid-cols-3">
@@ -125,12 +125,12 @@ const tableTitle = 'm-0 pb-1 text-meta font-semibold'
 
       <div v-if="projects.length" :class="tableCard" data-pauses-table="project">
         <h3 :class="tableTitle">Per project</h3>
-        <DataList :columns="projectColumns" :rows="projects" :row-key="projectKey" />
+        <DataList :columns="projectColumns" :rows="projects" :row-key="projectKey" :top="5" />
       </div>
 
       <div v-if="longest.length" :class="tableCard" data-pauses-table="longest">
         <h3 :class="tableTitle">Longest pauses</h3>
-        <DataList :columns="longColumns" :rows="longest" :row-key="longKey">
+        <DataList :columns="longColumns" :rows="longest" :row-key="longKey" :top="5">
           <template #cell-milestone="{ row }">
             <RouterLink :to="row.to" :class="link" data-long-pause>{{ row.milestone }}</RouterLink>
           </template>

@@ -35,12 +35,13 @@ export const searchToolbarUi = { ...toolbarUi, right: `${toolbarUi.right} basis-
 // side (inset-y-1 is Nuxt UI's). Pills never shrink below their label, and
 // the switch may shrink in its toolbar: both change nothing where the pills
 // fit, as at 760 px and up; the rest is phone-only. The highlight casts no
-// shadow (the quiet look). The bundle budget left
+// shadow (the quiet look). The selected label is white: Nuxt UI's is 3.2:1 on
+// the red in dark, white is 5.4:1, as on primaryButton. The bundle budget left
 // no room for more phone classes. Checked in e2e/toggles.spec.ts.
 export const pillTabsUi = {
   root: 'min-w-0',
   list: 'max-tablet:overflow-x-auto max-tablet:p-0',
   indicator: 'shadow-none max-tablet:left-1 max-tablet:w-[calc(var(--reka-tabs-indicator-size)-8px)]',
-  trigger: 'shrink-0',
+  trigger: 'shrink-0 data-[state=active]:text-white',
   label: 'max-tablet:overflow-visible',
 }

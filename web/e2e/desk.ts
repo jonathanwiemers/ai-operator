@@ -84,20 +84,33 @@ export const taskReady: Record<TaskTab, string> = {
   calls: 'Agent calls',
 }
 
-// The Costs page has its figures and the Spend over time and This month canvases.
-export async function costsReady(page: Page): Promise<void> {
-  await expect(page.locator('main').getByText('Research counted since').first()).toBeVisible()
-  await expect(page.locator('[data-chart=spend] canvas[role=img]')).toBeVisible()
-  await expect(page.locator('[data-chart=month] canvas[role=img]')).toBeVisible()
-  await expect(page.locator('[data-chart=where] canvas[role=img]')).toBeVisible()
-  await expect(page.locator('[data-chart=tokens] canvas[role=img]')).toBeVisible()
-  await expect(page.locator('[data-costs-top] [data-top]')).toHaveCount(3)
-  await expect(page.locator('[data-costs-plan] [data-plan]')).toHaveCount(2)
-  await expect(page.locator('[data-costs-budgets] [data-budget]')).toHaveCount(3)
-  await expect(page.locator('[data-costs-metrics] [data-metrics-table]')).toHaveCount(5)
-  await expect(page.locator('[data-costs-context] [data-context-project]')).toHaveCount(2)
-  await expect(page.locator('[data-metrics-versions] [data-versions-table]')).toHaveCount(2)
-  await expect(page.locator('[data-metrics-findings] [data-findings-table]')).toHaveCount(2)
+// metricsReady waits until a tab of the Metrics page shows all its figures.
+export const metricsReady = {
+  async overview(page: Page) {
+    await expect(page.locator('[data-metrics-tiles] [data-stat-tile]')).toHaveCount(4)
+    await expect(page.locator('[data-chart=pace] canvas[role=img]')).toBeVisible()
+    await expect(page.locator('[data-chart=spend] canvas[role=img]')).toBeVisible()
+    await expect(page.locator('[data-costs-plan] [data-plan]')).toHaveCount(2)
+    await expect(page.locator('[data-costs-budgets] [data-budget]')).toHaveCount(3)
+  },
+  async cost(page: Page) {
+    await expect(page.locator('main').getByText('Research counted since').first()).toBeVisible()
+    for (const chart of ['spend', 'month', 'where', 'tokens']) await expect(page.locator(`[data-chart=${chart}] canvas[role=img]`)).toBeVisible()
+    await expect(page.locator('[data-costs-top] [data-top]')).toHaveCount(1)
+    await expect(page.locator('[data-costs-metrics] [data-metrics-table]')).toHaveCount(1)
+  },
+  async speed(page: Page) {
+    await expect(page.locator('[data-metrics-tiles] [data-stat-tile]')).toHaveCount(4)
+    for (const chart of ['pace', 'flow', 'code', 'pauses']) await expect(page.locator(`[data-chart=${chart}] canvas[role=img]`).first()).toBeVisible()
+    await expect(page.locator('[data-metrics-milestones] table')).toBeVisible()
+  },
+  async quality(page: Page) {
+    await expect(page.locator('[data-metrics-tiles] [data-stat-tile]')).toHaveCount(5)
+    await expect(page.locator('[data-chart=cases] canvas[role=img]')).toBeVisible()
+    await expect(page.locator('[data-metrics-findings] [data-findings-table]')).toHaveCount(2)
+    await expect(page.locator('[data-metrics-versions] [data-versions-table]')).toHaveCount(2)
+    await expect(page.locator('[data-costs-context] [data-context-project]')).toHaveCount(1)
+  },
 }
 
 // Every named route has a case here, with a variant per tab.
@@ -134,20 +147,33 @@ export const routes: Route[] = [
     path: '/inbox',
     ready: (page) => expect(page.getByText('Support refunds through the payment provider').first()).toBeVisible(),
   },
-  // The Costs page in light and dark, ready once Spend over time is drawn.
-  ...(['light', 'dark'] as const).map(
-    (scheme): Route => ({
-      name: scheme === 'light' ? 'metrics' : 'metrics-dark',
-      path: '/metrics?range=30d&project=team-a/shop',
-      colorScheme: scheme,
-      ready: costsReady,
+  // The Metrics page: Overview, and Speed for the chart in the dark tokens.
+  {
+    name: 'metrics',
+    path: '/metrics?range=30d&project=team-a/shop',
+    ready: metricsReady.overview,
+  },
+  ...(['cost', 'speed', 'quality'] as const).map(
+    (tab): Route => ({
+      name: `metrics-${tab}`,
+      path: `/metrics?range=30d&project=team-a/shop&tab=${tab}`,
+      ready: metricsReady[tab],
     }),
   ),
-  // Filters from the URL (R17): the fixture answers the same for any filter.
+  ...(['overview', 'speed'] as const).map(
+    (tab): Route => ({
+      name: tab === 'overview' ? 'metrics-dark' : 'metrics-speed-dark',
+      path: `/metrics?range=30d&project=team-a/shop&tab=${tab}`,
+      colorScheme: 'dark',
+      ready: metricsReady[tab],
+    }),
+  ),
+  // Filters from the URL (R17), a link from before the tabs: it opens Cost.
+  // The fixture answers the same for any filter.
   {
     name: 'metrics-filtered',
     path: '/metrics?range=90d&group=model&kind=implement',
-    ready: costsReady,
+    ready: metricsReady.cost,
   },
   // The project page's Cockpit tab (R15 of "Desk: the Cockpit", the second
   // tab since "Desk: Milestones and Issues first"): %14's pinned cards and

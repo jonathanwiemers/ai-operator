@@ -4,14 +4,15 @@
 // it; hidden, it is visually hidden only, so screen readers always reach the
 // values a canvas cannot give them. Without sum (a line chart's cumulative
 // values) there is no total column; a value null (no point) is "–".
+// notesLabel names the column of the chart's notes.
 import UButton from '@nuxt/ui/components/Button.vue'
 import { computed, ref } from 'vue'
 import { formatPercent, metered, unitFormat, unknownNote, type ChartUnit, type ChartView } from '../../chartData'
 import DataList, { type DataListColumn } from '../DataList.vue'
 
 const props = withDefaults(
-  defineProps<{ chart: ChartView; label: string; unit?: ChartUnit; rowLabel?: string; sum?: boolean }>(),
-  { unit: 'usd', rowLabel: 'Period', sum: true },
+  defineProps<{ chart: ChartView; label: string; unit?: ChartUnit; rowLabel?: string; sum?: boolean; notesLabel?: string }>(),
+  { unit: 'usd', rowLabel: 'Period', sum: true, notesLabel: '' },
 )
 
 const open = ref(false)
@@ -25,7 +26,7 @@ const columns = computed<DataListColumn[]>(() => [
   ...props.chart.series.map((s, i) => ({ key: `s${i}`, label: s.label, numeric: true })),
   ...(props.sum ? [{ key: 'total', label: 'Total', numeric: true, class: 'font-semibold' }] : []),
   // Count and hours charts have no calls of unknown cost: no column.
-  ...(metered(props.unit) || props.chart.notes ? [{ key: 'unknown', label: props.unit === 'tokens' ? 'Not metered' : 'Unknown cost' }] : []),
+  ...(metered(props.unit) || props.chart.notes ? [{ key: 'unknown', label: props.notesLabel || (props.unit === 'tokens' ? 'Not metered' : 'Unknown cost') }] : []),
 ])
 
 const allRows = computed(() =>

@@ -107,8 +107,8 @@ their own. Scheduled researches are managed with `kubectl`.
 ## Find your way
 
 - **The rail** on the left starts with [New plan](write-a-milestone.md#draft-it-in-the-desk)
-  (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, code, flow and pauses across
-  projects, see [The Metrics page](budgets-and-spend.md#the-metrics-page); old `/costs` links open it), *Plans*, your projects
+  (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, speed and quality across
+  projects, see [The Metrics page](metrics-page.md); old `/costs` links open it), *Plans*, your projects
   (running first, then by last activity; sets the same; each with a status dot, a needs-you count and active milestones),
   the researches, and how much of each [engine's](../concepts/glossary.md#engine) usage window is used, with
   when it resets (*resets 14:05*, *resets Tue 09:00*, or *reset* once past). It ends in the
@@ -116,7 +116,7 @@ their own. Scheduled researches are managed with `kubectl`.
 - **Breadcrumbs** lead back up from pages below the top level: *Overview* ›
   project › milestone › issue, *Plans* › project › plan, *Dependencies* › project › merge request; on a phone the first crumb leads back.
 - **Search**: ⌘K (macOS) or Ctrl+K opens the search from anywhere. It finds
-  projects, milestones, issues and merge requests, and pages such as the
+  projects, milestones, issues, merge requests, the figures of the Metrics page, and pages such as the
   Inbox, *Plans* or *Plan milestone*, which opens the project's *Plans* tab.
 - **Live**: every page updates by itself.
 - **Pages** share one header (status, title, main button, ⋯ menu, cost and

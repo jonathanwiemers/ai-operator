@@ -85,7 +85,7 @@ test.describe('landmarks and route focus', () => {
     const problems = await load(page, baseURL, overview, { width: 375, height: 812 })
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Metrics' }).click()
     await expect(page).toHaveURL(/\/metrics$/)
-    await expect(page.locator('main').getByText('Research counted since').first()).toBeVisible()
+    await expect(page.locator('main').getByText('Time per 100 merged lines').first()).toBeVisible()
     await landedOn(page)
     expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   })

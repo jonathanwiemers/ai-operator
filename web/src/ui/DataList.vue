@@ -4,8 +4,10 @@
 // it is a table. With `scroll` it stays a table at every width and scrolls
 // inside its own container, never the page; the container takes the
 // keyboard focus, so a keyboard scrolls it too (unless tabbable is false: a
-// copy for screen readers only, ChartTable.vue).
-import { computed } from 'vue'
+// copy for screen readers only, ChartTable.vue). With `top` it starts with
+// its first rows and a Show all button.
+import UButton from '@nuxt/ui/components/Button.vue'
+import { computed, nextTick, ref } from 'vue'
 
 export interface DataListColumn {
   key: string
@@ -25,6 +27,8 @@ const props = withDefaults(
     tabbable?: boolean
     // wide: many columns, so the rows stay cards up to the desktop width.
     wide?: boolean
+    // top: only so many rows until Show all.
+    top?: number
     // expanded: the rows that show the `detail` slot in a full-width row below.
     expanded?: (row: T) => boolean
   }>(),
@@ -33,6 +37,20 @@ const props = withDefaults(
 )
 
 defineSlots<Record<string, (props: { row: T }) => unknown>>()
+
+const all = ref(false)
+const shown = computed(() => (props.top && !all.value ? props.rows.slice(0, props.top) : props.rows))
+
+// The button goes with its click, so the focus moves to the first new row.
+const body = ref<HTMLTableSectionElement | null>(null)
+async function showAll() {
+  const first = shown.value.length
+  all.value = true
+  await nextTick()
+  const row = body.value?.rows[first]
+  row?.setAttribute('tabindex', '-1')
+  row?.focus({ preventScroll: true })
+}
 
 const stack = computed(() => !props.scroll)
 
@@ -84,8 +102,8 @@ const from = computed(() => tableFrom[props.wide ? 'desktop' : 'tablet'])
           </th>
         </tr>
       </thead>
-      <tbody :class="stack ? ['block', from.body] : ''">
-        <template v-for="row in rows" :key="rowKey(row)">
+      <tbody ref="body" :class="stack ? ['block', from.body] : ''">
+        <template v-for="row in shown" :key="rowKey(row)">
           <tr
             class="relative border-b border-(--border) last:border-b-0"
             :class="stack ? ['block px-3 py-2', from.row, from.pad] : ''"
@@ -123,5 +141,9 @@ const from = computed(() => tableFrom[props.wide ? 'desktop' : 'tablet'])
         </template>
       </tbody>
     </table>
+    <!-- The padding keeps the focus outline inside the scroller's clip. -->
+    <div v-if="shown.length < rows.length" class="p-1 pt-2">
+      <UButton color="neutral" variant="outline" size="sm" class="min-h-11 tablet:min-h-0" :label="`Show all ${rows.length}`" data-list-all @click="showAll" />
+    </div>
   </div>
 </template>

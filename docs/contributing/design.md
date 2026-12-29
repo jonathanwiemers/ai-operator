@@ -1325,7 +1325,7 @@ time range:
   the `checkpoint` events. Without it each of the two reads all events;
 * the Metrics page's merged, `companion.merged`, `autopilot.paused` and
   `autopilot.resumed` events (`CodeInRange`, `CasesInRange`, `FlowInRange`,
-  `PausesInRange`);
+  `PaceInRange`, `PausesInRange`);
 * the timeline's choice of issues (`TimelineEvents`).
 
 Queries for all events of a project, newest first, use

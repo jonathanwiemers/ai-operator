@@ -365,7 +365,7 @@ are in the [chart README](../../charts/ai-operator/README.md#plan).
 
 ## Costs at a glance
 
-![Metrics page with totals and a stacked daily spend chart per project](../assets/screenshots/costs.webp)
+![Overview of the Metrics page: cost, time, merged issues and how often you were needed, with a time and a spend chart](../assets/screenshots/costs.webp)
 
 - A cost chip on each project, milestone and task shows its cost and
   tokens, for example `$12.34 · 1.2M tok`. Hover it to split the tokens.

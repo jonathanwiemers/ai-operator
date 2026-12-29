@@ -27,7 +27,7 @@ know what happens [when runs go wrong](guides/when-runs-go-wrong.md), use
 turn on [notifications and install the Desk](guides/notifications.md),
 [order milestones and read the timeline](guides/milestone-order-and-timeline.md),
 [read and revisit decisions](guides/decisions.md) there,
-watch [budgets and spend](guides/budgets-and-spend.md) and
+watch [budgets and spend](guides/budgets-and-spend.md), [the Metrics page](guides/metrics-page.md) and
 [lines of code](guides/lines-of-code.md), try
 [cost levers](guides/cost-levers.md),
 [measure a prompt change](guides/prompt-versions.md), decide on weekly

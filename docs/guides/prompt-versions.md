@@ -69,8 +69,9 @@ What the figures count:
   the range.
 - *—* means there is nothing to count: no issue, or no written lines.
 
-Each table shows 20 rows; *Show older* adds 20 more. The section follows the
-range and the project filter. Kind and Engine do not apply.
+Each table shows 5 rows; *Show all* adds the rest. The section follows the
+range and the project filter. Without that filter it shows one project,
+which you pick there.
 
 ## Which version an issue counts for
 
@@ -132,7 +133,7 @@ outer spaces do not matter. Two wordings of one problem count as two titles.
   the fields on a task.
 - [Lessons](lessons.md): weekly proposals for such changes, with their
   evidence.
-- [The Metrics page](budgets-and-spend.md#the-metrics-page): its other
+- [The Metrics page](metrics-page.md): its other
   sections and filters.
 - [Agents and models](../reference/agents-and-models.md#roles): the
   `instructions` of each role.

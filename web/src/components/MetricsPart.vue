@@ -1,51 +1,60 @@
-<script setup lang="ts" generic="T">
+<script setup lang="ts" generic="K extends PartName">
 import USkeleton from '@nuxt/ui/components/Skeleton.vue'
-import { computed } from 'vue'
-import { isOld, type Part, type Parts } from '../metricsParts'
+import { computed, inject } from 'vue'
+import { isOld, partsKey, type Part, type PartData, type PartName } from '../metricsParts'
+import { sectionLabel, type SectionId } from '../metricsTabs'
 
 // One request's sections on the Metrics page (docs/contributing/web-ui.md,
 // "Metrics page"): until its first answer a placeholder per section, with the
-// section's heading and about its later height, then the slot with the data
-// and the filters it was loaded with. A failed part shows nothing. Figures of
-// older filters are dimmed while newer ones are on the page: their text takes
-// --text-3, which keeps its contrast, and only the charts fade.
+// section's heading, its anchor and about its later height, then the slot
+// with the data and the filters it was loaded with. A failed part says so
+// under its headings. Figures of older filters are dimmed while newer ones
+// are on the tab: their text takes --text-3, which keeps its contrast, and
+// only the charts fade.
 const props = defineProps<{
-  parts: Parts
-  part: Part<T>
-  // sections are the placeholders: heading and height classes.
-  sections: [title: string, height: string][]
-  tiles?: boolean
+  part: K
+  // sections are the placeholders: section and height classes.
+  sections?: [id: SectionId, height: string][]
+  // tiles is how many stat tiles come first.
+  tiles?: number
 }>()
 
-const old = computed(() => isOld(props.parts, props.part))
+const { parts, shown } = inject(partsKey)!
+const part = computed(() => parts[props.part] as Part<PartData[K]>)
+const old = computed(() => isOld(parts, shown.value, part.value))
 // Nuxt UI's --ui-text-* are resolved on :root, so they need their own
 // override. An alert's description is at 90% opacity, too little contrast here.
 const dimmed = [
   'text-(--text-3) [--link:var(--text-3)] [--text-2:var(--text-3)] [--text:var(--text-3)]',
   '[--ui-text:var(--text-3)] [--ui-text-highlighted:var(--text-3)] [--ui-text-muted:var(--text-3)] [--ui-text-toned:var(--text-3)]',
-  '[&_:is(canvas,i)]:opacity-40 [&_[data-slot=description]]:opacity-100',
+  '[&_:is(canvas,i,svg)]:opacity-40 [&_[data-slot=description]]:opacity-100',
 ]
-const filters = computed(() => props.part.filters!)
+const filters = computed(() => part.value.filters!)
 </script>
 
 <template>
-  <div
-    v-if="part.data"
-    :aria-busy="old || undefined"
-    :class="old && dimmed"
-  >
-    <slot :data="part.data" :filters="filters" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
+  <div v-if="part.data" class="min-w-0" :aria-busy="old || undefined" :class="old && dimmed">
+    <slot :data="(part.data as PartData[K])" :filters="filters" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
   </div>
-  <template v-else-if="part.state === 'loading'">
-    <div v-if="tiles" class="stat-tiles desktop:grid-cols-6" aria-busy="true">
-      <USkeleton v-for="n in 6" :key="n" class="h-24" aria-hidden="true" />
+  <div v-else class="min-w-0">
+    <div v-if="tiles && part.state === 'loading'" class="stat-tiles" aria-busy="true">
+      <USkeleton v-for="n in tiles" :key="n" class="h-30 tablet:h-24" aria-hidden="true" />
     </div>
-    <section v-for="[title, height] in sections" :key="title" class="section" :aria-label="title" aria-busy="true" data-metrics-loading>
+    <section
+      v-for="[id, height] in sections"
+      :key="id"
+      class="section"
+      :aria-labelledby="id"
+      :aria-busy="part.state === 'loading' || undefined"
+      :data-metrics-loading="part.state === 'loading' || undefined"
+      :data-metrics-failed="part.state === 'failed' || undefined"
+    >
       <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2>{{ title }}</h2>
-        <span class="faint">Loading…</span>
+        <h2 :id="id">{{ sectionLabel(id) }}</h2>
+        <span v-if="part.state === 'loading'" class="faint">Loading…</span>
       </div>
-      <USkeleton :class="height" aria-hidden="true" />
+      <USkeleton v-if="part.state === 'loading'" :class="height" aria-hidden="true" />
+      <p v-else class="faint m-0 py-2">These figures could not be loaded. Reload the page to try again.</p>
     </section>
-  </template>
+  </div>
 </template>

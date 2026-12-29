@@ -28,6 +28,8 @@ type fakeCosts struct {
 	pauses       store.PauseRange
 	flow         store.FlowRange
 	flowCalls    []costSeriesCall
+	pace         store.PaceRange
+	paceCalls    []costSeriesCall
 	versions     store.VersionMetrics
 	versionCalls []store.CostQuery
 	findings     store.FindingsRange

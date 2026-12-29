@@ -1,11 +1,15 @@
 // The ⌘K palette's groups, built from loaded data (no Vue, no fetching).
+import { parseCostFilters, type CostFilters } from './costs.ts'
+import { metricsQuery, metricsSections, metricsTabs, type MetricsSection } from './metricsTabs.ts'
 import type { Feature, MilestoneRow, ProjectSummary, SearchResult } from './generated/views'
 
 interface PaletteItem {
   label: string
   suffix?: string
   icon: string
-  to: { name: string; params?: Record<string, string | number>; query?: Record<string, string> }
+  to: { name: string; params?: Record<string, string | number>; query?: Record<string, string>; hash?: string }
+  // words are more words to find the item by, not shown.
+  words?: string
 }
 export interface PaletteGroup {
   id: string
@@ -27,6 +31,8 @@ export function paletteGroups(a: {
   features: Feature[]
   // project: the open project (route under /projects/…); Plan milestone needs it.
   project?: { namespace: string; name: string } | null
+  // metrics: the open Metrics page's filters; its sections keep them.
+  metrics?: CostFilters
 }): PaletteGroup[] {
   const has = (n: string) => a.features.some((f) => f.name === n)
   const pages: PaletteItem[] = [
@@ -79,5 +85,20 @@ export function paletteGroups(a: {
       })),
     },
     { id: 'pages', label: 'Pages', items: pages },
+    {
+      id: 'metrics',
+      label: 'Metrics',
+      items: has('history')
+        ? (metricsSections as readonly MetricsSection[])
+            .filter((s) => s.words)
+            .map((s) => ({
+              label: s.label,
+              suffix: metricsTabs.find((t) => t.id === s.tab)!.label,
+              icon: 'i-lucide-wallet',
+              words: s.words,
+              to: { name: 'metrics', query: metricsQuery(a.metrics ?? parseCostFilters({}), s.tab), hash: `#${s.id}` },
+            }))
+        : [],
+    },
   ]
 }

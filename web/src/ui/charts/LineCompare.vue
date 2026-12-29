@@ -9,7 +9,7 @@ import './register'
 import type { ChartData, ChartOptions } from 'chart.js'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { Line } from 'vue-chartjs'
-import { formatUSD, type ChartView } from '../../chartData'
+import { unitFormat, type ChartUnit, type ChartView } from '../../chartData'
 import { useChartColors } from './useChartColors'
 
 const props = withDefaults(
@@ -17,13 +17,18 @@ const props = withDefaults(
     chart: ChartView
     // summary is the canvas's aria-label (chartData.ts's monthSummary).
     summary: string
+    unit?: ChartUnit
+    // points marks every value and joins the line over buckets without one
+    // (few buckets, some empty); a cumulative line has neither.
+    points?: boolean
     // title prefixes a tooltip's label ("Day 12").
     title?: string
   }>(),
-  { title: '' },
+  { title: '', unit: 'usd' },
 )
 
 const colors = useChartColors()
+const format = computed(() => unitFormat(props.unit))
 const font = getComputedStyle(document.body).fontFamily
 
 // Fewer ticks below the tablet width (760 px, docs/contributing/design.md "Widths").
@@ -44,10 +49,10 @@ const data = computed<ChartData<'line'>>(() => ({
       backgroundColor: color,
       borderWidth: i === 0 ? 2.5 : 2,
       borderDash: s.dashed ? [6, 4] : [],
-      pointRadius: 0,
-      pointHoverRadius: 3,
+      pointRadius: props.points ? 3 : 0,
+      pointHoverRadius: props.points ? 4 : 3,
       pointHitRadius: 6,
-      spanGaps: false,
+      spanGaps: props.points,
       // The solid line is drawn over the dashed one.
       order: i === 0 ? 0 : 1,
     }
@@ -80,7 +85,7 @@ const options = computed<ChartOptions<'line'>>(() => {
         filter: (item) => item.parsed.y !== null && item.parsed.y !== undefined,
         callbacks: {
           title: (items) => (items[0] ? `${props.title}${items[0].label}` : ''),
-          label: (item) => ` ${item.dataset.label}: ${formatUSD(item.parsed.y ?? 0)}`,
+          label: (item) => ` ${item.dataset.label}: ${format.value(item.parsed.y ?? 0)}`,
           footer: (items) => (items[0] ? (props.chart.notes?.[items[0].dataIndex] ?? '') : ''),
         },
       },
@@ -95,7 +100,7 @@ const options = computed<ChartOptions<'line'>>(() => {
         beginAtZero: true,
         grid: { color: c.grid },
         border: { display: false },
-        ticks: { ...ticks, maxTicksLimit: phone.value ? 4 : 6, callback: (v) => formatUSD(Number(v)) },
+        ticks: { ...ticks, maxTicksLimit: phone.value ? 4 : 6, callback: (v) => format.value(Number(v)) },
       },
     },
   }

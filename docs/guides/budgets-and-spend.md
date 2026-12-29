@@ -10,7 +10,7 @@ page need the research database (see
 
 ## See the spend in the Desk
 
-![Metrics page with totals and a stacked daily spend chart per project](../assets/screenshots/costs.webp)
+![Overview of the Metrics page: cost, time, merged issues and how often you were needed, with a time and a spend chart](../assets/screenshots/costs.webp)
 
 - **Cost chips** on each project, milestone and task show the cost and the
   tokens, for example `$12.34 · 1.2M tok`.
@@ -19,7 +19,7 @@ page need the research database (see
 - **The Metrics page** (*Metrics* in the rail, or the dashboard's *today*
   and *last 7 days* chips) compares projects, kinds, models and engines over
   time, with the code, the flow and the pauses. See
-  [The Metrics page](#the-metrics-page).
+  [The Metrics page](metrics-page.md).
 - **Lines** in a milestone's *Issues* table, the milestone rows and a
   task's runs. See [Lines of code](lines-of-code.md).
 - **The Inbox** shows a budget prompt and an issue at 80 % of its budget.
@@ -276,100 +276,6 @@ the Metrics page for the project.
 Shares are of the known cost; when no row has one, of the tokens. Only
 milestones without an *old basis* or *mixed basis* mark compare on tokens.
 
-## The Metrics page
-
-The Metrics page (`/metrics`) shows cost, tokens, code, flow and pauses
-across every project you may see, and research cost when you may read it.
-It replaced the Costs page: an old `/costs` link opens `/metrics` with the
-same filters. The filters are in the address, so a link shows the same
-page, for example `/metrics?range=90d&group=model&kind=implement`:
-
-- **Range:** the last 30 days by default, 7 or 90 days, this month, last
-  month, 12 months, or your own dates. Days are your browser's.
-- **Group by:** project (the default), kind, model or engine.
-- **Filters:** project, kind and engine.
-
-Without a project filter, the page is the general view of all your
-projects. With one, `/metrics?project=namespace/name`, it is that
-project's metrics: the *Metrics* button on the project's stream opens it.
-
-At the top: the known cost of the range against the period before, month
-to date against the same days of last month, calls, metered tokens, the
-cache-read share, and the calls of unknown cost. Below them:
-
-- **Cost:**
-  - *Spend over time:* the known cost per day, week or month, one colour
-    per group key (the top six, then *Other*).
-  - *This month:* this month's running cost as a line, last month's dashed
-    next to it.
-  - *Where it goes:* the known cost by project, kind, model or engine. A
-    click on a project, kind or engine row filters the page.
-- **Tokens:** the tokens per bucket by type, with the cache-read share.
-- **Most expensive:** the top ten milestones, issues and runs of the range.
-  Each opens its place in the Metrics tab.
-- **Cost per 100 written lines:** the issues of the range by experiment arm
-  (per project, only when issues ran in an experiment), by model, by
-  effort and by step session. A row with fewer than 5 merged issues is
-  greyed out. How to read the tables is in [Cost levers](cost-levers.md).
-- **Context:** per project, the median base context per role (what a
-  fresh session holds before the agent starts) and the five tools whose
-  results put the most tokens into the context.
-- **Prompt versions:** how issues went under each version of a prompt and of
-  `CLAUDE.md`. See [Measure a prompt change](prompt-versions.md).
-- **Plan usage:** each engine's 5-hour and 7-day usage windows, live.
-- **Budgets:** the budgets of milestones still on autopilot and of their
-  issues, by share used, in the warning colour from 80 %. The page only
-  shows them; you set budgets as above.
-- **Code:** the written lines and the merged production lines per bucket
-  side by side, tiles for the written lines, the merged lines of each
-  category and the cost per 100 merged production lines, and without a
-  project filter the same per project. See [Lines of code](lines-of-code.md).
-- **Flow:** the issues merged in the range per bucket, the median wall
-  time (first run to merge), the median agent time (the sum of the issue's
-  call times), and the review and fix calls per merged issue.
-- **Review findings:** what [reviewers find](prompt-versions.md#see-what-reviewers-find) most.
-- **Needed you:** the [cases](../concepts/glossary.md#case) an owner handled, in total and per milestone with a merge, who handled them over time (owner, pilot, operator), the pilot's share by kind, and the 10 most frequent causes you handled. A falling number per milestone means you are [needed less](when-you-are-needed.md).
-- **Pauses:** see [Pauses on the Metrics page](#pauses-on-the-metrics-page).
-
-Prompt versions, Code, Flow, Review findings, Needed you and Pauses follow the range and the project filter only. While Kind or Engine is set, they say "Kind and engine filter cost and tokens only".
-
-*Download CSV* saves the series or the breakdowns of the current filters as
-a spreadsheet file. An unknown cost is an empty cell, never 0.
-
-**Limits of the figures.**
-
-- The cost is what the calls report or what the prices estimate, not an
-  invoice.
-- Calls without a cost are not in any cost figure or bar; they are counted
-  next to it. Unmetered calls are never drawn as zero-token bars.
-- A range that mixes old and new token bases says so once.
-- Research counts from its first stored call; older research cost is on the
-  research page only.
-- Calls expire with `research.historyRetention` (the default is in the
-  [chart values](../../charts/ai-operator/README.md#research)), so a range
-  starts no earlier than that.
-
-### Pauses on the Metrics page
-
-The *Pauses* section counts the [pauses](../concepts/glossary.md#pause) of
-your autopilot milestones that started in the range:
-
-- the pauses per bucket, stacked by kind, and the paused hours per bucket;
-- tiles: the number of pauses, the paused time, the mean time to resume,
-  and the pauses open now;
-- tables by kind (count and time), by who resolved them and by how they
-  ended;
-- without a project filter, the same per project;
-- the 10 longest pauses (project, milestone, kind, reason, length). Each
-  opens the milestone's Cockpit.
-
-A pause counts in the bucket where it started, with its full length; an
-open one counts up to now. A pause that started before the range is left
-out, even if it ended in it. Only milestone pauses count: an issue's
-[hold](../concepts/glossary.md#hold) is not recorded as a pause yet. The
-section reads at most the newest 20000 pause events; above that it says
-"Counts only the newest 20000 pause events."
-
 ## Lines of code
 
 The Desk shows the lines the agents wrote and merged next to the cost, see
@@ -387,6 +293,7 @@ call that followed it. How to run it is in
 
 ## Next
 
+- [The Metrics page](metrics-page.md): cost, speed and quality across projects.
 - [When autopilot pauses](pauses.md#budget): the `budget` pause and its
   ways out.
 - [Lines of code](lines-of-code.md): written and merged lines next to the cost.

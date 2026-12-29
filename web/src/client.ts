@@ -30,6 +30,7 @@ import type {
   MetricsCodeView,
   MetricsFindingsView,
   MetricsFlowView,
+  MetricsPaceView,
   MetricsPausesView,
   MetricsVersionsView,
   MetricsView,
@@ -605,6 +606,13 @@ export function getMetricsCode(params: CostsParams = {}): Promise<MetricsCodeVie
 
 export function getMetricsFlow(params: CostsParams = {}): Promise<MetricsFlowView> {
   return get<MetricsFlowView>(`/metrics/flow${costsQuery(params)}`)
+}
+
+// getMetricsPace: GET /metrics/pace, how long the milestones took that
+// finished in the same range, of the same projects (group, kind and engine
+// are ignored by the server).
+export function getMetricsPace(params: CostsParams = {}): Promise<MetricsPaceView> {
+  return get<MetricsPaceView>(`/metrics/pace${costsQuery(params)}`)
 }
 
 // getMetricsPauses: GET /metrics/pauses, the milestone pauses that started

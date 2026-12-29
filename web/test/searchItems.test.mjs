@@ -16,7 +16,7 @@ const by = (g, id) => g.find((x) => x.id === id)
 
 test('group order and per-kind labels and routes', () => {
   const g = paletteGroups(data)
-  assert.deepEqual(g.map((x) => x.label), ['Projects', 'Milestones', 'Issues & MRs', 'Pages'])
+  assert.deepEqual(g.map((x) => x.label), ['Projects', 'Milestones', 'Issues & MRs', 'Pages', 'Metrics'])
   assert.deepEqual(by(g, 'projects').items[0].to, { name: 'stream-project', params: { namespace: 'ns', name: 'app' } })
   const m = by(g, 'milestones').items[0]
   assert.equal(m.label, '%19 Refresh')
@@ -38,6 +38,19 @@ test('pages are gated by features', () => {
   const pages = (features) => by(paletteGroups({ ...data, features }), 'pages').items.map((x) => x.label)
   assert.deepEqual(pages([]), ['Inbox', 'Overview'])
   assert.deepEqual(pages([{ name: 'history' }, { name: 'research' }]), ['Inbox', 'Overview', 'Metrics', 'Research'])
+})
+
+test('the Metrics sections with the history feature, on their tab, keeping the open page\'s filters', () => {
+  const sections = (a) => by(paletteGroups({ ...data, ...a }), 'metrics').items
+  assert.deepEqual(sections({}), [])
+  const features = [{ name: 'history' }]
+  const pauses = (a) => sections({ features, ...a }).find((x) => x.label === 'Pauses')
+  assert.equal(pauses().suffix, 'Speed')
+  assert.match(pauses().words, /stuck/)
+  assert.deepEqual(pauses().to, { name: 'metrics', query: { tab: 'speed' }, hash: '#metrics-pauses' })
+  assert.deepEqual(pauses({ metrics: { range: '7d', group: 'project', project: 'ns/app' } }).to.query, { range: '7d', project: 'ns/app', tab: 'speed' })
+  // A tab's short form of another tab's section is not listed twice.
+  assert.equal(sections({ features }).filter((x) => /Spend/.test(x.label)).length, 1)
 })
 
 test('Plans is in Pages with the plans feature, Plan milestone also needs an open project', () => {

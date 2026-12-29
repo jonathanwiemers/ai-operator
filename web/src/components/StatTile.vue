@@ -18,8 +18,11 @@ const props = withDefaults(
     sub?: string
     to?: RouteLocationRaw
     warn?: boolean
+    // title is the tile's tooltip. Without the prop it would fall through to
+    // UCard, which prints a title as a heading.
+    title?: string
   }>(),
-  { value: undefined, delta: undefined, tone: 'neutral', sub: undefined, to: undefined },
+  { value: undefined, delta: undefined, tone: 'neutral', sub: undefined, to: undefined, title: undefined },
 )
 
 const toneClass = { up: 'text-(--tone-success-fg)', down: 'text-(--tone-danger-fg)', neutral: 'text-(--text-3)' }
@@ -31,7 +34,7 @@ const ui = computed(() => ({
 
 <template>
   <UCard variant="soft" :as="to ? RouterLink : 'div'" :to="to" :ui="ui" data-stat-tile>
-    <dl class="m-0 flex min-w-0 flex-col gap-1">
+    <dl class="m-0 flex min-w-0 flex-col gap-1" :title="title">
       <dt class="text-xs text-(--text-3)">{{ label }}</dt>
       <dd
         class="m-0 text-xl font-semibold tabular-nums [overflow-wrap:anywhere]"

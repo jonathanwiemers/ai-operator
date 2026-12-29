@@ -122,6 +122,7 @@ packages:
       - metrics_code.go
       - metrics_findings.go
       - metrics_flow.go
+      - metrics_pace.go
       - metrics_pauses.go
       - metrics_versions.go
       - milestone.go

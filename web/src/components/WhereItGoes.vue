@@ -2,18 +2,16 @@
 // Where it goes (docs/contributing/web-ui.md, "Metrics page"): known cost by project, kind,
 // model or engine as horizontal bars, top six plus Other, with a legend of
 // values and a table view. Each row of a project, kind or engine is a link
-// that filters the whole page (costs.ts's breakdownLink); a click on its bar
+// that filters the tab (costs.ts's breakdownLink); a click on its bar
 // does the same. Model rows and Other are not links.
-import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
-import UTabs from '@nuxt/ui/components/Tabs.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { breakdownRows, breakdownSummary, formatUSD, unknownNote, type BreakdownRow, type ChartToken, type ChartView } from '../chartData'
 import { costGroups, type CostFilters, type CostGroup } from '../costs'
 import type { CostsView } from '../generated/views'
-import { pillTabsUi, toolbarUi } from '../pageHeader'
 import ChartTable from '../ui/charts/ChartTable.vue'
 import HorizontalBars from '../ui/charts/HorizontalBars.vue'
+import MetricsSwitch from './MetricsSwitch.vue'
 
 const props = defineProps<{ data: CostsView; filters: CostFilters }>()
 const router = useRouter()
@@ -21,10 +19,6 @@ const router = useRouter()
 const dimension = ref<CostGroup>('project')
 // The dimension is a local switch (decision 8): UTabs pills.
 const dimensionItems = costGroups.map((g) => ({ value: g, label: g }))
-function setDimension(v: string | number) {
-  const g = costGroups.find((x) => x === v)
-  if (g) dimension.value = g
-}
 
 const source = computed(() => {
   const d = props.data
@@ -68,21 +62,7 @@ const keyOf = (r: BreakdownRow) => (r.key === '\u0000other' ? 'other' : r.key)
     </div>
     <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
       <!-- The section's toolbar (decision 3): what the bars break down by. -->
-      <UDashboardToolbar class="mb-0" :ui="toolbarUi" data-tab-toolbar>
-        <template #left>
-          <UTabs
-            :model-value="dimension"
-            :items="dimensionItems"
-            variant="pill"
-            size="sm"
-            :content="false"
-            :ui="pillTabsUi"
-            aria-label="Break down by"
-            data-where-dimension
-            @update:model-value="setDimension"
-          />
-        </template>
-      </UDashboardToolbar>
+      <MetricsSwitch v-model="dimension" :items="dimensionItems" label="Break down by" data-where-dimension />
       <HorizontalBars :rows="rows" :summary="summary" @select="open" />
       <ul class="m-0 flex list-none flex-col gap-1 p-0 text-xs" aria-label="Legend" data-chart-legend>
         <li v-for="r in rows" :key="r.key" class="flex min-w-0 items-baseline gap-1.5" :data-legend-key="keyOf(r)">

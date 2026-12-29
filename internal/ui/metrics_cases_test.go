@@ -30,7 +30,8 @@ func TestMetricsCases(t *testing.T) {
 		"owner": 0, "ownerInMilestones": 0, "mergedMilestones": 0, "buckets": [
 		{"bucket": "2026-09-10", "owner": 0, "pilot": 0, "operator": 0},
 		{"bucket": "2026-09-11", "owner": 0, "pilot": 0, "operator": 0},
-		{"bucket": "2026-09-12", "owner": 0, "pilot": 0, "operator": 0}], "kinds": [], "causes": []}`)
+		{"bucket": "2026-09-12", "owner": 0, "pilot": 0, "operator": 0}], "kinds": [], "causes": [],
+		"previous": {"owner": 0, "ownerInMilestones": 0, "mergedMilestones": 0}}`)
 
 	fake.cases = store.CasesRange{
 		Totals:  store.CaseTotals{Owner: 4, OwnerInMilestones: 3, MergedMilestones: 2},
@@ -50,11 +51,15 @@ func TestMetricsCases(t *testing.T) {
 		"kinds": [{"kind": "ciRed", "closed": 4, "pilot": 1, "pilotShare": 0.25},
 			{"kind": "question", "closed": 1, "pilot": 0, "pilotShare": 0}],
 		"causes": [{"kind": "ciRed", "cause": "CI of !7 is red", "count": 3, "milestones": 2},
-			{"kind": "question", "cause": "", "count": 1, "milestones": 0}]}`)
+			{"kind": "question", "cause": "", "count": 1, "milestones": 0}],
+		"previous": {"owner": 4, "ownerInMilestones": 3, "mergedMilestones": 2}}`)
 	// Only the viewer's project reaches the store, in the viewer's zone,
-	// without the kind and engine.
-	if len(fake.caseCalls) != 2 {
-		t.Fatalf("queries %d, want 2", len(fake.caseCalls))
+	// without the kind and engine: the range, then the days before it.
+	if len(fake.caseCalls) != 4 {
+		t.Fatalf("queries %d, want 4", len(fake.caseCalls))
+	}
+	if !fake.caseCalls[3].q.To.Equal(fake.caseCalls[2].q.From) {
+		t.Errorf("the period before ends %s, the range starts %s", fake.caseCalls[3].q.To, fake.caseCalls[2].q.From)
 	}
 	for i, c := range fake.caseCalls {
 		if !slices.Equal(c.q.Projects, shopKey) || c.q.Kind != "" || c.q.Engine != "" || c.bucket != "day" ||
@@ -72,7 +77,7 @@ func TestMetricsCases(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", query, code, want)
 		}
 	}
-	if len(fake.caseCalls) != 2 {
+	if len(fake.caseCalls) != 4 {
 		t.Errorf("refused requests reached the store: %d queries", len(fake.caseCalls))
 	}
 

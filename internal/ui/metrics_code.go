@@ -64,7 +64,7 @@ func (s *Server) metricsCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Lines are no cost: only the range and the projects apply.
-	q := store.CostQuery{Projects: p.q.Projects, From: p.q.From, To: p.q.To, Loc: p.q.Loc}
+	q := rangeQuery(p)
 	cr, err := st.CodeInRange(r.Context(), q, p.bucket)
 	if err != nil {
 		s.internalError(w, err)

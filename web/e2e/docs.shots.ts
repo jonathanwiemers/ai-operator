@@ -48,9 +48,10 @@ const shots: Shot[] = [
   },
   {
     name: 'costs',
-    path: '/costs?range=30d',
+    path: '/metrics?range=30d',
     ready: async (page) => {
-      await text('Research counted since')(page)
+      await expect(page.locator('[data-metrics-tiles] [data-stat-tile]')).toHaveCount(4)
+      await expect(page.locator('[data-chart=pace] canvas[role=img]')).toBeVisible()
       await expect(page.locator('[data-chart=spend] canvas[role=img]')).toBeVisible()
     },
   },
@@ -70,7 +71,7 @@ const shots: Shot[] = [
   // The Metrics page's value filters in the phone's Filters sheet.
   {
     name: 'metrics-filters',
-    path: '/metrics?range=30d',
+    path: '/metrics?range=30d&tab=cost',
     phone: true,
     ready: text('Research counted since'),
     open: openSheet((p) => p.locator('[data-filters-open]'), 'Filters'),

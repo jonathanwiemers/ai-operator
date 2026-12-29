@@ -16,11 +16,17 @@ export interface VersionTable {
   rows: VersionGroupView[]
 }
 
-// versionTables are the prompt versions by project and role and the guide
-// versions by project, without the project column when a project is picked.
-export function versionTables(v: MetricsVersionsView, project?: string): VersionTable[] {
+// versionProjects are the projects with a version, the one with the newest
+// version first.
+export function versionProjects(v: MetricsVersionsView): string[] {
+  const rows = [...v.prompts, ...v.guides].sort((a, b) => (a.firstSeen < b.firstSeen ? 1 : a.firstSeen > b.firstSeen ? -1 : 0))
+  return [...new Set(rows.map((r) => r.project))]
+}
+
+// versionTables are a project's prompt versions by role and its guide
+// versions.
+export function versionTables(v: MetricsVersionsView, project: string): VersionTable[] {
   const columns = (role: boolean): DataListColumn[] => [
-    ...(project ? [] : [{ key: 'project', label: 'Project' }]),
     ...(role ? [{ key: 'role', label: 'Role' }] : []),
     { key: 'version', label: 'Version' },
     { key: 'firstSeen', label: 'First seen' },
@@ -32,8 +38,8 @@ export function versionTables(v: MetricsVersionsView, project?: string): Version
     { key: 'per100', label: 'Per 100 written lines', numeric: true },
   ]
   return [
-    { id: 'prompts', title: 'Prompt versions', columns: columns(true), rows: v.prompts },
-    { id: 'guides', title: 'Guide versions', columns: columns(false), rows: v.guides },
+    { id: 'prompts', title: 'Prompt versions', columns: columns(true), rows: v.prompts.filter((r) => r.project === project) },
+    { id: 'guides', title: 'Guide versions', columns: columns(false), rows: v.guides.filter((r) => r.project === project) },
   ]
 }
 

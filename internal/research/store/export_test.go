@@ -127,6 +127,11 @@ func FlowQuery(q CostQuery, now time.Time) (string, []any) {
 	return flowSQL(q, now)
 }
 
+// PaceQuery is the SQL and arguments PaceInRange runs, for EXPLAIN tests.
+func PaceQuery(q CostQuery, now time.Time) (string, []any) {
+	return paceSQL(q, q.From, now)
+}
+
 // CodeQueries is the SQL and arguments of each statement CodeInRange runs,
 // for EXPLAIN tests.
 func CodeQueries(q CostQuery, bucket string) (sqls []string, args [][]any) {
