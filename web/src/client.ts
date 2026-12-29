@@ -22,6 +22,8 @@ import type {
   InboxResponse,
   IssueView,
   LessonAccepted,
+  JobDetail,
+  JobsView,
   LessonsView,
   LooseIssues,
   LooseOpen,
@@ -299,6 +301,18 @@ export function getLooseOpenIssues(namespace: string, name: string): Promise<Loo
 // the enabled projects, or of one (namespace/name).
 export function getDependencies(project?: string): Promise<DependenciesView> {
   return get<DependenciesView>(project ? `/dependencies?project=${encodeURIComponent(project)}` : '/dependencies')
+}
+
+// getJobs: GET /jobs, the apps that may start jobs and 20 of their jobs, newest
+// first, narrowed to a state and an app. before is next of the page before.
+export function getJobs(q: { state?: string; client?: string; before?: string }): Promise<JobsView> {
+  const params = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1]))
+  return get<JobsView>(params.size ? `/jobs?${params}` : '/jobs')
+}
+
+// getJob: GET /jobs/{uid}, one job with what its agent did.
+export function getJob(uid: string): Promise<JobDetail> {
+  return get<JobDetail>(`/jobs/${encodeURIComponent(uid)}`)
 }
 
 // getLessons: GET /lessons, a view of the lessons proposals of every project,

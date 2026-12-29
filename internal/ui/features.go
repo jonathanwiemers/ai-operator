@@ -35,6 +35,9 @@ const (
 	FeatureNameDependencies FeatureName = "dependencies"
 	// FeatureNameLessons: the Lessons page, while a database is configured.
 	FeatureNameLessons FeatureName = "lessons"
+	// FeatureNameJobs: the Jobs page, for a user who sees the project of an app
+	// that may start jobs.
+	FeatureNameJobs FeatureName = "jobs"
 )
 
 // FeaturesResponse is GET /api/v1/features.
@@ -68,6 +71,9 @@ func (s *Server) features(w http.ResponseWriter, r *http.Request) {
 		}
 		if on {
 			out = append(out, Feature{Name: FeatureNameDependencies})
+		}
+		if s.seesJobs(p) {
+			out = append(out, Feature{Name: FeatureNameJobs})
 		}
 		if s.cfg.Research.Enabled() {
 			out = append(out, Feature{Name: FeatureNameLessons})

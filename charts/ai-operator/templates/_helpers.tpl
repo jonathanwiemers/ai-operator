@@ -99,6 +99,13 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- $plan := .Values.plan -}}
 {{- $_ := set $cfg "plan" (dict "maxBudgetUSD" ($plan.maxBudgetUSD | toString) "maxBudgetUSDLimit" ($plan.maxBudgetUSDLimit | toString)) -}}
 {{- $_ := set $cfg "webPush" (dict "enabled" $ui.webPush.enabled "allowedHosts" $ui.webPush.allowedHosts) -}}
+{{- if .Values.jobs.enabled -}}
+{{- $clients := list -}}
+{{- range .Values.jobs.clients -}}
+{{- $clients = append $clients (dict "name" .name "project" (pick .project "namespace" "name") "maxConcurrent" (int .maxConcurrent)) -}}
+{{- end -}}
+{{- $_ := set $cfg "jobs" (dict "clients" $clients) -}}
+{{- end -}}
 {{- toYaml $cfg }}
 {{- end }}
 

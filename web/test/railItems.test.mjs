@@ -231,3 +231,10 @@ test('railItems: Lessons right after Dependencies, without a badge, only with th
   assert.equal(l.badge, undefined)
   assert.equal(find(railItems(input()), 'Lessons'), undefined)
 })
+
+test('railItems: Jobs right after Dependencies, only with the feature', () => {
+  const features = { ...all, dependencies: true, jobs: true, lessons: true }
+  assert.deepEqual(labels(railItems(input({ features }))[0]).slice(4), ['Dependencies', 'Jobs', 'Lessons'])
+  assert.equal(find(railItems(input({ path: '/jobs', features })), 'Jobs').active, true)
+  assert.equal(find(railItems(input()), 'Jobs'), undefined)
+})

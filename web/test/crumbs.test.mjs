@@ -55,6 +55,7 @@ test('all plans, and one plan under the Plans tab of its project', () => {
   assert.deepEqual(crumbsFor({ name: 'all-plans', params: {} }), [{ label: 'Plans' }])
   assert.deepEqual(crumbsFor({ name: 'dependencies', params: {} }), [{ label: 'Dependencies' }])
   assert.deepEqual(crumbsFor({ name: 'lessons', params: {} }), [{ label: 'Lessons' }])
+  assert.deepEqual(crumbsFor({ name: 'jobs', params: {} }), [{ label: 'Jobs' }])
   assert.deepEqual(crumbsFor({ name: 'plan-new', params: {} }), [{ label: 'Plans', to: { name: 'all-plans', params: {} } }, { label: 'New plan' }])
   assert.deepEqual(crumbsFor({ name: 'plans-list', params: at }), [overview, project, { label: 'Plans' }])
   const plansCrumb = { label: 'Plans', to: { name: 'all-plans', params: {} } }
@@ -156,7 +157,7 @@ test('isRouteName', () => {
 })
 
 test('top-level routes show no breadcrumb, every other route does', () => {
-  assert.deepEqual([...topLevelRoutes].sort(), ['all-plans', 'dependencies', 'inbox', 'lessons', 'metrics', 'not-found', 'overview', 'researches'])
+  assert.deepEqual([...topLevelRoutes].sort(), ['all-plans', 'dependencies', 'inbox', 'jobs', 'lessons', 'metrics', 'not-found', 'overview', 'researches'])
   for (const name of routeNames) assert.equal(showsBreadcrumb(name), !topLevelRoutes.has(name), name)
   for (const name of ['stream-project', 'stream-milestone', 'issue', 'task', 'plans', 'research-new', 'research', 'research-run']) {
     assert.ok(showsBreadcrumb(name), `${name}: no breadcrumb`)

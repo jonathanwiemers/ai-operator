@@ -628,6 +628,10 @@ loads anyway.
   the tiles. The figure counts all four tabs; *Cost*, *Speed* and *Quality*
   are chunks that load when they open. The tabs need this, so the cap was
   raised to 214 kB and the raise reported on the merge request.
+  2026-12-29, the Jobs page ([its spec](../specs/desk-jobs-page.spec.md)): 214.0
+  kB, a few bytes over the cap, up from 213.9. No code of the page is in this route: the
+  names of the shared chunks changed and compress about 0.1 kB worse. The cap
+  was raised to 214.1 kB and the raise reported on the merge request.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -3365,7 +3369,7 @@ the project. The `dependency` route
 lazy-loaded) is one Renovate merge request of the project's Dependencies
 task; like the `dependencies` page it is *Not found* without the
 `dependencies` feature. The top-level routes (`topLevelRoutes`: Overview, Inbox,
-Metrics, Plans at `/plans`, Dependencies, Lessons, the research list and *Not found*) show no
+Metrics, Plans at `/plans`, Dependencies, Jobs, Lessons, the research list and *Not found*) show no
 breadcrumb, since their page header already names them. Every crumb but the
 last links to that level's default tab, but the project crumb of a plan or
 a merge request, which opens the project's tab of that name; the
@@ -3675,6 +3679,27 @@ unit tests; `src/lessons.ts` has what they share.
   whose dialog was opened stay mounted (`acted`).
 - **Contrast.** Solid primary buttons take `primaryButton`
   (`src/badgeTone.ts`): Nuxt UI's label is under 4.5:1 in dark and on hover.
+
+### Jobs
+
+`/jobs` (`views/Jobs.vue`) lists the agent jobs that other apps started. It is
+*Not found* without the `jobs` feature. The words are in `src/jobs.ts`
+(unit-tested), a row is `JobItem.vue`, its details are `JobDetails.vue`, and the
+apps are `StatTile`s in `JobApps.vue`.
+
+- **The URL has everything:** `?state=`, `?client=` and the open row, `?job=<uid>`.
+  One row is open at a time, and another filter closes it. A linked job that the
+  list does not show stands above it, from the request for its details.
+- **Paging.** A live reload reads again all pages shown (`loadJobs`): a job that
+  ends moves from the cluster to the history, but stays one row.
+- **Unknown is not zero.** A job of unknown cost says *Cost unknown*, and an
+  app's sum names how many it lacks.
+- **Text.** Title, message and instructions come from another app or its agent:
+  plain text with `visible` of `src/lessons.ts`. For who is no owner the server
+  leaves them out, and the row is named after the app and the job's UID.
+- **Bundle.** The page uses neither `UCard` nor `UCollapsible` directly: that
+  splits chunks the Metrics route shares, which put it over its
+  [budget](#bundle-budget).
 
 ### Notifications
 

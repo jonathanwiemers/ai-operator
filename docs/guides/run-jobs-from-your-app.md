@@ -242,7 +242,9 @@ curl -sS http://localhost:8083/api/v1/jobs \
     "url": "https://paintbox.example.com/mcp",
     "token": "$MCP_TOKEN"
   },
-  "callbackUrl": "https://paintbox.example.com/jobs/callback"
+  "callbackUrl": "https://paintbox.example.com/jobs/callback",
+  "title": "Postcard: lighthouse",
+  "link": "https://paintbox.example.com/projects/4711"
 }
 JSON
 ```
@@ -257,6 +259,27 @@ curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8083/api/v
 The result is what the agent did with your tools; the API returns only the
 state and the cost. All fields and limits are in the
 [Jobs API](../reference/jobs-api.md).
+
+## See the jobs in the Desk
+
+The [Desk](desk.md) has a page *Jobs* for everybody who may see the project of
+a registered app. It has a card per app, with its running and waiting jobs and
+what they cost, and one list of all jobs, newest first. A row opens to the tools
+the agent used, the limits and the callback. When the last 3 jobs of an app
+failed, its card says so.
+
+- **Send a `title` and a `link`** with each job. Without a title the list says
+  *Paintbox job 0bd3ff71*. The link becomes *Open in Paintbox*.
+- **The texts are for owners.** Only the project's
+  [`looseIssues.ownerSubjects`](../reference/agentproject.md#speclooseissues) see
+  the title, the link, the messages and the instructions. Others see the app,
+  the state, the model, the times, the cost and the tools.
+- **The instructions are never stored.** Owners can read them until the job is
+  deleted, 24 hours after its end.
+- **The rest is kept** for `research.historyRetention` when you have the
+  [research database](../../charts/ai-operator/README.md#research), also the
+  title. Put no personal details into a title that you do not want there. Without
+  the database the page has only the jobs that still exist.
 
 ## Let a job search the web
 

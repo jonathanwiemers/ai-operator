@@ -10,6 +10,7 @@ export const routeNames = [
   'all-plans',
   'dependencies',
   'dependency',
+  'jobs',
   'lessons',
   'plan-new',
   'stream-project',

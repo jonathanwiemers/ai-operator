@@ -7,7 +7,7 @@ import { sameKey, type ResourceKey } from './resourceKey'
 
 // live tracks the server's event stream. Every burst of change events bumps
 // version; views reload what they show when it changes. kinds are the kinds
-// of the burst's events (project, task, research), null when changes may
+// of the burst's events (project, task, research, plan, job), null when changes may
 // have been missed. rail says whether the burst reloads the rail's lists: not
 // on the stream's first opening (joinBurst in reconnect.ts).
 export const live = reactive({

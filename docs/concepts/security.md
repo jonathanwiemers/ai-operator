@@ -350,6 +350,7 @@ agent [jobs](glossary.md#job) through an API
   audience counts like an access token. Tokens are never logged.
 - **Callbacks** go only to `https` hosts on the app's list, follow no redirect
   and are signed with the `callbackSecret`, never with the login token.
+- **In the Desk** only the project's owners see what an app or its agent wrote: title, link, messages and instructions. Others who may see the project get the state, model, times, cost and tools. Nobody is an owner without a login (`auth.mode: none`). The Desk can read jobs, but neither change them nor read their MCP tokens. The history keeps titles and messages for `research.historyRetention`, never instructions, tokens or full URLs.
 
 What is left to you:
 
@@ -395,6 +396,5 @@ tools itself and is only told to leave them to `web`. See [Web research](../guid
 - [Roles](roles.md): which agent does what.
 - [How it works](how-it-works.md): the flow from spec to release.
 - [Glossary](glossary.md): the terms on this page.
-- [The full threat model](../contributing/design.md#security), for
-  contributors and reviewers.
+- [The full threat model](../contributing/design.md#security), for contributors and reviewers.
 - [Reporting a vulnerability](../../SECURITY.md).

@@ -33,6 +33,8 @@ spec:
     url: https://paintbox.example.com/mcp
     tokenSecretRef: {name: lighthouse-mcp, key: token}
   callbackURL: https://paintbox.example.com/jobs/callback
+  title: "Postcard: lighthouse"
+  link: https://paintbox.example.com/projects/4711
 ```
 
 The operator runs jobs only with `jobs.enabled` in the chart. A job made with
@@ -75,6 +77,8 @@ default, `false`.
 | `mcp.tokenSecretRef` | yes | `{name, key}` of the Secret in the same namespace with the server's bearer token. |
 | `webSearch` | no | `true` also gives the agent web search. |
 | `callbackURL` | no | The `https` URL to call at the end. Its host must be in the client's `callbackHosts`. |
+| `title` | no | What people call the job on the Desk, at most 120 characters without control characters. The agent does not get it. |
+| `link` | no | The app's `https` page about the job, for the same place. |
 
 ## Cancel a job
 
@@ -98,6 +102,7 @@ app gets no callback and `GET` answers `404`.
 | `costUSD` | runner | The model spend. Missing when it is unknown, never 0 instead. |
 | `calls`, `engineUsage`, `usageLimits` | runner | The engine calls, the usage they saw and the limits they hit. |
 | `callsRecorded` | operator | The calls are in the history. |
+| `recorded` | operator | The ended job is in the history. |
 | `callback` | operator | `attempts`, `lastAttemptAt`, `deliveredAt`, and in `error` why the last attempt failed. `not sent: …` means that no attempt will be made. |
 
 ## Phases
@@ -118,9 +123,15 @@ does not hold them, but their usage counts for the project.
 
 The operator deletes a job 24 hours after its end, with its pod and the Secret
 the API made. A Secret you made yourself stays. So a finished job is no
-archive: the app has to store the outcome and the cost it needs. With the
-research database, the job's model calls stay in the project's usage and cost
-history, under the task `job/<client>/<name>`.
+archive: the app has to store the outcome and the cost it needs.
+
+With the research database, more stays for `research.historyRetention`:
+
+- the job as the Desk's [Jobs page](../guides/run-jobs-from-your-app.md#see-the-jobs-in-the-desk)
+  shows it, with its title, link and message, but never its instructions, its
+  token or a full MCP or callback URL;
+- its model calls, in the project's usage and cost history, under the task
+  `job/<client>/<name>`.
 
 ## Next
 

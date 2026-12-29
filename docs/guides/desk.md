@@ -108,7 +108,7 @@ their own. Scheduled researches are managed with `kubectl`.
 
 - **The rail** on the left starts with [New plan](write-a-milestone.md#draft-it-in-the-desk)
   (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, speed and quality across
-  projects, see [The Metrics page](metrics-page.md); old `/costs` links open it), *Plans*, your projects
+  projects, see [The Metrics page](metrics-page.md); old `/costs` links open it), *Plans*, [*Jobs*](run-jobs-from-your-app.md#see-the-jobs-in-the-desk) of other apps when one is registered, your projects
   (running first, then by last activity; sets the same; each with a status dot, a needs-you count and active milestones),
   the researches, and how much of each [engine's](../concepts/glossary.md#engine) usage window is used, with
   when it resets (*resets 14:05*, *resets Tue 09:00*, or *reset* once past). It ends in the

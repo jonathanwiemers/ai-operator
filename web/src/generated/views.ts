@@ -546,9 +546,14 @@ export const FeatureNameDependencies = "dependencies";
  */
 export const FeatureNameLessons = "lessons";
 /**
+ * FeatureNameJobs: the Jobs page, for a user who sees the project of an app
+ * that may start jobs.
+ */
+export const FeatureNameJobs = "jobs";
+/**
  * Features of the UI.
  */
-export type FeatureName = typeof FeatureNameFactory | typeof FeatureNameResearch | typeof FeatureNameHistory | typeof FeatureNameChat | typeof FeatureNamePlans | typeof FeatureNameDependencies | typeof FeatureNameLessons;
+export type FeatureName = typeof FeatureNameFactory | typeof FeatureNameResearch | typeof FeatureNameHistory | typeof FeatureNameChat | typeof FeatureNamePlans | typeof FeatureNameDependencies | typeof FeatureNameLessons | typeof FeatureNameJobs;
 /**
  * FeaturesResponse is GET /api/v1/features.
  */
@@ -712,6 +717,129 @@ export interface IssueView extends MilestoneIssueRow {
   milestoneTitle: string;
   stored?: boolean;
   webURL: string;
+}
+
+//////////
+// source: jobs.go
+
+/**
+ * JobsView is GET /api/v1/jobs: the jobs of other apps in the projects the
+ * caller may see, newest first.
+ */
+export interface JobsView {
+  /**
+   * Apps are the registered apps, sorted by name.
+   */
+  apps: JobApp[];
+  jobs: JobRow[];
+  /**
+   * Next is ?before= of the next page, absent on the last one.
+   */
+  next?: string;
+  /**
+   * History is on, off (no database: only jobs that still exist are listed)
+   * or down (the same, for now).
+   */
+  history: 'on' | 'off' | 'down';
+}
+/**
+ * JobApp is a registered app and what its jobs come to.
+ */
+export interface JobApp {
+  name: string;
+  /**
+   * Namespace and Project name the AgentProject its jobs use.
+   */
+  namespace: string;
+  project: string;
+  /**
+   * Slots is how many of its jobs run at once.
+   */
+  slots: number /* int */;
+  running: number /* int */;
+  waiting: number /* int */;
+  day: JobFigures;
+  /**
+   * Week is absent unless the history is on.
+   */
+  week?: JobFigures;
+  /**
+   * Failing: its last 3 ended jobs all failed.
+   */
+  failing: boolean;
+}
+/**
+ * JobFigures are the jobs created in the last 24 hours or 7 days.
+ */
+export interface JobFigures {
+  jobs: number /* int64 */;
+  costUSD: number /* float64 */;
+  /**
+   * CostUnknown counts ended jobs that ran and are not in CostUSD.
+   */
+  costUnknown: number /* int64 */;
+}
+/**
+ * JobRow is a job. Title, Link and Message are texts of the app or its agent:
+ * data, and left out unless Owner.
+ */
+export interface JobRow {
+  uid: string;
+  name: string;
+  client: string;
+  namespace: string;
+  project: string;
+  state: 'waiting' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  /**
+   * Owner: the caller is one of the project's looseIssues.ownerSubjects.
+   */
+  owner: boolean;
+  title?: string;
+  link?: string;
+  message?: string;
+  model: string;
+  /**
+   * CostUSD is absent while the cost is unknown.
+   */
+  costUSD?: number /* float64 */;
+  maxCostUSD: number /* float64 */;
+  timeoutSeconds: number /* int32 */;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+/**
+ * JobDetail is GET /api/v1/jobs/{uid}.
+ */
+export interface JobDetail extends JobRow {
+  engine?: string;
+  turns: number /* int32 */;
+  /**
+   * Tools are the tools the agent used, the most used first.
+   */
+  tools: JobTool[];
+  webSearch: boolean;
+  /**
+   * MCPHost is the host of the app's MCP server.
+   */
+  mcpHost: string;
+  /**
+   * Callback is absent for a job without a callback or that has not ended.
+   */
+  callback?: 'pending' | 'delivered' | 'failed';
+  /**
+   * CallbackError and Prompt are left out unless Owner. A prompt is never
+   * stored: it is there while the job exists, 24 hours after its end.
+   */
+  callbackError?: string;
+  prompt?: string;
+}
+/**
+ * JobTool is how often a job's agent used a tool.
+ */
+export interface JobTool {
+  name: string;
+  calls: number /* int64 */;
 }
 
 //////////

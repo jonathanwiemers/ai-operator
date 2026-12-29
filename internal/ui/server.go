@@ -75,6 +75,8 @@ type Server struct {
 	costReads costReader
 	// lessonReads reads the lessons' proposals instead of research (tests).
 	lessonReads lessonReader
+	// jobReads reads the ended jobs instead of research (tests).
+	jobReads jobReader
 	// estimateReads reads the estimates' history instead of research (tests).
 	estimateReads estimateReader
 	// decisionReads reads the stored decisions instead of research (tests).
@@ -193,6 +195,8 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/go", s.authed(s.dependencyAction("go"))},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/close", s.authed(s.dependencyAction("close"))},
 		{"POST /api/v1/projects/{namespace}/{name}/dependencies/{mr}/dismiss", s.authed(s.dependencyAction("dismiss"))},
+		{"GET /api/v1/jobs", s.authed(s.jobs)},
+		{"GET /api/v1/jobs/{uid}", s.authed(s.job)},
 		{"GET /api/v1/lessons", s.authed(s.lessons)},
 		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/accept", s.authed(s.acceptLesson)},
 		{"POST /api/v1/projects/{namespace}/{name}/lessons/{id}/dismiss", s.authed(s.dismissLesson)},

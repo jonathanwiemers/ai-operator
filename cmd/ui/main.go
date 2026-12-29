@@ -66,7 +66,7 @@ func main() {
 	}
 	ctx := ctrl.SetupSignalHandler()
 	hub := ui.NewHub()
-	if err := ui.Watch(ctx, c, hub, cfg.Research.Enabled(), cfg.ChatEnabled()); err != nil {
+	if err := ui.Watch(ctx, c, hub, cfg.Research.Enabled(), cfg.ChatEnabled(), len(cfg.Jobs.Clients) > 0); err != nil {
 		log.Error(err, "unable to watch resources")
 		os.Exit(1)
 	}

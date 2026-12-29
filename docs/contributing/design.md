@@ -273,7 +273,7 @@ operator copies those readings into the referenced project's status.
 An `AgentJob` has a flat status with three writers. The runner writes
 `outcome`, `costUSD`, `calls`, `engineUsage` and `usageLimits` once, and the
 job controller `phase`, `engine`, `startedAt`, `finishedAt` and
-`callsRecorded`; both set `message` and patch with an optimistic lock, so a
+`callsRecorded` and `recorded`; both set `message` and patch with an optimistic lock, so a
 cancel and a report never overwrite each other. The callback controller writes
 only `callback`. The spec is immutable (a CEL rule).
 
@@ -1222,6 +1222,20 @@ with key `job/<job UID>/<seq>`, task `job/<client>/<name>` and run 1. The
 job gets its final phase first; `status.callsRecorded` marks the write, which
 is tried again every 30 seconds. A finished job is deleted after 24 hours,
 also when its calls could not be written (the log says how many were lost).
+
+<a id="agent-jobs"></a>**Agent jobs.** `agent_jobs` has one row per ended AgentJob, by its UID: app,
+project, title, link, final phase and message, engine, model, MCP host, cost and
+limits, times and the callback's state. It has no instructions, no tokens and no
+full MCP or callback URL. The job controller writes it with the final phase set
+(`status.recorded` marks it, tried again like the calls) and once more right
+before it deletes the job: the cost of a cancelled job and the callback come
+later. The second write changes only message, cost and callback, and an unknown
+cost never replaces a known one. A failed write never keeps a job longer. The
+Desk (`internal/ui/jobs.go`) reads a job from the cluster while it exists and
+leaves its UID out of the query, so a job is never listed or counted twice; the
+tools of a deleted job come from its `agent_calls`. The texts of the app and its
+agent are removed on the server unless the caller is one of the project's
+`looseIssues.ownerSubjects`.
 
 **Lesson proposals.** `lesson_proposals` holds the proposals of the weekly
 lessons runs. The run, the table with its grants, the accept and the results

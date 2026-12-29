@@ -143,6 +143,9 @@ rights for it. On, it renders:
 - a Role and RoleBinding `<release>-jobs` in each client's project namespace,
   which let the operator create Secrets there (the jobs' MCP tokens), and
   `agentjobs` rules for the agent pods.
+- with `ui.enabled`, the name, project and `maxConcurrent` of each client in the
+  UI's configuration, and `get`/`list`/`watch` on `agentjobs` in its ClusterRole,
+  for the [Jobs page](../../docs/guides/run-jobs-from-your-app.md#see-the-jobs-in-the-desk).
 
 ```yaml
 agent:

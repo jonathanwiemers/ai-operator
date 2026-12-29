@@ -74,6 +74,7 @@ var (
 	_ milestoneLister       = (*store.Store)(nil)
 	_ spendReader           = (*store.Store)(nil)
 	_ lessonReader          = (*store.Store)(nil)
+	_ jobReader             = (*store.Store)(nil)
 )
 
 // projectCosts sets the costs of the project d and its milestones from

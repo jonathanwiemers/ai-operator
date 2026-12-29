@@ -55,12 +55,12 @@ export const server = (view: LooseIssues = looseIssues): Server => ({ view, need
 // fakeEvents scripts the event stream; __change sends a change event (sync).
 export const fakeEvents = (page: Page) =>
   page.addInitScript(() => {
-    const w = window as unknown as { __change: () => void; EventSource: unknown }
+    const w = window as unknown as { __change: (kind?: string) => void; EventSource: unknown }
     class FakeEventSource extends EventTarget {
       readyState = 0
       constructor() {
         super()
-        w.__change = () => this.dispatchEvent(new MessageEvent('change', { data: '{"kind":"task"}' }))
+        w.__change = (kind = 'task') => this.dispatchEvent(new MessageEvent('change', { data: JSON.stringify({ kind }) }))
         setTimeout(() => {
           this.readyState = 1
           this.dispatchEvent(new Event('open'))
@@ -145,7 +145,7 @@ export const showView = (page: Page, name: 'Queue' | 'Add issues' | 'Done' | 'Pi
 // row is the one element of an issue on the tab, whichever view and section it is in.
 // A row of Done has the anchor in a cell, one of the queue on itself.
 export const row = (page: Page, iid: number) => page.locator(`tr:has(#loose-${iid}), #loose-${iid}:not(tr *)`)
-export const sync = (page: Page) => page.evaluate(() => (window as unknown as { __change: () => void }).__change())
+export const sync = (page: Page, kind = 'task') => page.evaluate((k) => (window as unknown as { __change: (kind: string) => void }).__change(k), kind)
 // settled: the server has seen every request the page sent before.
 export const settled = (page: Page) => page.evaluate(() => fetch('/api/v1/me').then((r) => r.text()))
 export const toast = (page: Page, text: string) => page.locator('[data-slot="description"]', { hasText: text })

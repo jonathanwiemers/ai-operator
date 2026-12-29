@@ -20,6 +20,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/claims"
+	"github.com/jonathanwiemers/ai-operator/internal/jobs"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
@@ -60,6 +61,7 @@ type Config struct {
 	Research      ResearchConfig      `json:"research"`
 	Plan          PlanConfig          `json:"plan"`
 	WebPush       WebPushConfig       `json:"webPush"`
+	Jobs          JobsConfig          `json:"jobs"`
 
 	// Set from the environment.
 	SessionKey         string `json:"-"`
@@ -252,6 +254,21 @@ type Rule struct {
 	// Researches are namespace/name patterns like Projects. Empty matches
 	// every research.
 	Researches []string `json:"researches,omitempty"`
+}
+
+// JobsConfig names the apps that may start jobs, for the Jobs page. Without
+// one there is no such page and the UI may not read jobs.
+type JobsConfig struct {
+	Clients []JobClient `json:"clients,omitempty"`
+}
+
+// JobClient is what the page needs of a registered app: nothing about its
+// logins and Secrets.
+type JobClient struct {
+	Name string `json:"name"`
+	// Project is the AgentProject its jobs use.
+	Project       jobs.ObjectRef `json:"project"`
+	MaxConcurrent int            `json:"maxConcurrent"`
 }
 
 // Duration is a time.Duration that reads "12h" from YAML.

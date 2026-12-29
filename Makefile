@@ -165,6 +165,8 @@ helm-lint: ## Lint and render the chart.
 	test "$$($(HELM_JOBS) --show-only templates/jobs-rbac.yaml | grep -cF 'verbs: ["create"]')" = 2
 	test "$$($(HELM_JOBS) --show-only templates/jobs-rbac.yaml | grep -cF 'verbs:')" = 2
 	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system | grep -qE -- '--jobs-|name: jobs$$'
+	$(HELM_JOBS) -f hack/helm-ui-values.yaml --show-only templates/ui-rbac.yaml | grep -A1 -F 'resources: ["agentjobs"]' | grep -qF 'verbs: ["get", "list", "watch"]'
+	! $(HELM) template ai-operator $(CHART) --namespace ai-operator-system -f hack/helm-ui-values.yaml --show-only templates/ui-rbac.yaml | grep -q agentjobs
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set jobs.enabled=true 2>&1 | grep -qF 'jobs.clients needs at least one client'
 	$(HELM_JOBS) --set 'jobs.clients[0].name=null' 2>&1 | grep -qF 'jobs.clients[0].name is required'
 	$(HELM_JOBS) --set 'jobs.clients[1].name=paintbox' 2>&1 | grep -qF 'jobs.clients[paintbox]: the name is used by more than one client'

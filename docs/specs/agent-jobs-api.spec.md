@@ -133,7 +133,8 @@ into the cluster. At `67accf92` there was:
 
 ## Non-goals
 
-- A Desk page for jobs; `kubectl get agentjobs` is enough for now.
+- A Desk page for jobs; `kubectl get agentjobs` is enough for now. (Added later:
+  [Desk: a Jobs page](desk-jobs-page.spec.md).)
 - The registration of Paintbox in a cluster and a public route to the API: a
   separate change after the release.
 - Engines besides claude, streaming of agent output, a conversation that

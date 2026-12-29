@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/jobs"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
@@ -24,7 +26,7 @@ const secretMarker = "zq7"
 // routeValues fills a route pattern's wildcards with ns/p and its task,
 // milestone, issue, plan and draft.
 var routeValues = strings.NewReplacer("{namespace}", "ns", "{name}", "p", "{task}", "p-42-zq7",
-	"{iid}", "3", "{issue}", "42", "{id}", "1", "{plan}", "p-plan-zq7", "{key}", "1")
+	"{iid}", "3", "{issue}", "42", "{id}", "1", "{plan}", "p-plan-zq7", "{key}", "1", "{uid}", "uid-zq7")
 
 // routeBodies are bodies a write route would take, so a route without a
 // check gets past its validation and answers 2xx.
@@ -199,6 +201,31 @@ func (f *storeSpy) LessonRunCosts(_ context.Context, since map[store.ProjectKey]
 	return nil, nil
 }
 
+func (f *storeSpy) Jobs(_ context.Context, q store.JobQuery) ([]store.Job, error) {
+	f.ask(q.Projects...)
+	return nil, nil
+}
+
+// Job answers with an ended job of ns/p to everyone: the handler must hide it.
+func (f *storeSpy) Job(_ context.Context, uid string) (store.Job, error) {
+	return store.Job{UID: uid, Namespace: "ns", Project: "p", Client: "art", Name: "art-zq7", Title: "zq7 job"}, nil
+}
+
+func (f *storeSpy) JobCalls(_ context.Context, p store.ProjectKey, _, _ string) (store.JobCalls, error) {
+	f.ask(p)
+	return store.JobCalls{}, nil
+}
+
+func (f *storeSpy) JobSums(_ context.Context, p store.ProjectKey, _ string, _ time.Time, _ []string) (store.JobSums, error) {
+	f.ask(p)
+	return store.JobSums{}, nil
+}
+
+func (f *storeSpy) LastJobEnds(_ context.Context, p store.ProjectKey, _ string, _ int, _ []string) ([]store.JobEnd, error) {
+	f.ask(p)
+	return nil, nil
+}
+
 // secretObjects are the project ns/p with a milestone, an issue task, a plan
 // of the user's, and a set whose name the user may see but whose child ns/p
 // they may not.
@@ -224,6 +251,8 @@ func secretObjects() []client.Object {
 		&aiv1.AgentPlan{Namespace: "ns", Name: "p-plan-zq7",
 			Spec:   aiv1.AgentPlanSpec{ProjectRef: "p", Title: "zq7 plan", CreatedBy: "ada@example.com"},
 			Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanIdle, Drafts: []aiv1.PlanDraft{{Key: 1, Draft: "# zq7"}}}},
+		&aiv1.AgentJob{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "art-live-zq7", UID: "live-zq7"},
+			Spec: aiv1.AgentJobSpec{ProjectRef: "p", Client: "art", Prompt: "zq7 prompt", Title: "zq7 job"}},
 		&aiv1.AgentProjectSet{Namespace: "ns", Name: "visible",
 			Status: aiv1.AgentProjectSetStatus{Projects: []aiv1.ProjectSetProjectStatus{
 				{Path: "acme/zq7", State: aiv1.ProjectSetActive, Child: "p"}}}},
@@ -244,6 +273,9 @@ func noGrantEnv(t *testing.T) (*testEnv, *storeSpy) {
 	))
 	cfg.Research.Namespace, cfg.Research.AllowCreate = "ns", true
 	cfg.GitLab = GitLabConfig{URL: "https://gitlab.example.com", ClientID: "gitlab-client"}
+	// One app per project, so the page is on and has an app to hide.
+	cfg.Jobs.Clients = []JobClient{{Name: "art-zq7", Project: jobs.ObjectRef{Namespace: "ns", Name: "p"}, MaxConcurrent: 1},
+		{Name: "open", Project: jobs.ObjectRef{Namespace: "ns", Name: "visible"}, MaxConcurrent: 1}}
 	env := newTestEnv(t, cfg)
 	for _, o := range secretObjects() {
 		if err := env.reader.Create(context.Background(), o); err != nil {
@@ -253,7 +285,7 @@ func noGrantEnv(t *testing.T) (*testEnv, *storeSpy) {
 	spy := &storeSpy{}
 	s := env.server
 	s.costReads, s.milestoneRows, s.overviewSpend, s.milestoneDetails, s.pauses = spy, spy, spy, spy, spy
-	s.retroSpend, s.decisionReads, s.estimateReads, s.planDecisionReads, s.lessonReads = spy, spy, spy, spy, spy
+	s.retroSpend, s.decisionReads, s.estimateReads, s.planDecisionReads, s.lessonReads, s.jobReads = spy, spy, spy, spy, spy, spy
 	s.SetResearchWriter(env.reader)
 	s.SetLogSource(fakeLogs{"ns/p-42-zq7/runner": "zq7 log\n", "ns/p-42-zq7/agent": "zq7 log\n"})
 	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}

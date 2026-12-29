@@ -1,6 +1,6 @@
 # Desk: a Jobs page shows what other apps let the agents do
 
-Status: draft, waiting for the maintainer's approval. Changes on the way go
+Status: approved by the maintainer on 2026-12-29. Changes on the way go
 into the [Steering log](#steering-log). When this file and the docs disagree,
 the docs win.
 
@@ -194,10 +194,17 @@ this spec is approved.
 
 | Release | Merge request | Status |
 |---------|---------------|--------|
-| 1. The page | ai-operator: R1 to R6 with this spec | not started |
+| 1. The page | ai-operator: R1 to R6 with this spec | in review |
 | Title and link | Art: R7, after release 1 is live | not started |
 | 2. Cancel | ai-operator: R8 and R9, split off because it adds a right to change jobs | not started |
 
 ## Steering log
 
 - 2026-12-29, by the maintainer: instructions are for owners only (Decision 2).
+- 2026-12-29, while building release 1:
+  - One row is open at a time, as `?job=` names one. A linked job that the list
+    does not show stands above the list.
+  - The whole card of an app links to its project, because it is the Desk's
+    shared stat tile.
+  - The reason of a failed job and why a job waits are messages, so only owners
+    see them (Decision 2). Others see the state.

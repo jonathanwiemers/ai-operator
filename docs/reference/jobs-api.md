@@ -31,7 +31,9 @@ Content-Type: application/json
     "url": "https://paintbox.example.com/mcp",
     "token": "<MCP token for this job>"
   },
-  "callbackUrl": "https://paintbox.example.com/jobs/callback"
+  "callbackUrl": "https://paintbox.example.com/jobs/callback",
+  "title": "Postcard: lighthouse",
+  "link": "https://paintbox.example.com/projects/4711"
 }
 ```
 
@@ -74,8 +76,13 @@ most 64 KiB. Unknown fields are refused.
 | `mcp.token` | yes | The bearer token the agent sends to your MCP server: 16 to 4096 letters, digits and characters of `._~+/=-`. |
 | `webSearch` | no | `true` also gives the agent web search, if the client has `webSearch: true`. It can search but not open pages. `false` by default. |
 | `callbackUrl` | no | Where to send the [callback](#callback), on a host of the client's `callbackHosts`. |
+| `title` | no | What people call this job, on the Desk's [Jobs page](../guides/run-jobs-from-your-app.md#see-the-jobs-in-the-desk): at most 120 characters, without line breaks or other control characters. |
+| `link` | no | Your app's page about this job, on a host of the client's `mcpHosts`. |
 
-Both URLs must be `https`, at most 2048 characters, without user info,
+`title` and `link` are for the owners of the project. The agent never gets
+them, and no answer or log line has them.
+
+All URLs must be `https`, at most 2048 characters, without user info,
 fragment, `$`, `{` or `}`. The host and port must match an entry of the list
 exactly; upper and lower case do not matter, and `:443` equals no port.
 
