@@ -1,6 +1,6 @@
 import { durationShort, phaseTone, plural, type Tone } from './format.ts'
 import type { RunStatus, TaskPhase } from './generated/api.ts'
-import type { TaskHealth } from './generated/views.ts'
+import type { TaskActivity, TaskHealth } from './generated/views.ts'
 
 // taskStatus: the task's one status, the eyebrow of its header (decision 4,
 // D627-P1): Suspended while suspended, otherwise its phase ("Running").
@@ -39,6 +39,18 @@ export function stepAgeText(stepSince: string | undefined, now: number): string 
   const t = Date.parse(stepSince)
   if (Number.isNaN(t)) return ''
   return durationShort(Math.max(0, (now - t) / 1000))
+}
+
+// activityText: what the running agent does. command is the tool call that
+// runs, only for users who may see the transcript; text says how long it runs
+// and its own limit ("for 5m, limit 10m"), after "one command" when the command
+// is not shown, or Thinking. null when the run reports nothing.
+export function activityText(a: TaskActivity | undefined | null, now: number): { command: string; text: string } | null {
+  if (!a) return null
+  if (!a.since) return a.thinking ? { command: '', text: 'Thinking' } : null
+  const command = [a.tool, a.command].filter(Boolean).join(' ')
+  const time = `for ${stepAgeText(a.since, now)}${a.timeoutSeconds ? `, limit ${durationShort(a.timeoutSeconds)}` : ''}`
+  return { command, text: command ? time : `one command ${time}` }
 }
 
 // runInProgress: the runner took a run request it has not finished, or is

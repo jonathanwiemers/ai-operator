@@ -37,8 +37,7 @@ func againKey(base string, n int64) string {
 // ("event/<key>~<seq>@<request>"), without the number of tries. Whatever
 // compares or parses an event key takes it from here.
 func eventBase(source string) string {
-	key, _, _ := strings.Cut(strings.TrimPrefix(source, "event/"), "@")
-	key, _, _ = strings.Cut(key, "~")
+	key, _, _ := strings.Cut(sourceKey(source), "~")
 	return key
 }
 

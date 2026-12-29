@@ -1,7 +1,7 @@
 import { onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
 import { session } from './api'
 import { eventsURL, getMe, LoginRequiredError, NotFoundError } from './client'
-import { joinBurst, openingEvent, quietReconnectMs, reconnectAction, type StreamEvent } from './reconnect'
+import { changes, joinBurst, openingEvent, quietReconnectMs, reconnectAction, type StreamEvent } from './reconnect'
 import { errorMessage } from './format'
 import { sameKey, type ResourceKey } from './resourceKey'
 
@@ -9,10 +9,12 @@ import { sameKey, type ResourceKey } from './resourceKey'
 // version; views reload what they show when it changes. kinds are the kinds
 // of the burst's events (project, task, research, plan, job), null when changes may
 // have been missed. rail says whether the burst reloads the rail's lists: not
-// on the stream's first opening (joinBurst in reconnect.ts).
+// on the stream's first opening (joinBurst in reconnect.ts). activity counts
+// the bursts that say what a running agent does; they do not bump version.
 export const live = reactive({
   connected: false,
   version: 0,
+  activity: 0,
   kinds: null as string[] | null,
   rail: false,
 })
@@ -97,9 +99,13 @@ function bump(event: StreamEvent): void {
   pending.push(event)
   window.clearTimeout(bumpTimer)
   bumpTimer = window.setTimeout(() => {
-    Object.assign(live, joinBurst(pending))
+    const events = changes(pending)
+    if (events.length < pending.length) live.activity++
     pending = []
-    live.version++
+    if (events.length) {
+      Object.assign(live, joinBurst(events))
+      live.version++
+    }
   }, 400)
 }
 
@@ -115,11 +121,13 @@ export function reloadViews(kind: string): void {
 // null loads nothing and leaves data null. Keys are compared by value, so a
 // getter that runs again with an equal key loads nothing again; a different
 // key clears data and shows loading. A live event reloads with the current
-// key and keeps data until the answer arrives.
+// key and keeps data until the answer arrives. activity: it shows what the
+// running agent does and loads for that too.
 export function useResource<T, const K extends ResourceKey = ResourceKey>(
   key: () => K | null,
   loader: (key: K) => Promise<T>,
   kinds?: string[],
+  activity = false,
 ): Resource<T> {
   const data = ref<T | null>(null) as Ref<T | null>
   const error = ref<string | null>(null)
@@ -165,7 +173,7 @@ export function useResource<T, const K extends ResourceKey = ResourceKey>(
     void load()
   })
   watch(
-    () => live.version,
+    () => live.version + (activity ? live.activity : 0),
     () => {
       if (session.loginRequired) return
       if (!kinds || !live.kinds || live.kinds.some((k) => kinds.includes(k))) void load()

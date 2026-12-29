@@ -110,6 +110,12 @@ reload. A change event of a kind the rail shows (`project`, `task`,
 `research`, `plan`) reloads the rail also when it is in the burst of the
 first opening.
 
+An update that changes only `status.run.activity` comes as kind `activity`,
+about once a minute per run. It counts in `live.activity`, not in
+`live.version`, and only a `useResource` with the `activity` argument set
+reloads on it: the Task page and the issue page. So a running command reloads
+no list and not the rail.
+
 `api.ts` keeps the session state and helpers around it (`loginURL`,
 `chatPostError`), no fetches. `session.projects` is the rail's project list,
 which `App.vue` loads; the Metrics page takes the names of its project filter

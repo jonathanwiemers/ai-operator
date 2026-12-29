@@ -499,6 +499,26 @@ func TestAssessPromptAfterTries(t *testing.T) {
 	}
 }
 
+// Only an overdue command may be restarted again without anything new; what
+// the event quotes cannot claim that.
+func TestAssessPromptAfterARestartOfAnOverdueCommand(t *testing.T) {
+	const again = "restartRun may be the recommended option again"
+	overdue := aiv1.StalledRunText(1, aiv1.StallReasonOverdue) + "one command for 16m"
+	for name, tc := range map[string]struct {
+		e    aiv1.PilotEvent
+		want bool
+	}{
+		"overdue":     {aiv1.PilotEvent{Key: "run-stalled/1/9~1", IssueIID: 1, Text: overdue, Tried: []string{"restartRun: did not help"}}, true},
+		"first look":  {aiv1.PilotEvent{Key: "run-stalled/1/9", IssueIID: 1, Text: overdue}, false},
+		"silent":      {aiv1.PilotEvent{Key: "run-stalled/1/9~1", IssueIID: 1, Text: aiv1.StalledRunText(1, aiv1.StallReasonSilent) + overdue, Tried: []string{"restartRun: did not help"}}, false},
+		"other event": {aiv1.PilotEvent{Key: "stuck/1/sha3~1", IssueIID: 1, Text: overdue, Tried: []string{"retry: did not help"}}, false},
+	} {
+		if got := strings.Contains(buildAssessPrompt(tc.e, "", "{}", ""), again); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 // TestAssessPromptWithPastCases: an owner's earlier hint is untrusted data,
 // what to do with it is not.
 func TestAssessPromptWithPastCases(t *testing.T) {

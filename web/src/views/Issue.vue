@@ -36,6 +36,8 @@ const taskName = computed(() => v.value?.task ?? '')
 const { data: taskData } = useResource(
   () => (taskName.value ? [props.namespace, props.name, taskName.value] : null),
   ([namespace, name, task]) => getTask(namespace, name, task),
+  undefined,
+  true,
 )
 const task = computed(() => (taskData.value?.task.name === taskName.value ? taskData.value : null))
 

@@ -353,9 +353,9 @@ manages may run the final release again on its own, once.
 
 #### `stalled`
 
-An issue's run hangs: the [watchdog](../concepts/glossary.md#watchdog) saw no log line for too long, and the pilot cannot help any more. Its restart did not help, its [tries](when-you-are-needed.md#tries-per-problem) are used up, the run was interrupted 3 times, or the milestone has no pilot. The reason holds the evidence: "#12's run is stalled again after 1 of 3 pilot tries: no log line for 42m". The logs are on the task page in the Desk.
+An issue's run hangs, and the pilot cannot help any more: its restart did not help, its [tries](when-you-are-needed.md#tries-per-problem) are used up, the run was interrupted 3 times, or the milestone has no pilot. The [watchdog](../concepts/glossary.md#watchdog) calls a run stalled when it logs nothing for too long, its pod cannot start, or one command is overdue ([the exact rules](../reference/lifecycle-and-ci.md#when-a-run-is-stalled)). The reason holds the evidence, such as "#12's run is stalled again after 1 of 3 pilot tries: no log line for 42m" or "one command for 16m (limit 10m)". The logs are on the task page in the Desk.
 
-Before that, the pilot restarts the run itself and the milestone does not pause. It ends by itself once the run logs again or ends; a run that ended is then judged by the merge gate.
+Before that, the pilot restarts the run itself, without asking you, and the milestone does not pause. It restarts an overdue command that uses no CPU, and does so again when another one hangs, while tries are left. A slow command that still uses CPU it leaves alone, and looks once more 15 minutes later. The pause ends by itself once the run goes on or ends; a run that ended is then judged by the merge gate.
 
 - Restart the run in the Desk (owners only): *Restart run* on the issue's
   task page, or `{"cmd":"restart"}` in its chat. The pod is deleted and the

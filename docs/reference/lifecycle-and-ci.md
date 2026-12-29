@@ -42,12 +42,57 @@ between [runs](../concepts/glossary.md#run).
 | `usageLimitBackoff` | First wait after a usage or rate limit that names no reset time. It doubles with each further hit. | `5m` |
 | `maxUsageLimitBackoff` | The longest such wait. | `1h` |
 | `infraRetryAfter` | After a run failed for an outside reason (pod or container lost, out of memory with no raise left, interrupted 3 times), the issue is blocked (`infra`). This long after the failure the operator starts one new run. Planning runs are retried the same way, also after a passing GitLab or network error. | `30m` |
-| `stallAfter` | A running task whose pod logged nothing for this long, or stayed pending or crash-looping this long, is stalled: condition `Stalled=True` (reasons `Silent`, `PodPending`, `CrashLoop`). The task stays running; the condition clears on the next log line or when the run ends. | `30m` |
+| `stallAfter` | A running task whose pod logged nothing for this long, or stayed pending or crash-looping this long, is [stalled](#when-a-run-is-stalled). An overdue command has its own times. | `30m` |
 | `stallCheckInterval` | How often a running task is checked for a stall. The check makes no model call; the pilot is woken only when it finds one. | `5m` |
+
+### When a run is stalled
+
+For example, this run hangs in a test that should have ended after 10 minutes:
+
+```yaml
+status:
+  run:
+    currentStep: run implementer
+    activity:
+      tool: Bash
+      input: go test ./internal/shop/...
+      since: "2026-12-29T10:00:00Z"
+      timeoutSeconds: 600
+      cpuSeconds: 0
+      memoryBytes: 1503238553
+      memoryLimitBytes: 4294967296
+      progressAt: "2026-12-29T10:00:00Z"
+      sampledAt: "2026-12-29T10:16:00Z"
+  conditions:
+    - type: Stalled
+      status: "True"
+      reason: Overdue
+      message: "one command for 16m (limit 10m): Bash go test ./internal/shop/..."
+```
+
+The task stays running while its condition `Stalled` is `True`:
+
+| Reason | The run is stalled when | It ends when |
+|--------|-------------------------|--------------|
+| `Overdue` | One command runs 5 minutes longer than its own limit, and for at least 15 minutes. Without a limit: for 15 minutes. | the command ends |
+| `Silent` | No container logged a line for `stallAfter`. | the run logs again |
+| `PodPending` | The pod waits to start for `stallAfter`. | the pod runs |
+| `CrashLoop` | The pod crash-loops or cannot pull its image for `stallAfter`. | the pod runs |
+
+The end of the run ends each of them. The times of `Overdue` cannot be set.
+
+`status.run.activity` is what the agent does right now, renewed about once a
+minute: the `tool` and the first line of its `input` with secrets removed,
+since when it runs, its own time limit, the CPU time of the last 5 minutes (or
+since the command started) and the memory. With several calls at once it is the oldest one. While the model
+thinks, only `sampledAt` and `progressAt`, the last sign of progress, are set.
+Between runs and with an older agent image the field is missing, and then only
+the other three reasons apply.
 
 The Desk's [watchdog](../concepts/glossary.md#watchdog) shows stalled runs,
 and an owner can restart one (see
-[Restart a stuck run](commands.md#restart-a-stuck-run)).
+[Restart a stuck run](commands.md#restart-a-stuck-run)). What the pilot does
+about them is in [the `stalled` pause](../guides/pauses.md#stalled).
 
 > **Upgrading from a release with a longer `idleTimeout` default (`2h`,
 > `1h`):** the API server stored the old default in every AgentProject that

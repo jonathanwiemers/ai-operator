@@ -2,12 +2,13 @@
 // composer, prompt cards and note threads.
 // Shared routes and helpers are in e2e/desk.ts.
 import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { journeyAt } from './journey'
 import { now } from './fixtures'
 import { refundsPrompt, refundsResponse } from './fixtures/task'
 import { taskTabs } from '../src/streamTabs'
-import { widths, taskReady, routes, pilotRoute, type Problems, mockAPI, watch } from './desk'
+import { widths, taskReady, routes, pilotRoute, type Problems, mockAPI, watch, a11yTags, fadedIn } from './desk'
 
 // Task tabs (R10, decision 11): the task page and the issue page open on
 // Overview with the last run's summary first and the open questions' count
@@ -640,4 +641,130 @@ test.describe('task logs window', () => {
       expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
     })
   }
+})
+
+// What the running agent does (R5 of "Slow or hung commands"): under the step
+// the command, its age and its limit, and in the Restart run dialog.
+test.describe('running command', () => {
+  const since = new Date(now.getTime() - 16 * 60_000).toISOString()
+  const command = `make web-check ARGS="--grep=${'long-'.repeat(60)}" && echo '**not bold** <b>text</b>'`
+  const call = { since, timeoutSeconds: 600 }
+  const states = {
+    running: { health: { activity: { ...call, tool: 'Bash', command } }, line: 'for 16m, limit 10m' },
+    overdue: {
+      health: { activity: { ...call, tool: 'Bash', command }, stalled: true, stalledReason: 'Overdue', stalledMessage: 'one command for 16m (limit 10m)' },
+      line: 'for 16m, limit 10m',
+    },
+    'without the grant': { health: { activity: call }, line: 'one command for 16m, limit 10m' },
+    thinking: { health: { activity: { thinking: true } }, line: 'Thinking' },
+    'an older agent': { health: {}, line: '' },
+  }
+  const step = '3 run implementer'
+
+  // axe checks one part: the rest of the page has checks of its own.
+  async function axe(page: Page, part: string): Promise<string[]> {
+    await fadedIn(page)
+    const { violations } = await new AxeBuilder({ page }).include(part).withTags(a11yTags).analyze()
+    return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+  }
+
+  // open shows the task page with this health of a run in progress.
+  async function open(page: Page, baseURL: string | undefined, health: object, problems: Problems) {
+    const route = routes.find((r) => r.name === 'task')!
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    const task = structuredClone(refundsResponse)
+    task.health = { step, stepSince: since, ...health }
+    task.permissions = { ...task.permissions!, restart: true }
+    task.task.status.run = { ...task.task.status.run, activeRunRequest: 9, observedRunRequest: 8, currentStep: step, activity: { cpuSeconds: 290 } }
+    await page.route(`**${'/api/v1/projects/team-a/shop/tasks/'}${task.task.name}`, (r) => r.fulfill({ status: 200, json: task }))
+    await page.goto(route.path)
+    await route.ready(page)
+  }
+
+  for (const { width, height } of [widths[0]!, widths[2]!]) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      for (const [name, { health, line }] of Object.entries(states)) {
+        test(`${name}, ${colorScheme}@${width}`, async ({ page, baseURL }, testInfo) => {
+          const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+          await page.setViewportSize({ width, height })
+          await page.emulateMedia({ colorScheme })
+          await open(page, baseURL, health, problems)
+          const activity = page.locator('main [data-activity]')
+          const shown = name === 'running' || name === 'overdue'
+          if (line) await expect(activity).toContainText(line)
+          else await expect(activity).toHaveCount(0)
+          await expect(page.locator('main [data-status-line]').getByText('Stalled · Overdue')).toHaveCount(name === 'overdue' ? 1 : 0)
+          if (shown) {
+            // Clamped, opens on tap, plain text, and never wider than the page.
+            const text = activity.getByRole('button')
+            await expect(text).toHaveText(`Bash ${command}`)
+            await text.click()
+            await expect(text).toHaveAttribute('aria-expanded', 'true')
+          }
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true)
+          if (line) expect(await axe(page, 'main [data-activity]'), 'axe').toEqual([])
+          await testInfo.attach('page', { body: await page.screenshot(), contentType: 'image/png' })
+
+          await page.locator('main [data-restart-run]').click()
+          const dialog = page.getByRole('dialog', { name: 'Restart the run?' })
+          await expect(dialog).toBeVisible()
+          const named = dialog.locator('[data-restart-command]')
+          if (line && name !== 'thinking') {
+            await expect(named).toContainText(`Runs ${line}.`)
+            await expect(named.getByText('make web-check')).toHaveCount(shown ? 1 : 0)
+            await expect(dialog).toContainText('It used 290s of CPU time in the last 5 minutes. A command that still uses CPU is probably only slow.')
+            expect(await axe(page, '[data-restart-command]'), 'axe, dialog').toEqual([])
+          } else {
+            await expect(named).toHaveCount(0)
+          }
+          await expect(dialog.locator('[data-restart-confirm]')).toBeEnabled()
+          expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth), 'the dialog wraps').toBe(true)
+          await testInfo.attach('dialog', { body: await page.screenshot(), contentType: 'image/png' })
+          expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+        })
+      }
+    }
+  }
+
+  // Such a change comes several times a minute: only the task loads again.
+  test('an activity event reloads the task alone@1280', async ({ page, baseURL }) => {
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript(() => {
+      const w = window as unknown as { __stream: EventTarget; EventSource: unknown }
+      w.EventSource = class extends EventTarget {
+        static CLOSED = 2
+        readyState = 1
+        constructor() {
+          super()
+          w.__stream = this
+          setTimeout(() => this.dispatchEvent(new Event('open')), 50)
+        }
+        close() {}
+      }
+    })
+    await open(page, baseURL, states.running.health, problems)
+    let loads: string[] = []
+    page.on('request', (r) => {
+      const { pathname } = new URL(r.url())
+      if (pathname.startsWith('/api/')) loads.push(pathname)
+    })
+    const send = async (kind: string) => {
+      await page.waitForTimeout(800) // the burst before (live.ts)
+      loads = []
+      await page.evaluate((kind) => {
+        const data = JSON.stringify({ kind, namespace: 'team-a', name: 'shop-281-implement', project: 'shop' })
+        ;(window as unknown as { __stream: EventTarget }).__stream.dispatchEvent(new MessageEvent('change', { data }))
+      }, kind)
+      await page.waitForTimeout(800)
+      return loads
+    }
+    const task = '/api/v1/projects/team-a/shop/tasks/shop-281-implement'
+    expect(await send('activity')).toEqual([task])
+    const all = await send('task')
+    expect(all.filter((p) => p === task)).toEqual([task])
+    expect(all.length, 'a task event loads the lists too').toBeGreaterThan(1)
+  })
 })

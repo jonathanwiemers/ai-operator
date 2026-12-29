@@ -109,6 +109,9 @@ type LocalAgent struct {
 	liveMu  sync.Mutex
 	live    *liveInput
 	running *runningCall
+
+	// tools follows the tool calls of the engine calls in progress.
+	tools toolTracker
 }
 
 var _ Agent = (*LocalAgent)(nil)
@@ -152,6 +155,8 @@ func (a *LocalAgent) Run(ctx context.Context, engine aiv1.Engine, inv Invocation
 	rc := &runningCall{}
 	a.setRunning(rc)
 	defer a.setRunning(nil)
+	ctx, done := a.tools.begin(ctx)
+	defer done()
 	res, err := eng.Run(context.WithValue(ctx, runningKey{}, rc), inv)
 	if inv.CountLines && !inv.ReadOnly && res != nil && a.Workspace.exists() {
 		a.countLines(ctx, res)
@@ -321,6 +326,8 @@ func (a *LocalAgent) PromptSession(ctx context.Context, text string, fn func(Eve
 	if sess == nil {
 		return nil, errors.New("no open session")
 	}
+	ctx, done := a.tools.begin(ctx)
+	defer done()
 	return sess.Prompt(ctx, text, fn)
 }
 
@@ -641,6 +648,11 @@ type errorResponse struct {
 	Error string `json:"error,omitempty"`
 }
 
+// activityResponse has no activity when no engine call runs.
+type activityResponse struct {
+	Activity *aiv1.RunActivity `json:"activity,omitempty"`
+}
+
 type openSessionRequest struct {
 	Engine     aiv1.Engine `json:"engine"`
 	Invocation Invocation  `json:"invocation"`
@@ -907,7 +919,21 @@ func (s *AgentServer) Handler() http.Handler {
 		return reply{errorResponse{Error: errString(err)}, err, []any{"engine", eng}}
 	})
 	mux.HandleFunc("POST /session/prompt", s.handleSessionPrompt)
+	mux.HandleFunc("POST /activity", s.handleActivity)
 	return mux
+}
+
+// handleActivity answers what the engine call in progress does. It logs
+// nothing at any level: the runner asks every 30 seconds, and a line each
+// time would end the silence the operator's stall check looks for.
+func (s *AgentServer) handleActivity(w http.ResponseWriter, r *http.Request) {
+	a, _ := s.Agent.Activity(r.Context()) // never fails
+	if a != nil {
+		// Here too: writeJSON does not find a secret that JSON escapes.
+		a.Tool, a.Input = textutil.Redact(a.Tool, s.Secrets...), textutil.Redact(a.Input, s.Secrets...)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	s.writeJSON(w, activityResponse{Activity: a})
 }
 
 // handleSessionPrompt streams events as NDJSON, then a final result/error

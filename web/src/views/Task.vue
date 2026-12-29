@@ -15,6 +15,8 @@ const props = defineProps<{ namespace: string; name: string; task: string }>()
 const { data, error, notFound, loading } = useResource(
   () => [props.namespace, props.name, props.task],
   ([namespace, name, task]) => getTask(namespace, name, task),
+  undefined,
+  true,
 )
 
 const t = computed(() => data.value?.task)

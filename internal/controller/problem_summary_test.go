@@ -111,6 +111,11 @@ func TestProblemSummaryReasons(t *testing.T) {
 		rec.tasks[1].Status.Conditions = []metav1.Condition{{Type: aiv1.ConditionStalled, Status: metav1.ConditionTrue, Message: msg, LastTransitionTime: stalled}}
 		want(text + " (stalled since 2026-12-27 10:00 UTC)")
 	}
+	// An overdue command: no growing age, and never the command.
+	for _, msg := range []string{"one command for 16m (limit 10m): Bash make @all", "one command for 1h16m (limit 10m): Bash make @all"} {
+		rec.tasks[1].Status.Conditions = []metav1.Condition{{Type: aiv1.ConditionStalled, Status: metav1.ConditionTrue, Reason: aiv1.StallReasonOverdue, Message: msg, LastTransitionTime: stalled}}
+		want("one command (limit 10m) (stalled since 2026-12-27 10:00 UTC)")
+	}
 	rec.tasks[1].Status.Blocked = &aiv1.BlockedStatus{Reason: aiv1.BlockInfra, Message: "the pod was lost"}
 	want("the pod was lost")
 	entry.IssueIID = 9

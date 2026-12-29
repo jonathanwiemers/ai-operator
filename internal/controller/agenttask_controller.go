@@ -275,6 +275,9 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			if err := r.Create(ctx, pod); err != nil && !apierrors.IsAlreadyExists(err) {
 				return ctrl.Result{}, r.leaveQueue(ctx, &task, orig, err)
 			}
+			// The tool call of the pod before (a restart) ended with it: it
+			// must not look overdue until the new runner reports its own.
+			task.Status.Run.Activity = nil
 		}
 		task.Status.Phase = aiv1.TaskPhaseRunning
 		if podPending && !budgetWait {
@@ -360,11 +363,12 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			task.Status.Phase = aiv1.TaskPhasePending
 		}
 	}
-	// Only the runner sets the current step; a run cut off together with its
-	// pod (suspend, eviction) would leave it behind.
+	// Only the runner sets the current step and the activity; a run cut off
+	// together with its pod (suspend, eviction) would leave them behind.
 	if pod == nil {
 		task.Status.Run.CurrentStep = ""
 		task.Status.Run.CurrentStepSince = nil
+		task.Status.Run.Activity = nil
 	}
 
 	if waiting && !blocked && !task.Spec.Suspend {
@@ -391,8 +395,9 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		task.Status.Phase = aiv1.TaskPhaseBlocked
 		task.Status.Message = fmt.Sprintf("reached maxRunsPerTask (%d); raise the limit or reset the task", lc.MaxRunsPerTask)
 	}
-	// Stall check (lifecycle.stallAfter): once per stallCheckInterval, only
-	// for runs older than stallAfter.
+	// Stall check. An overdue tool call is looked for on every reconcile; the
+	// logs are read once per stallCheckInterval, only for runs older than
+	// lifecycle.stallAfter.
 	if !inProgress {
 		meta.RemoveStatusCondition(&task.Status.Conditions, aiv1.ConditionStalled)
 		r.stallChecked.Delete(task.UID)
@@ -402,13 +407,18 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			// new attempt is a new one, with its own start.
 			meta.RemoveStatusCondition(&task.Status.Conditions, aiv1.ConditionStalled)
 		}
-		interval := lc.StallCheckInterval.Duration
-		if task.Status.Phase == aiv1.TaskPhaseRunning && pod != nil && idleFor >= lc.StallAfter.Duration &&
-			r.stallCheckDue(task.UID, now, interval) {
-			r.checkStall(ctx, &task, pod, lastActivity, now, lc.StallAfter.Duration)
+		next := lc.StallCheckInterval.Duration
+		if task.Status.Phase == aiv1.TaskPhaseRunning && pod != nil {
+			overdue, in := checkOverdue(&task, pod, now)
+			if in > 0 {
+				next = min(next, in)
+			}
+			if !overdue && idleFor >= lc.StallAfter.Duration && r.stallCheckDue(task.UID, now, lc.StallCheckInterval.Duration) {
+				r.checkStall(ctx, &task, pod, lastActivity, now, lc.StallAfter.Duration)
+			}
 		}
-		if result.RequeueAfter == 0 || interval < result.RequeueAfter {
-			result.RequeueAfter = interval
+		if result.RequeueAfter == 0 || next < result.RequeueAfter {
+			result.RequeueAfter = next
 		}
 	}
 	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{

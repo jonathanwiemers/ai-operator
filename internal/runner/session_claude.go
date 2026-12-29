@@ -145,7 +145,8 @@ func (s *ClaudeSession) Prompt(ctx context.Context, text string, fn func(Event))
 		return nil, err
 	}
 
-	tr := &turnReader{log: logr.FromContextOrDiscard(ctx)}
+	tr := &turnReader{log: logr.FromContextOrDiscard(ctx), tools: toolsOf(ctx)}
+	tr.tools.cli(s.cmd.Process)
 	ctxCh := ctx.Done()
 	var cancelTimer <-chan time.Time
 	for {

@@ -109,6 +109,13 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 	for _, p := range dropped {
 		log.FromContext(ctx).Info("the pilot's assessment is dropped: an owner's pause is on, it looks again after it", "task", coord.Name, "source", p.Source)
 	}
+	if spec.Pilot.AutonomyOf(coord) == aiv1.PilotManaged {
+		var left []aiv1.PilotProposal
+		fromRuns, left = withoutLeftAlone(coord, tasks, fromRuns)
+		for _, p := range left {
+			log.FromContext(ctx).Info("the pilot leaves an overdue command alone, or it ended: nobody is asked", "task", coord.Name, "issue", p.Trigger, "source", p.Source)
+		}
+	}
 	steps, err := r.ownTierSteps(ctx, gl, spec, fromRuns)
 	if err != nil {
 		return "", err // tried again on the next poll

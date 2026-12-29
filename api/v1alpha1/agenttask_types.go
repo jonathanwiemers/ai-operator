@@ -624,9 +624,10 @@ type AgentTaskStatus struct {
 }
 
 // ConditionStalled is set on a Running task when the operator's stall check
-// finds silence or a stuck pod (see lifecycle.stallAfter). Stalled=False
-// with reason Active once a check finds a recent log line; the condition is
-// removed when no run is in progress.
+// finds silence or a stuck pod (see lifecycle.stallAfter), or a tool call
+// that runs too long (RunActivity.OverdueAt). Stalled=False with reason
+// Active once a check finds a recent log line or the tool call ended; the
+// condition is removed when no run is in progress.
 const ConditionStalled = "Stalled"
 
 // Stall condition reasons.
@@ -634,7 +635,23 @@ const (
 	StallReasonSilent     = "Silent"
 	StallReasonPodPending = "PodPending"
 	StallReasonCrashLoop  = "CrashLoop"
+	StallReasonOverdue    = "Overdue"
 	StallReasonActive     = "Active"
+)
+
+// When a tool call is overdue, and how much CPU time a hung one uses at most.
+const (
+	// OverdueAfter is how long a tool call may run before it is overdue.
+	OverdueAfter = 15 * time.Minute
+	// OverdueGrace is how long a tool call may outlive its own limit.
+	OverdueGrace = 5 * time.Minute
+	// ActivityCPUWindow is the time status.run.activity.cpuSeconds covers.
+	ActivityCPUWindow = 5 * time.Minute
+	// OverdueIdleCPUSeconds is the CPU time in ActivityCPUWindow below which
+	// the pilot takes an overdue tool call for hung.
+	OverdueIdleCPUSeconds = 3
+	// maxToolTimeout caps the limit a tool call may claim for itself.
+	maxToolTimeout = 24 * time.Hour
 )
 
 // MaxWriteFailures and MaxWriteFailureError bound status.writeFailures.
@@ -747,6 +764,60 @@ type WebSource struct {
 // its previous attempt was interrupted.
 const MaxInterruptions = 3
 
+// RunActivity is the tool call that runs in an engine call. While the model
+// thinks, only sampledAt and progressAt are set. With parallel calls it is
+// the oldest one; a call that only waits for a subagent does not count.
+type RunActivity struct {
+	// Tool is the name of the tool, e.g. "Bash". Agent text, untrusted.
+	// +optional
+	// +kubebuilder:validation:MaxLength=200
+	Tool string `json:"tool,omitempty"`
+
+	// Input is the first line of the tool's input, e.g. the command, with
+	// secrets redacted. Agent text, untrusted: it is shown only to users who
+	// may see the transcript and never written to GitLab.
+	// +optional
+	// +kubebuilder:validation:MaxLength=1000
+	Input string `json:"input,omitempty"`
+
+	// Since is when the tool call started. Empty while the model thinks.
+	// +optional
+	Since *metav1.Time `json:"since,omitempty"`
+
+	// TimeoutSeconds is the tool call's own time limit, absent without one.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	TimeoutSeconds int64 `json:"timeoutSeconds,omitempty"`
+
+	// CPUSeconds is the CPU time that the processes in the agent container
+	// used in the last 5 minutes, or since the tool call started when that is
+	// later. The agent server and the engine's CLI do not count.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	CPUSeconds *int64 `json:"cpuSeconds,omitempty"`
+
+	// MemoryBytes is the memory the agent container uses.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	MemoryBytes int64 `json:"memoryBytes,omitempty"`
+
+	// MemoryLimitBytes is the agent container's memory limit, absent
+	// without one.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	MemoryLimitBytes int64 `json:"memoryLimitBytes,omitempty"`
+
+	// SampledAt is when this was measured.
+	// +optional
+	SampledAt *metav1.Time `json:"sampledAt,omitempty"`
+
+	// ProgressAt is the last sign of progress: a line of the engine's
+	// stream, a tool call that started or ended, or a noticeable rise of the
+	// CPU time.
+	// +optional
+	ProgressAt *metav1.Time `json:"progressAt,omitempty"`
+}
+
 // RunStatus is reported by the runner.
 type RunStatus struct {
 	// ActiveRunRequest is the run request the runner is currently working on.
@@ -765,6 +836,11 @@ type RunStatus struct {
 	// CurrentStepSince is when the runner started currentStep. Empty with it.
 	// +optional
 	CurrentStepSince *metav1.Time `json:"currentStepSince,omitempty"`
+
+	// Activity is what the engine call in progress does right now. Absent
+	// means not known: no call runs, or the agent image is too old to say.
+	// +optional
+	Activity *RunActivity `json:"activity,omitempty"`
 
 	// RunCount is the number of runs performed so far.
 	// +optional

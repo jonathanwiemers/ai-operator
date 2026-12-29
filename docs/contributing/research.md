@@ -394,7 +394,7 @@ spec:
       name: agents.research-writer.ai-operator-postgres.credentials.postgresql.acid.zalan.do
 ```
 
-Add [research rules](../guides/desk.md#research-rules) to
+Add [research rules](../guides/desk-access.md#research-rules) to
 `ui.authorization.rules` for the users who should see the Research section.
 The Desk chat also needs `research.database.chatWriterRole` and
 `ui.chat.writerSecret`, see

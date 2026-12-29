@@ -11,7 +11,7 @@ import { useNow } from '../live'
 import { queueDone } from '../milestoneQueue'
 import { useRoute } from 'vue-router'
 import { promptOpen, taskPrompts } from '../promptCard'
-import { restartsText, runInProgress, stepAgeText, taskStatus, taskStep } from '../taskHealth'
+import { activityText, restartsText, runInProgress, stepAgeText, taskStatus, taskStep } from '../taskHealth'
 import { toneText } from '../badgeTone'
 import { pageHeaderUi } from '../pageHeader'
 import { tabQuery, taskTabFromRoute, taskTabs, type TaskTab } from '../streamTabs'
@@ -138,6 +138,7 @@ const step = computed(() => taskStep(run.value, health.value))
 const restarts = computed(() => restartsText(health.value))
 const now = useNow()
 const stepAge = computed(() => stepAgeText(step.value.since, now.value))
+const activity = computed(() => activityText(health.value?.activity, now.value))
 const canRestart = computed(() => !!props.data.permissions?.restart)
 // The links out: the merge request first, then the issue and the pipeline.
 const actions = computed(() => [
@@ -153,7 +154,8 @@ const actions = computed(() => [
        and the actions. The meta line (data-status-line): step and its age,
        last result, last activity, restarts when there were any, then the
        chips. It wraps on a phone and never scrolls; a long step is clamped
-       and opens on tap. -->
+       and opens on tap. Below it what the agent does right now
+       (data-activity): the command is agent text, shown as text only. -->
   <UPageHeader :ui="pageHeaderUi" data-task-head>
     <template #headline>
       <span :class="toneText[status.tone]" data-task-status>{{ status.label }}</span>
@@ -187,12 +189,16 @@ const actions = computed(() => [
         <CostChip :cost="data.cost" />
         <CompanionChip v-for="c in t.companions ?? []" :key="companionRef(c)" :companion="c" :named="(t.companions?.length ?? 0) > 1 || !c.mrIID" />
       </div>
+      <div v-if="activity" class="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2" data-activity>
+        <Truncated v-if="activity.command" class="mono max-w-full min-w-0 wrap-anywhere text-(--text)" :lines="2" :text="activity.command" />
+        <span>{{ activity.text }}</span>
+      </div>
     </template>
     <!-- Restart run (owners) is the secondary action beside the merge
          request; the other links out are in ⋯. -->
     <template #links>
       <HeaderActions :actions="actions" :shown="canRestart ? 1 : 2">
-        <RestartRun v-if="canRestart" :namespace="namespace" :name="name" :task="task" :running="runInProgress(run)" />
+        <RestartRun v-if="canRestart" :namespace="namespace" :name="name" :task="task" :running="runInProgress(run)" :activity="health?.activity?.since ? activity : null" :cpu="run.activity?.cpuSeconds" />
       </HeaderActions>
     </template>
   </UPageHeader>

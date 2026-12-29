@@ -498,9 +498,13 @@ One threshold for all steps; remote git commands fail fast on their own
 (5m push/fetch, 1m ls-remote, plus `http.lowSpeedLimit=1000` /
 `http.lowSpeedTime=60`).
 
-A stall sets condition `Stalled=True` with reason `Silent`, `PodPending` or
-`CrashLoop` and a message ("no log line for 42m in step 18 push"); it
-clears on the next log line or when the run ends. The task stays
+A run whose tool call outlives its limit is stalled sooner, also when it is
+younger than `stallAfter`: see [Overdue commands](#overdue-commands).
+
+A stall sets condition `Stalled=True` with reason `Overdue`, `Silent`,
+`PodPending` or `CrashLoop` and a message ("no log line for 42m in step 18 push"); it
+clears on the next log line (`Overdue`: when the tool call ends) or when the
+run ends. The task stays
 `Running`. The gauge `ai_operator_task_stalled` mirrors the condition after
 a successful status patch. The runner writes `status.run.currentStepSince`
 with `currentStep` so the Desk and the pilot see how long the step has run.
@@ -532,6 +536,49 @@ pause reason holds the evidence without the logs (those stay in the Desk).
 Resume after Desk chat `restart` (the task's *Restart run* button; not a
 pause-card button) or when the run ends. See the
 [spec](../specs/run-watchdog.spec.md).
+
+#### Overdue commands
+
+The log does not say whether a command still runs or the model thinks, so
+the running tool call is a fact of its own
+([spec](../specs/slow-or-hung-commands.spec.md)).
+
+- **Source.** The agent server keeps the tool calls that run, for claude and
+  cursor, and samples `/proc` and the memory cgroup. CPU counts every process
+  in the agent container except the agent server and the engine's CLI, so a
+  build in the background counts. The oldest call counts; a call that waits for
+  a subagent does not, the subagent's own calls do. During an engine call the
+  runner asks for it every 30s and writes `status.run.activity` when the call
+  changed, else at most once a minute. A failed question or write never fails
+  the run. The field is cleared when the engine call or the run ends, and by the
+  operator when it creates a pod: a lost pod's command must not look overdue
+  in the next one.
+- **Rule.** `RunActivity.OverdueAt`: `OverdueGrace` (5m) after the call's own
+  limit, but not before `OverdueAfter` (15m). They are constants, by the
+  silences measured in 2,358 healthy runs (in the spec). The transition time
+  of `Stalled` is the start of this stall, also when another reason came
+  before, and a new overdue call is a new stall. Without an activity (an older
+  agent image) only the other reasons apply.
+- **Two looks.** The event names the call's age, limit, CPU and memory, and the
+  command below the sentence that calls it untrusted. The runbook restarts under
+  3 seconds of CPU in 5 minutes and otherwise does nothing. When the stall is
+  `secondLookAfter` (15m) old, the pilot is done with the first event and
+  restarted nothing, one more event `run-stalled/<iid>/<start>/2` follows,
+  and no third one. The 3 seconds are the pilot's rule; the operator does
+  not enforce them.
+- **Nobody is asked.** A managing pilot that recommends to do nothing, or
+  answers after the command ended, leaves only a log line
+  (`withoutLeftAlone`). With `propose` it stays a prompt.
+- **Restarts.** `restartRun` may run more than once per problem for
+  `Overdue`, while tries and interruptions are left, and also when another
+  issue changed its state during the look (`sameOverdue`). Right before the
+  pod is deleted, `pilotRestart` reads the task again and refuses unless the
+  same stall holds (`sameStall`), for every reason.
+- **Where the command may appear.** It is agent text and may hold a mention or
+  a quick action. It is in the status, the condition's message, the pilot's
+  event and, with the `transcript` grant, the Desk. Everything else, such as
+  pause reasons, GitLab notes and problems, uses `StallText`: "one command for
+  16m (limit 10m)".
 
 ## Lifecycle of long-lived issues
 
@@ -4930,7 +4977,7 @@ The view types are generated from Go into the web app (see
 |----------|---------|
 | `GET /api/v1/me` | user name, roles, auth mode |
 | `GET /api/v1/about` | for any logged-in user, no project role needed: `version` (the UI binary's release, `dev` for a local build), `releasesURL` (the self project's GitLab releases page, `""` without `--self-project` or its AgentProject) and `release` (`null` without one): the self project's newest release decision with a version (from `status.releases` and its milestones' `status.autopilot.releases`; `Dropped` and versionless ones skipped; by calendar version, a tie to the later decision) as `version`, `state` and `url` (the GitLab release, `""` until released) |
-| `GET /api/v1/features` | the sections you may see, e.g. `{"features":[{"name":"factory"},{"name":"history"},{"name":"chat"},{"name":"plans"},{"name":"research","write":true,"namespace":"agents"}]}` (`history` with the factory and a research database; `chat` with `ui.chat.writerSecret` and a `chat` grant; `plans` with `ui.chat.writerSecret` and the factory); `write` and `namespace` only with the research write grant and `ui.research.allowCreate`, see [Research rules](../guides/desk.md#research-rules) |
+| `GET /api/v1/features` | the sections you may see, e.g. `{"features":[{"name":"factory"},{"name":"history"},{"name":"chat"},{"name":"plans"},{"name":"research","write":true,"namespace":"agents"}]}` (`history` with the factory and a research database; `chat` with `ui.chat.writerSecret` and a `chat` grant; `plans` with `ui.chat.writerSecret` and the factory); `write` and `namespace` only with the research write grant and `ui.research.allowCreate`, see [Research rules](../guides/desk-access.md#research-rules) |
 | `GET /api/v1/projects` | the projects you may see, with task counts per stage, without a cost: a single project's answer has it. It runs no database query |
 | `GET /api/v1/milestones` | `{"milestones": […], "history"}`: the milestones of the projects you may see, from their spec tasks and, with the research database (`history: true`), the snapshot of done ones whose tasks are gone. Each row: `namespace`, `project`, `iid`, `title`, `webURL`, `state` (`running`, `paused`, `waiting` for its turn to be planned, `done` (autopilot done or the milestone closed), `planned` without autopilot), `phase` (the autopilot's, lower case), `progress` (`merged` (or skipped, or closed) of `total`, `open`), `followUpsOpen` (leftovers still open), `queuePosition` (from 1, the place in the project's autopilot run order from `milestoneorder.RunOrder`; absent for done milestones, milestones without autopilot and snapshot rows), the cost as in a project (`costUSD`, `costKnown`, `tokens`, `costFrom`; without `spend`), `startedAt`, `doneAt`, `needsYou` (the milestone has an Inbox item) and `stored` (its tasks are gone, the row is the snapshot's). State and progress come from the tasks, spend, start and done times and follow-ups from the snapshot. `?state=` `open` (default: needs you first, then running, then waiting, paused and planned, the oldest start first within each), `done` (the newest done first) or `all` (open, then done); `?limit=` 1–200 (default 50, more is capped); 400 for other values; `?project=<namespace>/<name>` narrows the rows to one project (404 when you may not see it). Without the database, or when it fails, done milestones whose tasks are gone are missing and costs are the tasks' |
 | `GET /api/v1/search?q=` | `{"results": […]}`: the tasks with an issue (Implement, and Coordinate when it has one; not spec tasks) of the projects you may see whose issue matches `q` (trimmed, at least 2 characters, else 400): `#<n>` the issue number, `!<n>` the merge request number, anything else a case-insensitive part of the issue title. Each result: `namespace`, `project`, `task`, `type`, `title`, `issueIID`, `mergeRequestIID` (absent without one) and `createdAt`. At most 20, the newest task first. From the cached tasks: no database, no GitLab call |

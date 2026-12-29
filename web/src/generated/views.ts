@@ -3886,6 +3886,31 @@ export interface TaskHealth {
   stalled?: boolean;
   stalledReason?: string;
   stalledMessage?: string;
+  /**
+   * Activity is what the running engine call does, absent without one or
+   * from an agent image that does not report it.
+   */
+  activity?: TaskActivity;
+}
+/**
+ * TaskActivity is status.run.activity as a user may see it. The tool and its
+ * command are agent text: only with the transcript permission.
+ */
+export interface TaskActivity {
+  /**
+   * Thinking: the model works and no tool call runs.
+   */
+  thinking?: boolean;
+  /**
+   * Since is when the running tool call started.
+   */
+  since?: string;
+  /**
+   * TimeoutSeconds is the tool call's own limit, absent without one.
+   */
+  timeoutSeconds?: number /* int64 */;
+  tool?: string;
+  command?: string;
 }
 /**
  * TaskPermissions is what the task page may offer; the endpoints check

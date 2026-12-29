@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"k8s.io/apimachinery/pkg/api/equality"
 	toolscache "k8s.io/client-go/tools/cache"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -14,13 +15,18 @@ import (
 // Event tells the browser that a resource changed. It carries no content:
 // the browser fetches what it shows again, through the access checks.
 type Event struct {
-	Kind      string `json:"kind"` // project, task, research, plan or job
+	Kind      string `json:"kind"` // project, task, activity, research, plan or job
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	// Project is the project of a project, task, plan or job, empty for a
 	// research.
 	Project string `json:"project"`
 }
+
+// EventActivity is the kind of an AgentTask's change of nothing but
+// status.run.activity, which comes several times a minute while a run works:
+// only the views that show it load again, not lists, counts and notifications.
+const EventActivity = "activity"
 
 // EventResearch is the kind of an AgentResearch's events.
 const EventResearch = "research"
@@ -62,12 +68,13 @@ func (h *Hub) Subscribe(allow func(Event) bool) (events <-chan Event, cancel fun
 
 // Publish sends e to every subscriber that may see it. A subscriber whose
 // buffer is full misses it: the events still queued make its browser
-// fetch again after this change.
+// fetch again after this change. An activity makes it fetch little, so it only
+// takes the first half of the buffer: another event is never missed for it.
 func (h *Hub) Publish(e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for s := range h.subs {
-		if !s.allow(e) {
+		if !s.allow(e) || e.Kind == EventActivity && len(s.ch) >= cap(s.ch)/2 {
 			continue
 		}
 		select {
@@ -103,14 +110,36 @@ func Watch(ctx context.Context, informers cache.Informers, hub *Hub, research, p
 			}
 		}
 		if _, err := inf.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
-			AddFunc:    publish,
-			UpdateFunc: func(_, o any) { publish(o) },
+			AddFunc: publish,
+			UpdateFunc: func(old, o any) {
+				if e, ok := eventOf(o); ok {
+					if onlyActivity(old, o) {
+						e.Kind = EventActivity
+					}
+					hub.Publish(e)
+				}
+			},
 			DeleteFunc: publish,
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// onlyActivity reports whether an update from old to o changed the activity of
+// a task's run and nothing else.
+func onlyActivity(old, o any) bool {
+	was, ok := old.(*aiv1.AgentTask)
+	now, isTask := o.(*aiv1.AgentTask)
+	if !ok || !isTask || equality.Semantic.DeepEqual(was.Status.Run.Activity, now.Status.Run.Activity) {
+		return false
+	}
+	a, b := *was, *now // shallow: only what every write changes is cleared
+	for _, t := range []*aiv1.AgentTask{&a, &b} {
+		t.ResourceVersion, t.ManagedFields, t.Status.Run.Activity = "", nil, nil
+	}
+	return equality.Semantic.DeepEqual(a, b)
 }
 
 func eventOf(o any) (Event, bool) {

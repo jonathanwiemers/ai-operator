@@ -144,6 +144,10 @@ type Runner struct {
 	// status.run.reviewFindings; callsMu guards them too.
 	pendingFindings [][]aiv1.ReviewFinding
 	callsMu         sync.Mutex
+	// activity writes status.run.activity; activityTicks replaces its ticker
+	// in tests.
+	activity      activityWatch
+	activityTicks <-chan time.Time
 	// runNumber is the run in progress (status.run.runCount after it).
 	runNumber int64
 	// arm is the experiment arm of the run's issue while the project's
@@ -628,6 +632,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		s.ActiveRunRequest = request
 		s.CurrentStep = ""
 		s.CurrentStepSince = nil
+		s.Activity = nil
 		s.LastActivityTime = &metav1.Time{Time: r.now()}
 	}); err != nil {
 		return false, err
@@ -776,6 +781,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		s.ObservedRunRequest = request
 		s.CurrentStep = ""
 		s.CurrentStepSince = nil
+		s.Activity = nil
 		s.RunCount++
 		s.DeferredUntil = nil
 		s.ClearDeferringLimit()
@@ -879,6 +885,7 @@ func (r *Runner) deferRun(ctx context.Context, gl gitlab.API, spec aiv1.AgentPro
 		s.ActiveRunRequest = s.ObservedRunRequest
 		s.CurrentStep = ""
 		s.CurrentStepSince = nil
+		s.Activity = nil
 		s.DeferredUntil = &metav1.Time{Time: until}
 		s.Deferrals = deferrals
 		s.BlockReason = aiv1.BlockQuota

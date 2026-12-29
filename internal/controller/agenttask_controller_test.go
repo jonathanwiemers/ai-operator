@@ -315,6 +315,7 @@ func TestCurrentStepClearedWithThePod(t *testing.T) {
 	task.Status.Run.ActiveRunRequest = 1
 	task.Status.Run.CurrentStep = "9 run implementer"
 	task.Status.Run.CurrentStepSince = &metav1.Time{Time: time.Now().Add(-time.Minute)}
+	task.Status.Run.Activity = &aiv1.RunActivity{Tool: "Bash", Since: task.Status.Run.CurrentStepSince}
 	if err := e.c.Status().Patch(e.ctx, task, client.MergeFrom(orig)); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +328,7 @@ func TestCurrentStepClearedWithThePod(t *testing.T) {
 	if e.exists(&pod, "x") {
 		t.Fatal("suspended task must not keep its pod")
 	}
-	if got := e.task("x").Status.Run; got.CurrentStep != "" || got.CurrentStepSince != nil {
+	if got := e.task("x").Status.Run; got.CurrentStep != "" || got.CurrentStepSince != nil || got.Activity != nil {
 		t.Fatalf("current step must be cleared with the pod, got step=%q since=%v", got.CurrentStep, got.CurrentStepSince)
 	}
 	// Not an interruption: the run is given back as pending.

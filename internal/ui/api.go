@@ -143,7 +143,7 @@ func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 					Logs:    owner && s.logs != nil && s.authz.CanSteer(p, ap.Namespace, ap.Name),
 					Restart: owner && chat,
 				},
-				Health: s.taskHealth(r.Context(), t),
+				Health: s.taskHealth(r.Context(), t, s.authz.CanSeeTranscript(p, ap.Namespace, ap.Name)),
 			})
 			return
 		}
@@ -153,11 +153,12 @@ func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 
 // taskHealth reads the task's health. The pod is the one named after the
 // task, not status.podName (see transcript); without it or a log source,
-// the pod fields stay empty.
-func (s *Server) taskHealth(ctx context.Context, t *aiv1.AgentTask) *TaskHealth {
-	h := &TaskHealth{Step: t.Status.Run.CurrentStep, StepSince: t.Status.Run.CurrentStepSince}
+// the pod fields stay empty. transcript: the user may see the command that runs.
+func (s *Server) taskHealth(ctx context.Context, t *aiv1.AgentTask, transcript bool) *TaskHealth {
+	h := &TaskHealth{Step: t.Status.Run.CurrentStep, StepSince: t.Status.Run.CurrentStepSince,
+		Activity: activityView(t.Status.Run.Activity, transcript)}
 	if c := apimeta.FindStatusCondition(t.Status.Conditions, aiv1.ConditionStalled); c != nil && c.Status == metav1.ConditionTrue {
-		h.Stalled, h.StalledReason, h.StalledMessage = true, c.Reason, c.Message
+		h.Stalled, h.StalledReason, h.StalledMessage = true, c.Reason, aiv1.StallText(*c)
 	}
 	if s.logs == nil {
 		return h

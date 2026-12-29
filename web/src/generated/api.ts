@@ -7840,19 +7840,38 @@ export interface AgentTaskStatus {
 }
 /**
  * ConditionStalled is set on a Running task when the operator's stall check
- * finds silence or a stuck pod (see lifecycle.stallAfter). Stalled=False
- * with reason Active once a check finds a recent log line; the condition is
- * removed when no run is in progress.
+ * finds silence or a stuck pod (see lifecycle.stallAfter), or a tool call
+ * that runs too long (RunActivity.OverdueAt). Stalled=False with reason
+ * Active once a check finds a recent log line or the tool call ended; the
+ * condition is removed when no run is in progress.
  */
 export const ConditionStalled = "Stalled";
 export const StallReasonSilent = "Silent";
 export const StallReasonPodPending = "PodPending";
 export const StallReasonCrashLoop = "CrashLoop";
+export const StallReasonOverdue = "Overdue";
 export const StallReasonActive = "Active";
 /**
  * Stall condition reasons.
  */
-export type StallReason = typeof StallReasonSilent | typeof StallReasonPodPending | typeof StallReasonCrashLoop | typeof StallReasonActive;
+export type StallReason = typeof StallReasonSilent | typeof StallReasonPodPending | typeof StallReasonCrashLoop | typeof StallReasonOverdue | typeof StallReasonActive;
+/**
+ * OverdueAfter is how long a tool call may run before it is overdue.
+ */
+export const OverdueAfter = 15 * 60_000_000_000;
+/**
+ * OverdueGrace is how long a tool call may outlive its own limit.
+ */
+export const OverdueGrace = 5 * 60_000_000_000;
+/**
+ * ActivityCPUWindow is the time status.run.activity.cpuSeconds covers.
+ */
+export const ActivityCPUWindow = 5 * 60_000_000_000;
+/**
+ * OverdueIdleCPUSeconds is the CPU time in ActivityCPUWindow below which
+ * the pilot takes an overdue tool call for hung.
+ */
+export const OverdueIdleCPUSeconds = 3;
 export const MaxWriteFailures = 5;
 export const MaxWriteFailureError = 1000;
 /**
@@ -8005,6 +8024,71 @@ export interface WebSource {
  */
 export const MaxInterruptions = 3;
 /**
+ * RunActivity is the tool call that runs in an engine call. While the model
+ * thinks, only sampledAt and progressAt are set. With parallel calls it is
+ * the oldest one; a call that only waits for a subagent does not count.
+ */
+export interface RunActivity {
+  /**
+   * Tool is the name of the tool, e.g. "Bash". Agent text, untrusted.
+   * +optional
+   * +kubebuilder:validation:MaxLength=200
+   */
+  tool?: string;
+  /**
+   * Input is the first line of the tool's input, e.g. the command, with
+   * secrets redacted. Agent text, untrusted: it is shown only to users who
+   * may see the transcript and never written to GitLab.
+   * +optional
+   * +kubebuilder:validation:MaxLength=1000
+   */
+  input?: string;
+  /**
+   * Since is when the tool call started. Empty while the model thinks.
+   * +optional
+   */
+  since?: string;
+  /**
+   * TimeoutSeconds is the tool call's own time limit, absent without one.
+   * +optional
+   * +kubebuilder:validation:Minimum=0
+   */
+  timeoutSeconds?: number /* int64 */;
+  /**
+   * CPUSeconds is the CPU time that the processes in the agent container
+   * used in the last 5 minutes, or since the tool call started when that is
+   * later. The agent server and the engine's CLI do not count.
+   * +optional
+   * +kubebuilder:validation:Minimum=0
+   */
+  cpuSeconds?: number /* int64 */;
+  /**
+   * MemoryBytes is the memory the agent container uses.
+   * +optional
+   * +kubebuilder:validation:Minimum=0
+   */
+  memoryBytes?: number /* int64 */;
+  /**
+   * MemoryLimitBytes is the agent container's memory limit, absent
+   * without one.
+   * +optional
+   * +kubebuilder:validation:Minimum=0
+   */
+  memoryLimitBytes?: number /* int64 */;
+  /**
+   * SampledAt is when this was measured.
+   * +optional
+   */
+  sampledAt?: string;
+  /**
+   * ProgressAt is the last sign of progress: a line of the engine's
+   * stream, a tool call that started or ended, or a noticeable rise of the
+   * CPU time.
+   * +optional
+   */
+  progressAt?: string;
+}
+/**
  * RunStatus is reported by the runner.
  */
 export interface RunStatus {
@@ -8029,6 +8113,12 @@ export interface RunStatus {
    * +optional
    */
   currentStepSince?: string;
+  /**
+   * Activity is what the engine call in progress does right now. Absent
+   * means not known: no call runs, or the agent image is too old to say.
+   * +optional
+   */
+  activity?: RunActivity;
   /**
    * RunCount is the number of runs performed so far.
    * +optional

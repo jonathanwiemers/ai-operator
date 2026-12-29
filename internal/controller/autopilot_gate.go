@@ -152,8 +152,8 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 
 // stalledPast is why issue iid's stalled run pauses the autopilot
 // (aiv1.PauseStalled), "" while it is not stalled or may still be restarted:
-// the pilot's tries for it are used up or its one restart did not help (no
-// pilot restarts it at all), or the run was interrupted MaxInterruptions
+// the pilot's tries for it are used up or its one restart did not help (an
+// overdue tool call may be restarted again; no pilot restarts it at all), or the run was interrupted MaxInterruptions
 // times.
 func (a *autopilot) stalledPast(iid int64, task *aiv1.AgentTask) string {
 	if task == nil || !meta.IsStatusConditionTrue(task.Status.Conditions, aiv1.ConditionStalled) {
@@ -165,14 +165,15 @@ func (a *autopilot) stalledPast(iid int64, task *aiv1.AgentTask) string {
 		spent = true
 	} else if ps := a.pilotTask.Status.Pilot; ps != nil {
 		tries := ps.Tries[problemKey(iid, string(aiv1.PauseStalled))]
-		used, spent = tries.Count, tries.Count >= limit || restartFailed(tries, stall.LastTransitionTime.Time, a.r.now())
+		used, spent = tries.Count, tries.Count >= limit ||
+			overdueStall(task) == nil && restartFailed(tries, stall.LastTransitionTime.Time, a.r.now())
 	}
 	if !spent && run.Interruptions < aiv1.MaxInterruptions {
 		return ""
 	}
-	reason := fmt.Sprintf("#%d's run is stalled again after %d of %d pilot tries: %s", iid, used, limit, stall.Message)
+	reason := fmt.Sprintf("#%d's run is stalled again after %d of %d pilot tries: %s", iid, used, limit, aiv1.StallText(*stall))
 	if a.pilotTask == nil {
-		reason = fmt.Sprintf("#%d's run is stalled and no pilot restarts it: %s", iid, stall.Message)
+		reason = fmt.Sprintf("#%d's run is stalled and no pilot restarts it: %s", iid, aiv1.StallText(*stall))
 	}
 	if run.CurrentStep != "" && run.CurrentStepSince != nil {
 		reason += fmt.Sprintf("; step %s runs for %s", run.CurrentStep, minutes(a.r.now().Sub(run.CurrentStepSince.Time)))

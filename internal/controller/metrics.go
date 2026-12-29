@@ -88,6 +88,7 @@ var stallMetricReasons = []string{
 	aiv1.StallReasonSilent,
 	aiv1.StallReasonPodPending,
 	aiv1.StallReasonCrashLoop,
+	aiv1.StallReasonOverdue,
 }
 
 // setTaskStalled replaces any series for the task with reason=1.

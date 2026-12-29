@@ -46,6 +46,13 @@ export function joinBurst(events: StreamEvent[]): { kinds: string[] | null; rail
   }
 }
 
+// changes are the events of a burst without those of kind activity: only what
+// the agent of a running task does changed, several times a minute. The views
+// that show it load for them, nothing else (live.activity).
+export function changes(events: StreamEvent[]): StreamEvent[] {
+  return events.filter((e) => e !== 'activity')
+}
+
 // isRenewalEnd says whether a transcript stream's end reason only means the
 // session needs renewing, which the reopened stream does.
 export function isRenewalEnd(reason: string | undefined): boolean {

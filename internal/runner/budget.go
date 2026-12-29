@@ -60,6 +60,7 @@ func (r *Runner) deferForBudget(ctx context.Context, gl gitlab.API, spec aiv1.Ag
 		s.ActiveRunRequest = s.ObservedRunRequest
 		s.CurrentStep = ""
 		s.CurrentStepSince = nil
+		s.Activity = nil
 		// Not a usage limit: an earlier one of this request is over.
 		s.DeferredUntil, s.BlockReason = nil, ""
 		s.ClearDeferringLimit()

@@ -495,7 +495,8 @@ func (s *CursorSession) Prompt(ctx context.Context, text string, fn func(Event))
 
 	start := time.Now()
 	log := logr.FromContextOrDiscard(ctx)
-	tr := &acpTurnLog{log: log}
+	tr := &acpTurnLog{log: log, tools: toolsOf(ctx)}
+	tr.tools.cli(s.cmd.Process)
 	handle := func() {
 		for _, upd := range s.takeUpdates() {
 			if fn != nil {
@@ -666,6 +667,7 @@ func (s *CursorSession) markDead() { s.mu.Lock(); s.dead = true; s.mu.Unlock() }
 // and the turn's usage_update notifications.
 type acpTurnLog struct {
 	log     logr.Logger
+	tools   *engineTools
 	thought strings.Builder
 	message strings.Builder
 	answer  string
@@ -677,6 +679,7 @@ type acpTurnLog struct {
 }
 
 func (t *acpTurnLog) consume(upd acpUpdate) {
+	defer t.tools.acp(t.log, upd)
 	switch upd.Kind {
 	case "agent_thought_chunk":
 		t.logMessage()
@@ -709,7 +712,7 @@ func (t *acpTurnLog) consume(upd acpUpdate) {
 			t.cost, t.costSeen = usd, true
 		}
 	case "available_commands_update", "session_info_update", "tool_call_update":
-		// ignored
+		// ignored here; tools reads the ends of tool calls
 	}
 }
 

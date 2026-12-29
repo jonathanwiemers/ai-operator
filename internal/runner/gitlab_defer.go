@@ -61,6 +61,7 @@ func (r *Runner) deferForGitLab(ctx context.Context, spec aiv1.AgentProjectSpec,
 		s.ActiveRunRequest = s.ObservedRunRequest
 		s.CurrentStep = ""
 		s.CurrentStepSince = nil
+		s.Activity = nil
 		s.DeferredUntil = &metav1.Time{Time: until}
 		s.Deferrals = deferrals
 		s.BlockReason = aiv1.BlockGitLab

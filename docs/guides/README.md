@@ -32,7 +32,8 @@ In the order you need them for a milestone:
    spec through it, and the retrospective.
 9. [When runs go wrong](when-runs-go-wrong.md): cut-off runs, usage limits,
    a slow GitLab, and issues that wait.
-10. [The Desk](desk.md): log in, who sees what, and what each view shows.
+10. [The Desk](desk.md): log in, who sees what, and what each view shows. To map
+    your provider's claims and grant research, see [Desk access](desk-access.md).
 11. [Steer from the Desk](steer-from-the-desk.md): chat with an agent, ask
     the pilot, answer prompts, revisit decisions, pause cards, the queue,
     the planner, costs and the Desk on a phone.

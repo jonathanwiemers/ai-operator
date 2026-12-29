@@ -371,9 +371,8 @@ A percent of a `claude` usage window at which the operator holds new autonomous 
 
 ### Watchdog
 
-The operator's check for runs that hang: no pod output for a long time, or
-a pod that cannot start. The pilot or an owner (*Restart run* in the Desk)
-restarts the run, which leaves a note on the issue; see [How it works](how-it-works.md#when-something-goes-wrong)
+The operator's check for runs that hang: no pod output for a long time, a
+command that never ends, or a pod that cannot start. The pilot or an owner (*Restart run* in the Desk) restarts the run, which leaves a note on the issue; see [How it works](how-it-works.md#when-something-goes-wrong)
 and the [`stalled` pause](../guides/pauses.md#stalled).
 
 ### Wave

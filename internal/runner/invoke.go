@@ -85,8 +85,10 @@ func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocatio
 			r.markInFlight(inv)
 			start := r.now()
 			stopMessages := r.watchOwnerMessages(ctx, inv)
+			stopActivity := r.watchActivity(ctx)
 			res, err := r.Agent.Run(ctx, role.Engine, inv)
 			stoppedFor := stopMessages()
+			stopActivity()
 			// No error, so neither a limit nor a checkpoint below.
 			stopped := err == nil && res != nil && res.Stopped && stoppedFor != nil
 			lost := r.agentLost(ctx, err, start)

@@ -5788,6 +5788,67 @@ spec:
                       currently working on.
                     format: int64
                     type: integer
+                  activity:
+                    description: |-
+                      Activity is what the engine call in progress does right now. Absent
+                      means not known: no call runs, or the agent image is too old to say.
+                    properties:
+                      cpuSeconds:
+                        description: |-
+                          CPUSeconds is the CPU time that the processes in the agent container
+                          used in the last 5 minutes, or since the tool call started when that is
+                          later. The agent server and the engine's CLI do not count.
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      input:
+                        description: |-
+                          Input is the first line of the tool's input, e.g. the command, with
+                          secrets redacted. Agent text, untrusted: it is shown only to users who
+                          may see the transcript and never written to GitLab.
+                        maxLength: 1000
+                        type: string
+                      memoryBytes:
+                        description: MemoryBytes is the memory the agent container
+                          uses.
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      memoryLimitBytes:
+                        description: |-
+                          MemoryLimitBytes is the agent container's memory limit, absent
+                          without one.
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      progressAt:
+                        description: |-
+                          ProgressAt is the last sign of progress: a line of the engine's
+                          stream, a tool call that started or ended, or a noticeable rise of the
+                          CPU time.
+                        format: date-time
+                        type: string
+                      sampledAt:
+                        description: SampledAt is when this was measured.
+                        format: date-time
+                        type: string
+                      since:
+                        description: Since is when the tool call started. Empty while
+                          the model thinks.
+                        format: date-time
+                        type: string
+                      timeoutSeconds:
+                        description: TimeoutSeconds is the tool call's own time limit,
+                          absent without one.
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      tool:
+                        description: Tool is the name of the tool, e.g. "Bash". Agent
+                          text, untrusted.
+                        maxLength: 200
+                        type: string
+                    type: object
                   blockReason:
                     description: |-
                       BlockReason is why the issue waits for something outside it: quota

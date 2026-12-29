@@ -1,7 +1,7 @@
 // Tests of src/taskHealth.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { restartsText, runInProgress, stepAgeText, taskStatus, taskStep } from '../src/taskHealth.ts'
+import { activityText, restartsText, runInProgress, stepAgeText, taskStatus, taskStep } from '../src/taskHealth.ts'
 
 test('taskStatus is the phase, Suspended while suspended, Pending without a phase', () => {
   assert.deepEqual(taskStatus({ status: { phase: 'Running' } }), { label: 'Running', tone: 'progress' })
@@ -40,6 +40,20 @@ test('stepAgeText is the short age from stepSince', () => {
   assert.equal(stepAgeText('not a time', now), '')
   assert.equal(stepAgeText('2026-11-15T12:00:00Z', now), '42m')
   assert.equal(stepAgeText('2026-11-15T12:41:30Z', now), '<1m')
+})
+
+test('activityText: the command with its age and limit, without it for who may not see it', () => {
+  const now = Date.parse('2026-11-15T12:16:00Z')
+  const since = '2026-11-15T12:00:00Z'
+  assert.equal(activityText(undefined, now), null)
+  assert.equal(activityText({}, now), null)
+  assert.deepEqual(activityText({ thinking: true }, now), { command: '', text: 'Thinking' })
+  assert.deepEqual(activityText({ since, timeoutSeconds: 600, tool: 'Bash', command: 'make web-check' }, now), {
+    command: 'Bash make web-check',
+    text: 'for 16m, limit 10m',
+  })
+  assert.deepEqual(activityText({ since, tool: 'WebFetch' }, now), { command: 'WebFetch', text: 'for 16m' })
+  assert.deepEqual(activityText({ since, timeoutSeconds: 600 }, now), { command: '', text: 'one command for 16m, limit 10m' })
 })
 
 test('runInProgress: a request ahead of observed, or a current step', () => {

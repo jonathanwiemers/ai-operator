@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -224,6 +225,56 @@ type TaskHealth struct {
 	Stalled         bool         `json:"stalled,omitempty"`
 	StalledReason   string       `json:"stalledReason,omitempty"`
 	StalledMessage  string       `json:"stalledMessage,omitempty"`
+	// Activity is what the running engine call does, absent without one or
+	// from an agent image that does not report it.
+	Activity *TaskActivity `json:"activity,omitempty"`
+}
+
+// TaskActivity is status.run.activity as a user may see it. The tool and its
+// command are agent text: only with the transcript permission.
+type TaskActivity struct {
+	// Thinking: the model works and no tool call runs.
+	Thinking bool `json:"thinking,omitempty"`
+	// Since is when the running tool call started.
+	Since *metav1.Time `json:"since,omitempty"`
+	// TimeoutSeconds is the tool call's own limit, absent without one.
+	TimeoutSeconds int64  `json:"timeoutSeconds,omitempty"`
+	Tool           string `json:"tool,omitempty"`
+	Command        string `json:"command,omitempty"`
+}
+
+// activityView is the view of a, with the command only for a user who may see
+// the transcript.
+func activityView(a *aiv1.RunActivity, transcript bool) *TaskActivity {
+	if a == nil {
+		return nil
+	}
+	if !a.InTool() {
+		return &TaskActivity{Thinking: true}
+	}
+	v := &TaskActivity{Since: a.Since, TimeoutSeconds: a.TimeoutSeconds}
+	if transcript {
+		v.Tool, v.Command = a.Tool, a.Input
+	}
+	return v
+}
+
+// withoutCommand is s as every viewer of the project gets it: without the
+// command that runs, also not in the Stalled condition. TaskHealth has it for
+// those who may see it.
+func withoutCommand(s aiv1.AgentTaskStatus) aiv1.AgentTaskStatus {
+	if a := s.Run.Activity; a != nil {
+		b := *a
+		b.Tool, b.Input = "", ""
+		s.Run.Activity = &b
+	}
+	s.Conditions = slices.Clone(s.Conditions) // shared with the cache
+	for i := range s.Conditions {
+		if s.Conditions[i].Type == aiv1.ConditionStalled {
+			s.Conditions[i].Message = aiv1.StallText(s.Conditions[i])
+		}
+	}
+	return s
 }
 
 // TaskPermissions is what the task page may offer; the endpoints check
@@ -306,7 +357,7 @@ func taskView(t *aiv1.AgentTask, p *aiv1.AgentProject, now time.Time) Task {
 		RunPending: t.RunPending(),
 		Stage:      stageOf(t, ciWindow(p), now),
 		CreatedAt:  t.CreationTimestamp,
-		Status:     t.Status,
+		Status:     withoutCommand(t.Status),
 		Companions: taskCompanions(t, p),
 	}
 }

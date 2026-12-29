@@ -605,6 +605,8 @@ type turnReader struct {
 	// status, if set, gets the agent's status text as it changes (see
 	// streamStatus).
 	status func(string)
+	// tools, if set, follows the tool calls that run.
+	tools  *engineTools
 	held   [][]byte
 	usage  *aiv1.EngineUsage
 	result []byte
@@ -646,6 +648,13 @@ func (t *turnReader) flush() {
 // consume handles one non-empty stream-json line. It reports whether the
 // line was the turn's result.
 func (t *turnReader) consume(line []byte) bool {
+	isResult := t.read(line)
+	// After read, which logs the messages held back before a tool's end.
+	t.tools.line(t.log, line)
+	return isResult
+}
+
+func (t *turnReader) read(line []byte) bool {
 	switch ev := streamjson.ParseEvent(line); ev.Type {
 	case "assistant":
 		t.track(line)
@@ -957,7 +966,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	cmd.Stderr = &stderr
 	var answer, last *Result // the last success with structured output, the last result
 	var usage *CallUsage
-	tr := &turnReader{log: logr.FromContextOrDiscard(ctx), status: statusSink(ctx)}
+	tr := &turnReader{log: logr.FromContextOrDiscard(ctx), status: statusSink(ctx), tools: toolsOf(ctx)}
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -965,6 +974,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("%s failed: %w", filepath.Base(bin), err)
 	}
+	tr.tools.cli(cmd.Process)
 	if in != nil {
 		rc.started(cmd.Process, in.close) // a stopped CLI takes no more input
 	} else {

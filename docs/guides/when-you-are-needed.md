@@ -161,7 +161,8 @@ limited number of tries for each,
   and the problem is still there, the pilot assesses it again.
 - **A hint runs once.** The same instruction with the same hint does not run
   twice, unless the issue moved to a stronger tier since. A retry, a review, a
-  rebase and failed jobs may run again while tries are left.
+  rebase, failed jobs and the restart of an
+  [overdue command](pauses.md#stalled) may run again while tries are left.
 - **A stronger tier gets a try.** After the raise at least one try is left,
   so the stronger model works on the problem before you are asked.
 - **A new push does not start the count again.** The tries go on counting

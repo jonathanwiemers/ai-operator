@@ -100,7 +100,7 @@ func (p problemRecord) reason(e aiv1.ProblemStatus) string {
 	}
 	if t != nil && isStalled(t) {
 		c := meta.FindStatusCondition(t.Status.Conditions, aiv1.ConditionStalled)
-		return fmt.Sprintf("%s (stalled since %s)", stallAge.ReplaceAllString(c.Message, ""), timefmt.UTCMinute(c.LastTransitionTime.Time))
+		return fmt.Sprintf("%s (stalled since %s)", stallAge.ReplaceAllString(aiv1.StallText(*c), ""), timefmt.UTCMinute(c.LastTransitionTime.Time))
 	}
 	if p.isRed(e.IssueIID) && len(p.redJobs) > 0 {
 		return "failed jobs of its last pipeline: " + problem.JobList(p.redJobs)

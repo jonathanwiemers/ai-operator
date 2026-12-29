@@ -165,8 +165,8 @@ these on its own, from an assessment or from your message:
 - run the failed jobs of a held merge request's red head pipeline again
   (`retryJobs`, or `/agent retryJobs #N`), for a job the pilot judges flaky
   once the CI loop's own retry is used up. The hold ends while they run;
-- restart a run that hangs, if it still hangs and was interrupted fewer than
-  3 times;
+- restart a run that [hangs](pauses.md#stalled), if it still hangs and was
+  interrupted fewer than 3 times;
 - retry the failed jobs of the red default branch, or hand a flaky test's
   issue to the agent;
 - open a new issue, which is not handed to the agent;

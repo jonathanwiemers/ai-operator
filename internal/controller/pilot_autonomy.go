@@ -32,7 +32,7 @@ var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFl
 // an owner's pause (refuseInOwnersPause); of a
 // proposal with its own options, the recommended option when all of it may
 // run, or nothing. One made on a state that is gone still runs while the
-// trouble it is about is the same (sameTrouble). It returns the proposals left
+// trouble it is about is the same (sameTrouble, sameOverdue). It returns the proposals left
 // to post (all of an explanation: explainSource), with why a try was refused in
 // their context, those to run (accepted by nobody) and the new tries, nil when
 // the pilot only proposes.
@@ -57,7 +57,7 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 			actions = recommendedActions(p.Options)
 		}
 		if len(p.Options) > 0 && len(actions) == 0 ||
-			aiv1.PilotState(st, tasks, actions) != p.State && !sameTrouble(st, tasks, tries, p, actions) {
+			aiv1.PilotState(st, tasks, actions) != p.State && !sameTrouble(st, tasks, tries, p, actions) && !sameOverdue(coord, tasks, p, actions) {
 			// Made on a state that is gone: an owner's yes could not run
 			// it either.
 			rest = append(rest, p)
@@ -127,6 +127,9 @@ func ownTry(spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv
 	if a.Tool == "resume" && a.IssueIID == 0 {
 		t = tries[key] // a stuck pause and a failed release have nothing in common
 	}
+	if a.Tool == "restartRun" && overdueStall(tasks[a.IssueIID]) != nil {
+		t = withoutRestarts(t) // may run again while there are tries
+	}
 	why = refuseTry(t, a, spec.Pilot.MaxTriesPerProblem)
 	if a.Tool == "resume" && why == "" {
 		if err := refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID); err != nil {
@@ -155,9 +158,8 @@ func sameTrouble(st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, tries map[
 		slices.ContainsFunc(actions, func(a aiv1.PilotAction) bool { return a.Tool != "openIssue" && a.IssueIID != iid }) {
 		return false
 	}
-	key, _, _ := strings.Cut(strings.TrimPrefix(p.Source, "event/"), "@")
 	seq := triesOn(tries, problemKey(iid, problem.Kind(st, t, iid)), 0).Seq
-	return key == againKey(fmt.Sprintf("stuck/%d/%s", iid, t.Status.Run.PushedSHA), seq)
+	return sourceKey(p.Source) == againKey(fmt.Sprintf("stuck/%d/%s", iid, t.Status.Run.PushedSHA), seq)
 }
 
 // recommendedActions are the actions of the recommended option.

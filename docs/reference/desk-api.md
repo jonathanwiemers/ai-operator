@@ -131,7 +131,7 @@ the [glossary](../concepts/glossary.md#task).
 
 | Method and path | Purpose | Needs |
 |-----------------|---------|-------|
-| `GET /api/v1/projects/{namespace}/{name}/tasks/{task}` | One task, its cost, its open questions and what you may do on it. | see |
+| `GET /api/v1/projects/{namespace}/{name}/tasks/{task}` | One task, its cost, its open questions and what you may do on it. `health.activity` is what a running agent does now: `thinking`, or `since`, `timeoutSeconds` and, with `transcript`, the `tool` and its `command`. The task's `status` never has the command. | see |
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/transcript` | Live transcript of the task's run, as server-sent events. | `transcript` |
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/logs` | Raw log of the task's pod. `?container=runner` or `agent`, `?tail=`, `?follow=1`. | `steer`, owner subject |
 | `GET /api/v1/projects/{namespace}/{name}/tasks/{task}/chat` | The task's chat, newest first. Bodies only with `conversation`. | see, research database |
@@ -266,7 +266,7 @@ the agent dropped. `available` is `false` without the history database.
 | Method and path | Purpose | Needs |
 |-----------------|---------|-------|
 | `GET /api/v1/inbox` | What needs you now, in `items`: problems handed over to the owners (kind `problem`, with `handedOverAt`), questions, prompts, proposals, pauses, failed runs outside autopilot, budget warnings and open lessons proposals (kind `lesson`, with `lessonID`; left out while the research database is not reachable). `handling` lists what the operator is on, newest first: problems not handed over, or left by an owner (`leftByOwner`), and prompts it answers itself. Each has `title`, `what`, `trying`, `since`, and `promptID`, `task` and `answerAt` for a timed answer. It has no `notify` category. `handled` lists what closed in the last 7 days, at most 50 rows, newest first: closed prompts and the pilot's actions, with `kind` (`prompt` or `acted`), `closedReason`, `closedBy`, `by` and `at`. | see |
-| `GET /api/v1/events` | Server-sent events that say *what* changed (a project, a task, a research, a job), without content. | login |
+| `GET /api/v1/events` | Server-sent events that say *what* changed (a project, a task, a research, a job), without content. Kind `activity` is a task of which only the running command or its use changed. | login |
 | `GET /api/v1/stream` | The activity stream: comments, runs, pushes, CI, reviews, prompts, chat, decisions (`decision.recorded`), lesson proposals (`lesson.*`). `?project=`, `?milestone=`, `?issue=`, `?kinds=`, `?q=`. Comment bodies only with `conversation`. An event whose task is the Queue task or its pilot has `queue: true`; a chat event has `milestoneIID`, the milestone of its task. | see, research database |
 | `GET /api/v1/projects/{namespace}/{name}/history` | Activity per day: runs, merges, cost. `?days=` (1 to 90), `?tz=`. | see, research database |
 | `GET /api/v1/spend` | What a project, milestone, issue, task or run cost, with breakdowns by kind, role and model. A project, milestone or issue also gets its merged issues' merged lines and the cost per 100 merged production lines (`mergedLines`). `?namespace=&project=` are required; narrow it with `&milestone=`, `&issue=`, `&task=` and `&run=` (`run` needs `task`). | see, research database |

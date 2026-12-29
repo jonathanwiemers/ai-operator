@@ -44,6 +44,46 @@ func (r *AgentTaskReconciler) stallCheckDue(uid types.UID, now time.Time, interv
 	return true
 }
 
+// checkOverdue sets condition Stalled with reason Overdue while the running
+// tool call is overdue (RunActivity.OverdueAt), and clears it when that call
+// ended. It reads only the status. in is how long until the running call is
+// overdue, 0 without one. A stuck pod is left to checkStall and its reasons.
+//
+// The transition time is the stall's start. A stall for another reason, or of
+// a call that ended before this one started, is over: this is a new one.
+func checkOverdue(task *aiv1.AgentTask, pod *corev1.Pod, now time.Time) (overdue bool, in time.Duration) {
+	a := task.Status.Run.Activity
+	at, runs := a.OverdueAt()
+	runs = runs && pod.Status.Phase == corev1.PodRunning && stuckContainer(pod) == nil
+	c := meta.FindStatusCondition(task.Status.Conditions, aiv1.ConditionStalled)
+	was := c != nil && c.Status == metav1.ConditionTrue && c.Reason == aiv1.StallReasonOverdue
+	if !runs || now.Before(at) {
+		if was {
+			setStalled(task, false, aiv1.StallReasonActive, activeMessage, now)
+		}
+		if runs {
+			in = at.Sub(now)
+		}
+		return false, in
+	}
+	if !was || a.Since.After(c.LastTransitionTime.Time) {
+		meta.RemoveStatusCondition(&task.Status.Conditions, aiv1.ConditionStalled)
+	}
+	setStalled(task, true, aiv1.StallReasonOverdue, a.OverdueMessage(now), now)
+	return true, 0
+}
+
+// setStalled sets condition Stalled. The transition time of Stalled=True is
+// the stall start; it stays while the task stays stalled. The gauge is synced
+// after a successful status patch so it cannot diverge from the persisted
+// condition.
+func setStalled(task *aiv1.AgentTask, stalled bool, reason, message string, now time.Time) {
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{Type: aiv1.ConditionStalled,
+		Status: boolCondition(stalled), Reason: reason, Message: message, LastTransitionTime: metav1.NewTime(now)})
+}
+
+const activeMessage = "the run is making progress"
+
 // checkStall sets condition Stalled. The pod state decides first; the logs
 // are read only when the pod would otherwise count as silent. A log read
 // error leaves the condition as it is.
@@ -65,13 +105,9 @@ func (r *AgentTaskReconciler) checkStall(ctx context.Context, task *aiv1.AgentTa
 		reason, message, stalled = stallOf(pod, last, since, now, after, step)
 	}
 	if !stalled {
-		reason, message = aiv1.StallReasonActive, "the run is making progress"
+		reason, message = aiv1.StallReasonActive, activeMessage
 	}
-	// The transition time of Stalled=True is the stall start; it stays while
-	// the task stays stalled. The gauge is synced after a successful status
-	// patch so it cannot diverge from the persisted condition.
-	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{Type: aiv1.ConditionStalled,
-		Status: boolCondition(stalled), Reason: reason, Message: message, LastTransitionTime: metav1.NewTime(now)})
+	setStalled(task, stalled, reason, message, now)
 }
 
 func (p podLogs) read(ctx context.Context, ns, pod, container string, lines int64) (string, error) {
@@ -111,6 +147,17 @@ func cutStamp(line string) (t time.Time, rest string, ok bool) {
 // stuckWaits are container waiting reasons that do not heal on their own.
 var stuckWaits = []string{"CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull"}
 
+// stuckContainer is the first container of the pod that waits for one of
+// stuckWaits, or nil.
+func stuckContainer(pod *corev1.Pod) *corev1.ContainerStatus {
+	for _, cs := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		if w := cs.State.Waiting; w != nil && slices.Contains(stuckWaits, w.Reason) {
+			return &cs
+		}
+	}
+	return nil
+}
+
 // stallOf decides whether a run's pod is stalled. since is the run start;
 // the pod's creation counts when it is later. last holds the newest log line
 // of the runner and agent containers (nil: none yet, counts from since).
@@ -118,10 +165,8 @@ func stallOf(pod *corev1.Pod, last map[string]*time.Time, since, now time.Time, 
 	if c := pod.CreationTimestamp.Time; c.After(since) {
 		since = c
 	}
-	for _, cs := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
-		if w := cs.State.Waiting; w != nil && slices.Contains(stuckWaits, w.Reason) && now.Sub(since) > after {
-			return aiv1.StallReasonCrashLoop, fmt.Sprintf("container %s in %s, %s into the run", cs.Name, w.Reason, minutes(now.Sub(since))), true
-		}
+	if cs := stuckContainer(pod); cs != nil && now.Sub(since) > after {
+		return aiv1.StallReasonCrashLoop, fmt.Sprintf("container %s in %s, %s into the run", cs.Name, cs.State.Waiting.Reason, minutes(now.Sub(since))), true
 	}
 	if pod.Status.Phase == corev1.PodPending && now.Sub(since) > after {
 		return aiv1.StallReasonPodPending, "pod pending for " + minutes(now.Sub(since)), true

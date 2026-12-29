@@ -22,12 +22,25 @@ const StalledEventPrefix = "stalled/"
 
 // RunStalledEventPrefix starts the key of the event of an Implement task
 // whose run is stalled (condition Stalled), followed by the issue and the
-// stall's start (Unix seconds): one per stall. It must not start with
+// stall's start (Unix seconds): one per stall, and one that ends with "/2" for
+// the second look at an overdue tool call. It must not start with
 // StalledEventPrefix: StalledEvent would take it for a pause.
 const RunStalledEventPrefix = "run-stalled/"
 
 // StalledEvent reports whether e is a stalled pause.
 func StalledEvent(e PilotEvent) bool { return strings.HasPrefix(e.Key, StalledEventPrefix) }
+
+// StalledRunText starts the text of the event of issue iid's run stalled for
+// reason.
+func StalledRunText(iid int64, reason string) string {
+	return fmt.Sprintf("#%d's run is stalled (%s): ", iid, reason)
+}
+
+// OverdueEvent reports whether e is a run stalled on an overdue tool call. The
+// start of its text is the operator's own.
+func OverdueEvent(e PilotEvent) bool {
+	return strings.HasPrefix(e.Key, RunStalledEventPrefix) && strings.HasPrefix(e.Text, StalledRunText(e.IssueIID, StallReasonOverdue))
+}
 
 // MinFlakyOccurrences is how often a job must have been flaky before the
 // operator hands its issue to the agent on its own or the pilot recommends

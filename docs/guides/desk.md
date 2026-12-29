@@ -50,8 +50,8 @@ ui:
   and of Desk chat messages. These are readable without access to the
   GitLab project, so they are a grant of their own. Without it a comment
   shows as who commented where, with a link.
-- **`transcript: true`** shows the live transcripts of runs. They can quote
-  code, issue text and CI logs.
+- **`transcript: true`** shows the live transcripts of runs and the command a
+  run is in. They can quote code, issue text and CI logs.
 
 Answering a milestone's prompts and the owner-only buttons (such as
 *Move to top*, *Merge anyway*, *Revisit* and *Restart run*) also need your Desk user name on the milestone's
@@ -60,49 +60,8 @@ Answering a milestone's prompts and the owner-only buttons (such as
 A user whose roles match no rule sees *No projects* in the rail. The roles
 under your user name help you fix the role mapping.
 
-### Map your provider's claims
-
-Two chart values read your user name and roles from the login token:
-`ui.oidc.claims.username` and `ui.oidc.claims.roles`. Each is a
-[CEL](https://cel.dev) expression over `claims`, the token's claims plus
-those only the provider's userinfo endpoint returns. `username` must give a
-string. `roles` may give a list of strings, one string, or a map whose keys
-are the roles. If the roles claim is missing, the user has no roles. If the
-user name cannot be read, the login fails, and the Desk's log says why. The
-expressions for common providers are in
-[Turn on the Desk](../getting-started/turn-on-the-desk.md#other-providers).
-
-### Research rules
-
-With the research database the Desk also has a *Research* section. A rule
-with `research` set is a research rule: `research: read` shows researches
-and their results, `research: write` also lets you start one-off researches
-and delete your own (with `ui.research.allowCreate`). `researches` are
-`namespace/name` patterns like `projects`.
-
-Project rules and research rules are kept apart: a research rule grants no
-project and must not set `projects`, `transcript`, `steer`, `conversation`
-or `chat`, and a project rule grants no research. So add a rule for each:
-
-```yaml
-ui:
-  research:
-    allowCreate: true
-    namespace: agents                   # where one-off researches are created
-  authorization:
-    rules:
-      - roles: [ai-operator-admin]      # every project
-        transcript: true
-      - roles: [ai-operator-admin]      # every research, and one-offs
-        research: write
-      - roles: [news-readers]           # only the news flashes
-        research: read
-        researches: ["agents/news-*"]
-```
-
-One-off researches are created in `ui.research.namespace` only, so the write rule must
-match names there (for example `agents/*`). A user may start 10 per hour and delete only
-their own. Scheduled researches are managed with `kubectl`.
+To read the user name and the roles from your provider's login token, and to
+grant the *Research* section, see [Desk access](desk-access.md).
 
 ## Find your way
 
@@ -319,10 +278,26 @@ tasks, and no spend or per-issue figures.
 
 A task page's header has its status (such as *Running*), the title, and a
 line with the step and how long it runs, the last result and activity,
-restarts, *Stalled* when the [watchdog](../concepts/glossary.md#watchdog)
+restarts, *Stalled* with the reason when the [watchdog](../concepts/glossary.md#watchdog)
 sees no progress, and the cost. On the right are the merge request and
 *Restart run* (owners with `chat`), the rest in ⋯. Banners below the tabs
 show a block, a usage limit or an out-of-memory restart.
+
+Below that line you see what the agent does right now, so you can tell a slow
+run from a stuck one:
+
+- **A command**, how long it runs and its own limit, such as
+  `Bash go test ./...` *for 5m, limit 10m*. Without the `transcript` grant it
+  says *one command for 5m, limit 10m*.
+- ***Thinking***: the model works and no command runs.
+- **Nothing**: the run does not report it, for example between two steps or
+  with an agent image from before this feature.
+
+***Stalled · Overdue*** means the command runs far longer than it should. You
+have nothing to do: [the pilot looks at it](pauses.md#stalled) and restarts the run if
+the command hangs. *Restart run* works at any time. It first names the command, how
+long it runs and the CPU time it used in the last 5 minutes. A command that
+still uses CPU is probably only slow, and a restart starts it over.
 
 Its tabs, each shown when there is something in it:
 

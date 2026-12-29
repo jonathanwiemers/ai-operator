@@ -1,7 +1,7 @@
 // Tests of src/reconnect.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isRenewalEnd, joinBurst, openingEvent, quickReconnectEveryMs, reconnectAction } from '../src/reconnect.ts'
+import { changes, isRenewalEnd, joinBurst, openingEvent, quickReconnectEveryMs, reconnectAction } from '../src/reconnect.ts'
 
 const now = Date.parse('2026-11-12T10:00:00Z')
 
@@ -37,6 +37,12 @@ test('joinBurst: a change event joined with the first opening reloads the rail',
 test('joinBurst: change events alone reload by kind', () => {
   assert.deepEqual(joinBurst(['task', 'task', 'project']), { kinds: ['task', 'project'], rail: true })
   assert.deepEqual(joinBurst(['lesson']), { kinds: ['lesson'], rail: false })
+})
+
+test('changes: what a running agent does is no change of the lists', () => {
+  assert.deepEqual(changes(['activity', 'activity']), [])
+  assert.deepEqual(changes(['activity', 'task', openingEvent(true)]), ['task', null])
+  assert.deepEqual(changes([openingEvent(false)]), [openingEvent(false)])
 })
 
 test('isRenewalEnd: only a session expiry reopens', () => {

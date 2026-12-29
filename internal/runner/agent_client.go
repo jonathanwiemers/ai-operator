@@ -52,7 +52,7 @@ func (c *AgentClient) call(ctx context.Context, method string, req, resp any) er
 	defer httpResp.Body.Close()
 	if httpResp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, 4096))
-		return fmt.Errorf("agent %s: %s: %s", method, httpResp.Status, b)
+		return &agentStatusError{method: method, code: httpResp.StatusCode, status: httpResp.Status, body: string(b)}
 	}
 	if err := json.NewDecoder(io.LimitReader(httpResp.Body, 64<<20)).Decode(resp); err != nil {
 		var syntax *json.SyntaxError
@@ -64,6 +64,17 @@ func (c *AgentClient) call(ctx context.Context, method string, req, resp any) er
 		return &agentConnError{method: method, err: err}
 	}
 	return nil
+}
+
+// agentStatusError is an answer of the agent server other than 200, e.g. 404
+// for a call an older agent image does not know.
+type agentStatusError struct {
+	method, status, body string
+	code                 int
+}
+
+func (e *agentStatusError) Error() string {
+	return fmt.Sprintf("agent %s: %s: %s", e.method, e.status, e.body)
 }
 
 // agentConnError is a call that got no answer from the agent server, e.g.
@@ -124,6 +135,15 @@ func waitForAgent(ctx context.Context, agent Agent, log logr.Logger) error {
 		case <-time.After(agentReadyInterval):
 		}
 	}
+}
+
+// Activity asks what the agent's engine call in progress does; nil when none
+// runs. It is not part of Agent: an older agent image does not know it
+// (agentStatusError with 404).
+func (c *AgentClient) Activity(ctx context.Context) (*aiv1.RunActivity, error) {
+	var resp activityResponse
+	err := c.call(ctx, "activity", nil, &resp)
+	return resp.Activity, err
 }
 
 // Message writes a user message into the agent's running stream-input call

@@ -6,10 +6,11 @@ import { chatPostError } from '../api'
 import { getTaskChat, postTaskChat } from '../client'
 import { live } from '../live'
 import { commandAnswer } from '../pauseCard'
+import Truncated from '../ui/Truncated.vue'
 import { useBackClose } from '../ui/useBackClose'
 
 const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'))
-const props = defineProps<{ namespace: string; name: string; task: string; running: boolean }>()
+const props = defineProps<{ namespace: string; name: string; task: string; running: boolean; activity?: { command: string; text: string } | null; cpu?: number }>()
 const [open, busy, sent, status] = [ref(false), ref(false), ref(0), ref('')]
 useBackClose(open)
 async function restart() {
@@ -36,6 +37,14 @@ watch(() => live.version, () => void loadAnswer())
   <UModal v-model:open="open" title="Restart the run?" :ui="{ overlay: 'z-40', content: 'z-40 tablet:max-w-md' }">
     <template #body>
       <p class="m-0 text-sm">The agent pod is deleted and the run starts again from the workspace (counted as an interruption).</p>
+      <!-- The command is agent text: shown as text only. -->
+      <div v-if="activity" class="mt-3 text-sm" data-restart-command>
+        <Truncated v-if="activity.command" class="mono wrap-anywhere" :lines="2" :text="activity.command" />
+        Runs {{ activity.text }}.
+        <p class="mt-3 mb-0">
+          <template v-if="cpu != null">It used {{ cpu }}s of CPU time in the last 5 minutes. </template>A command that still uses CPU is probably only slow.
+        </p>
+      </div>
     </template>
     <template #footer>
       <UButton color="neutral" variant="outline" label="Cancel" @click="open = false" />

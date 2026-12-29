@@ -116,9 +116,9 @@ cause and the ways to fix it. Many holds and pauses
 end by themselves once their cause is gone, for example when a later run
 gets CI green.
 
-A run that hangs without any output for a long time is noticed by the
-operator's [watchdog](glossary.md#watchdog). The pilot can restart it, and
-an owner can restart a run in the Desk, with *Restart run* on the task's
+A run that hangs, in one command or without any output for a long time, is
+noticed by the operator's [watchdog](glossary.md#watchdog). The pilot can
+restart it, and an owner can restart a run in the Desk, with *Restart run* on the task's
 page. There is no `/agent` command for it in GitLab, but a restart leaves a
 note on the issue (or the tracking issue) saying who restarted the run and
 in which step. Only a planning run of a milestone without autopilot is

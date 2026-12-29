@@ -19,6 +19,7 @@ bundle's schema). The R5 fixtures say so again in a first
 | `claude-stream-tools.jsonl` | **reconstructed**, 2026-11-17 | claude 2.1.318 | Read, Bash (one error) and Grep results, string and text-block content: the per-tool accounting |
 | `claude-stream-tools-subagent.jsonl` | **reconstructed**, 2026-11-17 | claude 2.1.318 | an `Agent` subagent's Read and Grep results next to a main-thread Read |
 | `claude-stream-tools-mcp.jsonl` | **reconstructed**, 2026-11-17 | claude 2.1.318 | an MCP tool result and a result whose tool_use was not seen |
+| `cursor-stream-tools.jsonl` | **reconstructed** from the bundle, 2026-12-29 | cursor-agent in `Dockerfile.agent` | `tool_call` lines, `started` and `completed` matched by `call_id`: a shell with its `timeout` in ms, a read next to it, and a `task` that waits for a subagent |
 | `claude-chat-resume-two-turns.jsonl` | **recorded**, unbilled, 2026-11-06 | claude 2.1.318 | a resumed `--input-format stream-json` session with two turns: both results carry the saved totals |
 
 ## How the R5 fixtures were made

@@ -18,6 +18,9 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
+// errMovesAgain refuses a restart of a run that is not stalled any more.
+var errMovesAgain = errors.New("the run is moving again")
+
 const (
 	nothingToRestart = "Nothing to restart: no run is in progress."
 	notOwnerRestart  = "Only the milestone's owners can restart a run."
@@ -104,11 +107,20 @@ func (r *AgentProjectReconciler) restartUntracked(ctx context.Context, task *aiv
 }
 
 // pilotRestart runs the pilot's restartRun on issue iid's task t (how:
-// proposalHow), checked as Stalled by validAction. Keyed by the stall and
+// proposalHow), checked as Stalled by validAction and once more on a fresh
+// copy: the command may have ended since. Keyed by the stall and
 // the restarts so far: applied again before the new run starts, it
 // restarts nothing twice.
 func (r *AgentProjectReconciler) pilotRestart(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec,
 	t *aiv1.AgentTask, iid int64, how string, bot int64) (string, error) {
+	var fresh aiv1.AgentTask
+	if err := r.Get(ctx, client.ObjectKeyFromObject(t), &fresh); err != nil {
+		return "", err
+	}
+	if !sameStall(t, &fresh, r.now()) {
+		return "", errMovesAgain
+	}
+	t = &fresh
 	var since int64
 	if c := meta.FindStatusCondition(t.Status.Conditions, aiv1.ConditionStalled); c != nil {
 		since = c.LastTransitionTime.Unix()

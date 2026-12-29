@@ -16,7 +16,7 @@ There are two kinds:
 
 ## Read results in the Desk
 
-With research turned on and a [research rule](desk.md#research-rules) for
+With research turned on and a [research rule](desk-access.md#research-rules) for
 you, the [Desk](../concepts/glossary.md#desk) lists the researches under
 *Research* in the rail (on a phone, in the bottom bar). Each card shows the
 view (news flash or report), the schedule or *one-off*, the last and next
@@ -91,7 +91,7 @@ spec:
       name: agents.research-writer.ai-operator-postgres.credentials.postgresql.acid.zalan.do
 ```
 
-Then add a [research rule](desk.md#research-rules) for the people who
+Then add a [research rule](desk-access.md#research-rules) for the people who
 should see the *Research* section, and create your first `AgentResearch`.
 
 Research is off while `research.database.host` is empty. Without it, the

@@ -231,6 +231,9 @@ func buildAssessPrompt(e aiv1.PilotEvent, data, state, facts string) string {
 			"why it did not help. The recommended option must be another action, or the same tool with a different hint; the same action again only for a retry, reReview, " +
 			"retryJobs, rebase or mergeBase, when what it depends on changed since (the default branch, a runner, a usage limit): say what. After two failures on the same problem, recommend one tier up (setTier) together with " +
 			"a retry or an instruct, unless the data says the tier was raised before.\n\n"
+		if aiv1.OverdueEvent(e) {
+			again += "This event is an exception: for an overdue command restartRun may be the recommended option again, without a new hint or a higher tier.\n\n"
+		}
 	}
 	if e.LastLook {
 		again += "This is your last look: no try is left, so nothing more runs on its own but a first setTier with its " +
