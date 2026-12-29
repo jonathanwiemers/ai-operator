@@ -243,8 +243,11 @@ func TestJobReportWinsOverCancel(t *testing.T) {
 			e.report("a", aiv1.JobOutcomeSucceeded, "")
 			return c.Delete(ctx, obj, opts...)
 		}})
-	if _, err := e.r.Reconcile(e.ctx, ctrl.Request{Namespace: ns, Name: "a"}); !apierrors.IsConflict(err) {
-		t.Fatalf("want a conflict, got %v", err)
+	if res := e.reconcile("a"); res.RequeueAfter != jobStaleRetry {
+		t.Fatalf("the report is looked at next: %+v", res)
+	}
+	if st := e.job("a").Status; st.Phase != aiv1.JobPhaseRunning || st.Outcome != aiv1.JobOutcomeSucceeded {
+		t.Fatalf("the report is kept: %+v", st)
 	}
 	e.reconcile("a")
 	e.wantPhase("a", aiv1.JobPhaseSucceeded, "succeeded")
@@ -430,6 +433,35 @@ func TestJobStaleCopyDoesNotStart(t *testing.T) {
 		t.Error("a stale copy is looked at again")
 	}
 	e.wantPhase("a", aiv1.JobPhaseCancelled, "cancelled")
+}
+
+// The pod wakes the controller before the cache has the job's own change: that
+// is no error, and the newer job stays as it is.
+func TestJobStaleCopyAfterAChangeIsNoError(t *testing.T) {
+	for _, name := range []string{"started", "ended"} {
+		e := newJobEnv(t, testProject(), mcpSecret(), newJob("a", "paintbox"))
+		if name == "ended" {
+			e = startedJob(t)
+			e.report("a", aiv1.JobOutcomeSucceeded, "")
+		}
+		stale := e.job("a")
+		e.reconcile("a")
+		want := e.job("a")
+		e.r.Client = interceptor.NewClient(e.c, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if j, ok := obj.(*aiv1.AgentJob); ok {
+					stale.DeepCopyInto(j)
+					return nil
+				}
+				return c.Get(ctx, key, obj, opts...)
+			}})
+		if res := e.reconcile("a"); res.RequeueAfter != jobStaleRetry {
+			t.Errorf("%s: looked at again: %+v", name, res)
+		}
+		if got := e.job("a"); got.ResourceVersion != want.ResourceVersion {
+			t.Errorf("%s: the stale copy changed the job: %+v", name, got.Status)
+		}
+	}
 }
 
 // reportCalls simulates the runner reporting success with two calls, the

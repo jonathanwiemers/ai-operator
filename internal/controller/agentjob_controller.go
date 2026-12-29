@@ -28,6 +28,8 @@ import (
 const (
 	// jobSlotRetry is how often a waiting job looks for a free slot.
 	jobSlotRetry = 10 * time.Second
+	// jobStaleRetry is how soon a job is looked at again after an old copy of it.
+	jobStaleRetry = time.Second
 	// jobSetupRetry is how often a job looks for what it needs to start, and
 	// jobSetupGrace how long after its creation that may be missing.
 	jobSetupRetry = 5 * time.Second
@@ -80,7 +82,20 @@ type AgentJobReconciler struct {
 // +kubebuilder:rbac:groups=ai.wiemers.me,resources=agentjobs,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups=ai.wiemers.me,resources=agentjobs/status,verbs=get;update;patch
 
+// Reconcile is reconcile without the error of a write refused because the job
+// has changed since it was read. That is common: the job's pod wakes the
+// controller before the cache has what it just wrote to the job. The newer copy
+// is looked at next.
 func (r *AgentJobReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	res, err := r.reconcile(ctx, req)
+	if apierrors.IsConflict(err) {
+		log.FromContext(ctx).V(1).Info("the job changed since it was read, looking again")
+		return ctrl.Result{RequeueAfter: jobStaleRetry}, nil
+	}
+	return res, err
+}
+
+func (r *AgentJobReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	var job aiv1.AgentJob
 	if err := r.Get(ctx, req.NamespacedName, &job); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -169,7 +184,7 @@ func (r *AgentJobReconciler) start(ctx context.Context, job *aiv1.AgentJob, pod 
 			return ctrl.Result{}, err
 		}
 		if !current {
-			return ctrl.Result{RequeueAfter: time.Second}, nil
+			return ctrl.Result{RequeueAfter: jobStaleRetry}, nil
 		}
 		if limit := jobClient.MaxConcurrent; taken >= limit {
 			return wait(fmt.Sprintf("waiting for a free slot (%d of %d in use)", limit, limit), jobSlotRetry)
