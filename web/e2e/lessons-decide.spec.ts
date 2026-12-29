@@ -144,8 +144,6 @@ for (const width of [375, 1280]) {
       for (const action of ['accept', 'dismiss']) {
         await card(page, 103).locator(`[data-lesson-${action}]`).click()
         await expect(page.locator(`[data-lesson-${action}-confirm]`)).toBeEnabled()
-        // The dialog fades in; a colour half way is no finding.
-        await page.getByRole('dialog').evaluate((e) => Promise.allSettled(e.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => undefined))
         await axe(page, '[role="dialog"]')
         if (action === 'accept') await page.screenshot({ path: `e2e-results/lessons-accept-${colorScheme}-${width}.png` })
         await page.getByRole('button', { name: 'Cancel' }).click()

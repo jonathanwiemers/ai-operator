@@ -10,22 +10,25 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
-// refuseOwnResume is why the pilot may not resume issue iid (0: the milestone)
-// without an owner, nil when it may: a stuck pause once a held issue (iid,
-// when given) has something new since its hold, and the pause for a failed
-// final release, which its tries allow once. Every other pause is the owners'
-// or ends once its cause is gone, and so is every hold of the loose issues
-// queue. ap is st's autopilot as it is now. manage asks it, runAccepted, and
+// refuseOwnResume is why the pilot may not resume issue iid (0: the milestone
+// or the loose issues queue) without an owner, nil when it may: a held issue
+// that has something new since its hold, while the others run or a stuck pause
+// is on, a stuck pause once one of its held issues has, and the pause for a
+// failed final release, which its tries allow once. Every other pause is the
+// owners' or ends once its cause is gone. ap is st's autopilot as it is now. manage asks it, runAccepted, and
 // the autopilot right before the command runs (refusedOwnResume).
 func refuseOwnResume(st *aiv1.AgentTask, ap *aiv1.AutopilotStatus, tasks map[int64]*aiv1.AgentTask, iid int64) error {
+	what := "the milestone"
+	if st.Spec.Type == aiv1.TaskTypeQueue {
+		what = "the loose issues queue"
+	}
+	running := ap != nil && ap.Phase == aiv1.AutopilotRunning
 	switch {
-	case st.Spec.Type == aiv1.TaskTypeQueue:
-		return errors.New("on the loose issues queue only an owner resumes")
-	case ap == nil || ap.Phase != aiv1.AutopilotPaused:
-		return errors.New("the milestone is not paused")
-	case ap.PauseKind == aiv1.PauseRelease && iid == 0:
+	case ap == nil || ap.Phase != aiv1.AutopilotPaused && (iid == 0 || !running):
+		return fmt.Errorf("%s is not paused", what)
+	case !running && ap.PauseKind == aiv1.PauseRelease && iid == 0:
 		return nil
-	case ap.PauseKind != aiv1.PauseStuck:
+	case !running && ap.PauseKind != aiv1.PauseStuck:
 		return fmt.Errorf("a pause of kind `%s` is not the pilot's to end", cmp.Or(string(ap.PauseKind), "unknown"))
 	case iid != 0 && heldItem(ap, iid) == nil:
 		return fmt.Errorf("#%d is not held", iid)

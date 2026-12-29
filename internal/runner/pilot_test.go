@@ -277,7 +277,7 @@ func TestPilotStateHasTheCheckpoint(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"When you manage, these run at once, without an\nowner: retry,", "- resume, issue N: that held issue goes on and the others stay held",
-		"only for a stuck pause, when a held issue (issue N, if you name one) has a\n  new push, run or answer", "once for a failed final release"} {
+		"only when a held issue (issue N; without one, any while the pause is a stuck\n  one) has a new push, run or answer", "once for a failed final\n  release"} {
 		if !strings.Contains(pilotSystemPrompt, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}

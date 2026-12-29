@@ -312,9 +312,9 @@ reason.
 It has the same [tries per problem](when-you-are-needed.md#tries-per-problem)
 as a milestone's pilot, and the
 [recommended answer](when-you-are-needed.md#answers-taken-without-you) of a
-question is taken when nobody answers. It never resumes the queue or a held
-issue on its own. A hold whose cause is gone, such as a missing approval, ends
-by itself.
+question is taken when nobody answers. It resumes a held issue once
+that has a new push, run or answer, and never the queue after your own pause. A
+hold whose cause is gone, such as a missing approval, ends by itself.
 
 ### Rounds
 

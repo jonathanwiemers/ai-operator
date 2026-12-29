@@ -13,13 +13,14 @@ import { needsOpen } from '../needsOpen'
 import { hidesReason, problemCause } from '../problemFacts'
 import { summaryFixes } from '../problemSummary'
 import { promptOfAnswer } from '../promptCard'
-import { localMessages, newestAt, promptMessage, problemSubject, statusColors, statusLine } from '../problemThread'
+import { localMessages, newestAt, promptMessage, problemSubject, statusColors, statusLine, stuckText } from '../problemThread'
 import type { MilestoneView } from '../types'
 import { useProblemSend, useProblemThread } from '../useProblemThread'
 import DeskChat from '../ui/DeskChat.vue'
 import Markdown from './Markdown.vue'
 import PauseCard from './PauseCard.vue'
 import ProblemFacts from './ProblemFacts.vue'
+import ProblemProgress from './ProblemProgress.vue'
 import ProblemSummary from './ProblemSummary.vue'
 import PromptCard from './PromptCard.vue'
 
@@ -74,6 +75,11 @@ const messages = computed((): DeskChatMessage[] => {
 
 const report = computed(() => thread.value?.problem.report)
 const status = computed(() => (thread.value ? statusLine(thread.value.problem.status, report.value?.leftByOwner) : undefined))
+// stuckFor: how long the problem has waited for an owner.
+const stuckFor = computed(() => {
+  const p = thread.value?.problem
+  return p?.state === 'open' && status.value?.tone === 'warning' ? stuckText(p, now.value) : ''
+})
 const facts = computed(() => thread.value?.facts ?? props.milestone.problems?.find((f) => f.iid === iid.value))
 const cause = computed(() => thread.value?.problem.cause || problemCause(facts.value))
 const heading = computed(() => {
@@ -126,6 +132,8 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
           <UBadge v-if="status" class="ms-auto" size="sm" variant="subtle" :color="statusColors[status.tone]" :label="status.text" data-problem-status />
         </div>
         <p v-if="cause" class="m-0 min-w-0 font-medium wrap-anywhere" data-problem-cause><Markdown v-if="report?.summary" mode="inline" :text="cause" /><template v-else>{{ cause }}</template></p>
+        <p v-if="stuckFor" class="m-0 text-meta font-medium text-(--tone-warning-fg)" data-stuck-for>{{ stuckFor }}</p>
+        <ProblemProgress v-if="report?.progress" :progress="report.progress" plain />
         <ProblemSummary v-if="headReport" :report="headReport" :fixes="headFixes" />
         <ProblemFacts v-if="facts" :namespace="namespace" :name="name" :facts="facts" />
         <p v-if="!thread.history" class="m-0 text-meta text-(--text-3)" data-history-off>

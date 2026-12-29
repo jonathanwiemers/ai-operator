@@ -200,21 +200,27 @@ func TestPilotEventsAfterTries(t *testing.T) {
 		}
 		return out
 	}
-	pause, start := "pause-"+hashString("nothing can move")+"/0/", now.Add(-time.Hour)
-	stalled := fmt.Sprintf("stalled/%d", start.Unix())
+	start := now.Add(-time.Hour)
 	st, ps := heldTwice(start, 3, 1)
 	got := keys(pilotEvents(spec, nil, time.Time{}, st, nil, nil, true, nil, ps, now))
-	if want := []string{pause, stalled, "stuck/1/~3!", "stuck/2/~1"}; !slices.Equal(got, want) {
-		t.Errorf("a try is left on #2: %v, want %v", got, want)
+	if want := []string{"stuck/1/~3!", "stuck/2/~1"}; !slices.Equal(got, want) {
+		t.Errorf("stuck on its held issues only, one event for each: %v, want %v", got, want)
 	}
 	ps.Accepted = []aiv1.PilotProposal{{}}
-	if got := keys(pilotEvents(spec, nil, time.Time{}, st, nil, nil, true, nil, ps, now)); !slices.Equal(got, []string{pause, stalled}) {
+	if got := keys(pilotEvents(spec, nil, time.Time{}, st, nil, nil, true, nil, ps, now)); len(got) != 0 {
 		t.Errorf("an accepted action has yet to run: %v", got)
 	}
 	st, ps = heldTwice(start, 3, 3)
 	if got := keys(pilotEvents(spec, nil, time.Time{}, st, nil, nil, true, nil, ps, now)); !slices.Equal(got, []string{"stuck/1/~3!", "stuck/2/~3!"}) {
 		t.Errorf("the last looks at the issues are all there is: %v", got)
 	}
+	// An issue that is not held is stuck too: the pause is a problem of its own.
+	st.Status.Autopilot.Items = append(st.Status.Autopilot.Items, aiv1.AutopilotItem{IID: 3, State: active})
+	pause, stalled := "pause-"+hashString("nothing can move")+"/0/", fmt.Sprintf("stalled/%d", start.Unix())
+	if got := keys(pilotEvents(spec, nil, time.Time{}, st, nil, nil, true, nil, ps, now)); !slices.Equal(got, []string{pause, stalled, "stuck/1/~3!", "stuck/2/~3!"}) {
+		t.Errorf("the pause has its event: %v", got)
+	}
+	st, ps = heldTwice(start, 3, 3)
 	// Paused over #1: the hold's event says it all.
 	st.Status.Autopilot.PausedFor, st.Status.Autopilot.PauseKind = 1, aiv1.PauseCIRed
 	if got := keys(pilotEvents(spec, nil, time.Time{}, st, nil, nil, true, nil, ps, now)); !slices.Equal(got, []string{"stuck/1/~3!", "stuck/2/~3!"}) {
@@ -412,5 +418,26 @@ func TestResetOfAnotherKindWakesNobody(t *testing.T) {
 	}
 	if n, _ := seq(aiv1.PauseCIRed); n != 5 {
 		t.Fatalf("once: %d", n)
+	}
+}
+
+// An issue gets one stronger tier, whatever its trouble was called then, and
+// the pilot is told so also when the tries started again.
+func TestATierCountsForEveryProblemOfItsIssue(t *testing.T) {
+	tries := map[string]aiv1.PilotTries{"9/mainRed": {TierRaised: true}, "8/ciRed": {TierRaised: true}, "7/ciRed": {}}
+	for key, want := range map[string]bool{"9/ciRed": true, "9/mainRed": true, "8/mainRed": true, "7/ciRed": false, "7/mainRed": false} {
+		if got := triesOn(tries, key, 0).TierRaised; got != want {
+			t.Errorf("%s: %v, want %v", key, got, want)
+		}
+	}
+	if !triesOn(tries, "0/mainRed", 9).TierRaised {
+		t.Error("the default branch's issue is #9")
+	}
+	if got := triedLines(aiv1.PilotTries{TierRaised: true}, true); len(got) != 1 || !strings.Contains(got[0], "setTier") {
+		t.Errorf("the raise is named: %q", got)
+	}
+	full := aiv1.PilotTries{TierRaised: true, Actions: slices.Repeat([]aiv1.PilotTriedAction{{Tool: "retry"}}, aiv1.MaxPilotTriedActions)}
+	if got := triedLines(full, true); len(got) != 20 || !strings.Contains(got[0], "setTier") {
+		t.Errorf("at most the 20 lines an event takes: %d", len(got))
 	}
 }

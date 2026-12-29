@@ -183,7 +183,7 @@ for (const size of widths) {
     await expect(facts).toContainText('run 1 failed')
     await expect(facts.getByRole('link', { name: 'log' })).toBeVisible()
     await expect(facts).toContainText('348 lines saved')
-    await expect(facts).toContainText('#558 → #559 → #560')
+    await expect(facts).toContainText('#559, #560 wait for it')
     expect(await overflow(page)).toBeLessThanOrEqual(0)
     expect(problems).toEqual([])
   })

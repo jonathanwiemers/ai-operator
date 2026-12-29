@@ -32,11 +32,12 @@ var tryLabels = map[string]string{
 	"editSpec": "edit the spec", "setTier": "change the tier",
 }
 
-// looseTries says of the problems of the Queue task qt which try runs, what
-// comes next and when they are handed over. spec has its defaults.
-type looseTries struct {
+// problemTries says of the problems of st, a milestone's Spec task or the Queue
+// task, which try runs, what comes next and when they are handed over. spec has
+// its defaults.
+type problemTries struct {
 	spec      aiv1.AgentProjectSpec
-	qt, pilot *aiv1.AgentTask // pilot is nil without one
+	st, pilot *aiv1.AgentTask // pilot is nil without one
 	tasks     []aiv1.AgentTask
 	redIssue  int64 // the issue of the red default branch, 0 without one
 	// redElsewhere: a milestone has that issue's problem, for which the
@@ -44,8 +45,8 @@ type looseTries struct {
 	redElsewhere bool
 }
 
-func looseTriesOf(ap *aiv1.AgentProject, qt, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask) looseTries {
-	l := looseTries{spec: ap.Spec.WithDefaults(), qt: qt, pilot: pilot, tasks: tasks}
+func problemTriesOf(ap *aiv1.AgentProject, st, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask) problemTries {
+	l := problemTries{spec: ap.Spec.WithDefaults(), st: st, pilot: pilot, tasks: tasks}
 	if mh := ap.Status.MainHealth; mh != nil {
 		l.redIssue = mh.IssueIID
 	}
@@ -59,7 +60,7 @@ func looseTriesOf(ap *aiv1.AgentProject, qt, pilot *aiv1.AgentTask, tasks []aiv1
 // try is the newest try on e, nil before the first. Those on a red default
 // branch can count on its issue: for the queue's own problem both are taken
 // together, as the operator does.
-func (l looseTries) try(e aiv1.ProblemStatus) *LooseTry {
+func (l problemTries) try(e aiv1.ProblemStatus) *LooseTry {
 	if l.pilot == nil || l.pilot.Status.Pilot == nil {
 		return nil
 	}
@@ -92,7 +93,7 @@ func (l looseTries) try(e aiv1.ProblemStatus) *LooseTry {
 // underWay reports whether a run of t, which can be nil, is pending or the
 // pipeline of its pushed head is not final. After a run that succeeded, one
 // the operator does not follow yet is not.
-func (l looseTries) underWay(t *aiv1.AgentTask) bool {
+func (l problemTries) underWay(t *aiv1.AgentTask) bool {
 	if t == nil {
 		return false
 	}
@@ -110,7 +111,7 @@ func (l looseTries) underWay(t *aiv1.AgentTask) bool {
 
 // next is what happens next with e. Empty without a pilot, when nothing else
 // is ahead.
-func (l looseTries) next(e aiv1.ProblemStatus) string {
+func (l problemTries) next(e aiv1.ProblemStatus) string {
 	t := l.try(e)
 	switch {
 	case l.answerAhead(e):
@@ -130,8 +131,8 @@ func (l looseTries) next(e aiv1.ProblemStatus) string {
 // answerAhead reports whether the operator will answer a question about e, or
 // one of its issue's agent, by itself. One whose answer is on its way to the
 // agent does not count.
-func (l looseTries) answerAhead(e aiv1.ProblemStatus) bool {
-	if slices.ContainsFunc(l.qt.Status.Prompts, func(q aiv1.Prompt) bool {
+func (l problemTries) answerAhead(e aiv1.ProblemStatus) bool {
+	if slices.ContainsFunc(l.st.Status.Prompts, func(q aiv1.Prompt) bool {
 		return !q.State.Closed() && problem.About(e, q) && problem.AnswerAhead(q)
 	}) {
 		return true
@@ -147,8 +148,8 @@ func (l looseTries) answerAhead(e aiv1.ProblemStatus) bool {
 // pilot.escalateAfter, with a timed answer ahead, once handed over or left,
 // while an owner paused the queue, for a red default branch that a milestone
 // looks after, and before the operator recorded e.
-func (l looseTries) handOverAt(e aiv1.ProblemStatus) *time.Time {
-	after, ap := l.spec.Pilot.EscalateAfterOf(), l.qt.Status.Autopilot
+func (l problemTries) handOverAt(e aiv1.ProblemStatus) *time.Time {
+	after, ap := l.spec.Pilot.EscalateAfterOf(), l.st.Status.Autopilot
 	switch {
 	case after == 0 || e.LastProgressAt.IsZero() || e.HandedOverAt != nil || e.LeftByOwner || l.answerAhead(e),
 		ap != nil && ap.Phase == aiv1.AutopilotPaused && ap.PauseKind == aiv1.PauseOwner,
@@ -157,7 +158,7 @@ func (l looseTries) handOverAt(e aiv1.ProblemStatus) *time.Time {
 	}
 	waiting := []*aiv1.AgentTask{l.pilot, issueTask(l.tasks, e.IssueIID)}
 	if e.IssueIID == 0 {
-		waiting = append(waiting, l.qt)
+		waiting = append(waiting, l.st)
 		if ap != nil {
 			items := slices.Clone(ap.Items)
 			if ap.MainRedFix != nil {

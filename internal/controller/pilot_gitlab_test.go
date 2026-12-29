@@ -135,11 +135,11 @@ func TestPilotManagesTheRetryAfterTheGitLabCap(t *testing.T) {
 	retry := []aiv1.PilotAction{{Tool: "retry", IssueIID: 1}}
 	proposed := []aiv1.PilotProposal{{Actions: retry, State: aiv1.PilotState(st, tasks, retry)}}
 	var opened []string
-	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{until: now.Add(time.Minute), now: now}, now, proposed, &opened)
+	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{until: now.Add(time.Minute), now: now}, now, proposed, &opened, nil)
 	if len(own) != 0 || len(rest) != 1 {
 		t.Fatalf("before limitedUntil the retry is no action of its own: own %+v, rest %+v", own, rest)
 	}
-	rest, own, tries := manage(spec, st, coord, tasks, gitLabLimit{now: now}, now, proposed, &opened)
+	rest, own, tries := manage(spec, st, coord, tasks, gitLabLimit{now: now}, now, proposed, &opened, nil)
 	if len(own) != 1 || len(rest) != 0 || tries["1/blocked"].Count != 1 {
 		t.Fatalf("after it the pilot retries on its own and counts it: own %+v, rest %+v, tries %+v", own, rest, tries)
 	}

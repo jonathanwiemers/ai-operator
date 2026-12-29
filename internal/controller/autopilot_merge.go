@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -15,6 +14,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/difflines"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // mergeBase asks the agent to merge the default branch into the MR and
@@ -61,10 +61,6 @@ func (a *autopilot) rebase(ctx context.Context, it *aiv1.AutopilotItem, mr *gitl
 	return nil
 }
 
-// rebaseGrace is how long GitLab may take to show a rebased head after the
-// rebase itself finished.
-const rebaseGrace = 5 * time.Minute
-
 // rebased hands the rebased head to the CI loop like a new push, once GitLab
 // is done and the change is still the one that was reviewed.
 func (a *autopilot) rebased(ctx context.Context, it *aiv1.AutopilotItem, mr *gitlab.MergeRequest, task *aiv1.AgentTask) error {
@@ -91,7 +87,7 @@ func (a *autopilot) rebased(ctx context.Context, it *aiv1.AutopilotItem, mr *git
 		return nil
 	case mr.SHA == it.RebasedFrom && mr.DetailedMergeStatus == "conflict":
 		return a.mergeBase(ctx, it, mr, task, fmt.Sprintf("the rebase of !%d ran into conflicts", mr.IID))
-	case mr.SHA == it.RebasedFrom && it.RebasedAt != nil && a.r.now().Sub(it.RebasedAt.Time) < rebaseGrace:
+	case mr.SHA == it.RebasedFrom && it.RebasedAt != nil && a.r.now().Sub(it.RebasedAt.Time) < problem.RebaseGrace:
 		return nil // GitLab refreshes the MR after the rebase
 	case mr.SHA == it.RebasedFrom:
 		return a.mergeBase(ctx, it, mr, task, fmt.Sprintf("the rebase of !%d did not go through (GitLab reports %q)", mr.IID, mr.DetailedMergeStatus))

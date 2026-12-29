@@ -27,7 +27,7 @@ func (s *Server) looseProblemThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pilot := queuePilot(tasks, queue.Name)
-	view, ok := liveProblems(queue, pilot, time.Now())[iid]
+	view, ok := liveProblems(problemTriesOf(ap, queue, pilot, tasks), time.Now())[iid]
 	if !ok {
 		notFound(w)
 		return

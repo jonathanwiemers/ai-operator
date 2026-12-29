@@ -883,6 +883,10 @@ spec:
                           description: IssueIID is the issue it is about, if any.
                           format: int64
                           type: integer
+                        issueState:
+                          description: IssueState is PilotIssueState of IssueIID as
+                            the event was made.
+                          type: string
                         key:
                           description: |-
                             Key identifies the event: it wakes the pilot once. After a try that did
@@ -1179,7 +1183,8 @@ spec:
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer, setTier only on an Accept.
+                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
@@ -3579,7 +3584,8 @@ spec:
                                   raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
                                   never from the model. unskip, startAnyway and
-                                  markDone run only on an owner's answer, setTier only on an Accept.
+                                  markDone run only on an owner's answer; the pilot runs setTier on its own
+                                  once per issue.
                                   The removed addRepo of older companionMissing prompts is refused.
                                 type: string
                             required:
@@ -3599,6 +3605,10 @@ spec:
                             posts it.
                           format: int64
                           type: integer
+                        issueState:
+                          description: IssueState is that of the event it answers;
+                            empty without one.
+                          type: string
                         kind:
                           description: |-
                             Kind, Question, Context and Options make it a prompt with the
@@ -3696,7 +3706,8 @@ spec:
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer, setTier only on an Accept.
+                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
@@ -3945,7 +3956,8 @@ spec:
                                 raiseBudget and endMilestone (budget prompts) and dropIssue
                                 (companionMissing prompts) come only in options the operator builds,
                                 never from the model. unskip, startAnyway and
-                                markDone run only on an owner's answer, setTier only on an Accept.
+                                markDone run only on an owner's answer; the pilot runs setTier on its own
+                                once per issue.
                                 The removed addRepo of older companionMissing prompts is refused.
                               type: string
                           required:
@@ -4118,7 +4130,8 @@ spec:
                                   raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
                                   never from the model. unskip, startAnyway and
-                                  markDone run only on an owner's answer, setTier only on an Accept.
+                                  markDone run only on an owner's answer; the pilot runs setTier on its own
+                                  once per issue.
                                   The removed addRepo of older companionMissing prompts is refused.
                                 type: string
                             required:
@@ -4138,6 +4151,10 @@ spec:
                             posts it.
                           format: int64
                           type: integer
+                        issueState:
+                          description: IssueState is that of the event it answers;
+                            empty without one.
+                          type: string
                         kind:
                           description: |-
                             Kind, Question, Context and Options make it a prompt with the
@@ -4235,7 +4252,8 @@ spec:
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer, setTier only on an Accept.
+                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
@@ -4420,7 +4438,8 @@ spec:
                                   raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
                                   never from the model. unskip, startAnyway and
-                                  markDone run only on an owner's answer, setTier only on an Accept.
+                                  markDone run only on an owner's answer; the pilot runs setTier on its own
+                                  once per issue.
                                   The removed addRepo of older companionMissing prompts is refused.
                                 type: string
                             required:
@@ -4440,6 +4459,10 @@ spec:
                             posts it.
                           format: int64
                           type: integer
+                        issueState:
+                          description: IssueState is that of the event it answers;
+                            empty without one.
+                          type: string
                         kind:
                           description: |-
                             Kind, Question, Context and Options make it a prompt with the
@@ -4537,7 +4560,8 @@ spec:
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer, setTier only on an Accept.
+                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:
@@ -4737,7 +4761,8 @@ spec:
                                       raiseBudget and endMilestone (budget prompts) and dropIssue
                                       (companionMissing prompts) come only in options the operator builds,
                                       never from the model. unskip, startAnyway and
-                                      markDone run only on an owner's answer, setTier only on an Accept.
+                                      markDone run only on an owner's answer; the pilot runs setTier on its own
+                                      once per issue.
                                       The removed addRepo of older companionMissing prompts is refused.
                                     type: string
                                 required:
@@ -5060,7 +5085,8 @@ spec:
                         actions:
                           description: |-
                             Actions are those that ran for the problem, oldest first, the newest
-                            MaxPilotTriedActions: none of them runs again.
+                            MaxPilotTriedActions. An instruct with the same hint, a new issue with
+                            the same title and an action on the default branch do not run again.
                           items:
                             description: PilotTriedAction is an action the pilot ran
                               for a problem.
@@ -5068,6 +5094,10 @@ spec:
                               at:
                                 format: date-time
                                 type: string
+                              gaveTry:
+                                description: 'GaveTry: this setTier left the problem
+                                  one try more than it had.'
+                                type: boolean
                               hint:
                                 description: Hint is the hint, cut to MaxPilotTriedHint
                                   characters. Untrusted.
@@ -5095,7 +5125,9 @@ spec:
                           maxItems: 20
                           type: array
                         count:
-                          description: Count is how many tries it used.
+                          description: |-
+                            Count is how many tries it used. A follow-up issue (openIssue) and a
+                            step to a stronger tier (setTier) use none.
                           format: int32
                           type: integer
                         goneAt:
@@ -5116,6 +5148,11 @@ spec:
                             sum over its kinds of problem ("~2"), so each step wakes the pilot once.
                           format: int64
                           type: integer
+                        tierRaised:
+                          description: |-
+                            TierRaised: the pilot moved the issue to a stronger tier on its own,
+                            which it does once per issue.
+                          type: boolean
                       required:
                       - count
                       type: object
@@ -5573,7 +5610,8 @@ spec:
                                     raiseBudget and endMilestone (budget prompts) and dropIssue
                                     (companionMissing prompts) come only in options the operator builds,
                                     never from the model. unskip, startAnyway and
-                                    markDone run only on an owner's answer, setTier only on an Accept.
+                                    markDone run only on an owner's answer; the pilot runs setTier on its own
+                                    once per issue.
                                     The removed addRepo of older companionMissing prompts is refused.
                                   type: string
                               required:
@@ -6482,7 +6520,8 @@ spec:
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
                                         never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer, setTier only on an Accept.
+                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
                                       type: string
                                   required:

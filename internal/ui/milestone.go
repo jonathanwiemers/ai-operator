@@ -687,7 +687,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 		for i := range ap.Items {
 			items[ap.Items[i].IID] = &ap.Items[i]
 		}
-		waves := planWaves(st.Status.Plan)
+		waves, tries := planWaves(st.Status.Plan), problemTriesOf(p, st, coord, tasks)
 		a := &MilestoneAutopilot{Phase: ap.Phase, PausedReason: ap.PausedReason, ResumeRefused: ap.ResumeRefused, WaitingFor: waitingFor(ap, tasks), PauseKind: ap.PauseKind,
 			PausedFor: ap.PausedFor, PauseIssue: aiv1.ProblemIssue(ap), MergeOverride: ap.MergeOverride, Holds: []HoldView{}, Items: []QueueItem{}, MaxParallel: ap.MaxParallel, Landing: ap.Landing}
 		for i := range tasks {
@@ -696,7 +696,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 			}
 		}
 		if ap.Phase == aiv1.AutopilotPaused {
-			a.Report = problemReport(st, coord, a.PauseIssue)
+			a.Report = tries.report(a.PauseIssue)
 		}
 		a.QueuedBehind = queuedBehind(st)
 		for i := range ap.Items {
@@ -716,7 +716,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 			}
 			if h := it.Hold; h != nil && it.State == aiv1.AutopilotItemActive {
 				hv := HoldView{IID: it.IID, Title: titles[it.IID], Kind: h.Kind, Reason: h.Reason, Since: h.Since, ResumeRemedy: h.ResumeRemedy, ResumeRefused: h.ResumeRefused,
-					Report: problemReport(st, coord, it.IID)}
+					Report: tries.report(it.IID)}
 				if t := issueTask(tasks, it.IID); t != nil {
 					hv.Head, hv.ReviewErrors = t.Status.Run.PushedSHA, t.Status.Run.ReviewErrorKinds
 				}

@@ -101,7 +101,7 @@ func (s *Server) problems(w http.ResponseWriter, r *http.Request) {
 		}
 		list.History = true
 	}
-	list.Problems = mergeProblems(rows, liveProblems(st, coord, time.Now()))
+	list.Problems = mergeProblems(rows, liveProblems(problemTriesOf(ap, st, coord, tasks), time.Now()))
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -115,7 +115,7 @@ func (s *Server) problemThread(w http.ResponseWriter, r *http.Request) {
 	}
 	st, coord := milestoneTasks(tasks, iid)
 	now := time.Now()
-	live := liveProblems(st, coord, now)
+	live := liveProblems(problemTriesOf(ap, st, coord, tasks), now)
 	pk := store.ProjectKey{Namespace: ap.Namespace, Name: ap.Name}
 	db := s.spendStore()
 	var view *ProblemView
@@ -370,14 +370,15 @@ func problemSpan(v ProblemView) (from time.Time, until *time.Time) {
 // liveProblems are the open problems of the spec task st by issue, with
 // their live status: those of its state, and the recorded ones that show only
 // on an issue's task (blocked, stalled), which the Inbox links too.
-func liveProblems(st, coord *aiv1.AgentTask, now time.Time) map[int64]ProblemView {
+func liveProblems(l problemTries, now time.Time) map[int64]ProblemView {
+	st, coord := l.st, l.pilot
 	out := map[int64]ProblemView{}
 	if st == nil {
 		return out
 	}
 	add := func(iid int64, since time.Time) {
 		out[iid] = ProblemView{IssueIID: iid, Title: issueTitle(st, iid), State: store.ProblemOpen,
-			Status: problemStatus(st, coord, iid), Cause: causeOf(st, iid), Report: problemReport(st, coord, iid), OpenedAt: since}
+			Status: problemStatus(st, coord, iid), Cause: causeOf(st, iid), Report: l.report(iid), OpenedAt: since}
 	}
 	for _, iid := range problem.Open(st) {
 		add(iid, problemSince(st, iid, now))

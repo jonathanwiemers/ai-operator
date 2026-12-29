@@ -48,7 +48,7 @@ See it in the Desk · Answer Q3
 ```
 
 The [Desk](../concepts/glossary.md#desk) shows the same on the problem's
-card, with a button for each fix it can do. Your
+card, with a button for each fix it can do and what happens after your choice. Your
 [Inbox](desk.md#inbox) gets one item, and your browser or phone one
 [notification](notifications.md) with the first sentence.
 
@@ -102,7 +102,8 @@ kind of trouble.
 - A flaky job while the default branch is green.
 
 You can still follow the first two: the Inbox lists them under *The operator
-is on it*, with what is tried. That list counts nowhere and sends no
+is on it*, with what is tried. The problem's card shows what runs now and how
+many tries are used; what you could do yourself is under *Step in yourself*. That list counts nowhere and sends no
 notification.
 
 Milestones without autopilot, and loose issues outside the queue, keep
@@ -118,13 +119,12 @@ A pilot that manages runs these actions without asking:
 - run failed jobs again, on the merge request or on the default branch;
 - restart a run that hangs;
 - hand a flaky test's issue to the agent, or open a new issue;
-- resume a `stuck` milestone, or one held issue of it, once a held issue has
-  a new push, run or answer;
+- move an issue to a [stronger tier](pilot.md#raise-an-issues-tier), once;
+- resume a held issue once it has a new push, run or answer, or a `stuck`
+  milestone with such an issue;
 - run a failed final release again, once.
 
-It never resumes any other [pause](../concepts/glossary.md#pause), nor
-anything on the
-[loose issues queue](../concepts/glossary.md#loose-issues-queue). Each action
+It never resumes any other [pause](../concepts/glossary.md#pause). Each action
 gets a comment on the
 [tracking issue](../concepts/glossary.md#tracking-issue) that pings nobody.
 The conditions of each action are in
@@ -159,15 +159,19 @@ limited number of tries for each,
 
 - **It looks again after each try.** When the run and its pipeline have ended
   and the problem is still there, the pilot assesses it again.
-- **It never repeats itself.** The same action with the same hint runs once
-  per problem. A rebase or a retry has no hint, so it runs once.
+- **A hint runs once.** The same instruction with the same hint does not run
+  twice, unless the issue moved to a stronger tier since. A retry, a review, a
+  rebase and failed jobs may run again while tries are left.
+- **A stronger tier gets a try.** After the raise at least one try is left,
+  so the stronger model works on the problem before you are asked.
 - **A new push does not start the count again.** The tries go on counting
   when the agent pushes.
 - **What starts it again:** the issue is merged, you act on the problem, or
   the problem stays away for 24 hours. A pilot's prompt you answer with "Do nothing"
   or in your own words does not.
-- **What does not count:** an action you asked for or accepted, and one the
-  operator refused before it ran.
+- **What does not count:** an action you asked for or accepted, one the
+  operator refused before it ran, a new issue the pilot opens, and the raise of
+  the tier.
 
 After the last try, the pilot looks one last time. Then the problem is
 [handed over](#when-you-hear) to you, with what was already tried.
@@ -219,7 +223,9 @@ You disagree with an answer that was taken? Comment
 - Skip or unskip an issue, start one anyway, or mark one done.
 - Pause a milestone, and resume your own pause.
 - Merge without a full review (`/agent merge #N <sha>`).
-- Raise a budget or an issue's [tier](../concepts/glossary.md#tier).
+- Raise a budget, or an issue's [tier](../concepts/glossary.md#tier) for the
+  second time.
+- A contradiction in the spec, and work only you can do by hand.
 - Standing rules, [decisions](../concepts/glossary.md#decision) and changes
   to the [spec](../concepts/glossary.md#spec).
 - Accept a [lesson](lessons.md).

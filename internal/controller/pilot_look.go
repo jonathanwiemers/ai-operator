@@ -44,14 +44,19 @@ func eventBase(source string) string {
 
 // triesOn are the tries on the problem of key, with the Seq and Actions of all
 // kinds of problem of its issue: a try that fails can turn one kind into
-// another (red CI into a failed run), which is news, and what ran does not run
-// again. Count and LastAt stay those of the kind. The default branch is one
+// another (red CI into a failed run), which is news, and what ran, also a
+// step to a stronger tier, counts for each. Count and LastAt stay those of the kind. The default branch is one
 // problem of its own: what ran for its issue (key's, else issue) and what counts
 // against the milestone (retryPipeline, fixFlaky) are taken together.
 func triesOn(tries map[string]aiv1.PilotTries, key string, issue int64) aiv1.PilotTries {
 	t := tries[key]
 	of, kind, _ := strings.Cut(key, "/")
 	oldestFirst := func(a, b aiv1.PilotTriedAction) int { return a.At.Compare(b.At.Time) }
+	for k, o := range tries { // once per issue, whatever its trouble was
+		if i, _, _ := strings.Cut(k, "/"); i == of || kind == string(aiv1.PauseMainRed) && issue != 0 && i == strconv.FormatInt(issue, 10) {
+			t.TierRaised = t.TierRaised || o.TierRaised
+		}
+	}
 	if kind != string(aiv1.PauseMainRed) {
 		for _, k := range slices.Sorted(maps.Keys(tries)) {
 			if i, other, _ := strings.Cut(k, "/"); i == of && k != key && other != string(aiv1.PauseMainRed) {
@@ -83,7 +88,7 @@ func triesUsed(t aiv1.PilotTries, limit int32) bool { return t.Count > 0 && t.Co
 // (t: its tries) has had its effect, so that a problem still there means it did
 // not help. st is the milestone's spec task or the Queue task.
 func tryOver(spec aiv1.AgentProjectSpec, st, task *aiv1.AgentTask, t aiv1.PilotTries, iid int64, kind string, now time.Time) bool {
-	if pilotCommandWaits(st) {
+	if problem.PilotCommandWaits(st) {
 		return false
 	}
 	switch aiv1.PauseKind(kind) {
@@ -148,13 +153,21 @@ const maxTriedText = 2 << 10
 
 // triedLines are what the pilot tried on a problem, oldest first, one line
 // each: the action, its hint (cut so that every try has room) and how it ended.
-// The last one still runs unless over. Untrusted: the pilot wrote the hints.
+// The last one still runs unless over. A step to a stronger tier from before the
+// tries started again comes first. Untrusted: the pilot wrote the hints.
 func triedLines(t aiv1.PilotTries, over bool) []string {
 	actions := t.Actions[max(0, len(t.Actions)-aiv1.MaxPilotTriedActions):]
 	var out []string
+	if t.TierRaised && !slices.ContainsFunc(actions, func(a aiv1.PilotTriedAction) bool { return a.Tool == "setTier" }) {
+		out = append(out, "setTier, before this problem: done, and only an owner may do it again")
+		actions = actions[max(0, len(actions)-aiv1.MaxPilotTriedActions+1):] // MaxItems of PilotEvent.Tried
+	}
 	for i, a := range actions {
 		line, end := a.Tool, ": did not help"
-		if i == len(actions)-1 && !over {
+		switch {
+		case slices.Contains(freeTools, a.Tool):
+			end = ": done"
+		case i == len(actions)-1 && !over:
 			end = ": still running"
 		}
 		if a.Kind != "" {
@@ -165,6 +178,8 @@ func triedLines(t aiv1.PilotTries, over bool) []string {
 			line += " #" + a.Target
 		case "retryPipeline":
 			line += " " + a.Target
+		case "setTier":
+			line += " to " + a.Target
 		}
 		const quotes = " (hint: …)\n"
 		if room := maxTriedText/len(actions) - len(line) - len(end) - len(quotes); a.Hint != "" && room > 0 {

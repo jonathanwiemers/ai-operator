@@ -1,4 +1,5 @@
 import { localMessage, type DeskChatMessage } from './chatView.ts'
+import { durationShort } from './format.ts'
 import { promptAnchor, takenByOperator } from './promptCard.ts'
 import type { ProblemStatus, ProblemView, PromptView, StreamEvent } from './types'
 
@@ -32,6 +33,12 @@ export function problemSubject(p: Pick<ProblemView, 'issueIID'>): string {
 
 // statusColors is the UBadge colour of a statusLine tone.
 export const statusColors = { warning: 'warning', progress: 'info', success: 'success', neutral: 'neutral' } as const
+
+// stuckText says how long an open problem has waited; '' in the first minute.
+export function stuckText(p: Pick<ProblemView, 'openedAt' | 'reopenedAt'>, now: number): string {
+  const sec = Math.floor((now - Date.parse(p.reopenedAt || p.openedAt)) / 1000)
+  return sec >= 60 ? `Stuck for ${durationShort(sec)}.` : ''
+}
 
 // statusLine is the live status as a person reads it, with its tone. left: an
 // owner chose to do nothing about the problem, so it waits for nobody.

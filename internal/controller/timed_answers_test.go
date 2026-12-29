@@ -549,8 +549,8 @@ func TestWaitsForOwner(t *testing.T) {
 		"skipped main-red fix": {holder: func(ap *aiv1.AutopilotStatus) {
 			ap.MainRedFix = &aiv1.AutopilotItem{IID: 1, State: aiv1.AutopilotItemSkipped}
 		}, want: "skipped"},
-		"resume of a running milestone": {prompt: tool("resume"), want: "not paused"},
-		"ran before":                    {coord: tried(1, aiv1.PilotAction{Tool: "retry", IssueIID: 1}), want: "ran before"},
+		"resume of a running milestone": {prompt: tool("resume"), want: "is not held"},
+		"the same retry again":          {coord: tried(1, aiv1.PilotAction{Tool: "retry", IssueIID: 1})},
 		"no tries left":                 {coord: tried(3, aiv1.PilotAction{Tool: "rebase", IssueIID: 1}), want: "no tries left"},
 		"refinement waits": {coord: func(c *aiv1.AgentTask) { c.Spec.Source.PromptRefines = []aiv1.PromptRefine{{Prompt: "Q1"}} },
 			want: "in words"},

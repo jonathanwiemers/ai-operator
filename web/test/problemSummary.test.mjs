@@ -1,7 +1,7 @@
 // Tests of src/problemSummary.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { confidenceText, exitsBeside, handOverText, pauseSummary, problemTitle, summaryFixes } from '../src/problemSummary.ts'
+import { confidenceText, exitsBeside, handOverText, pauseSummary, problemTitle, summaryFixes, triesText } from '../src/problemSummary.ts'
 
 const summary = (over = {}) => ({ what: '#14 and #15 wait for #12, which was skipped.', by: 'operator', at: '2026-12-28T10:00:00Z', ...over })
 const stuckFixes = [
@@ -50,6 +50,12 @@ test('handOverText: why an owner is asked, nothing before the hand-over', () => 
   assert.equal(handOverText({ tried: [] }), '')
   assert.equal(handOverText({ tried: [], handedOverAt: 'x', handedOverFor: 'triesUsed' }), 'You are asked because the pilot has no tries left.')
   assert.equal(handOverText({ tried: [], handedOverAt: 'x', handedOverFor: 'new' }), '')
+})
+
+test('triesText: how many tries are gone, never more than there are', () => {
+  assert.match(triesText({ used: 0, max: 3 }), /^No try used yet, 3 are allowed\./)
+  assert.match(triesText({ used: 1, max: 3 }), /^1 of 3 tries used\./)
+  assert.match(triesText({ used: 4, max: 3 }), /^3 of 3 tries used\./)
 })
 
 test('summaryFixes: a stuck milestone names the issues; skip stays in the Way out', () => {

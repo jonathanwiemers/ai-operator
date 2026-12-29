@@ -23,7 +23,7 @@ import {
   shortStatus,
   splitPrompts,
   takenByOperator,
-  textBox,
+  textBox, thenText,
 } from '../src/promptCard.ts'
 import { localMinute } from '../src/localTime.ts'
 
@@ -384,4 +384,12 @@ test('retryWarning warns on a retry option when the facts show uncommitted lines
   // Other tools, or no actions, never warn.
   assert.equal(retryWarning(option('B', 'Restart', { tools: ['restartRun', 'reReview'] }), facts({ uncommittedLines: 348 })), '')
   assert.equal(retryWarning(option('C', 'Do nothing'), facts({ uncommittedLines: 348 })), '')
+})
+
+test('thenText: only a choice that starts a run or a pipeline goes on by itself', () => {
+  const view = (tools, over = {}) => ({ id: 'Q1', issueIID: 14, options: [{ id: 'A', label: 'x', tools }, { id: 'B', label: 'Do nothing', tools: [] }], ...over })
+  assert.match(thenText(view(['setTier', 'retry'])), /^Then, without you: .*#14 goes on if both pass/)
+  assert.match(thenText(view(['rebase'], { issueIID: undefined })), /the issue goes on/)
+  assert.equal(thenText(view(['skip'])), '')
+  assert.equal(thenText(view(undefined)), '')
 })

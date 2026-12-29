@@ -28,7 +28,7 @@ func TestPilotSetTierIsInTheSchemaAndMapped(t *testing.T) {
 	if len(got) != 1 || got[0] != (aiv1.PilotAction{Tool: "setTier", IssueIID: 12, Profile: "deep"}) {
 		t.Fatalf("profile is mapped: %+v", got)
 	}
-	for _, want := range []string{"- setTier, issue N, profile P: ", "only one tier up", "It always waits for an owner's yes", "no label changes\nbut setTier"} {
+	for _, want := range []string{"- setTier, issue N, profile P: ", "only one tier up", "once per issue, after a try that did not\n  help", "no label changes\nbut setTier"} {
 		if !strings.Contains(pilotSystemPrompt, want) {
 			t.Errorf("the pilot's prompt misses %q", want)
 		}

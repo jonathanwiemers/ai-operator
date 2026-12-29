@@ -45,7 +45,7 @@ export function factRows(f: Facts, project: { namespace: string; name: string },
     s?.uncommittedLines ? `${n(s.uncommittedLines, 'line')} left uncommitted` : '',
   ].filter(Boolean)
   if (saved.length) rows.push({ key: 'saved', parts: saved.map((text) => ({ text })) })
-  if (f.blocked?.length) rows.push({ key: 'blocked', parts: [{ text: [f.iid, ...f.blocked].map((i) => `#${i}`).join(' → ') }] })
+  if (f.blocked?.length) rows.push({ key: 'blocked', parts: [{ text: `${f.blocked.map((i) => `#${i}`).join(', ')} ${f.blocked.length > 1 ? 'wait' : 'waits'} for it` }] })
   return rows
 }
 

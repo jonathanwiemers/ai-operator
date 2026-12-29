@@ -104,7 +104,12 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 	}
 	opened := slices.Clone(ps.OpenedIssues)
 	fromChat := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID == 0 })
-	proposed, own, tries := manage(spec, st, coord, tasks, r.gitLabLimitOf(project), r.now(), slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID != 0 }), &opened)
+	fromRuns := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID != 0 })
+	steps, err := r.ownTierSteps(ctx, gl, spec, fromRuns)
+	if err != nil {
+		return "", err // tried again on the next poll
+	}
+	proposed, own, tries := manage(spec, st, coord, tasks, r.gitLabLimitOf(project), r.now(), fromRuns, &opened, steps)
 	// Run as the owner who asked in a problem chat, else put; never by autonomy.
 	var chat []aiv1.PilotProposal
 	mark := ps.LastChatAccepted
@@ -625,6 +630,9 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 	errs := make([][]error, len(accepted))
 	for i, p := range accepted {
 		errs[i] = r.checkAccepted(ctx, gl, project, spec, st, coord, tasks, &opened, p.Actions, p.AcceptedBy)
+		for j := range p.Actions {
+			errs[i][j] = cmp.Or(errs[i][j], withoutTier(p, j, errs[i]))
+		}
 	}
 	if err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
 		ps.Accepted, ps.OpenedIssues = nil, opened
@@ -651,6 +659,7 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 		for j, a := range p.Actions {
 			var answer string
 			refused := errs[i][j] != nil // and its try given back above
+			errs[i][j] = cmp.Or(errs[i][j], withoutTier(p, j, errs[i]))
 			if errs[i][j] == nil && a.Tool == "restartRun" {
 				answer, errs[i][j] = r.pilotRestart(ctx, gl, spec, tasks[a.IssueIID], a.IssueIID, proposalHow(p), project.Status.BotUserID)
 			} else if errs[i][j] == nil {
@@ -739,14 +748,14 @@ func (r *AgentProjectReconciler) checkAccepted(ctx context.Context, gl gitlab.AP
 			return err
 		case by == "" && a.Tool == "editSpec":
 			return errors.New("a spec edit needs an owner's yes")
-		case by == "" && a.Tool == "setTier":
-			return errors.New("a tier change needs an owner's yes")
 		case by == "" && (slices.Contains(ownerTools, a.Tool) || slices.Contains(answerTools, a.Tool)):
 			return fmt.Errorf("`%s` needs an owner's answer", a.Tool)
 		case by == "" && spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged:
 			return errors.New("the pilot proposes now (`/pilot stop` or `pilot.autonomy`)")
 		case by == "" && a.Tool == "resume":
 			return refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID)
+		case by == "" && a.Tool == "setTier":
+			return checkOwnTier(ctx, gl, spec, a)
 		case a.Tool == "openIssue":
 			*opened = append(*opened, titleKey(a.Title))
 		case a.Tool == "unskip" || a.Tool == "markDone" || queueIssue(st, a):

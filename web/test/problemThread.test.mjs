@@ -10,6 +10,7 @@ import {
   problemParam,
   promptMessage,
   statusLine,
+  stuckText,
   withAnswer,
 } from '../src/problemThread.ts'
 
@@ -116,4 +117,12 @@ test('the no-reaction note links the logs of the answered task', () => {
   })
   const [, bare] = localMessages([local('sent')], 0, t0 + noReactionAfter, project)
   assert.equal(bare.metadata.link, undefined)
+})
+
+test('stuckText counts from the last time it opened, not in the first minute', () => {
+  const at = (min) => new Date(Date.parse('2026-12-28T10:00:00Z') + min * 60_000).toISOString()
+  const now = Date.parse(at(416))
+  assert.equal(stuckText({ openedAt: at(0) }, now), 'Stuck for 6h 56m.')
+  assert.equal(stuckText({ openedAt: at(0), reopenedAt: at(411) }, now), 'Stuck for 5m.')
+  assert.equal(stuckText({ openedAt: at(416) }, now), '')
 })

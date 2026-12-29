@@ -291,12 +291,12 @@ card has a text box and *Comment*, or write
 When autopilot [pauses](../concepts/glossary.md#pause), the milestone's
 *Cockpit* pins the pause card on top. Its title says what is wrong, such as
 "#14 and #15 wait for #12, which was skipped." Below are why, what was tried,
-the evidence, *Ways to fix it* and *Way out*: first what ends the pause by
-itself, with its state, then what you can do. Each
+how each try ended, the evidence, *What you can do* and *What ends it by
+itself*, with its state. Each
 [hold](../concepts/glossary.md#hold) of a single issue has a card of its own
 with *Resume*. A cause that is not certain says so. A fix the Desk can do is
 a button; one you do by hand lists its steps. Without the right to answer you
-see the text without buttons.
+see no buttons. While the operator works on it, the actions are under *Step in yourself*.
 
 The buttons depend on the kind of pause:
 

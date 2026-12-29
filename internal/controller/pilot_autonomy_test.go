@@ -25,6 +25,9 @@ func (e *projectEnv) proposeFor(trigger int64, source string, actions ...aiv1.Pi
 		p.Trigger, p.Source, p.Why = trigger, source, "`env`: the run reports say there is no Rust toolchain; cc @bob"
 		// As the runner: a managed assessment does not mention the owners.
 		p.Quiet = strings.HasPrefix(source, "event/") && e.managed()
+		if strings.HasPrefix(source, "event/") && trigger != 0 {
+			p.IssueState = aiv1.PilotIssueState(e.task(specTaskName), trigger)
+		}
 	})
 }
 
@@ -163,7 +166,9 @@ func TestPilotManagedCountsEachActionOfAWakeUp(t *testing.T) {
 	}
 }
 
-func TestPilotManagedOpenIssueCountsAgainstTheTrigger(t *testing.T) {
+// A follow-up issue is recorded with its trigger's problem and uses none of
+// its tries; the pilot opens at most as many as a problem has tries.
+func TestPilotManagedOpenIssueUsesNoTry(t *testing.T) {
 	e := newManagedEnv(t)
 	open := func(title string) aiv1.PilotAction {
 		return aiv1.PilotAction{Tool: "openIssue", Title: title, Note: "no Rust"}
@@ -174,11 +179,11 @@ func TestPilotManagedOpenIssueCountsAgainstTheTrigger(t *testing.T) {
 	e.proposeFor(0, "note/1", open("Pin the runner"))
 	e.reconcile()
 	ps := e.pilot().Status.Pilot
-	if got := e.toolEffect(); got.opened != 1 || ps.Tries["1/stuck"].Count != 2 || ps.Tries["0/stuck"].Count != 1 {
-		t.Fatalf("openIssue counts against its trigger: opened %d, %+v", got.opened, ps.Tries)
+	if one, own := ps.Tries["1/stuck"], ps.Tries["0/stuck"]; e.toolEffect().opened != 1 || one.Count != 1 || one.Seq != 2 || own.Count != 0 || own.Seq != 1 {
+		t.Fatalf("only #1's retry, asked for twice at once, uses a try: opened %d, %+v", e.toolEffect().opened, ps.Tries)
 	}
-	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**retry** #1") {
-		t.Fatalf("#1's second retry is proposed:\n%s", p.Body)
+	if got := promptStates(e.task(specTaskName)); got != "" {
+		t.Fatalf("nothing is left to the owners: %s", got)
 	}
 }
 
@@ -197,12 +202,12 @@ func TestPilotManagedNeedsAYesForAllButTheCountedTools(t *testing.T) {
 	proposal := func(actions ...aiv1.PilotAction) []aiv1.PilotProposal {
 		return []aiv1.PilotProposal{{Actions: actions, State: aiv1.PilotState(st, tasks, actions)}}
 	}
-	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{}, time.Now(), proposal(actions...), &opened)
+	rest, own, _ := manage(spec, st, coord, tasks, gitLabLimit{}, time.Now(), proposal(actions...), &opened, nil)
 	if len(own) != 0 || len(rest) != 1 || len(rest[0].Actions) != len(actions) {
 		t.Fatalf("queue tools, spec edits, rules and free text wait for a yes: own %+v", own)
 	}
 	instruct := aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Kind: "rerun", Text: "and push to main", Owner: "alice"}
-	_, own, _ = manage(spec, st, coord, tasks, gitLabLimit{}, time.Now(), proposal(instruct), &opened)
+	_, own, _ = manage(spec, st, coord, tasks, gitLabLimit{}, time.Now(), proposal(instruct), &opened, nil)
 	if len(own) != 1 || own[0].Actions[0].Text != "" || own[0].Actions[0].Owner != "" {
 		t.Fatalf("an instruct it runs on its own is a fixed kind and a note: %+v", own)
 	}
@@ -239,6 +244,94 @@ func TestPilotManagedRunsNothingMadeOnAStateThatIsGone(t *testing.T) {
 	// Nor is it put to the owners: their answer could not run it either.
 	if got := promptStates(e.task(specTaskName)); got != "" || len(e.pilot().Status.Pilot.Proposed) != 0 {
 		t.Fatalf("no prompt: %q", got)
+	}
+}
+
+// Another issue's hold changes the milestone's state, not #1's trouble: its
+// fix runs. A try since the proposal makes it an old one.
+func TestPilotManagedRunsAFixAlthoughAnotherIssueChanged(t *testing.T) {
+	e := newManagedEnv(t)
+	hold := func(iid int64) {
+		e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) {
+			for i := range s.Autopilot.Items {
+				if it := &s.Autopilot.Items[i]; it.IID == iid {
+					it.State, it.Hold = active, &aiv1.ItemHold{Kind: aiv1.PauseRunFailed, Reason: "the run failed", Since: metav1.Now()}
+				}
+			}
+		})
+	}
+	hold(1)
+	retry := aiv1.PilotAction{Tool: "retry", IssueIID: 1}
+	e.proposeFor(1, "event/stuck/1/sha1@1", retry)
+	hold(2)
+	st, coord := e.task(specTaskName), e.pilot()
+	tasks := map[int64]*aiv1.AgentTask{1: e.implTaskOf(1)}
+	p := coord.Status.Pilot.Proposed[0]
+	if aiv1.PilotState(st, tasks, p.Actions) == p.State {
+		t.Fatal("#2's hold changes the state")
+	}
+	run := func(p aiv1.PilotProposal) int {
+		var opened []string
+		_, own, _ := manage(e.project().Spec.WithDefaults(), st, &coord, tasks, gitLabLimit{}, time.Now(), []aiv1.PilotProposal{p}, &opened, nil)
+		return len(own)
+	}
+	if run(p) != 1 {
+		t.Fatal("#1's fix runs")
+	}
+	other, old := p, p
+	other.Actions = []aiv1.PilotAction{retry, {Tool: "retry", IssueIID: 2}}
+	old.Source = "event/stuck/1/sha0@1"
+	if run(other) != 0 || run(old) != 0 {
+		t.Fatal("not with an action on another issue, nor for an old head")
+	}
+	ap := st.Status.Autopilot
+	for name, change := range map[string]func(){
+		"another hold":        func() { ap.Items[0].Hold.Kind = aiv1.PauseNeedsInput },
+		"an owner's pause":    func() { ap.Phase, ap.PauseKind = aiv1.AutopilotPaused, aiv1.PauseOwner },
+		"a changed spec":      func() { st.Spec.Source.DescriptionHash = "new" },
+		"no state of its own": func() { p.IssueState = "" },
+	} {
+		was, wasSpec, wasP := ap.DeepCopy(), st.Spec.DeepCopy(), p
+		if change(); run(p) != 0 {
+			t.Fatalf("not after %s", name)
+		}
+		*ap, st.Spec, p = *was, *wasSpec, wasP
+	}
+	if run(p) != 1 {
+		t.Fatal("#1's fix runs still")
+	}
+	// At one issue at a time its problem is a pause over it.
+	held := *ap.DeepCopy()
+	ap.Items[0].Hold, ap.Phase, ap.PausedFor, ap.PauseKind, ap.PausedReason = nil, aiv1.AutopilotPaused, 1, aiv1.PauseRunFailed, "the run failed"
+	over := p
+	over.IssueState = aiv1.PilotIssueState(st, 1)
+	if run(over) != 1 {
+		t.Fatal("#1's fix runs while the pause over it is the same")
+	}
+	for _, kind := range []aiv1.PauseKind{aiv1.PauseNeedsInput, aiv1.PauseCompanionMissing, aiv1.PauseBudget} {
+		if ap.PauseKind = kind; run(over) != 0 {
+			t.Fatalf("not once the pause is %s", kind)
+		}
+	}
+	over.IssueState = aiv1.PilotIssueState(st, 1)
+	if run(over) != 0 {
+		t.Fatal("never while a budget pauses it")
+	}
+	*ap = held
+	twice := p
+	twice.Actions = []aiv1.PilotAction{retry, {Tool: "retry", IssueIID: 1, Note: "again"}}
+	var opened []string
+	if _, own, _ := manage(e.project().Spec.WithDefaults(), st, &coord, tasks, gitLabLimit{}, time.Now(), []aiv1.PilotProposal{twice}, &opened, nil); len(own) != 1 || len(own[0].Actions) != 1 {
+		t.Fatalf("the same retry twice is one: %+v", own)
+	}
+	coord.Status.Pilot.Tries = map[string]aiv1.PilotTries{"1/runFailed": addTry(aiv1.PilotTries{}, retry, time.Now())}
+	if run(p) != 0 {
+		t.Fatal("not once something was tried since")
+	}
+	coord.Status.Pilot.Tries = nil
+	tasks[1].Spec.RunRequest++
+	if run(p) != 0 {
+		t.Fatal("not while a run is under way")
 	}
 }
 
@@ -459,7 +552,7 @@ func TestPilotManagesOrbit331(t *testing.T) {
 }
 
 // A managing pilot rebases the active MR without a yes, counted against
-// the issue's problem and audited; a second rebase it proposes.
+// the issue's problem and audited, and again while tries are left.
 func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 	e := newManagedEnv(t)
 	e.pauseBaseFailing()
@@ -482,18 +575,15 @@ func TestPilotManagedRebasesTheActiveMR(t *testing.T) {
 	if got := promptStates(e.task(specTaskName)); got != "" {
 		t.Fatalf("what the pilot runs on its own is no prompt: %s", got)
 	}
-	// It is over and CI is still red: a rebase runs once per problem.
+	// It is over and CI is still red: the default branch may have moved.
 	e.gl.MRs[1].RebaseInProgress = false
 	e.patchStatus(specTaskName, func(s *aiv1.AgentTaskStatus) { s.Autopilot.Items[0].RebasedFrom = "" })
 	e.pauseBaseFailing()
 	e.proposeFor(1, "event/b", aiv1.PilotAction{Tool: "rebase", IssueIID: 1})
 	e.reconcile()
 	e.reconcile()
-	if ps := e.pilot().Status.Pilot; ps.Tries["1/ciRed"].Count != 1 || !slices.Equal(e.gl.Rebased, []int64{1}) {
-		t.Fatalf("one rebase for #1's red CI: %+v, rebased %v", ps.Tries, e.gl.Rebased)
-	}
-	if p := e.promptNote("Q1"); !strings.Contains(p.Body, "**rebase** #1") || !strings.Contains(p.Body, "ran before for this problem") || strings.Contains(p.Body, "@alice") {
-		t.Fatalf("the second it proposes, and the hand-over pings the owners:\n%s", p.Body)
+	if ps := e.pilot().Status.Pilot; ps.Tries["1/ciRed"].Count != 2 || len(e.gl.Rebased) != 2 {
+		t.Fatalf("a second rebase uses a second try: %+v, rebased %v", ps.Tries, e.gl.Rebased)
 	}
 }
 

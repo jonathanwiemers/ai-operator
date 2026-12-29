@@ -45,7 +45,7 @@ test('factRows: full facts give one row per fact, with links', () => {
     ['pipeline', 'pipeline #901 failed · test'],
     ['run', 'run 1 failed: decoding implementer answer: no JSON object in agent result · failure note · log'],
     ['saved', '348 lines saved as WIP commit abc1234d'],
-    ['blocked', '#558 → #559 → #560'],
+    ['blocked', '#559, #560 wait for it'],
   ])
   assert.equal(rows[0].parts[0].href, incident.issue.url)
   assert.equal(rows[1].parts[0].href, incident.mergeRequest.url)
@@ -80,9 +80,9 @@ test('factRows: uncommitted-only saved work', () => {
   assert.deepEqual(texts(both).find((r) => r[0] === 'saved'), ['saved', '348 lines saved as WIP commit abc1234d · 12 lines left uncommitted'])
 })
 
-test('factRows: a single blocked issue is a chain of two', () => {
+test('factRows: a single blocked issue waits for it', () => {
   const rows = factRows({ ...incident, blocked: [559] }, project, now)
-  assert.deepEqual(texts(rows).at(-1), ['blocked', '#558 → #559'])
+  assert.deepEqual(texts(rows).at(-1), ['blocked', '#559 waits for it'])
 })
 
 test('problemCause: the run cause replaces the generic needs-input reason only', () => {

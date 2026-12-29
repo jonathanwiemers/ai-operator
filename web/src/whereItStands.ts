@@ -12,7 +12,8 @@ type Problem = ReturnType<typeof needsOpen>['problems'][number]
 
 // Need is one thing that needs you: a problem (an issue's, iid 0 the
 // milestone's) with its pause, hold and open questions, or a proposal of
-// the pilot. text is its part of the line ("#919 needs you: CI is red").
+// the pilot. text is its part of the line ("#919 needs you: CI is red"). A
+// problem the operator works on is listed last and says so.
 export type Need =
   | { kind: 'problem'; key: string; text: string; problem: Problem }
   | { kind: 'proposal'; key: string; text: string; proposal: ProposalView }
@@ -65,9 +66,10 @@ function problemReason(m: MilestoneView, p: Problem): string {
 }
 
 // rank orders the needs: the pause, then holds, then questions, then
-// proposals; within a rank the milestone's problem first, issues by IID.
+// proposals, then what the operator works on; within a rank the milestone's problem first, issues by IID.
 function rank(n: Need): number {
   if (n.kind === 'proposal') return 3
+  if (n.problem.working) return 4
   return n.problem.paused ? 0 : n.problem.hold ? 1 : 2
 }
 
@@ -92,7 +94,7 @@ export function whereItStands(m: MilestoneView, now: number): WhereItStands {
     ...open.problems.map((p): Need => ({
       kind: 'problem',
       key: `issue-${p.iid}`,
-      text: `${subject(p.iid)} needs you: ${problemReason(m, p)}`,
+      text: `${subject(p.iid)} ${p.working ? 'has the operator on it' : 'needs you'}: ${problemReason(m, p)}`,
       problem: p,
     })),
     ...open.proposals.map((p): Need => ({

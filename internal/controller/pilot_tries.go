@@ -80,9 +80,20 @@ func triedAction(a aiv1.PilotAction, at time.Time) aiv1.PilotTriedAction {
 		t.Target = strconv.FormatInt(a.IssueIID, 10)
 	case "retryPipeline":
 		t.Target = strconv.FormatInt(a.PipelineID, 10)
+	case "setTier":
+		t.Target = a.Profile
 	}
 	return t
 }
+
+// freeTools use up no try of the problem: they do not try to solve it, so
+// they must not take a try from what does.
+var freeTools = []string{"openIssue", "setTier"}
+
+// repeatTools may run again for a problem while it has tries left: what they
+// act on (the default branch, a runner, a usage limit) changes without a new
+// hint. The others run once: a second time they do the same.
+var repeatTools = []string{"retry", "reReview", "retryJobs", "rebase", "mergeBase"}
 
 // triedIndex is where action a stands in t, -1 when it did not run.
 func triedIndex(t aiv1.PilotTries, a aiv1.PilotAction) int {
@@ -92,12 +103,51 @@ func triedIndex(t aiv1.PilotTries, a aiv1.PilotAction) int {
 	})
 }
 
+// lastTried is where the newest a stands in t, -1 when it did not run.
+func lastTried(t aiv1.PilotTries, a aiv1.PilotAction) int {
+	for i := range slices.Backward(t.Actions) {
+		if triedIndex(aiv1.PilotTries{Actions: t.Actions[i : i+1]}, a) == 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// countActions is how many actions of t are of the kind of is.
+func countActions(t aiv1.PilotTries, is func(aiv1.PilotTriedAction) bool) int {
+	n := 0
+	for _, x := range t.Actions {
+		if is(x) {
+			n++
+		}
+	}
+	return n
+}
+
 // refuseTry is why the pilot may not run a on its own for the problem of t,
-// "" when it may.
+// "" when it may. A hint counts as new on a stronger tier. The issues it opens
+// have a limit of their own.
 func refuseTry(t aiv1.PilotTries, a aiv1.PilotAction, limit int32) string {
+	if a.Tool == "instruct" {
+		for i, x := range slices.Backward(t.Actions) {
+			if x.Tool == "setTier" {
+				t.Actions = t.Actions[i+1:]
+				break
+			}
+		}
+	}
+	opened := func(x aiv1.PilotTriedAction) bool { return x.Tool == "openIssue" }
 	switch {
-	case triedIndex(t, a) >= 0:
+	case a.Tool == "resume" && a.IssueIID != 0:
+		// Its own rule asks for news since the hold (refuseOwnResume).
+	case triedIndex(t, a) >= 0 && !slices.Contains(repeatTools, a.Tool):
 		return "ran before for this problem"
+	}
+	switch {
+	case a.Tool == "openIssue" && countActions(t, opened) >= int(limit):
+		return fmt.Sprintf("the pilot opened %d issues for this problem already", limit)
+	case slices.Contains(freeTools, a.Tool):
+		return ""
 	case t.Count >= limit:
 		return "no tries left"
 	}
@@ -110,7 +160,11 @@ func refuseTry(t aiv1.PilotTries, a aiv1.PilotAction, limit int32) string {
 // green default branch.
 func addTry(t aiv1.PilotTries, a aiv1.PilotAction, now time.Time) aiv1.PilotTries {
 	at := metav1.NewTime(now)
-	t.Count, t.Seq, t.LastAt, t.GoneAt = t.Count+1, t.Seq+1, &at, nil
+	t.Seq, t.LastAt, t.GoneAt = t.Seq+1, &at, nil
+	if !slices.Contains(freeTools, a.Tool) {
+		t.Count++
+	}
+	t.TierRaised = t.TierRaised || a.Tool == "setTier"
 	t.Actions = append(slices.Clone(t.Actions), triedAction(a, now))
 	t.Actions = t.Actions[max(0, len(t.Actions)-aiv1.MaxPilotTriedActions):]
 	return t
@@ -119,7 +173,9 @@ func addTry(t aiv1.PilotTries, a aiv1.PilotAction, now time.Time) aiv1.PilotTrie
 // refund gives back the tries of the pilot's own actions with an error in
 // errs, refused before they ran (stopped meanwhile, or no longer valid) or
 // failed without effect (GitLab did not answer): the count, the
-// action and its step of seq.
+// action and its step of seq. So the event it answered is not new again: nobody
+// pays for the same assessment twice, and pilot.escalateAfter hands the problem
+// over if nothing else moves it.
 func refund(ps *aiv1.PilotStatus, accepted []aiv1.PilotProposal, errs [][]error) {
 	for i, p := range accepted {
 		for j, a := range p.Actions {
@@ -127,11 +183,20 @@ func refund(ps *aiv1.PilotStatus, accepted []aiv1.PilotProposal, errs [][]error)
 				continue
 			}
 			t := ps.Tries[p.Problems[j]]
-			k := triedIndex(t, a)
+			k := lastTried(t, a)
 			if k < 0 {
 				continue // the tries started again since
 			}
-			t.Count, t.Seq, t.LastAt = max(0, t.Count-1), max(0, t.Seq-1), nil
+			t.Seq, t.LastAt = max(0, t.Seq-1), nil
+			if !slices.Contains(freeTools, a.Tool) {
+				t.Count = max(0, t.Count-1)
+			}
+			if a.Tool == "setTier" {
+				t.TierRaised = false
+				if t.Actions[k].GaveTry {
+					t.Count++
+				}
+			}
 			t.Actions = slices.Delete(slices.Clone(t.Actions), k, k+1)
 			if n := len(t.Actions); n > 0 {
 				t.LastAt = &t.Actions[n-1].At

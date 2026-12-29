@@ -178,6 +178,9 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 	if !due {
 		row := w.row(e.IssueIID, what, e.OpenedAt.Time)
 		row.Trying, row.LeftByOwner = tryingFor(w.pilot, e), e.LeftByOwner
+		if t := w.impl[issueRef(w.st, e.IssueIID)]; row.Trying != "" && t != nil && t.RunPending() && t.Status.Phase == aiv1.TaskPhaseQueued {
+			row.Trying += " (waits for a free slot)"
+		}
 		row.answers(holder, timed)
 		w.handling = append(w.handling, row)
 		return

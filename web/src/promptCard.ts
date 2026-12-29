@@ -39,6 +39,18 @@ export function retryWarning(option: Pick<PromptOptionView, 'tools'>, facts?: Pi
   return `⚠ Retry resets the workspace: ${lines} uncommitted ${what} lost.`
 }
 
+// The tools after which the merge gate decides by itself.
+const checked = new Set(['retry', 'instruct', 'reReview', 'rebase', 'mergeBase', 'retryJobs', 'restartRun'])
+
+// thenText says what happens after an answer without another click: a new run
+// or pipeline is checked, and nobody is asked again unless that fails. ''
+// when no option starts one.
+export function thenText(view: PromptView): string {
+  if (!(view.options ?? []).some((o) => o.tools?.some((t) => checked.has(t)))) return ''
+  const it = view.issueIID ? `#${view.issueIID}` : 'the issue'
+  return `Then, without you: the reviewers and CI check the result, and ${it} goes on if both pass. You are asked again only if the operator cannot solve it.`
+}
+
 // closedOptions splits a closed prompt's options for its card: the chosen
 // one stays in sight, the others fold under "Other options (n)". An answer
 // in words folds all options under "Other options"; a prompt that closed

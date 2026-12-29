@@ -10,6 +10,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // The home merge gate's checks of the companions' merge requests
@@ -146,7 +147,7 @@ func (a *autopilot) companionCheckOne(ctx context.Context, task *aiv1.AgentTask,
 		switch {
 		case !rebased:
 			v.state = companionRebase
-		case status == "need_rebase" && rb.At != nil && a.r.now().Sub(rb.At.Time) < rebaseGrace:
+		case status == "need_rebase" && rb.At != nil && a.r.now().Sub(rb.At.Time) < problem.RebaseGrace:
 			v.state = companionWait // GitLab refreshes the MR after the rebase
 		case status == "conflict":
 			return blocked("the companion merge request %s has merge conflicts with its default branch, and a rebase did not resolve them; resolve them on its branch", ref)

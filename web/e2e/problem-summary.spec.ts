@@ -48,7 +48,7 @@ const stuck: MilestoneView = {
     report: {
       handedOverAt: ago(10),
       handedOverFor: 'triesUsed',
-      tried: [{ at: ago(20), what: 'Looked for another issue to start' }],
+      tried: [{ at: ago(20), what: 'Looked for another issue to start', result: 'failed' }],
       summary: {
         what,
         why: 'No other issue of the milestone is left to start. <img src=x> An issue does not start by itself.',
@@ -69,6 +69,38 @@ const stuck: MilestoneView = {
   prompts: [],
   problems: [],
   pauses: undefined,
+}
+// working: #14 is held and the operator's fix waits for a slot.
+const working: MilestoneView = {
+  ...stuck,
+  state: 'running',
+  autopilot: {
+    ...stuck.autopilot!,
+    phase: 'Running',
+    pauseKind: undefined,
+    pausedReason: undefined,
+    report: undefined,
+    exits: undefined,
+    items: [{ iid: 14, title: 'Refund form', state: 'Active', lane: 'running', hold: { kind: 'ciRed', reason: 'CI is red', since: ago(30) } }],
+    holds: [
+      {
+        iid: 14,
+        title: 'Refund form',
+        kind: 'ciRed',
+        reason: 'CI is red on !11',
+        since: ago(30),
+        exits: [{ id: 'skip', command: 'skip', target: 'spec', does: 'the issue is skipped', allowed: true }],
+        report: {
+          summary: { what: 'The header of #14 moves up when the page has loaded.', by: 'pilot', at: ago(20), confidence: 'known' },
+          progress: { text: 'A new run waits for a free slot.', since: ago(12), used: 1, max: 3 },
+          tried: [
+            { at: ago(12), what: 'Fix the header', steps: ['**instruct** #14: `ci-fix`, keep the height'], result: 'running' },
+            { at: ago(25), what: 'Open a follow-up', result: 'done' },
+          ],
+        },
+      },
+    ],
+  },
 }
 const noChat = (m: MilestoneView): MilestoneView => ({
   ...m,
@@ -166,6 +198,31 @@ for (const size of widths) {
     await expect(thread(page).getByText(what)).toHaveCount(1)
     await expect(thread(page).locator('[data-problem-summary]')).toHaveCount(1)
     await expect(thread(page).getByRole('button', { name: /^Unskip #12/ })).toHaveCount(1)
+    // One list of ways to act, how long it waits and how the try ended.
+    await expect(thread(page).getByRole('heading', { name: 'What you can do' })).toHaveCount(1)
+    await expect(thread(page).locator('[data-stuck-for]')).toContainText('Stuck for')
+    await expect(thread(page).locator('[data-try-result]')).toHaveText(['did not help'])
+    expect(problems).toEqual([])
+  })
+
+  test(`what the operator works on shows its progress and no way to act in sight@${size.width}`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, `${milestonePath}/problems/issue-14`, size, working)
+    const t = thread(page)
+    await expect(t.locator('[data-problem-status]')).toHaveText('Operator acting')
+    await expect(t.locator('[data-problem-progress]')).toHaveCount(1)
+    await expect(t.locator('[data-problem-progress]')).toContainText('A new run waits for a free slot.')
+    await expect(t.locator('[data-problem-progress]')).toContainText('1 of 3 tries used.')
+    await expect(t.locator('[data-stuck-for]')).toHaveCount(0)
+    await expect(t.locator('[data-try-result]')).toHaveText(['running', 'done'])
+    await expect(t.locator('[data-tried]')).toContainText('keep the height')
+    const skip = t.locator('[data-pause-card]').getByRole('button', { name: 'Skip' })
+    await expect(skip).toBeHidden()
+    await t.getByText('Step in yourself').click()
+    await expect(skip).toBeVisible()
+    const rules = new AxeBuilder({ page }).include('[data-problem-thread]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    expect((await rules.disableRules(['color-contrast']).analyze()).violations.map((v) => v.id)).toEqual([])
+    expect(await innerScrollers(page)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
     expect(problems).toEqual([])
   })
 

@@ -18,6 +18,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/history"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
@@ -281,7 +282,7 @@ func (r *AgentProjectReconciler) landCompanion(ctx context.Context, gl gitlab.AP
 			return set(aiv1.LandingRebasing, "GitLab rebases %s onto its default branch", ref)
 		case mr.SHA == e.RebasedSHA && mr.MergeError != "":
 			return blocked("the rebase of the companion merge request %s failed: %s", ref, mr.MergeError)
-		case mr.SHA == e.RebasedSHA && status == "need_rebase" && e.RebasedAt != nil && now.Sub(e.RebasedAt.Time) < rebaseGrace:
+		case mr.SHA == e.RebasedSHA && status == "need_rebase" && e.RebasedAt != nil && now.Sub(e.RebasedAt.Time) < problem.RebaseGrace:
 			return set(aiv1.LandingRebasing, "GitLab rebases %s onto its default branch", ref) // GitLab refreshes the MR after the rebase
 		case status == "conflict":
 			return blocked("the companion merge request %s has merge conflicts with its default branch, and the one rebase did not resolve them; resolve them on its branch", ref)

@@ -35,6 +35,8 @@ import CompanionChip from './CompanionChip.vue'
 import ExtLink from './ExtLink.vue'
 import LocalText from './LocalText.vue'
 import Markdown from './Markdown.vue'
+import ProblemFixes from './ProblemFixes.vue'
+import ProblemProgress from './ProblemProgress.vue'
 import ProblemSummary from './ProblemSummary.vue'
 import PromptCard from './PromptCard.vue'
 import RelTime from './RelTime.vue'
@@ -59,6 +61,8 @@ import { resumeLabel, resumeRefusal } from '../resumeLabel'
 // kind's heading ("CI is red") names the cause and stays, as does a hold's.
 // told: the problem thread says above the card what is wrong; the title of a
 // card with a summary is not repeated.
+// A problem the operator works on (report.progress) shows what it does; the
+// ways to act are folded under "Step in yourself", since nobody has to.
 // unanchored: a copy shown beside the problem thread (Where it stands); its
 // question card leaves the #prompt- anchor to the thread's.
 const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean; told?: boolean; unanchored?: boolean }>()
@@ -72,6 +76,7 @@ const kind = computed(() => (props.hold ? props.hold.kind : ap.value?.pauseKind)
 // card's title and the kind a small label.
 const report = computed(() => (props.hold ? props.hold.report : ap.value?.report))
 const summary = computed(() => report.value?.summary)
+const progress = computed(() => report.value?.progress)
 const titled = computed(() => problemTitle(kind.value, summary.value, props.hold?.iid))
 // A pause of no known kind is titled "Autopilot paused", the status itself.
 const heading = computed(() => {
@@ -318,7 +323,8 @@ const wrap = '[overflow-wrap:anywhere]'
 <template>
   <section
     v-if="ap"
-    class="mt-3 flex min-w-0 flex-col gap-2 rounded-(--radius) border border-l-3 border-(--border) border-l-(--tone-warning-fg) bg-(--surface) px-4 py-3.5 [&>p]:m-0"
+    class="mt-3 flex min-w-0 flex-col gap-2 rounded-(--radius) border border-l-3 border-(--border) bg-(--surface) px-4 py-3.5 [&>p]:m-0"
+    :class="progress ? 'border-l-(--tone-info-fg)' : 'border-l-(--tone-warning-fg)'"
     data-pause-card
     :data-hold="hold?.iid"
   >
@@ -367,20 +373,16 @@ const wrap = '[overflow-wrap:anywhere]'
       Merge anyway was given by {{ override.by }} <RelTime :time="override.at" />.
     </p>
 
-    <ProblemSummary v-if="report" :report="report" :fixes="fixes" :can-send="canChat" :sending="sending" @fix="sendFix" />
+    <ProblemProgress v-if="progress && !told" :progress="progress" />
+    <ProblemSummary v-if="report" :report="report" />
 
-    <div v-if="exits.length" data-way-out>
-      <h3 class="my-1 text-sm">Way out</h3>
-      <ul v-if="way.auto.length" class="m-0 mb-2 flex list-none flex-col gap-1.5 p-0">
-        <li v-for="e in way.auto" :key="e.id" class="flex min-w-0 flex-col gap-0.5">
-          <span class="flex min-w-0 flex-wrap items-center gap-2">
-            <span :class="wrap">{{ e.when }}</span>
-            <Badge :tone="e.tone">{{ e.chip }}</Badge>
-          </span>
-          <span v-if="e.detail" class="muted" :class="wrap"><LocalText :text="e.detail" /></span>
-          <span class="faint">→ {{ e.does }}</span>
-        </li>
-      </ul>
+    <PromptCard v-if="prompt" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
+
+    <component :is="progress ? 'details' : 'div'" v-if="exits.length || fixes.length || (!prompt && shown.length)" class="flex min-w-0 flex-col gap-2" data-actions>
+    <summary v-if="progress" class="min-h-11 cursor-pointer py-3 text-(--text-2) tablet:min-h-0 tablet:py-0">Step in yourself</summary>
+    <div v-if="exits.length || fixes.length" data-way-out>
+      <h3 v-if="fixes.length || way.remedies.length" class="my-1 text-sm">What you can do</h3>
+      <ProblemFixes v-if="fixes.length" class="mb-2" :fixes="fixes" :can-send="canChat" :sending="sending" @fix="sendFix" />
       <ul v-if="way.remedies.length" class="m-0 mb-2 flex list-none flex-col gap-2.5 p-0 tablet:gap-1.5">
         <li v-for="r in remedies" :key="r.id" class="flex min-w-0 flex-col gap-0.5">
           <span :class="stack">
@@ -409,11 +411,22 @@ const wrap = '[overflow-wrap:anywhere]'
           <span class="faint">→ {{ r.does }}</span>
         </li>
       </ul>
+      <template v-if="way.auto.length">
+        <h3 class="my-1 text-sm">What ends it by itself</h3>
+        <ul v-if="way.auto.length" class="m-0 mb-2 flex list-none flex-col gap-1.5 p-0">
+          <li v-for="e in way.auto" :key="e.id" class="flex min-w-0 flex-col gap-0.5">
+            <span class="flex min-w-0 flex-wrap items-center gap-2">
+              <span :class="wrap">{{ e.when }}</span>
+              <Badge :tone="e.tone">{{ e.chip }}</Badge>
+            </span>
+            <span v-if="e.detail" class="muted" :class="wrap"><LocalText :text="e.detail" /></span>
+            <span class="faint">→ {{ e.does }}</span>
+          </li>
+        </ul>
+      </template>
     </div>
 
-    <PromptCard v-if="prompt" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
-
-    <div v-else-if="shown.length" class="mt-1" :class="stack" data-pause-actions>
+    <div v-if="!prompt && shown.length" class="mt-1" :class="stack" data-pause-actions>
       <template v-for="s in shown" :key="s.action.id">
         <UButton
           v-if="s.type === 'task'"
@@ -447,6 +460,7 @@ const wrap = '[overflow-wrap:anywhere]'
         />
       </template>
     </div>
+    </component>
 
     <p v-if="refused && resumeShown" :id="refusedId" class="muted" :class="wrap" data-resume-refused>Resume is refused: <LocalText :text="refused" /></p>
 

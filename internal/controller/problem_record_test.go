@@ -278,6 +278,31 @@ func TestProblemsOfAMilestoneStuckOnHolds(t *testing.T) {
 	e.wantProblems("one held issue, one entry", specTaskName, "1:ciRed")
 }
 
+// A question about such a pause that waits for an owner is one of its own, so
+// that they are told.
+func TestAQuestionMakesAPauseOfHoldsAProblem(t *testing.T) {
+	rec := recordFor(time.Now())
+	ap := rec.st.Status.Autopilot
+	ap.Phase, ap.PauseKind, ap.Items[0].Hold = aiv1.AutopilotPaused, aiv1.PauseStuck, &aiv1.ItemHold{Kind: aiv1.PauseCIRed}
+	if !rec.noProblem(0, false) {
+		t.Fatal("the hold has its own entry")
+	}
+	ahead := metav1.Now()
+	for name, tc := range map[string]struct {
+		q    aiv1.Prompt
+		want bool
+	}{
+		"waits for an owner":   {aiv1.Prompt{State: aiv1.PromptOpen, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment}}, false},
+		"the operator answers": {aiv1.Prompt{State: aiv1.PromptOpen, AnswerAt: &ahead, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment}}, true},
+		"about the issue":      {aiv1.Prompt{State: aiv1.PromptOpen, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 1}}, true},
+		"answered":             {aiv1.Prompt{State: aiv1.PromptAnswered, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment}}, true},
+	} {
+		if rec.st.Status.Prompts = []aiv1.Prompt{tc.q}; rec.noProblem(0, false) != tc.want {
+			t.Errorf("%s: no problem is not %v", name, tc.want)
+		}
+	}
+}
+
 // recordFor is a queue with #1 active, its task and an entry opened an hour
 // before now.
 func recordFor(now time.Time) problemRecord {

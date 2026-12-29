@@ -259,6 +259,23 @@ func TestPilotEventsOnePerHeldIssue(t *testing.T) {
 		t.Fatalf("a milestone pause keeps the holds' events: %+v", evs)
 	}
 
+	// Stuck only because each running issue is held: the holds say it all.
+	ap.PauseKind, ap.Items[2].State = aiv1.PauseStuck, aiv1.AutopilotItemMerged
+	if evs := events(); len(evs) != 2 || evs[0].Key != "stuck/1/sha1" || evs[1].Key != "stuck/2/sha2" {
+		t.Fatalf("one event per problem: %+v", evs)
+	}
+	// Without the time limit nobody would hear of holds that nothing moves.
+	at := metav1.NewTime(time.Unix(1000, 0))
+	ap.PausedAt = &at
+	for escalate, want := range map[time.Duration]int{2 * time.Hour: 2, 0: 3} {
+		spec.Pilot.EscalateAfter = &metav1.Duration{Duration: escalate}
+		if evs := pilotEvents(spec, nil, time.Time{}, st, issues, tasks, true, nil, nil, at.Add(3*time.Hour)); len(evs) != want {
+			t.Fatalf("escalateAfter %s: want %d events: %+v", escalate, want, evs)
+		}
+	}
+	ap.PausedAt = nil
+	ap.PauseKind, ap.Items[2].State = "", aiv1.AutopilotItemActive
+
 	// At limit 1 the pause is over #1: one event, the pause's.
 	ap.PausedFor, ap.PausedReason = 1, "CI is red on !11"
 	if evs := events(); len(evs) != 2 || evs[0].Key != "stuck/1/sha1" || evs[0].Text != "Autopilot paused: CI is red on !11" || evs[1].Key != "stuck/2/sha2" {

@@ -2448,7 +2448,8 @@ export interface PilotSpec {
   /**
    * MaxTriesPerProblem bounds the pilot's own actions per problem (an
    * issue, or the milestone, with one kind of hold or pause) when it
-   * manages; past it, it proposes. A new head does not start them again;
+   * manages; past it, it proposes. Opening an issue and raising the tier use
+   * none. A new head does not start them again;
    * a merge, an owner's action on the problem and 24 hours without it do.
    * +kubebuilder:default=3
    * +kubebuilder:validation:Minimum=1
@@ -5911,7 +5912,8 @@ export interface PilotAction {
    * raiseBudget and endMilestone (budget prompts) and dropIssue
    * (companionMissing prompts) come only in options the operator builds,
    * never from the model. unskip, startAnyway and
-   * markDone run only on an owner's answer, setTier only on an Accept.
+   * markDone run only on an owner's answer; the pilot runs setTier on its own
+   * once per issue.
    * The removed addRepo of older companionMissing prompts is refused.
    */
   tool: string;
@@ -6042,6 +6044,11 @@ export interface PilotProposal {
    */
   trigger?: number /* int64 */;
   /**
+   * IssueState is that of the event it answers; empty without one.
+   * +optional
+   */
+  issueState?: string;
+  /**
    * Problems are the keys of status.pilot.tries the actions count
    * against, by index; set by the operator on what the pilot runs on its
    * own.
@@ -6136,6 +6143,11 @@ export interface PilotEvent {
    * +optional
    */
   lastLook?: boolean;
+  /**
+   * IssueState is PilotIssueState of IssueIID as the event was made.
+   * +optional
+   */
+  issueState?: string;
   /**
    * PastCases are up to 5 similar problems of the project that ended, the most
    * similar first, one line each: kind, cause, and each action with its hint,
@@ -6589,9 +6601,16 @@ export type MaxPilotTried = typeof MaxPilotTriedActions | typeof MaxPilotTriedHi
  */
 export interface PilotTries {
   /**
-   * Count is how many tries it used.
+   * Count is how many tries it used. A follow-up issue (openIssue) and a
+   * step to a stronger tier (setTier) use none.
    */
   count: number /* int32 */;
+  /**
+   * TierRaised: the pilot moved the issue to a stronger tier on its own,
+   * which it does once per issue.
+   * +optional
+   */
+  tierRaised?: boolean;
   /**
    * LastAt is the time of the last try, or of the owner's action that
    * started the tries again.
@@ -6612,7 +6631,8 @@ export interface PilotTries {
   seq?: number /* int64 */;
   /**
    * Actions are those that ran for the problem, oldest first, the newest
-   * MaxPilotTriedActions: none of them runs again.
+   * MaxPilotTriedActions. An instruct with the same hint, a new issue with
+   * the same title and an action on the default branch do not run again.
    * +optional
    * +kubebuilder:validation:MaxItems=20
    */
@@ -6646,6 +6666,11 @@ export interface PilotTriedAction {
    * +optional
    */
   hint?: string;
+  /**
+   * GaveTry: this setTier left the problem one try more than it had.
+   * +optional
+   */
+  gaveTry?: boolean;
   at: string;
 }
 /**

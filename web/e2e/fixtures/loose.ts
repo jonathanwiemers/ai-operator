@@ -110,7 +110,7 @@ const report421: LooseProblem = {
   report: {
     handedOverAt: ago(12),
     handedOverFor: 'triesUsed',
-    tried: [{ at: ago(25), what: 'Retried the job e2e of #421' }],
+    tried: [{ at: ago(25), what: 'Retried the job e2e of #421', result: 'failed' }],
     summary: {
       what: 'The job `e2e` of #421 runs into its 10 minute limit.',
       why: 'The new image takes 6 minutes to pull on every run.',

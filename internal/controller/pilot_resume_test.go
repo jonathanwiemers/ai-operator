@@ -13,8 +13,9 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
-// The pilot's own resume over every kind of pause: only a stuck one with news
-// and a failed release.
+// The pilot's own resume over every kind of pause, on a milestone and on the
+// loose issues queue: only a stuck one with news and a failed release. While
+// the rest runs, only a held issue with news.
 func TestRefuseOwnResumeOverEveryPause(t *testing.T) {
 	since := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	hold := &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Since: metav1.NewTime(since), StartHead: "sha1", StartRunRequest: 3}
@@ -34,17 +35,23 @@ func TestRefuseOwnResumeOverEveryPause(t *testing.T) {
 			2: false,
 			3: false,
 		} {
-			if err := refuseOwnResume(&aiv1.AgentTask{}, ap, tasks, iid); (err == nil) != want {
-				t.Errorf("%s pause, #%d: %v, allowed %v", kind, iid, err, want)
-			}
-			if err := refuseOwnResume(&aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeQueue}}, ap, tasks, iid); err == nil {
-				t.Errorf("%s pause, #%d: allowed on the loose issues queue", kind, iid)
+			for _, st := range []*aiv1.AgentTask{{}, {Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeQueue}}} {
+				if err := refuseOwnResume(st, ap, tasks, iid); (err == nil) != want {
+					t.Errorf("%s pause of a %q, #%d: %v, allowed %v", kind, st.Spec.Type, iid, err, want)
+				}
 			}
 		}
-		ap.Phase = aiv1.AutopilotRunning
-		if refuseOwnResume(&aiv1.AgentTask{}, ap, tasks, 1) == nil {
-			t.Errorf("%s: allowed while the milestone runs", kind)
+	}
+	ap := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: []aiv1.AutopilotItem{
+		{IID: 1, State: active, Hold: hold}, {IID: 2, State: active, Hold: hold}, {IID: 3, State: active}}}
+	for iid, want := range map[int64]bool{0: false, 1: true, 2: false, 3: false} {
+		if err := refuseOwnResume(&aiv1.AgentTask{}, ap, tasks, iid); (err == nil) != want {
+			t.Errorf("while the milestone runs, #%d: %v, allowed %v", iid, err, want)
 		}
+	}
+	ap.Phase = aiv1.AutopilotDone
+	if refuseOwnResume(&aiv1.AgentTask{}, ap, tasks, 1) == nil {
+		t.Error("allowed on a milestone that is done")
 	}
 }
 
@@ -267,8 +274,9 @@ func TestPilotRunsAFailedFinalReleaseAgainOnce(t *testing.T) {
 	}
 }
 
-// On the loose issues queue the pilot asks; an owner's yes resumes the issue.
-func TestQueuePilotNeverResumesOnItsOwn(t *testing.T) {
+// On the loose issues queue the pilot resumes a held issue on its own once
+// there is news about it; without news it asks.
+func TestQueuePilotResumesAHeldIssueWithNews(t *testing.T) {
 	e, tracking := newQueuePilotEnv(t)
 	e.patchStatus(e.queue().Name, func(s *aiv1.AgentTaskStatus) {
 		i := slices.IndexFunc(s.Autopilot.Items, func(it aiv1.AutopilotItem) bool { return it.IID == 350 })
@@ -278,19 +286,20 @@ func TestQueuePilotNeverResumesOnItsOwn(t *testing.T) {
 	})
 	held := func() bool { return heldItem(e.queue().Status.Autopilot, 350) != nil }
 	e.reconcile()
-	if !held() || countComments(e, tracking, "The pilot's **resume** #350 was not run: on the loose issues queue only an owner resumes.") != 1 {
+	if !held() || countComments(e, tracking, "The pilot's **resume** #350 was not run: #350 has no new push, run or answer since it was held.") != 1 {
 		t.Fatalf("a queued one is refused:\n%v", botComments(e, tracking))
 	}
 	e.proposeQueue(350, "event/stuck/350/sha@1", aiv1.PilotAction{Tool: "resume", IssueIID: 350})
 	e.reconcile()
 	e.reconcile()
-	if q := e.queue().Status.Prompts; !held() || len(q) != 1 || !strings.Contains(q[0].Context, "only an owner resumes") {
+	if q := e.queue().Status.Prompts; !held() || len(q) != 1 || !strings.Contains(q[0].Context, "no new push, run or answer") {
 		t.Fatalf("a new one is put to the owners: %+v", q)
 	}
-	e.acceptQueue("alice", aiv1.PilotAction{Tool: "resume", IssueIID: 350})
+	e.patchStatus(e.implTaskOf(350).Name, func(s *aiv1.AgentTaskStatus) { s.Run.PushedSHA = "sha1" })
+	e.proposeQueue(350, "event/stuck/350/sha1@2", aiv1.PilotAction{Tool: "resume", IssueIID: 350})
 	e.reconcile()
 	e.reconcile()
 	if held() {
-		t.Fatalf("an owner's yes resumes it:\n%v", botComments(e, tracking))
+		t.Fatalf("with a new push it goes on by itself:\n%v", botComments(e, tracking))
 	}
 }

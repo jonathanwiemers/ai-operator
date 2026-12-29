@@ -68,6 +68,30 @@ func PilotState(st *AgentTask, tasks map[int64]*AgentTask, actions []PilotAction
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
+// PilotIssueState hashes what st says about issue iid's own trouble: the
+// milestone description with its rules, the issue's state and hold, and a pause
+// over it. It stays
+// the same while only other issues of the queue change.
+func PilotIssueState(st *AgentTask, iid int64) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\n%q\n", st.Spec.Source.DescriptionHash, st.Spec.Rules)
+	if ap := st.Status.Autopilot; ap != nil {
+		if ap.Phase == AutopilotPaused && ap.PausedFor == iid {
+			fmt.Fprintf(h, "paused %s %q\n", ap.PauseKind, ap.PausedReason)
+		}
+		for _, it := range ap.Items {
+			if it.IID != iid {
+				continue
+			}
+			fmt.Fprintf(h, "%s\n", it.State)
+			if it.Hold != nil {
+				fmt.Fprintf(h, "%s %q\n", it.Hold.Kind, it.Hold.Reason)
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
 // AutonomyOf is the autonomy of a milestone's pilot (its Coordinate task):
 // the project's pilot.autonomy, else managed on autopilot milestones. An
 // owner's "/pilot stop" lowers it to propose; nothing raises it.

@@ -56,8 +56,8 @@ function reveal(id: string) {
 }
 defineExpose({ reveal })
 
-// Links are 44 px high on a phone.
-const link = 'max-tablet:min-h-11 max-tablet:min-w-6'
+// Links are 44 px high on a phone, else at least 24 px (WCAG target size).
+const link = 'min-h-6 min-w-6 max-tablet:min-h-11'
 </script>
 
 <template>

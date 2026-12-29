@@ -450,9 +450,19 @@ export async function openRoute(
 // with the WCAG 2.2 level A and AA rules, no other rule gated.
 export const a11yTags = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
-// a11yViolations runs axe on the page as it is and lists each violated rule
+// fadedIn waits for the animations and transitions that end: a colour half way
+// is no finding of axe. A spinner never ends and is not waited for.
+export async function fadedIn(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const ending = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+    await Promise.allSettled(ending.map((a) => a.finished))
+  })
+}
+
+// a11yViolations runs axe on the page once it is still and lists each violated rule
 // as "<rule id>: <target selector>, ...".
 export async function a11yViolations(page: Page): Promise<string[]> {
+  await fadedIn(page)
   const { violations } = await new AxeBuilder({ page }).withTags(a11yTags).analyze()
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
 }

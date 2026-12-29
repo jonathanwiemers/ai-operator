@@ -258,7 +258,7 @@ picks with a label. The default four, lowest first, with each
 
 The planner picks the lowest tier whose description fits, one up when in doubt, and gives a one-line reason. It sets one `agent-profile::<name>` label. The example [above](#example) lists the four tiers, with cursor as the [fallback](#fallback-engine) of the two Sonnet tiers; write your own descriptions to change the rubric.
 
-A profile has `name`, `description`, the [role fields](#roles) and the implementer's `maxStepLines`. An issue with a missing or unknown label runs on `implement`. A label you set by hand is never replaced when the milestone is planned again. A project that lists profiles replaces the default four. The pilot can raise an issue one tier with a [`setTier` proposal](../guides/pilot.md#raise-an-issues-tier).
+A profile has `name`, `description`, the [role fields](#roles) and the implementer's `maxStepLines`. An issue with a missing or unknown label runs on `implement`. A label you set by hand is never replaced when the milestone is planned again. A project that lists profiles replaces the default four. The pilot can raise an issue's tier with [`setTier`](../guides/pilot.md#raise-an-issues-tier).
 
 ## Fallback engine
 

@@ -511,7 +511,7 @@ test('a drag by the handle selects no text and clears an old selection@1280', as
   await expect.poll(() => order(page)).toEqual([5, 7, 6])
   await page.mouse.up()
 
-  expect(server.posts).toEqual([{ task: 'shop-m7-spec', body: '{"cmd":"move","before":6}' }])
+  await expect.poll(() => server.posts).toEqual([{ task: 'shop-m7-spec', body: '{"cmd":"move","before":6}' }])
   await expect.poll(() => userSelect(page)).toBe(before)
   expect(await selected(page)).toBe('')
   expect(await page.evaluate(() => document.documentElement.getAttribute('style') ?? '')).not.toContain('user-select')

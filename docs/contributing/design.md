@@ -3573,13 +3573,17 @@ counted tries per problem; more tools are later steps of
   first takes the valid actions of the counted tools (`retry`, `reReview`,
   `instruct` without owner text, `openIssue`, `fixFlaky`, `retryPipeline`, `retryJobs`, `rebase`, `mergeBase`,
   `restartRun` while its task is `Stalled=True`, `resume` where
-  `refuseOwnResume` allows it) out of the runs' proposals
+  `refuseOwnResume` allows it, `setTier` where `refuseOwnTier` does) out of the runs' proposals
   whose state still holds (a stale one is posted whole and expires like any
   proposal), while their problem has tries left: `status.pilot.tries`
   counts by issue IID (an `openIssue` by the proposal's `trigger`, the
   issue of its event or message, `0` for the milestone; a `fixFlaky` or `retryPipeline` by
   `0`) and kind of problem, on any head, at most `pilot.maxTriesPerProblem`, and
-  the same action with the same hint once. `triesOn` adds up what counts against
+  the same action once, except the `repeatTools` (`retry`, `reReview`, `retryJobs`,
+  `rebase`, `mergeBase`: what they act on changes without a new hint) and an
+  `instruct` whose hint ran before the last `setTier`. The `freeTools` (`openIssue`,
+  `setTier`) move `seq` and use no try; at most `maxTriesPerProblem` issues are
+  opened per problem. The same action twice in one proposal is one try. `triesOn` adds up what counts against
   the default branch's issue and against `0`: one problem. They go to
   `status.pilot.accepted` with no `acceptedBy`, in the same locked patch as
   the counts, and `runAccepted` runs them at the end of the poll (refused,
@@ -3598,6 +3602,13 @@ counted tries per problem; more tools are later steps of
   owner's own words, sets `spec.source.pilotRun` to its run request; the
   runner keeps `status.run.ciRound` on a push of that request instead of
   starting over (`ciRound` in `internal/runner/implement.go`).
+* **A stronger tier on its own** (`internal/controller/pilot_tier.go`). Once per
+  issue (`tries.<problem>.tierRaised`), after a counted try, up to the first tier with
+  another engine or model (`tierSteps`), and never on an issue with a model or
+  effort label, on the highest or on an unknown tier. The labels are read
+  again as it runs (`checkOwnTier`). It leaves the problem at least one try
+  (`tryLeft`), and runs before the actions it was proposed with (`tierFirst`),
+  so that their run starts on the new tier.
 * <a id="looking-again-after-a-try"></a>**Looking again after a try** (`internal/controller/pilot_look.go`). The key of
   an event about a problem ends with `~<seq>` once `status.pilot.tries` has a
   `seq` for its issue, e.g. `stuck/4/<head>~2`. It is the sum over all kinds of

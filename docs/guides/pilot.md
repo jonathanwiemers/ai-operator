@@ -170,14 +170,15 @@ these on its own, from an assessment or from your message:
 - retry the failed jobs of the red default branch, or hand a flaky test's
   issue to the agent;
 - open a new issue, which is not handed to the agent;
-- resume a `stuck` milestone, or one held issue of it, once a held issue has a
-  new push, run or answer; and run a failed final release again, once.
+- move the issue to a [stronger tier](#raise-an-issues-tier), once;
+- resume a held issue once it has a new push, run or answer, or a `stuck`
+  milestone with such an issue; and run a failed final release again, once.
 
 Each action is a try on its problem, up to
 [`pilot.maxTriesPerProblem`](../reference/agentproject.md#specpilot). The
-pilot looks again after a try that did not help, and never runs the same
-action with the same hint twice. A new push does not start the count again;
-see [Tries per problem](when-you-are-needed.md#tries-per-problem). Each time
+pilot looks again after a try that did not help;
+[Tries per problem](when-you-are-needed.md#tries-per-problem) says what counts
+and what may run twice. Each time
 it acts, the tracking issue gets an audit comment, "🧭 The pilot acted on its
 own", with what it did, why, and the tries left. The audit pings nobody.
 
@@ -193,7 +194,7 @@ the steps, and choosing it runs nothing. The recommended answer of some
 prompts is [taken when nobody answers](when-you-are-needed.md#answers-taken-without-you).
 These always wait for you:
 
-- skipping an issue, pausing, and resuming any other pause, or on the queue;
+- skipping an issue, pausing, and resuming any other pause;
 - the ways out of a [`stuck` pause](pauses.md#stuck): unskip an issue, start
   one anyway, or mark a skipped one done;
 - standing rules, spec changes, and passing your words to an implementer.
@@ -243,7 +244,7 @@ reason. That needs no answer from you. See
 
 ## Raise an issue's tier
 
-The pilot proposes `setTier`, one [tier](../concepts/glossary.md#tier) up, when an issue failed twice on the same problem or its review rounds ran out on substance, not style. It needs an owner's Accept, also when the pilot manages. On Accept the operator sets `agent-profile::<tier>`, drops the issue's other profile labels and its `agent-model::` and `agent-effort::` labels, and says so in the acted entry. The next run uses the tier; a running call is not restarted.
+The pilot picks `setTier`, a stronger [tier](../concepts/glossary.md#tier), when an issue failed twice on the same problem or its review rounds ran out on substance, not style. When it manages, it does so on its own, once per issue, after a try that did not help, and up to the next tier with another model. It asks you when the issue has a model or effort label, for a second raise, and when it only proposes. The operator sets `agent-profile::<tier>`, drops the issue's other profile labels and its `agent-model::` and `agent-effort::` labels, and says so in the acted entry. The next run uses the tier; a running call is not restarted.
 
 ## Your words to the agent
 
@@ -376,9 +377,9 @@ its own, which works in [rounds](../concepts/glossary.md#round). It uses
 the tools above, without the milestone ones:
 
 - **Allowed:** retry, reReview, instruct, retryPipeline, retryJobs, rebase, mergeBase,
-  fixFlaky (into the queue), openIssue (not taken into the queue). With your
-  answer also markDone for a pending issue, setTier, pause, resume and skip,
-  which drops the issue.
+  fixFlaky (into the queue), openIssue (not taken into the queue). Also setTier
+  and the resume of a held issue, as [above](#when-it-acts-on-its-own). With your
+  answer also markDone for a pending issue, pause, any other resume, and skip, which drops the issue.
 - **Refused, with the reason:** revisit, setRule, forgetRule, editSpec,
   endMilestone, unskip, startAnyway and raiseBudget. It has no spec, standing
   rules or retrospective.

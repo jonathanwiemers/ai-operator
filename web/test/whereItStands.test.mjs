@@ -115,3 +115,12 @@ test('whereItStands: a long reason is cut on the line', () => {
   assert.ok(w.line.endsWith('…'))
   assert.ok(w.line.length < 140)
 })
+
+test('whereItStands: what the operator works on comes last and needs nobody', () => {
+  const hold = (iid, progress) => ({ iid, title: '', kind: 'ciRed', reason: 'red', since: '', report: { tried: [], progress } })
+  const on = hold(918, { text: 'A new run starts.', used: 1, max: 3 })
+  assert.equal(whereItStands(milestone({ autopilot: { phase: 'Running', holds: [on], items: [] } }), now).top.text, '#918 has the operator on it: red')
+  const both = whereItStands(milestone({ autopilot: { phase: 'Running', holds: [on, hold(919)], items: [] } }), now)
+  assert.equal(both.top.text, '#919 needs you: red')
+  assert.deepEqual(both.rest.map((n) => n.key), ['issue-918'])
+})

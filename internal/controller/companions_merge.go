@@ -15,6 +15,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/notify"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // Who merges a ready companion (docs/specs/cross-repo-changes.spec.md,
@@ -52,12 +53,12 @@ func (r *AgentProjectReconciler) companionOwners(spec aiv1.AgentProjectSpec, e *
 func (r *AgentProjectReconciler) landReady(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, e *aiv1.CompanionStatus, mr *gitlab.MergeRequest, owners []string) error {
 	if e.MergeStartedAt != nil {
 		// GitLab accepted the merge and merges asynchronously.
-		if r.now().Sub(e.MergeStartedAt.Time) < rebaseGrace {
+		if r.now().Sub(e.MergeStartedAt.Time) < problem.RebaseGrace {
 			e.State, e.Reason = aiv1.LandingMerging, fmt.Sprintf("GitLab merges %s", landingRef(e))
 			return nil
 		}
 		e.MergeStartedAt = nil
-		return mergeRefused(ctx, e, fmt.Errorf("GitLab accepted the merge, but the merge request is still open after %s", rebaseGrace))
+		return mergeRefused(ctx, e, fmt.Errorf("GitLab accepted the merge, but the merge request is still open after %s", problem.RebaseGrace))
 	}
 	ok, why, err := r.mergeSwitches(ctx, gl, spec, e)
 	if err != nil {

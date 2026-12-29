@@ -33,35 +33,115 @@ func reported(at time.Time) (st, pilot *aiv1.AgentTask) {
 	return st, pilot
 }
 
+// triesOf is problemTriesOf with a project's defaults and tasks.
+func triesOf(st, pilot *aiv1.AgentTask, tasks ...aiv1.AgentTask) problemTries {
+	return problemTriesOf(&aiv1.AgentProject{}, st, pilot, tasks)
+}
+
 func TestProblemReport(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	st, pilot := reported(now)
-	r := problemReport(st, pilot, 42)
+	r := triesOf(st, pilot).report(42)
 	if r == nil || r.Summary == nil || r.HandedOverAt != nil || r.LeftByOwner {
 		t.Fatalf("report: %+v", r)
 	}
 	if len(r.Tried) != 2 || r.Tried[0].What != "rebased" || r.Tried[1].What != "retried lint" {
 		t.Errorf("tried, newest first and since it opened: %+v", r.Tried)
 	}
-	if problemReport(st, pilot, 43) != nil {
+	if triesOf(st, pilot).report(43) != nil {
 		t.Error("an issue without a recorded problem has no report")
 	}
-	if r := problemReport(st, nil, 42); r == nil || r.Tried == nil {
+	if r := triesOf(st, nil).report(42); r == nil || r.Tried == nil {
 		t.Errorf("without a pilot tried is an empty list: %+v", r)
 	}
 
 	at := metav1.NewTime(now)
 	st.Status.Problems[0].HandedOverAt, st.Status.Problems[0].HandedOverFor = &at, aiv1.HandOverTriesUsed
-	if r := problemReport(st, pilot, 42); r.HandedOverAt == nil || !r.HandedOverAt.Equal(now) || r.HandedOverFor != aiv1.HandOverTriesUsed {
+	if r := triesOf(st, pilot).report(42); r.HandedOverAt == nil || !r.HandedOverAt.Equal(now) || r.HandedOverFor != aiv1.HandOverTriesUsed {
 		t.Errorf("handed over: %+v", r)
 	}
-	if v := liveProblems(st, pilot, now)[42]; v.Cause != "The lint job of #42 needs a newer image." || v.Report == nil {
+	if v := liveProblems(triesOf(st, pilot), now)[42]; v.Cause != "The lint job of #42 needs a newer image." || v.Report == nil {
 		t.Errorf("live problem: %+v", v)
 	}
 
 	st.Spec.Autopilot = false
-	if v := liveProblems(st, pilot, now)[42]; v.Report != nil || v.Cause != "held (ciRed): job `lint` failed" {
+	if v := liveProblems(triesOf(st, pilot), now)[42]; v.Report != nil || v.Cause != "held (ciRed): job `lint` failed" {
 		t.Errorf("without an autopilot nothing changes: %+v", v)
+	}
+}
+
+// Each try says what it ran and how it ended, and the report what happens now,
+// until the problem is an owner's.
+func TestProblemReportShowsResultsAndProgress(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	st, pilot := reported(now)
+	since := metav1.NewTime(now.Add(-7 * time.Minute))
+	ps := pilot.Status.Pilot
+	ps.Acted[1].Lines = []string{"- **setTier** #42 to tier strong: its next run uses it"}
+	ps.Acted[4].Lines = []string{"- **openIssue** \"Pin the image\"", "- **instruct** #42: `ci-fix`, use the new image"}
+	ps.Tries = map[string]aiv1.PilotTries{"42/ciRed": {Count: 1, Seq: 3}}
+	task := func(change func(*aiv1.AgentTask)) aiv1.AgentTask {
+		c := aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeImplement, Issue: &aiv1.IssueRef{IID: 42}, RunRequest: 2},
+			Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{ObservedRunRequest: 1}}}
+		change(&c)
+		return c
+	}
+	later := metav1.NewTime(time.Date(2099, 1, 2, 15, 4, 0, 0, time.UTC))
+	over := func(c *aiv1.AgentTask) { c.Status.Run.ObservedRunRequest = 2 }
+	for name, c := range map[string]struct {
+		change func(*aiv1.AgentTask)
+		text   string
+		since  bool
+		result TryResult
+	}{
+		"waits for a slot": {change: func(c *aiv1.AgentTask) { c.Status.Phase, c.Status.QueuedAt = aiv1.TaskPhaseQueued, &since },
+			text: "A new run waits for a free slot.", since: true, result: TryRunning},
+		"runs": {change: func(c *aiv1.AgentTask) {
+			c.Status.Phase, c.Status.Run.CurrentStep, c.Status.Run.CurrentStepSince = aiv1.TaskPhaseRunning, "implement", &since
+		}, text: "A new run works on it: implement", since: true, result: TryRunning},
+		"starts": {change: func(*aiv1.AgentTask) {}, text: "A new run starts.", result: TryRunning},
+		"in CI": {change: func(c *aiv1.AgentTask) {
+			over(c)
+			c.Status.Run.PushedSHA, c.Status.CI = "sha2", &aiv1.CIStatus{SHA: "sha2", State: aiv1.CIStateRunning}
+		}, text: "CI and GitLab check the last fix.", result: TryRunning},
+		"over": {change: over, text: "The pilot looks at it next.", result: TryFailed},
+		"hangs": {change: func(c *aiv1.AgentTask) {
+			c.Status.Run.CurrentStep = "implement"
+			c.Status.Conditions = []metav1.Condition{{Type: aiv1.ConditionStalled, Status: metav1.ConditionTrue}}
+		}, text: "The run hangs. The pilot looks at it.", result: TryRunning},
+		"waits for a usage limit": {change: func(c *aiv1.AgentTask) { c.Status.Run.DeferredUntil = &later },
+			text: "A new run waits for a usage limit until 2099-01-02 15:04 UTC.", result: TryRunning},
+	} {
+		r := triesOf(st, pilot, task(c.change)).report(42)
+		if p := r.Progress; p == nil || p.Text != c.text || (p.Since != nil) != c.since || p.Used != 1 || p.Max != 3 {
+			t.Errorf("%s: progress %+v", name, p)
+		}
+		if len(r.Tried) != 2 || r.Tried[0].Result != c.result || r.Tried[1].Result != TryDone || len(r.Tried[0].Steps) != 2 ||
+			r.Tried[0].Steps[1] != "**instruct** #42: `ci-fix`, use the new image" {
+			t.Errorf("%s: tried %+v", name, r.Tried)
+		}
+	}
+
+	// A rebase counts while GitLab can still show it, and a new issue opened
+	// after a try does not end that.
+	ps.Acted[1].Lines, ps.Acted[4].Lines = []string{"- **rebase** #42", "- **retry** #42 (not run: a run is pending)"}, []string{"- **openIssue** \"Pin the image\"", "- **retry** #42 (not run: a run is pending)"}
+	st.Status.Autopilot = &aiv1.AutopilotStatus{Items: []aiv1.AutopilotItem{{IID: 42, State: aiv1.AutopilotItemActive, RebasedFrom: "sha1"}}}
+	for age, want := range map[time.Duration]TryResult{time.Minute: TryRunning, 3 * time.Hour: TryFailed} {
+		rebased := metav1.NewTime(time.Now().Add(-age))
+		st.Status.Autopilot.Items[0].RebasedAt = &rebased
+		if r := triesOf(st, pilot, task(over)).report(42); r.Tried[0].Result != TryDone || r.Tried[1].Result != want {
+			t.Errorf("rebased %s ago: %+v, want %s", age, r.Tried, want)
+		}
+	}
+	st.Status.Autopilot.Phase, st.Status.Autopilot.PauseKind = aiv1.AutopilotPaused, aiv1.PauseOwner
+	if p := triesOf(st, pilot, task(over)).report(42).Progress; p == nil || p.Text != "It waits until an owner ends the pause." {
+		t.Errorf("an owner's pause: %+v", p)
+	}
+
+	at := metav1.NewTime(now)
+	st.Status.Problems[0].HandedOverAt = &at
+	if r := triesOf(st, pilot, task(over)).report(42); r.Progress != nil {
+		t.Errorf("an owner's problem has no progress of the operator: %+v", r.Progress)
 	}
 }
 

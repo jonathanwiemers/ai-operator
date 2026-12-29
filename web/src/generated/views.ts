@@ -2646,17 +2646,52 @@ export interface ProblemReport {
    */
   leftByOwner?: boolean;
   /**
+   * Progress is what the operator or its pilot does about it now; unset once
+   * it is an owner's.
+   */
+  progress?: ProblemProgress;
+  /**
    * Tried are the pilot's actions on it since it opened, newest first, at
    * most maxTried.
    */
   tried: TriedView[];
 }
 /**
- * TriedView is one action the pilot ran for a problem.
+ * TryResult is how a try ended.
+ */
+export type TryResult = string;
+/**
+ * TryRunning: its run or pipeline is not over.
+ */
+export const TryRunning: TryResult = "running";
+/**
+ * TryFailed: it is over and the problem is still there.
+ */
+export const TryFailed: TryResult = "failed";
+/**
+ * TryDone: a step that solves nothing by itself, a new issue or a tier.
+ */
+export const TryDone: TryResult = "done";
+/**
+ * TriedView is what the pilot ran for a problem in one go: Steps are its
+ * actions as the audit comment lists them, with their hints. Its texts are
+ * untrusted.
  */
 export interface TriedView {
   at: string;
   what: string;
+  steps?: string[];
+  result?: TryResult;
+}
+/**
+ * ProblemProgress is what happens with a problem without an owner: Text says
+ * what runs or is waited for and Since when; Used of Max tries are gone.
+ */
+export interface ProblemProgress {
+  text: string;
+  since?: string;
+  used: number /* int32 */;
+  max: number /* int32 */;
 }
 
 //////////

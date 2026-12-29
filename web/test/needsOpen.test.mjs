@@ -79,3 +79,14 @@ test('needsOpen: a stored milestone has nothing open', () => {
   assert.equal(n.count, 0)
   assert.deepEqual(n.problems, [])
 })
+
+test('needsOpen: a problem the operator works on is listed and does not count', () => {
+  const hold = (iid, progress) => ({ iid, kind: 'ciRed', report: { tried: [], progress } })
+  const n = needsOpen({ iid: 3, autopilot: { phase: 'Running', holds: [hold(7, { text: 'A new run starts.', used: 1, max: 3 }), hold(8)] } })
+  assert.deepEqual(n.problems.map((p) => [p.iid, p.working]), [[7, true], [8, false]])
+  assert.equal(n.count, 1)
+  // A question that waits for an owner counts, one the operator answers does not.
+  const ask = (answerAt) => ({ iid: 3, autopilot: { phase: 'Running', holds: [hold(7, { text: 'x', used: 1, max: 3 })] }, prompts: [{ ...prompt('Q1', 'assessment', 'open', 7), answerAt }] })
+  assert.equal(needsOpen(ask(undefined)).count, 1)
+  assert.equal(needsOpen(ask('2026-12-29T10:00:00Z')).count, 0)
+})

@@ -9,6 +9,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/research/storetest"
 )
@@ -68,9 +69,9 @@ func TestTryEnded(t *testing.T) {
 		}, false},
 		{"the companion's head is not followed yet", 1, companion(nil), false},
 		{"a rebase runs", 1, rebased(ago(time.Minute)), false},
-		{"a rebase did not help", 1, rebased(ago(rebaseGrace)), true},
+		{"a rebase did not help", 1, rebased(ago(problem.RebaseGrace)), true},
 		{"the companion's rebase runs", 1, companionRebased(ago(time.Minute)), false},
-		{"the companion's rebase did not help", 1, companionRebased(ago(rebaseGrace)), true},
+		{"the companion's rebase did not help", 1, companionRebased(ago(problem.RebaseGrace)), true},
 		{"another issue's rebase", 2, rebased(ago(time.Minute)), true},
 		{"milestone", 0, nil, true},
 		{"milestone, a run of an issue", 0, func(_, task *aiv1.AgentTask) { task.Spec.RunRequest++ }, true},

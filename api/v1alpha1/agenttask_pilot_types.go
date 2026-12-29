@@ -38,7 +38,8 @@ type PilotAction struct {
 	// raiseBudget and endMilestone (budget prompts) and dropIssue
 	// (companionMissing prompts) come only in options the operator builds,
 	// never from the model. unskip, startAnyway and
-	// markDone run only on an owner's answer, setTier only on an Accept.
+	// markDone run only on an owner's answer; the pilot runs setTier on its own
+	// once per issue.
 	// The removed addRepo of older companionMissing prompts is refused.
 	Tool string `json:"tool"`
 	// Decision to revisit, e.g. D12-3; Note is the change asked for.
@@ -124,6 +125,9 @@ type PilotProposal struct {
 	// against it.
 	// +optional
 	Trigger int64 `json:"trigger,omitempty"`
+	// IssueState is that of the event it answers; empty without one.
+	// +optional
+	IssueState string `json:"issueState,omitempty"`
 	// Problems are the keys of status.pilot.tries the actions count
 	// against, by index; set by the operator on what the pilot runs on its
 	// own.
@@ -186,6 +190,9 @@ type PilotEvent struct {
 	// asks the owners.
 	// +optional
 	LastLook bool `json:"lastLook,omitempty"`
+	// IssueState is PilotIssueState of IssueIID as the event was made.
+	// +optional
+	IssueState string `json:"issueState,omitempty"`
 	// PastCases are up to 5 similar problems of the project that ended, the most
 	// similar first, one line each: kind, cause, and each action with its hint,
 	// who did it (owner, pilot or operator) and the result. At most 600
@@ -516,8 +523,13 @@ const (
 
 // PilotTries are the pilot's own actions on one problem.
 type PilotTries struct {
-	// Count is how many tries it used.
+	// Count is how many tries it used. A follow-up issue (openIssue) and a
+	// step to a stronger tier (setTier) use none.
 	Count int32 `json:"count"`
+	// TierRaised: the pilot moved the issue to a stronger tier on its own,
+	// which it does once per issue.
+	// +optional
+	TierRaised bool `json:"tierRaised,omitempty"`
 	// LastAt is the time of the last try, or of the owner's action that
 	// started the tries again.
 	// +optional
@@ -531,7 +543,8 @@ type PilotTries struct {
 	// +optional
 	Seq int64 `json:"seq,omitempty"`
 	// Actions are those that ran for the problem, oldest first, the newest
-	// MaxPilotTriedActions: none of them runs again.
+	// MaxPilotTriedActions. An instruct with the same hint, a new issue with
+	// the same title and an action on the default branch do not run again.
 	// +optional
 	// +kubebuilder:validation:MaxItems=20
 	Actions []PilotTriedAction `json:"actions,omitempty"`
@@ -554,8 +567,11 @@ type PilotTriedAction struct {
 	HintHash string `json:"hintHash,omitempty"`
 	// Hint is the hint, cut to MaxPilotTriedHint characters. Untrusted.
 	// +optional
-	Hint string      `json:"hint,omitempty"`
-	At   metav1.Time `json:"at"`
+	Hint string `json:"hint,omitempty"`
+	// GaveTry: this setTier left the problem one try more than it had.
+	// +optional
+	GaveTry bool        `json:"gaveTry,omitempty"`
+	At      metav1.Time `json:"at"`
 }
 
 // Limits of owner messages.

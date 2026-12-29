@@ -142,7 +142,7 @@ func (r *AgentProjectReconciler) syncLoose(ctx context.Context, gl gitlab.API, g
 	if qt.Status.Autopilot != nil {
 		ap = qt.Status.Autopilot.DeepCopy()
 	}
-	a := &autopilot{r: r, gl: gl, gate: gate, project: project, spec: spec, st: qt, ap: ap, tasks: tasks, issues: issues, loose: true,
+	a := &autopilot{r: r, gl: gl, gate: gate, project: project, spec: spec, st: qt, ap: ap, tasks: tasks, issues: issues, pilotTask: coord, loose: true,
 		log: log.FromContext(ctx).WithValues("queue", qt.Name)}
 	var err error
 	var read map[int64]gitlab.Issue

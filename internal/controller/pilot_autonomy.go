@@ -11,28 +11,32 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
 // A pilot that manages (pilot.autonomy) runs the counted tools of its
 // runs' proposals without a "yes", at most pilot.maxTriesPerProblem per
-// problem and never the same one twice (pilot_tries.go), and audits each on
-// the tracking issue; the rest it proposes, pinging the owners. An owner's
-// "/pilot stop" makes it propose.
+// problem (pilot_tries.go), and audits each on the tracking issue; the rest it
+// proposes, pinging the owners. An owner's "/pilot stop" makes it propose.
 
 // countedTools run without a "yes" when the pilot manages; of the queue
 // tools only rebase, mergeBase, retryJobs and, where refuseOwnResume allows
-// it, resume; spec edits, rules and the answerTools never do.
+// it, resume; spec edits, rules and the answerTools never do. setTier does
+// within the limits of refuseOwnTier (pilot_tier.go). All but the freeTools
+// use up a try.
 var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "resume"}
 
 // manage takes the actions the pilot runs on its own out of its runs'
-// proposals: valid, counted tools that did not run for their problem yet,
-// while it has tries left; of a proposal with its own options, the
-// recommended option when all of it may run, or nothing. It returns the
-// proposals left to post (all of an explanation: explainSource), with why a try was refused in their context, those
-// to run (accepted by nobody) and the new tries, nil when the pilot only
-// proposes.
+// proposals: valid, counted tools while their problem has tries left, and a
+// step to a stronger tier (steps: the tiers it may take, by issue); of a
+// proposal with its own options, the recommended option when all of it may
+// run, or nothing. One made on a state that is gone still runs while the
+// trouble it is about is the same (sameTrouble). It returns the proposals left
+// to post (all of an explanation: explainSource), with why a try was refused in
+// their context, those to run (accepted by nobody) and the new tries, nil when
+// the pilot only proposes.
 func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, limit gitLabLimit, now time.Time, proposed []aiv1.PilotProposal,
-	opened *[]string) (rest, own []aiv1.PilotProposal, tries map[string]aiv1.PilotTries) {
+	opened *[]string, steps map[int64][]string) (rest, own []aiv1.PilotProposal, tries map[string]aiv1.PilotTries) {
 	if spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged {
 		return proposed, nil, nil
 	}
@@ -51,7 +55,8 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 			// all of it runs on its own, else the owners choose.
 			actions = recommendedActions(p.Options)
 		}
-		if len(p.Options) > 0 && len(actions) == 0 || aiv1.PilotState(st, tasks, actions) != p.State {
+		if len(p.Options) > 0 && len(actions) == 0 ||
+			aiv1.PilotState(st, tasks, actions) != p.State && !sameTrouble(st, tasks, tries, p, actions) {
 			// Made on a state that is gone: an owner's yes could not run
 			// it either.
 			rest = append(rest, p)
@@ -60,18 +65,29 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 		try, tried := maps.Clone(tries), slices.Clone(*opened)
 		var mine, left []aiv1.PilotAction
 		var problems, refused []string
-		for _, a := range actions {
+		for _, a := range tierFirst(actions) {
 			a.Owner, a.Text = "", "" // only an owner's words are free text
-			if !slices.Contains(countedTools, a.Tool) || validAction(a, st, tasks, tried) != nil || validRetry(a, tasks, limit) != nil {
+			if slices.ContainsFunc(mine, func(b aiv1.PilotAction) bool {
+				return b.IssueIID == a.IssueIID && triedAction(b, time.Time{}) == triedAction(a, time.Time{})
+			}) {
+				continue // twice in one go is one try
+			}
+			if !slices.Contains(countedTools, a.Tool) && a.Tool != "setTier" || validAction(a, st, tasks, tried) != nil || validRetry(a, tasks, limit) != nil {
 				left = append(left, a)
 				continue
 			}
 			key, why := ownTry(spec, st, tasks, try, p, a)
+			if a.Tool == "setTier" && why == "" {
+				why = refuseOwnTier(triesOn(try, key, p.Trigger), a, steps[a.IssueIID])
+			}
 			if why != "" {
 				left, refused = append(left, a), append(refused, fmt.Sprintf("%s: %s", actionName(a), why))
 				continue
 			}
 			try[key] = addTry(try[key], a, now)
+			if a.Tool == "setTier" {
+				try[key] = tryLeft(try[key], spec.Pilot.MaxTriesPerProblem)
+			}
 			problems = append(problems, key)
 			if a.Tool == "openIssue" {
 				tried = append(tried, titleKey(a.Title))
@@ -117,6 +133,27 @@ func ownTry(spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv
 		}
 	}
 	return key, why
+}
+
+// sameTrouble reports whether p, made on a state that is gone, still fits: the
+// trouble of its issue is the one its event was about, with the same hold,
+// spec and head and no try since, no owner or budget paused the queue, and all
+// of actions are about that issue. What changed is then another issue of the
+// queue.
+func sameTrouble(st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, tries map[string]aiv1.PilotTries, p aiv1.PilotProposal, actions []aiv1.PilotAction) bool {
+	iid := p.Trigger
+	t := tasks[iid]
+	if ap := st.Status.Autopilot; ap == nil || ap.Phase == aiv1.AutopilotPaused &&
+		(ap.PauseKind == aiv1.PauseOwner || ap.PauseKind == aiv1.PauseBudget || ap.PauseKind != aiv1.PauseStuck && ap.PausedFor != iid) {
+		return false
+	}
+	if iid == 0 || t == nil || p.IssueState == "" || p.IssueState != aiv1.PilotIssueState(st, iid) || t.RunPending() || !slices.Contains(problem.Open(st), iid) ||
+		slices.ContainsFunc(actions, func(a aiv1.PilotAction) bool { return a.Tool != "openIssue" && a.IssueIID != iid }) {
+		return false
+	}
+	key, _, _ := strings.Cut(strings.TrimPrefix(p.Source, "event/"), "@")
+	seq := triesOn(tries, problemKey(iid, problem.Kind(st, t, iid)), 0).Seq
+	return key == againKey(fmt.Sprintf("stuck/%d/%s", iid, t.Status.Run.PushedSHA), seq)
 }
 
 // recommendedActions are the actions of the recommended option.
@@ -172,7 +209,7 @@ func (r *AgentProjectReconciler) switchAutonomy(ctx context.Context, spec aiv1.A
 	case stop:
 		return fmt.Sprintf("Stopped by `@%s`: the pilot proposes every action on this milestone until an owner says `%s go`.", by, prefix), nil
 	case spec.Pilot.AutonomyOf(coord) == aiv1.PilotManaged:
-		return fmt.Sprintf("Managed again, by `@%s`: the pilot retries, re-reviews, instructs, rebases, opens issues and resumes what is stuck on its own, at most %d tries per problem and never the same one twice, "+
+		return fmt.Sprintf("Managed again, by `@%s`: the pilot retries, re-reviews, instructs, rebases, opens issues, resumes what is stuck and once per issue moves it to a stronger tier, on its own and with at most %d tries per problem, "+
 			"each with an audit comment here.", by, spec.Pilot.MaxTriesPerProblem), nil
 	}
 	return "The pilot still proposes every action: `pilot.autonomy` of the project (or, unset, a milestone without autopilot) says so, and `go` cannot raise it.", nil

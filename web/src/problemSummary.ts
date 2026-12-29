@@ -49,6 +49,19 @@ export function handOverText(r: ProblemReport | undefined): string {
   return why ? `You are asked because ${why}.` : ''
 }
 
+// tryResults say how a try ended; a result of a newer operator has no text.
+export const tryResults: Partial<Record<string, { text: string; class: string }>> = {
+  running: { text: 'running', class: 'text-(--tone-info-fg)' },
+  failed: { text: 'did not help', class: 'text-(--tone-danger-fg)' },
+  done: { text: 'done', class: 'text-(--tone-success-fg)' },
+}
+
+// triesText says how many tries are gone and when an owner is asked.
+export function triesText(p: Pick<NonNullable<ProblemReport['progress']>, 'used' | 'max'>): string {
+  const used = p.used ? `${Math.min(p.used, p.max)} of ${p.max} tries used.` : `No try used yet, ${p.max} are allowed.`
+  return `${used} You are asked only when the operator cannot solve it.`
+}
+
 // Fix is one way to fix the problem. cmd: the Desk sends it with a button;
 // command: how it is typed on the tracking issue. With neither it is done by
 // hand, as text says.

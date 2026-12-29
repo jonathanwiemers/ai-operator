@@ -75,12 +75,12 @@ export function problemThread(m: MilestoneView, id: string, opts: ProblemsOpts =
 }
 
 function openViews(m: MilestoneView, history: boolean): ProblemView[] {
-  return needsOpen(m).problems.map((p) => ({
+  return needsOpen(m).problems.map((p): ProblemView => ({
     id: history ? 1000 + p.iid : 0,
     issueIID: p.iid,
     title: p.title ?? (p.iid ? m.issues?.find((i) => i.iid === p.iid)?.title : undefined),
     state: 'open',
-    status: 'waiting',
+    status: reportOf(m, p.iid)?.progress ? 'acting' : 'waiting',
     cause: reportOf(m, p.iid)?.summary?.what ?? causeOf(m, p.iid),
     report: reportOf(m, p.iid),
     openedAt: ago(30),

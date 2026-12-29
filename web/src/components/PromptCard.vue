@@ -19,6 +19,7 @@ import {
   retryWarning,
   shortStatus,
   textBox,
+  thenText,
 } from '../promptCard'
 import { absTime } from '../format'
 import { useNow } from '../live'
@@ -76,6 +77,7 @@ const badge = computed(() => shortStatus(props.prompt))
 const readOnly = computed(() => readOnlyText(props.prompt))
 const withText = computed(() => canAnswerText(props.prompt))
 const box = computed(() => textBox(props.prompt))
+const then = computed(() => thenText(props.prompt))
 const clickable = computed(() => open.value && props.prompt.canAnswer)
 
 // answer: the answer on its way and how it went (the problem thread shows
@@ -291,6 +293,7 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
           </li>
         </ul>
 
+        <p v-if="then" class="text-(--text-2)" :class="small" data-then>{{ then }}</p>
         <p v-if="takeAt && !settling" class="text-(--text-2)" :class="small" :title="takeTitle">{{ takeAt }}</p>
 
         <UButton v-if="withText && !writing" color="neutral" variant="outline" class="min-h-11 w-fit tablet:min-h-0" label="Answer in your own words" @click="write" />

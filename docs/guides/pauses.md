@@ -64,8 +64,8 @@ When the reason of a pause is gone but the issue fails the [merge gate](autopilo
 
 The pilot looks at every pause but your own `/agent pause`. When it
 [manages](pilot.md#when-it-acts-on-its-own) the milestone, it may retry,
-re-review, rebase or restart a run on its own, a few times per problem. Else it asks
-you in a prompt.
+re-review, rebase, restart a run or move the issue to a stronger tier on its own,
+a few times per problem. Else it asks you in a prompt.
 
 ## How it ends
 

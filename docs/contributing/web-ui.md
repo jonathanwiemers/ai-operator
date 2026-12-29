@@ -2460,6 +2460,15 @@ stream) are Tailwind utilities and Nuxt UI tokens, without scoped CSS.
   phones, where the action row and each remedy stack into a column and the
   skip select is 16 px. Commands post to the task's chat route as before
   (`pauseCard.ts`).
+- `ProblemProgress.vue` shows `report.progress`, which the API sets while no
+  owner has to act: what runs now, since when, and the tries used. The card's
+  actions then sit in a closed `<details>`, *Step in yourself*. A problem with
+  progress does not count in the Cockpit's badge (`needsOpen.ts`).
+- `ProblemSummary.vue` shows each try with its steps and result (`running`,
+  `failed`, `done`). `ProblemFixes.vue` lists the fixes, on the pause card in
+  one list with the remedies.
+- `PromptCard.vue` says below the options what happens after the answer
+  (`thenText`), when an option starts a run or a pipeline.
 - The compact card's reason is inline markdown clamped in `Truncated`
   (two lines): a tap opens the rest in place. No `title` holds their text.
 
@@ -3872,8 +3881,8 @@ Milestones tab and Dependencies tab show `chatOffNotice`
 
 ### Pause card actions
 
-The *Way out* section lists the `exits` of the milestone API (the
-operator's `PauseExits` table). Automatic exits come first with a status
+*What you can do* and *What ends it by itself* list the `exits` of the milestone API (the
+operator's `PauseExits` table). Automatic exits come last with a status
 chip: *lifts on the next poll*, *in progress*, *waiting* or *not known*.
 A remedy the API marks `allowed` for the viewer (`resume`, `skip`, `retry`,
 `review` with the chat grant, `merge` with `permissions.merge`) is a button

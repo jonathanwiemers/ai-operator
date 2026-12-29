@@ -223,14 +223,16 @@ func (p problemRecord) items() []aiv1.AutopilotItem {
 }
 
 // noProblem reports whether open problem iid is none for an owner: their own
-// pause, a stuck pause whose running issues are all held (each has its entry),
-// or a wait that ends by itself. An issue that is held or paused for and has
+// pause, a stuck pause whose running issues are all held (each has its entry)
+// unless a question about it waits for an owner, or a wait that ends by itself. An issue that is held or paused for and has
 // its entry (known) keeps it through a wait, with its times.
 func (p problemRecord) noProblem(iid int64, known bool) bool {
 	ap := p.st.Status.Autopilot
 	paused := ap.Phase == aiv1.AutopilotPaused
 	if iid == 0 {
-		return problem.NoneOfItsOwn(ap)
+		return problem.NoneOfItsOwn(ap) && !(onlyHolds(ap) && slices.ContainsFunc(p.st.Status.Prompts, func(q aiv1.Prompt) bool {
+			return !q.State.Closed() && q.Source.Kind == aiv1.PromptAssessment && q.Source.IssueIID == 0 && !problem.AnswerAhead(q)
+		}))
 	}
 	if p.isRed(iid) || !waitEnds(p.tasks[iid]) {
 		return false

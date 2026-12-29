@@ -59,6 +59,9 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 			again[ev.Key] = key
 		}
 		ev.Tried, ev.LastLook = triedLines(t, over), triesUsed(t, spec.Pilot.MaxTriesPerProblem)
+		if ev.IssueIID != 0 {
+			ev.IssueState = aiv1.PilotIssueState(st, ev.IssueIID)
+		}
 		out = append(out, ev)
 	}
 	add := func(kind string, iid int64, text string) {
@@ -79,14 +82,19 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 	// the pause's text. A milestone whose planning never ran (it waits for
 	// its turn) has nothing to assess and does not stall: its pause wakes
 	// nobody, and the owners can still talk to the pilot. Nor does one that is
-	// stuck on held issues without a try left: each has its last look.
+	// stuck only because each running issue is held: every hold is an event of
+	// its own, and one problem is assessed and tried once. Only without
+	// pilot.escalateAfter, which would hand over a hold that nothing moves, is
+	// it still assessed once it stalls.
 	if ap := st.Status.Autopilot; ap != nil && ap.Phase == aiv1.AutopilotPaused && (st.Spec.Type == aiv1.TaskTypeQueue || !specNeverRan(st)) &&
-		!stuckOnUsedTries(ap, ps.Tries, spec.Pilot.MaxTriesPerProblem) {
+		(!onlyHolds(ap) || spec.Pilot.EscalateAfterOf() == 0) {
 		kind := "stuck"
 		if ap.PausedFor == 0 {
 			kind = "pause-" + hashString(ap.PausedReason)
 		}
-		add(kind, ap.PausedFor, "Autopilot paused: "+ap.PausedReason)
+		if !onlyHolds(ap) {
+			add(kind, ap.PausedFor, "Autopilot paused: "+ap.PausedReason)
+		}
 		if ev, ok := stalledEvent(spec, ap, tasks, now); ok {
 			about(ev)
 		}
@@ -210,25 +218,6 @@ func vague(key string) int {
 		return 1
 	}
 	return 0
-}
-
-// stuckOnUsedTries reports whether ap is paused stuck and each of its active
-// issues is held with no try left, so that no other assessment can help.
-func stuckOnUsedTries(ap *aiv1.AutopilotStatus, tries map[string]aiv1.PilotTries, limit int32) bool {
-	if ap.PauseKind != aiv1.PauseStuck || ap.PausedFor != 0 {
-		return false
-	}
-	held := 0
-	for _, it := range ap.Items {
-		if it.State != aiv1.AutopilotItemActive {
-			continue
-		}
-		if it.Hold == nil || !triesUsed(tries[problemKey(it.IID, string(it.Hold.Kind))], limit) {
-			return false
-		}
-		held++
-	}
-	return held > 0
 }
 
 // specNeverRan reports whether spec task st has never finished a planning
@@ -429,4 +418,9 @@ func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.
 		return nil
 	}
 	return r.patchPilot(ctx, coord, func(ps *aiv1.PilotStatus) { ps.Events = keys })
+}
+
+// onlyHolds reports whether ap is stuck only because each running issue is held.
+func onlyHolds(ap *aiv1.AutopilotStatus) bool {
+	return ap.PauseKind == aiv1.PauseStuck && ap.PausedFor == 0 && problem.NoneOfItsOwn(ap)
 }

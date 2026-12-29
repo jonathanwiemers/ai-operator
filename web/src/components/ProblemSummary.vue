@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import UButton from '@nuxt/ui/components/Button.vue'
 import { computed } from 'vue'
-import { confidenceText, handOverText, type Fix } from '../problemSummary'
+import { confidenceText, handOverText, tryResults, type Fix } from '../problemSummary'
 import type { ProblemReport } from '../types'
 import ExtLink from './ExtLink.vue'
 import Markdown from './Markdown.vue'
+import ProblemFixes from './ProblemFixes.vue'
 import RelTime from './RelTime.vue'
 
 // ProblemSummary explains an open problem: why it is there and how sure that
-// is, what was tried, what shows it, and the fixes the page has nowhere else
+// is, what was tried and how each try ended, what shows it, and the fixes the page has nowhere else
 // (summaryFixes). What is wrong is the title of the card or thread around it.
 // Every text is untrusted: markdown without HTML, links through ExtLink.
 //
@@ -38,34 +38,23 @@ const list = 'm-0 grid list-none gap-1.5 p-0'
       <h3 class="my-1 text-sm">What was tried</h3>
       <ul :class="list" class="text-meta">
         <li v-for="(t, i) in report.tried" :key="i" class="min-w-0">
-          <Markdown mode="inline" :text="t.what" /> <RelTime class="faint" :time="t.at" />
+          <Markdown mode="inline" :text="t.what" />
+          <span class="faint"> · </span><RelTime class="faint" :time="t.at" />
+          <template v-if="tryResults[t.result ?? '']">
+            <span class="faint"> · </span><b class="font-medium" :class="tryResults[t.result ?? '']!.class" data-try-result>{{ tryResults[t.result ?? '']!.text }}</b>
+          </template>
+          <ul v-if="t.steps?.length" class="muted m-0 list-none p-0 ps-3">
+            <li v-for="(step, k) in t.steps" :key="k"><Markdown mode="inline" :text="step" /></li>
+          </ul>
         </li>
       </ul>
     </div>
     <p v-if="asked || summary?.limits" class="muted text-meta" data-limits>
       {{ asked }} <Markdown v-if="summary?.limits" mode="inline" :text="summary.limits" />
     </p>
-    <div v-if="fixes?.length" data-fixes>
+    <div v-if="fixes?.length">
       <h3 class="my-1 text-sm">Ways to fix it</h3>
-      <ul :class="list">
-        <li v-for="f in fixes" :key="f.key" class="min-w-0">
-          <UButton
-            v-if="f.cmd && canSend"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            class="min-h-11 max-w-full text-left wrap-anywhere tablet:min-h-0"
-            :disabled="!!sending"
-            @click="emit('fix', f)"
-          >
-            {{ sending === f.key ? '…' : f.text }}
-          </UButton>
-          <template v-else>
-            <Markdown :text="f.text" />
-            <code v-if="f.command" class="text-meta">{{ f.command }}</code>
-          </template>
-        </li>
-      </ul>
+      <ProblemFixes :fixes="fixes" :can-send="canSend" :sending="sending" @fix="emit('fix', $event)" />
     </div>
   </div>
 </template>

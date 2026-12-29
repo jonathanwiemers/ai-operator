@@ -104,7 +104,7 @@ status:
 
 | Field | Meaning |
 |-------|---------|
-| `status.pilot.tries` | By `<issue>/<kind>`; issue 0 is the milestone. `count` is the tries used, `lastAt` the last one, `goneAt` since when the problem is over. `seq` moves on with each try and each owner's action. `actions` are the last 20, with the hint cut to 300 characters. |
+| `status.pilot.tries` | By `<issue>/<kind>`; issue 0 is the milestone. `count` is the tries used, `tierRaised` that the pilot moved the issue to a stronger tier, `lastAt` the last one, `goneAt` since when the problem is over. `seq` moves on with each try and each owner's action. `actions` are the last 20, with the hint cut to 300 characters. |
 | `status.prompts[].answerAt` | When the operator takes the recommended option. Absent: the prompt waits for an owner. |
 | `status.prompts[].answer` | `via` is `desk`, `gitlab` or `timeout`. With `timeout`, `by` is empty and `after` is how long no owner answered. |
 | `status.prompts[].triesUsed` | The pilot had no tries left. Its `context` starts with what was tried. |

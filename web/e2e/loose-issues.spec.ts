@@ -299,7 +299,8 @@ test('a half-written answer and its focus survive the move of its row', async ({
   const box = details(page, 46).getByRole('textbox', { name: 'Answer Q12 in your words' })
   await expect(box).toBeFocused()
   await box.fill('Wait for the new runner')
-  await box.press('Home')
+  // Not the Home key: on macOS it does not move the cursor.
+  await box.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(0, 0))
   s.view = handedOver(s.view)
   await sync(page)
   await expect.poll(async () => (await order(page)).slice(0, 3)).toEqual(['#421 Needs you', '#46 Needs you', '#190 Operator on it'])
