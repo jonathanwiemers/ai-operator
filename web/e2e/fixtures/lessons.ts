@@ -29,7 +29,6 @@ const row = (id: number, over: Partial<LessonRow> = {}): LessonRow => ({
   change,
   why: 'Reviewers ask for the same missing tests in every milestone.',
   evidence: evidence(over.project ?? 'shop'),
-  metric: 'blockingFindingsPerIssue',
   state: 'open',
   ...over,
 })
@@ -64,7 +63,6 @@ const accepted = (id: number, over: Partial<LessonRow>) =>
     decidedBy: 'jo',
     decidedAt: ago(20 * day),
     issue: { iid: 400 + id, webURL: `${web('shop')}/issues/${400 + id}`, namespace: 'team-a', project: 'shop' },
-    baseline: { value: 1.8333, issues: 12, milestones: 3 },
     ...over,
   })
 
@@ -90,9 +88,8 @@ export const hidden = 'Add a test.\u202e\u{e0041}'
 // lessons is what the server holds: shop, which the caller owns, with two
 // open proposals, one with CI jobs and one for the weekly run to look for,
 // and a lesson of each verdict; and a project of others with a proposal
-// without a metric and a lesson that is counted in milestones. The dismissed
-// ones make three pages of Results. The old figures of 61 to 63 go with
-// the metric.
+// that names no problem and a lesson that is counted in milestones. The
+// dismissed ones make three pages of Results.
 export const lessons: { rows: LessonRow[]; projects: LessonProject[] } = {
   projects: [project(long, { canAct: false, canRun: false, lastOutcome: 'not enough evidence', lastCostUSD: 0.31 }), project('shop')],
   rows: [
@@ -106,17 +103,15 @@ export const lessons: { rows: LessonRow[]; projects: LessonProject[] } = {
       title: 'Tell the planner to name the test command',
       target: 'operator',
       files: ['the planner prompt'],
-      metric: 'needsInputPerMilestone',
       problem: 'Agents ask which command runs the tests.',
     }),
-    row(101, { title: 'Pin the lint version', project: long, metric: '' }),
-    accepted(63, { verdict: 'notLive', target: 'operator', files: ['the review prompt'], after: { state: 'waiting', issues: 0, milestones: 0 } }),
+    row(101, { title: 'Pin the lint version', project: long }),
+    accepted(63, { verdict: 'notLive', target: 'operator', files: ['the review prompt'] }),
     accepted(62, {
       verdict: 'tooEarly',
       jobs: ['web', 'web:check'],
       ...live(5),
       counts: counts('issues', { ...tally(38, 261), days: 30 }, tally(3, 20), weeks([2, 40], [6, 52], [5, 48], [8, 61], [9, 70], [10, 66], [7, 58], [12, 67], [3, 20])),
-      after: { state: 'tooEarly', issues: 3, milestones: 1, landedAt: ago(5 * day) },
     }),
     accepted(61, {
       verdict: 'noChange',
@@ -131,7 +126,6 @@ export const lessons: { rows: LessonRow[]; projects: LessonProject[] } = {
         ],
         more: 2,
       },
-      after: { state: 'measured', value: 0.5, issues: 8, milestones: 2, landedAt: ago(15 * day) },
     }),
     accepted(59, {
       verdict: 'gotWorse',
@@ -153,8 +147,17 @@ export const lessons: { rows: LessonRow[]; projects: LessonProject[] } = {
       verdict: 'tooEarly',
       problem: 'Reviewers find a path without a test in every milestone.',
       ...live(12),
-      counts: counts('milestones', { ...tally(3, 12), days: 90 }, tally(0, 2)),
+      counts: counts('milestones', { ...tally(3, 12), days: 90 }, tally(1, 2)),
       changed: { items: [], more: 0 },
+      marked: [
+        {
+          ref: 'E7',
+          kind: 'finding',
+          text: 'The new endpoint has no test (2 findings)',
+          milestones: [{ iid: 21, webURL: `${web(long)}/milestones/21` }],
+          issues: [{ iid: 305, webURL: `${web(long)}/issues/305` }],
+        },
+      ],
     }),
     row(60, { state: 'expired', decidedAt: ago(9 * day) }),
     ...Array.from({ length: 41 }, (_, i) => row(50 - i, { state: 'dismissed', decidedBy: 'ada', decidedAt: ago(30 * day), reason: 'We do this already.' })),

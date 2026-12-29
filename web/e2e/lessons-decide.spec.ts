@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test'
 import { change, hidden, lessons } from './fixtures/lessons'
 import { journeyAt } from './journey'
-import { axe, card, expectNumbers, ids, open, tab } from './lessons'
+import { axe, card, expectFits, expectNumbers, expectView, ids, open, tab, toggle } from './lessons'
 import { sync } from './loose'
 
 test('an owner accepts one proposal and dismisses another; both leave the Inbox@1280', journeyAt(1280), async ({ page, baseURL }) => {
@@ -23,6 +23,7 @@ test('an owner accepts one proposal and dismisses another; both leave the Inbox@
   await expect(page.getByRole('link', { name: 'Open #512' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/512')
   await expect(card(page, 103)).toHaveCount(0)
   await expect(card(page, 102), 'the focus moves on to the next one').toBeFocused()
+  await expect(toggle(page, 102), 'which opens').toHaveAttribute('aria-expanded', 'true')
 
   await card(page, 102).locator('[data-lesson-dismiss]').click()
   await dialog.getByLabel('Reason (optional)').fill('We do this already.')
@@ -55,8 +56,7 @@ test('the order, the plain text and the evidence links@1280', async ({ page, bas
   expect(await pre.textContent()).toBe(change)
   await expect(pre.locator('img, strong, h2')).toHaveCount(0)
   expect(await pre.evaluate((e) => e.scrollWidth - e.clientWidth), 'the long line wraps').toBe(0)
-  await expect(card(page, 103).locator('[data-lesson-metric]')).toHaveText('Should improve Blocking review findings per issue')
-  await expect(card(page, 101).locator('[data-lesson-metric]')).toHaveCount(0)
+
   await expect(card(page, 103).getByRole('link', { name: '%13' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/milestones/13')
   await expect(card(page, 103).getByRole('link', { name: '#281' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/281')
   expect(s.problems).toEqual([])
@@ -64,15 +64,19 @@ test('the order, the plain text and the evidence links@1280', async ({ page, bas
 
 test("another project's proposals have no buttons but name who may act@1280", async ({ page, baseURL }) => {
   const s = await open(page, baseURL, '/lessons')
+  await toggle(page, 101).click()
   await expect(card(page, 101).locator('[data-lesson-who]')).toHaveText("Only the project's owners may accept or dismiss: ada, bob.")
-  await expect(card(page, 101).getByRole('button')).toHaveCount(0)
-  await expect(card(page, 103).getByRole('button')).toHaveCount(2)
+  await expect(card(page, 101).locator('[data-lesson-accept], [data-lesson-dismiss], [data-lesson-merge]')).toHaveCount(0)
+  await expect(card(page, 103).locator('[data-lesson-accept], [data-lesson-dismiss]')).toHaveCount(2)
   expect(s.problems).toEqual([])
 })
 
 test('Accept with the queue off, and for the operator@1280', async ({ page, baseURL }) => {
   const s = await open(page, baseURL, '/lessons', { take: false })
   const dialog = page.getByRole('dialog')
+  await expect(card(page, 103).locator('[data-lesson-merge]')).toHaveText('The merge waits for a person.')
+  await toggle(page, 102).click()
+  await expect(card(page, 102).locator('[data-lesson-merge]'), "the operator's queue is not known").toHaveCount(0)
   await card(page, 102).locator('[data-lesson-accept]').click()
   await expect(dialog).toContainText("the operator's own project, not in shop")
   await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -124,6 +128,10 @@ test('hidden characters of a proposal are written out with a warning@1280', asyn
   const s = await open(page, baseURL, '/lessons', { view: { ...lessons, rows } })
   await expect(card(page, 103).locator('[data-lesson-change]')).toHaveText('Add a test.\\u{202E}\\u{E0041}')
   await expect(card(page, 103).locator('[data-lesson-hidden]')).toContainText('normally invisible')
+  const [warning, accept] = await Promise.all(['hidden', 'accept'].map((at) => card(page, 103).locator(`[data-lesson-${at}]`).boundingBox()))
+  expect(warning!.y, 'the warning comes before Accept').toBeLessThan(accept!.y)
+  await toggle(page, 102).click()
+  await expect(card(page, 102).locator('[data-lesson-change]')).toBeVisible()
   await expect(card(page, 102).locator('[data-lesson-hidden]')).toHaveCount(0)
   expect(s.problems).toEqual([])
 })
@@ -147,3 +155,64 @@ for (const width of [375, 1280]) {
     })
   }
 }
+
+for (const width of [375, 1280]) {
+  test(`the first proposal is open with all it takes to decide@${width}`, async ({ page, baseURL }) => {
+    const s = await open(page, baseURL, '/lessons', { width })
+    const first = card(page, 103)
+    await expect(first.locator('[data-lesson-badge]')).toHaveText('Project guide')
+    await expect(first.locator('[data-lesson-line]')).toHaveText('shop · The job unit fails because a changed handler has no test.')
+    await expect(first.locator('[data-lesson-left]')).toHaveText('28 days left')
+    await expect(first.locator('[data-lesson-know]')).toHaveText('9 of 140 issues had the problem in the last 30 days (6.4%). It is counted by its CI job. A verdict takes about 47 issues.')
+    await expect(first.locator('[data-lesson-merge]')).toHaveText('It merges by itself: the queue takes the issue.')
+    await expect(first.locator('[data-lesson-accept]')).toBeVisible()
+    await expect(first.locator('[data-lesson-dismiss]')).toBeVisible()
+    await expect(card(page, 102).locator('[data-lesson-badge]')).toHaveText('Operator prompt')
+    await expect(toggle(page, 102)).toHaveAttribute('aria-expanded', 'false')
+    await expectFits(page, width)
+    await axe(page)
+    expect(s.problems).toEqual([])
+  })
+
+  test(`after Accept the toast leads to the lesson in Results@${width}`, async ({ page, baseURL }) => {
+    const s = await open(page, baseURL, '/lessons', { width })
+    await card(page, 103).locator('[data-lesson-accept]').click()
+    await page.locator('[data-lesson-accept-confirm]').click()
+    await page.getByRole('link', { name: 'See it in Results' }).click()
+    await expect(page).toHaveURL(/\/lessons\?view=results#lesson-103$/)
+    await expectView(page, 'Results')
+    await expect(card(page, 103).locator('[data-lesson-badge]')).toHaveText('Not live yet')
+    await expect(toggle(page, 103)).toHaveAttribute('aria-expanded', 'true')
+    expect(s.problems).toEqual([])
+  })
+
+  test(`with nothing to decide the page names the next run and links to Results@${width}`, async ({ page, baseURL }) => {
+    const view = { ...lessons, rows: lessons.rows.filter((r) => r.state !== 'open') }
+    const s = await open(page, baseURL, '/lessons?view=decide', { width, view })
+    const empty = page.locator('[data-lesson-view="decide"] [data-lessons-empty]')
+    await expect(empty).toContainText('Nothing to decide.')
+    await expect(empty).toContainText(/The next run is on .+, for .+\./)
+    await expectFits(page, width)
+    await axe(page)
+    await empty.getByRole('link', { name: 'See the results' }).click()
+    await expectView(page, 'Results')
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('a live reload opens and closes nothing, and a decision leaves an open row alone@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons')
+  await toggle(page, 103).click()
+  s.all.rows.unshift({ ...s.all.rows[0]!, id: 104, title: 'A new one' })
+  await sync(page)
+  await expect(card(page, 104)).toBeVisible()
+  await expect(page.locator('main [data-lesson-toggle][aria-expanded=true]:visible')).toHaveCount(0)
+  await toggle(page, 104).click()
+  await toggle(page, 101).click()
+  await card(page, 104).locator('[data-lesson-dismiss]').click()
+  await page.locator('[data-lesson-dismiss-confirm]').click()
+  await expect(card(page, 104)).toHaveCount(0)
+  await expect(toggle(page, 101)).toHaveAttribute('aria-expanded', 'true')
+  await expect(toggle(page, 103)).toHaveAttribute('aria-expanded', 'false')
+  expect(s.problems).toEqual([])
+})

@@ -3,7 +3,7 @@
 // the phone width and axe in both colour schemes. Run with npm run e2e.
 import { expect, test } from '@playwright/test'
 import { lessons } from './fixtures/lessons'
-import { axe, card, expectFits, expectNumbers, expectView, open, pickProject, tab } from './lessons'
+import { axe, card, expectFits, expectNumbers, expectView, open, pickProject, tab, toggle } from './lessons'
 import { sync } from './loose'
 
 const decided = lessons.rows.filter((r) => r.state !== 'open')
@@ -17,6 +17,7 @@ for (const width of [375, 1280]) {
       await page.emulateMedia({ colorScheme })
       const s = await open(page, baseURL, '/lessons?view=decide', { width })
       await expectView(page, 'To decide')
+      await toggle(page, 101).click()
       await expect(card(page, 101).locator('[data-lesson-who]')).toContainText('ada')
       await expectFits(page, width)
       await axe(page)
@@ -39,6 +40,8 @@ for (const width of [375, 1280]) {
   test(`without a view the page opens To decide with a proposal, else Results@${width}`, async ({ page, baseURL }) => {
     const s = await open(page, baseURL, '/lessons', { width, view: oneOpen })
     await expectView(page, 'To decide')
+    // The proposal is open with its change, its reason and how it is measured.
+    for (const at of ['change', 'evidence', 'know', 'accept']) await expect(card(page, 103).locator(`[data-lesson-${at}]`)).toBeVisible()
     await page.goto('/lessons?view=nope')
     await expectView(page, 'To decide')
     s.all.rows.shift()
@@ -75,7 +78,7 @@ for (const width of [375, 1280]) {
         await expectView(page, view)
         await expect(card(page, id)).toBeInViewport()
         await expect(card(page, id)).toBeFocused()
-        await expect(card(page, id).locator('[data-lesson-change]')).toBeVisible()
+        await expect(card(page, id).locator(id === 61 ? '[data-lesson-counted]' : '[data-lesson-change]')).toBeVisible()
         await expect(page.locator('[data-lesson-missing]')).toHaveCount(0)
       }
     }
@@ -159,7 +162,7 @@ test('an Inbox entry opens its proposal, or its result when it was accepted sinc
   await expect(card(page, 101)).toBeInViewport()
   await expect(card(page, 101)).toBeFocused()
   await expect(card(page, 101).locator('[data-lesson-toggle]')).toHaveAttribute('aria-expanded', 'true')
-  await expect(card(page, 101).locator('[data-lesson-change]')).toBeVisible()
+  await expect(card(page, 101).locator('[data-lesson-counted]')).toBeVisible()
   expect(s.problems).toEqual([])
 })
 

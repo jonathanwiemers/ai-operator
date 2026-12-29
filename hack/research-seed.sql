@@ -393,16 +393,15 @@ FROM (VALUES
 ) AS a(c, n, at, by, actor, action, hint, result), shift;
 
 -- Proposals of the lessons runs: an open one of dev with its count so far,
--- and of web a dismissed one and three accepted ones: one helped, one got
--- worse, and one is too early. That one became #40, counts in milestones and
--- has a metric too, which after the merge is over #30 and #31.
+-- and of web a dismissed one and an accepted one of each verdict. The one that
+-- is too early became #40 and counts in milestones.
 DELETE FROM lesson_proposals WHERE namespace = 'research-dev';
 
-INSERT INTO lesson_proposals (namespace, project, run, created_at, title, target, files, change, why, evidence, metric,
-    state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid, expires_at,
+INSERT INTO lesson_proposals (namespace, project, run, created_at, title, target, files, change, why, evidence,
+    state, decided_by, decided_at, reason, issue_url, issue_namespace, issue_project, issue_iid, expires_at,
     problem, jobs)
-SELECT 'research-dev', project, 'seed', created + delta, title, target, files, change, why, evidence, metric,
-    state, by, decided + delta, reason, baseline, url, CASE WHEN issue > 0 THEN 'research-dev' ELSE '' END,
+SELECT 'research-dev', project, 'seed', created + delta, title, target, files, change, why, evidence,
+    state, by, decided + delta, reason, url, CASE WHEN issue > 0 THEN 'research-dev' ELSE '' END,
     CASE WHEN issue > 0 THEN project ELSE '' END, issue, created + delta + interval '365 days',
     problem, jobs
 FROM (VALUES
@@ -410,30 +409,39 @@ FROM (VALUES
      'Every call of the API client handles its error: show a message and keep the form.',
      'Reviewers block on missing error handling in every milestone.',
      '[{"ref": "E1", "kind": "finding", "text": "Missing error handling", "milestones": [1, 2, 3], "issues": [31, 40, 41]}]'::jsonb,
-     'blockingFindingsPerIssue', 'accepted', 'owner', timestamptz '2026-10-26 09:00Z', '',
-     '{"value": 1.8, "issues": 9, "milestones": 3}'::jsonb, 'https://gitlab.com/example/web/-/issues/40', 40,
+     'accepted', 'owner', timestamptz '2026-10-26 09:00Z', '', 'https://gitlab.com/example/web/-/issues/40', 40,
      'API calls do not handle their errors.', ARRAY[]::text[]),
     ('web', '2026-10-19 08:00Z', 'Always ask before adding a dependency', 'operator', ARRAY['the implementer prompt'],
      'Ask the owner before you add a dependency.', 'Three milestones had a question about a new package.',
      '[{"ref": "E2", "kind": "question", "text": "May I add a date library?", "milestones": [1, 2, 3], "issues": [30]}]',
-     'needsInputPerMilestone', 'dismissed', 'owner', '2026-10-20 10:00Z', 'This would ask even more questions.', NULL, '', 0,
+     'dismissed', 'owner', '2026-10-20 10:00Z', 'This would ask even more questions.', '', 0,
      'Agents add packages nobody asked for.', '{}'),
     ('web', '2026-08-31 08:00Z', 'Run the type check before you push', 'repo', ARRAY['CLAUDE.md'],
      'Run `npm run typecheck` before you push.', 'The type check failed first in every milestone.',
      '[{"ref": "E1", "kind": "ciJob", "text": "typecheck", "milestones": [1, 2, 3], "issues": [11, 14, 16]}]',
-     '', 'accepted', 'owner', '2026-09-07 09:00Z', '', NULL, 'https://gitlab.com/example/web/-/issues/20', 20,
+     'accepted', 'owner', '2026-09-07 09:00Z', '', 'https://gitlab.com/example/web/-/issues/20', 20,
      'The type check fails on the first push.', '{typecheck}'),
     ('web', '2026-08-31 08:00Z', 'Add a browser test for every page', 'repo', ARRAY['CLAUDE.md'],
      'Add a browser test for every page you change.', 'Pages broke that no test opened.',
      '[{"ref": "E2", "kind": "ciJob", "text": "e2e", "milestones": [1, 2, 3], "issues": [12, 15]}]',
-     '', 'accepted', 'owner', '2026-09-07 09:10Z', '', NULL, 'https://gitlab.com/example/web/-/issues/21', 21,
+     'accepted', 'owner', '2026-09-07 09:10Z', '', 'https://gitlab.com/example/web/-/issues/21', 21,
      'Changed pages break in the browser tests.', '{e2e}'),
+    ('web', '2026-08-31 08:00Z', 'Name the changed module in the commit', 'repo', ARRAY['CLAUDE.md'],
+     'Start the subject of each commit with the module it changes.', 'The commit check failed in every milestone.',
+     '[{"ref": "E3", "kind": "ciJob", "text": "commitlint", "milestones": [1, 2, 3], "issues": [13, 17]}]',
+     'accepted', 'owner', '2026-09-07 09:20Z', '', 'https://gitlab.com/example/web/-/issues/22', 22,
+     'The commit check rejects subjects without a module.', '{commitlint}'),
+    ('web', '2026-10-19 08:00Z', 'Name the test command in every plan', 'operator', ARRAY['prompt:plan'],
+     'Name the command that runs the tests in every issue you plan.', 'Agents ask for it in every milestone.',
+     '[{"ref": "E5", "kind": "question", "text": "How do I run the tests?", "milestones": [1, 2, 3], "issues": [31]}]',
+     'accepted', 'owner', '2026-10-28 09:00Z', '', 'https://gitlab.com/example/web/-/issues/42', 42,
+     'Agents ask which command runs the tests.', '{}'),
     ('dev', '2026-10-28 08:00Z', 'Run the linter before each commit', 'repo', ARRAY['CLAUDE.md', 'README.md'],
      'Run `make lint` before each commit and fix what it reports.', 'The lint job failed first in most red pipelines.',
      '[{"ref": "E1", "kind": "ciJob", "text": "lint", "milestones": [3, 4, 5], "issues": [77, 78, 81]},
        {"ref": "E4", "kind": "followUp", "text": "Lint in the pre-commit hook", "milestones": [4], "issues": []}]',
-     'fixCallsPerIssue', 'open', '', NULL, '', NULL, '', 0, 'The lint job fails on the first push.', '{lint}')
-) AS l(project, created, title, target, files, change, why, evidence, metric, state, by, decided, reason, baseline, url, issue,
+     'open', '', NULL, '', '', 0, 'The lint job fails on the first push.', '{lint}')
+) AS l(project, created, title, target, files, change, why, evidence, state, by, decided, reason, url, issue,
     problem, jobs), shift;
 
 -- Their results, as the operator stores them. The weeks begin 8 weeks before
@@ -453,6 +461,11 @@ FROM (VALUES
     ('Add a browser test for every page', '2026-09-08 11:00Z', 'gotWorse',
      '{"unit": "issues", "before": {"cases": 3, "total": 120, "days": 30}, "after": {"cases": 17, "total": 96}, "expected": 2.4, "needed": 24}',
      '{0,1,1,0,1,1,0,1,2,3,2,2,3,1,2,2}', '{27,29,26,28,28,27,30,31,14,13,12,13,11,12,13,8}'),
+    ('Name the changed module in the commit', '2026-09-08 12:00Z', 'noChange',
+     '{"unit": "issues", "before": {"cases": 9, "total": 120, "days": 30}, "after": {"cases": 5, "total": 96}, "expected": 7.2, "needed": 0}',
+     '{2,2,3,2,2,3,2,2,1,0,1,1,0,1,1,0}', '{27,29,26,28,28,27,30,31,14,13,12,13,11,12,13,8}'),
+    ('Name the test command in every plan', NULL, 'notLive',
+     '{"unit": "milestones", "before": {"cases": 3, "total": 5, "days": 90}, "after": {"cases": 0, "total": 0}, "expected": 0, "needed": 5}', '{}', '{}'),
     ('Run the linter before each commit', NULL, '',
      '{"unit": "issues", "before": {"cases": 3, "total": 5, "days": 30}, "after": {"cases": 0, "total": 0}, "expected": 0, "needed": 5}',
      '{0,0,0,0,0,0,1,1,1}', '{0,0,0,0,0,0,1,2,2}')

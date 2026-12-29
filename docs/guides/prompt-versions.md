@@ -101,7 +101,8 @@ Use it to pick the next change. A title that returns in several milestones,
 such as "Error is dropped without a log line", is a good candidate for a
 rule in `CLAUDE.md`. After the change, pick a range that starts on that day
 and check that the title is gone. The weekly [lessons](lessons.md) look for
-such titles too and propose the rule.
+such titles too and propose the rule. For an accepted one they show
+[whether the problem came back](lessons.md#see-whether-the-problem-came-back).
 
 Titles match only when they are the same text; upper and lower case and
 outer spaces do not matter. Two wordings of one problem count as two titles.

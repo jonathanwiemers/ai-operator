@@ -725,9 +725,8 @@ export interface IssueView extends MilestoneIssueRow {
 export interface LessonsView {
   /**
    * Rows are the open proposals with ?view=decide, newest first, and the
-   * others with ?view=results, by verdict and newest first within one.
-   * Without a view they are the open ones, then the decided ones, each
-   * newest first; a page after the first (?before=) has decided ones only.
+   * others with ?view=results or without a view, by verdict and newest first
+   * within one.
    */
   rows: LessonRow[];
   /**
@@ -768,10 +767,6 @@ export interface LessonRow {
   change: string;
   why: string;
   evidence: LessonEvidence[];
-  /**
-   * Metric is empty for a proposal that names its problem instead.
-   */
-  metric: aiv1.LessonMetric | '';
   state: 'open' | 'accepted' | 'dismissed' | 'expired';
   /**
    * DecidedBy is empty for an expired proposal.
@@ -783,12 +778,6 @@ export interface LessonRow {
    * Issue is what an accepted proposal became, absent until it is created.
    */
   issue?: LessonIssue;
-  /**
-   * Baseline is the metric over the 30 days before the accept, After the
-   * one since the issue landed; accepted proposals with a metric only.
-   */
-  baseline?: LessonFigure;
-  after?: LessonAfter;
   /**
    * Problem is what the change should prevent, absent for an older
    * proposal. Jobs are the CI jobs it should keep green, absent when the
@@ -925,24 +914,6 @@ export interface LessonAccepted {
    * NotTaken is why not, for the user.
    */
   notTaken?: string;
-}
-/**
- * LessonFigure is a proposal's metric over the issues merged in a range.
- * Value is absent when there was nothing to divide by.
- */
-export interface LessonFigure {
-  value?: number /* float64 */;
-  issues: number /* int64 */;
-  milestones: number /* int64 */;
-}
-/**
- * LessonAfter is the metric since the proposal's issue landed: waiting until
- * it does, tooEarly without a value while fewer than 5 issues have merged
- * since, then measured.
- */
-export interface LessonAfter extends LessonFigure {
-  state: 'waiting' | 'tooEarly' | 'measured';
-  landedAt?: string;
 }
 /**
  * LessonProject is a project's lessons runs and what the caller may do.

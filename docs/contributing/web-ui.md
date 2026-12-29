@@ -147,9 +147,8 @@ The seed (namespace `research-dev`) has:
   waiting rows, the strip's counts and *Working now* need spec tasks with
   autopilot status, e.g. an operator on a kind cluster.
 * lessons proposals (`lesson_proposals`): an open one in `dev` with its
-  count so far, and in `web` a dismissed one and three accepted ones with
-  their counts: one helped, one got worse, and one that became #40 is too
-  early.
+  count so far, and in `web` a dismissed one and an accepted one of each
+  verdict with its counts.
 
 The data is dated to the latest 08:00 UTC, so the pages look fresh, and
 `make research-seed` replaces it when run again. Apply
@@ -644,6 +643,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | BottomTabBar | `web/src/ui/BottomTabBar.vue` | The phone's [bottom bar](#navigation); Nuxt UI has no bottom tab bar. |
 | [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
+| [`LessonWeeks`](#lessons) | `web/src/components/LessonWeeks.vue` | A small SVG with a bar per week and a line where a lesson went live. Nothing in Nuxt UI draws a chart, and a dozen bars and one line do not need Chart.js in this route. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
 ### Adding a custom component
@@ -900,9 +900,10 @@ When a tab grows, ask what the new part is:
   issue's cause, fixes and *History and chat* open under its title, not in a
   pane or a view.
 
-So far this applies to the [Loose issues tab](#loose-issues-tab) only (Decision 10
-of [its spec](../specs/desk-loose-issues-views.spec.md)). Other tabs keep their
-layout until a milestone changes them.
+So far this applies to the [Loose issues tab](#loose-issues-tab) (Decision 10
+of [its spec](../specs/desk-loose-issues-views.spec.md)) and the
+[Lessons page](#lessons). Other pages keep their layout until a milestone
+changes them.
 
 ### Theme
 
@@ -948,7 +949,7 @@ canvas and injects no `<style>` element; it sizes the canvas through the
 CSSOM (`element.style`), which `style-src 'self'` allows, so the CSP stays as
 it is. Libraries that inject styles (ApexCharts, unovis) are refused by that
 CSP, and ECharts is too large for the route budget (decision 7 of the Costs
-page spec). The chart SVGs elsewhere (context chart, sparkline, `ModelBar`)
+page spec). The chart SVGs elsewhere (context chart, sparkline, `ModelBar`, `LessonWeeks`)
 stay hand-drawn.
 
 The wrappers are in `web/src/ui/charts/`, one per chart type, so the
@@ -3513,28 +3514,48 @@ the series was tracked show no chart.
 
 ### Lessons
 
-`/lessons` (`views/Lessons.vue`, helpers in `src/lessons.ts`) lists the
-proposals of the lessons runs. It is *Not found* without the `lessons`
-feature. The server filters (`?project=`) and pages the list.
+`/lessons` (`views/Lessons.vue`) is the frame of three views, by the rule
+[Views, badges and details](#views-badges-and-details). It is *Not found*
+without the `lessons` feature. The server filters (`?project=`), sorts and
+pages.
 
-- **Paging.** A reload reads every page shown again (`loadLessons`), as a
-  decision moves a proposal from the open part into the middle of the
-  decided ones.
-- **Anchors.** `#lesson-<id>` is the link of the accepted issue and of the
-  Inbox entry. The page reads up to 10 pages to find it, else a notice says
-  whether it is further down.
-- **Results.** `LessonResults.vue` shows a row per decided proposal, and
-  `src/lessonResults.ts` words it: the badge, what was counted, the shares and
-  the line above the list. The operator judges; the page computes no verdict.
-  All rows start closed, a link opens its own once (`useLessonLink`), and the
-  open ones are kept by lesson over a live reload.
+| View | `?view=` | Component | Texts |
+| --- | --- | --- | --- |
+| *To decide* | `decide` | `LessonDecide.vue` | `src/lessonDecide.ts` |
+| *Results* | `results` | `LessonResults.vue`, an open row is `LessonResult.vue` | `src/lessonResults.ts` |
+| *Runs* | `runs` | `LessonRunList.vue`, on [DataList](#datalist) | `src/lessonRuns.ts` |
+
+`LessonItem.vue` is the row of the first two. The texts are pure modules with
+unit tests; `src/lessons.ts` has what they share.
+
+- **Which view.** `lessonView` reads `?view=`. Without a known one the page
+  opens *To decide* when a proposal is open, else *Results*. It decides once per
+  visit, so accepting the last proposal does not switch the view.
+- **A hash finds its view.** `#lesson-<id>` is the link of the issue and of the
+  Inbox entry. It beats `?view=`: *To decide* for an open proposal, else
+  *Results*, which asks the server for pages up to that lesson (`?lesson=`).
+  `useLessonLink` opens the row and scrolls to it, once per link.
+- **What is open.** *To decide* starts with its first row open. After a decision
+  the new first row opens, unless another one is open. *Results* starts closed.
+  A live reload opens and closes nothing.
+- **Paging.** A reload of *Results* reads every page shown again
+  (`loadLessons`), as a new verdict moves a lesson between pages.
+- **The result.** The operator judges; the page computes no verdict and no
+  chance. It says "came back" and "expected", never "significant" or "p-value".
+- **The weeks.** `LessonWeeks.vue` shows lessons counted in issues. Bars before
+  the lesson are outlined, bars after it solid. A week without finished issues
+  has a dash and no bar, as 0% would read as a week without the problem. Every
+  week is also there as text for a screen reader.
+- **The undo.** `LessonUndo.vue` stays mounted for every accepted lesson, so a
+  live reload does not close its dialog. It shares the texts and the toast of
+  the accept (`issueEffect`, `issueToast`).
 - **Text.** An owner approves the exact change, so it is preformatted plain
   text with wrapped lines. No text of a proposal is rendered as Markdown.
   Invisible characters (bidi, zero width, tags) could hide instructions:
-  `visible` writes them as `\u{…}`, and the card warns.
+  `visible` writes them as `\u{…}`, and the open row warns above the change.
 - **Who may act.** `LessonProject` has no owner names and no queue state.
-  The page reads them from `GET …/loose-issues`: `take` for the *Accept*
-  dialog, `ownerSubjects` for the line others see, without names while the
+  The page reads them from `GET …/loose-issues`: `take` for the dialogs and
+  the line next to *Accept*, `ownerSubjects` for the line others see, without names while the
   queue is off. For target `operator` the dialog names no project, and the
   toast says what happened.
 - **Reload.** A decision is only in the database and sends no live event:

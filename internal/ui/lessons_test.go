@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -24,15 +25,12 @@ import (
 // asked projects only, as the store does.
 type fakeLessons struct {
 	rows    []store.Lesson
-	landed  map[string]time.Time // by namespace/project#issue
-	figure  store.LessonFigure
 	changes map[int64]store.LessonChanges
 	spans   []store.LessonSpan // asked for
 	marked  map[int64][]store.LessonEvidence
 	asked   [][]int64 // the lessons whose marks were asked for, per query
 	costs   map[store.ProjectKey]float64
 	runs    map[store.ProjectKey]time.Time // asked for
-	from    []time.Time                    // of the figures asked for
 	err     error
 }
 
@@ -48,11 +46,6 @@ func (f *fakeLessons) pick(projects []store.ProjectKey, keep func(store.Lesson) 
 
 func (f *fakeLessons) OpenLessons(_ context.Context, projects []store.ProjectKey) ([]store.Lesson, error) {
 	return f.pick(projects, func(l store.Lesson) bool { return l.State == store.LessonOpen }), f.err
-}
-
-func (f *fakeLessons) DecidedLessons(_ context.Context, projects []store.ProjectKey, before int64, limit int) ([]store.Lesson, error) {
-	out := f.pick(projects, func(l store.Lesson) bool { return l.State != store.LessonOpen && (before == 0 || l.ID < before) })
-	return out[:min(limit, len(out))], f.err
 }
 
 // fakeRank is the place of l's verdict in the results.
@@ -99,24 +92,9 @@ func (f *fakeLessons) LessonRunCosts(_ context.Context, since map[store.ProjectK
 	return f.costs, f.err
 }
 
-func (f *fakeLessons) LessonLanded(_ context.Context, p store.ProjectKey, issue int64, _ time.Time) (*time.Time, error) {
-	if at, ok := f.landed[fmt.Sprintf("%s/%s#%d", p.Namespace, p.Name, issue)]; ok {
-		return &at, nil
-	}
-	return nil, nil
-}
-
-func (f *fakeLessons) LessonFigure(_ context.Context, p store.ProjectKey, metric string, from, _, _ time.Time) (store.LessonFigure, error) {
-	if p != shopKey[0] || metric != "fixCallsPerIssue" {
-		return store.LessonFigure{}, fmt.Errorf("asked for %s of %v", metric, p)
-	}
-	f.from = append(f.from, from)
-	return f.figure, nil
-}
-
 func shopLesson(id int64, state string) store.Lesson {
 	return store.Lesson{ID: id, Namespace: "team-a", Project: "shop", Title: fmt.Sprintf("Lesson %d", id), Target: "repo",
-		Change: "Run gofmt.", Why: "It keeps failing.", Metric: "fixCallsPerIssue", State: state,
+		Change: "Run gofmt.", Why: "It keeps failing.", State: state,
 		CreatedAt: time.Date(2026, 12, 1, 0, 0, int(id), 0, time.UTC)}
 }
 
@@ -151,32 +129,14 @@ func getLessons(t *testing.T, env *testEnv, query string) LessonsView {
 	return v
 }
 
-// TestLessonsPaging: open proposals first, then 20 decided ones; the 21st is
-// on the next page, which has no open ones. An invisible project's never
-// show, and naming it is a 404.
-func TestLessonsPaging(t *testing.T) {
+// TestLessonsErrors: a project the caller may not see is a 404 like an unknown
+// one, and a failing database a 500.
+func TestLessonsErrors(t *testing.T) {
 	fake := &fakeLessons{}
-	hidden := shopLesson(99, store.LessonOpen)
-	hidden.Namespace, hidden.Project = "team-b", "billing"
-	fake.rows = append(fake.rows, hidden, shopLesson(23, store.LessonDismissed), shopLesson(22, store.LessonOpen))
-	for id := int64(21); id > 2; id-- {
-		fake.rows = append(fake.rows, shopLesson(id, store.LessonExpired))
-	}
-	fake.rows = append(fake.rows, shopLesson(2, store.LessonOpen), shopLesson(1, store.LessonDismissed))
 	env := lessonsEnv(t, fake)
-	for _, q := range []string{"", "?project=team-a/shop"} {
-		v := getLessons(t, env, q)
-		ids := lessonIDs(v)
-		if len(ids) != 22 || !slices.Equal(ids[:4], []int64{22, 2, 23, 21}) || ids[21] != 3 || v.Older != "3" {
-			t.Errorf("first page%s = %v, older %q", q, ids, v.Older)
-		}
-	}
-	if v := getLessons(t, env, "?before=3"); !slices.Equal(lessonIDs(v), []int64{1}) || v.Older != "" {
-		t.Errorf("second page = %v, older %q", lessonIDs(v), v.Older)
-	}
-	for q, want := range map[string]int{"?project=team-b/billing": 404, "?project=team-a/nope": 404, "?before=x": 400, "?before=-1": 400} {
-		if code := env.get(t, "/api/v1/lessons"+q, nil); code != want {
-			t.Errorf("%s: status %d, want %d", q, code, want)
+	for _, q := range []string{"?project=team-b/billing", "?project=team-a/nope"} {
+		if code := env.get(t, "/api/v1/lessons"+q, nil); code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", q, code)
 		}
 	}
 	fake.err = errors.New("down")
@@ -229,7 +189,11 @@ func TestLessonsViews(t *testing.T) {
 		if !slices.Equal(lessonIDs(decide), []int64{30, 29}) || decide.Older != "" {
 			t.Errorf("decide%s = %v, older %q", only, lessonIDs(decide), decide.Older)
 		}
-		for _, v := range []LessonsView{first, second, decide, getLessons(t, env, "?"+only)} {
+		// Without a view the answer is that of the results.
+		if v := getLessons(t, env, "?"+only); !reflect.DeepEqual(v, first) {
+			t.Errorf("without a view%s = %v, older %q", only, lessonIDs(v), v.Older)
+		}
+		for _, v := range []LessonsView{first, second, decide} {
 			sameJSON(t, v.Counts, `{"decide": 2, "results": 28}`)
 		}
 	}
@@ -246,7 +210,7 @@ func TestLessonsViews(t *testing.T) {
 		}
 	}
 	for _, q := range []string{"view=runs", "view=results&before=20", "view=results&before=0-4", "view=results&before=8-4", "view=results&before=1-x",
-		"view=results&before=1-0", "view=results&before=1-4-4", "view=results&lesson=x", "view=decide&before=1-4", "before=1-4"} {
+		"view=results&before=1-0", "view=results&before=1-4-4", "view=results&lesson=x", "view=decide&before=1-4", "before=20"} {
 		if code := env.get(t, "/api/v1/lessons?"+q, nil); code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", q, code)
 		}
@@ -264,7 +228,7 @@ func TestLessonsRow(t *testing.T) {
 		"title": "Lesson 7", "target": "repo", "files": ["CLAUDE.md"], "change": "Run gofmt.", "why": "It keeps failing.",
 		"evidence": [{"ref": "E1", "kind": "finding", "text": "Missing error handling",
 			"milestones": [{"iid": 3, "webURL": "`+web+`/-/milestones/3"}], "issues": [{"iid": 42, "webURL": "`+web+`/-/issues/42"}]}],
-		"metric": "fixCallsPerIssue", "state": "dismissed", "decidedBy": "ada@example.com", "decidedAt": "2026-12-05T00:00:00Z",
+		"state": "dismissed", "decidedBy": "ada@example.com", "decidedAt": "2026-12-05T00:00:00Z",
 		"reason": "Too broad"}`)
 }
 
@@ -382,59 +346,23 @@ func TestLessonsChanged(t *testing.T) {
 	}
 }
 
-// TestLessonsAfter: the after figure waits for the landing, is too early with
-// 4 issues merged since and measured with 5, over the proposal's own project
-// also when its issue is in another one.
-func TestLessonsAfter(t *testing.T) {
-	landed := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+// TestLessonsIssue: a row has the issue of an accepted proposal, without the
+// name of a project the caller may not see, and none while it is only a claim.
+func TestLessonsIssue(t *testing.T) {
 	accepted := func(id int64, ns, project string, issue int64) store.Lesson {
 		l := shopLesson(id, store.LessonAccepted)
-		l.Baseline = json.RawMessage(`{"value": 2.5, "issues": 12, "milestones": 3}`)
 		l.IssueNamespace, l.IssueProject, l.IssueIID = ns, project, issue
 		if issue != 0 {
 			l.IssueURL = "https://gitlab.example/x/-/issues/1"
 		}
 		return l
 	}
-	broken := accepted(1, "", "", 0)
-	broken.Baseline = json.RawMessage(`"x"`)
-	fake := &fakeLessons{landed: map[string]time.Time{"team-b/billing#5": landed},
-		rows: []store.Lesson{accepted(4, "team-b", "billing", 5), accepted(3, "team-a", "shop", 6), accepted(2, "", "", 0), broken}}
-	env := lessonsEnv(t, fake)
-	value := 1.5
-	for issues, want := range map[int64]string{
-		4: `{"state": "tooEarly", "issues": 4, "milestones": 2, "landedAt": "2026-12-10T00:00:00Z"}`,
-		5: `{"state": "measured", "value": 1.5, "issues": 5, "milestones": 2, "landedAt": "2026-12-10T00:00:00Z"}`,
-	} {
-		fake.figure = store.LessonFigure{Value: &value, Issues: issues, Milestones: 2}
-		rows := getLessons(t, env, "").Rows
-		sameJSON(t, rows[0].After, want)
-		sameJSON(t, rows[0].Baseline, `{"value": 2.5, "issues": 12, "milestones": 3}`)
-		// The issue is in a project the caller may not see: no Desk link.
-		sameJSON(t, rows[0].Issue, `{"iid": 5, "webURL": "https://gitlab.example/x/-/issues/1"}`)
-		sameJSON(t, rows[1].Issue, `{"iid": 6, "webURL": "https://gitlab.example/x/-/issues/1", "namespace": "team-a", "project": "shop"}`)
-		for _, r := range rows[1:] {
-			sameJSON(t, r.After, `{"state": "waiting", "issues": 0, "milestones": 0}`)
-		}
-		if rows[2].Issue != nil || rows[3].Baseline != nil {
-			t.Errorf("issue of a claim %+v, broken baseline %+v", rows[2].Issue, rows[3].Baseline)
-		}
-	}
-	// The lesson's own merge is not among the issues since.
-	if len(fake.from) != 2 || !fake.from[0].After(landed) || fake.from[0].Sub(landed) > time.Millisecond {
-		t.Errorf("figures from %v, landed %v", fake.from, landed)
-	}
-}
-
-// TestLessonsNoMetric: an accepted proposal without a metric has no figures,
-// also once its issue landed, and nothing asks the store for one.
-func TestLessonsNoMetric(t *testing.T) {
-	l := shopLesson(1, store.LessonAccepted)
-	l.Metric, l.IssueNamespace, l.IssueProject, l.IssueIID = "", "team-a", "shop", 5
-	fake := &fakeLessons{rows: []store.Lesson{l}, landed: map[string]time.Time{"team-a/shop#5": time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)}}
+	fake := &fakeLessons{rows: []store.Lesson{accepted(3, "team-b", "billing", 5), accepted(2, "team-a", "shop", 6), accepted(1, "", "", 0)}}
 	rows := getLessons(t, lessonsEnv(t, fake), "").Rows
-	if len(rows) != 1 || rows[0].Metric != "" || rows[0].Baseline != nil || rows[0].After != nil || len(fake.from) != 0 {
-		t.Errorf("rows %+v, figures from %v", rows, fake.from)
+	sameJSON(t, rows[0].Issue, `{"iid": 5, "webURL": "https://gitlab.example/x/-/issues/1"}`)
+	sameJSON(t, rows[1].Issue, `{"iid": 6, "webURL": "https://gitlab.example/x/-/issues/1", "namespace": "team-a", "project": "shop"}`)
+	if rows[2].Issue != nil {
+		t.Errorf("issue of a claim %+v", rows[2].Issue)
 	}
 }
 

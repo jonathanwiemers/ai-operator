@@ -7,9 +7,9 @@ import { computed, defineAsyncComponent, ref } from 'vue'
 import { primaryButton } from '../badgeTone'
 import { acceptLesson, dismissLesson, getLooseIssues } from '../client'
 import { connectGitLab } from '../connectGitLab'
-import { errorMessage, safeURL } from '../format'
+import { errorMessage } from '../format'
 import type { LessonRow } from '../generated/views'
-import { acceptEffect, lessonAnchor, visible } from '../lessons'
+import { acceptEffect, issueToast, lessonAnchor, visible } from '../lessons'
 import { useBackClose } from '../ui/useBackClose'
 
 // LessonActions: Accept and Dismiss of an open proposal, for an owner. Accept
@@ -55,15 +55,8 @@ const connect = (e: unknown) => connectGitLab(e, `${location.pathname}${location
 async function accept() {
   sending.value = true
   try {
-    const { issue, taken, notTaken } = await acceptLesson(props.row)
-    const to = safeURL(issue.webURL)
-    toast.add({
-      title: `Accepted: issue #${issue.iid} is open`,
-      description: taken ? 'The loose issues queue takes it. It merges once it is green and its review is clean.' : notTaken,
-      color: 'success',
-      duration: long,
-      actions: to ? [{ label: `Open #${issue.iid}`, to, target: '_blank', color: 'neutral', variant: 'outline' }] : undefined,
-    })
+    const done = await acceptLesson(props.row)
+    toast.add(issueToast('Accepted', done, [{ label: 'See it in Results', to: `/lessons?view=results#${lessonAnchor(props.row.id)}` }]))
   } catch (e) {
     toast.add({ title: 'The proposal was not accepted', description: errorMessage(e), color: 'error', duration: long, actions: connect(e) })
   } finally {

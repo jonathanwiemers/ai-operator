@@ -5813,18 +5813,6 @@ export const LessonTargetRepo = "repo";
 export const LessonTargetOperator = "operator";
 export type LessonTarget = typeof LessonTargetRepo | typeof LessonTargetOperator;
 /**
- * LessonMetric is the figure a proposal from before problem and jobs should
- * move.
- * +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;ownerCasesPerMilestone;costPerMergedLine
- */
-export const LessonMetricBlockingFindings = "blockingFindingsPerIssue";
-export const LessonMetricReviewCalls = "reviewCallsPerIssue";
-export const LessonMetricFixCalls = "fixCallsPerIssue";
-export const LessonMetricNeedsInput = "needsInputPerMilestone";
-export const LessonMetricOwnerCases = "ownerCasesPerMilestone";
-export const LessonMetricCostPerLine = "costPerMergedLine";
-export type LessonMetric = typeof LessonMetricBlockingFindings | typeof LessonMetricReviewCalls | typeof LessonMetricFixCalls | typeof LessonMetricNeedsInput | typeof LessonMetricOwnerCases | typeof LessonMetricCostPerLine;
-/**
  * LessonProposal is one proposed change to prompts or house rules.
  */
 export interface LessonProposal {

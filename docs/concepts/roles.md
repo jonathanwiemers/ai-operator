@@ -144,7 +144,8 @@ a planned milestone gives that milestone a pilot.
 The lessons agent looks back over a project's last 90 days, not over one
 milestone. It gets evidence the operator collected and proposes a few changes
 to `CLAUDE.md`, skills, role instructions or the operator's own prompts. Each
-is a [lesson](glossary.md#lesson).
+is a [lesson](glossary.md#lesson). It also marks evidence that shows the problem
+of an earlier lesson again.
 
 **When it runs:** once a week per project, and when an owner clicks *Run now*.
 

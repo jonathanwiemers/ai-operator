@@ -273,8 +273,8 @@ database's schema:
 * `readerRole`: `USAGE` on the schema, `SELECT` on all tables, all rows of
   the push tables (`push_keys`, `push_subscriptions`, `push_sent`), and
   `UPDATE` on the decision columns of `lesson_proposals` (`state`,
-  `decided_by`, `decided_at`, `reason`, `baseline` and the four `issue_*`),
-  so the UI cannot change what a proposal says;
+  `decided_by`, `decided_at`, `reason`, the four `issue_*` and the six
+  `undo_*`), so the UI cannot change what a proposal says or how it did;
 * each of `writerRoles`: `USAGE` on the schema and `SELECT`, `INSERT`,
   `UPDATE` on `research_runs`, `research_results` and `research_items`
   (and `REVOKE` on `history_events`, `chat_messages`, `agent_calls`,

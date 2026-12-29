@@ -2,8 +2,8 @@
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import { alertColor } from '../badgeTone'
 import type { LessonRow } from '../generated/views'
-import { evidenceLabel, hidesText, visible } from '../lessons'
-import ExtLink from './ExtLink.vue'
+import { hidesText, visible } from '../lessons'
+import LessonEvidenceList from './LessonEvidenceList.vue'
 
 // LessonText: what a proposal changes, and why with its evidence; part shows
 // only one of the two. An owner approves the exact text, so the change shows
@@ -25,7 +25,7 @@ const label = 'text-xs font-semibold text-(--text-3)'
       data-lesson-hidden
     />
     <div class="grid min-w-0 gap-1">
-      <span :class="label">Changes</span>
+      <span :class="label">The change</span>
       <ul class="m-0 list-none p-0 font-mono text-xs [overflow-wrap:anywhere]" aria-label="Changes">
         <li v-for="f in row.files" :key="f">{{ visible(f) }}</li>
       </ul>
@@ -39,15 +39,7 @@ const label = 'text-xs font-semibold text-(--text-3)'
     </div>
     <div class="grid min-w-0 gap-1">
       <span :class="label">Evidence</span>
-      <ul class="m-0 grid list-none gap-1.5 p-0" aria-label="Evidence" data-lesson-evidence>
-        <li v-for="e in row.evidence" :key="e.ref" class="min-w-0 [overflow-wrap:anywhere]">
-          <span class="text-(--text-2)">{{ e.ref }} · {{ evidenceLabel(e) }}:</span> {{ visible(e.text) }}
-          <span class="inline-flex flex-wrap gap-x-2 text-xs">
-            <ExtLink v-for="m in e.milestones" :key="`m${m.iid}`" :href="m.webURL" class="min-h-6">%{{ m.iid }}</ExtLink>
-            <ExtLink v-for="i in e.issues" :key="`i${i.iid}`" :href="i.webURL" class="min-h-6">#{{ i.iid }}</ExtLink>
-          </span>
-        </li>
-      </ul>
+      <LessonEvidenceList :evidence="row.evidence" label="Evidence" refs data-lesson-evidence />
     </div>
   </template>
 </template>

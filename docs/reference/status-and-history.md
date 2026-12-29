@@ -185,7 +185,7 @@ status:
 | Field | Meaning |
 |-------|---------|
 | `lastRun`, `nextRun` | When the last run started and when the next is due. `nextRun` is absent while lessons are off. |
-| `lastOutcome` | How the last run ended, at most 1000 characters: the number of proposals, the dropped ones with why, `not enough evidence`, or `failed: …`. Empty while it runs. |
+| `lastOutcome` | How the last run ended, at most 1000 characters: the number of proposals, the dropped ones and dropped marks with why, `not enough evidence`, or `failed: …`. Empty while it runs. The Desk shows it in the view *Runs* of its *Lessons* page. |
 
 ## `milestoneOrder`
 

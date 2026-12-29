@@ -1,17 +1,9 @@
-import { plural, type Tone } from './format.ts'
-import type { LessonEvidence, LessonFigure, LessonRow, LessonsView } from './generated/views'
+import { safeURL } from './format.ts'
+import type { LessonAccepted, LessonEvidence, LessonRow, LessonsView } from './generated/views'
 
 // The Lessons page (R5 and R7 of the milestone "Lessons"): the proposals'
-// words, their figures, the pages of the list and the #lesson-<id> anchors.
+// words, the pages of the list and the #lesson-<id> anchors.
 // Pure, for node --test.
-
-const stateBadges: Record<LessonRow['state'], { label: string; tone: Tone }> = {
-  open: { label: 'Open', tone: 'info' },
-  accepted: { label: 'Accepted', tone: 'success' },
-  dismissed: { label: 'Dismissed', tone: 'neutral' },
-  expired: { label: 'Expired', tone: 'neutral' },
-}
-export const lessonBadge = (r: Pick<LessonRow, 'state'>) => stateBadges[r.state]
 
 // hidden: characters that show as nothing or reorder the text around them:
 // controls but newline and tab, format characters (bidi, zero width, tags),
@@ -28,21 +20,6 @@ export const visible = (text: string): string =>
 export const hidesText = (r: Pick<LessonRow, 'title' | 'files' | 'change' | 'why'>): boolean =>
   [r.title, ...r.files, r.change, r.why].some((t) => t.search(hidden) >= 0 && visible(t) !== t.replace(/\r\n?/g, '\n'))
 
-// A newer proposal names its problem and has no metric ('').
-type Metric = Exclude<LessonRow['metric'], ''>
-
-const metricLabels: Record<Metric, string> = {
-  blockingFindingsPerIssue: 'Blocking review findings per issue',
-  reviewCallsPerIssue: 'Review calls per issue',
-  fixCallsPerIssue: 'Fix calls per issue',
-  needsInputPerMilestone: 'Agent questions per milestone',
-  ownerCasesPerMilestone: 'Cases that needed an owner per milestone',
-  costPerMergedLine: 'Cost per merged line',
-}
-export const metricLabel = (m: Metric): string => metricLabels[m] ?? m
-
-export const targetLabel = (t: LessonRow['target']): string => (t === 'operator' ? "The operator's built-in prompts" : "The project's own guidance")
-
 const evidenceKinds: Record<string, string> = {
   finding: 'Review finding',
   question: 'Agent question',
@@ -53,26 +30,6 @@ const evidenceKinds: Record<string, string> = {
   followUp: 'Follow-up',
 }
 export const evidenceLabel = (e: Pick<LessonEvidence, 'kind'>): string => evidenceKinds[e.kind] ?? e.kind
-
-const count = (n: number, one: string) => `${n} ${plural(n, one)}`
-
-// figureText is a figure with what it was measured over: "1.8 over 12 issues".
-function figureText(metric: Metric, f: LessonFigure): string {
-  const over = metric === 'needsInputPerMilestone' || metric === 'ownerCasesPerMilestone' ? count(f.milestones, 'milestone') : count(f.issues, 'issue')
-  if (f.value == null) return `no data (${over})`
-  const value = metric === 'costPerMergedLine' ? `$${f.value.toFixed(f.value < 1 ? 3 : 2)}` : String(Number(f.value.toFixed(2)))
-  return `${value} over ${over}`
-}
-
-// lessonFigures are the before and after of an accepted proposal (R7), null
-// for the others and without a metric. The server measures only from 5 merged issues on.
-export function lessonFigures(r: Pick<LessonRow, 'state' | 'metric' | 'baseline' | 'after'>): { before: string; after: string } | null {
-  if (r.state !== 'accepted' || !r.metric) return null
-  const before = r.baseline ? `${figureText(r.metric, r.baseline)}, in the 30 days before` : 'not recorded'
-  if (!r.after || r.after.state === 'waiting') return { before, after: 'waiting for the merge' }
-  if (r.after.state === 'tooEarly') return { before, after: `too early, ${count(r.after.issues, 'issue')} merged since` }
-  return { before, after: `${figureText(r.metric, r.after)}, since the merge` }
-}
 
 // projectFromQuery is ?project=namespace/name, null for all projects.
 export function projectFromQuery(q: unknown): string | null {
@@ -118,17 +75,37 @@ export function whoMayAct(what: string, owners: readonly string[], me: string): 
 // acceptEffect says what Accept does. takes: whether the loose issues queue
 // of the proposal's project takes an issue from the caller, null when it is
 // not known. The API does not name the operator's project or its queue.
-export function acceptEffect(r: Pick<LessonRow, 'target' | 'project'>, takes: boolean | null): { issue: string; merge: string } {
+export const acceptEffect = (r: Pick<LessonRow, 'target' | 'project'>, takes: boolean | null) => issueEffect(r, takes, 'The agents implement it.')
+
+// undoEffect says what the undo of a lesson does, where its change landed.
+export function undoEffect(r: Pick<LessonRow, 'target' | 'project' | 'issue'>, takes: boolean | null): { asks: string; issue: string; merge: string } {
+  const by = r.issue ? ` that issue #${r.issue.iid} made` : ''
+  return { asks: `The issue asks to take back exactly the change${by}, and nothing else.`, ...issueEffect(r, takes, 'The agents take the change back.') }
+}
+
+// issueToast says that the issue of an accept or an undo is open, and whether
+// the queue takes it. more are further links, into the Desk.
+export function issueToast(done: string, { issue, taken, notTaken }: LessonAccepted, more: { label: string; to: string }[] = []) {
+  const to = safeURL(issue.webURL)
+  return {
+    title: `${done}: issue #${issue.iid} is open`,
+    description: taken ? 'The loose issues queue takes it. It merges once it is green and its review is clean.' : notTaken,
+    color: 'success' as const,
+    duration: 15_000,
+    actions: [...(to ? [{ label: `Open #${issue.iid}`, to, target: '_blank' }] : []), ...more].map((a) => ({ ...a, color: 'neutral' as const, variant: 'outline' as const })),
+  }
+}
+
+function issueEffect(r: Pick<LessonRow, 'target' | 'project'>, takes: boolean | null, does: string): { issue: string; merge: string } {
   const operator = r.target === 'operator'
   const issue = operator
     ? "This opens an issue in the operator's own project, not in " + r.project + ', with your GitLab account.'
     : `This opens an issue in ${r.project}, with your GitLab account.`
   const known = operator ? null : takes
-  if (known === true) return { issue, merge: 'The agents implement it. It merges by itself once its pipeline is green and its review is clean: there is no second approval.' }
-  if (known === false) return { issue, merge: 'The agents implement it. The merge then waits for a person.' }
+  if (known === true) return { issue, merge: `${does} It merges by itself once its pipeline is green and its review is clean: there is no second approval.` }
+  if (known === false) return { issue, merge: `${does} The merge then waits for a person.` }
   return {
     issue,
-    merge:
-      'The agents implement it. If the loose issues queue is on there and takes issues from you, it merges by itself once its pipeline is green and its review is clean, without a second approval. Otherwise the merge waits for a person.',
+    merge: `${does} If the loose issues queue is on there and takes issues from you, it merges by itself once its pipeline is green and its review is clean, without a second approval. Otherwise the merge waits for a person.`,
   }
 }

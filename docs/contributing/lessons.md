@@ -8,7 +8,8 @@ files and functions.
 
 A run in short: the controller builds the digest from the database and puts
 it into the task, the runner makes one agent call and checks the answer, the
-controller stores the proposals, and an owner decides them on the Desk.
+controller stores the proposals, and an owner decides them on the Desk. From
+then on the operator counts whether the problem came back.
 
 ## The Lessons task
 
@@ -126,8 +127,8 @@ again after it wrote its result does not call again.
 
 `lessons.Check` (`internal/lessons/check.go`) decides what is kept, as
 the answer is untrusted. A dropped proposal leaves one reason in
-`status.lessons.dropped` and in the run's summary. It checks the lengths and
-the metric, that the evidence is in the digest and spans 3 milestones, that
+`status.lessons.dropped` and in the run's summary. It checks the lengths, that the proposal
+names its `problem`, that its `jobs` are cited `ciJob` items, that the evidence is in the digest and spans 3 milestones, that
 the title is new, and that the place is allowed: Markdown guidance or a
 role's `instructions` for `repo`, `prompt:<role>` for `operator`. Settings,
 hooks and other files that can run code are no such place, because an
@@ -164,9 +165,15 @@ until the history retention ends.
 
 **Grants.** The operator writes as the owner. The UI's reader login may read
 the table and update only `lessonDecisionColumns` (`store/migrate.go`): the
-state, who decided and when, the reason, the baseline, the issue and the undo
-issue. So it cannot change what was proposed, nor the verdict and its counts.
-Each decision is one conditional `UPDATE`, so of two accepts one wins. Research writers have no right on the table.
+state, who decided and when, the reason, the issue and the undo issue. A
+database from before the metric went also has the right to write `baseline`. So
+it cannot change what was proposed, nor the verdict and its counts. Each
+decision is one conditional `UPDATE`, so of two accepts one wins. Research
+writers have no right on the table.
+
+**Unused columns.** `metric` and `baseline` are from before a proposal named
+its problem. Nothing reads or writes them, and they stay: the Desk of the
+release before writes `baseline` while a rollout runs.
 
 **Undo.** An accepted lesson whose verdict is `gotWorse` can get one undo
 issue. `ClaimLessonUndo` claims it, then `SetLessonUndo` stores the issue or
@@ -196,7 +203,7 @@ back on as seen. The UI only reads the table.
 1. **Check** the `steer` grant and `LessonsOwners`, and find the landing
    project: the proposal's own, or for `operator` the AgentProject of
    `--lessons-operator-project`.
-2. **Claim** the proposal with its baseline (`AcceptLesson`).
+2. **Claim** the proposal (`AcceptLesson`).
 3. **Create the issue** with the owner's GitLab token.
 4. **Store the issue** (`SetLessonIssue`), or give the claim back when GitLab
    created none (`ReopenLesson`).
@@ -245,33 +252,34 @@ seconds.
 
 A landing or live time, once stored, is not looked up again.
 
-## The metrics
+### The verdict
 
-`LessonFigure` (`store/lesson_metrics.go`) is a proposal's metric over the
-issues merged in a range. Each issue is measured whole, also with what
-happened outside the range; research calls never count.
+`lessons.Judge` (`internal/lessons/verdict.go`) turns the four counts into a
+verdict. *Expected* is the share before times the number after, *needed* how
+many more issues or milestones it takes until 3 cases are expected.
 
-| Metric | Numerator | Denominator |
-|---|---|---|
-| `blockingFindingsPerIssue` | blocking rows of `review_findings` | merged issues |
-| `reviewCallsPerIssue` | calls of kind `review` | merged issues |
-| `fixCallsPerIssue` | calls of kind `fix` | merged issues |
-| `needsInputPerMilestone` | `prompt.posted` events of kind `needsInput`, of issues with a milestone | milestones of the merged issues |
-| `ownerCasesPerMilestone` | rows of `pilot_cases` an owner handled: of merged issues with a milestone, and of these milestones themselves (no issue) when they opened in the range | milestones of the merged issues |
-| `costPerMergedLine` | cost of all calls | lines added and deleted by `implement` calls |
+| Verdict | When |
+|---|---|
+| `gotWorse` | at least 3 cases after, a higher share than before, and chance explains it in under 1% |
+| `tooEarly` | fewer than 3 cases expected so far |
+| `helped` | a lower share than before, and chance explains it in under 1% |
+| `noChange` | everything else |
 
-- **Baseline:** the 30 days before the accept, stored with the claim.
-- **After:** from just after the landing of the proposal's issue
-  (`LessonLanded`): its first `merged` event, or its `closed` event with a
-  merge request when a human merged it. The figure is of the proposal's own
-  project, also when the issue landed in the operator's. The UI computes it on
-  each read of `GET /api/v1/lessons` and shows it from 5 merged issues on.
+Chance is the one-sided Fisher exact test on the four counts. It is exact, so
+it holds for the few cases there are, where an approximation does not.
 
-A zero denominator gives no value. `ownerCasesPerMilestone` leaves out issues
-that merged before the database held cases, i.e. before the migration that
-creates `pilot_cases` ran (`lessonCasesSince`): they would count as needing no
-owner. So a baseline soon after that upgrade covers less than 30 days, or has
-no value.
+The limit is 1%, not the usual 5%, because the counts are checked again and
+again, and each check is another chance to be wrong. A simulation of a problem
+in 8% of issues, with 300 issues before and 600 after, and a check after every
+25:
+
+| A verdict needs a chance below | Useless lesson shows a verdict at some time | It still does at the end | A lesson that halves the problem ends as *Helped* |
+|---|---|---|---|
+| 5% | 25% | 8% | 75% |
+| 1% | 7% | 1% | 49% |
+
+The price is that half of the lessons that halve their problem end as *No clear
+change*. A wrong *Helped* or *Got worse* would cost more: owners act on it.
 
 ## The Desk
 

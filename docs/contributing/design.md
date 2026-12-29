@@ -1224,7 +1224,7 @@ is tried again every 30 seconds. A finished job is deleted after 24 hours,
 also when its calls could not be written (the log says how many were lost).
 
 **Lesson proposals.** `lesson_proposals` holds the proposals of the weekly
-lessons runs. The run, the table with its grants, the accept and the metrics
+lessons runs. The run, the table with its grants, the accept and the results
 are in [Lessons internals](lessons.md).
 
 **Review findings.** Every finding of a review round is one row of

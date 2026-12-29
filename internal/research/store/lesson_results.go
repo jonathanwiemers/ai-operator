@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -68,4 +69,27 @@ func (s *Store) SaveLessonResult(ctx context.Context, p ProjectKey, id int64, r 
 		WHERE id = $1 AND namespace = $2 AND project = $3 AND final_at IS NULL`,
 		id, p.Namespace, p.Name, r.LandedAt, r.LiveAt, r.Verdict, r.Counts, r.CheckedAt, r.FinalAt)
 	return err
+}
+
+// lessonLanded is the condition for an event that says an issue merged: its
+// merged event, or its closed one with a merge request when a human merged it.
+const lessonLanded = `(kind = 'merged' OR (kind = 'closed' AND mr_iid > 0))`
+
+// LessonLanded returns when the issue of an accepted proposal landed in
+// project p, nil while it has not: its first merged event or, without one,
+// its first closed event with a merge request, as an issue merged by hand
+// has no merged event.
+func (s *Store) LessonLanded(ctx context.Context, p ProjectKey, issue int64, now time.Time) (*time.Time, error) {
+	rows, _ := s.pool.Query(ctx, `SELECT at FROM history_events
+		WHERE namespace = $1 AND project = $2 AND issue_iid = $3 AND expires_at > $4
+			AND `+lessonLanded+`
+		ORDER BY kind = 'merged' DESC, at LIMIT 1`, p.Namespace, p.Name, issue, now)
+	at, err := pgx.CollectExactlyOneRow(rows, pgx.RowTo[time.Time])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &at, nil
 }

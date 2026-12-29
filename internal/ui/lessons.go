@@ -17,22 +17,16 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
-const (
-	// lessonPage is how many decided proposals a page has.
-	lessonPage = 20
-	// lessonMinIssues is how many issues must have merged since an accepted
-	// proposal landed before its metric is shown.
-	lessonMinIssues = 5
-)
+// lessonPage is how many decided proposals a page has.
+const lessonPage = 20
 
 // LessonsView is GET /api/v1/lessons: the proposals of the lessons runs of
 // the projects the caller may see. Titles, changes, whys and evidence are
 // untrusted agent text.
 type LessonsView struct {
 	// Rows are the open proposals with ?view=decide, newest first, and the
-	// others with ?view=results, by verdict and newest first within one.
-	// Without a view they are the open ones, then the decided ones, each
-	// newest first; a page after the first (?before=) has decided ones only.
+	// others with ?view=results or without a view, by verdict and newest first
+	// within one.
 	Rows []LessonRow `json:"rows"`
 	// Older is the cursor of the next page of the same view, absent at the
 	// end.
@@ -62,19 +56,13 @@ type LessonRow struct {
 	Change   string           `json:"change"`
 	Why      string           `json:"why"`
 	Evidence []LessonEvidence `json:"evidence"`
-	// Metric is empty for a proposal that names its problem instead.
-	Metric string `json:"metric" tstype:"aiv1.LessonMetric | ''"`
-	State  string `json:"state" tstype:"'open' | 'accepted' | 'dismissed' | 'expired'"`
+	State    string           `json:"state" tstype:"'open' | 'accepted' | 'dismissed' | 'expired'"`
 	// DecidedBy is empty for an expired proposal.
 	DecidedBy string     `json:"decidedBy,omitempty"`
 	DecidedAt *time.Time `json:"decidedAt,omitempty"`
 	Reason    string     `json:"reason,omitempty"`
 	// Issue is what an accepted proposal became, absent until it is created.
 	Issue *LessonIssue `json:"issue,omitempty"`
-	// Baseline is the metric over the 30 days before the accept, After the
-	// one since the issue landed; accepted proposals with a metric only.
-	Baseline *LessonFigure `json:"baseline,omitempty"`
-	After    *LessonAfter  `json:"after,omitempty"`
 	// Problem is what the change should prevent, absent for an older
 	// proposal. Jobs are the CI jobs it should keep green, absent when the
 	// weekly runs look for the problem.
@@ -189,23 +177,6 @@ type LessonAccepted struct {
 	NotTaken string `json:"notTaken,omitempty"`
 }
 
-// LessonFigure is a proposal's metric over the issues merged in a range.
-// Value is absent when there was nothing to divide by.
-type LessonFigure struct {
-	Value      *float64 `json:"value,omitempty"`
-	Issues     int64    `json:"issues"`
-	Milestones int64    `json:"milestones"`
-}
-
-// LessonAfter is the metric since the proposal's issue landed: waiting until
-// it does, tooEarly without a value while fewer than 5 issues have merged
-// since, then measured.
-type LessonAfter struct {
-	LessonFigure `tstype:",extends"`
-	State        string     `json:"state" tstype:"'waiting' | 'tooEarly' | 'measured'"`
-	LandedAt     *time.Time `json:"landedAt,omitempty"`
-}
-
 // LessonProject is a project's lessons runs and what the caller may do.
 type LessonProject struct {
 	Namespace string `json:"namespace"`
@@ -228,17 +199,14 @@ type LessonProject struct {
 	CanRun bool `json:"canRun"`
 }
 
-// lessonReader reads the proposals and their figures (the history store).
+// lessonReader reads the proposals and their results (the history store).
 type lessonReader interface {
 	OpenLessons(ctx context.Context, projects []store.ProjectKey) ([]store.Lesson, error)
-	DecidedLessons(ctx context.Context, projects []store.ProjectKey, before int64, limit int) ([]store.Lesson, error)
 	LessonResults(ctx context.Context, projects []store.ProjectKey, after store.LessonCursor, wanted int64, limit int) ([]store.Lesson, *store.LessonCursor, error)
 	LessonNumbers(ctx context.Context, projects []store.ProjectKey) (store.LessonNumbers, error)
 	LessonChanges(ctx context.Context, spans []store.LessonSpan) (map[int64]store.LessonChanges, error)
 	LessonMarked(ctx context.Context, lessons []int64) (map[int64][]store.LessonEvidence, error)
 	LessonRunCosts(ctx context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error)
-	LessonLanded(ctx context.Context, p store.ProjectKey, issue int64, now time.Time) (*time.Time, error)
-	LessonFigure(ctx context.Context, p store.ProjectKey, metric string, from, to, now time.Time) (store.LessonFigure, error)
 }
 
 // lessonStore is the reader of the proposals, nil without the history
@@ -249,7 +217,7 @@ func (s *Server) lessonStore() lessonReader {
 
 // lessons lists the proposals of the projects the caller may see, or of the
 // one ?project=<namespace>/<name> names (404 when it is unknown or
-// invisible), those of ?view= when it is set. Without a database there are
+// invisible), those of ?view=. Without a database there are
 // none; 503 until it is connected.
 func (s *Server) lessons(w http.ResponseWriter, r *http.Request) {
 	page, problem := readLessonPage(r.URL.Query())
@@ -347,14 +315,6 @@ func (s *Server) readLessons(ctx context.Context, st lessonReader, page lessonPa
 		if row.Counts, err = lessonCounts(l); err != nil {
 			s.log.Error(err, "cannot read the counts of a lesson", "id", l.ID)
 		}
-		if l.State == store.LessonAccepted && l.Metric != "" {
-			if row.Baseline, err = lessonBaseline(l); err != nil {
-				s.log.Error(err, "cannot read the baseline of a lesson", "id", l.ID)
-			}
-			if row.After, err = lessonAfter(ctx, st, l, now); err != nil {
-				return err
-			}
-		}
 		out.Rows = append(out.Rows, row)
 	}
 	return nil
@@ -369,11 +329,11 @@ func projectKeys(projects map[string]*aiv1.AgentProject) []store.ProjectKey {
 	return keys
 }
 
-// lessonRow is the view of l without its figures. web is its project in
+// lessonRow is the view of l without its counts, changes and marks. web is its project in
 // GitLab.
 func lessonRow(l store.Lesson, web string, visible map[string]*aiv1.AgentProject) LessonRow {
 	row := LessonRow{ID: l.ID, Namespace: l.Namespace, Project: l.Project, CreatedAt: l.CreatedAt, Title: l.Title, Target: l.Target,
-		Files: append([]string{}, l.Files...), Change: l.Change, Why: l.Why, Evidence: lessonEvidence(l.Evidence, web), Metric: l.Metric,
+		Files: append([]string{}, l.Files...), Change: l.Change, Why: l.Why, Evidence: lessonEvidence(l.Evidence, web),
 		State: l.State, DecidedBy: l.DecidedBy, DecidedAt: l.DecidedAt, Reason: l.Reason,
 		Problem: l.Problem, Jobs: l.Jobs, LandedAt: l.LandedAt, LiveAt: l.LiveAt, Final: l.FinalAt != nil}
 	if l.LiveAt != nil {
@@ -424,43 +384,4 @@ func lessonCounts(l store.Lesson) (*LessonCounts, error) {
 		return nil, err
 	}
 	return c, nil
-}
-
-// lessonBaseline is the figure the accept stored with l, nil without one.
-func lessonBaseline(l store.Lesson) (*LessonFigure, error) {
-	if len(l.Baseline) == 0 {
-		return nil, nil
-	}
-	var f *store.LessonFigure
-	if err := json.Unmarshal(l.Baseline, &f); err != nil || f == nil {
-		return nil, err
-	}
-	return new(LessonFigure(*f)), nil
-}
-
-// lessonAfter is the metric of the accepted proposal l in its own project
-// since its issue landed, which may be in another one.
-func lessonAfter(ctx context.Context, st lessonReader, l store.Lesson, now time.Time) (*LessonAfter, error) {
-	waiting := &LessonAfter{State: "waiting"}
-	if l.IssueIID == 0 {
-		return waiting, nil
-	}
-	landed, err := st.LessonLanded(ctx, store.ProjectKey{Namespace: l.IssueNamespace, Name: l.IssueProject}, l.IssueIID, now)
-	if err != nil {
-		return nil, err
-	}
-	if landed == nil {
-		return waiting, nil
-	}
-	// Just after the landing: the lesson's own issue was still built without
-	// the change. Postgres keeps microseconds.
-	f, err := st.LessonFigure(ctx, store.ProjectKey{Namespace: l.Namespace, Name: l.Project}, l.Metric, landed.Add(time.Microsecond), now, now)
-	if err != nil {
-		return nil, err
-	}
-	after := &LessonAfter{LessonFigure: LessonFigure(f), State: "measured", LandedAt: landed}
-	if f.Issues < lessonMinIssues {
-		after.State, after.Value = "tooEarly", nil
-	}
-	return after, nil
 }

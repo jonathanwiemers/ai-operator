@@ -14,6 +14,7 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
+	"github.com/jonathanwiemers/ai-operator/internal/research/storetest"
 )
 
 const lessonAda = "ada@example.com"
@@ -141,7 +142,6 @@ func TestLessonAcceptRepo(t *testing.T) {
 				l.IssueNamespace != "team-a" || l.IssueProject != "shop" {
 				t.Errorf("stored %+v", l)
 			}
-			sameJSON(t, l.Baseline, `{"issues": 0, "milestones": 0}`)
 			mu.Lock()
 			defer mu.Unlock()
 			if !strings.Contains(logs, `"lesson.accept"`) || strings.Contains(logs, "gofmt") {
@@ -151,16 +151,20 @@ func TestLessonAcceptRepo(t *testing.T) {
 	}
 }
 
-// TestLessonAcceptNoMetric: a proposal without a metric is accepted without a
-// baseline.
-func TestLessonAcceptNoMetric(t *testing.T) {
+// TestLessonAcceptOldMetric: a proposal that was stored with a metric is
+// accepted like any other, and its unused columns stay as they are.
+func TestLessonAcceptOldMetric(t *testing.T) {
 	env := newAcceptEnv(t, true)
-	id := addLesson(t, env.db, func(l *store.Lesson) { l.Metric = "" })
+	id := addLesson(t, env.db, nil)
+	storetest.Exec(t, `UPDATE lesson_proposals SET metric = 'fixCallsPerIssue'`)
 	if code, out := env.accept(t, id); code != http.StatusCreated {
 		t.Fatalf("accept: %d %v", code, out)
 	}
-	if l := storedLesson(t, env.db, id); l.State != store.LessonAccepted || l.IssueIID != 1 || l.Baseline != nil {
+	if l := storedLesson(t, env.db, id); l.State != store.LessonAccepted || l.IssueIID != 1 {
 		t.Errorf("stored %+v", l)
+	}
+	if got := storetest.Rows(t, `SELECT metric, coalesce(baseline::text, 'none') FROM lesson_proposals`); len(got) != 1 || got[0][0] != "fixCallsPerIssue" || got[0][1] != "none" {
+		t.Errorf("metric and baseline %v", got)
 	}
 }
 
@@ -224,7 +228,7 @@ func TestLessonAcceptRefused(t *testing.T) {
 		if code, out := env.accept(t, id); code != want.code || out["error"] != want.msg {
 			t.Errorf("GitLab answers %d: %d %v", status, code, out)
 		}
-		if l := storedLesson(t, env.db, id); l.State != store.LessonOpen || l.DecidedBy != "" || l.Baseline != nil {
+		if l := storedLesson(t, env.db, id); l.State != store.LessonOpen || l.DecidedBy != "" {
 			t.Errorf("GitLab answers %d: the proposal is %+v", status, l)
 		}
 	}

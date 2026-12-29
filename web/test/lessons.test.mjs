@@ -1,37 +1,9 @@
 // Tests of src/lessons.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { acceptEffect, evidenceLabel, hidesText, lessonFigures, lessonFromHash, loadLessons, metricLabel, projectFromQuery, visible, whoMayAct } from '../src/lessons.ts'
+import { acceptEffect, evidenceLabel, hidesText, issueToast, lessonFromHash, loadLessons, projectFromQuery, undoEffect, visible, whoMayAct } from '../src/lessons.ts'
 
-test('lessonFigures: accepted only, waiting, too early and measured', () => {
-  const row = { state: 'accepted', metric: 'blockingFindingsPerIssue', baseline: { value: 1.8333, issues: 12, milestones: 3 } }
-  assert.equal(lessonFigures({ ...row, state: 'open' }), null)
-  assert.deepEqual(lessonFigures({ ...row, after: { state: 'waiting', issues: 0, milestones: 0 } }), {
-    before: '1.83 over 12 issues, in the 30 days before',
-    after: 'waiting for the merge',
-  })
-  assert.equal(lessonFigures({ ...row, after: { state: 'tooEarly', issues: 1, milestones: 1 } }).after, 'too early, 1 issue merged since')
-  assert.equal(lessonFigures({ ...row, after: { state: 'measured', value: 0, issues: 7, milestones: 2 } }).after, '0 over 7 issues, since the merge')
-})
-
-test('lessonFigures: none without a metric', () => {
-  assert.equal(lessonFigures({ state: 'accepted', metric: '' }), null)
-  assert.equal(lessonFigures({ state: 'accepted', metric: '', after: { state: 'waiting', issues: 0, milestones: 0 } }), null)
-})
-
-test('lessonFigures: money, milestones and nothing to divide by', () => {
-  const before = (metric, baseline) => lessonFigures({ state: 'accepted', metric, baseline }).before
-  assert.equal(before('costPerMergedLine', { value: 0.0421, issues: 9, milestones: 3 }), '$0.042 over 9 issues, in the 30 days before')
-  assert.equal(before('needsInputPerMilestone', { value: 2, issues: 9, milestones: 3 }), '2 over 3 milestones, in the 30 days before')
-  assert.equal(before('ownerCasesPerMilestone', { value: 0.5, issues: 9, milestones: 2 }), '0.5 over 2 milestones, in the 30 days before')
-  assert.equal(before('fixCallsPerIssue', { issues: 0, milestones: 0 }), 'no data (0 issues), in the 30 days before')
-  assert.equal(before('fixCallsPerIssue', undefined), 'not recorded')
-})
-
-test('labels: an unknown metric or evidence kind shows as it is', () => {
-  assert.equal(metricLabel('fixCallsPerIssue'), 'Fix calls per issue')
-  assert.equal(metricLabel('ownerCasesPerMilestone'), 'Cases that needed an owner per milestone')
-  assert.equal(metricLabel('later'), 'later')
+test('evidenceLabel: an unknown kind shows as it is', () => {
   assert.equal(evidenceLabel({ kind: 'ciJob' }), 'Failing CI job')
   assert.equal(evidenceLabel({ kind: 'case' }), 'Case')
   assert.equal(evidenceLabel({ kind: 'later' }), 'later')
@@ -114,6 +86,27 @@ test('acceptEffect: the project, and whether it merges without a second approval
   const op = acceptEffect({ target: 'operator', project: 'shop' }, true)
   assert.match(op.issue, /operator's own project, not in shop/)
   assert.match(op.merge, /If the loose issues queue is on there/)
+})
+
+test('undoEffect: what the issue asks for, where it opens and whether it merges by itself', () => {
+  const repo = { target: 'repo', project: 'shop', issue: { iid: 231 } }
+  assert.equal(undoEffect(repo, true).asks, 'The issue asks to take back exactly the change that issue #231 made, and nothing else.')
+  assert.match(undoEffect(repo, true).issue, /an issue in shop,/)
+  assert.match(undoEffect(repo, true).merge, /^The agents take the change back\. .*no second approval/)
+  assert.match(undoEffect(repo, false).merge, /waits for a person/)
+  assert.match(undoEffect({ ...repo, target: 'operator' }, true).issue, /operator's own project, not in shop/)
+})
+
+test('issueToast: the issue, the queue or why not, and no unsafe link', () => {
+  const issue = { iid: 5, webURL: 'https://gitlab.example.com/x/-/issues/5' }
+  const taken = issueToast('Accepted', { issue, taken: true })
+  assert.equal(taken.title, 'Accepted: issue #5 is open')
+  assert.match(taken.description, /queue takes it/)
+  assert.equal(taken.actions[0].to, issue.webURL)
+  assert.deepEqual(issueToast('Accepted', { issue, taken: true }, [{ label: 'See it', to: '/lessons' }]).actions.map((a) => a.to), [issue.webURL, '/lessons'])
+  const not = issueToast('Undo', { issue: { iid: 5, webURL: 'javascript:alert(1)' }, taken: false, notTaken: 'The queue is off.' })
+  assert.equal(not.description, 'The queue is off.')
+  assert.deepEqual(not.actions, [])
 })
 
 test('visible: hidden characters are written out, the rest stays', () => {

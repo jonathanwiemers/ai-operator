@@ -296,7 +296,7 @@ func TestLessonsStoredOnce(t *testing.T) {
 		t.Fatalf("proposals %+v", open)
 	}
 	l := open[0]
-	if l.Title != "Run the tests" || l.Run != string(before.UID)+"/1" || l.Target != "repo" || l.Metric != "" ||
+	if l.Title != "Run the tests" || l.Run != string(before.UID)+"/1" || l.Target != "repo" ||
 		l.Problem != "The tests fail in CI." || !slices.Equal(l.Jobs, []string{"lint"}) || !l.ExpiresAt.Equal(e.now.Add(history.DefaultRetention)) {
 		t.Errorf("proposal %+v", l)
 	}

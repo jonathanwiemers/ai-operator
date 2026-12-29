@@ -43,7 +43,7 @@ for (const width of [375, 1280]) {
         [58, 'Helped', '8.3% → 1.0%', 'shop · came back in 1 of 96 issues, about 8 expected'],
         [61, 'No clear change', '7.8% → 4.1%', 'shop · came back in 2 of 49 issues, about 4 expected'],
         [62, 'Too early', '14.6% → 15.0%', 'shop · came back in 3 of 20 issues, about 1 more needed'],
-        [57, 'Too early', '25.0% → 0%', `${long} · found in 0 of 2 milestones by the weekly runs, about 10 more needed, next check on ${day(-4)}`],
+        [57, 'Too early', '25.0% → 50.0%', `${long} · found in 1 of 2 milestones by the weekly runs, about 10 more needed, next check on ${day(-4)}`],
         [64, 'Not live yet', '', `shop · merged on ${day(2)}, starts with the next operator release`],
         [63, 'Not live yet', '', 'shop · its issue #463 is open'],
         [50, 'Dismissed', '', `shop · dismissed by ada on ${day(30)}: We do this already.`],
@@ -63,7 +63,12 @@ for (const width of [375, 1280]) {
       await toggle(59).click()
       await toggle(61).click()
       await expect(details(59).getByRole('link', { name: 'Issue #459' })).toBeVisible()
+      await expect(details(61).locator('[data-lesson-change]')).toHaveCount(0)
+      await details(61).locator('[data-lesson-show-change]').click()
       expect(await details(61).locator('[data-lesson-change]').textContent()).toBe(change)
+      await details(61).locator('[data-lesson-show-why]').click()
+      await expect(details(61).locator('[data-lesson-evidence]')).toBeVisible()
+      await toggle(57).click()
       s.all.rows.find((r) => r.id === 61)!.title = 'Another title'
       await sync(page)
       await expect(toggle(61)).toHaveText('Another title')
@@ -119,7 +124,109 @@ test('Show older goes on from one verdict to the next@1280', async ({ page, base
 })
 
 test('without proposals the page says when the first ones come@1280', async ({ page, baseURL }) => {
-  const s = await open(page, baseURL, '/lessons', { view: { ...lessons, rows: [] } })
+  const projects = lessons.projects.map((p) => ({ ...p, lastRun: undefined }))
+  const s = await open(page, baseURL, '/lessons', { view: { projects, rows: [] } })
   await expect(page.locator('main [data-lessons-empty]')).toContainText('The first run comes within a day')
   expect(s.problems).toEqual([])
 })
+
+test('an open row says what is counted, how sure it is and what else changed@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons?view=results')
+  const row = async (id: number) => {
+    await card(page, id).locator('[data-lesson-toggle]').click()
+    return card(page, id).locator('[data-lesson-details]')
+  }
+  const jobs = await row(61)
+  await expect(jobs.locator('[data-lesson-counted]')).toHaveText('Counts issues where rust:test, rust:lint, node:lint, build:wasm or test:coverage went red.')
+  await expect(jobs.locator('[data-lesson-figures]')).toHaveText(/Before\s*7\.8% 37 of 475 issues, 30 days\s*After\s*4\.1% 2 of 49 issues/)
+  await expect(jobs.locator('[data-lesson-chance]')).toHaveText(/^About 4 were expected without the lesson\. 2 can still be chance\. The count goes on until .+\.$/)
+  await expect(jobs.locator('[data-week-bar]')).toHaveCount(11)
+  await expect(jobs.locator('[data-week-live]')).toHaveCount(1)
+  await expect(jobs.getByRole('img', { name: /^Share of issues with the problem by week, from/ })).toBeVisible()
+  await expect(jobs.getByRole('list', { name: 'The weeks' }).getByRole('listitem')).toHaveCount(11)
+  await expect(jobs.getByRole('list', { name: 'Also changed around then' }).getByRole('listitem')).toHaveText([
+    /^Lesson “Lesson 58” went live on/,
+    /^The built-in prompt of implement changed on/,
+    /^review first ran with claude-opus-5-5 on/,
+    '2 more',
+  ])
+  await expect(jobs.locator('[data-lesson-changed]')).toContainText('not why')
+  await expect(jobs).not.toContainText(/review findings/i)
+
+  // By the weekly run: no chart, and the marked evidence with its links.
+  const runs = await row(57)
+  await expect(runs.locator('[data-lesson-counted]')).toContainText('found the same problem again: Reviewers find a path without a test in every milestone.')
+  await expect(runs.locator('[data-lesson-weeks]')).toHaveCount(0)
+  await expect(runs.locator('[data-lesson-changed]')).toContainText('Nothing else changed in the project.')
+  await expect(runs.locator('[data-lesson-marked]')).toContainText('The new endpoint has no test (2 findings)')
+  await expect(runs.locator('[data-lesson-marked]').getByRole('link', { name: '%21' })).toHaveAttribute('href', /\/milestones\/21$/)
+
+  const dismissed = await row(50)
+  await expect(dismissed.locator('[data-lesson-reason]')).toHaveText('Reason: We do this already.')
+  await expect(dismissed.locator('[data-lesson-change]')).toBeVisible()
+  await expect(dismissed.locator('[data-lesson-evidence]')).toBeVisible()
+  await expect(dismissed.locator('[data-lesson-chance]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+for (const width of [375, 1280]) {
+  test(`a lesson that got worse is undone once, by an owner@${width}`, async ({ page, baseURL }) => {
+    let answered = () => {}
+    const hold = new Promise<void>((resolve) => (answered = resolve))
+    const s = await open(page, baseURL, '/lessons?view=results#lesson-59', { width, hold })
+    const row = card(page, 59)
+    const undo = row.locator('[data-lesson-undo]')
+    await undo.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('take back exactly the change that issue #459 made')
+    await expect(dialog).toContainText('This opens an issue in shop,')
+    await expect(dialog).toContainText('there is no second approval')
+    await expect(dialog.locator('[data-lesson-undo-confirm]')).toBeEnabled()
+    // The dialog fades in; a colour half way is no finding.
+    await dialog.evaluate((e) => Promise.allSettled(e.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => undefined))
+    await axe(page, '[role="dialog"]')
+    expect(s.posts, 'nothing is sent before the confirmation').toEqual([])
+    await dialog.locator('[data-lesson-undo-confirm]').dblclick()
+    await expect(dialog.locator('[data-lesson-undo-confirm]')).toBeDisabled()
+    answered()
+    await expect(page.getByText('Undo: issue #513 is open', { exact: true })).toBeVisible()
+    await expect(row.locator('[data-lesson-undo-issue]')).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/issues/513')
+    await expect(undo).toHaveCount(0)
+    await expect(row).toBeFocused()
+    expect(s.posts).toEqual(['/projects/team-a/shop/lessons/59/undo'])
+    await expectFits(page, width)
+    expect(s.problems).toEqual([])
+  })
+}
+
+test('no other verdict offers the undo@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/lessons?view=results', { view: every })
+  for (const id of [58, 61, 62, 63]) {
+    await card(page, id).locator('[data-lesson-toggle]').click()
+    await expect(card(page, id).locator('[data-lesson-counted]')).toBeVisible()
+  }
+  await expect(page.locator('[data-lesson-undo], [data-lesson-undo-who]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+test('who may not undo a lesson reads who may@1280', async ({ page, baseURL }) => {
+  const rows = lessons.rows.map((r) => (r.id === 59 ? { ...r, project: long } : r))
+  const s = await open(page, baseURL, '/lessons?view=results#lesson-59', { view: { ...lessons, rows } })
+  await expect(card(page, 59).locator('[data-lesson-undo-who]')).toHaveText("Only the project's owners may undo a lesson: ada, bob.")
+  await expect(card(page, 59).locator('[data-lesson-undo]')).toHaveCount(0)
+  expect(s.problems).toEqual([])
+})
+
+for (const [name, refuse] of [
+  ['shows the reason of the server', { status: 409, error: 'the lesson is already undone' }],
+  ['without a GitLab connection offers to connect', { status: 409, error: 'connect your GitLab account first', login: '/oauth2/gitlab/login' }],
+] as const) {
+  test(`a refused undo ${name}@1280`, async ({ page, baseURL }) => {
+    await open(page, baseURL, '/lessons?view=results#lesson-59', { refuse })
+    await card(page, 59).locator('[data-lesson-undo]').click()
+    await page.locator('[data-lesson-undo-confirm]').click()
+    await expect(page.getByText(refuse.error, { exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    if ('login' in refuse) await expect(page.getByRole('link', { name: 'Connect GitLab' })).toHaveAttribute('href', `/oauth2/gitlab/login?return=${encodeURIComponent('/lessons?view=results#lesson-59')}`)
+  })
+}

@@ -32,7 +32,7 @@ func (e *lessonsEnv) propose(target aiv1.LessonTarget, files, jobs []string) int
 // accept gives the proposal its issue #500 in project in.
 func (e *lessonsEnv) accept(id int64, in store.ProjectKey) {
 	e.t.Helper()
-	if _, err := e.s.AcceptLesson(e.ctx, shopKey, id, "ada", nil, e.now); err != nil {
+	if _, err := e.s.AcceptLesson(e.ctx, shopKey, id, "ada", e.now); err != nil {
 		e.t.Fatal(err)
 	}
 	if err := e.s.SetLessonIssue(e.ctx, shopKey, id, store.LessonIssue{URL: "https://gitlab.example/i/500", Project: in, IID: 500}); err != nil {

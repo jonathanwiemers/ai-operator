@@ -325,7 +325,7 @@ func TestDevResearches(t *testing.T) {
 }
 
 // The seed's lessons proposals: one open, one dismissed, and one accepted
-// whose issue has merged, with a baseline. Running it again replaces them.
+// of each verdict. Running it again replaces them.
 func TestSeedLessons(t *testing.T) {
 	st := storetest.New(t)
 	sql, err := os.ReadFile("../research-seed.sql")
@@ -341,27 +341,6 @@ func TestSeedLessons(t *testing.T) {
 	if err != nil || len(open) != 1 || len(open[0].Evidence) != 2 || now.Sub(open[0].CreatedAt) > store.LessonOpenFor {
 		t.Errorf("open: %+v, %v", open, err)
 	}
-	decided, err := st.DecidedLessons(ctx, keys, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	byIssue := map[int64]store.Lesson{}
-	for _, l := range decided {
-		byIssue[l.IssueIID] = l
-	}
-	if d := byIssue[0]; len(decided) != 4 || d.State != store.LessonDismissed || d.Reason == "" || d.DecidedBy == "" {
-		t.Fatalf("decided: %+v", decided)
-	}
-	a := byIssue[40]
-	landed, err := st.LessonLanded(ctx, web, a.IssueIID, now)
-	if err != nil || landed == nil || len(a.Baseline) == 0 {
-		t.Fatalf("accepted: %+v, landed %v, %v", a, landed, err)
-	}
-	f, err := st.LessonFigure(ctx, web, a.Metric, landed.Add(time.Microsecond), now, now)
-	if err != nil || f.Issues != 2 || f.Value == nil || *f.Value != 0.5 {
-		t.Errorf("after: %+v, %v", f, err)
-	}
-
 	// The results are what the operator would store for these counts.
 	results, _, err := st.LessonResults(ctx, keys, store.LessonCursor{}, 0, 20)
 	if err != nil {
@@ -371,7 +350,7 @@ func TestSeedLessons(t *testing.T) {
 	for _, l := range results {
 		verdicts = append(verdicts, l.Verdict)
 	}
-	if want := []string{"gotWorse", "helped", "tooEarly", ""}; !slices.Equal(verdicts, want) {
+	if want := []string{"gotWorse", "helped", "noChange", "tooEarly", "notLive", ""}; !slices.Equal(verdicts, want) {
 		t.Errorf("verdicts %q, want %q", verdicts, want)
 	}
 	for _, l := range append(open, results...) {
@@ -379,6 +358,9 @@ func TestSeedLessons(t *testing.T) {
 			t.Errorf("%q names no problem", l.Title)
 		}
 		if l.State == store.LessonDismissed {
+			if l.Reason == "" || l.DecidedBy == "" {
+				t.Errorf("dismissed: %+v", l)
+			}
 			continue
 		}
 		var c lessons.Counts
@@ -386,7 +368,7 @@ func TestSeedLessons(t *testing.T) {
 			t.Fatalf("%q: counts %s: %v", l.Title, l.Counts, err)
 		}
 		j := lessons.Judge(c.Before.Tally, c.After)
-		if l.State == store.LessonAccepted && string(j.Verdict) != l.Verdict || c.Expected == nil || math.Abs(*c.Expected-*j.Expected) > 1e-9 ||
+		if l.State == store.LessonAccepted && l.Verdict != string(lessons.NotLive) && string(j.Verdict) != l.Verdict || c.Expected == nil || math.Abs(*c.Expected-*j.Expected) > 1e-9 ||
 			c.Needed == nil || *c.Needed != *j.Needed {
 			t.Errorf("%q: verdict %q, counts %s, judged %+v", l.Title, l.Verdict, l.Counts, j)
 		}

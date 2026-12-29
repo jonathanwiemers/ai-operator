@@ -120,7 +120,7 @@ by CI on that head and merged, in the order they became ready. See
 
 ### Lesson
 
-A small change to a prompt or a house rule that the weekly lessons run proposes, with evidence from several milestones and the metric it should move. An [owner](#owner) accepts or dismisses it in the [Desk](#desk). See [Lessons](../guides/lessons.md).
+A small change to a prompt or a house rule that the weekly lessons run proposes, with evidence from several milestones. An [owner](#owner) accepts or dismisses it in the [Desk](#desk), which then counts whether the problem came back. See [Lessons](../guides/lessons.md).
 
 ### Loose issues queue
 

@@ -89,20 +89,6 @@ const (
 	LessonTargetOperator LessonTarget = "operator"
 )
 
-// LessonMetric is the figure a proposal from before problem and jobs should
-// move.
-// +kubebuilder:validation:Enum=blockingFindingsPerIssue;reviewCallsPerIssue;fixCallsPerIssue;needsInputPerMilestone;ownerCasesPerMilestone;costPerMergedLine
-type LessonMetric string
-
-const (
-	LessonMetricBlockingFindings LessonMetric = "blockingFindingsPerIssue"
-	LessonMetricReviewCalls      LessonMetric = "reviewCallsPerIssue"
-	LessonMetricFixCalls         LessonMetric = "fixCallsPerIssue"
-	LessonMetricNeedsInput       LessonMetric = "needsInputPerMilestone"
-	LessonMetricOwnerCases       LessonMetric = "ownerCasesPerMilestone"
-	LessonMetricCostPerLine      LessonMetric = "costPerMergedLine"
-)
-
 // LessonProposal is one proposed change to prompts or house rules.
 type LessonProposal struct {
 	// Title of the proposal.

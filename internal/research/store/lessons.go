@@ -36,9 +36,6 @@ const (
 	// lessonClaimFor is how long an accept or an undo may take to create its
 	// issue before another one can take the proposal over.
 	lessonClaimFor = time.Minute
-
-	defaultLessonLimit = 20
-	maxLessonLimit     = 100
 )
 
 // ErrLessonDecided is the error of a decision on a proposal that is decided
@@ -65,11 +62,11 @@ type LessonEvidence struct {
 // Lesson is a proposal of a lessons run. DecidedBy is empty for an expired
 // one. Problem is what the change should prevent, "" for a proposal from
 // before it was asked for; Jobs are the names of the CI jobs it should keep
-// green, empty when the weekly runs look for the problem. Metric is "" for a
-// newer proposal. Baseline is the metric before the accept, as JSON. The
-// Issue fields say where the accepted proposal's issue landed: IssueNamespace
-// and IssueProject name an AgentProject. The Undo fields are the same for the
-// issue that takes the lesson back.
+// green, empty when the weekly runs look for the problem. The Issue fields say
+// where the accepted proposal's issue landed: IssueNamespace and IssueProject
+// name an AgentProject. The Undo fields are the same for the issue that takes
+// the lesson back. The table's columns metric and baseline are from before the
+// problem, and unused.
 type Lesson struct {
 	ID             int64
 	Namespace      string
@@ -84,12 +81,10 @@ type Lesson struct {
 	Evidence       []LessonEvidence
 	Problem        string
 	Jobs           []string
-	Metric         string
 	State          string
 	DecidedBy      string
 	DecidedAt      *time.Time
 	Reason         string
-	Baseline       json.RawMessage
 	IssueURL       string
 	IssueNamespace string
 	IssueProject   string
@@ -112,8 +107,8 @@ type LessonIssue struct {
 	IID     int64
 }
 
-const lessonColumns = `id, namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, metric,
-	state, decided_by, decided_at, reason, baseline, issue_url, issue_namespace, issue_project, issue_iid,
+const lessonColumns = `id, namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs,
+	state, decided_by, decided_at, reason, issue_url, issue_namespace, issue_project, issue_iid,
 	undo_by, undo_at, undo_url, undo_namespace, undo_project, undo_iid, expires_at,
 	landed_at, live_at, verdict, counts, checked_at, final_at`
 
@@ -131,16 +126,16 @@ func (s *Store) InsertLessons(ctx context.Context, lessons []Lesson) (int64, err
 		}
 		b.Queue(`WITH l AS (
 				INSERT INTO lesson_proposals
-					(namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, metric, expires_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+					(namespace, project, run, created_at, title, target, files, change, why, evidence, problem, jobs, expires_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 				ON CONFLICT (namespace, project, run, title) DO NOTHING
 				RETURNING *)
 			INSERT INTO history_events (key, at, namespace, project, kind, summary, data, expires_at)
-			SELECT 'lesson/' || id || '/proposed', created_at, namespace, project, $15, title,
+			SELECT 'lesson/' || id || '/proposed', created_at, namespace, project, $14, title,
 				jsonb_build_object('lessonID', id, 'target', target), expires_at
 			FROM l`,
 			l.Namespace, l.Project, l.Run, l.CreatedAt, l.Title, l.Target, nonNil(l.Files), l.Change, l.Why, evidence,
-			l.Problem, nonNil(l.Jobs), l.Metric, l.ExpiresAt, KindLessonProposed).
+			l.Problem, nonNil(l.Jobs), l.ExpiresAt, KindLessonProposed).
 			Exec(func(tag pgconn.CommandTag) error { n += tag.RowsAffected(); return nil })
 	}
 	if b.Len() == 0 {
@@ -158,21 +153,6 @@ func (s *Store) OpenLessons(ctx context.Context, projects []ProjectKey) ([]Lesso
 	rows, _ := s.pool.Query(ctx, `SELECT `+lessonColumns+` FROM lesson_proposals
 		WHERE state = 'open' AND (namespace, project) IN (SELECT * FROM unnest($1::text[], $2::text[]))
 		ORDER BY id DESC`, nss, names)
-	return pgx.CollectRows(rows, pgx.RowToStructByName[Lesson])
-}
-
-// DecidedLessons returns the accepted, dismissed and expired proposals of
-// the projects, newest proposal first: those with an ID below before (0:
-// from the newest), at most limit (0: 20, at most 100).
-func (s *Store) DecidedLessons(ctx context.Context, projects []ProjectKey, before int64, limit int) ([]Lesson, error) {
-	if limit <= 0 {
-		limit = defaultLessonLimit
-	}
-	nss, names := split(projects)
-	rows, _ := s.pool.Query(ctx, `SELECT `+lessonColumns+` FROM lesson_proposals
-		WHERE state <> 'open' AND (namespace, project) IN (SELECT * FROM unnest($1::text[], $2::text[]))
-			AND ($3::bigint = 0 OR id < $3)
-		ORDER BY id DESC LIMIT $4`, nss, names, before, min(limit, maxLessonLimit))
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Lesson])
 }
 
@@ -222,11 +202,11 @@ func (s *Store) changeLesson(ctx context.Context, p ProjectKey, id int64, set, c
 // more than a minute ago that still has no issue, so an accept that failed
 // half way can be repeated. The caller then creates the issue and calls
 // SetLessonIssue, or ReopenLesson when there is none.
-func (s *Store) AcceptLesson(ctx context.Context, p ProjectKey, id int64, by string, baseline json.RawMessage, now time.Time) (Lesson, error) {
+func (s *Store) AcceptLesson(ctx context.Context, p ProjectKey, id int64, by string, now time.Time) (Lesson, error) {
 	return s.changeLesson(ctx, p, id,
-		`state = 'accepted', decided_by = $4, decided_at = $5, baseline = $6, reason = ''`,
-		`state = 'open' OR (state = 'accepted' AND issue_url = '' AND decided_at < $7)`,
-		by, now, baseline, now.Add(-lessonClaimFor))
+		`state = 'accepted', decided_by = $4, decided_at = $5, reason = ''`,
+		`state = 'open' OR (state = 'accepted' AND issue_url = '' AND decided_at < $6)`,
+		by, now, now.Add(-lessonClaimFor))
 }
 
 // SetLessonIssue stores the issue of the project's accepted proposal id. An
@@ -244,7 +224,7 @@ func (s *Store) SetLessonIssue(ctx context.Context, p ProjectKey, id int64, issu
 // accept has taken over since, stays as it is.
 func (s *Store) ReopenLesson(ctx context.Context, claim Lesson) error {
 	_, err := s.changeLesson(ctx, ProjectKey{claim.Namespace, claim.Project}, claim.ID,
-		`state = 'open', decided_by = '', decided_at = NULL, baseline = NULL`,
+		`state = 'open', decided_by = '', decided_at = NULL`,
 		`state = 'accepted' AND issue_url = '' AND decided_at = $4`, claim.DecidedAt)
 	return err
 }

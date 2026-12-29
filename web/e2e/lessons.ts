@@ -19,7 +19,8 @@ interface Opts {
   take?: boolean
   // The status and body a POST is refused with.
   refuse?: { status: number; error: string; login?: string }
-  // An accept answers only once this resolves; its claim shows before.
+  // An accept or undo answers only once this resolves; an accept's claim shows
+  // before.
   hold?: Promise<void>
 }
 
@@ -44,9 +45,15 @@ export async function open(page: Page, baseURL: string | undefined, path: string
       s.posts.push(p)
       s.bodies.push(req.postDataJSON())
       if (opts.refuse) return r.fulfill({ status: opts.refuse.status, json: { error: opts.refuse.error, login: opts.refuse.login } })
-      const m = /\/lessons\/(\d+)\/(accept|dismiss)$/.exec(p)
+      const m = /\/lessons\/(\d+)\/(accept|dismiss|undo)$/.exec(p)
       const row = all.rows.find((x) => x.id === Number(m?.[1]))
       if (!m || !row) return r.fulfill({ status: 201, json: { id: 1 } })
+      const answered = { taken: take, notTaken: take ? undefined : "The project's loose issues queue is off." }
+      if (m[2] === 'undo') {
+        await opts.hold
+        row.undo = { iid: 513, webURL: 'https://gitlab.example.com/team-a/shop/-/issues/513' }
+        return r.fulfill({ status: 201, json: { issue: row.undo, ...answered } })
+      }
       Object.assign(row, { decidedBy: 'jo', decidedAt: now.toISOString() })
       if (m[2] === 'dismiss') {
         Object.assign(row, { state: 'dismissed', reason: (req.postDataJSON() as { reason?: string }).reason })
@@ -57,8 +64,8 @@ export async function open(page: Page, baseURL: string | undefined, path: string
         await opts.hold
       }
       const issue = { iid: 512, webURL: 'https://gitlab.example.com/team-a/shop/-/issues/512' }
-      Object.assign(row, { state: 'accepted', verdict: 'notLive', issue, baseline: { value: 2, issues: 10, milestones: 3 }, after: { state: 'waiting', issues: 0, milestones: 0 } })
-      return r.fulfill({ status: 201, json: { issue, taken: take, notTaken: take ? undefined : "The project's loose issues queue is off." } })
+      Object.assign(row, { state: 'accepted', verdict: 'notLive', issue })
+      return r.fulfill({ status: 201, json: { issue, ...answered } })
     }
     if (p === '/lessons') s.reads.push(url.search)
     const items = all.rows
@@ -101,6 +108,7 @@ export const expectNumbers = (page: Page, decide: string, results: string) => ex
 
 // card is a lesson of the open view: a hidden view may still hold it.
 export const card = (page: Page, id: number) => page.locator(`main [data-lesson="${id}"]:visible`)
+export const toggle = (page: Page, id: number) => card(page, id).locator('[data-lesson-toggle]')
 export const cards = (page: Page) => page.locator('main [data-lesson]:visible')
 export const ids = (page: Page) => cards(page).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-lesson'))))
 

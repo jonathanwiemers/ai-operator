@@ -14,6 +14,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { alertColor } from '../badgeTone'
 import { getLessons, getLooseIssues, getProjects } from '../client'
+import type { LooseIssues } from '../generated/views'
 import LessonDecide from '../components/LessonDecide.vue'
 import LessonResults from '../components/LessonResults.vue'
 import LessonRunList from '../components/LessonRunList.vue'
@@ -78,17 +79,17 @@ function setProject(v: string) {
   void router.replace({ query: linked.value ? { ...query, view: linked.value } : query })
 }
 
-// owners are the logins who may act, by project: read once for each project
-// whose proposals the caller sees but may not use. The Desk knows them from
-// the loose issues queue only; without it the line names no one.
-const owners = reactive<Record<string, string[]>>({})
+// queues are what the loose issues queue of each project with an open proposal
+// says: whether it takes an issue from the caller, and the logins who may act.
+// Read once. Without an answer the page says nothing about the merge and names
+// no one.
+const queues = reactive<Record<string, Pick<LooseIssues, 'take' | 'ownerSubjects'> | null>>({})
 watch(data, () => {
-  const seen = rows.value.map((r) => `${r.namespace}/${r.project}`)
-  for (const key of new Set(seen)) {
-    if (owners[key] || projects.value.some((p) => p.canAct && `${p.namespace}/${p.name}` === key)) continue
-    owners[key] = []
+  for (const key of new Set(rows.value.map((r) => `${r.namespace}/${r.project}`))) {
+    if (key in queues) continue
+    queues[key] = null
     const [namespace, name] = key.split('/') as [string, string]
-    getLooseIssues(namespace, name).then((l) => (owners[key] = l.ownerSubjects), () => undefined)
+    getLooseIssues(namespace, name).then((l) => (queues[key] = l), () => undefined)
   }
 })
 </script>
@@ -130,7 +131,7 @@ watch(data, () => {
     <UEmpty v-if="notFound" icon="i-lucide-lightbulb" title="No such project." description="Pick another one above." />
     <template v-else>
       <div v-if="loading && !data && view !== 'results'" class="empty">Loading…</div>
-      <LessonDecide v-if="data && visited.has('decide')" v-show="view === 'decide'" :rows="rows" :projects="projects" :owners="owners" :wanted="linked === 'decide' ? wanted : 0" :reload="reload" />
+      <LessonDecide v-if="data && visited.has('decide')" v-show="view === 'decide'" :rows="rows" :projects="projects" :queues="queues" :wanted="linked === 'decide' ? wanted : 0" :reload="reload" />
       <LessonResults v-if="visited.has('results')" v-show="view === 'results'" :project="picked" :wanted="linked === 'results' ? wanted : 0" />
       <LessonRunList v-if="data && visited.has('runs')" v-show="view === 'runs'" :key="picked ?? ''" :projects="projects" @requested="reload" />
     </template>

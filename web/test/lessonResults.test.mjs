@@ -1,7 +1,7 @@
 // Tests of src/lessonResults.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { resultBadge, resultLine, resultShares, resultSummary } from '../src/lessonResults.ts'
+import { chanceText, changedTexts, countedText, resultBadge, resultFigures, resultLine, resultShares, resultSummary, untilText, weeksChart } from '../src/lessonResults.ts'
 
 const now = Date.parse('2026-12-28T12:00:00Z')
 const day = (iso, year) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year })
@@ -131,4 +131,76 @@ test('resultSummary: none, one and many, and with more pages', () => {
     ['ww', true, `At least 2 lessons got worse.${how}`],
     ['tt', true, `No lesson here is proven to help yet.${how}`],
   ]) assert.equal(resultSummary([...rows].map((c) => row[c]), more), want, rows)
+})
+
+test('countedText: the CI jobs, or the problem the weekly run looks for', () => {
+  const text = (r) => countedText(r).map((p) => (p.code ? `<${p.text}>` : p.text)).join('')
+  assert.equal(text({ jobs: ['unit'] }), 'Counts issues where <unit> went red.')
+  assert.equal(text({ jobs: ['rust:test', 'rust:lint', 'node:lint'] }), 'Counts issues where <rust:test>, <rust:lint> or <node:lint> went red.')
+  assert.equal(text({ title: 'T', problem: 'No\u200b test.' }), 'Counts milestones in which the weekly run found the same problem again: No\\u{200B} test.')
+  assert.match(text({ title: 'An old lesson' }), /again: An old lesson$/)
+})
+
+test('resultFigures: share, cases of total and the days before', () => {
+  const of = (r) => resultFigures(r).map((f) => `${f.label} ${f.share} ${f.text}`)
+  assert.deepEqual(of(lesson('noChange', [37, 475], [2, 49])), ['Before 7.8% 37 of 475 issues, 30 days', 'After 4.1% 2 of 49 issues'])
+  assert.deepEqual(of(lesson('tooEarly', [3, 12], [0, 1], weekly)), ['Before 25.0% 3 of 12 milestones, 90 days', 'After 0% 0 of 1 milestone'])
+  assert.equal(of(lesson('tooEarly', [5, 156], [0, 0]))[1], 'After … nothing counted yet')
+  assert.deepEqual(of({}), [])
+})
+
+test('chanceText: every verdict', () => {
+  for (const [r, want] of [
+    [lesson('noChange', [37, 475], [2, 49]), 'About 4 were expected without the lesson. 2 can still be chance.'],
+    [lesson('noChange', [37, 475], [0, 40]), 'About 3 were expected without the lesson. None since can still be chance.'],
+    [lesson('gotWorse', [23, 235], [11, 38]), 'About 4 were expected without the lesson. 11 is very unlikely to be chance.'],
+    [lesson('gotWorse', [0, 235], [5, 20]), 'None were expected without the lesson. 5 is very unlikely to be chance.'],
+    [lesson('helped', [24, 289], [1, 96]), 'About 8 were expected without the lesson. 1 is very unlikely to be chance.'],
+    [lesson('tooEarly', [37, 475], [0, 20]), 'About 2 were expected without the lesson. About 19 more issues are needed for a verdict.'],
+    [lesson('tooEarly', [38, 261], [3, 20]), 'About 3 were expected without the lesson. About 1 more issue is needed for a verdict.'],
+    [lesson('tooEarly', [3, 12], [0, 2], weekly), 'About 1 was expected without the lesson. About 10 more milestones are needed for a verdict.'],
+    [lesson('tooEarly', [14, 474], [0, 10], { final: true }), 'Fewer than 1 was expected without the lesson. That is too few to tell.'],
+    [lesson('tooEarly', [0, 235], [0, 20]), 'The problem did not come up in the 30 days before, so only a clear rise can show.'],
+    [lesson('tooEarly', [0, 0], [1, 20]), 'Nothing was counted in the 30 days before, so there is nothing to compare with.'],
+    [lesson('notLive', [6, 50], [0, 0]), 'The count after the lesson starts once it is live.'],
+    [{ state: 'accepted', verdict: 'tooEarly' }, 'Nothing is counted yet.'],
+  ]) assert.equal(chanceText(r), want)
+})
+
+test('untilText: the day the count ends, or that it has', () => {
+  assert.equal(untilText({ until: next }, now), `The count goes on until ${day(next)}.`)
+  assert.equal(untilText({ until: live }, now), 'The count has ended.')
+  assert.equal(untilText({ until: next, final: true }, now), 'The count has ended: this result stays.')
+  assert.equal(untilText({}, now), '')
+})
+
+test('changedTexts: each kind, and how many more', () => {
+  const items = [{ kind: 'lesson', at: live, lessonID: 3, title: 'A\u202e' }, { kind: 'prompt', at: live, role: 'implement' }, { kind: 'model', at: live, role: 'review', model: 'm-1' }]
+  assert.deepEqual(changedTexts({ items, more: 2 }, now), [
+    `Lesson “A\\u{202E}” went live on ${day(live)}`,
+    `The built-in prompt of implement changed on ${day(live)}`,
+    `review first ran with m-1 on ${day(live)}`,
+    '2 more',
+  ])
+  assert.deepEqual(changedTexts({ items: [], more: 0 }, now), [])
+})
+
+test('weeksChart: a week without issues has no bar and reads as a dash, not 0%', () => {
+  const on = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const weeks = [['2026-12-07', 2, 10], ['2026-12-14', 0, 0], ['2026-12-21', 0, 4], ['2026-12-28', 1, 1]].map(([week, cases, total]) => ({ week, cases, total }))
+  const c = weeksChart(weeks, '2026-12-22T00:00:00Z')
+  assert.deepEqual(c.bars.map((b) => b.label), ['20%', '–', '0%', '100%'])
+  assert.deepEqual(c.bars.map((b) => b.height === null), [false, true, false, false])
+  assert.ok(c.bars[2].height > 0, 'a 0% week shows')
+  assert.deepEqual(c.bars.map((b) => b.after), [false, false, true, true])
+  assert.equal(c.bars[0].text, `Week of ${on('2026-12-07')}: 2 of 10 issues (20%)`)
+  assert.equal(c.bars[1].text, `Week of ${on('2026-12-14')}: –, no issue finished`)
+  assert.equal(c.bars[2].text, `Week of ${on('2026-12-21')}: 0 of 4 issues (0%). The lesson went live in this week`)
+  assert.ok(c.line > c.bars[1].x + c.bars[1].width && c.line < c.bars[3].x)
+  assert.deepEqual([c.first, c.last], [on('2026-12-07'), on('2026-12-28')])
+  assert.equal(weeksChart(weeks).line, null)
+  // Too many weeks for a number on each: only the highest has one.
+  const many = Array.from({ length: 20 }, (_, i) => ({ week: new Date(Date.UTC(2026, 7, 3 + 7 * i)).toISOString().slice(0, 10), cases: i === 5 ? 3 : 1, total: 10 }))
+  assert.deepEqual(weeksChart(many).bars.map((b) => b.label).filter(Boolean), ['30%'])
+  assert.ok(weeksChart([{ week: '2026-12-07', cases: 0, total: 5 }]).bars.every((b) => Number.isFinite(b.height)))
 })

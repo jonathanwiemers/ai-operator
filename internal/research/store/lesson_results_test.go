@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -120,5 +121,114 @@ func TestLessonResultGrants(t *testing.T) {
 	}
 	if err := reader.SaveLessonResult(t.Context(), shop, id, store.LessonResult{Verdict: "helped"}); err == nil {
 		t.Error("the reader saved a result")
+	}
+}
+
+// lessonFixture collects the events and calls of a test; every row expires in a
+// day unless its test says otherwise.
+type lessonFixture struct {
+	events []store.Event
+	calls  []store.Call
+	exp    time.Time
+}
+
+func (f *lessonFixture) event(p store.ProjectKey, ms, issue, mr int64, kind string, at time.Time) *store.Event {
+	f.events = append(f.events, store.Event{Key: fmt.Sprintf("e/%d", len(f.events)), At: at, Namespace: p.Namespace, Project: p.Name,
+		MilestoneIID: ms, IssueIID: issue, MergeRequestIID: mr, Task: "t", Kind: kind, ExpiresAt: f.exp})
+	return &f.events[len(f.events)-1]
+}
+
+// call adds a call; a negative cost is an unknown one.
+func (f *lessonFixture) call(p store.ProjectKey, issue int64, kind string, at time.Time, cost float64, lines int64) {
+	c := store.Call{Key: fmt.Sprintf("c/%d", len(f.calls)), At: at, Namespace: p.Namespace, Project: p.Name, IssueIID: issue, Task: "t",
+		Run: 1, Seq: int64(len(f.calls)), Kind: kind, Role: kind, Engine: "claude", CostSource: "unknown",
+		LinesAdded: lines - lines/4, LinesDeleted: lines / 4, ExpiresAt: f.exp}
+	if cost >= 0 {
+		c.CostUSD, c.CostSource = &cost, "reported"
+	}
+	f.calls = append(f.calls, c)
+}
+
+func (f *lessonFixture) insert(t *testing.T, s *store.Store) {
+	t.Helper()
+	if _, err := s.InsertEvents(t.Context(), f.events); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.InsertCalls(t.Context(), f.calls); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLessonLanded(t *testing.T) {
+	owner := storetest.New(t)
+	s := asReader(t, owner)
+	now := time.Now().UTC().Truncate(time.Second)
+	at := func(h int) time.Time { return now.Add(time.Duration(h) * time.Hour) }
+	f := &lessonFixture{exp: now.Add(24 * time.Hour)}
+	// #1: the first merged event wins, also over an earlier close.
+	f.event(shop, 0, 1, 10, "closed", at(-9))
+	f.event(shop, 0, 1, 10, "merged", at(-7))
+	f.event(shop, 0, 1, 10, "merged", at(-5))
+	// #2: merged by hand, closed with its merge request.
+	f.event(shop, 0, 2, 0, "closed", at(-8))
+	f.event(shop, 0, 2, 11, "closed", at(-6))
+	// #3: closed without one. #4: not closed. #5: another project's.
+	f.event(shop, 0, 3, 0, "closed", at(-6))
+	f.event(shop, 0, 4, 12, "ci", at(-6))
+	f.event(blog, 0, 5, 13, "merged", at(-6))
+	f.event(shop, 0, 6, 14, "merged", at(-6)).ExpiresAt = at(-1)
+	f.insert(t, owner)
+	for issue, want := range map[int64]int{1: -7, 2: -6, 3: 0, 4: 0, 5: 0, 6: 0} {
+		got, err := s.LessonLanded(t.Context(), shop, issue, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == 0 && got != nil || want != 0 && (got == nil || !got.Equal(at(want))) {
+			t.Errorf("#%d landed %v, want hour %d", issue, got, want)
+		}
+	}
+}
+
+// TestLessonOldMetric: a lesson stored with a metric and a baseline is
+// accepted, checked and undone like any other, and another one dismissed. The
+// two columns stay as they are.
+func TestLessonOldMetric(t *testing.T) {
+	owner := storetest.New(t)
+	ids := addLessons(t, owner, shop, lessonNow, "old", "no")
+	storetest.Exec(t, `UPDATE lesson_proposals SET metric = 'fixCallsPerIssue', baseline = '{"value": 1.5}'`)
+	s, ctx := asReader(t, owner), t.Context()
+	claim, err := s.AcceptLesson(ctx, shop, ids["old"], "ada", lessonNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReopenLesson(ctx, claim); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AcceptLesson(ctx, shop, ids["old"], "ada", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetLessonIssue(ctx, shop, ids["old"], store.LessonIssue{URL: "https://gitlab.example/i/1", Project: shop, IID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DismissLesson(ctx, shop, ids["no"], "ada", "", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	due, err := owner.DueLessons(ctx, shop, lessonNow)
+	if err != nil || !slices.Equal(titles(due), []string{"old"}) {
+		t.Fatalf("due = %v, %v", titles(due), err)
+	}
+	if err := owner.SaveLessonResult(ctx, shop, ids["old"], store.LessonResult{Verdict: "gotWorse", CheckedAt: &lessonNow}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClaimLessonUndo(ctx, shop, ids["old"], "ada", lessonNow); err != nil {
+		t.Fatal(err)
+	}
+	if l := getLesson(t, s, shop, ids["old"]); l.Verdict != "gotWorse" || l.UndoBy != "ada" {
+		t.Errorf("stored %+v", l)
+	}
+	for _, r := range storetest.Rows(t, `SELECT metric, baseline->>'value' FROM lesson_proposals`) {
+		if r[0] != "fixCallsPerIssue" || r[1] != "1.5" {
+			t.Errorf("metric and baseline %v", r)
+		}
 	}
 }

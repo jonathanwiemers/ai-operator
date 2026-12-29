@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -10,8 +11,8 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
-// The views of the Lessons page, as ?view= names them. Without one the list
-// is the one from before the views, which the page still reads.
+// The views of the Lessons page, as ?view= names them. Without one the answer
+// is that of the results.
 const (
 	lessonsDecide  = "decide"
 	lessonsResults = "results"
@@ -20,10 +21,8 @@ const (
 // lessonPageQuery is which proposals GET /api/v1/lessons was asked for.
 type lessonPageQuery struct {
 	view string
-	// before is the cursor of the list without a view, after the one of the
-	// results.
-	before int64
-	after  store.LessonCursor
+	// after is the cursor of the results.
+	after store.LessonCursor
 	// wanted is the proposal the results go on to, 0 for none.
 	wanted int64
 }
@@ -32,15 +31,9 @@ type lessonPageQuery struct {
 // with them.
 func readLessonPage(q url.Values) (p lessonPageQuery, problem string) {
 	const badCursor = "before must be the older cursor of a page"
-	p.view = q.Get("view")
+	p.view = cmp.Or(q.Get("view"), lessonsResults)
 	before, ok := q.Get("before"), true
 	switch p.view {
-	case "":
-		if before != "" {
-			if p.before, ok = positiveID(before); !ok {
-				return p, badCursor
-			}
-		}
 	case lessonsDecide:
 		if before != "" {
 			return p, "the view decide has one page"
@@ -83,28 +76,13 @@ func parseLessonCursor(s string) (store.LessonCursor, bool) {
 // read reads the page of the projects' proposals and its older cursor, ""
 // at the end.
 func (p lessonPageQuery) read(ctx context.Context, st lessonReader, projects []store.ProjectKey) ([]store.Lesson, string, error) {
-	if p.view == lessonsResults {
-		found, older, err := st.LessonResults(ctx, projects, p.after, p.wanted, lessonPage)
-		if err != nil || older == nil {
-			return found, "", err
-		}
-		return found, lessonCursor(*older), nil
+	if p.view == lessonsDecide {
+		open, err := st.OpenLessons(ctx, projects)
+		return open, "", err
 	}
-	var open []store.Lesson
-	if p.before == 0 {
-		var err error
-		if open, err = st.OpenLessons(ctx, projects); err != nil || p.view == lessonsDecide {
-			return open, "", err
-		}
+	found, older, err := st.LessonResults(ctx, projects, p.after, p.wanted, lessonPage)
+	if err != nil || older == nil {
+		return found, "", err
 	}
-	decided, err := st.DecidedLessons(ctx, projects, p.before, lessonPage+1)
-	if err != nil {
-		return nil, "", err
-	}
-	older := ""
-	if len(decided) > lessonPage {
-		decided = decided[:lessonPage]
-		older = strconv.FormatInt(decided[lessonPage-1].ID, 10)
-	}
-	return append(open, decided...), older, nil
+	return found, lessonCursor(*older), nil
 }

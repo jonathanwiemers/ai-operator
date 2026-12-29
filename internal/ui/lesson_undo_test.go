@@ -23,7 +23,7 @@ const worseCounts = `{"unit": "issues", "before": {"cases": 23, "total": 235, "d
 func (e *acceptEnv) worseLesson(t *testing.T, in store.ProjectKey, edit func(*store.Lesson)) int64 {
 	t.Helper()
 	id := addLesson(t, e.db, edit)
-	if _, err := e.db.AcceptLesson(t.Context(), shopKey[0], id, "bob", nil, time.Now()); err != nil {
+	if _, err := e.db.AcceptLesson(t.Context(), shopKey[0], id, "bob", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.db.SetLessonIssue(t.Context(), shopKey[0], id, store.LessonIssue{URL: "https://gitlab.example/x/-/issues/7", Project: in, IID: 7}); err != nil {

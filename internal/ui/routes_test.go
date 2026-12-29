@@ -172,11 +172,6 @@ func (f *storeSpy) OpenLessons(_ context.Context, projects []store.ProjectKey) (
 	return nil, nil
 }
 
-func (f *storeSpy) DecidedLessons(_ context.Context, projects []store.ProjectKey, _ int64, _ int) ([]store.Lesson, error) {
-	f.ask(projects...)
-	return nil, nil
-}
-
 func (f *storeSpy) LessonResults(_ context.Context, projects []store.ProjectKey, _ store.LessonCursor, _ int64, _ int) ([]store.Lesson, *store.LessonCursor, error) {
 	f.ask(projects...)
 	return nil, nil, nil
@@ -202,16 +197,6 @@ func (f *storeSpy) LessonMarked(context.Context, []int64) (map[int64][]store.Les
 func (f *storeSpy) LessonRunCosts(_ context.Context, since map[store.ProjectKey]time.Time) (map[store.ProjectKey]float64, error) {
 	f.ask(slices.Collect(maps.Keys(since))...)
 	return nil, nil
-}
-
-func (f *storeSpy) LessonLanded(_ context.Context, p store.ProjectKey, _ int64, _ time.Time) (*time.Time, error) {
-	f.ask(p)
-	return nil, nil
-}
-
-func (f *storeSpy) LessonFigure(_ context.Context, p store.ProjectKey, _ string, _, _, _ time.Time) (store.LessonFigure, error) {
-	f.ask(p)
-	return store.LessonFigure{}, nil
 }
 
 // secretObjects are the project ns/p with a milestone, an issue task, a plan

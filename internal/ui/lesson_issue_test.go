@@ -57,12 +57,11 @@ Check that the merge request makes the accepted change above and nothing else. A
 	}
 
 	// Without jobs the weekly runs look for the problem, or for the title of a
-	// proposal from before the problem. No text names the old metric.
+	// proposal from before the problem.
 	l.Jobs = nil
 	for _, shown := range []string{"The checks fail.", "Lesson 7"} {
 		_, got = lessonIssueText(l, lessonWeb, lessonDesk)
-		if want := "## How the effect is measured\n\nLater weekly lessons runs look for the same problem:\n\n> " + shown + "\n\n## Evidence\n"; !strings.Contains(got, want) ||
-			strings.Contains(got, l.Metric) {
+		if want := "## How the effect is measured\n\nLater weekly lessons runs look for the same problem:\n\n> " + shown + "\n\n## Evidence\n"; !strings.Contains(got, want) {
 			t.Errorf("without jobs\n%s\nwant\n%s", got, want)
 		}
 		l.Problem = ""

@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -23,7 +22,7 @@ var (
 
 func lesson(p store.ProjectKey, title string, at time.Time) store.Lesson {
 	return store.Lesson{Namespace: p.Namespace, Project: p.Name, Run: "run-1", CreatedAt: at, Title: title, Target: "repo",
-		Change: "Run gofmt.", Metric: "fixCallsPerIssue", ExpiresAt: at.Add(365 * 24 * time.Hour)}
+		Change: "Run gofmt.", ExpiresAt: at.Add(365 * 24 * time.Hour)}
 }
 
 // addLessons inserts a proposal per title, created at at, and returns their
@@ -136,16 +135,15 @@ func TestLessonDecisions(t *testing.T) {
 	issue := store.LessonIssue{URL: "https://gitlab.example/x/-/issues/9", Project: store.ProjectKey{Namespace: "ops", Name: "operator"}, IID: 9}
 
 	wantErr(t, "issue of an open one", s.SetLessonIssue(ctx, shop, a, issue), store.ErrLessonDecided)
-	_, err := s.AcceptLesson(ctx, blog, a, "ada", nil, lessonNow)
+	_, err := s.AcceptLesson(ctx, blog, a, "ada", lessonNow)
 	wantErr(t, "accept in another project", err, store.ErrNotFound)
 	wantErr(t, "dismiss in another project", s.DismissLesson(ctx, blog, a, "ada", "", lessonNow), store.ErrNotFound)
 
-	claim, err := s.AcceptLesson(ctx, shop, a, "ada", json.RawMessage(`{"value": 1.5}`), lessonNow)
-	if err != nil || claim.State != store.LessonAccepted || claim.DecidedBy != "ada" || !claim.DecidedAt.Equal(lessonNow) ||
-		string(claim.Baseline) != `{"value": 1.5}` {
+	claim, err := s.AcceptLesson(ctx, shop, a, "ada", lessonNow)
+	if err != nil || claim.State != store.LessonAccepted || claim.DecidedBy != "ada" || !claim.DecidedAt.Equal(lessonNow) {
 		t.Fatalf("AcceptLesson = %+v, %v", claim, err)
 	}
-	_, err = s.AcceptLesson(ctx, shop, a, "bob", nil, lessonNow.Add(time.Minute))
+	_, err = s.AcceptLesson(ctx, shop, a, "bob", lessonNow.Add(time.Minute))
 	wantErr(t, "accept within a minute", err, store.ErrLessonDecided)
 	wantErr(t, "dismiss a claim", s.DismissLesson(ctx, shop, a, "bob", "", lessonNow), store.ErrLessonDecided)
 
@@ -154,13 +152,13 @@ func TestLessonDecisions(t *testing.T) {
 	if err := s.ReopenLesson(ctx, claim); err != nil {
 		t.Fatal(err)
 	}
-	if l := getLesson(t, s, shop, a); l.State != store.LessonOpen || l.DecidedBy != "" || l.DecidedAt != nil || l.Baseline != nil {
+	if l := getLesson(t, s, shop, a); l.State != store.LessonOpen || l.DecidedBy != "" || l.DecidedAt != nil {
 		t.Errorf("reopened = %+v", l)
 	}
-	if claim, err = s.AcceptLesson(ctx, shop, a, "ada", nil, lessonNow); err != nil || claim.Baseline != nil {
+	if claim, err = s.AcceptLesson(ctx, shop, a, "ada", lessonNow); err != nil {
 		t.Fatalf("AcceptLesson after reopen = %+v, %v", claim, err)
 	}
-	second, err := s.AcceptLesson(ctx, shop, a, "bob", nil, lessonNow.Add(61*time.Second))
+	second, err := s.AcceptLesson(ctx, shop, a, "bob", lessonNow.Add(61*time.Second))
 	if err != nil || second.DecidedBy != "bob" {
 		t.Fatalf("repeated accept = %+v, %v", second, err)
 	}
@@ -174,7 +172,7 @@ func TestLessonDecisions(t *testing.T) {
 	}
 	wantErr(t, "second issue", s.SetLessonIssue(ctx, shop, a, issue), store.ErrLessonDecided)
 	wantErr(t, "reopen with an issue", s.ReopenLesson(ctx, second), store.ErrLessonDecided)
-	_, err = s.AcceptLesson(ctx, shop, a, "ada", nil, lessonNow.Add(time.Hour))
+	_, err = s.AcceptLesson(ctx, shop, a, "ada", lessonNow.Add(time.Hour))
 	wantErr(t, "accept with an issue", err, store.ErrLessonDecided)
 
 	if err := s.DismissLesson(ctx, shop, d, "ada", "not worth it", lessonNow); err != nil {
@@ -184,7 +182,7 @@ func TestLessonDecisions(t *testing.T) {
 		t.Errorf("dismissed = %+v", l)
 	}
 	wantErr(t, "dismiss twice", s.DismissLesson(ctx, shop, d, "bob", "", lessonNow), store.ErrLessonDecided)
-	_, err = s.AcceptLesson(ctx, shop, d, "bob", nil, lessonNow.Add(time.Hour))
+	_, err = s.AcceptLesson(ctx, shop, d, "bob", lessonNow.Add(time.Hour))
 	wantErr(t, "accept a dismissed one", err, store.ErrLessonDecided)
 }
 
@@ -198,7 +196,7 @@ func TestAcceptLessonConcurrently(t *testing.T) {
 		errs := make([]error, 8)
 		var wg sync.WaitGroup
 		for i := range errs {
-			wg.Go(func() { _, errs[i] = s.AcceptLesson(t.Context(), shop, id, fmt.Sprint(i), nil, now) })
+			wg.Go(func() { _, errs[i] = s.AcceptLesson(t.Context(), shop, id, fmt.Sprint(i), now) })
 		}
 		wg.Wait()
 		won := 0
@@ -219,7 +217,7 @@ func TestAcceptLessonConcurrently(t *testing.T) {
 // verdict that allows an undo.
 func gotWorse(t *testing.T, s *store.Store, id int64) {
 	t.Helper()
-	if _, err := s.AcceptLesson(t.Context(), shop, id, "ada", nil, lessonNow); err != nil {
+	if _, err := s.AcceptLesson(t.Context(), shop, id, "ada", lessonNow); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetLessonIssue(t.Context(), shop, id, store.LessonIssue{URL: "https://gitlab.example/i/1", Project: shop, IID: 1}); err != nil {
@@ -323,7 +321,7 @@ func TestSettleLessons(t *testing.T) {
 	ids := addLessons(t, s, shop, lessonNow.Add(-29*day), "day29", "accepted", "dismissed")
 	foreign := addLessons(t, s, blog, lessonNow.Add(-40*day), "foreign")["foreign"]
 	exec(t, s.Pool(), "DELETE FROM history_events") // the proposed ones
-	if _, err := s.AcceptLesson(ctx, shop, ids["accepted"], "ada", nil, lessonNow.Add(-2*time.Hour)); err != nil {
+	if _, err := s.AcceptLesson(ctx, shop, ids["accepted"], "ada", lessonNow.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DismissLesson(ctx, shop, ids["dismissed"], "bob", "no", lessonNow.Add(-time.Hour)); err != nil {
@@ -353,7 +351,7 @@ func TestSettleLessons(t *testing.T) {
 	if l := getLesson(t, s, blog, foreign); l.State != store.LessonOpen {
 		t.Errorf("another project's proposal is %s, want open", l.State)
 	}
-	_, err := s.AcceptLesson(ctx, shop, old, "ada", nil, lessonNow)
+	_, err := s.AcceptLesson(ctx, shop, old, "ada", lessonNow)
 	wantErr(t, "accept an expired one", err, store.ErrLessonDecided)
 
 	evs, err := s.Stream(ctx, store.StreamQuery{Projects: []store.ProjectKey{shop}})
@@ -388,41 +386,21 @@ func TestSettleLessons(t *testing.T) {
 	}
 }
 
-func TestLessonLists(t *testing.T) {
+func TestOpenLessons(t *testing.T) {
 	s := storetest.New(t)
 	ctx := t.Context()
-	both := []store.ProjectKey{shop, blog}
-	var all []string
-	for i := range 23 {
-		all = append(all, fmt.Sprintf("t%02d", i))
+	ids := addLessons(t, s, shop, lessonNow, "dismissed", "older", "open")
+	if err := s.DismissLesson(ctx, shop, ids["dismissed"], "ada", "", lessonNow); err != nil {
+		t.Fatal(err)
 	}
-	for _, id := range addLessons(t, s, shop, lessonNow, all...) {
-		if err := s.DismissLesson(ctx, shop, id, "ada", "", lessonNow); err != nil {
-			t.Fatal(err)
-		}
-	}
-	addLessons(t, s, shop, lessonNow, "open")
 	addLessons(t, s, blog, lessonNow, "blog open")
-	slices.Reverse(all)
-
-	first, err := s.DecidedLessons(ctx, both, 0, 0)
-	if err != nil || !slices.Equal(titles(first), all[:20]) {
-		t.Fatalf("first page = %v, %v", titles(first), err)
-	}
-	rest, err := s.DecidedLessons(ctx, both, first[19].ID, 1000)
-	if err != nil || !slices.Equal(titles(rest), all[20:]) {
-		t.Errorf("second page = %v, %v", titles(rest), err)
-	}
 	for _, c := range []struct {
 		projects []store.ProjectKey
 		want     []string
-	}{{both, []string{"blog open", "open"}}, {[]store.ProjectKey{blog}, []string{"blog open"}}, {nil, nil}} {
+	}{{[]store.ProjectKey{shop, blog}, []string{"blog open", "open", "older"}}, {[]store.ProjectKey{blog}, []string{"blog open"}}, {nil, nil}} {
 		if got, err := s.OpenLessons(ctx, c.projects); err != nil || !slices.Equal(titles(got), c.want) {
 			t.Errorf("OpenLessons(%v) = %v, %v, want %v", c.projects, titles(got), err, c.want)
 		}
-	}
-	if got, err := s.DecidedLessons(ctx, []store.ProjectKey{blog}, 0, 5); err != nil || len(got) != 0 {
-		t.Errorf("DecidedLessons of blog = %v, %v", titles(got), err)
 	}
 }
 
@@ -495,8 +473,8 @@ func TestLessonResultsMigration(t *testing.T) {
 		if l.Title == "jobs" {
 			want = []string{"web:check", "check"}
 		}
-		if !reflect.DeepEqual(l.Jobs, want) || l.Problem != "" || l.Metric != "fixCallsPerIssue" {
-			t.Errorf("%s: jobs %q, problem %q, metric %q, want jobs %q", l.Title, l.Jobs, l.Problem, l.Metric, want)
+		if !reflect.DeepEqual(l.Jobs, want) || l.Problem != "" {
+			t.Errorf("%s: jobs %q, problem %q, want jobs %q", l.Title, l.Jobs, l.Problem, want)
 		}
 	}
 	// The new default: a proposal needs no metric any more.
@@ -517,14 +495,14 @@ func TestLessonGrants(t *testing.T) {
 	}
 	ids := addLessons(t, s, shop, lessonNow, "a", "d")
 
-	claim, err := reader.AcceptLesson(ctx, shop, ids["a"], "ada", json.RawMessage(`{}`), lessonNow)
+	claim, err := reader.AcceptLesson(ctx, shop, ids["a"], "ada", lessonNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := reader.ReopenLesson(ctx, claim); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reader.AcceptLesson(ctx, shop, ids["a"], "ada", nil, lessonNow); err != nil {
+	if _, err := reader.AcceptLesson(ctx, shop, ids["a"], "ada", lessonNow); err != nil {
 		t.Fatal(err)
 	}
 	if err := reader.SetLessonIssue(ctx, shop, ids["a"], store.LessonIssue{URL: "https://gitlab.example/i/1", Project: shop, IID: 1}); err != nil {
@@ -548,7 +526,7 @@ func TestLessonGrants(t *testing.T) {
 	}
 
 	for _, col := range []string{"id", "namespace", "project", "run", "created_at", "title", "target", "files", "change", "why",
-		"evidence", "metric", "expires_at", "problem", "jobs", "landed_at", "live_at", "checked_at", "final_at", "verdict", "counts"} {
+		"evidence", "metric", "baseline", "expires_at", "problem", "jobs", "landed_at", "live_at", "checked_at", "final_at", "verdict", "counts"} {
 		mustFail(t, reader.Pool(), "reader changes "+col, "UPDATE lesson_proposals SET "+col+" = "+col)
 	}
 	mustFail(t, reader.Pool(), "reader inserts", insertLesson)

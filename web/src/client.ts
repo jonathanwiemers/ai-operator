@@ -315,6 +315,11 @@ type LessonRef = { namespace: string; project: string; id: number }
 export function acceptLesson(l: LessonRef): Promise<LessonAccepted> {
   return post<LessonAccepted>(`${projectPath(l.namespace, l.project)}/lessons/${l.id}/accept`, {})
 }
+// undoLesson: POST .../{id}/undo opens the issue that takes back a lesson that
+// got worse; refused like an accept.
+export function undoLesson(l: LessonRef): Promise<LessonAccepted> {
+  return post<LessonAccepted>(`${projectPath(l.namespace, l.project)}/lessons/${l.id}/undo`, {})
+}
 export function dismissLesson(l: LessonRef, reason: string): Promise<unknown> {
   return post<unknown>(`${projectPath(l.namespace, l.project)}/lessons/${l.id}/dismiss`, reason ? { reason } : {})
 }
