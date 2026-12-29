@@ -525,7 +525,7 @@ T1, C2a and C2d can be built in parallel; plan each PR's split before coding.
   pin files, force per-run directories). rustup ships next to mise, because
   mise's rust backend ignores `rust-toolchain.toml` by default.
 - C2a: an event key wakes the pilot once for good (also after it ended and
-  came back), which bounds flapping; a pilot created in a poll hears of
+  came back), which bounds flapping, except after an owner's pause; a pilot created in a poll hears of
   events from the next poll.
 - C2b: a proposal that cannot be recorded (ten waiting) still marks its
   event assessed; the assessment says so. Owners are resolved by username

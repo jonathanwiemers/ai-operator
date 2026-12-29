@@ -137,6 +137,11 @@ func TestProblemReportShowsResultsAndProgress(t *testing.T) {
 	if p := triesOf(st, pilot, task(over)).report(42).Progress; p == nil || p.Text != "It waits until an owner ends the pause." {
 		t.Errorf("an owner's pause: %+v", p)
 	}
+	red := triesOf(st, pilot, task(over))
+	red.redIssue = 42
+	if p := red.report(42).Progress; p == nil || p.Text == "It waits until an owner ends the pause." {
+		t.Errorf("a red default branch does not wait for it: %+v", p)
+	}
 
 	at := metav1.NewTime(now)
 	st.Status.Problems[0].HandedOverAt = &at

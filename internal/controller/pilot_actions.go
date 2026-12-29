@@ -105,6 +105,10 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 	opened := slices.Clone(ps.OpenedIssues)
 	fromChat := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID == 0 })
 	fromRuns := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID != 0 })
+	fromRuns, later, dropped := inOwnersPause(st, coord, fromRuns)
+	for _, p := range dropped {
+		log.FromContext(ctx).Info("the pilot's assessment is dropped: an owner's pause is on, it looks again after it", "task", coord.Name, "source", p.Source)
+	}
 	steps, err := r.ownTierSteps(ctx, gl, spec, fromRuns)
 	if err != nil {
 		return "", err // tried again on the next poll
@@ -188,7 +192,7 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 		last = q.ID
 	}
 	if err := r.patchProposals(ctx, coord, func(ps *aiv1.PilotStatus) {
-		ps.Proposed, ps.Accepted, ps.LastChatAccepted = nil, append(ps.Accepted, chat...), max(ps.LastChatAccepted, mark)
+		ps.Proposed, ps.Accepted, ps.LastChatAccepted = later, append(ps.Accepted, chat...), max(ps.LastChatAccepted, mark)
 		if tries != nil {
 			ps.Accepted, ps.Tries = append(ps.Accepted, own...), tries
 		}
@@ -631,6 +635,9 @@ func (r *AgentProjectReconciler) runAccepted(ctx context.Context, gl gitlab.API,
 	for i, p := range accepted {
 		errs[i] = r.checkAccepted(ctx, gl, project, spec, st, coord, tasks, &opened, p.Actions, p.AcceptedBy)
 		for j := range p.Actions {
+			if why := refuseInOwnersPause(st, st.Status.Autopilot, p, p.Actions[j]); errs[i][j] == nil && p.AcceptedBy == "" && why != "" {
+				errs[i][j] = errors.New(why) // paused since it was chosen
+			}
 			errs[i][j] = cmp.Or(errs[i][j], withoutTier(p, j, errs[i]))
 		}
 	}

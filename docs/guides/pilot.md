@@ -195,6 +195,8 @@ prompts is [taken when nobody answers](when-you-are-needed.md#answers-taken-with
 These always wait for you:
 
 - skipping an issue, pausing, and resuming any other pause;
+- what you ask for in a comment while you have [paused](pauses.md#owner) the
+  milestone or queue: the pilot asks back before it starts work;
 - the ways out of a [`stuck` pause](pauses.md#stuck): unskip an issue, start
   one anyway, or mark a skipped one done;
 - standing rules, spec changes, and passing your words to an implementer.

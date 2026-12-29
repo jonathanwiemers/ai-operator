@@ -385,9 +385,13 @@ func (ph issuePhases) questions(ctx context.Context, is gitlab.Issue, task *aiv1
 	return ph.r.syncQuestions(ctx, ph.gl, ph.spec, st, task, ph.pilotOver(is), ph.notWorkedOn(is))
 }
 
+// duringOwnersPause is what notWorkedOn says during an owner's pause.
+const duringOwnersPause = "an owner's pause is on"
+
 // notWorkedOn is why the operator starts no work on the issue by itself: it was
-// skipped, it left the loose issues queue, or it waits for its turn there or on
-// autopilot. "" when it is worked on, or in no queue.
+// skipped, it left the loose issues queue, it waits for its turn there or on
+// autopilot, or an owner paused either (not for the fix of a red default
+// branch). "" when it is worked on, or in no queue.
 func (p *projectPoll) notWorkedOn(is gitlab.Issue) string {
 	of := func(st *aiv1.AgentTask, on bool) string {
 		if st == nil || st.Status.Autopilot == nil {
@@ -406,6 +410,8 @@ func (p *projectPoll) notWorkedOn(is gitlab.Issue) string {
 				return "the issue left the queue"
 			case it.State == aiv1.AutopilotItemPending && on:
 				return "the issue waits for its turn"
+			case is.IID != p.mainRed && ownerPaused(st.Status.Autopilot):
+				return duringOwnersPause
 			}
 		}
 		return ""

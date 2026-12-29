@@ -17,7 +17,8 @@ import (
 // handOver is why problem e is handed over to the owners as of now, "" while
 // the operator or its pilot works on it: the first true reason. Everything
 // else reads what it decided from the entry. A hand-over stays until an owner
-// acts or the problem ends; only a new timed answer takes it back. A reason
+// acts or the problem ends; only a new timed answer takes it back, and an
+// owner's pause that began before they were told. A reason
 // whose cause is not newer than the owner's last action does not count again.
 func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	ap := p.st.Status.Autopilot
@@ -25,9 +26,11 @@ func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	switch {
 	case slices.ContainsFunc(prompts, problem.AnswerAhead):
 		return ""
+	case e.NoteURL == "" && ownerPaused(ap) && !p.isRed(e.IssueIID):
+		return "" // not told yet: the pilot looks again after the pause
 	case e.HandedOverAt != nil:
 		return e.HandedOverFor
-	case e.LeftByOwner, ap.Phase == aiv1.AutopilotPaused && ap.PauseKind == aiv1.PauseOwner && !p.isRed(e.IssueIID):
+	case e.LeftByOwner, ownerPaused(ap) && !p.isRed(e.IssueIID):
 		return ""
 	case e.Kind == string(aiv1.PauseMainRed) && !p.isRed(e.IssueIID) && (p.redElsewhere || p.redOpen()):
 		return "" // it waits for the default branch, whose own entry is handed over

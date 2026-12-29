@@ -33,6 +33,7 @@ import (
 // issue IID; nil or no entry: status only). ps is the pilot's status: a problem
 // with tries is a new event after each of them, once it had its effect and did
 // not help (tryOver), and says what was tried; until then it is no event.
+// Of these, wakePilot leaves out what waits for the end of an owner's pause.
 func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUntil time.Time, st *aiv1.AgentTask, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, lane bool,
 	stalls map[int64]stallEvidence, ps *aiv1.PilotStatus, now time.Time) []aiv1.PilotEvent {
 	if ps == nil {
@@ -363,9 +364,11 @@ const maxPilotEvents = 100
 
 // wakePilot hands the events the pilot has not had yet to it, with a run
 // request. It remembers every key it handed over, also after the event
-// ended: an event that comes back with the same key (a label toggled, a
-// pause resumed and set again) wakes nobody, so nobody can run up pods by
-// flapping a label. A new head, reason, try or owner's action is a new key.
+// ended: an event that comes back with the same key (a label toggled) wakes
+// nobody, so nobody can run up pods by flapping a label. A new head, reason,
+// try or owner's action is a new key. During an owner's pause, what waits for
+// its end (waitsForOwnersPause) wakes nobody, and all such keys are forgotten,
+// also of events that the pause hides: they are new after it.
 // A new event gets the similar past cases (addPastCases); st and tasks are as
 // for pilotEvents.
 func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.AgentTask, events []aiv1.PilotEvent, tasks map[int64]*aiv1.AgentTask) error {
@@ -378,6 +381,13 @@ func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.
 		had = coord.Status.Pilot.Events
 	}
 	src, observed := &coord.Spec.Source, coord.Status.Run.ObservedRunRequest
+	handed := len(src.PilotEvents)
+	waits := func(ev aiv1.PilotEvent) bool { return waitsForOwnersPause(st, ev.Key, ev.IssueIID) }
+	kept := slices.DeleteFunc(slices.Clone(had), func(k string) bool { return waitsForOwnersPause(st, k, keyIssue(k)) })
+	events = slices.DeleteFunc(slices.Clone(events), waits)
+	src.PilotEvents = slices.DeleteFunc(slices.Clone(src.PilotEvents), func(ev aiv1.PilotEvent) bool {
+		return ev.Request <= observed && waits(ev) // one it still looks at stays
+	})
 	var keys []string
 	var fresh []aiv1.PilotEvent
 	for _, ev := range events {
@@ -396,7 +406,7 @@ func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.
 		}
 	}
 	ended := 0
-	for _, k := range had {
+	for _, k := range kept {
 		if ended < maxPilotEvents && !slices.Contains(keys, k) {
 			keys, ended = append(keys, k), ended+1
 		}
@@ -410,6 +420,8 @@ func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.
 			return e.Request <= observed && slices.Contains(had, e.Key)
 		}), fresh...)
 		log.FromContext(ctx).Info("waking the pilot", "task", coord.Name, "events", len(fresh))
+	}
+	if len(fresh) > 0 || len(src.PilotEvents) != handed {
 		if err := r.Update(ctx, coord); err != nil {
 			return err
 		}

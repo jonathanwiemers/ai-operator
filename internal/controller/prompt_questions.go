@@ -42,7 +42,7 @@ func (r *AgentProjectReconciler) syncQuestions(ctx context.Context, gl gitlab.AP
 	if err := r.showAnswers(ctx, task); err != nil {
 		return err
 	}
-	if err := r.postQuestions(ctx, gl, spec, st, task); err != nil || task.RunPending() {
+	if err := r.postQuestions(ctx, gl, spec, st, task, notWorkedOn == duringOwnersPause); err != nil || task.RunPending() {
 		return err // a requested run supersedes what is open
 	}
 	return r.announceAnswers(ctx, task, spec.Pilot.AnswerAfterOf(), func(p aiv1.Prompt) string {
@@ -50,13 +50,14 @@ func (r *AgentProjectReconciler) syncQuestions(ctx context.Context, gl gitlab.AP
 	})
 }
 
-// postQuestions makes the prompts of syncQuestions.
-func (r *AgentProjectReconciler) postQuestions(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st, task *aiv1.AgentTask) error {
+// postQuestions makes the prompts of syncQuestions. Those of an owner's pause
+// (paused) mention nobody; the hand-over after it does, if it comes to that.
+func (r *AgentProjectReconciler) postQuestions(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, st, task *aiv1.AgentTask, paused bool) error {
 	run := task.Status.Run
 	if run.LastResult != aiv1.RunResultNeedsInput || task.RunPending() || task.Spec.Issue == nil {
 		return nil
 	}
-	quiet := !spec.Notify.Wants(aiv1.NotifyNeedsInput)
+	quiet := paused || !spec.Notify.Wants(aiv1.NotifyNeedsInput)
 	for i, d := range run.Questions {
 		key := questionKey(run.RunCount, i)
 		if slices.ContainsFunc(task.Status.Prompts, func(p aiv1.Prompt) bool {

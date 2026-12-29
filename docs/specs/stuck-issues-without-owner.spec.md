@@ -39,7 +39,10 @@ retry, a resume, a rebase or a stronger tier. The causes:
   first tier with another engine or model. Never over a model or effort label.
   The raised tier gets at least one try. The budgets stay as they are.
 - **D4, resume.** A held issue with a new push, run or answer, also on the queue
-  and while other issues run. An owner's own pause stays theirs.
+  and while other issues run. An owner's own pause stays theirs: until they end
+  it, the pilot is not woken, no timed answer is taken and nobody is asked,
+  except for a red or flaky default branch and a run that hangs. Afterwards it
+  looks at each problem anew.
 - **D5, one problem, one question.** A `stuck` pause made only of held issues
   raises no event of its own. Only with `escalateAfter: "0"`, which hands
   nothing over, is it assessed once it has not changed for `stuckAfter`.
@@ -74,5 +77,8 @@ an owner to hand them over.
 - **The card keeps the actions, folded (R5).** The draft showed no way to act
   while the operator works. An owner who knows better still needs one, so the
   actions are one click away.
+- **An owner's pause that was on already (D4).** A fix assessed during the pause
+  still ran, since nothing had changed. As a question instead it was lost when
+  they resumed, so the pilot now waits for the end of the pause.
 - **The queue's pilot status (R1).** The queue's reconcile did not pass its
   pilot on, which hid that it manages. Found by the test for D4.

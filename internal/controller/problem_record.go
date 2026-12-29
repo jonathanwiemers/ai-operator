@@ -176,7 +176,7 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 			e.LeftByOwner = false
 		}
 		news := known && (h != e.ProgressHash || e.Kind != was.Kind)
-		if h != e.ProgressHash || p.moves(iid) {
+		if h != e.ProgressHash || p.moves(iid) || p.waitsForOwner(e) {
 			e.ProgressHash, e.LastProgressAt = h, p.now
 		}
 		answered := p.answers(&e)
@@ -190,6 +190,12 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 		out = append(out, e)
 	}
 	return out
+}
+
+// waitsForOwner reports whether e waits in an owner's pause, which is no time
+// without progress. Once in 10 minutes will do: each is a status write.
+func (p problemRecord) waitsForOwner(e aiv1.ProblemStatus) bool {
+	return ownerPaused(p.st.Status.Autopilot) && !p.isRed(e.IssueIID) && p.now.Sub(e.LastProgressAt.Time) >= 10*time.Minute
 }
 
 // open are the issues with a problem, 0 for the milestone or queue: what

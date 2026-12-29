@@ -174,7 +174,8 @@ func (l problemTries) progress(e aiv1.ProblemStatus) *ProblemProgress {
 		p.Text, p.Since = "A new run works on it: "+t.Status.Run.CurrentStep, at(t.Status.Run.CurrentStepSince)
 	case t != nil && t.RunPending():
 		p.Text = "A new run starts."
-	case ap != nil && ap.Phase == aiv1.AutopilotPaused && ap.PauseKind == aiv1.PauseOwner:
+	case ap != nil && ap.Phase == aiv1.AutopilotPaused && ap.PauseKind == aiv1.PauseOwner &&
+		(l.redIssue == 0 || e.IssueIID != l.redIssue): // a red default branch goes on
 		p.Text = "It waits until an owner ends the pause."
 	case pilotLooksAt(l.pilot, e):
 		p.Text, p.Since = "The pilot looks for the cause.", at(l.pilot.Status.Run.CurrentStepSince)

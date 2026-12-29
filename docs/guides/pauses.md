@@ -121,8 +121,8 @@ that hold.
 #### `owner`
 
 An owner paused the milestone with `/agent pause` or *Pause* in the Desk.
-Nothing ends it by itself, the pilot does not assess it, and nobody is
-notified.
+Nothing ends it by itself, nobody is notified, the pilot assesses nothing and no
+answer is taken for you. A red or flaky default branch and a hanging run go on.
 
 - `/agent resume`, or *Resume* in the Desk: autopilot continues.
 

@@ -43,9 +43,6 @@ func TestPilotWakesOncePerEvent(t *testing.T) {
 		event func(e *projectEnv)
 		key   string
 	}{
-		{"autopilot pause", func(e *projectEnv) {
-			e.gl.AddNote(e.autopilot().TrackingIssueIID, alice, "/agent pause")
-		}, "pause-"},
 		{"needs input", func(e *projectEnv) { e.gl.SetLabels(2, "agent::needs-input") }, "stuck/2/"},
 		{"infra block", func(e *projectEnv) {
 			e.gl.SetLabels(2, "agent::working")
@@ -125,28 +122,24 @@ func TestPilotWakesAgainForANewHeadOrReason(t *testing.T) {
 
 func TestPilotEventThatComesBackWakesNobody(t *testing.T) {
 	e := newPilotEnv(t)
-	tracking := e.autopilot().TrackingIssueIID
 	e.gl.SetLabels(2, "agent::needs-input")
-	e.gl.AddNote(tracking, alice, "/agent pause")
 	e.reconcile()
 	e.assessed()
 	// Another event's wake-up drops the assessed ones from the spec.
 	e.setMainHealthStatus(aiv1.MainHealthStatus{State: aiv1.MainHealthFlaky, PipelineID: 901})
 	e.reconcile()
 	e.assessed()
-	// Anyone who can comment or label can flap both; that starts no pods.
+	// Anyone who can label can flap it; that starts no pods.
 	for range 3 {
 		e.gl.SetLabels(2, "agent::ready")
-		e.gl.AddNote(tracking, alice, "/agent resume")
 		e.reconcile()
 		e.gl.SetLabels(2, "agent::needs-input")
-		e.gl.AddNote(tracking, alice, "/agent pause")
 		e.reconcile()
 	}
 	if _, req := e.pilotEventKeys(); req != 2 {
 		t.Fatalf("an event that comes back with the same key wakes nobody, got request %d", req)
 	}
-	if got := e.pilot().Status.Pilot.Events; len(got) != 3 {
+	if got := e.pilot().Status.Pilot.Events; len(got) != 2 {
 		t.Fatalf("the keys are remembered: %v", got)
 	}
 }

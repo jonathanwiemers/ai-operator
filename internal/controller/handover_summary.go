@@ -44,7 +44,7 @@ func explainEvents(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks 
 	open := rec.open()
 	var out []aiv1.PilotEvent
 	for _, e := range st.Status.Problems {
-		if e.HandedOverAt == nil {
+		if e.HandedOverAt == nil || rec.handOver(e) == "" { // this poll takes it back
 			continue
 		}
 		had := slices.Clone(ps.Events)

@@ -3299,8 +3299,8 @@ counted tries per problem; more tools are later steps of
   message (its text cut to 4000 bytes). `status.pilot.events` of the
   `Coordinate` task remembers the keys handed over, those that hold first,
   then up to 100 that ended: a key wakes the pilot once, also when its event
-  ends and comes back (a label or a pause flapped), so nobody can run up
-  pods that way; a new head, a new reason or a
+  ends and comes back (a label flapped), so nobody can run up pods that
+  way; an owner's pause forgets the keys that wait for its end; a new head, a new reason or a
   [failed try](#looking-again-after-a-try) is a new key. A key still in
   the spec is not handed over again, in case the status patch failed after
   the update, and an assessed event leaves the spec only once the status

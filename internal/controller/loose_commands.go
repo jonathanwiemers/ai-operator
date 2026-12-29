@@ -96,7 +96,7 @@ func (a *autopilot) loosePilotCommands(ctx context.Context) error {
 		if c.Seq <= a.ap.LastPilotCommand {
 			continue
 		}
-		if refused, err := a.refusedOwnResume(ctx, a.pilotTask, c); err != nil {
+		if refused, err := a.refusedOwn(ctx, a.pilotTask, c); err != nil {
 			return err
 		} else if refused {
 			a.ap.LastPilotCommand = c.Seq

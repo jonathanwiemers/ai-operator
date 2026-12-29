@@ -28,7 +28,8 @@ var countedTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFl
 
 // manage takes the actions the pilot runs on its own out of its runs'
 // proposals: valid, counted tools while their problem has tries left, and a
-// step to a stronger tier (steps: the tiers it may take, by issue); of a
+// step to a stronger tier (steps: the tiers it may take, by issue), but not in
+// an owner's pause (refuseInOwnersPause); of a
 // proposal with its own options, the recommended option when all of it may
 // run, or nothing. One made on a state that is gone still runs while the
 // trouble it is about is the same (sameTrouble). It returns the proposals left
@@ -131,6 +132,9 @@ func ownTry(spec aiv1.AgentProjectSpec, st *aiv1.AgentTask, tasks map[int64]*aiv
 		if err := refuseOwnResume(st, st.Status.Autopilot, tasks, a.IssueIID); err != nil {
 			why = err.Error()
 		}
+	}
+	if why == "" {
+		why = refuseInOwnersPause(st, st.Status.Autopilot, p, a)
 	}
 	return key, why
 }

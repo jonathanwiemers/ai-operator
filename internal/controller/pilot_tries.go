@@ -187,23 +187,29 @@ func refund(ps *aiv1.PilotStatus, accepted []aiv1.PilotProposal, errs [][]error)
 			if k < 0 {
 				continue // the tries started again since
 			}
-			t.Seq, t.LastAt = max(0, t.Seq-1), nil
-			if !slices.Contains(freeTools, a.Tool) {
-				t.Count = max(0, t.Count-1)
-			}
-			if a.Tool == "setTier" {
-				t.TierRaised = false
-				if t.Actions[k].GaveTry {
-					t.Count++
-				}
-			}
-			t.Actions = slices.Delete(slices.Clone(t.Actions), k, k+1)
-			if n := len(t.Actions); n > 0 {
-				t.LastAt = &t.Actions[n-1].At
-			}
-			ps.Tries[p.Problems[j]] = t
+			ps.Tries[p.Problems[j]] = giveBack(t, k)
 		}
 	}
+}
+
+// giveBack takes action k of t, which did not run, back out of it.
+func giveBack(t aiv1.PilotTries, k int) aiv1.PilotTries {
+	did := t.Actions[k]
+	t.Seq, t.LastAt = max(0, t.Seq-1), nil
+	if !slices.Contains(freeTools, did.Tool) {
+		t.Count = max(0, t.Count-1)
+	}
+	if did.Tool == "setTier" {
+		t.TierRaised = false
+		if did.GaveTry {
+			t.Count++
+		}
+	}
+	t.Actions = slices.Delete(slices.Clone(t.Actions), k, k+1)
+	if n := len(t.Actions); n > 0 {
+		t.LastAt = &t.Actions[n-1].At
+	}
+	return t
 }
 
 // restartFailed reports whether a restart of t did not help a run stalled

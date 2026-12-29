@@ -108,9 +108,16 @@ async function trackSizes(page: Page, scope: Locator, width: number): Promise<Ma
 // tall and as large as at 1280 px, its thumb inside at the end of its state,
 // and a row of at least 44 px.
 async function expectSwitchShape(sw: Locator, name: string, wide: Box | undefined) {
-  const track = await box(sw)
-  const thumb = await box(sw.locator("[data-slot='thumb']"))
-  const row = await box(sw.locator("xpath=ancestor::*[@data-slot='root'][1]"))
+  // In one go, as the page may still move between two measurements, and once
+  // the thumb has arrived.
+  const { track, thumb, row } = await sw.evaluate(async (e) => {
+    await Promise.allSettled(e.getAnimations({ subtree: true }).map((a) => a.finished))
+    const rect = (el: Element) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x, y, width, height }
+    }
+    return { track: rect(e), thumb: rect(e.querySelector("[data-slot='thumb']")!), row: rect(e.parentElement!.closest("[data-slot='root']")!) }
+  })
   const on = (await sw.getAttribute('aria-checked')) === 'true'
   const what = `${name} (${on ? 'on' : 'off'}): track ${track.width}×${track.height}, thumb at ${thumb.x - track.x}`
   expect(track.width, `${what}: wider than tall`).toBeGreaterThan(track.height)

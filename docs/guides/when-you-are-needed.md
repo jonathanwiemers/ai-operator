@@ -178,7 +178,8 @@ After the last try, the pilot looks one last time. Then the problem is
 
 ## Answers taken without you
 
-A prompt with a recommended answer does not wait forever. When no owner
+A prompt with a recommended answer does not wait forever, except while you have
+paused the milestone or queue: the time starts again when you resume. When no owner
 answers for [`pilot.answerAfter`](../reference/agentproject.md#specpilot), the
 operator takes the recommended answer. Such a prompt notifies nobody. It says
 so from the start, and you can answer it earlier. In the Desk, in your time

@@ -150,7 +150,7 @@ func (a *autopilot) commands(ctx context.Context) error {
 				continue
 			}
 			by := pilotBy(c.Owner)
-			if refused, err := a.refusedOwnResume(ctx, cmp.Or(coord, a.pilotTask), c); err != nil {
+			if refused, err := a.refusedOwn(ctx, cmp.Or(coord, a.pilotTask), c); err != nil {
 				return err
 			} else if refused {
 				a.ap.LastPilotCommand = c.Seq
