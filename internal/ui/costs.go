@@ -140,8 +140,7 @@ const maxSeriesKeys = 20
 // costReader reads the Costs page's figures: the history store, a fake in
 // tests.
 type costReader interface {
-	CostSeries(ctx context.Context, q store.CostQuery, bucket, group string) ([]store.CostPoint, error)
-	CostBreakdowns(ctx context.Context, q store.CostQuery) (store.CostBreakdowns, error)
+	Costs(ctx context.Context, q store.CostQuery, bucket, group string, month store.CostPeriod) (store.CostReport, error)
 	CostTop(ctx context.Context, q store.CostQuery, n int) (store.CostTop, error)
 	Metrics(ctx context.Context, q store.CostQuery) (store.Metrics, error)
 	PausesInRange(ctx context.Context, q store.CostQuery, bucket string, now time.Time) (store.PauseRange, error)
@@ -421,25 +420,15 @@ func (s *Server) costs(w http.ResponseWriter, r *http.Request) {
 
 // costsView reads p's figures from st.
 func costsView(ctx context.Context, st costReader, p costParams) (CostsView, error) {
-	points, err := st.CostSeries(ctx, p.q, p.bucket, p.group)
-	if err != nil {
-		return CostsView{}, err
-	}
-	b, err := st.CostBreakdowns(ctx, p.q)
-	if err != nil {
-		return CostsView{}, err
-	}
-	// The month's days in one query: the first of last month to today.
+	// The month's days: the first of last month to today.
 	this := firstOfMonth(p.today)
-	mq := p.q
-	mq.From, mq.To = this.AddDate(0, -1, 0), p.today.AddDate(0, 0, 1)
-	days, err := st.CostSeries(ctx, mq, "day", "")
+	b, err := st.Costs(ctx, p.q, p.bucket, p.group, store.CostPeriod{From: this.AddDate(0, -1, 0), To: p.today.AddDate(0, 0, 1)})
 	if err != nil {
 		return CostsView{}, err
 	}
 	month := CostsMonthView{Today: p.today.Day(), Current: []CostPointView{}, Previous: []CostPointView{}}
 	cut := this.Format(time.DateOnly)
-	for _, d := range days {
+	for _, d := range b.Month {
 		pv := CostPointView{Bucket: d.Bucket, Key: d.Key, Totals: d.Totals}
 		if d.Bucket < cut {
 			month.Previous = append(month.Previous, pv)
@@ -450,7 +439,7 @@ func costsView(ctx context.Context, st costReader, p costParams) (CostsView, err
 	return CostsView{
 		Range: p.rng, From: p.first.Format(time.DateOnly), To: p.last.Format(time.DateOnly), Bucket: p.bucket,
 		TZ: p.q.Loc.String(), Group: p.group, Earliest: p.earliest.Format(time.DateOnly),
-		Buckets: bucketStarts(p.first, p.last, p.bucket), Series: foldSeries(points, maxSeriesKeys),
+		Buckets: bucketStarts(p.first, p.last, p.bucket), Series: foldSeries(b.Series, maxSeriesKeys),
 		Totals: b.Totals, Previous: b.Previous, CacheReadShare: b.CacheReadShare, PreviousCacheReadShare: b.PreviousCacheReadShare,
 		StepLines: StepLinesView(b.StepLines), ByProject: breakdownViews(b.ByProject), ByKind: breakdownViews(b.ByKind),
 		ByModel: breakdownViews(b.ByModel), ByEngine: breakdownViews(b.ByEngine), Month: month, ResearchSince: b.ResearchSince,

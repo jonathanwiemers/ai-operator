@@ -165,9 +165,10 @@ func TestCodeInRange(t *testing.T) {
 
 // TestCodeInRangeUsesTimeIndex: the written lines are read through
 // agent_calls_project_at_idx, the merged events and the issues merged in
-// the range through history_events_at_idx, not a scan of the tables.
+// the range through history_events_kind_at_idx, not a scan of the tables.
 func TestCodeInRangeUsesTimeIndex(t *testing.T) {
 	owner := storetest.New(t)
+	fillEvents(t)
 	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}, {Namespace: "agents", Name: "billing"}},
 		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now()}
 	sqls, args := store.CodeQueries(q, "day")
@@ -175,7 +176,7 @@ func TestCodeInRangeUsesTimeIndex(t *testing.T) {
 		t.Fatalf("%d statements", len(sqls))
 	}
 	assertUsesIndex(t, owner.Pool(), sqls[0], args[0], "agent_calls_project_at_idx")
-	assertUsesIndex(t, owner.Pool(), sqls[1], args[1], "history_events_at_idx")
-	assertUsesIndex(t, owner.Pool(), sqls[2], args[2], "history_events_at_idx")
+	assertUsesIndex(t, owner.Pool(), sqls[1], args[1], "history_events_kind_at_idx")
+	assertUsesIndex(t, owner.Pool(), sqls[2], args[2], "history_events_kind_at_idx")
 	assertUsesIndex(t, owner.Pool(), sqls[2], args[2], "history_events_issue_idx")
 }

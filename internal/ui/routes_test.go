@@ -55,14 +55,9 @@ func (f *storeSpy) askedFor() bool {
 	return asked
 }
 
-func (f *storeSpy) CostSeries(_ context.Context, q store.CostQuery, _, _ string) ([]store.CostPoint, error) {
+func (f *storeSpy) Costs(_ context.Context, q store.CostQuery, _, _ string, _ store.CostPeriod) (store.CostReport, error) {
 	f.ask(q.Projects...)
-	return nil, nil
-}
-
-func (f *storeSpy) CostBreakdowns(_ context.Context, q store.CostQuery) (store.CostBreakdowns, error) {
-	f.ask(q.Projects...)
-	return store.CostBreakdowns{}, nil
+	return store.CostReport{}, nil
 }
 
 func (f *storeSpy) CostTop(_ context.Context, q store.CostQuery, _ int) (store.CostTop, error) {

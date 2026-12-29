@@ -80,6 +80,7 @@ const checkoutTasks: Task[] = [
 // GET /projects/team-a/shop: the project with its milestones, newest first.
 export const shopDetail: ProjectDetail = {
   ...shop,
+  ...cost('48.20', 9_120_000),
   milestones: [
     {
       ...cost('9.85', 1_870_000),

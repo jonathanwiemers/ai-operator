@@ -189,13 +189,14 @@ func TestCasesTopCauses(t *testing.T) {
 
 // TestCasesInRangeUsesIndex: every statement reads pilot_cases through its
 // (namespace, project, kind, opened_at) index, and the merged events through
-// the time index.
+// the index by kind and time.
 func TestCasesInRangeUsesIndex(t *testing.T) {
 	owner := storetest.New(t)
+	fillEvents(t)
 	sqls, args := store.CasesQueries(store.CostQuery{Projects: []store.ProjectKey{findingsShop},
 		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now()}, "day")
 	for i, sql := range sqls {
 		assertUsesIndex(t, owner.Pool(), sql, args[i], "pilot_cases_kind_idx")
 	}
-	assertUsesIndex(t, owner.Pool(), sqls[0], args[0], "history_events_at_idx")
+	assertUsesIndex(t, owner.Pool(), sqls[0], args[0], "history_events_kind_at_idx")
 }

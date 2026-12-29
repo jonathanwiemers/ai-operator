@@ -232,6 +232,10 @@ const spendTotals = `coalesce(sum(cost_usd), 0)::float8,
 	count(*) FILTER (WHERE NOT legacy AND token_basis = 0),
 	coalesce(sum(lines_added), 0)::bigint, coalesce(sum(lines_deleted), 0)::bigint`
 
+// spendTotalsNames name the columns of spendTotals, in their order.
+const spendTotalsNames = `cost_usd, unknown_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, calls, subagent_calls,
+	duration_ms, legacy_cost_usd, unmetered_calls, checkpoints, old_basis_calls, lines_added, lines_deleted`
+
 // scanTotals scans the spendTotals columns after the dest columns before
 // them.
 //
@@ -343,31 +347,6 @@ func (s *Store) SpendSince(ctx context.Context, projects []ProjectKey, since tim
 func spendSinceSQL() string {
 	return spendWith(`(namespace, project) IN (SELECT * FROM unnest($1::text[], $2::text[])) AND at >= $3`) +
 		`SELECT ` + spendTotals + ` FROM spend`
-}
-
-// SpendByProject returns the totals of each project's calls (and legacy
-// runs) in one query: the projects list's cost. A project without calls is
-// missing from the map.
-func (s *Store) SpendByProject(ctx context.Context, projects []ProjectKey) (map[ProjectKey]SpendTotals, error) {
-	out := map[ProjectKey]SpendTotals{}
-	if len(projects) == 0 {
-		return out, nil
-	}
-	nss, names := split(projects)
-	with := spendWith(`(namespace, project) IN (SELECT * FROM unnest($1::text[], $2::text[]))`)
-	rows, _ := s.pool.Query(ctx, with+`SELECT namespace, project, `+spendTotals+` FROM spend GROUP BY namespace, project`, nss, names)
-	_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
-		var k ProjectKey
-		t, err := scanTotals(row, &k.Namespace, &k.Name)
-		if err == nil {
-			out[k] = t
-		}
-		return struct{}{}, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 // SpendChildTotals returns the totals of the scope's children at the next
@@ -625,12 +604,13 @@ type StepLines struct {
 }
 
 // stepLinesQuery selects the StepLines columns of the scope's calls.
-var stepLinesQuery = stepLinesSQL("")
+var stepLinesQuery = `SELECT * FROM (` + stepLinesSQL("") + `) l`
 
 // stepLinesSQL selects the StepLines columns of the scope's calls that
-// match filter, conditions on agent_calls' columns, each led by AND.
+// match filter, conditions on agent_calls' columns, each led by AND. It is a
+// subquery that reads scoped.
 func stepLinesSQL(filter string) string {
-	return `, steps AS (
+	return `WITH steps AS (
 		SELECT lines_added + lines_deleted AS lines FROM scoped WHERE kind = 'implement' AND lines_added + lines_deleted > 0` + filter + `
 	)
 	SELECT (SELECT count(*) FROM steps),

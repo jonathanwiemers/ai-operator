@@ -99,16 +99,17 @@ func TestFlowInRange(t *testing.T) {
 }
 
 // TestFlowInRangeUsesTimeIndex: the merged events are read through
-// history_events_at_idx, each issue's first run through
+// history_events_kind_at_idx, each issue's first run through
 // history_events_issue_idx, and its calls through an index of agent_calls
 // by project (on empty tables the planner picks agent_calls_issue_idx or
 // agent_calls_project_at_idx at the same cost), not a scan of the table.
 func TestFlowInRangeUsesTimeIndex(t *testing.T) {
 	owner := storetest.New(t)
+	fillEvents(t)
 	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}, {Namespace: "agents", Name: "billing"}},
 		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now()}
 	sql, args := store.FlowQuery(q, time.Now())
-	assertUsesIndex(t, owner.Pool(), sql, args, "history_events_at_idx")
+	assertUsesIndex(t, owner.Pool(), sql, args, "history_events_kind_at_idx")
 	assertUsesIndex(t, owner.Pool(), sql, args, "history_events_issue_idx")
 	assertUsesIndex(t, owner.Pool(), sql, args, "agent_calls_")
 }

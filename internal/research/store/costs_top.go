@@ -60,7 +60,7 @@ func costTopSQL(q CostQuery, n int) []costStmt {
 }
 
 // CostTop returns q's n most expensive milestones, issues and runs (n is
-// clamped to 1..50), from the same rows as CostSeries: legacy runs count,
+// clamped to 1..50), from the same rows as Costs: legacy runs count,
 // chat and research runs are runs. They rank by known cost, descending,
 // then by their latest call; rows whose cost is all unknown come after the
 // known ones with their UnknownCalls. No projects or no rows give empty

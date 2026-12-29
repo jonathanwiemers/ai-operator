@@ -1318,6 +1318,31 @@ several projects: `Store.SpendSince` (the dashboard's today and 7-day chips)
 and the Metrics page's queries. A store test checks with `EXPLAIN` that the
 plan uses it.
 
+`history_events_kind_at_idx` (kind, at) serves the events of a few kinds in a
+time range:
+
+* every spend query (`spendWith`): the `run.finished` events with a cost and
+  the `checkpoint` events. Without it each of the two reads all events;
+* the Metrics page's merged, `companion.merged`, `autopilot.paused` and
+  `autopilot.resumed` events (`CodeInRange`, `CasesInRange`, `FlowInRange`,
+  `PausesInRange`);
+* the timeline's choice of issues (`TimelineEvents`).
+
+Queries for all events of a project, newest first, use
+`history_events_project_idx`, and those for one issue
+`history_events_issue_idx`. `TestSpendPlansReadEventsByKind` checks on a filled
+table that no spend query scans `history_events` sequentially. The queries by
+kind compare the projects as one string (`namespace || '/' || project`): as a
+row comparison the planner also reads an index by project, which was slower
+over all projects.
+
+`GET /api/v1/costs` (`Store.Costs`) sends one batch of at most four statements:
+the range, the totals of the period before, the month's days and the first
+research call. The range is one statement with a part each for the totals, the
+series and the four breakdowns, so the calls of each period are built once.
+`GET /api/v1/projects` has no cost and runs no database query, because the rail
+loads it on every change; a single project and a task answer with it.
+
 **Spend.** Sums of cost and tokens come from Postgres, never from the
 AgentTasks, so they survive task deletion (`store.Spend`,
 `internal/research/store/spend.go`). A scope (project, milestone, issue,
@@ -4880,7 +4905,7 @@ The view types are generated from Go into the web app (see
 | `GET /api/v1/me` | user name, roles, auth mode |
 | `GET /api/v1/about` | for any logged-in user, no project role needed: `version` (the UI binary's release, `dev` for a local build), `releasesURL` (the self project's GitLab releases page, `""` without `--self-project` or its AgentProject) and `release` (`null` without one): the self project's newest release decision with a version (from `status.releases` and its milestones' `status.autopilot.releases`; `Dropped` and versionless ones skipped; by calendar version, a tie to the later decision) as `version`, `state` and `url` (the GitLab release, `""` until released) |
 | `GET /api/v1/features` | the sections you may see, e.g. `{"features":[{"name":"factory"},{"name":"history"},{"name":"chat"},{"name":"plans"},{"name":"research","write":true,"namespace":"agents"}]}` (`history` with the factory and a research database; `chat` with `ui.chat.writerSecret` and a `chat` grant; `plans` with `ui.chat.writerSecret` and the factory); `write` and `namespace` only with the research write grant and `ui.research.allowCreate`, see [Research rules](../guides/desk.md#research-rules) |
-| `GET /api/v1/projects` | the projects you may see, with task counts per stage and each project's cost: `costUSD`, `costKnown`, `tokens` and `costFrom` as on a single project, summed for all listed projects in one query (`calls`, deleted tasks included; `tasks` without a connected research database or when it fails), without the `spend` breakdown; a project without calls is a known $0 |
+| `GET /api/v1/projects` | the projects you may see, with task counts per stage, without a cost: a single project's answer has it. It runs no database query |
 | `GET /api/v1/milestones` | `{"milestones": […], "history"}`: the milestones of the projects you may see, from their spec tasks and, with the research database (`history: true`), the snapshot of done ones whose tasks are gone. Each row: `namespace`, `project`, `iid`, `title`, `webURL`, `state` (`running`, `paused`, `waiting` for its turn to be planned, `done` (autopilot done or the milestone closed), `planned` without autopilot), `phase` (the autopilot's, lower case), `progress` (`merged` (or skipped, or closed) of `total`, `open`), `followUpsOpen` (leftovers still open), `queuePosition` (from 1, the place in the project's autopilot run order from `milestoneorder.RunOrder`; absent for done milestones, milestones without autopilot and snapshot rows), the cost as in a project (`costUSD`, `costKnown`, `tokens`, `costFrom`; without `spend`), `startedAt`, `doneAt`, `needsYou` (the milestone has an Inbox item) and `stored` (its tasks are gone, the row is the snapshot's). State and progress come from the tasks, spend, start and done times and follow-ups from the snapshot. `?state=` `open` (default: needs you first, then running, then waiting, paused and planned, the oldest start first within each), `done` (the newest done first) or `all` (open, then done); `?limit=` 1–200 (default 50, more is capped); 400 for other values; `?project=<namespace>/<name>` narrows the rows to one project (404 when you may not see it). Without the database, or when it fails, done milestones whose tasks are gone are missing and costs are the tasks' |
 | `GET /api/v1/search?q=` | `{"results": […]}`: the tasks with an issue (Implement, and Coordinate when it has one; not spec tasks) of the projects you may see whose issue matches `q` (trimmed, at least 2 characters, else 400): `#<n>` the issue number, `!<n>` the merge request number, anything else a case-insensitive part of the issue title. Each result: `namespace`, `project`, `task`, `type`, `title`, `issueIID`, `mergeRequestIID` (absent without one) and `createdAt`. At most 20, the newest task first. From the cached tasks: no database, no GitLab call |
 | `GET /api/v1/overview` | The dashboard's summary strip and *Working now* for the projects you may see, from the live tasks: `running`, `paused` and `waiting` (milestones by the states of `/api/v1/milestones`), `needsYou` (the Inbox's count), `spendToday` (since 00:00 UTC) and `spend7d` (today and the 6 days before) as costs (`costUSD`, `costKnown`, `tokens`, `costFrom`), and `history`. Without the research database, or when it fails, the spend fields are absent (unknown, not $0) and `history` is false. `working`: one entry per running implement task (`namespace`, `project`, `issueIID`, `title`, `milestoneIID`, `task`, `since`, when its run started), and one without an issue for a project with an active autopilot, queued work or finishing milestones and nothing running; each carries the project's `next` (`issueIID`, `title`, `milestoneIID`: the first queued implement task in queue order, oldest milestone first, else the next pending issue of the oldest running autopilot), `finishing` (count of done autopilot milestones still open on GitLab, omitted when 0; the Overview card shows *N finishing*), `usageLimits` and `engineUsage`. Sorted by project, the longest running first. No GitLab calls |

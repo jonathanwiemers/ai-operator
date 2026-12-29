@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,12 +62,14 @@ type CodeRange struct {
 
 // codeSQL is CodeInRange's statements in the order it reads them:
 //   - the written lines per project and bucket, on agent_calls_project_at_idx;
-//   - the merged lines per project and bucket, on history_events_at_idx (the
-//     project filter is no condition history_events_project_idx could
-//     serve, as in pausesInRangeSQL);
+//   - the merged lines per project and bucket, on history_events_kind_at_idx (the
+//     projects are compared as one string, as in pausesInRangeSQL);
 //   - per issue merged in the range (its merged events there found on
-//     history_events_at_idx) its merged lines (issue_lines, all its events
-//     on history_events_issue_idx) and the totals of all its calls (spend).
+//     history_events_kind_at_idx) its merged lines (issue_lines, all its
+//     events on history_events_issue_idx) and the totals of all its calls.
+//     The calls are summed per issue before the join: the planner expects a
+//     few dozen issues and calls, so it may join issue_lines with the calls
+//     themselves in a nested loop, millions of pairs for a month.
 func codeSQL(q CostQuery, bucket string) []costStmt {
 	nss, names := split(q.Projects)
 	refs := make([]string, 0, len(q.Projects))
@@ -83,17 +86,19 @@ func codeSQL(q CostQuery, bucket string) []costStmt {
 	merged := `SELECT namespace, project, to_char(date_trunc($4::text, at AT TIME ZONE $5::text), 'YYYY-MM-DD'), ` + eventLineSums + `
 		FROM history_events
 		WHERE at >= $1 AND at < $2 AND kind IN ('merged', 'companion.merged') AND issue_iid > 0
-			AND namespace || '/' || project = ANY($3::text[]) AND expires_at + interval '0 seconds' > now()
+			AND namespace || '/' || project = ANY($3::text[]) AND expires_at > now()
 		GROUP BY 1, 2, 3`
 	// The issues merged in the range, as a condition on the columns
 	// namespace, project and issue_iid for spendWith and issueLinesCTE.
 	inRange := `(namespace, project, issue_iid) IN (SELECT h.namespace, h.project, h.issue_iid FROM history_events h
 		WHERE h.at >= $1 AND h.at < $2 AND h.kind = 'merged' AND h.issue_iid > 0
-			AND h.namespace || '/' || h.project = ANY($3::text[]) AND h.expires_at + interval '0 seconds' > now())`
-	issues := spendWith(inRange) + `, ` + issueLinesCTE(inRange) + `
-		SELECT l.namespace, l.project, l.issue_iid, ` + issueLineColumns("l") + `, ` + spendTotals + `
-		FROM issue_lines l LEFT JOIN spend s
-			ON s.namespace = l.namespace AND s.project = l.project AND s.issue_iid = l.issue_iid AND s.kind <> 'research'
+			AND h.namespace || '/' || h.project = ANY($3::text[]) AND h.expires_at > now())`
+	issues := spendWith(inRange) + `, ` + issueLinesCTE(inRange) + `, issue_spend (namespace, project, issue_iid, ` + spendTotalsNames + `) AS MATERIALIZED (
+			SELECT namespace, project, issue_iid, ` + spendTotals + ` FROM spend WHERE kind <> 'research' GROUP BY 1, 2, 3
+		)
+		SELECT l.namespace, l.project, l.issue_iid, ` + issueLineColumns("l") + `, ` + resummedSpendTotals + `
+		FROM issue_lines l LEFT JOIN issue_spend s
+			ON s.namespace = l.namespace AND s.project = l.project AND s.issue_iid = l.issue_iid
 		GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 		ORDER BY 1, 2, 3`
 	return []costStmt{
@@ -104,7 +109,7 @@ func codeSQL(q CostQuery, bucket string) []costStmt {
 }
 
 // CodeInRange returns the written and merged lines of q's projects in
-// [q.From, q.To) per bucket (day, week or month, in q.Loc, as CostSeries
+// [q.From, q.To) per bucket (day, week or month, in q.Loc, as Costs
 // buckets), in total and per project, with the cost per 100 merged
 // production lines of the issues merged in the range. q's kinds and engine
 // do not apply, research calls never count. No projects give zeros and
@@ -250,3 +255,18 @@ func (l MergedLines) plus(u MergedLines) MergedLines {
 	return MergedLines{Production: l.Production.plus(u.Production), Tests: l.Tests.plus(u.Tests), Docs: l.Docs.plus(u.Docs),
 		Generated: l.Generated.plus(u.Generated), Partial: l.Partial || u.Partial}
 }
+
+// resummedSpendTotals are the columns of spendTotals over rows that already
+// carry them by spendTotalsNames, 0 where a row has none.
+var resummedSpendTotals = func() string {
+	var cols []string
+	for name := range strings.SplitSeq(spendTotalsNames, ",") {
+		name = strings.TrimSpace(name)
+		typ := "bigint"
+		if strings.HasSuffix(name, "cost_usd") {
+			typ = "float8"
+		}
+		cols = append(cols, "coalesce(sum(s."+name+"), 0)::"+typ)
+	}
+	return strings.Join(cols, ", ")
+}()

@@ -63,9 +63,9 @@ const maxCaseCauses = 10
 
 // casesSQL is CasesInRange's statements: totals, buckets, kinds, causes. The
 // cases are read on pilot_cases_kind_idx, the merged events on
-// history_events_at_idx (the project filter is no condition
-// history_events_project_idx could serve, as in pausesInRangeSQL). A
-// fingerprint covers the kind, so grouping by both splits no cause.
+// history_events_kind_at_idx (the projects are compared as one string, as in
+// pausesInRangeSQL). A fingerprint covers the kind, so grouping by both
+// splits no cause.
 func casesSQL(q CostQuery, bucket string) []costStmt {
 	nss, names := split(q.Projects)
 	args := []any{nss, names, q.From, q.To}
@@ -77,7 +77,7 @@ func casesSQL(q CostQuery, bucket string) []costStmt {
 				(SELECT count(DISTINCT (h.namespace, h.project, h.milestone_iid)) FROM history_events h
 				WHERE h.at >= $3 AND h.at < $4 AND h.kind = 'merged' AND h.issue_iid > 0 AND h.milestone_iid > 0
 					AND h.namespace || '/' || h.project IN (SELECT n || '/' || p FROM unnest($1::text[], $2::text[]) AS u(n, p))
-					AND h.expires_at + interval '0 seconds' > now())` + from + ` AND handled_by = 'owner'`, args},
+					AND h.expires_at > now())` + from + ` AND handled_by = 'owner'`, args},
 		{`SELECT to_char(date_trunc($5::text, opened_at AT TIME ZONE $6::text), 'YYYY-MM-DD'),
 				count(*) FILTER (WHERE handled_by = 'owner'), count(*) FILTER (WHERE handled_by = 'pilot'),
 				count(*) FILTER (WHERE handled_by = 'operator')` + from + ` AND handled_by <> ''
@@ -96,7 +96,7 @@ func casesSQL(q CostQuery, bucket string) []costStmt {
 
 // CasesInRange returns the cases of q's projects that opened in
 // [q.From, q.To) in one round trip, per bucket (day, week or month, in
-// q.Loc, as CostSeries buckets), kind and cause. q's kinds and engine do not
+// q.Loc, as Costs buckets), kind and cause. q's kinds and engine do not
 // apply. No projects give zeros and empty slices.
 func (s *Store) CasesInRange(ctx context.Context, q CostQuery, bucket string) (CasesRange, error) {
 	if !costBuckets[bucket] {

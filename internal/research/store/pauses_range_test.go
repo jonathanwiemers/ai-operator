@@ -94,12 +94,13 @@ func TestPausesInRange(t *testing.T) {
 	}
 }
 
-// TestPausesInRangeUsesTimeIndex: the events are read newest first through
-// history_events_at_idx.
+// TestPausesInRangeUsesTimeIndex: the events are read through
+// history_events_kind_at_idx.
 func TestPausesInRangeUsesTimeIndex(t *testing.T) {
 	owner := storetest.New(t)
+	fillEvents(t)
 	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}, {Namespace: "agents", Name: "billing"}},
 		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now()}
 	sql, args := store.PausesInRangeQuery(q, time.Now())
-	assertUsesIndex(t, owner.Pool(), sql, args, "history_events_at_idx")
+	assertUsesIndex(t, owner.Pool(), sql, args, "history_events_kind_at_idx")
 }

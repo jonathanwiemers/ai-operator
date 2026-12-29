@@ -267,21 +267,6 @@ func TestCostSeriesBuckets(t *testing.T) {
 	}
 }
 
-// TestCostSeriesUsesTimeIndex: the series reads agent_calls through its
-// (namespace, project, at) index, also when split by model and filtered.
-func TestCostSeriesUsesTimeIndex(t *testing.T) {
-	owner := storetest.New(t)
-	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}},
-		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now(), Loc: time.UTC, Kind: "implement", ExcludeKinds: []string{"research"}}
-	for _, group := range []string{"project", "model"} {
-		sql, args, err := store.CostSeriesQuery(q, "day", group)
-		if err != nil {
-			t.Fatal(err)
-		}
-		assertUsesIndex(t, owner.Pool(), sql, args, "agent_calls_project_at_idx")
-	}
-}
-
 // breakdownPoints is the costPoints of breakdown rows, bucket "".
 func breakdownPoints(got []store.SpendBreakdown) []costPoint {
 	ps := []store.CostPoint{}
@@ -484,17 +469,52 @@ func TestCostBreakdowns(t *testing.T) {
 	}
 }
 
-// TestCostBreakdownsUseTimeIndex: every statement of CostBreakdowns reads
-// agent_calls through its (namespace, project, at) index.
-func TestCostBreakdownsUseTimeIndex(t *testing.T) {
+// TestCostsUseTimeIndex: every statement of Costs reads agent_calls through
+// its (namespace, project, at) index, also when split by model and filtered.
+func TestCostsUseTimeIndex(t *testing.T) {
 	owner := storetest.New(t)
+	now := time.Now()
 	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}},
-		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now(), Engine: "claude", ExcludeKinds: []string{"chat"}}
-	sqls, args := store.CostBreakdownsQueries(q)
-	if len(sqls) != 8 {
-		t.Fatalf("%d statements, want 8 with the research date", len(sqls))
+		From: now.Add(-30 * 24 * time.Hour), To: now, Engine: "claude", ExcludeKinds: []string{"chat"}}
+	for _, group := range []string{"project", "model"} {
+		sqls, args, err := store.CostsQueries(q, "day", group, store.CostPeriod{From: now.AddDate(0, -1, 0), To: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, sql := range sqls {
+			assertUsesIndex(t, owner.Pool(), sql, args[i], "agent_calls_project_at_idx")
+		}
 	}
-	for i, sql := range sqls {
-		assertUsesIndex(t, owner.Pool(), sql, args[i], "agent_calls_project_at_idx")
+}
+
+// TestCostsStatements: the Costs answer takes four statements, the first
+// research call included, and three when research is excluded.
+func TestCostsStatements(t *testing.T) {
+	var c queryCounter
+	s := counting(t, storetest.New(t), &c)
+	now := time.Now()
+	q := store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}}, From: now.Add(-7 * 24 * time.Hour), To: now}
+	count := func(q store.CostQuery) int64 {
+		t.Helper()
+		c.n.Store(0)
+		r, err := s.Costs(t.Context(), q, "day", "model", store.CostPeriod{From: now.AddDate(0, -1, 0), To: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Series == nil || r.Month == nil || r.ByProject == nil || r.ByKind == nil || r.ByModel == nil || r.ByEngine == nil || !r.Totals.CostUSD.Known {
+			t.Errorf("without calls = %+v, want known zeros and empty slices", r)
+		}
+		return c.n.Load()
+	}
+	if n := count(q); n != 4 {
+		t.Errorf("%d statements, want 4", n)
+	}
+	q.ExcludeKinds = []string{"research"}
+	if n := count(q); n != 3 {
+		t.Errorf("%d statements without research, want 3", n)
+	}
+	q.Projects = nil
+	if n := count(q); n != 0 {
+		t.Errorf("%d statements without projects, want 0", n)
 	}
 }

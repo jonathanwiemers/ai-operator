@@ -1,12 +1,11 @@
 import type { ProjectSummary, ResearchSummary } from '../../src/types'
 import type { InboxResponse, ProjectSetSummary } from '../../src/generated/views'
-import { ago, cost } from './clock'
+import { ago } from './clock'
 import { longBranch, longURL } from './long'
 
 // GET /api/v1/projects: the rail's projects.
 export const projects: ProjectSummary[] = [
   {
-    ...cost('48.20', 9_120_000),
     namespace: 'team-a',
     name: 'shop',
     gitlab: {
@@ -36,7 +35,6 @@ export const projects: ProjectSummary[] = [
     ],
   },
   {
-    ...cost('3.75', 610_000),
     namespace: 'team-b',
     name: 'a-project-with-a-rather-long-name.example',
     gitlab: {
@@ -59,7 +57,6 @@ export const projects: ProjectSummary[] = [
 export const projectSets: ProjectSetSummary[] = []
 
 const child = (name: string, path: string, stages: ProjectSummary['stages'], lastActivityAt?: string): ProjectSummary => ({
-  ...cost('0.90', 120_000),
   namespace: 'team-a',
   name,
   gitlab: { url: 'https://gitlab.example.com', project: path, webURL: `https://gitlab.example.com/${path}` },

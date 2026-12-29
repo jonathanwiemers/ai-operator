@@ -101,7 +101,9 @@ type GitLabRef struct {
 	WebURL  string `json:"webURL"`
 }
 
-// ProjectSummary is an AgentProject with counts over its tasks.
+// ProjectSummary is an AgentProject with counts over its tasks. It has no
+// cost: the project list, which is loaded often, answers without the history
+// database.
 type ProjectSummary struct {
 	Namespace         string       `json:"namespace"`
 	Name              string       `json:"name"`
@@ -134,10 +136,13 @@ type ProjectSummary struct {
 	// the usage as low. It is a process setting, not part of the status.
 	GitLabStatus  *aiv1.GitLabProjectStatus `json:"gitLab,omitempty"`
 	GitLabReserve int                       `json:"gitLabReserve"`
+}
 
-	// Cost sums the tasks here; the project endpoint takes it from
-	// agent_calls when the history database is connected.
-	Cost `tstype:",extends"`
+// ProjectWithCost is a project with what it cost: from agent_calls when the
+// history database is connected, else the sum over its live tasks.
+type ProjectWithCost struct {
+	ProjectSummary `tstype:",extends"`
+	Cost           `tstype:",extends"`
 }
 
 // AutopilotOverview is the state of one autopilot milestone.
@@ -153,9 +158,11 @@ type AutopilotOverview struct {
 	Total      int   `json:"total"`
 }
 
-// ProjectDetail is a project with its tasks grouped by milestone.
+// ProjectDetail is a project with its tasks grouped by milestone. Its
+// cost is that of ProjectWithCost.
 type ProjectDetail struct {
 	ProjectSummary `tstype:",extends"`
+	Cost           `tstype:",extends"`
 	// Milestones, newest first.
 	Milestones []Milestone `json:"milestones"`
 	// Unplanned are tasks of issues without a milestone.
@@ -197,7 +204,7 @@ type Milestone struct {
 // TaskResponse is GET .../tasks/{task}. prompts: the agent's questions
 // (Implement tasks), newest first; always an array.
 type TaskResponse struct {
-	Project     ProjectSummary   `json:"project"`
+	Project     ProjectWithCost  `json:"project"`
 	Task        Task             `json:"task"`
 	Prompts     []PromptView     `json:"prompts"`
 	Cost        Cost             `json:"cost"`
@@ -348,11 +355,9 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 	if c, ok := p.Status.UsageCapHold(now); ok {
 		s.UsageCap = &c
 	}
-	var cost float64
 	for i := range tasks {
 		t := &tasks[i]
 		s.Stages[stageOf(t, ciWindow(p), now)]++
-		cost += aiv1.CostOf(t.Status.Run.CostUSD)
 		if at := t.Status.Run.LastActivityTime; at != nil && (s.LastActivityAt == nil || at.After(s.LastActivityAt.Time)) {
 			s.LastActivityAt = at
 		}
@@ -370,13 +375,22 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		}
 	}
 	sort.Slice(s.Autopilots, func(i, j int) bool { return s.Autopilots[i].MilestoneIID > s.Autopilots[j].MilestoneIID })
-	s.Cost = tasksCost(cost)
 	return s
+}
+
+// liveCost sums the cost of tasks, a project's cost without the history
+// database.
+func liveCost(tasks []aiv1.AgentTask) Cost {
+	var cost float64
+	for i := range tasks {
+		cost += aiv1.CostOf(tasks[i].Status.Run.CostUSD)
+	}
+	return tasksCost(cost)
 }
 
 // detail groups the tasks of p by milestone.
 func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) ProjectDetail {
-	d := ProjectDetail{ProjectSummary: summarize(p, tasks, now), Milestones: []Milestone{}, Unplanned: []Task{},
+	d := ProjectDetail{ProjectSummary: summarize(p, tasks, now), Cost: liveCost(tasks), Milestones: []Milestone{}, Unplanned: []Task{},
 		LooseIssues: p.Spec.LooseIssues.Enabled, Dependencies: p.Spec.DependencyUpdates.Enabled}
 	gl := d.GitLab
 	byIID := map[int64]*Milestone{}

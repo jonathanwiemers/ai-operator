@@ -228,7 +228,7 @@ export const refunds: Task = implementTask(281, refundsTitle, payments, 'needs-i
 
 // refundsResponse is GET /projects/team-a/shop/tasks/shop-281-implement.
 export const refundsResponse: TaskResponse = {
-  project: shop,
+  project: { ...shop, ...cost('48.20', 9_120_000) },
   task: refunds,
   prompts: [refundsPrompt, refundsAnswered],
   cost: cost('3.42', 2_580_000),

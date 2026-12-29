@@ -20,24 +20,38 @@ func (s *Store) MigrateFS(ctx context.Context, fsys fs.FS, g Grants) error {
 	return s.migrate(ctx, fsys, g)
 }
 
+// SpendTotalsQuery is the SQL and arguments SpendTotals runs, for EXPLAIN tests.
+func SpendTotalsQuery(sc SpendScope) (string, []any, error) {
+	with, args, err := spendQuery(sc)
+	return with + `SELECT ` + spendTotals + ` FROM spend`, args, err
+}
+
 // SpendSinceQuery is the SQL and arguments SpendSince runs, for EXPLAIN tests.
 func SpendSinceQuery(projects []ProjectKey, since time.Time) (string, []any) {
 	nss, names := split(projects)
 	return spendSinceSQL(), []any{nss, names, since}
 }
 
-// CostSeriesQuery is the SQL and arguments CostSeries runs, for EXPLAIN tests.
-func CostSeriesQuery(q CostQuery, bucket, group string) (string, []any, error) {
-	return costSeriesSQL(q, bucket, group)
+// CostSeries is the series of Costs.
+func (s *Store) CostSeries(ctx context.Context, q CostQuery, bucket, group string) ([]CostPoint, error) {
+	r, err := s.Costs(ctx, q, bucket, group, CostPeriod{q.From, q.To})
+	return r.Series, err
 }
 
-// CostBreakdownsQueries is the SQL and arguments of each statement
-// CostBreakdowns runs, for EXPLAIN tests.
-func CostBreakdownsQueries(q CostQuery) (sqls []string, args [][]any) {
-	for _, st := range costBreakdownsSQL(q) {
+// CostBreakdowns is the breakdowns of Costs.
+func (s *Store) CostBreakdowns(ctx context.Context, q CostQuery) (CostBreakdowns, error) {
+	r, err := s.Costs(ctx, q, "day", "", CostPeriod{q.From, q.To})
+	return r.CostBreakdowns, err
+}
+
+// CostsQueries is the SQL and arguments of each statement Costs runs, for
+// EXPLAIN tests.
+func CostsQueries(q CostQuery, bucket, group string, month CostPeriod) (sqls []string, args [][]any, err error) {
+	stmts, err := costsSQL(q, bucket, group, month)
+	for _, st := range stmts {
 		sqls, args = append(sqls, st.sql), append(args, st.args)
 	}
-	return sqls, args
+	return sqls, args, err
 }
 
 // CostTopQueries is the SQL and arguments of each statement CostTop runs,

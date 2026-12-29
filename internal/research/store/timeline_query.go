@@ -50,16 +50,16 @@ type TimelineQuery struct {
 // the window, or whose newest one before it does not end its life (it still
 // ran, waited or was held at q.From). Truncated: more than
 // maxTimelineIssues issues matched, only those with the newest events were
-// read. The issues are picked on history_events_project_idx (or
-// history_events_milestone_idx), their events read on
-// history_events_issue_idx.
+// read. The issues are picked on history_events_kind_at_idx (with
+// few projects or a milestone also on an index by project), their events
+// read on history_events_issue_idx.
 func (s *Store) TimelineEvents(ctx context.Context, q TimelineQuery, now time.Time) (events []Event, truncated bool, err error) {
 	if len(q.Projects) == 0 {
 		return nil, false, nil
 	}
 	nss, names := split(q.Projects)
 	scope := `(namespace, project) IN (SELECT * FROM unnest($1::text[], $2::text[])) AND issue_iid IS NOT NULL
-		AND kind = ANY($3::text[]) AND at < $4 AND expires_at + interval '0 seconds' > $5
+		AND kind = ANY($3::text[]) AND at < $4 AND expires_at > $5
 		AND ($6::bigint = 0 OR milestone_iid = $6)`
 	rows, _ := s.pool.Query(ctx, `SELECT namespace, project, issue_iid FROM (
 			SELECT DISTINCT ON (namespace, project, issue_iid) namespace, project, issue_iid, kind, at, id

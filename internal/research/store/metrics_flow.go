@@ -58,9 +58,8 @@ type flowIssue struct {
 }
 
 // flowSQL is FlowInRange's query and its arguments: the merged events of
-// q's projects in [q.From, q.To) on history_events_at_idx (the project
-// filter is no condition history_events_project_idx could serve, as in
-// pausesInRangeSQL), the latest per issue; per issue its first run.started
+// q's projects in [q.From, q.To) on history_events_kind_at_idx (the projects
+// are compared as one string, as in pausesInRangeSQL), the latest per issue; per issue its first run.started
 // (history_events_issue_idx) and its calls (agent_calls_issue_idx), at any
 // time, research never.
 func flowSQL(q CostQuery, now time.Time) (string, []any) {
@@ -72,7 +71,7 @@ func flowSQL(q CostQuery, now time.Time) (string, []any) {
 			SELECT DISTINCT ON (namespace, project, issue_iid) namespace, project, issue_iid, at
 			FROM history_events
 			WHERE at >= $1 AND at < $2 AND kind = 'merged' AND issue_iid > 0
-				AND namespace || '/' || project = ANY($3::text[]) AND expires_at + interval '0 seconds' > $4
+				AND namespace || '/' || project = ANY($3::text[]) AND expires_at > $4
 			ORDER BY namespace, project, issue_iid, at DESC, id DESC
 		)
 		SELECT m.namespace, m.project, m.issue_iid, m.at AS merged_at,
@@ -93,7 +92,7 @@ func flowSQL(q CostQuery, now time.Time) (string, []any) {
 
 // FlowInRange returns the flow of the issues of q's projects merged in
 // [q.From, q.To): the merged issues per bucket (day, week or month of the
-// merge, in q.Loc, as CostSeries buckets) and the totals. q's kinds and
+// merge, in q.Loc, as Costs buckets) and the totals. q's kinds and
 // engine do not apply.
 func (s *Store) FlowInRange(ctx context.Context, q CostQuery, bucket string, now time.Time) (FlowRange, error) {
 	if !costBuckets[bucket] {

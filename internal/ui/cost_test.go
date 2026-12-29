@@ -1,10 +1,16 @@
 package ui
 
 import (
+	"context"
 	"net/http"
+	"os"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -123,49 +129,107 @@ func TestCallsCostUnknown(t *testing.T) {
 	}
 }
 
-// The projects list sums agent_calls in one query: a deleted task still
-// counts. Without the database it sums the live tasks.
-func TestProjectsListCost(t *testing.T) {
-	owner, reader := readerStore(t)
-	base := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
-	exp := base.Add(720 * time.Hour)
-	usd := 2.0
-	if _, err := owner.InsertCalls(t.Context(), []store.Call{
-		// The task of this call no longer exists as a CRD.
-		{Key: "l1", At: base, Namespace: "team-a", Project: "shop", MilestoneIID: 3, IssueIID: 41, Task: "shop-41-gone", Run: 1, Seq: 1,
-			Kind: "implement", Role: "implement", Engine: "claude", Model: "claude-opus-5-5", InputTokens: 10, CostUSD: &usd,
-			CostSource: "reported", ExpiresAt: exp},
-		// Same project name in another namespace.
-		{Key: "l2", At: base, Namespace: "team-b", Project: "shop", Task: "x", Run: 1, Seq: 1, Kind: "implement",
-			Engine: "claude", CostUSD: &usd, CostSource: "reported", ExpiresAt: exp},
-	}); err != nil {
-		t.Fatal(err)
+// projectCostKeys are the JSON fields of Cost.
+var projectCostKeys = []string{"costUSD", "costKnown", "tokens", "costFrom", "spend"}
+
+// statementCounter counts the statements of a pool, alone or in a batch.
+type statementCounter struct{ n atomic.Int64 }
+
+func (c *statementCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	c.n.Add(1)
+	return ctx
+}
+
+func (c *statementCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (c *statementCounter) TraceBatchStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceBatchStartData) context.Context {
+	c.n.Add(int64(d.Batch.Len()))
+	return ctx
+}
+
+func (c *statementCounter) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (c *statementCounter) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
+
+// checkProjectList asks env for the project list and checks that it has the
+// shop's task count and no cost.
+func checkProjectList(t *testing.T, what string, env *testEnv) {
+	t.Helper()
+	var list []map[string]any
+	if code := env.get(t, "/api/v1/projects", &list); code != http.StatusOK {
+		t.Fatalf("%s: status %d", what, code)
 	}
-	var list []ProjectSummary
-	if code := spendEnv(t, reader).get(t, "/api/v1/projects", &list); code != http.StatusOK || len(list) == 0 {
-		t.Fatalf("status %d, %+v", code, list)
+	if !slices.ContainsFunc(list, func(p map[string]any) bool { return p["name"] == "shop" && p["tasks"].(float64) > 0 }) {
+		t.Errorf("%s: no shop with tasks in %v", what, list)
 	}
 	for _, p := range list {
-		if p.Namespace == "team-a" && p.Name == "shop" {
-			if p.Cost.CostFrom != CostFromCalls || p.Cost.CostUSD != "2.00" || p.Cost.Tokens != 10 {
-				t.Errorf("shop cost = %+v, want 2.00 from calls", p.Cost)
+		for _, k := range projectCostKeys {
+			if v, ok := p[k]; ok {
+				t.Errorf("%s: %v has %s: %v", what, p["name"], k, v)
 			}
-		} else if p.Cost.CostFrom != CostFromCalls || p.Cost.CostUSD != "0.00" || !p.Cost.CostKnown {
-			t.Errorf("%s/%s cost = %+v, want known $0 from calls", p.Namespace, p.Name, p.Cost)
 		}
 	}
-	for name, env := range map[string]*testEnv{
-		"database off":           newTestEnv(t, &Config{Auth: AuthConfig{Mode: AuthNone}}),
-		"database not connected": spendEnv(t, nil),
-	} {
-		var l []ProjectSummary
-		if code := env.get(t, "/api/v1/projects", &l); code != http.StatusOK || len(l) == 0 {
-			t.Fatalf("%s: status %d", name, code)
-		}
-		for _, p := range l {
-			if p.Cost.CostFrom != CostFromTasks {
-				t.Errorf("%s: %s cost = %+v, want tasks", name, p.Name, p.Cost)
-			}
-		}
+}
+
+// The project list has no cost and answers without the history database.
+func TestProjectsListWithoutStore(t *testing.T) {
+	checkProjectList(t, "database off", newTestEnv(t, &Config{Auth: AuthConfig{Mode: AuthNone}}))
+	checkProjectList(t, "database not connected", spendEnv(t, nil))
+}
+
+// The project list does not notice a history database that fails, and runs
+// no statement on one that works; a single project's cost does.
+func TestProjectsListRunsNoQuery(t *testing.T) {
+	_, closed := readerStore(t)
+	closed.Close()
+	checkProjectList(t, "database fails", spendEnv(t, closed))
+
+	pc, err := pgxpool.ParseConfig(os.Getenv("AI_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c statementCounter
+	pc.ConnConfig.Tracer = &c
+	st, err := store.OpenPool(t.Context(), pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	env := spendEnv(t, st)
+	c.n.Store(0)
+	checkProjectList(t, "counted", env)
+	if n := c.n.Load(); n != 0 {
+		t.Errorf("the project list ran %d statements, want 0", n)
+	}
+	env.get(t, "/api/v1/projects/team-a/shop", nil)
+	if c.n.Load() == 0 {
+		t.Error("the project ran no statement: the counter does not count")
+	}
+}
+
+// The project inside the task answer keeps the project's cost, from the live
+// tasks and from agent_calls.
+func TestTaskProjectCost(t *testing.T) {
+	var fromTasks struct {
+		Project struct{ Cost } `json:"project"`
+	}
+	if code := spendEnv(t, nil).get(t, shopTask, &fromTasks); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	checkCost(t, "from tasks", fromTasks.Project.Cost, Cost{CostUSD: "1.75", CostKnown: true, CostFrom: CostFromTasks})
+
+	owner, reader := readerStore(t)
+	usd, at := 2.0, time.Now().Add(-time.Hour)
+	if _, err := owner.InsertCalls(t.Context(), []store.Call{{Key: "p1", At: at, Namespace: "team-a", Project: "shop", Task: "shop-41-gone",
+		Run: 1, Seq: 1, Kind: "implement", Engine: "claude", InputTokens: 10, CostUSD: &usd, CostSource: "reported", ExpiresAt: at.Add(720 * time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	var fromCalls TaskResponse
+	if code := spendEnv(t, reader).get(t, shopTask, &fromCalls); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	checkCost(t, "from calls", fromCalls.Project.Cost, Cost{CostUSD: "2.00", CostKnown: true, Tokens: 10, CostFrom: CostFromCalls})
+	if fromCalls.Project.Name != "shop" || fromCalls.Project.Tasks == 0 {
+		t.Errorf("project = %+v", fromCalls.Project)
 	}
 }

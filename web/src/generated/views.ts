@@ -3472,9 +3472,11 @@ export interface GitLabRef {
   webURL: string;
 }
 /**
- * ProjectSummary is an AgentProject with counts over its tasks.
+ * ProjectSummary is an AgentProject with counts over its tasks. It has no
+ * cost: the project list, which is loaded often, answers without the history
+ * database.
  */
-export interface ProjectSummary extends Cost {
+export interface ProjectSummary {
   namespace: string;
   name: string;
   gitlab: GitLabRef;
@@ -3520,6 +3522,12 @@ export interface ProjectSummary extends Cost {
   gitLabReserve: number /* int */;
 }
 /**
+ * ProjectWithCost is a project with what it cost: from agent_calls when the
+ * history database is connected, else the sum over its live tasks.
+ */
+export interface ProjectWithCost extends ProjectSummary, Cost {
+}
+/**
  * AutopilotOverview is the state of one autopilot milestone.
  */
 export interface AutopilotOverview {
@@ -3536,9 +3544,10 @@ export interface AutopilotOverview {
   total: number /* int */;
 }
 /**
- * ProjectDetail is a project with its tasks grouped by milestone.
+ * ProjectDetail is a project with its tasks grouped by milestone. Its
+ * cost is that of ProjectWithCost.
  */
-export interface ProjectDetail extends ProjectSummary {
+export interface ProjectDetail extends ProjectSummary, Cost {
   /**
    * Milestones, newest first.
    */
@@ -3603,7 +3612,7 @@ export interface Milestone extends Cost {
  * (Implement tasks), newest first; always an array.
  */
 export interface TaskResponse {
-  project: ProjectSummary;
+  project: ProjectWithCost;
   task: Task;
   prompts: PromptView[];
   cost: Cost;

@@ -358,7 +358,7 @@ func TestLoginAndAccess(t *testing.T) {
 		t.Fatalf("projects = %+v", projects)
 	}
 	p := projects[0]
-	if p.Tasks != 2 || p.CostUSD != "1.75" || p.Stages[StageWorking] != 1 || p.Stages[StagePlanned] != 1 {
+	if p.Tasks != 2 || p.Stages[StageWorking] != 1 || p.Stages[StagePlanned] != 1 {
 		t.Errorf("summary = %+v", p)
 	}
 	if p.GitLab.WebURL != "https://gitlab.example.com/acme/shop" {

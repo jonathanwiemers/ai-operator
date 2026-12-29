@@ -54,7 +54,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, m)
 }
 
-// projects lists the projects the user may see.
+// projects lists the projects the user may see, without a database query.
 func (s *Server) projects(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
 	var projects aiv1.AgentProjectList
@@ -87,7 +87,6 @@ func (s *Server) projects(w http.ResponseWriter, r *http.Request) {
 		}
 		return out[i].Name < out[j].Name
 	})
-	s.projectListCosts(r.Context(), out)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -125,8 +124,8 @@ func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 			}
 			view := taskView(t, ap, now)
 			view.CIGreenSinceHold = ciGreenSinceHold(t, taskHold(tasks, t))
-			project := summarize(ap, tasks, now)
-			project.Cost = s.scopeCost(r.Context(), store.SpendScope{Namespace: ap.Namespace, Project: ap.Name}, project.Cost)
+			project := ProjectWithCost{ProjectSummary: summarize(ap, tasks, now),
+				Cost: s.scopeCost(r.Context(), store.SpendScope{Namespace: ap.Namespace, Project: ap.Name}, liveCost(tasks))}
 			writeJSON(w, http.StatusOK, TaskResponse{
 				Project: project,
 				Task:    view,

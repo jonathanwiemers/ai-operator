@@ -60,24 +60,27 @@ type PauseRange struct {
 
 // pausesInRangeSQL is PausesInRange's query and its arguments: the pause
 // events of q's projects from q.From up to now (a pause that started in the
-// range may end after it), newest first, on history_events_at_idx. Neither
-// the project filter nor the expiry is one another index could serve
-// (history_events_project_idx, history_events_expires_idx, which the
-// planner otherwise picks and then sorts): the time index reads in the
-// order of the answer and stops at the limit.
+// range may end after it), newest first, on history_events_kind_at_idx: the
+// two kinds are few events, so sorting them is cheaper than reading all
+// events in the order of history_events_at_idx up to the limit.
+//
+// The projects are compared as one string, namespace/name, which no index
+// serves and the planner cannot join on. As (namespace, project) IN (...) it
+// also reads an index by project, all events of the projects, and joins per
+// project: up to six times slower over all projects.
 func pausesInRangeSQL(q CostQuery, now time.Time) (string, []any) {
 	refs := make([]string, 0, len(q.Projects))
 	for _, p := range q.Projects {
 		refs = append(refs, p.Namespace+"/"+p.Name)
 	}
 	return `SELECT ` + eventColumns + ` FROM history_events
-		WHERE at >= $1 AND kind = ANY($2::text[]) AND namespace || '/' || project = ANY($3::text[]) AND expires_at + interval '0 seconds' > $4
+		WHERE at >= $1 AND kind = ANY($2::text[]) AND namespace || '/' || project = ANY($3::text[]) AND expires_at > $4
 		ORDER BY at DESC, id DESC LIMIT $5`,
 		[]any{q.From, []string{pausedKind, resumedKind}, refs, now, maxRangePauseEvents + 1}
 }
 
 // PausesInRange returns the milestone pauses of q's projects that started in
-// [q.From, q.To), per bucket (day, week or month, in q.Loc, as CostSeries
+// [q.From, q.To), per bucket (day, week or month, in q.Loc, as Costs
 // buckets), in total, per project and the longest. The events are paired
 // per milestone as Pauses pairs them. q's kinds and engine do not apply.
 func (s *Store) PausesInRange(ctx context.Context, q CostQuery, bucket string, now time.Time) (PauseRange, error) {
@@ -176,7 +179,7 @@ func pauseRange(events []Event, q CostQuery, bucket string, now time.Time) Pause
 }
 
 // bucketStart is the local start date of the bucket of t in loc, as
-// CostSeries truncates: a week starts on Monday, a month on the first.
+// Costs truncates: a week starts on Monday, a month on the first.
 func bucketStart(t time.Time, bucket string, loc *time.Location) string {
 	y, m, d := t.In(loc).Date()
 	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)

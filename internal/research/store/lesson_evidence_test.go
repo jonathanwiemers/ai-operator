@@ -263,12 +263,13 @@ func TestLessonFollowUps(t *testing.T) {
 	})
 }
 
-// TestLessonEvidenceUsesIndexes: no statement scans its whole table.
+// TestLessonEvidenceUsesIndexes: no statement scans its whole table. On an empty
+// one the indexes of history_events by project and by kind cost the same.
 func TestLessonEvidenceUsesIndexes(t *testing.T) {
 	owner := storetest.New(t)
 	sqls, args := store.LessonQueries(lessonShop, time.Now().Add(-90*24*time.Hour))
-	want := []string{"review_findings_project_at_idx", "history_events_project_idx", "history_events_project_idx",
-		"desk_problems_milestone_idx", "history_events_project_idx", "desk_follow_ups_pkey"}
+	want := []string{"review_findings_project_at_idx", "history_events_", "history_events_",
+		"desk_problems_milestone_idx", "history_events_", "desk_follow_ups_pkey"}
 	if len(sqls) != len(want) {
 		t.Fatalf("%d statements, want %d", len(sqls), len(want))
 	}

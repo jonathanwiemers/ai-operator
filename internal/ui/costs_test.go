@@ -16,35 +16,32 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
-// fakeCosts answers series for the range's query, month for the month's
-// (group ""), and breakdowns; it records the queries.
+// fakeCosts answers with its fields; it records the queries.
 type fakeCosts struct {
-	series, month []store.CostPoint
-	breakdowns    store.CostBreakdowns
-	seriesCalls   []costSeriesCall
-	breakdownQ    []store.CostQuery
-	top           store.CostTop
-	topQ          []store.CostQuery
-	topN          []int
-	metrics       store.Metrics
-	metricsQ      []store.CostQuery
-	pauses        store.PauseRange
-	flow          store.FlowRange
-	flowCalls     []costSeriesCall
-	versions      store.VersionMetrics
-	versionCalls  []store.CostQuery
-	findings      store.FindingsRange
-	findingCalls  []store.CostQuery
-	cases         store.CasesRange
-	caseCalls     []costSeriesCall
-	code          store.CodeRange
-	codeCalls     []costSeriesCall
-	pausesCalls   []costSeriesCall
-	timeline      []store.Event
-	timelineQ     []store.TimelineQuery
-	reviews       []store.ReviewSpan
-	reviewsQ      [][]store.IssueKey
-	reviewsErr    error
+	costs        store.CostReport
+	costsCalls   []costsCall
+	top          store.CostTop
+	topQ         []store.CostQuery
+	topN         []int
+	metrics      store.Metrics
+	metricsQ     []store.CostQuery
+	pauses       store.PauseRange
+	flow         store.FlowRange
+	flowCalls    []costSeriesCall
+	versions     store.VersionMetrics
+	versionCalls []store.CostQuery
+	findings     store.FindingsRange
+	findingCalls []store.CostQuery
+	cases        store.CasesRange
+	caseCalls    []costSeriesCall
+	code         store.CodeRange
+	codeCalls    []costSeriesCall
+	pausesCalls  []costSeriesCall
+	timeline     []store.Event
+	timelineQ    []store.TimelineQuery
+	reviews      []store.ReviewSpan
+	reviewsQ     [][]store.IssueKey
+	reviewsErr   error
 }
 
 type costSeriesCall struct {
@@ -52,17 +49,14 @@ type costSeriesCall struct {
 	bucket, group string
 }
 
-func (f *fakeCosts) CostSeries(_ context.Context, q store.CostQuery, bucket, group string) ([]store.CostPoint, error) {
-	f.seriesCalls = append(f.seriesCalls, costSeriesCall{q, bucket, group})
-	if group == "" {
-		return f.month, nil
-	}
-	return f.series, nil
+type costsCall struct {
+	costSeriesCall
+	month store.CostPeriod
 }
 
-func (f *fakeCosts) CostBreakdowns(_ context.Context, q store.CostQuery) (store.CostBreakdowns, error) {
-	f.breakdownQ = append(f.breakdownQ, q)
-	return f.breakdowns, nil
+func (f *fakeCosts) Costs(_ context.Context, q store.CostQuery, bucket, group string, month store.CostPeriod) (store.CostReport, error) {
+	f.costsCalls = append(f.costsCalls, costsCall{costSeriesCall{q, bucket, group}, month})
+	return f.costs, nil
 }
 
 func (f *fakeCosts) CostTop(_ context.Context, q store.CostQuery, n int) (store.CostTop, error) {
@@ -105,13 +99,11 @@ func TestCostsScope(t *testing.T) {
 	}
 	// team-b/billing exists but is not visible: the store never hears of it,
 	// and research is left out for a viewer without research access.
-	if len(fake.seriesCalls) != 2 || len(fake.breakdownQ) != 1 {
-		t.Fatalf("queries: %d series, %d breakdowns", len(fake.seriesCalls), len(fake.breakdownQ))
+	if len(fake.costsCalls) != 1 {
+		t.Fatalf("%d queries", len(fake.costsCalls))
 	}
-	for _, q := range []store.CostQuery{fake.seriesCalls[0].q, fake.seriesCalls[1].q, fake.breakdownQ[0]} {
-		if !slices.Equal(q.Projects, shopKey) || !slices.Equal(q.ExcludeKinds, []string{"research"}) {
-			t.Errorf("query = %+v", q)
-		}
+	if q := fake.costsCalls[0].q; !slices.Equal(q.Projects, shopKey) || !slices.Equal(q.ExcludeKinds, []string{"research"}) {
+		t.Errorf("query = %+v", q)
 	}
 	// Live state is there even without any: lists, not null.
 	if v.PlanUsage == nil || v.Budgets == nil {
@@ -130,7 +122,7 @@ func TestCostsScope(t *testing.T) {
 	if code := env.get(t, "/api/v1/costs?project=team-a/shop&kind=review&engine=cursor", nil); code != http.StatusOK {
 		t.Fatalf("own project: status %d", code)
 	}
-	if q := fake.breakdownQ[len(fake.breakdownQ)-1]; !slices.Equal(q.Projects, shopKey) || q.Kind != "review" || q.Engine != "cursor" {
+	if q := fake.costsCalls[len(fake.costsCalls)-1].q; !slices.Equal(q.Projects, shopKey) || q.Kind != "review" || q.Engine != "cursor" {
 		t.Errorf("filtered query = %+v", q)
 	}
 }
@@ -138,13 +130,13 @@ func TestCostsScope(t *testing.T) {
 func TestCostsResearchAccess(t *testing.T) {
 	env, fake := costsEnv(t, false, "devs", "readers")
 	since := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
-	fake.breakdowns = store.CostBreakdowns{Totals: store.SpendTotals{CostUSD: store.USD(3)}, ResearchSince: &since,
+	fake.costs.CostBreakdowns = store.CostBreakdowns{Totals: store.SpendTotals{CostUSD: store.USD(3)}, ResearchSince: &since,
 		ByKind: []store.SpendBreakdown{{Key: "research", Totals: store.SpendTotals{CostUSD: store.USD(3), Calls: 1}}}}
 	var v CostsView
 	if code := env.get(t, "/api/v1/costs", &v); code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	if q := fake.breakdownQ[0]; len(q.ExcludeKinds) != 0 {
+	if q := fake.costsCalls[0].q; len(q.ExcludeKinds) != 0 {
 		t.Errorf("research reader excludes %v", q.ExcludeKinds)
 	}
 	if v.ResearchSince == nil || !v.ResearchSince.Equal(since) || len(v.ByKind) != 1 || v.ByKind[0].Key != "research" ||
@@ -161,8 +153,8 @@ func TestCostsKindPlan(t *testing.T) {
 	if code := env.get(t, "/api/v1/costs?kind=lessons", nil); code != http.StatusOK {
 		t.Fatalf("kind=lessons: status %d", code)
 	}
-	if len(fake.seriesCalls) == 0 || fake.seriesCalls[0].q.Kind != aiv1.CallKindPlan {
-		t.Fatalf("query = %+v", fake.seriesCalls)
+	if len(fake.costsCalls) == 0 || fake.costsCalls[0].q.Kind != aiv1.CallKindPlan {
+		t.Fatalf("query = %+v", fake.costsCalls)
 	}
 }
 
@@ -171,8 +163,8 @@ func TestCostsKindJob(t *testing.T) {
 	if code := env.get(t, "/api/v1/costs?kind=job", nil); code != http.StatusOK {
 		t.Fatalf("kind=job: status %d", code)
 	}
-	if len(fake.seriesCalls) == 0 || fake.seriesCalls[0].q.Kind != aiv1.CallKindJob {
-		t.Fatalf("query = %+v", fake.seriesCalls)
+	if len(fake.costsCalls) == 0 || fake.costsCalls[0].q.Kind != aiv1.CallKindJob {
+		t.Fatalf("query = %+v", fake.costsCalls)
 	}
 }
 
@@ -190,8 +182,8 @@ func TestCostsBadParams(t *testing.T) {
 			t.Errorf("%s: status %d, want 400", q, code)
 		}
 	}
-	if len(fake.seriesCalls) != 0 {
-		t.Errorf("bad requests reached the store: %+v", fake.seriesCalls)
+	if len(fake.costsCalls) != 0 {
+		t.Errorf("bad requests reached the store: %+v", fake.costsCalls)
 	}
 	// The oldest allowed from is today minus the retention (365 days).
 	if code := env.get(t, "/api/v1/costs?from="+day(-365)+"&to="+day(0), nil); code != http.StatusOK {
@@ -216,7 +208,7 @@ func TestCostsMonth(t *testing.T) {
 	now := time.Now().UTC()
 	this := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	last := this.AddDate(0, -1, 0)
-	fake.month = []store.CostPoint{
+	fake.costs.Month = []store.CostPoint{
 		{Bucket: last.Format(time.DateOnly), Totals: store.SpendTotals{CostUSD: store.USD(1)}},
 		{Bucket: last.AddDate(0, 0, 27).Format(time.DateOnly), Totals: store.SpendTotals{CostUSD: store.USD(2)}},
 		{Bucket: this.Format(time.DateOnly), Totals: store.SpendTotals{CostUSD: store.USD(4)}},
@@ -225,9 +217,8 @@ func TestCostsMonth(t *testing.T) {
 	if code := env.get(t, "/api/v1/costs?range=7d&kind=fix", &v); code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	m := fake.seriesCalls[1]
-	if m.group != "" || m.bucket != "day" || !m.q.From.Equal(last) ||
-		!m.q.To.Equal(time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)) || m.q.Kind != "fix" {
+	m := fake.costsCalls[0]
+	if !m.month.From.Equal(last) || !m.month.To.Equal(time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)) || m.q.Kind != "fix" {
 		t.Errorf("month query = %+v", m)
 	}
 	if v.Month.Today != now.Day() || len(v.Month.Previous) != 2 || len(v.Month.Current) != 1 ||
