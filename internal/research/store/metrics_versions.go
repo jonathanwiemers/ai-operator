@@ -45,6 +45,8 @@ type VersionMetrics struct {
 const maxVersionGroups = 200
 
 // versionMetricsSQL is VersionMetrics' statements: prompts, then guides.
+// figures is materialized: the planner expects one version and would join by
+// computing all figures again for each (7 s for 106 versions, 0.2 s with it).
 func versionMetricsSQL(q CostQuery) []costStmt {
 	nss, names := split(q.Projects)
 	args := []any{nss, names, q.From, q.To}
@@ -76,7 +78,7 @@ func versionMetricsSQL(q CostQuery) []costStmt {
 					ORDER BY sum(cost_usd) DESC NULLS LAST, version) AS rank
 			FROM scoped WHERE counts AND issue_iid IS NOT NULL
 			GROUP BY namespace, project, role, version, issue_iid
-		), figures AS (
+		), figures AS MATERIALIZED (
 			SELECT r.namespace, r.project, r.role, r.version, count(*) AS issues, count(*) FILTER (WHERE i.merged) AS merged,
 				sum(i.reviews) AS reviews, sum(i.blocking) AS blocking, sum(i.fixes) AS fixes,
 				sum(i.lines) FILTER (WHERE i.merged) AS lines, sum(i.cost_usd) AS cost_usd

@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 	"github.com/jonathanwiemers/ai-operator/internal/research/storetest"
@@ -195,5 +198,24 @@ func TestVersionMetricsUseIndexes(t *testing.T) {
 	for i, sql := range sqls {
 		assertUsesIndex(t, owner.Pool(), sql, args[i], "agent_calls_project_at_idx")
 		assertUsesIndex(t, owner.Pool(), sql, args[i], "review_findings_project_at_idx")
+	}
+}
+
+// TestVersionMetricsComputeFiguresOnce: the plan of both statements computes
+// the figures on their own, not inside the join, where they would be computed
+// once per version.
+func TestVersionMetricsComputeFiguresOnce(t *testing.T) {
+	owner := storetest.New(t)
+	sqls, args := store.VersionMetricsQueries(store.CostQuery{Projects: []store.ProjectKey{{Namespace: "agents", Name: "shop"}},
+		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now()})
+	for i, sql := range sqls {
+		rows, _ := owner.Pool().Query(t.Context(), "EXPLAIN "+sql, args[i]...)
+		plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := strings.Join(plan, "\n"); !strings.Contains(text, "CTE figures") {
+			t.Errorf("statement %d computes the figures inside the join:\n%s", i, text)
+		}
 	}
 }

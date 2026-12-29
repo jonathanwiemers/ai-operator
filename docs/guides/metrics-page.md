@@ -74,7 +74,7 @@ a week the line jumps, so look at the trend and at the *Milestones* column of
 
 ## Quality
 
-- *Needed you:* the [cases](../concepts/glossary.md#case) an owner handled, in total and per milestone with a merge, who handled them over time (owner, pilot, operator), the pilot's share by kind, and the 10 most frequent causes you handled. A falling number per milestone means you are [needed less](when-you-are-needed.md).
+- *Needed you:* the [cases](../concepts/glossary.md#case) an owner handled, in total and per milestone with a merge, who handled them over time (owner, pilot, operator), the pilot's share by kind, and the 10 most frequent causes you handled. A falling number per milestone means you are [needed less](when-you-are-needed.md). The operator records cases since version 2026.12.67. Days before you installed it show no cases, their milestones do not count, and a period that began before is not compared with.
 - *Review findings:* what [reviewers find](prompt-versions.md#see-what-reviewers-find) most.
 - *Prompt versions:* how issues went under each version of a prompt and of
   `CLAUDE.md`. See [Measure a prompt change](prompt-versions.md).

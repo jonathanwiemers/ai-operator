@@ -17,8 +17,9 @@ import (
 
 // CaseTotals is the cases an owner handled: Owner all of them,
 // OwnerInMilestones those of a milestone (not of the loose issues queue).
-// MergedMilestones is how many milestones had an issue merged in the range,
-// with or without a case: the divisor of the figure per milestone.
+// MergedMilestones is how many milestones had an issue merged in the range
+// while cases were recorded, with or without a case: the divisor of the figure
+// per milestone.
 type CaseTotals struct {
 	Owner, OwnerInMilestones, MergedMilestones int64
 }
@@ -51,21 +52,30 @@ type CaseCause struct {
 // CasesRange is the cases of a range: Buckets holds the buckets with cases,
 // by start; Kinds the kinds with closed cases, most cases first; Causes the
 // maxCaseCauses most frequent causes an owner handled, ties by text.
+// RecordedSince is when the database began to record cases: a range that starts
+// earlier has too few. Zero without projects.
 type CasesRange struct {
 	Totals  CaseTotals
 	Buckets []CaseBucket
 	Kinds   []CaseKind
 	Causes  []CaseCause
+
+	RecordedSince time.Time
 }
 
 // maxCaseCauses is how many causes CasesRange has at most.
 const maxCaseCauses = 10
 
-// casesSQL is CasesInRange's statements: totals, buckets, kinds, causes. The
-// cases are read on pilot_cases_kind_idx, the merged events on
-// history_events_kind_at_idx (the projects are compared as one string, as in
-// pausesInRangeSQL). A fingerprint covers the kind, so grouping by both
-// splits no cause.
+// recordedSince selects when the recording of cases began: when the migration
+// that created pilot_cases ran. The oldest case does not tell: it may have
+// opened before, and a quiet project has none.
+const recordedSince = `SELECT applied_at FROM schema_migrations WHERE version = 20261223160848`
+
+// casesSQL is CasesInRange's statements: totals, buckets, kinds, causes and
+// the start of recording. The cases are read on pilot_cases_kind_idx, the
+// merged events on history_events_kind_at_idx (the projects are compared as
+// one string, as in pausesInRangeSQL). A fingerprint covers the kind, so
+// grouping by both splits no cause.
 func casesSQL(q CostQuery, bucket string) []costStmt {
 	nss, names := split(q.Projects)
 	args := []any{nss, names, q.From, q.To}
@@ -75,7 +85,7 @@ func casesSQL(q CostQuery, bucket string) []costStmt {
 	return []costStmt{
 		{`SELECT count(*), count(milestone_iid),
 				(SELECT count(DISTINCT (h.namespace, h.project, h.milestone_iid)) FROM history_events h
-				WHERE h.at >= $3 AND h.at < $4 AND h.kind = 'merged' AND h.issue_iid > 0 AND h.milestone_iid > 0
+				WHERE h.at >= greatest($3, (` + recordedSince + `)) AND h.at < $4 AND h.kind = 'merged' AND h.issue_iid > 0 AND h.milestone_iid > 0
 					AND h.namespace || '/' || h.project IN (SELECT n || '/' || p FROM unnest($1::text[], $2::text[]) AS u(n, p))
 					AND h.expires_at > now())` + from + ` AND handled_by = 'owner'`, args},
 		{`SELECT to_char(date_trunc($5::text, opened_at AT TIME ZONE $6::text), 'YYYY-MM-DD'),
@@ -91,6 +101,7 @@ func casesSQL(q CostQuery, bucket string) []costStmt {
 				GROUP BY kind, fingerprint
 			) c
 			ORDER BY n DESC, cause COLLATE "C", kind COLLATE "C", fingerprint LIMIT ` + strconv.Itoa(maxCaseCauses), args},
+		{recordedSince, nil},
 	}
 }
 
@@ -124,6 +135,10 @@ func (s *Store) CasesInRange(ctx context.Context, q CostQuery, bucket string) (C
 	if err == nil {
 		rows, _ = br.Query()
 		out.Causes, err = pgx.AppendRows(out.Causes, rows, pgx.RowToStructByPos[CaseCause])
+	}
+	if err == nil {
+		rows, _ = br.Query()
+		out.RecordedSince, err = pgx.CollectExactlyOneRow(rows, pgx.RowTo[time.Time])
 	}
 	if cerr := br.Close(); err == nil {
 		err = cerr

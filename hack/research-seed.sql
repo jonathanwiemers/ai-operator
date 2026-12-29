@@ -354,6 +354,10 @@ FROM (VALUES
 DELETE FROM pilot_case_actions WHERE case_key LIKE 'seed/%';
 DELETE FROM pilot_cases WHERE namespace = 'research-dev';
 
+-- The demo's cases are older than its database: date the recording of cases,
+-- which begins with the migration that created their table, before them.
+UPDATE schema_migrations SET applied_at = now() - interval '1 year' WHERE version = 20261223160848;
+
 INSERT INTO pilot_cases (key, namespace, project, milestone_iid, queue, issue_iid, kind, cause, fingerprint, failed_jobs,
     opened_at, closed_at, handled_by, expires_at)
 SELECT 'seed/' || key, 'research-dev', project, ms, ms IS NULL, issue, kind, cause, fingerprint, jobs, opened + delta,

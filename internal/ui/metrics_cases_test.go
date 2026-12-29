@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
@@ -68,6 +69,21 @@ func TestMetricsCases(t *testing.T) {
 		}
 	}
 
+	// Recorded from the period before on: compared. From later on, that
+	// period's count is too low: left out, and not read.
+	start := fake.caseCalls[3].q.From
+	for since, want := range map[time.Time]bool{start: true, start.Add(time.Second): false} {
+		fake.caseCalls, fake.cases.RecordedSince = nil, since
+		v = MetricsCasesView{}
+		if code := env.get(t, days, &v); code != http.StatusOK {
+			t.Fatalf("status %d", code)
+		}
+		if got := v.Previous != nil; got != want || v.Owner != 4 || (len(fake.caseCalls) == 2) != want {
+			t.Errorf("recorded since %s: previous %v, want %v; owner %d, %d queries", since, got, want, v.Owner, len(fake.caseCalls))
+		}
+	}
+
+	fake.caseCalls = nil
 	for query, want := range map[string]int{
 		"project=team-b/billing": http.StatusNotFound, "project=team-a/nope": http.StatusNotFound,
 		"range=week": http.StatusBadRequest, "tz=Mars/Base": http.StatusBadRequest,
@@ -77,7 +93,7 @@ func TestMetricsCases(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", query, code, want)
 		}
 	}
-	if len(fake.caseCalls) != 4 {
+	if len(fake.caseCalls) != 0 {
 		t.Errorf("refused requests reached the store: %d queries", len(fake.caseCalls))
 	}
 

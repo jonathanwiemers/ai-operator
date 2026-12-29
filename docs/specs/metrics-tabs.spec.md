@@ -78,7 +78,10 @@ Grafana has neither.
   before, the latest 50 milestones and the count left out.
 - `GET /api/v1/metrics/flow` and `/metrics/cases` get `previous`, the totals
   of the period before. It is left out when the history does not reach back to
-  that period's start, and the tiles then compare with nothing.
+  that period's start, and the tiles then compare with nothing. For cases it
+  is also left out when recording began later than that start: the time the
+  migration that created `pilot_cases` ran. `mergedMilestones` counts from
+  that time on.
 - `metricsTabs.ts` has the tabs and sections; the page's links, the ⌘K
   entries and the tab of a URL come from it. `metricsParts.ts` loads the
   parts of a tab and keeps what another tab loaded for the same filters.

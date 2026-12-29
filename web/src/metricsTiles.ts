@@ -75,7 +75,7 @@ export function neededTile(v: MetricsCasesView): MetricsTileView {
 // merge; its sub line names both.
 export function perMilestoneTile(v: MetricsCasesView): MetricsTileView {
   const per = v.ownerPerMilestone
-  if (per === undefined) return { value: '—', sub: 'No milestone with a merge' }
+  if (per === undefined) return { value: '—', sub: 'No milestone with a merge while cases were recorded' }
   return { value: per.toFixed(1), sub: `${cases(v.ownerInMilestones)} in ${formatCount(v.mergedMilestones)} ${plural(v.mergedMilestones, 'milestone')} with a merge` }
 }
 

@@ -1378,12 +1378,14 @@ export interface CaseCauseView {
  * cases that first opened in the range of local dates in TZ, From to To
  * inclusive; an open case counts once someone acted on it. Owner is the
  * cases an owner handled, OwnerInMilestones those of a milestone,
- * MergedMilestones the milestones with an issue merged in the range, and
- * OwnerPerMilestone the ratio of the two, left out without such a milestone.
- * Buckets has one entry per bucket start of the range. Kinds are most cases
- * first, Causes the 10 most frequent across the projects, ties by text.
+ * MergedMilestones the milestones with an issue merged in the range while
+ * cases were recorded, and OwnerPerMilestone the ratio of the two, left out
+ * without such a milestone. Buckets has one entry per bucket start of the
+ * range. Kinds are most cases first, Causes the 10 most frequent across the
+ * projects, ties by text.
  * Previous has the same three counts of the period of equal length before
- * From, left out when the history does not reach back to its start. The kind and engine filters do not apply.
+ * From, left out when the history does not reach back to its start or cases
+ * were not recorded yet by then. The kind and engine filters do not apply.
  */
 export interface MetricsCasesView {
   range: '7d' | '30d' | '90d' | 'month' | 'lastMonth' | '12m' | 'custom';

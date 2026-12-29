@@ -112,6 +112,14 @@ func TestCasesInRange(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Recorded since before the range.
+	recordedAt := func(at time.Time) {
+		if _, err := owner.Pool().Exec(t.Context(), `UPDATE schema_migrations SET applied_at = $1 WHERE version = 20261223160848`, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recordedAt(at(-2))
+
 	// Kind and engine do not apply.
 	q := store.CostQuery{Projects: []store.ProjectKey{findingsShop, findingsBilling}, From: from, To: to, Loc: berlin,
 		Kind: "review", Engine: "cursor"}
@@ -150,6 +158,15 @@ func TestCasesInRange(t *testing.T) {
 		q.Projects = projects
 		if got := casesInRange(t, s, q, "day"); got.Totals != (store.CaseTotals{}) || len(got.Buckets)+len(got.Kinds)+len(got.Causes) != 0 {
 			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// Recorded since the middle of the range: the merge at 06:00 is from
+	// before, so of milestone 3 only the one at 07:00 counts, and none after.
+	q.Projects = []store.ProjectKey{findingsShop}
+	for hour, want := range map[int]int64{7: 2, 8: 0} {
+		recordedAt(at(hour))
+		if got := casesInRange(t, s, q, "day"); got.Totals.MergedMilestones != want || !got.RecordedSince.Equal(at(hour)) {
+			t.Errorf("recorded since %s: %d milestones, want %d; since %s", at(hour), got.Totals.MergedMilestones, want, got.RecordedSince)
 		}
 	}
 	if _, err := s.CasesInRange(t.Context(), q, "year"); err == nil {
@@ -195,7 +212,8 @@ func TestCasesInRangeUsesIndex(t *testing.T) {
 	fillEvents(t)
 	sqls, args := store.CasesQueries(store.CostQuery{Projects: []store.ProjectKey{findingsShop},
 		From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now()}, "day")
-	for i, sql := range sqls {
+	// The last one reads the start of recording, not the cases.
+	for i, sql := range sqls[:len(sqls)-1] {
 		assertUsesIndex(t, owner.Pool(), sql, args[i], "pilot_cases_kind_idx")
 	}
 	assertUsesIndex(t, owner.Pool(), sqls[0], args[0], "history_events_kind_at_idx")
