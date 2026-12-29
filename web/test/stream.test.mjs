@@ -15,8 +15,6 @@ import {
   notePlaceholder,
   noteTargetLabel,
   noteTargets,
-  projectDot,
-  projectNeedsYou,
   sameLocalDay,
   slashOpens,
   slashPick,
@@ -32,16 +30,6 @@ test('streamEventKey namespaces chat ids apart from history', () => {
   assert.equal(streamEventKey({ id: 1, kind: 'note' }), 'event:1')
   assert.equal(streamEventKey({ id: 1, kind: 'chat.user' }), 'chat:1')
   assert.equal(streamEventKey({ id: 1, kind: 'chat.agent' }), 'chat:1')
-})
-
-test('projectDot from stages', () => {
-  assert.equal(projectDot({ working: 1 }), 'running')
-  assert.equal(projectDot({ 'needs-input': 1 }), 'needs-you')
-  assert.equal(projectDot({ failed: 2 }), 'needs-you')
-  assert.equal(projectDot({ blocked: 1 }), 'needs-you')
-  assert.equal(projectDot({ review: 3 }), 'idle')
-  assert.equal(projectDot({}), 'idle')
-  assert.equal(projectNeedsYou({ 'needs-input': 1, failed: 2, blocked: 1 }), 4)
 })
 
 test('dayLabel Today / Yesterday / weekday', () => {

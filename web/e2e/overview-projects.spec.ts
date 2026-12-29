@@ -7,7 +7,9 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { journeyAt } from './journey'
 import { answer, now } from './fixtures'
+import { ago } from './fixtures/clock'
 import { cardInbox, cardMilestones, cardOverview, cardProjects, shopNeeds } from './fixtures/projectCards'
+import { projectStates, stateProjects } from './fixtures/projectStates'
 import { shopDetail } from './fixtures/stream'
 
 // open loads path at width with the fixtures; projects replaces the
@@ -52,6 +54,51 @@ async function open(
   return problems
 }
 
+// One project in each state: the counts, their filter in the URL, and the
+// lines, which count up and turn slow without a request.
+for (const width of [1280, 375]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the states of the projects, counted and filtered in ${colorScheme}@${width}`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ colorScheme })
+      const problems = await open(page, baseURL, '/', width, { status: 200, json: stateProjects })
+      const counts = page.locator('main [data-state-count]')
+      const of = (state: string) => page.locator(`main [data-state-count="${state}"]`)
+      await expect(counts).toHaveText(['Needs you 1', 'Overdue 1', 'Slow 1', 'Working 1', 'Waiting 1', 'Idle 1'])
+      await expect(cards(page)).toHaveCount(5)
+      for (const p of projectStates.filter((s) => s.name !== 'rests')) {
+        await expect(page.locator(`main [data-project-card="team-a/${p.name}"] [data-state-line]`)).toHaveText(p.line)
+      }
+      await expect(page.locator('main [data-projects-idle]')).toHaveText(/^Idle:\s*rests$/)
+      await fitPage(page, width)
+      expect(await axe(page)).toEqual([])
+
+      await of('slow').click()
+      await expect(page).toHaveURL(/\?state=slow$/)
+      await expect(of('slow')).toHaveAttribute('aria-pressed', 'true')
+      await expect(cards(page)).toHaveCount(1)
+      await expect(cards(page)).toHaveAttribute('data-project-card', 'team-a/crawls')
+      await page.reload()
+      await expect(cards(page)).toHaveCount(1)
+      await of('slow').click()
+      await expect(page).toHaveURL(/:\d+\/$/)
+      await expect(cards(page)).toHaveCount(5)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+      expect(problems).toEqual([])
+    })
+  }
+}
+
+test('a command turns its project slow by time alone@1280', async ({ page, baseURL }) => {
+  const run = { state: 'working', issueIID: 34, milestoneIID: 12, task: 't', since: ago(60) }
+  const state = { state: 'working', runs: 1, run, nextSlow: { ...run, state: 'slow', since: ago(9.5), command: true } }
+  await open(page, baseURL, '/', 1280, { status: 200, json: [{ ...stateProjects[3]!, state }] })
+  const line = page.locator('main [data-state-line]')
+  await expect(line).toHaveText('Working on #34 for 1h')
+  await page.clock.runFor(46_000)
+  await expect(line).toHaveText('Slow: one command for 10m on #34')
+  await expect(page.locator('main [data-state-count]')).toHaveText(['Slow 1'])
+})
+
 const tabs = (page: Page) => page.locator('main').getByRole('navigation', { name: 'View' }).getByRole('link')
 const cards = (page: Page) => page.locator('main [data-project-card]')
 const shop = (page: Page) => page.locator('main [data-project-card="team-a/shop"]')
@@ -67,6 +114,14 @@ async function axe(page: Page) {
   return results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
 }
 
+// fitPage makes the viewport as tall as the page, scrolled to the top: nothing
+// is under the sticky bars for axe's target checks.
+async function fitPage(page: Page, width: number) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  await page.setViewportSize({ width, height: Math.max(900, height) })
+  await page.evaluate(() => window.scrollTo(0, 0))
+}
+
 for (const width of [1280, 390]) {
   test(`the Overview opens on Projects: what each project builds, what comes next, who needs you@${width}`, journeyAt(width), async ({ page, baseURL }) => {
     const problems = await open(page, baseURL, '/', width)
@@ -78,13 +133,16 @@ for (const width of [1280, 390]) {
     await expect(cards(page)).toHaveCount(2)
     await expect(cards(page).nth(0)).toHaveAttribute('data-project-card', 'team-a/shop')
     await expect(cards(page).nth(1)).toHaveAttribute('data-project-card', 'team-b/api')
-    await expect(cards(page).nth(1).getByText('Suspended')).toBeVisible()
+    await expect(cards(page).nth(1).getByText('Suspended', { exact: true })).toBeVisible()
+    await expect(cards(page).nth(1).locator('[data-state-line]')).toHaveText('Waiting: project suspended')
     await expect(cards(page).nth(1).locator('[data-card-building]')).toContainText('Nothing running')
 
     // Header: the project's Milestones, and its needs-you count into its Cockpit.
     const card = shop(page)
     await expect(card.locator('[data-card-project]')).toHaveText('shop')
     await expect(card.locator('[data-card-project]')).toHaveAttribute('href', '/projects/team-a/shop')
+    await expect(card.locator('[data-state-line]')).toHaveText(`Needs you: ${shopNeeds} · working on #277 for 12m`)
+    await expect(card.locator('[data-state-milestone]')).toHaveText('4 of 9 merged · 3 next')
     const needs = card.locator('[data-card-needs-you]')
     await expect(needs).toHaveText(`${shopNeeds} need${shopNeeds === 1 ? 's' : ''} you`)
     await expect(needs).toHaveAttribute('href', '/projects/team-a/shop?tab=cockpit')
@@ -96,9 +154,9 @@ for (const width of [1280, 390]) {
     await expect(building.getByRole('progressbar', { name: '3 of 7 merged' })).toBeVisible()
     const issues = building.locator('[data-card-issue]')
     await expect(issues).toHaveCount(2)
-    await expect(issues.nth(0)).toHaveText(/^#277 Guest checkout: keep the cart after the address step · 3 run implementer · 4 min/)
+    await expect(issues.nth(0)).toHaveText(/^#277 Guest checkout: keep the cart after the address step · 3 run implementer · active 2\ds ago$/)
     await expect(issues.nth(0)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-277')
-    await expect(issues.nth(1)).toHaveText(/^#283 Guest checkout: confirmation mail · 2 review · 9 min/)
+    await expect(issues.nth(1)).toHaveText(/^#283 Guest checkout: confirmation mail · 2 review · for 9m$/)
     await expect(issues.nth(1)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-283')
 
     // Running loose issues: the group's title opens the Loose issues tab (R7).
@@ -130,8 +188,8 @@ for (const width of [1280, 390]) {
     await expect(title).toHaveCSS('font-size', '16px')
     expect(Number(await title.evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(600)
 
-    // The first card starts 16 px under the tab strip.
-    const [strip, first] = await Promise.all([page.locator('main').getByRole('navigation', { name: 'View' }).boundingBox(), cards(page).first().boundingBox()])
+    // The counts per state start 16 px under the tab strip, the cards below them.
+    const [strip, first] = await Promise.all([page.locator('main').getByRole('navigation', { name: 'View' }).boundingBox(), page.locator('main [data-state-counts]').boundingBox()])
     const gap = first!.y - (strip!.y + strip!.height)
     expect(gap, 'gap under the tabs').toBeGreaterThanOrEqual(14)
     expect(gap, 'gap under the tabs').toBeLessThanOrEqual(18)
@@ -157,11 +215,7 @@ for (const width of [1280, 390]) {
     const below = await Promise.all([idle, page.locator('main ul[aria-label="Recently done"]')].map(async (l) => (await l.boundingBox())!.y))
     expect(below[1], 'Recently done below the idle line').toBeGreaterThan(below[0]!)
 
-    // A viewport as tall as the page, scrolled to the top, leaves nothing
-    // under the sticky bars for axe's target checks.
-    const height = await page.evaluate(() => document.documentElement.scrollHeight)
-    await page.setViewportSize({ width, height: Math.max(900, height) })
-    await page.evaluate(() => window.scrollTo(0, 0))
+    await fitPage(page, width)
     expect(await axe(page)).toEqual([])
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, 'no sideways scrolling').toBe(0)

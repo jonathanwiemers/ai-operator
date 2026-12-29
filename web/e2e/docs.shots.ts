@@ -33,6 +33,8 @@ const shop = '/projects/team-a/shop'
 const text = (s: string) => (page: Page) => expect(page.locator('main').getByText(s).first()).toBeVisible()
 
 const shots: Shot[] = [
+  // The sidebar and the Overview's cards with each project's state (R7 of "See at a glance what every run is doing").
+  { name: 'overview-projects', path: '/', ready: (page) => expect(page.locator('main [data-project-card] [data-state-line]').first()).toBeVisible() },
   // The Overview's Cockpit (R16 of "Desk: the Cockpit"): the Inbox's items pinned, Now & next per project in the sidebar.
   { name: 'dashboard', path: '/?tab=cockpit', ready: text('Support refunds through the payment provider') },
   { name: 'dashboard-dark', path: '/?tab=cockpit', colorScheme: 'dark', ready: text('Support refunds through the payment provider') },

@@ -52,6 +52,7 @@ func overviewEnv(t *testing.T) (*testEnv, time.Time) {
 		}
 	}
 	running := impl("team-a", "shop", 4, 43, aiv1.TaskPhaseRunning)
+	running.Status.Run.ActiveRunRequest = 1
 	running.Status.Run.LastActivityTime = &metav1.Time{Time: since}
 	limit := []aiv1.UsageLimit{{Engine: "claude", Until: metav1.NewTime(since.Add(3 * time.Hour)), Message: "5-hour limit"}}
 	cart := &aiv1.AgentProject{Namespace: "team-a", Name: "cart",
@@ -151,7 +152,7 @@ func TestOverviewNowAndNext(t *testing.T) {
 	m6 := spec(6, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning})
 	impl := func(name string, issue int64, step string, ci aiv1.CIState) aiv1.AgentTask {
 		t := aiv1.AgentTask{Namespace: "team-a", Name: name,
-			Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, Milestone: &aiv1.MilestoneRef{IID: 4},
+			Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeImplement, RunRequest: 1, Milestone: &aiv1.MilestoneRef{IID: 4},
 				Issue: &aiv1.IssueRef{IID: issue, Title: "Issue"}},
 			Status: aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseRunning, CI: &aiv1.CIStatus{State: ci}}}
 		if step != "" {

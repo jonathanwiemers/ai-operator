@@ -4,17 +4,29 @@ import UCard from '@nuxt/ui/components/Card.vue'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UProgress from '@nuxt/ui/components/Progress.vue'
 import Badge from './Badge.vue'
-import RelTime from './RelTime.vue'
+import ProjectStateLine from './ProjectStateLine.vue'
+import { useNow } from '../live'
 import { progressBar, progressUI, stateTone } from '../milestoneRows'
-import type { ProjectCard } from '../projectCards'
+import { stateCounts, type ProjectCard, type StateKind } from '../projectCards'
+import { stateColor } from '../projectState'
+import { activeText } from '../runningIssue'
+import UChip from '@nuxt/ui/components/Chip.vue'
+import { computed } from 'vue'
 
 // The Overview's Projects tab (R5 of "Desk: Milestones and Issues first, a
-// Timeline tab, and what each project builds", D4): one card per project
-// from projectCards, with its needs-you count, what it builds now (each
+// Timeline tab, and what each project builds", D4): the number of projects per
+// state, each a filter, then one card per project
+// from projectCards, with its state line, its needs-you count, what it builds now (each
 // building milestone with its progress and running issues), up to three
 // queued milestones, and the planned count; the idle
 // projects fold into one line below. Titles are untrusted: text only.
-defineProps<{ cards: ProjectCard[]; idle: ProjectCard[] }>()
+const props = defineProps<{ cards: ProjectCard[]; idle: ProjectCard[]; filter: StateKind | null }>()
+const emit = defineEmits<{ filter: [state: StateKind | null] }>()
+const now = useNow()
+const counts = computed(() => stateCounts([...props.cards, ...props.idle], props.filter))
+const match = (c: ProjectCard) => !props.filter || c.state.state === props.filter
+const shownCards = computed(() => props.cards.filter(match))
+const shownIdle = computed(() => props.idle.filter(match))
 
 type P = Pick<ProjectCard, 'namespace' | 'name'>
 const projectTo = (p: P, tab?: string) => ({
@@ -48,8 +60,25 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
 </script>
 
 <template>
+  <div role="group" aria-label="Show projects by state" class="mb-4 flex flex-wrap gap-2" data-state-counts>
+    <UButton
+      v-for="c in counts"
+      :key="c.state"
+      color="neutral"
+      :variant="filter === c.state ? 'solid' : 'outline'"
+      size="xs"
+      class="min-h-11 rounded-full tablet:min-h-0"
+      :aria-pressed="filter === c.state"
+      :data-state-count="c.state"
+      @click="emit('filter', filter === c.state ? null : c.state)"
+    >
+      <UChip standalone inset :color="stateColor[c.state]" aria-hidden="true" />
+      {{ c.label }} {{ c.count }}
+    </UButton>
+  </div>
+  <p v-if="!shownCards.length && !shownIdle.length" class="muted m-0 text-meta" data-state-none>No project is in this state now.</p>
   <div class="grid gap-4 desktop:grid-cols-2" data-project-cards>
-    <UCard v-for="c in cards" :key="`${c.namespace}/${c.name}`" variant="soft" :ui="{ root: 'flex h-full flex-col rounded-(--radius) border border-(--border) bg-(--surface)', body: 'flex flex-1 flex-col gap-3' }" :data-project-card="`${c.namespace}/${c.name}`">
+    <UCard v-for="c in shownCards" :key="`${c.namespace}/${c.name}`" variant="soft" :ui="{ root: 'flex h-full flex-col rounded-(--radius) border border-(--border) bg-(--surface)', body: 'flex flex-1 flex-col gap-3' }" :data-project-card="`${c.namespace}/${c.name}`">
       <template #header>
         <div class="flex flex-wrap items-center gap-2">
           <h3 class="m-0 min-w-0 flex-1 text-base font-semibold tracking-normal text-(--text) normal-case [overflow-wrap:anywhere]">
@@ -69,6 +98,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
             data-card-needs-you
           />
         </div>
+        <ProjectStateLine :namespace="c.namespace" :name="c.name" :state="c.state" />
       </template>
 
       <section data-card-building>
@@ -89,7 +119,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
           <ul v-if="g.issues.length" class="m-0 flex flex-col p-0 ps-4">
             <li v-for="i in g.issues" :key="i.iid">
               <UButton v-bind="link" :to="issueTo(c, g.iid, i.iid)" class="text-meta! font-normal" :data-card-issue="i.iid">
-                <span class="[overflow-wrap:anywhere]">#{{ i.iid }} {{ i.title }}<template v-if="i.step"> · {{ i.step }}</template><template v-if="i.stepSince"> · <RelTime :time="i.stepSince" /></template></span>
+                <span class="[overflow-wrap:anywhere]">#{{ i.iid }} {{ i.title }}<template v-if="i.step"> · {{ i.step }}</template><template v-if="activeText(i, now)"> · {{ activeText(i, now) }}</template></span>
               </UButton>
             </li>
           </ul>
@@ -116,10 +146,10 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
       </template>
     </UCard>
   </div>
-  <p v-if="idle.length" class="muted mt-3 mb-0 flex flex-wrap items-center gap-x-1 text-meta" data-projects-idle>
+  <p v-if="shownIdle.length" class="muted mt-3 mb-0 flex flex-wrap items-center gap-x-1 text-meta" data-projects-idle>
     <span>Idle:</span>
-    <span v-for="(p, n) in idle" :key="`${p.namespace}/${p.name}`" class="inline-flex max-w-full items-center">
-      <UButton v-bind="link" :to="projectTo(p)"><span class="[overflow-wrap:anywhere]">{{ p.name }}</span></UButton>{{ n < idle.length - 1 ? ',' : '' }}
+    <span v-for="(p, n) in shownIdle" :key="`${p.namespace}/${p.name}`" class="inline-flex max-w-full items-center">
+      <UButton v-bind="link" :to="projectTo(p)"><span class="[overflow-wrap:anywhere]">{{ p.name }}</span></UButton>{{ n < shownIdle.length - 1 ? ',' : '' }}
     </span>
   </p>
 </template>

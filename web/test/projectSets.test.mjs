@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { groupProjects, setCountsLine, setProblem } from '../src/projectSets.ts'
 
-const project = (name, over = {}) => ({ namespace: 'agents', name, ...over })
+const project = (name, over = {}) => ({ namespace: 'agents', name, state: { state: 'idle' }, ...over })
 const set = (name, over = {}) => ({ namespace: 'agents', name, counts: {}, ...over })
 const names = (ps) => ps.map((p) => p.name)
 
@@ -57,8 +57,8 @@ test('groupProjects: running first, then by last activity, never ran last', () =
       project('aardvark'),
       project('alpha', { lastActivityAt: hoursAgo(24) }),
       project('beta', { lastActivityAt: hoursAgo(1) }),
-      project('delta', { stages: { failed: 1 }, lastActivityAt: hoursAgo(48) }),
-      project('gamma', { stages: { working: 1 }, lastActivityAt: hoursAgo(30) }),
+      project('delta', { state: { state: 'needsYou', needs: { count: 1 } }, lastActivityAt: hoursAgo(48) }),
+      project('gamma', { state: { state: 'working', runs: 1, run: { state: 'working', issueIID: 5, task: 't' } }, lastActivityAt: hoursAgo(30) }),
     ],
     [],
   )
@@ -71,7 +71,7 @@ test('groupProjects: a set with a running child before an earlier name, an empty
       project('e1', { set: 'eta', lastActivityAt: hoursAgo(24) }),
       project('e2', { set: 'eta', lastActivityAt: hoursAgo(20) }),
       project('z1', { set: 'zeta', lastActivityAt: hoursAgo(2) }),
-      project('z2', { set: 'zeta', stages: { working: 1 }, lastActivityAt: hoursAgo(5) }),
+      project('z2', { set: 'zeta', state: { state: 'working', runs: 1, run: { state: 'working', issueIID: 5, task: 't' } }, lastActivityAt: hoursAgo(5) }),
       project('n1', { set: 'never' }),
     ],
     [set('alpha'), set('eta'), set('never'), set('zeta')],

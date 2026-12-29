@@ -112,9 +112,13 @@ first opening.
 
 An update that changes only `status.run.activity` comes as kind `activity`,
 about once a minute per run. It counts in `live.activity`, not in
-`live.version`, and only a `useResource` with the `activity` argument set
-reloads on it: the Task page and the issue page. So a running command reloads
-no list and not the rail.
+`live.version`, and only a `useResource` with the `activity` argument `true`
+reloads on each: the Task page and the issue page. The views that show the
+[project state](#project-state) follow at most every 30 seconds
+(`activityReloadMs`, `throttled` in `reconnect.ts`): `live.lists` counts these
+reloads, for `useResource` with `'lists'`, the rail's projects in `App.vue` and
+the headers in `Stream.vue`. A task or project event reloads the lists anyway
+and starts the 30 seconds again.
 
 `api.ts` keeps the session state and helpers around it (`loginURL`,
 `chatPostError`), no fetches. `session.projects` is the rail's project list,
@@ -1323,8 +1327,8 @@ button, Escape and the browser's back button. There are no swipe gestures.
 The rail on phones is the first sheet: the bottom bar's *Projects* opens it from the
 left with the rail's content (`components/RailNav.vue`, which the sidebar
 renders on tablet and desktop). It is the `UDashboardSidebar`'s own slideover
-(see [Navigation](#navigation)). A project row reads the state line (`projectStateLine`) and
-`milestoneCounts` (`N active`, left out at zero). Below 1180 px the Now
+(see [Navigation](#navigation)). A project row reads the [state line](#project-state) and
+the running milestone's progress (left out without one). Below 1180 px the Now
 strip under the stream header opens the page's Now & next sidebar from the
 right, the side it has on desktop: the project's (`components/ProjectPanel.vue`)
 or the milestone's (`components/MilestonePanel.vue`); widening the window to 1180 px
@@ -1747,7 +1751,9 @@ history's day cells in the project sidebar keep scoped CSS (`.cells` in
   state), the title, the [header cost](#cost-chips) as meta line, and on
   the right `HeaderActions` with `shown` 0: ⋯ with the project or
   milestone in GitLab. Below 1180 px the Now strip follows on a line of
-  its own (R8 of "Desk: the Cockpit newest first by issue"). A project has no *Metrics*
+  its own (R8 of "Desk: the Cockpit newest first by issue"). Between them are
+  the [state line](#project-state) and the page's running issues
+  (`RunningIssues.vue`, words in `runningIssue.ts`). A project has no *Metrics*
   button; the Metrics tab is one click away. While a milestone loads, the
   title comes from the project's milestone list (`%<iid>` without it),
   never *Loading…*.
@@ -1765,7 +1771,7 @@ history's day cells in the project sidebar keep scoped CSS (`.cells` in
   anywhere, so a row never widens the stream.
 
 The e2e case `stream-project header rows` at 375 and 1280 px checks the
-header holds the title and the tabs only, and the Cockpit toolbar's layout; the route checks cover every project and milestone
+header's title and tabs, and the Cockpit toolbar's layout; the route checks cover every project and milestone
 tab at 375, 768 and 1280 px.
 
 ### Inbox
@@ -1812,6 +1818,27 @@ links' heights, that no `title` holds the list's text, that a clipped
 reason opens in place, and that a row and *Open* navigate
 (`inbox-rows@<width>.png`).
 
+### Project state
+
+One line says what a project does, in the rail, on the Overview's cards and in
+the headers of the project and the milestone page. The UI server works the
+state out (`internal/ui/project_state.go`), so the views cannot disagree; the
+fields are in [Project state](../reference/project-state.md).
+
+- `projectState.ts` builds the words and holds the colours (`stateColor`):
+  `stateLine`, `milestoneLine`. A new state or wait reason gets its words there.
+- `shownState` turns *Working* into *Slow* at 10 minutes without a request:
+  the server sends the next run to become slow as `nextSlow`.
+- `ProjectStateLine.vue` renders the line; the rail's menu takes the same
+  words through `railItems.ts`. `stateRoute.ts` picks the page it links to.
+- The times count up with `useNow`. The line is no live region, so a screen
+  reader does not hear every tick. It never names a command: those need the
+  `transcript` permission.
+
+Unit: `projectState.test.mjs`, `runningIssue.test.mjs`; e2e:
+`project-state.spec.ts` (the four places), `desk-rail.spec.ts` and
+`overview-projects.spec.ts` (one project per state).
+
 ### Dashboard
 
 The dashboard (`web/src/views/Dashboard.vue`, R16 of the Cockpit spec) is
@@ -1825,14 +1852,15 @@ Tailwind utilities and Nuxt UI, without scoped CSS. It is a
   `?tab=activity` and `stream` to the Cockpit on load, `overview` to Projects.
 - *Projects* is `components/ProjectCards.vue` over `projectCards.ts`, a pure
   module (no DOM, no fetches) that builds one card per project from the
-  projects, the open milestone rows, the Overview's `working` and the Inbox:
-  `needsYou` (Inbox items without `kind: 'plan'`), `building` (running or
+  projects, the open milestone rows and the Overview's `working`: `state`,
+  `needsYou` (`state.needs`), `building` (running or
   paused milestones), `runningIssues` grouped under their milestone or
   *Loose issues*, `upNext` (waiting milestones by `queuePosition`, three, then
   `moreQueued`), `planned`, `finishing` and `suspended`. Cards and the `idle`
   list for the "Idle:" line follow `compareProjects` in `projectOrder.ts`
   (running first, then by `lastActivityAt`); which projects go idle is
-  unchanged. `ProjectCards` is built from `UCard` (not `UPageCard`), `UBadge`
+  unchanged. `stateCounts` is the row above the cards, a count per state that
+  occurs; a click filters by one state (`?state=`). `ProjectCards` is built from `UCard` (not `UPageCard`), `UBadge`
   and `UButton` links; titles render as text. The card title is the name in
   normal case, `text-base` semibold in `--text`, overriding the global `h3`
   look with utilities. *Up next* is an `ol` with no browser markers: a muted,
@@ -3431,7 +3459,7 @@ an expandable item with its counts (active always, dormant, excluded and
 explicit when not zero) and last discovery under its name, its children
 inside it (`src/projectSets.ts`). Standalone projects, set children and
 the sets themselves are ordered by `compareProjects` in `projectOrder.ts`:
-running first (`projectDot` blue), then newer `lastActivityAt` (set in
+running first (`state.runs` above zero), then newer `lastActivityAt` (set in
 `summarize` from the tasks' `status.run.lastActivityTime`); projects
 without activity last by name. `GET /api/v1/projects` keeps its namespace
 and name order for other callers. A set is closed but on the pages of its

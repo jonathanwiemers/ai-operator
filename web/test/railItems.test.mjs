@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openSets, railItems, railNewPlan } from '../src/railItems.ts'
 
-const project = (name, over = {}) => ({ namespace: 'agents', name, stages: {}, ...over })
+const project = (name, over = {}) => ({ namespace: 'agents', name, state: { state: 'idle' }, ...over })
 const set = (name, over = {}) => ({ namespace: 'agents', name, counts: { active: 2 }, ...over })
 const all = { history: true, plans: true, research: true }
-const input = (over = {}) => ({ path: '/', inboxCount: 0, projects: [], projectSets: [], researches: [], features: all, ...over })
+const now = Date.parse('2026-12-29T14:00:00Z')
+const input = (over = {}) => ({ now, path: '/', inboxCount: 0, projects: [], projectSets: [], researches: [], features: all, ...over })
 const labels = (items) => items.map((i) => i.label)
 const find = (groups, label) => groups.flat().flatMap((i) => [i, ...(i.children ?? [])]).find((i) => i.label === label)
 
@@ -55,8 +56,16 @@ test('railItems: one item per project with its state, count and active state', (
     input({
       path: '/projects/agents/shop/milestones/3',
       projects: [
-        project('shop', { stages: { working: 1, 'needs-input': 2 }, activeMilestones: 3 }),
-        project('docs', { stages: { failed: 1 } }),
+        project('shop', {
+          state: {
+            state: 'needsYou',
+            needs: { count: 2, issueIID: 7 },
+            runs: 1,
+            run: { state: 'working', issueIID: 5, task: 't', since: '2026-12-29T13:48:00Z' },
+            milestone: { iid: 3, title: 'M', merged: 4, total: 9, next: 3 },
+          },
+        }),
+        project('docs', { state: { state: 'waiting', wait: { kind: 'ci', issueIID: 9, since: '2026-12-29T13:52:00Z' } } }),
         project('infra'),
       ],
     }),
@@ -67,15 +76,14 @@ test('railItems: one item per project with its state, count and active state', (
   assert.equal(shop.icon, 'i-lucide-folder-git-2')
   assert.equal(shop.active, true, 'lit on a page below it')
   assert.equal(docs.active, false)
-  assert.deepEqual(shop.chip, { color: 'info' })
-  assert.deepEqual(docs.chip, { color: 'warning' })
+  assert.deepEqual(shop.chip, { color: 'warning' })
+  assert.deepEqual(docs.chip, { color: 'neutral' })
   assert.deepEqual(infra.chip, { color: 'success' })
   assert.deepEqual(shop.badge, { label: '2', color: 'error', variant: 'soft' })
   assert.equal(infra.badge, undefined)
-  assert.match(shop.description, / · 3 active$/)
-  assert.doesNotMatch(shop.description, /settling/)
-  assert.equal(shop.hint, undefined, 'no settling hint')
-  assert.doesNotMatch(infra.description, /active/, 'no count at 0')
+  assert.deepEqual(shop.lines, ['Needs you: 2 · working on #5 for 12m', '4 of 9 merged · 3 next'])
+  assert.deepEqual(docs.lines, ['Waiting for CI on #9 for 8m'])
+  assert.deepEqual(infra.lines, ['Idle'])
 })
 
 test('railItems: a project path is not a prefix match on its name', () => {
@@ -123,10 +131,10 @@ test('railItems: running first, then by last activity; active sets below, an emp
     project('aardvark'),
     project('alpha', { lastActivityAt: at(24) }),
     project('beta', { lastActivityAt: at(1) }),
-    project('gamma', { stages: { working: 1 }, lastActivityAt: at(30) }),
+    project('gamma', { state: { state: 'working', runs: 1, run: { state: 'working', issueIID: 5, task: 't' } }, lastActivityAt: at(30) }),
     project('e1', { set: 'eta', lastActivityAt: at(24) }),
     project('z1', { set: 'zeta', lastActivityAt: at(2) }),
-    project('z2', { set: 'zeta', stages: { working: 1 }, lastActivityAt: at(5) }),
+    project('z2', { set: 'zeta', state: { state: 'working', runs: 1, run: { state: 'working', issueIID: 5, task: 't' } }, lastActivityAt: at(5) }),
   ]
   const sets = [set('alpha-set'), set('eta'), set('zeta')]
   const g = railItems(input({ projects, projectSets: sets }))

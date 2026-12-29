@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -1010,13 +1011,7 @@ func handledOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, n
 // its budget is raised (that re-arms the heads-up) or the budget pause for
 // it takes over. The milestone's own 80 % is a budget prompt.
 func budgetWarningItems(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask) []InboxItem {
-	// The implement task of each issue, by project and issue.
-	implTask := map[string]*aiv1.AgentTask{}
-	for i := range tasks {
-		if t := &tasks[i]; t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil {
-			implTask[fmt.Sprintf("%s/%s#%d", t.Namespace, t.Spec.ProjectRef, t.Spec.Issue.IID)] = t
-		}
-	}
+	impl := sync.OnceValue(func() map[issueKey]*aiv1.AgentTask { return implTasks(tasks) })
 	var items []InboxItem
 	for i := range tasks {
 		st := &tasks[i]
@@ -1033,7 +1028,7 @@ func budgetWarningItems(projects map[string]*aiv1.AgentProject, tasks []aiv1.Age
 				MilestoneIID: st.Spec.Milestone.IID,
 				Reason:       fmt.Sprintf("80 %% of the issue's budget of $%s spent", aiv1.ShowCost(aiv1.CostOf(it.Budget.LimitUSD)))}
 			// Without its task (not created yet) the item opens the milestone.
-			if t := implTask[fmt.Sprintf("%s/%s#%d", st.Namespace, st.Spec.ProjectRef, it.IID)]; t != nil {
+			if t := impl()[issueRef(st, it.IID)]; t != nil {
 				w.Task, w.Title, w.URL = t.Name, t.Spec.Issue.Title, t.Spec.Issue.WebURL
 			}
 			if it.BudgetAlertedAt != nil {
@@ -1052,13 +1047,7 @@ func budgetWarningItems(projects map[string]*aiv1.AgentProject, tasks []aiv1.Age
 // docs/specs/cross-repo-changes.spec.md). Merged and closed ones are no
 // longer ready, so they leave the Inbox.
 func companionReadyItems(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask) []InboxItem {
-	// The home issue's implement task, by project and issue.
-	homeTask := map[string]string{}
-	for i := range tasks {
-		if t := &tasks[i]; t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil {
-			homeTask[fmt.Sprintf("%s/%s#%d", t.Namespace, t.Spec.ProjectRef, t.Spec.Issue.IID)] = t.Name
-		}
-	}
+	impl := sync.OnceValue(func() map[issueKey]*aiv1.AgentTask { return implTasks(tasks) })
 	var items []InboxItem
 	for _, k := range slices.Sorted(maps.Keys(projects)) {
 		ap := projects[k]
@@ -1068,8 +1057,11 @@ func companionReadyItems(projects map[string]*aiv1.AgentProject, tasks []aiv1.Ag
 				continue
 			}
 			it := InboxItem{Namespace: ap.Namespace, Project: ap.Name, Kind: "companionReady", IssueIID: c.HomeIssueIID,
-				MilestoneIID: c.MilestoneIID, Task: homeTask[fmt.Sprintf("%s#%d", k, c.HomeIssueIID)],
-				Title: companionRef(c.Project, c.MRIID), URL: c.MRURL, Reason: "ready to merge"}
+				MilestoneIID: c.MilestoneIID,
+				Title:        companionRef(c.Project, c.MRIID), URL: c.MRURL, Reason: "ready to merge"}
+			if t := impl()[issueKey{ap.Namespace, ap.Name, c.HomeIssueIID}]; t != nil {
+				it.Task = t.Name
+			}
 			if c.Release != "" {
 				it.Reason = "ready to merge: release " + c.Release + " runs"
 			}

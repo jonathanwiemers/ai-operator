@@ -1930,6 +1930,16 @@ export interface MilestoneView extends Cost {
    */
   retrospective?: RetrospectiveView;
   /**
+   * ProjectState is the state of the milestone's project, not its own: the
+   * same as in the project's answers.
+   */
+  projectState: ProjectState;
+  /**
+   * Working are the milestone's issues with a run in progress, as
+   * ProjectDetail has them.
+   */
+  working: WorkingNow[];
+  /**
    * Permissions is what the app may offer; the endpoints check again.
    */
   permissions?: MilestonePermissions;
@@ -2409,7 +2419,9 @@ export interface OverviewMilestone {
  * slot since Since, or a project with an autopilot, queued work or finishing
  * milestones and no running task (no issue then). Step and StepSince are the
  * run's current step (empty between runs), CI the state of the pushed head's
- * pipeline. Next, Finishing, Held, CIWaits, Milestones and the engine limits
+ * pipeline. RunState is how the run goes, CommandSince the start of its
+ * running tool call, ProgressAt its last sign of progress (both absent when
+ * not known) and Restarts how often it was interrupted. Next, Finishing, Held, CIWaits, Milestones and the engine limits
  * are the project's, repeated on each of its entries.
  */
 export interface WorkingNow {
@@ -2422,6 +2434,10 @@ export interface WorkingNow {
   since?: string;
   step?: string;
   stepSince?: string;
+  runState?: 'working' | 'slow' | 'overdue';
+  commandSince?: string;
+  progressAt?: string;
+  restarts?: number /* int32 */;
   ci?: aiv1.CIState;
   next?: WorkingNext;
   finishing?: number /* int */;
@@ -2886,6 +2902,195 @@ export interface ProblemThread {
   history: boolean;
   pilot?: string;
   permissions: MilestonePermissions;
+}
+
+//////////
+// source: project_state.go
+
+/**
+ * ProjectStateKind is what is going on in a project. When several apply, the
+ * first one in this order wins.
+ */
+export type ProjectStateKind = string;
+/**
+ * ProjectNeedsYou: something in the Inbox waits for an owner.
+ */
+export const ProjectNeedsYou: ProjectStateKind = "needsYou";
+/**
+ * ProjectOverdue: a run is stalled, for any reason.
+ */
+export const ProjectOverdue: ProjectStateKind = "overdue";
+/**
+ * ProjectSlow: a tool call runs for more than SlowAfter.
+ */
+export const ProjectSlow: ProjectStateKind = "slow";
+/**
+ * ProjectWorking: a run is in progress.
+ */
+export const ProjectWorking: ProjectStateKind = "working";
+/**
+ * ProjectWaiting: nothing runs and something is in the way.
+ */
+export const ProjectWaiting: ProjectStateKind = "waiting";
+/**
+ * ProjectIdle: nothing to do.
+ */
+export const ProjectIdle: ProjectStateKind = "idle";
+/**
+ * SlowAfter is how long a tool call runs before it is slow. The web reads it
+ * from here: it turns a line from working to slow without a reload.
+ */
+export const SlowAfter = 10 * 60_000_000_000;
+/**
+ * ProjectState says what is going on in a project, as data: the web builds the
+ * words. It names no command.
+ */
+export interface ProjectState {
+  state: 'needsYou' | 'overdue' | 'slow' | 'working' | 'waiting' | 'idle';
+  /**
+   * Needs is what waits for an owner, set with needsYou only.
+   */
+  needs?: StateNeeds;
+  /**
+   * Runs is the number of Implement and planning runs in progress. A pilot
+   * run alone is no work of the project.
+   */
+  runs?: number /* int */;
+  /**
+   * Run is the run that needs attention most: overdue, then slow, then the
+   * longest running. Also with needsYou.
+   */
+  run?: StateRun;
+  /**
+   * NextSlow is the run whose tool call turns slow first, while Run works:
+   * it takes Run's place then.
+   */
+  nextSlow?: StateRun;
+  /**
+   * Wait is what is in the way, set with waiting only.
+   */
+  wait?: StateWait;
+  /**
+   * Milestone is the milestone that runs, absent without one.
+   */
+  milestone?: StateMilestone;
+}
+/**
+ * StateNeeds counts the project's Inbox items of its tasks, and names the one
+ * that waits longest.
+ */
+export interface StateNeeds {
+  count: number /* int */;
+  issueIID?: number /* int64 */;
+  milestoneIID?: number /* int64 */;
+  since?: string;
+}
+/**
+ * RunState is how a run in progress goes.
+ */
+export type RunState = string;
+export const RunWorking: RunState = "working";
+export const RunSlow: RunState = "slow";
+export const RunOverdue: RunState = "overdue";
+/**
+ * OverdueAction is what happens about an overdue run.
+ */
+export type OverdueAction = string;
+/**
+ * OverduePilotLooks: the pilot looks at it, or does so next.
+ */
+export const OverduePilotLooks: OverdueAction = "looks";
+/**
+ * OverduePilotAgain: the pilot left it alone and looks again at LooksAt.
+ */
+export const OverduePilotAgain: OverdueAction = "again";
+/**
+ * OverduePilotRestarts: the pilot restarts it.
+ */
+export const OverduePilotRestarts: OverdueAction = "restarts";
+/**
+ * OverduePilotLeft: the pilot looked twice and leaves it running.
+ */
+export const OverduePilotLeft: OverdueAction = "left";
+/**
+ * OverdueRestart: no pilot acts on it; restart it on the task page.
+ */
+export const OverdueRestart: OverdueAction = "restart";
+/**
+ * StateRun is a run in progress. A planning run has no issue.
+ */
+export interface StateRun {
+  state: 'working' | 'slow' | 'overdue';
+  issueIID?: number /* int64 */;
+  milestoneIID?: number /* int64 */;
+  task: string;
+  /**
+   * Since is the run's start while it works, the tool call's start when it is
+   * slow or its command overdue, else the stall's start.
+   */
+  since?: string;
+  /**
+   * Command: Since is the start of a tool call.
+   */
+  command?: boolean;
+  /**
+   * ProgressAt is the last sign of progress, absent when not known.
+   */
+  progressAt?: string;
+  action?: 'looks' | 'again' | 'restarts' | 'left' | 'restart';
+  looksAt?: string;
+}
+/**
+ * ProjectWait is what a project without a run waits for.
+ */
+export const ProjectWaitUsageLimit = "usageLimit";
+export const ProjectWaitGitLabLimit = "gitlabLimit";
+export const ProjectWaitBudget = "budget";
+/**
+ * ProjectWaitRetry: a run that ran out of memory starts again.
+ */
+export const ProjectWaitRetry = "retry";
+/**
+ * ProjectWaitSuspended: the project is suspended.
+ */
+export const ProjectWaitSuspended = "suspended";
+export const ProjectWaitPause = "pause";
+export const ProjectWaitCI = "ci";
+export const ProjectWaitHold = "hold";
+/**
+ * ProjectWaitSlot: a free run slot, or room on a node.
+ */
+export const ProjectWaitSlot = "slot";
+/**
+ * ProjectWaitMilestone: an earlier milestone (BehindIID).
+ */
+export const ProjectWaitMilestone = "milestone";
+/**
+ * ProjectWaitOperator: the operator's next check, between two steps.
+ */
+export const ProjectWaitOperator = "operator";
+export type ProjectWait = typeof ProjectWaitUsageLimit | typeof ProjectWaitGitLabLimit | typeof ProjectWaitBudget | typeof ProjectWaitRetry | typeof ProjectWaitSuspended | typeof ProjectWaitPause | typeof ProjectWaitCI | typeof ProjectWaitHold | typeof ProjectWaitSlot | typeof ProjectWaitMilestone | typeof ProjectWaitOperator;
+/**
+ * StateWait is the first thing in the way. Until only when known.
+ */
+export interface StateWait {
+  kind: ProjectWait;
+  issueIID?: number /* int64 */;
+  milestoneIID?: number /* int64 */;
+  behindIID?: number /* int64 */;
+  since?: string;
+  until?: string;
+}
+/**
+ * StateMilestone is the progress of the running milestone: merged (or skipped)
+ * of total issues, and next, those that wait in its queue.
+ */
+export interface StateMilestone {
+  iid: number /* int64 */;
+  title: string;
+  merged: number /* int */;
+  total: number /* int */;
+  next?: number /* int */;
 }
 
 //////////
@@ -3741,6 +3946,10 @@ export interface ProjectSummary {
    * LastActivityAt is the newest status.run.lastActivityTime of the project's tasks.
    */
   lastActivityAt?: string;
+  /**
+   * State is what is going on in the project, the same in every answer.
+   */
+  state: ProjectState;
   usageLimits?: aiv1.UsageLimit[];
   engineUsage?: aiv1.EngineUsage[];
   engineCredits?: aiv1.EngineCredit[];
@@ -3837,6 +4046,11 @@ export interface ProjectDetail extends ProjectSummary, Cost {
    * Finishing are the done milestones still open on GitLab, oldest first.
    */
   finishing: FinishingEntry[];
+  /**
+   * Working are the issues with a run in progress, the longest running
+   * first: the overview's rows without what they repeat of the project.
+   */
+  working: WorkingNow[];
 }
 /**
  * Milestone groups the tasks of one milestone.

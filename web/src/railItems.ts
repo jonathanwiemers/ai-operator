@@ -3,7 +3,7 @@ import type { ProjectSetSummary, ProjectSummary, ResearchSummary } from './gener
 import { cronRaw, cronText } from './cron.ts'
 import { researchRoute } from './format.ts'
 import { groupProjects, setCountsLine, setProblem } from './projectSets.ts'
-import { projectDot, projectNeedsYou, projectStateLine } from './stream.ts'
+import { milestoneLine, shownState, stateColor, stateLine } from './projectState.ts'
 
 // The rail's UNavigationMenu items (RailNav.vue, docs/contributing/web-ui.md
 // "Navigation"), built here so node can test them: groups of items, the
@@ -18,6 +18,8 @@ export interface RailInput {
   // kind dependency (D970-P1), the Dependencies item's badge.
   waiting?: number
   projects: ProjectSummary[] | null
+  // The time the projects' state lines count to.
+  now: number
   // null when not loaded or the request failed: the flat list.
   projectSets?: ProjectSetSummary[] | null
   researches: ResearchSummary[] | null
@@ -29,11 +31,13 @@ export interface RailInput {
 }
 
 // RailItem: a menu item plus the fields RailNav's slots render. description
-// is the sub-line under the label, hint its tooltip; a set (slot 'set', so
+// is the sub-line under the label, hint its tooltip, lines a project's state
+// and its milestone's progress; a set (slot 'set', so
 // the menu's #set-label slot is typed) carries its discovery time and
 // problem for its header line.
 interface RailBase extends NavigationMenuItem {
   description?: string
+  lines?: string[]
   hint?: string
   children?: RailItem[]
 }
@@ -53,8 +57,6 @@ const seg = encodeURIComponent
 
 // The count in the danger tone, never the primary colour; none at 0.
 const countBadge = (n: number) => (n > 0 ? { label: String(n), color: 'error' as const, variant: 'soft' as const } : undefined)
-
-const dotColor = { running: 'info', 'needs-you': 'warning', idle: 'success' } as const
 
 // link: a link item with its active state and onSelect. Collapsed, the
 // label is hidden, so the link takes it as its accessible name.
@@ -94,14 +96,14 @@ function pages(input: RailInput): RailItem[] {
 }
 
 function projectItem(input: RailInput, p: ProjectSummary): RailItem {
-  const active = p.activeMilestones ? `${p.activeMilestones} active` : ''
+  const s = shownState(p.state, input.now)
   return link(input, {
     label: p.name,
     icon: 'i-lucide-folder-git-2',
     to: `/projects/${seg(p.namespace)}/${seg(p.name)}`,
-    chip: { color: dotColor[projectDot(p.stages)] },
-    badge: countBadge(projectNeedsYou(p.stages)),
-    description: [projectStateLine(p.stages, p.autopilots), active].filter(Boolean).join(' · '),
+    chip: { color: stateColor[s.state] },
+    badge: countBadge(s.needs?.count ?? 0),
+    lines: [stateLine(s, input.now), milestoneLine(s)].filter(Boolean),
   })
 }
 

@@ -1,6 +1,5 @@
-import type { MilestoneProgress, MilestoneRow, MilestoneState, ProjectSummary, WorkingNow } from './generated/views.ts'
+import type { MilestoneProgress, MilestoneRow, MilestoneState, ProjectState, ProjectSummary, WorkingNow } from './generated/views.ts'
 import { compareProjects } from './projectOrder.ts'
-import type { InboxItem } from './types.ts'
 
 // Project cards (R4 of "Desk: Milestones and Issues first, a Timeline tab,
 // and what each project builds"): what each project builds now, what comes
@@ -20,6 +19,7 @@ interface RunningIssue {
   title: string
   step?: string
   stepSince?: string
+  progressAt?: string
 }
 
 interface IssueGroup {
@@ -31,6 +31,7 @@ interface IssueGroup {
 export interface ProjectCard {
   namespace: string
   name: string
+  state: ProjectState
   needsYou: number
   building: CardMilestone[]
   runningIssues: IssueGroup[]
@@ -64,6 +65,7 @@ function groupIssues(entries: WorkingNow[], building: CardMilestone[], titles: M
     const issue: RunningIssue = { iid: w.issueIID, title: w.title ?? '' }
     if (w.step) issue.step = w.step
     if (w.stepSince) issue.stepSince = w.stepSince
+    if (w.progressAt) issue.progressAt = w.progressAt
     if (w.milestoneIID) {
       const list = byMilestone.get(w.milestoneIID)
       if (list) list.push(issue)
@@ -81,15 +83,36 @@ function groupIssues(entries: WorkingNow[], building: CardMilestone[], titles: M
   return groups
 }
 
+export type StateKind = ProjectState['state']
+
+// The states in the order in which the first one that applies wins.
+const stateLabels: [StateKind, string][] = [
+  ['needsYou', 'Needs you'],
+  ['overdue', 'Overdue'],
+  ['slow', 'Slow'],
+  ['working', 'Working'],
+  ['waiting', 'Waiting'],
+  ['idle', 'Idle'],
+]
+
+// stateFilter reads ?state=: null for none or an unknown one.
+export const stateFilter = (v: unknown): StateKind | null => stateLabels.find(([k]) => k === v)?.[0] ?? null
+
+// stateCounts counts the projects per state, without the empty states but the
+// one that is filtered by: a second click must still find it.
+export function stateCounts(projects: { state: ProjectState }[], filter: StateKind | null): { state: StateKind; label: string; count: number }[] {
+  return stateLabels
+    .map(([state, label]) => ({ state, label, count: projects.filter((p) => p.state.state === state).length }))
+    .filter((c) => c.count > 0 || c.state === filter)
+}
+
 export function projectCards(
   projects: ProjectSummary[],
   milestones: MilestoneRow[],
   working: WorkingNow[],
-  inbox: InboxItem[],
 ): { cards: ProjectCard[]; idle: ProjectCard[] } {
   const ms = group(milestones)
   const ws = group(working)
-  const ib = group(inbox)
   const cards: ProjectCard[] = []
   const idle: ProjectCard[] = []
   // Same order as the rail (projectOrder.ts): running first, then by
@@ -106,7 +129,8 @@ export function projectCards(
     const c: ProjectCard = {
       namespace: p.namespace,
       name: p.name,
-      needsYou: (ib.get(k) ?? []).filter((i) => i.kind !== 'plan').length,
+      state: p.state,
+      needsYou: p.state.needs?.count ?? 0,
       building,
       runningIssues: groupIssues(ws.get(k) ?? [], building, titles),
       upNext: queued.slice(0, UP_NEXT).map((m) => ({ ...card(m), queuePosition: m.queuePosition })),
@@ -114,7 +138,7 @@ export function projectCards(
       planned: rows.filter((m) => m.state === 'planned').length,
       suspended: p.suspend,
     }
-    if (c.needsYou === 0 && c.building.length === 0 && c.runningIssues.length === 0 && c.upNext.length === 0 && c.moreQueued === 0) {
+    if (p.state.state === 'idle' && c.building.length === 0 && c.runningIssues.length === 0 && c.upNext.length === 0 && c.moreQueued === 0) {
       idle.push(c)
     } else {
       cards.push(c)

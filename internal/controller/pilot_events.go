@@ -262,7 +262,7 @@ type stallEvidence struct {
 }
 
 // runStalledEvent is the event of issue iid's task t while its condition
-// Stalled is true: keyed by the stall's start (stallKey), so it wakes the pilot
+// Stalled is true: keyed by the stall's start (RunStalledKey), so it wakes the pilot
 // once per stall, and once more for the second look. An overdue command and the
 // logs are untrusted; the logs are cut from the front so the text fits.
 func runStalledEvent(iid int64, t *aiv1.AgentTask, ev stallEvidence, now time.Time) (aiv1.PilotEvent, bool) {
@@ -297,7 +297,7 @@ func runStalledEvent(iid int64, t *aiv1.AgentTask, ev stallEvidence, now time.Ti
 	agent := tail(ev.AgentLog, max(room/2, room-len(ev.RunnerLog)))
 	runner := tail(ev.RunnerLog, room-len(agent))
 	text += fmt.Sprintf(block, "Runner", runner) + fmt.Sprintf(block, "Agent", agent)
-	return aiv1.PilotEvent{Key: stallKey(iid, c.LastTransitionTime.Time, ev.Second), IssueIID: iid, Text: text}, true
+	return aiv1.PilotEvent{Key: aiv1.RunStalledKey(iid, c.LastTransitionTime.Time, ev.Second), IssueIID: iid, Text: text}, true
 }
 
 // stallEvidenceOf reads the evidence for the run-stalled events in the scope

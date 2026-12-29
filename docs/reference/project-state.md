@@ -1,0 +1,87 @@
+# Project state
+
+What the [Desk API](desk-api.md) says about what is going on in a project: its
+state, and the issues that run now. The Desk builds the line in the sidebar,
+on the Overview and in the headers from it.
+
+## The state
+
+`GET /api/v1/projects` and `GET /api/v1/projects/{namespace}/{name}` have it as
+`state`, a milestone has its project's as `projectState`. It is the same in
+every answer:
+
+```json
+{
+  "state": "slow",
+  "runs": 2,
+  "run": {
+    "state": "slow", "issueIID": 1343, "milestoneIID": 12, "task": "shop-1343-implement",
+    "since": "2026-12-29T14:03:00Z", "command": true, "progressAt": "2026-12-29T14:14:40Z"
+  },
+  "milestone": { "iid": 12, "title": "Checkout", "merged": 4, "total": 9, "next": 3 }
+}
+```
+
+When several states apply, the first one wins:
+
+| `state` | Meaning |
+| --- | --- |
+| `needsYou` | Something in the [Inbox](../guides/when-you-are-needed.md) waits for an owner. `needs` has the `count`, and the issue, milestone and time of the item that waits longest. Lessons and your own plans do not count: they belong to no task of the project. |
+| `overdue` | A run is stalled, for any reason. |
+| `slow` | One command of a run takes more than 10 minutes. |
+| `working` | A run is in progress. |
+| `waiting` | Nothing runs and something is in the way: `wait`. |
+| `idle` | Nothing to do. |
+
+| Field | Content |
+| --- | --- |
+| `runs` | How many issues and plans are being worked on. A run of the pilot does not count. |
+| `run` | The run that needs attention most: overdue, then slow, then the longest running. Also with `needsYou`. A planning run has no `issueIID`. `since` is the start of the run, or of the command when `command` is true, or of the stall. `progressAt` is the last sign of progress, absent when it is not known. |
+| `run.action` | What happens about an overdue run: `looks` (the pilot looks at it), `again` (it looks again at `looksAt`), `restarts`, `left` (the pilot leaves it running) or `restart` (no pilot acts on it, you can restart it). |
+| `nextSlow` | While `run` works: the run whose command becomes slow first, with the command's start as `since`. |
+| `milestone` | The running milestone: issues `merged` (or skipped) of `total`, and `next`, those still in its queue. |
+
+No answer names the command. It is on the task, for users with the
+`transcript` permission.
+
+### What a project waits for
+
+`wait.kind` is the first that applies. `issueIID`, `milestoneIID`, `since` and
+`until` are there when they are known.
+
+| `kind` | In the way |
+| --- | --- |
+| `usageLimit`, `gitlabLimit` | A usage limit that holds a run back, the project's usage cap, or a limit of the engine the next issue runs on while its fallback is limited too or missing; GitLab's rate limit. |
+| `budget` | The issue's or the milestone's budget is used. |
+| `retry` | A run that ran out of memory starts again. |
+| `suspended`, `pause` | The project is suspended; its autopilot is paused. |
+| `ci` | The pipeline of the last push. `since` is the end of the run that pushed. |
+| `hold` | A held issue. |
+| `slot` | A free run slot, or room on a node. |
+| `milestone` | An earlier milestone: `behindIID`. |
+| `operator` | The operator's next check, between two steps. |
+
+## Running issues
+
+`working` of the overview, a project and a milestone has a row for each issue
+with a run in progress, the longest running first:
+
+| Field | Content |
+| --- | --- |
+| `issueIID`, `title`, `milestoneIID`, `task` | The issue, and the task to open. |
+| `since` | The start of the run, absent until it started. |
+| `step`, `stepSince` | The current step. |
+| `runState` | `working`, `slow` or `overdue`. |
+| `commandSince`, `progressAt` | The start of the running command and the last sign of progress. Absent with an older agent image. |
+| `restarts` | How often the run was interrupted and started again. |
+| `ci` | The state of the pipeline of the last push. |
+
+The overview's rows also have what they share with their project, such as
+`next` and `held`. There, a project with work but no run has one row without an
+issue.
+
+## Next
+
+- [Desk API](desk-api.md): all routes and what each needs.
+- [Lifecycle and CI](lifecycle-and-ci.md): when a run counts as stalled.
+- [The Desk](../guides/desk.md): where you see the state.

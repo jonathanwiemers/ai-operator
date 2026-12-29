@@ -72,8 +72,8 @@ func TestOverdueSecondLook(t *testing.T) {
 		task  func(t *aiv1.AgentTask)
 		want  string
 	}{
-		"before 15 minutes": {after: secondLookAfter - time.Second, want: first},
-		"after 15 minutes":  {after: secondLookAfter, want: second},
+		"before 15 minutes": {after: aiv1.SecondLookAfter - time.Second, want: first},
+		"after 15 minutes":  {after: aiv1.SecondLookAfter, want: second},
 		"already handed over": {after: time.Hour, want: second, coord: func(c *aiv1.AgentTask) {
 			c.Status.Pilot.Events = append(c.Status.Pilot.Events, second)
 			c.Spec.Source.PilotEvents = []aiv1.PilotEvent{{Key: second, Request: 5}}

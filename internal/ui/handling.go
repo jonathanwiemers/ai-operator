@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -53,11 +52,18 @@ type handOvers struct {
 	folded map[string]bool
 	// active are the issues (issueRef) the operator works on: their tasks are
 	// no items.
-	active map[string]bool
+	active map[issueKey]bool
 }
 
-func issueRef(t *aiv1.AgentTask, iid int64) string {
-	return fmt.Sprintf("%s/%s#%d", t.Namespace, t.Spec.ProjectRef, iid)
+// issueKey is an issue of a project. It is no string: the Inbox makes one for
+// each task on every load.
+type issueKey struct {
+	namespace, project string
+	iid                int64
+}
+
+func issueRef(t *aiv1.AgentTask, iid int64) issueKey {
+	return issueKey{t.Namespace, t.Spec.ProjectRef, iid}
 }
 
 func promptRef(t *aiv1.AgentTask, id string) string { return t.Namespace + "/" + t.Name + "/" + id }
@@ -72,22 +78,33 @@ func handsOver(t *aiv1.AgentTask) bool {
 }
 
 func handOversOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) handOvers {
-	h := handOvers{folded: map[string]bool{}, active: map[string]bool{}}
-	impl := map[string]*aiv1.AgentTask{}
+	h := handOvers{folded: map[string]bool{}, active: map[issueKey]bool{}}
+	impl, pilots := implTasks(tasks), []*aiv1.AgentTask{}
 	for i := range tasks {
-		if t := &tasks[i]; t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil {
-			impl[issueRef(t, t.Spec.Issue.IID)] = t
+		if t := &tasks[i]; t.Spec.Type == aiv1.TaskTypeCoordinate {
+			pilots = append(pilots, t)
 		}
 	}
 	for i := range tasks {
 		st := &tasks[i]
 		if ap := projects[st.Namespace+"/"+st.Spec.ProjectRef]; ap != nil && handsOver(st) {
-			w := handOverWork{handOvers: &h, project: ap.Name, st: st, pilot: pilotFor(tasks, st), tasks: tasks, impl: impl, now: now}
+			w := handOverWork{handOvers: &h, project: ap.Name, st: st, pilot: pilotFor(pilots, st), tasks: tasks, impl: impl, now: now}
 			w.problems()
 			w.prompts()
 		}
 	}
 	return h
+}
+
+// implTasks are the implement tasks by issueRef.
+func implTasks(tasks []aiv1.AgentTask) map[issueKey]*aiv1.AgentTask {
+	out := map[issueKey]*aiv1.AgentTask{}
+	for i := range tasks {
+		if t := &tasks[i]; t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil {
+			out[issueRef(t, t.Spec.Issue.IID)] = t
+		}
+	}
+	return out
 }
 
 // handlingOf lists what the operator is on, newest first.
@@ -97,11 +114,11 @@ func handlingOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, 
 	return out
 }
 
-// pilotFor is the pilot of st, a spec or Queue task; nil without one.
-func pilotFor(tasks []aiv1.AgentTask, st *aiv1.AgentTask) *aiv1.AgentTask {
-	for i := range tasks {
-		t := &tasks[i]
-		if t.Spec.Type != aiv1.TaskTypeCoordinate || t.Namespace != st.Namespace || t.Spec.ProjectRef != st.Spec.ProjectRef {
+// pilotFor is the one of pilots, the Coordinate tasks, of st, a spec or Queue
+// task; nil without one.
+func pilotFor(pilots []*aiv1.AgentTask, st *aiv1.AgentTask) *aiv1.AgentTask {
+	for _, t := range pilots {
+		if t.Namespace != st.Namespace || t.Spec.ProjectRef != st.Spec.ProjectRef {
 			continue
 		}
 		if st.Spec.Type == aiv1.TaskTypeQueue && t.Spec.QueueTask == st.Name ||
@@ -118,7 +135,7 @@ type handOverWork struct {
 	project   string
 	st, pilot *aiv1.AgentTask
 	tasks     []aiv1.AgentTask
-	impl      map[string]*aiv1.AgentTask // by issueRef
+	impl      map[issueKey]*aiv1.AgentTask // by issueRef
 	now       time.Time
 }
 

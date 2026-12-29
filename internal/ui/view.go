@@ -114,10 +114,12 @@ type ProjectSummary struct {
 	PollInterval      string       `json:"pollInterval"`
 	LastSyncTime      *metav1.Time `json:"lastSyncTime,omitempty"`
 	// LastActivityAt is the newest status.run.lastActivityTime of the project's tasks.
-	LastActivityAt *metav1.Time        `json:"lastActivityAt,omitempty"`
-	UsageLimits    []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
-	EngineUsage    []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
-	EngineCredits  []aiv1.EngineCredit `json:"engineCredits,omitempty"`
+	LastActivityAt *metav1.Time `json:"lastActivityAt,omitempty"`
+	// State is what is going on in the project, the same in every answer.
+	State         ProjectState        `json:"state"`
+	UsageLimits   []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
+	EngineUsage   []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
+	EngineCredits []aiv1.EngineCredit `json:"engineCredits,omitempty"`
 	// UsageCapPercent is status.usageCapPercent, the project's effective usage cap (100: off).
 	UsageCapPercent int32 `json:"usageCapPercent,omitempty"`
 	// UsageCap is the project's usage-cap hold while it is ahead of now.
@@ -184,6 +186,9 @@ type ProjectDetail struct {
 	Dependencies bool `json:"dependencies"`
 	// Finishing are the done milestones still open on GitLab, oldest first.
 	Finishing []FinishingEntry `json:"finishing"`
+	// Working are the issues with a run in progress, the longest running
+	// first: the overview's rows without what they repeat of the project.
+	Working []WorkingNow `json:"working"`
 }
 
 // Milestone groups the tasks of one milestone.
@@ -380,7 +385,8 @@ func setOf(p *aiv1.AgentProject) string {
 	return name
 }
 
-// summarize builds the summary of p from its tasks.
+// summarize builds the summary of p from its tasks, without its state: that
+// needs the project's Inbox, which the list reads once for all projects.
 func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) ProjectSummary {
 	s := ProjectSummary{
 		Namespace:         p.Namespace,
@@ -442,7 +448,9 @@ func liveCost(tasks []aiv1.AgentTask) Cost {
 // detail groups the tasks of p by milestone.
 func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) ProjectDetail {
 	d := ProjectDetail{ProjectSummary: summarize(p, tasks, now), Cost: liveCost(tasks), Milestones: []Milestone{}, Unplanned: []Task{},
-		LooseIssues: p.Spec.LooseIssues.Enabled, Dependencies: p.Spec.DependencyUpdates.Enabled}
+		LooseIssues: p.Spec.LooseIssues.Enabled, Dependencies: p.Spec.DependencyUpdates.Enabled,
+		Working: runningIssues(p, tasks, WorkingNow{}, 0, now)}
+	d.State = stateOf(p, tasks, now)
 	gl := d.GitLab
 	byIID := map[int64]*Milestone{}
 	costs := map[int64]float64{}

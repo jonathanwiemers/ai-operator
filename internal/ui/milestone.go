@@ -65,6 +65,12 @@ type MilestoneView struct {
 	// while there is none.
 	Retrospective *RetrospectiveView `json:"retrospective,omitempty"`
 	Cost          `tstype:",extends"`
+	// ProjectState is the state of the milestone's project, not its own: the
+	// same as in the project's answers.
+	ProjectState ProjectState `json:"projectState"`
+	// Working are the milestone's issues with a run in progress, as
+	// ProjectDetail has them.
+	Working []WorkingNow `json:"working"`
 	// Permissions is what the app may offer; the endpoints check again.
 	Permissions *MilestonePermissions `json:"permissions,omitempty"`
 }
@@ -652,7 +658,8 @@ func queuedBehind(st *aiv1.AgentTask) []int64 {
 func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1.AgentTask, now time.Time) MilestoneView {
 	ms, web := st.Spec.Milestone, gitLabRef(p).WebURL
 	v := MilestoneView{ID: ms.ID, IID: ms.IID, Title: ms.Title, WebURL: fmt.Sprintf("%s/-/milestones/%d", web, ms.IID),
-		State: liveMilestoneState(st), Spec: taskView(st, p, now), Tasks: []Task{}}
+		State: liveMilestoneState(st), Spec: taskView(st, p, now), Tasks: []Task{},
+		ProjectState: stateOf(p, tasks, now), Working: runningIssues(p, tasks, WorkingNow{}, ms.IID, now)}
 	var cost float64
 	byIssue := map[int64]string{}
 	deferred := map[int64]Deferral{}
@@ -789,7 +796,7 @@ func (s *Server) milestone(w http.ResponseWriter, r *http.Request) {
 	}
 	st, coord := milestoneTasks(tasks, iid)
 	if st == nil {
-		s.storedMilestone(w, r, ap, iid)
+		s.storedMilestone(w, r, ap, tasks, iid)
 		return
 	}
 	now := time.Now()
@@ -865,7 +872,7 @@ func (s *Server) issueFigures(ctx context.Context, ap *aiv1.AgentProject, v *Mil
 // that has no live tasks: not found without the history database or the
 // snapshot. GitLab, steer and followUp are as for a live milestone;
 // without a pilot there is no chat, transcript, merge or draft.
-func (s *Server) storedMilestone(w http.ResponseWriter, r *http.Request, ap *aiv1.AgentProject, iid int64) {
+func (s *Server) storedMilestone(w http.ResponseWriter, r *http.Request, ap *aiv1.AgentProject, tasks []aiv1.AgentTask, iid int64) {
 	st := s.milestoneDetailStore()
 	if st == nil {
 		notFound(w)
@@ -882,6 +889,7 @@ func (s *Server) storedMilestone(w http.ResponseWriter, r *http.Request, ap *aiv
 		return
 	}
 	v := storedMilestoneView(ap, d)
+	v.ProjectState, v.Working = stateOf(ap, tasks, now), []WorkingNow{}
 	v.Pauses = s.milestonePauses(r.Context(), ap, iid, now)
 	s.addCostDrivers(r.Context(), ap, iid, v.Retrospective)
 	gl := s.gitlab != nil && s.gitlab.serves(ap)

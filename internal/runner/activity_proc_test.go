@@ -176,7 +176,9 @@ func TestActivityFindsTheRealCLI(t *testing.T) {
 		t.Skip("no /proc")
 	}
 	cli := filepath.Join(t.TempDir(), "claude")
-	script := "#!/bin/sh\necho '" + claudeUse("t1", "m1", "", "Bash", `{"command":"make"}`) + "'\nread x\n"
+	// The CLI stays until its input ends: one that exits after the prompt can
+	// be gone before the test sees its tool call.
+	script := "#!/bin/sh\necho '" + claudeUse("t1", "m1", "", "Bash", `{"command":"make"}`) + "'\nwhile read -r x; do :; done\n"
 	if err := os.WriteFile(cli, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

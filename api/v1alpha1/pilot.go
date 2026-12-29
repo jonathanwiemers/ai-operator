@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // The keys of the events of a red (MainRedEventPrefix + issue) or flaky
@@ -26,6 +27,20 @@ const StalledEventPrefix = "stalled/"
 // the second look at an overdue tool call. It must not start with
 // StalledEventPrefix: StalledEvent would take it for a pause.
 const RunStalledEventPrefix = "run-stalled/"
+
+// SecondLookAfter is how long an overdue stall lasts before the pilot looks at
+// it once more: a command that uses CPU gets this time to end.
+const SecondLookAfter = 15 * time.Minute
+
+// RunStalledKey is the key of the event of issue iid's stall since start, or of
+// the second look at it. A number of tries ("~<n>") can follow it.
+func RunStalledKey(iid int64, start time.Time, second bool) string {
+	key := fmt.Sprintf("%s%d/%d", RunStalledEventPrefix, iid, start.Unix())
+	if second {
+		key += "/2"
+	}
+	return key
+}
 
 // StalledEvent reports whether e is a stalled pause.
 func StalledEvent(e PilotEvent) bool { return strings.HasPrefix(e.Key, StalledEventPrefix) }

@@ -24,6 +24,8 @@ import ProjectPinned from '../components/cockpit/ProjectPinned.vue'
 import MilestoneDecisions from '../components/MilestoneDecisions.vue'
 import MilestoneIssues from '../components/MilestoneIssues.vue'
 import MilestonePanel from '../components/MilestonePanel.vue'
+import ProjectStateLine from '../components/ProjectStateLine.vue'
+import RunningIssues from '../components/RunningIssues.vue'
 import ProjectPanel from '../components/ProjectPanel.vue'
 import ProblemThread from '../components/ProblemThread.vue'
 import WhereItStands from '../components/WhereItStands.vue'
@@ -376,6 +378,11 @@ const status = computed(() => {
   return milestoneIID.value && m?.iid === milestoneIID.value ? milestoneStatus(m) : null
 })
 
+// state and working: what the project does now, the project's on its
+// milestones' pages too, and the running issues of the page.
+const state = computed(() => (milestoneIID.value && pageMilestone.value?.projectState) || pageProject.value?.state)
+const working = computed(() => (milestoneIID.value ? pageMilestone.value : pageProject.value)?.working ?? [])
+
 // cockpitLive: the milestone's tasks, whose running issue shows its Live
 // transcript in the Cockpit's issue filter, with the transcript grant.
 const cockpitLive = computed(() => {
@@ -492,6 +499,14 @@ watch(
 )
 
 watch(
+  () => live.lists,
+  () => {
+    void loadProject()
+    void loadMilestone()
+  },
+)
+
+watch(
   () => live.version,
   () => {
     if (!live.kinds || live.kinds.some((k) => k === 'project' || k === 'task')) {
@@ -538,6 +553,9 @@ watch(
             <HeaderActions :actions="links" :shown="0" />
           </template>
         </UPageHeader>
+        <!-- What the project does now, with the page's running issues. -->
+        <ProjectStateLine v-if="state && namespace && name" class="mb-2" :namespace="namespace" :name="name" :state="state" />
+        <RunningIssues :issues="working" />
         <!-- The Now strip (R8): one line of the header, above the tabs,
              where the sidebar is a slide-over. -->
         <UButton

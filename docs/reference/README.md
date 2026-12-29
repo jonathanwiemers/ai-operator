@@ -48,3 +48,5 @@ here once, and the guides link to them. The Helm chart values are in the
     explanation, whether the owners know, the pilot's tries and timed answers.
 18. **[AgentJob](agentjob.md)**: the resource behind each job, with its
     fields, phases, the cancel annotation and how long it is kept.
+19. **[Project state](project-state.md)**: what the Desk API says about what
+    is going on in a project, what it waits for, and its running issues.

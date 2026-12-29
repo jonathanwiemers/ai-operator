@@ -214,7 +214,7 @@ func TestSlowCommandIsLeftAlone(t *testing.T) {
 	if overdueStall(e.task(e.taskOf(1))) != nil {
 		t.Fatal("the call ended, so the stall is over")
 	}
-	e.after(secondLookAfter)
+	e.after(aiv1.SecondLookAfter)
 	if ev := e.newEvent(); ev != nil || !e.podOf1() {
 		t.Fatalf("no second look at a command that ended: %+v", ev)
 	}

@@ -12,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -67,19 +68,21 @@ func (s *Server) projects(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	byProject := map[string][]aiv1.AgentTask{}
-	for _, t := range tasks.Items {
-		key := t.Namespace + "/" + t.Spec.ProjectRef
-		byProject[key] = append(byProject[key], t)
+	visible := map[string]*aiv1.AgentProject{}
+	for i := range projects.Items {
+		if ap := &projects.Items[i]; s.authz.CanView(p, ap.Namespace, ap.Name) {
+			visible[ap.Namespace+"/"+ap.Name] = ap
+		}
 	}
+	byProject := tasksByProject(tasks.Items)
 	out := []ProjectSummary{}
 	now := time.Now()
-	for i := range projects.Items {
-		ap := &projects.Items[i]
-		if !s.authz.CanView(p, ap.Namespace, ap.Name) {
-			continue
-		}
-		out = append(out, summarize(ap, byProject[ap.Namespace+"/"+ap.Name], now))
+	needs := stateNeeds(inboxOf(visible, tasks.Items, now))
+	for key, ap := range visible {
+		of := byProject[client.ObjectKeyFromObject(ap)]
+		sum := summarize(ap, of, now)
+		sum.State = projectState(ap, of, needs[key], now)
+		out = append(out, sum)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Namespace != out[j].Namespace {
@@ -88,6 +91,43 @@ func (s *Server) projects(w http.ResponseWriter, r *http.Request) {
 		return out[i].Name < out[j].Name
 	})
 	writeJSON(w, http.StatusOK, out)
+}
+
+// tasksByProject groups tasks by project. It reorders tasks in
+// place and the groups are parts of it: a copy of every task made the list
+// slow.
+func tasksByProject(tasks []aiv1.AgentTask) map[types.NamespacedName][]aiv1.AgentTask {
+	type part struct{ next, end int }
+	key := func(i int) types.NamespacedName {
+		return types.NamespacedName{Namespace: tasks[i].Namespace, Name: tasks[i].Spec.ProjectRef}
+	}
+	parts, order := map[types.NamespacedName]*part{}, []*part{}
+	for i := range tasks {
+		p := parts[key(i)]
+		if p == nil {
+			p = &part{}
+			parts[key(i)], order = p, append(order, p)
+		}
+		p.end++
+	}
+	out, start := make(map[types.NamespacedName][]aiv1.AgentTask, len(parts)), 0
+	for _, p := range order {
+		p.next, p.end = start, start+p.end
+		start = p.end
+	}
+	for k, p := range parts {
+		out[k] = tasks[p.next:p.end:p.end]
+	}
+	for _, p := range order {
+		for p.next < p.end {
+			to := parts[key(p.next)]
+			if to != p {
+				tasks[p.next], tasks[to.next] = tasks[to.next], tasks[p.next]
+			}
+			to.next++
+		}
+	}
+	return out
 }
 
 // project returns one project with its tasks by milestone.
@@ -126,6 +166,7 @@ func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 			view.CIGreenSinceHold = ciGreenSinceHold(t, taskHold(tasks, t))
 			project := ProjectWithCost{ProjectSummary: summarize(ap, tasks, now),
 				Cost: s.scopeCost(r.Context(), store.SpendScope{Namespace: ap.Namespace, Project: ap.Name}, liveCost(tasks))}
+			project.State = stateOf(ap, tasks, now)
 			writeJSON(w, http.StatusOK, TaskResponse{
 				Project: project,
 				Task:    view,

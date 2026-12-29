@@ -6,8 +6,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { journeyAt } from './journey'
 import { now } from './fixtures'
 import { withSet, withSetProjects } from './fixtures/rail'
+import { projectStates, stateProjects } from './fixtures/projectStates'
 import { openAccountMenu } from './account'
-import { routes, type Problems, mockAPI, watch } from './desk'
+import { a11yViolations, routes, type Problems, mockAPI, watch } from './desk'
 
 // The account menu says how long the login lasts (RailNav.vue,
 // loginLasts): renewing, fixed, and nothing without idleUntil. At 375 px
@@ -335,4 +336,50 @@ test.describe('project sets in the rail', () => {
     await expect(rail.getByRole('link', { name: /^shop/ })).not.toHaveAttribute('aria-current', 'page')
     expect({ csp: problems.csp, pageErrors: problems.pageErrors, otherOrigin: problems.otherOrigin }).toEqual({ csp: [], pageErrors: [], otherOrigin: [] })
   })
+})
+
+// Acceptance 7 of docs/specs/slow-or-hung-commands.spec.md: the sidebar alone
+// tells what each project does, on which issue and for how long.
+test.describe('project states in the rail', () => {
+  const start = routes.find((r) => r.name === 'stream-project-cockpit')!
+  for (const width of [1280, 375]) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      test(`one project in each state in ${colorScheme}@${width}`, async ({ page, baseURL }) => {
+        const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+        await page.setViewportSize({ width, height: 900 })
+        await page.emulateMedia({ colorScheme })
+        await page.clock.install({ time: now })
+        await watch(page, new URL(baseURL ?? '').origin, problems)
+        await mockAPI(page, start, problems)
+        let loads = 0
+        await page.route((u) => u.pathname === '/api/v1/projects', (r) => {
+          loads++
+          return r.fulfill({ status: 200, json: stateProjects })
+        })
+        await page.goto(start.path)
+        await start.ready(page)
+        let rail = page.locator('.rail')
+        if (width < 760) {
+          await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Projects' }).click()
+          rail = page.getByRole('dialog')
+          await expect(rail).toBeVisible()
+        }
+        const row = (name: string) => rail.locator(`a[href="/projects/team-a/${name}"]`)
+        for (const p of projectStates) await expect(row(p.name).locator('[data-rail-line="state"]')).toHaveText(p.line)
+        await expect(row('builds').locator('[data-rail-line="milestone"]')).toHaveText('4 of 9 merged · 3 next')
+        await expect(row('rests').locator('[data-rail-line="milestone"]')).toHaveCount(0)
+        // The whole line can be read: it wraps.
+        const cut = await rail.locator('[data-rail-line]').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))
+        expect(cut).toEqual([])
+        expect(await a11yViolations(page, ['[data-rail-line]'])).toEqual([])
+
+        // Times count up without a request.
+        const before = loads
+        await page.clock.runFor(61_000)
+        await expect(row('builds').locator('[data-rail-line="state"]')).toHaveText('Working on #34 for 1h 53m')
+        expect(loads).toBe(before)
+        expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+      })
+    }
+  }
 })

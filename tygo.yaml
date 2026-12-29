@@ -140,6 +140,7 @@ packages:
       - plan_uploads.go
       - plans.go
       - plans_all.go
+      - project_state.go
       - projectsets.go
       - problem_report.go
       - problems.go
@@ -163,6 +164,7 @@ packages:
       // leave untyped, by hand in types.ts.
       import type { Block, SpendLevel, StreamEventData, StreamKind } from "../types";
     type_mappings:
+      time.Minute: "60_000_000_000"
       metav1.Condition: aiv1.Condition
       aiv1.AgentTaskStatus: aiv1.AgentTaskStatus
       aiv1.AgentPlanPhase: aiv1.AgentPlanPhase

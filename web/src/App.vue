@@ -164,16 +164,19 @@ function pollEvents() {
 
 watch(eventsWanted, (on) => (on ? pollEvents() : void deskWorker.then((w) => w.resetEvents())))
 
+const loadProjects = () =>
+  getProjects()
+    .then((p) => {
+      session.projects = p
+    })
+    .catch(() => undefined)
+
 async function loadRail() {
   if (!session.me || session.loginRequired) return
   const jobs: Promise<void>[] = []
   if (hasFeature('factory')) {
     jobs.push(
-      getProjects()
-        .then((p) => {
-          session.projects = p
-        })
-        .catch(() => undefined),
+      loadProjects(),
       getProjectSets()
         .then((s) => {
           projectSets.value = s
@@ -267,6 +270,14 @@ watch(
     if (session.loginRequired) return
     if (live.rail) void loadRail()
     if (!live.kinds || live.kinds.includes('task')) pollEvents()
+  },
+)
+
+// What a running agent does changes the projects' state lines only.
+watch(
+  () => live.lists,
+  () => {
+    if (session.me && !session.loginRequired && hasFeature('factory')) void loadProjects()
   },
 )
 

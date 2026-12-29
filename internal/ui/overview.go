@@ -57,7 +57,9 @@ type OverviewMilestone struct {
 // slot since Since, or a project with an autopilot, queued work or finishing
 // milestones and no running task (no issue then). Step and StepSince are the
 // run's current step (empty between runs), CI the state of the pushed head's
-// pipeline. Next, Finishing, Held, CIWaits, Milestones and the engine limits
+// pipeline. RunState is how the run goes, CommandSince the start of its
+// running tool call, ProgressAt its last sign of progress (both absent when
+// not known) and Restarts how often it was interrupted. Next, Finishing, Held, CIWaits, Milestones and the engine limits
 // are the project's, repeated on each of its entries.
 type WorkingNow struct {
 	Namespace    string              `json:"namespace"`
@@ -69,6 +71,10 @@ type WorkingNow struct {
 	Since        *time.Time          `json:"since,omitempty"`
 	Step         string              `json:"step,omitempty"`
 	StepSince    *time.Time          `json:"stepSince,omitempty"`
+	RunState     RunState            `json:"runState,omitempty" tstype:"'working' | 'slow' | 'overdue'"`
+	CommandSince *time.Time          `json:"commandSince,omitempty"`
+	ProgressAt   *time.Time          `json:"progressAt,omitempty"`
+	Restarts     int32               `json:"restarts,omitempty"`
 	CI           aiv1.CIState        `json:"ci,omitempty" tstype:"aiv1.CIState"`
 	Next         *WorkingNext        `json:"next,omitempty"`
 	Finishing    int                 `json:"finishing,omitempty"`
@@ -168,40 +174,54 @@ func workingNow(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, 
 			base.UsageCap = &c
 		}
 		active := base.Next != nil || base.Finishing > 0 || len(base.CIWaits) > 0
-		running := 0
 		for i := range pt {
-			t := &pt[i]
-			if a := t.Status.Autopilot; a != nil && (a.Phase == aiv1.AutopilotRunning || a.Phase == aiv1.AutopilotPaused) {
+			if a := pt[i].Status.Autopilot; a != nil && (a.Phase == aiv1.AutopilotRunning || a.Phase == aiv1.AutopilotPaused) {
 				active = true
 			}
-			if t.Spec.Type != aiv1.TaskTypeImplement || t.Status.Phase != aiv1.TaskPhaseRunning || t.Spec.Issue == nil {
-				continue
-			}
-			e := base
-			e.IssueIID, e.Title, e.Task = t.Spec.Issue.IID, t.Spec.Issue.Title, t.Name
-			if t.Spec.Milestone != nil {
-				e.MilestoneIID = t.Spec.Milestone.IID
-			}
-			if a := t.Status.Run.LastActivityTime; a != nil {
-				e.Since = optTime(a.Time)
-			}
-			if e.Step = t.Status.Run.CurrentStep; e.Step != "" && t.Status.Run.CurrentStepSince != nil {
-				e.StepSince = optTime(t.Status.Run.CurrentStepSince.Time)
-			}
-			if t.Status.CI != nil {
-				e.CI = t.Status.CI.State
-			}
-			out = append(out, e)
-			running++
 		}
-		if running == 0 && active {
+		running := runningIssues(ap, pt, base, 0, now)
+		out = append(out, running...)
+		if len(running) == 0 && active {
 			out = append(out, base)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b WorkingNow) int {
-		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Project, b.Project),
-			compareTimes(a.Since, b.Since, -1), cmp.Compare(a.IssueIID, b.IssueIID))
-	})
+	slices.SortStableFunc(out, compareWorking)
+	return out
+}
+
+// compareWorking orders by project, the longest running first.
+func compareWorking(a, b WorkingNow) int {
+	return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Project, b.Project),
+		compareTimes(a.Since, b.Since, -1), cmp.Compare(a.IssueIID, b.IssueIID))
+}
+
+// runningIssues are the running implement tasks of ap (of milestone, 0: of
+// all), each with the rest of base, the longest running first.
+func runningIssues(ap *aiv1.AgentProject, tasks []aiv1.AgentTask, base WorkingNow, milestone int64, now time.Time) []WorkingNow {
+	out := []WorkingNow{}
+	for i := range tasks {
+		t := &tasks[i]
+		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || !runInProgress(ap, t, now) ||
+			milestone != 0 && (t.Spec.Milestone == nil || t.Spec.Milestone.IID != milestone) {
+			continue
+		}
+		r, run := stateRun(ap, tasks, t, now), &t.Status.Run
+		e := base
+		e.Namespace, e.Project = ap.Namespace, ap.Name
+		e.IssueIID, e.Title, e.MilestoneIID, e.Task = r.IssueIID, t.Spec.Issue.Title, r.MilestoneIID, t.Name
+		e.RunState, e.ProgressAt, e.Restarts, e.Since = r.State, r.ProgressAt, run.Interruptions, runSince(t)
+		if run.Activity.InTool() {
+			e.CommandSince = optTime(run.Activity.Since.Time)
+		}
+		if e.Step = run.CurrentStep; e.Step != "" && run.CurrentStepSince != nil {
+			e.StepSince = optTime(run.CurrentStepSince.Time)
+		}
+		if t.Status.CI != nil {
+			e.CI = t.Status.CI.State
+		}
+		out = append(out, e)
+	}
+	slices.SortStableFunc(out, compareWorking)
 	return out
 }
 
@@ -285,8 +305,7 @@ func ciWaits(tasks []aiv1.AgentTask) []WorkingNext {
 	var out []WorkingNext
 	for i := range tasks {
 		t := &tasks[i]
-		between := t.Status.Phase == aiv1.TaskPhaseIdle || t.Status.Phase == aiv1.TaskPhaseHibernated
-		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || !between || t.Status.CI == nil || (t.Status.CI.State != aiv1.CIStatePending && t.Status.CI.State != aiv1.CIStateRunning) {
+		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || !waitsForCI(t) {
 			continue
 		}
 		w := WorkingNext{IssueIID: t.Spec.Issue.IID, Title: t.Spec.Issue.Title}
@@ -299,6 +318,14 @@ func ciWaits(tasks []aiv1.AgentTask) []WorkingNext {
 		return cmp.Or(cmp.Compare(a.MilestoneIID, b.MilestoneIID), cmp.Compare(a.IssueIID, b.IssueIID))
 	})
 	return out
+}
+
+// waitsForCI reports whether t is between runs while the pipeline of its pushed
+// head is still to finish.
+func waitsForCI(t *aiv1.AgentTask) bool {
+	ci := t.Status.CI
+	return (t.Status.Phase == aiv1.TaskPhaseIdle || t.Status.Phase == aiv1.TaskPhaseHibernated) &&
+		ci != nil && (ci.State == aiv1.CIStatePending || ci.State == aiv1.CIStateRunning)
 }
 
 // overviewMilestones picks from the project queue (queue, the project

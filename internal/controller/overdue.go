@@ -15,10 +15,6 @@ import (
 // What the pilot does about a run that is stalled on an overdue tool call
 // (StallReasonOverdue). The other reasons keep the rules of every problem.
 
-// secondLookAfter is how long an overdue stall lasts before the pilot looks at
-// it once more: a command that uses CPU gets this time to end.
-const secondLookAfter = 15 * time.Minute
-
 // overdueStall is condition Stalled of t while t is stalled on an overdue tool
 // call, else nil.
 func overdueStall(t *aiv1.AgentTask) *metav1.Condition {
@@ -32,16 +28,6 @@ func overdueStall(t *aiv1.AgentTask) *metav1.Condition {
 	return c
 }
 
-// stallKey is the key of the event of issue iid's stall since start, or of the
-// second look at it. A number of tries follows it (againKey).
-func stallKey(iid int64, start time.Time, second bool) string {
-	key := fmt.Sprintf("%s%d/%d", aiv1.RunStalledEventPrefix, iid, start.Unix())
-	if second {
-		key += "/2"
-	}
-	return key
-}
-
 // sourceKey is the event key in a proposal's source, with its number of tries;
 // eventBase cuts that too.
 func sourceKey(source string) string {
@@ -51,15 +37,15 @@ func sourceKey(source string) string {
 
 // secondLook reports whether the event of issue iid's stall (seq: the tries so
 // far) is the second look at it: the stall is overdue and lasts for
-// secondLookAfter, and pilot coord is done with the first event and does
+// SecondLookAfter, and pilot coord is done with the first event and does
 // nothing about it. Once handed over it stays the second look, so there is no
 // third.
 func secondLook(coord *aiv1.AgentTask, iid int64, t *aiv1.AgentTask, seq int64, now time.Time) bool {
 	c, ps := overdueStall(t), coord.Status.Pilot
-	if c == nil || ps == nil || now.Sub(c.LastTransitionTime.Time) < secondLookAfter {
+	if c == nil || ps == nil || now.Sub(c.LastTransitionTime.Time) < aiv1.SecondLookAfter {
 		return false
 	}
-	first, second := againKey(stallKey(iid, c.LastTransitionTime.Time, false), seq), againKey(stallKey(iid, c.LastTransitionTime.Time, true), seq)
+	first, second := againKey(aiv1.RunStalledKey(iid, c.LastTransitionTime.Time, false), seq), againKey(aiv1.RunStalledKey(iid, c.LastTransitionTime.Time, true), seq)
 	if slices.Contains(ps.Events, second) {
 		return true
 	}
@@ -76,7 +62,7 @@ func secondLook(coord *aiv1.AgentTask, iid int64, t *aiv1.AgentTask, seq int64, 
 func overdueAnswer(coord, t *aiv1.AgentTask, p aiv1.PilotProposal) (about, holds bool) {
 	if c := overdueStall(t); c != nil {
 		key := eventBase(p.Source)
-		holds = key == stallKey(p.Trigger, c.LastTransitionTime.Time, false) || key == stallKey(p.Trigger, c.LastTransitionTime.Time, true)
+		holds = key == aiv1.RunStalledKey(p.Trigger, c.LastTransitionTime.Time, false) || key == aiv1.RunStalledKey(p.Trigger, c.LastTransitionTime.Time, true)
 	}
 	return holds || slices.ContainsFunc(coord.Spec.Source.PilotEvents, func(ev aiv1.PilotEvent) bool {
 		return ev.Key == sourceKey(p.Source) && aiv1.OverdueEvent(ev)

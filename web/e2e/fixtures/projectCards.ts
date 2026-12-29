@@ -20,6 +20,7 @@ const project = (namespace: string, name: string, over: Partial<ProjectSummary> 
   activeMilestones: 0,
   autopilots: [],
   stages: {},
+  state: { state: 'idle' },
   ...over,
 })
 
@@ -28,13 +29,14 @@ export const cardProjects: ProjectSummary[] = [
   project('team-a', 'docs', { lastActivityAt: ago(60) }),
   project('team-c', 'blog', { activeMilestones: 1, lastActivityAt: ago(60 * 24) }),
   // Queued only; last activity five hours ago (after shop, before the idle ones).
-  project('team-b', 'api', { suspend: true, lastActivityAt: ago(60 * 5) }),
+  project('team-b', 'api', { suspend: true, lastActivityAt: ago(60 * 5), state: { state: 'waiting', wait: { kind: 'suspended' } } }),
   // Running now (blue dot); needs-you badge stays, but is no sort tier.
   project('team-a', 'shop', {
     activeMilestones: 2,
     lastActivityAt: ago(2),
     stages: { working: 1, review: 2, ci: 1, 'needs-input': 1, pending: 2 },
     autopilots: base.autopilots,
+    state: base.state,
   }),
 ]
 
@@ -73,6 +75,7 @@ export const cardOverview: OverviewView = {
     {
       ...overview.working[0]!,
       issueIID: 277,
+      progressAt: ago(1 / 3),
       title: 'Guest checkout: keep the cart after the address step',
       milestoneIID: 12,
       task: 'shop-277-implement',

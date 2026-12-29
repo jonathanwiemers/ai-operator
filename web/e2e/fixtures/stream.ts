@@ -7,10 +7,11 @@ import type {
   StreamPage,
   Task,
 } from '../../src/types'
-import type { HandlingItem, IssueFiguresView } from '../../src/generated/views'
+import type { HandlingItem, IssueFiguresView, WorkingNow } from '../../src/generated/views'
 import { ago, cost, now } from './clock'
 import { longCode, longTitle } from './long'
 import { stream as dashboardStream } from './overview'
+import { shopState } from './rail'
 import { checkout, implementTask, payments, refunds, refundsPrompt, refundsTask, refundsTitle, shop, shopURL } from './task'
 
 // The project and milestone pages of team-a/shop: GET /projects/team-a/shop,
@@ -77,8 +78,26 @@ const checkoutTasks: Task[] = [
   implementTask(278, 'Guest checkout: confirmation mail', checkout, 'pending'),
 ]
 
+// The project's run, on the project page and its milestone's.
+const working: WorkingNow[] = [
+  {
+    namespace: 'team-a',
+    project: 'shop',
+    issueIID: 277,
+    title: 'Guest checkout: keep the cart after the address step',
+    milestoneIID: checkout.iid,
+    task: 'shop-277-implement',
+    since: ago(12),
+    step: '3 run implementer',
+    stepSince: ago(4),
+    runState: 'working',
+    progressAt: ago(1),
+  },
+]
+
 // GET /projects/team-a/shop: the project with its milestones, newest first.
 export const shopDetail: ProjectDetail = {
+  working,
   ...shop,
   ...cost('48.20', 9_120_000),
   milestones: [
@@ -222,6 +241,8 @@ const emptySpend = {
 
 // GET /projects/team-a/shop/milestones/14: paused on #281's question.
 export const paymentsMilestone: MilestoneView = {
+  projectState: shopState,
+  working: [],
   ...cost('9.85', 1_870_000),
   id: 9014,
   iid: payments.iid,
@@ -637,6 +658,8 @@ export const paymentsMilestone: MilestoneView = {
 // GET /projects/team-a/shop/milestones/12: running, what the project page
 // loads for its context panel.
 export const checkoutMilestone: MilestoneView = {
+  projectState: shopState,
+  working,
   ...cost('21.10', 4_050_000),
   id: 9012,
   iid: checkout.iid,

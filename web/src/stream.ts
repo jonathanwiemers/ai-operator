@@ -1,5 +1,5 @@
 import { plural } from './format.ts'
-import type { GitLabStatus, ProjectDetail, PromptView, Stage, StreamEvent, StreamKind } from './types'
+import type { GitLabStatus, ProjectDetail, PromptView, StreamEvent, StreamKind } from './types'
 
 // Every kind is in one of two lists: pilot kinds (questions, pauses,
 // what the pilot did, the owners' messages, decisions, lessons, the retrospective)
@@ -73,39 +73,6 @@ export function allStreamKinds(includeChat: boolean): StreamKind[] | undefined {
 // streamEventKey dedupes history and chat rows whose numeric ids collide.
 export function streamEventKey(e: Pick<StreamEvent, 'id' | 'kind'>): string {
   return `${e.kind.startsWith('chat.') ? 'chat' : 'event'}:${e.id}`
-}
-
-// Project rail status from board stage counts.
-export type ProjectDot = 'running' | 'needs-you' | 'idle'
-
-export function projectDot(stages: Partial<Record<Stage, number>> | undefined): ProjectDot {
-  if ((stages?.working ?? 0) > 0) return 'running'
-  const needs =
-    (stages?.['needs-input'] ?? 0) + (stages?.failed ?? 0) + (stages?.blocked ?? 0)
-  if (needs > 0) return 'needs-you'
-  return 'idle'
-}
-
-export function projectNeedsYou(stages: Partial<Record<Stage, number>> | undefined): number {
-  return (stages?.['needs-input'] ?? 0) + (stages?.failed ?? 0) + (stages?.blocked ?? 0)
-}
-
-export function projectStateLine(
-  stages: Partial<Record<Stage, number>> | undefined,
-  autopilot?: { phase: string; title?: string; waitingFor?: number }[],
-): string {
-  if ((stages?.working ?? 0) > 0) {
-    const waiting = autopilot?.find((a) => a.waitingFor)
-    if (waiting?.waitingFor) return `running #${waiting.waitingFor}`
-    return `running · ${stages!.working} ${plural(stages!.working ?? 0, 'task')}`
-  }
-  const needs = projectNeedsYou(stages)
-  if (needs > 0) {
-    const paused = autopilot?.find((a) => a.phase === 'Paused')
-    if (paused) return `paused · needs you`
-    return `needs you · ${needs}`
-  }
-  return 'idle'
 }
 
 // Day divider label in the user's local timezone.

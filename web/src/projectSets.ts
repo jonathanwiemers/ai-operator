@@ -1,6 +1,5 @@
 import type { ProjectSetSummary, ProjectSummary } from './generated/views'
 import { compareProjects } from './projectOrder.ts'
-import { projectDot } from './stream.ts'
 
 // The rail's project list with set children under their set (R8,
 // docs/contributing/web-ui.md, "Navigation").
@@ -22,7 +21,7 @@ const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? 
 const active = (g: ProjectSetGroup) => {
   const first = g.children[0]
   if (!first) return false
-  return projectDot(first.stages) === 'running' || !Number.isNaN(Date.parse(first.lastActivityAt ?? ''))
+  return !!first.state.runs || !Number.isNaN(Date.parse(first.lastActivityAt ?? ''))
 }
 
 // groupProjects puts each set child under its set (same namespace, project.set

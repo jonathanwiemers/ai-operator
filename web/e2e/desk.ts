@@ -460,10 +460,13 @@ export async function fadedIn(page: Page): Promise<void> {
 }
 
 // a11yViolations runs axe on the page once it is still and lists each violated rule
-// as "<rule id>: <target selector>, ...".
-export async function a11yViolations(page: Page): Promise<string[]> {
+// as "<rule id>: <target selector>, ..."; parts limits it to these selectors,
+// for a page that known-a11y.ts lists.
+export async function a11yViolations(page: Page, parts: string[] = []): Promise<string[]> {
   await fadedIn(page)
-  const { violations } = await new AxeBuilder({ page }).withTags(a11yTags).analyze()
+  const axe = new AxeBuilder({ page }).withTags(a11yTags)
+  for (const p of parts) axe.include(p)
+  const { violations } = await axe.analyze()
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
 }
 

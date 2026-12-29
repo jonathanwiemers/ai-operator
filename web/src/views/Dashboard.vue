@@ -17,7 +17,8 @@ import ProjectCards from '../components/ProjectCards.vue'
 import { useNow, useResource } from '../live'
 import { nowStripText, overviewNowAndNext } from '../nowAndNext'
 import { pageHeaderUi } from '../pageHeader'
-import { projectCards } from '../projectCards'
+import { projectCards, stateFilter, type StateKind } from '../projectCards'
+import { shownState } from '../projectState'
 import RouteTabs from '../ui/RouteTabs.vue'
 import { dashboardAlias, dashboardTabFromRoute, dashboardTabs, tabQuery, type DashboardTab } from '../streamTabs'
 import SwipeTabs from '../ui/SwipeTabs.vue'
@@ -54,19 +55,27 @@ watch(
 
 // The Timeline loads in its own chunk, out of the initial bundle (D667-P1).
 const OverviewTimeline = defineAsyncComponent(() => import('../components/OverviewTimeline.vue'))
-const overview = useResource(() => 'overview', () => getOverview(), ['project', 'task'])
+const overview = useResource(() => 'overview', () => getOverview(), ['project', 'task'], 'lists')
 const inbox = useResource(() => 'inbox', () => getInbox(), ['project', 'task', 'plan'])
 const now = useNow()
 
 // The Projects tab's sources load only while it is shown (D899-P1).
 const onProjects = computed(() => tab.value === 'projects')
-const projects = useResource(() => (onProjects.value ? 'projects' : null), () => getProjects(), ['project', 'task'])
+const projects = useResource(() => (onProjects.value ? 'projects' : null), () => getProjects(), ['project', 'task'], 'lists')
 const milestones = useResource(() => (onProjects.value ? 'open' : null), () => getMilestones({ state: 'open' }), ['project', 'task'])
 const cards = computed(() =>
   projects.data.value && milestones.data.value
-    ? projectCards(projects.data.value, milestones.data.value.milestones, overview.data.value?.working ?? [], inbox.data.value?.items ?? [])
+    ? projectCards(
+        // At now: a command that turns slow moves its project between the counts.
+        projects.data.value.map((p) => ({ ...p, state: shownState(p.state, now.value) })),
+        milestones.data.value.milestones,
+        overview.data.value?.working ?? [],
+      )
     : null,
 )
+// The state whose projects are shown, in the URL (?state=slow); null: all.
+const filter = computed(() => stateFilter(route.query.state))
+const setFilter = (state: StateKind | null) => void router.replace({ query: { ...route.query, state: state ?? undefined } })
 const cardsError = computed(() => projects.error.value ?? milestones.error.value)
 const counts = computed(() => (overview.data.value ? overviewNowAndNext(overview.data.value.working, now.value).counts : null))
 const nowStrip = computed(() => (counts.value ? nowStripText(counts.value) : 'Now & next'))
@@ -131,7 +140,7 @@ function followPanel() {
               <UAlert v-if="cardsError" :color="alertColor('danger')" variant="subtle" :description="cardsError" data-project-cards-error />
               <div v-else-if="!cards" class="empty">Loading…</div>
               <UEmpty v-else-if="!projects.data.value?.length" icon="i-lucide-folder" title="No project yet." variant="naked" size="sm" />
-              <ProjectCards v-else :cards="cards.cards" :idle="cards.idle" />
+              <ProjectCards v-else :cards="cards.cards" :idle="cards.idle" :filter="filter" @filter="setFilter" />
             </section>
             <MilestoneSections done-only />
           </div>

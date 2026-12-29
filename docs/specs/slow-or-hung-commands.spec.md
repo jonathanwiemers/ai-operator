@@ -1,7 +1,7 @@
 # See at a glance what every run is doing, and a command that hangs is restarted without you
 
 Status: the milestone's spec, run by autopilot. Release 1 (R1–R5 and its part
-of R8) is built. Narrowed requirements go into the [Steering log](#steering-log).
+of R8) and release 2 (R6, R7 and the rest of R8) are built. Narrowed requirements go into the [Steering log](#steering-log).
 
 ## Goal
 
@@ -161,3 +161,23 @@ Release 1 (#1267, !1250): R1–R5 and its part of R8.
   at its page cap.
 - **Release 2:** R6, R7, and of R8 the table of the states and the screenshots
   of the sidebar and the Overview.
+
+Release 2 (#1268, !1251): R6, R7 and the rest of R8.
+
+- **R6, D1268-P1:** *Needs you* counts only the Inbox items of the project's
+  tasks. Lessons and a user's own plans belong to no task and do not count.
+- **R6:** an overdue run no pilot acts on says so and points to the task page;
+  a pilot that decided to leave a run alone is named too.
+- **R6:** a project between two steps, with nothing else in the way, is
+  *Waiting for the next check*.
+- **R7, D1268-P5:** *Waiting for CI* counts from the end of the run that pushed.
+- **R7, D1268-P7:** a milestone page shows the state of its project, and below
+  it only the milestone's own running issues.
+- **R7, D1268-P9:** the Overview filters by one state at a time, in the address
+  (`?state=`). States without a project have no count.
+- **R7:** the lists follow activity-only updates at most every 30 seconds.
+- **R8:** the screenshot of the sidebar and the Overview is defined
+  (`overview-projects` in `web/e2e/docs.shots.ts`) but not rendered: the agent's
+  container cannot start a browser. Left for a follow-up issue: run
+  `make docs-screenshots`, commit the images and show the new one in the Desk
+  guide.

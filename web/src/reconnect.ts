@@ -53,6 +53,36 @@ export function changes(events: StreamEvent[]): StreamEvent[] {
   return events.filter((e) => e !== 'activity')
 }
 
+// activityReloadMs: the lists and the sidebar reload at most this often for
+// events of kind activity.
+export const activityReloadMs = 30_000
+
+// throttled runs run on hit, at most once in ms: what comes earlier is joined
+// into one trailing run, so the last change is not lost. ran says that
+// everything has just been reloaded for another reason.
+export function throttled(ms: number, run: () => void): { hit: () => void; ran: () => void } {
+  let last = -Infinity
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const ran = () => {
+    clearTimeout(timer)
+    timer = undefined
+    last = Date.now()
+  }
+  const fire = () => {
+    ran()
+    run()
+  }
+  return {
+    hit() {
+      if (timer !== undefined) return
+      const wait = last + ms - Date.now()
+      if (wait <= 0) fire()
+      else timer = setTimeout(fire, wait)
+    },
+    ran,
+  }
+}
+
 // isRenewalEnd says whether a transcript stream's end reason only means the
 // session needs renewing, which the reopened stream does.
 export function isRenewalEnd(reason: string | undefined): boolean {

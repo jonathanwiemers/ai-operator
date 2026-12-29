@@ -68,7 +68,7 @@ grant the *Research* section, see [Desk access](desk-access.md).
 - **The rail** on the left starts with [New plan](write-a-milestone.md#draft-it-in-the-desk)
   (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, speed and quality across
   projects, see [The Metrics page](metrics-page.md); old `/costs` links open it), *Plans*, [*Jobs*](run-jobs-from-your-app.md#see-the-jobs-in-the-desk) of other apps when one is registered, your projects
-  (running first, then by last activity; sets the same; each with a status dot, a needs-you count and active milestones),
+  (running first, then by last activity; sets the same; each with [what it is doing](#what-each-project-is-doing), its milestone's progress and a needs-you count),
   the researches, and how much of each [engine's](../concepts/glossary.md#engine) usage window is used, with
   when it resets (*resets 14:05*, *resets Tue 09:00*, or *reset* once past). It ends in the
   [account menu](#the-account-menu).
@@ -96,6 +96,23 @@ When the cluster runs another version than your open page, a banner says
 *Desk 2026.11.5 is running* with **Reload**, within 5 minutes, or seconds after
 you bring the Desk back. Reload keeps text you did not send; Close hides the
 banner until the cluster runs yet another version.
+
+## What each project is doing
+
+One line per project says what is going on, such as *Working on #1343 for 1h 52m*.
+It is the same in the sidebar, on the Overview's cards and in the header of the project and its milestones.
+With several runs it describes the one that needs attention most. When several states apply, the first one counts:
+
+| State | Meaning | Do you have to act? |
+| --- | --- | --- |
+| **Needs you: 2** | Items in your [Inbox](#inbox) wait for an owner. | Yes, answer them. |
+| **Overdue** | A run is stalled: a command passed its limit, or the agent went silent. | Mostly not: the line says what the [pilot](pilot.md) does. Without one it says *restart it on the task page*. |
+| **Slow** | One command runs for more than 10 minutes. | No. |
+| **Working** | An agent works on an issue or a plan. | No. |
+| **Waiting** | Nothing runs; the line says why: CI, a usage limit and until when, a pause, a held issue. | Only to lift a pause, a hold or a used budget. |
+| **Idle** | Nothing to do. | No. |
+
+Below the line, the project and milestone headers list the running issues: step, last sign of progress, age of the run, restarts and CI. Each opens its [task page](#a-task), which shows the command.
 
 ## Inbox
 
@@ -127,7 +144,7 @@ picks what notifies: see [Notifications and the Desk on your phone](notification
 
 ## Overview
 
-*Overview* (`/`) has the tabs *Projects | Timeline | Cockpit* and opens on *Projects*: one card per project. A card shows the project's name, a *Suspended* badge when it is, and *N need you* linking to its Cockpit. *Building now* lists the running or paused milestone with its progress and the issues running with their step, also *Loose issues*, whose title opens [their tab](loose-issues.md#read-the-loose-issues-tab); *Up next* the first three queued milestones, each with its place in the queue, and "N more"; the foot "N finishing" and "N planned without autopilot". Cards list running projects first, then by last activity; idle ones fold into one "Idle:" line in that order, and *Recently done* sits below.
+*Overview* (`/`) has the tabs *Projects | Timeline | Cockpit* and opens on *Projects*: one card per project. A row of counts per [state](#what-each-project-is-doing) is on top; click one to see only those projects, again to see all. A card shows the project's name, its state, a *Suspended* badge when it is, and *N need you* linking to its Cockpit. *Building now* lists the running or paused milestone with its progress and the issues running with their step and last sign of progress (*active 20s ago*), also *Loose issues*, whose title opens [their tab](loose-issues.md#read-the-loose-issues-tab); *Up next* the first three queued milestones, each with its place in the queue, and "N more"; the foot "N finishing" and "N planned without autopilot". Cards list running projects first, then by last activity; idle ones fold into one "Idle:" line in that order, and *Recently done* sits below.
 
 The *Cockpit* tab is the [Cockpit](../concepts/glossary.md#cockpit) across all your projects:
 

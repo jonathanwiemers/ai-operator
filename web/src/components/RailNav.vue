@@ -96,6 +96,7 @@ const items = computed(() =>
     inboxCount: props.inboxCount,
     waiting: props.waiting,
     projects: props.projects,
+    now: now.value,
     projectSets: props.projectSets,
     researches: props.researches,
     features: features.value,
@@ -188,9 +189,11 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
       }"
       @update:model-value="onOpen"
     >
-      <!-- The label with its sub-line (state, schedule), which wraps. -->
+      <!-- The label with its sub-line (schedule), or a project's state, which
+           wraps so that nothing of it is lost, and its milestone's progress. -->
       <template #item-label="{ item }">
         <span class="block truncate">{{ item.label }}</span>
+        <span v-for="(l, i) in item.lines" :key="i" class="block text-xs font-normal whitespace-normal" :class="i ? 'text-(--text-3)' : 'text-(--text-2)'" :data-rail-line="i ? 'milestone' : 'state'">{{ l }}</span>
         <UTooltip v-if="item.description" :text="item.hint" :disabled="!item.hint">
           <span class="block truncate text-xs font-normal text-(--text-3)">{{ item.description }}</span>
         </UTooltip>

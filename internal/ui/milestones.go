@@ -266,27 +266,10 @@ func liveMilestoneRow(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st *aiv1.Age
 	row := MilestoneRow{IID: ms.IID, Title: ms.Title,
 		WebURL: fmt.Sprintf("%s/-/milestones/%d", gitLabRef(p).WebURL, ms.IID), StartedAt: st.CreationTimestamp.Time,
 		Namespace: p.Namespace, Project: p.Name, State: liveMilestoneState(st)}
-	issues := map[int64]bool{}
-	for _, pi := range st.Status.Plan {
-		if pi.IID != 0 {
-			issues[pi.IID] = false
-		}
-	}
 	if ap := st.Status.Autopilot; ap != nil {
 		row.Phase = strings.ToLower(string(ap.Phase))
-		for _, it := range ap.Items {
-			if it.IID != 0 {
-				issues[it.IID] = it.State == aiv1.AutopilotItemMerged || it.State == aiv1.AutopilotItemSkipped
-			}
-		}
 	}
-	for _, merged := range issues {
-		row.Progress.Total++
-		if merged {
-			row.Progress.Merged++
-		}
-	}
-	row.Progress.Open = row.Progress.Total - row.Progress.Merged
+	row.Progress = liveProgress(st)
 	if ps := st.Status.Pilot; ps != nil && ps.Retrospective != nil {
 		for i := range ps.Retrospective.FollowUps {
 			if ps.Retrospective.Created[strconv.Itoa(i+1)] == 0 {
@@ -302,6 +285,32 @@ func liveMilestoneRow(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st *aiv1.Age
 	}
 	row.Cost = tasksCost(cost)
 	return row
+}
+
+// liveProgress counts the issues of the milestone of the spec task st: the
+// plan's and the autopilot's items.
+func liveProgress(st *aiv1.AgentTask) MilestoneProgress {
+	issues := map[int64]bool{}
+	for _, pi := range st.Status.Plan {
+		if pi.IID != 0 {
+			issues[pi.IID] = false
+		}
+	}
+	if ap := st.Status.Autopilot; ap != nil {
+		for _, it := range ap.Items {
+			if it.IID != 0 {
+				issues[it.IID] = it.State == aiv1.AutopilotItemMerged || it.State == aiv1.AutopilotItemSkipped
+			}
+		}
+	}
+	p := MilestoneProgress{Total: len(issues)}
+	for _, merged := range issues {
+		if merged {
+			p.Merged++
+		}
+	}
+	p.Open = p.Total - p.Merged
+	return p
 }
 
 // liveMilestoneState is where the milestone of the spec task st stands.

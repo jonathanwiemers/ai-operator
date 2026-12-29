@@ -1,7 +1,7 @@
 import { onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
 import { session } from './api'
 import { eventsURL, getMe, LoginRequiredError, NotFoundError } from './client'
-import { changes, joinBurst, openingEvent, quietReconnectMs, reconnectAction, type StreamEvent } from './reconnect'
+import { activityReloadMs, changes, joinBurst, openingEvent, quietReconnectMs, reconnectAction, throttled, type StreamEvent } from './reconnect'
 import { errorMessage } from './format'
 import { sameKey, type ResourceKey } from './resourceKey'
 
@@ -11,13 +11,18 @@ import { sameKey, type ResourceKey } from './resourceKey'
 // have been missed. rail says whether the burst reloads the rail's lists: not
 // on the stream's first opening (joinBurst in reconnect.ts). activity counts
 // the bursts that say what a running agent does; they do not bump version.
+// lists counts the reloads of the lists for them, at most one in 30 seconds:
+// this is the one place that throttles them.
 export const live = reactive({
   connected: false,
   version: 0,
   activity: 0,
+  lists: 0,
   kinds: null as string[] | null,
   rail: false,
 })
+
+const lists = throttled(activityReloadMs, () => live.lists++)
 
 let source: EventSource | null = null
 let bumpTimer: number | undefined
@@ -100,12 +105,16 @@ function bump(event: StreamEvent): void {
   window.clearTimeout(bumpTimer)
   bumpTimer = window.setTimeout(() => {
     const events = changes(pending)
-    if (events.length < pending.length) live.activity++
+    const activity = events.length < pending.length
+    if (activity) live.activity++
     pending = []
     if (events.length) {
       Object.assign(live, joinBurst(events))
       live.version++
     }
+    // A change of a task or project reloads the lists anyway.
+    if (events.length && (!live.kinds || live.kinds.some((k) => k === 'project' || k === 'task'))) lists.ran()
+    else if (activity) lists.hit()
   }, 400)
 }
 
@@ -122,12 +131,13 @@ export function reloadViews(kind: string): void {
 // getter that runs again with an equal key loads nothing again; a different
 // key clears data and shows loading. A live event reloads with the current
 // key and keeps data until the answer arrives. activity: it shows what the
-// running agent does and loads for that too.
+// running agent does and loads for that too, a list ('lists') at most every
+// 30 seconds.
 export function useResource<T, const K extends ResourceKey = ResourceKey>(
   key: () => K | null,
   loader: (key: K) => Promise<T>,
   kinds?: string[],
-  activity = false,
+  activity: boolean | 'lists' = false,
 ): Resource<T> {
   const data = ref<T | null>(null) as Ref<T | null>
   const error = ref<string | null>(null)
@@ -173,10 +183,10 @@ export function useResource<T, const K extends ResourceKey = ResourceKey>(
     void load()
   })
   watch(
-    () => live.version + (activity ? live.activity : 0),
-    () => {
+    () => [live.version, activity === 'lists' ? live.lists : activity ? live.activity : 0],
+    ([version], [was]) => {
       if (session.loginRequired) return
-      if (!kinds || !live.kinds || live.kinds.some((k) => kinds.includes(k))) void load()
+      if (version === was || !kinds || !live.kinds || live.kinds.some((k) => kinds.includes(k))) void load()
     },
   )
   onMounted(load)

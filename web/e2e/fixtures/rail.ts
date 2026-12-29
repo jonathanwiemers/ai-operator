@@ -1,7 +1,16 @@
 import type { ProjectSummary, ResearchSummary } from '../../src/types'
-import type { InboxResponse, ProjectSetSummary } from '../../src/generated/views'
+import type { InboxResponse, ProjectSetSummary, ProjectState } from '../../src/generated/views'
 import { ago } from './clock'
 import { longBranch, longURL } from './long'
+
+// The state of team-a/shop: its Inbox items wait while #277 runs.
+export const shopState: ProjectState = {
+  state: 'needsYou',
+  needs: { count: 4, issueIID: 281, milestoneIID: 14, since: ago(25) },
+  runs: 1,
+  run: { state: 'working', issueIID: 277, milestoneIID: 12, task: 'shop-277-implement', since: ago(12), progressAt: ago(1) },
+  milestone: { iid: 12, title: 'Checkout without account', merged: 4, total: 9, next: 3 },
+}
 
 // GET /api/v1/projects: the rail's projects.
 export const projects: ProjectSummary[] = [
@@ -19,6 +28,7 @@ export const projects: ProjectSummary[] = [
     pollInterval: '1m',
     lastSyncTime: ago(1),
     lastActivityAt: ago(2),
+    state: shopState,
     tasks: 7,
     stages: { working: 1, review: 2, ci: 1, 'needs-input': 1, pending: 2 },
     createdAt: ago(60 * 24 * 40),
@@ -46,6 +56,7 @@ export const projects: ProjectSummary[] = [
     gitLabReserve: 20,
     maxConcurrentRuns: 1,
     pollInterval: '5m',
+    state: { state: 'idle' },
     tasks: 1,
     stages: { planned: 1 },
     createdAt: ago(60 * 24 * 3),
@@ -56,7 +67,7 @@ export const projects: ProjectSummary[] = [
 // "project sets in the rail" answers withSet and withSetProjects instead.
 export const projectSets: ProjectSetSummary[] = []
 
-const child = (name: string, path: string, stages: ProjectSummary['stages'], lastActivityAt?: string): ProjectSummary => ({
+const child = (name: string, path: string, stages: ProjectSummary['stages'], state: ProjectState, lastActivityAt?: string): ProjectSummary => ({
   namespace: 'team-a',
   name,
   gitlab: { url: 'https://gitlab.example.com', project: path, webURL: `https://gitlab.example.com/${path}` },
@@ -67,6 +78,7 @@ const child = (name: string, path: string, stages: ProjectSummary['stages'], las
   lastSyncTime: ago(3),
   tasks: 1,
   stages,
+  state,
   lastActivityAt,
   createdAt: ago(60 * 24 * 2),
   set: 'team-a-group',
@@ -77,9 +89,9 @@ const child = (name: string, path: string, stages: ProjectSummary['stages'], las
 // needs you, which is no tier of its own), so the rail order is not by name.
 export const withSetProjects: ProjectSummary[] = [
   ...projects,
-  child('tools-pnpm', 'team-a/tools/pnpm', { working: 1 }, ago(30)),
-  child('docs', 'team-a/docs', { 'needs-input': 1 }),
-  child('infra-cluster', 'team-a/infra/cluster', {}, ago(60 * 5)),
+  child('tools-pnpm', 'team-a/tools/pnpm', { working: 1 }, { state: 'working', runs: 1, run: { state: 'working', issueIID: 5, task: 'tools-pnpm-5', since: ago(30) } }, ago(30)),
+  child('docs', 'team-a/docs', { 'needs-input': 1 }, { state: 'needsYou', needs: { count: 1, issueIID: 8, since: ago(90) } }),
+  child('infra-cluster', 'team-a/infra/cluster', {}, { state: 'idle' }, ago(60 * 5)),
 ]
 
 export const withSet: ProjectSetSummary[] = [
