@@ -21,7 +21,7 @@ interface Opts {
 // open shows path with jobs that are filtered and paged like the server does.
 async function open(page: Page, baseURL: string | undefined, path: string, opts: Opts = {}) {
   const origin = new URL(baseURL ?? '').origin
-  const s = { rows: structuredClone(opts.rows ?? jobRows), problems: [] as string[] }
+  const s = { rows: structuredClone(opts.rows ?? jobRows), problems: [] as string[], fail: '' }
   await page.setViewportSize({ width: opts.width ?? 1280, height: 900 })
   await page.clock.install({ time: now })
   await fakeEvents(page)
@@ -40,6 +40,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
     }
     if (p.startsWith('/jobs/')) {
       const row = s.rows.find((j) => j.uid === p.slice('/jobs/'.length))
+      if (row && row.uid === s.fail) return r.fulfill({ status: 503, json: { error: 'the history database is not connected yet' } })
       return row ? r.fulfill({ json: jobDetail(row) }) : r.fulfill({ status: 404, json: { error: 'not found' } })
     }
     const body = answer(p, url.searchParams)
@@ -87,6 +88,7 @@ test('the cards say what runs and what it cost, the list goes on with Show older
   await page.locator('[data-list-older]').click()
   await expect(rows(page)).toHaveCount(26)
   await expect(page.locator('[data-list-older]')).toHaveCount(0)
+  await expect(row(page, 'old15').locator('[data-job-toggle]')).toBeFocused()
   // A live event reads again all that are shown.
   s.rows[1] = { ...s.rows[1]!, state: 'succeeded', costUSD: 0.3, finishedAt: now.toISOString() }
   await sync(page, 'job')
@@ -124,9 +126,48 @@ test('a row opens by click and by link, also when the list does not reach it@128
 
   await page.goto('/jobs?job=old20')
   await expect(page.getByRole('list', { name: 'Linked job' }).locator('[data-job="old20"]')).toContainText('The instructions are gone.')
+  // Closed, it is gone: focus goes to the list.
+  await row(page, 'old20').locator('[data-job-toggle]').click()
+  await expect(row(page, 'old20')).toHaveCount(0)
+  await expect(rows(page).first().locator('[data-job-toggle]')).toBeFocused()
+
   await page.goto('/jobs?job=nobody')
-  await expect(page.locator('[data-job-missing]')).toBeVisible()
+  await expect(page.locator('[data-job-missing]')).toContainText('no longer kept')
   await expect(rows(page)).toHaveCount(20)
+  // Nothing of the last job is said about the next one, while it loads or after.
+  let answerNow = () => {}
+  const gate = new Promise<void>((resolve) => (answerNow = resolve))
+  await page.route('**/api/v1/jobs/running1', async (r) => {
+    await gate
+    await r.fallback()
+  })
+  await row(page, 'running1').locator('[data-job-toggle]').click()
+  await expect(row(page, 'running1').locator('[data-job-details]')).toHaveText('Loading…')
+  await expect(page.locator('[data-job-missing]')).toHaveCount(0)
+  answerNow()
+  await expect(row(page, 'running1').locator('[data-job-details]')).toContainText('Tools—')
+
+  s.fail = 'old20'
+  await page.goto('/jobs?job=old20')
+  await expect(page.locator('[data-job-missing]')).toContainText('not connected yet')
+  expect(s.problems).toEqual([])
+})
+
+// Safari does not focus a clicked button: the click must not send focus elsewhere.
+test('a click on a row does not move focus to another one@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/jobs')
+  await expect(rows(page)).toHaveCount(20)
+  await page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault(), true))
+  await row(page, 'failed01').locator('[data-job-toggle]').click()
+  await expect(row(page, 'failed01').locator('[data-job-details]')).toContainText('get_page 9×')
+  await expect(page.locator('[data-job-toggle]:focus')).toHaveCount(0)
+  // The error of one job is not said of the next, which does not exist.
+  s.fail = 'cancel01'
+  await row(page, 'cancel01').locator('[data-job-toggle]').click()
+  await expect(row(page, 'cancel01').locator('[data-job-details]')).toContainText('not connected yet')
+  await page.route('**/api/v1/jobs/old01', (r) => r.fulfill({ status: 404, json: { error: 'not found' } }))
+  await row(page, 'old01').locator('[data-job-toggle]').click()
+  await expect(row(page, 'old01').locator('[data-job-details]')).toHaveText('This job is no longer kept.')
   expect(s.problems).toEqual([])
 })
 
@@ -139,6 +180,16 @@ test('who is no owner sees the job without its texts@1280', async ({ page, baseU
   expect(s.problems).toEqual([])
 })
 
+test('an app of an old link that is not registered can be left@1280', async ({ page, baseURL }) => {
+  const s = await open(page, baseURL, '/jobs?client=gone', { apps: jobApps.slice(0, 1) })
+  await expect(page.locator('[data-jobs-empty]')).toContainText('No jobs match the filter.')
+  await page.locator('[data-jobs-app]').click()
+  await page.getByRole('option', { name: 'All apps' }).click()
+  await expect(page).toHaveURL(/\/jobs$/)
+  await expect(rows(page)).toHaveCount(20)
+  expect(s.problems).toEqual([])
+})
+
 test('without jobs, without a history and without the feature@1280', async ({ page, baseURL }) => {
   await open(page, baseURL, '/jobs', { rows: [], apps: jobApps.slice(0, 1), history: 'off' })
   await expect(page.locator('[data-jobs-empty]')).toContainText('No jobs yet')
@@ -147,6 +198,7 @@ test('without jobs, without a history and without the feature@1280', async ({ pa
   await expect(page.locator('[data-jobs-app]')).toHaveCount(0)
   await page.unrouteAll()
   await open(page, baseURL, '/jobs', { off: true })
+  await expect(page.getByText('Not found').first()).toBeVisible()
   await expect(page.locator('[data-rail-jobs]')).toHaveCount(0)
   await expect(page.locator('[data-jobs-state]')).toHaveCount(0)
 })

@@ -283,10 +283,11 @@ func TestJobsWithoutHistory(t *testing.T) {
 		history *fakeJobs
 		off     bool
 		want    string
+		past    int // the answer for a job that is only in the history
 	}{
-		"off":           {nil, true, "off"},
-		"not connected": {nil, false, "down"},
-		"failing":       {&fakeJobs{err: errors.New("connection reset"), rows: []store.Job{pastJob("past", 48*time.Hour, aiv1.JobPhaseFailed)}}, false, "down"},
+		"off":           {nil, true, "off", http.StatusNotFound},
+		"not connected": {nil, false, "down", http.StatusServiceUnavailable},
+		"failing":       {&fakeJobs{err: errors.New("connection reset"), rows: []store.Job{pastJob("past", 48*time.Hour, aiv1.JobPhaseFailed)}}, false, "down", http.StatusInternalServerError},
 	} {
 		env := jobsEnv(t, false, tc.history, live())
 		if tc.off {
@@ -298,6 +299,11 @@ func TestJobsWithoutHistory(t *testing.T) {
 		}
 		if a := v.Apps[0]; a.Week != nil || a.Day != (JobFigures{Jobs: 1, CostUSD: 0.25}) {
 			t.Errorf("%s: app %+v", name, a)
+		}
+		for uid, code := range map[string]int{"live": http.StatusOK, "past": tc.past} {
+			if got := env.get(t, "/api/v1/jobs/"+uid, nil); got != code {
+				t.Errorf("%s: job %s: %d, want %d", name, uid, got, code)
+			}
 		}
 	}
 }

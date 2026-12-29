@@ -104,8 +104,9 @@ this spec is approved.
   the times of creation, start and end, the callback's state, and `expires_at`
   from `research.historyRetention`. It has no instructions, tokens or full MCP
   and callback URLs.
-  - The controller writes the row when a job has ended and again right before it
-    deletes the job, which catches a late cost and the callback. A new status
+  - The controller writes the row when a job has ended, again when the job
+    changes and right before it deletes the job, which catches a late cost and
+    the callback. A new status
     field says that the first write is done.
   - A database that is down never keeps a job longer. A failed first write is
     tried again like the calls today.
@@ -208,3 +209,8 @@ this spec is approved.
     shared stat tile.
   - The reason of a failed job and why a job waits are messages, so only owners
     see them (Decision 2). Others see the state.
+  - The history row is also written when an ended job changes, not only before
+    the job is deleted: one failed last write would have left a wrong callback
+    or cost for a year.
+  - While the Desk has no connection to the database, a job that is only in the
+    history answers 503, not 404.

@@ -342,9 +342,10 @@ The UI only reads with the reader (the operator migrates) and starts
 without the database: it connects in the background and retries with
 backoff (5 s up to 5 min), the research endpoints answer 503 until then,
 and the factory pages work as before. `sslMode: disable` is refused unless
-the host is a loopback address (local development). The UI's RBAC for
-`agentresearches`, `agentplans` and `agentjobs` is listed in the
-[chart README](../../charts/ai-operator/README.md#research).
+the host is a loopback address (local development). The UI's RBAC is listed in
+the chart README: for `agentresearches` and `agentplans` under
+[Research](../../charts/ai-operator/README.md#research), for `agentjobs` under
+[Jobs of other apps](../../charts/ai-operator/README.md#jobs-of-other-apps).
 
 ### Example: my-cluster
 

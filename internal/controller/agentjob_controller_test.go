@@ -21,6 +21,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/jobs"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
 
 type jobEnv struct {
@@ -545,8 +546,8 @@ func TestJobLateCallsAreRecorded(t *testing.T) {
 	}
 }
 
-// The ended job is written once, and once more before it is deleted: the
-// callback and the cost of a cancelled job come after the end.
+// The ended job is written until the history has it, and again when it changes:
+// the callback and the cost of a cancelled job come after the end.
 func TestJobIsRecorded(t *testing.T) {
 	e := startedJob(t)
 	db := newFakeResearchDB(true)
@@ -563,23 +564,70 @@ func TestJobIsRecorded(t *testing.T) {
 		t.Errorf("write error: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
 	}
 	db.jobsErr = nil
-	for range 2 {
-		if res := e.reconcile("a"); res.RequeueAfter != jobRetention || !e.job("a").Status.Recorded {
-			t.Errorf("written: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
-		}
+	if res := e.reconcile("a"); res.RequeueAfter != jobRetention || !e.job("a").Status.Recorded {
+		t.Errorf("written: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
 	}
 	got := db.jobs["uid-a"]
-	if db.puts != 1 || got.Phase != "Cancelled" || got.Client != "paintbox" || got.CostUSD != nil ||
+	if got.Phase != "Cancelled" || got.Client != "paintbox" || got.CostUSD != nil || got.Callback != "" ||
 		!got.FinishedAt.Equal(e.now) || !got.ExpiresAt.Equal(e.now.Add(30*24*time.Hour)) {
-		t.Errorf("%d writes, job %+v", db.puts, got)
+		t.Errorf("job %+v", got)
 	}
 
 	e.report("a", aiv1.JobOutcomeFailed, "stopped")
 	e.reconcile("a")
+	if got := db.jobs["uid-a"]; got.CostUSD == nil || *got.CostUSD != 0.12 {
+		t.Errorf("a late cost: %+v", got)
+	}
+	// A failed write of a job that the history has waits for the next change.
+	db.jobsErr = errors.New("connection reset")
+	if res := e.reconcile("a"); res.RequeueAfter != jobRetention || !e.job("a").Status.Recorded {
+		t.Errorf("write error of a recorded job: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
+	}
 	e.now = e.now.Add(jobRetention)
 	e.reconcile("a")
-	if got := db.jobs["uid-a"]; e.exists("a") || db.puts != 2 || got.CostUSD == nil || *got.CostUSD != 0.12 {
-		t.Errorf("deleted: %v, %d writes, job %+v", !e.exists("a"), db.puts, got)
+	if e.exists("a") {
+		t.Error("a failed write kept the job")
+	}
+}
+
+func TestJobCallbackIsRecorded(t *testing.T) {
+	job := newJob("a", "paintbox")
+	job.Spec.CallbackURL = "https://paintbox.example.com/cb"
+	e := newJobEnv(t, testProject(), mcpSecret(), job)
+	db := newFakeResearchDB(true)
+	e.r.DB = db
+	e.reconcile("a")
+	e.report("a", aiv1.JobOutcomeSucceeded, "")
+	e.reconcile("a")
+	e.reconcile("a")
+	if got := db.jobs["uid-a"]; got.Callback != store.JobCallbackPending {
+		t.Errorf("after the end: %+v", got)
+	}
+	j := e.job("a")
+	j.Status.Callback = &aiv1.JobCallbackStatus{Attempts: 1, DeliveredAt: &metav1.Time{Time: t0}}
+	if err := e.c.Status().Update(e.ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	e.reconcile("a")
+	if got := db.jobs["uid-a"]; got.Callback != store.JobCallbackDelivered {
+		t.Errorf("after the callback: %+v", got)
+	}
+}
+
+// A database that hangs holds up the other jobs for one write, not for two.
+func TestJobCallsWaitForTheRecord(t *testing.T) {
+	e := startedJob(t)
+	db := newFakeResearchDB(true)
+	e.r.DB, db.jobsErr = db, errors.New("timeout")
+	e.reportCalls("a")
+	e.reconcile("a")
+	if res := e.reconcile("a"); res.RequeueAfter != jobCallsRetry || len(db.calls) != 0 {
+		t.Errorf("requeue %v, calls %+v", res.RequeueAfter, db.calls)
+	}
+	db.jobsErr = nil
+	e.reconcile("a")
+	if len(db.calls) != 2 || !e.job("a").Status.CallsRecorded {
+		t.Errorf("calls %+v, status %+v", db.calls, e.job("a").Status)
 	}
 }
 

@@ -9,7 +9,7 @@ import UDashboardToolbar from '@nuxt/ui/components/DashboardToolbar.vue'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { alertColor } from '../badgeTone'
 import { getJob, getJobs } from '../client'
@@ -17,6 +17,7 @@ import ExtLink from '../components/ExtLink.vue'
 import JobApps from '../components/JobApps.vue'
 import JobDetails from '../components/JobDetails.vue'
 import JobItem from '../components/JobItem.vue'
+import type { JobApp } from '../generated/views'
 import { appName, historyNotes, jobsGuide, loadJobs, stateFromQuery, stateItems } from '../jobs'
 import { useResource } from '../live'
 import { pageHeaderUi, toolbarUi } from '../pageHeader'
@@ -27,7 +28,7 @@ const text = (q: unknown) => (typeof q === 'string' ? q : '')
 const state = computed(() => stateFromQuery(route.query.state))
 const app = computed(() => text(route.query.client))
 const wanted = computed(() => text(route.query.job))
-const setQuery = (q: Record<string, string | undefined>) => void router.replace({ query: { ...route.query, ...q } })
+const setQuery = (q: Record<string, string | undefined>) => router.replace({ query: { ...route.query, ...q } })
 
 // least is how many jobs a load reads at least: a reload reads again all that
 // are shown. Another filter starts over.
@@ -42,23 +43,45 @@ const jobs = computed(() => data.value?.jobs ?? [])
 watch(jobs, (j) => (least = Math.max(least, j.length)))
 const loadingOlder = ref(false)
 async function showOlder() {
+  const shown = jobs.value.length
   loadingOlder.value = true
-  least = jobs.value.length + 1
+  least = shown + 1
   await reload()
   loadingOlder.value = false
+  await keepFocus(jobs.value[shown]?.uid)
 }
 
-const { data: detail, error: detailError, notFound } = useResource(() => wanted.value || null, (uid) => getJob(uid), ['job'])
+// keepFocus moves focus to the row uid when the focused button is gone.
+const page = useTemplateRef('page')
+async function keepFocus(uid = '') {
+  await nextTick()
+  if (document.activeElement && document.activeElement !== document.body) return
+  page.value?.querySelector<HTMLElement>(`[data-job="${CSS.escape(uid)}"] [data-job-toggle]`)?.focus({ preventScroll: true })
+}
+
+const { data: detail, error: detailError, loading: detailLoading, notFound } = useResource(() => wanted.value || null, (uid) => getJob(uid), ['job'])
 const outside = computed(() => (data.value && detail.value && !jobs.value.some((j) => j.uid === detail.value?.uid) ? detail.value : null))
+// What an open row says without details, and what the page says when no row is
+// there to say it. While another job loads, both would be about the last one.
+const detailNote = computed(() => (detailLoading.value ? 'Loading…' : (detailError.value ?? (notFound.value ? 'This job is no longer kept.' : 'Loading…'))))
+const linkedNote = computed(() => {
+  if (!wanted.value || detailLoading.value || loading.value || outside.value || jobs.value.some((j) => j.uid === wanted.value)) return ''
+  return detailError.value ?? (notFound.value ? 'The linked job does not exist, or is no longer kept.' : '')
+})
 const lists = computed(() => [
   { label: 'Linked job', jobs: outside.value ? [outside.value] : [] },
   { label: 'Jobs', jobs: jobs.value },
 ])
 
-const appItems = computed(() => [{ label: 'All apps', value: 'all' }, ...(data.value?.apps ?? []).map((a) => ({ label: appName(a.name), value: a.name }))])
-// While the next filter loads there is no data: the menu stays.
-const manyApps = ref(false)
-watch(data, (d) => void (d && (manyApps.value = d.apps.length > 1)))
+// While the next filter loads there is no data: the cards and the menu stay. An
+// app of the URL that is not registered is in the menu too, to pick another.
+const apps = shallowRef<JobApp[]>([])
+watch(data, (d) => void (d && (apps.value = d.apps)))
+const appItems = computed(() => {
+  const names = apps.value.map((a) => a.name)
+  if (app.value && !names.includes(app.value)) names.push(app.value)
+  return [{ label: 'All apps', value: 'all' }, ...names.map((n) => ({ label: appName(n), value: n }))]
+})
 const filtered = computed(() => !!state.value || !!app.value)
 const menu = {
   valueKey: 'value',
@@ -70,19 +93,25 @@ const menu = {
 } as const
 // Another filter closes the open row.
 const pick = (key: 'state' | 'client', v: string) => setQuery({ [key]: v === 'all' ? undefined : v, job: undefined })
+async function toggle(uid: string) {
+  await setQuery({ job: wanted.value === uid ? undefined : uid })
+  // A closed linked job is gone with its button. Every other row stays, also
+  // where a click does not focus a button (Safari).
+  if (!jobs.value.some((j) => j.uid === uid)) await keepFocus(jobs.value[0]?.uid)
+}
 </script>
 
 <template>
-  <div class="page">
+  <div ref="page" class="page">
     <UPageHeader title="Jobs" description="What other apps let agents do." :ui="pageHeaderUi" />
     <UAlert v-if="error" role="alert" :color="alertColor('danger')" variant="subtle" class="mb-3" :description="error" />
     <UAlert v-if="data && data.history !== 'on'" role="status" :color="alertColor(data.history === 'down' ? 'warning' : 'info')" variant="subtle" class="mb-3" :description="historyNotes[data.history]" data-jobs-history />
-    <UAlert v-if="wanted && notFound" role="status" :color="alertColor('info')" variant="subtle" class="mb-3" description="The linked job does not exist, or is no longer kept." data-job-missing />
-    <JobApps v-if="data" :apps="data.apps" />
+    <UAlert v-if="linkedNote" role="status" :color="alertColor(detailError ? 'danger' : 'info')" variant="subtle" class="mb-3" :description="linkedNote" data-job-missing />
+    <JobApps v-if="apps.length" :apps="apps" />
     <UDashboardToolbar :ui="toolbarUi" data-tab-toolbar>
       <template #left>
         <USelectMenu :model-value="state || 'all'" :items="stateItems" v-bind="menu" aria-label="State" data-jobs-state @update:model-value="pick('state', $event as string)" />
-        <USelectMenu v-if="manyApps" :model-value="app || 'all'" :items="appItems" v-bind="menu" aria-label="App" data-jobs-app @update:model-value="pick('client', $event as string)" />
+        <USelectMenu v-if="apps.length > 1 || app" :model-value="app || 'all'" :items="appItems" v-bind="menu" aria-label="App" data-jobs-app @update:model-value="pick('client', $event as string)" />
       </template>
     </UDashboardToolbar>
     <div v-if="loading && !data" class="empty">Loading…</div>
@@ -90,9 +119,9 @@ const pick = (key: 'state' | 'client', v: string) => setQuery({ [key]: v === 'al
       <template v-for="l in lists" :key="l.label">
         <!-- From the tablet width the rows share the list's columns. -->
         <ul v-if="l.jobs.length" class="m-0 mb-3 list-none divide-y divide-(--border) border-y border-(--border) p-0 tablet:grid tablet:grid-cols-[auto_minmax(0,1fr)_auto] tablet:gap-x-4" :aria-label="l.label">
-          <JobItem v-for="j in l.jobs" :key="j.uid" :job="j" :open="wanted === j.uid" @toggle="setQuery({ job: wanted === j.uid ? undefined : j.uid })">
+          <JobItem v-for="j in l.jobs" :key="j.uid" :job="j" :open="wanted === j.uid" @toggle="toggle(j.uid)">
             <JobDetails v-if="detail?.uid === j.uid" :job="detail" />
-            <p v-else class="m-0 text-(--text-3)">{{ detailError ?? (notFound ? 'This job is no longer kept.' : 'Loading…') }}</p>
+            <p v-else class="m-0 text-(--text-3)">{{ detailNote }}</p>
           </JobItem>
         </ul>
       </template>

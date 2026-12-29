@@ -179,7 +179,7 @@ in the release's namespace.
 | `callbackSecret` | with `callbackHosts` | `{name, key}` of a Secret with the key that signs callbacks; `key` defaults to `callback` |
 | `project` | yes | `{namespace, name}` of the AgentProject whose credentials, image and engine the jobs use; the namespace must be in `agent.namespaces` |
 | `models` | yes | model names the app may ask for (claude engine) |
-| `mcpHosts` | yes | exact hosts, with an optional port, of the MCP servers the app may name; https only, no wildcards |
+| `mcpHosts` | yes | exact hosts, with an optional port, of the MCP servers the app may name, and of the `link` it may give a job; https only, no wildcards |
 | `callbackHosts` | no | the same for callback URLs; without it the app gets no callbacks |
 | `webSearch` | no | whether the app may give a job web search, with `webSearch` in its request; `false` by default |
 | `maxCostUSD` | yes | the most one job may cost, a decimal string |

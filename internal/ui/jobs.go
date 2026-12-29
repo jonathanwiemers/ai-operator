@@ -375,8 +375,12 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := s.jobStore()
-	if !s.cfg.Research.Enabled() || st == nil {
+	switch {
+	case !s.cfg.Research.Enabled():
 		notFound(w)
+		return
+	case st == nil:
+		writeError(w, http.StatusServiceUnavailable, "the history database is not connected yet")
 		return
 	}
 	j, err := st.Job(ctx, uid)

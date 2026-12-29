@@ -628,10 +628,6 @@ loads anyway.
   the tiles. The figure counts all four tabs; *Cost*, *Speed* and *Quality*
   are chunks that load when they open. The tabs need this, so the cap was
   raised to 214 kB and the raise reported on the merge request.
-  2026-12-29, the Jobs page ([its spec](../specs/desk-jobs-page.spec.md)): 214.0
-  kB, a few bytes over the cap, up from 213.9. No code of the page is in this route: the
-  names of the shared chunks changed and compress about 0.1 kB worse. The cap
-  was raised to 214.1 kB and the raise reported on the merge request.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the

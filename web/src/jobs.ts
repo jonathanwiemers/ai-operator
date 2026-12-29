@@ -94,6 +94,8 @@ export async function loadJobs(read: (before?: string) => Promise<JobsView>, lea
     const seen = new Set(out.jobs.map((j) => j.uid))
     out.jobs = [...out.jobs, ...page.jobs.filter((j) => !seen.has(j.uid))]
     out.next = page.next
+    // The history failed on a later page: the list is cut off here.
+    if (page.history !== 'on') out.history = page.history
   }
   return out
 }

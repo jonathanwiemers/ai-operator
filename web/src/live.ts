@@ -149,6 +149,7 @@ export function useResource<T, const K extends ResourceKey = ResourceKey>(
       if (e instanceof NotFoundError) {
         notFound.value = true
         data.value = null
+        error.value = null
       } else {
         error.value = errorMessage(e)
       }

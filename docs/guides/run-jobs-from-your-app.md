@@ -273,7 +273,8 @@ failed, its card says so.
 - **The texts are for owners.** Only the project's
   [`looseIssues.ownerSubjects`](../reference/agentproject.md#speclooseissues) see
   the title, the link, the messages and the instructions. Others see the app,
-  the state, the model, the times, the cost and the tools.
+  the state, the model, the times, the cost, the limits, the tools,
+  the MCP host and whether the callback arrived.
 - **The instructions are never stored.** Owners can read them until the job is
   deleted, 24 hours after its end.
 - **The rest is kept** for `research.historyRetention` when you have the

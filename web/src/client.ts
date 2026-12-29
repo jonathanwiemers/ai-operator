@@ -312,7 +312,7 @@ export function getJobs(q: { state?: string; client?: string; before?: string })
 
 // getJob: GET /jobs/{uid}, one job with what its agent did.
 export function getJob(uid: string): Promise<JobDetail> {
-  return get<JobDetail>(`/jobs/${encodeURIComponent(uid)}`)
+  return get<JobDetail>(`/jobs/${encodeURIComponent(uid)}`, { serverMessage: true })
 }
 
 // getLessons: GET /lessons, a view of the lessons proposals of every project,

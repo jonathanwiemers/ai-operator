@@ -52,3 +52,9 @@ test('loadJobs: reads on until it has enough, and lists a job once', async () =>
   const all = await loadJobs(read, 50)
   assert.deepEqual([uids(all), all.next], ['abcd', undefined])
 })
+
+test('loadJobs: says that the history failed on a later page', async () => {
+  const read = async (before) => (before ? { apps: [], jobs: [], history: 'down' } : { apps: [], jobs: [{ uid: 'a' }], next: 'p2', history: 'on' })
+  assert.equal((await loadJobs(read, 1)).history, 'on')
+  assert.equal((await loadJobs(read, 2)).history, 'down')
+})

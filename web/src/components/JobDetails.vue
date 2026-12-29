@@ -12,11 +12,13 @@ import ExtLink from './ExtLink.vue'
 const props = defineProps<{ job: JobDetail }>()
 const now = useNow()
 const reading = ref(false)
+// The runner reports turns and tools once, at the end: without turns nothing is
+// known about the tools.
 const facts = computed(() => {
   const j = props.job
   const ran = jobDuration(j, now.value)
   return [
-    { label: 'Tools', value: j.tools.map((t) => `${visible(toolName(t.name))} ${t.calls}×`).join(', ') || 'None used' },
+    { label: 'Tools', value: j.tools.map((t) => `${visible(toolName(t.name))} ${t.calls}×`).join(', ') || (j.turns ? 'None used' : '—') },
     { label: 'Turns', value: j.turns || '—' },
     { label: 'Cost', value: `${jobCost(j) || '—'} of at most ${usd(j.maxCostUSD)}` },
     { label: 'Time', value: `${ran || '—'} of at most ${jobSpan(j.timeoutSeconds * 1000)}` },

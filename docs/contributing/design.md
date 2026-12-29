@@ -1227,10 +1227,11 @@ also when its calls could not be written (the log says how many were lost).
 project, title, link, final phase and message, engine, model, MCP host, cost and
 limits, times and the callback's state. It has no instructions, no tokens and no
 full MCP or callback URL. The job controller writes it with the final phase set
-(`status.recorded` marks it, tried again like the calls) and once more right
-before it deletes the job: the cost of a cancelled job and the callback come
-later. The second write changes only message, cost and callback, and an unknown
-cost never replaces a known one. A failed write never keeps a job longer. The
+(`status.recorded` marks it, tried again like the calls), again whenever the
+job changes and right before it deletes the job: the cost of a cancelled job and
+the callback come later. A later write changes only message, cost and callback,
+and an unknown cost never replaces a known one. While the job cannot be written,
+its calls are not tried either, so a hanging database holds up other jobs once. A failed write never keeps a job longer. The
 Desk (`internal/ui/jobs.go`) reads a job from the cluster while it exists and
 leaves its UID out of the query, so a job is never listed or counted twice; the
 tools of a deleted job come from its `agent_calls`. The texts of the app and its
