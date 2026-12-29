@@ -71,6 +71,18 @@ type AgentJobSpec struct {
 	// user info, whitespace, "$", "{" or "}", like mcp.url.
 	// +optional
 	CallbackURL JobURL `json:"callbackURL,omitempty"`
+
+	// Title is what the app calls the job, for the project's owners in the
+	// Desk. The agent does not see it.
+	// +optional
+	// +kubebuilder:validation:MaxLength=120
+	// +kubebuilder:validation:Pattern=`^[^\x00-\x1f\x7f]*$`
+	Title string `json:"title,omitempty"`
+
+	// Link is the app's own page about the job, for the project's owners in
+	// the Desk. The agent does not see it.
+	// +optional
+	Link JobURL `json:"link,omitempty"`
 }
 
 // JobMCPServer is the MCP server a job's agent works with.
@@ -112,7 +124,7 @@ const (
 )
 
 // AgentJobStatus is written by the operator (phase, engine, startedAt,
-// finishedAt, callsRecorded, callback) and the runner (outcome, costUSD, engineUsage, usageLimits,
+// finishedAt, callsRecorded, recorded, callback) and the runner (outcome, costUSD, engineUsage, usageLimits,
 // calls). Both set message.
 type AgentJobStatus struct {
 	// Phase is where the job stands. Only the operator writes it.
@@ -164,6 +176,10 @@ type AgentJobStatus struct {
 	// CallsRecorded says that the operator wrote calls to the history.
 	// +optional
 	CallsRecorded bool `json:"callsRecorded,omitempty"`
+
+	// Recorded says that the operator wrote the ended job to the history.
+	// +optional
+	Recorded bool `json:"recorded,omitempty"`
 
 	// Callback is how far the operator is with telling the app that the job
 	// ended. It never changes the outcome.

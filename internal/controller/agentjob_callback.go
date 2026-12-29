@@ -25,16 +25,13 @@ const (
 	// jobCallbackPatchTimeout limits writing the result of an attempt, which
 	// also happens while the operator stops.
 	jobCallbackPatchTimeout = 5 * time.Second
-	// jobCallbackNotSent starts the error of a callback that is given up
-	// without an attempt. A later start of the operator knows it by that.
-	jobCallbackNotSent = "not sent: "
 	// jobCallbackOpen is the error of an attempt until its result is written.
 	// It stays when the operator stops in between.
 	jobCallbackOpen = "no result of the attempt yet"
 )
 
 // jobCallbackDelays are the times from the start of an attempt to the next.
-// One more attempt than there are delays is made.
+// One more attempt than there are delays is made: jobs.MaxCallbackAttempts.
 var jobCallbackDelays = []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 
 // AgentJobCallbackReconciler tells apps that their jobs ended. It has its own
@@ -68,7 +65,7 @@ func (r *AgentJobCallbackReconciler) Reconcile(ctx context.Context, req ctrl.Req
 
 	_, refused := r.Callbacks.Check(&job)
 	if refused != nil {
-		cb.Error = jobCallbackNotSent + refused.Error()
+		cb.Error = jobs.CallbackNotSent + refused.Error()
 	} else {
 		cb.Attempts++
 		cb.LastAttemptAt, cb.Error = &metav1.Time{Time: now}, jobCallbackOpen
@@ -112,7 +109,7 @@ func wantsCallback(job *aiv1.AgentJob) bool { return job.Finished() && job.Spec.
 // there is one at all.
 func nextCallback(cb *aiv1.JobCallbackStatus, now time.Time) (wait time.Duration, more bool) {
 	n := int(cb.Attempts)
-	if cb.DeliveredAt != nil || n > len(jobCallbackDelays) || strings.HasPrefix(cb.Error, jobCallbackNotSent) {
+	if cb.DeliveredAt != nil || n > len(jobCallbackDelays) || strings.HasPrefix(cb.Error, jobs.CallbackNotSent) {
 		return 0, false
 	}
 	if n == 0 || cb.LastAttemptAt == nil {

@@ -138,6 +138,26 @@ func TestStartCreatesJobAndSecret(t *testing.T) {
 	}
 }
 
+// The title and the link are kept for the owners. No answer and no log line has
+// them.
+func TestStartTitleAndLink(t *testing.T) {
+	at := newAPITest(t)
+	body := strings.Replace(startBody("title", "Birthday card for Ida"), "{", `{"link":"https://paintbox.example.com/projects/7",`, 1)
+	w := at.post(at.token(nil), "k", body)
+	jobs, _ := at.objects(t)
+	if w.Code != 201 || len(jobs) != 1 || jobs[0].Spec.Title != "Birthday card for Ida" || jobs[0].Spec.Link != "https://paintbox.example.com/projects/7" {
+		t.Fatalf("%d %s, jobs %+v", w.Code, w.Body, jobs)
+	}
+	at.mu.Lock()
+	defer at.mu.Unlock()
+	meta, _ := json.Marshal(jobs[0].ObjectMeta)
+	for where, text := range map[string]string{"answer": w.Body.String(), "logs": at.logs.String(), "metadata": string(meta)} {
+		if strings.Contains(text, "Ida") || strings.Contains(text, "projects/7") {
+			t.Errorf("the %s has the title or the link: %s", where, text)
+		}
+	}
+}
+
 func TestStartRepeated(t *testing.T) {
 	at := newAPITest(t)
 	body := startBody("model", "sonnet")
@@ -148,7 +168,8 @@ func TestStartRepeated(t *testing.T) {
 	at.want(t, first, "k", body, 401, "unauthorized")
 	renewed := at.token(nil)
 	at.want(t, renewed, "k", body, 200, jobID("paintbox", "k"))
-	for path, value := range map[string]any{"prompt": "another", "mcp.token": mcpToken + "x", "callbackUrl": nil, "timeoutSeconds": 301} {
+	for path, value := range map[string]any{"prompt": "another", "mcp.token": mcpToken + "x", "callbackUrl": nil, "timeoutSeconds": 301,
+		"title": "Postcard", "link": "https://paintbox.example.com/7"} {
 		at.want(t, renewed, "k", startBody(path, value), 409, "Idempotency-Key")
 	}
 	at.wantObjects(t, 1, 1)

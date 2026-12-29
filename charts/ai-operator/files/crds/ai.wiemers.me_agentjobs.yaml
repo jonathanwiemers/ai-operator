@@ -71,6 +71,13 @@ spec:
                   characters, so it is a valid label value.
                 pattern: ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$
                 type: string
+              link:
+                description: |-
+                  Link is the app's own page about the job, for the project's owners in
+                  the Desk. The agent does not see it.
+                maxLength: 2048
+                pattern: ^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\[\]@!&'()*+,;=%-]*)?$
+                type: string
               maxCostUSD:
                 description: |-
                   MaxCostUSD is the most the job may spend, as a decimal string with up
@@ -150,6 +157,13 @@ spec:
                 maximum: 86400
                 minimum: 10
                 type: integer
+              title:
+                description: |-
+                  Title is what the app calls the job, for the project's owners in the
+                  Desk. The agent does not see it.
+                maxLength: 120
+                pattern: ^[^\x00-\x1f\x7f]*$
+                type: string
               webSearch:
                 description: |-
                   WebSearch also gives the agent claude's WebSearch tool, and no other
@@ -170,7 +184,7 @@ spec:
           status:
             description: |-
               AgentJobStatus is written by the operator (phase, engine, startedAt,
-              finishedAt, callsRecorded, callback) and the runner (outcome, costUSD, engineUsage, usageLimits,
+              finishedAt, callsRecorded, recorded, callback) and the runner (outcome, costUSD, engineUsage, usageLimits,
               calls). Both set message.
             properties:
               callback:
@@ -536,6 +550,10 @@ spec:
                 - Failed
                 - Cancelled
                 type: string
+              recorded:
+                description: Recorded says that the operator wrote the ended job to
+                  the history.
+                type: boolean
               startedAt:
                 description: StartedAt is when the operator started the job's pod.
                 format: date-time

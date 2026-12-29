@@ -545,6 +545,50 @@ func TestJobLateCallsAreRecorded(t *testing.T) {
 	}
 }
 
+// The ended job is written once, and once more before it is deleted: the
+// callback and the cost of a cancelled job come after the end.
+func TestJobIsRecorded(t *testing.T) {
+	e := startedJob(t)
+	db := newFakeResearchDB(true)
+	e.r.DB, e.r.HistoryRetention = db, 30*24*time.Hour
+	e.reconcile("a")
+	if db.puts != 0 {
+		t.Fatalf("a running job is in the history: %+v", db.jobs)
+	}
+	e.now = t0.Add(time.Minute)
+	e.cancel("a")
+	e.reconcile("a")
+	db.jobsErr = errors.New("connection reset")
+	if res := e.reconcile("a"); res.RequeueAfter != jobCallsRetry || e.job("a").Status.Recorded {
+		t.Errorf("write error: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
+	}
+	db.jobsErr = nil
+	for range 2 {
+		if res := e.reconcile("a"); res.RequeueAfter != jobRetention || !e.job("a").Status.Recorded {
+			t.Errorf("written: requeue %v, status %+v", res.RequeueAfter, e.job("a").Status)
+		}
+	}
+	got := db.jobs["uid-a"]
+	if db.puts != 1 || got.Phase != "Cancelled" || got.Client != "paintbox" || got.CostUSD != nil ||
+		!got.FinishedAt.Equal(e.now) || !got.ExpiresAt.Equal(e.now.Add(30*24*time.Hour)) {
+		t.Errorf("%d writes, job %+v", db.puts, got)
+	}
+
+	e.report("a", aiv1.JobOutcomeFailed, "stopped")
+	e.reconcile("a")
+	e.now = e.now.Add(jobRetention)
+	e.reconcile("a")
+	if got := db.jobs["uid-a"]; e.exists("a") || db.puts != 2 || got.CostUSD == nil || *got.CostUSD != 0.12 {
+		t.Errorf("deleted: %v, %d writes, job %+v", !e.exists("a"), db.puts, got)
+	}
+}
+
+func TestJobCallbackAttemptsMatchTheRecord(t *testing.T) {
+	if n := len(jobCallbackDelays) + 1; n != jobs.MaxCallbackAttempts {
+		t.Errorf("%d attempts, the record gives up after %d", n, jobs.MaxCallbackAttempts)
+	}
+}
+
 func TestJobDeletedAfterADay(t *testing.T) {
 	for name, db := range map[string]*fakeResearchDB{"no database": nil, "database down": newFakeResearchDB(false), "database": newFakeResearchDB(true)} {
 		t.Run(name, func(t *testing.T) {

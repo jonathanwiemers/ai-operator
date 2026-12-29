@@ -63,6 +63,8 @@ type ResearchDB interface {
 	FinishRunOrInsert(context.Context, store.Run) error
 	// InsertCalls writes agent calls, skipping keys already stored.
 	InsertCalls(context.Context, []store.Call) (int64, error)
+	// PutJob writes an ended job, or what changed since it was written.
+	PutJob(context.Context, store.Job) error
 }
 
 // AgentResearchReconciler runs AgentResearches, one pod per run:

@@ -128,6 +128,7 @@ git history does; otherwise "no milestone".
 ## Jobs for other apps
 
 1. [Other apps can run small agent jobs through an API](agent-jobs-api.spec.md) — A registered app starts an agent job with one HTTP request: one prompt and the app's own MCP tools in a short-lived pod, two logins (fixed token or OIDC service account), limits per client and a signed callback, with a steering log. Milestone: Other apps can run small agent jobs through an API.
+2. [Desk: a Jobs page shows what other apps let the agents do](desk-jobs-page.spec.md) — A *Jobs* page with every app's jobs, kept in the history, with a title and a link from the app, texts for owners only, and *Cancel* in a second release. Milestone: no milestone. Draft.
 
 ## Releases
 

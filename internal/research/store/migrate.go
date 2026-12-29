@@ -229,7 +229,7 @@ func grant(ctx context.Context, tx pgx.Tx, g Grants) error {
 	// Writers get the research tables by name and nothing else: earlier
 	// versions granted them every future table by default privileges, which
 	// would have let research pods write the factory's history, chat,
-	// agent calls, review findings, cases, lessons, built-in prompts or the Desk's milestone snapshot and its backfill.
+	// agent calls, jobs, review findings, cases, lessons, built-in prompts or the Desk's milestone snapshot and its backfill.
 	revokeDefaults := "ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA " + sc + " REVOKE SELECT, INSERT, UPDATE ON TABLES FROM "
 	for _, w := range g.Writers {
 		if w == "" {
@@ -243,7 +243,7 @@ func grant(ctx context.Context, tx pgx.Tx, g Grants) error {
 			revokeDefaults + id,
 			"REVOKE ALL ON " + sc + ".history_events FROM " + id,
 			"REVOKE ALL ON " + sc + ".chat_messages FROM " + id,
-			"REVOKE ALL ON " + sc + ".agent_calls FROM " + id,
+			"REVOKE ALL ON " + sc + ".agent_calls, " + sc + ".agent_jobs FROM " + id,
 			"REVOKE ALL ON " + sc + ".review_findings FROM " + id,
 			"REVOKE ALL ON " + sc + ".pilot_cases, " + sc + ".pilot_case_actions FROM " + id,
 			"REVOKE ALL ON " + sc + ".lesson_proposals, " + sc + ".lesson_milestones, " + sc + ".builtin_prompts FROM " + id,

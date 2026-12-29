@@ -31,8 +31,11 @@ type fakeResearchDB struct {
 	calls map[string]store.Call
 	// inserted counts the calls written.
 	inserted int64
-	// callsErr fails InsertCalls.
-	callsErr error
+	// callsErr fails InsertCalls, jobsErr PutJob.
+	callsErr, jobsErr error
+	// jobs are the jobs written, by UID, and puts how many writes there were.
+	jobs map[string]store.Job
+	puts int
 }
 
 func newFakeResearchDB(ready bool) *fakeResearchDB {
@@ -47,6 +50,18 @@ func (f *fakeResearchDB) Ready() <-chan struct{} { return f.ready }
 
 func (f *fakeResearchDB) FinishRunOrInsert(_ context.Context, r store.Run) error {
 	f.runs = append(f.runs, r)
+	return nil
+}
+
+func (f *fakeResearchDB) PutJob(_ context.Context, j store.Job) error {
+	if f.jobsErr != nil {
+		return f.jobsErr
+	}
+	if f.jobs == nil {
+		f.jobs = map[string]store.Job{}
+	}
+	f.jobs[j.UID] = j
+	f.puts++
 	return nil
 }
 

@@ -69,6 +69,7 @@ func TestStartRequestAccepted(t *testing.T) {
 		{"timeoutSeconds", 10}, {"timeoutSeconds", 900},
 		{"mcp.url", "https://PaintBox.example.com/mcp"}, {"mcp.url", "https://paintbox.example.com:443/mcp"},
 		{"mcp.url", "https://tools.example.com:8443"},
+		{"title", strings.Repeat("ü", maxTitle)}, {"title", ""}, {"link", ""}, {"link", "https://paintbox.example.com/projects/7?tab=drafts"},
 		{"mcp.token", strings.Repeat("a", 16)}, {"mcp.token", strings.Repeat("a", 4096)},
 	} {
 		if err := check(limitedClient(), startBody(tc.path, tc.value), strings.Repeat("k", 200)); err != nil {
@@ -107,6 +108,8 @@ func TestStartRequestMalformed(t *testing.T) {
 		"mcp.url": {"http://paintbox.example.com", "https://user@paintbox.example.com", "https://paintbox.example.com#x", "https://",
 			"https://paintbox.example.com/${HOME}", "https://paintbox.example.com/%zz", "https://paintbox.example.com/" + strings.Repeat("a", maxURL)},
 		"callbackUrl": {"http://paintbox.example.com", "https://paintbox.example.com:x@evil.test/", "/done"},
+		"title":       {strings.Repeat("ü", maxTitle+1), "a\nb", "a\x00b", "a\u0085b", 1},
+		"link":        {"http://paintbox.example.com", "javascript:alert(1)", "https://user@paintbox.example.com", "/projects/7"},
 	} {
 		for _, v := range values {
 			wantRefusal(t, path, check(c, startBody(path, v), "k"), 400, path)
@@ -131,6 +134,7 @@ func TestStartRequestOverLimit(t *testing.T) {
 		{"mcp.url", "https://evil.test?@paintbox.example.com/", "the host evil.test is not"},
 		{"mcp.url", "https://paintbox.example.com:8443", "the host paintbox.example.com:8443 is not"},
 		{"mcp.url", "https://tools.example.com", "the host tools.example.com is not"},
+		{"link", "https://evil.example/", "the host evil.example of link is not in this client's mcpHosts"},
 		{"webSearch", true, "webSearch is not allowed for this client"},
 		{"callbackUrl", "https://tools.example.com:8443/", "the host tools.example.com:8443 is not in this client's callbackHosts"},
 	} {

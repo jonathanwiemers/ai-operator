@@ -77,6 +77,8 @@ func (a *API) start(w http.ResponseWriter, r *http.Request, c Client) reply {
 				LocalObjectReference: corev1.LocalObjectReference{Name: id}, Key: mcpTokenKey}},
 			WebSearch:   req.WebSearch,
 			CallbackURL: aiv1.JobURL(req.CallbackURL),
+			Title:       req.Title,
+			Link:        aiv1.JobURL(req.Link),
 		},
 	}
 	job, created, err := a.ensureJob(ctx, job)

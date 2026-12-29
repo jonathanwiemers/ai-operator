@@ -19,6 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/history"
 	"github.com/jonathanwiemers/ai-operator/internal/jobs"
 	"github.com/jonathanwiemers/ai-operator/internal/naming"
 	"github.com/jonathanwiemers/ai-operator/internal/pricing"
@@ -299,9 +300,11 @@ func (r *AgentJobReconciler) finish(ctx context.Context, job *aiv1.AgentJob, pod
 	return r.deletePod(ctx, pod)
 }
 
-// afterEnd writes the calls of a finished job to the history and deletes the
-// job jobRetention after its end; its pod and Secret go with it. A database
-// that does not take the calls never keeps the job longer.
+// afterEnd writes a finished job and its calls to the history and deletes the
+// job jobRetention after its end; its pod and Secret go with it. The job is
+// written once more before that: its callback, and the cost of a cancelled
+// job, come after the end. A database that takes nothing never keeps the job
+// longer.
 func (r *AgentJobReconciler) afterEnd(ctx context.Context, job *aiv1.AgentJob, now time.Time) (ctrl.Result, error) {
 	end := now
 	if job.Status.FinishedAt != nil {
@@ -310,26 +313,28 @@ func (r *AgentJobReconciler) afterEnd(ctx context.Context, job *aiv1.AgentJob, n
 	keep := end.Add(jobRetention).Sub(now)
 	// Without calls nothing is marked: the runner of a cancelled job may
 	// still report some while its pod stops.
-	unrecorded := 0
-	if r.DB != nil && !job.Status.CallsRecorded {
-		unrecorded = len(job.Status.Calls)
+	orig, unrecorded, lost := job.DeepCopy(), 0, false
+	if r.DB != nil && (!job.Status.Recorded || keep <= 0) {
+		if err := r.recordJob(ctx, job, end); err != nil {
+			log.FromContext(ctx).Error(err, "recording a finished job", "client", job.Spec.Client)
+			lost = !job.Status.Recorded
+		} else {
+			job.Status.Recorded = true
+		}
 	}
-	if unrecorded > 0 {
+	if r.DB != nil && !job.Status.CallsRecorded && len(job.Status.Calls) > 0 {
 		if err := r.recordCalls(ctx, job, end); err != nil {
 			log.FromContext(ctx).Error(err, "recording the calls of a finished job", "client", job.Spec.Client)
+			unrecorded = len(job.Status.Calls)
 		} else {
-			unrecorded = 0
-			if keep > 0 {
-				orig := job.DeepCopy()
-				job.Status.CallsRecorded = true
-				if err := r.patchStatus(ctx, job, orig); err != nil {
-					return ctrl.Result{}, err
-				}
-			}
+			job.Status.CallsRecorded = true
 		}
 	}
 	if keep > 0 {
-		if unrecorded > 0 {
+		if err := r.patchStatus(ctx, job, orig); err != nil {
+			return ctrl.Result{}, err
+		}
+		if lost || unrecorded > 0 {
 			keep = min(keep, jobCallsRetry)
 		}
 		return ctrl.Result{RequeueAfter: keep}, nil
@@ -337,14 +342,33 @@ func (r *AgentJobReconciler) afterEnd(ctx context.Context, job *aiv1.AgentJob, n
 	if err := r.Delete(ctx, job, client.Preconditions{UID: &job.UID}); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	log.FromContext(ctx).Info("deleted finished job", "client", job.Spec.Client, "lostCalls", unrecorded)
+	log.FromContext(ctx).Info("deleted finished job", "client", job.Spec.Client, "lostCalls", unrecorded, "lost", lost)
 	return ctrl.Result{}, nil
+}
+
+// recordJob writes the job without its prompt to the history, keyed by its
+// UID.
+func (r *AgentJobReconciler) recordJob(ctx context.Context, job *aiv1.AgentJob, end time.Time) error {
+	return r.record(ctx, func(ctx context.Context) error {
+		row := jobs.RecordOf(job)
+		row.FinishedAt, row.ExpiresAt = end, end.Add(cmp.Or(r.HistoryRetention, history.DefaultRetention))
+		return r.DB.PutJob(ctx, row)
+	})
 }
 
 // recordCalls writes the job's calls to the history as task
 // job/<client>/<name>, keyed by the job's UID and seq, so a repeated try
 // writes none twice.
 func (r *AgentJobReconciler) recordCalls(ctx context.Context, job *aiv1.AgentJob, end time.Time) error {
+	return r.record(ctx, func(ctx context.Context) error {
+		return insertCalls(ctx, r.DB, job.Status.Calls, store.Call{Key: jobs.CallKey(string(job.UID)), At: end,
+			Namespace: job.Namespace, Project: job.Spec.ProjectRef, Task: jobs.CallTask(job.Spec.Client, job.Name), Run: 1},
+			r.HistoryRetention, r.Pricing)
+	})
+}
+
+// record calls write unless the database is not ready, and limits its time.
+func (r *AgentJobReconciler) record(ctx context.Context, write func(context.Context) error) error {
 	select {
 	case <-r.DB.Ready():
 	default:
@@ -352,8 +376,7 @@ func (r *AgentJobReconciler) recordCalls(ctx context.Context, job *aiv1.AgentJob
 	}
 	ctx, cancel := context.WithTimeout(ctx, jobCallsTimeout)
 	defer cancel()
-	return insertCalls(ctx, r.DB, job.Status.Calls, store.Call{Key: "job/" + string(job.UID), At: end,
-		Namespace: job.Namespace, Project: job.Spec.ProjectRef, Task: "job/" + job.Spec.Client + "/" + job.Name, Run: 1}, r.HistoryRetention, r.Pricing)
+	return write(ctx)
 }
 
 // deletePod deletes pod unless it is nil or on its way out.

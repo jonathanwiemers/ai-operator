@@ -155,6 +155,11 @@ func (d *Database) deleteExpired(ctx context.Context) {
 		return
 	}
 	d.log.Info("deleted expired agent calls", "calls", n)
+	if n, err = d.store.DeleteExpiredJobs(ctx, d.clock.Now()); err != nil {
+		d.log.Error(err, "deleting expired jobs")
+		return
+	}
+	d.log.Info("deleted expired jobs", "jobs", n)
 	if n, err = d.store.DeleteExpiredFindings(ctx, d.clock.Now()); err != nil {
 		d.log.Error(err, "deleting expired review findings")
 		return
@@ -200,6 +205,16 @@ func (d *Database) InsertCalls(ctx context.Context, calls []store.Call) (int64, 
 		return 0, errors.New("research database is not ready")
 	}
 	return s.InsertCalls(ctx, calls)
+}
+
+// PutJob writes an ended job to the store, see store.Store.PutJob. It fails
+// before Ready.
+func (d *Database) PutJob(ctx context.Context, j store.Job) error {
+	s := d.Store()
+	if s == nil {
+		return errors.New("research database is not ready")
+	}
+	return s.PutJob(ctx, j)
 }
 
 // ChatContext reads a task's last chat messages, see store.Store.ChatContext.

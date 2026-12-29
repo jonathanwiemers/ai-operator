@@ -257,6 +257,9 @@ func TestPatternsMatchCRD(t *testing.T) {
 	if mcp["name"].Pattern != mcpNamePattern.String() || mcp["url"].Pattern != urlPattern.String() || *mcp["url"].MaxLength != maxURL {
 		t.Errorf("mcp: the CRD has %+v", mcp)
 	}
+	if link, title := props["link"], props["title"]; link.Pattern != urlPattern.String() || *title.MaxLength != maxTitle {
+		t.Errorf("the CRD has title %+v and link %+v", title, link)
+	}
 	if p := props["timeoutSeconds"]; *p.Minimum != minTimeout.Seconds() || *p.Maximum != maxTimeout.Seconds() {
 		t.Errorf("timeoutSeconds: the CRD has %v to %v", *p.Minimum, *p.Maximum)
 	}

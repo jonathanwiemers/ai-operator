@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -20,9 +22,10 @@ const (
 	maxBody       = 64 << 10
 	maxPrompt     = 32768 // bytes; the CRD allows as many characters
 	maxURL        = 2048
+	maxTitle      = 120 // characters
 	minMCPToken   = 16
 	maxMCPToken   = 4096
-	requestFields = "prompt, model, timeoutSeconds, maxCostUSD, mcp (name, url, token), webSearch and callbackUrl"
+	requestFields = "prompt, model, timeoutSeconds, maxCostUSD, mcp (name, url, token), webSearch, callbackUrl, title and link"
 )
 
 // The shapes of a request's values, next to those of the registry. The name
@@ -49,6 +52,8 @@ type startRequest struct {
 	} `json:"mcp"`
 	WebSearch   bool   `json:"webSearch"`
 	CallbackURL string `json:"callbackUrl"`
+	Title       string `json:"title"`
+	Link        string `json:"link"`
 }
 
 // requestError is a request the app has to change. Its message never quotes
@@ -145,6 +150,10 @@ func (r startRequest) checkShape() error {
 		return malformed("mcp.url must be an https URL without user info or fragment")
 	case r.CallbackURL != "" && urlHost(r.CallbackURL) == "":
 		return malformed("callbackUrl must be an https URL without user info or fragment")
+	case utf8.RuneCountInString(r.Title) > maxTitle || strings.ContainsFunc(r.Title, unicode.IsControl):
+		return malformed("title must be at most %d characters without control characters", maxTitle)
+	case r.Link != "" && urlHost(r.Link) == "":
+		return malformed("link must be an https URL without user info or fragment")
 	}
 	return nil
 }
@@ -169,6 +178,9 @@ func (r startRequest) checkLimits(c Client) error {
 		return overLimit("webSearch is not allowed for this client")
 	case r.CallbackURL != "" && !hostAllowed(c.CallbackHosts, urlHost(r.CallbackURL)):
 		return overLimit("the host %s is not in this client's callbackHosts", urlHost(r.CallbackURL))
+	case r.Link != "" && !hostAllowed(c.MCPHosts, urlHost(r.Link)):
+		// An owner clicks the link: it leads to the app and nowhere else.
+		return overLimit("the host %s of link is not in this client's mcpHosts", urlHost(r.Link))
 	}
 	return nil
 }
