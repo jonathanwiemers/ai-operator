@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { ApiError } from './client'
-import type { About, Feature, Me } from './types'
+import type { About, Feature, Me, ProjectSummary } from './types'
 
 // Session state shared by the whole app.
 export const session = reactive<{
@@ -11,7 +11,9 @@ export const session = reactive<{
   loginRequired: boolean
   // about is the running release and the newest one, null until loaded.
   about: About | null
-}>({ me: null, features: null, loginRequired: false, about: null })
+  // projects is the rail's project list (App.vue loads it), null until loaded.
+  projects: ProjectSummary[] | null
+}>({ me: null, features: null, loginRequired: false, about: null, projects: null })
 
 let featuresSet: () => void
 // featuresLoaded resolves once the features are set; route guards wait for it.

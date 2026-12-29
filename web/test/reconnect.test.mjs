@@ -1,7 +1,7 @@
 // Tests of src/reconnect.ts: npm test (node --test, no extra dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isRenewalEnd, quickReconnectEveryMs, reconnectAction } from '../src/reconnect.ts'
+import { isRenewalEnd, joinBurst, openingEvent, quickReconnectEveryMs, reconnectAction } from '../src/reconnect.ts'
 
 const now = Date.parse('2026-11-12T10:00:00Z')
 
@@ -18,6 +18,25 @@ test('reconnectAction: repeated errors use the browser retry or the backoff', ()
 test('reconnectAction: a stream that ends again soon after a quick reconnect waits', () => {
   assert.equal(reconnectAction(true, false, now - 1000, now), 'browser')
   assert.equal(reconnectAction(true, true, now - quickReconnectEveryMs + 1, now), 'backoff')
+})
+
+test('joinBurst: the first opening reloads the views, not the rail', () => {
+  assert.deepEqual(joinBurst([openingEvent(false)]), { kinds: null, rail: false })
+})
+
+test('joinBurst: a reconnect reloads both, also when the first opening had an error before it', () => {
+  assert.deepEqual(joinBurst([openingEvent(true)]), { kinds: null, rail: true })
+  assert.deepEqual(joinBurst([openingEvent(false), openingEvent(true)]), { kinds: null, rail: true })
+})
+
+test('joinBurst: a change event joined with the first opening reloads the rail', () => {
+  assert.deepEqual(joinBurst([openingEvent(false), 'project']), { kinds: null, rail: true })
+  assert.deepEqual(joinBurst(['plan', openingEvent(false)]), { kinds: null, rail: true })
+})
+
+test('joinBurst: change events alone reload by kind', () => {
+  assert.deepEqual(joinBurst(['task', 'task', 'project']), { kinds: ['task', 'project'], rail: true })
+  assert.deepEqual(joinBurst(['lesson']), { kinds: ['lesson'], rail: false })
 })
 
 test('isRenewalEnd: only a session expiry reopens', () => {

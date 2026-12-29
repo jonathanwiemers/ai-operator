@@ -8,9 +8,10 @@ import UInput from '@nuxt/ui/components/Input.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, getCosts, getCostsMetrics, getCostsTop, getMetricsCases, getMetricsCode, getMetricsFindings, getMetricsFlow, getMetricsPauses, getMetricsVersions, getProjects, LoginRequiredError, NotFoundError } from '../client'
+import { session } from '../api'
+import { ApiError, getCosts, getCostsMetrics, getCostsTop, getMetricsCases, getMetricsCode, getMetricsFindings, getMetricsFlow, getMetricsPauses, getMetricsVersions, LoginRequiredError, NotFoundError } from '../client'
 import {
   changeLabel,
   costChange,
@@ -31,9 +32,9 @@ import {
 import { chartSummary, cumulativeMonth, monthSummary, stackedChart, thisMonth, tokensChart, tokensSummary } from '../chartData'
 import { cost, dateLabel, errorMessage, plural, tokenCount } from '../format'
 import { activeFilters, filtersLabel } from '../metrics'
+import { anyLoading, loadParts, newPage } from '../metricsParts'
 import { pageHeaderUi } from '../pageHeader'
 import { basisNote, basisTitle, shareLabel, spendTokens, spendUSD, tokenBreakdown, unmeteredNote } from '../spend'
-import type { CostsTopView, CostsView, MetricsCasesView, MetricsCodeView, MetricsFindingsView, MetricsFlowView, MetricsPausesView, MetricsVersionsView, MetricsView } from '../generated/views'
 import BudgetsSection from '../components/BudgetsSection.vue'
 import MetricsBreakdown from '../components/MetricsBreakdown.vue'
 import MetricsCases from '../components/MetricsCases.vue'
@@ -41,6 +42,7 @@ import MetricsCode from '../components/MetricsCode.vue'
 import MetricsContext from '../components/MetricsContext.vue'
 import MetricsFindings from '../components/MetricsFindings.vue'
 import MetricsFlow from '../components/MetricsFlow.vue'
+import MetricsPart from '../components/MetricsPart.vue'
 import MetricsPauses from '../components/MetricsPauses.vue'
 import MetricsVersions from '../components/MetricsVersions.vue'
 import MostExpensive from '../components/MostExpensive.vue'
@@ -65,84 +67,45 @@ const router = useRouter()
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const filters = computed(() => parseCostFilters(route.query))
 
-const data = ref<CostsView | null>(null)
-const top = ref<CostsTopView | null>(null)
-const metrics = ref<MetricsView | null>(null)
-const code = ref<MetricsCodeView | null>(null)
-const flow = ref<MetricsFlowView | null>(null)
-const pauses = ref<MetricsPausesView | null>(null)
-const versions = ref<MetricsVersionsView | null>(null)
-const findings = ref<MetricsFindingsView | null>(null)
-const cases = ref<MetricsCasesView | null>(null)
-const loading = ref(false)
-const error = ref('')
-let seq = 0
-
-async function load() {
-  const mine = ++seq
-  loading.value = true
-  error.value = ''
-  try {
-    const params = costParams(filters.value, tz)
-    // All but the costs are side parts: their failure leaves the page
-    // standing (D606-P1).
-    const [v, t, m, c, fl, p, vs, f, cs] = await Promise.all([
-      getCosts(params),
-      getCostsTop(params).catch(() => null),
-      getCostsMetrics(params).catch(() => null),
-      getMetricsCode(params).catch(() => null),
-      getMetricsFlow(params).catch(() => null),
-      getMetricsPauses(params).catch(() => null),
-      getMetricsVersions(params).catch(() => null),
-      getMetricsFindings(params).catch(() => null),
-      getMetricsCases(params).catch(() => null),
-    ])
-    if (mine !== seq) return
-    data.value = v
-    top.value = t
-    metrics.value = m
-    code.value = c
-    flow.value = fl
-    pauses.value = p
-    versions.value = vs
-    findings.value = f
-    cases.value = cs
-  } catch (e) {
-    if (mine !== seq || e instanceof LoginRequiredError) return
-    data.value = null
-    top.value = null
-    metrics.value = null
-    code.value = null
-    flow.value = null
-    pauses.value = null
-    versions.value = null
-    findings.value = null
-    cases.value = null
-    if (e instanceof NotFoundError) {
-      error.value = filters.value.project
-        ? `There is no project ${filters.value.project} you may see.`
-        : 'Costs need the history database, which is not configured.'
-    } else if (e instanceof ApiError && e.status === 503) {
-      error.value = 'The history database is not connected yet.'
-    } else {
-      error.value = errorMessage(e)
-    }
-  } finally {
-    if (mine === seq) loading.value = false
-  }
+// Each part is set when its own answer is back (metricsParts.ts). /costs
+// decides the page: its error or "No calls" replaces every part.
+const page = reactive(newPage())
+const parts = page.parts
+const data = computed(() => parts.costs.data)
+const loading = computed(() => anyLoading(parts))
+const loaders = {
+  costs: getCosts,
+  top: getCostsTop,
+  metrics: getCostsMetrics,
+  versions: getMetricsVersions,
+  code: getMetricsCode,
+  flow: getMetricsFlow,
+  findings: getMetricsFindings,
+  cases: getMetricsCases,
+  pauses: getMetricsPauses,
 }
 
-watch(() => JSON.stringify(filters.value), () => void load(), { immediate: true })
+const error = computed(() => {
+  if (parts.costs.state !== 'failed') return ''
+  const e = page.error
+  if (e instanceof NotFoundError) {
+    return filters.value.project
+      ? `There is no project ${filters.value.project} you may see.`
+      : 'Costs need the history database, which is not configured.'
+  }
+  if (e instanceof ApiError && e.status === 503) return 'The history database is not connected yet.'
+  return errorMessage(e)
+})
+
+watch(
+  () => JSON.stringify(filters.value),
+  () => void loadParts(page, loaders, costParams(filters.value, tz), filters.value, (e) => e instanceof LoginRequiredError),
+  { immediate: true },
+)
 
 function setFilters(patch: Partial<CostFilters>) {
   void router.replace({ query: costFiltersQuery({ ...filters.value, ...patch }) })
 }
-
-// The projects for the project filter: the viewer's, loaded once.
-const projects = ref<string[]>([])
-getProjects()
-  .then((ps) => (projects.value = ps.map((p) => `${p.namespace}/${p.name}`).sort()))
-  .catch(() => undefined)
 
 // Selects take no empty value: "all" stands for no filter.
 const all = 'all'
@@ -150,8 +113,9 @@ const rangeItems = [...costRanges, 'custom' as const].map((r) => ({ value: r, la
 const groupItems = costGroups.map((g) => ({ value: g, label: g }))
 const kindItems = [{ value: all, label: 'All kinds' }, ...costKinds.map((k) => ({ value: k, label: k }))]
 const engineItems = [{ value: all, label: 'All engines' }, ...costEngines.map((e) => ({ value: e, label: e }))]
+// The viewer's projects are the rail's list; until it is there only the URL's.
 const projectItems = computed(() => {
-  const refs = new Set(projects.value)
+  const refs = new Set(session.projects?.map((p) => `${p.namespace}/${p.name}`).sort())
   if (filters.value.project) refs.add(filters.value.project)
   return [{ value: all, label: 'All projects' }, ...[...refs].map((p) => ({ value: p, label: p }))]
 })
@@ -202,7 +166,6 @@ function onWidth() {
 onMounted(() => phoneQuery.addEventListener('change', onWidth))
 onBeforeUnmount(() => phoneQuery.removeEventListener('change', onWidth))
 
-const totals = computed(() => data.value?.totals)
 const change = computed(() => (data.value ? changeLabel(costChange(data.value.totals, data.value.previous)) : ''))
 const month = computed(() => (data.value ? monthToDate(data.value.month) : null))
 const monthChange = computed(() => changeLabel(month.value?.change ?? null))
@@ -231,11 +194,15 @@ function download(what: 'series' | 'breakdowns') {
   else downloadCsv(`costs-breakdowns-${d.from}-${d.to}.csv`, breakdownsCsv(d))
   if (csvMenu.value) csvMenu.value.open = false
 }
-// The meta line: the range shown, and Loading… while a new one loads.
+// The meta line: the range of the costs shown, and Loading… until every part
+// has its answer. reserve is the text that is not there now: it is laid out
+// invisibly after the line, so the line wraps the same at any width and with
+// any zone's name, and the page below does not move when it comes or goes.
 const rangeLine = computed(() => {
   const d = data.value
-  if (!d) return undefined
-  return `${d.from} to ${d.to}, ${d.tz}${loading.value ? ' · Loading…' : ''}`
+  if (!d) return { text: 'Loading…', reserve: ` · 0000-00-00 to 0000-00-00, ${tz}` }
+  const range = `${d.from} to ${d.to}, ${d.tz}`
+  return loading.value ? { text: `${range} · Loading…`, reserve: '' } : { text: range, reserve: ' · Loading…' }
 })
 
 const fieldUI = { label: 'font-semibold text-meta' }
@@ -255,7 +222,10 @@ const menuProps = {
 
 <template>
   <div class="page">
-    <UPageHeader title="Metrics" :description="rangeLine" :ui="pageHeaderUi">
+    <UPageHeader title="Metrics" :ui="pageHeaderUi">
+      <template v-if="!error" #description>
+        <span :data-reserve="rangeLine.reserve" class="after:invisible after:content-[attr(data-reserve)]">{{ rangeLine.text }}</span>
+      </template>
       <template #links>
         <USelect
           :model-value="filters.range"
@@ -369,117 +339,150 @@ const menuProps = {
     </USlideover>
 
     <UAlert v-if="error" data-costs-error :color="alertColor('danger')" variant="subtle" class="mt-3 [overflow-wrap:anywhere]" :description="error" />
-    <div v-else-if="!data || !totals" class="card empty">Loading…</div>
     <UEmpty
-      v-else-if="totals.calls === 0"
+      v-else-if="data?.totals.calls === 0"
       icon="i-lucide-receipt"
       title="No calls"
       description="No agent call of the projects you may see falls into this range and these filters."
       data-costs-empty
     />
     <template v-else>
-      <!-- As many tiles as fit, six in one row on desktop. -->
-      <div class="stat-tiles desktop:grid-cols-6" data-costs-kpis>
-        <StatTile label="Known cost" :sub="change ? `${change} vs the period before` : 'no previous cost to compare'" data-kpi="cost">
-          <span :class="{ italic: !totals.costKnown }">{{ spendUSD(totals) }}</span>
-        </StatTile>
-        <StatTile
-          v-if="month"
-          label="Month to date"
-          :sub="`${month.previous.costKnown ? cost(month.previous.costUSD) : 'n/a'} the same days last month${monthChange ? ` (${monthChange})` : ''}`"
-          data-kpi="month"
-        >
-          <span :class="{ italic: !month.current.costKnown }">{{ month.current.costKnown ? cost(month.current.costUSD) : 'n/a' }}</span>
-        </StatTile>
-        <StatTile label="Calls" :value="totals.calls" :sub="totals.subagentCalls ? `${totals.subagentCalls} subagent` : undefined" data-kpi="calls" />
-        <StatTile
-          label="Metered tokens"
-          :value="tokenCount(spendTokens(totals))"
-          :sub="`${tokenCount(totals.inputTokens)} in · ${tokenCount(totals.outputTokens)} out`"
-          :title="tokenBreakdown(totals)"
-          data-kpi="tokens"
-        />
-        <StatTile
-          label="Cache-read share"
-          :value="shareLabel(data.cacheReadShare)"
-          :sub="data.previous.calls ? `${shareLabel(data.previousCacheReadShare)} the period before` : undefined"
-          title="Cache reads of all input tokens (input, cache read and cache write)"
-          data-kpi="cache"
-        />
-        <StatTile
-          label="Unknown cost"
-          :value="`${totals.unknownCalls} ${plural(totals.unknownCalls, 'call')}`"
-          title="Calls without a reported or estimated cost are not in the sum"
-          data-kpi="unknown"
-        >
-          <template v-if="unmeteredNote(totals)" #sub>
-            <span title="Calls that report neither a cost nor tokens (cursor's model auto)">{{ unmeteredNote(totals) }}</span>
-          </template>
-        </StatTile>
-      </div>
-      <p v-if="data.researchSince" class="faint mt-2" data-costs-research>
-        Research counted since {{ dateLabel(data.researchSince) }}
-      </p>
-
-      <section v-if="spendChart" class="section" aria-labelledby="costs-spend-over-time" data-chart="spend">
-        <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="costs-spend-over-time">Spend over time</h2>
-          <span class="faint">{{ spendTitle }}</span>
-        </div>
-        <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
-          <StackedBars :chart="spendChart" :summary="spendSummary" />
-          <ChartLegend :chart="spendChart" />
-          <ChartTable :chart="spendChart" :label="`${spendTitle}, as a table`" />
-        </div>
-      </section>
-
-      <section v-if="monthChart" class="section" aria-labelledby="costs-this-month" data-chart="month">
-        <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="costs-this-month">This month</h2>
-          <span class="faint">Known cost to date, against last month by day of month</span>
-        </div>
-        <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
-          <LineCompare :chart="monthChart" :summary="monthSummary(monthChart)" title="Day " />
-          <ChartLegend :chart="monthChart" />
-          <ChartTable
-            :chart="monthChart"
-            :sum="false"
-            row-label="Day"
-            label="Cumulative known cost by day of month, this month and last month, as a table"
+      <MetricsPart
+        v-slot="{ data: costs, data: { totals }, filters: of }"
+        :parts="parts"
+        :part="parts.costs"
+        tiles
+        :sections="[
+          ['Spend over time', 'h-88 tablet:h-96'],
+          ['This month', 'h-88 tablet:h-96'],
+          ['Where it goes', 'h-96'],
+          ['Tokens', 'h-96 tablet:h-104'],
+        ]"
+      >
+        <!-- As many tiles as fit, six in one row on desktop. -->
+        <div class="stat-tiles desktop:grid-cols-6" data-costs-kpis>
+          <StatTile label="Known cost" :sub="change ? `${change} vs the period before` : 'no previous cost to compare'" data-kpi="cost">
+            <span :class="{ italic: !totals.costKnown }">{{ spendUSD(totals) }}</span>
+          </StatTile>
+          <StatTile
+            v-if="month"
+            label="Month to date"
+            :sub="`${month.previous.costKnown ? cost(month.previous.costUSD) : 'n/a'} the same days last month${monthChange ? ` (${monthChange})` : ''}`"
+            data-kpi="month"
+          >
+            <span :class="{ italic: !month.current.costKnown }">{{ month.current.costKnown ? cost(month.current.costUSD) : 'n/a' }}</span>
+          </StatTile>
+          <StatTile label="Calls" :value="totals.calls" :sub="totals.subagentCalls ? `${totals.subagentCalls} subagent` : undefined" data-kpi="calls" />
+          <StatTile
+            label="Metered tokens"
+            :value="tokenCount(spendTokens(totals))"
+            :sub="`${tokenCount(totals.inputTokens)} in · ${tokenCount(totals.outputTokens)} out`"
+            :title="tokenBreakdown(totals)"
+            data-kpi="tokens"
           />
+          <StatTile
+            label="Cache-read share"
+            :value="shareLabel(costs.cacheReadShare)"
+            :sub="costs.previous.calls ? `${shareLabel(costs.previousCacheReadShare)} the period before` : undefined"
+            title="Cache reads of all input tokens (input, cache read and cache write)"
+            data-kpi="cache"
+          />
+          <StatTile
+            label="Unknown cost"
+            :value="`${totals.unknownCalls} ${plural(totals.unknownCalls, 'call')}`"
+            title="Calls without a reported or estimated cost are not in the sum"
+            data-kpi="unknown"
+          >
+            <template v-if="unmeteredNote(totals)" #sub>
+              <span title="Calls that report neither a cost nor tokens (cursor's model auto)">{{ unmeteredNote(totals) }}</span>
+            </template>
+          </StatTile>
         </div>
-      </section>
-      <WhereItGoes :data="data" :filters="filters" />
+        <p v-if="costs.researchSince" class="faint mt-2" data-costs-research>
+          Research counted since {{ dateLabel(costs.researchSince) }}
+        </p>
 
-      <section v-if="tokens" class="section" aria-labelledby="costs-tokens" data-chart="tokens">
-        <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="costs-tokens">Tokens</h2>
-          <span class="faint">Metered tokens per {{ data.bucket }}, the line is the cache-read share</span>
-        </div>
-        <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
-          <p v-if="basisNote(totals)" class="faint m-0" :title="basisTitle" data-costs-basis>{{ basisNote(totals) }}</p>
-          <p v-if="unmeteredNote(totals)" class="faint m-0" data-costs-unmetered>
-            {{ unmeteredNote(totals) }}: no tokens to draw, so no bars for them.
-          </p>
-          <StackedBars :chart="tokens.bars" :line="tokens.line" :summary="tokensSummary(tokens)" unit="tokens" />
-          <ChartLegend :chart="tokens.view" unit="tokens" />
-          <ChartTable :chart="tokens.view" unit="tokens" label="Metered tokens per bucket by type and the cache-read share, as a table" />
-        </div>
-      </section>
+        <section v-if="spendChart" class="section" aria-labelledby="costs-spend-over-time" data-chart="spend">
+          <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="costs-spend-over-time">Spend over time</h2>
+            <span class="faint">{{ spendTitle }}</span>
+          </div>
+          <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
+            <StackedBars :chart="spendChart" :summary="spendSummary" />
+            <ChartLegend :chart="spendChart" />
+            <ChartTable :chart="spendChart" :label="`${spendTitle}, as a table`" />
+          </div>
+        </section>
 
-      <MostExpensive v-if="top" :top="top" />
-      <template v-if="metrics">
-        <MetricsBreakdown :metrics="metrics" :filtered="!!(filters.kind || filters.engine)" />
+        <section v-if="monthChart" class="section" aria-labelledby="costs-this-month" data-chart="month">
+          <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="costs-this-month">This month</h2>
+            <span class="faint">Known cost to date, against last month by day of month</span>
+          </div>
+          <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
+            <LineCompare :chart="monthChart" :summary="monthSummary(monthChart)" title="Day " />
+            <ChartLegend :chart="monthChart" />
+            <ChartTable
+              :chart="monthChart"
+              :sum="false"
+              row-label="Day"
+              label="Cumulative known cost by day of month, this month and last month, as a table"
+            />
+          </div>
+        </section>
+        <WhereItGoes :data="costs" :filters="of" />
+
+        <section v-if="tokens" class="section" aria-labelledby="costs-tokens" data-chart="tokens">
+          <div class="section-head flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="costs-tokens">Tokens</h2>
+            <span class="faint">Metered tokens per {{ costs.bucket }}, the line is the cache-read share</span>
+          </div>
+          <div class="card flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
+            <p v-if="basisNote(totals)" class="faint m-0" :title="basisTitle" data-costs-basis>{{ basisNote(totals) }}</p>
+            <p v-if="unmeteredNote(totals)" class="faint m-0" data-costs-unmetered>
+              {{ unmeteredNote(totals) }}: no tokens to draw, so no bars for them.
+            </p>
+            <StackedBars :chart="tokens.bars" :line="tokens.line" :summary="tokensSummary(tokens)" unit="tokens" />
+            <ChartLegend :chart="tokens.view" unit="tokens" />
+            <ChartTable :chart="tokens.view" unit="tokens" label="Metered tokens per bucket by type and the cache-read share, as a table" />
+          </div>
+        </section>
+      </MetricsPart>
+
+      <MetricsPart v-slot="{ data: top }" :parts="parts" :part="parts.top" :sections="[['Most expensive', 'h-96']]">
+        <MostExpensive :top="top" />
+      </MetricsPart>
+      <MetricsPart
+        v-slot="{ data: metrics, filtered }"
+        :parts="parts"
+        :part="parts.metrics"
+        :sections="[['Cost per 100 written lines', 'h-96'], ['Context', 'h-72']]"
+      >
+        <MetricsBreakdown :metrics="metrics" :filtered="filtered" />
         <MetricsContext :context="metrics.context" />
-      </template>
-      <MetricsVersions v-if="versions" :versions="versions" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
-      <PlanUsage :usage="data.planUsage" />
-      <BudgetsSection :budgets="data.budgets" />
-      <MetricsCode v-if="code" :code="code" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
-      <MetricsFlow v-if="flow" :flow="flow" :filtered="!!(filters.kind || filters.engine)" />
-      <MetricsFindings v-if="findings" :findings="findings" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
-      <MetricsCases v-if="cases" :cases="cases" :filtered="!!(filters.kind || filters.engine)" />
-      <MetricsPauses v-if="pauses" :pauses="pauses" :filtered="!!(filters.kind || filters.engine)" :project="filters.project" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: versions, filtered, project }" :parts="parts" :part="parts.versions" :sections="[['Prompt versions', 'h-96']]">
+        <MetricsVersions :versions="versions" :filtered="filtered" :project="project" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: costs }" :parts="parts" :part="parts.costs" :sections="[['Plan usage', 'h-24'], ['Budgets', 'h-40']]">
+        <PlanUsage :usage="costs.planUsage" />
+        <BudgetsSection :budgets="costs.budgets" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: code, filtered, project }" :parts="parts" :part="parts.code" :sections="[['Code', 'h-120']]">
+        <MetricsCode :code="code" :filtered="filtered" :project="project" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: flow, filtered }" :parts="parts" :part="parts.flow" :sections="[['Flow', 'h-120']]">
+        <MetricsFlow :flow="flow" :filtered="filtered" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: findings, filtered, project }" :parts="parts" :part="parts.findings" :sections="[['Review findings', 'h-72']]">
+        <MetricsFindings :findings="findings" :filtered="filtered" :project="project" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: cases, filtered }" :parts="parts" :part="parts.cases" :sections="[['Needed you', 'h-120']]">
+        <MetricsCases :cases="cases" :filtered="filtered" />
+      </MetricsPart>
+      <MetricsPart v-slot="{ data: pauses, filtered, project }" :parts="parts" :part="parts.pauses" :sections="[['Pauses', 'h-160']]">
+        <MetricsPauses :pauses="pauses" :filtered="filtered" :project="project" />
+      </MetricsPart>
     </template>
   </div>
 </template>

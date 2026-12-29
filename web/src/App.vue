@@ -38,7 +38,7 @@ const NotifySettings = defineAsyncComponent(() => import('./components/NotifySet
 // notifications and their clicks, the `?open=` query. It loads right after
 // the shell.
 const deskWorker = import('./deskWorker')
-import type { InboxItem, ProjectSummary, ResearchSummary } from './types'
+import type { InboxItem, ResearchSummary } from './types'
 import type { ProjectSetSummary } from './generated/views'
 
 async function loadMe(delay = 2000): Promise<void> {
@@ -94,7 +94,6 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
   paletteOpen.value = !paletteOpen.value
 }
-const projects = ref<ProjectSummary[] | null>(null)
 // null until loaded and after a failed request: the rail shows the flat list.
 const projectSets = ref<ProjectSetSummary[] | null>(null)
 const researches = ref<ResearchSummary[] | null>(null)
@@ -172,7 +171,7 @@ async function loadRail() {
     jobs.push(
       getProjects()
         .then((p) => {
-          projects.value = p
+          session.projects = p
         })
         .catch(() => undefined),
       getProjectSets()
@@ -266,9 +265,7 @@ watch(
   () => live.version,
   () => {
     if (session.loginRequired) return
-    if (!live.kinds || live.kinds.some((k) => k === 'project' || k === 'task' || k === 'research' || k === 'plan')) {
-      void loadRail()
-    }
+    if (live.rail) void loadRail()
     if (!live.kinds || live.kinds.includes('task')) pollEvents()
   },
 )
@@ -386,7 +383,7 @@ watch(notifyActive, (on) => {
         </template>
         <template #default="{ collapsed }">
           <RailNav
-            :projects="projects"
+            :projects="session.projects"
             :project-sets="projectSets"
             :researches="researches"
             :inbox-count="inboxCount"
@@ -397,7 +394,7 @@ watch(notifyActive, (on) => {
         </template>
       </UDashboardSidebar>
 
-      <SearchPalette v-if="paletteUsed" :projects="projects" :features="session.features" :fullscreen="isPhone" />
+      <SearchPalette v-if="paletteUsed" :projects="session.projects" :features="session.features" :fullscreen="isPhone" />
       <NotifySettings v-if="notifyUsed" />
 
       <!-- The page; last in the group, so Nuxt UI draws no border after it.

@@ -1,8 +1,8 @@
 # Desk: the Metrics page shows its figures within two seconds
 
 Status: the milestone's spec, run by autopilot. The first issue (#1262)
-built R1, R2, R3 and R6 and its part of R7; the next one adds R4, R5 and the
-times after the release. What was built differently or measured on the way is
+built R1, R2, R3 and R6 and its part of R7; the second (#1263) added R4, R5
+and the rest of R7. The times after the release are still to be measured. What was built differently or measured on the way is
 in the [Steering log](#steering-log). Where this spec and the docs disagree,
 the docs win: [Design](../contributing/design.md) and the
 [Desk API](../reference/desk-api.md).
@@ -111,4 +111,27 @@ say nothing about the live Desk.
   the index in both cases.
 - R3 (#1262): built as planned. The project inside the task answer keeps its
   cost through a type of its own, `ProjectWithCost`.
+- R4 (#1263): built as planned. Parts may come before `/costs` (planner
+  decision D1263-P1), and old figures are dimmed only while figures of two
+  filters are on the page (D1263-P2). After an error of `/costs` the next load
+  starts with placeholders, not with the figures from before the error.
+- R4 (#1263), narrowed: the placeholders' heights are estimates. No browser
+  ran where this was built, so they were not measured against real data, and
+  sections below a part may move when its answer comes. What is above it
+  does not. No follow-up issue exists: the implementing agent cannot open one.
+- R4 (#1263): the Metrics route went over its bundle cap by 0.5 kB. Dropping
+  four Chart.js scales that nobody registers brought it to 177.4 of 182.8 kB.
+- R4 (#1263): axe passes on the new states in light and dark but for one older
+  finding, which the check lets through: the active pill of *Where it goes* in
+  dark (dark text on `--primary`, about 3.2:1). All pills of the Desk share
+  it, and `known-a11y.ts` leaves it to #641.
+- R5 (#1263): built as planned. An opening of the event stream after failed
+  first attempts counts as a reconnect and loads the rail (planner decision
+  D1263-P6). Overview, Lessons and the plan upload still load the list
+  themselves (D1263-P8).
 - R6 (#1262): set in the companion as planned.
+- R7 (#1262, #1263): the docs are complete, but the times of the requests
+  after the release are open. The implementing agent reaches neither the live
+  Desk nor GitLab, so it could not measure them or open a follow-up issue.
+  The owner measures them after the release, as the check "Times of the
+  requests" in #1263 says, and adds them here.

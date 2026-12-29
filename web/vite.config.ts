@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import ui from '@nuxt/ui/vite'
 
@@ -6,9 +6,27 @@ import ui from '@nuxt/ui/vite'
 // dev` proxies the API and the login to a UI started with `make run-ui`.
 const backend = process.env.UI_BACKEND ?? 'http://127.0.0.1:9080'
 
+// Chart.js' scales read a property while their class is created
+// (`Ticks.formatters.numeric`, `TimeScale.defaults`). A read may have side
+// effects, so the bundler keeps the scales src/ui/charts/register.ts does not
+// register. Marking these reads pure drops them and changes nothing else
+// (docs/contributing/web-ui.md, "Bundle budget").
+const shakeChartScales: Plugin = {
+  name: 'shake-chart-scales',
+  apply: 'build',
+  transform: {
+    filter: { id: /chart\.js\/dist\/chart\.js$/ },
+    handler: (code) => ({
+      code: code.replace(/(callback: |static defaults = )((?:Ticks\.formatters|TimeScale)\.\w+)/g, '$1/*@__PURE__*/ (() => $2)()'),
+      map: null,
+    }),
+  },
+}
+
 export default defineConfig({
   plugins: [
     vue(),
+    shakeChartScales,
     // Nuxt UI without the Nuxt framework (docs/contributing/web-ui.md, "UI kit").
     ui({
       // Explicit imports only: `npm run build` runs vue-tsc before Vite, so

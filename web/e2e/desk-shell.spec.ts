@@ -349,6 +349,11 @@ for (const reopens of [true, false]) {
     await watch(page, new URL(baseURL ?? '').origin, problems)
     await mockAPI(page, route, problems)
     await recordAnnouncements(page)
+    // Only the rail reads the project sets: how often it was loaded.
+    let railLoads = 0
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/v1/projectsets') railLoads++
+    })
     await page.addInitScript((reopens) => {
       const w = window as unknown as { __streams: number; EventSource: unknown }
       w.__streams = 0
@@ -383,7 +388,11 @@ for (const reopens of [true, false]) {
 
     const indicator = page.locator('[data-account-button]:visible')
     await expect(indicator).toHaveAttribute('data-live', 'Live')
+    // The first opening does not load the rail again; the reconnect does.
+    await page.waitForTimeout(600)
+    expect(railLoads, 'rail loads after the first opening').toBe(1)
     await expect.poll(() => page.evaluate(() => (window as unknown as { __streams: number }).__streams)).toBe(2)
+    if (reopens) await expect.poll(() => railLoads, { message: 'rail loads after the reconnect' }).toBe(2)
     if (reopens) {
       for (let i = 0; i < 28; i++) {
         expect(await indicator.getAttribute('data-live'), `Live after ${i * 250}ms`).toBe('Live')

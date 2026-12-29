@@ -21,6 +21,31 @@ export function reconnectAction(
   return closed ? 'backoff' : 'browser'
 }
 
+// firstOpening stands for the first opening of a stream in a burst; a kind
+// is a change event of it, null everything (changes may have been missed).
+const firstOpening = 'open'
+export type StreamEvent = string | null
+
+// openingEvent is what an opening asks for. The first one, without an error
+// before it, comes right after the app has loaded the rail. One after an
+// error is a reconnect: changes may have been missed since that load.
+export function openingEvent(failedBefore: boolean): StreamEvent {
+  return failedBefore ? null : firstOpening
+}
+
+const railKinds: StreamEvent[] = [null, 'project', 'task', 'research', 'plan']
+
+// joinBurst joins the events of one burst: the kinds the views reload for
+// (null for all, also on the first opening), and whether the rail's lists
+// reload, which the first opening alone does not ask for.
+export function joinBurst(events: StreamEvent[]): { kinds: string[] | null; rail: boolean } {
+  const all = events.some((e) => e === null || e === firstOpening)
+  return {
+    kinds: all ? null : [...new Set(events as string[])],
+    rail: events.some((e) => railKinds.includes(e)),
+  }
+}
+
 // isRenewalEnd says whether a transcript stream's end reason only means the
 // session needs renewing, which the reopened stream does.
 export function isRenewalEnd(reason: string | undefined): boolean {

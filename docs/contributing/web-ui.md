@@ -100,8 +100,20 @@ closures. The old form took a closure, and a rebuilt object read in it
 (a prop the parent rebuilds on each live update) cleared the data on
 every update, so the list blinked "Loading…".
 
+**The event stream's openings.** `live.ts` joins the stream's events within
+400 ms into one burst (`joinBurst` in `reconnect.ts`): `live.kinds` says what
+the views reload, `live.rail` whether `App.vue` loads the rail's lists again.
+The first opening comes right after the rail's first load, so it reloads the
+views but not the rail. An opening after an error is a reconnect, also when
+the stream never opened before: changes may have been missed, so both
+reload. A change event of a kind the rail shows (`project`, `task`,
+`research`, `plan`) reloads the rail also when it is in the burst of the
+first opening.
+
 `api.ts` keeps the session state and helpers around it (`loginURL`,
-`chatPostError`), no fetches.
+`chatPostError`), no fetches. `session.projects` is the rail's project list,
+which `App.vue` loads; the Metrics page takes the names of its project filter
+from it.
 
 **Research pages with seeded data.** The research pages need a research
 database and `AgentResearch` objects. For development, a local Postgres
@@ -601,6 +613,13 @@ loads anyway.
   It reuses components the route already loads. The milestone requires it
   there, so the cap was raised to 182.8 kB and the raise reported on its
   merge request.
+  2026-12-29, with the parts that load on their own (#1263): 177.4 kB, down
+  from 182.1, the cap unchanged. The parts alone needed 183.3 kB. The bundler
+  had kept four Chart.js scales the Desk does not register, since their
+  classes read a property when they are created. `shakeChartScales` in
+  `web/vite.config.ts` marks these reads pure. If the route grows by about
+  6 kB with a new Chart.js, check that its patterns still match. Merging
+  repeated code hardly helps here, as gzip already folds it.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -2698,6 +2717,36 @@ reloads the figures, not the page. The range is a select beside *Download
 CSV*; the grouping and the value filters are a row from 760 px and a sheet
 behind *Filters (n)* below (see [Filters](#filters)). Days are the browser's time zone, which
 is not in the URL: a shared link shows the same range in your own days.
+The project names come from the rail's list (`session.projects`), so the page
+does not load it. Until it is there, or when it fails, the filter shows *All
+projects* and the project of the URL.
+
+**How the parts load.** The page sends nine requests at once. Each is a
+*part* (`metricsParts.ts`) with its state, its data and the filters the data
+was loaded with, and `MetricsPart.vue` shows it as soon as its answer is
+there, also before `/costs`:
+
+- *Order.* The sections never change their order: the tiles, *Spend over
+  time*, *This month*, *Where it goes* and *Tokens* (`/costs`), *Most
+  expensive*, *Cost per 100 written lines* and *Context* (one request),
+  *Prompt versions*, *Plan usage* and *Budgets* (`/costs` again), *Code*,
+  *Flow*, *Review findings*, *Needed you*, *Pauses*.
+- *First load.* A part that is still loading holds its place: the section's
+  heading, "Loading…" and a `USkeleton` of about its later height, hidden
+  from screen readers. A new section needs its heading and height there too.
+- *`/costs` decides the page.* *No calls* and the page's error replace every
+  part, also those that came first. Any other part that fails is left out.
+  *Download CSV* and the date line in the header belong to `/costs`.
+- *Another range or filter.* The old figures stay, and the header says
+  "Loading…" until every part has its answer or has failed. The line keeps
+  room for the text that is not shown (`data-reserve`, an invisible
+  `::after`), so it never changes its height at the end. A part whose new
+  request fails loses its old figures. An answer to older filters is dropped.
+- *Old and new together.* While figures of different filters are on the page,
+  the old ones are dimmed and have `aria-busy="true"` (`isOld`). Their text
+  and links, Nuxt UI's too, take `--text-3`, which keeps its contrast, and
+  only the charts fade; an opacity on the text would fail the axe check. A part's notes and
+  links use the filters its data was loaded with, not those in the URL.
 
 The KPI row (two columns on phones, three on tablets, six on desktop):
 
@@ -2765,8 +2814,8 @@ tokens are named (*N calls not metered*), never drawn as 0-token bars. A range
 that mixes token bases shows the basis note once, in this section.
 
 *Most expensive*: three lists (milestones, issues, runs), up to ten rows each,
-ranked by known cost in the range with the page's filters (`getCostsTop`,
-fetched in parallel with `getCosts`; if it fails the page stays). A row shows
+ranked by known cost in the range with the page's filters (`getCostsTop`; if
+it fails the section is left out). A row shows
 its label, project, the kind for runs, and the known cost with *+N calls
 without cost* when some calls are unknown. A row with only unknown calls shows
 *n/a* or *not metered*, never $0.00. The label links into the Metrics drill-down
@@ -2776,8 +2825,8 @@ a run without a milestone (research `research/<name>`, chat) opens the project
 tab with the scope query.
 
 *Cost per merged line* (`MetricsBreakdown.vue`) and *Context*
-(`MetricsContext.vue`): `getCostsMetrics`, fetched in parallel with
-`getCosts` (if it fails, both sections are left out). The tables
+(`MetricsContext.vue`): both from `getCostsMetrics` (if it fails, both
+sections are left out). The tables
 (`metricsTables` in `metrics.ts`): one arm table per project with arms,
 titled with the project's experiment when it still has the arm, then by
 model, effort and step session. A `low` row is greyed out with the hint
@@ -2916,6 +2965,13 @@ token colours of light and then dark. `costs This month legend and
 table@375` and `@1280` check the summary, the legend's month to date and
 same days with the change, the dashed swatch, the table's named columns
 and its last-month-only days, and that both lines are drawn.
+`metrics parts held back keep their place@<width>` holds back `/costs/top`
+and `/metrics/code` and compares the positions above them before and after,
+`metrics two quick range changes end with the second@<width>` checks a figure
+of every part and the dimmed one, both with axe in light and dark, `metrics
+no calls` and `metrics error replaces parts that came first@375` check what
+`/costs` decides, and `metrics loads the project list once@1280` counts the
+requests.
 
 ### Research page
 

@@ -1,29 +1,33 @@
 import { onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
 import { session } from './api'
 import { eventsURL, getMe, LoginRequiredError, NotFoundError } from './client'
-import { quietReconnectMs, reconnectAction } from './reconnect'
+import { joinBurst, openingEvent, quietReconnectMs, reconnectAction, type StreamEvent } from './reconnect'
 import { errorMessage } from './format'
 import { sameKey, type ResourceKey } from './resourceKey'
 
 // live tracks the server's event stream. Every burst of change events bumps
 // version; views reload what they show when it changes. kinds are the kinds
 // of the burst's events (project, task, research), null when changes may
-// have been missed.
+// have been missed. rail says whether the burst reloads the rail's lists: not
+// on the stream's first opening (joinBurst in reconnect.ts).
 export const live = reactive({
   connected: false,
   version: 0,
   kinds: null as string[] | null,
+  rail: false,
 })
 
 let source: EventSource | null = null
 let bumpTimer: number | undefined
-let pendingKinds: Set<string> | null = new Set()
+let pending: StreamEvent[] = []
 let retryTimer: number | undefined
 let retryDelay = 2000
 // downTimer shows the stream as disconnected once it has been down for
 // quietReconnectMs; an open clears it.
 let downTimer: number | undefined
 let opened = false
+// failed: the stream had an error since the app connected it.
+let failed = false
 let lastQuickAt = -Infinity
 
 export function connectEvents(): void {
@@ -32,8 +36,7 @@ export function connectEvents(): void {
   const es = new EventSource(eventsURL())
   source = es
   es.addEventListener('open', () => {
-    // Changes may have been missed while the stream was down.
-    bump(null)
+    bump(openingEvent(failed))
     window.clearTimeout(downTimer)
     downTimer = undefined
     live.connected = true
@@ -42,6 +45,7 @@ export function connectEvents(): void {
   })
   es.addEventListener('change', (e) => bump(eventKind(e)))
   es.addEventListener('error', () => {
+    failed = true
     downTimer ??= window.setTimeout(() => (live.connected = false), quietReconnectMs)
     // The server ends the stream at the session's expiry; the first error
     // after an open reconnects at once, and the reconnect renews. Otherwise
@@ -75,6 +79,7 @@ export function disconnectEvents(): void {
   downTimer = undefined
   source?.close()
   source = null
+  failed = false
   live.connected = false
 }
 
@@ -87,14 +92,13 @@ function eventKind(e: MessageEvent): string | null {
 }
 
 // bump coalesces bursts of events (a run writes its status step by step);
-// kind null stands for every kind.
-function bump(kind: string | null): void {
-  if (kind === null) pendingKinds = null
-  else pendingKinds?.add(kind)
+// null stands for every kind.
+function bump(event: StreamEvent): void {
+  pending.push(event)
   window.clearTimeout(bumpTimer)
   bumpTimer = window.setTimeout(() => {
-    live.kinds = pendingKinds && [...pendingKinds]
-    pendingKinds = new Set()
+    Object.assign(live, joinBurst(pending))
+    pending = []
     live.version++
   }, 400)
 }

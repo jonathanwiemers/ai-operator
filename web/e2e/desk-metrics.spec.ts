@@ -4,7 +4,8 @@
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { now } from './fixtures'
+import { answer, now } from './fixtures'
+import { costs } from './fixtures/costs'
 import { widths, routes, type Problems, mockAPI, watch } from './desk'
 import { journeyAt } from './journey'
 
@@ -120,6 +121,280 @@ test('metrics filters inline from 760 px@1180', async ({ page, baseURL }) => {
   problems.csp.push(...(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)))
   expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
 })
+
+// The project filter reads the rail's list, and the first opening of the event
+// stream does not load it again; a change event does. A scripted EventSource
+// opens and stays open: mockAPI's stream ends at once and would reconnect.
+test('metrics loads the project list once@1280', async ({ page, baseURL }) => {
+  const route = routes.find((r) => r.name === 'metrics')!
+  const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+  let lists = 0
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/v1/projects') lists++
+  })
+  await page.setViewportSize(widths[2]!)
+  await page.clock.setFixedTime(now)
+  await watch(page, new URL(baseURL ?? '').origin, problems)
+  await page.addInitScript(() => {
+    const w = window as unknown as { __change: () => void; __opened: boolean; EventSource: unknown }
+    w.EventSource = class extends EventTarget {
+      readyState = 0
+      constructor() {
+        super()
+        w.__change = () => this.dispatchEvent(new MessageEvent('change', { data: '{"kind":"project"}' }))
+        setTimeout(() => {
+          this.readyState = 1
+          this.dispatchEvent(new Event('open'))
+          w.__opened = true
+        }, 50)
+      }
+      close() {}
+    }
+  })
+  await mockAPI(page, route, problems)
+  await page.goto('/metrics')
+  await route.ready(page)
+  await page.waitForFunction(() => (window as unknown as { __opened?: boolean }).__opened)
+  // Longer than the 400 ms that join a burst of events (live.ts).
+  await page.waitForTimeout(800)
+  expect(lists).toBe(1)
+  await page.locator('[data-filter=project]').click()
+  await expect(page.getByRole('option', { name: 'team-a/shop', exact: true })).toBeVisible()
+
+  await page.evaluate(() => (window as unknown as { __change: () => void }).__change())
+  await expect.poll(() => lists).toBe(2)
+  expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+})
+
+// The parts of the page load on their own (metricsParts.ts, R4 of "Desk: the
+// Metrics page shows its figures within two seconds"). partAnswers answers the
+// nine requests with one figure per range in every part, and hold keeps
+// answers back until they are released.
+const figures: Record<string, number> = { '30d': 303, '7d': 707, '90d': 909 }
+const partPaths = ['/costs', '/costs/top', '/costs/metrics', '/metrics/versions', '/metrics/code', '/metrics/flow', '/metrics/findings', '/metrics/cases', '/metrics/pauses']
+const marks: Record<string, (v: any, n: number) => void> = {
+  '/costs': (v, n) => (v.totals.calls = n),
+  '/costs/top': (v, n) => (v.milestones[0].label = `Milestone ${n}`),
+  '/costs/metrics': (v, n) => (v.byModel[0].key = `model-${n}`),
+  '/metrics/versions': (v, n) => (v.prompts[0].version = `prompt-${n}`),
+  '/metrics/code': (v, n) => (v.totals.written.added = n),
+  '/metrics/flow': (v, n) => (v.totals.reviewCallsPerIssue = n),
+  '/metrics/findings': (v, n) => (v.titles[0].title = `Finding ${n}`),
+  '/metrics/cases': (v, n) => (v.owner = n),
+  '/metrics/pauses': (v, n) => (v.totals.count = n),
+}
+const partFigures: [path: string, selector: string][] = [
+  ['/costs', '[data-kpi=calls]'],
+  ['/costs/top', '[data-top=milestone]'],
+  ['/costs/metrics', '[data-costs-metrics]'],
+  ['/metrics/versions', '[data-metrics-versions]'],
+  ['/metrics/code', '[data-metrics-code] [data-tile=written]'],
+  ['/metrics/flow', '[data-metrics-flow] [data-tile=review]'],
+  ['/metrics/findings', '[data-metrics-findings]'],
+  ['/metrics/cases', '[data-metrics-cases] [data-tile=owner]'],
+  ['/metrics/pauses', '[data-metrics-pauses] [data-tile=count]'],
+]
+
+async function partAnswers(page: Page) {
+  const gates = new Map<string, { open: Promise<void>; release: () => void }>()
+  await page.route(
+    (url) => partPaths.includes(url.pathname.slice('/api/v1'.length)),
+    async (r) => {
+      const url = new URL(r.request().url())
+      const path = url.pathname.slice('/api/v1'.length)
+      const range = url.searchParams.get('range') ?? ''
+      const view = structuredClone(answer(path, url.searchParams))
+      marks[path]!(view, figures[range]!)
+      await gates.get(`${range} ${path}`)?.open
+      await r.fulfill({ json: view })
+    },
+  )
+  const each = (range: string, paths: string[], f: (key: string) => void) => paths.forEach((p) => f(`${range} ${p}`))
+  return {
+    hold: (range: string, ...paths: string[]) =>
+      each(range, paths, (key) => {
+        let release = () => {}
+        const open = new Promise<void>((resolve) => (release = resolve))
+        gates.set(key, { open, release })
+      }),
+    release: (range: string, ...paths: string[]) => each(range, paths, (key) => gates.get(key)!.release()),
+  }
+}
+
+// axeBoth runs axe (WCAG 2.2 AA) on the page in light and then in dark. The
+// active pill of Where it goes fails color-contrast in dark on every page with
+// pills (--ui-text-inverted on --primary, about 3.2:1): one of the findings
+// known-a11y.ts leaves to #641. Only that pill is let through.
+async function axeBoth(page: Page, what: string) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    // Reduced motion: no colour transition (style.css), which axe would see halfway.
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    if (colorScheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+    const axe = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+    const known = (id: string, target: string) => colorScheme === 'dark' && id === 'color-contrast' && /-trigger-project\b/.test(target)
+    const found = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`).filter((_, i) => !known(v.id, v.nodes[i]!.target.join(' '))))
+    expect(found, `${what}, ${colorScheme}`).toEqual([])
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+}
+
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`metrics parts held back keep their place@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    const parts = await partAnswers(page)
+    parts.hold('30d', '/costs/top', '/metrics/code')
+    await page.goto(route.path)
+
+    const main = page.locator('main')
+    await expect(main.locator('[data-kpi=calls]')).toContainText('303')
+    await expect(main.locator('[data-chart=spend] canvas[role=img]')).toBeVisible()
+    await expect(main.locator('[data-chart=tokens] canvas[role=img]')).toBeVisible()
+    for (const [path, selector] of partFigures) if (!/top|code/.test(path)) await expect(main.locator(selector)).toContainText('303')
+    const held = main.locator('[data-metrics-loading]')
+    await expect(held).toHaveCount(2)
+    for (const name of ['Most expensive', 'Code']) {
+      const part = main.getByRole('region', { name, exact: true })
+      await expect(part.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
+      await expect(part).toHaveAttribute('aria-busy', 'true')
+    }
+    await expect(main.locator('[data-costs-csv]')).toBeVisible()
+    await expect(main.getByText(/ · Loading…$/)).toBeVisible()
+    await axeBoth(page, 'placeholders')
+
+    // The tops of all sections down to and with the one of this heading.
+    const topsTo = (name: string) =>
+      page.evaluate((name) => {
+        const heads = [...document.querySelectorAll('main h2')]
+        const last = heads.findIndex((h) => h.textContent === name)
+        return heads.slice(0, last + 1).map((h) => `${h.textContent} ${Math.round(h.getBoundingClientRect().top)}`)
+      }, name)
+    const aboveCode = await topsTo('Code')
+    expect(aboveCode.length).toBeGreaterThan(8)
+    parts.release('30d', '/metrics/code')
+    await expect(main.locator('[data-metrics-code]')).toContainText('303')
+    expect(await topsTo('Code'), 'nothing above Code moved').toEqual(aboveCode)
+    const aboveTop = await topsTo('Most expensive')
+    parts.release('30d', '/costs/top')
+    await expect(main.locator('[data-costs-top]')).toContainText('Milestone 303')
+    expect(await topsTo('Most expensive'), 'nothing above Most expensive moved').toEqual(aboveTop)
+    await expect(held).toHaveCount(0)
+    await expect(main.getByText('Loading…')).toHaveCount(0)
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+
+  test(`metrics two quick range changes end with the second@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    const parts = await partAnswers(page)
+    let late = 0
+    page.on('requestfinished', (r) => {
+      if (new URL(r.url()).searchParams.get('range') === '7d') late++
+    })
+    await page.goto(route.path)
+    const main = page.locator('main')
+    for (const [, selector] of partFigures) await expect(main.locator(selector)).toContainText('303')
+
+    parts.hold('7d', ...partPaths)
+    parts.hold('90d', '/metrics/code')
+    for (const name of ['Last 7 days', 'Last 90 days']) {
+      await page.getByRole('combobox', { name: 'Range' }).click()
+      await page.getByRole('option', { name, exact: true }).click()
+    }
+    // Code still has the first range's figure: dimmed, busy, and Loading….
+    await expect(main.locator('[data-kpi=calls]')).toContainText('909')
+    const old = main.locator('div[aria-busy=true]')
+    await expect(old).toHaveCount(1)
+    await expect(old.locator('[data-tile=written]')).toContainText('303')
+    await expect(main.getByText(/ · Loading…$/)).toBeVisible()
+    // Every text colour is the muted one, Nuxt UI's too.
+    const bright = await old.evaluate((e) => {
+      const value = (name: string) => getComputedStyle(e).getPropertyValue(name).trim()
+      return ['--text', '--text-2', '--link', '--ui-text', '--ui-text-highlighted', '--ui-text-muted', '--ui-text-toned'].filter((n) => value(n) !== value('--text-3'))
+    })
+    expect(bright, 'text colours that are not dimmed').toEqual([])
+    await axeBoth(page, 'dimmed')
+
+    parts.release('90d', '/metrics/code')
+    for (const [, selector] of partFigures) await expect(main.locator(selector)).toContainText('909')
+    await expect(old).toHaveCount(0)
+    await expect(main.getByText('Loading…')).toHaveCount(0)
+    // The first range's answers come last and change nothing.
+    parts.release('7d', ...partPaths)
+    await expect.poll(() => late).toBe(partPaths.length)
+    await page.waitForTimeout(200)
+    for (const [, selector] of partFigures) await expect(main.locator(selector)).toContainText('909')
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// The header's line loses "· Loading…" with the last answer. It keeps its
+// height, however long the zone's name is and wherever the line wraps.
+for (const { width, height } of [widths[0]!, widths[2]!]) {
+  test(`metrics header keeps its height when loading ends@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    const parts = await partAnswers(page)
+    let tz = ''
+    await page.route(/\/api\/v1\/costs\?/, (r) => r.fulfill({ json: { ...costs, tz } }))
+    const main = page.locator('main')
+    const top = async () => (await main.locator('[data-costs-filters]').boundingBox())!.y
+    for (tz of ['UTC', 'Europe/Berlin', 'America/Argentina/ComodRivadavia']) {
+      parts.hold('30d', '/costs/top')
+      await page.goto(route.path)
+      await expect(main.getByText(`${tz} · Loading…`)).toBeVisible()
+      const loading = await top()
+      parts.release('30d', '/costs/top')
+      await expect(main.getByText('Loading…')).toHaveCount(0)
+      expect(await top(), tz).toBe(loading)
+    }
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
+
+// /costs decides the page: other parts may come first, then No calls or the
+// page's error replaces them.
+for (const outcome of ['no calls', 'error'] as const) {
+  test(`metrics ${outcome} replaces parts that came first@375`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'metrics')!
+    const problems: Problems = { unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] }
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.clock.setFixedTime(now)
+    await watch(page, new URL(baseURL ?? '').origin, problems)
+    await mockAPI(page, route, problems)
+    let release = () => {}
+    const open = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/\/api\/v1\/costs\?/, async (r) => {
+      await open
+      if (outcome === 'error') return r.fulfill({ status: 503, json: { error: 'no database' } })
+      return r.fulfill({ json: { ...costs, totals: { ...costs.totals, calls: 0 } } })
+    })
+    await page.goto(route.path)
+    const main = page.locator('main')
+    await expect(main.locator('[data-metrics-flow]')).toBeVisible()
+    await expect(main.getByRole('region', { name: 'Spend over time' })).toHaveAttribute('aria-busy', 'true')
+    await expect(main.locator('[data-costs-csv]')).toHaveCount(0)
+    release()
+    if (outcome === 'error') await expect(main.locator('[data-costs-error]')).toHaveText('The history database is not connected yet.')
+    else await expect(main.locator('[data-costs-empty]')).toBeVisible()
+    await expect(main.locator('[data-metrics-flow]')).toHaveCount(0)
+    await expect(main.locator('[data-metrics-loading]')).toHaveCount(0)
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+}
 
 // The old /costs URL redirects to /metrics with the same filters, and a project
 // stream links to its per-project view.
