@@ -19,6 +19,10 @@
       "matchManagers": ["npm"],
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
+    },
+    {
+      "matchPackageNames": ["@anthropic-ai/claude-code"],
+      "groupName": "claude code CLI"
     }
   ],
   "customManagers": [
@@ -37,12 +41,6 @@
       "matchStrings": ["ARG CLAUDE_CODE_VERSION=(?<currentValue>\\S+)"],
       "datasourceTemplate": "npm",
       "depNameTemplate": "@anthropic-ai/claude-code"
-    }
-  ],
-  "packageRules": [
-    {
-      "matchPackageNames": ["@anthropic-ai/claude-code"],
-      "groupName": "claude code CLI"
     }
   ]
 }
