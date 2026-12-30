@@ -21,7 +21,8 @@ const to = computed(() => stateRoute(props.namespace, props.name, shown.value))
 
 <template>
   <p class="m-0 flex flex-wrap items-center gap-x-2 text-meta" data-project-state :data-state="shown.state">
-    <UChip standalone inset :color="stateColor[shown.state]" aria-hidden="true" />
+    <!-- The chip's ring sets it off what it overlaps; here that is nothing. -->
+    <UChip standalone inset :color="stateColor[shown.state]" :ui="{ base: 'ring-transparent' }" aria-hidden="true" />
     <UButton v-if="to" color="neutral" variant="link" :to="to" class="min-h-11 min-w-0 shrink px-0 text-meta! font-medium tablet:min-h-6" data-state-line>
       <span class="[overflow-wrap:anywhere]">{{ text }}</span>
     </UButton>
