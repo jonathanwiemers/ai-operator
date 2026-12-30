@@ -784,17 +784,66 @@ test('a card that lies over its neighbours keeps the window while one reads it',
   expect(at(page)).toBe(id)
 })
 
-test('a milestone that grows out of the window is fitted again, but not from an issue in it', async ({ page, baseURL }) => {
-  const more = Array.from({ length: 3 }, (_, i): MapCard => ({ ...map.cards.find((c) => c.id === `${m14}/i282`)!, id: `${m14}/i${400 + i}`, iid: 400 + i, title: `Added ${i}` }))
-  await open(page, baseURL, `/map?at=${m14}`, desktop)
-  await covers(page, m14)
-  await still(page, m14)
-  await change(page, { cards: more })
-  await expect(card(page, `${m14}/i400`)).toBeVisible()
-  const [box, all] = [(await still(page, m14))!, (await page.locator('[data-map-canvas]').boundingBox())!]
-  expect(box.y + box.height).toBeLessThan(all.y + all.height)
-  expect(at(page)).toBe(m14)
-})
+for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 664 }]) {
+  test(`a milestone in view that grows gets longer, and the camera stays@${size.width}`, async ({ page, baseURL }) => {
+    const more = Array.from({ length: size.width > 1000 ? 5 : 12 }, (_, i): MapCard => ({ ...map.cards.find((c) => c.id === `${m14}/i282`)!, id: `${m14}/i${400 + i}`, iid: 400 + i, title: `Added ${i}` }))
+    await open(page, baseURL, '/map', size)
+    await still(page, m14)
+    await card(page, m14).locator('[data-map-link]').focus()
+    await page.keyboard.press('Enter')
+    await covers(page, m14)
+    const was = (await still(page, m14))!
+    await change(page, { cards: more })
+    await expect(card(page, `${m14}/i400`)).toBeAttached()
+    const now = (await still(page, m14))!
+    for (const k of ['x', 'y', 'width'] as const) expect(Math.abs(now[k] - was[k]), k).toBeLessThan(1)
+    expect(now.height).toBeGreaterThan(was.height + 20)
+    const all = (await page.locator('[data-map-canvas]').boundingBox())!
+    expect(now.y + now.height).toBeGreaterThan(all.y + all.height)
+    // It is still the one in view: the arrows go to its issues, and choosing it
+    // again fits it.
+    expect(at(page)).toBe(m14)
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest<HTMLElement>('[data-map-card]')?.dataset.mapCard ?? '')).toContain(`${m14}/`)
+    await card(page, m14).locator('[data-map-link]').focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await card(page, m14).boundingBox())!.width).toBeLessThanOrEqual(was.width + 1)
+    const again = (await still(page, m14))!
+    if (size.width > 1000) {
+      expect(again.width).toBeLessThan(was.width - 20)
+      expect(again.y + again.height).toBeLessThanOrEqual(all.y + all.height)
+    } else for (const k of ['x', 'y', 'width'] as const) expect(Math.abs(again[k] - was[k]), k).toBeLessThan(1)
+    await page.goBack()
+    await expect.poll(() => at(page)).toBeNull()
+  })
+}
+
+for (const [width, height] of [[390, 664], [430, 932], [768, 1024]] as const) {
+  test(`in a high window a milestone's title and its bar show with text of any size@${width}`, async ({ page, baseURL }) => {
+    const title = 'Phones first: every page works with one thumb, also in the dark'
+    const snapshot = busyMap(12)
+    snapshot.cards = snapshot.cards.map((c) => (c.id === m14 ? { ...c, title } : c))
+    for (const percent of [100, 150, 175, 200]) {
+      await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), percent)
+      await open(page, baseURL, `/map?at=${m14}`, { width, height }, snapshot)
+      await expect(card(page, m14).locator('[data-map-title]')).toBeVisible()
+      await still(page, m14)
+      const seen = await card(page, m14).evaluate((e) => {
+        const [title, bar] = [e.querySelector<HTMLElement>('[data-map-title]')!, e.querySelector('[data-map-bar]')!]
+        const header = title.parentElement!.parentElement!.getBoundingClientRect()
+        const [t, b] = [title.getBoundingClientRect(), bar.getBoundingClientRect()]
+        const lines = title.clientHeight / parseFloat(getComputedStyle(title).lineHeight)
+        const lost = [...e.querySelectorAll('article a, article button')].filter((a) => {
+          const r = a.getBoundingClientRect()
+          return !a.closest('[inert]') && (r.bottom > header.bottom + 1 || r.right > header.right || !r.width)
+        }).length
+        const over = document.querySelector('[data-map] h1')!.getBoundingClientRect()
+        return { clear: t.top >= over.bottom, title: t.bottom <= Math.min(header.bottom, b.top) + 0.5, whole: Math.abs(lines - Math.round(lines)) < 0.1, bar: b.height > 0 && b.bottom <= header.bottom + 0.5, lost }
+      })
+      expect(seen, `${percent} %`).toEqual({ clear: true, title: true, whole: true, bar: true, lost: 0 })
+    }
+  })
+}
 
 test('lines are 1 to 1.5 px, and the one in hand has another colour', async ({ page, baseURL }) => {
   await open(page, baseURL, `/map?at=${m14}`, desktop, busyMap(3))

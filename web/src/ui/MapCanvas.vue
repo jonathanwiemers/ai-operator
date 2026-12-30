@@ -665,11 +665,7 @@ watch(
         fly(up && l.placed.has(up) ? up : null)
         emit('look')
       }
-    } else if (was && now) {
-      follow(was.box, now.box)
-      // A milestone that grew out of the window, with nothing in it held.
-      if (settled && !flying && holds(now.card.id) && camTo(now.card.id).s < cam.value.s * 0.995) fly(now.card.id)
-    }
+    } else if (was && now) follow(was.box, now.box)
     else if (settled && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
     if (focused.value && !l.placed.has(focused.value)) {
       const up = old.placed.get(focused.value)?.card.parent

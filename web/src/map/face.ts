@@ -47,6 +47,9 @@ export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
 // other things.
 export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h - taken) / room.line))
 
+// rem is the reader's text size in pixels, 16 when it is not changed.
+export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
+
 // needsIn is how many buttons of what needs an owner fit in a card close up,
 // below its first row. One always does.
 export const needsIn = (room: Room) => (room.whole ? 3 : Math.min(3, Math.max(1, Math.floor((room.h - room.line * 6.5) / (room.line * 2)))))

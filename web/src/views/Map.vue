@@ -13,6 +13,7 @@ import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 
 import Badge from '../components/Badge.vue'
 import { useNow } from '../live'
 import { connections, describe, pageOf } from '../map/describe'
+import { rem } from '../map/face'
 import MapHealth from '../map/MapHealth.vue'
 import MapList from '../map/MapList.vue'
 import { nearest, needing } from '../map/mapStore'
@@ -211,7 +212,8 @@ onBeforeUnmount(() => {
 // slim: the card itself says what the sheet would repeat, or the window is
 // low. Only its links are left.
 const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || !layout.value.tall))
-const covered = computed(() => ({ top: 72, bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
+// The bar on top is as high as its text needs.
+const covered = computed(() => ({ top: 4.5 * rem(), bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
 const pill = 'pointer-events-auto flex h-11 items-center rounded-lg border border-(--border-strong) bg-(--surface)'
 // On the map the header floats over the cards.
 const headerUi = computed(() => ({
