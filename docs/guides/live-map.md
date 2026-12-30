@@ -95,9 +95,12 @@ to its new place in the milestone. Two things can shift other cards:
   milestones stand side by side, so that it fills the window.
 
 While you look at one issue, everything in its milestone stays where it is and
-only words and colours change. The new places come when you leave it. When the
+only words and colours change. The new places come when you leave it. A
+milestone that grows while you look at it gets longer, and the map does not
+move: drag to see the rest, or click the milestone again to fit it. When the
 card you look at goes and nothing else is in the window, the map moves to the
-card it belonged to.
+card it belonged to. While you look at no card, a map that grows is fitted to
+the window again.
 
 ## Use the bar on top
 

@@ -3470,7 +3470,10 @@ are no targets until one leaves it.
 **What stays put.** While the window is on a card in a milestone, `Map.vue`
 passes that milestone to `place()` as `held`: every place in it stays, a new
 card has no place yet, and one that is gone is left out. The next layout without
-`held` applies all of it.
+`held` applies all of it. The camera does not move by itself while a card is in
+view: a milestone that grows keeps its top and its scale (`follow`) and is
+fitted when one chooses it again. Only the whole map is fitted again when it
+grows with no card in view.
 
 **Targets.** What is drawn lower or narrower than 24 px, and has a milestone
 that stands for it, gets no link, is `inert` and hands its focus to that
@@ -3489,7 +3492,9 @@ All its issues are in the page then, so `Tab` reaches those below. Going out
 from an issue keeps that issue in the window. On a phone the sheet at the bottom
 has only links for a milestone, a queue and a plan. The milestone's card has its
 title on up to two lines, and a longer one ends in an ellipsis: the whole title
-is on its page and in the name a screen reader hears.
+is on its page and in the name a screen reader hears. With large text the title
+gets one line, with the links beside it, and then the row above it goes (`fits`
+in `MapMilestone`), so the title and the bar always show.
 
 The checks are in `web/e2e/map.spec.ts`. Their helpers (`web/e2e/live-map.ts`)
 send changes through a fake `EventSource` and set the fixtures' time with a
