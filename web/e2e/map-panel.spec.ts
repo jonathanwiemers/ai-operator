@@ -415,6 +415,36 @@ for (const { width, height, keyboard, text } of [
     })
   })
 
+for (const { width, height, text } of [
+  { width: 390, height: 330, text: 200 },
+  { width: 667, height: 200, text: 100 },
+])
+  test(`Connect GitLab stays above the keyboard as Send does@${width}x${height}`, async ({ page, baseURL }) => {
+    await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), text)
+    await start(page, baseURL, `/map?at=${id(282)}`, { width, height: 640 }, server({ '/gitlab': { enabled: true, connected: false, login: '/gitlab/login' } satisfies GitLabStatusView }))
+    await still(page, id(282))
+    await press(page, 't')
+    await expect(box(page)).toBeFocused()
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => free(box(page))).toBe(true)
+    await expect.poll(() => free(panel(page).getByRole('link', { name: 'Connect GitLab' }))).toBe(true)
+  })
+
+for (const n of [281, 282])
+  test(`Send stays in view while the box grows with the text, #${n}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${id(n)}`, { width: 390, height: 664 }, server())
+    await still(page, id(n))
+    await press(page, 't')
+    const field = n === 281 ? answer(page) : box(page)
+    await expect(field).toBeFocused()
+    await page.setViewportSize({ width: 390, height: 330 })
+    const low = (await field.boundingBox())!.height
+    for (let i = 0; i < 6; i++) await press(page, 'Shift+Enter')
+    await expect.poll(async () => (await field.boundingBox())!.height).toBeGreaterThan(low + 40)
+    await expect.poll(() => free(panel(page).getByRole('button', { name: 'Send', exact: true }).first())).toBe(true)
+    await expect.poll(() => free(field)).toBe(true)
+  })
+
 // What stays where it is when the column comes and goes: the places of the
 // cards to each other, and the card in view inside the free part.
 for (const [width, height] of [[1280, 800], [1440, 900], [1200, 1300]] as const)

@@ -265,12 +265,14 @@ onMounted(() => arrive(again ? props.state.focus || 'panel' : props.opened.focus
 // A keyboard that comes up leaves the text one writes, and its button, in the
 // window.
 useKeyboardInset()
-const keep = () => {
+const keep = (e?: Event) => {
   const on = document.activeElement
-  if (textEntry(on) && root.value?.contains(on)) showBox(on!)
+  if (textEntry(on) && root.value?.contains(on)) showBox(on!, e?.type === 'input')
 }
 onMounted(() => window.visualViewport?.addEventListener('resize', keep))
 onBeforeUnmount(() => window.visualViewport?.removeEventListener('resize', keep))
+// The box grows with the text, after the next tick.
+const grown = (e: Event) => requestAnimationFrame(() => keep(e))
 
 // The state has the sign, the word and the colour it has on the card.
 const mark = computed(() => (card.value && text.value ? markOf(card.value, text.value.tone) : 'wait'))
@@ -282,7 +284,7 @@ const nameOf = (id: string) => {
 </script>
 
 <template>
-  <div ref="root" class="map-panel flex min-h-0 min-w-0 flex-1 flex-col" data-map-panel data-scroll="panel" :data-map-panel-card="shown ?? ''" @focusin="onFocus" @focusout="onBlur">
+  <div ref="root" class="map-panel flex min-h-0 min-w-0 flex-1 flex-col" data-map-panel data-scroll="panel" :data-map-panel-card="shown ?? ''" @focusin="onFocus" @focusout="onBlur" @input="grown">
     <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2">
       <div class="grid min-w-0 flex-1 gap-1">
         <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-map-note text-(--text-2)" data-map-panel-state>

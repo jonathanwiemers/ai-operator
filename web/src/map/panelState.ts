@@ -69,13 +69,16 @@ export function focusBox(el: HTMLElement) {
 
 // showBox scrolls the panel to the box el: down to have its Send in view too,
 // which stands lower with large text, but never so far that the box itself
-// goes; up when one had read on below it.
-export function showBox(el: Element) {
+// goes; up when one had read on below it. typing: only when both fit, since the
+// browser keeps the line one writes in view.
+export function showBox(el: Element, typing = false) {
   const scroller = scrollerOf(el)
   if (!scroller) return
   const [box, all] = [el.getBoundingClientRect(), scroller.getBoundingClientRect()]
-  const buttons = el.closest('form,[data-map-box]')?.querySelectorAll('button') ?? []
+  // Connect GitLab may stand in its place, a link.
+  const buttons = el.closest('form,.composer')?.querySelectorAll('button,a') ?? []
   const end = Math.max(box.bottom, ...[...buttons].map((b) => b.getBoundingClientRect().bottom))
+  if (typing && end + 16 - box.top > all.height) return
   scroller.scrollTop += Math.min(Math.max(0, end + 8 - all.bottom), box.top - 8 - all.top)
 }
 
