@@ -255,7 +255,7 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
           variant="link"
           size="xs"
           class="px-0"
-          :color="inRow ? 'neutral' : 'primary'"
+          color="neutral"
           :aria-expanded="contextOpen"
           :label="contextOpen ? 'Show less' : 'Show more'"
           @click="contextOpen = !contextOpen"

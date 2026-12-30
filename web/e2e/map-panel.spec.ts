@@ -243,7 +243,9 @@ for (const size of widths) {
   for (const scheme of ['light', 'dark'] as const) {
     test(`the panel is accessible, ${scheme}, and nothing scrolls sideways@${size.width}`, async ({ page, baseURL }) => {
       await page.emulateMedia({ colorScheme: scheme })
-      await start(page, baseURL, `/map?at=${id(281)}`, size, server())
+      // A context too long for its place, on any font: it gets Show more.
+      const prompts = refundsResponse.prompts!.map((p) => ({ ...p, context: `${p.context}\n\n${'A capture is one part of a payment. '.repeat(20)}` }))
+      await start(page, baseURL, `/map?at=${id(281)}`, size, server({ [`${shop}/tasks/shop-281-implement`]: { ...refundsResponse, prompts } }))
       const violations = async () => {
         // An open sheet hides what flows over a body without a height, and axe
         // then takes the sheet for hidden too and checks no contrast.
@@ -253,6 +255,7 @@ for (const size of widths) {
       await press(page, 't')
       await expect(panel(page).getByRole('button', { name: 'Split across captures' })).toBeVisible()
       await expect(answer(page)).toBeFocused()
+      await expect(panel(page).getByRole('button', { name: 'Show more' })).toBeVisible()
       expect(await violations()).toEqual([])
       await instead(page).click()
       await expect(box(page)).toBeFocused()
