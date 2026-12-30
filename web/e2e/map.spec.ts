@@ -639,6 +639,35 @@ for (const [width, height] of [[844, 390], [812, 375], [667, 375], [932, 430], [
   })
 }
 
+test('with large text beside the menu merged issues can be clicked, also after the window got narrow', async ({ page, baseURL }) => {
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+  const targets = () => page.locator(`[data-map-card^="${m14}/i13"]:not([inert]):not([data-map-card*="/agent"]):not([data-map-card*="/mr"]) [data-map-link]`)
+  const least = async () => Math.min(...(await targets().evaluateAll((list) => list.map((e) => e.closest('[data-map-card]')!.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))))
+  await open(page, baseURL, `/map?at=${m14}`, { width: 768, height: 1024 }, busyMap(40))
+  await still(page, m14)
+  await expect(targets()).toHaveCount(44)
+  expect(await least()).toBeGreaterThanOrEqual(24)
+  await page.setViewportSize({ width: 1100, height: 1400 })
+  await still(page, m14)
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await still(page, m14)
+  await expect(targets()).toHaveCount(44)
+  expect(await least()).toBeGreaterThanOrEqual(24)
+  // The places in a milestone stay while one looks at an issue in it.
+  await page.setViewportSize({ width: 1100, height: 1400 })
+  const id = `${m14}/i1366`
+  await card(page, id).locator('[data-map-link]').click()
+  await still(page, id)
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await still(page, id)
+  expect(at(page)).toBe(id)
+  await page.keyboard.press('Escape')
+  await still(page, m14)
+  await expect(targets()).toHaveCount(44)
+  await targets().first().click()
+  await expect.poll(() => at(page)).toContain(`${m14}/i13`)
+})
+
 test('a phone with its bars gets the columns that show most, and keeps them as the bars come and go', async ({ page, baseURL }) => {
   await open(page, baseURL, '/map', { width: 390, height: 664 }, quietMap())
   const places = async () => {

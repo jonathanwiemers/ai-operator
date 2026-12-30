@@ -5,7 +5,7 @@ import { fit, fitSheet, flight, onScreen, openFrom, readingWidth, slid, stepOf, 
 import { barOf, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
 import { inside, linesOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
-import { emptyMemory, gridOf, isRound, memoryFrom, place } from '../src/map/places.ts'
+import { emptyMemory, gridOf, isRound, lowest, memoryFrom, place } from '../src/map/places.ts'
 
 const now = Date.parse('2026-12-30T12:00:00Z')
 const view = { w: 1200, h: 800, left: 20, right: 20, top: 80, bottom: 20 }
@@ -267,6 +267,25 @@ test('every issue can be hit once its milestone is in view, on laptops and on ph
         const rows = shownIn(l, v).inner.filter((c) => c.form !== 'release')
         for (const { r, form } of rows) assert.ok(r.w >= target && r.h >= target, `${v.w} by ${v.h}, ${done} merged, ${work} in work, ${waiting} waiting: a ${form} of ${r.w.toFixed(1)} by ${r.h.toFixed(1)}`)
         rows.forEach((a, i) => rows.slice(i + 1).forEach((b) => assert.ok(!overlap(a.r, b.r))))
+      }
+    }
+  }
+})
+
+test('beside a menu with large text the rows get higher, and on a phone they stay as they are', () => {
+  // From 320 px on the free width is 288 px or more.
+  for (const free of [288, 343, 358, 700]) assert.equal(lowest(free, true), 52.5)
+  for (const free of [240, 250, 260, 270, 280, 283, 284, 287, 288]) {
+    const v = { w: free + 32, h: 1024, left: 16, right: 16, top: 144, bottom: 16 }
+    for (let done = 1; done <= 60; done++) {
+      for (const [work, waiting] of [[0, 0], [1, 3], [2, 5], [0, 4], [4, 8]]) {
+        const { cards, links } = mixed(done + work + waiting, done, work)
+        const l = placeIn(v, cards, links)
+        const all = shownIn(l, v).inner
+        for (const { r, form } of all) if (form !== 'release') assert.ok(r.w >= target && r.h >= target, `${free} px free, ${done} merged, ${work} in work, ${waiting} waiting: a ${form} of ${r.w.toFixed(1)} by ${r.h.toFixed(1)}`)
+        all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(!overlap(a.r, b.r), `${a.id} covers ${b.id}, ${free} px free, ${done} merged`)))
+        const sheet = onScreen(box(l, m12), shownIn(l, v).cam, v)
+        for (const { id, r } of all) assert.ok(within(r, sheet), `${id} sticks out, ${free} px free, ${done} merged`)
       }
     }
   }

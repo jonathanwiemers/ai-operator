@@ -75,7 +75,7 @@ function lay(held: Held | null = null) {
   const opening = !memory
   if (opening) guessed = list.value
   memory ??= kept()
-  low = lowest(w)
+  low = lowest(w, tall)
   layout.value = place(cards.value, map.value.links, memory, aspect, opening, held, w)
   try {
     localStorage.setItem(key(), JSON.stringify(memory))
@@ -98,7 +98,7 @@ function onSize() {
   const { w, aspect } = room()
   if (guessed) memory = null
   if (guessed || aspect < 1 !== tall) lay()
-  else if (!tall && lowest(w) !== low) lay(heldNow())
+  else if (lowest(w, tall) !== low) lay(heldNow())
 }
 let watcher: ResizeObserver | undefined
 

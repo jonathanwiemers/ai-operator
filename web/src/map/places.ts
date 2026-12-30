@@ -172,10 +172,15 @@ const extent = (m: Map<string, number>) => Math.max(0, ...[...m.values()].map((i
 
 const shapeFor = (aspect: number) => (aspect < 1 ? shapes.tall : shapes.wide)
 
-// lowest is the height of the lowest line and ticket in a wide milestone, in a
-// window of this free width: a milestone gets no wider than that, so they are
-// higher in a narrow one, such as on a phone held sideways.
-export const lowest = (width: number) => Math.max(23.5, Math.ceil(((target + 0.5) * sheetWidth) / Math.max(1, width)))
+// lowest is the height of the lowest line and ticket in a milestone, in a window
+// of this free width: a milestone gets no wider than that, so they are higher in
+// a narrow one, such as on a phone held sideways, or beside the menu with large
+// text. A phone held upright needs no more than the shape has.
+export function lowest(width: number, tall: boolean): number {
+  const [least] = (tall ? shapes.tall : shapes.wide).row
+  if (tall && least * width >= target * sheetWidth) return least
+  return Math.max(least, Math.ceil(((target + 0.5) * sheetWidth) / Math.max(1, width)))
+}
 
 type Size = { w: number; h: number }
 
@@ -232,8 +237,9 @@ function inWork(c: MapCard): boolean {
 // width of the window in pixels, see lowest.
 export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect: number, opening = false, held: Held | null = null, width = Infinity): Layout {
   const tall = aspect < 1
-  const low = lowest(width)
-  const shape: Shape = tall ? shapes.tall : { ...shapes.wide, row: [low, Math.max(low, 24)], ticket: [low, 58] }
+  const low = lowest(width, tall)
+  const own = shapeFor(aspect)
+  const shape: Shape = { ...own, row: [low, Math.max(low, own.row[1])], ticket: [low, Math.max(low, own.ticket[1])] }
   const { sheet } = shape
   const placed = new Map<string, Placed>()
   const issues = new Map<string, MapCard[]>()
