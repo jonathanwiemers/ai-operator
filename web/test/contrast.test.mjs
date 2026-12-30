@@ -127,6 +127,20 @@ for (const [mode, vars] of Object.entries(modes)) {
     }
   })
 
+  // The live map's edges, bar segments, ring and diamonds, on a card and on
+  // the canvas; and its text on the soft fills and on what needs an owner.
+  test(`${mode}: the live map's signs reach 3:1, its text 4.5:1`, () => {
+    for (const s of ['--map-needs', '--map-rest', '--tone-progress-fg', '--tone-success-fg', '--tone-danger-fg'])
+      for (const on of ['--surface', '--surface-2']) {
+        const r = contrast(color(vars, s), color(vars, on))
+        assert.ok(r >= 3, `${s} on ${on}: ${r.toFixed(2)}:1`)
+      }
+    for (const [t, on] of [['--on-accent-2', '--accent-2'], ...['progress', 'success', 'danger'].map((x) => [`--tone-${x}-fg`, `--tone-${x}-bg`])]) {
+      const r = contrast(color(vars, t), color(vars, on))
+      assert.ok(r >= 4.5, `${t} on ${on}: ${r.toFixed(2)}:1`)
+    }
+  })
+
   test(`${mode}: no chart series sits near --primary or the danger tone`, () => {
     const danger = color(vars, '--ui-error')
     assert.equal(danger, color(vars, '--tone-danger-fg'))

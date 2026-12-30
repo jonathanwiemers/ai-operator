@@ -19,6 +19,27 @@
      "Desk styles"): 13 px meta lines, breadcrumb and code. */
   --text-meta: 13px;
   --text-meta--line-height: 1.125rem;
+
+  /* The live map's own four (docs/contributing/web-ui.md, "Live map"): its
+     cards are read side by side, so they are set smaller than a page. In rem,
+     so the browser's text size counts; one size up on phones, below. */
+  --text-map-note: 0.6875rem;
+  --text-map-note--line-height: 1.3;
+  --text-map: 0.75rem;
+  --text-map--line-height: 1.35;
+  --text-map-title: 0.875rem;
+  --text-map-title--line-height: 1.3;
+  --text-map-lead: 0.9375rem;
+  --text-map-lead--line-height: 1.35;
+}
+
+@media (max-width: 759.98px) {
+  :root {
+    --text-map-note: 0.75rem;
+    --text-map: 0.8125rem;
+    --text-map-title: 0.9375rem;
+    --text-map-lead: 1rem;
+  }
 }
 
 :root {
@@ -72,6 +93,14 @@
   --segment-ci: var(--tone-neutral-fg);
   --segment-waiting: var(--tone-muted-fg);
   --segment-held: var(--tone-warning-fg);
+
+  /* The live map (docs/contributing/web-ui.md, "Live map"): what needs an
+     owner as an edge, a segment or a sign, since --accent-2 is too light for
+     one on white; what waits, and the grey lines; the dots behind it. The
+     first two keep 3:1 on --surface and --surface-2 (test/contrast.test.mjs). */
+  --map-needs: #e2570f;
+  --map-rest: #828282;
+  --map-dot: #d2d2d2;
 
   /* Chart series (docs/contributing/web-ui.md, "UI kit"): six slots plus Other, assigned per
      key by chartData.ts's colorSlots. Checked on --surface for every pair,
@@ -131,6 +160,10 @@
   --tone-warning-fg: #f5c46b;
   --tone-danger-bg: #431815;
   --tone-danger-fg: #ff9b91;
+
+  --map-needs: #fc6d26;
+  --map-rest: #757575;
+  --map-dot: #3c3c3c;
 
   --chart-1: #579cd0;
   --chart-2: #d600ff;
