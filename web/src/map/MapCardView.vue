@@ -51,8 +51,10 @@ const farLook = {
   warning: '',
   danger: 'border-(--tone-danger-fg) bg-(--tone-danger-bg) text-(--tone-danger-fg)',
 }
-const face = 'pointer-events-none absolute top-0 left-0 h-[calc(100%*var(--head)/var(--k))] w-[calc(100%/var(--k))] origin-top-left scale-(--k) overflow-clip'
-const link = 'pointer-events-auto relative z-2'
+// A face is scaled, so it stacks as one: it lies over the card's link (z-1), and
+// lets clicks through but on the buttons in what has link.
+const face = 'pointer-events-none absolute z-2 top-0 left-0 h-[calc(100%*var(--head)/var(--k))] w-[calc(100%/var(--k))] origin-top-left scale-(--k) overflow-clip'
+const link = '[&_a]:pointer-events-auto [&_button]:pointer-events-auto'
 // However small the card is drawn, a button keeps the 24 px of WCAG 2.2.
 const tap = 'min-h-[calc(24px/var(--k))]'
 const facts = computed(() => (props.holds ? [] : text.value.facts))
@@ -67,7 +69,7 @@ const facts = computed(() => (props.holds ? [] : text.value.facts))
   >
     <RouterLink :to="to" class="absolute inset-0 z-1 cursor-pointer outline-none!" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick" />
     <!-- A card that needs an owner lies in this one. -->
-    <span v-if="marked && !needs.length" class="absolute top-1 left-1 z-2 size-2 rounded-full bg-(--accent-2)" data-map-marked aria-hidden="true" />
+    <span v-if="marked && !needs.length" class="pointer-events-none absolute top-1 left-1 z-3 size-2 rounded-full bg-(--accent-2)" data-map-marked aria-hidden="true" />
 
     <div v-if="step === 0" :class="face" class="grid place-items-center">
       <UIcon :name="needs.length ? 'i-lucide-hand' : text.icon" class="size-7" />

@@ -84,6 +84,27 @@ for (const size of widths) {
     expect({ ...problems, csp: await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations) }).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
   })
 
+  test(`every button in a card takes a click@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
+    const mr = map.cards.find((c) => c.kind === 'mergeRequest')!.id
+    for (const id of [mr, agentCard.id, `${m14}/i281`, `${m14}/i283`, m14]) {
+      await open(page, baseURL, `/map?at=${id}`, size)
+      await covers(page, id)
+      await still(page, id)
+      const buttons = card(page, id).locator('a:not([data-map-link]), button')
+      expect(await buttons.count(), id).toBeGreaterThan(0)
+      // trial: Playwright checks that the click would reach it, and does not click.
+      for (const b of await buttons.all()) await b.click({ trial: true, timeout: 3000 })
+    }
+    // Beside a button the card itself takes it.
+    const beside = await card(page, m14).getByRole('link', { name: 'Open page' }).evaluate((b) => {
+      const r = b.parentElement!.getBoundingClientRect()
+      return document.elementFromPoint(r.left - 3, r.top + r.height / 2)?.hasAttribute('data-map-link')
+    })
+    expect(beside).toBe(true)
+    await card(page, m14).getByRole('link', { name: 'Open page' }).click()
+    await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/14/)
+  })
+
   test(`cards come and go with the stream, the camera stays@${size.width}`, async ({ page, baseURL }) => {
     await open(page, baseURL, `/map?at=${m14}`, size)
     await covers(page, m14)
@@ -204,6 +225,17 @@ test('Tab within the card in view keeps it fitted to the window', async ({ page,
   await page.setViewportSize({ width: desktop.width - 200, height: desktop.height - 200 })
   await covers(page, `${m14}/i283`)
   expect(at(page)).toBe(`${m14}/i283`)
+})
+
+test('the space beside a button that needs you still opens the card', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}/i281`, desktop)
+  await covers(page, `${m14}/i281`)
+  await still(page, `${m14}/i281`)
+  const hit = await card(page, `${m14}/i281`).locator('ul').first().evaluate((ul) => {
+    const r = ul.getBoundingClientRect()
+    return document.elementFromPoint(r.right - 5, r.top + r.height / 2)?.hasAttribute('data-map-link')
+  })
+  expect(hit).toBe(true)
 })
 
 test('a click with a key held opens a tab, this map stays', async ({ page, baseURL, context }) => {
