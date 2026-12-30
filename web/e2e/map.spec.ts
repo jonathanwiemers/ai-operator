@@ -4,67 +4,12 @@
 // EventSource, so a check can send a change. The route checks (overflow, axe,
 // CSP) of /map are in e2e/desk-routes.spec.ts. Run with npm run e2e.
 import { expect, test, type Page } from '@playwright/test'
-import type { MapChange, MapSnapshot } from '../src/generated/views'
-import { openRoute, widths } from './desk'
-import { agentCard, bigMap, map } from './fixtures/map'
+import { a11yViolations, widths } from './desk'
+import { agentCard, bigMap, busyMap, map } from './fixtures/map'
 import { journeyAt } from './journey'
+import { at, card, change, covers, open, still } from './live-map'
 
 const m14 = 'team-a/shop/m14'
-const card = (page: Page, id: string) => page.locator(`[data-map-card="${id}"]`)
-const at = (page: Page) => new URL(page.url()).searchParams.get('at')
-
-async function open(page: Page, baseURL: string | undefined, path: string, size: { width: number; height: number }, snapshot: MapSnapshot = map) {
-  await page.addInitScript((first) => {
-    const w = window as unknown as { __map: (name: string, data?: unknown) => void }
-    const Real = window.EventSource
-    class Fake extends EventTarget {
-      static CONNECTING = 0
-      static OPEN = 1
-      static CLOSED = 2
-      readyState = 1
-      constructor(url: string) {
-        super()
-        if (!url.endsWith('/map/events')) return new Real(url) as unknown as Fake
-        w.__map = (name, data) => this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }))
-        setTimeout(() => {
-          this.dispatchEvent(new Event('open'))
-          w.__map('map', first)
-        })
-      }
-      close() {
-        this.readyState = 2
-      }
-    }
-    ;(window as unknown as { EventSource: unknown }).EventSource = Fake
-  }, snapshot)
-  const problems = await openRoute(page, baseURL, { name: 'map', path, ready: async () => {} }, size)
-  await expect(page.locator('[data-map-card], [data-map-row]').first()).toBeVisible()
-  return problems
-}
-const change = (page: Page, c: Partial<MapChange>) => page.evaluate((data) => (window as unknown as { __map: (n: string, d: unknown) => void }).__map('change', data), { problems: null, ...c })
-// covers: the card takes most of the free width or height of the map.
-const covers = (page: Page, id: string) =>
-  expect
-    .poll(async () => {
-      const [b, all] = [await card(page, id).boundingBox(), await page.locator('[data-map-canvas]').boundingBox()]
-      return !!b && !!all && (b.width > all.width * 0.7 || b.height > all.height * 0.7)
-    })
-    .toBe(true)
-
-// still is a card's place once the camera has stopped.
-async function still(page: Page, id: string) {
-  let last = await card(page, id).boundingBox()
-  // Two looks between two frames would be the same.
-  await page.waitForTimeout(100)
-  await expect
-    .poll(async () => {
-      const before = last
-      last = await card(page, id).boundingBox()
-      return JSON.stringify(before) === JSON.stringify(last)
-    }, { intervals: [150] })
-    .toBe(true)
-  return last
-}
 
 for (const size of widths) {
   test(`a click flies to a card, Back and Escape lead out@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
@@ -365,14 +310,28 @@ test('the keyboard: arrows go from card to card, Enter flies, 0 shows the whole 
   await expect.poll(() => at(page)).toBeNull()
 })
 
+// turns: the ring of an agent moves.
+const turns = (page: Page) => page.locator('[data-map-ring]').first().evaluate((e) => e.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))
+
+test('the ring of an agent turns, by its transform alone', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/map', desktop)
+  await expect(page.locator('[data-map-ring]')).toHaveCount(1)
+  expect(await turns(page)).toBe(true)
+  const moved = await page.locator('[data-map-ring]').evaluate((e) => e.getAnimations({ subtree: true }).flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k).filter((x) => !['offset', 'computedOffset', 'easing', 'composite'].includes(x)))))
+  expect([...new Set(moved)]).toEqual(['transform'])
+})
+
 test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, baseURL, '/map', desktop)
+  // The ring of an agent stands still.
+  await expect(page.locator('[data-map-ring]')).toHaveCount(1)
+  expect(await turns(page)).toBe(false)
   await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 12 } })
   await expect(page).toHaveURL(/at=/)
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const all = (await page.locator('[data-map-canvas]').boundingBox())!
-  expect((await card(page, m14).boundingBox())!.height).toBeGreaterThan(all.height * 0.7)
+  expect((await card(page, m14).boundingBox())!.width).toBeGreaterThan(all.width * 0.7)
 })
 
 test('what runs is a circle beside its milestone, tied to its issue', async ({ page, baseURL }) => {
@@ -397,4 +356,207 @@ test('400 cards: the far ones are drawn small, not left out', async ({ page, bas
   expect(await page.locator('[data-map-card]').count()).toBeLessThanOrEqual(400)
   await card(page, 'team-a/shop-18').locator('[data-map-link]').click()
   await covers(page, 'team-a/shop-18')
+})
+
+test('400 cards: a zoom stays smooth', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/map', desktop, bigMap(400))
+  await still(page, 'team-a/shop-0/m1')
+  // Twice the time of a frame at 60 Hz, since a busy runner drops some.
+  const median = await page.locator('[data-map-canvas]').evaluate(async (c) => {
+    const b = c.getBoundingClientRect()
+    const took: number[] = []
+    let last = 0
+    for (let i = 0; i < 80; i++) {
+      const at = await new Promise<number>((r) => requestAnimationFrame(r))
+      if (last) took.push(at - last)
+      last = at
+      c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: i < 40 ? -60 : 60, clientX: b.x + b.width / 3, clientY: b.y + b.height / 3 }))
+    }
+    return took.sort((x, y) => x - y)[took.length >> 1]!
+  })
+  expect(median).toBeLessThan(34)
+})
+
+// The look (docs/specs/desk-live-map.spec.md, "The look").
+const looks = [{ width: 375, height: 812 }, { width: 1440, height: 900 }]
+for (const size of looks) {
+  for (const merged of [3, 40]) {
+    test(`a merged issue opens by a click and a key with its milestone in the window, ${merged} merged@${size.width}`, async ({ page, baseURL }) => {
+      await open(page, baseURL, '/map', size, busyMap(merged))
+      await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 8 } })
+      await expect.poll(() => at(page)).toBe(m14)
+      await covers(page, m14)
+      await still(page, m14)
+      // Every card in it is a target of 24 by 24 px or none at all, and no two
+      // of them overlap.
+      const links = await page.locator(`[data-map-card^="${m14}/i13"] [data-map-link]`).evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+      expect(links.length).toBeGreaterThanOrEqual(merged)
+      for (const l of links) expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(24)
+      for (const [i, a] of links.entries()) for (const b of links.slice(i + 1)) expect(a.x < b.right - 0.1 && b.x < a.right - 0.1 && a.y < b.bottom - 0.1 && b.y < a.bottom - 0.1).toBe(false)
+      const [first, last] = [`${m14}/i1300`, `${m14}/i${1300 + merged - 1}`]
+      // The camera flies there: the page is not loaded again.
+      await page.evaluate(() => void ((window as unknown as { __same: boolean }).__same = true))
+      await card(page, last).locator('[data-map-link]').click()
+      await expect.poll(() => at(page)).toBe(last)
+      await covers(page, last)
+      await expect(card(page, last)).toContainText('Open page')
+      expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true)
+      await page.keyboard.press('Escape')
+      await expect.poll(() => at(page)).toBe(m14)
+      await still(page, m14)
+      await card(page, first).locator('[data-map-link]').focus()
+      await page.keyboard.press('Enter')
+      await expect.poll(() => at(page)).toBe(first)
+      await covers(page, first)
+    })
+  }
+
+  test(`what is too small to hit is no target, and its milestone stands for it@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, '/map', size, busyMap(40))
+    await still(page, m14)
+    // On a phone the milestone nearly fills the window with the whole map.
+    if (size.width < 760) for (let i = 0; i < 3; i++) await page.keyboard.press('-')
+    await still(page, m14)
+    const line = card(page, `${m14}/i1300`)
+    await expect(line).toHaveAttribute('aria-hidden', 'true')
+    await expect(line.locator('a, button')).toHaveCount(0)
+    const b = (await line.boundingBox())!
+    expect(b.height).toBeLessThan(24)
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    await expect.poll(() => at(page)).toBe(m14)
+    for (const l of await page.locator('[data-map-card]:not([aria-hidden]) [data-map-link]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))) expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(23.9)
+  })
+
+  test(`a focused card that gets too small hands the focus to its milestone@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `/map?at=${m14}`, size, busyMap(40))
+    await still(page, m14)
+    await card(page, `${m14}/i1310`).locator('[data-map-link]').focus()
+    await page.keyboard.press('-')
+    await page.keyboard.press('-')
+    await page.keyboard.press('-')
+    await expect(card(page, m14).locator('[data-map-link]')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => at(page)).toBe(m14)
+  })
+
+  test(`the type has the same size at every zoom@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `/map?at=${m14}`, size, busyMap(3))
+    const sizes = () => page.locator(`[data-map-card="${m14}"], [data-map-card^="${m14}/i13"]`).evaluateAll((cards) => {
+      const px = new Set<string>()
+      for (const c of cards) {
+        const text = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+        while (text.nextNode()) if (text.currentNode.textContent?.trim()) px.add(getComputedStyle(text.currentNode.parentElement!).fontSize)
+      }
+      return [...px].map(parseFloat).sort((a, b) => a - b)
+    })
+    // Details, text and titles, 15 px on the closest step; one up on a phone.
+    const up = size.width < 760 ? 1 : 0
+    const known = [11, 12, 14, 15].map((v) => v + up)
+    await still(page, m14)
+    const far = await sizes()
+    await page.goto(`/map?at=${m14}/i1364`)
+    await covers(page, `${m14}/i1364`)
+    await still(page, `${m14}/i1364`)
+    const close = await sizes()
+    for (const px of [...far, ...close]) expect(known).toContain(px)
+    expect(far).toContain(11 + up)
+    expect(close).toContain(11 + up)
+  })
+
+  test(`a card is as high as what it says, in the middle of the window@${size.width}`, async ({ page, baseURL }) => {
+    const id = `${m14}/i1365`
+    await open(page, baseURL, `/map?at=${id}`, size, busyMap(3))
+    await covers(page, id)
+    await still(page, id)
+    const { below, top, bottom, free } = await card(page, id).evaluate((c) => {
+      const r = c.getBoundingClientRect()
+      const texts = [...c.querySelectorAll('[data-map-paper] *')].map((e) => e.getBoundingClientRect()).filter((x) => x.height && x.x < r.right)
+      const canvas = c.closest('[data-map-canvas]')!.getBoundingClientRect()
+      return { below: r.bottom - Math.max(...texts.map((x) => x.bottom)), top: r.y, bottom: r.bottom, free: canvas }
+    })
+    expect(below).toBeGreaterThan(4)
+    expect(below).toBeLessThan(20)
+    expect(top).toBeGreaterThan(free.y + 60)
+    expect(bottom).toBeLessThan(free.y + free.height)
+    // The lines end at the paper too, and a click below it is not on the card.
+    await page.mouse.click((await card(page, id).boundingBox())!.x + 30, bottom + 4)
+    await expect.poll(() => at(page)).not.toBe(id)
+  })
+
+  test(`an issue in view keeps its place, and gets the new one when you leave@${size.width}`, async ({ page, baseURL }) => {
+    const id = `${m14}/i1364`
+    const snapshot = busyMap(3)
+    await open(page, baseURL, `/map?at=${id}`, size, snapshot)
+    await covers(page, id)
+    const before = (await still(page, id))!
+    const one = snapshot.cards.find((c) => c.id === id)!
+    await change(page, {
+      cards: [
+        { ...one, state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 1721 } },
+        { ...snapshot.cards.find((c) => c.id === `${m14}/i1366`)!, id: `${m14}/i1399`, iid: 1399, title: 'Added meanwhile' },
+      ],
+    })
+    await expect(card(page, id)).toContainText('Merged')
+    const after = (await still(page, id))!
+    for (const k of ['x', 'y', 'width'] as const) expect(Math.abs(after[k] - before[k]), k).toBeLessThan(1)
+    await expect(card(page, `${m14}/i1399`)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await covers(page, m14)
+    await expect(card(page, `${m14}/i1399`)).toBeVisible()
+    await expect(card(page, id).locator('[data-form]')).toHaveAttribute('data-form', 'line')
+  })
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe on a milestone, an issue and an agent, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ colorScheme })
+      await open(page, baseURL, `/map?at=${m14}`, size, busyMap(40))
+      for (const id of [m14, `${m14}/i1364`, `${m14}/i1365`, `${m14}/i1364/agent`, `${m14}/r2`]) {
+        await page.goto(`/map?at=${id}`)
+        await covers(page, id)
+        await still(page, id)
+        expect(await a11yViolations(page), id).toEqual([])
+      }
+    })
+  }
+}
+
+test('turning a phone keeps the card in view', async ({ page, baseURL }) => {
+  const id = `${m14}/i1366`
+  await open(page, baseURL, `/map?at=${id}`, { width: 390, height: 844 }, busyMap(12))
+  await covers(page, id)
+  await still(page, id)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await covers(page, id)
+  expect(at(page)).toBe(id)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await covers(page, id)
+  expect(at(page)).toBe(id)
+})
+
+test('places kept by another version are laid out anew', async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('desk-map-wide', JSON.stringify({ columns: 3, slots: { cells: { 'team-a/shop/m14': 7 } } }))
+    localStorage.setItem('desk-map-tall', '{')
+  })
+  const problems = await open(page, baseURL, '/map', desktop)
+  await expect(card(page, m14)).toBeVisible()
+  expect(problems.pageErrors).toEqual([])
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('desk-map-wide')))!)).toMatchObject({ v: 2 })
+})
+
+test('no card comes and goes once the camera is still', async ({ page, baseURL }) => {
+  // Here the place of #1364 reaches into the window and its paper does not.
+  const id = `${m14}/i1300`
+  await open(page, baseURL, `/map?at=${id}`, { width: 768, height: 1024 }, busyMap(40))
+  await covers(page, id)
+  await still(page, id)
+  const changes = await page.locator('[data-map-canvas]').evaluate(async (c) => {
+    let n = 0
+    const seen = new MutationObserver((all) => (n += all.filter((m) => m.type === 'childList' && m.target === c).length))
+    seen.observe(c, { childList: true })
+    await new Promise((r) => setTimeout(r, 500))
+    seen.disconnect()
+    return n
+  })
+  expect(changes).toBe(0)
 })

@@ -1,0 +1,64 @@
+// What every card's face gets (MapCardView.vue), and what the faces share.
+import type { InjectionKey } from 'vue'
+import type { MapCard } from '../generated/views'
+import type { Step } from './camera'
+import type { CardText, Segment } from './describe'
+import type { Form } from './places'
+
+// Room is what a face was laid out for, in pixels; line is the height of a
+// line of the map's text. It changes at a step and when the zoom rests.
+export interface Room {
+  w: number
+  h: number
+  line: number
+}
+
+export interface Face {
+  card: MapCard
+  text: CardText
+  form: Form
+  step: Step
+  room: Room
+  now: number
+  // current: the card in the address.
+  current: boolean
+  // connected are the cards it has lines to, on the closest step.
+  connected: { word: string; cards: MapCard[] }[]
+  // agent works on this issue.
+  agent?: MapCard
+  // bar and head are a milestone's: its issues, and the height of its text.
+  bar?: Segment[]
+  head?: number
+  // next: the release that comes next.
+  next?: boolean
+}
+
+// closeUp: the card has room for its facts and its links. An issue in work, a
+// circle and a plan show them a step before the others, which are small beside
+// what one looks at.
+export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
+  (f.form !== 'release' || f.current) &&
+  f.step > (f.current || f.form === 'work' || f.form === 'agent' || f.form === 'plan' ? 2 : 3) && f.room.h >= f.room.line * 5.5
+
+// lines is how many lines of text fit in a height that keeps some pixels for
+// other things.
+export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h - taken) / room.line))
+
+// needsIn is how many buttons of what needs an owner fit in a card close up,
+// below its first row and its title.
+export const needsIn = (room: Room) => Math.min(3, Math.max(0, Math.floor((room.h - room.line * 6.5) / (room.line * 2))))
+
+// flyKey sends the camera to a card, also when the address names it already: a
+// second press on a button while the camera is on its way.
+export const flyKey = Symbol('fly') as InjectionKey<(id: string) => void>
+
+// plainClick: with a key held a click opens a tab or a window, and this one
+// stays.
+export const plainClick = (e: MouseEvent) => !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+
+// Papers tells the canvas how high the papers are, see MapPaper.vue.
+export interface Papers {
+  add: (el: HTMLElement, id: string) => void
+  drop: (el: HTMLElement, id: string) => void
+}
+export const papersKey = Symbol('papers') as InjectionKey<Papers>

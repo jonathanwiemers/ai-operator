@@ -1,0 +1,33 @@
+<script setup lang="ts">
+// A merge request on the live map: a small tile beside its milestone with its
+// number and its pipeline. What it says is all here: a header, a body and a
+// footer.
+import { computed } from 'vue'
+import { closeUp, lines, needsIn, type Face } from './face'
+import MapFacts from './MapFacts.vue'
+import MapHead from './MapHead.vue'
+import MapCardNeeds from './MapCardNeeds.vue'
+import MapPaper from './MapPaper.vue'
+
+const props = defineProps<Face>()
+const close = computed(() => closeUp(props))
+const needs = computed(() => props.card.needs ?? [])
+const rows = computed(() => lines(props.room, 12))
+</script>
+
+<template>
+  <MapPaper :id="card.id" :room="room" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : 'gap-y-0.5 px-2.5 py-1.5'">
+    <template #header><MapHead :face="{ card, text, step }" :links="close" :solid="!close && needs.length > 0" :bare="!close && rows > 1" /></template>
+    <template v-if="close">
+      <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
+      <span v-if="text.line" class="truncate text-map text-(--text-2)">{{ text.line }}</span>
+      <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
+    </template>
+    <template v-else>
+      <span v-if="rows > 1" class="truncate text-map-note">{{ needs.length ? 'Needs you' : text.word }}</span>
+      <span v-if="rows > 3" class="text-map text-(--text-2) [overflow-wrap:anywhere]" :class="rows > 4 ? 'line-clamp-2' : 'line-clamp-1'">{{ card.title }}</span>
+      <span v-if="rows > 5 && text.line" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
+    </template>
+    <template v-if="close" #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>
+  </MapPaper>
+</template>

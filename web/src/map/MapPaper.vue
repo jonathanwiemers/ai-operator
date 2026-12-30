@@ -1,0 +1,24 @@
+<script setup lang="ts">
+// The paper of a card on the live map: a header, a body and a footer. It is as
+// high as what it says, at most as high as the card's place, and tells the
+// canvas so (MapCanvas.vue): the edge, the lines and the click area end where
+// the paper does. It keeps the width it was laid out for while the zoom
+// changes. A line of text that does not fit whole is left out: it wraps into a
+// column nobody sees, so nothing one can click belongs into the body.
+import { inject, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { papersKey, type Room } from './face'
+
+const props = defineProps<{ id: string; room: Room }>()
+const papers = inject(papersKey)
+const el = useTemplateRef<HTMLElement>('el')
+onMounted(() => papers?.add(el.value!, props.id))
+onBeforeUnmount(() => papers?.drop(el.value!, props.id))
+</script>
+
+<template>
+  <div ref="el" class="absolute top-0 left-0 flex flex-col flex-wrap content-start gap-x-12 overflow-clip *:w-full *:shrink-0" :style="{ width: `${room.w}px`, maxHeight: `${room.h}px` }" data-map-paper>
+    <header class="flex min-w-0 items-center gap-2"><slot name="header" /></header>
+    <slot />
+    <footer v-if="$slots.footer" class="empty:hidden"><slot name="footer" /></footer>
+  </div>
+</template>

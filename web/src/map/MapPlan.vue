@@ -1,0 +1,28 @@
+<script setup lang="ts">
+// A plan on the live map: a sheet with a dashed edge, since it is no milestone
+// yet.
+import { computed } from 'vue'
+import { closeUp, lines, needsIn, type Face } from './face'
+import MapFacts from './MapFacts.vue'
+import MapHead from './MapHead.vue'
+import MapCardNeeds from './MapCardNeeds.vue'
+import MapPaper from './MapPaper.vue'
+
+const props = defineProps<Face>()
+const close = computed(() => closeUp(props))
+const needs = computed(() => props.card.needs ?? [])
+const rows = computed(() => lines(props.room, 12))
+</script>
+
+<template>
+  <MapPaper :id="card.id" :room="room" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : rows > 1 ? 'gap-y-0.5 px-2.5 py-2' : 'px-2.5'">
+    <template #header>
+      <MapHead v-if="rows > 1" :face="{ card, text, step }" :links="close" :solid="!close && needs.length > 0" />
+      <span v-else class="flex min-w-0 items-center text-map font-medium" :style="{ height: `${room.h}px` }"><span class="truncate">{{ card.title }}</span></span>
+    </template>
+    <span v-if="rows > 1" class="font-medium [overflow-wrap:anywhere]" :class="[rows > 3 ? 'line-clamp-2' : 'line-clamp-1', step > 3 ? 'text-map-lead' : close ? 'text-map-title' : 'text-map']">{{ card.title }}</span>
+    <MapCardNeeds v-if="close && needs.length" :needs="needs" :most="needsIn(room)" />
+    <span v-if="rows > 4" class="truncate text-map-note" :class="!(needs.length && !close) && 'text-(--text-2)'">{{ text.line }}</span>
+    <template v-if="close" #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>
+  </MapPaper>
+</template>

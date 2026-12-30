@@ -144,6 +144,61 @@ export function describe(c: MapCard, now: number): CardText {
   return out
 }
 
+// Mark is the sign of a card's state, one shape each, so the colour is never
+// the only thing that tells.
+export type Mark = 'needs' | 'run' | 'done' | 'fail' | 'pause' | 'off' | 'wait'
+
+export function markOf(c: MapCard, tone: Tone): Mark {
+  if (c.needs?.length) return 'needs'
+  if (tone === 'danger') return 'fail'
+  if (c.state === 'running') return 'run'
+  if (c.state === 'paused') return 'pause'
+  if (c.state !== 'done') return 'wait'
+  return c.issueInfo && c.issueInfo.state !== 'merged' ? 'off' : 'done'
+}
+
+// Segment is a part of a milestone's bar: n issues in one state.
+export interface Segment {
+  mark: Mark
+  n: number
+}
+
+// barOf is the bar of a milestone: a segment per issue, the merged ones first,
+// or one per state when there are too many to tell apart.
+export function barOf(issues: MapCard[], now: number): Segment[] {
+  const count = new Map<Mark, number>()
+  for (const c of issues) {
+    const m = markOf(c, describe(c, now).tone)
+    const mark = m === 'off' ? 'done' : m === 'pause' ? 'wait' : m
+    count.set(mark, (count.get(mark) ?? 0) + 1)
+  }
+  const order: Mark[] = ['done', 'run', 'needs', 'fail', 'wait']
+  return order.flatMap((mark) => {
+    const n = count.get(mark) ?? 0
+    return !n ? [] : issues.length > 40 ? [{ mark, n }] : Array.from({ length: n }, () => ({ mark, n: 1 }))
+  })
+}
+
+const segmentWords: Partial<Record<Mark, string>> = { done: 'merged', run: 'at work', needs: 'waiting for you', fail: 'stuck', wait: 'waiting' }
+
+// barWords says the same as a bar.
+export function barWords(bar: Segment[]): string {
+  const count = new Map<Mark, number>()
+  for (const s of bar) count.set(s.mark, (count.get(s.mark) ?? 0) + s.n)
+  return [...count].map(([mark, n]) => `${n} ${segmentWords[mark] ?? mark}`).join(' · ')
+}
+
+// workOf is what happens on an issue now, from the agent at work on it: its
+// step, or what it runs, and since when.
+export function workOf(agent: MapCard | undefined, now: number): { doing: string; time: string } {
+  const a = agent?.agentInfo
+  if (!a) return { doing: '', time: '' }
+  const act = a.activity
+  const doing = a.step || (act?.thinking ? 'Thinking' : act?.since ? `${act.tool ? `${act.tool}, ` : 'One command, '}for ${span(act.since, now)}` : '')
+  const again = a.restarts ? `restarted ${a.restarts === 1 ? 'once' : `${a.restarts} times`}` : ''
+  return { doing, time: [span(a.since, now), again].filter(Boolean).join(', ') }
+}
+
 const releaseWords: Partial<Record<string, string>> = { AlreadyReleased: 'Released', NotNeeded: 'Not needed', NotApplicable: 'Not applicable' }
 
 // pageOf is the Desk page of a card, where one can act on it today; null

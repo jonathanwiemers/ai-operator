@@ -1,0 +1,51 @@
+<script setup lang="ts">
+// An agent on the live map: a circle, since it goes when its run ends. Two
+// short arcs turn slowly around it: it works, and nobody knows how long it
+// will take, so they are no progress bar.
+import UButton from '@nuxt/ui/components/Button.vue'
+import { computed, defineAsyncComponent, inject } from 'vue'
+import { durationShort } from '../format'
+import { describe, markOf, workOf } from './describe'
+import { flyKey, plainClick, type Face } from './face'
+import MapLinks from './MapLinks.vue'
+import MapMark from './MapMark.vue'
+
+const MapCost = defineAsyncComponent(() => import('./MapCost.vue'))
+
+const props = defineProps<Face>()
+const mark = computed(() => markOf(props.card, props.text.tone))
+const since = computed(() => (props.card.agentInfo?.since ? durationShort(Math.max(0, (props.now - Date.parse(props.card.agentInfo.since)) / 1000)) : ''))
+const work = computed(() => workOf(props.card, props.now))
+const fly = inject(flyKey)
+const big = computed(() => props.step > 2)
+</script>
+
+<template>
+  <div class="absolute top-0 left-0" :style="{ width: `${room.w}px`, height: `${room.h}px` }">
+    <svg v-if="room.w > 34" class="absolute inset-0 size-full animate-spin [animation-duration:9s] motion-reduce:animate-none" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" viewBox="0 0 100 100" aria-hidden="true" data-map-ring>
+      <path d="M50 1.5A48.5 48.5 0 0 1 84.3 15.7M50 98.5A48.5 48.5 0 0 1 15.7 84.3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    </svg>
+    <div class="absolute inset-0 flex flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big ? 'gap-1.5 px-[14%]' : 'px-[9%]'">
+      <MapMark v-if="room.w < 62" :mark="mark" class="text-map" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" />
+      <template v-else>
+        <span class="flex max-w-full items-center gap-1 text-map-note" :class="big && 'text-(--text-2)'">
+          <MapMark v-if="mark !== 'run'" :mark="mark" class="text-(--tone-danger-fg)" />
+          <span class="truncate" :class="!big && 'font-medium'">{{ text.kind }}</span>
+          <span v-if="big && text.ref" class="font-mono">{{ text.ref }}</span>
+        </span>
+        <span v-if="big" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ card.title }}</span>
+        <span v-if="mark !== 'run' && step > 1" class="text-map-note font-medium text-(--tone-danger-fg)">{{ mark === 'needs' ? 'Needs you' : text.word }}</span>
+        <span v-if="step > 1 && work.doing" class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]"><template v-if="big"><span class="text-(--text)">Now:</span>{{ ' ' }}</template>{{ work.doing }}</span>
+        <span v-if="since" class="text-map-note text-(--text-2)">{{ big ? work.time : since }}</span>
+        <template v-if="big">
+          <span v-for="f in text.facts.filter((x) => x.label === 'Command')" :key="f.label" class="line-clamp-2 max-w-full font-mono text-map-note text-(--text-2) [overflow-wrap:anywhere]">{{ f.text }}</span>
+          <dl v-if="step > 3" class="m-0 flex items-baseline gap-1.5 text-map"><MapCost :card="card" /></dl>
+          <span v-if="step > 3 && connected.length" class="flex max-w-full flex-wrap justify-center gap-1.5" data-map-connected>
+            <UButton v-for="o in connected.flatMap((c) => c.cards).slice(0, 2)" :key="o.id" class="pointer-events-auto min-h-6 max-w-60" size="xs" color="neutral" variant="soft" :icon="describe(o, now).icon" :to="{ name: 'map', query: { at: o.id } }" :label="describe(o, now).ref || o.title" @click="plainClick($event) && fly?.(o.id)" :ui="{ label: 'truncate' }" />
+          </span>
+          <span class="flex gap-1.5"><MapLinks :card="card" :step="step" /></span>
+        </template>
+      </template>
+    </div>
+  </div>
+</template>

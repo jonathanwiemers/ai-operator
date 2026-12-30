@@ -1,16 +1,17 @@
 <script setup lang="ts">
-// The live map's canvas (docs/contributing/web-ui.md, "MapCanvas"): the cards
+// The live map's canvas (docs/contributing/web-ui.md, "Live map"): the cards
 // of a layout, the lines between them, and the camera. The wheel and two
 // fingers zoom, dragging moves, a click on a card flies to it. The page does
 // not scroll here. Every card is a link to /map?at=<id>, so a click, Enter, a
 // new tab and Back work as everywhere.
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import { clamp, faceScale, fit, flight, onScreen, openFrom, stepOf, visible, zoomAt, type Box, type Cam, type Flight, type View } from '../map/camera'
-import { inside, linesOf } from '../map/lines'
-import { connections } from '../map/describe'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { circleSize, clamp, fit, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
+import { clearOf, linesOf } from '../map/lines'
+import { barOf, connections, type Segment } from '../map/describe'
+import { flyKey, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
-import { headShare, isRound, type Layout, type Placed } from '../map/places'
-import type { MapLink } from '../generated/views'
+import { holdsCards, isRound, type Layout, type Placed } from '../map/places'
+import type { MapCard, MapLink } from '../generated/views'
 import { textEntry } from '../textEntry'
 
 const props = defineProps<{
@@ -35,13 +36,67 @@ const cam = shallowRef<Cam>({ x: 0, y: 0, s: 1 })
 const boxOf = (id: string | null): Box => (id && props.layout.placed.get(id)?.box) || props.layout.all
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
 
+// papers are the heights of the papers in the cards, in pixels (MapPaper.vue):
+// a card is only as high as what it says.
+const papers = shallowReactive(new Map<string, number>())
+const papersOf = new Map<Element, string>()
+const measure = new ResizeObserver((all) => {
+  for (const e of all) {
+    const id = papersOf.get(e.target)
+    // The edge of the card lies around its paper.
+    if (id) papers.set(id, e.borderBoxSize[0]!.blockSize + 2)
+  }
+  if (centring) centre()
+})
+provide(papersKey, {
+  add: (el, id) => {
+    papersOf.set(el, id)
+    measure.observe(el)
+  },
+  drop: (el, id) => {
+    papersOf.delete(el)
+    measure.unobserve(el)
+    if (![...papersOf.values()].includes(id)) papers.delete(id)
+  },
+})
+// drawn is what one sees of a card whose place is r in the window.
+function drawn(p: Placed, r: Box): Box {
+  if (isRound(p.card)) {
+    const d = Math.min(r.w, circleSize[p.form === 'agent' ? 'agent' : 'pipeline'])
+    return { x: r.x + (r.w - d) / 2, y: r.y + (r.h - d) / 2, w: d, h: d }
+  }
+  const h = papers.get(p.card.id)
+  return h === undefined || (h >= r.h && p.card.id !== lifted.value) ? r : { ...r, h }
+}
+// lifted is the card one reads, which may need more room than its place has:
+// among many others that is low. Its paper then lies over what is below it.
+const lifted = computed(() => {
+  const p = looking.value ? props.layout.placed.get(looking.value) : undefined
+  return p && !holds(p.card.id) && !isRound(p.card) ? p.card.id : null
+})
+const holds = (id: string) => holding.value.has(id)
+
+// camTo is the camera that shows a card, null for the whole map. A card that
+// holds no others is not made wider than one reads, and its paper is what
+// stands in the middle.
+function camTo(id: string | null): Cam {
+  const p = id ? props.layout.placed.get(id) : undefined
+  if (!p || holds(p.card.id)) return fit(boxOf(id), view.value)
+  const c = fit(p.box, view.value, readingWidth)
+  const r = onScreen(p.box, c, view.value)
+  return { ...c, y: c.y + (drawn(p, r).h - r.h) / 2 / c.s }
+}
+
 // looking is the card the window is on, also while the camera still flies there.
-let looking: string | null = null
+const looking = shallowRef<string | null>(null)
+// centring: the camera goes to looking, whose paper may still change its height
+// on the way.
+let centring = false
 // settled: the camera shows looking exactly, so a new size of the window keeps it.
 let settled = true
 
 // from is the time of the flight's first frame, 0 before it.
-let flying: { path: Flight; from: number } | null = null
+let flying: { path: Flight; from: number; to: Cam } | null = null
 let goal: { s: number; x: number; y: number } | null = null
 let frame = 0
 let last = 0
@@ -60,6 +115,7 @@ function step(at: number) {
     cam.value = flying.path.at(clamp(k, 0, 1))
     if (k >= 1) {
       flying = null
+      centring = false
       if (unseen && unseen === focused.value) reveal(unseen)
       unseen = null
     }
@@ -70,68 +126,121 @@ function step(at: number) {
     if (by === left) goal = null
     notice()
   }
-  if (flying || goal) {
+  if (slide.value) {
+    const { from, start } = slide.value
+    const k = start ? clamp((at - start) / 300, 0, 1) : 0
+    slide.value = k < 1 ? { from, start: start || at, k } : null
+  }
+  if (flying || goal || slide.value) {
     last = at
     frame = requestAnimationFrame(step)
-  }
+  } else rest()
+}
+
+// resting: the zoom stands still, so the texts are laid out for the room they
+// have now.
+const resting = ref(true)
+let restSoon = 0
+function rest() {
+  window.clearTimeout(restSoon)
+  restSoon = window.setTimeout(() => (resting.value = true), 80)
+}
+function stir() {
+  window.clearTimeout(restSoon)
+  resting.value = false
+}
+
+// slide moves the cards in a milestone from their old places to their new ones.
+const slide = shallowRef<{ from: Map<string, Box>; start: number; k: number } | null>(null)
+function placeOf(p: Placed): Box {
+  const was = slide.value?.from.get(p.card.id)
+  return was ? slid(was, p.box, slide.value!.k) : p.box
 }
 
 function fly(id: string | null, jump = false) {
-  looking = id
+  looking.value = id
   settled = true
   goal = null
-  const to = fit(boxOf(id), view.value)
+  const to = camTo(id)
+  centring = !!id && !holds(id)
   if (jump || calm.matches) {
     flying = null
     cam.value = to
+    resting.value = true
     return
   }
-  flying = { path: flight(cam.value, to, view.value.w), from: 0 }
+  stir()
+  flying = { path: flight(cam.value, to, view.value.w), from: 0, to }
   run()
+}
+provide(flyKey, (id) => fly(id))
+// centre goes on to the middle of the paper, once its height is known: a turn
+// of the flight, or at once without one.
+function centre() {
+  const to = camTo(looking.value)
+  if (!flying) {
+    centring = false
+    if (settled) cam.value = to
+    return
+  }
+  const [path, by, now] = [flying.path, to.y - flying.to.y, (last - flying.from) / flying.path.ms]
+  if (Math.abs(by) * to.s < 0.5 || !flying.from) return
+  const from = clamp(now, 0, 0.9)
+  flying.to = to
+  flying.path = {
+    ms: path.ms,
+    at: (k) => {
+      const c = path.at(k)
+      const e = clamp((k - from) / (1 - from), 0, 1)
+      return { ...c, y: c.y + by * e * e * (3 - 2 * e) }
+    },
+  }
 }
 
 // under is the deepest card at a point of the window that ok accepts.
-function under(x: number, y: number, ok: (r: Box) => boolean): Placed | null {
+function under(x: number, y: number, ok: (r: Box, p: Placed) => boolean): Placed | null {
   let best: Placed | null = null
   for (const p of props.layout.placed.values()) {
     if (best && p.depth <= best.depth) continue
     if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) continue
-    const r = onScreen(p.box, cam.value, view.value)
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && ok(r)) best = p
+    const r = drawn(p, onScreen(p.box, cam.value, view.value))
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && ok(r, p)) best = p
   }
   return best
 }
 
 // notice finds the card the window is on after a zoom or a drag: the deepest
-// one in the middle that takes most of it.
+// one in the middle that is most of the size one flies to.
 function notice() {
-  settled = false
+  settled = centring = false
   const v = view.value
   const w = v.w - v.left - v.right
   const h = v.h - v.top - v.bottom
-  const whole = cam.value.s < fit(props.layout.all, v).s * 1.03
-  const id = whole ? null : (under(v.left + w / 2, v.top + h / 2, (r) => r.w > w * 0.6 || r.h > h * 0.6)?.card.id ?? null)
-  if (id === looking) return
-  looking = id
+  const { s } = cam.value
+  const whole = s < fit(props.layout.all, v).s * 1.03
+  // An issue counts once its milestone does not fit any more, or as long as the
+  // window was on it.
+  const near = (p: Placed) => s > camTo(p.card.id).s * 0.6 && (!p.inside || p.card.id === looking.value || s > camTo(p.inside).s * 1.1)
+  const id = whole ? null : (under(v.left + w / 2, v.top + h / 2, (_, p) => near(p))?.card.id ?? null)
+  if (id === looking.value) return
+  looking.value = id
   emit('look')
 }
 
 // drift lets the card one zooms into come to the middle, so one need not aim.
 function drift(c: Cam, x: number, y: number, by: number): Cam {
   const v = view.value
-  let target: Box | null = null
+  let r: Box | null = null
   if (by > 0) {
     const p = under(x, y, (r) => r.w > v.w * 0.2)
-    if (p && c.s < fit(p.box, v).s * 1.1) target = p.box
-  } else if (c.s < fit(props.layout.all, v).s * 2) target = props.layout.all
-  if (!target) return c
-  const to = fit(target, v)
-  const r = onScreen(target, c, v)
+    if (p && c.s < camTo(p.card.id).s * 1.1) r = drawn(p, onScreen(p.box, c, v))
+  } else if (c.s < fit(props.layout.all, v).s * 2) r = onScreen(props.layout.all, c, v)
+  if (!r) return c
   const k = 1 - Math.exp(-2.4 * Math.abs(by))
   let dx = ((v.left - v.right) / 2 + v.w / 2 - r.x - r.w / 2) * k
   let dy = ((v.top - v.bottom) / 2 + v.h / 2 - r.y - r.h / 2) * k
   // The pointer stays on the card.
-  if (by > 0 && to.s > 0) {
+  if (by > 0) {
     dx = clamp(dx, x - r.x - r.w * 0.96, x - r.x - r.w * 0.04)
     dy = clamp(dy, y - r.y - r.h * 0.96, y - r.y - r.h * 0.04)
   }
@@ -142,13 +251,13 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
 function bounded(s: number, x: number, y: number): number {
   const v = view.value
   const p = under(x, y, (r) => r.w > 24)
-  const holds = !p || p.card.kind === 'milestone' || p.card.kind === 'queue'
-  const max = p ? fit(p.box, v).s * (holds ? 5 : 1.15) : fit(props.layout.all, v).s * 12
+  const max = p ? fit(p.box, v).s * (holdsCards(p.card) ? 5 : 1.15) : fit(props.layout.all, v).s * 12
   return clamp(s, fit(props.layout.all, v).s * 0.8, Math.max(max, cam.value.s))
 }
 
 function zoom(by: number, x = view.value.w / 2, y = view.value.h / 2) {
   flying = null
+  stir()
   goal = { s: bounded((goal?.s ?? cam.value.s) * Math.exp(by), x, y), x, y }
   run()
 }
@@ -162,12 +271,12 @@ function go(id: string | null) {
   emit('open', id)
 }
 // out goes one level up: from an issue to its milestone, else to the whole map.
-const out = () => go(looking ? (props.layout.placed.get(looking)?.inside ?? null) : null)
+const out = () => go(looking.value ? (props.layout.placed.get(looking.value)?.inside ?? null) : null)
 // follow keeps a card where it is in the window while its place changes from
 // was to now.
 function follow(was: Box, now: Box) {
-  if (was.x === now.x && was.y === now.y && was.w === now.w) return
-  if (flying) return fly(looking)
+  if (was.x === now.x && was.y === now.y && was.w === now.w && (!flying || was.h === now.h)) return
+  if (flying) return fly(looking.value)
   const k = now.w / was.w
   const c = cam.value
   cam.value = { x: now.x + (c.x - was.x) * k, y: now.y + (c.y - was.y) * k, s: c.s / k }
@@ -176,7 +285,9 @@ function follow(was: Box, now: Box) {
 // reveal moves the map so that a card the keyboard is on shows whole.
 function reveal(id: string) {
   const v = view.value
-  const r = onScreen(boxOf(id), cam.value, v)
+  const p = props.layout.placed.get(id)
+  if (!p) return
+  const r = drawn(p, onScreen(p.box, cam.value, v))
   const by = (at: number, size: number, from: number, to: number) => (size > to - from ? 0 : clamp(at, from, to - size) - at)
   const [dx, dy] = [by(r.x, r.w, v.left, v.w - v.right), by(r.y, r.h, v.top, v.h - v.bottom)]
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1) move(dx, dy)
@@ -226,6 +337,7 @@ function onMove(e: PointerEvent) {
   const d = Math.hypot(a.x - b.x, a.y - b.y)
   const r = stage.value!.getBoundingClientRect()
   const [x, y] = [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top]
+  if (spread) stir()
   if (spread) cam.value = zoomAt(cam.value, view.value, x, y, bounded((cam.value.s * d) / spread, x, y))
   spread = d
   moved = 99
@@ -235,6 +347,7 @@ function onUp(e: PointerEvent) {
   pointers.delete(e.pointerId)
   spread = 0
   if (!pointers.size) dragging.value = false
+  if (!resting.value && !frame) rest()
 }
 // The end of a drag is no click on the card below it.
 function onClickCapture(e: MouseEvent) {
@@ -255,28 +368,29 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === '-') zoom(-0.5)
   else if (e.key === '0') go(null)
   else if (e.key.startsWith('Arrow')) {
-    const from = focused.value ?? looking
+    const from = focused.value ?? looking.value
     const next = neighbour(from, e.key)
     if (!next) return
     stage.value?.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(next)}"] [data-map-link]`)?.focus({ preventScroll: true })
   } else return
   e.preventDefault()
 }
-// neighbour is the closest card in a key's direction. The issues of a
-// milestone count only once the window is on it.
+// neighbour is the closest card in a key's direction, those straight ahead
+// first. The issues of a milestone count only once the window is on it, and
+// from one of them the milestone around it does not.
 function neighbour(from: string | null, key: string): string | null {
-  const room = looking && (props.layout.placed.get(looking)?.inside ?? looking)
+  const room = looking.value && (props.layout.placed.get(looking.value)?.inside ?? looking.value)
   const here = from ? onScreen(boxOf(from), cam.value, view.value) : { x: 0, y: 0, w: 0, h: 0 }
-  const mid = (r: Box) => [r.x + r.w / 2, r.y + r.h / 2] as const
-  const [hx, hy] = mid(here)
+  const [hx, hy] = [here.x + here.w / 2, here.y + here.h / 2]
+  const around = from && props.layout.placed.get(from)?.inside
   let best: string | null = null
   let least = Infinity
   for (const s of shown.value) {
-    if (s.id === from || !s.step || (s.placed.inside && s.placed.inside !== room)) continue
-    const [x, y] = mid(s.r)
-    const [dx, dy] = [x - hx, y - hy]
+    if (s.id === from || s.id === around || s.small || !s.step || (s.placed.inside && s.placed.inside !== room)) continue
+    const { x, y, w, h } = s.r
+    const [dx, dy] = [x + w / 2 - hx, y + h / 2 - hy]
     const along = key === 'ArrowRight' ? dx : key === 'ArrowLeft' ? -dx : key === 'ArrowDown' ? dy : -dy
-    const off = Math.abs(key === 'ArrowRight' || key === 'ArrowLeft' ? dy : dx)
+    const off = key === 'ArrowRight' || key === 'ArrowLeft' ? Math.max(0, y - hy, hy - y - h) : Math.max(0, x - hx, hx - x - w)
     if (along <= 1 || off > along * 2) continue
     if (along + off * 2 < least) [best, least] = [s.id, along + off * 2]
   }
@@ -292,11 +406,13 @@ function idAt(e: Event): string | null {
 // and gets it back with the window.
 let unseen: string | null = null
 let left: string | null = null
+// handed got it from a card in it, see focusOn().
+let handed: string | null = null
 function onFocus(e: FocusEvent) {
   const id = idAt(e)
-  const back = id === left
+  const back = id === left || id === handed
   focused.value = id
-  left = null
+  left = handed = null
   if (!id || back || !(e.target as Element).matches(':focus-visible')) return
   if (flying) unseen = id
   else reveal(id)
@@ -309,16 +425,20 @@ function onHover(e: PointerEvent) {
   if (e.pointerType === 'mouse' && !dragging.value) hovered.value = idAt(e)
 }
 
-// order is the reading order of the cards: row by row, each with what is in it.
+// order is the reading order of the cards: row by row, each with what is in it,
+// which places.ts gives in the order one reads it.
 const order = computed(() => {
   const all = [...props.layout.placed.values()]
-  const byRow = (a: Placed, b: Placed) => Math.round((a.box.y - b.box.y) / (a.inside ? a.box.h / 2 : 90)) || a.box.x - b.box.x
-  const kids = new Map<string, Placed[]>()
-  for (const p of all) if (p.inside) kids.set(p.inside, [...(kids.get(p.inside) ?? []), p])
-  return all.filter((p) => !p.inside).sort(byRow).flatMap((p) => [p, ...(kids.get(p.card.id) ?? []).sort(byRow)])
+  const byRow = (a: Placed, b: Placed) => Math.round((a.box.y - b.box.y) / 90) || a.box.x - b.box.x
+  return all.filter((p) => !p.inside).sort(byRow).flatMap((p) => [p, ...(inner.value.get(p.card.id) ?? [])])
+})
+const inner = computed(() => {
+  const out = new Map<string, Placed[]>()
+  for (const p of props.layout.placed.values()) if (p.inside) out.set(p.inside, [...(out.get(p.inside) ?? []), p])
+  return out
 })
 // holding are the milestones and queues with their issues in them.
-const holding = computed(() => new Set([...props.layout.placed.values()].flatMap((p) => p.inside ?? [])))
+const holding = computed(() => new Set(inner.value.keys()))
 // marked are the cards around one that needs an owner.
 const marked = computed(() => {
   const out = new Set<string>()
@@ -327,51 +447,140 @@ const marked = computed(() => {
   }
   return out
 })
+// What a card says of others: a milestone's bar, the agent on an issue, the
+// release that comes next. They change with the map, not with the camera, so
+// that a card is drawn again only then.
+const bars = computed(() => new Map<string, Segment[]>([...props.layout.issues].map(([id, issues]) => [id, barOf(issues, props.now)])))
+const agents = computed(() => {
+  const out = new Map<string, MapCard>()
+  for (const l of props.links) {
+    const c = l.kind === 'on' ? props.layout.placed.get(l.from)?.card : undefined
+    if (c?.kind === 'agent') out.set(l.to, c)
+  }
+  return out
+})
+const next = computed(() => {
+  const out = new Set<string>()
+  for (const all of inner.value.values()) {
+    const first = all.filter((p) => p.card.kind === 'release' && p.card.state !== 'done').sort((a, b) => a.box.x - b.box.x)[0]
+    if (first) out.add(first.card.id)
+  }
+  return out
+})
+const linked = computed(() => {
+  void [props.links, props.layout]
+  return new Map<string, ReturnType<typeof connections>>()
+})
+const none: ReturnType<typeof connections> = []
+function connectedOf(id: string) {
+  const known = linked.value
+  if (!known.has(id)) known.set(id, connections(id, props.links, cardOf))
+  return known.get(id)!
+}
+
+// rooms are what the faces are laid out for: anew at another step, and when the
+// zoom rests, not while it changes.
+const rooms = new Map<string, Room & { step: Step; for: { w: number; h: number } }>()
+const line = ref(16)
+function roomOf(p: Placed, step: Step, r: Box): Room {
+  const id = p.card.id
+  const had = rooms.get(id)
+  // On a flight at once for its end, if it is the same step there.
+  const k = flying && !resting.value && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
+  const v = view.value
+  const least = id === lifted.value && step > 2 ? v.h - v.top - v.bottom : 3
+  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(Math.max(least, r.h * k)) - 2]
+  if (had && had.step === step && had.line === line.value && (!resting.value || (had.for.w === w && had.for.h === h))) return had
+  const most = isRound(p.card) ? drawn(p, { x: 0, y: 0, w, h }).w : Infinity
+  const room = { w: Math.min(w, most), h: Math.min(h, most), line: line.value, step, for: { w, h } }
+  rooms.set(id, room)
+  return room
+}
 
 const shown = computed(() => {
   const v = view.value
   if (!v.w) return []
-  return order.value.flatMap((p) => {
+  const all = order.value.flatMap((p) => {
+    const id = p.card.id
     if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) return []
-    const r = onScreen(p.box, cam.value, v)
-    if (!visible(r, v) || r.w < 3) return []
-    const s = stepOf(r.w)
-    const holds = holding.value.has(p.card.id)
+    const place = onScreen(placeOf(p), cam.value, v)
+    const r = drawn(p, place)
+    // Not by the paper alone: a card whose place is in the window and whose paper
+    // is not would go, lose the paper's height and come back, again and again.
+    if (!visible({ ...place, h: Math.max(place.h, r.h) }, v) || place.w < 3) return []
+    const step = stepOf(place.w)
     return {
-      id: p.card.id,
+      id,
       placed: p,
       r,
-      step: s,
-      style: {
-        transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`,
-        width: `${r.w.toFixed(1)}px`,
-        height: `${r.h.toFixed(1)}px`,
-        '--k': faceScale(s, r.w).toFixed(3),
-        '--head': holds && s > 1 ? String(headShare) : '1',
-      },
+      step,
+      room: roomOf(p, step, place),
+      // What is too small to hit is no target: the card around it stands for
+      // it. A card on its own keeps its link.
+      small: (r.w < target || r.h < target) && (!!p.inside || (isRound(p.card) || p.card.kind === 'mergeRequest')),
+      style: { transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`, width: `${r.w.toFixed(1)}px`, height: `${r.h.toFixed(1)}px` },
     }
   })
+  // What the card one reads lies over is no target either.
+  const up = all.find((s) => s.id === lifted.value)
+  if (up?.placed.inside) {
+    const a = up.r
+    for (const s of all) {
+      const b = s.r
+      if (s !== up && s.placed.inside === up.placed.inside && a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) s.small = true
+    }
+  }
+  return all
 })
+// The focus of a card that gets too small for it, or is covered, goes to the
+// card that stands for it.
+const lost = computed(() => {
+  const id = focused.value
+  const p = id ? props.layout.placed.get(id) : undefined
+  if (!id || !p) return null
+  const s = shown.value.find((x) => x.id === id)
+  if (s ? !s.small : !p.inside || boxOf(p.inside).w * cam.value.s >= openFrom) return null
+  return p.inside ?? p.card.parent ?? null
+})
+watch(lost, (id) => id && focusOn(id))
+// focusOn gives a card the focus, without moving the map.
+function focusOn(id: string) {
+  handed = id
+  stage.value?.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"] [data-map-link]`)?.focus({ preventScroll: true })
+}
+
 // open is the milestone the window is on or in: its thin lines show.
 const open = computed(() => {
   void cam.value
   const big = shown.value.filter((s) => (s.placed.card.kind === 'milestone' || s.placed.card.kind === 'queue') && s.r.w > view.value.w * 0.5)
   return big[0]?.id ?? null
 })
-function screenBox(id: string): Box | null {
-  const p = props.layout.placed.get(id)
-  return p ? onScreen(p.box, cam.value, view.value) : null
-}
-const lines = computed(() => linesOf(props.links, props.layout, screenBox, view.value, hovered.value ?? focused.value, open.value))
+const lines = computed(() => {
+  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, open.value, (id, r) => drawn(props.layout.placed.get(id)!, r))
+  const up = shown.value.find((s) => s.id === lifted.value)
+  return up ? clearOf(all, up.id, up.r) : all
+})
 const lineClass = {
-  owns: 'stroke-(--text-3) [stroke-linecap:round]',
-  on: 'stroke-(--tone-progress-fg) [stroke-dasharray:1_6] [stroke-linecap:round]',
-  belongs: 'stroke-(--text-3)',
-  waitsFor: 'stroke-(--border-strong)',
-  next: 'stroke-(--border-strong)',
-  companion: 'stroke-(--border-strong)',
+  owns: 'text-(--map-rest)',
+  on: 'text-(--tone-progress-fg) [stroke-dasharray:0.1_4.5] [stroke-linecap:round]',
+  belongs: 'text-(--map-rest)',
+  waitsFor: 'text-(--map-rest)',
+  next: 'text-(--map-rest)',
+  companion: 'text-(--map-rest)',
 }
-const lineWidth = { owns: 5, on: 2.5, belongs: 1.75, waitsFor: 1.25, next: 1.25, companion: 1.25 }
+const lineWidth = { owns: 1.5, on: 2, belongs: 1, waitsFor: 1, next: 1, companion: 1 }
+// dots is the grid behind the map, a point every so many units. It is one
+// layer that is moved and scaled, never drawn again: between 20 and 40 pixels
+// it takes the next finer or coarser grid.
+const dots = computed(() => {
+  const { w, h } = view.value
+  const { x, y, s } = cam.value
+  const every = 28 * s
+  const k = every / 28 / 2 ** Math.round(Math.log2(every / 28))
+  const unit = 28 * k
+  const at = (v: number) => ((v % unit) + unit) % unit - unit
+  return { width: `${w / 0.7 + 84}px`, height: `${h / 0.7 + 84}px`, transform: `translate3d(${at(w / 2 - x * s).toFixed(1)}px, ${at(h / 2 - y * s).toFixed(1)}px, 0) scale(${k.toFixed(4)})` }
+})
 
 // land goes to the card in the address, or to the one around it once it is
 // gone, and then the address follows.
@@ -384,7 +593,7 @@ function land(jump = false) {
 watch(
   () => props.asked,
   () => {
-    if (props.at !== looking) land()
+    if (props.at !== looking.value) land()
   },
 )
 // The first cards; a card that is gone or has another place while the window
@@ -394,8 +603,11 @@ watch(
   () => props.layout,
   (l, old) => {
     if (!old.placed.size && l.placed.size) return land(true)
-    const [was, now] = looking ? [old.placed.get(looking), l.placed.get(looking)] : []
-    if (looking && !now) {
+    // Another shape of the window: everything has another place.
+    if (l.tall !== old.tall) return fly(looking.value && l.placed.has(looking.value) ? looking.value : props.at, true)
+    startSlide(l, old)
+    const [was, now] = looking.value ? [old.placed.get(looking.value), l.placed.get(looking.value)] : []
+    if (looking.value && !now) {
       // With nothing else in the window, on to the card it belonged to.
       flying = goal = null
       const up = was?.card.parent ?? null
@@ -405,20 +617,43 @@ watch(
         emit('look')
       }
     } else if (was && now) follow(was.box, now.box)
-    else if (settled && !looking && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
-    if (focused.value && !l.placed.has(focused.value)) focused.value = null
+    else if (settled && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
+    if (focused.value && !l.placed.has(focused.value)) {
+      const up = old.placed.get(focused.value)?.card.parent
+      focused.value = null
+      if (up && l.placed.has(up)) focusOn(up)
+    }
+    for (const id of rooms.keys()) if (!l.placed.has(id)) rooms.delete(id)
     if (hovered.value && !l.placed.has(hovered.value)) hovered.value = null
   },
 )
+// startSlide lets the cards in a milestone go to their new places from where
+// they are now, seen from the milestone, which itself does not move.
+function startSlide(l: Layout, old: Layout) {
+  const from = new Map<string, Box>()
+  for (const [id, p] of l.placed) {
+    const was = old.placed.get(id)
+    const [m, wasM] = p.inside && was?.inside === p.inside ? [boxOf(p.inside), old.placed.get(p.inside)?.box] : []
+    if (!was || !m || !wasM) continue
+    const [at, k] = [placeOf(was), m.w / wasM.w]
+    const b = { x: m.x + (at.x - wasM.x) * k, y: m.y + (at.y - wasM.y) * k, w: at.w * k, h: at.h * k }
+    if (Math.abs(b.x - p.box.x) + Math.abs(b.y - p.box.y) + Math.abs(b.w - p.box.w) + Math.abs(b.h - p.box.h) > 0.5) from.set(id, b)
+  }
+  slide.value = from.size && !calm.matches ? { from, start: 0, k: 0 } : null
+  if (slide.value) run()
+}
 watch(view, (v, old) => {
   if (!v.w) return
-  if (!old.w || settled) fly(old.w ? looking : props.at, true)
+  if (!old.w || settled) fly(old.w ? looking.value : props.at, true)
 })
 
 let watcher: ResizeObserver | undefined
 onMounted(() => {
   const el = stage.value!
-  watcher = new ResizeObserver(() => (size.value = { w: el.clientWidth, h: el.clientHeight }))
+  watcher = new ResizeObserver(() => {
+    size.value = { w: el.clientWidth, h: el.clientHeight }
+    line.value = parseFloat(getComputedStyle(el).lineHeight) || 16
+  })
   watcher.observe(el)
   // Not passive: the page must not scroll or zoom.
   el.addEventListener('wheel', onWheel, { passive: false })
@@ -429,22 +664,23 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   watcher?.disconnect()
+  measure.disconnect()
+  window.clearTimeout(restSoon)
   cancelAnimationFrame(frame)
   window.removeEventListener('pointermove', onMove)
   window.removeEventListener('pointerup', onUp)
   window.removeEventListener('pointercancel', onUp)
   window.removeEventListener('keydown', onKey)
 })
-defineExpose({ go, looking: () => looking })
+defineExpose({ go, looking: () => looking.value })
 const cardOf = (id: string) => props.layout.placed.get(id)?.card
-const mine = (id: string) => !!hovered.value && inside(id, hovered.value, props.layout)
 </script>
 
 <template>
   <div
     ref="stage"
     data-map-canvas
-    class="relative isolate touch-none overflow-clip bg-(--surface-2) select-none **:touch-none"
+    class="relative isolate touch-none overflow-clip bg-(--surface-2) text-map select-none **:touch-none"
     :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
     @pointerdown="onDown"
     @pointerover="onHover"
@@ -455,29 +691,33 @@ const mine = (id: string) => !!hovered.value && inside(id, hovered.value, props.
     @click.self="out"
     @dragstart.prevent
   >
+    <div class="pointer-events-none absolute top-0 left-0 z-0 origin-top-left bg-[radial-gradient(circle_at_center,var(--map-dot)_1px,transparent_1.4px)] bg-size-[28px_28px] will-change-transform" :style="dots" aria-hidden="true" data-map-dots />
     <!-- A project's lines run below the cards, the others over a milestone and below its issues. -->
     <svg v-for="over in [false, true]" :key="String(over)" class="pointer-events-none absolute inset-0 size-full" :class="over ? 'z-3' : 'z-0'" aria-hidden="true">
       <g v-for="l in lines.filter((x) => (x.kind !== 'owns' && x.kind !== 'next') === over)" :key="l.key" :class="lineClass[l.kind]" :data-map-line="l.kind">
-        <path :d="l.path" fill="none" :stroke-width="lineWidth[l.kind] * (l.mine ? 1.5 : 1)" :stroke-dasharray="l.plan ? '2 9' : undefined" />
-        <path v-if="l.tip" :d="l.tip" fill="var(--border-strong)" stroke="none" />
+        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="lineWidth[l.kind] * (l.mine ? 1.5 : 1)" :stroke-dasharray="l.plan ? '4 4' : undefined" />
+        <circle :cx="l.points[0]![0]" :cy="l.points[0]![1]" r="2.5" fill="currentColor" stroke="none" />
+        <path v-if="l.tip" :d="l.tip" fill="currentColor" stroke="none" />
       </g>
     </svg>
-    <MapCardView
-      v-for="s in shown"
-      :key="s.id"
-      :card="s.placed.card"
-      :step="s.step"
-      :now="now"
-      :holds="holding.has(s.id)"
-      :round="isRound(s.placed.card)"
-      :connected="s.step === 4 ? connections(s.id, links, cardOf) : []"
-      :current="at === s.id"
-      :marked="marked.has(s.id)"
-      :hot="mine(s.id)"
-      :style="s.style"
-      :class="s.placed.depth ? 'z-5' : 'z-1'"
-      :data-map-card="s.id"
-      @open="fly"
-    />
+    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' || s.placed.form === 'pill' ? 'rounded-full' : 'rounded-lg']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
+      <MapCardView
+        :card="s.placed.card"
+        :form="s.placed.form"
+        :step="s.step"
+        :room="s.room"
+        :now="now"
+        :current="at === s.id"
+        :small="s.small"
+        :connected="s.step === 4 || (s.step === 3 && s.placed.form === 'work') ? connectedOf(s.id) : none"
+        :marked="marked.has(s.id)"
+        :hot="hovered === s.id"
+        :agent="agents.get(s.id)"
+        :bar="bars.get(s.id)"
+        :head="holding.has(s.id) ? layout.head : undefined"
+        :next="next.has(s.id)"
+        @open="fly"
+      />
+    </div>
   </div>
 </template>

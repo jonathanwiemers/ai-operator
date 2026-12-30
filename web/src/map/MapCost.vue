@@ -18,8 +18,8 @@ const cost = computed(() => costChip(data.value?.cost))
 </script>
 
 <template>
-  <div v-if="cost" data-map-cost>
-    <dt class="text-xs text-(--text-2)">Cost so far</dt>
-    <dd class="m-0">{{ cost }}</dd>
-  </div>
+  <template v-if="cost">
+    <dt class="text-map-note text-(--text-2)">Cost so far</dt>
+    <dd class="m-0" data-map-cost>{{ cost }}</dd>
+  </template>
 </template>

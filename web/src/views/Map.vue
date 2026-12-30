@@ -16,7 +16,7 @@ import { connections, describe, pageOf } from '../map/describe'
 import MapHealth from '../map/MapHealth.vue'
 import MapList from '../map/MapList.vue'
 import { nearest, needing } from '../map/mapStore'
-import { emptyMemory, place, type Layout, type Memory } from '../map/places'
+import { emptyLayout, memoryFrom, place, type Held, type Memory } from '../map/places'
 import { useMap } from '../map/useMap'
 import { textEntry } from '../textEntry'
 import MapCanvas from '../ui/MapCanvas.vue'
@@ -31,41 +31,61 @@ const { map, connected } = useMap()
 const cards = computed(() => map.value?.cards ?? [])
 const list = computed(() => route.query.view === 'list')
 
-// The places are kept in this browser, apart for an upright and a wide window.
+// The places are kept in this browser, apart for a window that is higher than
+// wide and one that is wider than high.
 const phone = window.matchMedia('(max-width: 759.98px)')
 const isPhone = ref(phone.matches)
 const onWidth = () => (isPhone.value = phone.matches)
 const page = useTemplateRef<HTMLElement>('page')
-const key = () => `desk-map-${isPhone.value ? 'phone' : 'wide'}`
+let tall = false
+let memory: Memory | null = null
+const key = () => `desk-map-${tall ? 'tall' : 'wide'}`
 function kept(): Memory {
   try {
-    const m = JSON.parse(localStorage.getItem(key()) ?? '') as Memory
-    if (typeof m.columns === 'number' && m.slots && typeof m.slots === 'object') return m
+    return memoryFrom(localStorage.getItem(key()))
   } catch {
-    // Nothing kept, or storage is blocked: a new layout.
+    // Storage is blocked: a new layout.
+    return memoryFrom(null)
   }
-  return emptyMemory()
 }
-let memory: Memory | null = null
-const layout = shallowRef<Layout>({ placed: new Map(), all: { x: 0, y: 0, w: 1000, h: 720 } })
-function lay() {
+// aspect of the map's window, width by height; the list's page has its own.
+function aspect(): number {
+  const el = list.value ? null : page.value
+  return (el?.clientWidth || window.innerWidth) / Math.max(1, el?.clientHeight || window.innerHeight)
+}
+const layout = shallowRef(emptyLayout())
+// lay gives every card its place. held is the milestone whose places stay, see
+// below.
+function lay(held: Held | null = null) {
   if (!map.value) return
+  const by = aspect()
+  if (by < 1 !== tall) {
+    tall = by < 1
+    memory = null
+  }
   const opening = !memory
   memory ??= kept()
-  const w = page.value?.clientWidth || window.innerWidth
-  const h = page.value?.clientHeight || window.innerHeight
-  layout.value = place(cards.value, map.value.links, memory, isPhone.value ? 0.6 : w / Math.max(1, h), opening)
+  // All phones held upright count as one shape, whatever their bars take.
+  layout.value = place(cards.value, map.value.links, memory, tall && isPhone.value ? 0.6 : by, opening, held)
   try {
     localStorage.setItem(key(), JSON.stringify(memory))
   } catch {
     // The places then last as long as the page.
   }
 }
-watch(map, lay)
-watch(isPhone, () => {
-  memory = null
-  lay()
+const canvas = useTemplateRef<InstanceType<typeof MapCanvas>>('canvas')
+// While a card in a milestone is in view, all places in that milestone stay;
+// the new ones come when the reader leaves it.
+const held = computed(() => {
+  const id = canvas.value?.looking()
+  return (id && layout.value.placed.get(id)?.inside) || null
 })
+watch([map, held], () => lay(held.value ? { id: held.value, was: layout.value } : null))
+watch(isPhone, () => lay())
+function onSize() {
+  if (aspect() < 1 !== tall) lay()
+}
+let watcher: ResizeObserver | undefined
 
 // at is the card in view; an address of a card that is gone leads to the
 // closest one around it.
@@ -77,7 +97,10 @@ const cardPage = computed(() => card.value && pageOf(card.value))
 const near = computed(() => (card.value ? connections(card.value.id, map.value?.links ?? [], (id) => layout.value.placed.get(id)?.card).flatMap((c) => c.cards).slice(0, 4) : []))
 const query = (id: string | null) => ({ at: id ?? undefined })
 const open = (id: string | null) => void (id !== asked.value && router.push({ query: query(id) }))
-const canvas = useTemplateRef<InstanceType<typeof MapCanvas>>('canvas')
+// One who asks for a card that has no place yet leaves the milestone in view.
+watch(asked, (id) => {
+  if (id && !layout.value.placed.has(id) && cards.value.some((c) => c.id === id)) lay()
+})
 
 // Zooming changes the address without a new entry for Back. It waits while a
 // sheet is open, which any navigation closes, and while another navigation is
@@ -86,9 +109,11 @@ const behind = ref(false)
 const going = ref(false)
 const free = computed(() => !sheetOpen.value && !going.value)
 let soon: number | undefined
+// A new address costs a frame, so it waits until the zoom rests a little.
 function look() {
   behind.value = true
-  catchUp()
+  window.clearTimeout(soon)
+  soon = window.setTimeout(catchUp, 80)
 }
 function catchUp() {
   if (!behind.value || !free.value) return
@@ -136,7 +161,7 @@ function nextNeed() {
   const i = waiting.value.findIndex((c) => c.id === at.value)
   const next = waiting.value[(i + 1) % waiting.value.length]
   if (!next) return
-  if (canvas.value) canvas.value.go(next.id)
+  if (canvas.value && layout.value.placed.has(next.id)) canvas.value.go(next.id)
   else open(next.id)
 }
 
@@ -150,12 +175,15 @@ function onKey(e: KeyboardEvent) {
   finding.value = true
 }
 onMounted(() => {
+  watcher = new ResizeObserver(onSize)
+  watcher.observe(page.value!)
   phone.addEventListener('change', onWidth)
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
   for (const stop of stops) stop()
   window.clearTimeout(soon)
+  watcher?.disconnect()
   phone.removeEventListener('change', onWidth)
   window.removeEventListener('keydown', onKey)
 })
@@ -217,8 +245,8 @@ const headerUi = computed(() => ({
           <span class="truncate">{{ text.kind }} {{ text.ref }}</span>
           <UButton v-if="cardPage" class="ms-auto min-h-11" size="sm" color="neutral" variant="outline" :to="cardPage" label="Open page" />
         </div>
-        <span class="line-clamp-2 font-semibold [overflow-wrap:anywhere]">{{ text.title }}</span>
-        <span class="line-clamp-1 text-meta text-(--text-2)">{{ text.line }}</span>
+        <span class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ text.title }}</span>
+        <span class="line-clamp-1 text-map text-(--text-2)">{{ text.line }}</span>
         <nav v-if="near.length" class="flex gap-2 overflow-hidden" aria-label="Connected cards">
           <UButton v-for="c in near" :key="c.id" class="min-h-11 min-w-0 flex-1" size="sm" color="neutral" variant="soft" :icon="describe(c, now).icon" :to="{ query: { at: c.id } }" :label="describe(c, now).ref || c.title" :ui="{ label: 'truncate' }" />
         </nav>

@@ -41,11 +41,11 @@ export function visible(r: Box, v: View): boolean {
 }
 
 // fit is the camera that shows b as large as the free part of the window
-// allows, in its middle.
-export function fit(b: Box, v: View): Cam {
+// allows, in its middle, but no wider than most pixels.
+export function fit(b: Box, v: View, most = Infinity): Cam {
   const w = Math.max(1, v.w - v.left - v.right)
   const h = Math.max(1, v.h - v.top - v.bottom)
-  const s = Math.min(w / b.w, h / b.h)
+  const s = Math.min(w / b.w, h / b.h, most / b.w)
   return { s, x: b.x + b.w / 2 - (v.left - v.right) / 2 / s, y: b.y + b.h / 2 - (v.top - v.bottom) / 2 / s }
 }
 
@@ -70,14 +70,18 @@ export function stepOf(width: number): Step {
 // openFrom is the width from which a card shows the cards inside it.
 export const openFrom = 150
 
-// faceScale is how much a face laid out at faceWidth is enlarged for a card of
-// this width: text grows with the card and is laid out again only at the next
-// step. The closest face stops growing and gets room instead.
-const faceWidths = [72, 96, 190, 410, 700]
-export function faceScale(step: Step, width: number): number {
-  const k = width / faceWidths[step]!
-  return step === 4 ? clamp(k, 0.9, 1.25) : k
-}
+// readingWidth is how wide a card gets when one flies to it, in pixels: its
+// type does not grow, so in a wide window more would be an empty sheet. It is
+// just enough for the closest step. A milestone, which holds other cards,
+// takes the whole window.
+export const readingWidth = 640
+
+// circleSize is how large a circle is drawn at most: its text does not grow.
+export const circleSize = { agent: 400, pipeline: 240 }
+
+// target is the least width and height of what takes a click or the focus, in
+// pixels (WCAG 2.2, 2.5.8).
+export const target = 24
 
 // Flight is the way from one camera to another in ms milliseconds; at gives
 // the camera at a share k of it.
@@ -120,4 +124,11 @@ export function flight(from: Cam, to: Cam, width: number): Flight {
       return { x: from.x + p.u * dx, y: from.y + p.u * dy, s: width / p.w }
     },
   }
+}
+
+// slid is the box on the way from a to b, at a share k of it.
+export function slid(a: Box, b: Box, k: number): Box {
+  const e = 1 - (1 - k) ** 3
+  const at = (x: number, y: number) => x + (y - x) * e
+  return { x: at(a.x, b.x), y: at(a.y, b.y), w: at(a.w, b.w), h: at(a.h, b.h) }
 }

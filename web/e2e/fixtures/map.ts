@@ -80,6 +80,48 @@ export const map: MapSnapshot = {
   problems: [],
 }
 
+// busyMap is a milestone in the middle of its work: merged issues, one with an
+// agent, its merge request and pipeline, three that wait, one of them for its
+// owner, and a release that is out, one that is next and one for later.
+export function busyMap(merged: number): MapSnapshot {
+  const titles = ['Keep the columns of a table', 'Load older rows while you scroll', 'Name every button for a screen reader', 'Say why a payment failed', 'Remember the last filter']
+  const running = `${m14}/i1364`
+  const mr = `${running}/mr1721`
+  const card = (iid: number, title: string, rest: Partial<MapCard>) => issue(iid, title, rest)
+  return {
+    cards: [
+      map.cards[0]!,
+      { ...map.cards[1]!, title: 'Phones first: every page works with one thumb', milestoneInfo: { state: 'running', merged, total: merged + 4 } },
+      ...Array.from({ length: merged }, (_, i) =>
+        card(1300 + i, titles[i % titles.length]!, { state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 1650 + i, mergedAt: ago(4000 - i * 60) } }),
+      ),
+      card(1364, 'Fly to the card a link names', { state: 'running', issueInfo: { state: 'active', stage: 'working', task: refunds.name } }),
+      card(1365, 'Which currency do refunds use?', { state: 'failed', needs: [{ ...inbox.items[0]!, issueIID: 1365, title: 'Refund in the order currency or in euros?', key: 'q' }], issueInfo: { state: 'active', stage: 'needs-input', task: refunds.name } }),
+      card(1366, 'Swipe between the tabs of a milestone', { issueInfo: { state: 'pending', waitsFor: [1364] } }),
+      card(1367, 'Explain the new gestures in the guide', { issueInfo: { state: 'pending', waitsFor: [1366] } }),
+      { ...shop, id: `${m14}/r1`, kind: 'release', parent: m14, milestoneIID: 14, iid: 1, title: '2026.12.96', state: 'done', releaseInfo: { state: 'Released', version: '2026.12.96', afterIssue: 1300 } },
+      { ...shop, id: `${m14}/r2`, kind: 'release', parent: m14, milestoneIID: 14, iid: 2, title: 'Release 2', state: 'waiting', releaseInfo: { state: 'Planned', afterIssue: 1364, why: 'The first part is useful alone' } },
+      { ...shop, id: `${m14}/r3`, kind: 'release', parent: m14, milestoneIID: 14, iid: 3, title: 'Release 3', state: 'waiting', releaseInfo: { state: 'Planned', afterIssue: 1367 } },
+      { ...agentCard, id: `${running}/agent`, iid: 1364, title: 'Fly to the card a link names', agentInfo: { ...agentCard.agentInfo!, since: ago(38), step: 'Runs the browser checks', restarts: 1 } },
+      { ...shop, id: mr, kind: 'mergeRequest', parent: m14, milestoneIID: 14, iid: 1721, title: 'Fly to the card a link names', state: 'running', url: `${gitlab}/-/merge_requests/1721`, mergeInfo: { ci: 'Running' } },
+      { ...shop, id: `${mr}/p1`, kind: 'pipeline', parent: m14, milestoneIID: 14, iid: 1, title: 'Pipeline', state: 'running', url: `${gitlab}/-/pipelines/1` },
+      ...map.cards.filter((c) => ['team-a/shop/m15', 'team-a/shop/plan-loyalty', 'team-a/docs'].includes(c.id)),
+    ],
+    links: [
+      ...map.links.filter((l) => l.kind === 'owns' || l.kind === 'next'),
+      { from: `${running}/agent`, to: running, kind: 'on' },
+      { from: mr, to: running, kind: 'belongs' },
+      { from: `${mr}/p1`, to: mr, kind: 'on' },
+      { from: `${m14}/i1366`, to: running, kind: 'waitsFor' },
+      { from: `${m14}/i1367`, to: `${m14}/i1366`, kind: 'waitsFor' },
+      { from: `${m14}/r1`, to: `${m14}/i1300`, kind: 'waitsFor' },
+      { from: `${m14}/r2`, to: running, kind: 'waitsFor' },
+      { from: `${m14}/r3`, to: `${m14}/i1367`, kind: 'waitsFor' },
+    ],
+    problems: [],
+  }
+}
+
 // mapStream is the answer of /api/v1/map/events: the whole map, then the end.
 export const mapStream = `retry: 3600000\n\nevent: map\ndata: ${JSON.stringify(map)}\n\n`
 
