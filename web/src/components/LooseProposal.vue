@@ -7,11 +7,12 @@ import { useCommandSend } from '../useCommandSend'
 // Reject for the queue's owners (take), and what became of the answer. Each row
 // follows its own command, so two proposals keep their errors apart. An answered
 // proposal leaves the list with the reload (sent); when it stays, the operator
-// refused and its reply says why. The reply is untrusted: text.
-const props = defineProps<{ namespace: string; name: string; pilot?: string; proposal: number; take: boolean }>()
+// refused and its reply says why. The reply is untrusted: text. postedAt tells
+// it from the proposal of that number of an earlier pilot task.
+const props = defineProps<{ namespace: string; name: string; pilot?: string; proposal: number; postedAt?: string; take: boolean }>()
 const emit = defineEmits<{ sent: [] }>()
 
-const { sending, error, sent, answer, send } = useCommandSend(() => props, `proposal:${props.namespace}/${props.pilot}/P${props.proposal}`)
+const { sending, error, sent, answer, send } = useCommandSend(() => props, `proposal:${props.namespace}/${props.pilot}/P${props.proposal}@${props.postedAt}`)
 const pending = computed(() => !!sending.value || (!!sent.value && !error.value && answer.value.state === 'pending'))
 const failure = computed(() => error.value || (answer.value.state === 'failed' ? answer.value.reason : ''))
 const reply = computed(() => (answer.value.state === 'answered' ? answer.value.text || 'The operator answered.' : ''))

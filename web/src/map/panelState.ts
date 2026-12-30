@@ -27,7 +27,9 @@ export interface PanelState {
   talk: Ref<boolean>
   // answers are the boxes of the questions shown.
   answers: Set<string>
+  // focus is where the focus was, prompt the question it was in.
   focus: Place
+  prompt: string
 }
 export const newPanelState = (): PanelState => ({
   opened: null,
@@ -38,6 +40,7 @@ export const newPanelState = (): PanelState => ({
   talk: ref(false),
   answers: shallowReactive(new Set<string>()),
   focus: '',
+  prompt: '',
 })
 
 // What the cards sent from the panel (AnswerHost), as long as the page.

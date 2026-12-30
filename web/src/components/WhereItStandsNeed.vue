@@ -15,8 +15,9 @@ import RelTime from './RelTime.vue'
 // WhereItStandsNeed is one need of the Where it stands card with its
 // remedies: the pause or hold through PauseCard, the open questions through
 // PromptCard, a proposal with Accept and Reject (D945-P3). The cards are
-// unanchored: the problem thread keeps the #prompt- anchors.
-const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; need: Need }>()
+// unanchored: the problem thread keeps the #prompt- anchors. A new pause
+// (since, where it is known) or hold gets a new card.
+const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; need: Need; since?: string }>()
 
 // Accept and Reject send the pilot task the chat command the chat's buttons
 // did; only owners with the chat grant get them.
@@ -46,8 +47,8 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
 
 <template>
   <div v-if="need.kind === 'problem'" class="grid min-w-0 gap-2.5" :data-need="need.key">
-    <PauseCard v-if="need.problem.paused" :namespace="namespace" :name="name" :milestone="milestone" unanchored />
-    <PauseCard v-else-if="need.problem.hold" :namespace="namespace" :name="name" :milestone="milestone" :hold="need.problem.hold" unanchored />
+    <PauseCard v-if="need.problem.paused" :key="`pause-${since}`" :since="since" :namespace="namespace" :name="name" :milestone="milestone" unanchored />
+    <PauseCard v-else-if="need.problem.hold" :key="`hold-${need.problem.hold.since}`" :namespace="namespace" :name="name" :milestone="milestone" :hold="need.problem.hold" unanchored />
     <PromptCard v-for="q in need.problem.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" unanchored />
   </div>
   <div v-else class="grid min-w-0 gap-2 text-meta" :data-need="need.key" :data-proposal="need.proposal.id">

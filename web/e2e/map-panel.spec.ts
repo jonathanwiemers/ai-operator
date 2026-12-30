@@ -343,7 +343,7 @@ test('the reader changes only while nobody writes', async ({ page, baseURL }) =>
   await expect(to(page)).not.toContainText('#283')
 })
 
-test('the second message of the same text goes out with its number left out', async ({ page, baseURL }) => {
+test('the same text sent with the number and then without it is two messages', async ({ page, baseURL }) => {
   const s = server()
   await start(page, baseURL, `/map?at=${id(283)}`, desktop, s)
   await press(page, 't')
@@ -854,5 +854,213 @@ for (const size of widths) {
     await live(page, 'task')
     await expect(panel(page)).toContainText('!47 is dismissed from the Inbox.')
     await expect(dismiss).toBeEnabled()
+  })
+}
+
+// The same thing can need the owner again hours later. What was sent for the
+// first one, and why it failed, is not of the second.
+const problem421 = loosePilot.reports.find((r) => r.issueIID === 421)!
+const problemOf = (iid: number, over = {}) => {
+  const { summary } = problem421.report!
+  const says = { ...summary!, what: `#${iid} runs into its limit.`, fixes: [{ text: `Resume #${iid}`, command: `/agent resume #${iid}` }] }
+  return { ...problem421, issueIID: iid, section: 'needsYou' as const, prompts: [], report: { ...problem421.report!, summary: says }, ...over }
+}
+const queueWith = (...reports: ReturnType<typeof problemOf>[]): Answers => ({ [`${shop}/loose-issues`]: { ...loosePilot, queueTask: 'shop-loose', take: true, prompts: [], proposals: [], reports } })
+const { autopilot } = paymentsMilestone
+const hold284 = autopilot!.holds.find((h) => h.iid === 284)!
+const chats: MilestoneView['permissions'] = { ...paymentsMilestone.permissions!, chat: true, merge: true }
+const heldAt = (since: string) => milestoneAs(chats, { prompts: [], autopilot: { ...autopilot!, phase: 'Running', holds: [{ ...hold284, since }] } })
+const pausedAll = milestoneAs(chats, { prompts: [], autopilot: { ...autopilot!, holds: [], pauseKind: undefined, pausedFor: undefined, pauseIssue: undefined, pausedReason: 'Nothing moves.', report: undefined, exits: undefined } })
+const proposalAt = (postedAt: string) => milestoneAs(chats, { pilot: { ...paymentsMilestone.pilot!, proposals: [{ id: 7, summary: 'Split #283', postedAt }] } })
+const askedAt = (postedAt: string): Answers => ({ [`${shop}/tasks/shop-281-implement`]: { ...refundsResponse, prompts: refundsResponse.prompts!.map((p) => ({ ...p, postedAt })) } })
+const [first, later] = [ago(300), ago(2)]
+const again = [
+  { what: 'a hold', cardID: id(284), need: (since: string) => item({ kind: 'problem', issueIID: 284, hold: true, pausedSince: since }), gets: heldAt, button: /^Resume/ },
+  { what: 'a pause', cardID: m14, need: (since: string) => item({ kind: 'pause', pausedSince: since }), gets: () => pausedAll, button: /^Resume/ },
+  { what: 'a question', cardID: id(281), need: () => question, gets: askedAt, button: 'Split across captures' },
+  { what: 'a proposal', cardID: m14, need: () => item({ kind: 'proposal', proposalID: 7 }), gets: proposalAt, button: 'Accept' },
+  { what: 'a problem of the queue', cardID: 'team-a/shop/queue', need: () => item({ kind: 'problem', queue: true, issueIID: 421, milestoneIID: 0 }), gets: (openedAt: string) => queueWith(problemOf(421, { openedAt })), button: /Resume #421/ },
+]
+for (const { what, cardID, need, gets, button } of again) {
+  for (const gone of [true, false]) {
+    test(`${what} that comes again ${gone ? 'later' : 'at once'} is a new one after a lost reply`, async ({ page, baseURL }) => {
+      const s = server(gets(first))
+      s.on = (_p, r) => r.abort()
+      const snap = snapshot({ [cardID]: [need(first)] }, [{ ...queue, needs: cardID === queue.id ? [need(first)] : undefined }])
+      await start(page, baseURL, `/map?at=${cardID}`, wide, s, snap)
+      const own = snap.cards.find((c) => c.id === cardID)!
+      await page.locator('[data-map-needs]').click()
+      const [block, sender] = [panel(page).locator('[data-map-need]'), panel(page).getByRole('button', { name: button }).first()]
+      await sender.click()
+      await expect(block.getByText('Failed to fetch')).toBeVisible()
+      if (gone) {
+        await change(page, { cards: [{ ...own, needs: undefined }] })
+        await expect(panel(page).locator('[data-map-settled]')).toBeVisible()
+      }
+      Object.assign(s.gets, gets(later))
+      await change(page, { cards: [{ ...own, needs: [need(later)] }] })
+      await live(page, 'task')
+      await live(page, 'project')
+      await expect(sender).toBeEnabled()
+      await expect(block.getByText('Failed to fetch')).toHaveCount(0)
+      s.on = null
+      await sender.click()
+      await expect.poll(() => s.posts.length).toBe(2)
+      const [a, b] = s.posts.map((p) => p.body as { clientKey: string; body: string })
+      expect(b!.body).toBe(a!.body)
+      expect(b!.clientKey).not.toBe(a!.clientKey)
+    })
+  }
+}
+
+test('a Resume whose reply was lost goes again as the same message', async ({ page, baseURL }) => {
+  const s = server(heldAt(first))
+  s.on = (_p, r) => r.abort()
+  await start(page, baseURL, `/map?at=${id(284)}`, wide, s, snapshot({ [id(284)]: [again[0]!.need(first)] }))
+  await page.locator('[data-map-needs]').click()
+  const resume = panel(page).getByRole('button', { name: /^Resume/ }).first()
+  await resume.click()
+  await expect(panel(page).getByRole('alert')).toBeVisible()
+  await press(page, 'Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await page.locator('[data-map-needs]').click()
+  await resume.click()
+  await expect.poll(() => s.posts.length).toBe(2)
+  expect(s.posts[1]!.body).toEqual(s.posts[0]!.body)
+})
+
+test('a merge request that waits again after a Dismiss can be dismissed again', async ({ page, baseURL }) => {
+  const s = server({ [`${shop}/tasks/shop-dependencies/chat`]: { messages: [] } })
+  const need = (since: string) => item({ kind: 'dependency', mr: 47, task: 'shop-dependencies', title: 'Update dependency react to v20', milestoneIID: 0, at: since })
+  await start(page, baseURL, '/map?at=team-a/shop', wide, s, snapshot({ 'team-a/shop': [need(first)] }))
+  const dismiss = panel(page).getByRole('button', { name: 'Dismiss Renovate !47' })
+  await page.locator('[data-map-needs]').click()
+  await dismiss.click()
+  await expect(panel(page)).toContainText('Waiting for the operator…')
+  await expect(dismiss).toBeDisabled()
+  await change(page, { cards: [{ ...map.cards.find((c) => c.id === 'team-a/shop')!, needs: [need(later)] }] })
+  await expect(dismiss).toBeEnabled()
+  await expect(panel(page)).not.toContainText('Waiting for the operator…')
+})
+
+test('two issues of the queue: each waits for its own command', async ({ page, baseURL }) => {
+  const s = server(queueWith(problemOf(421), problemOf(46)))
+  const needs = [421, 46].map((iid) => item({ kind: 'problem', queue: true, issueIID: iid, milestoneIID: 0 }))
+  await start(page, baseURL, '/map?at=team-a/shop/queue', wide, s, snapshot({}, [{ ...queue, needs }]))
+  await page.locator('[data-map-needs]').click()
+  const row = (iid: number) => panel(page).locator(`[data-map-need="queue-${iid}"]`)
+  // It says … while its command is on its way.
+  const resume = (iid: number) => row(iid).getByRole('button', { name: new RegExp(`Resume #${iid}|…`) })
+  await resume(421).click()
+  await expect(row(421)).toContainText('Waiting for the operator…')
+  await expect(resume(421)).toBeDisabled()
+  await expect(row(46)).not.toContainText('Waiting for the operator…')
+  await resume(46).click()
+  await expect(row(46)).toContainText('Waiting for the operator…')
+  await expect(resume(46)).toBeDisabled()
+  expect(bodies(s).map((b) => JSON.parse(b))).toEqual([421, 46].map((issue) => ({ cmd: 'resume', issue })))
+  // The answers find their rows.
+  s.gets[`${shop}/tasks/shop-loose/chat`] = { messages: [{ id: 9001, at: ago(0), role: 'user', kind: 'command', body: '{}', state: 'failed', reason: 'The operator refused it.' }] }
+  await live(page, 'task')
+  await expect(row(421)).toContainText('The operator refused it.')
+  await expect(resume(421)).toBeEnabled()
+  await expect(row(46)).toContainText('Waiting for the operator…')
+})
+
+for (const how of ['late', 'after a failure'] as const) {
+  test(`the panel waits for who is signed in, known ${how}, and has the text`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, `/map?at=${id(283)}`, wide, s)
+    await press(page, 't')
+    await box(page).fill('Half a thought')
+    let release = () => {}
+    const slow = new Promise<void>((r) => (release = r))
+    let asks = 0
+    await page.route('**/api/v1/me', async (r) => {
+      if (how === 'late') await slow
+      else if (!asks++) return r.fulfill({ status: 500, json: { error: 'no database' } })
+      return r.fallback()
+    })
+    await page.goto(`/map?at=${id(283)}&talk=1`)
+    const loading = page.locator('[data-map-panel-loading]')
+    await expect(loading).toBeVisible()
+    await expect(panel(page)).toHaveCount(0)
+    const [frame, header] = [page.getByRole('region', { name: 'Act on the card' }), await loading.boundingBox()]
+    const before = await frame.boundingBox()
+    // T asks for the text box of the same card.
+    await press(page, 't')
+    release()
+    await shows(page, id(283))
+    await expect(box(page)).toHaveValue('Half a thought')
+    await expect(box(page)).toBeFocused()
+    await expect(loading).toHaveCount(0)
+    expect(await frame.boundingBox()).toEqual(before)
+    expect((await panel(page).locator('header').boundingBox())!.height).toBe(header!.height)
+    await box(page).fill('A whole thought')
+    await page.reload()
+    await press(page, 't')
+    await expect(box(page)).toHaveValue('A whole thought')
+  })
+}
+
+test('the sheet can be closed before it is known who is signed in', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${id(283)}`, narrow, server())
+  await page.route('**/api/v1/me', () => {})
+  await page.goto(`/map?at=${id(283)}&talk=1`)
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('Loading…')).toBeFocused()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(sheet).toHaveCount(0)
+})
+
+test('with a text in both boxes the focus goes to the answer', async ({ page, baseURL }) => {
+  const ask = refundsResponse.prompts![0]!
+  const two = ['p-281-1', 'p-281-2'].map((p) => ({ ...ask, id: p }))
+  const s = server({ [`${shop}/tasks/shop-281-implement`]: { ...refundsResponse, prompts: two } })
+  await start(page, baseURL, `/map?at=${id(281)}`, wide, s, snapshot({ [id(281)]: two.map((p) => ({ ...question, key: p.id, promptID: p.id })) }))
+  await press(page, 't')
+  await expect(answer(page).first()).toBeFocused()
+  await instead(page).click()
+  await box(page).fill('A word to the pilot')
+  await answer(page).nth(1).fill('Split them')
+  for (const size of [narrow, wide]) {
+    await page.setViewportSize(size)
+    await expect(page.getByRole('dialog')).toHaveCount(size === narrow ? 1 : 0)
+    await expect(answer(page).nth(1)).toBeFocused()
+    await expect(answer(page).nth(1)).toHaveValue('Split them')
+    await expect(box(page)).toHaveValue('A word to the pilot')
+  }
+  await panel(page).getByRole('button', { name: 'Close' }).focus()
+  await press(page, 't')
+  await expect(answer(page).first()).toBeFocused()
+  await press(page, 'Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await press(page, 't')
+  await expect(box(page)).toHaveValue('A word to the pilot')
+  await expect(answer(page).first()).toBeFocused()
+  // One who was in the text box stays there.
+  await box(page).focus()
+  await page.setViewportSize(narrow)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(box(page)).toBeFocused()
+})
+
+for (const goes of ['the choice', 'the text box'] as const) {
+  test(`${goes} goes while the menu of To: is open: the panel follows the map again`, async ({ page, baseURL }) => {
+    const s = server(askedAt(first))
+    await start(page, baseURL, `/map?at=${id(282)}`, wide, s, snapshot({}))
+    await press(page, 't')
+    await to(page).getByRole('combobox').click()
+    await page.getByRole('option', { name: 'Pilot of %14' }).click()
+    await expect(to(page)).toContainText('Pilot of %14')
+    await to(page).getByRole('combobox').click()
+    await expect(page.getByRole('option').first()).toBeVisible()
+    if (goes === 'the choice') await change(page, { gone: [agent.id] })
+    else await change(page, { cards: [{ ...map.cards.find((c) => c.id === id(282))!, needs: [question] }] })
+    await expect(to(page).getByRole('combobox')).toHaveCount(0)
+    await expect(page.getByRole('option')).toHaveCount(0)
+    await zoomOut(page)
+    await expect.poll(() => at(page)).not.toBe(id(282))
+    await expect(panel(page)).not.toHaveAttribute('data-map-panel-card', id(282))
   })
 }

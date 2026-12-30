@@ -65,7 +65,8 @@ import { resumeLabel, resumeRefusal } from '../resumeLabel'
 // ways to act are folded under "Step in yourself", since nobody has to.
 // unanchored: a copy shown beside the problem thread (Where it stands); its
 // question card leaves the #prompt- anchor to the thread's.
-const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean; told?: boolean; unanchored?: boolean }>()
+// since: when the pause began, for an AnswerHost.
+const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; hold?: HoldView; noReason?: boolean; facts?: Facts; noStatus?: boolean; told?: boolean; unanchored?: boolean; since?: string }>()
 // answer: a way out or the pause prompt's answer on its way (the problem
 // thread shows it as the owner's message, Decision 8).
 const emit = defineEmits<{ answer: [e: AnswerEvent] }>()
@@ -216,9 +217,10 @@ const commandsHidden = computed(
       way.value.remedies.some((r) => r.kind === 'command' && deskCommand(r.command))),
 )
 
-// Sending: one command at a time; the card follows the last one sent.
+// Sending: one command at a time; the card follows the last one sent. A later
+// pause of the same issue is another one, so when it began is in the key.
 const state = useSendState<{ id: number; task: string; label: string }, PauseActionID | null>(
-  `pause:${props.namespace}/${props.name}/${props.milestone.spec.name}/${props.hold ? 'hold' : 'pause'}-${issue.value}`,
+  `pause:${props.namespace}/${props.name}/${props.milestone.spec.name}/${props.hold ? 'hold' : 'pause'}-${issue.value}@${props.hold ? props.hold.since : props.since}`,
   null,
 )
 const { sending, error: postError, sent, answer } = state

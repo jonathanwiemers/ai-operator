@@ -12,11 +12,12 @@ import { useCommandSend } from '../useCommandSend'
 // The operator records it and the Inbox reloads on the task's change; a
 // refusal (not an owner) shows the server's text. With an AnswerHost (the live
 // map's panel) it waits for the operator's answer in the chat of task, the
-// Dependencies task, before it can be sent again.
+// Dependencies task, before it can be sent again. at is since when the merge
+// request waits: one that waits again after a Dismiss is a new item.
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ namespace: string; project: string; mr: number; task?: string }>()
+const props = defineProps<{ namespace: string; project: string; mr: number; task?: string; at?: string }>()
 const host = inject(answerHost, null)
-const { sending, sent, answer, run } = useCommandSend(() => ({ namespace: props.namespace, name: props.project }), `dismiss:${props.namespace}/${props.project}/${props.mr}`)
+const { sending, sent, answer, run } = useCommandSend(() => ({ namespace: props.namespace, name: props.project }), `dismiss:${props.namespace}/${props.project}/${props.mr}@${props.at}`)
 const waits = computed(() => !!host && !!sent.value && answer.value.state === 'pending')
 const line = computed(() => (!host || !sent.value ? '' : answer.value.state === 'failed' ? answer.value.reason : answer.value.state === 'answered' ? answer.value.text : 'Waiting for the operator…'))
 const toast = useToast()

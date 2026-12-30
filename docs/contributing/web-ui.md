@@ -3558,7 +3558,8 @@ so the title and the bar always show.
 sheet below. `MapPanelBody.vue` is what is in it: the card it shows, who reads
 the box, and the pages it loads for the buttons. `views/Map.vue` opens it with
 `act(card, focus)` once the address names the card, so the sheet's own entry
-for Back lies on top. `MapCanvas` gets the column as `covered.right`, and
+for Back lies on top. Until `/me` has answered, the frame shows
+`MapPanelLoading.vue`: the texts are kept by user. `MapCanvas` gets the column as `covered.right`, and
 `still` while one writes: then no change of the map moves the camera.
 
 - `readers.ts` says who can read a message about a card, how it gets there and
@@ -3567,7 +3568,8 @@ for Back lies on top. `MapCanvas` gets the column as `covered.right`, and
   box has text or the focus. The camera also keeps still for the focus on a
   button of the panel.
 - `panelState.ts` is what the panel is about. `views/Map.vue` holds it, since
-  the body goes away when the window crosses 1180 px.
+  the body goes away when the window crosses 1180 px. The focus then returns to
+  the box it was in; `T` prefers the answer to a question to the text box.
 - `drafts.ts` keeps the texts, one per reader, in `sessionStorage`
   (`desk-map-draft:<user>:<reader>`). A box outlives the panel, so an answer that comes
   late empties the box it was sent from. A comment without an answer is
@@ -3575,11 +3577,14 @@ for Back lies on top. `MapCanvas` gets the column as `covered.right`, and
 - `needs.ts` turns the card's Inbox items into blocks, and `MapNeeds.vue` draws
   each with the component of the other pages (`WhereItStandsNeed`,
   `PromptCard`, `LooseProposal`, `LooseProblemDetails`, `DependencyDismiss`).
+  Each row of the queue sends for itself (`MapQueueRow.vue`).
   What has no buttons is a link.
 - Those cards go away under the owner's hands here, so the panel provides an
   `AnswerHost` (`src/answerHost.ts`): it keeps the text of an answer and what
   was sent until the operator took it (`useSendState`), and says why nobody can
-  answer. The cards tell it whether they have a question one can answer; the
+  answer. What was sent lasts as long as the page, so its key also says when the
+  hold, pause, question, proposal or problem began: the server stores a
+  `clientKey` once and would drop the Resume of a later hold. The cards tell it whether they have a question one can answer; the
   text box then waits behind a button. Other pages have no host.
 - The conversations are shared: `useTaskChat` (`src/taskChat.ts`) with the
   *Loose issues* tab, `useGitLabThread` (`src/gitlabThread.ts`) with the task

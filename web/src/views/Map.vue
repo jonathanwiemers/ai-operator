@@ -237,7 +237,7 @@ function goTo(id: string | null) {
 // talk: the key T and the button Talk. The panel keeps what it shows.
 function talk(id = at.value) {
   if (!map.value) return
-  if (panel.value) opened.value = { id: inPanel.value, focus: 'box' }
+  if (panel.value) opened.value = { id: state.opened ? inPanel.value : opened.value.id, focus: 'box' }
   else act(id, 'box')
 }
 function closed() {

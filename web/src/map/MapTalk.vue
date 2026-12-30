@@ -7,7 +7,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
-import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { chatPostError } from '../api'
 import type { PlanUploads } from '../attachments'
 import { alertColor } from '../badgeTone'
@@ -70,6 +70,12 @@ const { messages, noteOf } = useThreadPart(() => part.value, () => status.value)
 
 const items = computed(() => props.choices.map((r) => ({ value: r.id, label: r.ended ? `${r.label} (ended)` : r.label })))
 const toID = useId()
+// The menu of To: goes with the select, which then says nothing about it.
+const menu = ref(false)
+const select = computed(() => items.value.length > 1)
+watch(select, () => (menu.value = false))
+watch(menu, (v) => emit('menu', v))
+onBeforeUnmount(() => emit('menu', false))
 const placeholder = computed(() => (way.value.how === 'chat' ? 'Message the pilot…' : way.value.target === 'tracking' ? 'Message the pilot on GitLab…' : `Comment on #${props.reader.issue}…`))
 
 // refused: the server answered, so nothing was posted.
@@ -124,6 +130,8 @@ watch(
   async ([wants, how]) => {
     if (!wants || how === 'loading') return
     await nextTick()
+    // Meanwhile a question may have come, whose answer goes first.
+    if (!props.wants) return
     const text = area.value?.querySelector('textarea')
     if (text) focusBox(text)
     emit('focused')
@@ -137,7 +145,7 @@ watch(
     <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-map-to>
       <span :id="toID" class="text-(--text-2)">To:</span>
       <USelect
-        v-if="items.length > 1"
+        v-if="select"
         :model-value="reader.id"
         :items="items"
         color="neutral"
@@ -146,7 +154,7 @@ watch(
         class="max-w-full min-w-0 max-tablet:min-h-11"
         :ui="{ content: 'z-50', item: 'max-tablet:min-h-11' }"
         @update:model-value="(id) => emit('pick', String(id))"
-        @update:open="(v) => emit('menu', v)"
+        @update:open="(v) => (menu = v)"
       />
       <span v-else class="min-w-0 font-medium wrap-anywhere">{{ reader.label }}</span>
       <UButton v-if="prefix && way.how !== 'none'" color="neutral" variant="soft" size="xs" trailing-icon="i-lucide-x" :aria-label="`About #${reader.issue}: leave the number out`" data-map-about @click="box.about = false">About <span class="font-mono">#{{ reader.issue }}</span></UButton>

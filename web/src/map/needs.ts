@@ -10,9 +10,9 @@ import { whereItStands, type Need } from '../whereItStands.ts'
 
 // Block is one thing to answer; items are the keys of what it answers. question
 // is an agent's: its task has it (promptID, else each open one but those of
-// skip). link leads to a page, for what has no buttons in the panel.
+// skip). since is when a milestone's pause began. link leads to a page, for what has no buttons in the panel.
 export type Block = { key: string; items: string[] } & (
-  | { kind: 'milestone'; need: Need & { kind: 'problem' } }
+  | { kind: 'milestone'; need: Need & { kind: 'problem' }; since?: string }
   | { kind: 'prompt'; prompt: PromptView }
   | { kind: 'proposal'; proposal: ProposalView; queue: boolean }
   | { kind: 'queue'; row: QueueRow }
@@ -49,6 +49,14 @@ export function needBlocks(items: InboxItem[], v: { milestone: MilestoneView | n
   const needs = stands ? [stands.top, ...stands.rest].flatMap((n) => n ?? []) : []
   const problems = needs.filter((n): n is Need & { kind: 'problem' } => n.kind === 'problem')
   const rows = v.loose ? queueRows(v.loose) : []
+  // The milestone does not say when its pause began, its item does.
+  const problemBlock = (it: InboxItem, need: Need & { kind: 'problem' }): Block => ({
+    key: need.key,
+    items: [it.key],
+    kind: 'milestone',
+    need,
+    since: sorted.find((o) => o.pausedSince && !o.queue && problemOf(o) === need)?.pausedSince,
+  })
   const blockOf = (it: InboxItem): Block[] => {
     const at = { key: it.key, items: [it.key] }
     const link: Block[] = seen(it.key) ? [] : [{ ...at, kind: 'link', item: it }]
@@ -75,14 +83,14 @@ export function needBlocks(items: InboxItem[], v: { milestone: MilestoneView | n
     if (it.promptID) {
       // A problem that is an item of its own shows its questions itself.
       const own = problems.find((n) => promptsOf(m, n).includes(it.promptID!) && sorted.some((o) => (o.kind === 'pause' || o.kind === 'problem') && !o.queue && problemOf(o) === n))
-      if (own) return [{ ...at, key: own.key, kind: 'milestone', need: own }]
+      if (own) return [problemBlock(it, own)]
       const prompt = m.prompts.find((p) => p.id === it.promptID && promptOpen(p))
       return prompt ? [{ ...at, key: prompt.id, kind: 'prompt', prompt }] : link
     }
     const need = problemOf(it)
     if (!need) return link
     const iid = need.problem.iid
-    return [{ ...at, key: need.key, kind: 'milestone', need }, ...question(m.autopilot?.items.find((i) => i.iid === iid)?.task, need.problem.prompts)]
+    return [problemBlock(it, need), ...question(m.autopilot?.items.find((i) => i.iid === iid)?.task, need.problem.prompts)]
   }
   // A milestone's pause is the problem of the issue it waits for.
   function problemOf(it: InboxItem) {

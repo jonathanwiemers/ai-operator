@@ -132,7 +132,8 @@ panel and open it again. If it is refused, you read why and the buttons come
 back. When nothing is left, *Next: N need you*
 leads to the next card.
 
-While a question is open, `T` goes to the box for its answer. To write to the
+While a question is open, `T` goes to the box for its answer, also when you
+have a text for the pilot. To write to the
 agent or the pilot meanwhile, click *Write to the agent instead* or *Write to
 the pilot instead*. Both texts stay.
 

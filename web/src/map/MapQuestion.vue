@@ -26,7 +26,7 @@ onUnmounted(() => host?.asks(card, false))
 </script>
 
 <template>
-  <PromptCard v-for="p in prompts" :key="p.id" :namespace="namespace" :name="name" :prompt="p" unanchored />
+  <PromptCard v-for="p in prompts" :key="`${p.id}@${p.postedAt}`" :namespace="namespace" :name="name" :prompt="p" unanchored />
   <p v-if="error" class="m-0 text-(--tone-danger-fg)" role="alert">The question could not be loaded: {{ error }}</p>
   <p v-else-if="promptID && !prompts.length" class="m-0 text-(--text-2)">{{ data || notFound ? 'This question is closed.' : 'Loading…' }}</p>
 </template>

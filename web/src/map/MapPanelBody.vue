@@ -44,7 +44,7 @@ const emit = defineEmits<{ close: []; next: [id: string | null]; go: [id: string
 const byID = computed(() => new Map(props.cards.map((c) => [c.id, c])))
 const get = (id: string) => byID.value.get(id)
 const { shown, subject, reader, picked, talk, answers } = props.state
-draftsOf(session.me?.username ?? '')
+draftsOf(session.me!.username)
 // again: only the width changed, so everything stays.
 const again = props.state.opened === props.opened
 if (!again) begin(props.opened.id)
@@ -86,6 +86,7 @@ let soon: number | undefined
 function look() {
   const on = document.activeElement
   focus.value = !on || !root.value?.contains(on) ? '' : on.closest('[data-map-box]') ? 'talk' : on.matches('[data-prompt] textarea') ? 'answer' : 'panel'
+  props.state.prompt = (focus.value === 'answer' && on?.closest<HTMLElement>('[data-prompt]')?.dataset.prompt) || ''
 }
 function onFocus() {
   window.clearTimeout(soon)
@@ -100,7 +101,7 @@ function onBlur() {
 const chatOff = ref(false)
 provide(answerHost, {
   draft: (p: PromptView) => {
-    const id = `answer:${p.target.namespace}/${p.target.task}/${p.id}`
+    const id = `answer:${p.target.namespace}/${p.target.task}/${p.id}@${p.postedAt}`
     answers.add(id)
     return openBox(id)
   },
@@ -125,11 +126,14 @@ onBeforeUnmount(() => {
 })
 
 const title = useTemplateRef<HTMLElement>('title')
-const wants = ref(false)
+// wants is the box that takes the focus once it is there: 'talk' the text box,
+// 'box' the answer to a question if there is one, else the text box.
+const wants = ref<'' | 'box' | 'talk'>('')
+let prompt = ''
 function turnTo(id: string | null) {
   if (id === shown.value) return
   begin(id)
-  wants.value = false
+  wants.value = ''
   // The button one was on may be gone with its card.
   if (focus.value === 'panel') void nextTick(() => root.value?.contains(document.activeElement) || title.value?.focus({ preventScroll: true }))
 }
@@ -191,29 +195,33 @@ const failure = computed(() => {
 })
 const needsLost = computed(() => (!!from.value.milestone && lost(milestone)) || (from.value.queue && lost(loose)))
 
-// The focus on opening: the title, and from there the box once it is there, or
-// the answer to the question.
+// The focus on opening: the title, and from there the answer to the question, or
+// the text box. After a new width it is back in the box it was in.
 async function arrive(to: string) {
   props.state.opened = props.opened
   if (!to) return
-  wants.value = to !== 'panel' && (!!reader.value || !!needs.value.length)
+  prompt = to === 'answer' ? props.state.prompt : ''
+  wants.value = to === 'panel' || !(reader.value || needs.value.length) ? '' : to === 'talk' ? 'talk' : 'box'
   await nextTick()
   if (focus.value !== 'talk' && focus.value !== 'answer') title.value?.focus({ preventScroll: true })
 }
 watch(
-  () => wants.value && asked.value && !talks.value,
+  // Every question is here before the one that had the focus is looked for.
+  () => wants.value === 'box' && asked.value && !(prompt && [...asking.values()].includes(null)),
   async (go) => {
     if (!go) return
     await nextTick()
-    const card = [...(root.value?.querySelectorAll('[data-prompt]') ?? [])].find((c) => c.querySelector('textarea, [data-prompt-option]'))
+    const cards = [...(root.value?.querySelectorAll<HTMLElement>('[data-prompt]') ?? [])].filter((c) => c.querySelector('textarea, [data-prompt-option]'))
+    const card = cards.find((c) => c.dataset.prompt === prompt) ?? cards[0]
     const box = card?.querySelector<HTMLElement>('textarea') ?? card?.querySelector<HTMLElement>('[data-prompt-option]')
     if (box) focusBox(box)
-    wants.value = false
+    wants.value = ''
   },
   { flush: 'post' },
 )
 function write() {
-  talk.value = wants.value = true
+  talk.value = true
+  wants.value = 'talk'
 }
 watch(
   () => props.opened,
@@ -288,10 +296,10 @@ const nameOf = (id: string) => {
         :views="views"
         :back="back(shown)"
         :failure="connectFailure"
-        :wants="wants"
+        :wants="wants === 'talk' || (wants === 'box' && !asking.size)"
         @pick="pick"
         @menu="(v) => (menu = v)"
-        @focused="wants = false"
+        @focused="wants = ''"
       />
       <div v-else-if="reader">
         <UButton v-if="asked" color="neutral" variant="ghost" size="sm" icon="i-lucide-message-square" :label="`Write to the ${instead} instead`" data-map-write @click="write" />

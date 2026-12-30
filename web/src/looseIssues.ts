@@ -207,6 +207,9 @@ export interface QueueRow {
   next?: string
   handOverAt?: string
   since?: string
+  // openedAt is when its problem began, or the queue's pause; it stays while
+  // that lasts.
+  openedAt?: string
   // place in the line of the issues that wait to start, from 1.
   place?: number
   // paused: it is the queue's own, and the queue is paused.
@@ -264,6 +267,7 @@ function rowOf(v: QueueView, iid: number): QueueRow {
     next: problem?.next,
     handOverAt: problem?.handOverAt,
     since,
+    openedAt: problem?.openedAt ?? (iid ? undefined : v.queue?.pausedAt),
     paused: !iid && v.queue?.phase === 'Paused',
   }
 }

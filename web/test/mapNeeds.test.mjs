@@ -64,3 +64,10 @@ test('an item its page does not have any more is a link, but not after it was an
   assert.deepEqual(blocks([p]).map((b) => b.kind), ['link'])
   assert.deepEqual(blocks([p], {}, (key) => key === p.key), [])
 })
+
+test("a milestone's pause says when it began", () => {
+  const paused = { ...milestone, autopilot: { ...milestone.autopilot, phase: 'Paused', pausedReason: 'main is red', holds: [] } }
+  const pausedSince = '2026-12-03T08:00:00Z'
+  const [b] = blocks([item({ kind: 'pause', pausedSince })], { milestone: paused })
+  assert.deepEqual([b.kind, b.key, b.since], ['milestone', 'issue-0', pausedSince])
+})

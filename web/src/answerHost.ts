@@ -14,7 +14,9 @@ export interface AnswerHost {
   // asks: a card has a question one can answer now; null while it loads, false
   // when it has none any more or goes away.
   asks: (card: symbol, can: boolean | null) => void
-  // kept is what make made for key the first time: it outlives the card.
+  // kept is what make made for key the first time: it outlives the card, for as
+  // long as the page. So key names what is answered, not only where: a later
+  // pause of the same issue has its own.
   kept: <T>(key: string, make: () => T) => T
 }
 export const answerHost: InjectionKey<AnswerHost> = Symbol('answerHost')
