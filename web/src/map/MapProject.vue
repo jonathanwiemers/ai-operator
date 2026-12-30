@@ -20,8 +20,8 @@ const colour = { needs: '', run: 'text-(--tone-progress-fg)', done: '', fail: 't
 <template>
   <MapPaper v-if="closeUp(props)" :id="card.id" :room="room" class="gap-y-2 py-3 ps-4 pe-3">
     <template #header><MapHead :face="{ card, text, step }" links /></template>
-    <span class="truncate font-medium" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
+    <span class="truncate font-medium" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     <template #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>
   </MapPaper>
@@ -30,7 +30,7 @@ const colour = { needs: '', run: 'text-(--tone-progress-fg)', done: '', fail: 't
       <span class="flex w-full min-w-0 items-center gap-1.5" :style="two ? undefined : { height: `${Math.min(room.h, room.line * 2)}px` }">
         <MapMark :mark="mark" class="text-map" :class="!needs.length && colour[mark]" />
         <span class="min-w-0 truncate font-medium" :class="two ? 'text-map-title' : 'text-map'">{{ card.title }}</span>
-        <span v-if="step > 1 && !two" class="ms-auto shrink-0 ps-1 text-map-note" :class="!needs.length && 'text-(--text-2)'">{{ needs.length ? 'Needs you' : text.word }}</span>
+        <span v-if="room.w >= (needs.length ? 220 : 200) && !two" class="ms-auto shrink-0 ps-1 text-map-note" :class="!needs.length && 'text-(--text-2)'">{{ needs.length ? 'Needs you' : text.word }}</span>
       </span>
     </template>
     <span v-if="two" class="truncate ps-[calc(1.1em+0.375rem)] text-map-note" :class="!needs.length && 'text-(--text-2)'">{{ text.line }}</span>

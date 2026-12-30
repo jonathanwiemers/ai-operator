@@ -11,6 +11,9 @@ export interface Room {
   w: number
   h: number
   line: number
+  // whole: it is the card one reads. Nothing it says is cut, however high it
+  // gets: one drags to the rest.
+  whole?: boolean
 }
 
 export interface Face {
@@ -45,8 +48,15 @@ export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
 export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h - taken) / room.line))
 
 // needsIn is how many buttons of what needs an owner fit in a card close up,
-// below its first row and its title.
-export const needsIn = (room: Room) => Math.min(3, Math.max(0, Math.floor((room.h - room.line * 6.5) / (room.line * 2))))
+// below its first row. One always does.
+export const needsIn = (room: Room) => (room.whole ? 3 : Math.min(3, Math.max(1, Math.floor((room.h - room.line * 6.5) / (room.line * 2)))))
+
+// hideCut takes what a paper cut off, which lies beside it where nobody sees
+// it, out of the keyboard's way.
+export function hideCut(paper: HTMLElement) {
+  if (!paper.querySelector('a, button')) return
+  for (const part of paper.children) (part as HTMLElement).inert = (part as HTMLElement).offsetLeft >= paper.clientWidth
+}
 
 // flyKey sends the camera to a card, also when the address names it already: a
 // second press on a button while the camera is on its way.

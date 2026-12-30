@@ -25,13 +25,13 @@ const question = computed(() => needs.value[0]?.title || props.card.title)
 const facts = computed(() => ({ ...props.text, facts: needs.value.length ? props.text.facts.slice(0, -1) : props.text.facts }))
 // stacked: there is room for more than one row. under is how many lines fit
 // below the first one.
-const stacked = computed(() => props.room.h >= props.room.line * 2 + 2)
+const stacked = computed(() => props.room.h >= props.room.line * 2 + 4)
 const three = computed(() => props.room.h >= props.room.line * 3.3)
 // narrow: a ticket too narrow for a word beside its number.
 const narrow = computed(() => props.room.w < 160)
 // after is a ticket's last row; the title takes the others below the number.
 const after = computed(() => three.value && !narrow.value && !needs.value.length && !!props.text.line)
-const clamp = computed(() => ['line-clamp-1', 'line-clamp-2', 'line-clamp-3'][Math.min(2, Math.max(0, lines(props.room, 28) - (after.value ? 2 : 1)))])
+const clamp = computed(() => ['line-clamp-1', 'line-clamp-2', 'line-clamp-3'][Math.min(2, Math.max(0, lines(props.room, 14 + props.room.line * 0.9) - (after.value ? 2 : 1)))])
 const under = computed(() => lines(props.room, 32))
 </script>
 
@@ -89,8 +89,8 @@ const under = computed(() => lines(props.room, 32))
 
   <MapPaper v-else :id="card.id" :room="room" class="gap-y-2 py-3 ps-4 pe-3">
     <template #header><MapHead :face="{ card, text, step }" links /></template>
-    <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
+    <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]">
       <template v-if="work.doing"><span class="text-(--text)">Now:</span> {{ work.doing }}</template><template v-else>{{ text.line }}</template>
       <template v-if="work.time"> · {{ work.time }}</template>

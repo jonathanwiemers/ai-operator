@@ -4,11 +4,11 @@
 // fingers zoom, dragging moves, a click on a card flies to it. The page does
 // not scroll here. Every card is a link to /map?at=<id>, so a click, Enter, a
 // new tab and Back work as everywhere.
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
-import { circleSize, clamp, fit, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { circleSize, clamp, fit, fitSheet, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
 import { clearOf, linesOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
-import { flyKey, papersKey, type Room } from '../map/face'
+import { flyKey, hideCut, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
 import { holdsCards, isRound, type Layout, type Placed } from '../map/places'
 import type { MapCard, MapLink } from '../generated/views'
@@ -43,6 +43,7 @@ const papersOf = new Map<Element, string>()
 const measure = new ResizeObserver((all) => {
   for (const e of all) {
     const id = papersOf.get(e.target)
+    hideCut(e.target as HTMLElement)
     // The edge of the card lies around its paper.
     if (id) papers.set(id, e.borderBoxSize[0]!.blockSize + 2)
   }
@@ -76,16 +77,34 @@ const lifted = computed(() => {
 })
 const holds = (id: string) => holding.value.has(id)
 
+// free is the height that nothing covers.
+const free = computed(() => view.value.h - view.value.top - view.value.bottom)
+// leasts are the heights of the lowest cards in each milestone, which decide
+// how close one has to be to hit them (fitSheet). The releases may be lower.
+const leasts = computed(() => new Map([...inner.value].map(([id, all]) => [id, Math.min(...all.filter((p) => p.form !== 'release').map((p) => Math.min(p.box.w, p.box.h)))])))
+
 // camTo is the camera that shows a card, null for the whole map. A card that
 // holds no others is not made wider than one reads, and its paper is what
-// stands in the middle.
+// stands in the middle, or starts at the top when it is higher than the window.
 function camTo(id: string | null): Cam {
+  const v = view.value
   const p = id ? props.layout.placed.get(id) : undefined
-  if (!p || holds(p.card.id)) return fit(boxOf(id), view.value)
-  const c = fit(p.box, view.value, readingWidth)
-  const r = onScreen(p.box, c, view.value)
-  return { ...c, y: c.y + (drawn(p, r).h - r.h) / 2 / c.s }
+  if (!p) return fit(props.layout.all, v)
+  if (holds(p.card.id)) {
+    const c = fitSheet(p.box, v, leasts.value.get(p.card.id)!, props.layout.tall)
+    // The card one comes back from stays in the window.
+    const from = back ? props.layout.placed.get(back) : undefined
+    if (from?.inside !== p.card.id) return c
+    const r = onScreen(from.box, c, v)
+    return { ...c, y: c.y + Math.max(0, r.y + r.h + 12 - (v.h - v.bottom)) / c.s }
+  }
+  // Its paper is never higher than what it says, so its place does not count.
+  const c = fit(isRound(p.card) ? p.box : { ...p.box, y: p.box.y + p.box.h / 2, h: 0 }, v, readingWidth)
+  const r = drawn(p, onScreen(p.box, c, v))
+  return { ...c, y: c.y + (r.y - v.top - Math.max(0, free.value - r.h) / 2) / c.s }
 }
+// back is the card in a milestone from which one went out to it.
+let back: string | null = null
 
 // looking is the card the window is on, also while the camera still flies there.
 const looking = shallowRef<string | null>(null)
@@ -158,6 +177,7 @@ function placeOf(p: Placed): Box {
 }
 
 function fly(id: string | null, jump = false) {
+  if (id !== looking.value) back = looking.value
   looking.value = id
   settled = true
   goal = null
@@ -198,13 +218,19 @@ function centre() {
 }
 
 // under is the deepest card at a point of the window that ok accepts.
+// The one that is lifted lies over the others.
 function under(x: number, y: number, ok: (r: Box, p: Placed) => boolean): Placed | null {
   let best: Placed | null = null
+  const hit = (p: Placed) => {
+    const r = drawn(p, onScreen(p.box, cam.value, view.value))
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && ok(r, p)
+  }
+  const up = lifted.value ? props.layout.placed.get(lifted.value) : undefined
+  if (up && hit(up)) return up
   for (const p of props.layout.placed.values()) {
     if (best && p.depth <= best.depth) continue
     if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) continue
-    const r = drawn(p, onScreen(p.box, cam.value, view.value))
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && ok(r, p)) best = p
+    if (hit(p)) best = p
   }
   return best
 }
@@ -215,13 +241,23 @@ function notice() {
   settled = centring = false
   const v = view.value
   const w = v.w - v.left - v.right
-  const h = v.h - v.top - v.bottom
   const { s } = cam.value
-  const whole = s < fit(props.layout.all, v).s * 1.03
+  const here = looking.value ? props.layout.placed.get(looking.value) : undefined
+  // One milestone alone may be as wide as the whole map: then one leaves it by
+  // zooming out, not by a drag.
+  const all = fit(props.layout.all, v).s
+  const whole = s < all * (here && camTo(here.card.id).s < all * 1.1 ? 0.97 : 1.03)
   // An issue counts once its milestone does not fit any more, or as long as the
   // window was on it.
   const near = (p: Placed) => s > camTo(p.card.id).s * 0.6 && (!p.inside || p.card.id === looking.value || s > camTo(p.inside).s * 1.1)
-  const id = whole ? null : (under(v.left + w / 2, v.top + h / 2, (_, p) => near(p))?.card.id ?? null)
+  let id = whole ? null : (under(v.left + w / 2, v.top + free.value / 2, (_, p) => near(p))?.card.id ?? null)
+  // A milestone starts at the top and may end above the middle: it counts as
+  // long as half of it, or half a window of it, shows.
+  if (!whole && !id && here && holds(here.card.id) && near(here)) {
+    const r = onScreen(here.box, cam.value, v)
+    const part = (from: number, size: number, start: number, end: number) => (Math.min(from + size, end) - Math.max(from, start)) / Math.min(size, end - start)
+    if (part(r.x, r.w, v.left, v.w - v.right) > 0.5 && part(r.y, r.h, v.top, v.h - v.bottom) > 0.5) id = here.card.id
+  }
   if (id === looking.value) return
   looking.value = id
   emit('look')
@@ -231,14 +267,19 @@ function notice() {
 function drift(c: Cam, x: number, y: number, by: number): Cam {
   const v = view.value
   let r: Box | null = null
+  // high: it does not fit, so it starts at the top.
+  let high = false
   if (by > 0) {
     const p = under(x, y, (r) => r.w > v.w * 0.2)
-    if (p && c.s < camTo(p.card.id).s * 1.1) r = drawn(p, onScreen(p.box, c, v))
+    if (p && c.s < camTo(p.card.id).s * 1.1) {
+      r = drawn(p, onScreen(p.box, c, v))
+      high = r.h > free.value || (props.layout.tall && holds(p.card.id))
+    }
   } else if (c.s < fit(props.layout.all, v).s * 2) r = onScreen(props.layout.all, c, v)
   if (!r) return c
   const k = 1 - Math.exp(-2.4 * Math.abs(by))
   let dx = ((v.left - v.right) / 2 + v.w / 2 - r.x - r.w / 2) * k
-  let dy = ((v.top - v.bottom) / 2 + v.h / 2 - r.y - r.h / 2) * k
+  let dy = (high ? (r.y > v.top || r.y + r.h < v.h - v.bottom ? v.top - r.y : 0) : (v.top - v.bottom) / 2 + v.h / 2 - r.y - r.h / 2) * k
   // The pointer stays on the card.
   if (by > 0) {
     dx = clamp(dx, x - r.x - r.w * 0.96, x - r.x - r.w * 0.04)
@@ -251,7 +292,7 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
 function bounded(s: number, x: number, y: number): number {
   const v = view.value
   const p = under(x, y, (r) => r.w > 24)
-  const max = p ? fit(p.box, v).s * (holdsCards(p.card) ? 5 : 1.15) : fit(props.layout.all, v).s * 12
+  const max = p ? Math.max(fit(p.box, v).s, camTo(p.card.id).s) * (holdsCards(p.card) ? 5 : 1.15) : fit(props.layout.all, v).s * 12
   return clamp(s, fit(props.layout.all, v).s * 0.8, Math.max(max, cam.value.s))
 }
 
@@ -487,12 +528,12 @@ function roomOf(p: Placed, step: Step, r: Box): Room {
   const had = rooms.get(id)
   // On a flight at once for its end, if it is the same step there.
   const k = flying && !resting.value && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
-  const v = view.value
-  const least = id === lifted.value && step > 2 ? v.h - v.top - v.bottom : 3
-  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(Math.max(least, r.h * k)) - 2]
-  if (had && had.step === step && had.line === line.value && (!resting.value || (had.for.w === w && had.for.h === h))) return had
+  // What one reads may lie over its neighbours, so it has the window's height.
+  const whole = id === lifted.value && step > 2
+  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, free.value) : Math.max(3, r.h * k)) - 2]
+  if (had && had.step === step && had.line === line.value && had.whole === whole && (!resting.value || (had.for.w === w && had.for.h === h))) return had
   const most = isRound(p.card) ? drawn(p, { x: 0, y: 0, w, h }).w : Infinity
-  const room = { w: Math.min(w, most), h: Math.min(h, most), line: line.value, step, for: { w, h } }
+  const room = { w: Math.min(w, most), h: Math.min(h, most), line: line.value, whole, step, for: { w, h } }
   rooms.set(id, room)
   return room
 }
@@ -500,6 +541,8 @@ function roomOf(p: Placed, step: Step, r: Box): Room {
 const shown = computed(() => {
   const v = view.value
   if (!v.w) return []
+  // On a phone the bars above and below reach across the window.
+  const [from, to] = props.layout.tall ? [v.top - 16, v.h - v.bottom + 16] : [-Infinity, Infinity]
   const all = order.value.flatMap((p) => {
     const id = p.card.id
     if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) return []
@@ -507,7 +550,8 @@ const shown = computed(() => {
     const r = drawn(p, place)
     // Not by the paper alone: a card whose place is in the window and whose paper
     // is not would go, lose the paper's height and come back, again and again.
-    if (!visible({ ...place, h: Math.max(place.h, r.h) }, v) || place.w < 3) return []
+    // The issues of the milestone in view are all there, for the Tab key.
+    if ((!visible({ ...place, h: Math.max(place.h, r.h) }, v) && (!p.inside || p.inside !== looking.value)) || place.w < 3) return []
     const step = stepOf(place.w)
     return {
       id,
@@ -517,7 +561,12 @@ const shown = computed(() => {
       room: roomOf(p, step, place),
       // What is too small to hit is no target: the card around it stands for
       // it. A card on its own keeps its link.
-      small: (r.w < target || r.h < target) && (!!p.inside || (isRound(p.card) || p.card.kind === 'mergeRequest')),
+      // So is one of which a bar leaves less than that.
+      small: p.inside || isRound(p.card) || p.card.kind === 'mergeRequest' ? r.w < target || r.h < target : id !== looking.value && r.h >= target && Math.min(r.y + r.h, to) - Math.max(r.y, from) < target,
+      // cut: on a phone a bar lies over its first row, or over its last one, so
+      // it shows its buttons once it is the one in view. A milestone has none
+      // at the bottom.
+      cut: v.w < 760 && id !== looking.value && (r.y < from || (!holds(id) && r.y + r.h > to)),
       style: { transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`, width: `${r.w.toFixed(1)}px`, height: `${r.h.toFixed(1)}px` },
     }
   })
@@ -568,7 +617,7 @@ const lineClass = {
   next: 'text-(--map-rest)',
   companion: 'text-(--map-rest)',
 }
-const lineWidth = { owns: 1.5, on: 2, belongs: 1, waitsFor: 1, next: 1, companion: 1 }
+const lineWidth = { owns: 1.5, on: 1.5, belongs: 1, waitsFor: 1, next: 1, companion: 1 }
 // dots is the grid behind the map, a point every so many units. It is one
 // layer that is moved and scaled, never drawn again: between 20 and 40 pixels
 // it takes the next finer or coarser grid.
@@ -616,13 +665,20 @@ watch(
         fly(up && l.placed.has(up) ? up : null)
         emit('look')
       }
-    } else if (was && now) follow(was.box, now.box)
+    } else if (was && now) {
+      follow(was.box, now.box)
+      // A milestone that grew out of the window, with nothing in it held.
+      if (settled && !flying && holds(now.card.id) && camTo(now.card.id).s < cam.value.s * 0.995) fly(now.card.id)
+    }
     else if (settled && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
     if (focused.value && !l.placed.has(focused.value)) {
       const up = old.placed.get(focused.value)?.card.parent
       focused.value = null
       if (up && l.placed.has(up)) focusOn(up)
     }
+    // An element that moves in the page loses the focus.
+    const had = focused.value
+    if (had && l.placed.has(had)) void nextTick(() => document.activeElement === document.body && focusOn(had))
     for (const id of rooms.keys()) if (!l.placed.has(id)) rooms.delete(id)
     if (hovered.value && !l.placed.has(hovered.value)) hovered.value = null
   },
@@ -643,8 +699,11 @@ function startSlide(l: Layout, old: Layout) {
   if (slide.value) run()
 }
 watch(view, (v, old) => {
-  if (!v.w) return
-  if (!old.w || settled) fly(old.w ? looking.value : props.at, true)
+  if (!v.w || (['w', 'h', 'top', 'bottom'] as const).every((k) => v[k] === old[k])) return
+  if (!old.w) return fly(props.at, true)
+  if (settled) fly(looking.value, v.w !== old.w || v.h !== old.h)
+  // The bars of a phone come and go: what one dragged to stays where it is.
+  else if (v.h !== old.h) cam.value = { ...cam.value, y: cam.value.y + (v.h - old.h) / 2 / cam.value.s }
 })
 
 let watcher: ResizeObserver | undefined
@@ -694,13 +753,13 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
     <div class="pointer-events-none absolute top-0 left-0 z-0 origin-top-left bg-[radial-gradient(circle_at_center,var(--map-dot)_1px,transparent_1.4px)] bg-size-[28px_28px] will-change-transform" :style="dots" aria-hidden="true" data-map-dots />
     <!-- A project's lines run below the cards, the others over a milestone and below its issues. -->
     <svg v-for="over in [false, true]" :key="String(over)" class="pointer-events-none absolute inset-0 size-full" :class="over ? 'z-3' : 'z-0'" aria-hidden="true">
-      <g v-for="l in lines.filter((x) => (x.kind !== 'owns' && x.kind !== 'next') === over)" :key="l.key" :class="lineClass[l.kind]" :data-map-line="l.kind">
-        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="lineWidth[l.kind] * (l.mine ? 1.5 : 1)" :stroke-dasharray="l.plan ? '4 4' : undefined" />
+      <g v-for="l in lines.filter((x) => (x.kind !== 'owns' && x.kind !== 'next') === over)" :key="l.key" :class="[lineClass[l.kind], l.mine && 'text-(--text)!']" :data-map-line="l.kind" :data-mine="l.mine || undefined">
+        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="lineWidth[l.kind]" :stroke-dasharray="l.plan ? '4 4' : undefined" />
         <circle :cx="l.points[0]![0]" :cy="l.points[0]![1]" r="2.5" fill="currentColor" stroke="none" />
         <path v-if="l.tip" :d="l.tip" fill="currentColor" stroke="none" />
       </g>
     </svg>
-    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' || s.placed.form === 'pill' ? 'rounded-full' : 'rounded-lg']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
+    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' || s.placed.form === 'pill' ? 'rounded-full' : 'rounded-lg', s.cut && '[&_a:not([data-map-link])]:invisible']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
       <MapCardView
         :card="s.placed.card"
         :form="s.placed.form"

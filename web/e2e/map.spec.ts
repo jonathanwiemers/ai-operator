@@ -4,8 +4,9 @@
 // EventSource, so a check can send a change. The route checks (overflow, axe,
 // CSP) of /map are in e2e/desk-routes.spec.ts. Run with npm run e2e.
 import { expect, test, type Page } from '@playwright/test'
+import type { MapCard } from '../src/generated/views'
 import { a11yViolations, widths } from './desk'
-import { agentCard, bigMap, busyMap, map } from './fixtures/map'
+import { agentCard, bigMap, busyMap, map, quietMap } from './fixtures/map'
 import { journeyAt } from './journey'
 import { at, card, change, covers, open, still } from './live-map'
 
@@ -414,8 +415,8 @@ for (const size of looks) {
   test(`what is too small to hit is no target, and its milestone stands for it@${size.width}`, async ({ page, baseURL }) => {
     await open(page, baseURL, '/map', size, busyMap(40))
     await still(page, m14)
-    // On a phone the milestone nearly fills the window with the whole map.
-    if (size.width < 760) for (let i = 0; i < 3; i++) await page.keyboard.press('-')
+    // The milestone nearly fills the window with the whole map.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('-')
     await still(page, m14)
     const line = card(page, `${m14}/i1300`)
     await expect(line).toHaveAttribute('aria-hidden', 'true')
@@ -559,4 +560,235 @@ test('no card comes and goes once the camera is still', async ({ page, baseURL }
     return n
   })
   expect(changes).toBe(0)
+})
+
+// Phones with their bars, which leave the map 250 to 400 px of height.
+for (const size of [{ width: 375, height: 812 }, { width: 390, height: 664 }, { width: 360, height: 640 }]) {
+  for (const merged of [1, 3, 9, 40]) {
+    test(`every row of a milestone can be tapped on a phone, ${merged} merged@${size.width}x${size.height}`, async ({ page, baseURL }) => {
+      await open(page, baseURL, '/map', size, busyMap(merged))
+      await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 8 } })
+      await expect.poll(() => at(page)).toBe(m14)
+      const [sheet, all] = [(await still(page, m14))!, (await page.locator('[data-map-canvas]').boundingBox())!]
+      expect(sheet.width).toBeCloseTo(size.width - 32, 0)
+      expect(sheet.y).toBeCloseTo(all.y + 72, 0)
+      const rows = await page.locator(`[data-map-card^="${m14}/i"] [data-form]:is([data-form=line], [data-form=ticket], [data-form=work])`).evaluateAll((list) => list.map((e) => e.parentElement!.getBoundingClientRect()).map((r) => [r.width, r.height]))
+      expect(rows.length).toBe(merged + 4)
+      for (const r of rows) expect(Math.min(...r)).toBeGreaterThanOrEqual(24)
+      // The last row may be below the window: one drags there, and the window
+      // stays on the milestone.
+      const last = `${m14}/i${1300 + merged - 1}`
+      const row = card(page, last)
+      const bottom = (await page.locator('[data-map-sheet]').boundingBox())!.y
+      const below = (await row.boundingBox())!.y + 30 - bottom
+      if (below > 0) {
+        await page.mouse.move(size.width / 2, bottom - 20)
+        await page.mouse.down()
+        await page.mouse.move(size.width / 2, bottom - 20 - below - 40, { steps: 5 })
+        await page.mouse.up()
+        await still(page, last)
+        expect(at(page)).toBe(m14)
+      }
+      await row.locator('[data-map-link]').click()
+      await expect.poll(() => at(page)).toBe(last)
+      await covers(page, last)
+      // Back leads to the milestone, with the row in the window.
+      await page.goBack()
+      await expect.poll(() => at(page)).toBe(m14)
+      const back = (await still(page, last))!
+      expect(back.y).toBeGreaterThan(all.y + 60)
+      expect(back.y + back.height).toBeLessThan((await page.locator('[data-map-sheet]').boundingBox())!.y)
+      await page.keyboard.press('0')
+      await expect.poll(() => at(page)).toBeNull()
+    })
+  }
+}
+
+test('the bars of a phone come and go: the milestone stays where one dragged it', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, { width: 390, height: 664 }, busyMap(40))
+  const top = (await still(page, m14))!
+  // Not touched, it starts at the top with the bars and without.
+  await page.setViewportSize({ width: 390, height: 750 })
+  expect((await still(page, m14))!).toEqual(top)
+  await page.mouse.move(200, 400)
+  await page.mouse.down()
+  await page.mouse.move(200, 300, { steps: 5 })
+  await page.mouse.up()
+  const before = (await still(page, m14))!
+  expect(Math.round(before.y - top.y)).toBe(-100)
+  await page.setViewportSize({ width: 390, height: 664 })
+  const after = (await still(page, m14))!
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1)
+  expect(at(page)).toBe(m14)
+})
+
+test('with many merged issues on a low laptop every row can still be clicked', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, { width: 1366, height: 650 }, busyMap(60))
+  await still(page, m14)
+  const rows = await page.locator(`[data-map-card^="${m14}/i"]:not([inert])`).evaluateAll((list) => list.map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))
+  expect(rows.length).toBeGreaterThanOrEqual(64)
+  expect(Math.min(...rows)).toBeGreaterThanOrEqual(24)
+})
+
+for (const size of looks) {
+  test(`the focus stays on a merged issue after Enter and Escape@${size.width}`, async ({ page, baseURL }) => {
+    const id = `${m14}/i1300`
+    await open(page, baseURL, `/map?at=${m14}`, size, busyMap(3))
+    await still(page, m14)
+    const link = card(page, id).locator('[data-map-link]')
+    const ids = () => page.locator('[data-map-card]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.mapCard).filter((x) => x?.includes('/i13')))
+    const order = await ids()
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await covers(page, id)
+    await still(page, id)
+    await expect(link).toBeFocused()
+    expect(await ids()).toEqual(order.filter((x) => x))
+    await page.keyboard.press('Escape')
+    await expect.poll(() => at(page)).toBe(m14)
+    await still(page, m14)
+    await expect(link).toBeFocused()
+  })
+
+  test(`with text twice as large what needs you still shows, and nothing hidden takes the focus@${size.width}`, async ({ page, baseURL }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+    const asks = (c: MapCard): MapCard => ({ ...c, needs: [1, 2, 3].map((n) => ({ ...map.cards.find((x) => x.needs)!.needs![0]!, key: `q${n}`, title: `Question ${n} about how this should go on` })) })
+    const snapshot = busyMap(9)
+    const kinds = [`${m14}/i1365`, `${m14}/i1364`, `${m14}/i1364/mr1721`, 'team-a/shop/plan-loyalty', 'team-a/shop']
+    snapshot.cards = snapshot.cards.map((c) => (kinds.includes(c.id) ? asks(c) : c))
+    for (const id of [...kinds, m14]) {
+      await open(page, baseURL, `/map?at=${id}`, size, snapshot)
+      await covers(page, id)
+      await still(page, id)
+      if (id !== m14) await expect(card(page, id).getByRole('link', { name: /Question/ })).toHaveCount(3)
+      // What Tab reaches lies in its card, and what does not is out of reach.
+      const lost = await page.locator('[data-map-card] a, [data-map-card] button').evaluateAll((all) =>
+        all.filter((e) => {
+          if (e.closest('[inert]')) return false
+          const [r, c] = [e.getBoundingClientRect(), e.closest('[data-map-card]')!.getBoundingClientRect()]
+          return !e.hasAttribute('data-map-link') && (r.x > c.right - 4 || r.y > c.bottom - 4 || !r.width)
+        }).map((e) => `${(e.closest('[data-map-card]') as HTMLElement).dataset.mapCard}: ${e.textContent}`),
+      )
+      expect(lost, id).toEqual([])
+    }
+  })
+
+  test(`a waiting issue says its title wherever a line fits@${size.width}`, async ({ page, baseURL }) => {
+    for (const snapshot of [quietMap(), busyMap(3), busyMap(40), map]) {
+      await open(page, baseURL, `/map?at=${m14}`, size, snapshot)
+      await still(page, m14)
+      const bare = await page.locator('[data-form=ticket] [data-map-paper]').evaluateAll((all) =>
+        all.filter((paper) => {
+          const words = [...paper.querySelectorAll('span')].filter((s) => !s.children.length && /[a-z]{3}/.test(s.textContent ?? ''))
+          const r = paper.getBoundingClientRect()
+          return !words.some((w) => w.getBoundingClientRect().x < r.right && w.getBoundingClientRect().bottom <= r.bottom + 1)
+        }).map((p) => p.textContent),
+      )
+      expect(bare).toEqual([])
+    }
+  })
+}
+
+test('a card that lies over its neighbours keeps the window while one reads it', async ({ page, baseURL }) => {
+  const issues = Array.from({ length: 10 }, (_, i): MapCard => ({ ...map.cards.find((c) => c.id === `${m14}/i283`)!, id: `${m14}/i${95 + i}`, iid: 95 + i, title: `Waiting ${95 + i}` }))
+  const id = `${m14}/i99`
+  // The server sorts by id, so #100 comes before #99.
+  const links = issues.slice(1).map((c, n) => ({ from: c.id, to: issues[n]!.id, kind: 'waitsFor' as const }))
+  await open(page, baseURL, `/map?at=${id}`, desktop, { ...map, cards: [...map.cards.filter((c) => c.kind !== 'issue'), ...issues].sort((a, b) => a.id.localeCompare(b.id)), links })
+  await covers(page, id)
+  const box = (await still(page, id))!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12)
+  await page.mouse.wheel(0, -20)
+  await still(page, id)
+  expect(at(page)).toBe(id)
+  await page.mouse.down()
+  // The middle of the window is now where the next one lies below it.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 62, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+  expect(at(page)).toBe(id)
+})
+
+test('a milestone that grows out of the window is fitted again, but not from an issue in it', async ({ page, baseURL }) => {
+  const more = Array.from({ length: 3 }, (_, i): MapCard => ({ ...map.cards.find((c) => c.id === `${m14}/i282`)!, id: `${m14}/i${400 + i}`, iid: 400 + i, title: `Added ${i}` }))
+  await open(page, baseURL, `/map?at=${m14}`, desktop)
+  await covers(page, m14)
+  await still(page, m14)
+  await change(page, { cards: more })
+  await expect(card(page, `${m14}/i400`)).toBeVisible()
+  const [box, all] = [(await still(page, m14))!, (await page.locator('[data-map-canvas]').boundingBox())!]
+  expect(box.y + box.height).toBeLessThan(all.y + all.height)
+  expect(at(page)).toBe(m14)
+})
+
+test('lines are 1 to 1.5 px, and the one in hand has another colour', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, desktop, busyMap(3))
+  await still(page, m14)
+  const look = () => page.locator('[data-map-line]').evaluateAll((all) => all.map((g) => ({ mine: (g as HTMLElement).dataset.mine !== undefined, color: getComputedStyle(g).color, width: parseFloat(g.querySelector('path')!.getAttribute('stroke-width')!) })))
+  await card(page, `${m14}/i1364`).locator('[data-map-link]').focus()
+  await expect(page.locator('[data-map-line][data-mine]').first()).toBeAttached()
+  const lines = await look()
+  for (const l of lines) expect(l.width).toBeLessThanOrEqual(1.5)
+  for (const l of lines) expect(l.width).toBeGreaterThanOrEqual(1)
+  const colors = (mine: boolean) => new Set(lines.filter((l) => l.mine === mine).map((l) => l.color))
+  expect(colors(true).size).toBe(1)
+  expect(colors(false).has([...colors(true)][0]!)).toBe(false)
+})
+
+test('two running milestones and many idle projects fill the window, also when the browser kept one column', async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('desk-map-wide', JSON.stringify({ v: 2, columns: 1, row: 4, slots: { cells: { 'team-a/warehouse/m9': 0, 'team-a/shop/m14': 1 } } }))
+    localStorage.setItem('desk-map-phone', '{}')
+  })
+  await open(page, baseURL, '/map', { width: 1440, height: 900 }, quietMap())
+  const [a, b] = [(await still(page, 'team-a/warehouse/m9'))!, (await still(page, m14))!]
+  expect(a.x + a.width).toBeLessThan(b.x)
+  expect(Math.abs(a.y - b.y)).toBeLessThan(1)
+  const all = (await page.locator('[data-map-canvas]').boundingBox())!
+  const cards = await page.locator('[data-map-card]').evaluateAll((list) => list.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+  const [left, right] = [Math.min(...cards.map((r) => r.x)), Math.max(...cards.map((r) => r.right))]
+  expect(right - left).toBeGreaterThan((all.width - 32) * 0.9)
+  // No name of a project is cut, and the first map's memory is gone.
+  const cut = await page.locator('[data-form=pill] .truncate').evaluateAll((list) => list.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))
+  expect(cut).toEqual([])
+  expect(await page.evaluate(() => localStorage.getItem('desk-map-phone'))).toBeNull()
+})
+
+for (const [size, path] of [[{ width: 1440, height: 900 }, '/map'], [{ width: 375, height: 812 }, '/map'], [{ width: 375, height: 812 }, `/map?at=${m14}`]] as const) {
+  test(`releases are diamonds at every size@${size.width}${path === '/map' ? '' : ' in the milestone'}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, path, size, quietMap())
+    await still(page, m14)
+    const releases = page.locator('[data-form=release]')
+    await expect(releases).toHaveCount(6)
+    expect(await releases.locator('[data-look]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.look))).toEqual(['done', 'done', 'done', 'next', 'later', 'later'])
+    await expect(releases.locator('svg, [class*=i-lucide]')).toHaveCount(0)
+    // A label is whole or not there.
+    expect(await releases.locator('.truncate').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))).toEqual([])
+    if (path !== '/map') await expect(page.getByRole('link', { name: /Release 2026\.12\.96/ })).toBeAttached()
+  })
+}
+
+test('a milestone alone on a phone is as wide as the whole map: a drag stays on it, zooming out leaves it', async ({ page, baseURL }) => {
+  const few = busyMap(1)
+  const cards = few.cards.filter((c) => ['team-a/shop', m14, `${m14}/i1300`, `${m14}/i1364`].includes(c.id))
+  await open(page, baseURL, `/map?at=${m14}`, { width: 375, height: 812 }, { ...few, cards, links: [few.links[0]!] })
+  const box = (await still(page, m14))!
+  await page.mouse.move(box.x + 100, box.y + 100)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 100, box.y + 60, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+  expect(at(page)).toBe(m14)
+  await page.keyboard.press('-')
+  await expect.poll(() => at(page)).toBeNull()
+})
+
+test('on a phone a bar covers no part of a button: the milestone around an issue shows its own once it is in view', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}/i1365`, { width: 375, height: 812 }, busyMap(40))
+  await covers(page, `${m14}/i1365`)
+  await still(page, `${m14}/i1365`)
+  await expect(card(page, `${m14}/i1365`).getByRole('link', { name: 'Open page' })).toBeVisible()
+  await expect(card(page, m14).getByRole('link', { name: 'Open page' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(card(page, m14).getByRole('link', { name: 'Open page' })).toBeVisible()
 })

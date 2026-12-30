@@ -53,9 +53,9 @@ const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } 
 
 const faces: Record<Form, Component> = { pill: MapProject, sheet: MapMilestone, plan: MapPlan, work: MapIssue, ticket: MapIssue, line: MapIssue, release: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
 const close = computed(() => closeUp(props))
-// far: only its colour and a sign. Close by a card is paper, and its state an
+// far: only its colour and a sign; a release is one at every size. Close by a card is paper, and its state an
 // edge, a sign and a word.
-const far = computed(() => (props.form === 'line' ? props.room.h < 13 : props.room.h < 15 || (props.step === 0 && props.form !== 'agent' && props.form !== 'pipeline')))
+const far = computed(() => props.form !== 'release' && (props.form === 'line' ? props.room.h < 13 : props.room.h < 15 || (props.step === 0 && props.form !== 'agent' && props.form !== 'pipeline')))
 // A sheet, and an issue in work, keep their soft fill until there is more to
 // read than a title.
 const soft = computed(() => far.value || (props.step < 2 && (props.form === 'sheet' || props.form === 'work')))

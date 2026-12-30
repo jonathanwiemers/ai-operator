@@ -11,10 +11,13 @@ import MapStation from './MapStation.vue'
 const props = defineProps<Face>()
 const info = computed(() => props.card.releaseInfo)
 const look = computed(() => (props.card.state === 'done' ? 'done' : props.card.state === 'failed' ? 'fail' : props.next ? 'next' : 'later'))
+// label is the longest of its words that fits whole, or none.
 const label = computed(() => {
-  if (props.card.state === 'done') return info.value?.version || props.text.word
-  if (props.card.state === 'failed' || props.card.state === 'running') return props.text.word
-  return info.value?.afterIssue ? `after #${info.value.afterIssue}` : props.text.word
+  const after = info.value?.afterIssue
+  const all = props.card.state === 'done' ? [info.value?.version || props.text.word] : props.card.state === 'failed' || props.card.state === 'running' || !after ? [props.text.word] : [`after #${after}`, `#${after}`]
+  const { w, h, line } = props.room
+  // A letter of the monospace type is 0.41 of a line wide.
+  return h < line + 16 ? '' : (all.find((t) => t.length * line * 0.41 + 8 <= w) ?? '')
 })
 </script>
 
@@ -25,5 +28,5 @@ const label = computed(() => {
     <span v-if="text.line" class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     <template #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="5" /></template>
   </MapPaper>
-  <MapStation v-else class="absolute inset-x-0 top-0" :look="look" :label="room.h >= room.line + 16 ? label : ''" />
+  <MapStation v-else class="absolute inset-x-0 top-0" :look="look" :label="label" :high="Math.min(16, room.h)" />
 </template>

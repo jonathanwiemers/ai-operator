@@ -20,8 +20,8 @@ const rows = computed(() => lines(props.room, 12))
       <MapHead v-if="rows > 1" :face="{ card, text, step }" :links="close" :solid="!close && needs.length > 0" />
       <span v-else class="flex min-w-0 items-center text-map font-medium" :style="{ height: `${room.h}px` }"><span class="truncate">{{ card.title }}</span></span>
     </template>
-    <span v-if="rows > 1" class="font-medium [overflow-wrap:anywhere]" :class="[rows > 3 ? 'line-clamp-2' : 'line-clamp-1', step > 3 ? 'text-map-lead' : close ? 'text-map-title' : 'text-map']">{{ card.title }}</span>
     <MapCardNeeds v-if="close && needs.length" :needs="needs" :most="needsIn(room)" />
+    <span v-if="rows > 1" class="font-medium [overflow-wrap:anywhere]" :class="[rows > 3 ? 'line-clamp-2' : 'line-clamp-1', step > 3 ? 'text-map-lead' : close ? 'text-map-title' : 'text-map']">{{ card.title }}</span>
     <span v-if="rows > 4" class="truncate text-map-note" :class="!(needs.length && !close) && 'text-(--text-2)'">{{ text.line }}</span>
     <template v-if="close" #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>
   </MapPaper>

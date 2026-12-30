@@ -122,6 +122,37 @@ export function busyMap(merged: number): MapSnapshot {
   }
 }
 
+// quietMap is a common shape: a project whose milestone is not planned yet, one
+// with a milestone of eight issues and six releases and two more to come, and
+// twelve that rest, two of which need their owner.
+export function quietMap(): MapSnapshot {
+  const busy = busyMap(5)
+  const other = { namespace: 'team-a', project: 'warehouse' }
+  const names = ['accounting', 'billing-worker', 'charts', 'customer-portal', 'design-system', 'identity', 'mail-templates', 'newsletter', 'platform-tooling', 'search-index', 'status-page', 'web']
+  const drop = ['i1365', 'r1', 'r2', 'r3'].map((id) => `${m14}/${id}`)
+  const release = (n: number, after: number, version = ''): MapCard => ({ ...shop, id: `${m14}/r${n}`, kind: 'release', parent: m14, milestoneIID: 14, iid: n, title: version || `Release ${n}`, state: version ? 'done' : 'waiting', releaseInfo: { state: version ? 'Released' : 'Planned', version: version || undefined, afterIssue: after } })
+  const releases = [release(1, 1300, '2026.12.91'), release(2, 1302, '2026.12.93'), release(3, 1304, '2026.12.96'), release(4, 1364), release(5, 1366), release(6, 1367)]
+  return {
+    cards: [
+      project('team-a', 'warehouse', { state: 'running', needs: [{ ...inbox.items[0]!, key: 'w' }] }),
+      { ...other, id: 'team-a/warehouse/m9', kind: 'milestone', parent: 'team-a/warehouse', milestoneIID: 9, iid: 9, title: 'Labels: print them from any phone', state: 'running', milestoneInfo: { state: 'running', merged: 0, total: 0 } },
+      { ...agentCard, ...other, id: 'team-a/warehouse/planner', parent: 'team-a/warehouse', milestoneIID: 9, iid: undefined, title: 'Plan the labels' },
+      ...busy.cards.filter((c) => !drop.includes(c.id) && c.kind !== 'plan' && c.id !== 'team-a/docs').map((c): MapCard => (c.id === m14 ? { ...c, milestoneInfo: { state: 'running', merged: 5, total: 8 } } : c)),
+      { ...busy.cards.find((c) => c.id === 'team-a/shop/m15')!, id: 'team-a/shop/m16', milestoneIID: 16, iid: 16, title: 'Simpler checkout' },
+      ...releases,
+      ...names.map((name, i) => project('team-b', name, i > 9 ? { needs: [{ ...inbox.items[0]!, key: name }] } : {})),
+    ],
+    links: [
+      { from: 'team-a/warehouse', to: 'team-a/warehouse/m9', kind: 'owns' },
+      { from: 'team-a/warehouse/planner', to: 'team-a/warehouse', kind: 'on' },
+      { from: 'team-a/shop', to: 'team-a/shop/m16', kind: 'owns' },
+      ...busy.links.filter((l) => !drop.includes(l.from) && !drop.includes(l.to) && l.to !== 'team-a/shop/plan-loyalty'),
+      ...releases.map((r) => ({ from: r.id, to: `${m14}/i${r.releaseInfo!.afterIssue}`, kind: 'waitsFor' as const })),
+    ],
+    problems: [],
+  }
+}
+
 // mapStream is the answer of /api/v1/map/events: the whole map, then the end.
 export const mapStream = `retry: 3600000\n\nevent: map\ndata: ${JSON.stringify(map)}\n\n`
 

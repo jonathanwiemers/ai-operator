@@ -14,7 +14,7 @@ import MapPaper from './MapPaper.vue'
 const props = defineProps<Face>()
 const holds = computed(() => props.head !== undefined)
 const top = computed(() => ({ ...props.room, h: props.head ? Math.floor(props.room.w * props.head) - 4 : props.room.h }))
-const rows = computed(() => lines(top.value, 10))
+const rows = computed(() => lines(top.value, holds.value ? 10 : 14))
 const info = computed(() => props.card.milestoneInfo)
 const count = computed(() => (props.card.kind === 'milestone' && info.value?.total ? `${info.value.merged}/${info.value.total}` : ''))
 const more = computed(() => [props.card.kind === 'milestone' && info.value?.total ? '' : props.text.line, props.bar?.length ? barWords(props.bar) : '', ...props.text.facts.filter((f) => !f.label.includes('need')).map((f) => `${f.label}: ${f.text}`)].filter(Boolean).join(' · '))
@@ -25,7 +25,7 @@ const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-
 </script>
 
 <template>
-  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute top-0 left-0 flex flex-col overflow-clip', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && 'pb-3']" :style="holds ? { width: `${room.w}px`, height: `${top.h}px` } : undefined">
+  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute top-0 left-0 flex flex-col overflow-clip', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { width: `${room.w}px`, height: `${top.h}px` } : undefined">
     <div v-if="rows > 1" class="flex min-w-0 items-center gap-2">
       <MapHead :face="{ card, text, step }"><span v-if="count" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span></MapHead>
     </div>
@@ -35,7 +35,7 @@ const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-
       <span v-if="rows < 2 && count && room.w > 200" class="ms-auto font-mono text-map-note text-(--text-2)">{{ count }}</span>
       <span v-if="links" class="ms-auto flex shrink-0 gap-1.5"><MapLinks :card="card" :step="step" /></span>
     </div>
-    <div v-if="rows > 5 && needs.length"><MapCardNeeds :needs="needs" :most="3" /></div>
+    <div v-if="rows > 5 && needs.length"><MapCardNeeds :needs="needs" :most="3" class="flex-nowrap!" /></div>
     <span v-else-if="more && rows > (holds ? 4 : 2)" class="truncate text-map text-(--text-2)">{{ more }}</span>
     <div v-if="bar?.length" class="my-auto flex h-1 shrink-0 gap-[3px]" data-map-bar aria-hidden="true">
       <span v-for="(s, i) in bar" :key="i" class="min-w-px rounded-full" :class="colour[s.mark]" :style="{ flexGrow: s.n, flexBasis: 0 }" :data-mark="s.mark" />

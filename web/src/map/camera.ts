@@ -49,6 +49,17 @@ export function fit(b: Box, v: View, most = Infinity): Cam {
   return { s, x: b.x + b.w / 2 - (v.left - v.right) / 2 / s, y: b.y + b.h / 2 - (v.top - v.bottom) / 2 / s }
 }
 
+// fitSheet is the camera that shows the milestone b. In a window that is higher
+// than wide it takes the width, from the top of the free part: what is below
+// one drags there. In others it fits whole, unless its lowest card, least units
+// high, would then be no target.
+export function fitSheet(b: Box, v: View, least: number, tall: boolean): Cam {
+  const c = fit(b, v)
+  const widest = Math.max(1, v.w - v.left - v.right) / b.w
+  const s = tall ? widest : Math.min(widest, Math.max(c.s, (target + 0.5) / least))
+  return s === c.s && !tall ? c : { s, x: b.x + b.w / 2 - (v.left - v.right) / 2 / s, y: b.y + (v.h / 2 - v.top) / s }
+}
+
 // zoomAt is cam at scale s with the point under (px, py) staying there.
 export function zoomAt(cam: Cam, v: View, px: number, py: number, s: number): Cam {
   const dx = px - v.w / 2

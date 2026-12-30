@@ -51,7 +51,8 @@ function kept(): Memory {
 // aspect of the map's window, width by height; the list's page has its own.
 function aspect(): number {
   const el = list.value ? null : page.value
-  return (el?.clientWidth || window.innerWidth) / Math.max(1, el?.clientHeight || window.innerHeight)
+  // Without the edges and the bar on top, see covered.
+  return ((el?.clientWidth || window.innerWidth) - 32) / Math.max(1, (el?.clientHeight || window.innerHeight) - 88)
 }
 const layout = shallowRef(emptyLayout())
 // lay gives every card its place. held is the milestone whose places stay, see
@@ -175,6 +176,12 @@ function onKey(e: KeyboardEvent) {
   finding.value = true
 }
 onMounted(() => {
+  try {
+    // The first version of the map kept its places on a phone there.
+    localStorage.removeItem('desk-map-phone')
+  } catch {
+    // Storage is blocked: there is nothing.
+  }
   watcher = new ResizeObserver(onSize)
   watcher.observe(page.value!)
   phone.addEventListener('change', onWidth)
@@ -188,7 +195,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
 })
 
-const covered = computed(() => ({ top: 72, bottom: isPhone.value && card.value ? 196 : 16 }))
+// slim: the card itself says what the sheet would repeat, or the window is
+// low. Only its links are left.
+const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || !layout.value.tall))
+const covered = computed(() => ({ top: 72, bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
 const pill = 'pointer-events-auto flex h-11 items-center rounded-lg border border-(--border-strong) bg-(--surface)'
 // On the map the header floats over the cards.
 const headerUi = computed(() => ({
@@ -239,17 +249,18 @@ const headerUi = computed(() => ({
       <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="asked" :at="at" :covered="covered" @look="look" @open="open" />
       <UEmpty v-if="map && !cards.length" class="absolute inset-0 m-auto h-fit" title="No projects" description="The map shows a project as soon as you may see one." />
       <!-- On a phone a card never gets big enough to name the cards around it. -->
-      <section v-if="isPhone && card && text" class="absolute inset-x-0 bottom-0 z-20 grid h-45 content-start gap-1 overflow-hidden rounded-t-lg border-t border-(--border-strong) bg-(--surface) px-4 py-3" aria-label="Card in view" data-map-sheet>
-        <div class="flex items-center gap-2 text-meta text-(--text-2)">
+      <section v-if="isPhone && card && text" class="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-lg border-t border-(--border-strong) bg-(--surface) px-4" :class="slim ? 'flex h-15 items-center gap-2' : 'grid h-45 content-start gap-1 py-3'" aria-label="Card in view" data-map-sheet>
+        <div v-if="!slim" class="flex items-center gap-2 text-meta text-(--text-2)">
           <Badge :tone="text.tone === 'muted' ? 'neutral' : text.tone">{{ text.word }}</Badge>
           <span class="truncate">{{ text.kind }} {{ text.ref }}</span>
           <UButton v-if="cardPage" class="ms-auto min-h-11" size="sm" color="neutral" variant="outline" :to="cardPage" label="Open page" />
         </div>
-        <span class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ text.title }}</span>
-        <span class="line-clamp-1 text-map text-(--text-2)">{{ text.line }}</span>
-        <nav v-if="near.length" class="flex gap-2 overflow-hidden" aria-label="Connected cards">
-          <UButton v-for="c in near" :key="c.id" class="min-h-11 min-w-0 flex-1" size="sm" color="neutral" variant="soft" :icon="describe(c, now).icon" :to="{ query: { at: c.id } }" :label="describe(c, now).ref || c.title" :ui="{ label: 'truncate' }" />
+        <span v-if="!slim" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ text.title }}</span>
+        <span v-if="!slim" class="line-clamp-1 text-map text-(--text-2)">{{ text.line }}</span>
+        <nav v-if="near.length" class="flex min-w-0 flex-1 gap-2 overflow-hidden" aria-label="Connected cards">
+          <UButton v-for="c in slim ? near.slice(0, 3) : near" :key="c.id" class="min-h-11 min-w-0 flex-1" size="sm" color="neutral" variant="soft" :icon="describe(c, now).icon" :to="{ query: { at: c.id } }" :label="describe(c, now).ref || c.title" :ui="{ label: 'truncate' }" />
         </nav>
+        <UButton v-if="slim && cardPage" class="ms-auto min-h-11 shrink-0" size="sm" color="neutral" variant="outline" :to="cardPage" label="Open page" />
       </section>
     </template>
     <MapFind v-if="findUsed" v-model:open="finding" :cards="cards" :now="now" :fullscreen="isPhone" />

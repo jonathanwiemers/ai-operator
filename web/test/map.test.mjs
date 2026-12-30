@@ -1,11 +1,11 @@
 // Tests of the live map's parts without a DOM (src/map/): npm test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fit, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
+import { fit, fitSheet, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
 import { barOf, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
 import { inside, linesOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
-import { columnsFor, emptyMemory, isRound, memoryFrom, place } from '../src/map/places.ts'
+import { emptyMemory, gridOf, isRound, memoryFrom, place } from '../src/map/places.ts'
 
 const now = Date.parse('2026-12-30T12:00:00Z')
 const view = { w: 1200, h: 800, left: 20, right: 20, top: 80, bottom: 20 }
@@ -95,7 +95,7 @@ test('every card has a place, issues in their milestone and what runs beside it'
   const big = box(l, m12)
   for (const c of [i7, i8]) assert.ok(within(box(l, c), big), `${c.id} is not in its milestone`)
   for (const c of [a7, mr70, p9, shop, docs]) assert.ok(!overlap(box(l, c), big), `${c.id} covers the milestone`)
-  assert.ok(big.w > box(l, shop).w && box(l, shop).w > box(l, docs).w, 'the milestone is largest, an idle project smallest')
+  assert.ok(big.w > box(l, shop).w && box(l, shop).w >= box(l, docs).w, 'the milestone is largest')
   assert.ok(isRound(a7) && isRound(p9) && !isRound(mr70))
   near(box(l, a7).w, box(l, a7).h)
   for (const p of l.placed.values()) assert.ok(within(p.box, l.all))
@@ -143,7 +143,7 @@ test('a memory of another version or a broken one is laid out anew', () => {
   const memory = emptyMemory()
   place(cards, links, memory, 1.5)
   assert.deepEqual(memoryFrom(JSON.stringify(memory)), memory)
-  const bad = [null, '', '{', 'null', '7', '{"columns":2,"slots":{"cells":{"a":1}}}', '{"v":2,"columns":1,"slots":null}', '{"v":2,"columns":1,"slots":{"cells":{"a":-1}}}', '{"v":2,"columns":1,"slots":{"cells":{"a":1e9}}}', '{"v":2,"columns":"2","slots":{}}', '{"v":3,"columns":1,"slots":{}}']
+  const bad = [null, '', '{', 'null', '7', '{"columns":2,"slots":{"cells":{"a":1}}}', '{"v":2,"columns":1,"row":1,"slots":null}', '{"v":2,"columns":1,"row":1,"slots":{"cells":{"a":-1}}}', '{"v":2,"columns":1,"row":1,"slots":{"cells":{"a":1e9}}}', '{"v":2,"columns":"2","slots":{}}', '{"v":3,"columns":1,"row":1,"slots":{}}', '{"v":2,"columns":1,"slots":{}}']
   for (const kept of bad) assert.deepEqual(memoryFrom(kept), emptyMemory(), kept)
 })
 
@@ -171,7 +171,9 @@ function mixed(n, done, work, releases = 3) {
   }
 }
 const desktop = { w: 1192, h: 900, left: 16, right: 16, top: 72, bottom: 16 }
-const phone = { w: 375, h: 700, left: 16, right: 16, top: 72, bottom: 180 }
+// The map's part of a window: of a low laptop, and of phones with their bars.
+const laptop = { ...desktop, w: 1118, h: 650 }
+const phones = [[375, 812], [390, 664], [360, 640], [320, 568]].map(([w, h]) => ({ w, h: h - 57 - 57, left: 16, right: 16, top: 72, bottom: 76 }))
 
 test('in work left, merged below it, waiting right, releases at the bottom, in both shapes', () => {
   for (const aspect of [1.5, 0.6]) {
@@ -234,6 +236,8 @@ test('while an issue is in view its milestone keeps every place, and after that 
   assert.ok(!held.placed.has(gone.id), 'one that is gone is not kept')
   assert.ok(!held.placed.has(fresh.id), 'a new one waits')
   assert.ok(held.issues.get(m12.id).some((c) => c.id === fresh.id), 'and counts in the bar')
+  // The cards keep their order, or the focus and the Tab order would be lost.
+  assert.deepEqual([...held.placed.keys()], [...before.placed.keys()].filter((id) => id !== gone.id))
   // The same once more, from the held layout.
   const again = place(now, links, memory, 1.5, false, { id: m12.id, was: held })
   assert.deepEqual([...again.placed].map(([id, p]) => [id, p.box]), [...held.placed].map(([id, p]) => [id, p.box]))
@@ -242,19 +246,41 @@ test('while an issue is in view its milestone keeps every place, and after that 
   assert.equal(left.placed.get(merged.id).form, 'line')
 })
 
-test('merged issues can be hit once their milestone fills the window: 60 on a desktop, 40 on a phone', () => {
-  for (const [v, aspect, most] of [[desktop, desktop.w / desktop.h, 60], [phone, 0.6, 40]]) {
-    for (let done = 1; done <= most; done++) {
+// shownIn is every card in the milestone in pixels, with the milestone in view.
+function shownIn(l, v) {
+  const inner = [...l.placed.values()].filter((p) => p.inside === m12.id)
+  const cam = fitSheet(box(l, m12), v, Math.min(...inner.filter((p) => p.form !== 'release').map((p) => Math.min(p.box.w, p.box.h))), l.tall)
+  return { cam, inner: inner.map((p) => ({ id: p.card.id, form: p.form, r: onScreen(p.box, cam, v) })) }
+}
+
+test('every issue can be hit once its milestone is in view, on laptops and on phones with their bars', () => {
+  for (const v of [desktop, laptop, ...phones]) {
+    for (let done = 1; done <= 60; done++) {
       for (const [work, waiting] of [[0, 0], [1, 0], [1, 3], [2, 5], [0, 4], [4, 8]]) {
-        const { cards, links, issues } = mixed(done + work + waiting, done, work)
-        const l = place(cards, links, emptyMemory(), aspect)
-        const cam = fit(box(l, m12), v)
-        const lines = issues.slice(0, done).map((c) => onScreen(box(l, c), cam, v))
-        for (const r of lines) assert.ok(r.w >= target && r.h >= target, `${done} merged, ${work} in work, ${waiting} waiting: ${r.w.toFixed(1)} by ${r.h.toFixed(1)}`)
-        lines.forEach((a, i) => lines.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b))))
+        const { cards, links } = mixed(done + work + waiting, done, work)
+        const l = place(cards, links, emptyMemory(), v.w / v.h < 1 ? 0.6 : v.w / v.h)
+        const rows = shownIn(l, v).inner.filter((c) => c.form !== 'release')
+        for (const { r, form } of rows) assert.ok(r.w >= target && r.h >= target, `${v.w} by ${v.h}, ${done} merged, ${work} in work, ${waiting} waiting: a ${form} of ${r.w.toFixed(1)} by ${r.h.toFixed(1)}`)
+        rows.forEach((a, i) => rows.slice(i + 1).forEach((b) => assert.ok(!overlap(a.r, b.r))))
       }
     }
   }
+})
+
+test('in a window higher than wide a milestone takes the width, from the top; in others it fits whole', () => {
+  for (const v of phones) {
+    for (const done of [1, 3, 9, 40]) {
+      const { cards, links } = mixed(done + 4, done, 1)
+      const l = place(cards, links, emptyMemory(), 0.6)
+      const r = onScreen(box(l, m12), shownIn(l, v).cam, v)
+      near(r.x, v.left, 1e-3)
+      near(r.w, v.w - v.left - v.right, 1e-3)
+      near(r.y, v.top, 1e-3)
+    }
+  }
+  const { cards, links } = mixed(12, 5, 2)
+  const l = place(cards, links, emptyMemory(), desktop.w / desktop.h)
+  assert.deepEqual(shownIn(l, desktop).cam, fit(box(l, m12), desktop))
 })
 
 test('nothing in a milestone overlaps or sticks out, from 1 to 60 issues in every mix', () => {
@@ -283,15 +309,58 @@ test('waiting milestones and plans stand small beside the project', () => {
   assert.equal(box(place([shop, next], [], emptyMemory(), 1.5), next).w, box(l, m12).w)
 })
 
-test('the columns follow the window and stay while the page is open', () => {
-  assert.equal(columnsFor(3, 0.3), 1)
-  assert.equal(columnsFor(4, 1.5), 2)
-  const memory = { ...emptyMemory(), columns: 1 }
+test('the columns follow the window, stay while the page is open and are chosen anew when it opens', () => {
+  const cell = { w: 1000, h: 600 }
+  assert.equal(gridOf([cell, cell, cell], 0, 0.3).columns, 1)
+  assert.equal(gridOf([cell, cell, cell, cell], 0, 1.5).columns, 2)
+  const six = Array.from({ length: 6 }, (_, i) => [project(`w${i}`, 'running'), milestone(`w${i}`, 1), issue(`w${i}`, 1, 1)]).flat()
+  for (const [had, best] of [[1, 3], [5, 3]]) {
+    const memory = { ...emptyMemory(), columns: had }
+    place(six, [], memory, 1.5)
+    assert.equal(memory.columns, had)
+    place(six, [], memory, 1.5, true)
+    assert.equal(memory.columns, best)
+  }
+})
+
+// live is what the owner's map looked like: two projects with a running
+// milestone, one of them not planned yet, and twelve idle ones.
+function live() {
+  const { cards, links } = mixed(8, 5, 1, 6)
+  const other = [project('ops', 'running'), milestone('ops', 3)]
+  return { cards: [...other, ...cards, ...Array.from({ length: 12 }, (_, i) => project(`idle-${i}`))], links: [...links, link(...other, 'owns')], other: other[1] }
+}
+
+test('two milestones and many idle projects fill a wide window: side by side, the idle ones below', () => {
+  const { cards, links, other } = live()
+  const v = { w: 1192, h: 900, left: 16, right: 16, top: 72, bottom: 16 }
+  for (const memory of [emptyMemory(), { ...emptyMemory(), columns: 1, row: 4, slots: { cells: { [other.id]: 0, [m12.id]: 1 } } }]) {
+    const l = place(cards, links, memory, 1160 / 812, true)
+    const cam = fit(l.all, v)
+    const [a, b] = [other, m12].map((c) => onScreen(box(l, c), cam, v))
+    assert.ok(a.x + a.w <= b.x, 'side by side')
+    near(a.y, b.y)
+    const idle = [...l.placed.values()].filter((p) => p.card.title.startsWith('idle')).map((p) => onScreen(p.box, cam, v))
+    for (const r of idle) {
+      assert.ok(r.y > b.y + b.h && r.w >= 160, `an idle project of ${r.w.toFixed(0)} px`)
+    }
+    const all = onScreen(l.all, cam, v)
+    assert.ok(all.w > 0.95 * 1160 && all.h > 0.5 * 812, `${all.w.toFixed(0)} by ${all.h.toFixed(0)}`)
+    // The idle ones reach across the map, too.
+    assert.ok(Math.max(...idle.map((r) => r.x + r.w)) - all.x > 0.7 * all.w)
+  }
+})
+
+test('the gaps between the cells close when the page opens', () => {
+  const memory = emptyMemory()
   const six = Array.from({ length: 6 }, (_, i) => [project(`w${i}`, 'running'), milestone(`w${i}`, 1)]).flat()
-  place(six, [], memory, 1.5)
-  assert.equal(memory.columns, 1)
   place(six, [], memory, 1.5, true)
-  assert.ok(memory.columns > 1)
+  const left = six.filter((c) => c.project !== 'w0' && c.project !== 'w3')
+  const before = place(left, [], memory, 1.5)
+  assert.ok(Math.min(...left.map((c) => box(before, c).x)) >= 0)
+  assert.deepEqual(Object.values(memory.slots.cells).sort(), [1, 2, 4, 5])
+  place(left, [], memory, 1.5, true)
+  assert.deepEqual(Object.values(memory.slots.cells).sort(), [0, 1, 2, 3])
 })
 
 test('thin lines show only for the card in hand or in an open milestone', () => {
@@ -310,13 +379,13 @@ test('thin lines show only for the card in hand or in an open milestone', () => 
 
 // clear fails on a line that is not there, or that runs behind a card it has
 // nothing to do with, or behind the text of its milestone.
-function clear(l, links, v, cam, what) {
+function clear(l, links, v, cam, what, paper = (_, r) => r) {
   // Every card in hand once, so that every line shows.
   const drawn = new Map()
-  for (const x of linesOf(links, l, cam, v, m12.id, m12.id)) drawn.set(x.key, x)
+  for (const x of linesOf(links, l, cam, v, m12.id, m12.id, paper)) drawn.set(x.key, x)
   const wanted = links.filter((k) => !inside(k.from, k.to, l) && !inside(k.to, k.from, l))
   assert.equal(drawn.size, new Set(wanted.map((k) => `${k.kind} ${k.from} ${k.to}`)).size, `${what}: a line is missing`)
-  const boxes = [...l.placed].map(([id, p]) => ({ id, p, b: onScreen(p.box, cam, v) }))
+  const boxes = [...l.placed].map(([id, p]) => ({ id, p, b: paper(id, onScreen(p.box, cam, v)) }))
   for (const line of drawn.values()) {
     const [, from, to] = line.key.split(' ')
     for (const { id, p, b } of boxes) {
@@ -340,6 +409,22 @@ test('no line runs behind a card it has nothing to do with, from 1 to 40 issues 
         const { cards, links } = mixed(n, done, Math.min(n - done, 1 + (n % 3)))
         const l = place(cards, links, emptyMemory(), aspect)
         clear(l, links, v, fit(l.all, v), `${n} issues, ${done} merged, aspect ${aspect}`)
+      }
+    }
+  }
+})
+
+test('no line runs behind a card either when the papers are lower than their places', () => {
+  const v = { w: 4000, h: 4000, left: 0, right: 0, top: 0, bottom: 0 }
+  let seed = 7
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (const aspect of [1.5, 0.6]) {
+    for (let n = 1; n <= 40; n++) {
+      for (const done of new Set([0, n >> 1, n - 1])) {
+        const { cards, links } = mixed(n, done, Math.min(n - done, 1 + (n % 3)))
+        const l = place(cards, links, emptyMemory(), aspect)
+        const part = new Map([...l.placed].map(([id, p]) => [id, isRound(p.card) || p.form === 'sheet' ? 1 : 0.3 + 0.7 * random()]))
+        clear(l, links, v, fit(l.all, v), `${n} issues, ${done} merged, aspect ${aspect}`, (id, r) => ({ ...r, h: r.h * part.get(id) }))
       }
     }
   }
