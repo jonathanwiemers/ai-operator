@@ -12,7 +12,7 @@ import Markdown from './Markdown.vue'
 // user's and the pilot's notes marked by colour.
 //
 // In full (one note of the task page's conversation, a DeskChat card): the note with its author
-// line, system notes faded.
+// line, system notes smaller and in the second text colour.
 //
 // compact (the stream's threads): an avatar and the newest note's author
 // and issue or MR, the last three notes and "N earlier" to show the rest.

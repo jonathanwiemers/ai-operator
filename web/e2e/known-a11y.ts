@@ -48,7 +48,6 @@ export const knownA11y: Record<string, string> = {
   'issue-live@1180': `${R6} R6: color-contrast`,
   'issue-logs@375': `${R6} R6: color-contrast`,
   'issue-calls@375': `${R6} R6: color-contrast`,
-  'task@375': `${R6} R6: color-contrast`,
   'task@1180-dark': `${R6} R6: color-contrast`,
   'task-live@375': `${R6} R6: color-contrast`,
   'task-live@1180': `${R6} R6: color-contrast`,

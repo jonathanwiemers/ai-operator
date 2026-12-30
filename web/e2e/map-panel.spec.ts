@@ -514,9 +514,8 @@ test('the reader changes only while nobody writes', async ({ page, baseURL }) =>
   await start(page, baseURL, `/map?at=${id(283)}`, desktop, server())
   await page.getByRole('button', { name: 'Talk', exact: true }).click()
   await box(page).fill('For #283')
-  await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
-  // As far as the milestone: the whole map is no other reader.
-  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 400)
+  // The whole map is no other reader.
+  await zoomOut(page, 3)
   await expect.poll(() => at(page)).toBe(m14)
   const other = panel(page).locator('[data-map-switch]').getByRole('button')
   await expect(other).toBeVisible()
@@ -706,9 +705,10 @@ test('on a phone "Next: N need you" stays in the sheet, and Back closes it', asy
 
 const wide = { width: 1280, height: 800 }
 const narrow = { width: 1000, height: 800 }
-const zoomOut = async (page: Page) => {
+// Six turns of the wheel end at the whole map, three at an issue's milestone.
+const zoomOut = async (page: Page, turns = 6) => {
   await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
-  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400)
+  for (let i = 0; i < turns; i++) await page.mouse.wheel(0, 400)
 }
 
 test('a new width keeps the card, its reader and the text, also when the card is gone', async ({ page, baseURL }) => {
@@ -743,8 +743,8 @@ test('the panel follows while the focus is on a button in it, and stays with one
   await start(page, baseURL, `/map?at=${id(283)}`, wide, server())
   await press(page, 't')
   await expect(box(page)).toBeFocused()
-  await zoomOut(page)
-  await expect.poll(() => at(page)).not.toBe(id(283))
+  await zoomOut(page, 3)
+  await expect.poll(() => at(page)).toBe(m14)
   await shows(page, id(283))
   await expect(panel(page).locator('[data-map-switch]')).toBeVisible()
   const close = panel(page).getByRole('button', { name: 'Close' })

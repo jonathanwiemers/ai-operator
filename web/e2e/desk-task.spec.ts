@@ -520,7 +520,10 @@ test.describe('note thread', () => {
       const mine = main.locator('[data-note="51001"]')
       await expect(mine.getByText('you', { exact: true })).toBeVisible()
       await expect(mine.locator('strong').first()).toHaveText('card and wallet')
-      await expect(main.locator('[data-note="51002"]')).toHaveCSS('opacity', '0.6')
+      // GitLab's own note is quieter by its colour, not faded.
+      const own = main.locator('[data-note="51002"]')
+      await expect(own).toHaveCSS('opacity', '1')
+      expect(await own.locator('p').last().evaluate((e) => getComputedStyle(e).color)).not.toBe(await mine.locator('p').last().evaluate((e) => getComputedStyle(e).color))
 
       const mr = main.getByRole('button', { name: 'MR !305' })
       await mr.click()

@@ -1689,7 +1689,8 @@ stream's grouped notes.
 - Both take `ThreadNote`s (`src/noteThread.ts`), mapped from a stream note
   event or a GitLab note, and show each note's author (*you* for the user's,
   *Pilot* for the bot's), its time and the body as block markdown, in a
-  bubble tinted for the user's and the pilot's notes. System notes are faded.
+  bubble tinted for the user's and the pilot's notes. System notes are
+  smaller and in the second text colour.
 - Full: every note with its author line. Compact: an avatar and the newest
   note's author and issue or MR, the last three notes and *N earlier* for
   the rest. A redacted note says whose it is with a link to open it.
@@ -3578,7 +3579,8 @@ map grows.
 In a window up to 360 px high, a phone held sideways or with its keyboard up,
 the whole panel scrolls, its title too. The box that gets the focus comes into
 view, with its *Send* where both fit: `showBox` measures both and scrolls what
-really scrolls there, on opening and when the window gets lower. The panel has
+really scrolls there, on opening, when the window gets lower and while the box
+grows. The panel has
 the map's type sizes, also in the cards of other pages. Its first row has the
 sign, the word and the colour of the card (`describe`, `markOf`, `markText`),
 and the list the same.
