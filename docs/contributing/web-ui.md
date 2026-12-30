@@ -3456,7 +3456,15 @@ and tested in `test/map*.test.mjs`:
   two places, and `stepOf`, what a card shows at a width in pixels. The zoom
   number itself is never used, so a phone and a wide screen agree.
 - `places.ts`: where each card stands, and its form, which follows from the
-  place. A window that is higher than wide has cells of its own shape. A cell
+  place. The issues of a milestone stand in the order in which they are built
+  (`orderOf`: what waits for another one comes after it, and where that leaves a
+  choice, `position` in the snapshot, the place in the milestone's order, decides).
+  `seats` gives them rows of up to four columns, two on a phone. With more than
+  12 issues (`many`) only those at work, those that need their owner and the next
+  ones are tiles, `soon` says how many, and the others lines. A release has the
+  room after its issue, and only in a long milestone on a phone a track at the
+  bottom. `Stand` is what a milestone needs to draw what stands for its issues.
+  A window that is higher than wide has cells of its own shape. A cell
   is as high as its milestone, a milestone only as high as what is in it, and `gridOf` picks the columns that show the map
   largest, for the window as it is when the page opens. They then stay, so the
   bars of a phone's browser move no card. What is quiet stands below the cells.
@@ -3467,17 +3475,23 @@ and tested in `test/map*.test.mjs`:
   raise it when the rows of places change, and `memoryFrom` lays the map out
   anew.
 - `lines.ts`: which lines show, and their ways through the gaps between the
-  cards. A way is found once per layout. Tests check that no line runs behind a
-  card it does not belong to, with 1 to 40 issues in every mix of states.
+  cards. A way is found once per layout. The layout gives the arrows between
+  issues (`Layout.arrows`): one per known dependency between two tiles, but none
+  where a way over others says it already. An arrow that finds no way
+  clear of the other cards is left out, and the card says *After #281* in words either way.
+  Tests check that no line runs behind a card it does not belong to, with 1 to 40
+  issues in every mix of states, chains and branches. Merge requests of a milestone
+  stand in the order of their issues, and up to three of their lines have a track of
+  their own in a gap, so that one can tell which leads where.
 - `describe.ts`: a card's words, tone, sign, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
 - `mapStore.ts`: applies a `change` and finds cards.
 
 **The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
-says is in a component per kind: `MapProject`, `MapMilestone`, `MapIssue` (in
-work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
-`MapPlan`. They share the props of `face.ts` and these parts:
+says is in a component per kind: `MapProject`, `MapMilestone`, `MapIssue` (tile,
+line), `MapRelease` (tile, diamond, track), `MapMerge`, `MapAgent`, `MapPipeline`
+and `MapPlan`. They share the props of `face.ts` and these parts:
 
 - `MapPaper`: a header, a body and a footer, as high as their text. A line that
   does not fit whole is left out, and a button in it is `inert` (`hideCut`).
@@ -3488,15 +3502,33 @@ work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
   `MapMark`, the sign of a state. A state word that does not fit whole is left
   out and its sign stays. Where a shorter word says the same, `fitting` in
   `face.ts` picks the longest one that fits.
-  A card too low for its icon gets that sign too, and no fill unless it needs
-  you: a coloured block without a word or a sign says nothing.
-- `MapStation`: a diamond on a track.
+  A card too low for its icon gets that sign too: a coloured block without a
+  word or a sign says nothing.
 - `MapMerged`: what stands in a milestone in place of its merged issues while
-  their rows are too low or too narrow to read (`rowReads` in `camera.ts`): how
-  many were merged, closed or skipped, and their numbers if all of them fit. It
-  takes the area of the rows (`Layout.merged`), as shares of the milestone, so it
-  keeps to it during a zoom. It is no target and is hidden from screen readers:
-  a click there goes to the milestone.
+  their tiles are too low or too narrow to read (`rowReads` in `camera.ts`): how
+  many were merged, closed or skipped, and their numbers if all of them fit. The
+  merged ones come and go together. `Placed.reads` is the place that decides it;
+  on a phone what is open has one of its own, so it shows earlier. The note
+  takes the area of the merged rows (`Stand.area`), as shares of the milestone,
+  so it keeps to it during a zoom. It is no target and is hidden from screen
+  readers: a click there goes to the milestone.
+- `MapNow`: what happens in the issue at work, in a free part of the milestone
+  while that tile has no room for it. A click goes to the issue; it is no stop
+  for `Tab` and hidden from screen readers, since the tile is both.
+
+**Colours.** `fills` in `MapCardView` are the colours of a tile, by the sign of
+its state (`markOf`). A tile is one up to `closeUp`, and then a card on white
+with the colour at its edge, so purple never fills what one reads. A milestone
+is white at every size. Only a tile's own text colour goes with its fill: on
+orange `--text-2` and `--tone-warning-fg` are set to it, so grey and orange texts
+of shared parts are readable there without a prop. `test/contrast.test.mjs`
+checks the pairs of tokens, and an axe check walks over every kind of card in
+orange, purple and green at the small steps, light and dark.
+
+**The bar of a milestone.** Its merged, running, stuck and *needs you* parts
+have 3:1 on the paper (`test/contrast.test.mjs`). The part that waits is the
+empty track and has less, since it is what the others stand out from. So the
+bar is never the only sign: *2 of 8 merged* stays as text beside it.
 
 The link lies below the face, and the face lets clicks through
 (`pointer-events-none`). A button in a face needs `pointer-events-auto` and at
@@ -3505,7 +3537,8 @@ that a second press while the camera moves does not stop it.
 
 **Type.** The map has its own sizes in `style.css`: `text-map-note` (11 px),
 `text-map` (12), `text-map-title` (14) and `text-map-lead` (15), each one pixel
-more on a phone. They do not follow the zoom: the room of a card, not the zoom,
+more on a phone, and `text-map-sheet` (17, on a phone 16) for the title of a
+milestone. The name in a tile is `text-meta` (13). They do not follow the zoom: the room of a card, not the zoom,
 decides how much it says. Nuxt UI components get `size="xs"` instead, since
 their class merge takes `text-map` for a colour.
 
@@ -3523,13 +3556,18 @@ changes. Cards outside the window, and issues in a milestone narrower than
 page. Such a milestone gives its text all of its place (`alone`). It always says
 its name before it shows its bar. A face is laid out for a `Room`, which changes
 at a step and when the zoom rests, not on the way. What is drawn and not
-read keeps to its card on every frame: an agent's ring, a milestone's bar and
-links. A circle and a card of a single row keep their words in the middle, and
+read keeps to its card on every frame: a milestone's bar and links. A circle and a card of a single row keep their words in the middle, and
 a card that fills its place grows with it. The dot grid is one layer
 that only moves and scales. A check zooms over 400 cards and fails when the
 median frame takes 34 ms or more, two frames at 60 Hz, since a busy CI runner
 drops some. The goal on a laptop is 20 ms. That one is measured by hand: the
-new look had medians of 16 to 17 ms, also with the CPU slowed down four times.
+combined look has medians of 16.7 ms with 400 cards, also with 27 issues at work
+and with the CPU slowed down four times, as the look before it.
+
+**What moves.** Two lines, by CSS alone (`moving` in `MapCanvas`): the dots from
+an agent to its issue, and the dashes into an issue at work. Each changes only
+its dash offset, so nothing is laid out. With reduced motion they stand still
+and keep their dashes and their colour. Nothing else on the map runs by itself.
 
 **A card is as high as its paper.** `places.ts` gives a card a box,
 `MapPaper` measures itself, and `MapCanvas` draws the card at the lower of the
@@ -3548,9 +3586,13 @@ grows with no card in view.
 
 **Targets.** What is drawn lower or narrower than 24 px, and has a milestone
 that stands for it, gets no link, is `inert` and hands its focus to that
-milestone. A test checks that merged issues can be hit once their milestone
-is in view, with 1 to 60 of them, on laptops and on phones with their bars,
-upright and sideways. The arrow keys reach every target in the milestone in
+milestone. The same goes for what a bar, the column or the edge of the window
+leaves less than 24 px of (`scant`). In the milestone in view such a card keeps
+its link for `Tab`, but out of the window: the focus moves the map to the card.
+Zooming out ends before the tiles of the projects get so close that their
+targets overlap (`bounded`). A test checks that every issue shows and can be hit
+once its milestone is in view, with 1 to 60 merged ones, on laptops and on
+phones with their bars, upright and sideways. The arrow keys reach every target in the milestone in
 view, also one that is only a sign.
 
 **A milestone in view.** `fitSheet` shows it whole in a wide window, but never so
@@ -3578,8 +3620,7 @@ for Back lies on top. Until `/me` has answered, the frame shows
 A card's buttons for its needs and *Talk* know nothing of the panel: `MapCanvas`
 hears a click on `data-map-need-button` or `data-map-card-talk` and emits `act`.
 They are `<button>`s of 24 px, also on a phone, where `style.css` makes the
-others 44 px high. What a bar or the column covers has no buttons, and is no
-target once less than 24 px of it is left.
+others 44 px high. What a bar or the column covers has no buttons.
 
 The column lies over the map and lays nothing out anew: the columns and the
 shape follow the whole page. `MapCanvas` gets it as `covered.right` and brings
@@ -3635,7 +3676,8 @@ less than 21 rem, the page's name goes first.
   *Loose issues* tab, `useGitLabThread` (`src/gitlabThread.ts`) with the task
   page, and `PlanChat` with the plan page.
 
-The checks are in `web/e2e/map.spec.ts` and `web/e2e/map-panel.spec.ts`. Their
+The checks are in `web/e2e/map.spec.ts`, `web/e2e/map-look.spec.ts` (colours,
+movement, arrows, releases and project tiles) and `web/e2e/map-panel.spec.ts`. Their
 helpers (`web/e2e/live-map.ts`) send changes through a fake `EventSource` and
 set the fixtures' time with a clock that runs: with a fixed one Vue leaves out a
 click inside the canvas, and the card's link loads the page.

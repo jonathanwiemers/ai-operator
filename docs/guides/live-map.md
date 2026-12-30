@@ -13,29 +13,41 @@ everything else a card leads to its page with *Open page*.
 
 The [milestones](../concepts/glossary.md#milestone) that run are the big
 sheets. Their project stands above them, what runs on them stands beside them,
-on a phone below them. Projects without work are small and stand at the bottom.
+on a phone below them. Projects without work are small tiles at the bottom.
 
 Each kind of card has its own form:
 
 | Form | What it is |
 |---|---|
-| Small pill | a project |
-| Sheet with a bar | a milestone; the bar has a piece for each issue, in the colour of its state |
-| Card with a coloured edge | an issue in work: its stage, what happens now, and for how long |
-| Small ticket | an issue that waits |
-| Line with a check | a merged issue and its merge request. While the lines are too small to read, one note stands for all of them, such as *7 merged*, with their numbers if they fit |
-| Diamond on a track | a release: green once it is out; a purple outline for the next one, a grey one for those after it. With room it says its version, or the issue it comes after |
-| Small tile | a merge request and its pipeline |
-| Circle with two arcs that turn | an agent at work |
+| Small square tile | a project |
+| Sheet with a bar | a milestone; the bar has a piece for each merged, running or stuck issue, in the colour of its state, and the empty part is what still waits |
+| Tile with a number and a title | an issue |
+| Low tile of one line | an issue among many: a merged one, or one for later |
+| Tile with a small diamond | a release, at the issue it comes after: its version or its number, and its state. While that does not fit, it is only the diamond, on the same spot |
+| Small white card | a merge request and its pipeline |
+| Circle with a robot | an agent at work |
 | Small circle | a pipeline |
 | Dashed sheet | a plan that is no milestone yet |
 
-A circle goes when its run ends. The arcs only say that the agent works: nobody
-knows how long it will take.
+A circle goes when its run ends.
 
-In a milestone the issues in work are on the left, the merged ones below them,
-and those that wait on the right. The releases are at the bottom. When nothing
-is in work, the next issue takes the large place.
+### The issues of a milestone
+
+The issues stand in the order in which they are built, row by row: up to four
+beside each other, on a phone two. An arrow leads from an issue to the ones that
+wait for it. A way that other arrows show already has none of its own; the card
+says *After #281, #282* in any case.
+
+In a milestone with more than 12 issues only those at work, those that need you
+and the next ones are tiles. The others are a line each: you can still click
+them. On a phone such a milestone has its releases on a track at the bottom. While
+the merged issues are too small to read, one note stands for all of them, such
+as *7 merged*, with their numbers if they fit.
+
+Where there is room, *Now* says what happens in the issue at work, and for how
+long. Click it to go there.
+
+### Colours
 
 The colour is the state, and each state is also a word or an icon. Both are
 the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
@@ -48,6 +60,9 @@ the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
 | Grey or white | waits, is paused, held, skipped or not started, or has nothing to do |
 | Orange | needs you: the card with the question, and its project |
 
+A tile is filled with its colour. A card with more to read is white and has the
+colour at its edge, and so has a milestone at every size.
+
 A small orange dot at the corner of a milestone marks something in it that
 needs you.
 
@@ -55,14 +70,18 @@ The lines say how cards belong together:
 
 | Line | Meaning |
 |---|---|
-| Thick | the project owns the milestone; dashed: the plan |
-| Dotted, purple | the agent works on it, or the pipeline tests it |
-| Solid | the merge request belongs to the issue |
-| Thin, with a tip | waits for that issue, comes after that milestone, or belongs to a change across projects |
+| Thick | the project owns the milestone |
+| Dashed | the plan belongs to the project; orange when it needs you |
+| Dotted, purple, moving | the agent works on this issue |
+| Dashed, purple, moving | leads into the issue that is worked on now |
+| Thin | the merge request belongs to the issue, or the pipeline tests it |
+| Thin, with a tip | the issue or release at the tip comes after the other; green when the first one is merged |
 
-A line starts at a small dot. Lines with a tip show inside a milestone you
-zoomed into, and for the card you point at. The lines of that card are
-darker.
+Only the two purple lines move. When your system asks for less motion they stand
+still and keep their dots and dashes.
+
+For the card you point at, more lines show: the milestone it comes after, and a
+change across projects. The lines of that card are darker.
 
 ## Move around
 
@@ -78,8 +97,8 @@ The closer you get, the more a card shows: its icon, its title, its state, its
 facts, for an agent also its last sign of progress, and at full size its links,
 its cost and the cards it is connected to. The letters keep their size, so
 zooming in gives you more to read, not bigger text. A state without room for
-its whole word is only its sign. Far away a card is only a soft colour and a
-sign.
+its whole word is only its sign. A tile keeps its number or its name as long as
+it shows.
 
 What is too small to hit is not a button: a click there opens the milestone
 around it. Open the milestone, and you can click its merged issues too. A
@@ -90,10 +109,14 @@ The address names the card in view. Copy it to send someone to the same card.
 When that card is gone, the link opens the card around it.
 
 Cards keep their places where they can, also when you come back in the same
-browser. New cards take a free place. An issue that starts, or is merged, slides
-to its new place in the milestone. Two things can shift other cards:
+browser. New cards take a free place. An issue that starts, or is merged, stays
+where it is and changes its colour. Four things can shift cards:
 
-- A milestone that gets higher or lower, for example after a merge, moves what
+- In a milestone with more than 12 issues a merged one becomes a line, and the
+  next one a tile.
+- An issue that is added or gets another place in the order moves the ones after
+  it, and they slide there.
+- A milestone that gets higher or lower, for example with a new issue, moves what
   is below it.
 - When you open the page, the map closes gaps and chooses anew how many
   milestones stand side by side, so that it fills the window.
