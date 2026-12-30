@@ -70,7 +70,7 @@ type MapCard struct {
 	State        MapState `json:"state"`
 	// URL is its page on GitLab, empty without one.
 	URL string `json:"url,omitempty"`
-	// Needs are the Inbox items about this card.
+	// Needs are the Inbox items about this card, the oldest first.
 	Needs []InboxItem `json:"needs,omitempty"`
 
 	ProjectInfo   *MapProjectInfo   `json:"projectInfo,omitempty"`
@@ -309,6 +309,7 @@ func (b *mapBuilder) link(from, to string, kind MapLinkKind) {
 func (b *mapBuilder) snapshot() MapSnapshot {
 	out := MapSnapshot{Cards: make([]MapCard, 0, len(b.cards)), Links: []MapLink{}, Problems: mapProblems(b.in.projects, b.now)}
 	for _, c := range b.cards {
+		slices.SortFunc(c.Needs, oldestFirst)
 		out.Cards = append(out.Cards, *c)
 	}
 	slices.SortFunc(out.Cards, func(a, b MapCard) int { return strings.Compare(a.ID, b.ID) })
@@ -322,6 +323,20 @@ func (b *mapBuilder) snapshot() MapSnapshot {
 	})
 	out.Links = slices.Compact(out.Links)
 	return out
+}
+
+// oldestFirst is the order of what a card needs, the same on the card, in the
+// list and in the panel. What has no time comes last.
+func oldestFirst(a, b InboxItem) int {
+	switch {
+	case a.At != nil && b.At != nil:
+		return cmp.Or(a.At.Compare(*b.At), strings.Compare(a.Key, b.Key))
+	case a.At != nil:
+		return -1
+	case b.At != nil:
+		return 1
+	}
+	return strings.Compare(a.Key, b.Key)
 }
 
 func milestoneCardID(project string, iid int64) string { return fmt.Sprintf("%s/m%d", project, iid) }

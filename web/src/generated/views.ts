@@ -1461,7 +1461,7 @@ export interface MapCard {
    */
   url?: string;
   /**
-   * Needs are the Inbox items about this card.
+   * Needs are the Inbox items about this card, the oldest first.
    */
   needs?: InboxItem[];
   projectInfo?: MapProjectInfo;

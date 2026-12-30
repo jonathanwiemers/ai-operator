@@ -300,6 +300,31 @@ func TestMapNeedsMarkTheClosestCard(t *testing.T) {
 	}
 }
 
+func TestMapNeedsTheOldestFirst(t *testing.T) {
+	lesson := func(key string, at *metav1.Time) InboxItem {
+		it := InboxItem{Namespace: "team-a", Project: "shop", Kind: "lesson", Key: key}
+		if at != nil {
+			it.At = &at.Time
+		}
+		return it
+	}
+	m := mapShop(func(in *mapInput) {
+		in.inbox = []InboxItem{lesson("none", nil), lesson("new", minutesAgo(1)), lesson("same-b", minutesAgo(5)), lesson("same-a", minutesAgo(5)), lesson("old", minutesAgo(60))}
+	}, stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive))))
+	for _, c := range m.Cards {
+		if c.ID != "team-a/shop" {
+			continue
+		}
+		var keys []string
+		for _, n := range c.Needs {
+			keys = append(keys, n.Key)
+		}
+		if want := []string{"old", "same-a", "same-b", "new", "none"}; !slices.Equal(keys, want) {
+			t.Errorf("needs %v, want %v", keys, want)
+		}
+	}
+}
+
 func TestMapProblems(t *testing.T) {
 	later := metav1.NewTime(stateNow.Add(time.Hour))
 	tests := map[string]struct {
