@@ -5,7 +5,7 @@
 // in the map's units; the camera then only moves it.
 import type { MapCard, MapLink } from '../generated/views'
 import { onScreen, openFrom, visible, type Box, type Cam, type View } from './camera.ts'
-import { clearance, isRound, sheetWidth, type Layout } from './places.ts'
+import { clearance, isRound, sheetWidth, type Layout, type Placed } from './places.ts'
 
 export interface Line {
   key: string
@@ -28,15 +28,16 @@ const strong = new Set<MapLink['kind']>(['owns', 'on', 'belongs'])
 // linesOf are the lines to draw in the window v. active is the card that is
 // pointed at or has the focus; open is the milestone the window is on, whose
 // thin lines show, but for those to an issue that is done: nothing waits for
-// it any more. paper is what is drawn of a card's box on the screen.
-export function linesOf(links: MapLink[], layout: Layout, cam: Cam, v: View, active: string | null, open: string | null, paper: (id: string, r: Box) => Box = (_, r) => r): Line[] {
+// it any more. paper is what is drawn of a card's box on the screen. away:
+// a card in a milestone is not drawn, and the milestone stands for it.
+export function linesOf(links: MapLink[], layout: Layout, cam: Cam, v: View, active: string | null, open: string | null, paper: (id: string, r: Box) => Box = (_, r) => r, away: (p: Placed) => boolean = (p) => layout.placed.get(p.inside!)!.box.w * cam.s < openFrom): Line[] {
   const out: Line[] = []
   const seen = new Set<string>()
   const card = (id: string) => layout.placed.get(id)?.card
   for (const l of links) {
     // A card too small to be seen is stood for by the one it lies in.
-    const from = shownAs(l.from, layout, cam)
-    const to = shownAs(l.to, layout, cam)
+    const from = shownAs(l.from, layout, away)
+    const to = shownAs(l.to, layout, away)
     if (!from || !to || from === to) continue
     if (inside(from, to, layout) || inside(to, from, layout)) continue
     const mine = !!active && (inside(l.from, active, layout) || inside(l.to, active, layout))
@@ -75,10 +76,10 @@ export function clearOf(lines: Line[], id: string, r: Box): Line[] {
   )
 }
 
-function shownAs(id: string, layout: Layout, cam: Cam): string | null {
+function shownAs(id: string, layout: Layout, away: (p: Placed) => boolean): string | null {
   const p = layout.placed.get(id)
   if (!p) return null
-  return p.inside && layout.placed.get(p.inside)!.box.w * cam.s < openFrom ? p.inside : id
+  return p.inside && away(p) ? p.inside : id
 }
 
 type Point = [x: number, y: number]

@@ -81,6 +81,10 @@ export function stepOf(width: number): Step {
 // openFrom is the width from which a card shows the cards inside it.
 export const openFrom = 150
 
+// opens: a milestone of this width shows the cards inside it. The band above
+// them, head being its height as a part of the width, has room for its name.
+export const opens = (width: number, head: number, line: number) => width >= openFrom && width * head >= line
+
 // readingWidth is how wide a card gets when one flies to it, in pixels: its
 // type does not grow, so in a wide window more would be an empty sheet. It is
 // just enough for the closest step. A milestone, which holds other cards,

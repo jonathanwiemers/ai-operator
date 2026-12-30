@@ -156,6 +156,25 @@ export function quietMap(): MapSnapshot {
 // mapStream is the answer of /api/v1/map/events: the whole map, then the end.
 export const mapStream = `retry: 3600000\n\nevent: map\ndata: ${JSON.stringify(map)}\n\n`
 
+// crowd is n more projects that each have the running milestone of busyMap, with
+// 7 of 8 issues merged.
+export function crowd(n: number): MapSnapshot {
+  const drop = ['i1365', 'i1366', 'i1367', 'r3'].map((id) => `${m14}/${id}`)
+  const busy = busyMap(7)
+  const cards = busy.cards.filter((c) => !drop.includes(c.id)).map((c): MapCard => (c.id === m14 ? { ...c, milestoneInfo: { state: 'running', merged: 7, total: 8 } } : c))
+  const has = new Set(cards.map((c) => c.id))
+  const links = busy.links.filter((l) => has.has(l.from) && has.has(l.to))
+  const running = cards.filter((c) => c.id === 'team-a/shop' || c.id === m14 || c.parent === m14)
+  const own = new Set(running.map((c) => c.id))
+  const copy = <T>(v: T, p: string): T => JSON.parse(JSON.stringify(v).replaceAll('team-a/shop', `team-a/${p}`)) as T
+  for (let i = 0; i < n; i++) {
+    const p = `shop-${i + 2}`
+    cards.push(...running.map((c): MapCard => ({ ...copy(c, p), project: p, ...(c.kind === 'project' ? { title: p } : {}) })))
+    links.push(...busy.links.filter((l) => own.has(l.from) && own.has(l.to)).map((l) => copy(l, p)))
+  }
+  return { cards, links, problems: [] }
+}
+
 // bigMap is a map of n cards: milestones with 20 issues each.
 export function bigMap(n: number): MapSnapshot {
   const cards: MapCard[] = []

@@ -8,7 +8,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { MapCard, MapSnapshot, StateRun } from '../src/generated/views'
 import { a11yViolations, toneOf, widths } from './desk'
 import { ago } from './fixtures/clock'
-import { agentCard, bigMap, busyMap, map, quietMap } from './fixtures/map'
+import { agentCard, bigMap, busyMap, crowd, map, quietMap } from './fixtures/map'
 import { journeyAt } from './journey'
 import { at, card, change, covers, open, still, zoomOut } from './live-map'
 
@@ -527,6 +527,33 @@ for (const size of overviews) {
       })
       expect(cut, `at ${width} px`).toEqual([])
     }
+  })
+
+  test(`a milestone says its name before it shows its bar@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, '/map', size, crowd(4))
+    await still(page, m14)
+    let seen = 0
+    for (const width of [320, 290, 260, 230, 215, 200, 185, 170, 155, 140, 120, 100, 80, 60]) {
+      await zoomOut(page, m14, width)
+      const m = await card(page, m14).evaluate((c) => {
+        const [box, title, bar] = [c, c.querySelector('[data-map-title]'), c.querySelector('[data-map-bar]')].map((e) => e?.getBoundingClientRect())
+        return {
+          width: box!.width,
+          title: !!title && title.width > 20 && title.y >= box!.y - 1 && title.bottom <= box!.bottom + 1,
+          bar: !!bar,
+          apart: !title || !bar || bar.y >= title.bottom - 3,
+          mark: c.querySelector('[data-map-mark]')?.getAttribute('data-map-mark'),
+        }
+      })
+      const what = `at ${Math.round(m.width)} px`
+      expect(m.apart, `its bar runs through its name ${what}`).toBe(true)
+      if (m.bar) expect(m.title, `a bar and no name ${what}`).toBe(true)
+      if (m.width < 80) continue
+      expect(m.title, `no name ${what}`).toBe(true)
+      expect(m.mark, what).toBe('run')
+      seen++
+    }
+    expect(seen).toBeGreaterThan(5)
   })
 }
 

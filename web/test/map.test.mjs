@@ -1,7 +1,7 @@
 // Tests of the live map's parts without a DOM (src/map/): npm test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fit, fitSheet, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
+import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
 import { barOf, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
 import { inside, linesOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
@@ -70,6 +70,11 @@ test('a card shows more the wider it is, and one to read is just wide enough for
   // A phone is narrower than that: the card takes its width.
   const phone = { ...view, w: 375 }
   near(onScreen(b, fit(b, phone, readingWidth), phone).w, 335)
+})
+
+test('a milestone shows what is in it once the band above has room for its name', () => {
+  assert.deepEqual([openFrom - 1, openFrom].map((w) => opens(w, 0.12, 16.2)), [false, true])
+  assert.equal(opens(openFrom, 0.12, 24), false, 'with large text it needs more')
 })
 
 test('a card slides from its old place to its new one', () => {

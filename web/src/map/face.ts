@@ -32,6 +32,9 @@ export interface Face {
   // bar and head are a milestone's: its issues, and the height of its text.
   bar?: Segment[]
   head?: number
+  // alone: a milestone too small to show the issues in it, so its text has all of
+  // it.
+  alone?: boolean
   // next: the release that comes next.
   next?: boolean
 }

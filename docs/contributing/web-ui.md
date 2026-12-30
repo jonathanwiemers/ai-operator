@@ -3511,7 +3511,9 @@ line classes in `MapCanvas.vue` then need its words and look, which
 
 **Drawing.** While the camera moves, only the `style` of the card elements
 changes. Cards outside the window, and issues in a milestone narrower than
-`openFrom`, are not in the page. A face is laid out for a `Room`, which changes
+`openFrom` or without room for its name above them (`opens`), are not in the
+page. Such a milestone gives its text all of its place (`alone`). It always says
+its name before it shows its bar. A face is laid out for a `Room`, which changes
 at a step and when the zoom rests, not on the way. What is drawn and not
 read keeps to its card on every frame: an agent's ring, a milestone's bar and
 links. A circle and a card of a single row keep their words in the middle, and

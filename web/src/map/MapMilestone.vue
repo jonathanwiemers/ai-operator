@@ -16,10 +16,12 @@ import MapPaper from './MapPaper.vue'
 
 const props = defineProps<Face>()
 const holds = computed(() => props.head !== undefined)
-const top = computed(() => ({ ...props.room, h: props.head ? Math.floor(props.room.w * props.head) - 4 : props.room.h }))
+const top = computed(() => ({ ...props.room, h: props.head && !props.alone ? Math.floor(props.room.w * props.head) - 4 : props.room.h }))
 const info = computed(() => props.card.milestoneInfo)
 const count = computed(() => (props.card.kind === 'milestone' && info.value?.total ? `${info.value.merged}/${info.value.total}` : ''))
 const more = computed(() => [props.card.kind === 'milestone' && info.value?.total ? '' : props.text.line, props.bar?.length ? barWords(props.bar) : '', ...props.text.facts.filter((f) => !f.label.includes('need')).map((f) => `${f.label}: ${f.text}`)].filter(Boolean).join(' · '))
+// counted: the count fits whole beside the number and the sign.
+const counted = computed(() => !!count.value && (!props.alone || (props.text.ref.length + count.value.length) * props.room.line * 0.41 + props.room.line * 1.2 + 32 <= props.room.w))
 const needs = computed(() => props.card.needs ?? [])
 const links = computed(() => props.step > 2)
 // fits is what there is room for: rows of text, lines of the title, the facts
@@ -28,7 +30,9 @@ const links = computed(() => props.step > 2)
 // width, on two lines if there is room. With large text they go beside the
 // title, and then the first row goes: the title and the bar always show.
 const fits = computed(() => {
-  const rows = lines(top.value, holds.value ? 10 : 14)
+  // Its name comes first, before its bar.
+  const rows = Math.max(1, lines(top.value, holds.value ? 10 : 14))
+  if (props.alone) return { rows: Math.min(rows, 4), titled: Math.min(3, Math.max(1, rows - 1)), more: false, beside: true }
   if (!holds.value || props.head! < 0.2) return { rows, titled: !holds.value && props.room.whole ? 3 : 1, more: true, beside: true }
   // In rem, as in the template: the edge, the gaps and the bar, a row, a button,
   // a line of the title.
@@ -44,6 +48,9 @@ const fits = computed(() => {
   return { rows: rows > 1 && h - edge - 0.975 - button >= 0 ? rows : Math.min(rows, 1), titled: 1, more: false, beside: true }
 })
 const rows = computed(() => fits.value.rows)
+// spare is what a single row leaves for the edges and the bar. snug: little.
+const spare = computed(() => (rows.value > 1 ? Infinity : top.value.h + (holds.value ? 4 : 0) - props.room.line))
+const snug = computed(() => spare.value < 16)
 // inner is the width of a row when the zoom last rested, see the padding.
 const inner = computed(() => props.room.w * 0.95484 + 2)
 const signs: Record<Mark, string> = { needs: 'text-(--map-needs)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
@@ -51,11 +58,11 @@ const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-
 </script>
 
 <template>
-  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 flex flex-col overflow-clip pb-1 [container-type:inline-size] *:shrink-0', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: 1 / head!, minHeight: `${top.h + 4}px` } : undefined">
+  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 max-h-full flex flex-col overflow-clip pb-1 [container-type:inline-size] *:shrink-0', [alone ? 'px-2' : holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : snug ? 'gap-px' : 'gap-0.5 pt-1.5', snug && (spare < 8 ? 'justify-center pb-0!' : 'pt-0.5 pb-0!')], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: alone ? undefined : 1 / head!, minHeight: `${top.h + 4}px` } : undefined">
     <div v-if="rows > 1" class="flex min-w-0 items-center gap-2">
-      <MapHead :face="{ card, text, step }"><span v-if="count" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
+      <MapHead :face="{ card, text, step }"><span v-if="counted" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
     </div>
-    <div v-if="rows" class="flex min-w-0 items-center gap-2">
+    <div class="flex min-w-0 items-center" :class="snug ? 'gap-1' : 'gap-2'">
       <MapMark v-if="rows < 2" :mark="markOf(card, text.tone)" class="text-map" :class="signs[markOf(card, text.tone)]" />
       <span class="min-w-0 font-medium" :style="holds && !fits.beside ? { width: `${inner}px`, flex: 'none' } : undefined" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : step > 3 ? 'text-map-lead' : 'text-map-title']" data-map-title>{{ card.title }}</span>
       <span v-if="rows < 2 && count && room.w > 200" class="ms-auto font-mono text-map-note text-(--text-2)">{{ count }}</span>
@@ -63,7 +70,7 @@ const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-
     </div>
     <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :needs="needs" :most="3" class="flex-nowrap!" /></div>
     <span v-else-if="more && fits.more && rows > (holds ? 4 : 2)" class="truncate text-map text-(--text-2)">{{ more }}</span>
-    <div v-if="bar?.length" class="my-auto flex h-1 shrink-0 gap-[3px]" data-map-bar aria-hidden="true">
+    <div v-if="bar?.length && spare >= 8" :class="alone ? 'my-1' : 'my-auto'" class="flex h-1 shrink-0 gap-[3px]" data-map-bar aria-hidden="true">
       <span v-for="(s, i) in bar" :key="i" class="min-w-px rounded-full" :class="colour[s.mark]" :style="{ flexGrow: s.n, flexBasis: 0 }" :data-mark="s.mark" />
     </div>
   </component>

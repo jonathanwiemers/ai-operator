@@ -40,6 +40,7 @@ const props = defineProps<{
   bar?: Segment[]
   head?: number
   next: boolean
+  alone: boolean
 }>()
 const emit = defineEmits<{ open: [card: MapCard, e: MouseEvent] }>()
 
@@ -98,7 +99,7 @@ const corner = computed(() => (round.value ? 'rounded-full' : far.value || props
   <article class="pointer-events-none absolute inset-0 z-2 overflow-clip [contain:strict]" :class="[form !== 'release' || close ? 'border' : '', look, corner, hot && !small && 'border-(--focus)!']" :data-step="step" :data-state="card.state" :data-form="form">
     <span v-if="edge" class="absolute inset-y-0 left-0 w-[2.5px]" :class="edge" />
     <UIcon v-if="far && room.h >= 15" :name="needs ? 'i-lucide-hand' : text.icon" class="absolute inset-0 m-auto size-[min(1.25rem,60%)]" />
-    <component :is="faces[form]" v-else-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :next="next" />
+    <component :is="faces[form]" v-else-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :alone="alone" :next="next" />
   </article>
   <!-- A card that needs an owner lies in this one, which does not say so itself. -->
   <span v-if="marked && !needs" class="pointer-events-none absolute z-3 size-2.5 rounded-full border-2 border-(--surface-2) bg-(--map-needs)" :class="form === 'sheet' ? '-top-1 -right-1' : '-top-0.5 right-1.5'" data-map-marked aria-hidden="true" />

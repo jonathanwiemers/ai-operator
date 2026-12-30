@@ -5,7 +5,7 @@
 // not scroll here. Every card is a link to /map?at=<id>, so a click, Enter, a
 // new tab and Back work as everywhere.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
-import { circleSize, clamp, fit, fitSheet, flight, onScreen, openFrom, readingWidth, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
+import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
 import { clearOf, linesOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
 import { flyKey, hideCut, papersKey, type Room } from '../map/face'
@@ -83,6 +83,9 @@ const lifted = computed(() => {
   return p && !holds(p.card.id) && !isRound(p.card) ? p.card.id : null
 })
 const holds = (id: string) => holding.value.has(id)
+// away: not drawn, since the milestone it lies in is too narrow to show it.
+const opened = (id: string) => opens(boxOf(id).w * cam.value.s, props.layout.head, line.value)
+const away = (p: Placed) => !!p.inside && !opened(p.inside)
 
 // free is the height that nothing covers.
 const free = computed(() => view.value.h - view.value.top - view.value.bottom)
@@ -236,7 +239,7 @@ function under(x: number, y: number, ok: (r: Box, p: Placed) => boolean): Placed
   if (up && hit(up)) return up
   for (const p of props.layout.placed.values()) {
     if (best && p.depth <= best.depth) continue
-    if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) continue
+    if (away(p)) continue
     if (hit(p)) best = p
   }
   return best
@@ -567,7 +570,7 @@ const shown = computed(() => {
   const side = v.right > 16 ? v.w - v.right + 16 : Infinity
   const all = order.value.flatMap((p) => {
     const id = p.card.id
-    if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) return []
+    if (away(p)) return []
     const place = onScreen(placeOf(p), cam.value, v)
     let r = drawn(p, place)
     // Not by the paper alone: a card whose place is in the window and whose paper
@@ -617,7 +620,7 @@ const lost = computed(() => {
   const p = id ? props.layout.placed.get(id) : undefined
   if (!id || !p) return null
   const s = shown.value.find((x) => x.id === id)
-  if (s ? !s.small : !p.inside || boxOf(p.inside).w * cam.value.s >= openFrom) return null
+  if (s ? !s.small : !away(p)) return null
   return p.inside ?? p.card.parent ?? null
 })
 watch(lost, (id) => id && focusOn(id))
@@ -634,7 +637,7 @@ const open = computed(() => {
   return big[0]?.id ?? null
 })
 const lines = computed(() => {
-  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, open.value, (id, r) => drawn(props.layout.placed.get(id)!, r))
+  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, open.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away)
   const up = shown.value.find((s) => s.id === lifted.value)
   return up ? clearOf(all, up.id, up.r) : all
 })
@@ -821,6 +824,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :bar="bars.get(s.id)"
         :head="holding.has(s.id) ? layout.head : undefined"
         :next="next.has(s.id)"
+        :alone="holding.has(s.id) && !opened(s.id)"
         @open="onOpen"
       />
     </div>
