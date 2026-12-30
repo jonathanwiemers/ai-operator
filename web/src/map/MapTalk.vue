@@ -152,7 +152,7 @@ watch(
         size="sm"
         :aria-labelledby="toID"
         class="max-w-full min-w-0 max-tablet:min-h-11"
-        :ui="{ content: 'z-50', item: 'max-tablet:min-h-11' }"
+        :ui="{ content: 'z-50', item: 'max-tablet:min-h-11', value: 'leading-6' }"
         @update:model-value="(id) => emit('pick', String(id))"
         @update:open="(v) => (menu = v)"
       />
