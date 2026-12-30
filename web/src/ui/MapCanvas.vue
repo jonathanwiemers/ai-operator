@@ -703,7 +703,8 @@ function startSlide(l: Layout, old: Layout) {
 }
 watch(view, (v, old) => {
   if (!v.w || (['w', 'h', 'top', 'bottom'] as const).every((k) => v[k] === old[k])) return
-  if (!old.w) return fly(props.at, true)
+  // The first size: the cards may be there before the canvas, after the list.
+  if (!old.w) return land(true)
   if (settled) fly(looking.value, v.w !== old.w || v.h !== old.h)
   // The bars of a phone come and go: what one dragged to stays where it is.
   else if (v.h !== old.h) cam.value = { ...cam.value, y: cam.value.y + (v.h - old.h) / 2 / cam.value.s }

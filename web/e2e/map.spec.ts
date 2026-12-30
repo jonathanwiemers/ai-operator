@@ -69,6 +69,17 @@ for (const size of widths) {
     await expect.poll(() => at(page)).toBe(m14)
   })
 
+  test(`Back from the list to a card that is gone corrects the address@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `/map?at=${m14}/i283`, size)
+    await covers(page, `${m14}/i283`)
+    await page.getByRole('link', { name: 'Show as a list' }).click()
+    await expect(page.locator(`[data-map-row="${m14}/i283"]`)).toBeVisible()
+    await change(page, { gone: [`${m14}/i283`] })
+    await page.goBack()
+    await covers(page, m14)
+    await expect.poll(() => at(page)).toBe(m14)
+  })
+
   test(`N need you goes to the card that waits@${size.width}`, async ({ page, baseURL }) => {
     await open(page, baseURL, '/map', size)
     await page.getByRole('button', { name: '1 needs you' }).click()
