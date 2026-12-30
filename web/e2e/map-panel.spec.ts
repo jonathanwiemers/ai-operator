@@ -470,6 +470,8 @@ for (const [width, height] of [[1280, 800], [1440, 900], [1200, 1300]] as const)
       const before = await places()
       await press(page, 't')
       await expect(panel(page)).toBeVisible()
+      // The camera sets off with the next frame, which a busy machine draws late.
+      await expect.poll(async () => { const b = (await card(page, cardID).boundingBox())!; return b.x + b.width }, cardID).toBeLessThanOrEqual(width - 400)
       const beside = await places()
       same(before, beside)
       const canvas = (await page.locator('[data-map-canvas]').boundingBox())!
