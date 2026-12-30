@@ -1,7 +1,9 @@
 # Desk: a live map you zoom into
 
 Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
-map you can act on, was approved by the owner on 2026-12-30, parts A to C.
+map you can act on, was approved by the owner on 2026-12-30, parts A to C. The
+[new look](#the-look), a release of its own before part A, waits for the
+owner's approval.
 
 ## Problem
 
@@ -276,6 +278,7 @@ The chart and the cluster repository do not change.
 | Release | Merge request | Status |
 |---|---|---|
 | 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
+| 2.0 The look | with this spec | waits for approval |
 | 2A. Act on the map | with this spec | in progress |
 | 2B. Plan on the map, live transcript | after 2A is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
@@ -305,6 +308,82 @@ Reading the code changed four points of the outline.
 - **A card on the canvas is a bad place for a form.** It leaves the page when
   it leaves the window, is drawn anew at each zoom step, is cut at its edge,
   and the canvas takes the wheel, the drag and the arrow keys.
+
+### The look
+
+The owner used release 1 and asked for a map that is more tasteful, with smaller
+fonts and more designed elements. It is a release of its own before part A, so
+that the panel is built in this style once. It changes the map only, not the
+rest of the Desk (assumed, the owner has not said otherwise).
+
+What is wrong today: text grows with the zoom (`--k` in `MapCardView.vue`), so
+zooming in gives bigger letters instead of more information. Nearly every title
+is semibold. Solid purple, orange and green blocks compete. Projects, issues,
+releases and merge requests are the same white rectangle.
+
+1. **Fixed type.** Details 11 px, text 12 px, titles 14 px, and 15 px at the
+   closest step; one size up on a phone. Titles are medium, not semibold.
+   Numbers and versions (#283, !91, 2026.12.96) are monospace. The sizes are
+   new type tokens in `rem`, for the map and its panel only. `--k` goes. A
+   card's room, width and height, decides how much it says.
+2. **Text is laid out at rest.** While the zoom changes, a face keeps the width
+   it was laid out at and is clipped; it is laid out again at the next step or
+   when the zoom rests. So a zoom stays smooth with 400 cards.
+3. **Colour is an accent.** Close by, state is an edge, a dot or an icon with
+   its word. Solid orange is the one solid colour, for what needs the owner.
+   From far away a card has its state's soft fill; running is no longer solid
+   purple.
+4. **A form for each kind.**
+
+   | Kind | Form |
+   |---|---|
+   | Project | a small pill |
+   | Milestone | a sheet with a thin bar, one segment per issue in its state's colour; above 40 issues one segment per state |
+   | Running or stuck issue | the largest card, with a coloured edge and what happens now |
+   | Waiting issue | a small ticket |
+   | Merged issue | one line with a check |
+   | Release | a diamond on a track, filled once it is released, labelled with its version or with the issue it comes after |
+   | Merge request | a small tile |
+   | Agent | a circle with a ring of two short arcs that turns slowly; it is no progress bar, since a run has no known end. It stands still with reduced motion |
+   | Pipeline | a smaller circle without a ring |
+   | Plan | a dashed sheet, as before |
+
+   The diamond is the one exception to decision 2, two shapes.
+5. **Places in a milestone.** The left column has the issues in work and below
+   them the merged ones, the right column the waiting ones, the bottom the
+   release track. With nothing in work the next waiting issue takes the large
+   place. Within its column an issue keeps its place.
+6. **What you look at stays put.** While a card inside a milestone is in view,
+   that milestone keeps all its places and sizes, and only words and colours
+   change. The new places apply when you leave it. Seen from the milestone, an
+   issue that changes state slides to its new place in 300 ms and the milestone
+   itself does not move; with reduced motion it is there at once.
+7. **Small things are no targets.** A line, ticket or diamond that would be
+   lower than 24 px on the screen is drawn but takes no click and no focus; its
+   milestone stands for it. It stays reachable by zooming, search and the list.
+8. **Lines** are 1 to 1.5 px and start at a small dot on the card's edge. Their
+   kinds and the rule that none runs behind a card it does not belong to stay.
+   A faint dot grid lies behind the map and moves with it.
+
+No Go change, no new data. Kept as they are: the steps, addresses, keyboard, the
+list view, dashed plans, dark mode.
+
+Risks: columns make lines between issues longer, so the check that no line
+crosses a foreign card runs over milestones with 1 to 40 issues in every mix of
+states. Small type can be hard to read, so contrast is checked at 4.5 to 1 and
+the browser's text zoom works. The places kept in the browser change shape and
+are laid out anew once.
+
+Tests: node tests for places (mixes of states, a change of state seen from the
+milestone and from an issue, stable places over a reload) and lines; browser
+checks for type sizes at two zooms, reduced motion, targets of 24 px, axe in
+light and dark, and 400 cards with today's limit for a frame. Screenshots at
+1440 and 375 px against live data, light and dark, before and after.
+
+Files: `web/src/map/MapCardView.vue` (split per kind), `places.ts`, `lines.ts`,
+`camera.ts`, `web/src/ui/MapCanvas.vue`, `web/src/style.css` for the tokens,
+their tests, `docs/guides/live-map.md`, "Live map" in
+`docs/contributing/web-ui.md`.
 
 ### Decisions for A to C
 
@@ -561,3 +640,7 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-30: Parts A to C approved as written, with the panel, the
   requirements, the stored previous version of a draft, and job events in the
   managed hooks (owner).
+- 2026-12-30: The owner asked for a more tasteful map with smaller fonts and more
+  designed elements. The look becomes a release of its own before part A. Part A
+  had already been started; it is finished on its branch and merged after the
+  look, in its style.
