@@ -112,6 +112,16 @@ for (const size of widths) {
 
 const desktop = widths[2]!
 
+// colour is a colour of style.css as the browser says it.
+const colour = (page: Page, name: string) =>
+  page.evaluate((v) => {
+    const el = document.body.appendChild(document.createElement('span'))
+    el.style.color = `var(${v})`
+    const said = getComputedStyle(el).color
+    el.remove()
+    return said
+  }, name)
+
 // withRun is the map with the agent's run and its issue in state r.
 const withRun = (r: Partial<StateRun> & Pick<StateRun, 'state'>): MapSnapshot => {
   const run: StateRun = { issueIID: 282, milestoneIID: 14, task: agentCard.agentInfo!.task!, ...r }
@@ -135,9 +145,9 @@ for (const { run, word, tone, line } of runs) {
     await open(page, baseURL, `/map?at=${agentCard.id}`, desktop, snapshot)
     await covers(page, agentCard.id)
     await expect(card(page, agentCard.id)).toContainText(line)
-    // The arcs say that it works; any other state is a word too.
+    // The edge says that it works; any other state is a word too.
     if (word !== 'Working') await expect(card(page, agentCard.id).getByText(word, { exact: true })).toHaveCSS('color', await toneOf(page, tone))
-    await expect(card(page, agentCard.id).locator('[data-map-ring]')).toHaveCSS('color', await toneOf(page, tone))
+    if (tone === 'progress') await expect(card(page, agentCard.id).locator('article')).toHaveCSS('border-top-color', await colour(page, '--map-run'))
     await expect(card(page, agentCard.id).locator('[data-map-link]')).toHaveAttribute('aria-label', new RegExp(`, ${word}$`))
     await page.goto('/map?view=list')
     for (const id of [agentCard.id, `${m14}/i282`]) {
@@ -156,11 +166,7 @@ test('a project that needs you is orange with the word, on the map and in the li
   }
   await open(page, baseURL, '/map', desktop, snapshot)
   await expect(card(page, id).locator('[data-map-link]')).toHaveAttribute('aria-label', /, Needs you$/)
-  await expect(card(page, id).locator('article')).toHaveCSS('background-color', await page.evaluate(() => {
-    const el = document.body.appendChild(document.createElement('span'))
-    el.style.color = 'var(--accent-2)'
-    return getComputedStyle(el).color
-  }))
+  await expect(card(page, id).locator('article')).toHaveCSS('background-color', await colour(page, '--accent-2'))
   // The word replaces its dot; the milestone around the question keeps one.
   await expect(card(page, id).locator('[data-map-marked]')).toHaveCount(0)
   await expect(card(page, m14).locator('[data-map-marked]')).toHaveCount(1)
@@ -386,23 +392,14 @@ test('the keyboard: arrows go from card to card, Enter flies, 0 shows the whole 
   await expect.poll(() => at(page)).toBeNull()
 })
 
-// turns: the ring of an agent moves.
-const turns = (page: Page) => page.locator('[data-map-ring]').first().evaluate((e) => e.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))
-
-test('the ring of an agent turns, by its transform alone', async ({ page, baseURL }) => {
-  await open(page, baseURL, '/map', desktop)
-  await expect(page.locator('[data-map-ring]')).toHaveCount(1)
-  expect(await turns(page)).toBe(true)
-  const moved = await page.locator('[data-map-ring]').evaluate((e) => e.getAnimations({ subtree: true }).flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k).filter((x) => !['offset', 'computedOffset', 'easing', 'composite'].includes(x)))))
-  expect([...new Set(moved)]).toEqual(['transform'])
-})
-
-test('while one zooms, rings, bars and words keep to their card, and it to its place', async ({ page, baseURL }) => {
-  await open(page, baseURL, '/map', desktop)
-  await still(page, agentCard.id)
-  const circles = map.cards.filter((c) => c.kind === 'agent' || c.kind === 'pipeline').map((c) => c.id)
-  // The worst of every frame of a zoom: how far a ring is from the size of its
-  // circle, the words from its middle, and the bar from the milestone's edge,
+test('while one zooms, bars and words keep to their card, and it to its place', async ({ page, baseURL }) => {
+  const snapshot = busyMap(3)
+  const agent = `${m14}/i1364/agent`
+  await open(page, baseURL, '/map', desktop, snapshot)
+  await still(page, agent)
+  const circles = snapshot.cards.filter((c) => c.kind === 'agent' || c.kind === 'pipeline').map((c) => c.id)
+  // The worst of every frame of a zoom: how far the words of a circle are from
+  // its middle, and the bar from the milestone's edge,
   // which are 2.258 % of its width apart, in pixels. row is how far a single row
   // of words is from the middle of its card, and flat how much lower than its
   // width asks for the tile of the merge request is.
@@ -411,8 +408,8 @@ test('while one zooms, rings, bars and words keep to their card, and it to its p
       const cardOf = (id: string) => canvas.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"]`)
       const b = cardOf(agent)!.getBoundingClientRect()
       const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
-      const worst = { ring: 0, words: 0, bar: 0, row: 0, flat: 0, grew: 0, seen: 0, bars: 0, rows: 0, tiles: 0 }
-      const tile = cardOf(merge)!.getBoundingClientRect()
+      const worst = { words: 0, bar: 0, row: 0, flat: 0, grew: 0, seen: 0, bars: 0, rows: 0, tiles: 0 }
+      let shape = 0
       for (let i = 0; i < 40; i++) {
         canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: x, clientY: y, bubbles: true, cancelable: true }))
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
@@ -430,29 +427,28 @@ test('while one zooms, rings, bars and words keep to their card, and it to its p
         const now = cardOf(merge)?.getBoundingClientRect()
         if (now && cardOf(merge)!.querySelector('[data-map-paper][data-middle]')) {
           worst.tiles++
-          worst.flat = Math.max(worst.flat, Math.abs(now.height - (now.width * tile.height) / tile.width))
+          shape ||= now.height / now.width
+          worst.flat = Math.max(worst.flat, Math.abs(now.height - now.width * shape))
         }
         for (const id of circles) {
           const face = cardOf(id)?.querySelector('article')
           if (!face) continue
           const f = face.getBoundingClientRect()
-          const ring = face.querySelector('[data-map-ring]')
           const words = face.querySelector('[data-map-words]')?.getBoundingClientRect()
-          if (ring) worst.ring = Math.max(worst.ring, Math.abs(ring.clientWidth - face.clientWidth))
-          if (words) worst.words = Math.max(worst.words, Math.hypot(words.x + words.width / 2 - f.x - f.width / 2, words.y + words.height / 2 - f.y - f.height / 2))
-          if (ring && words) worst.seen++
+          if (!words) continue
+          worst.seen++
+          worst.words = Math.max(worst.words, Math.hypot(words.x + words.width / 2 - f.x - f.width / 2, words.y + words.height / 2 - f.y - f.height / 2))
         }
       }
       worst.grew = cardOf(agent)!.getBoundingClientRect().width / b.width
       return worst
-    }, { by, circles, agent: agentCard.id, milestone: m14, merge: map.cards.find((c) => c.kind === 'mergeRequest')!.id })
+    }, { by, circles, agent, milestone: m14, merge: snapshot.cards.find((c) => c.kind === 'mergeRequest')!.id })
   const nearer = await zoom(-12)
   expect(nearer.grew).toBeGreaterThan(1.5)
   const farther = await zoom(12)
   expect(farther.grew).toBeLessThan(0.7)
   for (const worst of [nearer, farther]) {
     expect(worst.seen).toBeGreaterThan(20)
-    expect(worst.ring).toBeLessThan(1.5)
     expect(worst.words).toBeLessThan(1.5)
     expect(worst.bar).toBeLessThan(2)
     expect(worst.row).toBeLessThan(1.5)
@@ -463,7 +459,7 @@ test('while one zooms, rings, bars and words keep to their card, and it to its p
 
 // The first rest leaves a paper that just fits its room, the second a room that
 // is higher while no paper on the map gets another height.
-for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114], [-10, -10]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
+for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114, -114, -114], [-10, -10]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
   test(`large text: at rest ${id} is as high as its paper, also when only its room grew`, async ({ page, baseURL }) => {
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
     await open(page, baseURL, '/map', { width: 1440, height: 900 })
@@ -531,7 +527,7 @@ for (const size of overviews) {
 
   test(`a low card and a small circle have a sign, and no fill without one@${size.width}`, async ({ page, baseURL }) => {
     let low = 0
-    for (const [id, snapshot] of [[m14, crowd(4)], ['team-a/shop-0/m1', bigMap(400)]] as const) {
+    for (const [id, snapshot] of [[m14, crowd(4)], ['team-a/shop-0/m1', bigMap(1000)]] as const) {
       await open(page, baseURL, '/map', size, snapshot)
       await still(page, id)
       for (const width of [400, 260, 185, 120, 90, 60]) {
@@ -541,13 +537,13 @@ for (const size of overviews) {
           probe.style.backgroundColor = 'var(--surface)'
           const paper = getComputedStyle(probe).backgroundColor
           probe.remove()
-          const all = [...canvas.querySelectorAll<HTMLElement>('article')].filter((c) => !['line', 'release', 'sheet'].includes(c.dataset.form!))
-          const says = (c: Element) => !!c.textContent?.trim() || !!c.querySelector('[data-map-mark], svg, .iconify, [class*="i-lucide"]')
+          const all = [...canvas.querySelectorAll<HTMLElement>('article')].filter((c) => !['line', 'sheet'].includes(c.dataset.form!))
+          const says = (c: Element) => !!c.textContent?.trim() || !!c.querySelector('[data-map-mark], [data-look], svg, .iconify, [class*="i-lucide"]')
           return {
             low: all.filter((c) => c.getBoundingClientRect().height < 15).length,
             blocks: all.filter((c) => !says(c) && getComputedStyle(c).backgroundColor !== paper).map((c) => c.dataset.form),
             // One at work without a sign, a circle above all.
-            blank: all.filter((c) => !says(c) && c.dataset.state === 'running' && !(idle && c.dataset.form === 'pill')).map((c) => c.dataset.form),
+            blank: all.filter((c) => !says(c) && c.dataset.state === 'running' && !(idle && ['project', 'lead'].includes(c.dataset.form!))).map((c) => c.dataset.form),
           }
           // The projects of the big map have no run.
         }, id !== m14)
@@ -608,7 +604,7 @@ const small = (s: MapSnapshot, size: { width: number }) => (size.width < 760 ? s
 for (const size of overviews) {
   for (const theme of ['light', 'dark'] as const) {
     for (const merged of [1, 7, 40]) {
-      test(`over a slow zoom ${merged} merged issues are rows or one summary, and never filled@${size.width} ${theme}`, async ({ page, baseURL }) => {
+      test(`over a slow zoom ${merged} merged issues are tiles with their number or one summary@${size.width} ${theme}`, async ({ page, baseURL }) => {
         test.slow()
         await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
         await open(page, baseURL, '/map', size, small(busyMap(merged), size))
@@ -618,8 +614,8 @@ for (const size of overviews) {
         // Closer than widest a merged issue is a card of its own.
         const widest = merged > 8 ? 600 : 560
         const zoom = async (by: number) => {
-          const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, { by, widest, m14 }) => {
-            const seen: { rows: number; summaries: number; filled: string[]; off: number }[] = []
+          const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, { by, widest, m14, merged }) => {
+            const seen: { rows: number; summaries: number; alone: boolean; blank: string[]; off: number }[] = []
             let first: number[] | null = null
             // It ends where the map gets no smaller.
             for (let i = 0, same = 0, last = 0; i < 300 && same < 5; i++) {
@@ -630,41 +626,50 @@ for (const size of overviews) {
               last = sheet.width
               const rows = [...canvas.querySelectorAll(`[data-map-card^="${m14}/i13"]`)].filter((c) => +c.getAttribute('data-map-card')!.slice(-4) < 1364)
               const boxes = [...milestone.querySelectorAll('[data-map-merged]')]
-              const filled = [...rows, ...boxes].flatMap((c) => [c, ...c.querySelectorAll('*')]).filter((e) => {
-                // The icon of a sign is a mask over a colour.
-                if (e.closest('[data-map-mark]')) return false
-                const s = getComputedStyle(e)
-                return !/^(transparent|rgba\(.*, 0\))$/.test(s.backgroundColor) || s.backgroundImage !== 'none'
-              }).map((e) => e.outerHTML.slice(0, 120))
+              // A tile with a colour says its number whole; the summary has none.
+              const coloured = (e: Element) => !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).backgroundColor)
+              const blank = rows.filter((c) => {
+                const face = c.querySelector('article')!
+                const number = [...face.querySelectorAll('span')].find((e) => !e.children.length && e.textContent!.trim() === `#${c.getAttribute('data-map-card')!.slice(-4)}`)
+                if (!coloured(face) || !number) return true
+                const [n, f] = [number.getBoundingClientRect(), face.getBoundingClientRect()]
+                return number.scrollWidth > number.clientWidth + 1 || n.left < f.left - 0.5 || n.right > f.right + 0.5
+              }).map((c) => `${c.getAttribute('data-map-card')} at ${Math.round(sheet.width)}`)
+              // The icon of a sign is a mask over a colour.
+              blank.push(...boxes.flatMap((c) => [c, ...c.querySelectorAll('*')]).filter((e) => !e.closest('[data-map-mark]') && coloured(e)).map((e) => e.outerHTML.slice(0, 120)))
               const b = boxes[0]?.getBoundingClientRect()
               // Within its border, which has the same width at every zoom.
               const [w, h] = [sheet.width - 2, sheet.height - 2]
               const part = b && [(b.x - sheet.x - 1) / w, (b.y - sheet.y - 1) / h, b.width / w, b.height / h]
               first ??= part ?? null
-              seen.push({ rows: rows.length, summaries: boxes.length, filled, off: part ? Math.max(...part.map((v, k) => Math.abs(v - first![k]!) * (k % 2 ? h : w))) : 0 })
+              // Too small to show its cards, it has the count beside its name.
+              const alone = !canvas.querySelector(`[data-map-card^="${m14}/i"] [data-form=tile]`) && milestone.textContent!.includes(`${rows.length || merged}/${merged + 4}`)
+              seen.push({ alone, rows: rows.length, summaries: boxes.length, blank, off: part ? Math.max(...part.map((v, k) => Math.abs(v - first![k]!) * (k % 2 ? h : w))) : 0 })
               canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: sheet.x + sheet.width / 2, clientY: sheet.y + sheet.height / 2, bubbles: true, cancelable: true }))
               await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
             }
             return seen
-          }, { by, widest, m14 })
+          }, { by, widest, m14, merged })
           await still(page, m14)
           return seen
         }
         const runs = [await zoom(-6), await zoom(6), await zoom(-6), await zoom(6)]
         for (const seen of runs) {
-          expect(seen.flatMap((f) => f.filled)).toEqual([])
-          for (const f of seen) expect([[merged, 0], [0, 1]]).toContainEqual([f.rows, f.summaries])
+          expect(seen.flatMap((f) => f.blank)).toEqual([])
+          for (const f of seen) expect(f.alone ? [[0, 0]] : [[merged, 0], [0, 1]]).toContainEqual([f.rows, f.summaries])
           expect(Math.max(...seen.map((f) => f.off))).toBeLessThan(1.5)
           // They change over once at most.
           expect(seen.filter((f, i) => i && f.rows !== seen[i - 1]!.rows).length).toBeLessThan(2)
         }
         expect(runs[1]![0]!.rows).toBe(merged)
-        // A single row is high enough at every size on a phone.
-        if (merged === 1 && size.width < 760) return
-        expect(runs[3]!.at(-1)!.summaries).toBe(1)
+        // A single tile is wide enough at every size.
+        if (merged === 1) return expect(runs[3]!.at(-1)!.rows).toBe(1)
+        // From the first to the last frame that has one.
+        const last = runs[3]!.filter((f) => !f.alone).at(-1)!
+        expect(last.summaries).toBe(1)
+        if (runs[3]!.at(-1)!.alone) return
         const says = await summary(page)
-        // A single low row has no room for it, and shows nothing.
-        if (merged > 1) expect(says.counts).toEqual([`${merged}merged`])
+        expect(says.counts).toEqual([`${merged}merged`])
         // All of the numbers, or none.
         if (says.numbers.length) expect(says.numbers).toEqual(Array.from({ length: merged }, (_, i) => `#${1300 + i}`))
       })
@@ -672,19 +677,19 @@ for (const size of overviews) {
   }
 
   test(`the summary tells what was closed or skipped, and a click there goes to the milestone@${size.width}`, async ({ page, baseURL }) => {
-    const full = busyMap(9)
+    const full = busyMap(14)
     const cards = full.cards.map((c): MapCard => {
       const n = c.kind === 'issue' && c.iid! < 1364 ? c.iid! - 1300 : 0
-      return n < 6 ? c : { ...c, issueInfo: { ...c.issueInfo!, state: n < 8 ? 'closed' : 'skipped' } }
+      return n < 11 ? c : { ...c, issueInfo: { ...c.issueInfo!, state: n < 13 ? 'closed' : 'skipped' } }
     })
     await open(page, baseURL, '/map', size, small({ ...full, cards }, size))
     await still(page, m14)
-    await zoomOut(page, m14, 215)
+    await zoomOut(page, m14, size.width < 760 ? 175 : 300)
     const box = card(page, m14).locator('[data-map-merged]')
     await expect(box).toHaveAttribute('aria-hidden', 'true')
     await expect(box.locator('a, button, [tabindex]')).toHaveCount(0)
-    await expect(box.locator('[data-map-merged-count]')).toHaveText([/^\s*6\s*merged$/, /^\s*2\s*closed$/, /^\s*1\s*skipped$/])
-    expect((await summary(page)).counts[0]).toBe('6merged')
+    await expect(box.locator('[data-map-merged-count]')).toHaveText([/^\s*11\s*merged$/, /^\s*2\s*closed$/, /^\s*1\s*skipped$/])
+    expect((await summary(page)).counts[0]).toBe('11merged')
     const b = (await box.boundingBox())!
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
     await expect.poll(() => at(page)).toBe(m14)
@@ -697,9 +702,6 @@ for (const size of overviews) {
 test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, baseURL, '/map', desktop)
-  // The ring of an agent stands still.
-  await expect(page.locator('[data-map-ring]')).toHaveCount(1)
-  expect(await turns(page)).toBe(false)
   await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 12 } })
   await expect(page).toHaveURL(/at=/)
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -768,7 +770,7 @@ for (const size of looks) {
       expect(links.length).toBeGreaterThanOrEqual(merged)
       for (const l of links) expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(24)
       for (const [i, a] of links.entries()) for (const b of links.slice(i + 1)) expect(a.x < b.right - 0.1 && b.x < a.right - 0.1 && a.y < b.bottom - 0.1 && b.y < a.bottom - 0.1).toBe(false)
-      const [first, last] = [`${m14}/i1300`, `${m14}/i${1300 + merged - 1}`]
+      const [last, first] = [`${m14}/i1300`, `${m14}/i${1300 + merged - 1}`]
       // The camera flies there: the page is not loaded again.
       await page.evaluate(() => void ((window as unknown as { __same: boolean }).__same = true))
       await card(page, last).locator('[data-map-link]').click()
@@ -789,8 +791,8 @@ for (const size of looks) {
   test(`what is too small to hit is no target, and its milestone stands for it@${size.width}`, async ({ page, baseURL }) => {
     await open(page, baseURL, '/map', size, busyMap(40))
     await still(page, m14)
-    // The milestone nearly fills the window with the whole map.
-    for (let i = 0; i < 3; i++) await page.keyboard.press('-')
+    // The milestone nearly fills a wide window with the whole map.
+    if (size.width > 760) for (let i = 0; i < 3; i++) await page.keyboard.press('-')
     await still(page, m14)
     // Its rows, or on a phone, where one cannot read them, what stands for them.
     const rows = page.locator(`[data-map-card="${m14}/i1300"], [data-map-merged]`)
@@ -826,9 +828,10 @@ for (const size of looks) {
       }
       return [...px].map(parseFloat).sort((a, b) => a - b)
     })
-    // Details, text and titles, 15 px on the closest step; one up on a phone.
+    // Details, text, names of tiles and titles, 15 px on the closest step; one up
+    // on a phone. A milestone's own title has 17, on a phone 16.
     const up = size.width < 760 ? 1 : 0
-    const known = [11, 12, 14, 15].map((v) => v + up)
+    const known = [...[11, 12, 14, 15].map((v) => v + up), 13, up ? 16 : 17]
     await still(page, m14)
     const far = await sizes()
     await page.goto(`/map?at=${m14}/i1364`)
@@ -860,7 +863,7 @@ for (const size of looks) {
     await expect.poll(() => at(page)).not.toBe(id)
   })
 
-  test(`an issue in view keeps its place, and gets the new one when you leave@${size.width}`, async ({ page, baseURL }) => {
+  test(`an issue in view keeps its place, and so do the others when it is merged; a new one comes when you leave@${size.width}`, async ({ page, baseURL }) => {
     const id = `${m14}/i1364`
     const snapshot = busyMap(3)
     await open(page, baseURL, `/map?at=${id}`, size, snapshot)
@@ -880,7 +883,12 @@ for (const size of looks) {
     await page.keyboard.press('Escape')
     await covers(page, m14)
     await expect(card(page, `${m14}/i1399`)).toBeVisible()
-    await expect(card(page, id).locator('[data-form]')).toHaveAttribute('data-form', 'line')
+    // It is green now, and where it was.
+    await expect(card(page, id).locator('article')).toHaveCSS('color', await toneOf(page, 'success'))
+    const spot = async (n: string) => (await still(page, `${m14}/${n}`))!
+    const [me, first, last] = [await spot('i1364'), await spot('i1302'), await spot('i1366')]
+    expect(me.y + me.height / 2).toBeGreaterThan(first.y)
+    expect(me.y).toBeLessThan(last.y + last.height)
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -918,7 +926,7 @@ test('places kept by another version are laid out anew', async ({ page, baseURL 
   const problems = await open(page, baseURL, '/map', desktop)
   await expect(card(page, m14)).toBeVisible()
   expect(problems.pageErrors).toEqual([])
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('desk-map-wide')))!)).toMatchObject({ v: 2 })
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('desk-map-wide')))!)).toMatchObject({ v: 3 })
 })
 
 test('no card comes and goes once the camera is still', async ({ page, baseURL }) => {
@@ -948,7 +956,7 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 664 }, { 
       const [sheet, all] = [(await still(page, m14))!, (await page.locator('[data-map-canvas]').boundingBox())!]
       expect(sheet.width).toBeCloseTo(size.width - 32, 0)
       expect(sheet.y).toBeCloseTo(all.y + 72, 0)
-      const rows = await page.locator(`[data-map-card^="${m14}/i"] [data-form]:is([data-form=line], [data-form=ticket], [data-form=work])`).evaluateAll((list) => list.map((e) => e.parentElement!.getBoundingClientRect()).map((r) => [r.width, r.height]))
+      const rows = await page.locator(`[data-map-card^="${m14}/i"] [data-form]:is([data-form=line], [data-form=tile])`).evaluateAll((list) => list.map((e) => e.parentElement!.getBoundingClientRect()).map((r) => [r.width, r.height]))
       expect(rows.length).toBe(merged + 4)
       for (const r of rows) expect(Math.min(...r)).toBeGreaterThanOrEqual(24)
       // The last row may be below the window: one drags there, and the window
@@ -1002,7 +1010,7 @@ for (const [width, height] of [[844, 390], [812, 375], [667, 375], [932, 430], [
   test(`merged issues can be clicked on a phone held sideways and in a small window@${width}x${height}`, async ({ page, baseURL }) => {
     await open(page, baseURL, `/map?at=${m14}`, { width, height }, busyMap(40))
     await still(page, m14)
-    const rows = await page.locator(`[data-map-card^="${m14}/i13"]:not([inert])`).evaluateAll((list) => list.map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))
+    const rows = await page.locator(`[data-map-card^="${m14}/i13"]:not([inert])`).evaluateAll((list) => list.filter((e) => /\/i\d+$/.test((e as HTMLElement).dataset.mapCard!)).map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))
     expect(rows).toHaveLength(44)
     expect(Math.min(...rows)).toBeGreaterThanOrEqual(24)
     const first = card(page, `${m14}/i1300`).locator('[data-map-link]')
@@ -1030,6 +1038,10 @@ test('with large text beside the menu merged issues can be clicked, also after t
   // The places in a milestone stay while one looks at an issue in it.
   await page.setViewportSize({ width: 1100, height: 1400 })
   const id = `${m14}/i1366`
+  // It may be below the window, and the focus brings it in.
+  await still(page, m14)
+  await card(page, id).locator('[data-map-link]').focus()
+  await still(page, id)
   await card(page, id).locator('[data-map-link]').click()
   await still(page, id)
   await page.setViewportSize({ width: 768, height: 1024 })
@@ -1038,6 +1050,8 @@ test('with large text beside the menu merged issues can be clicked, also after t
   await page.keyboard.press('Escape')
   await still(page, m14)
   await expect(targets()).toHaveCount(44)
+  await targets().first().focus()
+  await still(page, m14)
   await targets().first().click()
   await expect.poll(() => at(page)).toContain(`${m14}/i13`)
 })
@@ -1062,7 +1076,7 @@ test('on a phone the arrow keys reach the merged issues of the milestone in view
   await open(page, baseURL, `/map?at=${m14}`, { width: 390, height: 664 }, busyMap(40))
   await still(page, m14)
   await card(page, `${m14}/i1300`).locator('[data-map-link]').focus()
-  for (const [key, to] of [['ArrowDown', 1301], ['ArrowDown', 1302], ['ArrowRight', 1310], ['ArrowUp', 1309]] as const) {
+  for (const [key, to] of [['ArrowDown', 1302], ['ArrowDown', 1304], ['ArrowRight', 1305], ['ArrowUp', 1303]] as const) {
     await page.keyboard.press(key)
     await expect(card(page, `${m14}/i${to}`).locator('[data-map-link]')).toBeFocused()
     await still(page, m14)
@@ -1121,7 +1135,10 @@ for (const size of looks) {
     await covers(page, id)
     await still(page, id)
     await expect(link).toBeFocused()
-    expect(await ids()).toEqual(order.filter((x) => x))
+    // Those out of the window are not in the page; the others keep their order.
+    const now = await ids()
+    expect(now.length).toBeGreaterThan(1)
+    expect(now).toEqual(order.filter((x) => now.includes(x)))
     await page.keyboard.press('Escape')
     await expect.poll(() => at(page)).toBe(m14)
     await still(page, m14)
@@ -1155,7 +1172,7 @@ for (const size of looks) {
     for (const snapshot of [quietMap(), busyMap(3), busyMap(40), map]) {
       await open(page, baseURL, `/map?at=${m14}`, size, snapshot)
       await still(page, m14)
-      const bare = await page.locator('[data-form=ticket] [data-map-paper]').evaluateAll((all) =>
+      const bare = await page.locator('article:is([data-form=tile], [data-form=line])[data-state=waiting] [data-map-paper]').evaluateAll((all) =>
         all.filter((paper) => {
           const words = [...paper.querySelectorAll('span')].filter((s) => !s.children.length && /[a-z]{3}/.test(s.textContent ?? ''))
           const r = paper.getBoundingClientRect()
@@ -1248,15 +1265,18 @@ for (const [width, height] of [[390, 664], [430, 932], [768, 1024]] as const) {
   })
 }
 
-test('lines are 1 to 1.5 px, and the one in hand has another colour', async ({ page, baseURL }) => {
+test('lines are thin, the ones that move a little thicker, a project has a thick one, and the one in hand has another colour', async ({ page, baseURL }) => {
   await open(page, baseURL, `/map?at=${m14}`, desktop, busyMap(3))
   await still(page, m14)
-  const look = () => page.locator('[data-map-line]').evaluateAll((all) => all.map((g) => ({ mine: (g as HTMLElement).dataset.mine !== undefined, color: getComputedStyle(g).color, width: parseFloat(g.querySelector('path')!.getAttribute('stroke-width')!) })))
+  const look = () => page.locator('[data-map-line]').evaluateAll((all) => all.map((g) => ({ kind: (g as HTMLElement).dataset.mapLine!, moves: !!g.querySelector('[data-moves]'), mine: (g as HTMLElement).dataset.mine !== undefined, color: getComputedStyle(g).color, width: parseFloat(g.querySelector('path')!.getAttribute('stroke-width')!) })))
   await card(page, `${m14}/i1364`).locator('[data-map-link]').focus()
   await expect(page.locator('[data-map-line][data-mine]').first()).toBeAttached()
   const lines = await look()
-  for (const l of lines) expect(l.width).toBeLessThanOrEqual(1.5)
-  for (const l of lines) expect(l.width).toBeGreaterThanOrEqual(1)
+  const widthsOf = (is: (l: (typeof lines)[number]) => boolean) => [...new Set(lines.filter(is).map((l) => l.width))]
+  expect(widthsOf((l) => l.kind !== 'owns' && !(l.kind === 'on' && l.moves))).toEqual([1.8])
+  expect(widthsOf((l) => l.kind === 'on' && l.moves)).toEqual([2.6])
+  expect(Math.max(...widthsOf((l) => l.kind === 'owns'))).toBeGreaterThan(3)
+  expect(Math.max(...widthsOf((l) => l.kind === 'owns'))).toBeLessThanOrEqual(5)
   const colors = (mine: boolean) => new Set(lines.filter((l) => l.mine === mine).map((l) => l.color))
   expect(colors(true).size).toBe(1)
   expect(colors(false).has([...colors(true)][0]!)).toBe(false)
@@ -1264,7 +1284,7 @@ test('lines are 1 to 1.5 px, and the one in hand has another colour', async ({ p
 
 test('two running milestones and many idle projects fill the window, also when the browser kept one column', async ({ page, baseURL }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('desk-map-wide', JSON.stringify({ v: 2, columns: 1, row: 4, slots: { cells: { 'team-a/warehouse/m9': 0, 'team-a/shop/m14': 1 } } }))
+    localStorage.setItem('desk-map-wide', JSON.stringify({ v: 3, columns: 1, row: 4, slots: { cells: { 'team-a/warehouse/m9': 0, 'team-a/shop/m14': 1 } } }))
     localStorage.setItem('desk-map-phone', '{}')
   })
   await open(page, baseURL, '/map', { width: 1440, height: 900 }, quietMap())
@@ -1276,7 +1296,7 @@ test('two running milestones and many idle projects fill the window, also when t
   const [left, right] = [Math.min(...cards.map((r) => r.x)), Math.max(...cards.map((r) => r.right))]
   expect(right - left).toBeGreaterThan((all.width - 32) * 0.9)
   // No name of a project is cut, and the first map's memory is gone.
-  const cut = await page.locator('[data-form=pill] .truncate').evaluateAll((list) => list.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))
+  const cut = await page.locator('article:is([data-form=project], [data-form=lead]) .truncate').evaluateAll((list) => list.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))
   expect(cut).toEqual([])
   expect(await page.evaluate(() => localStorage.getItem('desk-map-phone'))).toBeNull()
 })
@@ -1285,9 +1305,9 @@ for (const [size, path] of [[{ width: 1440, height: 900 }, '/map'], [{ width: 37
   test(`releases are diamonds at every size@${size.width}${path === '/map' ? '' : ' in the milestone'}`, async ({ page, baseURL }) => {
     await open(page, baseURL, path, size, quietMap())
     await still(page, m14)
-    const releases = page.locator('[data-form=release]')
+    const releases = page.locator('article:is([data-form=tag], [data-form=mark])')
     await expect(releases).toHaveCount(6)
-    expect(await releases.locator('[data-look]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.look))).toEqual(['done', 'done', 'done', 'next', 'later', 'later'])
+    expect(await releases.locator('[data-look]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.look))).toEqual(['done', 'done', 'done', 'wait', 'wait', 'wait'])
     await expect(releases.locator('svg, [class*=i-lucide]')).toHaveCount(0)
     // A label is whole or not there.
     expect(await releases.locator('.truncate').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))).toEqual([])

@@ -1,5 +1,6 @@
-// Helpers of the live map's checks (map.spec.ts, map-panel.spec.ts). The stream
-// is a fake EventSource, so a check can send a change.
+// Helpers of the live map's checks (map.spec.ts, map-look.spec.ts,
+// map-panel.spec.ts). The stream is a fake EventSource, so a check can send a
+// change.
 import { expect, type Page } from '@playwright/test'
 import type { MapChange, MapSnapshot } from '../src/generated/views'
 import { mockAPI, watch, type Problems } from './desk'

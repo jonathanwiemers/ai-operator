@@ -153,6 +153,44 @@ export function quietMap(): MapSnapshot {
   }
 }
 
+// pausedMap is a milestone that waits for its owner at two issues at once, each
+// with an open merge request and no agent: six issues, two of them merged, and a
+// release after four of them. Twelve projects with long names rest, two of which
+// need their owner.
+export function pausedMap(): MapSnapshot {
+  const names = ['platform-common-helm-chart', 'nora-lakeside-landingpage', 'accounting', 'billing-worker', 'design-system-tokens', 'identity', 'infra-cluster-bootstrap', 'mail-templates', 'newsletter', 'search-index', 'status-page', 'warehouse-label-printer']
+  const problem = (iid: number, title: string) => ({ ...inbox.items[0]!, kind: 'problem' as const, issueIID: iid, title, key: `p-${iid}` })
+  const asks = (iid: number, title: string, why: string, waitsFor: number[]) => issue(iid, title, { state: 'failed', needs: [problem(iid, why)], issueInfo: { state: 'active', stage: 'needs-input', waitsFor, position: iid - 1400 } })
+  const mr = (iid: number, n: number, title: string): MapCard => ({ ...shop, id: `${m14}/i${iid}/mr${n}`, kind: 'mergeRequest', parent: m14, milestoneIID: 14, iid: n, title, state: 'failed', url: `${gitlab}/-/merge_requests/${n}`, mergeInfo: { ci: 'Failed', failedJobs: ['build'] } })
+  const issues = [
+    issue(1401, 'Store the address of every parcel once', { state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 1801, mergedAt: ago(900), position: 1 } }),
+    issue(1402, 'Read the weight from the scale', { state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 1802, mergedAt: ago(700), waitsFor: [1401], position: 2 } }),
+    asks(1403, 'Print the label from any phone', 'CI is red on the label printer', [1402]),
+    asks(1404, 'Tell the customer when the parcel left', 'Which address sends the message?', [1402]),
+    issue(1405, 'Show where a parcel is on its way', { issueInfo: { state: 'pending', waitsFor: [1404], position: 5 } }),
+    issue(1406, 'Explain the labels in the guide', { issueInfo: { state: 'pending', waitsFor: [1403, 1405], position: 6 } }),
+  ]
+  const releases = [1401, 1402, 1404, 1406].map((after, i): MapCard => ({ ...shop, id: `${m14}/r${i + 1}`, kind: 'release', parent: m14, milestoneIID: 14, iid: i + 1, title: i < 2 ? `2026.12.${90 + i}` : `Release ${i + 1}`, state: i < 2 ? 'done' : 'waiting', releaseInfo: { state: i < 2 ? 'Released' : 'Planned', version: i < 2 ? `2026.12.${90 + i}` : undefined, afterIssue: after } }))
+  const merges = [mr(1403, 1803, issues[2]!.title), mr(1404, 1804, issues[3]!.title)]
+  return {
+    cards: [
+      project('team-a', 'shop'),
+      { ...map.cards[1]!, title: 'Parcels: labels, weights and where they are', state: 'paused', milestoneInfo: { state: 'paused', merged: 2, total: 6, pausedSince: ago(95), pausedReason: '#1403 needs you: CI is red on the label printer' } },
+      ...issues,
+      ...releases,
+      ...merges,
+      ...names.map((name, i) => project('team-b', name, i < 2 ? { needs: [{ ...inbox.items[0]!, key: name }] } : {})),
+    ],
+    links: [
+      { from: 'team-a/shop', to: m14, kind: 'owns' },
+      ...issues.flatMap((c) => (c.issueInfo!.waitsFor ?? []).map((n) => ({ from: c.id, to: `${m14}/i${n}`, kind: 'waitsFor' as const }))),
+      ...releases.map((r) => ({ from: r.id, to: `${m14}/i${r.releaseInfo!.afterIssue}`, kind: 'waitsFor' as const })),
+      ...merges.map((c, i) => ({ from: c.id, to: `${m14}/i${1403 + i}`, kind: 'belongs' as const })),
+    ],
+    problems: [],
+  }
+}
+
 // mapStream is the answer of /api/v1/map/events: the whole map, then the end.
 export const mapStream = `retry: 3600000\n\nevent: map\ndata: ${JSON.stringify(map)}\n\n`
 

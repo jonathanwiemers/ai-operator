@@ -321,6 +321,45 @@ test('a click on a card that needs you opens the panel beside it', async ({ page
   await shows(page, '')
 })
 
+// A tile opens the panel as a card does: an issue and a release in the milestone,
+// a project among the small ones, and what the bar leads to.
+const tiles = snapshot({ [id(281)]: [question], [`${m14}/r1`]: [item({ kind: 'problem', issueIID: 282, key: 'k-release' })], 'team-a/docs': [item({ kind: 'problem', project: 'docs', key: 'k-docs' })] })
+for (const size of widths)
+  test(`a tile of an issue, a release and a project opens the panel, and the card stays in view beside it@${size.width}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${m14}`, size, server(), tiles)
+    for (const [cardID, from] of [[id(281), m14], [`${m14}/r1`, m14], ['team-a/docs', ''], ['next', '']] as const) {
+      await page.goto(from ? `/map?at=${from}` : '/map')
+      if (cardID === 'next') await page.getByRole('button', { name: '3 need you' }).click()
+      else {
+        await still(page, cardID)
+        const tile = card(page, cardID).locator('article')
+        expect(['tile', 'tag', 'mark', 'project']).toContain(await tile.getAttribute('data-form'))
+        const b = (await card(page, cardID).locator('[data-map-link]').boundingBox())!
+        expect(Math.min(b.width, b.height), cardID).toBeGreaterThanOrEqual(24)
+        await card(page, cardID).locator('[data-map-link]').click()
+        await shows(page, cardID)
+      }
+      await expect(panel(page)).toBeVisible()
+      const id = (await panel(page).getAttribute('data-map-panel-card'))!
+      await expect.poll(() => at(page)).toBe(id)
+      // The end of the camera's way: the card is whole in what the column leaves.
+      const canvas = (await page.locator('[data-map-canvas]').boundingBox())!
+      const beside = size.width >= 1180 ? size.width - 400 : size.width
+      const inView = async (right: number) => {
+        const c = await card(page, id).boundingBox()
+        return !!c && c.x >= canvas.x - 1 && c.x + c.width <= right + 1 && c.y >= canvas.y && c.y < canvas.y + canvas.height / 2 && c.width > Math.min(right - canvas.x, 640) * 0.7
+      }
+      await expect.poll(() => inView(beside), id).toBe(true)
+      await still(page, id)
+      expect(await inView(beside), id).toBe(true)
+      if (size.width >= 1180) expect((await panel(page).boundingBox())!.width).toBeGreaterThanOrEqual(399)
+      await press(page, 'Escape')
+      await expect(panel(page)).toHaveCount(0)
+      await still(page, id)
+      expect(await inView(size.width), `${id} without the panel`).toBe(true)
+    }
+  })
+
 // Every kind of card that can need its owner or has Talk in it, and the widths
 // at which there is room for the button. Without a button for what needs the
 // owner, a click on the card itself opens the panel; Talk is always in the bar.
@@ -502,11 +541,11 @@ test('the camera keeps still while one writes, also when the card goes away', as
   await press(page, 't')
   await box(page).fill('Half a thought')
   await covers(page, id(283))
-  const before = await still(page, id(284))
+  const before = await still(page, agent.id)
   await change(page, { gone: [id(283)] })
   await expect(panel(page).locator('[data-map-gone]')).toBeVisible()
   await page.waitForTimeout(300)
-  expect(await card(page, id(284)).boundingBox()).toEqual(before)
+  expect(await card(page, agent.id).boundingBox()).toEqual(before)
   await shows(page, id(283))
 })
 
@@ -752,10 +791,12 @@ test('the panel follows while the focus is on a button in it, and stays with one
   await expect(panel(page)).not.toHaveAttribute('data-map-panel-card', id(283))
   await expect(close).toBeFocused()
   // The camera still keeps still for it.
-  const before = await still(page, m14)
+  const before = (await still(page, m14))!
   await change(page, { gone: [id(283)] })
   await page.waitForTimeout(300)
-  expect(await card(page, m14).boundingBox()).toEqual(before)
+  // The milestone is lower with an issue less.
+  const { x, y, width } = (await card(page, m14).boundingBox())!
+  expect({ x, y, width }).toEqual({ x: before.x, y: before.y, width: before.width })
 })
 
 for (const size of [wide, { width: 375, height: 812 }]) {
@@ -1350,11 +1391,11 @@ for (const [what, needy] of [
       await shows(page, c)
       await expect.poll(() => said(panel(page).locator('[data-map-panel-word]')), c).toBe(list[c])
       expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}$`))
-      // A small card has only the sign; on solid orange its word has the colour
-      // one reads there.
+      // A small card has only the sign; on solid orange or purple its word has
+      // the colour one reads there.
       const [says] = list[c]!.split(', ')
       const word = card(page, c).locator('article').getByText(says!, { exact: true }).first()
-      const solid = await card(page, c).locator('article').evaluate((e) => e.classList.contains('bg-(--accent-2)'))
-      if (await word.count()) expect(solid ? `${says}, warning` : await said(word), `the card ${c}`).toBe(list[c])
+      const solid = await card(page, c).locator('article').evaluate((e) => (e.classList.contains('bg-(--accent-2)') ? 'warning' : e.classList.contains('bg-(--map-run)') ? 'progress' : ''))
+      if (await word.count()) expect(solid ? `${says}, ${solid}` : await said(word), `the card ${c}`).toBe(list[c])
     }
   })
