@@ -85,10 +85,14 @@ drag to see the rest. *Find* and the list reach every card at any time.
 The address names the card in view. Copy it to send someone to the same card.
 When that card is gone, the link opens the card around it.
 
-Cards keep their places, also when you come back in the same browser. New
-cards take a free place. An issue that starts, or is merged, slides to its new
-place in the milestone. When you open the page, the map chooses how many
-milestones stand side by side, so that it fills the window.
+Cards keep their places where they can, also when you come back in the same
+browser. New cards take a free place. An issue that starts, or is merged, slides
+to its new place in the milestone. Two things can shift other cards:
+
+- A milestone that gets higher or lower, for example after a merge, moves what
+  is below it.
+- When you open the page, the map closes gaps and chooses anew how many
+  milestones stand side by side, so that it fills the window.
 
 While you look at one issue, everything in its milestone stays where it is and
 only words and colours change. The new places come when you leave it. When the

@@ -3406,9 +3406,12 @@ and tested in `test/map.test.mjs`:
   is as high as its milestone, and `gridOf` picks the columns that show the map
   largest, for the window as it is when the page opens. They then stay, so the
   bars of a phone's browser move no card. What is quiet stands below the cells.
-  The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), so a
-  card stays where it was. The memory has a version (`v`): raise it when the
-  rows of places change, and `memoryFrom` lays the map out anew.
+  The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), but
+  a card can still shift: a milestone that gets higher or lower, for example
+  after a merge, moves what is below it, and opening the page closes the gaps
+  between the cells and picks the columns anew. The memory has a version (`v`):
+  raise it when the rows of places change, and `memoryFrom` lays the map out
+  anew.
 - `lines.ts`: which lines show, and their ways through the gaps between the
   cards. A way is found once per layout. Tests check that no line runs behind a
   card it does not belong to, with 1 to 40 issues in every mix of states.
