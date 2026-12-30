@@ -293,7 +293,7 @@ const nameOf = (id: string) => {
       <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" class="max-tablet:min-w-11 max-tablet:justify-center" data-map-panel-close @click="emit('close')" />
     </header>
 
-    <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-3 text-map" data-scroll="panel">
+    <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-4 py-3 text-map" data-scroll="panel">
       <p v-if="gone" class="m-0 text-(--text-2)" role="status" data-map-gone>{{ card?.kind === 'agent' ? 'This run has ended.' : 'This card has left the map.' }}{{ writing ? ' Your text stays here.' : '' }}</p>
       <div v-if="place.offer" class="flex flex-wrap items-center gap-2" data-map-switch>
         <span class="min-w-0 flex-1 text-(--text-2)">The map has moved on.</span>
@@ -334,7 +334,7 @@ const nameOf = (id: string) => {
         @focused="wants = ''"
       />
       <div v-else-if="reader">
-        <UButton v-if="asked" color="neutral" variant="ghost" size="sm" icon="i-lucide-message-square" :label="`Write to the ${instead} instead`" data-map-write @click="write" />
+        <UButton v-if="asked" color="neutral" variant="ghost" size="sm" icon="i-lucide-message-square" class="max-w-full whitespace-normal text-start" :label="`Write to the ${instead} instead`" data-map-write @click="write" />
       </div>
       <p v-else-if="!card" class="m-0 text-(--text-2)">Go to a milestone, an issue, an agent or a plan to write to who works on it.</p>
       <p v-else-if="!needs.length" class="m-0 text-(--text-2)" data-map-nobody>Nobody reads messages here. Go to a milestone, an issue or a plan.</p>

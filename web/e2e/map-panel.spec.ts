@@ -1210,6 +1210,7 @@ for (const size of [
   { width: 740, height: 340 },
   { width: 667, height: 320 },
   { width: 568, height: 300 },
+  { width: 1280, height: 420 },
 ])
   test(`in a low window the box of the answer comes into view@${size.width}`, async ({ page, baseURL }) => {
     await start(page, baseURL, `/map?at=${id(281)}`, size, server())
@@ -1217,6 +1218,29 @@ for (const size of [
     await press(page, 't')
     await expect(answer(page)).toBeFocused()
     await expect.poll(() => free(answer(page))).toBe(true)
+    // And again once one has read on in the pilot's chat below it.
+    await instead(page).click()
+    await expect(box(page)).toBeFocused()
+    await expect(panel(page).locator('[data-map-talk]')).toContainText('two changes')
+    await answer(page).evaluate((el) => {
+      ;(document.activeElement as HTMLElement).blur()
+      for (let e = el.parentElement; e; e = e.parentElement) e.scrollTop = e.scrollHeight
+    })
+    expect(await free(answer(page))).toBe(false)
+    await press(page, 't')
+    await expect(answer(page)).toBeFocused()
+    await expect.poll(() => free(answer(page))).toBe(true)
+  })
+
+for (const width of [375, 390])
+  test(`with large text the panel does not scroll sideways@${width}`, async ({ page, baseURL }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+    await start(page, baseURL, `/map?at=${id(281)}`, { width, height: 812 }, server())
+    await still(page, id(281))
+    await press(page, 't')
+    await expect(answer(page)).toBeFocused()
+    await expect(panel(page).locator('[data-map-write]')).toBeVisible()
+    expect(await panel(page).locator('[data-scroll="panel"]').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
   })
 
 // Three things on one card, the oldest first: a question, a proposal, a hold.

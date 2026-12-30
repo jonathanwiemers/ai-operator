@@ -67,8 +67,9 @@ export function focusBox(el: HTMLElement) {
   const scroller = scrollerOf(el)
   if (!scroller) return
   const [box, all] = [el.getBoundingClientRect(), scroller.getBoundingClientRect()]
-  // With its Send below it, but never so far that the box itself goes.
-  scroller.scrollTop += Math.min(Math.max(0, box.bottom + 96 - all.bottom), Math.max(0, box.top - 8 - all.top))
+  // Down to have its Send in view too, but never so far that the box itself
+  // goes; up when one had read on below it.
+  scroller.scrollTop += Math.min(Math.max(0, box.bottom + 96 - all.bottom), box.top - 8 - all.top)
 }
 
 // intoView brings el to the top of the panel, unless all of it is in view.
