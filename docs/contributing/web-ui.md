@@ -3402,8 +3402,10 @@ and tested in `test/map.test.mjs`:
   two places, and `stepOf`, what a card shows at a width in pixels. The zoom
   number itself is never used, so a phone and a wide screen agree.
 - `places.ts`: where each card stands, and its form, which follows from the
-  place. A window that is higher than wide has cells of its own shape. The
-  places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), so a
+  place. A window that is higher than wide has cells of its own shape. A cell
+  is as high as its milestone, and `gridOf` picks the columns that show the map
+  largest, anew whenever the page opens. What is quiet stands below the cells.
+  The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), so a
   card stays where it was. The memory has a version (`v`): raise it when the
   rows of places change, and `memoryFrom` lays the map out anew.
 - `lines.ts`: which lines show, and their ways through the gaps between the
@@ -3419,7 +3421,9 @@ work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
 `MapPlan`. They share the props of `face.ts` and these parts:
 
 - `MapPaper`: a header, a body and a footer, as high as their text. A line that
-  does not fit whole is left out.
+  does not fit whole is left out, and a button in it is `inert` (`hideCut`).
+  What needs the owner (`MapCardNeeds`) therefore stands right below the
+  header. The card in view is cut nowhere (`Room.whole`).
 - `MapHead` (number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`, and
   `MapMark`, the sign of a state.
 - `MapStation`: a diamond on a track.
@@ -3447,8 +3451,10 @@ line classes in `MapCanvas.vue` then need its words and look, which
 changes. Cards outside the window, and issues in a milestone narrower than
 `openFrom`, are not in the page. A face is laid out for a `Room`, which changes
 at a step and when the zoom rests, not on the way. The dot grid is one layer
-that only moves and scales. A zoom over 400 cards must stay under 20 ms a frame
-on a laptop.
+that only moves and scales. A check zooms over 400 cards and fails when the
+median frame takes 34 ms or more, two frames at 60 Hz, since a busy CI runner
+drops some. The goal on a laptop is 20 ms. That one is measured by hand: the
+new look had medians of 16 to 17 ms, also with the CPU slowed down four times.
 
 **A card is as high as its paper.** `places.ts` gives a card a box,
 `MapPaper` measures itself, and `MapCanvas` draws the card at the lower of the
@@ -3465,7 +3471,16 @@ card has no place yet, and one that is gone is left out. The next layout without
 **Targets.** What is drawn lower or narrower than 24 px, and has a milestone
 that stands for it, gets no link, is `inert` and hands its focus to that
 milestone. A test checks that merged issues can be hit once their milestone
-fills the window, with up to 60 on a desktop and 40 on a phone.
+is in view, with 1 to 60 of them, on laptops and on phones with their bars.
+
+**A milestone in view.** `fitSheet` shows it whole in a wide window, but never so
+small that its lowest row is under 24 px. In a window that is higher than wide
+it takes the width and starts at the top. So a milestone can be higher than the
+window, and one drags to the rest: the window stays on it while half of it, or
+half a window of it, shows. All its issues are in the page then, so `Tab` reaches
+those below. Going out from an issue keeps that issue in the window. On a phone
+the sheet at the bottom has only links for a milestone, a queue and a plan,
+since their cards say the rest.
 
 The checks are in `web/e2e/map.spec.ts`. Their helpers (`web/e2e/live-map.ts`)
 send changes through a fake `EventSource` and set the fixtures' time with a

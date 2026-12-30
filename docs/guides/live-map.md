@@ -11,8 +11,8 @@ card with *Open page*; see [Steer from the Desk](steer-from-the-desk.md).
 ## Read the map
 
 The [milestones](../concepts/glossary.md#milestone) that run are the big
-sheets. Their project stands above them, what runs on them stands beside them.
-Projects without work are small.
+sheets. Their project stands above them, what runs on them stands beside them,
+on a phone below them. Projects without work are small and stand at the bottom.
 
 Each kind of card has its own form:
 
@@ -23,7 +23,7 @@ Each kind of card has its own form:
 | Card with a coloured edge | an issue in work: its stage, what happens now, and for how long |
 | Small ticket | an issue that waits |
 | Line with a check | a merged issue and its merge request |
-| Diamond on a track | a release: filled once it is out, with its version; an outline while it is planned, with the issue it comes after |
+| Diamond on a track | a release: green once it is out; a purple outline for the next one, a grey one for those after it. With room it says its version, or the issue it comes after |
 | Small tile | a merge request and its pipeline |
 | Circle with two arcs that turn | an agent at work |
 | Small circle | a pipeline |
@@ -59,7 +59,8 @@ The lines say how cards belong together:
 | Thin, with a tip | waits for that issue, comes after that milestone, or belongs to a change across projects |
 
 A line starts at a small dot. Lines with a tip show inside a milestone you
-zoomed into, and for the card you point at.
+zoomed into, and for the card you point at. The lines of that card are
+darker.
 
 ## Move around
 
@@ -77,16 +78,17 @@ The letters keep their size, so zooming in gives you more to read, not bigger
 text. Far away a card is only a soft colour.
 
 What is too small to hit is not a button: a click there opens the milestone
-around it. Open the milestone, and you can click its merged issues too. With
-more than 60 of them, or 40 on a phone, zoom in one more step. *Find* and the
-list reach every card at any time.
+around it. Open the milestone, and you can click its merged issues too. A
+milestone with much in it can be higher than the window, on a phone most are:
+drag to see the rest. *Find* and the list reach every card at any time.
 
 The address names the card in view. Copy it to send someone to the same card.
 When that card is gone, the link opens the card around it.
 
 Cards keep their places, also when you come back in the same browser. New
 cards take a free place. An issue that starts, or is merged, slides to its new
-place in the milestone.
+place in the milestone. When you open the page, the map chooses how many
+milestones stand side by side, so that it fills the window.
 
 While you look at one issue, everything in its milestone stays where it is and
 only words and colours change. The new places come when you leave it. When the
