@@ -3404,7 +3404,8 @@ and tested in `test/map.test.mjs`:
 - `places.ts`: where each card stands, and its form, which follows from the
   place. A window that is higher than wide has cells of its own shape. A cell
   is as high as its milestone, and `gridOf` picks the columns that show the map
-  largest, anew whenever the page opens. What is quiet stands below the cells.
+  largest, for the window as it is when the page opens. They then stay, so the
+  bars of a phone's browser move no card. What is quiet stands below the cells.
   The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), so a
   card stays where it was. The memory has a version (`v`): raise it when the
   rows of places change, and `memoryFrom` lays the map out anew.
@@ -3471,16 +3472,21 @@ card has no place yet, and one that is gone is left out. The next layout without
 **Targets.** What is drawn lower or narrower than 24 px, and has a milestone
 that stands for it, gets no link, is `inert` and hands its focus to that
 milestone. A test checks that merged issues can be hit once their milestone
-is in view, with 1 to 60 of them, on laptops and on phones with their bars.
+is in view, with 1 to 60 of them, on laptops and on phones with their bars,
+upright and sideways. The arrow keys reach every target in the milestone in
+view, also one that is only a sign.
 
 **A milestone in view.** `fitSheet` shows it whole in a wide window, but never so
-small that its lowest row is under 24 px. In a window that is higher than wide
-it takes the width and starts at the top. So a milestone can be higher than the
-window, and one drags to the rest: the window stays on it while half of it, or
-half a window of it, shows. All its issues are in the page then, so `Tab` reaches
-those below. Going out from an issue keeps that issue in the window. On a phone
-the sheet at the bottom has only links for a milestone, a queue and a plan,
-since their cards say the rest.
+small that its lowest row is under 24 px. It gets no wider than the window, so
+in a narrow one, such as a phone held sideways, `lowest` makes the rows higher
+instead. In a window that is higher than wide it takes the width and starts at
+the top. So a milestone can be higher than the window, and one drags to the
+rest: the window stays on it while half of it, or half a window of it, shows.
+All its issues are in the page then, so `Tab` reaches those below. Going out
+from an issue keeps that issue in the window. On a phone the sheet at the bottom
+has only links for a milestone, a queue and a plan. The milestone's card has its
+title on up to two lines, and a longer one ends in an ellipsis: the whole title
+is on its page and in the name a screen reader hears.
 
 The checks are in `web/e2e/map.spec.ts`. Their helpers (`web/e2e/live-map.ts`)
 send changes through a fake `EventSource` and set the fixtures' time with a
