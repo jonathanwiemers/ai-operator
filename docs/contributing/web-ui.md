@@ -237,6 +237,9 @@ cd web && npm run e2e:changed   # the tests changed since origin/main
 cd web && npx playwright test -g inbox   # one route
 ```
 
+Checks of two worktrees at the same time need a port each, or both test the
+build that was served first: set `E2E_PORT` (4173 by default) for one of them.
+
 In agent pods, ai-operator's agents run the `agent-web` image: the agent
 image plus Chromium, its system libraries and fonts, and `cwebp`. So
 `make ui-e2e`, `make ui-e2e-journey` and `make docs-screenshots` run there,
