@@ -83,7 +83,8 @@ approved as the direction.
    then follows the card in view, which stays where it is in the window. The
    map moves by itself in two cases only: when the card in view is gone and
    nothing else is in the window, it goes to the card that one belonged to; and
-   when no card is in view and the whole map grows, it is fitted again. A
+   when no card is in view and the whole map changes its size, it is fitted
+   again. A
    milestone that grows while in view gets longer, and the camera stays.
 7. **The server sends the map, then only what changed** (server-sent events).
    The messages are plain, typed objects. Moving to another transport later,
