@@ -41,10 +41,10 @@ const props = defineProps<{
   head?: number
   next: boolean
 }>()
-const emit = defineEmits<{ open: [id: string] }>()
+const emit = defineEmits<{ open: [card: MapCard, e: MouseEvent] }>()
 
 function onClick(e: MouseEvent) {
-  if (plainClick(e)) emit('open', props.card.id)
+  if (plainClick(e)) emit('open', props.card, e)
 }
 const text = computed(() => describe(props.card, props.now))
 // needs: it needs you, by an item on this card or, for a project, on any in it.

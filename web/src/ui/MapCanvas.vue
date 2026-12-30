@@ -23,11 +23,14 @@ const props = defineProps<{
   asked: string | null
   at: string | null
   // covered is what lies over the canvas on each side, in pixels.
-  covered: Pick<View, 'top' | 'bottom'>
+  covered: Pick<View, 'top' | 'bottom'> & Partial<Pick<View, 'right'>>
+  // still: the owner writes beside the map, so no change of it moves the camera.
+  still?: boolean
 }>()
 // look: zooming led to another card, or to the whole map, see looking().
-// open: a key or a click led there.
-const emit = defineEmits<{ look: []; open: [id: string | null] }>()
+// open: a key or a click led there. act: the owner clicked what needs them, or
+// pressed Enter on it (keys).
+const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, keys: boolean] }>()
 
 const stage = useTemplateRef<HTMLElement>('stage')
 const size = ref({ w: 0, h: 0 })
@@ -310,6 +313,17 @@ function move(dx: number, dy: number) {
   cam.value = { ...cam.value, x: cam.value.x - dx / cam.value.s, y: cam.value.y - dy / cam.value.s }
   notice()
 }
+// The card's link does the navigation; a click on a card that needs the owner,
+// or on the button of a need in it, also opens the panel. Enter is a click
+// without a pointer (detail 0).
+function onOpen(card: MapCard, e: MouseEvent) {
+  fly(card.id)
+  if (card.needs?.length) emit('act', card.id, !e.detail)
+}
+function onPress(e: MouseEvent) {
+  const id = (e.target as Element).closest('[data-map-need-button]') && idAt(e)
+  if (id) emit('act', id, !e.detail)
+}
 function go(id: string | null) {
   fly(id)
   emit('open', id)
@@ -406,7 +420,7 @@ function onClickCapture(e: MouseEvent) {
 // Keys: arrows go to the next card that way, + - 0 zoom, Escape goes out.
 function onKey(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || textEntry(e.target)) return
-  if ((e.target as Element | null)?.closest?.('[role=dialog],[role=menu]')) return
+  if ((e.target as Element | null)?.closest?.('[role=dialog],[role=menu],[role=listbox],[data-map-panel]')) return
   if (e.key === 'Escape') out()
   else if (e.key === '+' || e.key === '=') zoom(0.5)
   else if (e.key === '-') zoom(-0.5)
@@ -668,12 +682,16 @@ watch(
       flying = goal = null
       const up = was?.card.parent ?? null
       if (shown.value.length) notice()
-      else {
+      else if (props.still) {
+        looking.value = up && l.placed.has(up) ? up : null
+        settled = false
+        emit('look')
+      } else {
         fly(up && l.placed.has(up) ? up : null)
         emit('look')
       }
     } else if (was && now) follow(was.box, now.box)
-    else if (settled && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
+    else if (settled && !props.still && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
     if (focused.value && !l.placed.has(focused.value)) {
       const up = old.placed.get(focused.value)?.card.parent
       focused.value = null
@@ -702,13 +720,28 @@ function startSlide(l: Layout, old: Layout) {
   if (slide.value) run()
 }
 watch(view, (v, old) => {
-  if (!v.w || (['w', 'h', 'top', 'bottom'] as const).every((k) => v[k] === old[k])) return
+  if (!v.w || (['w', 'h', 'top', 'bottom', 'right'] as const).every((k) => v[k] === old[k])) return
   // The first size: the cards may be there before the canvas, after the list.
   if (!old.w) return land(true)
   if (settled) fly(looking.value, v.w !== old.w || v.h !== old.h)
   // The bars of a phone come and go: what one dragged to stays where it is.
-  else if (v.h !== old.h) cam.value = { ...cam.value, y: cam.value.y + (v.h - old.h) / 2 / cam.value.s }
+  // So do the columns beside it: what was in the middle is in the middle of the
+  // rest.
+  else if (v.h !== old.h || v.right !== old.right) cam.value = { ...cam.value, x: cam.value.x + (v.right - old.right) / 2 / cam.value.s, y: cam.value.y + (v.h - old.h) / 2 / cam.value.s }
 })
+// The two moves of the map itself wait for as long as one writes: nothing is
+// left in the window, or the whole map has another size.
+watch(
+  () => props.still,
+  (v) => {
+    if (v || !props.layout.placed.size) return
+    if (!shown.value.length) fly(looking.value)
+    else if (settled && !looking.value) {
+      const [to, is] = [camTo(null), flying?.to ?? cam.value]
+      if (to.s !== is.s || to.x !== is.x || to.y !== is.y) fly(null)
+    }
+  },
+)
 
 let watcher: ResizeObserver | undefined
 onMounted(() => {
@@ -752,6 +785,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
     @focusout="onBlur"
     @click.capture="onClickCapture"
     @click.self="out"
+    @click="onPress"
     @dragstart.prevent
   >
     <div class="pointer-events-none absolute top-0 left-0 z-0 origin-top-left bg-[radial-gradient(circle_at_center,var(--map-dot)_1px,transparent_1.4px)] bg-size-[28px_28px] will-change-transform" :style="dots" aria-hidden="true" data-map-dots />
@@ -763,7 +797,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         <path v-if="l.tip" :d="l.tip" fill="currentColor" stroke="none" />
       </g>
     </svg>
-    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' || s.placed.form === 'pill' ? 'rounded-full' : 'rounded-lg', s.cut && '[&_a:not([data-map-link])]:invisible']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
+    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' || s.placed.form === 'pill' ? 'rounded-full' : 'rounded-lg', s.cut && '[&_a:not([data-map-link])]:invisible [&_button]:invisible']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
       <MapCardView
         :card="s.placed.card"
         :form="s.placed.form"
@@ -779,7 +813,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :bar="bars.get(s.id)"
         :head="holding.has(s.id) ? layout.head : undefined"
         :next="next.has(s.id)"
-        @open="fly"
+        @open="onOpen"
       />
     </div>
   </div>
