@@ -74,9 +74,12 @@ approved as the direction.
    never used, so a phone and a wide screen behave the same.
 6. **Cards stay where they are.** A card keeps its place while the page is
    open and across reloads in the same browser. A new card takes the first
-   free place; a card that goes leaves a gap until something needs it. Two
-   things do move cards: a milestone that starts gets a big place, and issues
-   get smaller when their milestone needs another row or column. The camera
+   free place; a card that goes leaves a gap until something needs it. Four
+   things do move cards: a milestone that starts gets a big place; issues get
+   smaller when their milestone needs another row or column; a milestone that
+   gets higher or lower, for example after a merge, shifts what is below it;
+   and opening the page closes gaps and chooses the number of columns anew, so
+   that the map fills the window. The last two came with the look. The camera
    then follows the card in view, which stays where it is in the window. The
    map moves by itself only when the card in view is gone and nothing else is
    in the window: then it goes to the card that one belonged to.
@@ -671,3 +674,7 @@ fields, and [Security](../concepts/security.md).
   now follow what the cells really take, and are chosen when the page opens.
 - 2026-12-30: The buttons in cards took no clicks in release 1. Fixed on its own
   in 2026.12.98 (!1258).
+- 2026-12-30: Cards may shift a little after a merge and be arranged anew when
+  the page opens (owner). Decision 6 had allowed neither. Cards as tall as their
+  content need the first, a map that fills the window the second. Measured at
+  1440 px, a merge shifted cards by up to 71 px. The card in view stays put.
