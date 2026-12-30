@@ -21,7 +21,7 @@ const talks = computed(() => {
 </script>
 
 <template>
-  <UButton v-if="talks" class="pointer-events-auto min-h-6 min-w-6 justify-center" size="xs" color="neutral" variant="outline" icon="i-lucide-message-square" aria-label="Talk" data-map-card-talk />
+  <UButton v-if="talks" class="pointer-events-auto min-h-6 min-w-6 justify-center" size="xs" color="neutral" variant="outline" icon="i-lucide-message-square" :aria-label="`Talk about ${card.title}`" data-map-card-talk />
   <UButton v-if="page" class="pointer-events-auto min-h-6" size="xs" color="neutral" variant="outline" :to="page" label="Open page" />
   <UButton v-if="gitlab && (step > 3 || !page)" class="pointer-events-auto min-h-6" size="xs" color="neutral" variant="outline" :to="gitlab" target="_blank" label="GitLab" trailing-icon="i-lucide-external-link" />
 </template>

@@ -2,11 +2,11 @@
 // map"): what needs you is answered there, and its text box reaches who works
 // on the card. Nothing leaves the machine: every request is answered here or
 // by the fixtures, and the posts are recorded.
-import { expect, test, type Page, type Route as Request } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route as Request } from '@playwright/test'
 import type { GitLabStatusView, InboxItem, MapCard, MapSnapshot, MilestoneView, TaskResponse } from '../src/generated/views'
 import { a11yViolations, innerScrollers, widths } from './desk'
 import { ago } from './fixtures/clock'
-import { agentCard, map } from './fixtures/map'
+import { agentCard, busyMap, map } from './fixtures/map'
 import { loosePilot } from './fixtures/loose'
 import { createdPlan } from './fixtures/plans'
 import { inbox } from './fixtures/rail'
@@ -132,7 +132,7 @@ for (const size of widths) {
   test(`an issue without an agent writes to its pilot, about the issue@${size.width}`, async ({ page, baseURL }) => {
     const s = server()
     await start(page, baseURL, `/map?at=${id(283)}`, size, s)
-    await page.getByRole('button', { name: 'Talk' }).click()
+    await page.getByRole('button', { name: 'Talk', exact: true }).click()
     await expect(to(page)).toContainText('Pilot of %14')
     await expect(to(page)).toContainText('About #283')
     await expect(box(page)).toBeFocused()
@@ -147,7 +147,7 @@ for (const size of widths) {
   test(`a running agent gets a comment on its issue@${size.width}`, async ({ page, baseURL }) => {
     const s = server()
     await start(page, baseURL, `/map?at=${id(282)}`, size, s)
-    await page.getByRole('button', { name: 'Talk' }).click()
+    await page.getByRole('button', { name: 'Talk', exact: true }).click()
     await expect(panel(page).locator('[data-map-line]')).toHaveText('Posts a comment on #282 in your name.')
     await box(page).fill('Use the retry helper')
     await send(page).click()
@@ -308,13 +308,108 @@ test('a click on a card that needs you opens the panel beside it', async ({ page
   await shows(page, '')
 })
 
-test('a need on the card opens the panel by keyboard', async ({ page, baseURL }) => {
+// Every kind of card that can need its owner or has Talk in it, and the widths
+// at which there is room for the button. Without a button for what needs the
+// owner, a click on the card itself opens the panel; Talk is always in the bar.
+const everywhere = [375, 768, 1280]
+const asking = snapshot({ [id(281)]: [question], [m14]: [item({ kind: 'proposal', proposalID: 7 })], [`${id(281)}/mr91`]: [item({ kind: 'problem', issueIID: 281 })], 'team-a/shop': [item({ kind: 'problem' })], 'team-a/shop/plan-loyalty': [item({ kind: 'plan', plan: 'loyalty' } as Partial<InboxItem>)] }, [queue])
+const inCards = [
+  { what: 'a milestone', cardID: m14, needs: [768, 1280], talk: [1280] },
+  { what: 'the loose issues', cardID: queue.id, needs: everywhere, talk: [1280] },
+  { what: 'an issue', cardID: id(281), needs: everywhere, talk: everywhere },
+  { what: 'a merge request', cardID: `${id(281)}/mr91`, needs: everywhere, talk: everywhere },
+  { what: 'a plan', cardID: 'team-a/shop/plan-loyalty', needs: everywhere, talk: everywhere },
+  { what: 'a project', cardID: 'team-a/shop', needs: everywhere, talk: [] },
+  { what: 'an issue in work', cardID: id(282), needs: null, talk: everywhere },
+  { what: 'a merged issue', cardID: id(280), needs: null, talk: everywhere },
+  { what: 'a release', cardID: `${m14}/r1`, needs: null, talk: everywhere },
+  { what: 'an agent', cardID: agent.id, needs: null, talk: everywhere },
+]
+for (const touch of [false, true])
+  test.describe(touch ? 'by touch' : 'by mouse', () => {
+    test.use({ hasTouch: touch })
+    for (const size of widths)
+      test(`what needs you and Talk in a card open the panel on it@${size.width}`, async ({ page, baseURL }) => {
+        test.setTimeout(90_000)
+        const press = (b: Locator, position?: { x: number; y: number }) => (touch ? b.tap({ position }) : b.click({ position }))
+        await start(page, baseURL, '/map', size, server(), asking)
+        for (const { what, cardID, needs, talk } of inCards) {
+          await test.step(what, async () => {
+            await page.goto(`/map?at=${encodeURIComponent(cardID)}`)
+            const before = (await still(page, cardID))!
+            const need = card(page, cardID).locator('[data-map-need-button]')
+            await expect(need).toHaveCount(needs?.includes(size.width) ? 1 : 0)
+            if (needs) {
+              if (needs.includes(size.width)) await press(need)
+              else await press(card(page, cardID).locator('[data-map-link]'), { x: 12, y: 12 })
+              await shows(page, cardID)
+              await press(panel(page).getByRole('button', { name: 'Close', exact: true }))
+              await expect(panel(page)).toHaveCount(0)
+              const after = (await still(page, cardID))!
+              for (const k of ['x', 'width'] as const) expect(Math.abs(after[k] - before[k]), k).toBeLessThan(2)
+            }
+            const button = card(page, cardID).getByRole('button', { name: /^Talk about/ })
+            await expect(button).toHaveCount(talk.includes(size.width) ? 1 : 0)
+            if (!talk.includes(size.width)) return
+            await press(button)
+            await shows(page, cardID)
+            expect(at(page)).toBe(cardID)
+          })
+        }
+      })
+  })
+
+test('a need and Talk in a card open the panel by keyboard', async ({ page, baseURL }) => {
   await start(page, baseURL, `/map?at=${id(281)}`, desktop, server())
-  await covers(page, id(281))
+  await still(page, id(281))
   await card(page, id(281)).locator('[data-map-need-button]').focus()
   await press(page, 'Enter')
   await shows(page, id(281))
+  await expect(panel(page).getByRole('heading', { level: 2 })).toBeFocused()
+  await press(page, 'Escape')
+  await page.goto(`/map?at=${id(283)}`)
+  await still(page, id(283))
+  await card(page, id(283)).locator('[data-map-card-talk]').focus()
+  await press(page, 'Space')
+  await expect(box(page)).toBeFocused()
 })
+
+// What stays where it is when the column comes and goes: the places of the
+// cards to each other, and the card in view inside the free part.
+for (const [width, height] of [[1280, 800], [1440, 900], [1200, 1300]] as const)
+  test(`the column lays nothing out anew and keeps the card in view@${width}x${height}`, async ({ page, baseURL }) => {
+    const m = busyMap(24)
+    const main = `${m14}/i1364`
+    await start(page, baseURL, `/map?at=${m14}`, { width, height }, server(), m)
+    for (const cardID of [m14, main, `${m14}/i1366`]) {
+      await page.goto(`/map?at=${cardID}`)
+      await still(page, cardID)
+      const places = async () => {
+        await still(page, cardID)
+        const seen = await page.locator('[data-map-card]').evaluateAll((all) => all.map((e) => ({ id: (e as HTMLElement).dataset.mapCard!, x: e.getBoundingClientRect().x, y: e.getBoundingClientRect().y, w: e.getBoundingClientRect().width })))
+        const own = seen.find((c) => c.id === cardID)!
+        return { own, rest: Object.fromEntries(seen.map((c) => [c.id, [(c.x - own.x) / own.w, (c.y - own.y) / own.w]])) }
+      }
+      const same = (a: Awaited<ReturnType<typeof places>>, b: typeof a) => {
+        for (const k of Object.keys(a.rest).filter((k) => k in b.rest)) for (const i of [0, 1]) expect(Math.abs(a.rest[k]![i]! - b.rest[k]![i]!), k).toBeLessThan(0.02)
+      }
+      const before = await places()
+      await press(page, 't')
+      await expect(panel(page)).toBeVisible()
+      const beside = await places()
+      same(before, beside)
+      const canvas = (await page.locator('[data-map-canvas]').boundingBox())!
+      expect(beside.own.x, cardID).toBeGreaterThanOrEqual(canvas.x)
+      expect(beside.own.x + beside.own.w, cardID).toBeLessThanOrEqual(width - 400)
+      await press(page, 'Escape')
+      await expect(panel(page)).toHaveCount(0)
+      const after = await places()
+      same(before, after)
+      for (const k of ['x', 'w'] as const) expect(Math.abs(after.own[k] - before.own[k]), `${cardID} ${k}`).toBeLessThan(2)
+      // The costs of a card come after it, and it is centred with them now.
+      expect(Math.abs(after.own.y - before.own.y), cardID).toBeLessThan(16)
+    }
+  })
 
 test('the camera keeps still while one writes, also when the card goes away', async ({ page, baseURL }) => {
   await start(page, baseURL, `/map?at=${id(283)}`, desktop, server())
@@ -331,7 +426,7 @@ test('the camera keeps still while one writes, also when the card goes away', as
 
 test('the reader changes only while nobody writes', async ({ page, baseURL }) => {
   await start(page, baseURL, `/map?at=${id(283)}`, desktop, server())
-  await page.getByRole('button', { name: 'Talk' }).click()
+  await page.getByRole('button', { name: 'Talk', exact: true }).click()
   await box(page).fill('For #283')
   await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
   for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400)
