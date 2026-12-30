@@ -70,6 +70,15 @@ function drawn(p: Placed, r: Box): Box {
     const d = Math.min(r.w, circleSize[p.form === 'agent' ? 'agent' : 'pipeline'])
     return { x: r.x + (r.w - d) / 2, y: r.y + (r.h - d) / 2, w: d, h: d }
   }
+  if ((p.form === 'tile' || p.form === 'project') && small(r.w)) {
+    const h = Math.min(r.h, line.value * tileMost[p.form])
+    return { ...r, y: r.y + (r.h - h) / 2, h }
+  }
+  if (asMark(p)) {
+    const d = Math.min(r.w, r.h, line.value * 0.9)
+    return { x: r.x + (r.w - d) / 2, y: r.y + (r.h - d) / 2, w: d, h: d }
+  }
+  if (p.form === 'tag' && small(r.w)) return { ...r, h: Math.min(r.h, line.value * tileMost.tag) }
   const h = papers.get(p.card.id)
   // A paper that fills the room it was laid out for fills the place on the way
   // too: else its card would grow only when the zoom rests.
@@ -84,20 +93,41 @@ const lifted = computed(() => {
 })
 const holds = (id: string) => holding.value.has(id)
 // away: not drawn. The milestone it lies in is too narrow to show it, or the
-// rows of the merged issues are too small to read, and MapMerged stands for them.
+// issues in it are too small to read, and MapMerged stands for the merged ones.
 const opened = (id: string) => opens(boxOf(id).w * cam.value.s, props.layout.head, line.value)
 const reads = (row: Box, s = cam.value.s) => rowReads(row, s, line.value)
-const away = (p: Placed) => !!p.inside && (!opened(p.inside) || (p.form === 'line' && !reads(p.box)))
-const mergedIn = (id: string) => {
-  const all = props.layout.merged.get(id)
-  return all && opened(id) && !reads(all.box) ? all : undefined
+const unread = (p: Placed, s = cam.value.s) => !!p.reads && !reads(p.reads, s)
+// asMark: the text of the releases in a milestone does not fit yet, so each is a
+// diamond in its place. The whole name needs 0.41 of a line a letter, and the
+// diamond before it where there is a single row.
+function asMark(p: Placed, s = cam.value.s) {
+  const tag = p.form === 'tag' && props.layout.stands.get(p.inside ?? '')?.tag
+  return !!tag && (!reads(tag, s) || tag.w * s < line.value * (tag.letters * 0.41 + (tag.h * s < line.value * 2 ? 1.3 : 0.6)))
 }
+const away = (p: Placed) => !!p.inside && (!opened(p.inside) || unread(p))
+const mergedIn = (id: string) => {
+  const all = props.layout.stands.get(id)
+  return all?.merged.length && all.row && opened(id) && !reads(all.row) ? all : undefined
+}
+// nowIn is what happens in a milestone, while the tile of that issue is too
+// small to say it.
+const nowIn = (id: string) => {
+  const { now, room } = props.layout.stands.get(id) ?? {}
+  const tile = now && props.layout.placed.get(now.id)
+  if (!tile || !room || !opened(id) || unread(tile)) return undefined
+  const [m, k] = [boxOf(id), cam.value.s]
+  return room.w * m.w * k >= 150 && room.h * m.h * k >= line.value * 4.7 && small(boxOf(now.id).w * k) ? { card: now, agent: agents.value.get(now.id), area: room } : undefined
+}
+// small: a tile of this width says its number, its name and one line.
+const small = (w: number) => stepOf(w) < 3
+// tileMost is how high it gets, in lines of text: it has no more to say.
+const tileMost = { tile: 8, project: 4.2, tag: 3 }
 
 // free is the height that nothing covers.
 const free = computed(() => view.value.h - view.value.top - view.value.bottom)
 // leasts are the heights of the lowest cards in each milestone, which decide
 // how close one has to be to hit them (fitSheet). The releases may be lower.
-const leasts = computed(() => new Map([...inner.value].map(([id, all]) => [id, Math.min(...all.filter((p) => p.form !== 'release').map((p) => Math.min(p.box.w, p.box.h)))])))
+const leasts = computed(() => new Map([...inner.value].map(([id, all]) => [id, Math.min(...all.filter((p) => p.form !== 'tag' && p.form !== 'track').map((p) => Math.min(p.box.w, p.box.h)))])))
 
 // camTo is the camera that shows a card, null for the whole map. A card that
 // holds no others is not made wider than one reads, and its paper is what
@@ -304,12 +334,15 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
   return { ...c, x: c.x - dx / c.s, y: c.y - dy / c.s }
 }
 
-// bounded keeps the scale between the whole map and the card at the point.
+// bounded keeps the scale between the whole map and the card at the point. A
+// little smaller than the whole map is fine, as long as the tiles of the
+// projects stay targets that do not overlap.
 function bounded(s: number, x: number, y: number): number {
   const v = view.value
+  const all = fit(props.layout.all, v).s
   const p = under(x, y, (r) => r.w > 24)
-  const max = p ? Math.max(fit(p.box, v).s, camTo(p.card.id).s) * (holdsCards(p.card) ? 5 : 1.15) : fit(props.layout.all, v).s * 12
-  return clamp(s, fit(props.layout.all, v).s * 0.8, Math.max(max, cam.value.s))
+  const max = p ? Math.max(fit(p.box, v).s, camTo(p.card.id).s) * (holdsCards(p.card) ? 5 : 1.15) : all * 12
+  return clamp(s, Math.min(all * 0.96, Math.max(all * 0.8, 0.26)), Math.max(max, cam.value.s))
 }
 
 function zoom(by: number, x = view.value.w / 2, y = view.value.h / 2) {
@@ -517,8 +550,8 @@ const marked = computed(() => {
   }
   return out
 })
-// What a card says of others: a milestone's bar, the agent on an issue, the
-// release that comes next. They change with the map, not with the camera, so
+// What a card says of others: a milestone's bar, the agent on an issue.
+// They change with the map, not with the camera, so
 // that a card is drawn again only then.
 const bars = computed(() => new Map<string, Segment[]>([...props.layout.issues].map(([id, issues]) => [id, barOf(issues, props.now)])))
 const agents = computed(() => {
@@ -526,14 +559,6 @@ const agents = computed(() => {
   for (const l of props.links) {
     const c = l.kind === 'on' ? props.layout.placed.get(l.from)?.card : undefined
     if (c?.kind === 'agent') out.set(l.to, c)
-  }
-  return out
-})
-const next = computed(() => {
-  const out = new Set<string>()
-  for (const all of inner.value.values()) {
-    const first = all.filter((p) => p.card.kind === 'release' && p.card.state !== 'done').sort((a, b) => a.box.x - b.box.x)[0]
-    if (first) out.add(first.card.id)
   }
   return out
 })
@@ -550,20 +575,20 @@ function connectedOf(id: string) {
 
 // rooms are what the faces are laid out for: anew at another step, and when the
 // zoom rests, not while it changes.
-const rooms = new Map<string, Room & { step: Step; for: { w: number; h: number } }>()
+const rooms = new Map<string, Room & { form: Placed['form']; step: Step; for: { w: number; h: number } }>()
 const line = ref(16)
 function roomOf(p: Placed, step: Step, r: Box): Room {
   const id = p.card.id
   const had = rooms.get(id)
   // On a flight at once for its end, if it is the same step there.
   // Rows that are gone at the end are not laid out for it.
-  const k = flying && !resting.value && !(p.form === 'line' && !reads(p.box, flying.to.s)) && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
+  const k = flying && !resting.value && !unread(p, flying.to.s) && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
   // What one reads may lie over its neighbours, so it has the window's height.
   const whole = id === lifted.value && step > 2
-  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, free.value) : Math.max(3, r.h * k)) - 2]
-  if (had && had.step === step && had.line === line.value && had.whole === whole && (!resting.value || (had.for.w === w && had.for.h === h))) return had
+  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, free.value) : Math.min(step > 2 ? Infinity : p.form === 'tile' || p.form === 'project' || p.form === 'tag' ? line.value * tileMost[p.form] : Infinity, Math.max(3, r.h * k))) - 2]
+  if (had && had.form === p.form && had.step === step && had.line === line.value && had.whole === whole && (!resting.value || (had.for.w === w && had.for.h === h))) return had
   const most = isRound(p.card) ? drawn(p, { x: 0, y: 0, w, h }).w : Infinity
-  const room = { w: Math.min(w, most), h: Math.min(h, most), line: line.value, whole, step, for: { w, h } }
+  const room = { form: p.form, w: Math.min(w, most), h: Math.min(h, most), line: line.value, whole, step, for: { w, h } }
   rooms.set(id, room)
   return room
 }
@@ -571,15 +596,15 @@ function roomOf(p: Placed, step: Step, r: Box): Room {
 const shown = computed(() => {
   const v = view.value
   if (!v.w) return []
-  // On a phone the bars above and below reach across the window.
-  const [from, to] = props.layout.tall ? [v.top - 16, v.h - v.bottom + 16] : [-Infinity, Infinity]
-  // The panel's column lies over its right.
-  const side = v.right > 16 ? v.w - v.right + 16 : Infinity
-  const all = order.value.flatMap((p) => {
-    const id = p.card.id
-    if (away(p)) return []
-    const place = onScreen(placeOf(p), cam.value, v)
-    let r = drawn(p, place)
+  // The bar lies over the top, on a phone another one over the bottom, and the
+  // panel's column over the right.
+  const [from, to, side] = [v.top - 16, v.h - v.bottom + 16, v.w - v.right + 16]
+  const all = order.value.flatMap((item) => {
+    if (away(item)) return []
+    const id = item.card.id
+    const place = onScreen(placeOf(item), cam.value, v)
+    let r = drawn(item, place)
+    const p: Placed = asMark(item) ? { ...item, form: 'mark' } : item
     // Not by the paper alone: a card whose place is in the window and whose paper
     // is not would go, lose the paper's height and come back, again and again.
     // The issues of the milestone in view are all there, for the Tab key.
@@ -589,6 +614,11 @@ const shown = computed(() => {
     // At rest the room may be new, and its paper as high as before: does it
     // still fill it?
     if (resting.value) r = drawn(p, place)
+    // scant: a bar, the column or the edge of the window leaves less than a
+    // target of it, so it is none. In the milestone in view the Tab key still
+    // gets to it, and moves the window there: its link is out of the window.
+    const scant = r.h >= target && (Math.min(r.y + r.h, to) - Math.max(r.y, from) < target || Math.min(r.x + r.w, side) - Math.max(r.x, 0) < target)
+    const inView = id === looking.value || (!!p.inside && p.inside === looking.value)
     return {
       id,
       placed: p,
@@ -597,16 +627,13 @@ const shown = computed(() => {
       room,
       // What is too small to hit is no target: the card around it stands for
       // it. A card on its own keeps its link.
-      // So is one of which a bar or the column leaves less than that. In the
-      // milestone in view the focus moves the window to it.
-      small:
-        ((p.inside || isRound(p.card) || p.card.kind === 'mergeRequest') && (r.w < target || r.h < target)) ||
-        (id !== looking.value && (!p.inside || p.inside !== looking.value) && r.h >= target && (Math.min(r.y + r.h, to) - Math.max(r.y, from) < target || side - r.x < target)),
+      small: ((p.inside || isRound(p.card) || p.card.kind === 'mergeRequest') && (r.w < target || r.h < target)) || (scant && !inView),
       // cut: a bar lies over its first row, or on a phone over its last one, or
       // the column over its right, so it shows its buttons once it is the one in
-      // view. A milestone has none at the bottom.
-      cut: id !== looking.value && (r.y < v.top - 16 || r.x + r.w > side || (v.w < 760 && !holds(id) && r.y + r.h > to)),
-      style: { transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`, width: `${r.w.toFixed(1)}px`, height: `${r.h.toFixed(1)}px` },
+      // view. A milestone has none but in the first rows, and once those are out
+      // of the window the Tab key gets to them.
+      cut: (r.y < from && (id !== looking.value || (holds(id) && r.y > -100))) || (id !== looking.value && (r.x + r.w > side || (v.w < 760 && !holds(id) && r.y + r.h > to))),
+      style: { transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`, width: `${r.w.toFixed(1)}px`, height: `${r.h.toFixed(1)}px`, '--off': scant && inView ? '-999vw' : undefined },
     }
   })
   // What the card one reads lies over is no target either.
@@ -637,26 +664,19 @@ function focusOn(id: string) {
   stage.value?.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"] [data-map-link]`)?.focus({ preventScroll: true })
 }
 
-// open is the milestone the window is on or in: its thin lines show.
-const open = computed(() => {
-  void cam.value
-  const big = shown.value.filter((s) => (s.placed.card.kind === 'milestone' || s.placed.card.kind === 'queue') && s.r.w > view.value.w * 0.5)
-  return big[0]?.id ?? null
-})
 const lines = computed(() => {
-  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, open.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away)
+  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away)
   const up = shown.value.find((s) => s.id === lifted.value)
   return up ? clearOf(all, up.id, up.r) : all
 })
-const lineClass = {
-  owns: 'text-(--map-rest)',
-  on: 'text-(--tone-progress-fg) [stroke-dasharray:0.1_4.5] [stroke-linecap:round]',
-  belongs: 'text-(--map-rest)',
-  waitsFor: 'text-(--map-rest)',
-  next: 'text-(--map-rest)',
-  companion: 'text-(--map-rest)',
+const lineLook = { rest: 'text-(--map-rest)', done: 'text-(--map-done)', run: 'text-(--map-run)', needs: 'text-(--map-needs)' }
+// Two lines move, by CSS alone: the one from an agent to its issue, dotted, and
+// the one into an issue at work, dashed. Without motion the dashes stay.
+const moving = {
+  on: '[stroke-dasharray:0.1_6] [stroke-linecap:round] animate-[map-dots_0.7s_linear_infinite]',
+  into: '[stroke-dasharray:6_5] animate-[map-dashes_0.7s_linear_infinite]',
 }
-const lineWidth = { owns: 1.5, on: 1.5, belongs: 1, waitsFor: 1, next: 1, companion: 1 }
+const thick = computed(() => clamp(6 * cam.value.s, 2, 5))
 // dots is the grid behind the map, a point every so many units. It is one
 // layer that is moved and scaled, never drawn again: between 20 and 40 pixels
 // it takes the next finer or coarser grid.
@@ -794,7 +814,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
   <div
     ref="stage"
     data-map-canvas
-    class="relative isolate touch-none overflow-clip bg-(--surface-2) text-map select-none **:touch-none"
+    class="relative isolate touch-none overflow-clip bg-(--map-ground) text-map [--text-meta:0.8125rem] select-none **:touch-none"
     :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
     @pointerdown="onDown"
     @pointerover="onHover"
@@ -809,13 +829,12 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
     <div class="pointer-events-none absolute top-0 left-0 z-0 origin-top-left bg-[radial-gradient(circle_at_center,var(--map-dot)_1px,transparent_1.4px)] bg-size-[28px_28px] will-change-transform" :style="dots" aria-hidden="true" data-map-dots />
     <!-- A project's lines run below the cards, the others over a milestone and below its issues. -->
     <svg v-for="over in [false, true]" :key="String(over)" class="pointer-events-none absolute inset-0 size-full" :class="over ? 'z-3' : 'z-0'" aria-hidden="true">
-      <g v-for="l in lines.filter((x) => (x.kind !== 'owns' && x.kind !== 'next') === over)" :key="l.key" :class="[lineClass[l.kind], l.mine && 'text-(--text)!']" :data-map-line="l.kind" :data-mine="l.mine || undefined">
-        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="lineWidth[l.kind]" :stroke-dasharray="l.plan ? '4 4' : undefined" />
-        <circle :cx="l.points[0]![0]" :cy="l.points[0]![1]" r="2.5" fill="currentColor" stroke="none" />
+      <g v-for="l in lines.filter((x) => (x.kind !== 'owns' && x.kind !== 'next') === over)" :key="l.key" :class="[lineLook[l.look], l.mine && 'text-(--text)!']" :data-map-line="l.kind" :data-look="l.look" :data-mine="l.mine || undefined">
+        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="l.thick ? thick : l.kind === 'on' && l.moves ? 2.6 : 1.8" :class="l.moves ? moving[l.kind === 'on' ? 'on' : 'into'] : l.plan && '[stroke-dasharray:5_4]'" :data-moves="l.moves || undefined" />
         <path v-if="l.tip" :d="l.tip" fill="currentColor" stroke="none" />
       </g>
     </svg>
-    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' || s.placed.form === 'pill' ? 'rounded-full' : 'rounded-lg', s.cut && '[&_a:not([data-map-link])]:invisible [&_button]:invisible']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
+    <div v-for="s in shown" :key="s.id" class="absolute top-0 left-0 [contain:layout_style] has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-(--focus)" :class="[s.id === lifted ? 'z-7' : s.placed.depth ? 'z-5' : 'z-1', s.placed.form === 'agent' || s.placed.form === 'pipeline' ? 'rounded-full' : 'rounded-lg', s.cut && '[&_a:not([data-map-link])]:invisible [&_button]:invisible']" :style="s.style" :aria-hidden="s.small || undefined" :inert="s.small" :data-map-card="s.id">
       <MapCardView
         :card="s.placed.card"
         :form="s.placed.form"
@@ -824,14 +843,14 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :now="now"
         :current="at === s.id"
         :small="s.small"
-        :connected="s.step === 4 || (s.step === 3 && s.placed.form === 'work') ? connectedOf(s.id) : none"
+        :connected="s.step === 4 || (s.step === 3 && s.placed.form === 'tile') ? connectedOf(s.id) : none"
         :marked="marked.has(s.id)"
         :hot="hovered === s.id"
         :agent="agents.get(s.id)"
         :bar="bars.get(s.id)"
         :head="holding.has(s.id) ? layout.head : undefined"
-        :next="next.has(s.id)"
         :merged="mergedIn(s.id)"
+        :work="nowIn(s.id)"
         :alone="holding.has(s.id) && !opened(s.id)"
         @open="onOpen"
       />

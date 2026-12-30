@@ -136,18 +136,31 @@ for (const [mode, vars] of Object.entries(modes)) {
     }
   })
 
-  // The live map's edges, bar segments, ring and diamonds, on a card and on
-  // the canvas; and its text on the soft fills and on what needs an owner.
+  // The live map's edges, lines and diamonds, on a card and on the canvas; and
+  // its text on the tiles.
   test(`${mode}: the live map's signs reach 3:1, its text 4.5:1`, () => {
-    for (const s of ['--map-needs', '--map-rest', '--tone-progress-fg', '--tone-success-fg', '--tone-danger-fg'])
-      for (const on of ['--surface', '--surface-2']) {
+    for (const s of ['--map-needs', '--map-rest', '--map-run', '--map-done', '--tone-progress-fg', '--tone-success-fg', '--tone-danger-fg'])
+      for (const on of ['--surface', '--map-ground']) {
         const r = contrast(color(vars, s), color(vars, on))
         assert.ok(r >= 3, `${s} on ${on}: ${r.toFixed(2)}:1`)
       }
-    for (const [t, on] of [['--on-accent-2', '--accent-2'], ...['progress', 'success', 'danger'].map((x) => [`--tone-${x}-fg`, `--tone-${x}-bg`])]) {
+    for (const [t, on] of [['--on-accent-2', '--accent-2'], ['--on-map-run', '--map-run'], ['--text-2', '--surface-3'], ['--text-2', '--map-ground'], ...['progress', 'success', 'danger'].map((x) => [`--tone-${x}-fg`, `--tone-${x}-bg`])]) {
       const r = contrast(color(vars, t), color(vars, on))
       assert.ok(r >= 4.5, `${t} on ${on}: ${r.toFixed(2)}:1`)
     }
+  })
+
+  // The bar of a milestone, with the colours MapMilestone.vue gives it. What is
+  // merged, at work, stuck or needs its owner is a part of it; the rest is its
+  // empty track, and the count beside it says the same in words.
+  test(`${mode}: each part of a milestone's bar reaches 3:1 on its paper`, () => {
+    const source = readFileSync(new URL('../src/map/MapMilestone.vue', import.meta.url), 'utf8')
+    const colours = Object.fromEntries([.../const colour: Record<Mark, string> = \{(.*)\}/.exec(source)[1].matchAll(/(\w+): 'bg-\((--[\w-]+)\)'/g)].map((m) => [m[1], m[2]]))
+    for (const mark of ['done', 'run', 'needs', 'fail']) {
+      const r = contrast(color(vars, colours[mark]), color(vars, '--surface'))
+      assert.ok(r >= 3, `${mark}, ${colours[mark]}: ${r.toFixed(2)}:1`)
+    }
+    for (const mark of ['wait', 'pause', 'off']) assert.equal(colours[mark], '--border-strong')
   })
 
   test(`${mode}: no chart series sits near --primary or the danger tone`, () => {

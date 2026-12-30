@@ -11,19 +11,20 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, type Component } from 'vue'
 import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
-import { describe, markOf, type Segment } from './describe'
-import { closeUp, plainClick, type Room } from './face'
+import { describe, markOf, type Mark, type Segment } from './describe'
+import { closeUp, plainClick, unnamed, type Room } from './face'
 import MapAgent from './MapAgent.vue'
 import MapIssue from './MapIssue.vue'
 import MapMerge from './MapMerge.vue'
 import MapMerged from './MapMerged.vue'
 import MapMark from './MapMark.vue'
 import MapMilestone from './MapMilestone.vue'
+import MapNow from './MapNow.vue'
 import MapPipeline from './MapPipeline.vue'
 import MapPlan from './MapPlan.vue'
 import MapProject from './MapProject.vue'
 import MapRelease from './MapRelease.vue'
-import type { Form, Layout } from './places'
+import type { Area, Form, Layout } from './places'
 
 const props = defineProps<{
   card: MapCard
@@ -41,11 +42,11 @@ const props = defineProps<{
   agent?: MapCard
   bar?: Segment[]
   head?: number
-  next: boolean
   alone: boolean
-  // merged stands for the merged issues in this milestone while their rows are
-  // too low to read.
-  merged?: ReturnType<Layout['merged']['get']>
+  // merged stands for the merged issues in this milestone while they are too
+  // small to read, work for the one at work while its tile does not say enough.
+  merged?: ReturnType<Layout['stands']['get']>
+  work?: { card: MapCard; agent?: MapCard; area: Area }
 }>()
 const emit = defineEmits<{ open: [card: MapCard, e: MouseEvent] }>()
 
@@ -58,63 +59,63 @@ const needs = computed(() => text.value.tone === 'warning')
 const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${text.value.word}`)
 const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
 
-const faces: Record<Form, Component> = { pill: MapProject, sheet: MapMilestone, plan: MapPlan, work: MapIssue, ticket: MapIssue, line: MapIssue, release: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
+const faces: Record<Form, Component> = { project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
 const close = computed(() => closeUp(props))
-// far: only its colour and a sign; a release is one at every size. Close by a card is paper, and its state an
-// edge, a sign and a word.
-const far = computed(() => props.form !== 'release' && props.form !== 'line' && (props.room.h < 15 || (props.step === 0 && props.form !== 'agent' && props.form !== 'pipeline')))
-// A sheet, and an issue in work, keep their soft fill until there is more to
-// read than a title.
-const soft = computed(() => far.value || (props.step < 2 && (props.form === 'sheet' || props.form === 'work')))
-const round = computed(() => props.form === 'agent' || props.form === 'pipeline' || (props.form === 'pill' && !close.value))
-// tiny: too low for its icon. It gets the sign of its state, unless it only
-// waits, and but for a milestone a fill only when it needs you: a filled block
-// without a word or a sign says nothing.
-const tiny = computed(() => far.value && props.room.h < 15)
 const mark = computed(() => markOf(props.card, text.value.tone))
+// tile: it says its number, its name and a line, and its colour says the state.
+// A card with more to read, and a milestone at every size, is paper with an edge.
+const tile = computed(() => !close.value && (['tile', 'line', 'tag', 'project', 'lead'].includes(props.form) || (props.form === 'agent' && props.step < 3)))
+// sign: a release without a paper.
+const sign = computed(() => !close.value && (props.form === 'mark' || props.form === 'track'))
+// far: only its icon; a tile has its number, and a release is a sign anyway.
+const far = computed(() => !tile.value && !sign.value && (props.room.h < 15 || (props.step === 0 && !['agent', 'pipeline'].includes(props.form))))
+const round = computed(() => props.form === 'agent' || props.form === 'pipeline')
+// tiny: too low for its icon. It gets the sign of its state, unless it only
+// waits.
+const tiny = computed(() => far.value && props.room.h < 15)
 const markColour = { needs: '', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
-const softLook = {
-  neutral: 'border-(--border-strong) bg-(--surface)',
-  muted: 'border-(--border) bg-(--surface) text-(--text-2)',
-  info: 'border-transparent bg-(--tone-info-bg) text-(--tone-info-fg)',
-  progress: 'border-transparent bg-(--tone-progress-bg) text-(--tone-progress-fg)',
-  success: 'border-transparent bg-(--tone-success-bg) text-(--tone-success-fg)',
-  warning: '',
-  danger: 'border-transparent bg-(--tone-danger-bg) text-(--tone-danger-fg)',
+// fills are the colours of a tile. On orange every text has its colour, also
+// what is grey or orange on paper.
+const fills: Record<Mark, string> = {
+  needs: 'border-(--map-needs) bg-(--accent-2) text-(--on-accent-2) [--text-2:currentColor] [--tone-warning-fg:currentColor]',
+  run: 'border-transparent bg-(--map-run) text-(--on-map-run)',
+  done: 'border-transparent bg-(--tone-success-bg) text-(--tone-success-fg)',
+  fail: 'border-transparent bg-(--tone-danger-bg) text-(--tone-danger-fg)',
+  pause: 'border-transparent bg-(--surface-3) text-(--text-2)',
+  off: 'border-transparent bg-(--surface-3) text-(--text-2)',
+  wait: 'border-transparent bg-(--surface-3) text-(--text-2)',
 }
 const look = computed(() => {
   const { form } = props
   const dashed = form === 'plan' ? 'border-dashed' : ''
-  if (form === 'release' && !close.value) return ''
-  if (form === 'line' && !close.value) return needs.value ? 'border-(--map-needs) bg-(--surface)' : 'border-transparent'
-  if (needs.value) {
-    const solid = soft.value || (!close.value && form !== 'work' && form !== 'sheet' && form !== 'agent')
-    return [dashed, 'border-(--map-needs)', solid ? 'bg-(--accent-2) text-(--on-accent-2)' : 'bg-(--surface)']
-  }
-  if (form === 'agent' || form === 'pipeline') return 'border-(--border-strong) bg-(--surface)'
-  if (tiny.value && form !== 'sheet') return [dashed, softLook.neutral]
-  if (soft.value) return [dashed, softLook[text.value.tone]]
-  return [dashed, form === 'plan' ? 'border-(--map-rest)' : 'border-(--border-strong)', 'bg-(--surface)']
+  if (sign.value) return ''
+  // bare: a project without room for its name has no fill, but its sign.
+  const bare = (form === 'project' || form === 'lead') && unnamed(props.room)
+  if (needs.value) return [!close.value && !bare && form !== 'sheet' && (form !== 'agent' || tile.value) ? fills.needs : 'border-(--map-needs) bg-(--surface)']
+  if (tile.value && !far.value && !bare) return fills[mark.value]
+  // What runs has a purple edge.
+  const running = mark.value === 'run' && !['merge', 'plan', 'pipeline'].includes(form)
+  return [dashed, running ? 'border-(--map-run)' : form === 'plan' ? 'border-(--map-rest)' : 'border-(--border-strong)', form === 'sheet' && 'border-[1.5px]!', 'bg-(--surface)']
 })
-// The edge of an issue in work, and of every card close up.
+// The edge of every card close up, and of a small milestone.
 const edge = computed(() => {
-  if (far.value || !(props.form === 'work' || (close.value && !round.value && props.form !== 'sheet'))) return ''
-  if (needs.value) return 'bg-(--map-needs)'
-  return { neutral: 'bg-(--map-rest)', muted: 'bg-(--border-strong)', info: 'bg-(--tone-info-fg)', progress: 'bg-(--tone-progress-fg)', success: 'bg-(--tone-success-fg)', warning: '', danger: 'bg-(--tone-danger-fg)' }[text.value.tone]
+  if (far.value || (props.form === 'sheet' ? !props.alone : !close.value || round.value)) return ''
+  return { needs: 'bg-(--map-needs)', run: 'bg-(--map-run)', done: 'bg-(--tone-success-fg)', fail: 'bg-(--tone-danger-fg)', pause: 'bg-(--border-strong)', off: 'bg-(--border-strong)', wait: 'bg-(--map-rest)' }[mark.value]
 })
 const corner = computed(() => (round.value ? 'rounded-full' : far.value || props.form === 'line' ? 'rounded-sm' : props.form === 'sheet' || close.value ? 'rounded-lg' : 'rounded-md'))
 </script>
 
 <template>
   <!-- A card on its own keeps 24 px for a click, however small it is drawn. -->
-  <RouterLink v-if="!small" :to="to" class="absolute z-1 cursor-pointer outline-none!" :class="[corner, 'inset-x-[min(0px,(100%-24px)/2)] inset-y-[min(0px,(100%-24px)/2)]']" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick" />
-  <article class="pointer-events-none absolute inset-0 z-2 overflow-clip [contain:strict]" :class="[form !== 'release' || close ? 'border' : '', look, corner, hot && !small && 'border-(--focus)!']" :data-step="step" :data-state="card.state" :data-form="form">
+  <RouterLink v-if="!small" :to="to" class="absolute z-1 cursor-pointer outline-none!" :class="[corner, 'inset-x-[min(0px,(100%-24px)/2)] inset-y-[min(0px,(100%-24px)/2)] translate-x-(--off)']" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick" />
+  <article class="pointer-events-none absolute inset-0 z-2 overflow-clip [contain:strict]" :class="[!sign && 'border', look, corner, hot && !small && 'border-(--focus)!']" :data-step="step" :data-state="card.state" :data-form="form">
     <span v-if="edge" class="absolute inset-y-0 left-0 w-[2.5px]" :class="edge" />
     <MapMark v-if="tiny && mark !== 'wait'" :mark="mark" class="absolute inset-0 m-auto aspect-square h-[80%]! w-auto!" :class="markColour[mark]" />
     <UIcon v-else-if="far && room.h >= 15" :name="needs ? 'i-lucide-hand' : text.icon" class="absolute inset-0 m-auto size-[min(1.25rem,60%)]" />
-    <component :is="faces[form]" v-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :alone="alone" :next="next" />
-    <MapMerged v-if="merged" :cards="merged.cards" :area="merged.area" />
+    <component :is="faces[form]" v-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :alone="alone" />
+    <MapMerged v-if="merged" :cards="merged.merged" :area="merged.area" />
+    <MapNow v-if="work" v-bind="work" :now="now" />
   </article>
   <!-- A card that needs an owner lies in this one, which does not say so itself. -->
-  <span v-if="marked && !needs" class="pointer-events-none absolute z-3 size-2.5 rounded-full border-2 border-(--surface-2) bg-(--map-needs)" :class="form === 'sheet' ? '-top-1 -right-1' : '-top-0.5 right-1.5'" data-map-marked aria-hidden="true" />
+  <span v-if="marked && !needs" class="pointer-events-none absolute -top-1 -right-1 z-3 size-2.5 rounded-full border-2 border-(--map-ground) bg-(--map-needs)" data-map-marked aria-hidden="true" />
 </template>

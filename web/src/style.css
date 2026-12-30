@@ -31,6 +31,8 @@
   --text-map-title--line-height: 1.3;
   --text-map-lead: 0.9375rem;
   --text-map-lead--line-height: 1.35;
+  --text-map-sheet: 1.0625rem;
+  --text-map-sheet--line-height: 1.25;
 }
 
 @media (max-width: 759.98px) {
@@ -39,6 +41,7 @@
     --text-map: 0.8125rem;
     --text-map-title: 0.9375rem;
     --text-map-lead: 1rem;
+    --text-map-sheet: 1rem;
   }
 }
 
@@ -100,6 +103,10 @@
      first two keep 3:1 on --surface and --surface-2 (test/contrast.test.mjs). */
   --map-needs: #e2570f;
   --map-rest: #828282;
+  --map-run: #5a3fd1;
+  --map-done: #2b9c5c;
+  --map-ground: #f2f2f2;
+  --on-map-run: #ffffff;
   --map-dot: #d2d2d2;
 
   /* Chart series (docs/contributing/web-ui.md, "UI kit"): six slots plus Other, assigned per
@@ -163,6 +170,9 @@
 
   --map-needs: #fc6d26;
   --map-rest: #757575;
+  --map-run: #6f55e0;
+  --map-done: #7ddca3;
+  --map-ground: #121212;
   --map-dot: #3c3c3c;
 
   --chart-1: #579cd0;
@@ -514,6 +524,19 @@
 @media (forced-colors: active) {
   :focus-visible:not(main, h1) {
     outline: 2px solid Highlight;
+  }
+}
+
+/* The two lines of the live map that move (MapCanvas.vue), by one dash each. */
+@keyframes map-dashes {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+
+@keyframes map-dots {
+  to {
+    stroke-dashoffset: -6.1;
   }
 }
 

@@ -35,20 +35,21 @@ export interface Face {
   // alone: a milestone too small to show the issues in it, so its text has all of
   // it.
   alone?: boolean
-  // next: the release that comes next.
-  next?: boolean
 }
 
 // closeUp: the card has room for its facts and its links. An issue in work, a
 // circle and a plan show them a step before the others, which are small beside
 // what one looks at.
 export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
-  (f.form !== 'release' || f.current) &&
-  f.step > (f.current || f.form === 'work' || f.form === 'agent' || f.form === 'plan' ? 2 : 3) && f.room.h >= f.room.line * 5.5
+  ((f.form !== 'mark' && f.form !== 'track') || f.current) &&
+  f.step > (f.current || ['tile', 'tag', 'agent', 'plan', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
 
 // lines is how many lines of text fit in a height that keeps some pixels for
 // other things.
 export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h - taken) / room.line))
+
+// unnamed: a project's tile is too small for its name. It has no colour then.
+export const unnamed = (room: Room) => room.w < 40 || room.h < room.line * 0.88
 
 // markText is the colour of a state's sign and word on paper, in a card and in
 // the panel.

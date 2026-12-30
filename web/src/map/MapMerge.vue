@@ -2,6 +2,7 @@
 // A merge request on the live map: a small tile beside its milestone with its
 // number and its pipeline. What it says is all here: a header, a body and a
 // footer.
+import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed } from 'vue'
 import { markOf } from './describe'
 import { closeUp, fitting, lines, markText, needsIn, type Face } from './face'
@@ -20,15 +21,15 @@ const word = computed(() => (rows.value > 1 ? fitting(needs.value.length ? ['Nee
 </script>
 
 <template>
-  <MapPaper :id="card.id" :room="room" :fill="!close" :middle="!close" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : 'justify-center gap-y-0.5 px-2.5 py-1'">
-    <template #header><MapHead :face="{ card, text, step }" :links="close ? room : undefined" :solid="!close && needs.length > 0" :bare="!close && !!word" /></template>
+  <MapPaper :id="card.id" :room="room" :fill="!close" :middle="!close" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : ['justify-center gap-y-0.5 py-1', room.w > room.line * 4 ? 'px-2.5' : 'px-0.5']">
+    <template #header><UIcon v-if="!close && room.w > room.line * 5" name="i-lucide-git-pull-request" class="size-3.5 shrink-0 text-(--text-2)" /><MapHead :face="{ card, text, step }" :links="close ? room : undefined" :bare="!close && !!word" /></template>
     <template v-if="close">
       <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
       <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
       <span v-if="text.line" class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     </template>
     <template v-else>
-      <span v-if="word" class="truncate text-map-note" :class="!needs.length && markText[markOf(card, text.tone)]">{{ word }}</span>
+      <span v-if="word" class="truncate text-map" :class="markText[markOf(card, text.tone)]">{{ word }}</span>
       <span v-if="rows > 3" class="text-map text-(--text-2) [overflow-wrap:anywhere]" :class="rows > 4 ? 'line-clamp-2' : 'line-clamp-1'">{{ card.title }}</span>
       <span v-if="rows > 5 && text.line" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
     </template>

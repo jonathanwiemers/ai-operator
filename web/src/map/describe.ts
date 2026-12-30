@@ -182,7 +182,8 @@ export function markOf(c: MapCard, tone: Tone): Mark {
   if (tone === 'progress') return 'run' // slow or not
   if (c.state === 'paused') return 'pause'
   if (c.state !== 'done') return 'wait'
-  return c.issueInfo && c.issueInfo.state !== 'merged' ? 'off' : 'done'
+  const { issueInfo, releaseInfo } = c
+  return (issueInfo && issueInfo.state !== 'merged') || releaseInfo?.state === 'NotNeeded' || releaseInfo?.state === 'NotApplicable' ? 'off' : 'done'
 }
 
 // Segment is a part of a milestone's bar: n issues in one state.

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// An agent on the live map: a circle, since it goes when its run ends. Two
-// short arcs turn slowly around it: it works, and nobody knows how long it
-// will take, so they are no progress bar. They keep to the circle on every frame
-// of a zoom; the words are laid out anew when it rests, and stay in the middle.
+// An agent on the live map: a circle, since it goes when its run ends. Its
+// colour is that of the tile of its issue; close up it is paper with an edge.
+// The words are laid out anew when a zoom rests, and stay in the middle.
 import UButton from '@nuxt/ui/components/Button.vue'
+import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, defineAsyncComponent, inject } from 'vue'
 import { durationShort } from '../format'
 import { describe, markOf, roleNames, workOf } from './describe'
@@ -26,26 +26,25 @@ const word = computed(() => (mark.value !== 'run' || props.text.word === 'Slow' 
 const colour = computed(() => ({ needs: 'text-(--tone-warning-fg)', run: 'text-(--tone-progress-fg)' })[mark.value as string] ?? 'text-(--tone-danger-fg)')
 const fly = inject(flyKey)
 const big = computed(() => props.step > 2)
-const kind = computed(() => (big.value ? props.text.kind : fitting(roleNames(props.card.agentInfo?.role), props.room.w * 0.82 - (mark.value === 'run' ? 0 : props.room.line * 1.1), props.room.line) || props.text.kind))
+const kind = computed(() => (big.value ? props.text.kind : fitting(roleNames(props.card.agentInfo?.role), props.room.w * 0.86 - (mark.value === 'run' ? 0 : props.room.line * 1.1), props.room.line) || props.text.kind))
 </script>
 
 <template>
   <div class="absolute inset-0 overflow-clip rounded-full">
-    <svg v-if="room.w > 34" class="absolute inset-0 size-full animate-spin [animation-duration:9s] motion-reduce:animate-none" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" viewBox="0 0 100 100" aria-hidden="true" data-map-ring>
-      <path d="M50 1.5A48.5 48.5 0 0 1 84.3 15.7M50 98.5A48.5 48.5 0 0 1 15.7 84.3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-    </svg>
-    <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big && 'gap-1.5'" :style="{ width: `${room.w}px`, height: `${room.h}px`, paddingInline: `${room.w * (big ? 0.14 : 0.09)}px` }" data-map-words>
-      <MapMark v-if="room.w < 62" :mark="mark" class="text-map" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" />
+    <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big && 'gap-1.5'" :style="{ width: `${room.w}px`, height: `${room.h}px`, paddingInline: `${room.w * (big ? 0.14 : 0.06)}px` }" data-map-words>
+      <UIcon v-if="room.w < 62 && mark === 'run'" name="i-lucide-bot" class="size-[min(1.25rem,60%)]" />
+      <MapMark v-else-if="room.w < 62" :mark="mark" class="text-map" />
       <template v-else>
-        <span class="flex max-w-full items-center gap-1 text-map-note" :class="big && 'text-(--text-2)'">
-          <MapMark v-if="mark !== 'run'" :mark="mark" :class="colour" />
+        <UIcon v-if="!big && mark === 'run' && room.h > room.line * 5.2" name="i-lucide-bot" class="size-4.5 shrink-0" />
+        <span class="flex max-w-full items-center gap-1" :class="big ? 'text-map-note text-(--text-2)' : room.w < room.line * 5.5 ? 'text-map-note' : 'text-meta'">
+          <MapMark v-if="mark !== 'run'" :mark="mark" :class="big && colour" />
           <span class="truncate" :class="!big && 'font-medium'">{{ kind }}</span>
           <span v-if="big && text.ref" class="font-mono">{{ text.ref }}</span>
         </span>
         <span v-if="big" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ card.title }}</span>
-        <span v-if="word && step > 1" class="text-map-note font-medium" :class="colour">{{ word }}</span>
-        <span v-if="step > 1 && doing" class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]"><template v-if="big && !run"><span class="text-(--text)">Now:</span>{{ ' ' }}</template>{{ doing }}</span>
-        <span v-if="time" class="text-map-note text-(--text-2)">{{ time }}</span>
+        <span v-if="word && step > 1" class="text-map-note font-medium" :class="big && colour">{{ word }}</span>
+        <span v-if="step > 1 && doing" class="line-clamp-2 text-map [overflow-wrap:anywhere]" :class="big && 'text-(--text-2)'"><template v-if="big && !run"><span class="text-(--text)">Now:</span>{{ ' ' }}</template>{{ doing }}</span>
+        <span v-if="time" class="text-map-note" :class="big ? 'text-(--text-2)' : 'font-mono'">{{ time }}</span>
         <template v-if="big">
           <span v-for="f in text.facts.filter((x) => x.label === 'Command')" :key="f.label" class="line-clamp-2 max-w-full font-mono text-map-note text-(--text-2) [overflow-wrap:anywhere]">{{ f.text }}</span>
           <dl v-if="step > 3" class="m-0 flex items-baseline gap-1.5 text-map"><MapCost :card="card" /></dl>

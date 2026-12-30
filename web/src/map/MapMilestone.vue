@@ -18,12 +18,17 @@ const props = defineProps<Face>()
 const holds = computed(() => props.head !== undefined)
 const top = computed(() => ({ ...props.room, h: props.head && !props.alone ? Math.floor(props.room.w * props.head) - 4 : props.room.h }))
 const info = computed(() => props.card.milestoneInfo)
-const count = computed(() => (props.card.kind === 'milestone' && info.value?.total ? `${info.value.merged}/${info.value.total}` : ''))
+const count = computed(() => (props.card.kind === 'milestone' && info.value?.total ? `${info.value.merged}${props.room.w > 400 ? ' of ' : '/'}${info.value.total}${props.room.w > 400 ? ' merged' : ''}` : ''))
 const more = computed(() => [props.card.kind === 'milestone' && info.value?.total ? '' : props.text.line, props.bar?.length ? barWords(props.bar) : '', ...props.text.facts.filter((f) => !f.label.includes('need')).map((f) => `${f.label}: ${f.text}`)].filter(Boolean).join(' · '))
 // counted: the count fits whole beside the number and the sign.
 const counted = computed(() => !!count.value && (!props.alone || (props.text.ref.length + count.value.length) * props.room.line * 0.41 + props.room.line * 1.2 + 32 <= props.room.w))
 const needs = computed(() => props.card.needs ?? [])
-const links = computed(() => props.step > 2)
+const links = computed(() => props.step > (holds.value && props.head! < 0.2 ? 3 : 2))
+// meta: its state and its links have a row of their own below its title. A low
+// milestone has the sign alone.
+const meta = computed(() => rows.value > 1 && (props.alone || !holds.value || props.head! > 0.2 || top.value.h >= 68))
+// ref: its number stands before its title.
+const ref = computed(() => rows.value > 1 && props.room.w > 400 && !!props.text.ref)
 // fits is what there is room for: rows of text, lines of the title, the facts
 // (more), and beside, the links next to the title. In a window that is higher
 // than wide the links stand in the first row, so that the title has the whole
@@ -33,7 +38,8 @@ const fits = computed(() => {
   // Its name comes first, before its bar.
   const rows = Math.max(1, lines(top.value, holds.value ? 10 : 14))
   if (props.alone) return { rows: Math.min(rows, 4), titled: Math.min(3, Math.max(1, rows - 1)), more: false, beside: true }
-  if (!holds.value || props.head! < 0.2) return { rows, titled: !holds.value && props.room.whole ? 3 : 1, more: true, beside: true }
+  // In a low one the links have no row of their own.
+  if (!holds.value || props.head! < 0.2) return { rows, titled: !holds.value && props.room.whole ? 3 : 1, more: true, beside: rows < 2 || top.value.h < 54 }
   // In rem, as in the template: the edge, the gaps and the bar, a row, a button,
   // a line of the title.
   const unit = rem()
@@ -54,19 +60,20 @@ const snug = computed(() => spare.value < 16)
 // inner is the width of a row when the zoom last rested, see the padding.
 const inner = computed(() => props.room.w * 0.95484 + 2)
 const signs: Record<Mark, string> = { needs: 'text-(--map-needs)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
-const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-(--tone-progress-fg)', needs: 'bg-(--map-needs)', fail: 'bg-(--tone-danger-fg)', wait: 'bg-(--map-rest)', pause: 'bg-(--map-rest)', off: 'bg-(--map-rest)' }
+const colour: Record<Mark, string> = { done: 'bg-(--map-done)', run: 'bg-(--map-run)', needs: 'bg-(--map-needs)', fail: 'bg-(--tone-danger-fg)', wait: 'bg-(--border-strong)', pause: 'bg-(--border-strong)', off: 'bg-(--border-strong)' }
 </script>
 
 <template>
   <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 max-h-full flex flex-col overflow-clip pb-1 [container-type:inline-size] *:shrink-0', [alone ? 'px-2' : holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : snug ? 'gap-px' : 'gap-0.5 pt-1.5', snug && (spare < 8 ? 'justify-center pb-0!' : 'pt-0.5 pb-0!')], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: alone ? undefined : 1 / head!, minHeight: `${top.h + 4}px` } : undefined">
-    <div v-if="rows > 1" class="flex min-w-0 items-center gap-2">
-      <MapHead :face="{ card, text, step }"><span v-if="counted" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
-    </div>
-    <div class="flex min-w-0 items-center" :class="snug ? 'gap-1' : 'gap-2'">
-      <MapMark v-if="rows < 2" :mark="markOf(card, text.tone)" class="text-map" :class="signs[markOf(card, text.tone)]" />
-      <span class="min-w-0 font-medium" :style="holds && !fits.beside ? { width: `${inner}px`, flex: 'none' } : undefined" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : step > 3 ? 'text-map-lead' : 'text-map-title']" data-map-title>{{ card.title }}</span>
-      <span v-if="rows < 2 && count && room.w > 200" class="ms-auto font-mono text-map-note text-(--text-2)">{{ count }}</span>
+    <div class="flex min-w-0 items-baseline" :class="snug ? 'gap-1' : 'gap-2'" :style="holds && !fits.beside ? { width: `${inner}px`, flex: 'none' } : undefined">
+      <MapMark v-if="!meta" :mark="markOf(card, text.tone)" class="self-center text-map" :class="signs[markOf(card, text.tone)]" />
+      <span v-if="ref" class="shrink-0 font-mono text-map-note text-(--text-2)">{{ text.ref }}</span>
+      <span class="min-w-0 font-medium" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : room.w > 340 ? 'text-map-sheet' : 'text-map-title']" data-map-title>{{ card.title }}</span>
+      <span v-if="count && (rows > 1 ? !alone : room.w > 200)" class="ms-auto shrink-0 font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span>
       <span v-if="links && fits.beside" class="ms-auto flex shrink-0 gap-1.5" :style="holds ? { paddingInlineStart: `max(0px, 100cqw - ${inner}px)` } : undefined"><MapLinks :card="card" :step="step" :room="room" /></span>
+    </div>
+    <div v-if="meta" class="flex min-w-0 items-center gap-2">
+      <MapHead :face="{ card, text: ref ? { ...text, ref: '', kind: '' } : text, step }"><span v-if="alone && counted" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
     </div>
     <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :needs="needs" :most="3" class="flex-nowrap!" /></div>
     <span v-else-if="more && fits.more && rows > (holds ? 4 : 2)" class="truncate text-map text-(--text-2)">{{ more }}</span>
