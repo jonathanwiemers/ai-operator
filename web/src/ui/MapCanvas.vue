@@ -5,7 +5,7 @@
 // not scroll here. Every card is a link to /map?at=<id>, so a click, Enter, a
 // new tab and Back work as everywhere.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
-import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
+import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, rowReads, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
 import { clearOf, linesOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
 import { flyKey, hideCut, papersKey, type Room } from '../map/face'
@@ -83,9 +83,15 @@ const lifted = computed(() => {
   return p && !holds(p.card.id) && !isRound(p.card) ? p.card.id : null
 })
 const holds = (id: string) => holding.value.has(id)
-// away: not drawn, since the milestone it lies in is too narrow to show it.
+// away: not drawn. The milestone it lies in is too narrow to show it, or the
+// rows of the merged issues are too small to read, and MapMerged stands for them.
 const opened = (id: string) => opens(boxOf(id).w * cam.value.s, props.layout.head, line.value)
-const away = (p: Placed) => !!p.inside && !opened(p.inside)
+const reads = (row: Box, s = cam.value.s) => rowReads(row, s, line.value)
+const away = (p: Placed) => !!p.inside && (!opened(p.inside) || (p.form === 'line' && !reads(p.box)))
+const mergedIn = (id: string) => {
+  const all = props.layout.merged.get(id)
+  return all && opened(id) && !reads(all.box) ? all : undefined
+}
 
 // free is the height that nothing covers.
 const free = computed(() => view.value.h - view.value.top - view.value.bottom)
@@ -550,7 +556,8 @@ function roomOf(p: Placed, step: Step, r: Box): Room {
   const id = p.card.id
   const had = rooms.get(id)
   // On a flight at once for its end, if it is the same step there.
-  const k = flying && !resting.value && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
+  // Rows that are gone at the end are not laid out for it.
+  const k = flying && !resting.value && !(p.form === 'line' && !reads(p.box, flying.to.s)) && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
   // What one reads may lie over its neighbours, so it has the window's height.
   const whole = id === lifted.value && step > 2
   const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, free.value) : Math.max(3, r.h * k)) - 2]
@@ -824,6 +831,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :bar="bars.get(s.id)"
         :head="holding.has(s.id) ? layout.head : undefined"
         :next="next.has(s.id)"
+        :merged="mergedIn(s.id)"
         :alone="holding.has(s.id) && !opened(s.id)"
         @open="onOpen"
       />

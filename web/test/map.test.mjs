@@ -1,7 +1,7 @@
 // Tests of the live map's parts without a DOM (src/map/): npm test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
+import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, rowReads, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
 import { barOf, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
 import { inside, linesOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
@@ -70,6 +70,14 @@ test('a card shows more the wider it is, and one to read is just wide enough for
   // A phone is narrower than that: the card takes its width.
   const phone = { ...view, w: 375 }
   near(onScreen(b, fit(b, phone, readingWidth), phone).w, 335)
+})
+
+test('a merged row shows once one can read it, or hit it', () => {
+  // At 16.2 px a line: high enough and wide enough for a sign and a number.
+  const row = { w: 200, h: 24 }
+  assert.deepEqual([0.5, 0.6, 0.62, 1].map((s) => rowReads(row, s, 16.2)), [false, false, true, true])
+  assert.equal(rowReads({ w: 50, h: 20 }, 1, 16.2), false, 'its number would be cut')
+  assert.equal(rowReads({ w: 50, h: target }, 1, 16.2), true, 'a target always shows')
 })
 
 test('a milestone shows what is in it once the band above has room for its name', () => {
@@ -213,6 +221,29 @@ test('a milestone is only as high as what is in it', () => {
     })
     assert.ok(heights[0] < heights[1] && heights[1] < heights[2], `${heights}`)
     assert.ok(heights[0] < most, `one merged issue takes ${heights[0]}`)
+  }
+})
+
+test('the merged rows have an area of their own, also while the milestone keeps its places', () => {
+  for (const aspect of [1.5, 0.6]) {
+    const { cards, links, issues } = mixed(12, 7, 2)
+    const memory = emptyMemory()
+    const was = place(cards, links, memory, aspect)
+    const now = cards.map((c) => (c === issues[8] ? { ...c, state: 'done', issueInfo: { state: 'merged' } } : c))
+    const held = place(now, links, memory, aspect, false, { id: m12.id, was })
+    assert.deepEqual(held.merged.get(m12.id), was.merged.get(m12.id))
+    const after = place(now, links, memory, aspect)
+    assert.deepEqual([was, held, after].map((l) => l.merged.get(m12.id).cards.length), [7, 7, 8])
+    for (const l of [was, held, after]) {
+      const [m, rows] = [box(l, m12), l.merged.get(m12.id)]
+      const area = { x: m.x + rows.area.x * m.w, y: m.y + rows.area.y * m.h, w: rows.area.w * m.w, h: rows.area.h * m.h }
+      assert.ok(within(area, m))
+      assert.deepEqual(rows.box, box(l, rows.cards[0]))
+      for (const p of l.placed.values()) {
+        if (p.inside !== m12.id) continue
+        assert.ok(p.form === 'line' ? within(p.box, area) : !overlap(p.box, area), `${p.form} ${p.card.id}`)
+      }
+    }
   }
 })
 
@@ -490,6 +521,14 @@ test('a line starts at a dot on the edge of the paper, also where that is lower 
     assert.ok(edge(x.points[0], low(from, onScreen(l.placed.get(from).box, cam, view))), `${x.key} starts off its card`)
     assert.ok(edge(x.points.at(-1), low(to, onScreen(l.placed.get(to).box, cam, view))), `${x.key} ends off its card`)
   }
+})
+
+test('a line to a card that is not drawn ends at its milestone', () => {
+  const l = place(cards, links, emptyMemory(), 1.5)
+  const cam = fit(l.all, view)
+  const ends = (away) => linesOf(links, l, cam, view, null, null, (_, r) => r, away).filter((x) => x.kind === 'on').map((x) => x.key)
+  assert.notDeepEqual(ends((p) => p.card.id === i7.id), ends(() => false))
+  assert.ok(ends((p) => p.card.id === i7.id).some((k) => k.includes(m12.id) && !k.includes(i7.id)))
 })
 
 test('from far away a line ends at the milestone, not at an issue nobody sees', () => {

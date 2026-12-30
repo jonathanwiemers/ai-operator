@@ -85,6 +85,12 @@ export const openFrom = 150
 // them, head being its height as a part of the width, has room for its name.
 export const opens = (width: number, head: number, line: number) => width >= openFrom && width * head >= line
 
+// rowReads: the row b of a merged issue shows at s pixels per unit. It is high
+// enough for its text, at line pixels a line, and wide enough for its sign and
+// its number, or it is a target. The rows of a milestone are equally large, so
+// they come and go together.
+export const rowReads = (b: Pick<Box, 'w' | 'h'>, s: number, line: number) => b.h * s >= target || (b.h * s >= line * 0.9 && b.w * s >= line * 3.3)
+
 // readingWidth is how wide a card gets when one flies to it, in pixels: its
 // type does not grow, so in a wide window more would be an empty sheet. It is
 // just enough for the closest step. A milestone, which holds other cards,

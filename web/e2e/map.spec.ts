@@ -586,6 +586,114 @@ for (const size of overviews) {
   })
 }
 
+// summary is what stands for the merged issues, as one sees it: the words that
+// did not wrap away.
+const summary = (page: Page) =>
+  card(page, m14).locator('[data-map-merged]').evaluate((box) => {
+    const seen = (e: Element) => {
+      const r = e.getBoundingClientRect()
+      for (let clip: Element | null = e; clip && box.contains(clip); clip = clip.parentElement) {
+        const b = clip.getBoundingClientRect()
+        if (getComputedStyle(clip).overflowX === 'clip' && (r.right > b.right + 1 || r.bottom > b.bottom + 1)) return false
+      }
+      return true
+    }
+    const texts = (at: string) => [...box.querySelectorAll(at)].filter(seen).map((e) => e.textContent!.replace(/\s/g, ''))
+    return { counts: texts('[data-map-merged-count]'), numbers: texts('[data-map-merged-numbers] span') }
+  })
+
+// small makes the overview so wide that a milestone in it gets small.
+const small = (s: MapSnapshot, size: { width: number }) => (size.width < 760 ? s : crowd(4, s))
+
+for (const size of overviews) {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const merged of [1, 7, 40]) {
+      test(`over a slow zoom ${merged} merged issues are rows or one summary, and never filled@${size.width} ${theme}`, async ({ page, baseURL }) => {
+        test.slow()
+        await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
+        await open(page, baseURL, '/map', size, small(busyMap(merged), size))
+        await still(page, m14)
+        // What each frame shows. off is how far the summary is, in pixels, from
+        // where it stood in the milestone in the first frame it shows.
+        // Closer than widest a merged issue is a card of its own.
+        const widest = merged > 8 ? 600 : 560
+        const zoom = async (by: number) => {
+          const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, { by, widest, m14 }) => {
+            const seen: { rows: number; summaries: number; filled: string[]; off: number }[] = []
+            let first: number[] | null = null
+            // It ends where the map gets no smaller.
+            for (let i = 0, same = 0, last = 0; i < 300 && same < 5; i++) {
+              const milestone = canvas.querySelector(`[data-map-card="${m14}"]`)!
+              const sheet = milestone.getBoundingClientRect()
+              if (by > 0 ? sheet.width < 170 : sheet.width > Math.min(widest, canvas.clientWidth * 0.95)) break
+              same = sheet.width === last ? same + 1 : 0
+              last = sheet.width
+              const rows = [...canvas.querySelectorAll(`[data-map-card^="${m14}/i13"]`)].filter((c) => +c.getAttribute('data-map-card')!.slice(-4) < 1364)
+              const boxes = [...milestone.querySelectorAll('[data-map-merged]')]
+              const filled = [...rows, ...boxes].flatMap((c) => [c, ...c.querySelectorAll('*')]).filter((e) => {
+                // The icon of a sign is a mask over a colour.
+                if (e.closest('[data-map-mark]')) return false
+                const s = getComputedStyle(e)
+                return !/^(transparent|rgba\(.*, 0\))$/.test(s.backgroundColor) || s.backgroundImage !== 'none'
+              }).map((e) => e.outerHTML.slice(0, 120))
+              const b = boxes[0]?.getBoundingClientRect()
+              // Within its border, which has the same width at every zoom.
+              const [w, h] = [sheet.width - 2, sheet.height - 2]
+              const part = b && [(b.x - sheet.x - 1) / w, (b.y - sheet.y - 1) / h, b.width / w, b.height / h]
+              first ??= part ?? null
+              seen.push({ rows: rows.length, summaries: boxes.length, filled, off: part ? Math.max(...part.map((v, k) => Math.abs(v - first![k]!) * (k % 2 ? h : w))) : 0 })
+              canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: sheet.x + sheet.width / 2, clientY: sheet.y + sheet.height / 2, bubbles: true, cancelable: true }))
+              await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+            }
+            return seen
+          }, { by, widest, m14 })
+          await still(page, m14)
+          return seen
+        }
+        const runs = [await zoom(-6), await zoom(6), await zoom(-6), await zoom(6)]
+        for (const seen of runs) {
+          expect(seen.flatMap((f) => f.filled)).toEqual([])
+          for (const f of seen) expect([[merged, 0], [0, 1]]).toContainEqual([f.rows, f.summaries])
+          expect(Math.max(...seen.map((f) => f.off))).toBeLessThan(1.5)
+          // They change over once at most.
+          expect(seen.filter((f, i) => i && f.rows !== seen[i - 1]!.rows).length).toBeLessThan(2)
+        }
+        expect(runs[1]![0]!.rows).toBe(merged)
+        // A single row is high enough at every size on a phone.
+        if (merged === 1 && size.width < 760) return
+        expect(runs[3]!.at(-1)!.summaries).toBe(1)
+        const says = await summary(page)
+        // A single low row has no room for it, and shows nothing.
+        if (merged > 1) expect(says.counts).toEqual([`${merged}merged`])
+        // All of the numbers, or none.
+        if (says.numbers.length) expect(says.numbers).toEqual(Array.from({ length: merged }, (_, i) => `#${1300 + i}`))
+      })
+    }
+  }
+
+  test(`the summary tells what was closed or skipped, and a click there goes to the milestone@${size.width}`, async ({ page, baseURL }) => {
+    const full = busyMap(9)
+    const cards = full.cards.map((c): MapCard => {
+      const n = c.kind === 'issue' && c.iid! < 1364 ? c.iid! - 1300 : 0
+      return n < 6 ? c : { ...c, issueInfo: { ...c.issueInfo!, state: n < 8 ? 'closed' : 'skipped' } }
+    })
+    await open(page, baseURL, '/map', size, small({ ...full, cards }, size))
+    await still(page, m14)
+    await zoomOut(page, m14, 215)
+    const box = card(page, m14).locator('[data-map-merged]')
+    await expect(box).toHaveAttribute('aria-hidden', 'true')
+    await expect(box.locator('a, button, [tabindex]')).toHaveCount(0)
+    await expect(box.locator('[data-map-merged-count]')).toHaveText([/^\s*6\s*merged$/, /^\s*2\s*closed$/, /^\s*1\s*skipped$/])
+    expect((await summary(page)).counts[0]).toBe('6merged')
+    const b = (await box.boundingBox())!
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    await expect.poll(() => at(page)).toBe(m14)
+    await covers(page, m14)
+    await expect(box).toHaveCount(0)
+    await expect(card(page, `${m14}/i1300`).locator('[data-map-link]')).toHaveCount(1)
+  })
+}
+
 test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, baseURL, '/map', desktop)
@@ -684,11 +792,13 @@ for (const size of looks) {
     // The milestone nearly fills the window with the whole map.
     for (let i = 0; i < 3; i++) await page.keyboard.press('-')
     await still(page, m14)
-    const line = card(page, `${m14}/i1300`)
-    await expect(line).toHaveAttribute('aria-hidden', 'true')
-    await expect(line.locator('a, button')).toHaveCount(0)
-    const b = (await line.boundingBox())!
-    expect(b.height).toBeLessThan(24)
+    // Its rows, or on a phone, where one cannot read them, what stands for them.
+    const rows = page.locator(`[data-map-card="${m14}/i1300"], [data-map-merged]`)
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toHaveAttribute('aria-hidden', 'true')
+    await expect(rows.locator('a, button')).toHaveCount(0)
+    const b = (await rows.boundingBox())!
+    if (await rows.getAttribute('data-map-card')) expect(b.height).toBeLessThan(24)
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
     await expect.poll(() => at(page)).toBe(m14)
     for (const l of await page.locator('[data-map-card]:not([aria-hidden]) [data-map-link]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))) expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(23.9)

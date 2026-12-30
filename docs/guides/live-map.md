@@ -23,7 +23,7 @@ Each kind of card has its own form:
 | Sheet with a bar | a milestone; the bar has a piece for each issue, in the colour of its state |
 | Card with a coloured edge | an issue in work: its stage, what happens now, and for how long |
 | Small ticket | an issue that waits |
-| Line with a check | a merged issue and its merge request |
+| Line with a check | a merged issue and its merge request. While the lines are too small to read, one note stands for all of them, such as *7 merged*, with their numbers if they fit |
 | Diamond on a track | a release: green once it is out; a purple outline for the next one, a grey one for those after it. With room it says its version, or the issue it comes after |
 | Small tile | a merge request and its pipeline |
 | Circle with two arcs that turn | an agent at work |

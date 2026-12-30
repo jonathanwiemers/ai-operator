@@ -3491,6 +3491,12 @@ work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
   A card too low for its icon gets that sign too, and no fill unless it needs
   you: a coloured block without a word or a sign says nothing.
 - `MapStation`: a diamond on a track.
+- `MapMerged`: what stands in a milestone in place of its merged issues while
+  their rows are too low or too narrow to read (`rowReads` in `camera.ts`): how
+  many were merged, closed or skipped, and their numbers if all of them fit. It
+  takes the area of the rows (`Layout.merged`), as shares of the milestone, so it
+  keeps to it during a zoom. It is no target and is hidden from screen readers:
+  a click there goes to the milestone.
 
 The link lies below the face, and the face lets clicks through
 (`pointer-events-none`). A button in a face needs `pointer-events-auto` and at

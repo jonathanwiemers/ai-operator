@@ -55,13 +55,20 @@ export interface Layout {
   issues: Map<string, MapCard[]>
   // all is what the whole map takes.
   all: Box
+  // merged are the issues of each milestone that stand in rows, and the area they
+  // have, down to the releases.
+  merged: Map<string, { cards: MapCard[]; box: Box; area: Area }>
   // head is the height a milestone's own text gets, as a part of its width.
   head: number
   // tall: laid out for a window that is higher than wide.
   tall: boolean
 }
 
-export const emptyLayout = (): Layout => ({ placed: new Map(), issues: new Map(), all: { x: 0, y: 0, w: shapes.wide.w, h: above + shapes.wide.sheet.h }, head: headOf(shapes.wide), tall: false })
+// Area is a part of a milestone: from its corner, as shares of its width and
+// height.
+export type Area = Box
+
+export const emptyLayout = (): Layout => ({ placed: new Map(), issues: new Map(), merged: new Map(), all: { x: 0, y: 0, w: shapes.wide.w, h: above + shapes.wide.sheet.h }, head: headOf(shapes.wide), tall: false })
 
 // Held is the milestone whose places stay as they were in a layout, since the
 // card in view lies in it.
@@ -243,6 +250,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
   const { sheet } = shape
   const placed = new Map<string, Placed>()
   const issues = new Map<string, MapCard[]>()
+  const merged: Layout['merged'] = new Map()
   const used = new Set<string>()
   const slots = (key: string, ids: string[], close = 0) => {
     used.add(key)
@@ -317,7 +325,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
         if (c) at.set(c, { box: { x: (p.box.x - was.box.x) / k, y: (p.box.y - was.box.y) / k, w: p.box.w / k, h: p.box.h / k }, form: p.form })
       }
       for (const r of rows) if (memory.slots[r]) used.add(r)
-      out = { h: was.box.h / k, at }
+      out = { h: was.box.h / k, at, rows: held!.was.merged.get(m.id)?.area }
     } else if (inner.length) {
       out = seats(inner, (row, list) => slots(`${row} ${m.id}`, list.map((c) => c.id), row === 'track' ? 0 : 0.5), memory.slots[rows[0]!] ?? {}, shape, tall)
     }
@@ -383,6 +391,8 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     const k = box.w / sheet.w
     put(m, { ...box, h: room.h * k })
     for (const [c, s] of room.at) put(c, { x: box.x + s.box.x * k, y: box.y + s.box.y * k, w: s.box.w * k, h: s.box.h * k }, m.id, s.form)
+    const rows = [...room.at].filter(([, s]) => s.form === 'line').map(([c]) => c)
+    if (rows.length && room.rows) merged.set(m.id, { cards: rows, box: placed.get(rows[0]!.id)!.box, area: room.rows })
     return room.h * k
   }
 
@@ -416,11 +426,12 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
 
   // Rows of what is gone are forgotten, or the memory would only grow.
   for (const key of Object.keys(memory.slots)) if (!used.has(key)) delete memory.slots[key]
-  return { placed, issues, all: around([...placed.values()].map((p) => p.box)), head: headOf(shape), tall }
+  return { placed, issues, merged, all: around([...placed.values()].map((p) => p.box)), head: headOf(shape), tall }
 }
 
 type Seat = { box: Box; form: Form }
-type Seats = { h: number; at: Map<MapCard, Seat> }
+// rows is the area of the merged ones.
+type Seats = { h: number; at: Map<MapCard, Seat>; rows?: Area }
 
 // seats are the places in a milestone of full size, from its corner. slots
 // gives the cards of a row their numbers; large is who had the large places.
@@ -479,7 +490,11 @@ function seats(inner: MapCard[], slots: (row: string, list: MapCard[]) => Map<st
     const i = att.get(c.id)!
     out.set(c, { box: { x: x + (i * w) / track, y: sheet - s.track + 10, w: w / track, h: s.track - 14 }, form: 'release' })
   }
-  return { h: sheet, at: out }
+  const share = (b: Box): Area => ({ x: b.x / s.sheet.w, y: b.y / sheet, w: b.w / s.sheet.w, h: b.h / sheet })
+  // Half of the gap above them and what is free below them are theirs too: a
+  // single row of numbers is lower than the line that stands for it.
+  const top = below - (below > y ? s.gap / 2 : 0)
+  return { h: sheet, at: out, rows: share({ x, y: top, w: forDone, h: sheet - (releases.length ? s.track - 10 : s.pad) - top }) }
 }
 
 // grid is n equal places in columns, filled from top to bottom, in as few
