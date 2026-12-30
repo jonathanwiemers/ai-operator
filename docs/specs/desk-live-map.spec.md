@@ -2,7 +2,9 @@
 
 Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
 map you can act on, was approved by the owner on 2026-12-30, parts A to C, and
-so was the [new look](#the-look), a release of its own before part A.
+so was the [new look](#the-look), a release of its own before part A. The look
+is released (2026.12.99). The [combined look](#the-combined-look), approved the
+same day, follows part A.
 
 ## Problem
 
@@ -81,7 +83,8 @@ approved as the direction.
    and opening the page closes gaps and chooses the number of columns anew, so
    that the map fills the window. The last two came with the look. The camera
    then follows the card in view, which stays where it is in the window. The
-   map moves by itself in two cases only: when the card in view is gone and
+   map moves by itself in two cases only (opening or closing the panel is a third
+   move, which the owner asks for): when the card in view is gone and
    nothing else is in the window, it goes to the card that one belonged to; and
    when no card is in view and the whole map changes its size, it is fitted
    again. A
@@ -283,10 +286,13 @@ The chart and the cluster repository do not change.
 | Release | Merge request | Status |
 |---|---|---|
 | 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
-| 2.0 The look | with this spec | in progress |
-| 2A. Act on the map | after the look | in progress |
-| 2A2. New content for the cards | after 2A | planned, content approved |
-| 2B. Plan on the map, live transcript | after 2A is released | planned |
+| Buttons in cards take clicks | [!1258](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1258) | released, 2026.12.98 |
+| 2.0 The look | [!1260](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1260) | released, 2026.12.99 |
+| Rings and cards keep their size in a zoom | [!1261](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1261) | 2026.12.101 |
+| 2A. Act on the map | with this change | in review |
+| 2A1. The combined look | after 2A is released | approved |
+| 2A2. New content for the cards | after 2A1 | planned, content approved |
+| 2B. Plan on the map, live transcript | after 2A2 is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
@@ -403,6 +409,47 @@ Files: `web/src/map/MapCardView.vue` (split per kind), `places.ts`, `lines.ts`,
 their tests, `docs/guides/live-map.md`, "Live map" in
 `docs/contributing/web-ui.md`.
 
+### The combined look
+
+After 2026.12.99 the owner disliked the overview: "zooming out, there's just a
+green block, which looks bad". They also missed parts of the first prototype,
+"arrows and animated lines etc. and colors, sizing etc. is nice", and approved a
+drawing that joins both. It is a release of its own after part A. It changes
+points 3 to 5 and 8 of [the look](#the-look); the rest of it stays.
+
+Decided by the owner:
+
+1. **Issues stand in the order they are built**, with arrows for what comes
+   after what.
+2. **Two lines move**: the one into the running issue and the one from its
+   agent. All others stand still. With reduced motion the two keep their dashes
+   and colour and stand still too.
+3. **Colours of a tile.** Running is solid purple, and so is the agent's circle.
+   Merged is green with green text, waiting is grey, needs you is orange. A
+   running milestone has a purple edge and no purple area.
+4. **Purple fills a card only while it is a small tile.** Zoomed in, with text
+   to read, it is a calm card with a purple edge.
+5. **Bigger tiles with bolder names**, and a thick line from a project to its
+   milestone.
+6. **A phone** has two columns at most, with arrows mostly downwards. In a
+   milestone with more than about 12 issues only what runs and what comes next
+   are tiles; merged issues stay single clickable lines.
+7. **A coloured tile always has at least its number or its name.** If neither
+   fits, only the count shows, such as *7 merged*.
+
+Kept from the look: the progress bar, releases as diamonds, small monospace
+numbers, calm cards for details, and lines through the gaps. A card is only as
+tall as its content, merged issues are clickable, and a target is at least 24 px.
+
+Assumed, not decided by the owner:
+
+- A tile has the issue's real title, on two lines at most. Nobody stores or
+  invents a short name.
+- Arrows stand only for known dependencies (`waitsFor`). Without any, the issues
+  stand in their order without arrows.
+
+The owner sees it with live data, on a desktop and a phone, before the merge.
+
 ### Decisions for A to C
 
 11. **One panel acts, beside the map.** It belongs to the card in view and has,
@@ -486,6 +533,27 @@ planner, or the issue's comments. Newest first, 20 entries, *Show older*.
 
 **Also in A**: Back from the list to the address of a card that is gone now
 corrects the address.
+
+**What came out while building**
+
+- What needs you in a card is a button that opens the panel at that item. It was
+  a link before. *Talk* stands in a card too, from 19 rem width, in a milestone
+  from 38 rem. Projects, pipelines and a phone's milestones have none; the bar on
+  top has one for every card.
+- With an open question the panel has only the box for its answer. *Write to the
+  agent instead* or *Write to the pilot instead* below it opens the other one.
+- Another reader takes the text along when that reader's own box is empty.
+- A sent answer says *sending…* until the operator has taken it.
+- *N need you* in the list stays in the list. Rows of the list replace the
+  address, so Back leaves the list.
+- Opening or closing the column moves the card in view into the free part. While
+  one writes, the map's own moves wait. Where the column or a bar covers a card,
+  it has no buttons, and it is no target when less than 24 px are left.
+- The breadcrumb hides while the column is open, for lack of room.
+- The panel, the card and the list say a state with the same word and colour,
+  from `describe`, as the other pages do since !1259.
+- The pilot of a milestone that is done reads no more messages, and the panel
+  says that.
 
 ### B. Plan on the map
 
@@ -681,3 +749,10 @@ fields, and [Security](../concepts/security.md).
   the page opens (owner). Decision 6 had allowed neither. Cards as tall as their
   content need the first, a map that fills the window the second. Measured at
   1440 px, a merge shifted cards by up to 71 px. The card in view stays put.
+- 2026-12-30: Rings and bars kept their old size during a zoom and jumped at its
+  end (owner). Fixed on its own in !1261, before part A.
+- 2026-12-30: "Zooming out, there's just a green block, which looks bad", and
+  parts of the prototype are to come back (owner). The [combined
+  look](#the-combined-look) was drawn and approved: "Yes, build it". It comes
+  after part A, which was already in its last review, and before the cards' new
+  content, which is then built in its form.
