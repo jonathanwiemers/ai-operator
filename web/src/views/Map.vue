@@ -16,7 +16,7 @@ import { connections, describe, pageOf } from '../map/describe'
 import MapHealth from '../map/MapHealth.vue'
 import MapList from '../map/MapList.vue'
 import { nearest, needing } from '../map/mapStore'
-import { emptyLayout, memoryFrom, place, type Held, type Memory } from '../map/places'
+import { emptyLayout, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
 import { useMap } from '../map/useMap'
 import { textEntry } from '../textEntry'
 import MapCanvas from '../ui/MapCanvas.vue'
@@ -39,6 +39,10 @@ const onWidth = () => (isPhone.value = phone.matches)
 const page = useTemplateRef<HTMLElement>('page')
 let tall = false
 let memory: Memory | null = null
+// guessed: the columns were chosen while the list showed. low is the height of
+// the lowest rows in the layout.
+let guessed = false
+let low = 0
 const key = () => `desk-map-${tall ? 'tall' : 'wide'}`
 function kept(): Memory {
   try {
@@ -48,26 +52,30 @@ function kept(): Memory {
     return memoryFrom(null)
   }
 }
-// aspect of the map's window, width by height; the list's page has its own.
-function aspect(): number {
+// room is the free part of the map's window, without the edges and the bar on
+// top (see covered). The list has a page of its own: there it is a guess.
+function room() {
   const el = list.value ? null : page.value
-  // Without the edges and the bar on top, see covered.
-  return ((el?.clientWidth || window.innerWidth) - 32) / Math.max(1, (el?.clientHeight || window.innerHeight) - 88)
+  const [w, h] = [(el?.clientWidth || window.innerWidth) - 32, Math.max(1, (el?.clientHeight || window.innerHeight) - 88)]
+  return { w, aspect: w / h }
 }
 const layout = shallowRef(emptyLayout())
 // lay gives every card its place. held is the milestone whose places stay, see
 // below.
 function lay(held: Held | null = null) {
   if (!map.value) return
-  const by = aspect()
-  if (by < 1 !== tall) {
-    tall = by < 1
+  const { w, aspect } = room()
+  if (aspect < 1 !== tall) {
+    tall = aspect < 1
     memory = null
   }
+  // The columns are chosen for the window as it is now, and then stay: the bars
+  // of a phone come and go.
   const opening = !memory
+  if (opening) guessed = list.value
   memory ??= kept()
-  // All phones held upright count as one shape, whatever their bars take.
-  layout.value = place(cards.value, map.value.links, memory, tall && isPhone.value ? 0.6 : by, opening, held)
+  low = lowest(w)
+  layout.value = place(cards.value, map.value.links, memory, aspect, opening, held, w)
   try {
     localStorage.setItem(key(), JSON.stringify(memory))
   } catch {
@@ -81,10 +89,15 @@ const held = computed(() => {
   const id = canvas.value?.looking()
   return (id && layout.value.placed.get(id)?.inside) || null
 })
-watch([map, held], () => lay(held.value ? { id: held.value, was: layout.value } : null))
+const heldNow = () => (held.value ? { id: held.value, was: layout.value } : null)
+watch([map, held], () => lay(heldNow()))
 watch(isPhone, () => lay())
 function onSize() {
-  if (aspect() < 1 !== tall) lay()
+  if (list.value) return
+  const { w, aspect } = room()
+  if (guessed) memory = null
+  if (guessed || aspect < 1 !== tall) lay()
+  else if (!tall && lowest(w) !== low) lay(heldNow())
 }
 let watcher: ResizeObserver | undefined
 

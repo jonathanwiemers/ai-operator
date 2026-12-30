@@ -622,6 +622,79 @@ test('the bars of a phone come and go: the milestone stays where one dragged it'
   expect(at(page)).toBe(m14)
 })
 
+for (const [width, height] of [[844, 390], [812, 375], [667, 375], [932, 430], [820, 700], [900, 700]] as const) {
+  test(`merged issues can be clicked on a phone held sideways and in a small window@${width}x${height}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `/map?at=${m14}`, { width, height }, busyMap(40))
+    await still(page, m14)
+    const rows = await page.locator(`[data-map-card^="${m14}/i13"]:not([inert])`).evaluateAll((list) => list.map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))
+    expect(rows).toHaveLength(44)
+    expect(Math.min(...rows)).toBeGreaterThanOrEqual(24)
+    const first = card(page, `${m14}/i1300`).locator('[data-map-link]')
+    await first.focus()
+    await still(page, m14)
+    await first.click()
+    await expect.poll(() => at(page)).toBe(`${m14}/i1300`)
+  })
+}
+
+test('a phone with its bars gets the columns that show most, and keeps them as the bars come and go', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/map', { width: 390, height: 664 }, quietMap())
+  const places = async () => {
+    const [a, b] = [(await still(page, 'team-a/warehouse/m9'))!, (await still(page, m14))!]
+    return { beside: a.x + a.width < b.x, below: a.y + a.height < b.y, width: b.width }
+  }
+  const first = await places()
+  expect(first.width).toBeGreaterThanOrEqual(150)
+  await expect(card(page, `${m14}/i1364`)).toBeVisible()
+  for (const height of [844, 600, 664]) {
+    await page.setViewportSize({ width: 390, height })
+    const { beside, below } = await places()
+    expect({ beside, below }).toEqual({ beside: first.beside, below: first.below })
+  }
+})
+
+test('on a phone the arrow keys reach the merged issues of the milestone in view', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, { width: 390, height: 664 }, busyMap(40))
+  await still(page, m14)
+  await card(page, `${m14}/i1300`).locator('[data-map-link]').focus()
+  for (const [key, to] of [['ArrowDown', 1301], ['ArrowDown', 1302], ['ArrowRight', 1310], ['ArrowUp', 1309]] as const) {
+    await page.keyboard.press(key)
+    await expect(card(page, `${m14}/i${to}`).locator('[data-map-link]')).toBeFocused()
+    await still(page, m14)
+  }
+})
+
+test('with large text on a phone a long question ends in the card, and a screen reader hears all of it', async ({ page, baseURL }) => {
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+  const id = `${m14}/i1365`
+  const title = 'Refund in the order currency or in euros, and who pays for the difference when the rate has changed since?'
+  const snapshot = busyMap(3)
+  snapshot.cards = snapshot.cards.map((c) => (c.id === id ? { ...c, needs: [{ ...c.needs![0]!, title }] } : c))
+  await open(page, baseURL, `/map?at=${id}`, { width: 375, height: 812 }, snapshot)
+  await still(page, id)
+  const button = card(page, id).getByRole('link', { name: title, exact: true })
+  const [b, c] = [(await button.boundingBox())!, (await card(page, id).boundingBox())!]
+  expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width)
+  // The text itself is cut, with an ellipsis, inside the button.
+  const label = await button.locator('.truncate').evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, right: e.getBoundingClientRect().right }))
+  expect(label.cut).toBe(true)
+  expect(label.right).toBeLessThanOrEqual(b.x + b.width)
+})
+
+test('on a phone the milestone in view says its title on two lines', async ({ page, baseURL }) => {
+  const title = 'Phones first: every page works with one thumb, also in the dark'
+  const snapshot = busyMap(12)
+  snapshot.cards = snapshot.cards.map((c) => (c.id === m14 ? { ...c, title } : c))
+  for (const size of [{ width: 390, height: 664 }, { width: 375, height: 812 }, { width: 360, height: 640 }]) {
+    await open(page, baseURL, `/map?at=${m14}`, size, snapshot)
+    await still(page, m14)
+    const text = card(page, m14).getByText(title, { exact: true })
+    const { cut, lines, bottom } = await text.evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1, lines: Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)), bottom: e.getBoundingClientRect().bottom }))
+    expect({ cut, lines }).toEqual({ cut: false, lines: 2 })
+    expect(bottom).toBeLessThan((await card(page, m14).locator('[data-map-bar]').first().boundingBox())!.y)
+  }
+})
+
 test('with many merged issues on a low laptop every row can still be clicked', async ({ page, baseURL }) => {
   await open(page, baseURL, `/map?at=${m14}`, { width: 1366, height: 650 }, busyMap(60))
   await still(page, m14)

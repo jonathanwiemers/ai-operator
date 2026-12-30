@@ -174,6 +174,11 @@ const desktop = { w: 1192, h: 900, left: 16, right: 16, top: 72, bottom: 16 }
 // The map's part of a window: of a low laptop, and of phones with their bars.
 const laptop = { ...desktop, w: 1118, h: 650 }
 const phones = [[375, 812], [390, 664], [360, 640], [320, 568]].map(([w, h]) => ({ w, h: h - 57 - 57, left: 16, right: 16, top: 72, bottom: 76 }))
+// Phones held sideways and small windows. From 760 px the rail takes 248 px.
+const low = [[844, 390], [812, 375], [932, 430], [820, 700], [900, 700]].map(([w, h]) => ({ w: w - 248, h, left: 16, right: 16, top: 72, bottom: 16 }))
+const sideways = [{ w: 667, h: 375 - 57 - 57, left: 16, right: 16, top: 72, bottom: 76 }, ...low]
+// placeIn lays the map out for a window as the page does.
+const placeIn = (v, cards, links) => place(cards, links, emptyMemory(), (v.w - 32) / (v.h - 88), true, null, v.w - 32)
 
 test('in work left, merged below it, waiting right, releases at the bottom, in both shapes', () => {
   for (const aspect of [1.5, 0.6]) {
@@ -253,12 +258,12 @@ function shownIn(l, v) {
   return { cam, inner: inner.map((p) => ({ id: p.card.id, form: p.form, r: onScreen(p.box, cam, v) })) }
 }
 
-test('every issue can be hit once its milestone is in view, on laptops and on phones with their bars', () => {
-  for (const v of [desktop, laptop, ...phones]) {
+test('every issue can be hit once its milestone is in view, on laptops and on phones with their bars, upright and sideways', () => {
+  for (const v of [desktop, laptop, ...phones, ...sideways]) {
     for (let done = 1; done <= 60; done++) {
       for (const [work, waiting] of [[0, 0], [1, 0], [1, 3], [2, 5], [0, 4], [4, 8]]) {
         const { cards, links } = mixed(done + work + waiting, done, work)
-        const l = place(cards, links, emptyMemory(), v.w / v.h < 1 ? 0.6 : v.w / v.h)
+        const l = placeIn(v, cards, links)
         const rows = shownIn(l, v).inner.filter((c) => c.form !== 'release')
         for (const { r, form } of rows) assert.ok(r.w >= target && r.h >= target, `${v.w} by ${v.h}, ${done} merged, ${work} in work, ${waiting} waiting: a ${form} of ${r.w.toFixed(1)} by ${r.h.toFixed(1)}`)
         rows.forEach((a, i) => rows.slice(i + 1).forEach((b) => assert.ok(!overlap(a.r, b.r))))

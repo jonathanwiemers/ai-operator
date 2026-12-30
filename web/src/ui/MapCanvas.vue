@@ -427,7 +427,7 @@ function neighbour(from: string | null, key: string): string | null {
   let best: string | null = null
   let least = Infinity
   for (const s of shown.value) {
-    if (s.id === from || s.id === around || s.small || !s.step || (s.placed.inside && s.placed.inside !== room)) continue
+    if (s.id === from || s.id === around || s.small || (!s.step && !s.placed.inside) || (s.placed.inside && s.placed.inside !== room)) continue
     const { x, y, w, h } = s.r
     const [dx, dy] = [x + w / 2 - hx, y + h / 2 - hy]
     const along = key === 'ArrowRight' ? dx : key === 'ArrowLeft' ? -dx : key === 'ArrowDown' ? dy : -dy

@@ -8,7 +8,7 @@
 // In a milestone the left column has the issues in work and below them the
 // merged ones, the right column those that wait, the bottom the releases.
 import type { MapCard, MapLink } from '../generated/views'
-import type { Box } from './camera.ts'
+import { target, type Box } from './camera.ts'
 
 // Memory is who has which place, by row of places, the grid's columns, and how
 // many of the quiet ones stand in a row. It is kept in this browser.
@@ -71,11 +71,11 @@ export interface Held {
 }
 
 // Shape is a cell and what is in it, in the map's units. A milestone that
-// fills a desktop window has 1.5 or more pixels per unit, one that takes the
-// width of a phone 0.46 to 0.6: row, the lowest line of a merged issue, is
-// 24 px in both. A milestone is only as high as what is in it needs, from
-// sheet.least to sheet.h, and higher only when all of it is at its lowest. bare
-// is the height of one without issues.
+// takes the width of a window has 1 or more pixels per unit (see lowest), on a
+// phone 0.46 to 0.6: row, the lowest line of a merged issue, is 24 px in both.
+// A milestone is only as high as what is in it needs, from sheet.least to
+// sheet.h, and higher only when all of it is at its lowest. bare is the height
+// of one without issues.
 interface Shape {
   // w is the width of a cell with something beside its milestone.
   w: number
@@ -111,13 +111,14 @@ const shapes: { wide: Shape; tall: Shape } = {
     w: 1000,
     sheet: { w: sheetWidth, h: 465, least: 260, bare: 200 },
     beside: { x: 665, y: 0, w: 335, h: 465 },
-    head: 76, track: 56, pad: 14, gap: 12, row: [16.5, 24], ticket: [18, 58], work: [84, 126], tight: 60, name: 46, chip: 56, stub: 50,
+    head: 76, track: 56, pad: 14, gap: 12, row: [23.5, 24], ticket: [23.5, 58], work: [84, 126], tight: 60, name: 46, chip: 56, stub: 50,
   },
   tall: {
     w: sheetWidth,
-    sheet: { w: sheetWidth, h: 840, least: 480, bare: 250 },
+    sheet: { w: sheetWidth, h: 880, least: 520, bare: 250 },
     beside: { x: 0, y: 40, w: sheetWidth, h: 200 },
-    head: 118, track: 88, pad: 16, gap: 14, row: [52.5, 54], ticket: [52.5, 122], work: [150, 220], tight: 110, name: 62, chip: 110, stub: 100,
+    // Room for two lines of the title.
+    head: 160, track: 88, pad: 16, gap: 14, row: [52.5, 54], ticket: [52.5, 122], work: [150, 220], tight: 110, name: 62, chip: 110, stub: 100,
   },
 }
 const headOf = (s: Shape) => s.head / s.sheet.w
@@ -171,6 +172,11 @@ const extent = (m: Map<string, number>) => Math.max(0, ...[...m.values()].map((i
 
 const shapeFor = (aspect: number) => (aspect < 1 ? shapes.tall : shapes.wide)
 
+// lowest is the height of the lowest line and ticket in a wide milestone, in a
+// window of this free width: a milestone gets no wider than that, so they are
+// higher in a narrow one, such as on a phone held sideways.
+export const lowest = (width: number) => Math.max(23.5, Math.ceil(((target + 0.5) * sheetWidth) / Math.max(1, width)))
+
 type Size = { w: number; h: number }
 
 // spread sets cells in columns. A column is as wide as its widest cell, a row
@@ -222,10 +228,12 @@ function inWork(c: MapCard): boolean {
 // memory. opening: the page opens now, so the columns are chosen anew and the
 // gaps between the cells close. held: a
 // milestone that keeps its places. A card that is new in it has no place then,
-// and gets one with the first layout that does not hold it.
-export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect: number, opening = false, held: Held | null = null): Layout {
+// and gets one with the first layout that does not hold it. width is the free
+// width of the window in pixels, see lowest.
+export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect: number, opening = false, held: Held | null = null, width = Infinity): Layout {
   const tall = aspect < 1
-  const shape = shapeFor(aspect)
+  const low = lowest(width)
+  const shape: Shape = tall ? shapes.tall : { ...shapes.wide, row: [low, Math.max(low, 24)], ticket: [low, 58] }
   const { sheet } = shape
   const placed = new Map<string, Placed>()
   const issues = new Map<string, MapCard[]>()
