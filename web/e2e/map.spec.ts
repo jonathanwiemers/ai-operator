@@ -1,7 +1,8 @@
 // The live map (docs/specs/desk-live-map.spec.md): one flies by click, wheel
 // and keyboard, the address names the card in view, cards come and go with
 // the stream, and the list shows the same cards. The stream is a fake
-// EventSource, so a check can send a change. The route checks (overflow, axe,
+// EventSource, so a check can send a change. The panel beside it has its own
+// checks (map-panel.spec.ts), and the route checks (overflow, axe,
 // CSP) of /map are in e2e/desk-routes.spec.ts. Run with npm run e2e.
 import { expect, test, type Page } from '@playwright/test'
 import type { MapCard, MapSnapshot, StateRun } from '../src/generated/views'
@@ -102,8 +103,10 @@ for (const size of widths) {
     await expect(page.locator('[data-map-row]')).toHaveCount(map.cards.length)
     await expect(page.locator(`[data-map-row="${m14}/i283"]`).getByRole('link')).toHaveAttribute('href', /issues\/283/)
     await expect(page.locator(`[data-map-row="${m14}/i281"]`).getByRole('link', { name: /Needs you/ })).toBeVisible()
+    // From the list the panel opens beside it.
     await page.getByRole('button', { name: '1 needs you' }).click()
-    await covers(page, `${m14}/i281`)
+    await expect(page.locator('[data-map-panel]')).toHaveAttribute('data-map-panel-card', `${m14}/i281`)
+    await expect(page.locator('[data-map-row]').first()).toBeAttached()
   })
 }
 

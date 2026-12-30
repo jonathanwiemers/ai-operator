@@ -1,0 +1,486 @@
+// The live map's panel (docs/specs/desk-live-map.spec.md, "A. Act on the
+// map"): what needs you is answered there, and its text box reaches who works
+// on the card. Nothing leaves the machine: every request is answered here or
+// by the fixtures, and the posts are recorded.
+import { expect, test, type Page, type Route as Request } from '@playwright/test'
+import type { GitLabStatusView, InboxItem, MapCard, MapSnapshot, MilestoneView, TaskResponse } from '../src/generated/views'
+import { a11yViolations, innerScrollers, widths } from './desk'
+import { ago } from './fixtures/clock'
+import { agentCard, map } from './fixtures/map'
+import { loosePilot } from './fixtures/loose'
+import { createdPlan } from './fixtures/plans'
+import { inbox } from './fixtures/rail'
+import { paymentsMilestone } from './fixtures/stream'
+import { gitlabStatus, refundsResponse } from './fixtures/task'
+import { journeyAt } from './journey'
+import { at, card, change, covers, open, still } from './live-map'
+
+const m14 = 'team-a/shop/m14'
+const id = (iid: number) => `${m14}/i${iid}`
+const desktop = { width: 1280, height: 800 }
+const panel = (page: Page) => page.locator('[data-map-panel]')
+const box = (page: Page) => panel(page).locator('[data-map-box] textarea')
+const send = (page: Page) => panel(page).locator('[data-map-box]').getByRole('button', { name: 'Send' })
+const to = (page: Page) => panel(page).locator('[data-map-to]')
+const shows = (page: Page, cardID: string) => expect(panel(page)).toHaveAttribute('data-map-panel-card', cardID)
+const press = (page: Page, key: string) => page.keyboard.press(key)
+
+// The agent on #282 has a task of its own here. #281 asks a question.
+const task282 = 'shop-282-implement'
+const agent: MapCard = { ...agentCard, agentInfo: { ...agentCard.agentInfo!, task: task282 } }
+const question: InboxItem = { ...inbox.items[0]!, reason: 'needsInput' }
+const item = (over: Partial<InboxItem>): InboxItem => ({ key: `k-${over.kind}-${over.issueIID ?? over.proposalID ?? 0}`, namespace: 'team-a', project: 'shop', milestoneIID: 14, title: 'Payment providers', kind: 'prompt', ...over }) as InboxItem
+const queue: MapCard = { ...map.cards[1]!, id: 'team-a/shop/queue', kind: 'queue', milestoneIID: 0, iid: 0, title: 'Loose issues', milestoneInfo: undefined, needs: [item({ kind: 'problem', queue: true, issueIID: 421, milestoneIID: 0 })] }
+
+function snapshot(needs: Record<string, InboxItem[]> = { [id(281)]: [question] }, more: MapCard[] = []): MapSnapshot {
+  const cards = map.cards.map((c) => {
+    if (c.id === agent.id) return agent
+    const own = { ...c, needs: needs[c.id] }
+    return c.iid === 282 && own.issueInfo ? { ...own, issueInfo: { ...own.issueInfo, task: task282 } } : own
+  })
+  return { ...map, cards: [...cards, ...more] }
+}
+
+type Answers = Record<string, unknown>
+interface Server {
+  posts: { path: string; body: unknown }[]
+  // on answers a post; without it each one goes through.
+  on: ((path: string, r: Request) => Promise<void> | void) | null
+  gets: Answers
+}
+const shop = '/projects/team-a/shop'
+const milestoneAs = (permissions: MilestoneView['permissions'], over: Partial<MilestoneView> = {}): Answers => ({ [`${shop}/milestones/14`]: { ...paymentsMilestone, permissions, ...over } })
+const taskOf282: TaskResponse = { ...refundsResponse, prompts: [] }
+
+function server(gets: Answers = {}): Server {
+  return {
+    posts: [],
+    on: null,
+    gets: {
+      [`${shop}/tasks/${task282}`]: taskOf282,
+      [`${shop}/tasks/${task282}/thread`]: { parts: [{ target: 'issue', iid: 282, webURL: 'https://gitlab.example.com/team-a/shop/-/issues/282', notes: [] }] },
+      [`${shop}/tasks/shop-loose-pilot/chat`]: { messages: [] },
+      [`${shop}/tasks/shop-loose/chat`]: { messages: [] },
+      ...gets,
+    },
+  }
+}
+const serve = (s: Server) => async (page: Page) => {
+  await page.route('**/api/v1/**', async (r) => {
+    const path = new URL(r.request().url()).pathname.slice('/api/v1'.length)
+    if (r.request().method() === 'GET') return path in s.gets ? r.fulfill({ status: 200, json: s.gets[path] }) : r.fallback()
+    if (path.endsWith('/warm')) return r.fallback()
+    s.posts.push({ path, body: r.request().postDataJSON() })
+    if (s.on) return s.on(path, r)
+    return r.fulfill({ status: 201, json: { id: 9000 + s.posts.length, createdAt: ago(0) } })
+  })
+}
+const start = (page: Page, baseURL: string | undefined, path: string, size: { width: number; height: number }, s: Server, snap = snapshot()) => open(page, baseURL, path, size, snap, serve(s))
+const bodies = (s: Server) => s.posts.map((p) => (p.body as { body: string }).body)
+
+for (const size of widths) {
+  test(`a question is answered from "needs you", once@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
+    const s = server()
+    const problems = await start(page, baseURL, '/map', size, s)
+    await page.getByRole('button', { name: '1 needs you' }).click()
+    await shows(page, id(281))
+    await expect.poll(() => at(page)).toBe(id(281))
+    const answer = panel(page).getByRole('button', { name: 'Split across captures' })
+    await answer.dblclick()
+    await expect(panel(page)).toContainText(/✓ Split across captures\s*·\s*sending…/)
+    expect(s.posts).toHaveLength(1)
+    expect(s.posts[0]!.path).toBe(`${shop}/tasks/shop-281-implement/chat`)
+    expect(JSON.parse(bodies(s)[0]!)).toMatchObject({ cmd: 'answer', prompt: 'p-281-1', option: 'split' })
+    // The operator took it: the panel says so and stays where it is.
+    await change(page, { cards: [{ ...map.cards.find((c) => c.id === id(281))!, needs: undefined }] })
+    await expect(panel(page)).toContainText('Nothing needs you here any more')
+    await shows(page, id(281))
+    expect(problems).toEqual({ unknownAPI: [], otherOrigin: [], csp: [], pageErrors: [] })
+  })
+
+  test(`a proposal is accepted once@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, `/map?at=${m14}`, size, s, snapshot({ [m14]: [item({ kind: 'proposal', proposalID: 7 })] }))
+    await page.getByRole('button', { name: '1 needs you' }).click()
+    await panel(page).getByRole('button', { name: 'Accept' }).dblclick()
+    await expect.poll(() => s.posts.length).toBe(1)
+    await page.waitForTimeout(200)
+    expect(s.posts).toHaveLength(1)
+    expect(JSON.parse(bodies(s)[0]!)).toMatchObject({ proposal: 7 })
+  })
+
+  test(`a hold is lifted once, and a refusal brings the button back@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    s.on = (_path, r) => r.fulfill({ status: 403, json: { error: 'only owners may resume' } })
+    await start(page, baseURL, `/map?at=${id(284)}`, size, s, snapshot({ [id(284)]: [item({ kind: 'problem', issueIID: 284, hold: true })] }))
+    await page.getByRole('button', { name: '1 needs you' }).click()
+    const resume = panel(page).getByRole('button', { name: /^Resume/ }).first()
+    await resume.dblclick()
+    await expect(panel(page).getByRole('alert')).toBeVisible()
+    expect(s.posts).toHaveLength(1)
+    s.on = null
+    await resume.dblclick()
+    await expect.poll(() => s.posts.length).toBe(2)
+    await page.waitForTimeout(200)
+    expect(s.posts).toHaveLength(2)
+    expect(JSON.parse(bodies(s)[1]!)).toMatchObject({ cmd: 'resume' })
+    await expect(resume).toBeDisabled()
+  })
+
+  test(`an issue without an agent writes to its pilot, about the issue@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, `/map?at=${id(283)}`, size, s)
+    await page.getByRole('button', { name: 'Talk' }).click()
+    await expect(to(page)).toContainText('Pilot of %14')
+    await expect(to(page)).toContainText('About #283')
+    await expect(box(page)).toBeFocused()
+    await box(page).fill('Do it after #284')
+    await send(page).dblclick()
+    await expect(panel(page).getByText('#283: Do it after #284')).toBeVisible()
+    expect(bodies(s)).toEqual(['#283: Do it after #284'])
+    expect(s.posts[0]!.path).toBe(`${shop}/tasks/shop-m14-pilot/chat`)
+    await expect(box(page)).toHaveValue('')
+  })
+
+  test(`a running agent gets a comment on its issue@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, `/map?at=${id(282)}`, size, s)
+    await page.getByRole('button', { name: 'Talk' }).click()
+    await expect(panel(page).locator('[data-map-line]')).toHaveText('Posts a comment on #282 in your name.')
+    await box(page).fill('Use the retry helper')
+    await send(page).click()
+    await expect(box(page)).toHaveValue('')
+    expect(s.posts).toEqual([{ path: `${shop}/tasks/${task282}/notes`, body: { target: 'issue', body: 'Use the retry helper' } }])
+  })
+
+  test(`a text outlives zooming, the map, its card and a reload@${size.width}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${id(283)}`, size, server())
+    await press(page, 't')
+    await box(page).fill('Half a thought')
+    await change(page, { cards: [{ ...map.cards.find((c) => c.id === id(284))!, title: 'Another title' }] })
+    if (size.width >= 1180) {
+      // Zooming out leaves the panel on its card and offers the new one.
+      await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
+      for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400)
+      await expect.poll(() => at(page)).not.toBe(id(283))
+      await shows(page, id(283))
+    }
+    await expect(box(page)).toHaveValue('Half a thought')
+    await change(page, { gone: [id(283)] })
+    await expect(panel(page)).toContainText('This card has left the map. Your text stays here.')
+    await expect(box(page)).toHaveValue('Half a thought')
+    await press(page, 'Escape')
+    await expect(panel(page)).toHaveCount(0)
+    await page.goto(`/map?at=${id(283)}`)
+    await expect(card(page, id(283))).toBeVisible()
+    await press(page, 't')
+    await expect(box(page)).toHaveValue('Half a thought')
+  })
+
+  test(`an agent that ends while one types: the text stays, Send waits for another reader@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, `/map?at=${id(282)}`, size, s)
+    await press(page, 't')
+    await box(page).fill('Use the retry helper')
+    await change(page, { gone: [agent.id] })
+    await expect(panel(page).locator('[data-map-ended]')).toContainText('The run on #282 has ended')
+    await expect(box(page)).toHaveValue('Use the retry helper')
+    await expect(send(page)).toBeDisabled()
+    await box(page).press('Control+Enter')
+    await to(page).getByRole('combobox').click()
+    await page.getByRole('option', { name: 'Pilot of %14' }).click()
+    await expect(box(page)).toHaveValue('Use the retry helper')
+    await send(page).click()
+    await expect(box(page)).toHaveValue('')
+    expect(bodies(s)).toEqual(['#282: Use the retry helper'])
+  })
+
+  test(`GitLab not connected: Connect comes back to the card with the text@${size.width}`, async ({ page, baseURL }) => {
+    const s = server({ '/gitlab': { enabled: true, connected: false, login: '/gitlab/login' } satisfies GitLabStatusView })
+    await start(page, baseURL, `/map?at=${id(282)}`, size, s)
+    await press(page, 't')
+    await box(page).fill('Use the retry helper')
+    await expect(send(page)).toHaveCount(0)
+    const link = panel(page).getByRole('link', { name: 'Connect GitLab' })
+    const back = new URL((await link.getAttribute('href'))!, 'http://x').searchParams.get('return')!
+    expect(new URL(back, 'http://x').searchParams.get('at')).toBe(id(282))
+    // GitLab refused, then it worked.
+    await page.goto(`${back}&gitlab_error=refused`)
+    await expect(panel(page)).toContainText('Connecting GitLab did not work: GitLab refused it. Try again.')
+    await expect(box(page)).toHaveValue('Use the retry helper')
+    await expect.poll(() => page.url()).not.toMatch(/gitlab_error|talk/)
+    s.gets['/gitlab'] = gitlabStatus
+    await page.goto(back)
+    await shows(page, id(282))
+    await expect(box(page)).toHaveValue('Use the retry helper')
+    await expect(send(page)).toBeEnabled()
+    expect(s.posts).toEqual([])
+  })
+
+  test(`by keyboard from the list: Talk, answer, Escape back to the row@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, '/map?view=list', size, s)
+    const talk = page.locator(`[data-map-row="${id(281)}"] > div [data-map-row-talk]`)
+    await talk.focus()
+    await press(page, 'Enter')
+    await shows(page, id(281))
+    await expect(panel(page).locator('header h2')).toBeFocused()
+    const answer = panel(page).getByRole('button', { name: 'Refuse above one capture' })
+    for (let i = 0; i < 12 && !(await answer.evaluate((b) => b === document.activeElement)); i++) await press(page, 'Tab')
+    await press(page, 'Enter')
+    await expect(panel(page)).toContainText(/✓ Refuse above one capture\s*·\s*sending…/)
+    expect(s.posts).toHaveLength(1)
+    await press(page, 'Escape')
+    await expect(panel(page)).toHaveCount(0)
+    await expect(talk).toBeFocused()
+    await expect(page).toHaveURL(/view=list/)
+  })
+
+  // Dark, the text of a primary button has too little contrast on every page
+  // (color-contrast in known-a11y.ts), so those buttons are left out there.
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the panel is accessible, ${scheme}, and nothing scrolls sideways@${size.width}`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await start(page, baseURL, `/map?at=${id(281)}`, size, server())
+      await press(page, 't')
+      await expect(panel(page).getByRole('button', { name: 'Split across captures' })).toBeVisible()
+      await expect(box(page)).toBeFocused()
+      expect(await a11yViolations(page, [], scheme === 'dark' ? ['.bg-primary'] : [])).toEqual([])
+      expect(await innerScrollers(page)).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      expect(await panel(page).evaluate((p) => [...p.querySelectorAll('*'), p].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).overflowX !== 'hidden').length)).toBe(0)
+      if (size.width < 760) {
+        const low = await panel(page).getByRole('button').evaluateAll((bs) => bs.filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent || b.getAttribute('aria-label')))
+        expect(low).toEqual([])
+      }
+    })
+  }
+}
+
+test('Enter on a card that needs you opens the panel, zooming to it does not', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${m14}`, desktop, server())
+  await covers(page, m14)
+  await still(page, id(281))
+  const link = card(page, id(281)).locator('[data-map-link]')
+  const b = (await link.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  for (let i = 0; i < 12 && at(page) !== id(281); i++) {
+    await page.mouse.wheel(0, -300)
+    await page.waitForTimeout(80)
+  }
+  await expect.poll(() => at(page)).toBe(id(281))
+  await expect(panel(page)).toHaveCount(0)
+  await link.focus()
+  await press(page, 'Enter')
+  await shows(page, id(281))
+  await expect(panel(page).locator('header h2')).toBeFocused()
+  // Escape closes the panel and is back on the card, the next one goes out.
+  await press(page, 'Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(link).toBeFocused()
+  await expect.poll(() => at(page)).toBe(id(281))
+  await press(page, 'Escape')
+  await expect.poll(() => at(page)).toBe(m14)
+})
+
+test('a click on a card that needs you opens the panel beside it', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${m14}`, desktop, server())
+  await covers(page, m14)
+  await still(page, id(281))
+  await card(page, id(281)).locator('[data-map-link]').click()
+  await shows(page, id(281))
+  await covers(page, id(281))
+  const [c, p] = [await still(page, id(281)), await panel(page).boundingBox()]
+  expect(c!.x + c!.width).toBeLessThanOrEqual(p!.x)
+  // A card that needs nobody does not open it, but the open panel follows.
+  await press(page, '0')
+  await shows(page, '')
+})
+
+test('a need on the card opens the panel by keyboard', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${id(281)}`, desktop, server())
+  await covers(page, id(281))
+  await card(page, id(281)).locator('[data-map-need-button]').focus()
+  await press(page, 'Enter')
+  await shows(page, id(281))
+})
+
+test('the camera keeps still while one writes, also when the card goes away', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${id(283)}`, desktop, server())
+  await press(page, 't')
+  await box(page).fill('Half a thought')
+  await covers(page, id(283))
+  const before = await still(page, id(284))
+  await change(page, { gone: [id(283)] })
+  await expect(panel(page).locator('[data-map-gone]')).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(await card(page, id(284)).boundingBox()).toEqual(before)
+  await shows(page, id(283))
+})
+
+test('the reader changes only while nobody writes', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${id(283)}`, desktop, server())
+  await page.getByRole('button', { name: 'Talk' }).click()
+  await box(page).fill('For #283')
+  await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400)
+  const other = panel(page).locator('[data-map-switch]').getByRole('button')
+  await expect(other).toBeVisible()
+  await expect(to(page)).toContainText('About #283')
+  await other.click()
+  await expect(box(page)).toHaveValue('')
+  await expect(to(page)).not.toContainText('#283')
+})
+
+test('the second message of the same text goes out with its number left out', async ({ page, baseURL }) => {
+  const s = server()
+  await start(page, baseURL, `/map?at=${id(283)}`, desktop, s)
+  await press(page, 't')
+  await to(page).getByRole('button', { name: /leave the number out/ }).click()
+  await expect(panel(page).locator('[data-map-line]')).toHaveText('Sends a message to the pilot.')
+  await box(page).fill('How is it going?')
+  await box(page).press('Control+Enter')
+  await expect(box(page)).toHaveValue('')
+  expect(bodies(s)).toEqual(['How is it going?'])
+})
+
+test('a refused message stays with its reason, one without an answer is sent again safely', async ({ page, baseURL }) => {
+  const s = server()
+  await start(page, baseURL, `/map?at=${m14}`, desktop, s)
+  await press(page, 't')
+  await box(page).fill('How is it going?')
+  s.on = (_p, r) => r.fulfill({ status: 403, json: { error: 'only owners may write' } })
+  await send(page).click()
+  await expect(panel(page)).toContainText('You may not chat on this project.')
+  await expect(box(page)).toHaveValue('How is it going?')
+  s.on = (_p, r) => r.abort()
+  await send(page).click()
+  await expect(panel(page)).toContainText('it arrives only once')
+  s.on = null
+  await send(page).click()
+  await expect(box(page)).toHaveValue('')
+  const keys = s.posts.map((p) => (p.body as { clientKey: string }).clientKey)
+  expect(new Set(keys).size).toBe(1)
+})
+
+test('a comment without an answer: the thread loads again, and the panel asks to look first', async ({ page, baseURL }) => {
+  const s = server()
+  await start(page, baseURL, `/map?at=${id(282)}`, desktop, s)
+  await press(page, 't')
+  await box(page).fill('Use the retry helper')
+  let reads = 0
+  page.on('request', (r) => void (r.url().endsWith(`${task282}/thread`) && reads++))
+  s.on = (_p, r) => r.fulfill({ status: 502, json: { error: 'bad gateway' } })
+  await send(page).click()
+  await expect(panel(page).locator('[data-map-unsure]')).toContainText('before you send it again')
+  await expect(box(page)).toHaveValue('Use the retry helper')
+  await expect.poll(() => reads).toBeGreaterThan(0)
+  expect(s.posts).toHaveLength(1)
+})
+
+test('without the grants the panel shows and says why nothing can be sent', async ({ page, baseURL }) => {
+  const none = { ...paymentsMilestone.permissions!, chat: false, steer: false }
+  const s = server(milestoneAs(none))
+  await start(page, baseURL, `/map?at=${m14}`, desktop, s, snapshot({ [m14]: [item({ kind: 'proposal', proposalID: 7 })] }))
+  await page.getByRole('button', { name: '1 needs you' }).click()
+  await expect(panel(page)).toContainText("Only the milestone's owners can accept or reject.")
+  await expect(panel(page)).toContainText("only the milestone's owners can message the pilot")
+  await expect(panel(page).getByRole('button', { name: 'Accept' })).toHaveCount(0)
+  await expect(box(page)).toHaveCount(0)
+})
+
+test('Desk chat off is said as such, and a steerer writes a /pilot comment', async ({ page, baseURL }) => {
+  const s = server(milestoneAs({ ...paymentsMilestone.permissions!, chat: false, steer: false }))
+  s.gets[shop] = { ...(await import('./fixtures/stream')).shopDetail, chatOff: true }
+  await start(page, baseURL, `/map?at=${m14}`, desktop, s, snapshot({}))
+  await press(page, 't')
+  await expect(panel(page).locator('[data-map-read-only]')).toHaveText('Desk chat is off for this project.')
+  Object.assign(s.gets, milestoneAs({ ...paymentsMilestone.permissions!, chat: false, steer: true }), { [`${shop}/milestones/14/thread`]: { parts: [{ target: 'tracking', iid: 278, webURL: 'https://gitlab.example.com/x', notes: [] }] } })
+  await page.reload()
+  await press(page, 't')
+  await expect(panel(page).locator('[data-map-line]')).toHaveText('Posts a /pilot comment on #278 in your name.')
+  await box(page).fill('How is it going?')
+  await send(page).click()
+  await expect(box(page)).toHaveValue('')
+  expect(s.posts.map((p) => p.path)).toEqual([`${shop}/milestones/14/notes`])
+})
+
+test('a milestone without a pilot says so', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${m14}`, desktop, server(milestoneAs(paymentsMilestone.permissions, { pilot: undefined })), snapshot({}))
+  await press(page, 't')
+  await expect(panel(page)).toContainText('No pilot for this milestone.')
+  await expect(box(page)).toHaveCount(0)
+})
+
+test('nobody reads messages on a project', async ({ page, baseURL }) => {
+  await start(page, baseURL, '/map?at=team-a/docs', desktop, server(), snapshot({}))
+  await press(page, 't')
+  await expect(panel(page).locator('[data-map-nobody]')).toBeVisible()
+  await expect(box(page)).toHaveCount(0)
+})
+
+test('the loose issues queue: its problem and its pilot', async ({ page, baseURL }) => {
+  const s = server({ [`${shop}/loose-issues`]: { ...loosePilot, queueTask: loosePilot.queueTask ?? 'shop-loose', take: true } })
+  await start(page, baseURL, '/map?at=team-a/shop/queue', desktop, s, snapshot({}, [queue]))
+  await page.getByRole('button', { name: '1 needs you' }).click()
+  await expect(to(page)).toContainText('Pilot of the loose issues')
+  await panel(page).getByRole('button', { name: 'Retry the job' }).dblclick()
+  await expect.poll(() => s.posts.length).toBe(1)
+  expect(s.posts[0]!.path).toBe(`${shop}/tasks/shop-loose-pilot/chat`)
+  await box(page).fill('What now?')
+  await send(page).click()
+  await expect(box(page)).toHaveValue('')
+  expect(bodies(s)[1]).toBe('What now?')
+})
+
+test('a plan: its open questions and its planner', async ({ page, baseURL }) => {
+  const plan = {
+    ...createdPlan('shop', 'loyalty', { message: 'x', title: 'Loyalty points' }),
+    phase: 'Ready',
+    decisions: [{ id: 'D1', title: 'Expiry', question: 'Do points expire?', options: ['Never', 'After a year'], recommended: 0, state: 'open', version: 1, decidedBy: 'agent', decidedAt: ago(5) }],
+    decisionsPending: 1,
+  }
+  const s = server({ [`${shop}/plans/loyalty`]: plan, [`${shop}/plans/loyalty/chat`]: { messages: [] } })
+  await start(page, baseURL, '/map?at=team-a/shop/plan-loyalty', desktop, s, snapshot({}))
+  await press(page, 't')
+  await expect(to(page)).toContainText('Planner of Loyalty points')
+  await expect(box(page)).toBeFocused()
+  await panel(page).getByRole('button', { name: 'Answer 1 question' }).click()
+  await expect(page.getByRole('dialog', { name: 'Answer 1 question' })).toContainText('Do points expire?')
+  // Escape closes the dialog only.
+  await press(page, 'Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await box(page).fill('Points never expire')
+  await panel(page).getByRole('button', { name: 'Send' }).click()
+  await expect(box(page)).toHaveValue('')
+  expect(s.posts.map((p) => p.path)).toEqual([`${shop}/plans/loyalty/chat`])
+})
+
+test('a dependency is dismissed, a lesson is a link', async ({ page, baseURL }) => {
+  const s = server()
+  const needs = [item({ kind: 'dependency', mr: 47, title: 'Update dependency react to v20', reason: 'React 20 drops the legacy context API.', milestoneIID: 0 }), item({ kind: 'lesson', title: 'A lesson to read', milestoneIID: 0 })]
+  await start(page, baseURL, '/map?at=team-a/shop', desktop, s, snapshot({ 'team-a/shop': needs }))
+  await page.getByRole('button', { name: '2 need you' }).click()
+  await expect(panel(page).getByRole('link', { name: 'A lesson to read' })).toHaveAttribute('href', /lesson/)
+  await panel(page).getByRole('button', { name: 'Dismiss Renovate !47' }).click()
+  await expect.poll(() => s.posts.map((p) => p.path)).toEqual([`${shop}/dependencies/47/dismiss`])
+})
+
+test('on a phone "Next: N need you" stays in the sheet, and Back closes it', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${m14}`, { width: 375, height: 812 }, server(), snapshot({ [id(281)]: [question], [id(284)]: [item({ kind: 'problem', issueIID: 284, hold: true })] }))
+  await covers(page, m14)
+  await press(page, 't')
+  await press(page, 'Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByRole('button', { name: '2 need you' }).click()
+  await shows(page, id(281))
+  await change(page, { cards: [{ ...map.cards.find((c) => c.id === id(281))!, needs: undefined }] })
+  await panel(page).getByRole('button', { name: 'Next: 1 needs you' }).click()
+  await shows(page, id(284))
+  await expect.poll(() => at(page)).toBe(id(284))
+  await page.goBack()
+  await expect(panel(page)).toHaveCount(0)
+  await expect.poll(() => at(page)).toBe(id(284))
+  await page.goBack()
+  await expect.poll(() => at(page)).toBe(m14)
+})

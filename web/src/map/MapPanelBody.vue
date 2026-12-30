@@ -1,0 +1,279 @@
+<script setup lang="ts">
+// What the live map's panel shows of a card (docs/specs/desk-live-map.spec.md,
+// decisions 11 to 15): its name and state, what needs an owner, and the text
+// box with its conversation. The panel follows the card in view, but stays with
+// its own while it has the focus or a text, and then offers to switch. A card
+// that is gone keeps its place here until then.
+import UButton from '@nuxt/ui/components/Button.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { answerHost } from '../answerHost'
+import { getLooseIssues, getMilestone, getPlan, getProject, getTask } from '../client'
+import type { Tone } from '../format'
+import type { MapCard, MapLink, PromptView } from '../generated/views'
+import { useResource } from '../live'
+import { describe } from './describe'
+import { hasDraft, moveDraft, openBox } from './drafts'
+import MapNeeds from './MapNeeds.vue'
+import MapTalk from './MapTalk.vue'
+import { loads } from './needs'
+import { chatOffText, follow, nextReader, readersOf, subjectOf, type Reader, type Subject } from './readers'
+
+const props = defineProps<{
+  cards: MapCard[]
+  links: MapLink[]
+  now: number
+  // view is the card in view; opened the card the panel was last opened on,
+  // with where the focus goes.
+  view: string | null
+  opened: { id: string | null; focus: '' | 'panel' | 'box' }
+  // others is how many things need the owner on the other cards.
+  others: (id: string | null) => number
+  // back is the address the connection to GitLab returns to; connectFailure why the
+  // last one did not work.
+  back: (id: string | null) => string
+  connectFailure: string
+}>()
+// held: the panel has the focus or a text, so the camera keeps still.
+const emit = defineEmits<{ close: []; next: [id: string | null]; go: [id: string]; held: [held: boolean]; shown: [id: string | null] }>()
+
+const byID = computed(() => new Map(props.cards.map((c) => [c.id, c])))
+const get = (id: string) => byID.value.get(id)
+const shown = ref(props.opened.id)
+const subject = shallowRef<Subject | null>(null)
+watch(
+  [shown, byID, () => props.links],
+  ([id]) => {
+    const c = id ? get(id) : undefined
+    if (c) subject.value = subjectOf(c, get, props.links)
+    else if (!id) subject.value = null
+  },
+  { immediate: true, flush: 'sync' },
+)
+const card = computed(() => subject.value?.card ?? null)
+const gone = computed(() => !!shown.value && !!card.value && !get(shown.value))
+const text = computed(() => card.value && describe(card.value, props.now))
+const needs = computed(() => (gone.value ? [] : (card.value?.needs ?? [])))
+
+// Who reads the box.
+const reader = shallowRef<Reader | null>(null)
+const picked = ref('')
+const running = (task: string) => props.cards.some((c) => c.agentInfo?.role === 'implement' && c.agentInfo.task === task)
+const readers = computed(() => readersOf(subject.value, running, hasDraft))
+const box = computed(() => (reader.value ? openBox(reader.value.id) : null))
+const writing = computed(() => !!box.value && (!!box.value.text.trim() || box.value.sending))
+
+// Where the focus is: a click elsewhere moves it for a moment, so it is looked
+// at a little later. The menu of To: lies outside the panel.
+const root = useTemplateRef<HTMLElement>('root')
+const focus = ref<'' | 'panel' | 'box'>('')
+const menu = ref(false)
+let soon: number | undefined
+function look() {
+  const on = document.activeElement
+  focus.value = !on || !root.value?.contains(on) ? '' : on.closest('[data-map-box]') ? 'box' : 'panel'
+}
+function onFocus() {
+  window.clearTimeout(soon)
+  look()
+}
+function onBlur() {
+  window.clearTimeout(soon)
+  soon = window.setTimeout(look, 200)
+}
+
+// The answers one writes to questions are kept like the text of the box.
+const answers = shallowReactive(new Set<string>())
+const chatOff = ref(false)
+provide(answerHost, {
+  draft: (p: PromptView) => {
+    const id = `answer:${p.target.namespace}/${p.target.task}/${p.id}`
+    answers.add(id)
+    return openBox(id)
+  },
+  closed: () => (chatOff.value ? `${chatOffText} Answer in GitLab.` : ''),
+})
+
+const held = computed(() => !!focus.value || menu.value || writing.value || (!!needs.value.length && [...answers].some(hasDraft)))
+watch(held, (v) => emit('held', v), { immediate: true })
+onBeforeUnmount(() => {
+  window.clearTimeout(soon)
+  emit('held', false)
+})
+
+function turnTo(id: string | null) {
+  if (id === shown.value) return
+  shown.value = id
+  picked.value = ''
+  reader.value = null
+  answers.clear()
+}
+// An answered button is gone without a word about the focus it had.
+watch(() => props.view, look, { flush: 'sync' })
+const place = computed(() => follow(shown.value, props.view, held.value))
+watch(place, (p) => turnTo(p.card), { immediate: true })
+watch(
+  [readers, () => writing.value || focus.value === 'box', picked],
+  ([list, holds]) => (reader.value = nextReader(list, reader.value, { held: holds, picked: picked.value, drafted: hasDraft })),
+  { immediate: true, flush: 'sync' },
+)
+watch(shown, (id) => emit('shown', id), { immediate: true })
+const choices = computed(() => (reader.value && !readers.value.some((r) => r.id === reader.value!.id) ? [...readers.value, reader.value] : readers.value))
+function pick(id: string) {
+  const to = choices.value.find((r) => r.id === id)
+  if (!to || !reader.value) return
+  moveDraft(reader.value.id, id)
+  picked.value = id
+  reader.value = to
+}
+
+// What the buttons and the box need to know loads when the panel shows it.
+const from = computed(() => loads(needs.value))
+const project = computed(() => card.value && ([card.value.namespace, card.value.project] as const))
+const milestoneIID = computed(() => (reader.value?.kind === 'pilot' ? reader.value.milestoneIID : from.value.milestone) || 0)
+const milestone = useResource(
+  () => (project.value && milestoneIID.value ? ([...project.value, milestoneIID.value] as const) : null),
+  ([namespace, name, iid]) => getMilestone(namespace, name, iid),
+  ['project', 'task'],
+)
+const loose = useResource(
+  () => (project.value && (reader.value?.kind === 'queue' || from.value.queue) ? project.value : null),
+  ([namespace, name]) => getLooseIssues(namespace, name),
+  ['task'],
+)
+const plan = useResource(
+  () => (project.value && subject.value?.plan ? ([...project.value, subject.value.plan.name] as const) : null),
+  ([namespace, name, id]) => getPlan(namespace, name, id),
+  ['plan'],
+)
+const task = useResource(
+  () => (project.value && reader.value?.kind === 'agent' ? ([...project.value, reader.value.task!] as const) : null),
+  ([namespace, name, id]) => getTask(namespace, name, id),
+  ['task'],
+)
+// Only the project says whether the chat is off for everybody.
+const detail = useResource(
+  () => (project.value && ((milestone.data.value && !milestone.data.value.permissions?.chat) || (loose.data.value && !loose.data.value.take)) ? project.value : null),
+  ([namespace, name]) => getProject(namespace, name),
+  ['project'],
+)
+watch(detail.data, (d) => (chatOff.value = !!d?.chatOff))
+const views = computed(() => ({ milestone: milestone.data.value, loose: loose.data.value, plan: plan.data.value, task: task.data.value, chatOff: chatOff.value }))
+// lost: a page did not load at all; an older answer stays while a new one fails.
+const lost = (r: { data: { value: unknown }; error: { value: string | null }; notFound: { value: boolean } }) => !r.data.value && (!!r.error.value || r.notFound.value)
+const failure = computed(() => {
+  const r = [milestone, loose, plan, task].find(lost)
+  return r && (r.error.value ? `This could not be loaded: ${r.error.value}` : 'This is not there any more.')
+})
+const needsLost = computed(() => (!!from.value.milestone && lost(milestone)) || (from.value.queue && lost(loose)))
+
+// The focus on opening: the title, and from there the box once it is there.
+const title = useTemplateRef<HTMLElement>('title')
+const wants = ref(false)
+async function arrive() {
+  const to = props.opened.focus
+  if (!to) return
+  wants.value = to === 'box' && !!reader.value
+  await nextTick()
+  if (focus.value !== 'box') title.value?.focus({ preventScroll: true })
+}
+watch(
+  () => props.opened,
+  (o) => {
+    turnTo(o.id)
+    void arrive()
+  },
+)
+onMounted(arrive)
+
+// Orange is for what needs the owner, as on the map.
+const dot: Record<Tone, string> = {
+  neutral: 'bg-(--tone-neutral-fg)',
+  muted: 'bg-(--tone-muted-fg)',
+  info: 'bg-(--tone-info-fg)',
+  progress: 'bg-(--tone-progress-fg)',
+  success: 'bg-(--tone-success-fg)',
+  warning: 'bg-(--tone-warning-fg)',
+  danger: 'bg-(--tone-danger-fg)',
+}
+const nameOf = (id: string) => {
+  const c = get(id)
+  const t = c && describe(c, props.now)
+  return t ? (t.kind === 'Agent' || !t.ref ? t.title : t.ref) : 'the card in view'
+}
+</script>
+
+<template>
+  <div ref="root" class="map-panel flex min-h-0 min-w-0 flex-1 flex-col" data-map-panel :data-map-panel-card="shown ?? ''" @focusin="onFocus" @focusout="onBlur">
+    <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2">
+      <div class="grid min-w-0 flex-1 gap-1">
+        <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-(--text-2)" data-map-panel-state>
+          <span class="size-2 shrink-0 rounded-full" :class="needs.length ? 'bg-(--accent-2)' : dot[text.tone]" aria-hidden="true" />
+          <span>{{ text.word }}</span><span aria-hidden="true">·</span><span>{{ text.kind }}</span><span v-if="text.ref" class="font-mono">{{ text.ref }}</span>
+        </p>
+        <h2 ref="title" tabindex="-1" class="m-0 line-clamp-3 text-base font-medium wrap-anywhere focus:outline-none">{{ text?.title || 'The whole map' }}</h2>
+      </div>
+      <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" class="max-tablet:min-w-11 max-tablet:justify-center" data-map-panel-close @click="emit('close')" />
+    </header>
+
+    <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-3 text-meta" data-scroll="panel">
+      <p v-if="gone" class="m-0 text-(--text-2)" role="status" data-map-gone>{{ card?.kind === 'agent' ? 'This run has ended.' : 'This card has left the map.' }}{{ writing ? ' Your text stays here.' : '' }}</p>
+      <div v-if="place.offer" class="flex flex-wrap items-center gap-2" data-map-switch>
+        <span class="min-w-0 flex-1 text-(--text-2)">The map has moved on.</span>
+        <UButton color="neutral" variant="outline" size="sm" class="max-w-full" :ui="{ label: 'truncate' }" :label="`Switch to ${nameOf(place.offer)}`" @click="emit('go', place.offer)" />
+      </div>
+      <p v-if="failure" class="m-0 text-(--tone-danger-fg)" role="alert">{{ failure }}</p>
+
+      <MapNeeds
+        v-if="card && !gone"
+        :key="card.id"
+        :card="card"
+        :needs="needs"
+        :milestone="milestone.data.value"
+        :loose="loose.data.value"
+        :plan="plan.data.value"
+        :failed="needsLost"
+        :chat-off="chatOff"
+        :now="now"
+        :others="others(shown)"
+        @next="emit('next', shown)"
+        @reload="loose.reload"
+        @plan="plan.reload"
+      />
+
+      <MapTalk
+        v-if="reader && box"
+        :key="reader.id"
+        :reader="reader"
+        :choices="choices"
+        :box="box"
+        :views="views"
+        :back="back(shown)"
+        :failure="connectFailure"
+        :wants="wants"
+        @pick="pick"
+        @menu="(v) => (menu = v)"
+        @focused="wants = false"
+      />
+      <p v-else-if="!card" class="m-0 text-(--text-2)">Go to a milestone, an issue, an agent or a plan to write to who works on it.</p>
+      <p v-else-if="!needs.length" class="m-0 text-(--text-2)" data-map-nobody>Nobody reads messages here. Go to a milestone, an issue or a plan.</p>
+    </div>
+  </div>
+</template>
+
+<!-- Scoped: they load with the panel, not with the initial stylesheet. -->
+<style scoped>
+@media (max-width: 759.98px) {
+  .map-panel :deep(button),
+  .map-panel :deep(a[data-slot='base']) {
+    min-height: 44px;
+  }
+}
+/* The box and the cards bring paddings for a page; the panel has its own. */
+.map-panel :deep(.composer.chat) {
+  margin: 0;
+  padding: 0;
+}
+.map-panel :deep([data-pause-card]) {
+  margin-top: 0;
+}
+</style>

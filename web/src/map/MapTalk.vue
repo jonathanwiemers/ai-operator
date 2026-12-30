@@ -1,0 +1,220 @@
+<script setup lang="ts">
+// The text box of the live map's panel (docs/specs/desk-live-map.spec.md, "Who
+// reads the text box"): To: always says who reads it, the line under the box
+// what Send does, and the conversation of that reader follows. readers.ts
+// decides who and how; drafts.ts keeps the text, one per reader.
+import UAlert from '@nuxt/ui/components/Alert.vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import UEmpty from '@nuxt/ui/components/Empty.vue'
+import USelect from '@nuxt/ui/components/Select.vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { chatPostError } from '../api'
+import type { PlanUploads } from '../attachments'
+import { alertColor } from '../badgeTone'
+import { ApiError, getMilestoneThread, getTaskThread, LoginRequiredError, NotFoundError, postMilestoneNote, postTaskChat, postTaskNote } from '../client'
+import Composer from '../components/Composer.vue'
+import ExtLink from '../components/ExtLink.vue'
+import NoteThread from '../components/NoteThread.vue'
+import PlanChat from '../components/PlanChat.vue'
+import { connectURL } from '../connectGitLab'
+import { errorMessage } from '../format'
+import type { LooseIssues, MilestoneView, PlanView, TaskResponse } from '../generated/views'
+import { useGitLabThread, useThreadPart } from '../gitlabThread'
+import { noteNotice } from '../noteNotice'
+import DeskChat from '../ui/DeskChat.vue'
+import { announce } from '../ui/useAnnounce'
+import { sendBox, type Box } from './drafts'
+import MapPilotChat from './MapPilotChat.vue'
+import { wayTo, type Reader } from './readers'
+
+const props = defineProps<{
+  reader: Reader
+  choices: Reader[]
+  box: Box
+  views: { milestone: MilestoneView | null; loose: LooseIssues | null; plan: PlanView | null; task: TaskResponse | null; chatOff: boolean }
+  // back: where the connection to GitLab returns to; failure: why it failed.
+  back: string
+  failure: string
+  // wants: the box takes the focus once it is there.
+  wants: boolean
+}>()
+const emit = defineEmits<{ pick: [id: string]; menu: [open: boolean]; focused: [] }>()
+
+const at = computed(() => ({ namespace: props.reader.namespace, name: props.reader.project }))
+
+// The comments the reader reads: an issue's, or the milestone's tracking issue.
+const { status, parts, error, load } = useGitLabThread(
+  () => {
+    const { reader, views } = props
+    const { namespace, name } = at.value
+    if (reader.kind === 'agent') return () => getTaskThread(namespace, name, reader.task!)
+    const may = views.milestone?.permissions
+    if (reader.kind === 'pilot' && may?.steer && !may.chat) return () => getMilestoneThread(namespace, name, reader.milestoneIID!)
+    return null
+  },
+  () => [props.views.milestone, props.views.task],
+)
+
+// about: the message starts with the issue's number, until one takes it away.
+const about = ref(true)
+const agent = computed(() => props.reader.kind === 'agent')
+const prefix = computed(() => (about.value && props.reader.issue && !agent.value ? `#${props.reader.issue}: ` : ''))
+const way = computed(() => wayTo({ ...props.reader, issue: agent.value || about.value ? props.reader.issue : undefined }, { ...props.views, gitlab: status.value }))
+const part = computed(() => parts.value.find((p) => p.target === way.value.target))
+const { messages, noteOf } = useThreadPart(() => part.value, () => status.value)
+
+const items = computed(() => props.choices.map((r) => ({ value: r.id, label: r.ended ? `${r.label} (ended)` : r.label })))
+const toID = useId()
+const placeholder = computed(() => (way.value.how === 'chat' ? 'Message the pilot…' : way.value.target === 'tracking' ? 'Message the pilot on GitLab…' : `Comment on #${props.reader.issue}…`))
+
+// refused: the server answered, so nothing was posted.
+const refused = (e: unknown) => (e instanceof ApiError && e.status < 500) || e instanceof NotFoundError || e instanceof LoginRequiredError
+const chat = useTemplateRef<InstanceType<typeof MapPilotChat>>('chat')
+// notice: what became of Desk commands the server sent instead of posting.
+const notice = ref('')
+async function send() {
+  const { reader, box } = props
+  const [{ namespace, name }, w] = [at.value, way.value]
+  if (w.off || reader.ended || box.sending) return
+  notice.value = ''
+  if (w.how === 'chat') {
+    const to = chat.value
+    to?.begin(prefix.value + box.text.trim())
+    const r = await sendBox(reader.id, {
+      send: (body, clientKey) => postTaskChat(namespace, name, w.task!, { body, clientKey, kind: 'message' }),
+      prefix: prefix.value,
+      repeatable: true,
+      refused,
+      say: (e) => (refused(e) ? chatPostError(e) : `No answer came: ${errorMessage(e)}. You can send it again, it arrives only once.`),
+    })
+    if (r) to?.sent(r.id)
+    else to?.drop()
+    return
+  }
+  const r = await sendBox(reader.id, {
+    send: (body) => (w.target === 'tracking' ? postMilestoneNote(namespace, name, reader.milestoneIID!, body) : postTaskNote(namespace, name, w.task!, 'issue', body)),
+    prefix: prefix.value,
+    repeatable: false,
+    refused,
+    say: errorMessage,
+  })
+  if (r) {
+    notice.value = noteNotice(r)
+    announce(notice.value || (w.iid ? `Comment posted on #${w.iid}` : 'Comment posted'))
+  }
+  await load()
+}
+
+// How the planner's messages show their images; as the plan's page does.
+const uploads = shallowRef<PlanUploads>()
+onMounted(async () => {
+  if (props.reader.kind !== 'planner') return
+  const { loadPlanUploads } = await import('../planUpload')
+  uploads.value = await loadPlanUploads(at.value.namespace, at.value.name, props.back)
+})
+
+const area = useTemplateRef<HTMLElement>('area')
+watch(
+  [() => props.wants, () => way.value.how],
+  async ([wants, how]) => {
+    if (!wants || how === 'loading') return
+    await nextTick()
+    const text = area.value?.querySelector('textarea')
+    text?.focus({ preventScroll: true })
+    // Only the panel scrolls to it, not the page while the sheet slides in.
+    const scroller = text?.closest('[data-scroll]')
+    const below = text && scroller ? text.getBoundingClientRect().bottom + 96 - scroller.getBoundingClientRect().bottom : 0
+    if (below > 0) scroller!.scrollTop += below
+    emit('focused')
+  },
+  { immediate: true, flush: 'post' },
+)
+</script>
+
+<template>
+  <section class="grid min-w-0 gap-2" aria-label="Write" data-map-talk>
+    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-map-to>
+      <span :id="toID" class="text-(--text-2)">To:</span>
+      <USelect
+        v-if="items.length > 1"
+        :model-value="reader.id"
+        :items="items"
+        color="neutral"
+        size="sm"
+        :aria-labelledby="toID"
+        class="max-w-full min-w-0 max-tablet:min-h-11"
+        :ui="{ content: 'z-50', item: 'max-tablet:min-h-11' }"
+        @update:model-value="(id) => emit('pick', String(id))"
+        @update:open="(v) => emit('menu', v)"
+      />
+      <span v-else class="min-w-0 font-medium wrap-anywhere">{{ reader.label }}</span>
+      <UButton v-if="prefix && way.how !== 'none'" color="neutral" variant="soft" size="xs" trailing-icon="i-lucide-x" :aria-label="`About #${reader.issue}: leave the number out`" data-map-about @click="about = false">About <span class="font-mono">#{{ reader.issue }}</span></UButton>
+    </div>
+
+    <UAlert v-if="failure" :color="alertColor('warning')" variant="subtle" :description="failure" role="alert" data-map-connect-failed />
+    <UAlert v-if="reader.ended" :color="alertColor('warning')" variant="subtle" role="status" data-map-ended :description="`The run on ${reader.issue ? `#${reader.issue}` : 'this issue'} has ended, so nobody would read this. Your text stays: pick another reader to send it.`" />
+    <UAlert v-if="box.unsure" :color="alertColor('warning')" variant="subtle" role="alert" data-map-unsure description="No answer came from GitLab. Look below whether your comment is there before you send it again." />
+
+    <p v-if="way.how === 'loading'" class="m-0 text-(--text-2)">Loading…</p>
+    <UEmpty v-else-if="way.title" icon="i-lucide-bot" :title="way.title" :description="way.line" variant="naked" size="sm" />
+    <p v-else-if="way.how === 'none'" class="m-0 text-(--text-2)" data-map-read-only>{{ way.line }}</p>
+    <div ref="area" data-map-box class="min-w-0">
+      <Composer
+        v-if="way.how === 'chat' || way.how === 'comment'"
+        v-model="box.text"
+        mode="chat"
+        :placeholder="placeholder"
+        hint="Enter+Ctrl/Cmd to send"
+        :busy="box.sending"
+        :disabled="box.sending"
+        :off="reader.ended"
+        :error="box.error"
+        :connect-url="way.connect && status ? connectURL(status.login ?? '', back) : ''"
+        @send="send"
+      />
+      <PlanChat
+        v-else-if="way.how === 'plan' && views.plan"
+        v-bind="at"
+        class="plan"
+        :plan="views.plan.name"
+        :can-post="views.plan.permissions.steer"
+        :phase="views.plan.phase"
+        :spend-u-s-d="views.plan.spendUSD"
+        :budget-u-s-d="views.plan.budgetUSD"
+        :decisions="views.plan.decisions"
+        :drafts="views.plan.drafts"
+        :uploads="uploads"
+        :box="box"
+        :line="way.line"
+      />
+    </div>
+    <p v-if="way.how === 'chat' || way.how === 'comment'" class="m-0 text-xs text-(--text-2)" data-map-line>{{ way.line }}</p>
+    <p v-if="notice" class="m-0 text-(--text-2)" role="status">{{ notice }}</p>
+
+    <MapPilotChat
+      v-if="way.how === 'chat'"
+      :key="way.task"
+      ref="chat"
+      v-bind="at"
+      :task="way.task!"
+      :label="reader.kind === 'queue' ? 'Conversation with the pilot of the loose issues' : 'Conversation with the pilot'"
+      :busy="box.sending"
+      :prompts="(reader.kind === 'queue' ? views.loose?.prompts : views.milestone?.prompts) ?? []"
+    />
+    <template v-else-if="way.how === 'comment' && status?.connected">
+      <p v-if="error" class="m-0 text-(--tone-danger-fg)" role="alert">The comments could not be loaded: {{ error }}</p>
+      <p v-if="part" class="m-0 text-xs"><ExtLink :href="part.webURL">Comments on <span class="font-mono">#{{ part.iid }}</span></ExtLink></p>
+      <DeskChat no-prompt :label="part ? `Comments on #${part.iid}` : 'Comments'" :messages="messages" :empty="part?.notes === null ? 'These comments could not be read with your account.' : 'No comments yet.'">
+        <template #content="{ message }"><NoteThread v-if="noteOf(message.id)" :notes="[noteOf(message.id)!]" /></template>
+      </DeskChat>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.plan {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+</style>

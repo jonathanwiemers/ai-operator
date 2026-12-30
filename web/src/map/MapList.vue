@@ -2,8 +2,9 @@
 // The live map as a nested list: the same cards, for a screen reader, the
 // keyboard and small screens. A project's milestones and plans come under it,
 // their issues, agents and merge requests under them. Each row links to the
-// card's page, else to GitLab.
+// card's page, else to GitLab, and Talk opens the panel on it.
 import { computed } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import Badge from '../components/Badge.vue'
 import ExtLink from '../components/ExtLink.vue'
 import type { MapCard } from '../generated/views'
@@ -11,6 +12,7 @@ import { inboxRoute } from '../inboxRoute'
 import { describe, pageOf } from './describe'
 
 const props = defineProps<{ cards: MapCard[]; now: number; parent?: string }>()
+const emit = defineEmits<{ act: [id: string, keys: boolean] }>()
 const quiet = (c: MapCard) => (c.kind === 'project' && c.state === 'idle' ? 1 : 0)
 const rows = computed(() =>
   props.cards
@@ -32,8 +34,9 @@ const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
         <span v-else :class="title">{{ r.text.title }}</span>
         <span class="text-meta text-(--text-2) [overflow-wrap:anywhere]">{{ r.text.line }}</span>
         <RouterLink v-for="n in r.card.needs" :key="n.key" :to="inboxRoute(n)" class="inline-flex min-h-6 items-center text-meta font-semibold text-(--tone-warning-fg)">Needs you: {{ n.title || r.text.title }}</RouterLink>
+        <UButton color="neutral" variant="ghost" size="xs" icon="i-lucide-message-square" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :aria-label="`Talk: ${[r.text.ref, r.text.title].filter(Boolean).join(' ')}`" data-map-row-talk @click="emit('act', r.card.id, !$event.detail)" />
       </div>
-      <MapList v-if="r.more" :cards="cards" :now="now" :parent="r.card.id" />
+      <MapList v-if="r.more" :cards="cards" :now="now" :parent="r.card.id" @act="(id, keys) => emit('act', id, keys)" />
     </li>
   </ul>
 </template>

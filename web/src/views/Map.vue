@@ -1,16 +1,17 @@
 <script setup lang="ts">
 // /map: everything that runs, on one map one zooms into
 // (docs/specs/desk-live-map.spec.md). The address names the card in view
-// (?at=<id>), or the list (?view=list). It shows and links; one acts on the
-// pages behind the cards.
+// (?at=<id>), or the list (?view=list). What needs the owner and the people who
+// read a message are in the panel beside it (MapPanel).
 import UBreadcrumb from '@nuxt/ui/components/Breadcrumb.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import Badge from '../components/Badge.vue'
+import { connectError } from '../connectGitLab'
 import { useNow } from '../live'
 import { connections, describe, pageOf } from '../map/describe'
 import { rem } from '../map/face'
@@ -23,6 +24,8 @@ import { textEntry } from '../textEntry'
 import MapCanvas from '../ui/MapCanvas.vue'
 import { sheetOpen, useBackClose } from '../ui/useBackClose'
 
+const MapPanel = defineAsyncComponent(() => import('../map/MapPanel.vue'))
+const MapPanelBody = defineAsyncComponent(() => import('../map/MapPanelBody.vue'))
 const MapFind = defineAsyncComponent(() => import('../map/MapFind.vue'))
 
 const route = useRoute()
@@ -66,6 +69,7 @@ const layout = shallowRef(emptyLayout())
 function lay(held: Held | null = null) {
   if (!map.value) return
   const { w, aspect } = room()
+  const free = w - (column.value ? columnWidth : 0)
   if (aspect < 1 !== tall) {
     tall = aspect < 1
     memory = null
@@ -75,8 +79,8 @@ function lay(held: Held | null = null) {
   const opening = !memory
   if (opening) guessed = list.value
   memory ??= kept()
-  low = lowest(w, tall)
-  layout.value = place(cards.value, map.value.links, memory, aspect, opening, held, w)
+  low = lowest(free, tall)
+  layout.value = place(cards.value, map.value.links, memory, aspect, opening, held, free)
   try {
     localStorage.setItem(key(), JSON.stringify(memory))
   } catch {
@@ -98,8 +102,12 @@ function onSize() {
   const { w, aspect } = room()
   if (guessed) memory = null
   if (guessed || aspect < 1 !== tall) lay()
-  else if (lowest(w, tall) !== low) lay(heldNow())
+  else fitRows(w)
 }
+// The panel's column takes free width: the rows of a milestone may have to be
+// higher then, so that one can hit them. Nothing else is laid out for it.
+const columnWidth = 400
+const fitRows = (w = room().w) => map.value && !list.value && lowest(w - (column.value ? columnWidth : 0), tall) !== low && lay(heldNow())
 let watcher: ResizeObserver | undefined
 
 // at is the card in view; an address of a card that is gone leads to the
@@ -110,7 +118,7 @@ const card = computed(() => (at.value ? (layout.value.placed.get(at.value)?.card
 const text = computed(() => card.value && describe(card.value, now.value))
 const cardPage = computed(() => card.value && pageOf(card.value))
 const near = computed(() => (card.value ? connections(card.value.id, map.value?.links ?? [], (id) => layout.value.placed.get(id)?.card).flatMap((c) => c.cards).slice(0, 4) : []))
-const query = (id: string | null) => ({ at: id ?? undefined })
+const query = (id: string | null) => ({ view: list.value ? 'list' : undefined, at: id ?? undefined })
 const open = (id: string | null) => void (id !== asked.value && router.push({ query: query(id) }))
 // One who asks for a card that has no place yet leaves the milestone in view.
 watch(asked, (id) => {
@@ -145,9 +153,11 @@ const stops = [
   router.beforeEach(() => {
     going.value = true
   }),
-  router.afterEach((_to, _from, failure) => {
+  router.afterEach((to, _from, failure) => {
     // A newer navigation ended this one, and is still on its way.
-    if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) going.value = false
+    if (isNavigationFailure(failure, NavigationFailureType.cancelled)) return
+    going.value = false
+    if (opening.value && (to.query.at ?? null) !== opening.value.id) opening.value = null
   }),
   router.onError(() => {
     going.value = false
@@ -172,12 +182,88 @@ const waiting = computed(() => {
 })
 const needsCount = computed(() => waiting.value.reduce((n, c) => n + (c.needs?.length ?? 0), 0))
 const needsWord = computed(() => (needsCount.value ? `${needsCount.value} ${needsCount.value === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'))
-function nextNeed() {
-  const i = waiting.value.findIndex((c) => c.id === at.value)
+function nextNeed(from: string | null, focus: Focus) {
+  const i = waiting.value.findIndex((c) => c.id === from)
   const next = waiting.value[(i + 1) % waiting.value.length]
-  if (!next) return
-  if (canvas.value && layout.value.placed.has(next.id)) canvas.value.go(next.id)
-  else open(next.id)
+  if (next) act(next.id, focus)
+}
+const others = (id: string | null) => waiting.value.reduce((n, c) => n + (c.id === id ? 0 : (c.needs?.length ?? 0)), 0)
+
+// The panel: a column beside the map from 1180 px, else a sheet over it.
+type Focus = '' | 'panel' | 'box'
+type Opened = { id: string | null; focus: Focus }
+const wide = window.matchMedia('(min-width: 1180px)')
+const isWide = ref(wide.matches)
+const onWide = () => (isWide.value = wide.matches)
+const panel = ref(false)
+const panelUsed = ref(false)
+const opened = shallowRef<Opened>({ id: null, focus: '' })
+// inPanel is the card the panel shows; writes: one writes there.
+const inPanel = ref<string | null>(null)
+const writes = ref(false)
+const column = computed(() => panel.value && isWide.value)
+watch(column, () => fitRows())
+const sheet = computed({
+  get: () => panel.value && !isWide.value,
+  set: (v) => {
+    if (!isWide.value) panel.value = v
+  },
+})
+useBackClose(sheet, { keepOnQuery: true })
+
+// act opens the panel on a card, once the address names it: the sheet's own
+// entry for Back comes on top of that.
+const opening = shallowRef<Opened | null>(null)
+function act(id: string | null, focus: Focus) {
+  opening.value = { id, focus: focus || (isWide.value ? '' : 'panel') }
+  goTo(id)
+}
+watch([opening, asked, going], ([o]) => {
+  if (!o || going.value || o.id !== asked.value) return
+  opening.value = null
+  opened.value = o
+  panel.value = panelUsed.value = true
+})
+// goTo leads to a card. Rows of the list are no places, and the sheet has its
+// own entry, so there the address changes without a new one.
+function goTo(id: string | null) {
+  if (id === null && asked.value === null) return
+  if (list.value || sheet.value) return void (id !== asked.value && router.replace({ query: query(id) }))
+  // One new in the milestone in view has no place yet.
+  if (canvas.value && (!id || layout.value.placed.has(id))) canvas.value.go(id)
+  else open(id)
+}
+// talk: the key T and the button Talk. The panel keeps what it shows.
+function talk(id = at.value) {
+  if (panel.value) opened.value = { id: inPanel.value, focus: 'box' }
+  else act(id, 'box')
+}
+function closed() {
+  failure.value = ''
+  const id = CSS.escape(inPanel.value ?? '')
+  const to = page.value?.querySelector<HTMLElement>(list.value ? `[data-map-row="${id}"] [data-map-row-talk]` : `[data-map-card="${id}"] [data-map-link]`)
+  ;(to ?? page.value?.querySelector<HTMLElement>('[data-map-talk-button]'))?.focus({ preventScroll: !list.value })
+}
+watch(column, (v) => {
+  if (!v && !panel.value) void nextTick(closed)
+})
+
+// Connecting GitLab leaves the page and comes back to the card with talk=1, or
+// with why it failed (gitlab_error).
+const failure = ref(typeof route.query.gitlab_error === 'string' ? connectError(route.query.gitlab_error) : '')
+const back = (id: string | null) => router.resolve({ query: { ...query(id), talk: '1' } }).fullPath
+if (route.query.talk || failure.value) {
+  const stop = watch(
+    map,
+    async (m) => {
+      if (!m) return
+      await nextTick()
+      stop()
+      await router.replace({ query: query(asked.value) })
+      act(at.value, 'box')
+    },
+    { immediate: true },
+  )
 }
 
 const finding = ref(false)
@@ -185,9 +271,19 @@ const findUsed = ref(false)
 watch(finding, (v) => (findUsed.value ||= v))
 useBackClose(finding)
 function onKey(e: KeyboardEvent) {
-  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || textEntry(e.target) || (e.target as Element | null)?.closest?.('[role=dialog]')) return
+  const on = e.target as Element | null
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || textEntry(e.target) || on?.closest?.('[role=dialog],[role=menu],[role=listbox]')) return
+  if (e.key === '/') finding.value = true
+  else if (e.key === 't' || e.key === 'T') talk((list.value && on?.closest?.<HTMLElement>('[data-map-row]')?.dataset.mapRow) || at.value)
+  else return
   e.preventDefault()
-  finding.value = true
+}
+// Escape closes the panel first, wherever the focus is; the next one goes out
+// (MapCanvas).
+function onEscape(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !panel.value || (e.target as Element | null)?.closest?.('[role=dialog],[role=menu],[role=listbox]')) return
+  e.preventDefault()
+  panel.value = false
 }
 onMounted(() => {
   try {
@@ -199,25 +295,29 @@ onMounted(() => {
   watcher = new ResizeObserver(onSize)
   watcher.observe(page.value!)
   phone.addEventListener('change', onWidth)
+  wide.addEventListener('change', onWide)
   window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onEscape, true)
 })
 onBeforeUnmount(() => {
   for (const stop of stops) stop()
   window.clearTimeout(soon)
   watcher?.disconnect()
   phone.removeEventListener('change', onWidth)
+  wide.removeEventListener('change', onWide)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keydown', onEscape, true)
 })
 
 // slim: the card itself says what the sheet would repeat, or the window is
 // low. Only its links are left.
 const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || !layout.value.tall))
 // The bar on top is as high as its text needs.
-const covered = computed(() => ({ top: 4.5 * rem(), bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
+const covered = computed(() => ({ top: 4.5 * rem(), right: column.value ? columnWidth + 16 : 16, bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
 const pill = 'pointer-events-auto flex h-11 items-center rounded-lg border border-(--border-strong) bg-(--surface)'
 // On the map the header floats over the cards.
 const headerUi = computed(() => ({
-  root: ['border-0 py-0', list.value ? 'mb-3' : 'pointer-events-none absolute inset-x-3 top-3 z-20'],
+  root: ['border-0 py-0', list.value ? 'mb-3' : 'pointer-events-none absolute top-3 left-3 z-20', list.value ? '' : column.value ? 'right-103' : 'right-3'],
   wrapper: 'flex-row flex-nowrap items-center justify-start gap-2',
   title: [pill, 'shrink-0 px-3 text-base font-semibold text-(--text)'],
   links: 'flex min-w-0 flex-1 flex-nowrap items-center gap-2',
@@ -225,28 +325,31 @@ const headerUi = computed(() => ({
 </script>
 
 <template>
-  <div ref="page" class="relative" :class="list ? 'page' : 'flex max-tablet:h-[calc(100dvh-57px-var(--bottombar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'" data-map>
+  <div ref="page" class="relative" :class="list ? ['page', column && 'pe-104!'] : 'flex max-tablet:h-[calc(100dvh-57px-var(--bottombar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'" data-map>
     <UPageHeader title="Map" :ui="headerUi">
       <template #links>
-        <div v-if="trail.length && !list" :class="pill" class="min-w-0 overflow-hidden px-3 max-desktop:hidden" data-map-trail>
+        <div v-if="trail.length && !list && !column" :class="pill" class="min-w-0 overflow-hidden px-3 max-desktop:hidden" data-map-trail>
           <UBreadcrumb :items="trail" aria-label="Card in view" :ui="{ list: 'min-w-0 gap-1', link: 'text-meta', linkLabel: 'max-w-[24ch] truncate', separatorIcon: 'size-4' }" />
         </div>
         <div :class="pill" class="ms-auto shrink-0 px-0.5" role="group" aria-label="Map controls">
           <MapHealth :problems="map?.problems ?? null" :connected="connected" :now="now" />
-          <UButton color="neutral" variant="ghost" :disabled="!needsCount" :aria-label="needsWord" data-map-needs @click="nextNeed">
+          <UButton color="neutral" variant="ghost" :disabled="!needsCount" :aria-label="needsWord" data-map-needs @click="nextNeed(at, $event.detail ? '' : 'panel')">
             <span class="size-2.5 shrink-0 rounded-sm" :class="needsCount ? 'bg-(--accent-2)' : 'bg-(--border-strong)'" aria-hidden="true" />
             <span class="max-tablet:hidden">{{ needsWord }}</span>
             <span class="tablet:hidden">{{ needsCount }}</span>
           </UButton>
+          <UTooltip text="Talk (T)">
+            <UButton color="neutral" variant="ghost" icon="i-lucide-message-square" aria-label="Talk" :aria-expanded="panel" class="max-tablet:min-w-11 max-tablet:justify-center" data-map-talk-button @click="talk()" />
+          </UTooltip>
           <UTooltip text="Find (/)">
             <UButton color="neutral" variant="ghost" icon="i-lucide-search" aria-label="Find on the map" aria-haspopup="dialog" @click="finding = true" />
           </UTooltip>
           <UTooltip v-if="list" text="Show the map">
-            <UButton color="neutral" variant="ghost" icon="i-lucide-waypoints" aria-label="Show the map" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="{ query: {} }" />
+            <UButton color="neutral" variant="ghost" icon="i-lucide-waypoints" aria-label="Show the map" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="{ query: { at: asked ?? undefined } }" />
           </UTooltip>
           <template v-else>
             <UTooltip text="Show as a list">
-              <UButton color="neutral" variant="ghost" icon="i-lucide-list-tree" aria-label="Show as a list" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="{ query: { view: 'list' } }" />
+              <UButton color="neutral" variant="ghost" icon="i-lucide-list-tree" aria-label="Show as a list" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="{ query: { view: 'list', at: asked ?? undefined } }" />
             </UTooltip>
             <UTooltip text="Whole map (0)">
               <UButton color="neutral" variant="ghost" icon="i-lucide-maximize" aria-label="Whole map" @click="canvas?.go(null)" />
@@ -257,11 +360,11 @@ const headerUi = computed(() => ({
     </UPageHeader>
 
     <template v-if="list">
-      <MapList v-if="cards.length" :cards="cards" :now="now" />
+      <MapList v-if="cards.length" :cards="cards" :now="now" @act="(id, keys) => act(id, keys ? 'panel' : '')" />
       <UEmpty v-else-if="map" title="No projects" description="The map shows a project as soon as you may see one." />
     </template>
     <template v-else>
-      <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="asked" :at="at" :covered="covered" @look="look" @open="open" />
+      <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="asked" :at="at" :covered="covered" :still="writes" @look="look" @open="open" @act="(id, keys) => act(id, keys ? 'panel' : '')" />
       <UEmpty v-if="map && !cards.length" class="absolute inset-0 m-auto h-fit" title="No projects" description="The map shows a project as soon as you may see one." />
       <!-- On a phone a card never gets big enough to name the cards around it. -->
       <section v-if="isPhone && card && text" class="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-lg border-t border-(--border-strong) bg-(--surface) px-4" :class="slim ? 'flex h-15 items-center gap-2' : 'grid h-45 content-start gap-1 py-3'" aria-label="Card in view" data-map-sheet>
@@ -278,6 +381,23 @@ const headerUi = computed(() => ({
         <UButton v-if="slim && cardPage" class="ms-auto min-h-11 shrink-0" size="sm" color="neutral" variant="outline" :to="cardPage" label="Open page" />
       </section>
     </template>
+    <MapPanel v-if="panelUsed" :open="panel" :sheet="!isWide" @close="panel = false" @closed="closed">
+      <MapPanelBody
+        :cards="cards"
+        :links="map?.links ?? []"
+        :now="now"
+        :view="at"
+        :opened="opened"
+        :others="others"
+        :back="back"
+        :connect-failure="failure"
+        @close="panel = false"
+        @next="(id) => nextNeed(id, 'panel')"
+        @go="(id) => act(id, 'panel')"
+        @held="(v) => (writes = v)"
+        @shown="(id) => (inPanel = id)"
+      />
+    </MapPanel>
     <MapFind v-if="findUsed" v-model:open="finding" :cards="cards" :now="now" :fullscreen="isPhone" />
   </div>
 </template>
