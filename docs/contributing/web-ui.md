@@ -3488,6 +3488,8 @@ work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
   `MapMark`, the sign of a state. A state word that does not fit whole is left
   out and its sign stays. Where a shorter word says the same, `fitting` in
   `face.ts` picks the longest one that fits.
+  A card too low for its icon gets that sign too, and no fill unless it needs
+  you: a coloured block without a word or a sign says nothing.
 - `MapStation`: a diamond on a track.
 
 The link lies below the face, and the face lets clicks through

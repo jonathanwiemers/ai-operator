@@ -12,6 +12,6 @@ const icons: Partial<Record<Mark, string>> = { needs: 'i-lucide-hand', done: 'i-
 <template>
   <span class="grid size-[1.1em] shrink-0 place-items-center" aria-hidden="true" :data-map-mark="mark">
     <UIcon v-if="icons[mark]" :name="icons[mark]" class="size-full" />
-    <span v-else class="size-[0.62em] rounded-full" :class="mark === 'run' ? 'bg-current' : 'border-[1.5px] border-current'" />
+    <span v-else class="size-[56%] rounded-full" :class="mark === 'run' ? 'bg-current' : 'border-[1.5px] border-current'" />
   </span>
 </template>

@@ -78,8 +78,8 @@ The closer you get, the more a card shows: its icon, its title, its state, its
 facts, for an agent also its last sign of progress, and at full size its links,
 its cost and the cards it is connected to. The letters keep their size, so
 zooming in gives you more to read, not bigger text. A state without room for
-its whole word is only its sign. Far away a card is only a
-soft colour.
+its whole word is only its sign. Far away a card is only a soft colour and a
+sign.
 
 What is too small to hit is not a button: a click there opens the milestone
 around it. Open the milestone, and you can click its merged issues too. A

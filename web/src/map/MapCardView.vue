@@ -11,11 +11,12 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, type Component } from 'vue'
 import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
-import { describe, type Segment } from './describe'
+import { describe, markOf, type Segment } from './describe'
 import { closeUp, plainClick, type Room } from './face'
 import MapAgent from './MapAgent.vue'
 import MapIssue from './MapIssue.vue'
 import MapMerge from './MapMerge.vue'
+import MapMark from './MapMark.vue'
 import MapMilestone from './MapMilestone.vue'
 import MapPipeline from './MapPipeline.vue'
 import MapPlan from './MapPlan.vue'
@@ -62,6 +63,12 @@ const far = computed(() => props.form !== 'release' && (props.form === 'line' ? 
 // read than a title.
 const soft = computed(() => far.value || (props.step < 2 && (props.form === 'sheet' || props.form === 'work')))
 const round = computed(() => props.form === 'agent' || props.form === 'pipeline' || (props.form === 'pill' && !close.value))
+// tiny: too low for its icon. It gets the sign of its state, unless it only
+// waits, and but for a milestone a fill only when it needs you: a filled block
+// without a word or a sign says nothing.
+const tiny = computed(() => far.value && props.form !== 'line' && props.room.h < 15)
+const mark = computed(() => markOf(props.card, text.value.tone))
+const markColour = { needs: '', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
 const softLook = {
   neutral: 'border-(--border-strong) bg-(--surface)',
   muted: 'border-(--border) bg-(--surface) text-(--text-2)',
@@ -81,6 +88,7 @@ const look = computed(() => {
     return [dashed, 'border-(--map-needs)', solid ? 'bg-(--accent-2) text-(--on-accent-2)' : 'bg-(--surface)']
   }
   if (form === 'agent' || form === 'pipeline') return 'border-(--border-strong) bg-(--surface)'
+  if (tiny.value && form !== 'sheet') return [dashed, softLook.neutral]
   if (soft.value) return [dashed, softLook[text.value.tone]]
   return [dashed, form === 'plan' ? 'border-(--map-rest)' : 'border-(--border-strong)', 'bg-(--surface)']
 })
@@ -98,7 +106,8 @@ const corner = computed(() => (round.value ? 'rounded-full' : far.value || props
   <RouterLink v-if="!small" :to="to" class="absolute z-1 cursor-pointer outline-none!" :class="[corner, 'inset-x-[min(0px,(100%-24px)/2)] inset-y-[min(0px,(100%-24px)/2)]']" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick" />
   <article class="pointer-events-none absolute inset-0 z-2 overflow-clip [contain:strict]" :class="[form !== 'release' || close ? 'border' : '', look, corner, hot && !small && 'border-(--focus)!']" :data-step="step" :data-state="card.state" :data-form="form">
     <span v-if="edge" class="absolute inset-y-0 left-0 w-[2.5px]" :class="edge" />
-    <UIcon v-if="far && room.h >= 15" :name="needs ? 'i-lucide-hand' : text.icon" class="absolute inset-0 m-auto size-[min(1.25rem,60%)]" />
+    <MapMark v-if="tiny && mark !== 'wait'" :mark="mark" class="absolute inset-0 m-auto aspect-square h-[80%]! w-auto!" :class="markColour[mark]" />
+    <UIcon v-else-if="far && room.h >= 15" :name="needs ? 'i-lucide-hand' : text.icon" class="absolute inset-0 m-auto size-[min(1.25rem,60%)]" />
     <component :is="faces[form]" v-else-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :alone="alone" :next="next" />
   </article>
   <!-- A card that needs an owner lies in this one, which does not say so itself. -->

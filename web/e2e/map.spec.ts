@@ -529,6 +529,35 @@ for (const size of overviews) {
     }
   })
 
+  test(`a low card and a small circle have a sign, and no fill without one@${size.width}`, async ({ page, baseURL }) => {
+    let low = 0
+    for (const [id, snapshot] of [[m14, crowd(4)], ['team-a/shop-0/m1', bigMap(400)]] as const) {
+      await open(page, baseURL, '/map', size, snapshot)
+      await still(page, id)
+      for (const width of [400, 260, 185, 120, 90, 60]) {
+        await zoomOut(page, id, width)
+        const seen = await page.locator('[data-map-canvas]').evaluate((canvas, idle) => {
+          const probe = canvas.appendChild(document.createElement('i'))
+          probe.style.backgroundColor = 'var(--surface)'
+          const paper = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          const all = [...canvas.querySelectorAll<HTMLElement>('article')].filter((c) => !['line', 'release', 'sheet'].includes(c.dataset.form!))
+          const says = (c: Element) => !!c.textContent?.trim() || !!c.querySelector('[data-map-mark], svg, .iconify, [class*="i-lucide"]')
+          return {
+            low: all.filter((c) => c.getBoundingClientRect().height < 15).length,
+            blocks: all.filter((c) => !says(c) && getComputedStyle(c).backgroundColor !== paper).map((c) => c.dataset.form),
+            // One at work without a sign, a circle above all.
+            blank: all.filter((c) => !says(c) && c.dataset.state === 'running' && !(idle && c.dataset.form === 'pill')).map((c) => c.dataset.form),
+          }
+          // The projects of the big map have no run.
+        }, id !== m14)
+        expect([seen.blocks, seen.blank], `at ${width} px`).toEqual([[], []])
+        low += seen.low
+      }
+    }
+    expect(low).toBeGreaterThan(0)
+  })
+
   test(`a milestone says its name before it shows its bar@${size.width}`, async ({ page, baseURL }) => {
     await open(page, baseURL, '/map', size, crowd(4))
     await still(page, m14)
