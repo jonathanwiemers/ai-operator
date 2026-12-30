@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, toRefs, watch } from '
 import { chatPostError } from '../api'
 import { bodyTooLong, uploadAll, withAttachments, type PlanUploads } from '../attachments'
 import { getGitLabStatus, getMilestones, getPlanChat, LoginRequiredError, postPlanChat } from '../client'
+import { connectURL } from '../connectGitLab'
 import { uploadPlanFile } from '../planUpload'
 import type { MilestoneRow, PlanDraftView } from '../generated/views'
 import type { Box } from '../map/drafts'
@@ -38,9 +39,12 @@ const props = defineProps<{
   // How messages show their attachments (Plan.vue), once loaded.
   uploads?: PlanUploads
   // box keeps the text and how its send went outside this component (the live
-  // map's panel); line stands under it.
-  box?: Box
+  // map's panel), and draftKey where a failed message is; line stands under it.
+  // back is where the connection to GitLab returns to, else this address.
+  box?: Pick<Box, 'text' | 'sending' | 'error'>
+  draftKey?: string
   line?: string
+  back?: string
 }>()
 
 // The project's milestones for the % menu, loaded once when the composer
@@ -86,18 +90,20 @@ async function load() {
 }
 
 // The draft and its clientKey stay in sessionStorage until a 2xx (TaskChat).
-const at = props.box ?? reactive<Box>({ text: '', sending: false, error: '', unsure: false })
+const at = props.box ?? reactive({ text: '', sending: false, error: '' })
 const { text: body, sending, error: sendError } = toRefs(at)
 // The message's files (chips) until a post succeeds, and the link to
 // connect GitLab after an upload answered 409.
 const files = ref<File[]>([])
 const connectUrl = ref('')
-keepThroughSignIn(() => `plan-chat:${key()}`, body)
-const draftKey = () => cs.planChatDraftKey(props.namespace, props.name, props.plan)
-// Text kept through a sign-in (newer) wins over a failed send's draft.
+if (!props.box) keepThroughSignIn(() => `plan-chat:${key()}`, body)
+const draftKey = () => props.draftKey ?? cs.planChatDraftKey(props.namespace, props.name, props.plan)
+watch(body, (text) => cs.forgetDeleted(draftKey(), text))
+// Text kept through a sign-in (newer) wins over a failed send's draft; a box
+// keeps its text itself.
 function restore(switched: boolean) {
   if (switched) [messages.value, body.value, sendError.value, files.value, connectUrl.value] = [[], '', '', [], '']
-  body.value ||= cs.readChatDraft(draftKey())?.body ?? ''
+  if (!props.box) body.value ||= cs.readChatDraft(draftKey())?.body ?? ''
   void load()
 }
 
@@ -106,7 +112,7 @@ function restore(switched: boolean) {
 async function showConnect() {
   try {
     const st = await getGitLabStatus()
-    if (!st.connected && st.login) connectUrl.value = `${st.login}?return=${encodeURIComponent(window.location.pathname + window.location.search)}`
+    if (!st.connected && st.login) connectUrl.value = connectURL(st.login, props.back ?? window.location.pathname + window.location.search)
   } catch {
     // The error line already says to connect GitLab.
   }
@@ -140,8 +146,9 @@ async function onSend(s: ComposerSend) {
   if (sending.value || (!text && !attached.length)) return
   const dk = draftKey()
   const old = cs.readChatDraft(dk)
-  const clientKey = old?.kind === s.kind ? old.clientKey : crypto.randomUUID()
-  cs.writeChatDraft(dk, { body: s.body, clientKey, kind: s.kind })
+  const sends = attached.map((f) => `${f.name}:${f.size}:${f.lastModified}`).join('\n')
+  const clientKey = cs.repeatsDraft(old, s.kind, text, sends) ? old.clientKey : crypto.randomUUID()
+  cs.writeChatDraft(dk, { body: s.body, clientKey, kind: s.kind, files: sends || undefined })
   sending.value = true
   sendError.value = ''
   connectUrl.value = ''

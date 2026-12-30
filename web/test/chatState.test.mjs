@@ -4,6 +4,8 @@ import {
   agentTurnPending,
   chatAuthorLabel,
   chatDraftKey,
+  forgetDeleted,
+  repeatsDraft,
   chatPostBody,
   chatStateLabel,
   chatTurns,
@@ -232,6 +234,34 @@ test('chatDraftKey and parseChatDraft: a stored draft round-trips, anything else
   assert.equal(parseChatDraft(JSON.stringify({ ...d, clientKey: '' })), null)
   assert.equal(parseChatDraft(JSON.stringify({ ...d, kind: 'shout' })), null)
   assert.equal(parseChatDraft(JSON.stringify({ clientKey: 'k', kind: 'message' })), null)
+})
+
+test('repeatsDraft: only the same text and files take the key of the failed message', () => {
+  const d = { body: ' hi ', clientKey: 'k1', kind: 'message' }
+  assert.equal(repeatsDraft(d, 'message', 'hi'), true)
+  assert.equal(repeatsDraft(d, 'message', 'hi there'), false)
+  assert.equal(repeatsDraft(d, 'interrupt', 'hi'), false)
+  assert.equal(repeatsDraft(d, 'message', 'hi', 'a.png:1:2'), false)
+  assert.equal(repeatsDraft(parseChatDraft(JSON.stringify({ ...d, files: 'a.png:1:2' })), 'message', 'hi', 'a.png:1:2'), true)
+  assert.equal(repeatsDraft({ ...d, body: '', kind: 'interrupt' }, 'interrupt', 'Stop.'), true)
+  assert.equal(repeatsDraft(null, 'message', 'hi'), false)
+})
+
+test('forgetDeleted: a failed text one deletes is gone, a command and an empty Stop stay', () => {
+  const store = new Map()
+  globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+  try {
+    writeChatDraft('a', { body: 'hi', clientKey: 'k', kind: 'message' })
+    assert.equal(forgetDeleted('a', 'h'), false)
+    assert.equal(readChatDraft('a').body, 'hi')
+    assert.equal(forgetDeleted('a', ' '), true)
+    assert.equal(readChatDraft('a'), null)
+    writeChatDraft('a', { body: '{"cmd":"skip"}', clientKey: 'k', kind: 'command' })
+    writeChatDraft('b', { body: '', clientKey: 'k', kind: 'interrupt' })
+    assert.deepEqual([forgetDeleted('a', ''), forgetDeleted('b', ''), store.size], [false, false, 2])
+  } finally {
+    delete globalThis.sessionStorage
+  }
 })
 
 test('readChatDraft and writeChatDraft: no sessionStorage is no draft, not an error', () => {

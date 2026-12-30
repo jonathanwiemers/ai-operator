@@ -211,3 +211,49 @@ test('without a connected GitLab the attachments are chips that say to connect@1
   expect(fileGets).toEqual([])
   expect(problems).toEqual([])
 })
+
+// The server drops a second message with a key it knows: only the very same
+// message may take the key of one whose answer was lost.
+test('after a lost answer the same message keeps its key, an edited one is new, a deleted one is gone@1280', async ({ page, baseURL }) => {
+  const { problems } = await open(page, baseURL)
+  const sent: { body: string; clientKey: string }[] = []
+  let lost = true
+  await page.route(`**/api/v1${planPath}/chat`, (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    sent.push(r.request().postDataJSON())
+    return lost ? r.abort() : r.fulfill({ status: 200, json: { id: 1 } })
+  })
+  const text = composer(page).getByRole('combobox', { name: 'Message' })
+  const send = async () => {
+    const before = sent.length
+    await composer(page).getByRole('button', { name: 'Send' }).click()
+    await expect.poll(() => sent.length).toBe(before + 1)
+    await expect(text).toBeEnabled()
+  }
+  await text.fill('Points expire')
+  await send()
+  await send()
+  expect(sent[1]!.clientKey).toBe(sent[0]!.clientKey)
+  await text.fill('Points never expire')
+  await send()
+  expect(sent[2]!.clientKey).not.toBe(sent[0]!.clientKey)
+  // The same text with a file is another message, sent again it is the same.
+  await dispatch(page, 'paste', [{ name: 'image.png', type: 'image/png' }])
+  await send()
+  await send()
+  expect(sent[3]!.clientKey).not.toBe(sent[2]!.clientKey)
+  expect(sent[4]!.clientKey).toBe(sent[3]!.clientKey)
+  // A reload brings a failed text back, but not one that was deleted.
+  await page.reload()
+  await expect(text).toHaveValue('Points never expire')
+  await text.fill('')
+  await page.reload()
+  await expect(text).toBeVisible()
+  await expect(text).toHaveValue('')
+  lost = false
+  await text.fill('Points never expire')
+  await send()
+  await expect(text).toHaveValue('')
+  expect(sent[5]!.clientKey).not.toBe(sent[4]!.clientKey)
+  expect(problems).toEqual([])
+})

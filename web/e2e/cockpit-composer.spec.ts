@@ -278,3 +278,36 @@ for (const colorScheme of ['light', 'dark'] as const) {
     }
   }
 }
+
+// The server drops a second message with a key it knows: only the same text may
+// take the key of one whose answer was lost.
+test('after a lost answer the same text keeps its key, an edited one is new, a deleted one is gone@1280', async ({ page, baseURL }) => {
+  const { problems } = await open(page, baseURL, cockpitPath)
+  const sent: { body: string; clientKey: string }[] = []
+  await page.route(`**/api/v1/projects/team-a/shop/tasks/${paymentsMilestone.pilot!.task}/chat`, (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    sent.push(r.request().postDataJSON())
+    return r.abort()
+  })
+  const box = composer(page).getByRole('textbox', { name: 'Message' })
+  const send = async () => {
+    const before = sent.length
+    await box.press('ControlOrMeta+Enter')
+    await expect.poll(() => sent.length).toBe(before + 1)
+    await expect(box).toBeEnabled()
+  }
+  await box.fill('why is #919 held?')
+  await send()
+  await page.reload()
+  await expect(box).toHaveValue('why is #919 held?')
+  await send()
+  await box.fill('why is #920 held?')
+  await send()
+  expect(sent[1]!.clientKey).toBe(sent[0]!.clientKey)
+  expect(sent[2]!.clientKey).not.toBe(sent[0]!.clientKey)
+  await box.fill('')
+  await page.reload()
+  await expect(box).toBeVisible()
+  await expect(box).toHaveValue('')
+  expect(problems).toEqual([])
+})

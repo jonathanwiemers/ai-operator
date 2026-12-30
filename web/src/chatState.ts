@@ -274,6 +274,8 @@ export interface ChatDraft {
   body: string
   clientKey: string
   kind: ChatKind
+  // files names the message's attached files (a plan chat's).
+  files?: string
 }
 
 // chatDraftKey: a composer with a prefix (a problem card's) keeps its own
@@ -308,7 +310,7 @@ export function parseChatDraft(raw: string | null): ChatDraft | null {
       d.clientKey &&
       (d.kind === 'message' || d.kind === 'interrupt' || d.kind === 'command')
     ) {
-      return { body: d.body, clientKey: d.clientKey, kind: d.kind }
+      return { body: d.body, clientKey: d.clientKey, kind: d.kind, ...(typeof d.files === 'string' ? { files: d.files } : {}) }
     }
   } catch {
     /* not JSON */
@@ -333,6 +335,22 @@ export function writeChatDraft(key: string, d: ChatDraft | null): void {
   } catch {
     /* private mode / quota */
   }
+}
+
+// repeatsDraft: this send is the failed one again, with the same text and files,
+// so it takes its clientKey. The server drops a second message with a key it
+// knows, and an edited text would be lost that way.
+export function repeatsDraft(d: ChatDraft | null, kind: ChatKind, text: string, files = ''): d is ChatDraft {
+  return !!d && d.kind === kind && chatPostBody(kind, d.body) === text && (d.files ?? '') === files
+}
+
+// forgetDeleted drops a failed message once its text was deleted, so it does not
+// come back; true when it did. A command never was in the text box.
+export function forgetDeleted(key: string, text: string): boolean {
+  const d = readChatDraft(key)
+  if (text.trim() || !d?.body.trim() || d.kind === 'command') return false
+  writeChatDraft(key, null)
+  return true
 }
 
 // chatPostBody is what a send posts: the trimmed text, "Stop." for an
