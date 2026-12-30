@@ -103,9 +103,11 @@ type MapMilestoneInfo struct {
 }
 
 // MapIssueInfo is an issue. Stage is its implement task's, empty without one;
-// WaitsFor are the open issues that must be merged first.
+// WaitsFor are the open issues that must be merged first. Position is its place
+// in the order of the milestone or the queue, from 1.
 type MapIssueInfo struct {
 	State    string  `json:"state" tstype:"MilestoneIssueRow['state']"`
+	Position int     `json:"position,omitempty"`
 	Stage    Stage   `json:"stage,omitempty"`
 	Task     string  `json:"task,omitempty"`
 	Hold     string  `json:"hold,omitempty"`
@@ -415,8 +417,8 @@ func (b *mapBuilder) issues(ap *aiv1.AgentProject, st *aiv1.AgentTask, tasks []a
 			}
 		}
 	}
-	for _, r := range rows {
-		info := &MapIssueInfo{State: r.State, Task: r.Task, Hold: holds[r.IID], WaitsFor: waits[r.IID], MergedAt: r.MergedAt}
+	for i, r := range rows {
+		info := &MapIssueInfo{State: r.State, Position: i + 1, Task: r.Task, Hold: holds[r.IID], WaitsFor: waits[r.IID], MergedAt: r.MergedAt}
 		if !open[r.IID] {
 			info.MergeRequestIID = r.MergeRequestIID
 		}
@@ -465,12 +467,12 @@ func (b *mapBuilder) queue(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 	a, key := qt.Status.Autopilot, ap.Namespace+"/"+ap.Name
 	id := queueCardID(key)
 	open := 0
-	for _, it := range a.Items {
+	for i, it := range a.Items {
 		if it.State != aiv1.AutopilotItemPending && it.State != aiv1.AutopilotItemActive {
 			continue
 		}
 		open++
-		info := &MapIssueInfo{State: strings.ToLower(string(it.State))}
+		info := &MapIssueInfo{State: strings.ToLower(string(it.State)), Position: i + 1}
 		if it.Hold != nil && it.State == aiv1.AutopilotItemActive {
 			info.Hold = it.Hold.Reason
 		}

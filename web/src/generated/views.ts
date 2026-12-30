@@ -1498,10 +1498,12 @@ export interface MapMilestoneInfo {
 }
 /**
  * MapIssueInfo is an issue. Stage is its implement task's, empty without one;
- * WaitsFor are the open issues that must be merged first.
+ * WaitsFor are the open issues that must be merged first. Position is its place
+ * in the order of the milestone or the queue, from 1.
  */
 export interface MapIssueInfo {
   state: MilestoneIssueRow['state'];
+  position?: number /* int */;
   stage?: Stage;
   task?: string;
   hold?: string;

@@ -221,6 +221,19 @@ func TestMapMilestonesInQueueOrder(t *testing.T) {
 	}
 }
 
+// TestMapIssuesInPlanOrder: an issue says its place in the milestone, which is
+// the plan's order and not that of the numbers.
+func TestMapIssuesInPlanOrder(t *testing.T) {
+	st := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(9, aiv1.AutopilotItemActive), item(7, aiv1.AutopilotItemPending), item(8, aiv1.AutopilotItemPending), item(5, aiv1.AutopilotItemPending)))
+	st.Status.Plan = []aiv1.PlannedIssue{{IID: 9, Title: "Nine"}, {IID: 7, Title: "Seven"}, {IID: 8, Title: "Eight"}}
+	m := mapShop(nil, st)
+	for iid, want := range map[int64]int{9: 1, 7: 2, 8: 3, 5: 4} {
+		if got := cardOf(t, m, issueCardID(shopM12, iid)).IssueInfo.Position; got != want {
+			t.Errorf("#%d is at %d, want %d", iid, got, want)
+		}
+	}
+}
+
 func TestMapQueue(t *testing.T) {
 	queue := func(items ...aiv1.AutopilotItem) aiv1.AgentTask {
 		return aiv1.AgentTask{Namespace: "team-a", Name: "shop-queue", Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue},
