@@ -51,7 +51,7 @@ const big = computed(() => props.step > 2)
           <span v-if="step > 3 && connected.length" class="flex max-w-full flex-wrap justify-center gap-1.5" data-map-connected>
             <UButton v-for="o in connected.flatMap((c) => c.cards).slice(0, 2)" :key="o.id" class="pointer-events-auto min-h-6 max-w-60" size="xs" color="neutral" variant="soft" :icon="describe(o, now).icon" :to="{ name: 'map', query: { at: o.id } }" :label="describe(o, now).ref || o.title" @click="plainClick($event) && fly?.(o.id)" :ui="{ label: 'truncate' }" />
           </span>
-          <span class="flex gap-1.5"><MapLinks :card="card" :step="step" /></span>
+          <span class="flex gap-1.5"><MapLinks :card="card" :step="step" :room="room" /></span>
         </template>
       </template>
     </div>

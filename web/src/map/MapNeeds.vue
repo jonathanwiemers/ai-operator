@@ -74,7 +74,7 @@ const cannot = (whose: string) => (props.chatOff ? `${chatOffText} Answer in Git
 
 <template>
   <section v-if="blocks.length || waiting || questions || had" class="grid min-w-0 gap-3" aria-label="Needs you" data-map-panel-needs>
-    <h3 v-if="blocks.length || questions" class="m-0 text-xs font-medium text-(--text-2)">Needs you</h3>
+    <h3 v-if="blocks.length || questions" class="m-0 text-map-note font-medium text-(--text-2)">Needs you</h3>
     <div v-for="b in blocks" :key="b.key" class="grid min-w-0 gap-2" :data-map-need="b.key">
       <WhereItStandsNeed v-if="b.kind === 'milestone' && milestone" v-bind="at" :milestone="milestone" :need="b.need" :since="b.since" />
       <PromptCard v-else-if="b.kind === 'prompt'" :key="b.prompt.postedAt" v-bind="at" :prompt="b.prompt" unanchored />

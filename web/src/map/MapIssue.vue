@@ -47,7 +47,7 @@ const under = computed(() => lines(props.room, 32))
           <span class="min-w-0 truncate ps-0.5 text-map-note">{{ card.title }}</span>
           <span v-if="room.w >= 440 && info?.mergedAt" class="ms-auto shrink-0 text-map-note text-(--text-2)">{{ relTime(info.mergedAt, now) }}</span>
           <span v-if="mergeRequest" class="shrink-0 font-mono text-map-note text-(--text-2)" :class="!(room.w >= 440 && info?.mergedAt) && 'ms-auto'">{{ mergeRequest }}</span>
-          <span v-if="current && step > 2" class="flex shrink-0 gap-1.5"><MapLinks :card="card" :step="step" /></span>
+          <span v-if="current && step > 2" class="flex shrink-0 gap-1.5"><MapLinks :card="card" :step="step" :room="room" /></span>
         </template>
       </span>
     </template>
@@ -89,7 +89,7 @@ const under = computed(() => lines(props.room, 32))
   </MapPaper>
 
   <MapPaper v-else :id="card.id" :room="room" class="gap-y-2 py-3 ps-4 pe-3">
-    <template #header><MapHead :face="{ card, text, step }" links /></template>
+    <template #header><MapHead :face="{ card, text, step }" :links="room" /></template>
     <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
     <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]">

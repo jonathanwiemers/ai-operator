@@ -14,8 +14,8 @@ onMounted(() => props.sheet && title.value?.focus({ preventScroll: true }))
 <template>
   <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2" data-map-panel-loading>
     <div class="grid min-w-0 flex-1 gap-1">
-      <p class="m-0 text-xs" aria-hidden="true">&nbsp;</p>
-      <h2 ref="title" tabindex="-1" class="m-0 text-base font-medium focus:outline-none" role="status">Loading…</h2>
+      <p class="m-0 text-map-note" aria-hidden="true">&nbsp;</p>
+      <h2 ref="title" tabindex="-1" class="m-0 text-map-title font-medium focus:outline-none" role="status">Loading…</h2>
     </div>
     <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" @click="emit('close')" />
   </header>

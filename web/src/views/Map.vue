@@ -369,7 +369,7 @@ const headerUi = computed(() => ({
       <UEmpty v-else-if="map" title="No projects" description="The map shows a project as soon as you may see one." />
     </template>
     <template v-else>
-      <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="asked" :at="at" :covered="covered" :still="writes" @look="look" @open="open" @act="(id, keys) => act(id, keys ? 'panel' : '')" />
+      <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="asked" :at="at" :covered="covered" :still="writes" @look="look" @open="open" @act="act" />
       <UEmpty v-if="map && !cards.length" class="absolute inset-0 m-auto h-fit" title="No projects" description="The map shows a project as soon as you may see one." />
       <!-- On a phone a card never gets big enough to name the cards around it. -->
       <section v-if="isPhone && card && text" class="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-lg border-t border-(--border-strong) bg-(--surface) px-4" :class="slim ? 'flex h-15 items-center gap-2' : 'grid h-45 content-start gap-1 py-3'" aria-label="Card in view" data-map-sheet>

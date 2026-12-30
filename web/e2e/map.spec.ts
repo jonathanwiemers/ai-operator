@@ -875,7 +875,7 @@ test('with large text on a phone a long question ends in the card, and a screen 
   snapshot.cards = snapshot.cards.map((c) => (c.id === id ? { ...c, needs: [{ ...c.needs![0]!, title }] } : c))
   await open(page, baseURL, `/map?at=${id}`, { width: 375, height: 812 }, snapshot)
   await still(page, id)
-  const button = card(page, id).getByRole('link', { name: title, exact: true })
+  const button = card(page, id).getByRole('button', { name: title, exact: true })
   const [b, c] = [(await button.boundingBox())!, (await card(page, id).boundingBox())!]
   expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width)
   // The text itself is cut, with an ellipsis, inside the button.
@@ -936,11 +936,11 @@ for (const size of looks) {
       await open(page, baseURL, `/map?at=${id}`, size, snapshot)
       await covers(page, id)
       await still(page, id)
-      if (id !== m14) await expect(card(page, id).getByRole('link', { name: /Question/ })).toHaveCount(3)
+      if (id !== m14) await expect(card(page, id).getByRole('button', { name: /Question/ })).toHaveCount(3)
       // What Tab reaches lies in its card, and what does not is out of reach.
       const lost = await page.locator('[data-map-card] a, [data-map-card] button').evaluateAll((all) =>
         all.filter((e) => {
-          if (e.closest('[inert]')) return false
+          if (e.closest('[inert]') || !e.checkVisibility()) return false
           const [r, c] = [e.getBoundingClientRect(), e.closest('[data-map-card]')!.getBoundingClientRect()]
           return !e.hasAttribute('data-map-link') && (r.x > c.right - 4 || r.y > c.bottom - 4 || !r.width)
         }).map((e) => `${(e.closest('[data-map-card]') as HTMLElement).dataset.mapCard}: ${e.textContent}`),

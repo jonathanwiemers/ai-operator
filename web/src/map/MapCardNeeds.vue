@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // What a card needs from its owner, on the live map: a button each, which opens
-// the panel where one answers (MapCanvas). A long question is cut with an ellipsis; a screen reader hears
-// all of it.
+// the panel where one answers (MapCanvas). A long question is cut with an
+// ellipsis; a screen reader hears all of it.
 import UButton from '@nuxt/ui/components/Button.vue'
 import type { InboxItem } from '../generated/views'
 import { inboxReason } from '../inboxRoute'

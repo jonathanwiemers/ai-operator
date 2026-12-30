@@ -23,7 +23,7 @@ const label = computed(() => {
 
 <template>
   <MapPaper v-if="closeUp(props)" :id="card.id" :room="room" class="gap-y-2 py-3 ps-4 pe-3">
-    <template #header><MapHead :face="{ card, text, step }" links /></template>
+    <template #header><MapHead :face="{ card, text, step }" :links="room" /></template>
     <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span v-if="text.line" class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     <template #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="5" /></template>

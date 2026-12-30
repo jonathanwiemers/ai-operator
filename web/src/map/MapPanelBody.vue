@@ -253,16 +253,16 @@ const nameOf = (id: string) => {
   <div ref="root" class="map-panel flex min-h-0 min-w-0 flex-1 flex-col" data-map-panel :data-map-panel-card="shown ?? ''" @focusin="onFocus" @focusout="onBlur">
     <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2">
       <div class="grid min-w-0 flex-1 gap-1">
-        <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-(--text-2)" data-map-panel-state>
+        <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-map-note text-(--text-2)" data-map-panel-state>
           <span class="size-2 shrink-0 rounded-full" :class="needs.length ? 'bg-(--accent-2)' : dot[text.tone]" aria-hidden="true" />
           <span>{{ text.word }}</span><span aria-hidden="true">·</span><span>{{ text.kind }}</span><span v-if="text.ref" class="font-mono">{{ text.ref }}</span>
         </p>
-        <h2 ref="title" tabindex="-1" class="m-0 line-clamp-3 text-base font-medium wrap-anywhere focus:outline-none">{{ text?.title || 'The whole map' }}</h2>
+        <h2 ref="title" tabindex="-1" class="m-0 line-clamp-3 text-map-title font-medium wrap-anywhere focus:outline-none">{{ text?.title || 'The whole map' }}</h2>
       </div>
       <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" class="max-tablet:min-w-11 max-tablet:justify-center" data-map-panel-close @click="emit('close')" />
     </header>
 
-    <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-3 text-meta" data-scroll="panel">
+    <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-3 text-map" data-scroll="panel">
       <p v-if="gone" class="m-0 text-(--text-2)" role="status" data-map-gone>{{ card?.kind === 'agent' ? 'This run has ended.' : 'This card has left the map.' }}{{ writing ? ' Your text stays here.' : '' }}</p>
       <div v-if="place.offer" class="flex flex-wrap items-center gap-2" data-map-switch>
         <span class="min-w-0 flex-1 text-(--text-2)">The map has moved on.</span>
@@ -312,6 +312,12 @@ const nameOf = (id: string) => {
 
 <!-- Scoped: they load with the panel, not with the initial stylesheet. -->
 <style scoped>
+/* The type of the map, also in the cards the other pages share. */
+.map-panel {
+  --text-xs: var(--text-map);
+  --text-meta: var(--text-map);
+  --text-sm: var(--text-map-title);
+}
 @media (max-width: 759.98px) {
   .map-panel :deep(button),
   .map-panel :deep(a[data-slot='base']) {

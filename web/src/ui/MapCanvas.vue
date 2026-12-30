@@ -12,6 +12,7 @@ import { flyKey, hideCut, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
 import { holdsCards, isRound, type Layout, type Placed } from '../map/places'
 import type { MapCard, MapLink } from '../generated/views'
+import type { Focus } from '../map/panelState'
 import { textEntry } from '../textEntry'
 
 const props = defineProps<{
@@ -29,8 +30,8 @@ const props = defineProps<{
 }>()
 // look: zooming led to another card, or to the whole map, see looking().
 // open: a key or a click led there. act: the owner clicked what needs them, or
-// pressed Enter on it (keys).
-const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, keys: boolean] }>()
+// Talk, and focus says where the panel takes the focus.
+const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus] }>()
 
 const stage = useTemplateRef<HTMLElement>('stage')
 const size = ref({ w: 0, h: 0 })
@@ -314,15 +315,15 @@ function move(dx: number, dy: number) {
   notice()
 }
 // The card's link does the navigation; a click on a card that needs the owner,
-// or on the button of a need in it, also opens the panel. Enter is a click
-// without a pointer (detail 0).
+// or on a button in it that is no link, also opens the panel. Enter is a click
+// without a pointer (detail 0), and then the panel gets the focus.
 function onOpen(card: MapCard, e: MouseEvent) {
   fly(card.id)
-  if (card.needs?.length) emit('act', card.id, !e.detail)
+  if (card.needs?.length) emit('act', card.id, e.detail ? '' : 'panel')
 }
 function onPress(e: MouseEvent) {
-  const id = (e.target as Element).closest('[data-map-need-button]') && idAt(e)
-  if (id) emit('act', id, !e.detail)
+  const [button, id] = [(e.target as Element).closest('[data-map-need-button],[data-map-card-talk]'), idAt(e)]
+  if (button && id) emit('act', id, button.matches('[data-map-card-talk]') ? 'box' : e.detail ? '' : 'panel')
 }
 function go(id: string | null) {
   fly(id)
@@ -560,6 +561,8 @@ const shown = computed(() => {
   if (!v.w) return []
   // On a phone the bars above and below reach across the window.
   const [from, to] = props.layout.tall ? [v.top - 16, v.h - v.bottom + 16] : [-Infinity, Infinity]
+  // The panel's column lies over its right.
+  const side = v.right > 16 ? v.w - v.right + 16 : Infinity
   const all = order.value.flatMap((p) => {
     const id = p.card.id
     if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) return []
@@ -582,12 +585,15 @@ const shown = computed(() => {
       room,
       // What is too small to hit is no target: the card around it stands for
       // it. A card on its own keeps its link.
-      // So is one of which a bar leaves less than that.
-      small: p.inside || isRound(p.card) || p.card.kind === 'mergeRequest' ? r.w < target || r.h < target : id !== looking.value && r.h >= target && Math.min(r.y + r.h, to) - Math.max(r.y, from) < target,
-      // cut: on a phone a bar lies over its first row, or over its last one, so
-      // it shows its buttons once it is the one in view. A milestone has none
-      // at the bottom.
-      cut: v.w < 760 && id !== looking.value && (r.y < from || (!holds(id) && r.y + r.h > to)),
+      // So is one of which a bar or the column leaves less than that. In the
+      // milestone in view the focus moves the window to it.
+      small:
+        ((p.inside || isRound(p.card) || p.card.kind === 'mergeRequest') && (r.w < target || r.h < target)) ||
+        (id !== looking.value && (!p.inside || p.inside !== looking.value) && r.h >= target && (Math.min(r.y + r.h, to) - Math.max(r.y, from) < target || side - r.x < target)),
+      // cut: a bar lies over its first row, or on a phone over its last one, or
+      // the column over its right, so it shows its buttons once it is the one in
+      // view. A milestone has none at the bottom.
+      cut: id !== looking.value && (r.y < v.top - 16 || r.x + r.w > side || (v.w < 760 && !holds(id) && r.y + r.h > to)),
       style: { transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`, width: `${r.w.toFixed(1)}px`, height: `${r.h.toFixed(1)}px` },
     }
   })

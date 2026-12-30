@@ -203,7 +203,7 @@ watch(
         :back="back"
       />
     </div>
-    <p v-if="way.how === 'chat' || way.how === 'comment'" class="m-0 text-xs text-(--text-2)" data-map-line>{{ way.line }}</p>
+    <p v-if="way.how === 'chat' || way.how === 'comment'" class="m-0 text-map-note text-(--text-2)" data-map-line>{{ way.line }}</p>
     <p v-if="notice" class="m-0 text-(--text-2)" role="status">{{ notice }}</p>
 
     <MapPilotChat
@@ -218,7 +218,7 @@ watch(
     />
     <template v-else-if="way.how === 'comment' && status?.connected">
       <p v-if="error" class="m-0 text-(--tone-danger-fg)" role="alert">The comments could not be loaded: {{ error }}</p>
-      <p v-if="part" class="m-0 text-xs"><ExtLink :href="part.webURL">Comments on <span class="font-mono">#{{ part.iid }}</span></ExtLink></p>
+      <p v-if="part" class="m-0 text-map-note"><ExtLink :href="part.webURL">Comments on <span class="font-mono">#{{ part.iid }}</span></ExtLink></p>
       <DeskChat no-prompt :label="part ? `Comments on #${part.iid}` : 'Comments'" :messages="messages" :empty="part?.notes === null ? 'These comments could not be read with your account.' : 'No comments yet.'">
         <template #content="{ message }"><NoteThread v-if="noteOf(message.id)" :notes="[noteOf(message.id)!]" /></template>
       </DeskChat>
