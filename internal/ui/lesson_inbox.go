@@ -15,16 +15,25 @@ const lessonInboxTimeout = 3 * time.Second
 // nil without one, and when it does not answer in time the error is logged,
 // so the Inbox still has its other items.
 func (s *Server) lessonItems(ctx context.Context, projects map[string]*aiv1.AgentProject) []InboxItem {
+	items, err := s.readLessonItems(ctx, projects)
+	if err != nil {
+		s.log.Error(err, "cannot read the open lessons for the Inbox")
+	}
+	return items
+}
+
+// readLessonItems is lessonItems for a caller that keeps what it had when the
+// database fails.
+func (s *Server) readLessonItems(ctx context.Context, projects map[string]*aiv1.AgentProject) ([]InboxItem, error) {
 	st := s.lessonStore()
 	if st == nil {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, lessonInboxTimeout)
 	defer cancel()
 	lessons, err := st.OpenLessons(ctx, projectKeys(projects))
 	if err != nil {
-		s.log.Error(err, "cannot read the open lessons for the Inbox")
-		return nil
+		return nil, err
 	}
 	var items []InboxItem
 	for _, l := range lessons {
@@ -33,5 +42,5 @@ func (s *Server) lessonItems(ctx context.Context, projects map[string]*aiv1.Agen
 		it.Key, it.Notify = inboxKey(it), notifyCategory(it)
 		items = append(items, it)
 	}
-	return items
+	return items, nil
 }

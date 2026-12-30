@@ -118,6 +118,7 @@ packages:
       - loose.go
       - loose_state.go
       - loose_tries.go
+      - map.go
       - metrics.go
       - metrics_cases.go
       - metrics_code.go

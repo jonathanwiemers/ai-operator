@@ -125,7 +125,7 @@ permission.
 *Find*, *List*, and *Whole map*.
 
 - **Health** is one word with its reasons on click: *Healthy*, or the first of
-  *No sign of the operator* (no project synced for 10 minutes), *A project
+  *No sign of the operator* (every project's sync is 5 minutes late, so 15 minutes by default), *A project
   does not sync* (`Synced` is false), *GitLab limit reached*, *Usage limit
   reached* with the time it ends. The usage of each engine is there too.
 - **N need you** flies to them one after another.
@@ -231,7 +231,8 @@ The chart and the cluster repository do not change.
   laptop and a phone before the release. If it stutters, far milestones draw
   their issues as one strip.
 - **Work per open tab.** Each stream rebuilds the map on its own. The build is
-  measured with a benchmark on 50 projects and 500 tasks. If it is above 20 ms,
+  measured with a benchmark (`BenchmarkMap`): 13 ms with 40 projects and
+  2,400 tasks, far more than a real installation has. Should it pass 20 ms,
   the unfiltered part is built once and shared.
 - **Two ways to see the same thing.** The map and the Overview overlap until
   release 2. That is the price for trying it without risk.

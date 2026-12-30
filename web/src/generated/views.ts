@@ -1389,6 +1389,260 @@ export interface LooseTry {
 }
 
 //////////
+// source: map.go
+
+/**
+ * MapKind is what a card of the map stands for. Agents and pipelines are what
+ * runs right now: they go when it ends.
+ */
+export const MapKindProject = "project";
+export const MapKindMilestone = "milestone";
+export const MapKindIssue = "issue";
+export const MapKindRelease = "release";
+export const MapKindMergeRequest = "mergeRequest";
+export const MapKindAgent = "agent";
+export const MapKindPipeline = "pipeline";
+export const MapKindPlan = "plan";
+/**
+ * MapKindQueue is a project's loose issues queue.
+ */
+export const MapKindQueue = "queue";
+export type MapKind = typeof MapKindProject | typeof MapKindMilestone | typeof MapKindIssue | typeof MapKindRelease | typeof MapKindMergeRequest | typeof MapKindAgent | typeof MapKindPipeline | typeof MapKindPlan | typeof MapKindQueue;
+/**
+ * MapState is how a card stands, the same few states for every kind: the web
+ * colours a card by it. Needs is not one of them, since a card that needs an
+ * owner can run on.
+ */
+export const MapStateRunning = "running";
+/**
+ * MapStateSlow and MapStateOverdue are runs, as in StateRun.
+ */
+export const MapStateSlow = "slow";
+export const MapStateOverdue = "overdue";
+/**
+ * MapStateWaiting: it waits for something else, or for its turn.
+ */
+export const MapStateWaiting = "waiting";
+export const MapStatePaused = "paused";
+export const MapStateFailed = "failed";
+export const MapStateDone = "done";
+/**
+ * MapStateIdle: nothing to do.
+ */
+export const MapStateIdle = "idle";
+export type MapState = typeof MapStateRunning | typeof MapStateSlow | typeof MapStateOverdue | typeof MapStateWaiting | typeof MapStatePaused | typeof MapStateFailed | typeof MapStateDone | typeof MapStateIdle;
+/**
+ * MapCard is one card. ID is stable and starts with namespace/project; Parent
+ * is the card it is shown in or next to, empty for a project. Exactly the
+ * field of its kind is set. Titles are untrusted text.
+ */
+export interface MapCard {
+  id: string;
+  kind: MapKind;
+  parent?: string;
+  namespace: string;
+  project: string;
+  milestoneIID?: number /* int64 */;
+  iid?: number /* int64 */;
+  title: string;
+  state: MapState;
+  /**
+   * URL is its page on GitLab, empty without one.
+   */
+  url?: string;
+  /**
+   * Needs are the Inbox items about this card.
+   */
+  needs?: InboxItem[];
+  projectInfo?: MapProjectInfo;
+  milestoneInfo?: MapMilestoneInfo;
+  issueInfo?: MapIssueInfo;
+  releaseInfo?: MapReleaseInfo;
+  mergeInfo?: MapMergeInfo;
+  agentInfo?: MapAgentInfo;
+  planInfo?: MapPlanInfo;
+}
+/**
+ * MapProjectInfo is a project: its GitLab path and its state, the same as in
+ * every other answer.
+ */
+export interface MapProjectInfo {
+  path: string;
+  state: ProjectState;
+}
+/**
+ * MapMilestoneInfo is a milestone, or the loose issues queue. State and
+ * Position are the milestone's (MilestoneRow).
+ */
+export interface MapMilestoneInfo {
+  state: MilestoneState;
+  merged: number /* int */;
+  total: number /* int */;
+  position?: number /* int */;
+  pausedReason?: string;
+  pausedSince?: string;
+}
+/**
+ * MapIssueInfo is an issue. Stage is its implement task's, empty without one;
+ * WaitsFor are the open issues that must be merged first.
+ */
+export interface MapIssueInfo {
+  state: MilestoneIssueRow['state'];
+  stage?: Stage;
+  task?: string;
+  hold?: string;
+  waitsFor?: number /* int64 */[];
+  /**
+   * MergeRequestIID and MergedAt are those of a merged issue, which has no
+   * merge request card.
+   */
+  mergeRequestIID?: number /* int64 */;
+  mergedAt?: string;
+}
+/**
+ * MapReleaseInfo is a release decision. Why and Reason are untrusted text.
+ */
+export interface MapReleaseInfo {
+  state: aiv1.ReleaseState;
+  version?: string;
+  afterIssue?: number /* int64 */;
+  why?: string;
+  reason?: string;
+}
+/**
+ * MapMergeInfo is an open merge request: the state of its pipeline and the
+ * jobs that failed. Companion is the GitLab path of a companion's project.
+ */
+export interface MapMergeInfo {
+  ci?: aiv1.CIState;
+  failedJobs?: string[];
+  companion?: string;
+  chip?: CompanionChip;
+}
+/**
+ * MapRole is what a running agent does.
+ */
+export const MapRoleImplement = "implement";
+export const MapRolePlan = "plan";
+export const MapRolePilot = "pilot";
+export const MapRoleQueue = "queue";
+export const MapRoleDependencies = "dependencies";
+export const MapRoleLessons = "lessons";
+/**
+ * MapRolePlanner answers in the chat of a plan.
+ */
+export const MapRolePlanner = "planner";
+export type MapRole = typeof MapRoleImplement | typeof MapRolePlan | typeof MapRolePilot | typeof MapRoleQueue | typeof MapRoleDependencies | typeof MapRoleLessons | typeof MapRolePlanner;
+/**
+ * MapAgentInfo is a run in progress. Activity has the command only for a user
+ * who may see the transcript.
+ */
+export interface MapAgentInfo {
+  role: MapRole;
+  task?: string;
+  since?: string;
+  step?: string;
+  run?: StateRun;
+  restarts?: number /* int32 */;
+  activity?: TaskActivity;
+}
+/**
+ * MapPlanInfo is a plan with a draft that is no milestone yet. Drafts are the
+ * titles of those.
+ */
+export interface MapPlanInfo {
+  name: string;
+  phase: aiv1.AgentPlanPhase;
+  drafts: string[];
+  openDecisions?: number /* int */;
+}
+/**
+ * MapLinkKind is how two cards belong together.
+ */
+/**
+ * MapLinkKindOwns: From is the project of the milestone, plan or queue To.
+ */
+export const MapLinkKindOwns = "owns";
+/**
+ * MapLinkKindOn: the agent or pipeline From works on or tests To.
+ */
+export const MapLinkKindOn = "on";
+/**
+ * MapLinkKindBelongs: the merge request From belongs to the issue To.
+ */
+export const MapLinkKindBelongs = "belongs";
+/**
+ * MapLinkKindWaitsFor: From starts after To is merged.
+ */
+export const MapLinkKindWaitsFor = "waitsFor";
+/**
+ * MapLinkKindNext: the milestone From runs after To.
+ */
+export const MapLinkKindNext = "next";
+/**
+ * MapLinkKindCompanion: the merge request From is in the project To.
+ */
+export const MapLinkKindCompanion = "companion";
+export type MapLinkKind = typeof MapLinkKindOwns | typeof MapLinkKindOn | typeof MapLinkKindBelongs | typeof MapLinkKindWaitsFor | typeof MapLinkKindNext | typeof MapLinkKindCompanion;
+/**
+ * MapLink is a line from one card to another, both on the map.
+ */
+export interface MapLink {
+  from: string;
+  to: string;
+  kind: MapLinkKind;
+}
+/**
+ * MapProblemKind is something wrong with the operator as a whole.
+ */
+/**
+ * MapProblemKindOperatorSilent: the sync of every project is late (operatorSilentAfter).
+ */
+export const MapProblemKindOperatorSilent = "operatorSilent";
+/**
+ * MapProblemKindSyncFailed: the last sync of Project failed.
+ */
+export const MapProblemKindSyncFailed = "syncFailed";
+/**
+ * MapProblemKindGitLabLimit, MapProblemKindUsageLimit, MapProblemKindUsageCap: runs wait until Until.
+ */
+export const MapProblemKindGitLabLimit = "gitlabLimit";
+export const MapProblemKindUsageLimit = "usageLimit";
+export const MapProblemKindUsageCap = "usageCap";
+export type MapProblemKind = typeof MapProblemKindOperatorSilent | typeof MapProblemKindSyncFailed | typeof MapProblemKindGitLabLimit | typeof MapProblemKindUsageLimit | typeof MapProblemKindUsageCap;
+/**
+ * MapProblem is one reason why the operator is not healthy, the worst first.
+ */
+export interface MapProblem {
+  kind: MapProblemKind;
+  project?: string;
+  engine?: aiv1.Engine;
+  since?: string;
+  until?: string;
+}
+/**
+ * MapSnapshot is the event "map" of GET /api/v1/map/events: the whole map,
+ * cards by ID.
+ */
+export interface MapSnapshot {
+  cards: MapCard[];
+  links: MapLink[];
+  problems: MapProblem[];
+}
+/**
+ * MapChange is the event "change": the cards and links that are new or
+ * different, whole, and those that are gone. Problems is null when they did
+ * not change.
+ */
+export interface MapChange {
+  cards?: MapCard[];
+  gone?: string[];
+  links?: MapLink[];
+  goneLinks?: MapLink[];
+  problems: MapProblem[] | null;
+}
+
+//////////
 // source: metrics.go
 
 /**

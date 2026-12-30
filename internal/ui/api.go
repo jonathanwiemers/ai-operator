@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -279,20 +278,12 @@ func (s *Server) projectTasks(ctx context.Context, ns, name string) ([]aiv1.Agen
 // events streams change events (server-sent events) of the projects and
 // researches the user may see, until the session expires.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
-	p := principalOf(r)
-	flusher, ok := w.(http.Flusher)
+	st, ok := s.openStream(w, r)
 	if !ok {
-		s.internalError(w, fmt.Errorf("streaming not supported"))
 		return
 	}
-	if s.sessions != nil {
-		release, ok := s.acquireStream(p.Username)
-		if !ok {
-			writeError(w, http.StatusTooManyRequests, "too many open event streams")
-			return
-		}
-		defer release()
-	}
+	defer st.close()
+	p := principalOf(r)
 	events, cancel := s.hub.Subscribe(func(e Event) bool {
 		if e.Kind == EventResearch {
 			return s.authz.CanReadResearch(p, e.Namespace, e.Name)
@@ -300,39 +291,18 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return s.authz.CanView(p, e.Namespace, e.Project)
 	})
 	defer cancel()
-
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-store")
-	// Ask buffering proxies (nginx) to pass events on at once.
-	h.Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	fmt.Fprint(w, "retry: 5000\n: connected\n\n")
-	flusher.Flush()
-
-	var expired <-chan time.Time
-	if exp := sessionExpiry(r); !exp.IsZero() {
-		t := time.NewTimer(time.Until(exp))
-		defer t.Stop()
-		expired = t.C
-	}
-	tick := time.NewTicker(heartbeat)
-	defer tick.Stop()
+	st.start()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-expired:
-			// The browser reconnects; the reconnect renews the session, or
-			// gets a 401 and asks for a login.
+		case <-st.expired:
 			return
-		case <-tick.C:
-			fmt.Fprint(w, ": ping\n\n")
+		case <-st.tick.C:
+			st.ping()
 		case e := <-events:
-			b, _ := json.Marshal(e)
-			fmt.Fprintf(w, "event: change\ndata: %s\n\n", b)
+			st.send("change", e)
 		}
-		flusher.Flush()
 	}
 }
 

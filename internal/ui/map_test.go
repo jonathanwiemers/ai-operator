@@ -1,0 +1,412 @@
+package ui
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/research/store"
+)
+
+// mapShop is the map of team-a/shop and team-a/api at stateNow, with tasks of
+// shop, for a user who may not see transcripts.
+func mapShop(mutate func(*mapInput), tasks ...aiv1.AgentTask) MapSnapshot {
+	project := func(name string) *aiv1.AgentProject {
+		p := &aiv1.AgentProject{Namespace: "team-a", Name: name}
+		p.Spec.GitLab.Project = "acme/" + name
+		p.Status.LastSyncTime = minutesAgo(1)
+		return p
+	}
+	in := mapInput{projects: map[string]*aiv1.AgentProject{"team-a/shop": project("shop"), "team-a/api": project("api")},
+		tasks: tasks, transcript: func(string, string) bool { return false }}
+	if mutate != nil {
+		mutate(&in)
+	}
+	return buildMap(in, stateNow)
+}
+
+func cardOf(t *testing.T, m MapSnapshot, id string) MapCard {
+	t.Helper()
+	i := slices.IndexFunc(m.Cards, func(c MapCard) bool { return c.ID == id })
+	if i < 0 {
+		var ids []string
+		for _, c := range m.Cards {
+			ids = append(ids, c.ID)
+		}
+		t.Fatalf("no card %s in %v", id, ids)
+	}
+	return m.Cards[i]
+}
+
+func hasCard(m MapSnapshot, id string) bool {
+	return slices.ContainsFunc(m.Cards, func(c MapCard) bool { return c.ID == id })
+}
+
+func hasLink(m MapSnapshot, from, to string, kind MapLinkKind) bool {
+	return slices.Contains(m.Links, MapLink{From: from, To: to, Kind: kind})
+}
+
+const (
+	shopM12 = "team-a/shop/m12"
+	shopI7  = "team-a/shop/m12/i7"
+)
+
+func TestMapMilestoneWithItsWork(t *testing.T) {
+	seven := item(7, aiv1.AutopilotItemActive)
+	seven.MergeRequestIID, seven.MergeRequestURL = 70, "https://gitlab.com/acme/shop/-/merge_requests/70"
+	six := item(6, aiv1.AutopilotItemMerged)
+	six.MergeRequestIID = 60
+	st := stateSpec(autopilotOf(aiv1.AutopilotRunning, six, seven, item(8, aiv1.AutopilotItemPending)))
+	st.Status.Plan = []aiv1.PlannedIssue{{IID: 6, Title: "Six"}, {IID: 7, Title: "Seven", DependsOn: []int64{6}}, {IID: 8, Title: "Eight", DependsOn: []int64{7}}}
+	st.Status.Autopilot.Releases = []aiv1.ReleaseRecord{{ID: 1, AfterIssue: 7, State: aiv1.ReleasePlanned}, {ID: 2, State: aiv1.ReleaseDropped}}
+	m := mapShop(nil, st, stateRunning(7, 5, inCommand(2)))
+
+	ms := cardOf(t, m, shopM12)
+	if ms.Parent != "team-a/shop" || ms.State != MapStateRunning || ms.MilestoneInfo.Merged != 1 || ms.MilestoneInfo.Total != 3 {
+		t.Errorf("milestone = %+v %+v", ms, ms.MilestoneInfo)
+	}
+	for id, want := range map[string]MapState{"team-a/shop/m12/i6": MapStateDone, shopI7: MapStateRunning, "team-a/shop/m12/i8": MapStateWaiting, "team-a/shop/m12/r1": MapStateWaiting} {
+		if c := cardOf(t, m, id); c.State != want || c.Parent != shopM12 {
+			t.Errorf("%s: state %s in %s, want %s in %s", id, c.State, c.Parent, want, shopM12)
+		}
+	}
+	if w := cardOf(t, m, "team-a/shop/m12/i8").IssueInfo.WaitsFor; !slices.Equal(w, []int64{7}) {
+		t.Errorf("#8 waits for %v, want 7", w)
+	}
+	if w := cardOf(t, m, shopI7).IssueInfo.WaitsFor; w != nil {
+		t.Errorf("#7 waits for %v, but #6 is merged", w)
+	}
+	if hasCard(m, "team-a/shop/m12/i6/mr60") || hasCard(m, "team-a/shop/m12/r2") {
+		t.Error("a merged issue's merge request or a dropped release has a card")
+	}
+	agent := cardOf(t, m, "team-a/shop/t/shop-7")
+	if agent.Kind != MapKindAgent || agent.State != MapStateRunning || agent.Parent != shopM12 || agent.AgentInfo.Role != MapRoleImplement {
+		t.Errorf("agent = %+v", agent)
+	}
+	for _, l := range []MapLink{
+		{"team-a/shop", shopM12, MapLinkKindOwns}, {"team-a/shop/t/shop-7", shopI7, MapLinkKindOn}, {shopI7 + "/mr70", shopI7, MapLinkKindBelongs},
+		{"team-a/shop/m12/i8", shopI7, MapLinkKindWaitsFor}, {"team-a/shop/m12/r1", shopI7, MapLinkKindWaitsFor},
+	} {
+		if !slices.Contains(m.Links, l) {
+			t.Errorf("no line %+v in %+v", l, m.Links)
+		}
+	}
+}
+
+func TestMapCommandNeedsTranscript(t *testing.T) {
+	spec, run := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive))), stateRunning(7, 5, inCommand(2))
+	hidden := mapShop(nil, spec, run)
+	if b, _ := json.Marshal(hidden); strings.Contains(string(b), "secret-build") {
+		t.Error("the command is in the map of a user without the transcript grant")
+	}
+	shown := mapShop(func(in *mapInput) { in.transcript = func(string, string) bool { return true } }, spec, run)
+	if a := cardOf(t, shown, "team-a/shop/t/shop-7").AgentInfo.Activity; a == nil || a.Command != "make secret-build" {
+		t.Errorf("activity = %+v, want the command", a)
+	}
+}
+
+func TestMapPipelines(t *testing.T) {
+	tests := map[string]struct {
+		ci     aiv1.CIState
+		state  MapState
+		circle bool
+	}{
+		"running":      {aiv1.CIStateRunning, MapStateRunning, true},
+		"green":        {aiv1.CIStateSuccess, MapStateDone, false},
+		"red":          {aiv1.CIStateFailed, MapStateFailed, false},
+		"no pipeline":  {aiv1.CIStateNone, MapStateWaiting, false},
+		"red on main":  {aiv1.CIStateBaseFailing, MapStateFailed, false},
+		"agent on fix": {aiv1.CIStateFixing, MapStateFailed, false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			seven := item(7, aiv1.AutopilotItemActive)
+			seven.MergeRequestIID = 70
+			m := mapShop(nil, stateSpec(autopilotOf(aiv1.AutopilotRunning, seven)), stateTask(7, aiv1.TaskPhaseIdle, func(t *aiv1.AgentTask) {
+				t.Status.Run.PushedSHA = "abc"
+				t.Status.CI = &aiv1.CIStatus{SHA: "abc", State: tt.ci, PipelineID: 9}
+			}))
+			mr := shopI7 + "/mr70"
+			if c := cardOf(t, m, mr); c.State != tt.state {
+				t.Errorf("merge request is %s, want %s", c.State, tt.state)
+			}
+			if got := hasLink(m, mr+"/p9", mr, MapLinkKindOn); got != tt.circle {
+				t.Errorf("pipeline on the map: %v, want %v", got, tt.circle)
+			}
+		})
+	}
+}
+
+// Without autopilot no item names the merge request, only the task does.
+func TestMapMergeRequestWithoutAutopilot(t *testing.T) {
+	st := stateSpec(nil)
+	st.Status.Plan = []aiv1.PlannedIssue{{IID: 7, Title: "Seven"}}
+	m := mapShop(nil, st, stateTask(7, aiv1.TaskPhaseIdle, func(t *aiv1.AgentTask) {
+		t.Status.Run.PushedSHA, t.Status.Run.MergeRequestIID, t.Status.Run.MergeRequestURL = "abc", 70, "https://gitlab.com/acme/shop/-/merge_requests/70"
+		t.Status.CI = &aiv1.CIStatus{SHA: "abc", State: aiv1.CIStateFailed}
+	}))
+	if c := cardOf(t, m, shopI7+"/mr70"); c.State != MapStateFailed || c.URL != "https://gitlab.com/acme/shop/-/merge_requests/70" {
+		t.Errorf("merge request = %+v", c)
+	}
+}
+
+// A failing database is an error, so the stream keeps the lessons it had.
+func TestMapLessonsReportAFailingDatabase(t *testing.T) {
+	fake := &fakeLessons{rows: []store.Lesson{shopLesson(7, store.LessonOpen)}}
+	env := lessonsEnv(t, fake)
+	p := Principal{Username: "ada@example.com", Roles: []string{"devs"}}
+	if got, err := env.server.mapLessons(t.Context(), p); err != nil || len(got) != 1 {
+		t.Fatalf("lessons = %+v, %v", got, err)
+	}
+	fake.err = errors.New("down")
+	if _, err := env.server.mapLessons(t.Context(), p); err == nil {
+		t.Error("no error from a failing database")
+	}
+}
+
+// The pipeline of an older head says nothing about the merge request.
+func TestMapIgnoresPipelineOfOlderHead(t *testing.T) {
+	seven := item(7, aiv1.AutopilotItemActive)
+	seven.MergeRequestIID = 70
+	m := mapShop(nil, stateSpec(autopilotOf(aiv1.AutopilotRunning, seven)), stateTask(7, aiv1.TaskPhaseIdle, func(t *aiv1.AgentTask) {
+		t.Status.Run.PushedSHA = "new"
+		t.Status.CI = &aiv1.CIStatus{SHA: "old", State: aiv1.CIStateRunning, PipelineID: 9}
+	}))
+	if c := cardOf(t, m, shopI7+"/mr70"); c.State != MapStateWaiting || hasCard(m, c.ID+"/p9") {
+		t.Errorf("merge request = %+v", c)
+	}
+}
+
+func TestMapCompanion(t *testing.T) {
+	task := stateTask(7, aiv1.TaskPhaseIdle, func(t *aiv1.AgentTask) {
+		t.Status.Run.PushedSHA = "abc"
+		t.Status.Run.Companions = []aiv1.CompanionRun{{Project: "acme/api", MRIID: 5}, {Project: "acme/hidden", MRIID: 6}}
+		t.Status.CI = &aiv1.CIStatus{SHA: "abc", State: aiv1.CIStateSuccess, Companions: []aiv1.CompanionCI{{Project: "acme/api", State: aiv1.CIStateRunning, PipelineID: 11}}}
+	})
+	m := mapShop(nil, stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive))), task)
+	id := shopI7 + "/c/acme/api!5"
+	if !hasLink(m, id, "team-a/api", MapLinkKindCompanion) || !hasLink(m, id, shopI7, MapLinkKindBelongs) || !hasLink(m, id+"/p11", id, MapLinkKindOn) {
+		t.Errorf("links = %+v", m.Links)
+	}
+	for _, l := range m.Links {
+		if l.Kind == MapLinkKindCompanion && l.From != id {
+			t.Errorf("a line to a project the user may not see: %+v", l)
+		}
+	}
+}
+
+func TestMapMilestonesInQueueOrder(t *testing.T) {
+	first := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive)))
+	next := stateSpec(autopilotOf(aiv1.AutopilotRunning))
+	next.Name, next.Spec.Milestone, next.Spec.RunRequest, next.Spec.QueuedBehind = "shop-m13", &aiv1.MilestoneRef{IID: 13, Title: "Next"}, 0, []int64{12}
+	done := stateSpec(autopilotOf(aiv1.AutopilotDone))
+	done.Name, done.Spec.Milestone = "shop-m11", &aiv1.MilestoneRef{IID: 11}
+	m := mapShop(nil, first, next, done)
+	if c := cardOf(t, m, "team-a/shop/m13"); c.State != MapStateWaiting || c.MilestoneInfo.Position != 2 {
+		t.Errorf("next = %+v %+v", c, c.MilestoneInfo)
+	}
+	if !hasLink(m, "team-a/shop/m13", shopM12, MapLinkKindNext) {
+		t.Errorf("links = %+v", m.Links)
+	}
+	if hasCard(m, "team-a/shop/m11") {
+		t.Error("a done milestone is on the map")
+	}
+}
+
+func TestMapQueue(t *testing.T) {
+	queue := func(items ...aiv1.AutopilotItem) aiv1.AgentTask {
+		return aiv1.AgentTask{Namespace: "team-a", Name: "shop-queue", Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue},
+			Status: aiv1.AgentTaskStatus{Autopilot: autopilotOf(aiv1.AutopilotRunning, items...)}}
+	}
+	if m := mapShop(nil, queue(item(3, aiv1.AutopilotItemMerged))); hasCard(m, "team-a/shop/queue") {
+		t.Error("a queue without open issues is on the map")
+	}
+	three := item(3, aiv1.AutopilotItemActive)
+	three.Title = "Loose three"
+	run := stateRunning(3, 1, func(t *aiv1.AgentTask) { t.Spec.Milestone = nil })
+	m := mapShop(nil, queue(three), run)
+	if c := cardOf(t, m, "team-a/shop/queue/i3"); c.Title != "Loose three" || c.State != MapStateRunning {
+		t.Errorf("issue = %+v", c)
+	}
+	if !hasLink(m, "team-a/shop/t/shop-3", "team-a/shop/queue/i3", MapLinkKindOn) || !hasLink(m, "team-a/shop", "team-a/shop/queue", MapLinkKindOwns) {
+		t.Errorf("links = %+v", m.Links)
+	}
+}
+
+func TestMapPlans(t *testing.T) {
+	plan := func(phase aiv1.AgentPlanPhase, drafts ...aiv1.PlanDraft) MapSnapshot {
+		return mapShop(func(in *mapInput) {
+			pl := aiv1.AgentPlan{Namespace: "team-a", Name: "p1", Spec: aiv1.AgentPlanSpec{ProjectRef: "shop"}, Status: aiv1.AgentPlanStatus{Phase: phase, Drafts: drafts,
+				Decisions: []aiv1.PlanDecision{{State: aiv1.PlanDecisionOpen}, {State: aiv1.PlanDecisionLocked}}}}
+			hidden := pl
+			hidden.Name, hidden.Spec.ProjectRef = "p2", "secret"
+			in.plans = []aiv1.AgentPlan{pl, hidden}
+		})
+	}
+	const id = "team-a/shop/plan/p1"
+	m := plan(aiv1.AgentPlanWorking)
+	if c := cardOf(t, m, id); c.Title != "Untitled plan" || c.PlanInfo.OpenDecisions != 1 {
+		t.Errorf("new plan = %+v %+v", c, c.PlanInfo)
+	}
+	if !hasLink(m, id+"/agent", id, MapLinkKindOn) {
+		t.Error("no planner on a plan it works on")
+	}
+	m = plan(aiv1.AgentPlanIdle, aiv1.PlanDraft{Key: 1, Title: "One", CreatedMilestoneIID: 12}, aiv1.PlanDraft{Key: 2, Title: "Two"})
+	if c := cardOf(t, m, id); !slices.Equal(c.PlanInfo.Drafts, []string{"Two"}) || hasCard(m, id+"/agent") {
+		t.Errorf("half created plan = %+v", c.PlanInfo)
+	}
+	if hasCard(plan(aiv1.AgentPlanCreated), id) || hasCard(plan(aiv1.AgentPlanIdle, aiv1.PlanDraft{Key: 1, CreatedMilestoneIID: 12}), id) {
+		t.Error("a plan whose drafts are all milestones is on the map")
+	}
+	for _, c := range m.Cards {
+		if c.Project == "secret" {
+			t.Errorf("card of a hidden project: %+v", c)
+		}
+	}
+}
+
+func TestMapNeedsMarkTheClosestCard(t *testing.T) {
+	spec := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive)))
+	extra := func(it InboxItem) func(*mapInput) {
+		it.Namespace = "team-a"
+		return func(in *mapInput) { in.inbox = []InboxItem{it} }
+	}
+	tests := map[string]struct {
+		it   InboxItem
+		want string
+	}{
+		"an issue":                   {InboxItem{Project: "shop", Kind: "prompt", MilestoneIID: 12, IssueIID: 7}, shopI7},
+		"an issue not on the map":    {InboxItem{Project: "shop", Kind: "prompt", MilestoneIID: 12, IssueIID: 99}, shopM12},
+		"a lesson":                   {InboxItem{Project: "shop", Kind: "lesson", LessonID: 1}, "team-a/shop"},
+		"a milestone not on the map": {InboxItem{Project: "api", Kind: "pause", MilestoneIID: 4}, "team-a/api"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			m := mapShop(extra(tt.it), spec)
+			for _, c := range m.Cards {
+				if want := c.ID == tt.want; want != (len(c.Needs) == 1) {
+					t.Errorf("%s has %d items", c.ID, len(c.Needs))
+				}
+			}
+		})
+	}
+}
+
+func TestMapProblems(t *testing.T) {
+	later := metav1.NewTime(stateNow.Add(time.Hour))
+	tests := map[string]struct {
+		change func(shop, api *aiv1.AgentProject)
+		want   []MapProblemKind
+	}{
+		"healthy":             {func(_, _ *aiv1.AgentProject) {}, nil},
+		"one project is late": {func(shop, _ *aiv1.AgentProject) { shop.Status.LastSyncTime = minutesAgo(60) }, nil},
+		"every project is late": {func(shop, api *aiv1.AgentProject) {
+			shop.Status.LastSyncTime, api.Status.LastSyncTime = minutesAgo(16), minutesAgo(20)
+		}, []MapProblemKind{MapProblemKindOperatorSilent}},
+		"a failed sync": {func(shop, _ *aiv1.AgentProject) {
+			shop.Status.Conditions = []metav1.Condition{{Type: "Synced", Status: metav1.ConditionFalse, Reason: "SyncFailed"}}
+		}, []MapProblemKind{MapProblemKindSyncFailed}},
+		"a suspended project": {func(shop, _ *aiv1.AgentProject) {
+			shop.Spec.Suspend = true
+			shop.Status.Conditions = []metav1.Condition{{Type: "Synced", Status: metav1.ConditionFalse, Reason: "Suspended"}}
+		}, nil},
+		"limits, once each": {func(shop, api *aiv1.AgentProject) {
+			shop.Status.UsageLimits = []aiv1.UsageLimit{{Engine: "claude", Until: later}}
+			api.Status.UsageLimits = []aiv1.UsageLimit{{Engine: "claude", Until: later}, {Engine: "cursor", Until: *minutesAgo(1)}}
+			api.Status.GitLab = &aiv1.GitLabProjectStatus{RateLimit: &aiv1.GitLabRateLimitStatus{LimitedUntil: &later}}
+		}, []MapProblemKind{MapProblemKindGitLabLimit, MapProblemKindUsageLimit}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			m := mapShop(func(in *mapInput) { tt.change(in.projects["team-a/shop"], in.projects["team-a/api"]) })
+			var got []MapProblemKind
+			for _, p := range m.Problems {
+				got = append(got, p.Kind)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("problems = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMapDiff(t *testing.T) {
+	a := mapShop(nil, stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive))), stateRunning(7, 5, nil))
+	if c, changed := mapDiff(a, a); changed {
+		t.Errorf("the same map differs: %+v", c)
+	}
+	b := mapShop(nil, stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemMerged))))
+	c, changed := mapDiff(a, b)
+	if !changed || !slices.Equal(c.Gone, []string{"team-a/shop/t/shop-7"}) || !slices.Contains(c.GoneLinks, MapLink{"team-a/shop/t/shop-7", shopI7, MapLinkKindOn}) {
+		t.Errorf("change = %+v", c)
+	}
+	var ids []string
+	for _, card := range c.Cards {
+		ids = append(ids, card.ID)
+	}
+	if want := []string{"team-a/shop", shopM12, shopI7}; !slices.Equal(ids, want) || c.Problems != nil {
+		t.Errorf("changed cards = %v, want %v; problems %v", ids, want, c.Problems)
+	}
+}
+
+func TestMapEvents(t *testing.T) {
+	env := newTestEnv(t, oidcConfig(Rule{Roles: []string{"*"}, Projects: []string{"team-a/*"}}))
+	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}
+	env.login(t, "/")
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, env.srv.URL+"/api/v1/map/events", nil)
+	resp, err := env.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	lines := bufio.NewReader(resp.Body)
+	next := func(event string, v any) {
+		t.Helper()
+		for name := ""; ; {
+			l, err := lines.ReadString('\n')
+			if err != nil {
+				t.Fatalf("stream ended before %s: %v", event, err)
+			}
+			if n, ok := strings.CutPrefix(l, "event: "); ok {
+				name = strings.TrimSpace(n)
+			}
+			if d, ok := strings.CutPrefix(l, "data: "); ok {
+				if name != event {
+					t.Fatalf("event %s, want %s", name, event)
+				}
+				if err := json.Unmarshal([]byte(d), v); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		}
+	}
+	var m MapSnapshot
+	next("map", &m)
+	if !hasCard(m, "team-a/shop") {
+		t.Fatalf("cards = %+v", m.Cards)
+	}
+	for _, c := range m.Cards {
+		if c.Namespace != "team-a" {
+			t.Errorf("card of a project without a grant: %s", c.ID)
+		}
+	}
+	ap := get[aiv1.AgentProject](t, env, "shop")
+	if err := env.reader.Delete(t.Context(), ap); err != nil {
+		t.Fatal(err)
+	}
+	env.hub.Publish(Event{Kind: "project", Namespace: "team-a", Name: "shop", Project: "shop"})
+	var c MapChange
+	next("change", &c)
+	if !slices.Contains(c.Gone, "team-a/shop") {
+		t.Errorf("change = %+v, want team-a/shop gone", c)
+	}
+}

@@ -32,9 +32,9 @@ func (c *cacheReader) List(_ context.Context, l client.ObjectList, _ ...client.L
 	return nil
 }
 
-// BenchmarkProjects is GET /projects with 40 projects of 5 milestones: 10
-// issues, a spec task and a pilot each, one of them running.
-func BenchmarkProjects(b *testing.B) {
+// benchReader has 40 projects of 5 milestones: 10 issues, a spec task and a
+// pilot each, one of them running.
+func benchReader() *cacheReader {
 	c, now := &cacheReader{}, metav1.NewTime(time.Now().Add(-time.Hour))
 	for p := range 40 {
 		name := fmt.Sprintf("p%02d", p)
@@ -61,13 +61,41 @@ func BenchmarkProjects(b *testing.B) {
 			add(fmt.Sprintf("pilot-m%d", m), aiv1.AgentTaskSpec{Type: aiv1.TaskTypeCoordinate, Milestone: ms}, aiv1.AgentTaskStatus{Phase: aiv1.TaskPhaseIdle})
 		}
 	}
+	return c
+}
+
+func benchServer(b *testing.B) *Server {
 	cfg := &Config{Auth: AuthConfig{Mode: AuthNone}, ExternalURL: "http://127.0.0.1"}
 	cfg.Default()
-	s, err := NewServer(cfg, c, NewHub(), fstest.MapFS{}, logr.Discard())
+	s, err := NewServer(cfg, benchReader(), NewHub(), fstest.MapFS{}, logr.Discard())
 	if err != nil {
 		b.Fatal(err)
 	}
-	h := s.Handler()
+	return s
+}
+
+// BenchmarkMap is one build of the live map and its comparison with the one
+// before.
+func BenchmarkMap(b *testing.B) {
+	s := benchServer(b)
+	p := Principal{Username: "ada"}
+	last, err := s.mapOf(b.Context(), p, nil)
+	if err != nil || len(last.Cards) == 0 {
+		b.Fatal(len(last.Cards), err)
+	}
+	for b.Loop() {
+		m, err := s.mapOf(b.Context(), p, nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		mapDiff(last, m)
+	}
+	b.ReportMetric(float64(len(mapJSON(last)))/1024, "kB")
+}
+
+// BenchmarkProjects is GET /projects.
+func BenchmarkProjects(b *testing.B) {
+	h := benchServer(b).Handler()
 	b.ReportAllocs()
 	for b.Loop() {
 		w := httptest.NewRecorder()

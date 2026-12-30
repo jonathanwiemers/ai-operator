@@ -238,6 +238,7 @@ func (s *Server) routes() []route {
 		{"POST /api/v1/projects/{namespace}/{name}/tasks/{task}/chat", s.authed(s.postChat)},
 		{"POST /api/v1/projects/{namespace}/{name}/tasks/{task}/warm", s.authed(s.warmTask)},
 		{"GET /api/v1/events", s.authed(s.events)},
+		{"GET /api/v1/map/events", s.authed(s.mapEvents)},
 		{"GET /api/v1/stream", s.authed(s.stream)},
 		{"GET /api/v1/inbox", s.authed(s.inbox)},
 		{"GET /api/v1/projects/{namespace}/{name}/history", s.authed(s.history)},
