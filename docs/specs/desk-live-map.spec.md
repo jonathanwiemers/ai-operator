@@ -1,9 +1,8 @@
 # Desk: a live map you zoom into
 
 Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
-map you can act on, was approved by the owner on 2026-12-30, parts A to C. The
-[new look](#the-look), a release of its own before part A, waits for the
-owner's approval.
+map you can act on, was approved by the owner on 2026-12-30, parts A to C, and
+so was the [new look](#the-look), a release of its own before part A.
 
 ## Problem
 
@@ -278,7 +277,7 @@ The chart and the cluster repository do not change.
 | Release | Merge request | Status |
 |---|---|---|
 | 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
-| 2.0 The look | with this spec | waits for approval |
+| 2.0 The look | with this spec | in progress |
 | 2A. Act on the map | with this spec | in progress |
 | 2B. Plan on the map, live transcript | after 2A is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
@@ -361,6 +360,13 @@ releases and merge requests are the same white rectangle.
 7. **Small things are no targets.** A line, ticket or diamond that would be
    lower than 24 px on the screen is drawn but takes no click and no focus; its
    milestone stands for it. It stays reachable by zooming, search and the list.
+   **Merged issues are clickable once their milestone fills the window**, on a
+   desktop and on a phone: each has a target of at least 24 by 24 px that does
+   not overlap its neighbours. A milestone with many merged issues sets them in
+   more columns and shows only the check and the number. In a window that is
+   higher than wide a milestone is higher than wide too, so that they fit. This
+   holds for up to 60 merged issues on a desktop and 40 on a phone; with more,
+   one more zoom step is needed.
 8. **Lines** are 1 to 1.5 px and start at a small dot on the card's edge. Their
    kinds and the rule that none runs behind a card it does not belong to stay.
    A faint dot grid lies behind the map and moves with it.
@@ -376,7 +382,9 @@ are laid out anew once.
 
 Tests: node tests for places (mixes of states, a change of state seen from the
 milestone and from an issue, stable places over a reload) and lines; browser
-checks for type sizes at two zooms, reduced motion, targets of 24 px, axe in
+checks for a click and a key press on a merged issue with its milestone filling
+the window, at 1440 and 375 px, with 3 and with 40 merged issues; for type
+sizes at two zooms, reduced motion, targets of 24 px, axe in
 light and dark, and 400 cards with today's limit for a frame. Screenshots at
 1440 and 375 px against live data, light and dark, before and after.
 
@@ -644,3 +652,6 @@ fields, and [Security](../concepts/security.md).
   designed elements. The look becomes a release of its own before part A. Part A
   had already been started; it is finished on its branch and merged after the
   look, in its style.
+- 2026-12-30: The look approved: "yes, build the look, merged issues should be
+  clickable" (owner). So a merged issue's line is a target once its milestone
+  fills the window, also with many of them and on a phone.
