@@ -1,10 +1,7 @@
 # Desk: a live map you zoom into
 
-Status: release 1 approved by the owner on 2026-12-30.
-
-Two releases. This spec settles release 1, the read-only map. Release 2, the
-map you can act on, is outlined at the end and gets its details here before
-it is built.
+Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
+map you can act on, is specified below and waits for the owner's approval.
 
 ## Problem
 
@@ -278,34 +275,262 @@ The chart and the cluster repository do not change.
 
 | Release | Merge request | Status |
 |---|---|---|
-| 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | reviewed, merging |
-| 2. The map you can act on | planned after release 1 is in use | outline |
+| 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
+| 2A. Act on the map | with this spec | waits for approval |
+| 2B. Plan on the map, live transcript | after 2A is released | planned |
+| 2C. CI jobs as circles | after 2B is released | planned |
+| 2D. The map is the start page | only after the owner's yes | outline |
 
 Release 1 is one merge request: the stream is no use without the page.
 After the merge the operator is released, and the Desk is updated by Flux.
+Release 2 is split because each part is useful alone, B changes the plan's
+resource and C the operator. Each is released before the next is merged.
 
 ## Release 2: the map you can act on
 
-An outline, to be settled here after some days with release 1.
+Three releases, A to C, and a fourth, D, that waits for the owner's word.
+Each is one merge request and useful alone.
 
-1. **Answer in place.** Questions, proposals, pauses and holds get the buttons
-   they have today, on their card, with the same endpoints and grants.
-2. **Talk to what is in view.** One text box. The card in view decides who
-   reads it: the pilot on a milestone, the planner on a plan, and on a running
-   agent the agent itself, through GitLab as now. Above the box stands who will
-   read it.
-3. **Plan on the map.** A new plan is a dashed card. Its milestones and issues
-   take shape as cards while you talk, a change is marked and can be undone,
-   and *Create* turns the dashes into solid lines.
-4. **Live transcript** of an agent when you zoom into its circle.
-5. **CI jobs as circles**, with their runner. The operator must record the
-   running jobs of a pipeline for that. The web hook for jobs can deliver them
-   without extra calls to GitLab.
-6. **The map becomes the start page**, and the Overview's cards go. The
-   timeline and the Cockpit keep a page.
+### What the code says
 
-Items 1 to 4 need no new permission. Item 5 changes the operator and may
-become a release of its own.
+Reading the code changed four points of the outline.
+
+- **A draft has no issues.** A plan's draft is one markdown text per milestone,
+  with numbered requirements (`R1`, `R2`, …). Issues exist only after *Create*,
+  when the milestone's planner splits it. The prototype showed requirements too.
+- **Only the current version of a draft is stored**, so there is nothing to
+  undo to.
+- **The planner's draft arrives whole at the end of its answer**, not word by
+  word.
+- **A card on the canvas is a bad place for a form.** It leaves the page when
+  it leaves the window, is drawn anew at each zoom step, is cut at its edge,
+  and the canvas takes the wheel, the drag and the arrow keys.
+
+### Decisions for A to C
+
+11. **One panel acts, beside the map.** It belongs to the card in view and has,
+    from the top: the card's name and state, what needs you with its buttons,
+    the text box, and the conversation. The card on the map shows that it needs
+    you and opens the panel. The buttons are in one place only, so nothing can
+    be answered twice from two places.
+12. **The panel is the same everywhere.** From 1180 px it is a column of 400 px
+    on the right. Below that it is a sheet, like the other context panels. The
+    list view opens it too, from a button on each row.
+13. **The reader never changes under your hands.** The card in view picks who
+    reads the box, but only while the box is empty and without the focus.
+    Otherwise the panel stays with its card and offers *Switch to #283*.
+14. **The camera keeps still while the panel has the focus or a draft.** Not
+    even a card that goes away moves it then. Opening the panel may fly the
+    card into the free part of the window, since a click asked for it.
+15. **What you typed is kept as you type**, per reader, in this browser's
+    session. It survives zooming, updates, a reload, a sign-in, connecting
+    GitLab, and a card that goes away. It is deleted when it was sent.
+16. **No new grant.** The panel loads the milestone, task, queue or plan when
+    it opens. These answers already say what the user may do. The stream
+    carries no permissions.
+
+### A. Act on the map
+
+**Opening the panel.** A click on a card that needs you, *N need you*, `T`, the
+*Talk* button in the top bar, or the button on a list row. Zooming never opens
+it. `Esc` closes it and gives the focus back to the card. The next `Esc` goes
+one level out, as before.
+
+**What needs you.** The panel shows the same components as the other pages,
+with the same endpoints:
+
+| Item | In the panel |
+|---|---|
+| Question, also an agent's | `PromptCard`: the options and your own words |
+| Proposal of the pilot | *Accept*, *Reject* |
+| Pause | `PauseCard`: *Resume*, *Retry*, *Review again*, *Skip*, *Merge anyway* (asks again) |
+| Hold of an issue | `PauseCard` with the hold |
+| The same in the loose issues | the queue's cards |
+| Dependency update | *Dismiss*, and the link |
+| Open decisions of a plan | *Answer N questions*, which opens the wizard of the plan page |
+| Lesson, failed run, budget, companion | the link to its page, as today |
+
+- Several items show one below the other, the oldest first.
+- A sent answer says *sent* until the operator has taken it. If the operator
+  refuses, its reason shows and the buttons come back.
+- When nothing is left, the panel says so and offers *Next: N need you*. It
+  does not close or move by itself.
+- Without the grant the options show as text with the reason. With Desk chat
+  off, the panel says that, and not that only owners may answer.
+
+**Who reads the text box.** *To:* stands above it, always.
+
+| Card in view | Reader | How |
+|---|---|---|
+| Milestone, release | its pilot | Desk chat; without the `chat` grant a `/pilot` comment on the tracking issue, as in the Cockpit |
+| Issue, merge request or pipeline whose agent runs | that agent | your comment on the issue in GitLab; the agent reads it at its next step |
+| Issue, merge request or pipeline without a running agent | the milestone's pilot | Desk chat, starting with the issue's number |
+| Agent: implementer | that agent | as above |
+| Agent: pilot, planner of a plan | the pilot, the planner | as on their cards |
+| Loose issues and their issues | the queue's pilot | Desk chat, for the queue's owners |
+| Plan | its planner | the plan's chat |
+| Project, whole map, other agents | nobody in A | the box is not there; from B on: a new plan |
+
+- When both an agent and a pilot can read it, *To:* is a menu with both.
+- The line under the box says what will happen, for example *Posts a comment on
+  #282 in your name*.
+- **An agent that ends while you type.** The draft stays. The panel says that
+  the run has ended and *Send* is off until you pick another reader.
+- **No pilot**: the same text as in the Cockpit.
+- **GitLab not connected**: *Connect GitLab* stands in place of *Send*. You
+  come back to the same card with the panel open and the draft in it. A failed
+  connection says why.
+- **Comments can post twice**, since GitLab has no key against it. After an
+  answer that never came, the panel loads the thread again and asks you to look
+  before you send again. Chat messages have a key and are safe to repeat.
+
+**The conversation** below the box is the reader's: the chat with the pilot or
+planner, or the issue's comments. Newest first, 20 entries, *Show older*.
+
+**Also in A**: Back from the list to the address of a card that is gone now
+corrects the address.
+
+### B. Plan on the map
+
+**A new plan.** With a project in view, or the whole map, *To:* says *A new plan
+in shop*. On the whole map you pick the project. *Send* creates the plan with
+your words as its first message, and the camera flies to its dashed card. A
+link leads to the *New plan* page for an area or files, and takes the text
+along. Sending again after a lost answer finds the first plan: the request gets
+a `clientKey`, as chat messages have.
+
+**A plan takes shape.**
+
+- A plan's card holds a dashed card per draft, each a milestone to be, in the
+  order they will be created. In a draft are its requirements, `R1`, `R2`, ….
+- They change once per answer of the planner. While it works, its circle runs.
+- The requirements are read from the draft by the rule that already counts them
+  for the estimate. A draft without numbered requirements shows its title and
+  text only.
+- The stream carries their numbers and titles. The panel shows the full text of
+  the draft or requirement in view.
+
+**Changes are marked.** After an answer, a new or changed requirement has a
+mark and the word *New* or *Changed*. The draft names the removed ones. The
+marks go with the next change, or when you press *Keep*.
+
+**Undo** stands on the draft, and in the panel. It brings back the version
+before the last change, with its title and companions, and then says *Redo*. The
+planner is told, as after any edit of yours. It is one step per draft. For that,
+a draft keeps its previous version in the plan's status. A new draft is undone
+with *Remove*, which asks first. If the draft changed meanwhile, nothing is
+undone and the new version shows.
+
+**Create** uses the dialog of the plan page: your GitLab account, *Spec*,
+*Autopilot*, the estimate. Nothing is created without it. Afterwards the draft's
+edge is solid and it says *Created as %118*, until the milestone's own card is
+there. Then the camera goes to that card, if you are still looking at the draft
+and are not typing. The issues appear in it once the milestone's planner has
+split it. A queued milestone may wait days for that, and says so.
+
+**Live transcript.**
+
+- At its closest, an agent's circle shows the last lines of its transcript,
+  as text. Its panel shows the whole one, in the panel's own scroller.
+- It needs the `transcript` grant. Without it nothing hints at it.
+- It opens after half a second on the card and closes when you leave. Card and
+  panel share one stream, so the map uses one of the user's 20 streams for it.
+- The planner of a plan has no transcript in the Desk. Its circle says so.
+
+**Server.** `AgentPlan.status.drafts[]` gets two optional fields: `previous`
+(text, title, companions, author) and `createdAt`. `PUT …/plans/{plan}/draft`
+takes `undo`. New card kinds `draft` and `requirement`. An agent's card gets the
+pod and run of its transcript, only for users who may read it. Existing plans
+stay as they are. They can be undone from their next change on.
+
+### C. CI jobs as circles
+
+- A running job is a small circle inside its pipeline's circle, with its name,
+  stage, runner and time. From far away the pipeline says *3 jobs run*. The
+  list shows them under their pipeline.
+- A job that fails turns the merge request red, as today. Jobs that wait are
+  not shown.
+- Only pipelines the map already shows have jobs: those of merge requests, and
+  of companions in a project the operator also manages.
+
+**Recording.**
+
+1. The operator adds *Job events* to the project hooks it manages. It does so
+   by itself at the next full sync. For a hook made by hand, the guide says
+   which box to tick.
+2. A job event does not wake the project. Every other event starts a sync with
+   GitLab, and job events would start far too many. A job event also never
+   counts as the hook's test delivery.
+3. The operator keeps the running jobs in memory, by project and pipeline, and
+   writes them to `AgentTask.status.ci.jobs` at most every 5 seconds per task:
+   at most 30, with cut names. The newest time per job wins, so late and double
+   events do no harm. Events that come before the pipeline is known wait for it.
+4. Jobs go when their pipeline ends or changes, and after 3 hours without an
+   event. After a restart the operator starts with what the status has.
+5. The Desk treats such a write like a run's activity: only the map reads it.
+
+**Trust.** So far the operator used no content of a delivery as data. Job events
+are the first exception. They come with the hook's secret, they are shown as
+text, and nothing decides by them.
+
+**Load.** GitLab stops all hooks of a namespace for the rest of a minute after
+500 calls. On 2026-12-30 Bloop's pipelines had 3 to 7 jobs, and at most 3
+started in the same minute, so well under 100 calls. `spec.webhook.jobEvents:
+false` turns them off.
+
+### D. The start page
+
+Waits for the owner's explicit yes and gets its details here first. The map
+moves to `/`, and the Overview's cards go. The timeline and the Cockpit keep a
+page.
+
+### Files of A to C
+
+| | Files |
+|---|---|
+| A | new `web/src/map/MapPanel.vue`, `readers.ts`, `drafts.ts` and the conversation part; `Map.vue`, `MapCanvas.vue`, `MapCardView.vue`, `MapList.vue`; small changes to reused components. No Go. |
+| B | `api/v1alpha1/agentplan_types.go`, `internal/rules`, `internal/runner/plan_drafts.go`, `internal/ui` (`map.go`, `plans.go`, `plan_milestone.go`); `places.ts`, `describe.ts`, the panel, a transcript composable out of `LiveTranscript.vue` |
+| C | `internal/webhook`, `internal/gitlab/options.go`, a recorder in `internal/controller`, `api/v1alpha1/agenttask_ci_types.go` and the hook's settings, `internal/ui` (`map.go`, `events.go`); `places.ts`, `describe.ts` |
+
+Each also changes the guide [The live map](../guides/live-map.md) and
+[Web UI development](../contributing/web-ui.md#live-map). B and C change the
+[Desk API](../reference/desk-api.md). C also changes the hook's setup, its
+fields, and [Security](../concepts/security.md).
+
+### Risks of A to C
+
+- **The wrong reader.** The worst mistake here. Decision 13 prevents it, and
+  its rules are a pure function with a test per row of the table.
+- **Double actions.** One place for buttons, keys on chat messages, and buttons
+  that go at the click.
+- **Larger plans in the cluster.** `previous` at most doubles the drafts:
+  640 KiB for five of the largest size. The limit of an object is 1.5 MiB.
+- **A replayed transcript.** The stream starts at the run's beginning each time.
+  The half second keeps passing by cheap. If it is still slow, the server gets
+  a limit.
+- **Lost job events** leave a circle too long, at most until the pipeline ends.
+
+### Test plan of A to C
+
+- **A, units**: the reader for every kind of card, role and grant; it stays
+  while there is text or focus; drafts per reader; which component an item gets.
+- **A, browser** at 375, 768 and 1280 px, with fake answers: answer a question,
+  accept a proposal, lift a hold, each with exactly one request, also on a
+  double click; a refused answer; a draft that survives zooming, a change of the
+  map, its card going away and a reload; an agent that ends while one types; no
+  grant; chat off; GitLab not connected; all of it by keyboard and from the
+  list; axe in light and dark; Back to a card that is gone.
+- **B, Go**: requirements out of a draft; what is new, changed and removed; undo
+  and redo, also against a newer version, a created draft and a missing grant;
+  a repeated create; a created draft until its milestone is there; no pod
+  without the grant.
+- **B, browser**: a new plan, a change with its marks, undo, *Create* up to its
+  dialog and its answer, the transcript opening once and closing.
+- **C, Go**: a real delivery as the example; late, double and early events; no
+  sync and no test delivery from a job event; the cap; an ended pipeline; a
+  restart; no write without a change; a wrong secret.
+- **Each release** is looked at with the cluster's live data at 1440 and 375 px,
+  without triggering anything.
 
 ## Steering log
 
@@ -329,3 +554,8 @@ become a release of its own.
 - 2026-12-30: From the review: the camera follows a card whose place changes,
   the address waits while a dialog is open, Escape and `0` are steps for Back,
   and merge requests outside autopilot show too.
+- 2026-12-30: Release 2 in four parts, one merge request and release each: act,
+  plan, CI jobs, start page. The last one only after an explicit yes (owner).
+- 2026-12-30: While writing release 2: a panel beside the map instead of forms
+  in the cards, and requirements instead of issues before *Create*. Both wait
+  for the owner's approval.
