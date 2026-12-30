@@ -1,7 +1,7 @@
 // The text boxes of the live map's panel (src/map/drafts.ts).
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { forgetBoxes, hasDraft, moveDraft, openBox, sendBox } from '../src/map/drafts.ts'
+import { draftsOf, forgetBoxes, hasDraft, moveDraft, openBox, sendBox } from '../src/map/drafts.ts'
 
 let store
 beforeEach(() => {
@@ -59,6 +59,33 @@ test('a refusal keeps the text and says why; the same text goes with the same ke
   await sendBox('a', fail(refusal))
   assert.equal(new Set(keys.slice(0, 3)).size, 1)
   assert.notEqual(keys[3], keys[0])
+})
+
+test('the number left out stays left out until the text was sent', async () => {
+  Object.assign(openBox('a'), { text: 'one', about: false })
+  const sent = []
+  const lost = post(async (t, key) => (sent.push([t, key]), Promise.reject(new Error('timeout'))))
+  await sendBox('a', lost)
+  forgetBoxes()
+  assert.deepEqual([openBox('a').text, openBox('a').about], ['one', false])
+  await sendBox('a', lost)
+  assert.deepEqual(sent[1], sent[0])
+  await sendBox('a', post(async () => ({})))
+  assert.equal(openBox('a').about, true)
+  // It goes along to another reader.
+  Object.assign(openBox('a'), { text: 'two', about: false })
+  moveDraft('a', 'b')
+  assert.deepEqual([openBox('a').about, openBox('b').about], [true, false])
+})
+
+test('each user has their own texts', () => {
+  draftsOf('ada')
+  openBox('a').text = 'for the pilot'
+  draftsOf('bob')
+  assert.deepEqual([hasDraft('a'), openBox('a').text], [false, ''])
+  draftsOf('ada')
+  assert.equal(openBox('a').text, 'for the pilot')
+  draftsOf('')
 })
 
 test('a comment without an answer may be posted: that is said, also after a reload', async () => {

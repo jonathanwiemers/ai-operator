@@ -13,7 +13,7 @@ import { inbox } from './fixtures/rail'
 import { paymentsMilestone } from './fixtures/stream'
 import { gitlabStatus, refundsResponse } from './fixtures/task'
 import { journeyAt } from './journey'
-import { at, card, change, covers, open, still } from './live-map'
+import { at, card, change, covers, live, open, still } from './live-map'
 
 const m14 = 'team-a/shop/m14'
 const id = (iid: number) => `${m14}/i${iid}`
@@ -22,6 +22,8 @@ const panel = (page: Page) => page.locator('[data-map-panel]')
 const box = (page: Page) => panel(page).locator('[data-map-box] textarea')
 const send = (page: Page) => panel(page).locator('[data-map-box]').getByRole('button', { name: 'Send' })
 const to = (page: Page) => panel(page).locator('[data-map-to]')
+const answer = (page: Page) => panel(page).locator('[data-prompt] textarea')
+const instead = (page: Page) => panel(page).locator('[data-map-write]')
 const shows = (page: Page, cardID: string) => expect(panel(page)).toHaveAttribute('data-map-panel-card', cardID)
 const press = (page: Page, key: string) => page.keyboard.press(key)
 
@@ -70,7 +72,7 @@ const serve = (s: Server) => async (page: Page) => {
     const path = new URL(r.request().url()).pathname.slice('/api/v1'.length)
     if (r.request().method() === 'GET') return path in s.gets ? r.fulfill({ status: 200, json: s.gets[path] }) : r.fallback()
     if (path.endsWith('/warm')) return r.fallback()
-    s.posts.push({ path, body: r.request().postDataJSON() })
+    s.posts.push({ path, body: path.endsWith('/uploads') ? null : r.request().postDataJSON() })
     if (s.on) return s.on(path, r)
     return r.fulfill({ status: 201, json: { id: 9000 + s.posts.length, createdAt: ago(0) } })
   })
@@ -237,15 +239,24 @@ for (const size of widths) {
   })
 
   // Dark, the text of a primary button has too little contrast on every page
-  // (color-contrast in known-a11y.ts), so those buttons are left out there.
+  // (color-contrast in known-a11y.ts).
   for (const scheme of ['light', 'dark'] as const) {
     test(`the panel is accessible, ${scheme}, and nothing scrolls sideways@${size.width}`, async ({ page, baseURL }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await start(page, baseURL, `/map?at=${id(281)}`, size, server())
+      const violations = async () => {
+        // An open sheet hides what flows over a body without a height, and axe
+        // then takes the sheet for hidden too and checks no contrast.
+        await page.evaluate(() => document.body.style.setProperty('overflow', 'visible', 'important'))
+        return a11yViolations(page, [], scheme === 'dark' ? { rule: 'color-contrast', on: 'button.bg-primary' } : undefined)
+      }
       await press(page, 't')
       await expect(panel(page).getByRole('button', { name: 'Split across captures' })).toBeVisible()
+      await expect(answer(page)).toBeFocused()
+      expect(await violations()).toEqual([])
+      await instead(page).click()
       await expect(box(page)).toBeFocused()
-      expect(await a11yViolations(page, [], scheme === 'dark' ? ['.bg-primary'] : [])).toEqual([])
+      expect(await violations()).toEqual([])
       expect(await innerScrollers(page)).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       expect(await panel(page).evaluate((p) => [...p.querySelectorAll('*'), p].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).overflowX !== 'hidden').length)).toBe(0)
@@ -336,12 +347,36 @@ test('the second message of the same text goes out with its number left out', as
   const s = server()
   await start(page, baseURL, `/map?at=${id(283)}`, desktop, s)
   await press(page, 't')
+  await box(page).fill('How is it going?')
+  await box(page).press('Control+Enter')
+  await expect(box(page)).toHaveValue('')
   await to(page).getByRole('button', { name: /leave the number out/ }).click()
   await expect(panel(page).locator('[data-map-line]')).toHaveText('Sends a message to the pilot.')
   await box(page).fill('How is it going?')
   await box(page).press('Control+Enter')
   await expect(box(page)).toHaveValue('')
-  expect(bodies(s)).toEqual(['How is it going?'])
+  expect(bodies(s)).toEqual(['#283: How is it going?', 'How is it going?'])
+  const keys = s.posts.map((p) => (p.body as { clientKey: string }).clientKey)
+  expect(new Set(keys).size).toBe(2)
+})
+
+test('a number left out is still left out when the message goes again after a lost answer', async ({ page, baseURL }) => {
+  const s = server()
+  await start(page, baseURL, `/map?at=${id(283)}`, desktop, s)
+  await press(page, 't')
+  await box(page).fill('How is it going?')
+  await to(page).getByRole('button', { name: /leave the number out/ }).click()
+  s.on = (_p, r) => r.abort()
+  await send(page).click()
+  await expect(panel(page)).toContainText('it arrives only once')
+  s.on = null
+  await press(page, 'Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await press(page, 't')
+  await expect(to(page)).not.toContainText('About #283')
+  await send(page).click()
+  await expect(box(page)).toHaveValue('')
+  expect(s.posts[1]).toEqual(s.posts[0])
 })
 
 test('a refused message stays with its reason, one without an answer is sent again safely', async ({ page, baseURL }) => {
@@ -397,6 +432,7 @@ test('Desk chat off is said as such, and a steerer writes a /pilot comment', asy
   await expect(panel(page).locator('[data-map-read-only]')).toHaveText('Desk chat is off for this project.')
   Object.assign(s.gets, milestoneAs({ ...paymentsMilestone.permissions!, chat: false, steer: true }), { [`${shop}/milestones/14/thread`]: { parts: [{ target: 'tracking', iid: 278, webURL: 'https://gitlab.example.com/x', notes: [] }] } })
   await page.reload()
+  await expect(card(page, m14)).toBeVisible()
   await press(page, 't')
   await expect(panel(page).locator('[data-map-line]')).toHaveText('Posts a /pilot comment on #278 in your name.')
   await box(page).fill('How is it going?')
@@ -423,9 +459,9 @@ test('the loose issues queue: its problem and its pilot', async ({ page, baseURL
   const s = server({ [`${shop}/loose-issues`]: { ...loosePilot, queueTask: loosePilot.queueTask ?? 'shop-loose', take: true } })
   await start(page, baseURL, '/map?at=team-a/shop/queue', desktop, s, snapshot({}, [queue]))
   await page.getByRole('button', { name: '1 needs you' }).click()
-  await expect(to(page)).toContainText('Pilot of the loose issues')
   await panel(page).getByRole('button', { name: 'Retry the job' }).dblclick()
   await expect.poll(() => s.posts.length).toBe(1)
+  await expect(to(page)).toContainText('Pilot of the loose issues')
   expect(s.posts[0]!.path).toBe(`${shop}/tasks/shop-loose-pilot/chat`)
   await box(page).fill('What now?')
   await send(page).click()
@@ -483,4 +519,262 @@ test('on a phone "Next: N need you" stays in the sheet, and Back closes it', asy
   await expect.poll(() => at(page)).toBe(id(284))
   await page.goBack()
   await expect.poll(() => at(page)).toBe(m14)
+})
+
+const wide = { width: 1280, height: 800 }
+const narrow = { width: 1000, height: 800 }
+const zoomOut = async (page: Page) => {
+  await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400)
+}
+
+test('a new width keeps the card, its reader and the text, also when the card is gone', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${id(282)}`, wide, server())
+  await press(page, 't')
+  await to(page).getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Pilot of %14' }).click()
+  await box(page).fill('Half a thought')
+  await zoomOut(page)
+  await expect.poll(() => at(page)).not.toBe(id(282))
+  const stays = async () => {
+    await shows(page, id(282))
+    await expect(to(page)).toContainText('Pilot of %14')
+    await expect(box(page)).toHaveValue('Half a thought')
+  }
+  await page.setViewportSize(narrow)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await stays()
+  await page.setViewportSize(wide)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await stays()
+  await expect(box(page)).toBeFocused()
+  await change(page, { gone: [id(282), agent.id] })
+  await expect(panel(page).locator('[data-map-gone]')).toBeVisible()
+  await page.setViewportSize(narrow)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(panel(page).locator('[data-map-gone]')).toBeVisible()
+  await stays()
+})
+
+test('the panel follows while the focus is on a button in it, and stays with one in the box', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${id(283)}`, wide, server())
+  await press(page, 't')
+  await expect(box(page)).toBeFocused()
+  await zoomOut(page)
+  await expect.poll(() => at(page)).not.toBe(id(283))
+  await shows(page, id(283))
+  await expect(panel(page).locator('[data-map-switch]')).toBeVisible()
+  const close = panel(page).getByRole('button', { name: 'Close' })
+  await close.focus()
+  await expect(panel(page)).not.toHaveAttribute('data-map-panel-card', id(283))
+  await expect(close).toBeFocused()
+  // The camera still keeps still for it.
+  const before = await still(page, m14)
+  await change(page, { gone: [id(283)] })
+  await page.waitForTimeout(300)
+  expect(await card(page, m14).boundingBox()).toEqual(before)
+})
+
+for (const size of [wide, { width: 375, height: 812 }]) {
+  test(`Escape closes the % menu, then the panel; an input method keeps its own@${size.width}`, async ({ page, baseURL }) => {
+    const plan = { ...createdPlan('shop', 'loyalty', { message: 'x', title: 'Loyalty points' }), phase: 'Ready' }
+    const s = server({ [`${shop}/plans/loyalty`]: plan, [`${shop}/plans/loyalty/chat`]: { messages: [] } })
+    await start(page, baseURL, '/map?at=team-a/shop/plan-loyalty', size, s, snapshot({}))
+    await press(page, 't')
+    await expect(box(page)).toBeFocused()
+    await page.keyboard.type('Like %')
+    await expect(box(page)).toHaveAttribute('aria-expanded', 'true')
+    await press(page, 'Escape')
+    await expect(box(page)).toHaveAttribute('aria-expanded', 'false')
+    await box(page).evaluate((t) => t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })))
+    await page.waitForTimeout(300)
+    await expect(box(page)).toHaveValue('Like %')
+    await press(page, 'Escape')
+    await expect(panel(page)).toHaveCount(0)
+  })
+
+  test(`Talk and Next leave the list where it is@${size.width}`, async ({ page, baseURL }) => {
+    const last = map.cards.find((c) => c.id === id(284))!
+    const more = Array.from({ length: 30 }, (_, i): MapCard => ({ ...last, id: id(900 + i), iid: 900 + i, title: `Issue ${i}`, needs: undefined }))
+    more[29]!.needs = [item({ kind: 'lesson', title: 'A lesson to read' })]
+    await start(page, baseURL, '/map?view=list', size, server(), snapshot({ [id(281)]: [question] }, more))
+    const talk = page.locator(`[data-map-row="${id(929)}"] > div [data-map-row-talk]`)
+    await talk.scrollIntoViewIfNeeded()
+    // The page scrolls in the window on a phone, else in its main part.
+    const scrolled = () =>
+      talk.evaluate((e) => {
+        let s = e.parentElement!
+        while (s.parentElement && s.scrollTop === 0) s = s.parentElement
+        return Math.round(s.scrollTop)
+      })
+    const before = await scrolled()
+    expect(before).toBeGreaterThan(300)
+    await talk.click()
+    await shows(page, id(929))
+    await expect.poll(() => at(page)).toBe(id(929))
+    await page.waitForTimeout(200)
+    expect(await scrolled()).toBeGreaterThan(before - 150)
+    await change(page, { cards: [{ ...more[29]!, needs: undefined }] })
+    await panel(page).getByRole('button', { name: 'Next: 1 needs you' }).click()
+    await shows(page, id(281))
+    await expect.poll(() => at(page)).toBe(id(281))
+    await page.waitForTimeout(200)
+    expect(await scrolled()).toBeGreaterThan(before - 150)
+  })
+
+  test(`with a question the text box waits behind a button, and both texts stay@${size.width}`, async ({ page, baseURL }) => {
+    const s = server()
+    await start(page, baseURL, `/map?at=${id(281)}`, size, s)
+    await press(page, 't')
+    await expect(answer(page)).toBeFocused()
+    await expect(panel(page).getByRole('textbox')).toHaveCount(1)
+    await answer(page).fill('Split them')
+    await instead(page).click()
+    await expect(box(page)).toBeFocused()
+    await box(page).fill('A word to the pilot')
+    await expect(answer(page)).toHaveValue('Split them')
+    await press(page, 'Escape')
+    await expect(panel(page)).toHaveCount(0)
+    // It stays open while it has text.
+    await press(page, 't')
+    await expect(box(page)).toHaveValue('A word to the pilot')
+    await expect(answer(page)).toHaveValue('Split them')
+    await box(page).fill('')
+    await press(page, 'Escape')
+    await expect(panel(page)).toHaveCount(0)
+    await press(page, 't')
+    await expect(answer(page)).toBeFocused()
+    await expect(box(page)).toHaveCount(0)
+    // Once it is answered, the text box is back.
+    await panel(page).locator('[data-prompt]').getByRole('button', { name: 'Send' }).click()
+    await expect(box(page)).toBeVisible()
+    await expect(instead(page)).toHaveCount(0)
+    expect(JSON.parse(bodies(s)[0]!)).toMatchObject({ cmd: 'answer', prompt: 'p-281-1', text: 'Split them' })
+  })
+}
+
+test('the comments load again when the run changes, not at every live event', async ({ page, baseURL }) => {
+  const s = server()
+  await start(page, baseURL, `/map?at=${id(282)}`, wide, s)
+  let reads = 0
+  page.on('request', (r) => void (r.url().endsWith(`${task282}/thread`) && reads++))
+  await press(page, 't')
+  await expect.poll(() => reads).toBeGreaterThan(0)
+  await live(page, 'task')
+  const before = reads
+  for (let i = 0; i < 4; i++) await live(page, i % 2 ? 'task' : 'project')
+  expect(reads).toBe(before)
+  const { status } = taskOf282.task
+  s.gets[`${shop}/tasks/${task282}`] = { ...taskOf282, task: { ...taskOf282.task, status: { ...status, run: { ...status.run, observedRunRequest: 99 } } } }
+  await live(page, 'task')
+  await expect.poll(() => reads).toBe(before + 1)
+})
+
+test('a GitLab connection that could not be checked says so and is tried again', async ({ page, baseURL }) => {
+  let fails = true
+  await start(page, baseURL, `/map?at=${id(282)}`, wide, server())
+  await page.route('**/api/v1/gitlab', (r) => (fails ? r.fulfill({ status: 500, json: { error: 'no database' } }) : r.fallback()))
+  await press(page, 't')
+  const line = panel(page).locator('[data-map-no-status]')
+  await expect(line.getByRole('alert')).toContainText('Your GitLab connection could not be checked:')
+  await expect(panel(page)).not.toContainText('Loading…')
+  fails = false
+  await line.getByRole('button', { name: 'Try again' }).click()
+  await expect(box(page)).toBeFocused()
+  await expect(line).toHaveCount(0)
+})
+
+// What was sent from the panel waits for the operator, also when the panel was
+// closed meanwhile. button is what sends it.
+const held284 = item({ kind: 'problem', issueIID: 284, hold: true })
+const sends = [
+  { what: 'an answer', cardID: id(281), needs: { [id(281)]: [question] }, button: 'Split across captures', waiting: /✓ .*sending…/ },
+  { what: 'a Resume', cardID: id(284), needs: { [id(284)]: [held284] }, button: /^Resume/, waiting: /…/ },
+  { what: 'an Accept', cardID: m14, needs: { [m14]: [item({ kind: 'proposal', proposalID: 7 })] }, button: 'Accept', waiting: 'Waiting for the operator…' },
+]
+for (const { what, cardID, needs, button, waiting } of sends) {
+  test(`${what} is not sent twice when the panel opens again`, async ({ page, baseURL }) => {
+    const s = server()
+    let release = () => {}
+    const slow = new Promise<void>((r) => (release = r))
+    s.on = async (_p, r) => {
+      await slow
+      await r.fulfill({ status: 201, json: { id: 9001, createdAt: ago(0) } })
+    }
+    await start(page, baseURL, `/map?at=${cardID}`, wide, s, snapshot(needs))
+    const sender = panel(page).getByRole('button', { name: button }).first()
+    const reopen = async () => {
+      await press(page, 'Escape')
+      await expect(panel(page)).toHaveCount(0)
+      await page.locator('[data-map-needs]').click()
+      await shows(page, cardID)
+    }
+    const waits = async () => {
+      await expect(panel(page).locator('[data-map-need]')).toContainText(waiting)
+      await expect(sender.and(page.locator(':enabled'))).toHaveCount(0)
+    }
+    await page.locator('[data-map-needs]').click()
+    await sender.click()
+    await expect.poll(() => s.posts.length).toBe(1)
+    // While the post is on its way, then while the operator has not taken it.
+    await reopen()
+    await waits()
+    release()
+    await reopen()
+    await waits()
+    await page.setViewportSize(narrow)
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await waits()
+    await page.setViewportSize(wide)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(s.posts).toHaveLength(1)
+    // It failed: the reason shows and the button is back.
+    const chat = s.posts[0]!.path
+    s.gets[chat] = { messages: [{ id: 9001, at: ago(0), role: 'user', kind: 'command', body: '{}', state: 'failed', reason: 'The operator refused it.' }] }
+    await reopen()
+    await expect(panel(page)).toContainText('The operator refused it.')
+    await expect(sender).toBeEnabled()
+    s.on = (_p, r) => r.fulfill({ status: 201, json: { id: 9002, createdAt: ago(0) } })
+    await sender.click()
+    await expect.poll(() => s.posts.length).toBe(2)
+    // The operator took it: the next opening starts anew.
+    s.gets[chat] = { messages: [{ id: 9003, replyTo: 9002, at: ago(0), role: 'agent', kind: 'message', body: 'Done.' }] }
+    await live(page, 'task')
+    await reopen()
+    await expect(sender).toBeEnabled()
+  })
+}
+
+test('a command of the loose issues queue is not sent twice when the panel opens again', async ({ page, baseURL }) => {
+  const s = server({ [`${shop}/loose-issues`]: { ...loosePilot, queueTask: loosePilot.queueTask ?? 'shop-loose', take: true } })
+  await start(page, baseURL, '/map?at=team-a/shop/queue', wide, s, snapshot({}, [queue]))
+  await page.locator('[data-map-needs]').click()
+  await panel(page).getByRole('button', { name: 'Retry the job' }).click()
+  await expect.poll(() => s.posts.length).toBe(1)
+  await press(page, 'Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await page.locator('[data-map-needs]').click()
+  await expect(panel(page)).toContainText(/Waiting for the operator…|sending…/)
+  const retry = panel(page).getByRole('button', { name: 'Retry the job' })
+  if (await retry.count()) await expect(retry).toBeDisabled()
+  expect(s.posts).toHaveLength(1)
+})
+
+test('connecting GitLab for a file of a plan message comes back to the panel', async ({ page, baseURL }) => {
+  const plan = { ...createdPlan('shop', 'loyalty', { message: 'x', title: 'Loyalty points' }), phase: 'Ready' }
+  const s = server({ [`${shop}/plans/loyalty`]: plan, [`${shop}/plans/loyalty/chat`]: { messages: [] }, '/gitlab': { enabled: true, connected: false, login: '/gitlab/login' } satisfies GitLabStatusView })
+  s.on = (_p, r) => r.fulfill({ status: 409, json: { error: 'connect your GitLab account first' } })
+  await start(page, baseURL, '/map?at=team-a/shop/plan-loyalty', wide, s, snapshot({}))
+  await press(page, 't')
+  await box(page).fill('See the screenshot')
+  const chooser = page.waitForEvent('filechooser')
+  await panel(page).getByRole('button', { name: 'Attach files' }).click()
+  await (await chooser).setFiles([{ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from('x') }])
+  await send(page).click()
+  const link = panel(page).getByRole('link', { name: 'Connect GitLab' })
+  const back = new URL((await link.getAttribute('href'))!, 'http://x').searchParams.get('return')!
+  expect(new URL(back, 'http://x').searchParams.get('at')).toBe('team-a/shop/plan-loyalty')
+  await page.goto(back)
+  await shows(page, 'team-a/shop/plan-loyalty')
+  await expect(box(page)).toHaveValue('See the screenshot')
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
-import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { answerHost } from '../answerHost'
 import { usePromptAnswer } from '../promptAnswer'
@@ -86,15 +86,19 @@ const clickable = computed(() => open.value && props.prompt.canAnswer)
 // it as the owner's message, Decision 8).
 const emit = defineEmits<{ answer: [e: AnswerEvent] }>()
 
-const { sending, error, sent, answer, busy, send } = usePromptAnswer(
+// label names the answer on its way.
+const { sending, error, sent, answer, label: picked, busy, send } = usePromptAnswer(
   () => ({ namespace: props.namespace, name: props.name }),
   () => props.prompt,
 )
 
-// picked: the label of the answer on its way; settling: from the click
-// until the answer failed (the buttons come back then).
-const picked = ref('')
+// settling: from the click until the answer failed (the buttons come back then).
 const settling = computed(() => !!sending.value || (!!sent.value && answer.value.state !== 'failed'))
+if (host) {
+  const card = Symbol(props.prompt.id)
+  watch(() => clickable.value && !settling.value, (can) => host.asks(card, can), { immediate: true })
+  onUnmounted(() => host.asks(card, false))
+}
 const settled = computed(() => !sending.value && answer.value.state === 'answered')
 const failure = computed(() =>
   error.value || (sent.value && answer.value.state === 'failed' ? `${sent.value.label}: ${answer.value.reason}` : ''),
@@ -138,7 +142,7 @@ function pick(o: { id: string; label: string }) {
 const own = reactive({ text: '' })
 const draft = computed(() => host?.draft(props.prompt) ?? own)
 const text = computed({ get: () => draft.value.text, set: (v) => (draft.value.text = v) })
-keepThroughSignIn(() => `prompt:${props.namespace}/${props.name}/${props.prompt.id}`, text)
+if (!host) keepThroughSignIn(() => `prompt:${props.namespace}/${props.name}/${props.prompt.id}`, text)
 
 // In a row the text box opens on a click, and is open when it has text.
 const writing = ref(!props.inRow || !!text.value)

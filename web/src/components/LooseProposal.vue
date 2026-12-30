@@ -11,7 +11,7 @@ import { useCommandSend } from '../useCommandSend'
 const props = defineProps<{ namespace: string; name: string; pilot?: string; proposal: number; take: boolean }>()
 const emit = defineEmits<{ sent: [] }>()
 
-const { sending, error, sent, answer, send } = useCommandSend(() => props)
+const { sending, error, sent, answer, send } = useCommandSend(() => props, `proposal:${props.namespace}/${props.pilot}/P${props.proposal}`)
 const pending = computed(() => !!sending.value || (!!sent.value && !error.value && answer.value.state === 'pending'))
 const failure = computed(() => error.value || (answer.value.state === 'failed' ? answer.value.reason : ''))
 const reply = computed(() => (answer.value.state === 'answered' ? answer.value.text || 'The operator answered.' : ''))

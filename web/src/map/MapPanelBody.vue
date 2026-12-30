@@ -2,30 +2,35 @@
 // What the live map's panel shows of a card (docs/specs/desk-live-map.spec.md,
 // decisions 11 to 15): its name and state, what needs an owner, and the text
 // box with its conversation. The panel follows the card in view, but stays with
-// its own while it has the focus or a text, and then offers to switch. A card
-// that is gone keeps its place here until then.
+// its own while one of its boxes has the focus or a text, and then offers to
+// switch. A card that is gone keeps its place here until then. While a question
+// can be answered, the text box is behind a button, so no answer is written
+// into it.
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 import { answerHost } from '../answerHost'
+import { session } from '../api'
 import { getLooseIssues, getMilestone, getPlan, getProject, getTask } from '../client'
 import type { Tone } from '../format'
 import type { MapCard, MapLink, PromptView } from '../generated/views'
 import { useResource } from '../live'
 import { describe } from './describe'
-import { hasDraft, moveDraft, openBox } from './drafts'
+import { draftsOf, hasDraft, moveDraft, openBox } from './drafts'
 import MapNeeds from './MapNeeds.vue'
 import MapTalk from './MapTalk.vue'
 import { loads } from './needs'
-import { chatOffText, follow, nextReader, readersOf, subjectOf, type Reader, type Subject } from './readers'
+import { focusBox, keptSend, type Opened, type PanelState, type Place } from './panelState'
+import { chatOffText, follow, nextReader, readersOf, subjectOf } from './readers'
 
 const props = defineProps<{
   cards: MapCard[]
   links: MapLink[]
   now: number
   // view is the card in view; opened the card the panel was last opened on,
-  // with where the focus goes.
+  // with where the focus goes; state what it is about since then.
   view: string | null
-  opened: { id: string | null; focus: '' | 'panel' | 'box' }
+  opened: Opened
+  state: PanelState
   // others is how many things need the owner on the other cards.
   others: (id: string | null) => number
   // back is the address the connection to GitLab returns to; connectFailure why the
@@ -34,12 +39,23 @@ const props = defineProps<{
   connectFailure: string
 }>()
 // held: the panel has the focus or a text, so the camera keeps still.
-const emit = defineEmits<{ close: []; next: [id: string | null]; go: [id: string]; held: [held: boolean]; shown: [id: string | null] }>()
+const emit = defineEmits<{ close: []; next: [id: string | null]; go: [id: string]; held: [held: boolean] }>()
 
 const byID = computed(() => new Map(props.cards.map((c) => [c.id, c])))
 const get = (id: string) => byID.value.get(id)
-const shown = ref(props.opened.id)
-const subject = shallowRef<Subject | null>(null)
+const { shown, subject, reader, picked, talk, answers } = props.state
+draftsOf(session.me?.username ?? '')
+// again: only the width changed, so everything stays.
+const again = props.state.opened === props.opened
+if (!again) begin(props.opened.id)
+function begin(id: string | null) {
+  subject.value = null
+  shown.value = id
+  picked.value = ''
+  reader.value = null
+  talk.value = false
+  answers.clear()
+}
 watch(
   [shown, byID, () => props.links],
   ([id]) => {
@@ -55,8 +71,6 @@ const text = computed(() => card.value && describe(card.value, props.now))
 const needs = computed(() => (gone.value ? [] : (card.value?.needs ?? [])))
 
 // Who reads the box.
-const reader = shallowRef<Reader | null>(null)
-const picked = ref('')
 const running = (task: string) => props.cards.some((c) => c.agentInfo?.role === 'implement' && c.agentInfo.task === task)
 const readers = computed(() => readersOf(subject.value, running, hasDraft))
 const box = computed(() => (reader.value ? openBox(reader.value.id) : null))
@@ -65,12 +79,13 @@ const writing = computed(() => !!box.value && (!!box.value.text.trim() || box.va
 // Where the focus is: a click elsewhere moves it for a moment, so it is looked
 // at a little later. The menu of To: lies outside the panel.
 const root = useTemplateRef<HTMLElement>('root')
-const focus = ref<'' | 'panel' | 'box'>('')
+const focus = ref<Place>(again ? props.state.focus : '')
+if (focus.value === 'talk') talk.value = true
 const menu = ref(false)
 let soon: number | undefined
 function look() {
   const on = document.activeElement
-  focus.value = !on || !root.value?.contains(on) ? '' : on.closest('[data-map-box]') ? 'box' : 'panel'
+  focus.value = !on || !root.value?.contains(on) ? '' : on.closest('[data-map-box]') ? 'talk' : on.matches('[data-prompt] textarea') ? 'answer' : 'panel'
 }
 function onFocus() {
   window.clearTimeout(soon)
@@ -82,7 +97,6 @@ function onBlur() {
 }
 
 // The answers one writes to questions are kept like the text of the box.
-const answers = shallowReactive(new Set<string>())
 const chatOff = ref(false)
 provide(answerHost, {
   draft: (p: PromptView) => {
@@ -91,32 +105,43 @@ provide(answerHost, {
     return openBox(id)
   },
   closed: () => (chatOff.value ? `${chatOffText} Answer in GitLab.` : ''),
+  asks: (card, can) => void (can === false ? asking.delete(card) : asking.set(card, can)),
+  kept: keptSend,
 })
+// The questions one can answer now, null for a page that may have one.
+const asking = shallowReactive(new Map<symbol, boolean | null>())
+const asked = computed(() => [...asking.values()].includes(true))
+const talks = computed(() => !asking.size || talk.value || writing.value || focus.value === 'talk' || !!props.connectFailure)
+const instead = computed(() => ({ agent: 'agent', planner: 'planner', pilot: 'pilot', queue: 'pilot' })[reader.value?.kind ?? 'pilot'])
 
-const held = computed(() => !!focus.value || menu.value || writing.value || (!!needs.value.length && [...answers].some(hasDraft)))
-watch(held, (v) => emit('held', v), { immediate: true })
+// The panel stays with its card while one writes; the camera also while the
+// focus is on a button here.
+const holds = computed(() => menu.value || writing.value || focus.value === 'talk' || focus.value === 'answer' || (!!needs.value.length && [...answers].some(hasDraft)))
+watch(() => holds.value || !!focus.value, (v) => emit('held', v), { immediate: true })
 onBeforeUnmount(() => {
+  props.state.focus = focus.value
   window.clearTimeout(soon)
   emit('held', false)
 })
 
+const title = useTemplateRef<HTMLElement>('title')
+const wants = ref(false)
 function turnTo(id: string | null) {
   if (id === shown.value) return
-  shown.value = id
-  picked.value = ''
-  reader.value = null
-  answers.clear()
+  begin(id)
+  wants.value = false
+  // The button one was on may be gone with its card.
+  if (focus.value === 'panel') void nextTick(() => root.value?.contains(document.activeElement) || title.value?.focus({ preventScroll: true }))
 }
 // An answered button is gone without a word about the focus it had.
 watch(() => props.view, look, { flush: 'sync' })
-const place = computed(() => follow(shown.value, props.view, held.value))
+const place = computed(() => follow(shown.value, props.view, holds.value))
 watch(place, (p) => turnTo(p.card), { immediate: true })
 watch(
-  [readers, () => writing.value || focus.value === 'box', picked],
+  [readers, () => writing.value || focus.value === 'talk', picked],
   ([list, holds]) => (reader.value = nextReader(list, reader.value, { held: holds, picked: picked.value, drafted: hasDraft })),
   { immediate: true, flush: 'sync' },
 )
-watch(shown, (id) => emit('shown', id), { immediate: true })
 const choices = computed(() => (reader.value && !readers.value.some((r) => r.id === reader.value!.id) ? [...readers.value, reader.value] : readers.value))
 function pick(id: string) {
   const to = choices.value.find((r) => r.id === id)
@@ -166,24 +191,38 @@ const failure = computed(() => {
 })
 const needsLost = computed(() => (!!from.value.milestone && lost(milestone)) || (from.value.queue && lost(loose)))
 
-// The focus on opening: the title, and from there the box once it is there.
-const title = useTemplateRef<HTMLElement>('title')
-const wants = ref(false)
-async function arrive() {
-  const to = props.opened.focus
+// The focus on opening: the title, and from there the box once it is there, or
+// the answer to the question.
+async function arrive(to: string) {
+  props.state.opened = props.opened
   if (!to) return
-  wants.value = to === 'box' && !!reader.value
+  wants.value = to !== 'panel' && (!!reader.value || !!needs.value.length)
   await nextTick()
-  if (focus.value !== 'box') title.value?.focus({ preventScroll: true })
+  if (focus.value !== 'talk' && focus.value !== 'answer') title.value?.focus({ preventScroll: true })
+}
+watch(
+  () => wants.value && asked.value && !talks.value,
+  async (go) => {
+    if (!go) return
+    await nextTick()
+    const card = [...(root.value?.querySelectorAll('[data-prompt]') ?? [])].find((c) => c.querySelector('textarea, [data-prompt-option]'))
+    const box = card?.querySelector<HTMLElement>('textarea') ?? card?.querySelector<HTMLElement>('[data-prompt-option]')
+    if (box) focusBox(box)
+    wants.value = false
+  },
+  { flush: 'post' },
+)
+function write() {
+  talk.value = wants.value = true
 }
 watch(
   () => props.opened,
   (o) => {
     turnTo(o.id)
-    void arrive()
+    void arrive(o.focus)
   },
 )
-onMounted(arrive)
+onMounted(() => arrive(again ? props.state.focus || 'panel' : props.opened.focus))
 
 // Orange is for what needs the owner, as on the map.
 const dot: Record<Tone, string> = {
@@ -241,7 +280,7 @@ const nameOf = (id: string) => {
       />
 
       <MapTalk
-        v-if="reader && box"
+        v-if="reader && box && talks"
         :key="reader.id"
         :reader="reader"
         :choices="choices"
@@ -254,6 +293,9 @@ const nameOf = (id: string) => {
         @menu="(v) => (menu = v)"
         @focused="wants = false"
       />
+      <div v-else-if="reader">
+        <UButton v-if="asked" color="neutral" variant="ghost" size="sm" icon="i-lucide-message-square" :label="`Write to the ${instead} instead`" data-map-write @click="write" />
+      </div>
       <p v-else-if="!card" class="m-0 text-(--text-2)">Go to a milestone, an issue, an agent or a plan to write to who works on it.</p>
       <p v-else-if="!needs.length" class="m-0 text-(--text-2)" data-map-nobody>Nobody reads messages here. Go to a milestone, an issue or a plan.</p>
     </div>

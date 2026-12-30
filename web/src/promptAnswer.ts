@@ -1,8 +1,9 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
+import { useSendState } from './answerHost'
 import { chatPostError } from './api'
 import { getTaskChat, postTaskChat } from './client'
 import { live } from './live'
-import { commandAnswer, type CommandAnswer } from './pauseCard'
+import { commandAnswer } from './pauseCard'
 import { answerCommand, type AnswerChoice } from './promptCard'
 import type { PromptView } from './types'
 
@@ -10,14 +11,11 @@ import type { PromptView } from './types'
 // target task and follows the operator's reply in that task's chat, like the
 // pause card. One answer at a time: sending names the option ('text' for the
 // text box) while the post is in flight, and the card stays pending until
-// the reply (or a failed row) arrives.
+// the reply (or a failed row) arrives. label names the answer from the click on.
 export function usePromptAnswer(project: () => { namespace: string; name: string }, prompt: () => PromptView) {
-  const sending = ref<string | null>(null)
-  const error = ref('')
-  const sent = ref<{ id: number; task: string; label: string } | null>(null)
-  const answer = ref<CommandAnswer>({ state: 'pending' })
-  // A failed post keeps its key: retrying the same body reuses it.
-  let unsent: { task: string; body: string; clientKey: string } | null = null
+  const at = prompt()
+  const state = useSendState<{ id: number; task: string; label: string }, string | null>(`prompt:${at.target.namespace}/${at.target.task}/${at.id}`, null)
+  const { sending, error, sent, answer, label } = state
   let seq = 0
 
   // busy: a post in flight, or a sent answer without its reply yet.
@@ -33,14 +31,16 @@ export function usePromptAnswer(project: () => { namespace: string; name: string
     }
     const task = p.target.task
     const body = JSON.stringify(r.cmd)
+    // A failed post keeps its key: retrying the same body reuses it.
+    const { unsent } = state
     const clientKey = unsent && unsent.task === task && unsent.body === body ? unsent.clientKey : crypto.randomUUID()
-    unsent = { task, body, clientKey }
+    state.unsent = { task, body, clientKey }
     sending.value = 'option' in choice ? choice.option : 'text'
     error.value = ''
     try {
       const { namespace, name } = project()
       const res = await postTaskChat(namespace, name, task, { body, clientKey, kind: 'command' })
-      unsent = null
+      state.unsent = null
       sent.value = { id: res.id, task, label: r.label }
       answer.value = { state: 'pending' }
       void loadAnswer()
@@ -73,6 +73,7 @@ export function usePromptAnswer(project: () => { namespace: string; name: string
     () => live.version,
     () => void loadAnswer(),
   )
+  onMounted(loadAnswer)
 
-  return { sending, error, sent, answer, busy, send }
+  return { sending, error, sent, answer, label, busy, send }
 }

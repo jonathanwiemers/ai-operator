@@ -8,10 +8,11 @@ import type { GitLabStatus, ThreadPart } from './types'
 // useGitLabThread is a thread of GitLab comments, read with the user's own
 // account: their connection, and the parts of the thread (an issue, its merge
 // request, a tracking issue). GitLab sends the UI no events, so it looks again
-// every 30 seconds, and when stamp changes. The task page's Conversation and
-// the live map's panel use it. Nothing loads
-// for a null thread.
-export function useGitLabThread(thread: () => (() => Promise<ThreadResponse>) | null, stamp: () => unknown) {
+// every 30 seconds, and when stamp changes (a string, or it would look at every
+// live event). The task page's Conversation and the live map's panel use it.
+// Nothing loads for a null thread. An error without a status is why the
+// connection itself is not known.
+export function useGitLabThread(thread: () => (() => Promise<ThreadResponse>) | null, stamp: () => string) {
   const status = ref<GitLabStatus | null>(null)
   const parts = ref<ThreadPart[]>([])
   const error = ref('')
@@ -19,6 +20,7 @@ export function useGitLabThread(thread: () => (() => Promise<ThreadResponse>) | 
   async function loadStatus() {
     try {
       status.value = await getGitLabStatus()
+      error.value = ''
     } catch (e) {
       if (!(e instanceof LoginRequiredError)) error.value = errorMessage(e)
     }

@@ -490,13 +490,21 @@ export async function fadedIn(page: Page): Promise<void> {
 
 // a11yViolations runs axe on the page once it is still and lists each violated rule
 // as "<rule id>: <target selector>, ..."; parts limits it to these selectors,
-// for a page that known-a11y.ts lists, and without leaves some out.
-export async function a11yViolations(page: Page, parts: string[] = [], without: string[] = []): Promise<string[]> {
+// for a page that known-a11y.ts lists. known is one rule that is broken today on
+// the elements of a selector: exactly that is left out, and it has to be there,
+// so whoever fixes it takes it away here.
+export async function a11yViolations(page: Page, parts: string[] = [], known?: { rule: string; on: string }): Promise<string[]> {
   await fadedIn(page)
   const axe = new AxeBuilder({ page }).withTags(a11yTags)
   for (const p of parts) axe.include(p)
-  for (const w of without) axe.exclude(w)
   const { violations } = await axe.analyze()
+  if (known) {
+    const found = violations.find((v) => v.id === known.rule)
+    const isKnown = await Promise.all((found?.nodes ?? []).map((n) => page.locator(n.target.join(' ')).first().evaluate((e, on) => e.matches(on), known.on)))
+    expect(isKnown, `${known.rule} on ${known.on}, which axe no longer finds: remove it from the check`).toContain(true)
+    found!.nodes = found!.nodes.filter((_, i) => !isKnown[i])
+    if (!found!.nodes.length) violations.splice(violations.indexOf(found!), 1)
+  }
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
 }
 

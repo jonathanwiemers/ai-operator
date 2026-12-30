@@ -1,10 +1,11 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
+import { useSendState } from './answerHost'
 import { chatPostError } from './api'
 import type { ChatCommand } from './chatState'
 import { getTaskChat, postTaskChat } from './client'
 import { live } from './live'
 import { revisitPromptID } from './milestoneQueue'
-import { commandAnswer, type CommandAnswer } from './pauseCard'
+import { commandAnswer } from './pauseCard'
 
 // Sent is the last command sent: its chat message, the task, the key the
 // button shows "…" for (a decision ID, "#42", a limit) and the command.
@@ -15,12 +16,10 @@ export type Sent = { id: number; task: string; key: string; kind: ChatCommand['c
 // and parallel stepper and the decision card's Revisit do. One command at a
 // time; the state follows the last one sent. The answer is read from the
 // task's chat after the post and on every live update until it is there.
-// promptID is the prompt ("Q7") a revisit's answer names.
-export function useCommandSend(project: () => { namespace: string; name: string }) {
-  const sending = ref('')
-  const error = ref('')
-  const sent = ref<Sent | null>(null)
-  const answer = ref<CommandAnswer>({ state: 'pending' })
+// promptID is the prompt ("Q7") a revisit's answer names. With keep, an
+// AnswerHost keeps what was sent under that key.
+export function useCommandSend(project: () => { namespace: string; name: string }, keep = '') {
+  const { sending, error, sent, answer, label } = useSendState<Sent, string>(keep, '')
   const promptID = computed(() =>
     sent.value?.kind === 'revisit' && answer.value.state === 'answered' ? revisitPromptID(answer.value.text) : '',
   )
@@ -61,6 +60,7 @@ export function useCommandSend(project: () => { namespace: string; name: string 
     () => live.version,
     () => void loadAnswer(),
   )
+  onMounted(loadAnswer)
 
-  return { sending, error, sent, answer, promptID, send }
+  return { sending, error, sent, answer, label, promptID, send }
 }

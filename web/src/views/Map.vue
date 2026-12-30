@@ -18,6 +18,7 @@ import { rem } from '../map/face'
 import MapHealth from '../map/MapHealth.vue'
 import MapList from '../map/MapList.vue'
 import { nearest, needing } from '../map/mapStore'
+import { newPanelState, type Focus, type Opened } from '../map/panelState'
 import { emptyLayout, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
 import { useMap } from '../map/useMap'
 import { textEntry } from '../textEntry'
@@ -190,16 +191,16 @@ function nextNeed(from: string | null, focus: Focus) {
 const others = (id: string | null) => waiting.value.reduce((n, c) => n + (c.id === id ? 0 : (c.needs?.length ?? 0)), 0)
 
 // The panel: a column beside the map from 1180 px, else a sheet over it.
-type Focus = '' | 'panel' | 'box'
-type Opened = { id: string | null; focus: Focus }
 const wide = window.matchMedia('(min-width: 1180px)')
 const isWide = ref(wide.matches)
 const onWide = () => (isWide.value = wide.matches)
 const panel = ref(false)
 const panelUsed = ref(false)
 const opened = shallowRef<Opened>({ id: null, focus: '' })
-// inPanel is the card the panel shows; writes: one writes there.
-const inPanel = ref<string | null>(null)
+// state outlives the panel's body; inPanel is the card it shows. writes: one
+// writes there.
+const state = newPanelState()
+const inPanel = state.shown
 const writes = ref(false)
 const column = computed(() => panel.value && isWide.value)
 watch(column, () => fitRows())
@@ -235,10 +236,13 @@ function goTo(id: string | null) {
 }
 // talk: the key T and the button Talk. The panel keeps what it shows.
 function talk(id = at.value) {
+  if (!map.value) return
   if (panel.value) opened.value = { id: inPanel.value, focus: 'box' }
   else act(id, 'box')
 }
 function closed() {
+  // The sheet also goes when the window gets wide enough for the column.
+  if (panel.value) return
   failure.value = ''
   const id = CSS.escape(inPanel.value ?? '')
   const to = page.value?.querySelector<HTMLElement>(list.value ? `[data-map-row="${id}"] [data-map-row-talk]` : `[data-map-card="${id}"] [data-map-link]`)
@@ -279,9 +283,10 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
 }
 // Escape closes the panel first, wherever the focus is; the next one goes out
-// (MapCanvas).
+// (MapCanvas). An open menu of the text box and an input method take their own.
 function onEscape(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !panel.value || (e.target as Element | null)?.closest?.('[role=dialog],[role=menu],[role=listbox]')) return
+  const inside = '[role=dialog],[role=menu],[role=listbox],[role=combobox][aria-expanded=true]'
+  if (e.key !== 'Escape' || e.isComposing || !panel.value || (e.target as Element | null)?.closest?.(inside)) return
   e.preventDefault()
   panel.value = false
 }
@@ -388,6 +393,7 @@ const headerUi = computed(() => ({
         :now="now"
         :view="at"
         :opened="opened"
+        :state="state"
         :others="others"
         :back="back"
         :connect-failure="failure"
@@ -395,7 +401,6 @@ const headerUi = computed(() => ({
         @next="(id) => nextNeed(id, 'panel')"
         @go="(id) => act(id, 'panel')"
         @held="(v) => (writes = v)"
-        @shown="(id) => (inPanel = id)"
       />
     </MapPanel>
     <MapFind v-if="findUsed" v-model:open="finding" :cards="cards" :now="now" :fullscreen="isPhone" />

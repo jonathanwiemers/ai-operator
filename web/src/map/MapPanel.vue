@@ -11,6 +11,8 @@ const USlideover = defineAsyncComponent(() => import('@nuxt/ui/components/Slideo
 
 // The focus goes where the body puts it, and back to the card (closed).
 const noFocus = (e: Event) => e.preventDefault()
+// An input method takes its own Escape.
+const onEscapeKeyDown = (e: KeyboardEvent) => e.isComposing && e.preventDefault()
 function onClosed(e: Event) {
   e.preventDefault()
   emit('closed')
@@ -24,7 +26,7 @@ function onClosed(e: Event) {
     side="right"
     title="Act on the card"
     description="What needs you, and who reads your message"
-    :content="{ onOpenAutoFocus: noFocus, onCloseAutoFocus: onClosed }"
+    :content="{ onOpenAutoFocus: noFocus, onCloseAutoFocus: onClosed, onEscapeKeyDown }"
     :ui="{ overlay: 'z-40', content: 'z-40 w-full max-w-none tablet:w-[min(440px,88vw)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]' }"
     @update:open="(v: boolean) => v || emit('close')"
   >

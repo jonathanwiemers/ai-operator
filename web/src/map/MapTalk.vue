@@ -23,8 +23,9 @@ import { useGitLabThread, useThreadPart } from '../gitlabThread'
 import { noteNotice } from '../noteNotice'
 import DeskChat from '../ui/DeskChat.vue'
 import { announce } from '../ui/useAnnounce'
-import { sendBox, type Box } from './drafts'
+import { sendBox, storageKey, type Box } from './drafts'
 import MapPilotChat from './MapPilotChat.vue'
+import { focusBox } from './panelState'
 import { wayTo, type Reader } from './readers'
 
 const props = defineProps<{
@@ -52,14 +53,18 @@ const { status, parts, error, load } = useGitLabThread(
     if (reader.kind === 'pilot' && may?.steer && !may.chat) return () => getMilestoneThread(namespace, name, reader.milestoneIID!)
     return null
   },
-  () => [props.views.milestone, props.views.task],
+  () => {
+    const { milestone: m, task: t } = props.views
+    const run = t?.task.status.run
+    // What changes the thread or who may read it: the views themselves are new at
+    // every live event.
+    return [m?.tracking?.iid, m?.permissions?.steer, m?.permissions?.chat, t?.permissions?.steer, t?.task.status.phase, run?.activeRunRequest, run?.observedRunRequest, run?.mergeRequestIID].join()
+  },
 )
 
-// about: the message starts with the issue's number, until one takes it away.
-const about = ref(true)
 const agent = computed(() => props.reader.kind === 'agent')
-const prefix = computed(() => (about.value && props.reader.issue && !agent.value ? `#${props.reader.issue}: ` : ''))
-const way = computed(() => wayTo({ ...props.reader, issue: agent.value || about.value ? props.reader.issue : undefined }, { ...props.views, gitlab: status.value }))
+const prefix = computed(() => (props.box.about && props.reader.issue && !agent.value ? `#${props.reader.issue}: ` : ''))
+const way = computed(() => wayTo({ ...props.reader, issue: agent.value || props.box.about ? props.reader.issue : undefined }, { ...props.views, gitlab: status.value }))
 const part = computed(() => parts.value.find((p) => p.target === way.value.target))
 const { messages, noteOf } = useThreadPart(() => part.value, () => status.value)
 
@@ -120,11 +125,7 @@ watch(
     if (!wants || how === 'loading') return
     await nextTick()
     const text = area.value?.querySelector('textarea')
-    text?.focus({ preventScroll: true })
-    // Only the panel scrolls to it, not the page while the sheet slides in.
-    const scroller = text?.closest('[data-scroll]')
-    const below = text && scroller ? text.getBoundingClientRect().bottom + 96 - scroller.getBoundingClientRect().bottom : 0
-    if (below > 0) scroller!.scrollTop += below
+    if (text) focusBox(text)
     emit('focused')
   },
   { immediate: true, flush: 'post' },
@@ -148,14 +149,18 @@ watch(
         @update:open="(v) => emit('menu', v)"
       />
       <span v-else class="min-w-0 font-medium wrap-anywhere">{{ reader.label }}</span>
-      <UButton v-if="prefix && way.how !== 'none'" color="neutral" variant="soft" size="xs" trailing-icon="i-lucide-x" :aria-label="`About #${reader.issue}: leave the number out`" data-map-about @click="about = false">About <span class="font-mono">#{{ reader.issue }}</span></UButton>
+      <UButton v-if="prefix && way.how !== 'none'" color="neutral" variant="soft" size="xs" trailing-icon="i-lucide-x" :aria-label="`About #${reader.issue}: leave the number out`" data-map-about @click="box.about = false">About <span class="font-mono">#{{ reader.issue }}</span></UButton>
     </div>
 
     <UAlert v-if="failure" :color="alertColor('warning')" variant="subtle" :description="failure" role="alert" data-map-connect-failed />
     <UAlert v-if="reader.ended" :color="alertColor('warning')" variant="subtle" role="status" data-map-ended :description="`The run on ${reader.issue ? `#${reader.issue}` : 'this issue'} has ended, so nobody would read this. Your text stays: pick another reader to send it.`" />
     <UAlert v-if="box.unsure" :color="alertColor('warning')" variant="subtle" role="alert" data-map-unsure description="No answer came from GitLab. Look below whether your comment is there before you send it again." />
 
-    <p v-if="way.how === 'loading'" class="m-0 text-(--text-2)">Loading…</p>
+    <div v-if="way.how === 'loading' && error" class="flex flex-wrap items-center gap-2" data-map-no-status>
+      <p class="m-0 min-w-0 flex-1 text-(--tone-danger-fg)" role="alert">Your GitLab connection could not be checked: {{ error }}</p>
+      <UButton color="neutral" variant="outline" size="sm" label="Try again" loading-auto @click="load" />
+    </div>
+    <p v-else-if="way.how === 'loading'" class="m-0 text-(--text-2)">Loading…</p>
     <UEmpty v-else-if="way.title" icon="i-lucide-bot" :title="way.title" :description="way.line" variant="naked" size="sm" />
     <p v-else-if="way.how === 'none'" class="m-0 text-(--text-2)" data-map-read-only>{{ way.line }}</p>
     <div ref="area" data-map-box class="min-w-0">
@@ -185,7 +190,9 @@ watch(
         :drafts="views.plan.drafts"
         :uploads="uploads"
         :box="box"
+        :draft-key="`${storageKey(reader.id)}:sent`"
         :line="way.line"
+        :back="back"
       />
     </div>
     <p v-if="way.how === 'chat' || way.how === 'comment'" class="m-0 text-xs text-(--text-2)" data-map-line>{{ way.line }}</p>

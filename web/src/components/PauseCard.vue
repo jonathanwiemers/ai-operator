@@ -2,8 +2,8 @@
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
-import { computed, inject, ref, useId, watch } from 'vue'
-import { answerHost } from '../answerHost'
+import { computed, inject, onMounted, ref, useId, watch } from 'vue'
+import { answerHost, useSendState } from '../answerHost'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { getTaskChat, postTaskChat } from '../client'
@@ -23,7 +23,6 @@ import {
   pauseRelease,
   reviewLimitLines,
   wayOut,
-  type CommandAnswer,
   type PauseAction,
   type PauseActionID,
 } from '../pauseCard'
@@ -218,15 +217,14 @@ const commandsHidden = computed(
 )
 
 // Sending: one command at a time; the card follows the last one sent.
-const sending = ref<PauseActionID | null>(null)
-const postError = ref('')
-const sent = ref<{ id: number; task: string; label: string } | null>(null)
-const answer = ref<CommandAnswer>({ state: 'pending' })
+const state = useSendState<{ id: number; task: string; label: string }, PauseActionID | null>(
+  `pause:${props.namespace}/${props.name}/${props.milestone.spec.name}/${props.hold ? 'hold' : 'pause'}-${issue.value}`,
+  null,
+)
+const { sending, error: postError, sent, answer } = state
 // busy: a post in flight and, with a host, one the operator has not taken.
 const host = inject(answerHost, null)
 const busy = computed(() => sending.value ?? (host && sent.value && answer.value.state === 'pending' ? 'sent' : null))
-// A failed post keeps its key: retrying the same body reuses it.
-let unsent: { task: string; body: string; clientKey: string } | null = null
 let seq = 0
 
 // Merge anyway confirms first, naming the head it will send.
@@ -241,16 +239,18 @@ async function send(a: PauseAction, cmd: ChatCommand) {
   const task = a.target === 'implement' ? implTaskName.value : props.milestone.spec.name
   if (!task) return
   const body = JSON.stringify(cmd)
+  // A failed post keeps its key: retrying the same body reuses it.
+  const { unsent } = state
   const clientKey =
     unsent && unsent.task === task && unsent.body === body ? unsent.clientKey : crypto.randomUUID()
-  unsent = { task, body, clientKey }
+  state.unsent = { task, body, clientKey }
   sending.value = a.id
   postError.value = ''
   const shown = { id: crypto.randomUUID(), label: label(a, cmd), task }
   emit('answer', { ...shown, send: 'sending' })
   try {
     const r = await postTaskChat(props.namespace, props.name, task, { body, clientKey, kind: 'command' })
-    unsent = null
+    state.unsent = null
     confirmHead.value = ''
     sent.value = { id: r.id, task, label: label(a, cmd) }
     answer.value = { state: 'pending' }
@@ -307,6 +307,7 @@ watch(
   () => live.version,
   () => void loadAnswer(),
 )
+onMounted(loadAnswer)
 
 // act: an action button, 44 px high on phones.
 const act = { color: 'neutral', variant: 'outline', size: 'sm', class: 'min-h-11 justify-center tablet:min-h-0' } as const
@@ -380,7 +381,7 @@ const wrap = '[overflow-wrap:anywhere]'
     <ProblemProgress v-if="progress && !told" :progress="progress" />
     <ProblemSummary v-if="report" :report="report" />
 
-    <PromptCard v-if="prompt" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
+    <PromptCard v-if="prompt" :key="prompt.id" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
 
     <component :is="progress ? 'details' : 'div'" v-if="exits.length || fixes.length || (!prompt && shown.length)" class="flex min-w-0 flex-col gap-2" data-actions>
     <summary v-if="progress" class="min-h-11 cursor-pointer py-3 text-(--text-2) tablet:min-h-0 tablet:py-0">Step in yourself</summary>

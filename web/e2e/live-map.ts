@@ -9,11 +9,18 @@ import { map } from './fixtures/map'
 export const card = (page: Page, id: string) => page.locator(`[data-map-card="${id}"]`)
 export const at = (page: Page) => new URL(page.url()).searchParams.get('at')
 
+// live says that something of a kind (task, project) changed, as the Desk's own
+// stream does; the views that show it load again a moment later.
+export async function live(page: Page, kind: string) {
+  await page.evaluate((k) => (window as unknown as { __live: (kind: string) => void }).__live(k), kind)
+  await page.waitForTimeout(600)
+}
+
 // open opens the map with a fake stream; more answers requests before the
 // fixtures do.
 export async function open(page: Page, baseURL: string | undefined, path: string, size: { width: number; height: number }, snapshot: MapSnapshot = map, more?: (page: Page) => Promise<void>) {
   await page.addInitScript((first) => {
-    const w = window as unknown as { __map: (name: string, data?: unknown) => void }
+    const w = window as unknown as { __map: (name: string, data?: unknown) => void; __live: (kind: string) => void }
     const Real = window.EventSource
     class Fake extends EventTarget {
       static CONNECTING = 0
@@ -22,8 +29,14 @@ export async function open(page: Page, baseURL: string | undefined, path: string
       readyState = 1
       constructor(url: string) {
         super()
+        const send = (name: string, data?: unknown) => this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }))
+        if (url.endsWith('/api/v1/events')) {
+          w.__live = (kind) => send('change', { kind })
+          setTimeout(() => this.dispatchEvent(new Event('open')))
+          return
+        }
         if (!url.endsWith('/map/events')) return new Real(url) as unknown as Fake
-        w.__map = (name, data) => this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }))
+        w.__map = send
         setTimeout(() => {
           this.dispatchEvent(new Event('open'))
           w.__map('map', first)

@@ -6,7 +6,8 @@
 import type { ButtonProps } from '@nuxt/ui'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UNavigationMenu from '@nuxt/ui/components/NavigationMenu.vue'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, onUnmounted, ref, watch } from 'vue'
+import { answerHost } from '../answerHost'
 import type { ChatCommand } from '../chatState'
 import DependencyDismiss from '../components/DependencyDismiss.vue'
 import LooseProblemDetails from '../components/LooseProblemDetails.vue'
@@ -49,6 +50,10 @@ const waiting = computed(() => {
   const from = loads(props.needs)
   return !props.failed && ((!!from.milestone && !props.milestone) || (from.queue && !props.loose))
 })
+const host = inject(answerHost, null)
+const self = Symbol('needs')
+watch(waiting, (loads) => host?.asks(self, loads && null), { immediate: true })
+onUnmounted(() => host?.asks(self, false))
 // had: something needed an owner here since the panel shows this card.
 const had = ref(false)
 watch(
@@ -60,10 +65,10 @@ watch(
   { immediate: true },
 )
 
-// The queue's commands go to its own task; the answer shows under the row.
-const cmds = useCommandSend(() => at.value)
+// The queue's commands go to its own task; the answer shows under the row (of).
+const cmds = useCommandSend(() => at.value, `queue:${props.card.namespace}/${props.card.project}`)
 const pending = computed(() => cmds.sending.value || (cmds.sent.value && !cmds.error.value && cmds.answer.value.state === 'pending' ? cmds.sent.value.key : ''))
-const row = ref('')
+const row = cmds.label
 function command(cmd: ChatCommand, key: string, of: string) {
   if (pending.value) return
   row.value = of
