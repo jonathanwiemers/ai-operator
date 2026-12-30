@@ -11,12 +11,30 @@ card with *Open page*; see [Steer from the Desk](steer-from-the-desk.md).
 ## Read the map
 
 The [milestones](../concepts/glossary.md#milestone) that run are the big
-cards, with their issues and releases in them. Their project stands above
-them. Projects without work are small.
+sheets. Their project stands above them, what runs on them stands beside them.
+Projects without work are small.
 
-- **A circle runs now**: an agent or a pipeline. It goes when it ends.
-- **A rectangle stays**: a project, a milestone, an issue, a release, a merge
-  request or a plan. A plan that is no milestone yet has a dashed edge.
+Each kind of card has its own form:
+
+| Form | What it is |
+|---|---|
+| Small pill | a project |
+| Sheet with a bar | a milestone; the bar has a piece for each issue, in the colour of its state |
+| Card with a coloured edge | an issue in work: its stage, what happens now, and for how long |
+| Small ticket | an issue that waits |
+| Line with a check | a merged issue and its merge request |
+| Diamond on a track | a release: filled once it is out, with its version; an outline while it is planned, with the issue it comes after |
+| Small tile | a merge request and its pipeline |
+| Circle with two arcs that turn | an agent at work |
+| Small circle | a pipeline |
+| Dashed sheet | a plan that is no milestone yet |
+
+A circle goes when its run ends. The arcs only say that the agent works: nobody
+knows how long it will take.
+
+In a milestone the issues in work are on the left, the merged ones below them,
+and those that wait on the right. The releases are at the bottom. When nothing
+is in work, the next issue takes the large place.
 
 The colour is the state. Each state is also a word or an icon.
 
@@ -26,9 +44,10 @@ The colour is the state. Each state is also a word or an icon.
 | Green | done |
 | Red | failed, slow or overdue |
 | Grey or white | waits, or has nothing to do |
-| Orange | needs you |
+| Solid orange | needs you |
 
-A small orange dot marks a card with something in it that needs you.
+A small orange dot at the corner of a card marks something in it that needs
+you.
 
 The lines say how cards belong together:
 
@@ -39,8 +58,8 @@ The lines say how cards belong together:
 | Solid | the merge request belongs to the issue |
 | Thin, with a tip | waits for that issue, comes after that milestone, or belongs to a change across projects |
 
-Thin lines show inside a milestone you zoomed into, and for the card you point
-at.
+A line starts at a small dot. Lines with a tip show inside a milestone you
+zoomed into, and for the card you point at.
 
 ## Move around
 
@@ -54,14 +73,25 @@ at.
 
 The closer you get, the more a card shows: its icon, its title, its state, its
 facts, and at full size its links, its cost and the cards it is connected to.
+The letters keep their size, so zooming in gives you more to read, not bigger
+text. Far away a card is only a soft colour.
+
+What is too small to hit is not a button: a click there opens the milestone
+around it. Open the milestone, and you can click its merged issues too. With
+more than 60 of them, or 40 on a phone, zoom in one more step. *Find* and the
+list reach every card at any time.
 
 The address names the card in view. Copy it to send someone to the same card.
 When that card is gone, the link opens the card around it.
 
 Cards keep their places, also when you come back in the same browser. New
-cards take a free place. The card you look at stays in the window, even when
-its place on the map changes. When it goes and nothing else is in the window,
-the map moves to the card it belonged to.
+cards take a free place. An issue that starts, or is merged, slides to its new
+place in the milestone.
+
+While you look at one issue, everything in its milestone stays where it is and
+only words and colours change. The new places come when you leave it. When the
+card you look at goes and nothing else is in the window, the map moves to the
+card it belonged to.
 
 ## Use the bar on top
 

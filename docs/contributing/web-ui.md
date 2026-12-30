@@ -694,6 +694,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
 | [MapCanvas](#live-map) | `web/src/ui/MapCanvas.vue` | The [live map](#live-map)'s camera: zoom, move and fly between cards that are links. Nothing in Nuxt UI zooms. |
+| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Pills, sheets, tickets, tracks and circles that say more the more room they have. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
 | [`LessonWeeks`](#lessons) | `web/src/components/LessonWeeks.vue` | A small SVG with a bar per week and a line where a lesson went live. Nothing in Nuxt UI draws a chart, and a dozen bars and one line do not need Chart.js in this route. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -3400,13 +3401,39 @@ and tested in `test/map.test.mjs`:
 - `camera.ts`: where the window looks, zooming at a point, the flight between
   two places, and `stepOf`, what a card shows at a width in pixels. The zoom
   number itself is never used, so a phone and a wide screen agree.
-- `places.ts`: where each card stands. The places are kept in `localStorage`
-  (`desk-map-wide`, `desk-map-phone`), so a card stays where it was.
-- `lines.ts`: which lines show, and their paths through the gaps between the
-  cards. A test checks that no line runs behind a card it does not belong to.
-- `describe.ts`: a card's words, tone, facts and page. State words come from
-  `projectState.ts`, as on the other pages.
+- `places.ts`: where each card stands, and its form, which follows from the
+  place. A window that is higher than wide has cells of its own shape. The
+  places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), so a
+  card stays where it was. The memory has a version (`v`): raise it when the
+  rows of places change, and `memoryFrom` lays the map out anew.
+- `lines.ts`: which lines show, and their ways through the gaps between the
+  cards. A way is found once per layout. Tests check that no line runs behind a
+  card it does not belong to, with 1 to 40 issues in every mix of states.
+- `describe.ts`: a card's words, tone, sign, facts and page. State words come
+  from `projectState.ts`, as on the other pages.
 - `mapStore.ts`: applies a `change` and finds cards.
+
+**The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
+says is in a component per kind: `MapProject`, `MapMilestone`, `MapIssue` (in
+work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
+`MapPlan`. They share the props of `face.ts` and these parts:
+
+- `MapPaper`: a header, a body and a footer, as high as their text. A line that
+  does not fit whole is left out.
+- `MapHead` (number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`, and
+  `MapMark`, the sign of a state.
+- `MapStation`: a diamond on a track.
+
+The link lies below the face, and the face lets clicks through
+(`pointer-events-none`). A button in a face needs `pointer-events-auto` and at
+least 24 px. One that leads to another card also calls `flyKey`'s function, so
+that a second press while the camera moves does not stop it.
+
+**Type.** The map has its own sizes in `style.css`: `text-map-note` (11 px),
+`text-map` (12), `text-map-title` (14) and `text-map-lead` (15), each one pixel
+more on a phone. They do not follow the zoom: the room of a card, not the zoom,
+decides how much it says. Nuxt UI components get `size="xs"` instead, since
+their class merge takes `text-map` for a colour.
 
 **Data.** `useMap` opens `GET /api/v1/map/events` while the page is open. Both
 event streams reconnect through `src/eventStream.ts`. The server
@@ -3418,12 +3445,32 @@ line classes in `MapCanvas.vue` then need its words and look, which
 
 **Drawing.** While the camera moves, only the `style` of the card elements
 changes. Cards outside the window, and issues in a milestone narrower than
-`openFrom`, are not in the page. Text is laid out at a fixed width per step and
-scaled with `--k`. A button in a card keeps the 24 px of WCAG 2.2 through
-`calc(24px/var(--k))`.
+`openFrom`, are not in the page. A face is laid out for a `Room`, which changes
+at a step and when the zoom rests, not on the way. The dot grid is one layer
+that only moves and scales. A zoom over 400 cards must stay under 20 ms a frame
+on a laptop.
 
-The checks are in `web/e2e/map.spec.ts`; they send changes through a fake
-`EventSource`.
+**A card is as high as its paper.** `places.ts` gives a card a box,
+`MapPaper` measures itself, and `MapCanvas` draws the card at the lower of the
+two. Edge, click area, focus ring and lines follow the drawn paper. A card that
+holds no others is not made wider than `readingWidth`. The one in view may
+need more height than its box has; then it lies over its neighbours, and those
+are no targets until one leaves it.
+
+**What stays put.** While the window is on a card in a milestone, `Map.vue`
+passes that milestone to `place()` as `held`: every place in it stays, a new
+card has no place yet, and one that is gone is left out. The next layout without
+`held` applies all of it.
+
+**Targets.** What is drawn lower or narrower than 24 px, and has a milestone
+that stands for it, gets no link, is `inert` and hands its focus to that
+milestone. A test checks that merged issues can be hit once their milestone
+fills the window, with up to 60 on a desktop and 40 on a phone.
+
+The checks are in `web/e2e/map.spec.ts`. Their helpers (`web/e2e/live-map.ts`)
+send changes through a fake `EventSource` and set the fixtures' time with a
+clock that runs: with a fixed one Vue leaves out a click inside the canvas, and
+the card's link loads the page.
 
 ### Cost chips
 
