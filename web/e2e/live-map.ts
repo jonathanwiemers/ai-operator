@@ -89,6 +89,21 @@ export const covers = (page: Page, id: string) =>
     })
     .toBe(true)
 
+// zoomOut turns the wheel over a card until it is at most this wide, or as small
+// as it gets.
+export async function zoomOut(page: Page, id: string, width: number) {
+  await page.locator('[data-map-canvas]').evaluate(async (canvas, { id, width }) => {
+    for (let i = 0, last = 0; i < 400; i++) {
+      const b = canvas.querySelector(`[data-map-card="${id}"]`)!.getBoundingClientRect()
+      if (b.width <= width || b.width === last) return
+      last = b.width
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 4, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true }))
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    }
+  }, { id, width })
+  await still(page, id)
+}
+
 // still is a card's place once the camera has stopped.
 export async function still(page: Page, id: string) {
   let last = await card(page, id).boundingBox()

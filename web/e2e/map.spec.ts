@@ -10,7 +10,7 @@ import { a11yViolations, toneOf, widths } from './desk'
 import { ago } from './fixtures/clock'
 import { agentCard, bigMap, busyMap, map, quietMap } from './fixtures/map'
 import { journeyAt } from './journey'
-import { at, card, change, covers, open, still } from './live-map'
+import { at, card, change, covers, open, still, zoomOut } from './live-map'
 
 const m14 = 'team-a/shop/m14'
 
@@ -493,6 +493,42 @@ for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114], [-10, 
     // The edge of the card lies around its paper.
     expect(Math.abs(after.card - after.paper - 2)).toBeLessThan(1)
   })
+
+const overviews = [{ width: 1440, height: 900 }, { width: 390, height: 664 }]
+
+for (const size of overviews) {
+  test(`a state or a kind that does not fit whole is left out@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, '/map', size, busyMap(7))
+    await still(page, m14)
+    for (const width of [420, 370, 320, 290, 260, 230, 200, 170]) {
+      await zoomOut(page, m14, width)
+      const cut = await page.locator('[data-map-canvas]').evaluate((canvas) => {
+        const words = ['Working', 'Waiting', 'Running', 'Needs you', 'Ready', 'Implementer', 'Agent', 'CI', 'Pipeline: running', 'CI: running']
+        const all = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT)
+        const out: string[] = []
+        while (all.nextNode()) {
+          const word = all.currentNode.textContent!.trim()
+          if (!words.includes(word)) continue
+          const range = document.createRange()
+          range.selectNodeContents(all.currentNode)
+          const r = range.getBoundingClientRect()
+          for (let e = all.currentNode.parentElement!; e !== canvas; e = e.parentElement!) {
+            const b = e.getBoundingClientRect()
+            if (getComputedStyle(e).overflowX === 'visible') continue
+            // One that is left out wrapped into a row nobody sees.
+            if (r.top >= b.bottom - 1) break
+            if (r.right > b.right + 1 || r.left < b.left - 1) {
+              out.push(word)
+              break
+            }
+          }
+        }
+        return out
+      })
+      expect(cut, `at ${width} px`).toEqual([])
+    }
+  })
+}
 
 test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -38,6 +38,10 @@ const roles: Record<MapRole, string> = {
   planner: 'Planner',
 }
 
+// shortRole says the same where that does not fit.
+const shortRole: Partial<Record<MapRole, string>> = { plan: 'Planner', queue: 'Queue', dependencies: 'Updates' }
+export const roleNames = (role: MapRole | undefined): string[] => (role ? [roles[role], shortRole[role] ?? '', 'Agent'].filter(Boolean) : [])
+
 const kinds: Record<MapCard['kind'], [string, string]> = {
   project: ['Project', 'i-lucide-folder'],
   milestone: ['Milestone', 'i-lucide-flag'],

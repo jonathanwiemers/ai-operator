@@ -51,6 +51,10 @@ export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h -
 // the panel.
 export const markText: Record<Mark, string> = { needs: 'text-(--tone-warning-fg)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
 
+// fitting is the first of some words, the longest first, that fits whole in px
+// pixels, or none: a letter of the small type is less than 0.37 of a line wide.
+export const fitting = (words: string[], px: number, line: number) => words.find((w) => w.length * line * 0.37 <= px) ?? ''
+
 // rem is the reader's text size in pixels, 16 when it is not changed.
 export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
 

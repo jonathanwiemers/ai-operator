@@ -3485,7 +3485,9 @@ work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
   header. The card in view is cut nowhere (`Room.whole`).
 - `MapHead` (number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
   (*Open page*, *GitLab*, and *Talk* where the card is wide enough), and
-  `MapMark`, the sign of a state.
+  `MapMark`, the sign of a state. A state word that does not fit whole is left
+  out and its sign stays. Where a shorter word says the same, `fitting` in
+  `face.ts` picks the longest one that fits.
 - `MapStation`: a diamond on a track.
 
 The link lies below the face, and the face lets clicks through

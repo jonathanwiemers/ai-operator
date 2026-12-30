@@ -5,7 +5,7 @@
 import { computed } from 'vue'
 import { relTime } from '../format'
 import { markOf, workOf } from './describe'
-import { closeUp, lines, needsIn, type Face } from './face'
+import { closeUp, fitting, lines, needsIn, type Face } from './face'
 import MapFacts from './MapFacts.vue'
 import MapHead from './MapHead.vue'
 import MapLinks from './MapLinks.vue'
@@ -22,7 +22,7 @@ const close = computed(() => closeUp(props))
 const info = computed(() => props.card.issueInfo)
 const mergeRequest = computed(() => (info.value?.mergeRequestIID ? `!${info.value.mergeRequestIID}` : ''))
 // The needs are the buttons of a card close up.
-const question = computed(() => needs.value[0]?.title || props.card.title)
+const question = computed(() => (narrow.value && asks.value ? fitting(['Needs you'], props.room.w - 20, props.room.line) : needs.value[0]?.title || props.card.title))
 const facts = computed(() => ({ ...props.text, facts: needs.value.length ? props.text.facts.slice(0, -1) : props.text.facts }))
 // stacked: there is room for more than one row. under is how many lines fit
 // below the first one.
@@ -68,7 +68,7 @@ const under = computed(() => lines(props.room, 32))
         <span v-if="room.w >= 90" class="min-w-0 truncate text-map">{{ card.title }}</span>
       </span>
     </template>
-    <span v-if="stacked" class="text-map [overflow-wrap:anywhere]" :class="clamp">{{ narrow && asks ? 'Needs you' : question }}</span>
+    <span v-if="stacked && question" class="text-map [overflow-wrap:anywhere]" :class="clamp">{{ question }}</span>
     <span v-if="after" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
   </MapPaper>
 

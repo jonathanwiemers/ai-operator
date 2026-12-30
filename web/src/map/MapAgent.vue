@@ -6,8 +6,8 @@
 import UButton from '@nuxt/ui/components/Button.vue'
 import { computed, defineAsyncComponent, inject } from 'vue'
 import { durationShort } from '../format'
-import { describe, markOf, workOf } from './describe'
-import { flyKey, plainClick, type Face } from './face'
+import { describe, markOf, roleNames, workOf } from './describe'
+import { fitting, flyKey, plainClick, type Face } from './face'
 import MapLinks from './MapLinks.vue'
 import MapMark from './MapMark.vue'
 
@@ -26,6 +26,7 @@ const word = computed(() => (mark.value !== 'run' || props.text.word === 'Slow' 
 const colour = computed(() => ({ needs: 'text-(--tone-warning-fg)', run: 'text-(--tone-progress-fg)' })[mark.value as string] ?? 'text-(--tone-danger-fg)')
 const fly = inject(flyKey)
 const big = computed(() => props.step > 2)
+const kind = computed(() => (big.value ? props.text.kind : fitting(roleNames(props.card.agentInfo?.role), props.room.w * 0.82 - (mark.value === 'run' ? 0 : props.room.line * 1.1), props.room.line) || props.text.kind))
 </script>
 
 <template>
@@ -38,7 +39,7 @@ const big = computed(() => props.step > 2)
       <template v-else>
         <span class="flex max-w-full items-center gap-1 text-map-note" :class="big && 'text-(--text-2)'">
           <MapMark v-if="mark !== 'run'" :mark="mark" :class="colour" />
-          <span class="truncate" :class="!big && 'font-medium'">{{ text.kind }}</span>
+          <span class="truncate" :class="!big && 'font-medium'">{{ kind }}</span>
           <span v-if="big && text.ref" class="font-mono">{{ text.ref }}</span>
         </span>
         <span v-if="big" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ card.title }}</span>
