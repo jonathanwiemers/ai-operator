@@ -63,7 +63,9 @@ approved as the direction.
 
    Thin lines show only for the card under the pointer or with the focus, and
    inside a milestone you have zoomed into. On the first screen they would
-   cover the rest.
+   cover the rest. 
+   No line runs behind a card it has nothing to do with, or over a text: lines
+   take the gaps between the cards.
 4. **Colour means state, and nothing else.** Purple runs, green is done, red
    failed or is stuck, grey waits, and orange is used only for what needs an
    owner. The words come from the same place as today
@@ -74,8 +76,12 @@ approved as the direction.
    never used, so a phone and a wide screen behave the same.
 6. **Cards stay where they are.** A card keeps its place while the page is
    open and across reloads in the same browser. A new card takes the first
-   free place; a card that goes leaves a gap until something needs it. The map
-   never moves the camera by itself.
+   free place; a card that goes leaves a gap until something needs it. Two
+   things do move cards: a milestone that starts gets a big place, and issues
+   get smaller when their milestone needs another row or column. The camera
+   then follows the card in view, which stays where it is in the window. The
+   map moves by itself only when the card in view is gone and nothing else is
+   in the window: then it goes to the card that one belonged to.
 7. **The server sends the map, then only what changed** (server-sent events).
    The messages are plain, typed objects. Moving to another transport later,
    for example Connect, then changes how they travel and not what they say.
@@ -83,12 +89,11 @@ approved as the direction.
    second API style for one page.
 8. **A page of its own at `/map`**, *Map* in the rail above *Overview*, so the
    Desk is not at risk while the map is new.
-9. **The map is an exception to two Desk rules**, and only the map:
-   - *One vertical scroller.* The map does not scroll at all: the wheel and
-     two fingers zoom and move it. Nothing in a card scrolls either. Long text
-     is cut and links to its page.
-   - *No shadow and no lift.* A far card is a flat colour and a near one is
-     paper with a soft edge, which is what makes the depth readable.
+9. **The map is an exception to one Desk rule**, *one vertical scroller*, and
+   only the map. It does not scroll at all: the wheel and two fingers zoom,
+   dragging moves. Nothing in a card scrolls either. Long text is cut and
+   links to its page. The rule against shadows holds here too: a far card is a
+   flat colour and a near one is paper with an edge, which is enough.
 10. **A list for everyone the map does not suit.** *List* in the top bar shows
     the same cards as a nested list. It is also what a screen reader gets.
 
@@ -117,9 +122,10 @@ permission.
 - **Needs you.** Each Inbox item marks its card orange, and the cards around
   it with a dot, so it can be found from far away. An item without a card on
   the map marks its project.
-- **Closest view.** All details of a milestone, an issue, a task or a plan are
-  loaded from the existing endpoints when the card gets that big. They are not
-  in the stream.
+- **Closest view.** All facts of the card, its links, and the cards it is
+  connected to, each a way to fly there. The cost of an issue's or an agent's
+  task is loaded from the existing endpoint when the card gets that big. It is
+  not in the stream.
 
 **Top bar**, always there: version and newest release, health, *N need you*,
 *Find*, *List*, and *Whole map*.
@@ -134,8 +140,9 @@ permission.
 
 ## Moving around
 
-- Wheel or pinch zooms at the pointer; dragging moves. With a trackpad, two
-  fingers move and pinching zooms.
+- Scrolling up and down zooms at the pointer, with a wheel and with two
+  fingers on a trackpad alike, and so does pinching. Dragging or scrolling
+  sideways moves.
 - A click on a card flies to it. `Esc` or a click beside it goes one level
   out. *Open page* on the card leaves the map.
 - The URL holds the card in view (`/map?at=…`), so a link, a reload and the
@@ -144,8 +151,8 @@ permission.
 - Keyboard: `Tab` goes through the visible cards in reading order, `Enter`
   goes in, `Esc` out, arrow keys to the neighbour, `+`, `-` and `0` zoom.
 - With *reduce motion* the camera jumps instead of flying.
-- Phone: the same map with two fingers, and the facts of the card in view in a
-  sheet at the bottom. The page's own zoom setting stays untouched.
+- Phone: the same map with two fingers, and the card in view in a sheet at the
+  bottom, with *Open page* and the cards connected to it. The page's own zoom setting stays untouched.
 
 ## Approach
 
@@ -162,8 +169,7 @@ permission.
   fresh `map`, and compares it with what it shows, so the page does not blink.
 - `internal/ui/map.go` builds the map as a pure function of the projects,
   tasks and plans a user may see, at a given time. It reuses the functions
-  behind the other pages: `summarize`, `liveMilestoneRows`, `issueRows`,
-  `liveReleases`, `inboxOf`, `projectState`.
+  behind the other pages, such as `issueRows`, `liveReleases` and `inboxOf`.
 - The stream rebuilds the map from the informer cache, which is in memory,
   when the event hub reports a change the user may see. It waits 300 ms to
   join a burst, and rebuilds at most once a second. It also rebuilds with each
@@ -174,16 +180,17 @@ permission.
 
 ```go
 type MapCard struct {
-	ID     string  `json:"id"`     // "team-a/shop/m12/i77", stable
-	Kind   MapKind `json:"kind"`   // project, milestone, issue, …
-	Parent string  `json:"parent,omitempty"`
-	Title  string  `json:"title"`
-	Ref    string  `json:"ref,omitempty"` // "%12", "#77", "!91"
-	State  string  `json:"state"`
-	Needs  *MapNeeds `json:"needs,omitempty"`
-	// exactly one of these, by kind
-	Project *MapProject `json:"project,omitempty"`
-	// Milestone, Issue, Release, MergeRequest, Agent, Pipeline, Plan, Queue
+	ID     string      `json:"id"`   // "team-a/shop/m12/i77", stable
+	Kind   MapKind     `json:"kind"` // project, milestone, issue, …
+	Parent string      `json:"parent,omitempty"`
+	IID    int64       `json:"iid,omitempty"`
+	Title  string      `json:"title"`
+	State  MapState    `json:"state"` // running, slow, overdue, waiting, paused, failed, done, idle
+	URL    string      `json:"url,omitempty"`
+	Needs  []InboxItem `json:"needs,omitempty"`
+	// at most one of these, by kind
+	ProjectInfo *MapProjectInfo `json:"projectInfo,omitempty"`
+	// MilestoneInfo, IssueInfo, ReleaseInfo, MergeInfo, AgentInfo, PlanInfo
 }
 type MapLink struct {
 	From string      `json:"from"`
@@ -194,16 +201,17 @@ type MapLink struct {
 
 **Access.** A card is built only for projects the user may see (`CanView`).
 Plans follow the rules of the *Plans* page. The command of an agent needs
-`transcript`. A line to a card the user may not see is left out, and so is the
-name of what is behind it.
+`transcript`. A line to a card the user may not see is left out. A companion
+merge request in another project names that project, as the task page does.
 
 ### Web
 
 - `views/Map.vue` is a lazy route. Under `web/src/map/`: the camera and the
   choice of a face (`camera.ts`), the places (`places.ts`), the lines
-  (`lines.ts`), the client's copy of the map (`mapStore.ts`), and one small
-  component per kind of card. The first four are plain TypeScript without the
-  DOM, so node tests cover them.
+  (`lines.ts`), the words of a card (`describe.ts`) and the client's copy of
+  the map (`mapStore.ts`). These are plain TypeScript without the DOM, so node
+  tests cover them. One component draws every kind of card from its words, so
+  the kinds look alike.
 - The prototype is not taken over. It builds HTML from strings, which the Desk
   does not allow. Cards are Vue components with Nuxt UI controls, and the
   camera sets positions through the style object, which the Content Security
@@ -219,7 +227,7 @@ name of what is behind it.
 | Area | Files |
 |---|---|
 | Server | new `internal/ui/map.go`, `map_events.go`; `server.go` (route), `api.go` (shared stream loop), `tygo.yaml` |
-| Web | new `web/src/views/Map.vue`, `web/src/map/*`; `main.ts`, `routeNames.ts`, `crumbs.ts`, `railItems.ts`, `client.ts`, `SearchPalette.vue`, `style.css` |
+| Web | new `web/src/views/Map.vue`, `web/src/map/*`; `web/src/ui/MapCanvas.vue`, `web/src/eventStream.ts` (reconnecting, out of `live.ts`); `live.ts`, `main.ts`, `routeNames.ts`, `crumbs.ts`, `railItems.ts`, `searchItems.ts`, `client.ts`, `style.css`, `bundle-budget.json` |
 | Docs | new `docs/guides/live-map.md`; `docs/guides/desk.md`, `docs/reference/desk-api.md`, `docs/contributing/web-ui.md`, `docs/contributing/design.md`, the indexes |
 
 The chart and the cluster repository do not change.
@@ -236,8 +244,10 @@ The chart and the cluster repository do not change.
   the unfiltered part is built once and shared.
 - **Two ways to see the same thing.** The map and the Overview overlap until
   release 2. That is the price for trying it without risk.
-- **Initial bundle.** The route and the rail entry go into the shell, which is
-  at its cap of 144.8 kB. A small raise is reported on the merge request.
+- **Bundle.** The route and the rail entry go into the shell: 133.9 kB, up
+  from 132.8, with a cap of 144.8. The Metrics route's cap rises from 214 to
+  215.7 kB, since what it shares with the map is now split into chunks of its
+  own; this is reported on the merge request.
 - **Zoom is not for everyone.** The list and the keyboard are part of release
   1, not a later addition.
 - **Proxy buffering and expiry** are solved for the existing stream; the new
@@ -268,7 +278,7 @@ The chart and the cluster repository do not change.
 
 | Release | Merge request | Status |
 |---|---|---|
-| 1. The read-only map | one, server, web, tests and docs in readable commits | approved, in work |
+| 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | reviewed, merging |
 | 2. The map you can act on | planned after release 1 is in use | outline |
 
 Release 1 is one merge request: the stream is no use without the page.
@@ -309,3 +319,13 @@ become a release of its own.
   (owner).
 - 2026-12-30: Read-only first and released, then the full version with
   interaction (owner).
+- 2026-12-30: Release 1 approved: build and release (owner).
+- 2026-12-30: While building: scrolling zooms on every device, as in the
+  prototype the owner liked, instead of moving on a trackpad, since a browser
+  cannot tell the two apart. No shadows. A card at full size links to the
+  cards around it, which puts its room to use.
+- 2026-12-30: Lines take the gaps between cards, after one was hidden behind
+  an unrelated card (owner).
+- 2026-12-30: From the review: the camera follows a card whose place changes,
+  the address waits while a dialog is open, Escape and `0` are steps for Back,
+  and merge requests outside autopilot show too.

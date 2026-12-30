@@ -270,7 +270,7 @@ How it works:
   prompts, companions, pauses, a retrospective), %12 is running, and
   `shop-281-implement` is the task page's case. Text written by agents and
   people carries markdown (bold, lists, links). A path without a fixture answers 404 and fails the
-  check, naming the path. `/api/v1/events` answers an empty event stream.
+  check, naming the path. `/api/v1/events` answers an empty event stream, `/api/v1/map/events` the map of `e2e/fixtures/map.ts`.
   The browser's clock is fixed at 2026-11-10 12:00 UTC.
 - **Checks.** For each route and width (`web/e2e/desk-routes.spec.ts`; the
   shared routes and helpers are in `web/e2e/desk.ts`, and each other
@@ -402,6 +402,10 @@ and fails the test. The browser check `innerScrollers(page)` (`web/e2e/desk.ts`)
 lists the elements that scroll on their own on a rendered page;
 `desk-one-scroll.spec.ts` asserts it is empty on the plan, issue, problem and
 task pages.
+
+**The one exception is the [live map](#live-map)** (`/map`). It does not
+scroll at all: the wheel and two fingers zoom, dragging moves. Nothing in a
+card scrolls either; long text is cut and links to its page.
 
 ## Bundle budget
 
@@ -638,6 +642,12 @@ loads anyway.
   the tiles. The figure counts all four tabs; *Cost*, *Speed* and *Quality*
   are chunks that load when they open. The tabs need this, so the cap was
   raised to 214 kB and the raise reported on the merge request.
+  2026-12-30, with the [live map](#live-map): 215.5 kB, up from 214.0. The
+  Metrics page loads nothing new. The map shares `UPopover`, `Badge` and the
+  engine meters with the shell and Metrics, so Vite splits them into chunks of
+  their own, which compress worse. The cap was raised to 215.7 kB and the
+  raise reported on the merge request. The initial set measured 133.9 kB, up
+  from 132.8.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -674,12 +684,13 @@ headings, focus, the announcer) and keeps the axe check green.
 | [RouteTabs](#routetabs) | `web/src/ui/RouteTabs.vue` | Wraps `UNavigationMenu` for `?tab=` links: explicit active tab, in-strip scroll and reveal of the active tab. |
 | [SwipeTabs](#swipetabs) | `web/src/ui/SwipeTabs.vue` | Nuxt UI has no swipe or pager component; switches a RouteTabs row's tabs by touch swipe. |
 | [Truncated](#truncated) | `web/src/ui/Truncated.vue` | Cuts long text and shows the whole of it on demand; no Nuxt UI component does both. |
-| `useBackClose` | `web/src/ui/useBackClose.ts` | Lets the Back button close a [sheet](#sheets); Nuxt UI overlays do not touch history. |
+| `useBackClose` | `web/src/ui/useBackClose.ts` | Lets the Back button close a [sheet](#sheets); Nuxt UI overlays do not touch history. `sheetOpen` tells whether one is open. |
 | `useKeyboardInset` | `web/src/ui/useKeyboardInset.ts` | Lifts the [composer](#composer) above the phone keyboard; Nuxt UI has no such helper. |
 | Charts | `web/src/ui/charts/` | [Charts](#charts) draw with Chart.js; Nuxt UI has no chart component. |
 | BottomTabBar | `web/src/ui/BottomTabBar.vue` | The phone's [bottom bar](#navigation); Nuxt UI has no bottom tab bar. |
 | [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
+| [MapCanvas](#live-map) | `web/src/ui/MapCanvas.vue` | The [live map](#live-map)'s camera: zoom, move and fly between cards that are links. Nothing in Nuxt UI zooms. |
 | [`LessonWeeks`](#lessons) | `web/src/components/LessonWeeks.vue` | A small SVG with a bar per week and a line where a lesson went live. Nothing in Nuxt UI draws a chart, and a dozen bars and one line do not need Chart.js in this route. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -3145,6 +3156,9 @@ a path (decision 13 of the header and tabs milestone).
   done* shows the newest 10, *Show all* loads up to 200. A milestone row's
   cost is a dash when unknown, never $0. A user with research alone starts
   at `/research`.
+- **Map** (`/map`): the [live map](#live-map). `?at=<card id>` is the card in
+  view, `?view=list` the list. Going to a card adds an entry for Back, zooming
+  replaces it.
 - **Project** (`/projects/<namespace>/<name>`, `projectTabsFor`):
   *Milestones* (default) *| History | Cockpit* (the [project Cockpit](#cockpit))
   *| Decisions | Metrics*, plus [*Loose issues*](#loose-issues-tab) and *Plans* with their
@@ -3364,6 +3378,41 @@ retention): the newest 20 pauses with kind, reason, start, end, who resolved
 each and how (`via`), an open one counting up to now, plus totals (time
 paused, per kind, mean time to resume, per resolver and per way it ended).
 It is absent without the history database.
+
+### Live map
+
+`/map` ([its spec](../specs/desk-live-map.spec.md), the user page is
+[The live map](../guides/live-map.md)). `views/Map.vue` is the page,
+`ui/MapCanvas.vue` the camera and input. What needs no DOM is in `src/map/`
+and tested in `test/map.test.mjs`:
+
+- `camera.ts`: where the window looks, zooming at a point, the flight between
+  two places, and `stepOf`, what a card shows at a width in pixels. The zoom
+  number itself is never used, so a phone and a wide screen agree.
+- `places.ts`: where each card stands. The places are kept in `localStorage`
+  (`desk-map-wide`, `desk-map-phone`), so a card stays where it was.
+- `lines.ts`: which lines show, and their paths through the gaps between the
+  cards. A test checks that no line runs behind a card it does not belong to.
+- `describe.ts`: a card's words, tone, facts and page. State words come from
+  `projectState.ts`, as on the other pages.
+- `mapStore.ts`: applies a `change` and finds cards.
+
+**Data.** `useMap` opens `GET /api/v1/map/events` while the page is open. Both
+event streams reconnect through `src/eventStream.ts`. The server
+(`internal/ui/map.go`, `map_events.go`) builds the whole map from the cache for
+what the user may see, compares it with what it sent last and sends the
+difference. A new kind of card or line starts there; `describe.ts` and the
+line classes in `MapCanvas.vue` then need its words and look, which
+`make ts-types` and the type check point out.
+
+**Drawing.** While the camera moves, only the `style` of the card elements
+changes. Cards outside the window, and issues in a milestone narrower than
+`openFrom`, are not in the page. Text is laid out at a fixed width per step and
+scaled with `--k`. A button in a card keeps the 24 px of WCAG 2.2 through
+`calc(24px/var(--k))`.
+
+The checks are in `web/e2e/map.spec.ts`; they send changes through a fake
+`EventSource`.
 
 ### Cost chips
 

@@ -66,7 +66,7 @@ grant the *Research* section, see [Desk access](desk-access.md).
 ## Find your way
 
 - **The rail** on the left starts with [New plan](write-a-milestone.md#draft-it-in-the-desk)
-  (with Desk chat; an icon when collapsed), then *Inbox*, *Overview*, *Metrics* (cost, speed and quality across
+  (with Desk chat; an icon when collapsed), then *Inbox*, [*Map*](live-map.md) (everything that runs, on one page you zoom into), *Overview*, *Metrics* (cost, speed and quality across
   projects, see [The Metrics page](metrics-page.md); old `/costs` links open it), *Plans*, [*Jobs*](run-jobs-from-your-app.md#see-the-jobs-in-the-desk) of other apps when one is registered, your projects
   (running first, then by last activity; sets the same; each with [what it is doing](#what-each-project-is-doing), its milestone's progress and a needs-you count),
   the researches, and how much of each [engine's](../concepts/glossary.md#engine) usage window is used, with

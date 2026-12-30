@@ -5,6 +5,7 @@
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
+import { mapStream } from './fixtures/map'
 import { openAccountMenu } from './account'
 
 interface Shot {
@@ -35,6 +36,8 @@ const text = (s: string) => (page: Page) => expect(page.locator('main').getByTex
 const shots: Shot[] = [
   // The sidebar and the Overview's cards with each project's state (R7 of "See at a glance what every run is doing").
   { name: 'overview-projects', path: '/', ready: (page) => expect(page.locator('main [data-project-card] [data-state-line]').first()).toBeVisible() },
+  // The live map: a running milestone with an agent, a merge request and a pipeline.
+  { name: 'map', path: '/map', ready: (page) => expect(page.locator('main [data-map-card="team-a/shop/m14"]')).toBeVisible() },
   // The Overview's Cockpit (R16 of "Desk: the Cockpit"): the Inbox's items pinned, Now & next per project in the sidebar.
   { name: 'dashboard', path: '/?tab=cockpit', ready: text('Support refunds through the payment provider') },
   { name: 'dashboard-dark', path: '/?tab=cockpit', colorScheme: 'dark', ready: text('Support refunds through the payment provider') },
@@ -99,6 +102,7 @@ async function mockAPI(page: Page): Promise<void> {
     const req = r.request()
     const url = new URL(req.url())
     const path = url.pathname.slice('/api/v1'.length)
+    if (path === '/map/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: mapStream })
     if (path === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     const body = req.method() === 'GET' ? answer(path, url.searchParams) : undefined
     if (body === undefined) return r.fulfill({ status: 404, json: { error: 'no fixture' } })

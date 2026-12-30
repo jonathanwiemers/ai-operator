@@ -86,6 +86,8 @@ In the order you need them for a milestone:
     alone, answers taken when nobody answers, and how to turn it off.
 32. [Run jobs from your app](run-jobs-from-your-app.md): register another app,
     let it start small agent jobs through an API, and check the callback.
+33. [The live map](live-map.md): everything that runs on one page you zoom
+    into, what the shapes, colours and lines mean, and how to move around.
 
 ## Next
 

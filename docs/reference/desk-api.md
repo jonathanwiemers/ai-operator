@@ -267,6 +267,7 @@ the agent dropped. `available` is `false` without the history database.
 |-----------------|---------|-------|
 | `GET /api/v1/inbox` | What needs you now, in `items`: problems handed over to the owners (kind `problem`, with `handedOverAt`), questions, prompts, proposals, pauses, failed runs outside autopilot, budget warnings and open lessons proposals (kind `lesson`, with `lessonID`; left out while the research database is not reachable). `handling` lists what the operator is on, newest first: problems not handed over, or left by an owner (`leftByOwner`), and prompts it answers itself. Each has `title`, `what`, `trying`, `since`, and `promptID`, `task` and `answerAt` for a timed answer. It has no `notify` category. `handled` lists what closed in the last 7 days, at most 50 rows, newest first: closed prompts and the pilot's actions, with `kind` (`prompt` or `acted`), `closedReason`, `closedBy`, `by` and `at`. | see |
 | `GET /api/v1/events` | Server-sent events that say *what* changed (a project, a task, a research, a job), without content. Kind `activity` is a task of which only the running command or its use changed. | login |
+| `GET /api/v1/map/events` | Server-sent events with the [live map](../guides/live-map.md): `map` first, with every card (`cards`), line (`links`) and reason why the operator is not healthy (`problems`), then `change` with what is new or different and the IDs of what is gone (`gone`, `goneLinks`). | see; an agent's command: `transcript` |
 | `GET /api/v1/stream` | The activity stream: comments, runs, pushes, CI, reviews, prompts, chat, decisions (`decision.recorded`), lesson proposals (`lesson.*`). `?project=`, `?milestone=`, `?issue=`, `?kinds=`, `?q=`. Comment bodies only with `conversation`. An event whose task is the Queue task or its pilot has `queue: true`; a chat event has `milestoneIID`, the milestone of its task. | see, research database |
 | `GET /api/v1/projects/{namespace}/{name}/history` | Activity per day: runs, merges, cost. `?days=` (1 to 90), `?tz=`. | see, research database |
 | `GET /api/v1/spend` | What a project, milestone, issue, task or run cost, with breakdowns by kind, role and model. A project, milestone or issue also gets its merged issues' merged lines and the cost per 100 merged production lines (`mergedLines`). `?namespace=&project=` are required; narrow it with `&milestone=`, `&issue=`, `&task=` and `&run=` (`run` needs `task`). | see, research database |
@@ -382,11 +383,10 @@ without it they answer 404.
   The history expires with the chat history retention.
 - Chat, comments and plans have rate limits per user; over them the API
   answers 429.
-- Event streams (`/api/v1/events`, `…/transcript` and
-  `…/logs?follow=1`) end when your session expires: open them again.
-  `/api/v1/events` sends a heartbeat every 25 seconds. You may have 20
-  streams open at a time; more answer 429. `/api/v1/stream` is a plain
-  JSON list, not an event stream: page it with `?before=` and `?after=`.
+- Event streams (`…/events`, `…/transcript`, `…/logs?follow=1`) end when your
+  session expires: open them again. `…/events` sends a heartbeat every 25
+  seconds. You may have 20 streams open; more answer 429. `/api/v1/stream` is
+  a JSON list: page it with `?before=` and `?after=`.
 - If your gateway cuts long requests, set
   `ui.httpRoute.timeouts: {request: 0s}` in the chart to keep the streams
   open.
