@@ -4,11 +4,13 @@
 import { ref, shallowReactive, shallowRef, type Ref, type ShallowRef } from 'vue'
 import type { Reader, Subject } from './readers'
 
-// Opened is the card the panel was last opened on, and where the focus goes.
+// Opened is the card the panel was last opened on, and where the focus goes;
+// need is the key of the Inbox item one clicked in the card.
 export type Focus = '' | 'panel' | 'box'
 export interface Opened {
   id: string | null
   focus: Focus
+  need?: string
 }
 
 // Place is where the focus is: in the text box, in the box of a question, or
@@ -50,11 +52,29 @@ export function keptSend<T>(key: string, make: () => T): T {
   return sent.get(key) as T
 }
 
+// scrollerOf is what el scrolls in: the panel's body, or in a low window the
+// whole panel.
+function scrollerOf(el: HTMLElement) {
+  let e = el.parentElement
+  while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement
+  return e
+}
+
 // focusBox gives el the focus. Only the panel scrolls to it, not the page while
 // the sheet slides in.
 export function focusBox(el: HTMLElement) {
   el.focus({ preventScroll: true })
-  const scroller = el.closest('[data-scroll]')
-  const below = scroller ? el.getBoundingClientRect().bottom + 96 - scroller.getBoundingClientRect().bottom : 0
-  if (scroller && below > 0) scroller.scrollTop += below
+  const scroller = scrollerOf(el)
+  if (!scroller) return
+  const [box, all] = [el.getBoundingClientRect(), scroller.getBoundingClientRect()]
+  // With its Send below it, but never so far that the box itself goes.
+  scroller.scrollTop += Math.min(Math.max(0, box.bottom + 96 - all.bottom), Math.max(0, box.top - 8 - all.top))
+}
+
+// intoView brings el to the top of the panel, unless all of it is in view.
+export function intoView(el: HTMLElement) {
+  const scroller = scrollerOf(el)
+  if (!scroller) return
+  const [box, all] = [el.getBoundingClientRect(), scroller.getBoundingClientRect()]
+  if (box.top < all.top || box.bottom > all.bottom) scroller.scrollTop += box.top - 12 - all.top
 }

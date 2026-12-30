@@ -115,7 +115,7 @@ fills the screen.
 It opens when you
 
 - click a card that needs you or the orange button in it, or press `Enter` on
-  either,
+  either; each button opens the panel at its own question,
 - click *N need you* in the bar,
 - press `T` or click *Talk*, the speech bubble in the bar, for the card in view,
 - click the speech bubble on a card, or *Talk* on a row of the list.

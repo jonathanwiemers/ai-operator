@@ -2,7 +2,7 @@
 import type { InjectionKey } from 'vue'
 import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
-import type { CardText, Segment } from './describe'
+import type { CardText, Mark, Segment } from './describe'
 import type { Form } from './places'
 
 // Room is what a face was laid out for, in pixels; line is the height of a
@@ -46,6 +46,10 @@ export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
 // lines is how many lines of text fit in a height that keeps some pixels for
 // other things.
 export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h - taken) / room.line))
+
+// markText is the colour of a state's sign and word on paper, in a card and in
+// the panel.
+export const markText: Record<Mark, string> = { needs: 'text-(--tone-warning-fg)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
 
 // rem is the reader's text size in pixels, 16 when it is not changed.
 export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)

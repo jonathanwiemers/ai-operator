@@ -215,8 +215,8 @@ useBackClose(sheet, { keepOnQuery: true })
 // act opens the panel on a card, once the address names it: the sheet's own
 // entry for Back comes on top of that.
 const opening = shallowRef<Opened | null>(null)
-function act(id: string | null, focus: Focus) {
-  opening.value = { id, focus: focus || (isWide.value ? '' : 'panel') }
+function act(id: string | null, focus: Focus, need?: string) {
+  opening.value = { id, focus: focus || (isWide.value ? '' : 'panel'), need }
   goTo(id)
 }
 watch([opening, asked, going], ([o]) => {

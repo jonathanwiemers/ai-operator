@@ -31,7 +31,7 @@ const props = defineProps<{
 // look: zooming led to another card, or to the whole map, see looking().
 // open: a key or a click led there. act: the owner clicked what needs them, or
 // Talk, and focus says where the panel takes the focus.
-const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus] }>()
+const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus, need?: string] }>()
 
 const stage = useTemplateRef<HTMLElement>('stage')
 const size = ref({ w: 0, h: 0 })
@@ -322,8 +322,10 @@ function onOpen(card: MapCard, e: MouseEvent) {
   if (card.needs?.length) emit('act', card.id, e.detail ? '' : 'panel')
 }
 function onPress(e: MouseEvent) {
-  const [button, id] = [(e.target as Element).closest('[data-map-need-button],[data-map-card-talk]'), idAt(e)]
-  if (button && id) emit('act', id, button.matches('[data-map-card-talk]') ? 'box' : e.detail ? '' : 'panel')
+  const [button, id] = [(e.target as Element).closest<HTMLElement>('[data-map-need-button],[data-map-card-talk]'), idAt(e)]
+  if (!button || !id) return
+  const need = button.dataset.mapNeedButton
+  emit('act', id, need === undefined ? 'box' : e.detail ? '' : 'panel', need)
 }
 function go(id: string | null) {
   fly(id)

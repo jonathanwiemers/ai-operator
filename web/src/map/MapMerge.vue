@@ -3,7 +3,8 @@
 // number and its pipeline. What it says is all here: a header, a body and a
 // footer.
 import { computed } from 'vue'
-import { closeUp, lines, needsIn, type Face } from './face'
+import { markOf } from './describe'
+import { closeUp, lines, markText, needsIn, type Face } from './face'
 import MapFacts from './MapFacts.vue'
 import MapHead from './MapHead.vue'
 import MapCardNeeds from './MapCardNeeds.vue'
@@ -24,7 +25,7 @@ const rows = computed(() => lines(props.room, 10))
       <span v-if="text.line" class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     </template>
     <template v-else>
-      <span v-if="rows > 1" class="truncate text-map-note">{{ needs.length ? 'Needs you' : text.word }}</span>
+      <span v-if="rows > 1" class="truncate text-map-note" :class="!needs.length && markText[markOf(card, text.tone)]">{{ text.word }}</span>
       <span v-if="rows > 3" class="text-map text-(--text-2) [overflow-wrap:anywhere]" :class="rows > 4 ? 'line-clamp-2' : 'line-clamp-1'">{{ card.title }}</span>
       <span v-if="rows > 5 && text.line" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
     </template>

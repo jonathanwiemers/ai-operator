@@ -6,7 +6,7 @@
 import type { ButtonProps } from '@nuxt/ui'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UNavigationMenu from '@nuxt/ui/components/NavigationMenu.vue'
-import { computed, defineAsyncComponent, inject, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { answerHost } from '../answerHost'
 import DependencyDismiss from '../components/DependencyDismiss.vue'
 import LooseProposal from '../components/LooseProposal.vue'
@@ -66,6 +66,16 @@ watch(
 // Nothing is left here: on to the next card that needs the owner.
 const next = computed<ButtonProps[]>(() => (props.others ? [{ label: `Next: ${props.others} ${props.others === 1 ? 'needs' : 'need'} you`, color: 'neutral', variant: 'outline', onClick: () => emit('next') }] : []))
 
+// blockOf is the block that answers an item, for the panel to go to.
+const root = useTemplateRef<HTMLElement>('root')
+defineExpose({
+  blockOf: (key: string) => {
+    const b = blocks.value.find((b) => b.items.includes(key))
+    return b ? root.value?.querySelector<HTMLElement>(`[data-map-need="${CSS.escape(b.key)}"]`) : null
+  },
+})
+const nameOf = (b: Block) => props.needs.find((n) => b.items.includes(n.key))?.title || 'Needs you'
+
 const wizard = ref(false)
 const owner = computed(() => !!props.plan?.permissions.steer)
 const questions = computed(() => props.plan?.decisions.filter((d) => d.state === 'open').length ?? 0)
@@ -73,9 +83,9 @@ const cannot = (whose: string) => (props.chatOff ? `${chatOffText} Answer in Git
 </script>
 
 <template>
-  <section v-if="blocks.length || waiting || questions || had" class="grid min-w-0 gap-3" aria-label="Needs you" data-map-panel-needs>
+  <section v-if="blocks.length || waiting || questions || had" ref="root" class="grid min-w-0 gap-3" aria-label="Needs you" data-map-panel-needs>
     <h3 v-if="blocks.length || questions" class="m-0 text-map-note font-medium text-(--text-2)">Needs you</h3>
-    <div v-for="b in blocks" :key="b.key" class="grid min-w-0 gap-2" :data-map-need="b.key">
+    <div v-for="b in blocks" :key="b.key" class="grid min-w-0 gap-2" role="group" :aria-label="nameOf(b)" :data-map-need="b.key">
       <WhereItStandsNeed v-if="b.kind === 'milestone' && milestone" v-bind="at" :milestone="milestone" :need="b.need" :since="b.since" />
       <PromptCard v-else-if="b.kind === 'prompt'" :key="b.prompt.postedAt" v-bind="at" :prompt="b.prompt" unanchored />
       <MapQuestion v-else-if="b.kind === 'question'" v-bind="at" :task="b.task" :prompt-i-d="b.promptID" :skip="b.skip" />

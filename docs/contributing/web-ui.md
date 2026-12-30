@@ -3576,9 +3576,17 @@ set while one writes: then the camera stays also when the card goes or the whole
 map grows.
 
 In a window up to 360 px high, a phone held sideways or with its keyboard up,
-the whole panel scrolls, its title too. When the window gets lower, the box one
-writes in comes into view with its *Send* (`scroll-margin`). The panel has the
-map's type sizes, also in the cards of other pages.
+the whole panel scrolls, its title too. The box that gets the focus comes into
+view, with its *Send* where both fit: on opening `focusBox` scrolls what really
+scrolls there, and when the window gets lower `keep` does (`scroll-margin`). The
+panel has the map's type sizes, also in the cards of other pages. Its first row
+has the sign, the word and the colour of the card (`describe`, `markOf`,
+`markText`), and the list the same.
+
+The button of a need passes the key of its Inbox item (`Opened.need`). Once the
+blocks above have loaded, the panel scrolls to the block that answers it, and
+from the keyboard the focus goes there too; at the first one it stays on the
+title, right before it.
 
 - `readers.ts` says who can read a message about a card, how it gets there and
   what the line under the box says; a new kind of card needs a case there.

@@ -11,17 +11,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRe
 import { answerHost } from '../answerHost'
 import { session } from '../api'
 import { getLooseIssues, getMilestone, getPlan, getProject, getTask } from '../client'
-import type { Tone } from '../format'
 import type { MapCard, MapLink, PromptView } from '../generated/views'
 import { useResource } from '../live'
 import { textEntry } from '../textEntry'
 import { useKeyboardInset } from '../ui/useKeyboardInset'
-import { describe } from './describe'
+import { describe, markOf } from './describe'
 import { draftsOf, hasDraft, moveDraft, openBox } from './drafts'
+import { markText } from './face'
+import MapMark from './MapMark.vue'
 import MapNeeds from './MapNeeds.vue'
 import MapTalk from './MapTalk.vue'
 import { loads } from './needs'
-import { focusBox, keptSend, type Opened, type PanelState, type Place } from './panelState'
+import { focusBox, intoView, keptSend, type Opened, type PanelState, type Place } from './panelState'
 import { chatOffText, follow, nextReader, readersOf, subjectOf } from './readers'
 
 const props = defineProps<{
@@ -134,13 +135,16 @@ onBeforeUnmount(() => {
 
 const title = useTemplateRef<HTMLElement>('title')
 // wants is the box that takes the focus once it is there: 'talk' the text box,
-// 'box' the answer to a question if there is one, else the text box.
+// 'box' the answer to a question if there is one, else the text box. need is
+// the key of what one clicked in the card, which comes into view then.
 const wants = ref<'' | 'box' | 'talk'>('')
+const need = ref('')
+const blocks = useTemplateRef<InstanceType<typeof MapNeeds>>('blocks')
 let prompt = ''
 function turnTo(id: string | null) {
   if (id === shown.value) return
   begin(id)
-  wants.value = ''
+  wants.value = need.value = ''
   // The button one was on may be gone with its card.
   if (focus.value === 'panel') void nextTick(() => root.value?.contains(document.activeElement) || title.value?.focus({ preventScroll: true }))
 }
@@ -205,6 +209,7 @@ const needsLost = computed(() => (!!from.value.milestone && lost(milestone)) || 
 // The focus on opening: the title, and from there the answer to the question, or
 // the text box. After a new width it is back in the box it was in.
 async function arrive(to: string) {
+  need.value = props.state.opened === props.opened ? '' : (props.opened.need ?? '')
   props.state.opened = props.opened
   if (!to) return
   prompt = to === 'answer' ? props.state.prompt : ''
@@ -223,6 +228,24 @@ watch(
     const box = card?.querySelector<HTMLElement>('textarea') ?? card?.querySelector<HTMLElement>('[data-prompt-option]')
     if (box) focusBox(box)
     wants.value = ''
+  },
+  { flush: 'post' },
+)
+// What stands above the block of a need has loaded by then, so it stays there.
+// With the keyboard the focus goes on from the title to it, but not to the
+// first one, which comes right after the title.
+watch(
+  () => !!need.value && !!blocks.value && ![...asking.values()].includes(null),
+  async (go) => {
+    if (!go) return
+    await nextTick()
+    const el = blocks.value?.blockOf(need.value)
+    need.value = ''
+    if (!el) return
+    intoView(el)
+    if (document.activeElement !== title.value || !el.previousElementSibling?.matches('[data-map-need]')) return
+    el.tabIndex = -1
+    el.focus({ preventScroll: true })
   },
   { flush: 'post' },
 )
@@ -249,16 +272,8 @@ const keep = () => {
 onMounted(() => window.visualViewport?.addEventListener('resize', keep))
 onBeforeUnmount(() => window.visualViewport?.removeEventListener('resize', keep))
 
-// Orange is for what needs the owner, as on the map.
-const dot: Record<Tone, string> = {
-  neutral: 'bg-(--tone-neutral-fg)',
-  muted: 'bg-(--tone-muted-fg)',
-  info: 'bg-(--tone-info-fg)',
-  progress: 'bg-(--tone-progress-fg)',
-  success: 'bg-(--tone-success-fg)',
-  warning: 'bg-(--tone-warning-fg)',
-  danger: 'bg-(--tone-danger-fg)',
-}
+// The state has the sign, the word and the colour it has on the card.
+const mark = computed(() => (card.value && text.value ? markOf(card.value, text.value.tone) : 'wait'))
 const nameOf = (id: string) => {
   const c = get(id)
   const t = c && describe(c, props.now)
@@ -271,8 +286,7 @@ const nameOf = (id: string) => {
     <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2">
       <div class="grid min-w-0 flex-1 gap-1">
         <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-map-note text-(--text-2)" data-map-panel-state>
-          <span class="size-2 shrink-0 rounded-full" :class="needs.length ? 'bg-(--accent-2)' : dot[text.tone]" aria-hidden="true" />
-          <span>{{ text.word }}</span><span aria-hidden="true">·</span><span>{{ text.kind }}</span><span v-if="text.ref" class="font-mono">{{ text.ref }}</span>
+          <span class="flex items-center gap-1" :class="markText[mark]" data-map-panel-word><MapMark :mark="mark" />{{ text.word }}</span><span aria-hidden="true">·</span><span>{{ text.kind }}</span><span v-if="text.ref" class="font-mono">{{ text.ref }}</span>
         </p>
         <h2 ref="title" tabindex="-1" class="m-0 line-clamp-3 text-map-title font-medium wrap-anywhere focus:outline-none">{{ text?.title || 'The whole map' }}</h2>
       </div>
@@ -289,6 +303,7 @@ const nameOf = (id: string) => {
 
       <MapNeeds
         v-if="card && !gone"
+        ref="blocks"
         :key="card.id"
         :card="card"
         :needs="needs"

@@ -4,7 +4,7 @@
 // by the fixtures, and the posts are recorded.
 import { expect, test, type Locator, type Page, type Route as Request } from '@playwright/test'
 import type { GitLabStatusView, InboxItem, MapCard, MapSnapshot, MilestoneView, TaskResponse } from '../src/generated/views'
-import { a11yViolations, innerScrollers, widths } from './desk'
+import { a11yViolations, innerScrollers, toneOf, widths } from './desk'
 import { ago } from './fixtures/clock'
 import { agentCard, busyMap, map } from './fixtures/map'
 import { loosePilot } from './fixtures/loose'
@@ -1204,3 +1204,86 @@ for (const goes of ['the choice', 'the text box'] as const) {
     await expect(panel(page)).not.toHaveAttribute('data-map-panel-card', id(282))
   })
 }
+
+// A low window has no room for the header above what one writes.
+for (const size of [
+  { width: 740, height: 340 },
+  { width: 667, height: 320 },
+  { width: 568, height: 300 },
+])
+  test(`in a low window the box of the answer comes into view@${size.width}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${id(281)}`, size, server())
+    await still(page, id(281))
+    await press(page, 't')
+    await expect(answer(page)).toBeFocused()
+    await expect.poll(() => free(answer(page))).toBe(true)
+  })
+
+// Three things on one card, the oldest first: a question, a proposal, a hold.
+const three = [
+  { ...question, key: 'k-q', at: ago(90) },
+  item({ kind: 'proposal', proposalID: 7, key: 'k-p', title: 'Say what a refund does', at: ago(60) }),
+  item({ kind: 'problem', issueIID: 284, hold: true, key: 'k-h', title: '#284 is held', at: ago(30) }),
+]
+for (const { on, ...size } of [
+  { ...desktop, on: m14 },
+  { width: 375, height: 812, on: id(281) },
+])
+  for (const keys of [false, true])
+    test(`each button of a card opens the panel at its own need${keys ? ', with the keyboard' : ''}@${size.width}`, async ({ page, baseURL }) => {
+      await start(page, baseURL, `/map?at=${on}`, size, server(), snapshot({ [on]: three }))
+      await still(page, on)
+      for (const [key, need] of [
+        ['k-h', 'issue-284'],
+        ['k-q', 'question-shop-281-implement-p-281-1'],
+      ] as const) {
+        const button = card(page, on).locator(`[data-map-need-button="${key}"]`)
+        if (keys) {
+          await button.focus()
+          await press(page, 'Enter')
+        } else await button.click()
+        const block = panel(page).locator(`[data-map-need="${need}"]`)
+        await expect(block).toBeVisible()
+        const inView = (e: Element) => {
+          const b = e.getBoundingClientRect()
+          return b.top >= 0 && (b.bottom <= innerHeight || b.top < innerHeight / 3)
+        }
+        await expect.poll(() => block.evaluate(inView)).toBe(true)
+        // The first one comes right after the title.
+        if (keys) await expect(key === 'k-h' ? block : panel(page).locator('header h2')).toBeFocused()
+        await press(page, 'Escape')
+        await expect(panel(page)).toHaveCount(0)
+      }
+    })
+
+// What a card says, its panel and the list say too.
+const kinds = ['team-a/shop', m14, 'team-a/shop/m15', id(281), id(282), id(283), id(284), `${m14}/r1`, `${m14}/i281/mr91`, `${m14}/i281/mr91/p7001`, 'team-a/shop/plan-loyalty', agent.id, queue.id]
+for (const [what, needy] of [
+  ['needs you', true],
+  ['needs nobody', false],
+] as const)
+  test(`a card that ${what} has one word and one colour, in the panel and the list too`, async ({ page, baseURL }) => {
+    const snap = snapshot({}, [queue])
+    const cards = snap.cards.map((c) => ({ ...c, needs: needy ? [item({ kind: 'plan', key: `k-${c.id}` })] : undefined }))
+    await start(page, baseURL, '/map?view=list', desktop, server(), { ...snap, cards })
+    const tones = Object.fromEntries(await Promise.all(['warning', 'progress', 'success', 'danger'].map(async (t) => [await toneOf(page, t), t])))
+    const said = (l: Locator) => l.evaluate((e) => [e.textContent!.trim(), getComputedStyle(e).color] as const).then(([word, colour]) => `${word}, ${tones[colour] ?? 'grey'}`)
+    const list: Record<string, string> = {}
+    for (const c of kinds) list[c] = await said(page.locator(`[data-map-row="${c}"] [data-slot="base"]`).first())
+    if (needy) expect(new Set(Object.values(list))).toEqual(new Set(['Needs you, warning']))
+    await page.getByRole('link', { name: 'Show the map' }).click()
+    await press(page, 't')
+    for (const c of kinds) {
+      await page.evaluate((to) => history.pushState({}, '', `/map?at=${encodeURIComponent(to)}`), c)
+      await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate', { state: {} })))
+      await shows(page, c)
+      await expect.poll(() => said(panel(page).locator('[data-map-panel-word]')), c).toBe(list[c])
+      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}$`))
+      // A small card has only the sign; on solid orange its word has the colour
+      // one reads there.
+      const [says] = list[c]!.split(', ')
+      const word = card(page, c).locator('article').getByText(says!, { exact: true }).first()
+      const solid = await card(page, c).locator('article').evaluate((e) => e.classList.contains('bg-(--accent-2)'))
+      if (await word.count()) expect(solid ? `${says}, warning` : await said(word), `the card ${c}`).toBe(list[c])
+    }
+  })
