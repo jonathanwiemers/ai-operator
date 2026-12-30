@@ -106,15 +106,17 @@ async function at(page: Page, fx: number, fy = 0.4): Promise<Point> {
       }
       return true
     }
-    const xs = [0.2, 0.3, 0.45, 0.5, 0.6, 0.7, 0.8].map((f) => box.left + box.width * f)
-    const start = box.top + Math.min((bottom - box.top) * fy, 300)
+    const xs = [0.2, 0.3, 0.45, 0.5, 0.6, 0.7, 0.8].map((f) => Math.round(box.left + box.width * f))
+    // Whole pixels, as the touch gets: a row checked at 654.4 and touched at
+    // 654 can sit on the scroller that ends at 654.25.
+    const start = Math.ceil(box.top + Math.min((bottom - box.top) * fy, 300))
     for (let y = start; y < bottom; y += 8) if (xs.every((x) => free(x, y))) return y
     for (let y = start; y > box.top; y -= 8) if (xs.every((x) => free(x, y))) return y
     return null
   }, fy)
   expect(y, 'a row of the content where a swipe may start').not.toBeNull()
   const box = (await surface(page).boundingBox())!
-  return { x: Math.round(box.x + box.width * fx), y: Math.round(y!) }
+  return { x: Math.round(box.x + box.width * fx), y: y! }
 }
 
 // keeps checks that the tab did not change and the content is at rest.
