@@ -550,18 +550,22 @@ const shown = computed(() => {
     const id = p.card.id
     if (p.inside && boxOf(p.inside).w * cam.value.s < openFrom) return []
     const place = onScreen(placeOf(p), cam.value, v)
-    const r = drawn(p, place)
+    let r = drawn(p, place)
     // Not by the paper alone: a card whose place is in the window and whose paper
     // is not would go, lose the paper's height and come back, again and again.
     // The issues of the milestone in view are all there, for the Tab key.
     if ((!visible({ ...place, h: Math.max(place.h, r.h) }, v) && (!p.inside || p.inside !== looking.value)) || place.w < 3) return []
     const step = stepOf(place.w)
+    const room = roomOf(p, step, place)
+    // At rest the room may be new, and its paper as high as before: does it
+    // still fill it?
+    if (resting.value) r = drawn(p, place)
     return {
       id,
       placed: p,
       r,
       step,
-      room: roomOf(p, step, place),
+      room,
       // What is too small to hit is no target: the card around it stands for
       // it. A card on its own keeps its link.
       // So is one of which a bar leaves less than that.

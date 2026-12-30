@@ -447,6 +447,39 @@ test('while one zooms, rings, bars and words keep to their card, and it to its p
   }
 })
 
+// The first rest leaves a paper that just fits its room, the second a room that
+// is higher while no paper on the map gets another height.
+for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114], [-10, -10]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
+  test(`large text: at rest ${id} is as high as its paper, also when only its room grew`, async ({ page, baseURL }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+    await open(page, baseURL, '/map', { width: 1440, height: 900 })
+    await still(page, m14)
+    const zoom = (steps: readonly number[]) =>
+      page.locator('[data-map-canvas]').evaluate(async (c, steps) => {
+        const r = c.getBoundingClientRect()
+        for (const deltaY of steps) {
+          c.dispatchEvent(new WheelEvent('wheel', { deltaY, clientX: r.x + r.width * 0.35, clientY: r.y + r.height * 0.45, bubbles: true, cancelable: true }))
+          await new Promise((f) => requestAnimationFrame(f))
+        }
+        // Until the zoom has come to its end, rested and been measured.
+        await new Promise((f) => setTimeout(f, 1200))
+      }, steps)
+    const look = () =>
+      card(page, id).evaluate((c) => {
+        const p = c.querySelector<HTMLElement>('[data-map-paper]')!
+        return { card: c.getBoundingClientRect().height, paper: p.getBoundingClientRect().height, room: parseFloat(p.style.maxHeight) }
+      })
+    await zoom(first)
+    const before = await look()
+    await zoom(second)
+    const after = await look()
+    // What the test is about: a new room and the same paper.
+    expect(after.paper).toBeCloseTo(before.paper, 0)
+    expect(after.room).toBeGreaterThan(before.room)
+    // The edge of the card lies around its paper.
+    expect(Math.abs(after.card - after.paper - 2)).toBeLessThan(1)
+  })
+
 test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, baseURL, '/map', desktop)
