@@ -71,7 +71,9 @@ answers 409 "the decisions changed". `planView` adds `decisions` and
 `PlanDecisionWizard.vue`, `PlanDecisions.vue` and `PlanDecisionCard.vue`.
 Picks are kept in sessionStorage per plan until a send succeeds or the
 versions change; on a 409 the wizard merges the reloaded list and keeps the
-picks of unchanged versions.
+picks of unchanged versions. A send whose reply was lost is sent again
+with its `clientKey` only while the answers and the text are the same
+(`triedOf`).
 
 ## Next
 

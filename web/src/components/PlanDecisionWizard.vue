@@ -6,7 +6,7 @@ import { alertColor } from '../badgeTone'
 // preselected option, Other, a step list, and a last step with the summary,
 // more text and Send. It works on the decisions it opened on, so a poll does
 // not change a step under the owner; the picks stay in sessionStorage.
-import { computed, defineAsyncComponent, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch } from 'vue'
 import { chatPostError } from '../api'
 import { DecisionsChanged, getPlan, postPlanChat } from '../client'
 import * as w from '../planWizard'
@@ -24,7 +24,7 @@ const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'
 const props = defineProps<{ namespace: string; name: string; plan: string; view: PlanView }>()
 const emit = defineEmits<{ sent: []; view: [PlanView] }>()
 const open = defineModel<boolean>('open', { required: true })
-const [decisions, picks, clientKey, text] = [ref<PlanDecision[]>([]), ref<w.Picks>({}), ref(''), ref('')]
+const [decisions, picks, clientKey, text, tried] = [ref<PlanDecision[]>([]), ref<w.Picks>({}), ref(''), ref(''), ref<string>()]
 const [step, marked, error, busy] = [ref(0), ref<string[]>([]), ref(''), ref(false)]
 const key = () => w.wizardKey(props.namespace, props.name, props.plan)
 const d = computed(() => decisions.value[step.value])
@@ -62,10 +62,11 @@ watch(open, (o) => {
   if (!o) return
   const s = w.readPicks(key())
   take(props.view.decisions ?? [], s?.picks ?? {})
-  ;[clientKey.value, text.value, marked.value, error.value] = [s?.clientKey || crypto.randomUUID(), s?.text ?? '', [], '']
+  ;[clientKey.value, text.value, tried.value, marked.value, error.value] = [s?.clientKey || crypto.randomUUID(), s?.text ?? '', s?.tried, [], '']
   step.value = w.firstStep(decisions.value)
 }, { immediate: true })
-watch([picks, text], () => open.value && w.writePicks(key(), { clientKey: clientKey.value, picks: picks.value, text: text.value }))
+const keep = () => w.writePicks(key(), { clientKey: clientKey.value, picks: picks.value, text: text.value, tried: tried.value })
+watch([picks, text], () => open.value && keep())
 
 async function send() {
   const empty = w.emptyOther(decisions.value, picks.value)
@@ -74,9 +75,14 @@ async function send() {
     return
   }
   [busy.value, error.value] = [true, '']
+  const [body, answers] = [text.value.trim(), w.answersFrom(decisions.value, picks.value)]
+  const says = w.triedOf(body, answers)
+  if (tried.value && tried.value !== says) clientKey.value = crypto.randomUUID()
+  tried.value = says
+  keep()
   try {
     await postPlanChat(props.namespace, props.name, props.plan,
-      { body: text.value.trim(), clientKey: clientKey.value, kind: 'message', decisions: w.answersFrom(decisions.value, picks.value) })
+      { body, clientKey: clientKey.value, kind: 'message', decisions: answers })
     w.writePicks(key(), null)
     open.value = false
     emit('sent')
@@ -85,6 +91,9 @@ async function send() {
     else error.value = chatPostError(e)
   } finally {
     busy.value = false
+    // Send was off meanwhile and lost the focus, and Escape is for the dialog.
+    await nextTick()
+    if (open.value && document.activeElement === document.body) document.querySelector<HTMLElement>('[data-wizard-send]')?.focus()
   }
 }
 // reload after a 409: keep the picks of unchanged versions, mark the rest.

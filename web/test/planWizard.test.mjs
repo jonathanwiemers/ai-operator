@@ -10,6 +10,7 @@ import {
   preselect,
   readPicks,
   summary,
+  triedOf,
   wizardBlocked,
   wizardButton,
   wizardKey,
@@ -109,6 +110,14 @@ test('readPicks and writePicks: restore picks and the clientKey per plan from a 
   writePicks(key, state, storage)
   assert.deepEqual(readPicks(key, storage), state)
   assert.equal(readPicks(wizardKey('ns', 'proj', 'p2'), storage), null)
+
+  // What was sent without a reply is kept: other answers or another text differ.
+  const tried = triedOf('and more', answersFrom(seven, state.picks))
+  writePicks(key, { ...state, tried }, storage)
+  assert.equal(readPicks(key, storage).tried, tried)
+  assert.equal(triedOf('and more', answersFrom(seven, { ...state.picks })), tried)
+  assert.notEqual(triedOf('and more', answersFrom(seven, { ...state.picks, D2: { version: 1, pick: 2 } })), tried)
+  assert.notEqual(triedOf('', answersFrom(seven, state.picks)), tried)
 
   // Restore drops the picks whose decision moved to another version.
   const now = [dec(2), dec(6, { version: 2 })]

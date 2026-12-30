@@ -15,7 +15,8 @@ export type WizardPick = number | string
 // Picks holds a pick per decision ID with the version it was made on
 // (D618-P4).
 export type Picks = Record<string, { version: number; pick: WizardPick }>
-export interface WizardState { clientKey: string; picks: Picks; text: string }
+// tried is what was last sent with the key (triedOf), and got no reply.
+export interface WizardState { clientKey: string; picks: Picks; text: string; tried?: string }
 
 // wizardButton is the button's label, and whether it shows at all.
 export function wizardButton(decisions: Pick<PlanDecision, 'state'>[]): { label: string; show: boolean } {
@@ -102,6 +103,11 @@ export function changedIds(before: PlanDecision[], after: PlanDecision[]): strin
 
 export const wizardKey = (ns: string, name: string, plan: string) => `plan-decisions:${ns}/${name}/${plan}`
 
+// triedOf names what a send says. The server drops a second message with a key
+// it knows, so only the same answers and text go with the key of a send whose
+// reply was lost.
+export const triedOf = (text: string, answers: DecisionAnswer[]) => JSON.stringify([text, answers])
+
 // readPicks reads a stored wizard state; anything else is none. storage
 // defaults to sessionStorage.
 export function readPicks(key: string, storage?: Storage): WizardState | null {
@@ -112,7 +118,7 @@ export function readPicks(key: string, storage?: Storage): WizardState | null {
     for (const [id, p] of Object.entries(s.picks)) {
       if (typeof p?.version === 'number' && (typeof p.pick === 'number' || typeof p.pick === 'string')) picks[id] = p
     }
-    return { clientKey: s.clientKey, picks, text: typeof s.text === 'string' ? s.text : '' }
+    return { clientKey: s.clientKey, picks, text: typeof s.text === 'string' ? s.text : '', ...(typeof s.tried === 'string' ? { tried: s.tried } : {}) }
   } catch {
     return null // no storage, private mode or not JSON
   }
