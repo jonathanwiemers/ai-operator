@@ -37,11 +37,10 @@ export function followIntoView(el: HTMLElement, block: ScrollLogicalPosition) {
   el.scrollIntoView({ block })
   const cockpit = el.closest('[data-cockpit]')
   if (!cockpit) return
-  let first = true
+  // The first call counts too: the cards above may have loaded since the scroll,
+  // and then it already reports their size.
   const observer = new ResizeObserver(() => {
-    // The first call reports the size observe() starts from.
-    if (first) first = false
-    else if (el.isConnected) el.scrollIntoView({ block })
+    if (el.isConnected) el.scrollIntoView({ block })
   })
   observer.observe(cockpit)
   const stop = () => {
