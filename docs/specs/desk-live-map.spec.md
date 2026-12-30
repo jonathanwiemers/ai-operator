@@ -1,7 +1,7 @@
 # Desk: a live map you zoom into
 
 Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
-map you can act on, is specified below and waits for the owner's approval.
+map you can act on, was approved by the owner on 2026-12-30, parts A to C.
 
 ## Problem
 
@@ -276,7 +276,7 @@ The chart and the cluster repository do not change.
 | Release | Merge request | Status |
 |---|---|---|
 | 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
-| 2A. Act on the map | with this spec | waits for approval |
+| 2A. Act on the map | with this spec | in progress |
 | 2B. Plan on the map, live transcript | after 2A is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
@@ -557,5 +557,7 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-30: Release 2 in four parts, one merge request and release each: act,
   plan, CI jobs, start page. The last one only after an explicit yes (owner).
 - 2026-12-30: While writing release 2: a panel beside the map instead of forms
-  in the cards, and requirements instead of issues before *Create*. Both wait
-  for the owner's approval.
+  in the cards, and requirements instead of issues before *Create*.
+- 2026-12-30: Parts A to C approved as written, with the panel, the
+  requirements, the stored previous version of a draft, and job events in the
+  managed hooks (owner).
