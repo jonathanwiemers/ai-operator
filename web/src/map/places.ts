@@ -73,13 +73,13 @@ export interface Held {
 // Shape is a cell and what is in it, in the map's units. A milestone that
 // takes the width of a window has 1 or more pixels per unit (see lowest), on a
 // phone 0.46 to 0.6: row, the lowest line of a merged issue, is 24 px in both.
-// A milestone is only as high as what is in it needs, from sheet.least to
-// sheet.h, and higher only when all of it is at its lowest. bare is the height
-// of one without issues.
+// A milestone is only as high as what is in it needs, at most sheet.h, and
+// higher only when all of it is at its lowest. bare is the height of one without
+// issues.
 interface Shape {
   // w is the width of a cell with something beside its milestone.
   w: number
-  sheet: { w: number; h: number; least: number; bare: number }
+  sheet: { w: number; h: number; bare: number }
   // beside is where runs and merge requests stand: from the sheet's upper left
   // corner, in a tall one from its lower left.
   beside: Box
@@ -109,13 +109,13 @@ const above = top + 32
 const shapes: { wide: Shape; tall: Shape } = {
   wide: {
     w: 1000,
-    sheet: { w: sheetWidth, h: 465, least: 260, bare: 200 },
+    sheet: { w: sheetWidth, h: 465, bare: 200 },
     beside: { x: 665, y: 0, w: 335, h: 465 },
     head: 76, track: 56, pad: 14, gap: 12, row: [23.5, 24], ticket: [23.5, 58], work: [84, 126], tight: 60, name: 46, chip: 56, stub: 50,
   },
   tall: {
     w: sheetWidth,
-    sheet: { w: sheetWidth, h: 880, least: 520, bare: 250 },
+    sheet: { w: sheetWidth, h: 880, bare: 250 },
     beside: { x: 0, y: 40, w: sheetWidth, h: 200 },
     // Room for two lines of the title.
     head: 160, track: 88, pad: 16, gap: 14, row: [52.5, 54], ticket: [52.5, 122], work: [150, 220], tight: 110, name: 62, chip: 110, stub: 100,
@@ -460,7 +460,7 @@ function seats(inner: MapCard[], slots: (row: string, list: MapCard[]) => Map<st
   // stack is the height of the columns, which in a tall milestone stand above
   // the merged ones.
   const stack = (work: number, wait: number, done: number) => (tall ? Math.max(work, wait) + done : Math.max(work + done, wait))
-  const sheet = Math.max(Math.min(s.sheet.h, Math.max(s.sheet.least, y + foot + stack(fullWork, fullWait, fullDone))), y + foot + stack(lowWork, lowWait, lowDone))
+  const sheet = Math.max(Math.min(s.sheet.h, y + foot + stack(fullWork, fullWait, fullDone)), y + foot + stack(lowWork, lowWait, lowDone))
   const h = sheet - y - foot
   // The merged ones keep a height one can hit; what is above them gives way.
   const upperLow = tall ? Math.max(lowWork, lowWait) : lowWork

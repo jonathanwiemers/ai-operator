@@ -200,6 +200,17 @@ test('in work left, merged below it, waiting right, releases at the bottom, in b
   }
 })
 
+test('a milestone is only as high as what is in it', () => {
+  for (const [aspect, most] of [[1.5, 200], [0.6, 420]]) {
+    const heights = [1, 2, 3].map((n) => {
+      const { cards, links } = mixed(n, n, 0)
+      return box(place(cards, links, emptyMemory(), aspect), m12).h
+    })
+    assert.ok(heights[0] < heights[1] && heights[1] < heights[2], `${heights}`)
+    assert.ok(heights[0] < most, `one merged issue takes ${heights[0]}`)
+  }
+})
+
 test('with nothing in work the next one that waits takes the large place', () => {
   const { cards, links, issues } = mixed(5, 2, 0)
   const l = place(cards, links, emptyMemory(), 1.5)

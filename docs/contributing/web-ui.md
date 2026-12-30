@@ -3457,7 +3457,7 @@ and tested in `test/map*.test.mjs`:
   number itself is never used, so a phone and a wide screen agree.
 - `places.ts`: where each card stands, and its form, which follows from the
   place. A window that is higher than wide has cells of its own shape. A cell
-  is as high as its milestone, and `gridOf` picks the columns that show the map
+  is as high as its milestone, a milestone only as high as what is in it, and `gridOf` picks the columns that show the map
   largest, for the window as it is when the page opens. They then stay, so the
   bars of a phone's browser move no card. What is quiet stands below the cells.
   The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), but
