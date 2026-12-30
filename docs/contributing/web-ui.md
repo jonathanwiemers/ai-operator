@@ -3577,11 +3577,11 @@ map grows.
 
 In a window up to 360 px high, a phone held sideways or with its keyboard up,
 the whole panel scrolls, its title too. The box that gets the focus comes into
-view, with its *Send* where both fit: on opening `focusBox` scrolls what really
-scrolls there, and when the window gets lower `keep` does (`scroll-margin`). The
-panel has the map's type sizes, also in the cards of other pages. Its first row
-has the sign, the word and the colour of the card (`describe`, `markOf`,
-`markText`), and the list the same.
+view, with its *Send* where both fit: `showBox` measures both and scrolls what
+really scrolls there, on opening and when the window gets lower. The panel has
+the map's type sizes, also in the cards of other pages. Its first row has the
+sign, the word and the colour of the card (`describe`, `markOf`, `markText`),
+and the list the same.
 
 The button of a need passes the key of its Inbox item (`Opened.need`). Once the
 blocks above have loaded, the panel scrolls to the block that answers it, and

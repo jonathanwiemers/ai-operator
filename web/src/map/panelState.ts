@@ -54,7 +54,7 @@ export function keptSend<T>(key: string, make: () => T): T {
 
 // scrollerOf is what el scrolls in: the panel's body, or in a low window the
 // whole panel.
-function scrollerOf(el: HTMLElement) {
+function scrollerOf(el: Element) {
   let e = el.parentElement
   while (e && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement
   return e
@@ -64,12 +64,19 @@ function scrollerOf(el: HTMLElement) {
 // the sheet slides in.
 export function focusBox(el: HTMLElement) {
   el.focus({ preventScroll: true })
+  showBox(el)
+}
+
+// showBox scrolls the panel to the box el: down to have its Send in view too,
+// which stands lower with large text, but never so far that the box itself
+// goes; up when one had read on below it.
+export function showBox(el: Element) {
   const scroller = scrollerOf(el)
   if (!scroller) return
   const [box, all] = [el.getBoundingClientRect(), scroller.getBoundingClientRect()]
-  // Down to have its Send in view too, but never so far that the box itself
-  // goes; up when one had read on below it.
-  scroller.scrollTop += Math.min(Math.max(0, box.bottom + 96 - all.bottom), box.top - 8 - all.top)
+  const buttons = el.closest('form,[data-map-box]')?.querySelectorAll('button') ?? []
+  const end = Math.max(box.bottom, ...[...buttons].map((b) => b.getBoundingClientRect().bottom))
+  scroller.scrollTop += Math.min(Math.max(0, end + 8 - all.bottom), box.top - 8 - all.top)
 }
 
 // intoView brings el to the top of the panel, unless all of it is in view.

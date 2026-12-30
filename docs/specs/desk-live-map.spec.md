@@ -538,8 +538,8 @@ corrects the address.
 
 - What needs you in a card is a button that opens the panel at that item. It was
   a link before. *Talk* stands in a card too, from 19 rem width, in a milestone
-  from 38 rem. Projects, pipelines and a phone's milestones have none; the bar on
-  top has one for every card.
+  from 38 rem. Projects, pipelines, agents nobody can write to and a phone's
+  milestones have none; the bar on top has one for every card.
 - With an open question the panel has only the box for its answer. *Write to the
   agent instead* or *Write to the pilot instead* below it opens the other one.
 - Another reader takes the text along when that reader's own box is empty.

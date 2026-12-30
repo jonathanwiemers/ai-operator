@@ -22,7 +22,7 @@ import MapMark from './MapMark.vue'
 import MapNeeds from './MapNeeds.vue'
 import MapTalk from './MapTalk.vue'
 import { loads } from './needs'
-import { focusBox, intoView, keptSend, type Opened, type PanelState, type Place } from './panelState'
+import { focusBox, intoView, keptSend, showBox, type Opened, type PanelState, type Place } from './panelState'
 import { chatOffText, follow, nextReader, readersOf, subjectOf } from './readers'
 
 const props = defineProps<{
@@ -263,11 +263,11 @@ watch(
 onMounted(() => arrive(again ? props.state.focus || 'panel' : props.opened.focus))
 
 // A keyboard that comes up leaves the text one writes, and its button, in the
-// window (scroll-margin below).
+// window.
 useKeyboardInset()
 const keep = () => {
   const on = document.activeElement
-  if (textEntry(on) && root.value?.contains(on)) on!.scrollIntoView({ block: 'nearest' })
+  if (textEntry(on) && root.value?.contains(on)) showBox(on!)
 }
 onMounted(() => window.visualViewport?.addEventListener('resize', keep))
 onBeforeUnmount(() => window.visualViewport?.removeEventListener('resize', keep))
@@ -293,7 +293,7 @@ const nameOf = (id: string) => {
       <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" class="max-tablet:min-w-11 max-tablet:justify-center" data-map-panel-close @click="emit('close')" />
     </header>
 
-    <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-4 py-3 text-map" data-scroll="panel">
+    <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-3 text-map" data-scroll="panel">
       <p v-if="gone" class="m-0 text-(--text-2)" role="status" data-map-gone>{{ card?.kind === 'agent' ? 'This run has ended.' : 'This card has left the map.' }}{{ writing ? ' Your text stays here.' : '' }}</p>
       <div v-if="place.offer" class="flex flex-wrap items-center gap-2" data-map-switch>
         <span class="min-w-0 flex-1 text-(--text-2)">The map has moved on.</span>
@@ -367,8 +367,8 @@ const nameOf = (id: string) => {
     overflow: visible;
   }
 }
-.map-panel :deep(textarea) {
-  scroll-margin-block: 8px max(72px, 3.5rem);
+.map-panel > [data-scroll] {
+  grid-template-columns: minmax(0, 1fr);
 }
 /* The box and the cards bring paddings for a page; the panel has its own. */
 .map-panel :deep(.composer.chat) {
