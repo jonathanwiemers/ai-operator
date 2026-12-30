@@ -94,20 +94,19 @@ export function releaseStateLabel(s: ReleaseView['state']): string {
 }
 
 // releaseTone is the state badge's tone; a muted row for the releases that
-// did not happen, a warning for a failed one.
+// did not happen.
 export function releaseTone(s: ReleaseView['state']): Tone {
   switch (s) {
     case 'Planned':
-      return 'neutral'
     case 'Waiting':
-      return 'info'
+      return 'neutral'
     case 'Running':
       return 'progress'
     case 'Released':
     case 'AlreadyReleased':
       return 'success'
     case 'Failed':
-      return 'warning'
+      return 'danger'
     default:
       return 'muted'
   }

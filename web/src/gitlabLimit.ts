@@ -1,4 +1,5 @@
 import { clockTime } from './format.ts'
+import type { WorkState } from './generated/views.ts'
 import type { Deferral, GitLabRateLimitStatus } from './types'
 
 // The Desk's view of GitLab's rate limit (R11 and R12 of
@@ -13,9 +14,9 @@ export function gitlabDeferred(d: Deferral | undefined | null, now: number): boo
 }
 
 // gitlabBadge is the badge of a deferred issue row or queue item ("GitLab
-// limit · 07:42"), null unless gitlabDeferred.
-export function gitlabBadge(d: Deferral | undefined | null, now: number): string | null {
-  return gitlabDeferred(d, now) ? `GitLab limit · ${clockTime(d!.deferredUntil, now)}` : null
+// limit · 07:42"), null unless gitlabDeferred, or when its line says it.
+export function gitlabBadge(d: (Deferral & { work?: WorkState }) | undefined | null, now: number): string | null {
+  return gitlabDeferred(d, now) && d?.work?.wait?.kind !== 'gitlabLimit' ? `GitLab limit · ${clockTime(d!.deferredUntil, now)}` : null
 }
 
 // deferralTail is the end of the task banner's sentence after the relative

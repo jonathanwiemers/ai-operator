@@ -1,4 +1,4 @@
-import type { MilestoneProgress, MilestoneRow, MilestoneState, ProjectState, ProjectSummary, WorkingNow } from './generated/views.ts'
+import type { MilestoneProgress, MilestoneRow, MilestoneState, ProjectState, ProjectSummary, WorkingNow, WorkState } from './generated/views.ts'
 import { compareProjects } from './projectOrder.ts'
 
 // Project cards (R4 of "Desk: Milestones and Issues first, a Timeline tab,
@@ -17,9 +17,7 @@ interface CardMilestone {
 interface RunningIssue {
   iid: number
   title: string
-  step?: string
-  stepSince?: string
-  progressAt?: string
+  work?: WorkState
 }
 
 interface IssueGroup {
@@ -63,9 +61,7 @@ function groupIssues(entries: WorkingNow[], building: CardMilestone[], titles: M
   for (const w of entries) {
     if (!w.issueIID) continue
     const issue: RunningIssue = { iid: w.issueIID, title: w.title ?? '' }
-    if (w.step) issue.step = w.step
-    if (w.stepSince) issue.stepSince = w.stepSince
-    if (w.progressAt) issue.progressAt = w.progressAt
+    if (w.work) issue.work = w.work
     if (w.milestoneIID) {
       const list = byMilestone.get(w.milestoneIID)
       if (list) list.push(issue)

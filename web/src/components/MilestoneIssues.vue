@@ -11,6 +11,8 @@ import CompanionsList from './CompanionsList.vue'
 import ExtLink from './ExtLink.vue'
 import QueueList from './QueueList.vue'
 import RelTime from './RelTime.vue'
+import WorkBadge from './WorkBadge.vue'
+import WorkLine from './WorkLine.vue'
 import { costTooltip } from '../format'
 import { gitlabBadge } from '../gitlabLimit'
 import { useNow } from '../live'
@@ -167,10 +169,10 @@ const viewHead = `${headText} gap-2`
             <span
               class="tabular-nums"
               :class="
-                releaseMuted(row.release.state)
-                  ? 'font-medium text-(--text-3)'
-                  : row.release.state === 'Failed'
-                    ? 'font-semibold text-(--tone-warning-fg)'
+                row.release.state === 'Failed'
+                  ? 'font-semibold text-(--tone-danger-fg)'
+                  : releaseMuted(row.release.state)
+                    ? 'font-medium text-(--text-3)'
                     : 'font-semibold'
               "
             >
@@ -229,14 +231,16 @@ const viewHead = `${headText} gap-2`
                   <span v-if="row.issue.tier.why" class="sr-only">: {{ row.issue.tier.why }}</span>
                 </Badge>
               </UTooltip>
-              <Badge v-if="gitlabBadge(row.issue, now)" tone="warning" class="self-center tabular-nums" data-gitlab-limit>
+              <Badge v-if="gitlabBadge(row.issue, now)" tone="neutral" class="self-center tabular-nums" data-gitlab-limit>
                 {{ gitlabBadge(row.issue, now) }}
               </Badge>
+              <span v-if="row.issue.work" class="flex min-w-0 basis-full"><WorkLine :work="row.issue.work" :at="{ namespace, name, milestone: milestone.iid, issue: row.issue.iid, task: row.issue.task }" /></span>
             </span>
           </span>
           <span class="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1.5 desktop:contents" role="none">
             <span role="cell">
-              <Badge :tone="issueStateTone(row.issue.state)">{{ row.issue.state }}</Badge>
+              <WorkBadge v-if="row.issue.work" :work="row.issue.work" />
+              <Badge v-else :tone="issueStateTone(row.issue.state)">{{ row.issue.state }}</Badge>
             </span>
             <span class="whitespace-nowrap" role="cell">
               <ExtLink v-if="row.issue.mergeRequestIID" :href="row.issue.mergeRequestURL" :class="tap">

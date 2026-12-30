@@ -224,9 +224,9 @@ export function gridOf(cells: (Size | undefined)[], quiet: number, aspect: numbe
 // like the others, unless its agent goes on.
 function inWork(c: MapCard): boolean {
   if (c.state === 'done') return false
-  if (c.state === 'running' || c.state === 'slow' || c.state === 'overdue') return true
+  if (c.state === 'running' || c.state === 'slow' || c.state === 'overdue' || c.issueInfo?.work?.run) return true
   const stage = c.issueInfo?.stage
-  return !c.needs?.length && (c.state === 'failed' || c.issueInfo?.state === 'active' || (!!stage && stage !== 'pending'))
+  return !c.needs?.length && c.state !== 'needsYou' && (c.state === 'failed' || c.issueInfo?.state === 'active' || (!!stage && stage !== 'pending'))
 }
 
 // place lays the map out for a window of this aspect and notes the places in

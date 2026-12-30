@@ -27,8 +27,8 @@ test('queueTone: one tone per state', () => {
   assert.equal(queueTone(entry({ state: 'running' })), 'progress')
   assert.equal(queueTone(entry({ state: 'holding' })), 'muted')
   assert.equal(queueTone(entry({ state: 'waiting' })), 'muted')
-  assert.equal(queueTone(entry({ state: 'paused' })), 'warning')
-  assert.equal(queueTone(entry({ state: 'budget' })), 'danger')
+  assert.equal(queueTone(entry({ state: 'paused' })), 'neutral')
+  assert.equal(queueTone(entry({ state: 'budget' })), 'neutral')
 })
 
 test('queueActions: Pause, or Resume when paused or over budget; no Run next', () => {

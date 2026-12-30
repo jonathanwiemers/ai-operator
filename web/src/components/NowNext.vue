@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import type { NowGroup, NowMilestone, NowRow } from '../nowAndNext'
 import Badge from './Badge.vue'
+import StateDot from './StateDot.vue'
 
 // NowNext is the Now & next sidebar's content (R7 of "Desk: the Cockpit
 // newest first by issue"): Running and Waiting, each a link to the issue's
@@ -62,7 +63,7 @@ const empty = computed(() => !sections.value.length && !props.next.length)
               :data-now-row="r.iid"
               @click="emit('follow')"
             >
-              <span class="text text-meta">{{ r.text }}</span>
+              <span class="text text-meta"><StateDot v-if="r.state" :state="r.state" class="me-1.5" />{{ r.text }}</span>
               <span class="faint text-xs">{{ r.title }}</span>
             </UButton>
           </li>

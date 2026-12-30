@@ -7,7 +7,7 @@ import { ciLabel, ciTone, relTime } from '../format'
 import type { LooseIssues } from '../generated/views'
 import { keepRows } from '../keepInView'
 import { useNow } from '../live'
-import { finishedRows, looseAnchor, offersResume, opens, queueBadge, queueRows, rowLine } from '../looseIssues'
+import { finishedRows, looseAnchor, offersResume, opens, queueBadge, queueRows, rowLine, type QueueRow } from '../looseIssues'
 import { promptAnchor } from '../promptCard'
 import Truncated from '../ui/Truncated.vue'
 import Badge from './Badge.vue'
@@ -17,6 +17,8 @@ import LooseProblemDetails from './LooseProblemDetails.vue'
 import LooseProposal from './LooseProposal.vue'
 import Markdown from './Markdown.vue'
 import RelTime from './RelTime.vue'
+import WorkBadge from './WorkBadge.vue'
+import WorkLine from './WorkLine.vue'
 
 // LooseQueue is the Queue view of the Loose issues tab: one list with
 // the queue's own rows (its pause or problem, the pilot's proposals), then a row
@@ -32,6 +34,8 @@ const emit = defineEmits<{ sent: []; command: [cmd: ChatCommand, key: string] }>
 const now = useNow()
 const rows = computed(() => queueRows(props.view))
 const lines = computed(() => rows.value.map((r) => ({ r, line: rowLine(r, now.value) })))
+// workOf is what goes on in the issue of a row at work.
+const workOf = (r: QueueRow) => (r.state === 'working' ? r.item?.work : undefined)
 const empty = computed(() => rows.value.every((r) => !r.iid))
 const last = computed(() => finishedRows(props.view.items)[0])
 
@@ -76,7 +80,8 @@ const link = 'min-h-6 min-w-6 max-tablet:min-h-11'
           :data-loose-row="r.key"
           :data-loose-state="r.state"
         >
-          <Badge :tone="queueBadge[r.state].tone" class="w-fit" data-loose-badge>{{ queueBadge[r.state].label }}</Badge>
+          <WorkBadge v-if="workOf(r)" :work="workOf(r)!" class="w-fit" data-loose-badge />
+          <Badge v-else :tone="queueBadge[r.state].tone" class="w-fit" data-loose-badge>{{ queueBadge[r.state].label }}</Badge>
           <div class="col-span-full row-start-2 grid min-w-0 gap-0.5 tablet:col-span-1 tablet:col-start-2 tablet:row-start-1">
             <div class="flex min-w-0 items-center gap-x-2 text-sm tablet:items-baseline">
               <ExtLink v-if="r.iid" :href="r.url" :class="['shrink-0 font-mono text-xs', link]">#{{ r.iid }}</ExtLink>
@@ -94,7 +99,8 @@ const link = 'min-h-6 min-w-6 max-tablet:min-h-11'
               </UButton>
               <b v-else class="min-w-0 font-semibold wrap-anywhere">{{ r.title }}</b>
             </div>
-            <Truncated :lines="2" :text="`${line.what} ${line.then}`" class="min-w-0 text-(--text-2)" data-loose-line><Markdown v-if="line.what" mode="inline" :text="line.what" />{{ line.what && line.then ? ' ' : '' }}{{ line.then }}</Truncated>
+            <WorkLine v-if="workOf(r)" :work="workOf(r)!" :at="{ namespace, name, issue: r.iid, task: r.item?.task }" class="text-sm!" data-loose-line />
+            <Truncated v-else :lines="2" :text="`${line.what} ${line.then}`" class="min-w-0 text-(--text-2)" data-loose-line><Markdown v-if="line.what" mode="inline" :text="line.what" />{{ line.what && line.then ? ' ' : '' }}{{ line.then }}</Truncated>
           </div>
           <div class="col-span-full row-start-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden tablet:col-span-1 tablet:col-start-3 tablet:row-start-1 tablet:max-w-56">
             <UButton

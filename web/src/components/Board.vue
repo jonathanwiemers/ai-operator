@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import TaskCard from './TaskCard.vue'
-import type { Stage, Task } from '../types'
+import { boardColumn, type BoardColumn } from '../board'
+import type { Task } from '../types'
 
 // The issues of a milestone in columns like the GitLab board.
 //
@@ -12,15 +13,15 @@ import type { Stage, Task } from '../types'
 // a phone an empty one is only its heading.
 const props = defineProps<{ tasks: Task[] }>()
 
-const columns: { key: string; title: string; stages: Stage[]; accent: string }[] = [
-  { key: 'progress', title: 'In progress', stages: ['working', 'waiting', 'pending'], accent: 'border-t-(--tone-progress-fg)' },
-  { key: 'attention', title: 'Needs you', stages: ['needs-input', 'failed', 'blocked'], accent: 'border-t-(--tone-warning-fg)' },
-  { key: 'ci', title: 'CI', stages: ['ci'], accent: 'border-t-(--tone-info-fg)' },
-  { key: 'review', title: 'Review', stages: ['review', 'planned'], accent: 'border-t-(--tone-success-fg)' },
+const columns: { key: BoardColumn; title: string; accent: string }[] = [
+  { key: 'progress', title: 'In progress', accent: 'border-t-(--tone-progress-fg)' },
+  { key: 'attention', title: 'Needs you', accent: 'border-t-(--accent-2)' },
+  { key: 'ci', title: 'CI', accent: 'border-t-(--border-strong)' },
+  { key: 'review', title: 'Review', accent: 'border-t-(--border-strong)' },
 ]
 
 const filled = computed(() =>
-  columns.map((c) => ({ ...c, tasks: props.tasks.filter((t) => c.stages.includes(t.stage)) })),
+  columns.map((c) => ({ ...c, tasks: props.tasks.filter((t) => boardColumn(t) === c.key) })),
 )
 </script>
 

@@ -157,6 +157,7 @@ packages:
       - timeline.go
       - transcript.go
       - view.go
+      - work_state.go
     frontmatter: |
       import type * as aiv1 from "./api";
       import type * as planarea from "./planarea";

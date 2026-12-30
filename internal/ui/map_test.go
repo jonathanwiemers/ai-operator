@@ -124,7 +124,7 @@ func TestMapPipelines(t *testing.T) {
 		"red":          {aiv1.CIStateFailed, MapStateFailed, false},
 		"no pipeline":  {aiv1.CIStateNone, MapStateWaiting, false},
 		"red on main":  {aiv1.CIStateBaseFailing, MapStateFailed, false},
-		"agent on fix": {aiv1.CIStateFixing, MapStateFailed, false},
+		"agent on fix": {aiv1.CIStateFixing, MapStateRunning, false},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -408,5 +408,78 @@ func TestMapEvents(t *testing.T) {
 	next("change", &c)
 	if !slices.Contains(c.Gone, "team-a/shop") {
 		t.Errorf("change = %+v, want team-a/shop gone", c)
+	}
+}
+
+// TestMapIssueStates: an issue's card has the state of its work.
+func TestMapIssueStates(t *testing.T) {
+	failed := func(t *aiv1.AgentTask) {
+		t.Status.Run = aiv1.RunStatus{ObservedRunRequest: 1, LastResult: aiv1.RunResultFailed, LastActivityTime: minutesAgo(3)}
+	}
+	handed := func(a *aiv1.AgentTask) {
+		a.Status.Problems = []aiv1.ProblemStatus{{IssueIID: 7, Kind: string(aiv1.PauseRunFailed), OpenedAt: *minutesAgo(30), HandedOverAt: minutesAgo(5), NoteURL: "https://gitlab.com/n"}}
+	}
+	for name, tt := range map[string]struct {
+		item  aiv1.AutopilotItem
+		task  aiv1.AgentTask
+		spec  func(*aiv1.AgentTask)
+		want  MapState
+		shows MapState // the project
+	}{
+		"not started": {item(7, aiv1.AutopilotItemActive), stateTask(7, aiv1.TaskPhasePending, nil), nil, MapStateWaiting, MapStateWaiting},
+		"working":     {item(7, aiv1.AutopilotItemActive), stateRunning(7, 5, inCommand(2)), nil, MapStateRunning, MapStateRunning},
+		"slow":        {item(7, aiv1.AutopilotItemActive), stateRunning(7, 60, inCommand(12)), nil, MapStateSlow, MapStateSlow},
+		"overdue":     {item(7, aiv1.AutopilotItemActive), stateRunning(7, 60, stalled("Silent", 5)), nil, MapStateOverdue, MapStateOverdue},
+		"waiting":     {heldFor(7, aiv1.PauseMergeRequest), ended(7, aiv1.RunResultSucceeded, 3, nil), nil, MapStateWaiting, MapStateWaiting},
+		"failed":      {heldFor(7, aiv1.PauseRunFailed), stateTask(7, aiv1.TaskPhaseIdle, failed), nil, MapStateFailed, MapStateWaiting},
+		"needs you":   {heldFor(7, aiv1.PauseRunFailed), stateTask(7, aiv1.TaskPhaseIdle, failed), handed, MapStateNeedsYou, MapStateNeedsYou},
+		"merged":      {item(7, aiv1.AutopilotItemMerged), ended(7, aiv1.RunResultSucceeded, 3, nil), nil, MapStateDone, MapStateIdle},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := stateSpec(autopilotOf(aiv1.AutopilotRunning, tt.item, item(8, aiv1.AutopilotItemMerged)))
+			if tt.spec != nil {
+				tt.spec(&st)
+			}
+			m := mapShop(nil, st, tt.task)
+			c := cardOf(t, m, shopI7)
+			if c.State != tt.want || (tt.want == MapStateNeedsYou) != (len(c.Needs) > 0) {
+				t.Errorf("issue is %s with %d items, want %s: %+v", c.State, len(c.Needs), tt.want, c.IssueInfo.Work)
+			}
+			if p := cardOf(t, m, "team-a/shop"); name != "merged" && p.State != tt.shows {
+				t.Errorf("project is %s, want %s", p.State, tt.shows)
+			}
+		})
+	}
+}
+
+// A change of one issue sends only its card, and time that passes sends nothing.
+func TestMapSendsChangedCards(t *testing.T) {
+	st := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive), item(8, aiv1.AutopilotItemActive)))
+	build := func(eight aiv1.AgentTask, now time.Time) MapSnapshot {
+		p := &aiv1.AgentProject{Namespace: "team-a", Name: "shop"}
+		p.Status.LastSyncTime = minutesAgo(0)
+		return buildMap(mapInput{projects: map[string]*aiv1.AgentProject{"team-a/shop": p}, tasks: []aiv1.AgentTask{st, stateRunning(7, 60, inCommand(2)), eight},
+			transcript: func(string, string) bool { return false }}, now)
+	}
+	before := build(stateTask(8, aiv1.TaskPhaseQueued, nil), stateNow)
+	if c, ok := mapDiff(before, build(stateTask(8, aiv1.TaskPhaseQueued, nil), stateNow.Add(time.Minute))); ok {
+		t.Errorf("a minute later: %+v", c)
+	}
+	c, _ := mapDiff(before, build(ended(8, aiv1.RunResultSucceeded, 1, nil), stateNow))
+	if len(c.Cards) != 1 || c.Cards[0].ID != shopM12+"/i8" {
+		t.Errorf("changed cards = %+v, want only #8", c.Cards)
+	}
+}
+
+// A skipped issue is done on the map, unless it still needs you or runs.
+func TestMapIssueStateSkipped(t *testing.T) {
+	for want, i := range map[MapState]*MapIssueInfo{
+		MapStateDone:     {State: "skipped"},
+		MapStateNeedsYou: {State: "skipped", Work: &WorkState{State: WorkNeedsYou}},
+		MapStateRunning:  {State: "skipped", Work: &WorkState{State: WorkWorking}},
+	} {
+		if got := mapIssueState(i); got != want {
+			t.Errorf("%+v: %s, want %s", i, got, want)
+		}
 	}
 }

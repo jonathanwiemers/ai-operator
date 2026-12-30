@@ -15,7 +15,7 @@ with fixes if needed → merge, by you or by
 ## Follow it in the Desk
 
 The milestone's [Now & next](../concepts/glossary.md#now--next) sidebar
-lists the issue under *Running*, such as *#42 implementing · 4 min*. A click
+lists the issue under *Running*, such as *#42 Working for 4m · implementing*. A click
 opens the issue's thread in the [Cockpit](../concepts/glossary.md#cockpit);
 with the `transcript` grant the thread opens with the agent's transcript.
 

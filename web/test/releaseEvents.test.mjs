@@ -42,7 +42,7 @@ test('release.ended: by state, with version or reason', () => {
   const failed = ev('release.ended', { state: 'Failed', final: true, reason: 'pipeline 7 failed' })
   assert.equal(releaseEventTitle(failed), 'Release of the milestone failed')
   assert.equal(releaseEventText(failed), 'pipeline 7 failed')
-  assert.deepEqual(releaseEventBadge(failed), { label: 'failed', tone: 'warning' })
+  assert.deepEqual(releaseEventBadge(failed), { label: 'failed', tone: 'danger' })
   assert.equal(releaseEventTitle(ev('release.ended', { state: 'NotNeeded', final: true })), 'Final release not needed')
   assert.equal(releaseEventTitle(ev('release.ended', { state: 'NotApplicable' })), 'No release: the project does not tag')
   assert.equal(releaseEventTitle(ev('release.ended', { state: 'Dropped', afterIssue: 3 })), 'Release after #3 dropped')

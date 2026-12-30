@@ -9,6 +9,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
@@ -34,8 +35,8 @@ const (
 )
 
 // MapState is how a card stands, the same few states for every kind: the web
-// colours a card by it. Needs is not one of them, since a card that needs an
-// owner can run on.
+// colours a card by it. Issues and projects can be needsYou. The other kinds
+// keep their own state then, since such a card can run on: its Needs say it.
 type MapState string
 
 const (
@@ -50,6 +51,8 @@ const (
 	MapStateDone    MapState = "done"
 	// MapStateIdle: nothing to do.
 	MapStateIdle MapState = "idle"
+	// MapStateNeedsYou: an issue or a project with something in the Inbox.
+	MapStateNeedsYou MapState = "needsYou"
 )
 
 // MapCard is one card. ID is stable and starts with namespace/project; Parent
@@ -95,6 +98,8 @@ type MapMilestoneInfo struct {
 	Position     int            `json:"position,omitempty"`
 	PausedReason string         `json:"pausedReason,omitempty"`
 	PausedSince  *time.Time     `json:"pausedSince,omitempty"`
+	// Work is what goes on in it; absent when nothing does.
+	Work *WorkState `json:"work,omitempty"`
 }
 
 // MapIssueInfo is an issue. Stage is its implement task's, empty without one;
@@ -109,6 +114,9 @@ type MapIssueInfo struct {
 	// merge request card.
 	MergeRequestIID int64      `json:"mergeRequestIID,omitempty"`
 	MergedAt        *time.Time `json:"mergedAt,omitempty"`
+	// Work is what goes on in it; absent for a finished issue and one that has
+	// not started.
+	Work *WorkState `json:"work,omitempty"`
 }
 
 // MapReleaseInfo is a release decision. Why and Reason are untrusted text.
@@ -254,29 +262,29 @@ type mapBuilder struct {
 	cards  map[string]*MapCard
 	links  []MapLink
 	byPath map[string]string // project card by normalised GitLab path
+	works  *works            // of the project at work
 }
 
 // buildMap is the map at now.
 func buildMap(in mapInput, now time.Time) MapSnapshot {
 	b := &mapBuilder{in: in, now: now, cards: map[string]*MapCard{}, byPath: map[string]string{}}
-	byProject := map[string][]aiv1.AgentTask{}
-	for _, t := range in.tasks {
-		if k := t.Namespace + "/" + t.Spec.ProjectRef; in.projects[k] != nil {
-			byProject[k] = append(byProject[k], t)
-		}
-	}
 	items := inboxOf(in.projects, in.tasks, now)
-	needs := stateNeeds(items)
+	needs, byProject := workNeedsOf(items), tasksByProject(in.tasks)
+	byKey := map[string]*works{}
 	for k, ap := range in.projects {
 		b.byPath[aiv1.NormalizeProject(ap.Spec.GitLab.Project)] = k
-		st := projectState(ap, byProject[k], needs[k], now)
+		of := byProject[client.ObjectKeyFromObject(ap)]
+		groupTasks(of, milestoneOf) // in place, else newWorks copies them
+		byKey[k] = newWorks(ap, of, needs, now)
+		st := byKey[k].project()
 		b.add(MapCard{ID: k, Kind: MapKindProject, Title: ap.Name, State: mapProjectState(st.State), URL: gitLabRef(ap).WebURL,
 			ProjectInfo: &MapProjectInfo{Path: ap.Spec.GitLab.Project, State: st}}, ap)
 	}
 	for k, ap := range in.projects {
-		b.milestones(ap, byProject[k])
-		b.queue(ap, byProject[k])
-		b.work(ap, byProject[k])
+		b.works = byKey[k]
+		b.milestones(ap, b.works.tasks)
+		b.queue(ap, b.works.tasks)
+		b.work(ap, b.works.tasks)
 	}
 	b.addPlans()
 	for _, it := range append(items, in.inbox...) {
@@ -337,7 +345,7 @@ func (b *mapBuilder) milestones(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 		}
 		ms, progress := st.Spec.Milestone, liveProgress(st)
 		id := milestoneCardID(key, ms.IID)
-		info := &MapMilestoneInfo{State: state, Merged: progress.Merged, Total: progress.Total, Position: positions[ms.IID]}
+		info := &MapMilestoneInfo{State: state, Merged: progress.Merged, Total: progress.Total, Position: positions[ms.IID], Work: b.works.milestone(ms.IID)}
 		if a := st.Status.Autopilot; a != nil && a.Phase == aiv1.AutopilotPaused {
 			info.PausedReason = a.PausedReason
 			if a.PausedAt != nil {
@@ -411,6 +419,7 @@ func (b *mapBuilder) issue(ap *aiv1.AgentProject, c MapCard, info *MapIssueInfo,
 	if t != nil {
 		info.Stage = stageOf(t, ciWindow(ap), b.now)
 	}
+	info.Work = b.works.issue(c.IID)
 	c.Kind, c.State, c.IssueInfo = MapKindIssue, mapIssueState(info), info
 	c.URL = fmt.Sprintf("%s/-/issues/%d", gitLabRef(ap).WebURL, c.IID)
 	b.add(c, ap)
@@ -470,7 +479,7 @@ func (b *mapBuilder) queue(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 			info.PausedSince = optTime(a.PausedAt.Time)
 		}
 	}
-	info.State = state
+	info.State, info.Work = state, b.works.queue()
 	b.add(MapCard{ID: id, Kind: MapKindQueue, Parent: key, Title: "Loose issues", State: mapMilestoneState(state), MilestoneInfo: info}, ap)
 	b.link(key, id, MapLinkKindOwns)
 }
@@ -679,7 +688,9 @@ func mapProjectState(s ProjectStateKind) MapState {
 		return MapStateSlow
 	case ProjectOverdue:
 		return MapStateOverdue
-	case ProjectWaiting, ProjectNeedsYou:
+	case ProjectNeedsYou:
+		return MapStateNeedsYou
+	case ProjectWaiting:
 		return MapStateWaiting
 	}
 	return MapStateIdle
@@ -708,16 +719,22 @@ func mapMilestoneState(s MilestoneState) MapState {
 }
 
 func mapIssueState(i *MapIssueInfo) MapState {
-	switch i.State {
-	case "merged", "skipped", "closed":
-		return MapStateDone
-	}
 	switch {
-	case i.Hold != "":
-		return MapStatePaused
-	case i.Stage == StageWorking:
+	case i.State == "merged", i.State == "closed", i.State == "skipped" && i.Work == nil:
+		return MapStateDone
+	case i.Work == nil:
+		return MapStateWaiting
+	}
+	switch i.Work.State {
+	case WorkNeedsYou:
+		return MapStateNeedsYou
+	case WorkOverdue:
+		return MapStateOverdue
+	case WorkSlow:
+		return MapStateSlow
+	case WorkWorking:
 		return MapStateRunning
-	case i.Stage == StageNeedsInput, i.Stage == StageFailed, i.Stage == StageBlocked:
+	case WorkFailed:
 		return MapStateFailed
 	}
 	return MapStateWaiting
@@ -735,12 +752,13 @@ func mapReleaseState(s aiv1.ReleaseState) MapState {
 	return MapStateWaiting
 }
 
-// mapMergeState colours an open merge request by its pipeline.
+// mapMergeState colours an open merge request by its pipeline. An agent fixes
+// a red one that is Fixing.
 func mapMergeState(m *MapMergeInfo) MapState {
 	switch m.CI {
-	case aiv1.CIStatePending, aiv1.CIStateRunning:
+	case aiv1.CIStatePending, aiv1.CIStateRunning, aiv1.CIStateFixing:
 		return MapStateRunning
-	case aiv1.CIStateFixing, aiv1.CIStateFailed, aiv1.CIStateBaseFailing:
+	case aiv1.CIStateFailed, aiv1.CIStateBaseFailing:
 		return MapStateFailed
 	case aiv1.CIStateSuccess:
 		return MapStateDone

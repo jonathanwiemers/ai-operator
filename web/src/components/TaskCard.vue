@@ -5,6 +5,8 @@ import { companionRef } from '../companion'
 import CompanionChip from './CompanionChip.vue'
 import StageBadge from './StageBadge.vue'
 import RelTime from './RelTime.vue'
+import WorkBadge from './WorkBadge.vue'
+import WorkLine from './WorkLine.vue'
 import { ciLabel, ciTone, cost, deferringEngine } from '../format'
 import type { Task } from '../types'
 
@@ -27,12 +29,14 @@ const to = computed(() => ({
   >
     <div class="flex items-center gap-2">
       <span class="font-mono text-xs whitespace-nowrap text-(--text-3)">{{ task.issue ? `#${task.issue.iid}` : 'Plan' }}</span>
-      <StageBadge class="ml-auto" :stage="task.stage" />
+      <WorkBadge v-if="task.work" class="ml-auto" :work="task.work" />
+      <StageBadge v-else class="ml-auto" :stage="task.stage" />
     </div>
     <div class="leading-[1.35] font-semibold [overflow-wrap:anywhere]" data-title>
       {{ task.issue?.title || task.milestone?.title || task.name }}
     </div>
-    <div v-if="run.currentStep" class="flex items-center gap-2 text-meta text-(--tone-progress-fg)">
+    <WorkLine v-if="task.work" :work="task.work" />
+    <div v-else-if="run.currentStep" class="flex items-center gap-2 text-meta text-(--tone-progress-fg)">
       <span
         class="size-2.5 flex-none animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
         aria-hidden="true"
@@ -40,7 +44,7 @@ const to = computed(() => ({
       <span class="min-w-0 [overflow-wrap:anywhere]">{{ run.currentStep }}</span>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
-      <Badge v-if="task.suspend" tone="warning">Suspended</Badge>
+      <Badge v-if="task.suspend && task.work?.wait?.kind !== 'suspended'" tone="neutral">Suspended</Badge>
       <!-- While a run works on the task, the CI result is the last push's. -->
       <Badge v-if="task.status.ci && task.runPending" tone="muted" :title="`CI of the last push: ${ciLabel[task.status.ci.state]}`">
         last push: {{ ciLabel[task.status.ci.state] }}
@@ -50,7 +54,7 @@ const to = computed(() => ({
       <!-- The card is a link itself: the task page and the milestone panel link the companion MRs. -->
       <CompanionChip v-for="c in task.companions ?? []" :key="companionRef(c)" :companion="c" plain :named="(task.companions?.length ?? 0) > 1 || !c.mrIID" />
       <Badge v-if="(run.blockingFindings ?? 0) > 0" tone="danger">{{ run.blockingFindings }} findings</Badge>
-      <Badge v-if="task.status.phase === 'Waiting' && deferringEngine(run)" tone="warning">{{ deferringEngine(run) }} limit</Badge>
+      <Badge v-if="task.status.phase === 'Waiting' && deferringEngine(run)" tone="neutral">{{ deferringEngine(run) }} limit</Badge>
       <span class="ml-auto text-xs whitespace-nowrap text-(--text-3)">{{ cost(run.costUSD) }} · <RelTime :time="run.lastActivityTime ?? task.createdAt" /></span>
     </div>
   </RouterLink>

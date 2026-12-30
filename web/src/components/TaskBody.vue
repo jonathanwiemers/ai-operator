@@ -341,7 +341,7 @@ const actions = computed(() => [
       <section v-if="t.status.autopilot" class="section">
         <div class="row section-head">
           <component :is="sec" class="h3">Autopilot</component>
-          <Badge :tone="t.status.autopilot.phase === 'Paused' ? 'warning' : 'progress'">{{ t.status.autopilot.phase }}</Badge>
+          <Badge :tone="t.status.autopilot.phase === 'Paused' ? 'neutral' : 'progress'">{{ t.status.autopilot.phase }}</Badge>
           <span v-if="autopilotItems.length" class="faint">{{ queueDone(autopilotItems) }} / {{ autopilotItems.length }} done</span>
           <span class="grow" />
           <RouterLink

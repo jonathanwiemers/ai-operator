@@ -3,7 +3,8 @@ import type { ProjectSetSummary, ProjectSummary, ResearchSummary } from './gener
 import { cronRaw, cronText } from './cron.ts'
 import { researchRoute } from './format.ts'
 import { groupProjects, setCountsLine, setProblem } from './projectSets.ts'
-import { milestoneLine, shownState, stateColor, stateLine } from './projectState.ts'
+import { milestoneLine, shownState, stateLine } from './projectState.ts'
+import { stateDot } from './workState.ts'
 
 // The rail's UNavigationMenu items (RailNav.vue, docs/contributing/web-ui.md
 // "Navigation"), built here so node can test them: groups of items, the
@@ -55,8 +56,9 @@ export type RailItem = RailLink | RailSet
 const under = (path: string, to: string) => path === to || path.startsWith(to + '/')
 const seg = encodeURIComponent
 
-// The count in the danger tone, never the primary colour; none at 0.
-const countBadge = (n: number) => (n > 0 ? { label: String(n), color: 'error' as const, variant: 'soft' as const } : undefined)
+// The count of what needs you, in the warning tone (badgeTone.ts); none at 0.
+const countBadge = (n: number) =>
+  n > 0 ? { label: String(n), color: 'warning' as const, variant: 'soft' as const, class: 'bg-(--tone-warning-bg) text-(--tone-warning-fg)' } : undefined
 
 // link: a link item with its active state and onSelect. Collapsed, the
 // label is hidden, so the link takes it as its accessible name.
@@ -73,7 +75,7 @@ function counted(label: string, n: number, collapsed?: boolean) {
   return {
     label,
     badge: countBadge(n),
-    chip: on ? { text: n, color: 'error' as const, size: '3xl' as const } : undefined,
+    chip: on ? { text: n, size: '3xl' as const, ui: { base: 'bg-(--accent-2) text-(--on-accent-2)' } } : undefined,
     'aria-label': on ? `${label} (${n})` : undefined,
   }
 }
@@ -102,7 +104,7 @@ function projectItem(input: RailInput, p: ProjectSummary): RailItem {
     label: p.name,
     icon: 'i-lucide-folder-git-2',
     to: `/projects/${seg(p.namespace)}/${seg(p.name)}`,
-    chip: { color: stateColor[s.state] },
+    chip: { ui: { base: stateDot[s.state] } },
     badge: countBadge(s.needs?.count ?? 0),
     lines: [stateLine(s, input.now), milestoneLine(s)].filter(Boolean),
   })

@@ -1728,6 +1728,9 @@ milestone lists on the overview (*In progress*, *Recently done*, with a
   to each `MilestoneRow`, which renders `<RelTime short :time="row.doneAt">`
   there (`doneTime` in `src/format.ts`), labelled `done ` when stacked.
   *In progress* and the run-order queue have no Done column.
+- `MilestoneRow`'s `work` prop is what goes on in the milestone: one line under
+  the title, wrapped at every width. The badge stays the milestone's own state
+  (see [Project state](#project-state)).
 - Optional slots, for the project queue's rows: `MilestoneRow` has `lead`
   (a cell before the title), `state` (replaces the state badge), `trail` (a
   cell after *Lines*) and `below` (a full-width line under the row). Each
@@ -1763,12 +1766,12 @@ history's day cells in the project sidebar keep scoped CSS (`.cells` in
 
 - The `UPageHeader` comes first: the milestone's status as eyebrow
   (`milestoneStatus` of `src/milestoneRows.ts`: *Autopilot paused*, or the
-  state), the title, the [header cost](#cost-chips) as meta line, and on
+  state; a pause is grey, and orange only while it waits for an owner), the title, the [header cost](#cost-chips) as meta line, and on
   the right `HeaderActions` with `shown` 0: ⋯ with the project or
   milestone in GitLab. Below 1180 px the Now strip follows on a line of
   its own (R8 of "Desk: the Cockpit newest first by issue"). Between them are
   the [state line](#project-state) and the page's running issues
-  (`RunningIssues.vue`, words in `runningIssue.ts`). A project has no *Metrics*
+  (`RunningIssues.vue`; `runningIssue.ts` adds restarts and CI to the words of `workState.ts`). A project has no *Metrics*
   button; the Metrics tab is one click away. While a milestone loads, the
   title comes from the project's milestone list (`%<iid>` without it),
   never *Loading…*.
@@ -1835,23 +1838,50 @@ reason opens in place, and that a row and *Open* navigate
 
 ### Project state
 
-One line says what a project does, in the rail, on the Overview's cards and in
-the headers of the project and the milestone page. The UI server works the
-state out (`internal/ui/project_state.go`), so the views cannot disagree; the
-fields are in [Project state](../reference/project-state.md).
+A project, a milestone, an issue and an agent have the same words and colours
+in every place. The UI server works the state out (`internal/ui/project_state.go`
+for a project, `work_state.go` for `work`, that of a milestone or an issue), so
+the views cannot disagree; the fields are in
+[Project state](../reference/project-state.md).
 
-- `projectState.ts` builds the words and holds the colours (`stateColor`):
-  `stateLine`, `milestoneLine`. A new state or wait reason gets its words there.
+| Colour | Tone, dot | Meaning |
+| --- | --- | --- |
+| Purple | `progress` | works or runs, also *Slow* |
+| Green | `success` | done |
+| Red | `danger` | overdue or failed |
+| Grey | `neutral`, `muted` | waits, is paused, held, idle, skipped or not started |
+| Orange | `warning`, a dot `--accent-2` | needs you: it is in the Inbox. Nothing else about a run, an issue, a milestone, a release or a pipeline is orange |
+
+| Place | Shows |
+| --- | --- |
+| The rail, the Overview's cards, the headers | the project's line: `ProjectStateLine.vue`, `railItems.ts` |
+| The running issues in the headers and on the cards | `workText` |
+| *In progress* table | the milestone's line under its title: `MilestoneRow.vue`; `rowWork` says when |
+| Issues table, lanes, Board, loose issues queue, issue page | `WorkBadge.vue` and `WorkLine.vue` |
+| *Now & next* and the Cockpit's issue filter | `StateDot.vue` and `workText` |
+| The map and its list | `src/map/describe.ts` |
+
+- `workState.ts` holds the words (`stateWord`), the colours (`stateColor`,
+  `stateDot`) and the line of an issue: `workLine` next to a badge, `workText`
+  with the word first. A new state or wait reason gets its words there. A dot
+  always has its word beside it.
+- Without `work` (finished, not started) a row keeps its own state and has no
+  line. A line that would repeat its row is left out.
+
+- `projectState.ts` builds the line of a project or a milestone, which names the
+  issue it is about: `stateLine`, `milestoneLine`. A new wait reason gets its
+  words there too.
 - `shownState` turns *Working* into *Slow* at 10 minutes without a request:
   the server sends the next run to become slow as `nextSlow`.
-- `ProjectStateLine.vue` renders the line; the rail's menu takes the same
-  words through `railItems.ts`. `stateRoute.ts` picks the page it links to.
+- `stateRoute.ts` picks the page a line links to: `stateRoute` for a project,
+  `workRoute` for an issue (its task, or where you answer).
 - The times count up with `useNow`. The line is no live region, so a screen
   reader does not hear every tick. It never names a command: those need the
   `transcript` permission.
 
-Unit: `projectState.test.mjs`, `runningIssue.test.mjs`; e2e:
-`project-state.spec.ts` (the four places), `desk-rail.spec.ts` and
+Unit: `workState.test.mjs`, `projectState.test.mjs`, `runningIssue.test.mjs`; e2e:
+`desk-one-state.spec.ts` (each state in each table and list),
+`project-state.spec.ts` (one run through all places), `desk-rail.spec.ts` and
 `overview-projects.spec.ts` (one project per state).
 
 ### Dashboard
@@ -1951,7 +1981,9 @@ on `project` and `task`). `queueTable` (`web/src/queueTable.ts`) joins
 them by iid, after a move's pending order: the queued rows, then the open
 rows without a queue place in `sortInProgress` order. A queue entry
 without an open row gets a placeholder row (title, state, done of total,
-cost and tokens; no lines). One `MilestoneList` with a `lead` (and, with
+cost and tokens; no lines). What goes on in a milestone comes from its queue
+entry, or from `project.milestones` for a row without a queue place
+(`rowWork`). One `MilestoneList` with a `lead` (and, with
 `queueCommands`, a `trail`) column holds two row groups: `Queue`, each
 row with the handle and number (`lead`), the queue badge and *Moving…*
 (`state`), *Pause* / *Resume* and the menu (`trail`) and a paused row's
@@ -2095,6 +2127,9 @@ Tailwind utilities and Nuxt UI tokens, without scoped CSS.
   it ("10m ago", "3h ago", then "8 Dec"), with `absTime` in the tooltip and
   `—` for an issue that has not merged. On phones and tablets it is
   labelled `done `.
+- An issue with `work` has its badge in the *State* column and its line under
+  the title (see [Project state](#project-state)); the others keep their state
+  and have one line.
 - Release rows (`releaseRows.ts`) sit between the issues in the same order
   and with the same content at every width.
 - Links in rows (issue title, merge request, release, pipeline) are at
@@ -2206,6 +2241,10 @@ tab and in the context sheet) are Tailwind utilities and Nuxt UI tokens.
   text) with *Resume*. Links and *Resume* are 44 px high on phones,
   *Revisit* and *Resume* are `UButton`s. The order is `queueRows`
   (`milestoneQueue.ts`).
+- An item with `work` shows its badge and line (see
+  [Project state](#project-state)). In the *Waiting* lane `waitingRow` leaves
+  the line out where the row says the same (`after #1`, `for a free slot`), and
+  `for a free slot` where a limit holds the issue.
 - On the Issues tab the queue is grouped by lane (`laneGroups`):
   *Running (n of N)* (the view's `running` of `maxParallel`, shown also when
   empty), *Landing*, *Ready to land* (by `readyAt`), *Waiting*, *Held* and
@@ -2291,7 +2330,7 @@ toolbar, the issue filter's chip, "N new", the steps newest first, and
   a chip click pushes it, the chip *#919 ×* above the steps clears it, and
   an old `#issue-<iid>` link applies it and scrolls the feed into view.
   With the milestone's `transcript` grant a filtered running issue
-  (`liveLines` of the `liveTasks` prop) offers its `LiveTranscript` in a
+  (`liveLines` of the `liveTasks` prop) shows its line and offers its `LiveTranscript` in a
   `UCollapsible`, opened by `?live=1`. The Overview has no filter: issue
   numbers repeat across projects, so its issue shows as plain text.
 - **Where it happened.** On a project Cockpit a step also shows a `%iid`
@@ -2410,8 +2449,9 @@ folding, the actors, the filter and the scopes;
 
 No Cockpit has live lines in its stream: what runs now is in the Now &
 next sidebar, whose Running rows
-take their step and minutes from `liveLines` (`web/src/cockpitLive.ts`):
-"#712 implementing · 4 min", the minutes once the run has a step.
+take their text from `liveLines` (`web/src/cockpitLive.ts`), in the words of
+[Project state](#project-state): "#712 Working for 4m · implementing · active
+20s ago".
 
 #### Project and Overview Cockpits
 
@@ -2549,6 +2589,11 @@ tokens, without scoped CSS.
   by side on desktop, two per row on a tablet and stacked on a phone. Every
   column keeps its heading and count; on a phone an empty column is only
   its heading (count 0), without the placeholder.
+- `boardColumn` (`web/src/board.ts`) picks the column. *Needs you* holds the
+  tasks with an item in the Inbox, whatever their stage; a failed or blocked
+  task without one is in *In progress*. The top edges are purple, orange, and
+  grey for *CI* and *Review*. A card shows the badge and line of its `work`,
+  without it its stage.
 - A card's title wraps, its badges (`Badge` on `UBadge`) wrap onto further
   lines and the whole card is the link, at least 44 px high.
 - On the project's board a milestone's heading wraps; on phones its links
@@ -3415,8 +3460,9 @@ and tested in `test/map.test.mjs`:
 - `lines.ts`: which lines show, and their ways through the gaps between the
   cards. A way is found once per layout. Tests check that no line runs behind a
   card it does not belong to, with 1 to 40 issues in every mix of states.
-- `describe.ts`: a card's words, tone, sign, facts and page. State words come
-  from `projectState.ts`, as on the other pages.
+- `describe.ts`: a card's words, tone, sign, facts and page. What goes on has the
+  words and colours of the other pages ([Project state](#project-state)). A card
+  that needs you says so; a project does when anything in it does, and has no dot.
 - `mapStore.ts`: applies a `change` and finds cards.
 
 **The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
@@ -3742,7 +3788,8 @@ unit tests.
   it, and ticks, open rows and half-written answers survive a look at another view.
 - **States come from the server**, in one place: `looseState.section` in
   `internal/ui/loose_state.go`. The web turns `section` into a badge
-  (`queueBadge`) and only sets *Left by an owner* apart. Never work out there
+  (`queueBadge`) and only sets *Left by an owner* apart. A row at work takes the
+  badge and line of its issue's `work` instead. Never work out there
   whether a problem is handed over.
 - **Order** (`queueRows`). First the queue's own rows (`ownRows`): the pause or
   the queue's problem, then the proposals, oldest first. Then *Needs you*, longest
@@ -3754,7 +3801,8 @@ unit tests.
   one does not open by itself. `keepRows` (`keepInView.ts`) keeps the page and
   the focus in place while rows move.
 - **Two requests.** `getLooseIssues` reads the queue without GitLab and reloads
-  on every `task` event. `getLooseOpenIssues` reads up to 5 pages from GitLab, so
+  on every `task` event, and for what a run does at most every 30 seconds
+  (`'lists'` of `useResource`). `getLooseOpenIssues` reads up to 5 pages from GitLab, so
   it reloads only when the queue's unfinished issues change, after a command's
   answer, and when the event stream reconnects. `markQueued` hides an issue
   that was just taken before GitLab is read again. When this request fails, only

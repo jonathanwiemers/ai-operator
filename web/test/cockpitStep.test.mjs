@@ -66,10 +66,10 @@ test('stepBadges: every kind has its badge in the words and tone of its card', (
     ['item.skipped', {}, b('skipped', 'muted')],
     ['autopilot', { phase: 'building' }, b('building', 'progress')],
     ['autopilot', {}, b('autopilot', 'progress')],
-    ['autopilot.paused', {}, b('paused', 'warning')],
+    ['autopilot.paused', {}, b('paused', 'neutral')],
     ['autopilot.resumed', {}, b('resumed', 'success')],
     ['milestone.started', {}, b('started', 'progress')],
-    ['hold.set', {}, b('held', 'warning')],
+    ['hold.set', {}, b('held', 'neutral')],
     ['hold.cleared', {}, b('lifted', 'success')],
     ['problem.opened', {}, b('problem', 'danger')],
     ['problem.resolved', {}, b('resolved', 'success')],
@@ -316,7 +316,7 @@ test('an open problem, prompt or proposal needs you; a resolved, answered or dec
 
 test('a round whose last hold was not lifted ends with held', () => {
   const ran = [r(1, 'run.started'), r(2, 'hold.set'), r(3, 'hold.cleared'), r(4, 'hold.set')]
-  assert.deepEqual(stepBadges(story('round', ran)), [b('running', 'progress'), b('held', 'warning')])
+  assert.deepEqual(stepBadges(story('round', ran)), [b('running', 'progress'), b('held', 'neutral')])
   assert.deepEqual(labels(story('round', ran.slice(0, 3))), ['running'])
   assert.deepEqual(labels(story('round', [...ran, r(5, 'merged')])), ['running', 'merged'])
 })

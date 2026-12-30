@@ -6,7 +6,7 @@ import type { TaskActivity, TaskHealth } from './generated/views.ts'
 // D627-P1): Suspended while suspended, otherwise its phase ("Running").
 // The stage ("Working") and the pod phase are not shown beside it.
 export function taskStatus(t: { suspend?: boolean; status?: { phase?: TaskPhase } }): { label: string; tone: Tone } {
-  if (t.suspend) return { label: 'Suspended', tone: 'warning' }
+  if (t.suspend) return { label: 'Suspended', tone: 'neutral' }
   const phase = t.status?.phase
   return { label: phase || 'Pending', tone: phaseTone(phase) }
 }

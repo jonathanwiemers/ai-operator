@@ -227,8 +227,8 @@ export const stageInfo: Record<Stage, { label: string; tone: Tone; hint: string 
   working: { label: 'Working', tone: 'progress', hint: 'A run is requested or in progress.' },
   waiting: { label: 'Waiting', tone: 'neutral', hint: 'Waits for a free slot or for a usage limit to reset.' },
   'needs-input': { label: 'Needs input', tone: 'warning', hint: 'The agent has questions, or CI is still red after the fix rounds.' },
-  ci: { label: 'CI', tone: 'info', hint: 'The pipeline of the last push runs or is being fixed.' },
-  review: { label: 'Review', tone: 'success', hint: 'The merge request waits for a human.' },
+  ci: { label: 'CI', tone: 'neutral', hint: 'The pipeline of the last push runs or is being fixed.' },
+  review: { label: 'Review', tone: 'neutral', hint: 'The merge request waits for a human.' },
   planned: { label: 'Planned', tone: 'success', hint: 'The spec agent planned the milestone.' },
   failed: { label: 'Failed', tone: 'danger', hint: 'The last run failed.' },
   blocked: { label: 'Blocked', tone: 'danger', hint: 'The task hit a safety limit and needs a human.' },
@@ -240,11 +240,10 @@ export function phaseTone(p: TaskPhase | undefined): Tone {
       return 'progress'
     case 'Queued':
     case 'Waiting':
-      return 'warning'
+    case 'Idle':
+      return 'neutral'
     case 'Blocked':
       return 'danger'
-    case 'Idle':
-      return 'info'
     default:
       return 'muted'
   }
@@ -256,14 +255,13 @@ export function ciTone(s: CIState | undefined): Tone {
       return 'success'
     case 'Running':
     case 'Pending':
-      return 'info'
     case 'Fixing':
       return 'progress'
     case 'Failed':
-      return 'danger'
     case 'BaseFailing':
+      return 'danger'
     case 'Canceled':
-      return 'warning'
+      return 'neutral'
     default:
       return 'muted'
   }

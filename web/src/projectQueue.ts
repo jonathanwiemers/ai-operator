@@ -22,7 +22,7 @@ export function queueStateLabel(e: Pick<QueueEntry, 'state' | 'holdingFor'>): st
 }
 
 export function queueTone(e: Pick<QueueEntry, 'state'>): Tone {
-  return e.state === 'running' ? 'progress' : e.state === 'paused' ? 'warning' : e.state === 'budget' ? 'danger' : 'muted'
+  return e.state === 'running' ? 'progress' : e.state === 'paused' || e.state === 'budget' ? 'neutral' : 'muted'
 }
 
 export interface QueueAction {

@@ -5,9 +5,9 @@ import { activityText, restartsText, runInProgress, stepAgeText, taskStatus, tas
 
 test('taskStatus is the phase, Suspended while suspended, Pending without a phase', () => {
   assert.deepEqual(taskStatus({ status: { phase: 'Running' } }), { label: 'Running', tone: 'progress' })
-  assert.deepEqual(taskStatus({ status: { phase: 'Idle' } }), { label: 'Idle', tone: 'info' })
+  assert.deepEqual(taskStatus({ status: { phase: 'Idle' } }), { label: 'Idle', tone: 'neutral' })
   assert.deepEqual(taskStatus({ status: { phase: 'Blocked' } }), { label: 'Blocked', tone: 'danger' })
-  assert.deepEqual(taskStatus({ suspend: true, status: { phase: 'Running' } }), { label: 'Suspended', tone: 'warning' })
+  assert.deepEqual(taskStatus({ suspend: true, status: { phase: 'Running' } }), { label: 'Suspended', tone: 'neutral' })
   assert.deepEqual(taskStatus({ status: {} }), { label: 'Pending', tone: 'muted' })
   assert.deepEqual(taskStatus({}), { label: 'Pending', tone: 'muted' })
 })

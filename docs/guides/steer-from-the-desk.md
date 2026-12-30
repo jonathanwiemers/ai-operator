@@ -53,8 +53,8 @@ The feed shows the newest 20 steps. *Show older* at the bottom shows 20 more. If
 
 Beside the stream, the **Now & next** sidebar shows what goes on:
 
-- **Running**: the issues an agent works on, with the step and its time,
-  such as "#712 implementing · 4 min". A row opens the issue's steps in
+- **Running**: the issues an agent works on, such as "#712 Working for 4m ·
+  implementing · active 20s ago". A row opens the issue's steps in
   the Cockpit. If you may watch the transcript, they open with its
   live transcript.
 - **Waiting**: issues waiting for CI, and held issues with the reason.
@@ -118,7 +118,7 @@ When an issue's [implementer](../concepts/glossary.md#implementer) is on
 the wrong track, tell it through the pilot. You do not have to wait for its
 [run](../concepts/glossary.md#run) to end, and it does not start over.
 
-For example, while *#712 implementing · 4 min* shows, write into the
+For example, while *#712 Working for 4m · implementing* shows, write into the
 composer:
 
 ```text

@@ -149,10 +149,10 @@ const kindBadge: Record<StreamKind, (e: StreamEvent, ctx: BadgeContext) => StepB
   closed: () => badge('closed', 'muted'),
   'item.skipped': () => badge('skipped', 'muted'),
   autopilot: (e) => badge(e.data.phase || 'autopilot', 'progress'),
-  'autopilot.paused': () => badge('paused', 'warning'),
+  'autopilot.paused': () => badge('paused', 'neutral'),
   'autopilot.resumed': () => badge('resumed', 'success'),
   'milestone.started': () => badge('started', 'progress'),
-  'hold.set': () => badge('held', 'warning'),
+  'hold.set': () => badge('held', 'neutral'),
   'hold.cleared': () => badge('lifted', 'success'),
   'problem.opened': () => badge('problem', 'danger'),
   'problem.resolved': () => badge('resolved', 'success'),
@@ -244,7 +244,7 @@ function storyEnding(parts: StreamEvent[], ctx: BadgeContext): StepBadge | undef
   const end = parts.filter((e) => endingKinds.includes(e.kind)).at(-1)
   if (end) return kindBadge[end.kind](end, ctx)
   const holds = parts.filter((e) => e.kind === 'hold.set' || e.kind === 'hold.cleared')
-  return holds.at(-1)?.kind === 'hold.set' ? badge('held', 'warning') : undefined
+  return holds.at(-1)?.kind === 'hold.set' ? badge('held', 'neutral') : undefined
 }
 
 // waitsForYou: the part still waits for the owner (D5): a problem with no

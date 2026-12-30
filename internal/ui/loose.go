@@ -133,6 +133,9 @@ type LooseItem struct {
 	CIGreenSinceHold bool `json:"ciGreenSinceHold,omitempty"`
 	// Doing is set for an active item.
 	Doing *LooseDoing `json:"doing,omitempty"`
+	// Work is what goes on in the issue; absent for a finished one and one that
+	// has not started.
+	Work *WorkState `json:"work,omitempty"`
 }
 
 // LooseOpen is GET .../loose-issues/open: the open issues without a milestone
@@ -170,7 +173,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 	queue := queueTask(tasks)
 	if queue != nil {
 		p, now := principalOf(r), time.Now()
-		state := looseStateOf(queue, tasks, now)
+		state, works := looseStateOf(queue, tasks, now), worksOf(ap, tasks, now)
 		out.QueueTask = queue.Name
 		out.OwnerSubjects = append(out.OwnerSubjects, queue.Spec.OwnerSubjects...)
 		out.Take = s.queueTake(p, ap, queue)
@@ -185,7 +188,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Items = looseItems(ap, tasks, st.Items)
 			for i, it := range st.Items {
-				out.Items[i].Section = state.section(it.IID)
+				out.Items[i].Section, out.Items[i].Work = state.section(it.IID), works.issue(it.IID)
 				if it.State == aiv1.AutopilotItemActive {
 					out.Items[i].Doing = looseDoing(ap, it, issueTask(tasks, it.IID), now)
 				}

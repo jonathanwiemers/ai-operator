@@ -36,18 +36,19 @@ In a milestone the issues in work are on the left, the merged ones below them,
 and those that wait on the right. The releases are at the bottom. When nothing
 is in work, the next issue takes the large place.
 
-The colour is the state. Each state is also a word or an icon.
+The colour is the state, and each state is also a word or an icon. Both are
+the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
 
 | Colour | Meaning |
 |---|---|
-| Purple | runs |
+| Purple | works or runs, also when it is *Slow* |
 | Green | done |
-| Red | failed, slow or overdue |
-| Grey or white | waits, or has nothing to do |
-| Solid orange | needs you |
+| Red | failed or overdue |
+| Grey or white | waits, is paused, held, skipped or not started, or has nothing to do |
+| Orange | needs you: the card with the question, and its project |
 
-A small orange dot at the corner of a card marks something in it that needs
-you.
+A small orange dot at the corner of a milestone marks something in it that
+needs you.
 
 The lines say how cards belong together:
 
@@ -73,9 +74,10 @@ darker.
 | See everything | *Whole map* | `0` | *Whole map* |
 
 The closer you get, the more a card shows: its icon, its title, its state, its
-facts, and at full size its links, its cost and the cards it is connected to.
-The letters keep their size, so zooming in gives you more to read, not bigger
-text. Far away a card is only a soft colour.
+facts, for an agent also its last sign of progress, and at full size its links,
+its cost and the cards it is connected to. The letters keep their size, so
+zooming in gives you more to read, not bigger text. Far away a card is only a
+soft colour.
 
 What is too small to hit is not a button: a click there opens the milestone
 around it. Open the milestone, and you can click its merged issues too. A

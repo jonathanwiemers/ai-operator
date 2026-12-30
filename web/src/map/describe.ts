@@ -1,11 +1,13 @@
 // What a card of the live map says (docs/specs/desk-live-map.spec.md): its
-// words, its colour and its links, for every kind of card. The words of a
-// project's and a run's state are those of the other pages (projectState.ts).
+// words, its colour and its links, for every kind of card. What goes on in a
+// project, a milestone, an issue or an agent has the words and colours of the
+// other pages (workState.ts, projectState.ts).
 // Titles and reasons are untrusted text: the components print them as text.
-import type { MapCard, MapLink, MapProblem, MapRole } from '../generated/views'
+import type { MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, StateRun } from '../generated/views'
 import { ciLabel, clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
 import { inboxReason } from '../inboxRoute.ts'
-import { isSlow, milestoneLine, shownState, stateLine } from '../projectState.ts'
+import { milestoneLine, rowWork, stateLine } from '../projectState.ts'
+import { capital, isSlow, shownState, stateColor, stateWord, stepWords, workLine, type StateKind } from '../workState.ts'
 
 interface Fact {
   label: string
@@ -19,7 +21,7 @@ export interface CardText {
   icon: string
   title: string
   // word is its state in a word, tone its colour. A card that needs an owner
-  // is orange whatever its state is.
+  // needs you, whatever its state is.
   word: string
   tone: Tone
   line: string
@@ -50,13 +52,14 @@ const kinds: Record<MapCard['kind'], [string, string]> = {
 
 const words: Record<MapCard['state'], [string, Tone]> = {
   running: ['Running', 'progress'],
-  slow: ['Slow', 'danger'],
+  slow: ['Slow', 'progress'],
   overdue: ['Overdue', 'danger'],
   waiting: ['Waiting', 'neutral'],
   paused: ['Paused', 'neutral'],
   failed: ['Failed', 'danger'],
   done: ['Done', 'success'],
   idle: ['Idle', 'muted'],
+  needsYou: ['Needs you', 'warning'],
 }
 
 const span = (from: string | undefined, now: number) => (from ? durationShort(Math.max(0, (now - Date.parse(from)) / 1000)) : '')
@@ -64,15 +67,15 @@ const span = (from: string | undefined, now: number) => (from ? durationShort(Ma
 export function describe(c: MapCard, now: number): CardText {
   // A page left open over an update may get a kind or a state it does not know.
   const [kind, icon] = kinds[c.kind] ?? ['Card', 'i-lucide-square']
-  // A run turns slow by the time alone, between two messages.
-  const turnedSlow = c.state === 'running' && !!c.agentInfo?.activity?.since && isSlow(c.agentInfo.activity.since, now)
-  const [word, tone] = words[turnedSlow ? 'slow' : c.state] ?? [c.state, 'neutral']
+  const [word, tone] = words[c.state] ?? [c.state, 'neutral']
   const out: CardText = { kind, icon, ref: '', title: c.title, word, tone, line: '', facts: [] }
   const fact = (label: string, text: string | number | undefined) => {
     if (text !== undefined && text !== '') out.facts.push({ label, text: String(text) })
   }
+  const state = (s: StateKind) => Object.assign(out, { word: stateWord[s], tone: s === 'idle' ? 'muted' : stateColor[s] })
   if (c.projectInfo) {
     const s = shownState(c.projectInfo.state, now)
+    state(s.state)
     out.line = stateLine(s, now)
     fact('Milestone', milestoneLine(s))
     fact('GitLab', c.projectInfo.path)
@@ -84,19 +87,25 @@ export function describe(c: MapCard, now: number): CardText {
       out.line = m.total ? `${m.merged} of ${m.total} merged` : 'Not planned yet'
       if (m.position && c.state === 'waiting') fact('In the queue', `${m.position}.`)
     } else out.line = `${m.total} open`
+    const work = rowWork(m.state, m.work)
+    if (work) fact('Now', stateLine(shownState(work, now), now))
     if (m.pausedSince) fact('Paused for', span(m.pausedSince, now))
     fact('Reason', m.pausedReason)
   }
   if (c.issueInfo) {
     const i = c.issueInfo
     out.ref = `#${c.iid}`
+    const s = i.work && shownState(i.work, now)
     if (i.state === 'merged') out.word = 'Merged'
-    else if (i.state === 'skipped') out.word = 'Skipped'
-    else if (i.state === 'closed') out.word = 'Closed'
+    else if (i.state === 'closed' || (i.state === 'skipped' && !s)) Object.assign(out, { word: capital(i.state), tone: 'muted' })
+    else if (s) state(s.state)
     else if (i.hold) out.word = 'Held'
     else if (i.stage) out.word = stageInfo[i.stage].label
     if (c.state === 'done') out.line = [i.mergeRequestIID ? `!${i.mergeRequestIID}` : '', i.mergedAt ? relTime(i.mergedAt, now) : ''].filter(Boolean).join(' · ')
-    else if (i.hold) out.line = i.hold
+    else if (s && s.wait?.kind !== 'dependency') {
+      out.line = workLine(s, now)
+      fact('Reason', i.hold)
+    } else if (i.hold) out.line = i.hold
     else if (i.waitsFor?.length) out.line = `After ${i.waitsFor.map((n) => `#${n}`).join(', ')}`
     else if (i.stage) out.line = stageInfo[i.stage].hint
     else out.line = 'Not started'
@@ -119,7 +128,14 @@ export function describe(c: MapCard, now: number): CardText {
     const a = c.agentInfo
     out.kind = roles[a.role]
     out.ref = c.iid ? `#${c.iid}` : ''
-    out.line = [a.since ? `For ${span(a.since, now)}` : '', a.step ?? ''].filter(Boolean).join(' · ')
+    const run = runOf(a, now)
+    if (run) {
+      state(run.state)
+      out.line = workLine({ state: run.state, run }, now)
+    } else {
+      if (c.state === 'running') out.word = stateWord.working
+      out.line = [a.since ? `For ${span(a.since, now)}` : '', a.step ? stepWords(a.step) : ''].filter(Boolean).join(' · ')
+    }
     const act = a.activity
     if (act?.thinking) fact('Now', 'Thinking')
     else if (act?.since) fact('Now', `${act.tool ? `${act.tool}, ` : 'One command, '}for ${span(act.since, now)}`)
@@ -138,10 +154,18 @@ export function describe(c: MapCard, now: number): CardText {
     if (p.openDecisions) fact('Open decisions', p.openDecisions)
   }
   if (c.needs?.length) {
-    out.tone = 'warning'
+    if (out.word !== stateWord.needsYou) fact('State', out.word)
+    state('needsYou')
     fact(`${c.needs.length} ${plural(c.needs.length, 'thing needs you', 'things need you')}`, c.needs.map((n) => inboxReason(n) || n.title).join(' · '))
   }
   return out
+}
+
+// runOf is an agent's run at now: a command turns slow by the time alone,
+// between two messages.
+function runOf({ run, activity }: MapAgentInfo, now: number): StateRun | undefined {
+  if (run?.state !== 'working' || !isSlow(activity?.since, now)) return run
+  return { ...run, state: 'slow', since: activity!.since, command: true }
 }
 
 // Mark is the sign of a card's state, one shape each, so the colour is never
@@ -149,9 +173,9 @@ export function describe(c: MapCard, now: number): CardText {
 export type Mark = 'needs' | 'run' | 'done' | 'fail' | 'pause' | 'off' | 'wait'
 
 export function markOf(c: MapCard, tone: Tone): Mark {
-  if (c.needs?.length) return 'needs'
+  if (tone === 'warning') return 'needs'
   if (tone === 'danger') return 'fail'
-  if (c.state === 'running') return 'run'
+  if (tone === 'progress') return 'run' // slow or not
   if (c.state === 'paused') return 'pause'
   if (c.state !== 'done') return 'wait'
   return c.issueInfo && c.issueInfo.state !== 'merged' ? 'off' : 'done'
@@ -189,13 +213,15 @@ export function barWords(bar: Segment[]): string {
 }
 
 // workOf is what happens on an issue now, from the agent at work on it: its
-// step, or what it runs, and since when.
+// step, or what it runs, and since when. When the server sent its run, the line
+// of the card says that, as on the other pages; only the restarts are left.
 export function workOf(agent: MapCard | undefined, now: number): { doing: string; time: string } {
   const a = agent?.agentInfo
   if (!a) return { doing: '', time: '' }
+  const again = a.restarts ? `restarted ${a.restarts === 1 ? 'once' : `${a.restarts} times`}` : ''
+  if (a.run) return { doing: '', time: again }
   const act = a.activity
   const doing = a.step || (act?.thinking ? 'Thinking' : act?.since ? `${act.tool ? `${act.tool}, ` : 'One command, '}for ${span(act.since, now)}` : '')
-  const again = a.restarts ? `restarted ${a.restarts === 1 ? 'once' : `${a.restarts} times`}` : ''
   return { doing, time: [span(a.since, now), again].filter(Boolean).join(', ') }
 }
 

@@ -1,8 +1,8 @@
 # Project state
 
 What the [Desk API](desk-api.md) says about what is going on in a project: its
-state, and the issues that run now. The Desk builds the line in the sidebar,
-on the Overview and in the headers from it.
+state, the state of each milestone and issue in it, and the issues that run now.
+The Desk builds the badges and lines of all its pages from it.
 
 ## The state
 
@@ -37,6 +37,7 @@ When several states apply, the first one wins:
 | --- | --- |
 | `runs` | How many issues and plans are being worked on. A run of the pilot does not count. |
 | `run` | The run that needs attention most: overdue, then slow, then the longest running. Also with `needsYou`. A planning run has no `issueIID`. `since` is the start of the run, or of the command when `command` is true, or of the stall. `progressAt` is the last sign of progress, absent when it is not known. |
+| `run.step`, `run.stepSince` | The run's current step, such as `3 run implementer`, and its start. Absent when they are not known. |
 | `run.action` | What happens about an overdue run: `looks` (the pilot looks at it), `again` (it looks again at `looksAt`), `restarts`, `left` (the pilot leaves it running) or `restart` (no pilot acts on it, you can restart it). |
 | `nextSlow` | While `run` works: the run whose command becomes slow first, with the command's start as `since`. |
 | `milestone` | The running milestone: issues `merged` (or skipped) of `total`, and `next`, those still in its queue. |
@@ -60,6 +61,41 @@ No answer names the command. It is on the task, for users with the
 | `slot` | A free run slot, or room on a node. |
 | `milestone` | An earlier milestone: `behindIID`. |
 | `operator` | The operator's next check, between two steps. |
+
+## An issue or a milestone
+
+`work` has the same fields for one issue or one milestone, without `milestone`:
+
+```json
+{
+  "iid": 281, "title": "Refunds", "state": "active",
+  "work": {
+    "state": "waiting",
+    "wait": { "kind": "ci", "issueIID": 281, "milestoneIID": 14, "since": "2026-12-29T14:06:00Z" }
+  }
+}
+```
+
+It is on the issues, queue items and tasks of a milestone, the issue page's
+answer, the loose issues, a project's queue entries and milestones, the rows of
+the overview, and the map's cards. It is absent for a finished issue, for one
+that has not started and when nothing goes on in a milestone. An issue that was
+skipped or left the loose issues queue has it while it still runs or needs you. A pilot's task
+has it only while a question, proposal or failure of the pilot is in your Inbox.
+
+The states are those of a project without `idle`. An issue can also be:
+
+| `state` | Meaning |
+| --- | --- |
+| `failed` | Nothing runs, nothing is in the Inbox, and the last run did not end well. `failed.kind` says how: `run` (it failed), `blocked` (it hit a safety limit) or `problem` (it ended with an open problem). `failed.since` is the end of that run. |
+
+An issue can wait for three more things:
+
+| `wait.kind` | In the way |
+| --- | --- |
+| `merge` | It is ready to merge, or is being merged. |
+| `review` | The review of its merge request. |
+| `dependency` | An issue that is not merged yet: `behindIID`. |
 
 ## Running issues
 

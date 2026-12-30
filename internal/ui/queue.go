@@ -19,7 +19,9 @@ type QueueEntry struct {
 	PausedReason string `json:"pausedReason,omitempty"`
 	Done         int    `json:"done"`
 	Total        int    `json:"total"`
-	Cost         `tstype:",extends"`
+	// Work is what goes on in the milestone; absent when nothing does.
+	Work *WorkState `json:"work,omitempty"`
+	Cost `tstype:",extends"`
 }
 
 // queue lists the open autopilot milestones in run order, ranked by the

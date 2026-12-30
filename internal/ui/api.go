@@ -96,11 +96,16 @@ func (s *Server) projects(w http.ResponseWriter, r *http.Request) {
 // place and the groups are parts of it: a copy of every task made the list
 // slow.
 func tasksByProject(tasks []aiv1.AgentTask) map[types.NamespacedName][]aiv1.AgentTask {
+	return groupTasks(tasks, func(t *aiv1.AgentTask) types.NamespacedName {
+		return types.NamespacedName{Namespace: t.Namespace, Name: t.Spec.ProjectRef}
+	})
+}
+
+// groupTasks groups tasks by keyOf, in place: the groups are parts of tasks.
+func groupTasks[K comparable](tasks []aiv1.AgentTask, keyOf func(*aiv1.AgentTask) K) map[K][]aiv1.AgentTask {
 	type part struct{ next, end int }
-	key := func(i int) types.NamespacedName {
-		return types.NamespacedName{Namespace: tasks[i].Namespace, Name: tasks[i].Spec.ProjectRef}
-	}
-	parts, order := map[types.NamespacedName]*part{}, []*part{}
+	key := func(i int) K { return keyOf(&tasks[i]) }
+	parts, order := map[K]*part{}, []*part{}
 	for i := range tasks {
 		p := parts[key(i)]
 		if p == nil {
@@ -109,7 +114,7 @@ func tasksByProject(tasks []aiv1.AgentTask) map[types.NamespacedName][]aiv1.Agen
 		}
 		p.end++
 	}
-	out, start := make(map[types.NamespacedName][]aiv1.AgentTask, len(parts)), 0
+	out, start := make(map[K][]aiv1.AgentTask, len(parts)), 0
 	for _, p := range order {
 		p.next, p.end = start, start+p.end
 		start = p.end
@@ -161,11 +166,13 @@ func (s *Server) task(w http.ResponseWriter, r *http.Request) {
 			if t.Spec.Type == aiv1.TaskTypeImplement {
 				prompts = promptViews(t, t.Name, p.Username, chat)
 			}
+			works := worksOf(ap, tasks, now)
 			view := taskView(t, ap, now)
+			view.Work = works.task(t)
 			view.CIGreenSinceHold = ciGreenSinceHold(t, taskHold(tasks, t))
 			project := ProjectWithCost{ProjectSummary: summarize(ap, tasks, now),
 				Cost: s.scopeCost(r.Context(), store.SpendScope{Namespace: ap.Namespace, Project: ap.Name}, liveCost(tasks))}
-			project.State = stateOf(ap, tasks, now)
+			project.State = works.project()
 			writeJSON(w, http.StatusOK, TaskResponse{
 				Project: project,
 				Task:    view,

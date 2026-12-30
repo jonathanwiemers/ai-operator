@@ -9,11 +9,12 @@ import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import type { ChatCommand } from '../chatState'
 import { getTaskChat, postTaskChat } from '../client'
-import type { QueueEntry } from '../generated/views'
+import type { Milestone, QueueEntry } from '../generated/views'
 import { live } from '../live'
 import { milestoneRowKey, QUEUE_TABLE_PX, rowGroupClass, stackGroupClass } from '../milestoneRows'
 import { commandAnswer, type CommandAnswer } from '../pauseCard'
 import { confirmText, inOrder, menuMoves, moveCommand, moved, queueActions, queueStateLabel, queueTone, reports } from '../projectQueue'
+import { rowWork } from '../projectState'
 import { queueTable } from '../queueTable'
 import type { MilestoneRow } from '../types'
 import { useDraggable } from 'vue-draggable-plus'
@@ -32,7 +33,8 @@ const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'
 // the open autopilot milestones in run order, numbered, with Pause / Resume,
 // a drag handle and a row menu of moves; then the open milestones without a
 // queue place. Stream loads those (open; loading and loadError are that
-// load's) and reloads the project on live updates. Titles are text; the
+// load's) and reloads the project on live updates; milestones are the
+// project's, for what goes on in those rows. Titles are text; the
 // answer loads here.
 const props = defineProps<{
   namespace: string
@@ -40,6 +42,7 @@ const props = defineProps<{
   queue: QueueEntry[]
   commands: boolean
   open: MilestoneRow[]
+  milestones?: Pick<Milestone, 'iid' | 'work'>[]
   loading?: boolean
   loadError?: string | null
 }>()
@@ -64,6 +67,7 @@ watch(
 // table: both row groups; the queued rows follow rows (the pending order),
 // so a row's index is its queue index.
 const table = computed(() => queueTable(props.queue, props.open, props.namespace, props.name, pending.value?.order))
+const works = computed(() => new Map((props.milestones ?? []).map((m) => [m.iid, m.work])))
 const awaitingMove = computed(() => !!pending.value && sent.value?.move === pending.value.iid && answer.value.state === 'pending')
 const moveLocked = computed(() => !!sending.value || !!pending.value)
 
@@ -255,7 +259,7 @@ onBeforeUnmount(stopDrag)
     <UEmpty v-else-if="!loadError && !table.queued.length && !table.rest.length" icon="i-lucide-flag" title="No milestone is in work." size="sm" />
     <MilestoneList v-else-if="table.queued.length || table.rest.length" lead :trail="commands" :stack="stack">
       <ul v-if="table.queued.length" ref="list" :class="stack ? stackGroupClass : rowGroupClass" aria-label="Queue">
-        <MilestoneRowItem v-for="({ entry: e, row }, i) in table.queued" :key="e.iid" :row="row" :stack="stack" :data-queue-entry="e.iid">
+        <MilestoneRowItem v-for="({ entry: e, row }, i) in table.queued" :key="e.iid" :row="row" :work="rowWork(e.state, e.work)" :stack="stack" :data-queue-entry="e.iid">
           <template #lead>
             <!-- Pointer only; keyboard and screen reader use the row menu. -->
             <span
@@ -313,7 +317,7 @@ onBeforeUnmount(stopDrag)
         :class="[stack ? stackGroupClass : rowGroupClass, table.queued.length ? 'border-t border-(--border)' : '']"
         aria-label="Not queued"
       >
-        <MilestoneRowItem v-for="r in table.rest" :key="milestoneRowKey(r)" :row="r" :stack="stack">
+        <MilestoneRowItem v-for="r in table.rest" :key="milestoneRowKey(r)" :row="r" :work="rowWork(r.state, works.get(r.iid))" :stack="stack">
           <template #lead />
         </MilestoneRowItem>
       </ul>

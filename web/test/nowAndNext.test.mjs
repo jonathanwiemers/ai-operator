@@ -305,3 +305,39 @@ test('overviewNowAndNext: a held issue is only in Waiting, as lane held on a mil
   assert.deepEqual(projects[0].waiting, [{ key: '57', rows: [{ iid: 715, title: 'Coupons', text: '#715 held: CI failed 3 times' }] }])
   assert.deepEqual([counts.running, counts.waiting], [0, 1])
 })
+
+// The rows in the words of workState.ts, from what the server says goes on.
+const ago = (min) => new Date(now - min * 60_000).toISOString()
+const slowSoon = { state: 'working', issueIID: 1, task: 't1', since: ago(11), command: true }
+const works = {
+  run: { state: 'working', runs: 1, run: { state: 'working', task: 't1', step: '3 run implementer', since: ago(14), progressAt: ago(2) }, nextSlow: { ...slowSoon, state: 'slow' } },
+  held: { state: 'waiting', wait: { kind: 'hold', since: ago(5) } },
+  ci: { state: 'waiting', wait: { kind: 'ci', since: ago(3) } },
+}
+
+test('nowAndNext: running and waiting rows have a dot and the words of their state', () => {
+  const items = [
+    { iid: 1, title: 'A', state: 'Active', lane: 'running', task: 't1', work: works.run },
+    { iid: 2, title: 'B', state: 'Active', lane: 'held', hold: { reason: 'CI failed 3 times' }, work: works.held },
+    { iid: 3, title: 'C', state: 'Pending', lane: 'waiting', waitingFor: [1] },
+  ]
+  const nn = nowAndNext({ milestone: { iid: 7, title: 'M' }, items, tasks: [], queue: [], now })
+  // The command passed the 10 minutes since the last load.
+  assert.deepEqual(nn.running, [{ iid: 1, title: 'A', text: '#1 Slow: one command for 11m', state: 'slow' }])
+  assert.deepEqual(nn.waiting, [{ iid: 2, title: 'B', text: '#2 Waiting: held for 5m · CI failed 3 times', state: 'waiting' }])
+  assert.deepEqual(nn.next, [{ iid: 3, title: 'C', text: '#3 after #1' }])
+})
+
+test('overviewNowAndNext: the same words for its running, held and waiting issues', () => {
+  const w = {
+    namespace: 'ns', project: 'shop', issueIID: 1, milestoneIID: 7, title: 'A', task: 't1', work: { ...works.run, nextSlow: undefined },
+    held: [{ milestoneIID: 7, issueIID: 2, title: 'B', reason: 'CI failed 3 times', work: works.held }],
+    ciWaits: [{ milestoneIID: 7, issueIID: 4, title: 'D', work: works.ci }],
+  }
+  const p = overviewNowAndNext([w], now).projects[0]
+  assert.deepEqual(p.running[0].rows, [{ iid: 1, title: 'A', text: '#1 Working for 14m · implementing · active 2m ago', state: 'working', task: 't1' }])
+  assert.deepEqual(p.waiting[0].rows.map((r) => [r.text, r.state]), [
+    ['#2 Waiting: held for 5m · CI failed 3 times', 'waiting'],
+    ['#4 Waiting: CI of the last push for 3m', 'waiting'],
+  ])
+})

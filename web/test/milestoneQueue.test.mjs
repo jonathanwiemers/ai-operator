@@ -16,6 +16,7 @@ import {
   sentLine,
   waitingForTurn,
   waitingLabel,
+  waitingRow,
   waveChip,
   wavesLabel,
 } from '../src/milestoneQueue.ts'
@@ -52,7 +53,7 @@ test('queueDone: merged and skipped count as done', () => {
 test('queueTone: one tone per state', () => {
   assert.equal(queueTone('Merged'), 'success')
   assert.equal(queueTone('Active'), 'progress')
-  assert.equal(queueTone('Skipped'), 'warning')
+  assert.equal(queueTone('Skipped'), 'muted')
   assert.equal(queueTone('Pending'), 'muted')
 })
 
@@ -141,6 +142,18 @@ test('laneGroups: lanes in order, queue order within, ready by readyAt, Running 
       ['done', [3]],
     ],
   )
+})
+
+test('waitingRow: the lane and the line do not say the same, and a limit is not hidden', () => {
+  const waits = (kind) => ({ state: 'waiting', wait: { kind } })
+  assert.deepEqual(waitingRow({ waitingFor: [1] }), { label: 'after #1', line: false })
+  assert.deepEqual(waitingRow({ waitingFor: [1], work: waits('dependency') }), { label: 'after #1', line: false })
+  assert.deepEqual(waitingRow({}), { label: 'for a free slot', line: false })
+  assert.deepEqual(waitingRow({ work: waits('slot') }), { label: 'for a free slot', line: false })
+  // Its first run waits for a limit, not for a slot.
+  assert.deepEqual(waitingRow({ work: waits('usageLimit') }), { label: '', line: true })
+  assert.deepEqual(waitingRow({ waitingFor: [1], work: waits('usageLimit') }), { label: 'after #1', line: true })
+  assert.deepEqual(waitingRow({ work: { state: 'needsYou' } }), { label: '', line: true })
 })
 
 test('waitingLabel and resumeCommand', () => {

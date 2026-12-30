@@ -81,6 +81,7 @@ export const cardOverview: OverviewView = {
       task: 'shop-277-implement',
       step: '3 run implementer',
       stepSince: ago(4),
+      work: { state: 'working', runs: 1, run: { state: 'working', issueIID: 277, milestoneIID: 12, task: 'shop-277-implement', since: ago(20), step: '3 run implementer', stepSince: ago(4), progressAt: ago(1 / 3) } },
     },
     {
       namespace: 'team-a',
@@ -90,6 +91,7 @@ export const cardOverview: OverviewView = {
       milestoneIID: 12,
       task: 'shop-283-implement',
       since: ago(20),
+      work: { state: 'slow', runs: 1, run: { state: 'slow', issueIID: 283, milestoneIID: 12, task: 'shop-283-implement', since: ago(12), command: true } },
       step: '2 review',
       stepSince: ago(9),
     },

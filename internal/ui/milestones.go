@@ -205,6 +205,11 @@ type milestoneKey struct {
 // liveMilestoneRows builds a row for every spec task of the projects, with
 // the tasks' costs, needsYou from the Inbox.
 func liveMilestoneRows(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) []MilestoneRow {
+	return milestoneRowsWith(projects, tasks, inboxOf(projects, tasks, now))
+}
+
+// milestoneRowsWith is liveMilestoneRows with the Inbox items at hand.
+func milestoneRowsWith(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, items []InboxItem) []MilestoneRow {
 	byProject := map[string][]aiv1.AgentTask{}
 	for _, t := range tasks {
 		if k := t.Namespace + "/" + t.Spec.ProjectRef; projects[k] != nil {
@@ -212,7 +217,7 @@ func liveMilestoneRows(projects map[string]*aiv1.AgentProject, tasks []aiv1.Agen
 		}
 	}
 	needs := map[milestoneKey]bool{}
-	for _, it := range inboxOf(projects, tasks, now) {
+	for _, it := range items {
 		if it.MilestoneIID != 0 {
 			needs[milestoneKey{it.Namespace, it.Project, it.MilestoneIID}] = true
 		}

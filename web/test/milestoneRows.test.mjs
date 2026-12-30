@@ -80,7 +80,7 @@ test('leftoversLabel: singular, plural, empty without any', () => {
 test('stateTone and milestoneRowKey', () => {
   assert.deepEqual(
     ['running', 'paused', 'waiting', 'done', 'planned'].map(stateTone),
-    ['progress', 'warning', 'neutral', 'success', 'neutral'],
+    ['progress', 'neutral', 'neutral', 'success', 'neutral'],
   )
   assert.equal(milestoneRowKey(row(3, 'running')), 'ns/p/3')
 })
@@ -109,7 +109,9 @@ test('issueTime: a dash without figures or a run', () => {
 })
 
 test('milestoneStatus: the state, named for the autopilot while one drives it', () => {
-  assert.deepEqual(milestoneStatus({ state: 'paused', autopilot: { phase: 'Paused' } }), { label: 'Autopilot paused', tone: 'warning' })
+  assert.deepEqual(milestoneStatus({ state: 'paused', autopilot: { phase: 'Paused' } }), { label: 'Autopilot paused', tone: 'neutral' })
+  assert.deepEqual(milestoneStatus({ state: 'paused', autopilot: { phase: 'Paused' } }, true), { label: 'Autopilot paused', tone: 'warning' })
+  assert.equal(milestoneStatus({ state: 'running', autopilot: { phase: 'Running' } }, true).tone, 'progress')
   assert.deepEqual(milestoneStatus({ state: 'running', autopilot: { phase: 'Running' } }), { label: 'Autopilot running', tone: 'progress' })
   assert.deepEqual(milestoneStatus({ state: 'done', autopilot: { phase: 'Off' } }), { label: 'Done', tone: 'success' })
   assert.deepEqual(milestoneStatus({ state: 'planned' }), { label: 'Planned', tone: 'neutral' })

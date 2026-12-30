@@ -204,7 +204,9 @@ type Milestone struct {
 	TrackingIssueIID int64 `json:"trackingIssueIID,omitempty"`
 	// Tasks are the implement tasks, by issue IID.
 	Tasks []Task `json:"tasks"`
-	Cost  `tstype:",extends"`
+	// Work is what goes on in the milestone; absent when nothing does.
+	Work *WorkState `json:"work,omitempty"`
+	Cost `tstype:",extends"`
 }
 
 // TaskResponse is GET .../tasks/{task}. prompts: the agent's questions
@@ -320,6 +322,10 @@ type Task struct {
 	// CIGreenSinceHold: the issue is still held while its pipeline turned
 	// green since the hold (ciGreenSinceHold); the CI card shows it.
 	CIGreenSinceHold bool `json:"ciGreenSinceHold,omitempty"`
+	// Work is what goes on in the issue of an Implement task; absent for a
+	// finished one and one that has not started. A pilot has it only while
+	// something of it is in the Inbox.
+	Work *WorkState `json:"work,omitempty"`
 }
 
 func gitLabRef(p *aiv1.AgentProject) GitLabRef {
@@ -450,13 +456,16 @@ func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Project
 	d := ProjectDetail{ProjectSummary: summarize(p, tasks, now), Cost: liveCost(tasks), Milestones: []Milestone{}, Unplanned: []Task{},
 		LooseIssues: p.Spec.LooseIssues.Enabled, Dependencies: p.Spec.DependencyUpdates.Enabled,
 		Working: runningIssues(p, tasks, WorkingNow{}, 0, now)}
-	d.State = stateOf(p, tasks, now)
+	works := worksOf(p, tasks, now)
+	d.State = works.project()
+	works.setRunning(d.Working)
 	gl := d.GitLab
 	byIID := map[int64]*Milestone{}
 	costs := map[int64]float64{}
 	for i := range tasks {
 		t := &tasks[i]
 		v := taskView(t, p, now)
+		v.Work = works.task(t)
 		ms := t.Spec.Milestone
 		switch {
 		case t.Spec.Type == aiv1.TaskTypeQueue || t.Spec.Type == aiv1.TaskTypeDependencies || t.Spec.Type == aiv1.TaskTypeLessons:
@@ -493,11 +502,15 @@ func detail(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Project
 		}
 		sortTasks(m.Tasks)
 		m.Cost = tasksCost(costs[iid])
+		m.Work = works.milestone(iid)
 		d.Milestones = append(d.Milestones, *m)
 	}
 	sort.Slice(d.Milestones, func(i, j int) bool { return d.Milestones[i].IID > d.Milestones[j].IID })
 	sortTasks(d.Unplanned)
 	d.Queue = queue(p.Status.MilestoneOrder, tasks, costs)
+	for i := range d.Queue {
+		d.Queue[i].Work = works.milestone(d.Queue[i].IID)
+	}
 	d.Finishing = finishing(tasks, gl.WebURL)
 	if qt := queueTask(tasks); d.LooseIssues && qt != nil {
 		d.LooseNeedsYou = looseStateOf(qt, tasks, now).needsYou(queuePilot(tasks, qt.Name))

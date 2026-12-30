@@ -52,3 +52,10 @@ test('gitlabLimitedLine and gitlabHeader', () => {
   assert.equal(h.usage, null)
   assert.match(h.limited, /^GitLab rate limit until /)
 })
+
+test('gitlabBadge: none next to a line that says the limit', () => {
+  const at = Date.parse('2026-11-24T10:00:00Z')
+  const d = { blockReason: 'gitlab', deferredUntil: '2026-11-24T10:30:00Z' }
+  assert.equal(gitlabBadge({ ...d, work: { state: 'waiting', wait: { kind: 'gitlabLimit' } } }, at), null)
+  assert.match(gitlabBadge({ ...d, work: { state: 'failed' } }, at), /^GitLab limit/)
+})

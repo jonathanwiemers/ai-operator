@@ -1,18 +1,22 @@
 import { liveLines, stepWords, type LiveLine } from './cockpitLive.ts'
 import { duration } from './format.ts'
-import type { Milestone, MilestoneView, QueueEntry, QueueItem, Task, WorkingNow } from './generated/views.ts'
+import type { Milestone, MilestoneView, QueueEntry, QueueItem, Task, WorkingNow, WorkState } from './generated/views.ts'
 import { queueDone, waitingLabel } from './milestoneQueue.ts'
+import { shownState, workText, type StateKind } from './workState.ts'
 
 // Now & next (R7 of "Desk: the Cockpit newest first by issue"): what a
 // milestone runs now, what waits, what comes next and the milestones after
 // it, computed from its queue, its tasks and the project queue.
 
-// NowRow is one line of a section, "#712 implementing · 4 min". task, pod
-// and run are set while the issue has a live run (LiveTranscript).
+// NowRow is one line of a section, "#712 Working for 4m · implementing · active
+// 20s ago". state is its dot's, set on running and waiting rows with the
+// issue's work. task, pod and run are set while the issue has a live run
+// (LiveTranscript).
 export interface NowRow {
   iid: number
   title: string
   text: string
+  state?: StateKind
   task?: string
   pod?: string
   run?: string
@@ -80,6 +84,16 @@ export function nowAndNext({ milestone, items, tasks, queue, now }: NowAndNextIn
   }
 }
 
+// words are a row's text and dot: the issue's work in the words of
+// workState.ts and a hold's reason after it, else fallback.
+function words(iid: number, work: WorkState | undefined, now: number, fallback: string, reason?: string): Pick<NowRow, 'text' | 'state'> {
+  if (!work) return { text: `#${iid} ${fallback}` }
+  const s = shownState(work, now)
+  return { text: [`#${iid} ${workText(s, now)}`, reason].filter(Boolean).join(' · '), state: s.state }
+}
+
+const heldText = (reason: string | undefined) => (reason ? `held: ${reason}` : 'held')
+
 function nextRows(upNext: NowRow[]): Pick<NowAndNext, 'next' | 'moreNext'> {
   return { next: upNext.slice(0, nextMax), moreNext: Math.max(0, upNext.length - nextMax) }
 }
@@ -100,28 +114,30 @@ function laneRows(items: readonly QueueItem[] | undefined, tasks: readonly Task[
   const queued: NowRow[] = []
   for (const it of items ?? []) {
     const line = live.get(it.iid)
-    const row = (text: string): NowRow => ({ iid: it.iid, title: it.title, text, ...liveRun(line) })
+    const task = it.task ? taskByName.get(it.task) : undefined
+    const work = it.work ?? task?.work
+    const row = (fallback: string, reason?: string): NowRow => ({ iid: it.iid, title: it.title, ...words(it.iid, work, now, fallback, reason), ...liveRun(line) })
+    const next = (text: string): NowRow => ({ iid: it.iid, title: it.title, text: `#${it.iid} ${text}` })
     switch (it.lane) {
       case 'landing':
-        running.push(row(`#${it.iid} merging`))
+        running.push(row('merging'))
         break
       case 'running': {
-        const task = it.task ? taskByName.get(it.task) : undefined
-        if (line) running.push(row(line.text))
-        else if (ciWaits.has(task?.status.ci?.state ?? '')) waiting.push(row(`#${it.iid} waiting for CI`))
-        else running.push(row(`#${it.iid} ${task?.status.phase === 'Queued' ? 'queued' : 'starting'}`))
+        if (line) running.push({ ...row(''), text: line.text })
+        else if (ciWaits.has(task?.status.ci?.state ?? '')) waiting.push(row('waiting for CI'))
+        else running.push(row(task?.status.phase === 'Queued' ? 'queued' : 'starting'))
         break
       }
       case 'held': {
         const reason = it.hold?.reason?.trim()
-        waiting.push(row(reason ? `#${it.iid} held: ${reason}` : `#${it.iid} held`))
+        waiting.push(row(heldText(reason), reason))
         break
       }
       case 'ready':
-        ready.push(row(`#${it.iid} ready to land`))
+        ready.push(next('ready to land'))
         break
       case 'waiting':
-        queued.push(row(it.waitingFor?.length ? `#${it.iid} ${waitingLabel(it.waitingFor)}` : `#${it.iid} waiting ${waitingLabel()}`))
+        queued.push(next(it.waitingFor?.length ? waitingLabel(it.waitingFor) : `waiting ${waitingLabel()}`))
         break
     }
   }
@@ -258,11 +274,11 @@ export function overviewNowAndNext(working: readonly WorkingNow[] | undefined, n
       g = { running: new Map(), waiting: new Map(), held: new Set((w.held ?? []).map((h) => `${h.milestoneIID}/${h.issueIID}`)) }
       groups.set(key, g)
       for (const c of w.ciWaits ?? []) {
-        if (!g.held.has(`${c.milestoneIID ?? 0}/${c.issueIID}`)) add(g.waiting, c.milestoneIID, { iid: c.issueIID, title: c.title, text: `#${c.issueIID} waiting for CI` })
+        if (!g.held.has(`${c.milestoneIID ?? 0}/${c.issueIID}`)) add(g.waiting, c.milestoneIID, { iid: c.issueIID, title: c.title, ...words(c.issueIID, c.work, now, 'waiting for CI') })
       }
       for (const h of w.held ?? []) {
         const reason = h.reason?.trim()
-        add(g.waiting, h.milestoneIID, { iid: h.issueIID, title: h.title ?? '', text: reason ? `#${h.issueIID} held: ${reason}` : `#${h.issueIID} held` })
+        add(g.waiting, h.milestoneIID, { iid: h.issueIID, title: h.title ?? '', ...words(h.issueIID, h.work, now, heldText(reason), reason) })
       }
       projects.set(key, {
         key,
@@ -276,14 +292,14 @@ export function overviewNowAndNext(working: readonly WorkingNow[] | undefined, n
       })
     }
     if (!w.issueIID || !w.task || g.held.has(`${w.milestoneIID ?? 0}/${w.issueIID}`)) continue
-    const row = (text: string): NowRow => ({ iid: w.issueIID!, title: w.title ?? '', text, task: w.task })
+    const row = (fallback: string): NowRow => ({ iid: w.issueIID!, title: w.title ?? '', ...words(w.issueIID!, w.work, now, fallback), task: w.task })
     if (w.step) {
       const since = Date.parse(w.stepSince ?? '')
-      const parts = [`#${w.issueIID} ${stepWords(w.step)}`]
+      const parts = [stepWords(w.step)]
       if (!Number.isNaN(since)) parts.push(duration(Math.max(0, now - since)))
       add(g.running, w.milestoneIID, row(parts.join(' · ')))
-    } else if (ciWaits.has(w.ci ?? '')) add(g.waiting, w.milestoneIID, row(`#${w.issueIID} waiting for CI`))
-    else add(g.running, w.milestoneIID, row(`#${w.issueIID} starting`))
+    } else if (ciWaits.has(w.ci ?? '')) add(g.waiting, w.milestoneIID, row('waiting for CI'))
+    else add(g.running, w.milestoneIID, row('starting'))
   }
   const sorted = (m: Map<number, NowRow[]>): NowGroup[] =>
     [...m.entries()].sort(([a], [b]) => a - b).map(([iid, rows]) => ({ key: String(iid), rows: rows.sort((a, b) => a.iid - b.iid) }))

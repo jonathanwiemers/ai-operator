@@ -100,19 +100,20 @@ banner until the cluster runs yet another version.
 ## What each project is doing
 
 One line per project says what is going on, such as *Working on #1343 for 1h 52m*.
-It is the same in the sidebar, on the Overview's cards and in the header of the project and its milestones.
+It is the same in the sidebar, on the Overview's cards and in the header of the project and its milestones. An issue or a milestone where something goes on has the same words and colours in the *In progress* table, the issues table with its lanes and *Board*, the loose issues queue, *Now & next*, the issue page and the [map](live-map.md): a badge, and one line that says what and for how long. The line leads to the task, or to where you answer.
 With several runs it describes the one that needs attention most. When several states apply, the first one counts:
 
-| State | Meaning | Do you have to act? |
-| --- | --- | --- |
-| **Needs you: 2** | Items in your [Inbox](#inbox) wait for an owner. | Yes, answer them. |
-| **Overdue** | A run is stalled: a command passed its limit, or the agent went silent. | Mostly not: the line says what the [pilot](pilot.md) does. Without one it says *restart it on the task page*. |
-| **Slow** | One command runs for more than 10 minutes. | No. |
-| **Working** | An agent works on an issue or a plan. | No. |
-| **Waiting** | Nothing runs; the line says why: CI, a usage limit and until when, a pause, a held issue. | Only to lift a pause, a hold or a used budget. |
-| **Idle** | Nothing to do. | No. |
+| State | Colour | Meaning | Do you have to act? |
+| --- | --- | --- | --- |
+| **Needs you: 2** | Orange, and nothing else is | Items in your [Inbox](#inbox) wait for an owner. | Yes, answer them. |
+| **Overdue** | Red | A run is stalled: a command passed its limit, or the agent went silent. | Mostly not: the line says what the [pilot](pilot.md) does. Without one it says *restart it on the task page*. |
+| **Slow** | Purple | One command runs for more than 10 minutes. | No. |
+| **Working** | Purple | An agent works on an issue or a plan. | No. |
+| **Waiting** | Grey | Nothing runs; the line says why: CI, a usage limit and until when, a pause, a held issue. | Only to lift a pause, a hold or a used budget. |
+| **Failed** (issues only) | Red | The last run failed, and nothing is in your Inbox. | No: the operator or the pilot goes on with it. |
+| **Idle** | Grey | Nothing to do. | No. |
 
-Below the line, the project and milestone headers list the running issues: step, last sign of progress, age of the run, restarts and CI. Each opens its [task page](#a-task), which shows the command.
+Below the line, the project and milestone headers list the running issues: state, step, last sign of progress, age of the run, restarts and CI. Each opens its [task page](#a-task), which shows the command.
 
 ## Inbox
 
@@ -154,8 +155,8 @@ The *Cockpit* tab is the [Cockpit](../concepts/glossary.md#cockpit) across all y
 There is no message box. The **Now & next** sidebar beside the stream has
 one card per project:
 
-- *Running*: each running issue with its step and minutes, "#712
-  implementing · 4 min". A row opens the issue's thread in its milestone's
+- *Running*: each running issue with what it does, "#712 Working for 4m ·
+  implementing · active 20s ago". A row opens the issue's thread in its milestone's
   Cockpit.
 - *Waiting*: issues that wait for CI, and held issues with the reason.
 - *Up next*: the issue the project runs next.
@@ -204,7 +205,7 @@ Old links open where their content is now: `?tab=activity` and `stream` open *Co
 A milestone page opens on *Issues*. Its tabs are *Issues | Timeline | Cockpit | Decisions | Metrics*, and *Retrospective* once written; *Timeline* (the issue timeline, full width) shows only with the research database. *Cockpit* counts what waits for you. It starts with the [message box to the pilot](#message-the-pilot), then the [*Where it stands*](#where-it-stands) card,
 a search, and the [feed of steps](#the-feed), newest first.
 The tab is in the address, so you can link to it; a link to a card (`#prompt-…`, `#issue-…`) without `?tab=` opens *Cockpit*.
-The *Now & next* sidebar on the right shows what runs (with the step and its time), what waits (for CI, or held with the reason), what comes next and the next milestones. A running or waiting row opens the issue's steps in the Cockpit. *Collapse Now & next* shrinks it to a rail with the counts, and your browser keeps that choice on every page. Below 1180 px, and on the Issues tab, a one-line strip under the header ("1 running · 2 waiting · next #717") opens it from the right; Escape closes it.
+The *Now & next* sidebar on the right shows what runs (with its [state](#what-each-project-is-doing), step and time), what waits (for CI, or held with the reason), what comes next and the next milestones. A running or waiting row opens the issue's steps in the Cockpit. *Collapse Now & next* shrinks it to a rail with the counts, and your browser keeps that choice on every page. Below 1180 px, and on the Issues tab, a one-line strip under the header ("1 running · 2 waiting · next #717") opens it from the right; Escape closes it.
 
 Old links to the former tabs open where their content is now, and the address changes to match: `?tab=activity`, `stream`, `needs` and `pilot` open *Cockpit*, `?panel=decisions` the *Decisions* tab (`?tab=decisions`), and `?tab=board` the *Board* view of *Issues* (`?tab=issues&view=board`).
 
@@ -245,7 +246,7 @@ Below, a switch picks the view, kept in the address (`?view=`):
   [waves](../concepts/glossary.md#wave) of the plan. Each item shows its merge
   request, task and [decisions](../concepts/glossary.md#decision). Owners set
   how many issues run at a time here.
-- *Board* shows the milestone's tasks in columns: *In progress*, *Needs you*, *CI* and *Review*.
+- *Board* shows the milestone's tasks in columns: *In progress*, *Needs you* (only what is in your Inbox), *CI* and *Review*.
 
 A milestone with companion merge requests lists them under *Companions*.
 Click a row to open the **issue page**: the same figures, the tier with its reason, the task while one

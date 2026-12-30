@@ -1,6 +1,6 @@
 import { answerCountdown } from './answerWait.ts'
 import type { ChatCommand } from './chatState'
-import { stepWords } from './cockpitLive.ts'
+import { capital, stepWords } from './workState.ts'
 import { clockTime, cost, duration, plural, relTime, type Tone } from './format.ts'
 import type { Facts } from './generated/problem'
 import type { LooseDoing, LooseIssue, LooseIssues, LooseItem, LooseQueue, LooseRoundView, LooseTry, ProblemReport, PromptView, ProposalView } from './generated/views'
@@ -174,11 +174,11 @@ export function headLine(queue: LooseQueue | null | undefined, now: number): str
 export type QueueState = 'needsYou' | 'left' | 'onIt' | 'working' | 'next'
 
 export const queueBadge: Record<QueueState, { tone: Tone; label: string }> = {
-  needsYou: { tone: 'danger', label: 'Needs you' },
+  needsYou: { tone: 'warning', label: 'Needs you' },
   left: { tone: 'neutral', label: 'Left by an owner' },
-  onIt: { tone: 'warning', label: 'Operator on it' },
+  onIt: { tone: 'progress', label: 'Operator on it' },
   working: { tone: 'progress', label: 'Working' },
-  next: { tone: 'muted', label: 'Next' },
+  next: { tone: 'neutral', label: 'Next' },
 }
 
 // QueueRow is an issue in the Queue view with its problem and all its open
@@ -306,7 +306,6 @@ export function opens(r: Pick<QueueRow, 'what' | 'prompts' | 'proposal'>): boole
   return !!(r.what || r.prompts.length || r.proposal)
 }
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ordinal is 1st, 2nd, 3rd, 4th, 11th.
 function ordinal(n: number): string {

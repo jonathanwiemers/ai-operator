@@ -6,6 +6,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { queueBadge } from '../src/looseIssues.ts'
+import { stateColor } from '../src/workState.ts'
 
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
 
@@ -111,6 +113,13 @@ for (const [mode, vars] of Object.entries(modes)) {
     assert.equal(color(vars, '--ui-primary'), color(vars, '--primary'))
     const r = contrast('#ffffff', color(vars, '--primary'))
     assert.ok(r >= 4.5, `white on --primary: ${r.toFixed(2)}:1`)
+  })
+
+  test(`${mode}: the badge of every state reaches 4.5:1`, () => {
+    for (const tone of new Set([...Object.values(stateColor), ...Object.values(queueBadge).map((b) => b.tone)])) {
+      const r = contrast(color(vars, `--tone-${tone}-fg`), color(vars, `--tone-${tone}-bg`))
+      assert.ok(r >= 4.5, `${tone}: ${r.toFixed(2)}:1`)
+    }
   })
 
   test(`${mode}: each chart series reaches 3:1 on --surface`, () => {

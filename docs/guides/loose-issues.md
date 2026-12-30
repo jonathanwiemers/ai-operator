@@ -78,7 +78,7 @@ and the second line says what happens. The list is sorted in this order:
 | *Needs you* | What is wrong, or the question only you can answer | Longest waiting first |
 | *Left by an owner* | What is wrong. The number on the tab does not count it. | As in the queue |
 | *Operator on it* | What is wrong and the pilot's try, such as "Try 2 of 3: rebase, running for 4 min"; or a question and when the operator answers it | Next to be handed over to you first |
-| *Working* | The step, such as "Implementing", or what it waits for: its CI, its review, its merge, a run slot, the usage limit or the operator's next check | As in the queue |
+| *Working*, *Slow*, *Overdue* or *Waiting* | What it does, such as "For 14m · implementing · active 20s ago", or what it waits for, such as "CI of the last push for 8m". The words and colours are [those of the whole Desk](desk.md#what-each-project-is-doing) | As in the queue |
 | *Next* | "1st in line. Taken by ada, 20 min ago" | As in the queue |
 
 Beside it are the merge request, the pipeline's state, *Live run* while a run is
@@ -149,7 +149,7 @@ whole queue. The operator may still solve them itself: look for
 poll.
 
 If the line gives no reason but an issue does not run, look at its
-*Working* row. "Waits for a run slot" means that the project's other runs use
+row. "No free slot" means that the project's other runs use
 all of [`maxConcurrentRuns`](../reference/agentproject.md#other-spec-fields), or
 that no node has room.
 

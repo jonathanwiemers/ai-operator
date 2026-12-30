@@ -371,11 +371,14 @@ const title = computed(() => {
   return (pageMilestone.value ?? pageProject.value?.milestones.find((m) => m.iid === iid))?.title || `%${iid}`
 })
 
+// pauseWaits: the pause of the milestone is in the Inbox.
+const pauseWaits = computed(() => projectInbox.value.some((i) => i.milestoneIID === milestoneIID.value && !!i.pauseKind && !i.hold))
+
 // status: a milestone's one status, the header's eyebrow (decision 4); a
 // project has none.
 const status = computed(() => {
   const m = milestone.value
-  return milestoneIID.value && m?.iid === milestoneIID.value ? milestoneStatus(m) : null
+  return milestoneIID.value && m?.iid === milestoneIID.value ? milestoneStatus(m, pauseWaits.value) : null
 })
 
 // state and working: what the project does now, the project's on its
@@ -626,6 +629,7 @@ watch(
             :queue="project.queue ?? []"
             :commands="project.queueCommands"
             :open="openMilestones.data.value?.milestones ?? []"
+            :milestones="project.milestones"
             :loading="openMilestones.loading.value && !openMilestones.data.value && !openMilestones.error.value"
             :load-error="openMilestones.error.value"
           />

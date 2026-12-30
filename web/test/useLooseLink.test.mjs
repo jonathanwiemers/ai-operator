@@ -6,7 +6,11 @@ import { createSSRApp, effectScope, ref, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useLooseLink } from '../src/useLooseLink.ts'
 
-const tick = () => new Promise((r) => setTimeout(r, 10))
+// tick lets the watcher, its frame (setImmediate, below) and the scroll run.
+// It counts turns of the event loop: on a busy machine a timer can fire first.
+const tick = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+}
 
 // tab is a tab opened at hash: rows are the element ids it shows, scrolls the
 // ids it scrolled to.

@@ -6,12 +6,14 @@ import { computed, watchEffect } from 'vue'
 import { setCrumbNames } from '../crumbNames'
 import { costTooltip } from '../format'
 import { getMilestoneIssue, getTask } from '../client'
-import { useResource } from '../live'
+import { useNow, useResource } from '../live'
 import { issueStateTone, issueTime, rowCost, rowTokens, tierLabel } from '../milestoneRows'
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue'
 import HeaderActions from '../components/HeaderActions.vue'
 import IssueStream from '../components/IssueStream.vue'
 import StatTile from '../components/StatTile.vue'
+import WorkLine from '../components/WorkLine.vue'
+import { capital, shownState, stateColor, stateWord } from '../workState'
 import { toneText } from '../badgeTone'
 import { pageHeaderUi } from '../pageHeader'
 import TaskBody from '../components/TaskBody.vue'
@@ -40,6 +42,14 @@ const { data: taskData } = useResource(
   true,
 )
 const task = computed(() => (taskData.value?.task.name === taskName.value ? taskData.value : null))
+
+// work is what goes on now: the task's answer follows what its run does.
+const now = useNow()
+const work = computed(() => task.value?.task.work ?? v.value?.work)
+const eyebrow = computed(() => {
+  const s = work.value && shownState(work.value, now.value).state
+  return s ? { word: stateWord[s], tone: stateColor[s] } : v.value && { word: capital(v.value.state), tone: issueStateTone(v.value.state) }
+})
 
 watchEffect(() => {
   const x = v.value
@@ -85,14 +95,15 @@ const actions = computed(() => {
       <!-- The state is the eyebrow (decision 4). -->
       <UPageHeader :ui="pageHeaderUi">
         <template #headline>
-          <span class="capitalize" :class="toneText[issueStateTone(v.state)]" data-issue-state>{{ v.state }}</span>
+          <span v-if="eyebrow" :class="toneText[eyebrow.tone]" data-issue-state>{{ eyebrow.word }}</span>
         </template>
         <template #title>
           <span class="me-2 font-mono font-normal text-(--text-3)">#{{ v.iid }}</span>{{ v.title || `Issue #${v.iid}` }}
         </template>
-        <!-- The planner's tier and its reason (untrusted text). -->
-        <template v-if="v.tier" #description>
-          <span class="flex flex-wrap items-center gap-x-2 gap-y-1" data-issue-tier>
+        <!-- What goes on, then the planner's tier and its reason (untrusted text). -->
+        <template v-if="work || v.tier" #description>
+          <span v-if="work" class="flex min-w-0" data-issue-work><WorkLine :work="work" :at="{ namespace, name, milestone: v.milestoneIID, issue: v.iid, task: v.task }" class="text-sm!" /></span>
+          <span v-if="v.tier" class="flex flex-wrap items-center gap-x-2 gap-y-1" data-issue-tier>
             <Badge class="tabular-nums" data-tier><span class="sr-only">Tier </span>{{ tierLabel(v.tier) }}</Badge>
             <span v-if="v.tier.why" class="[overflow-wrap:anywhere]">{{ v.tier.why }}</span>
           </span>

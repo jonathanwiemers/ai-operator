@@ -21,7 +21,7 @@ const now = useNow()
         class="min-h-11 max-w-full px-0 text-start text-meta! font-normal tablet:min-h-6"
         :data-running-issue="w.issueIID"
       >
-        <span class="[overflow-wrap:anywhere]">#{{ w.issueIID }} {{ w.title }}<span class="text-(--text-3)" data-running-facts> · {{ runningFacts(w, now).join(' · ') }}</span></span>
+        <span class="[overflow-wrap:anywhere]">#{{ w.issueIID }} {{ w.title }}<span v-if="runningFacts(w, now).length" class="text-(--text-3)" data-running-facts> · {{ runningFacts(w, now).join(' · ') }}</span></span>
       </UButton>
     </li>
   </ul>

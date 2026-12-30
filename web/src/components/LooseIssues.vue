@@ -21,7 +21,8 @@ import LooseQueue from './LooseQueue.vue'
 // LooseIssues is the frame of a project's Loose issues tab: the switch of its
 // views (looseViews), the queue's status line, and the open view: the queue
 // (LooseQueue), the issues without a milestone (LooseOpenIssues), the finished
-// ones (LooseDone) or the queue's pilot (LoosePilotChat). It loads the queue.
+// ones (LooseDone) or the queue's pilot (LoosePilotChat). It loads the queue, for
+// what a run does at most every 30 seconds.
 // Commands go to the Queue task's chat; their answer shows as a toast, then
 // the queue and the open issues reload. A failed reload keeps the last data.
 const props = defineProps<{ namespace: string; name: string }>()
@@ -30,6 +31,7 @@ const { data, error, loading, reload } = useResource(
   () => [props.namespace, props.name],
   ([namespace, name]) => getLooseIssues(namespace, name),
   ['task'],
+  'lists',
 )
 
 const now = useNow()

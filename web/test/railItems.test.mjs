@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openSets, railItems, railNewPlan } from '../src/railItems.ts'
+import { stateDot } from '../src/workState.ts'
+
+// The badge of a count of what needs you.
+const orange = { color: 'warning', variant: 'soft', class: 'bg-(--tone-warning-bg) text-(--tone-warning-fg)' }
 
 const project = (name, over = {}) => ({ namespace: 'agents', name, state: { state: 'idle' }, ...over })
 const set = (name, over = {}) => ({ namespace: 'agents', name, counts: { active: 2 }, ...over })
@@ -32,14 +36,14 @@ test('railItems: features leave out Metrics, Plans and the Research group', () =
 
 test('railItems: the inbox badge carries the count in the danger tone, none at 0', () => {
   assert.equal(find(railItems(input()), 'Inbox').badge, undefined)
-  assert.deepEqual(find(railItems(input({ inboxCount: 3 })), 'Inbox').badge, { label: '3', color: 'error', variant: 'soft' })
+  assert.deepEqual(find(railItems(input({ inboxCount: 3 })), 'Inbox').badge, { label: '3', ...orange })
 })
 
 test('railItems: collapsed, the pages only, the inbox count on the icon', () => {
   const g = railItems(input({ collapsed: true, inboxCount: 4, projects: [project('shop')] }))
   assert.equal(g.length, 1)
   assert.deepEqual(labels(g[0]), ['Inbox', 'Map', 'Overview', 'Metrics', 'Plans'])
-  assert.deepEqual(g[0][0].chip, { text: 4, color: 'error', size: '3xl' })
+  assert.deepEqual(g[0][0].chip, { text: 4, size: '3xl', ui: { base: 'bg-(--accent-2) text-(--on-accent-2)' } })
   assert.equal(railItems(input({ collapsed: true })).at(0)[0].chip, undefined)
   assert.equal(railItems(input({ inboxCount: 4 })).at(0)[0].chip, undefined, 'expanded: the badge, no chip')
 })
@@ -76,10 +80,10 @@ test('railItems: one item per project with its state, count and active state', (
   assert.equal(shop.icon, 'i-lucide-folder-git-2')
   assert.equal(shop.active, true, 'lit on a page below it')
   assert.equal(docs.active, false)
-  assert.deepEqual(shop.chip, { color: 'warning' })
-  assert.deepEqual(docs.chip, { color: 'neutral' })
-  assert.deepEqual(infra.chip, { color: 'success' })
-  assert.deepEqual(shop.badge, { label: '2', color: 'error', variant: 'soft' })
+  assert.deepEqual(shop.chip, { ui: { base: stateDot.needsYou } })
+  assert.deepEqual(docs.chip, { ui: { base: stateDot.waiting } })
+  assert.deepEqual(infra.chip, { ui: { base: stateDot.idle } })
+  assert.deepEqual(shop.badge, { label: '2', ...orange })
   assert.equal(infra.badge, undefined)
   assert.deepEqual(shop.lines, ['Needs you: 2 · working on #5 for 12m', '4 of 9 merged · 3 next'])
   assert.deepEqual(docs.lines, ['Waiting for CI on #9 for 8m'])
@@ -224,9 +228,9 @@ test('railItems: Dependencies after Plans only with the feature', () => {
 test('railItems: Dependencies carries the count of waiting merge requests like the Inbox', () => {
   const deps = { ...all, dependencies: true }
   assert.equal(find(railItems(input({ features: deps })), 'Dependencies').badge, undefined)
-  assert.deepEqual(find(railItems(input({ features: deps, waiting: 2 })), 'Dependencies').badge, { label: '2', color: 'error', variant: 'soft' })
+  assert.deepEqual(find(railItems(input({ features: deps, waiting: 2 })), 'Dependencies').badge, { label: '2', ...orange })
   const collapsed = find(railItems(input({ features: deps, waiting: 2, collapsed: true })), 'Dependencies')
-  assert.deepEqual(collapsed.chip, { text: 2, color: 'error', size: '3xl' })
+  assert.deepEqual(collapsed.chip, { text: 2, size: '3xl', ui: { base: 'bg-(--accent-2) text-(--on-accent-2)' } })
   assert.equal(collapsed['aria-label'], 'Dependencies (2)')
 })
 

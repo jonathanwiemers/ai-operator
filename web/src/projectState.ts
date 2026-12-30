@@ -1,43 +1,16 @@
-import { SlowAfter, type ProjectState, type StateRun, type StateWait } from './generated/views.ts'
-import { clockTime, durationShort } from './format.ts'
+import type { MilestoneState, ProjectState, QueueEntry, StateRun, StateWait, WorkState } from './generated/views.ts'
+import { actionText, lower, since, until } from './workState.ts'
 
-// The one line that says what a project does (docs/contributing/web-ui.md,
-// "Project state"): the UI server works the state out, this builds the words,
-// for the sidebar, the Overview and the page headers alike. Times come from
-// now, so they count up without a request. No line names a command.
+export { shownState, stateColor } from './workState.ts'
 
-type Kind = ProjectState['state']
+// The one line that says what a project or a milestone does
+// (docs/contributing/web-ui.md, "Project state"), for the sidebar, the Overview,
+// the page headers and the In progress table alike. It names the issue it is
+// about; the line of an issue is workLine in workState.ts, which also has the
+// colours.
 
-// The dot's colour; the word stands next to it.
-export const stateColor = { needsYou: 'warning', overdue: 'error', slow: 'warning', working: 'info', waiting: 'neutral', idle: 'success' } as const satisfies Record<Kind, string>
-
-const since = (at: string | undefined, now: number) => (at ? ` for ${durationShort(Math.max(0, (now - Date.parse(at)) / 1000))}` : '')
 const ref = (x: { issueIID?: number; milestoneIID?: number }) => (x.issueIID ? `#${x.issueIID}` : x.milestoneIID ? `%${x.milestoneIID}` : '')
 const on = (x: { issueIID?: number; milestoneIID?: number }) => (ref(x) ? ` on ${ref(x)}` : '')
-
-// isSlow: a command that started at since is slow at now, as the server says.
-export const isSlow = (at: string | undefined, now: number) => !!at && now - Date.parse(at) > SlowAfter / 1e6
-
-// shownState is s at now: a run whose command passed the 10 minutes since the
-// last load takes the line over, without a request.
-export function shownState(s: ProjectState, now: number): ProjectState {
-  if (!s.nextSlow || !isSlow(s.nextSlow.since, now)) return s
-  return { ...s, state: s.state === 'working' ? 'slow' : s.state, run: s.nextSlow, nextSlow: undefined }
-}
-
-function actionText(r: StateRun, now: number): string {
-  switch (r.action) {
-    case 'again':
-      return `the pilot looks again at ${clockTime(r.looksAt, now)}`
-    case 'restarts':
-      return 'the pilot restarts it'
-    case 'left':
-      return 'the pilot leaves it running'
-    case 'restart':
-      return 'restart it on the task page'
-  }
-  return 'the pilot looks at it'
-}
 
 function runText(r: StateRun, now: number): string {
   const time = since(r.since, now)
@@ -48,13 +21,13 @@ function runText(r: StateRun, now: number): string {
 
 function waitText(w: StateWait, now: number): string {
   const time = since(w.since, now)
-  const until = w.until && Date.parse(w.until) > now ? ` until ${clockTime(w.until, now)}` : ''
+  const end = until(w.until, now)
   const milestone = w.milestoneIID ? `%${w.milestoneIID}` : 'loose issues'
   switch (w.kind) {
     case 'usageLimit':
-      return `: usage limit${until}`
+      return `: usage limit${end}`
     case 'gitlabLimit':
-      return `: GitLab limit${until}`
+      return `: GitLab limit${end}`
     case 'budget':
       return `: budget used${on(w)}`
     case 'retry':
@@ -76,11 +49,11 @@ function waitText(w: StateWait, now: number): string {
 }
 
 // stateLine is the line of s, which shownState gave.
-export function stateLine(s: ProjectState, now: number): string {
+export function stateLine(s: ProjectState | WorkState, now: number): string {
   const run = s.run && runText(s.run, now) + ((s.runs ?? 0) > 1 ? ` · ${s.runs} runs` : '')
   if (s.state === 'needsYou') {
     const n = s.needs
-    const what = run ? run[0]!.toLowerCase() + run.slice(1) : n && (ref(n) + since(n.since, now)).trim()
+    const what = run ? lower(run) : n && (ref(n) + since(n.since, now)).trim()
     return `Needs you: ${n?.count ?? 0}${what ? ` · ${what}` : ''}`
   }
   if (run) return run
@@ -91,4 +64,13 @@ export function stateLine(s: ProjectState, now: number): string {
 export function milestoneLine({ milestone: m }: ProjectState): string {
   if (!m) return ''
   return `${m.merged} of ${m.total} merged${m.next ? ` · ${m.next} next` : ''}`
+}
+
+// rowWork is what a milestone's row says under its title, and its card on the
+// map. Nothing while it
+// waits for its turn, and a paused one only what needs you or still runs: its
+// badge says the rest.
+export function rowWork(state: QueueEntry['state'] | MilestoneState, work: WorkState | undefined): WorkState | undefined {
+  if (work?.wait?.kind === 'milestone') return undefined
+  return state === 'paused' && work?.state !== 'needsYou' && !work?.run ? undefined : work
 }

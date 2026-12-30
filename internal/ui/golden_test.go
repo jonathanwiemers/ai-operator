@@ -217,7 +217,9 @@ func TestMilestoneIssuesJSON(t *testing.T) {
 		{"iid": 42, "title": "Add PayPal", "state": "active", "mergeRequestIID": 5,
 		 "mergeRequestURL": "https://gitlab.example.com/acme/shop/-/merge_requests/5", "task": "shop-42-add-paypal",
 		 "figures": {"wallSec": 3600, "agentSec": 1500, "pausedSec": 600,
-		  "costUSD": "1.50", "costKnown": true, "tokens": 1200, "costFrom": "calls"}},
+		  "costUSD": "1.50", "costKnown": true, "tokens": 1200, "costFrom": "calls"},
+		 "work": {"state": "working", "runs": 1, "run": {"state": "working", "issueIID": 42, "milestoneIID": 3,
+		  "task": "shop-42-add-paypal", "step": "10 run implementer"}}},
 		{"iid": 43, "title": "Add Klarna", "state": "pending"}
 	]`)
 

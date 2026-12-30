@@ -6,7 +6,11 @@ import UProgress from '@nuxt/ui/components/Progress.vue'
 import { costTooltip } from '../format'
 import { measuredLabel, totalsLabel, totalsTooltip } from '../lines'
 import { leftoversLabel, progressBar, progressUI, rowCost, rowTokens, stateTone } from '../milestoneRows'
+import type { WorkState } from '../generated/views'
+import { useNow } from '../live'
+import { stateLine } from '../projectState'
 import type { MilestoneRow } from '../types'
+import { shownState } from '../workState'
 
 // One milestone row (decision 5): project, title, state, progress, merged
 // of total, open issues, cost, tokens and merged production lines ("M of N
@@ -22,8 +26,11 @@ import type { MilestoneRow } from '../types'
 // desktop width lead sits first in the wrapping row and trail at its end.
 // Extra attributes (data-queue-entry) land on the li. stack: the row stacks
 // at every width (its list is too narrow for the columns). done: a Done
-// cell after State, when the milestone was done (MilestoneList's done).
-const props = defineProps<{ row: MilestoneRow; showProject?: boolean; stack?: boolean; done?: boolean }>()
+// cell after State, when the milestone was done (MilestoneList's done). work:
+// what goes on in it, the line under its title (rowWork).
+const props = defineProps<{ row: MilestoneRow; showProject?: boolean; stack?: boolean; done?: boolean; work?: WorkState }>()
+const now = useNow()
+const line = computed(() => props.work && stateLine(shownState(props.work, now.value), now.value))
 // dk drops a desktop class while the row stacks.
 const dk = (c: string) => (props.stack ? '' : c)
 
@@ -56,13 +63,14 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
     <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-2 font-semibold [overflow-wrap:anywhere]">
       <RouterLink class="row-link" :to="to">{{ row.title || `%${row.iid}` }}</RouterLink>
       <span v-if="leftovers" class="text-xs font-medium whitespace-nowrap text-(--tone-warning-fg)">{{ leftovers }}</span>
+      <span v-if="line" class="min-w-0 basis-full text-xs font-normal text-(--text-2)" data-milestone-line>{{ line }}</span>
     </span>
     <span class="flex shrink-0 flex-wrap items-center gap-x-1.5">
       <slot name="state">
         <Badge :tone="stateTone(row.state)" :title="row.needsYou ? 'Needs you: see the Inbox' : undefined">
           {{ row.state }}
         </Badge>
-        <span v-if="row.needsYou" class="text-xs whitespace-nowrap text-(--tone-warning-fg)">needs you</span>
+        <span v-if="row.needsYou && work?.state !== 'needsYou'" class="text-xs whitespace-nowrap text-(--tone-warning-fg)">needs you</span>
       </slot>
     </span>
     <span class="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5" :class="dk('desktop:contents')">

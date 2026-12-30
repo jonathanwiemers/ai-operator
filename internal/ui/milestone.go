@@ -35,6 +35,8 @@ type MilestoneView struct {
 	State  MilestoneState `json:"state"`
 	Stored bool           `json:"stored,omitempty"`
 	Spec   Task           `json:"spec"`
+	// Work is what goes on in the milestone; absent when nothing does.
+	Work *WorkState `json:"work,omitempty"`
 	// Issues are the milestone's issues in plan order, then the autopilot's
 	// items the plan lacks, as the snapshot holds them.
 	Issues []MilestoneIssueRow `json:"issues"`
@@ -97,6 +99,9 @@ type MilestoneIssueRow struct {
 	// live milestone, the latest merged event for a stored one. Absent unless
 	// State is merged and the time was recorded.
 	MergedAt *time.Time `json:"mergedAt,omitempty"`
+	// Work is what goes on in the issue; absent for a finished one, one that
+	// has not started, and in a stored milestone.
+	Work *WorkState `json:"work,omitempty"`
 	// The task's deferral, while its run request is pending and deferred.
 	Deferral `tstype:",extends"`
 }
@@ -451,7 +456,16 @@ type QueueItem struct {
 	// CIGreenSinceHold: the held issue's pipeline turned green since the
 	// hold (ciGreenSinceHold).
 	CIGreenSinceHold bool `json:"ciGreenSinceHold,omitempty"`
-	Deferral         `tstype:",extends"`
+	// Work is what goes on in the issue, as in its MilestoneIssueRow.
+	Work     *WorkState `json:"work,omitempty"`
+	Deferral `tstype:",extends"`
+}
+
+// waitsForItem reports whether it waits for dep, a planned dependency of it.
+// Met as in the controller's startable: merged, not in the queue (nil), or
+// skipped for an item an owner let start anyway.
+func waitsForItem(it, dep *aiv1.AutopilotItem) bool {
+	return dep != nil && dep.State != aiv1.AutopilotItemMerged && (dep.State != aiv1.AutopilotItemSkipped || !it.StartAnyway)
 }
 
 // queueLane is the lane of the item it of the autopilot ap.
@@ -657,9 +671,11 @@ func queuedBehind(st *aiv1.AgentTask) []int64 {
 // tasks.
 func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1.AgentTask, now time.Time) MilestoneView {
 	ms, web := st.Spec.Milestone, gitLabRef(p).WebURL
+	works := worksOf(p, tasks, now)
 	v := MilestoneView{ID: ms.ID, IID: ms.IID, Title: ms.Title, WebURL: fmt.Sprintf("%s/-/milestones/%d", web, ms.IID),
 		State: liveMilestoneState(st), Spec: taskView(st, p, now), Tasks: []Task{},
-		ProjectState: stateOf(p, tasks, now), Working: runningIssues(p, tasks, WorkingNow{}, ms.IID, now)}
+		ProjectState: works.project(), Work: works.milestone(ms.IID), Working: runningIssues(p, tasks, WorkingNow{}, ms.IID, now)}
+	works.setRunning(v.Working)
 	var cost float64
 	byIssue := map[int64]string{}
 	deferred := map[int64]Deferral{}
@@ -670,7 +686,9 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 		}
 		cost += aiv1.CostOf(t.Status.Run.CostUSD)
 		if t.Spec.Type == aiv1.TaskTypeImplement {
-			v.Tasks = append(v.Tasks, taskView(t, p, now))
+			view := taskView(t, p, now)
+			view.Work = works.task(t)
+			v.Tasks = append(v.Tasks, view)
 			if t.Spec.Issue != nil {
 				byIssue[t.Spec.Issue.IID] = t.Name
 				deferred[t.Spec.Issue.IID] = deferralOf(t)
@@ -681,7 +699,7 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 	spec := p.Spec.WithDefaults()
 	v.Issues, v.Releases = issueRows(&spec, st, byIssue, now), liveReleases(st)
 	for i := range v.Issues {
-		v.Issues[i].Deferral = deferred[v.Issues[i].IID]
+		v.Issues[i].Deferral, v.Issues[i].Work = deferred[v.Issues[i].IID], works.issue(v.Issues[i].IID)
 	}
 	v.Problems = milestoneProblems(web, st, tasks, v.Issues)
 	v.Companions = milestoneCompanions(p, tasks, ms.IID)
@@ -709,12 +727,10 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 		for i := range ap.Items {
 			it := &ap.Items[i]
 			q := QueueItem{IID: it.IID, Title: titles[it.IID], State: it.State, MergeRequestIID: it.MergeRequestIID, MergeRequestURL: it.MergeRequestURL, Task: byIssue[it.IID],
-				Lane: queueLane(ap, it), Wave: waves[it.IID], Hold: it.Hold, ReadyAt: it.ReadyAt, Deferral: deferred[it.IID]}
+				Lane: queueLane(ap, it), Wave: waves[it.IID], Hold: it.Hold, ReadyAt: it.ReadyAt, Work: works.issue(it.IID), Deferral: deferred[it.IID]}
 			q.CIGreenSinceHold = it.State == aiv1.AutopilotItemActive && ciGreenSinceHold(issueTask(tasks, it.IID), it.Hold)
 			for _, d := range deps[it.IID] {
-				// Met as in the controller's startable: merged, not in the
-				// queue, or skipped for an item an owner let start anyway.
-				if dep := items[d]; q.Lane == "waiting" && dep != nil && dep.State != aiv1.AutopilotItemMerged && (dep.State != aiv1.AutopilotItemSkipped || !it.StartAnyway) {
+				if q.Lane == "waiting" && waitsForItem(it, items[d]) {
 					q.WaitingFor = append(q.WaitingFor, d)
 				}
 			}

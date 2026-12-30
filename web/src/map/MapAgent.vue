@@ -16,6 +16,13 @@ const props = defineProps<Face>()
 const mark = computed(() => markOf(props.card, props.text.tone))
 const since = computed(() => (props.card.agentInfo?.since ? durationShort(Math.max(0, (props.now - Date.parse(props.card.agentInfo.since)) / 1000)) : ''))
 const work = computed(() => workOf(props.card, props.now))
+// doing: what it does now, its run's line when the server sent one. That has the
+// time in it.
+const run = computed(() => !!props.card.agentInfo?.run)
+const doing = computed(() => (run.value ? props.text.line : work.value.doing))
+const time = computed(() => (big.value ? work.value.time : run.value && props.step > 1 ? '' : since.value))
+const word = computed(() => (mark.value !== 'run' || props.text.word === 'Slow' ? props.text.word : ''))
+const colour = computed(() => ({ needs: 'text-(--tone-warning-fg)', run: 'text-(--tone-progress-fg)' })[mark.value as string] ?? 'text-(--tone-danger-fg)')
 const fly = inject(flyKey)
 const big = computed(() => props.step > 2)
 </script>
@@ -29,14 +36,14 @@ const big = computed(() => props.step > 2)
       <MapMark v-if="room.w < 62" :mark="mark" class="text-map" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" />
       <template v-else>
         <span class="flex max-w-full items-center gap-1 text-map-note" :class="big && 'text-(--text-2)'">
-          <MapMark v-if="mark !== 'run'" :mark="mark" class="text-(--tone-danger-fg)" />
+          <MapMark v-if="mark !== 'run'" :mark="mark" :class="colour" />
           <span class="truncate" :class="!big && 'font-medium'">{{ text.kind }}</span>
           <span v-if="big && text.ref" class="font-mono">{{ text.ref }}</span>
         </span>
         <span v-if="big" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ card.title }}</span>
-        <span v-if="mark !== 'run' && step > 1" class="text-map-note font-medium text-(--tone-danger-fg)">{{ mark === 'needs' ? 'Needs you' : text.word }}</span>
-        <span v-if="step > 1 && work.doing" class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]"><template v-if="big"><span class="text-(--text)">Now:</span>{{ ' ' }}</template>{{ work.doing }}</span>
-        <span v-if="since" class="text-map-note text-(--text-2)">{{ big ? work.time : since }}</span>
+        <span v-if="word && step > 1" class="text-map-note font-medium" :class="colour">{{ word }}</span>
+        <span v-if="step > 1 && doing" class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]"><template v-if="big && !run"><span class="text-(--text)">Now:</span>{{ ' ' }}</template>{{ doing }}</span>
+        <span v-if="time" class="text-map-note text-(--text-2)">{{ time }}</span>
         <template v-if="big">
           <span v-for="f in text.facts.filter((x) => x.label === 'Command')" :key="f.label" class="line-clamp-2 max-w-full font-mono text-map-note text-(--text-2) [overflow-wrap:anywhere]">{{ f.text }}</span>
           <dl v-if="step > 3" class="m-0 flex items-baseline gap-1.5 text-map"><MapCost :card="card" /></dl>

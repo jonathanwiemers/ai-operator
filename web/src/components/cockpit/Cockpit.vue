@@ -21,6 +21,7 @@ import type { ProjectDetail, PromptView, Task } from '../../types'
 import { useNewOnTop } from '../../ui/useNewOnTop'
 import { useCockpitStream, type CockpitStreamScope } from '../../useCockpitStream'
 import LiveTranscript from '../LiveTranscript.vue'
+import StateDot from '../StateDot.vue'
 import CockpitStep from './CockpitStep.vue'
 
 // Cockpit is a Cockpit tab (R7 of "Desk: one scroll, newest first"), top to
@@ -205,6 +206,10 @@ onBeforeUnmount(stopEventCard)
           data-cockpit-filter
           @click="setHash('')"
         />
+        <span v-if="live" class="flex min-w-0 items-center gap-1.5 text-meta" data-cockpit-line>
+          <StateDot v-if="live.state" :state="live.state" />
+          <span class="min-w-0 [overflow-wrap:anywhere]">{{ live.text }}</span>
+        </span>
         <UCollapsible v-if="live" v-model:open="liveOpen" data-cockpit-live>
           <template #default="{ open }">
             <UButton

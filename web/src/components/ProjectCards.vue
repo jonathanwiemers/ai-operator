@@ -8,8 +8,7 @@ import ProjectStateLine from './ProjectStateLine.vue'
 import { useNow } from '../live'
 import { progressBar, progressUI, stateTone } from '../milestoneRows'
 import { stateCounts, type ProjectCard, type StateKind } from '../projectCards'
-import { stateColor } from '../projectState'
-import { activeText } from '../runningIssue'
+import { shownState, stateDot, workText } from '../workState'
 import UChip from '@nuxt/ui/components/Chip.vue'
 import { computed } from 'vue'
 
@@ -72,7 +71,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
       :data-state-count="c.state"
       @click="emit('filter', filter === c.state ? null : c.state)"
     >
-      <UChip standalone inset :color="stateColor[c.state]" aria-hidden="true" />
+      <UChip standalone inset :ui="{ base: stateDot[c.state] }" aria-hidden="true" />
       {{ c.label }} {{ c.count }}
     </UButton>
   </div>
@@ -86,7 +85,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
               <span class="[overflow-wrap:anywhere]">{{ c.name }}</span>
             </UButton>
           </h3>
-          <Badge v-if="c.suspended" tone="warning">Suspended</Badge>
+          <Badge v-if="c.suspended" tone="neutral">Suspended</Badge>
           <UButton
             v-if="c.needsYou"
             :to="projectTo(c, 'cockpit')"
@@ -119,7 +118,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
           <ul v-if="g.issues.length" class="m-0 flex flex-col p-0 ps-4">
             <li v-for="i in g.issues" :key="i.iid">
               <UButton v-bind="link" :to="issueTo(c, g.iid, i.iid)" class="text-meta! font-normal" :data-card-issue="i.iid">
-                <span class="[overflow-wrap:anywhere]">#{{ i.iid }} {{ i.title }}<template v-if="i.step"> · {{ i.step }}</template><template v-if="activeText(i, now)"> · {{ activeText(i, now) }}</template></span>
+                <span class="[overflow-wrap:anywhere]">#{{ i.iid }} {{ i.title }}<template v-if="i.work"> · {{ workText(shownState(i.work, now), now) }}</template></span>
               </UButton>
             </li>
           </ul>

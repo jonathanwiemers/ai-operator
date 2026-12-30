@@ -54,6 +54,7 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request) {
 		for _, row := range issueRows(&spec, st, byIssue, now) {
 			if row.IID == issue {
 				v.MilestoneIssueRow, found = row, true
+				v.Work = worksOf(ap, tasks, now).issue(issue)
 			}
 		}
 		if !found {

@@ -519,19 +519,34 @@ test('the words of a card', () => {
   assert.deepEqual(line(i7).slice(0, 4), ['Issue', '#7', 'Working', 'neutral'])
   assert.deepEqual(line(i8), ['Issue', '#8', 'Waiting', 'neutral', 'After #7'])
   assert.deepEqual(line({ ...i7, state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 70 } }), ['Issue', '#7', 'Merged', 'success', '!70'])
-  assert.deepEqual(line(a7), ['Implementer', '#7', 'Running', 'progress', 'For 20m'])
+  assert.deepEqual(line(a7), ['Implementer', '#7', 'Working', 'progress', 'For 20m'])
   assert.equal(describe({ ...mr70, mergeInfo: { ci: 'Failed', failedJobs: ['test', 'lint'] } }, now).facts[0].text, 'test, lint')
 })
 
 test('a card that needs an owner is orange, whatever its state is', () => {
   const d = describe({ ...m12, needs: [{ kind: 'prompt', reason: 'needsInput', title: 'x' }] }, now)
-  assert.deepEqual([d.word, d.tone, d.facts.at(-1).label], ['Running', 'warning', '1 thing needs you'])
+  assert.deepEqual([d.word, d.tone, d.facts.at(-2).text, d.facts.at(-1).label], ['Needs you', 'warning', 'Running', '1 thing needs you'])
 })
 
 test('the sign of a state is another one for each', () => {
   const mark = (c) => markOf(c, describe(c, now).tone)
   const done = { ...i7, state: 'done', issueInfo: { state: 'merged' } }
   assert.deepEqual([i8, { ...i7, state: 'running' }, done, { ...i7, state: 'failed' }, { ...i7, state: 'paused' }, { ...done, issueInfo: { state: 'skipped' } }, { ...i7, needs: [{ title: 'x' }] }].map(mark), ['wait', 'run', 'done', 'fail', 'pause', 'off', 'needs'])
+})
+
+test('a slow run is at work, and what needs an owner has its sign without an item on the card', () => {
+  const mark = (c) => markOf(c, describe(c, now).tone)
+  const run = { state: 'slow', issueIID: 7, task: 'shop-7', since: '2026-12-30T11:45:00Z', command: true }
+  const slow = { ...i7, state: 'slow', issueInfo: { ...i7.issueInfo, work: { state: 'slow', runs: 1, run } } }
+  const asks = { ...i7, state: 'needsYou', issueInfo: { ...i7.issueInfo, work: { state: 'needsYou', needs: { count: 1 } } } }
+  const project = { ...shop, state: 'needsYou', projectInfo: { ...shop.projectInfo, state: { state: 'needsYou', needs: { count: 1, issueIID: 7 } } } }
+  assert.deepEqual([slow, { ...a7, state: 'slow' }, asks, project].map(mark), ['run', 'run', 'needs', 'needs'])
+  assert.deepEqual(barOf([slow, asks], now).map((s) => s.mark), ['run', 'needs'])
+  // One that asks waits beside the issue in work, unless its agent goes on.
+  const other = { ...i8, state: 'running' }
+  const form = (c) => place([shop, m12, c, other], [], emptyMemory(), 1.5).placed.get(c.id).form
+  assert.equal(form(asks), 'ticket')
+  assert.equal(form({ ...asks, issueInfo: { ...asks.issueInfo, work: { ...asks.issueInfo.work, run: { ...run, state: 'working' } } } }), 'work')
 })
 
 test('the bar has a segment per issue, the merged ones first, above 40 one per state', () => {
@@ -545,13 +560,55 @@ test('what an issue does now comes from the agent at work on it', () => {
   assert.deepEqual(at({ step: 'Runs the browser checks', restarts: 1 }), { doing: 'Runs the browser checks', time: '20m, restarted once' })
   assert.equal(at({ activity: { tool: 'Bash', since: '2026-12-30T11:58:00Z' } }).doing, 'Bash, for 2m')
   assert.equal(at({ activity: { thinking: true } }).doing, 'Thinking')
+  // The line of its run says it in the words of the other pages.
+  assert.deepEqual(at({ run: { state: 'working', task: 'shop-7' }, restarts: 2 }), { doing: '', time: 'restarted 2 times' })
   assert.deepEqual(workOf(undefined, now), { doing: '', time: '' })
 })
 
 test('a command turns slow by the time alone', () => {
-  const run = (since) => describe({ ...a7, agentInfo: { ...a7.agentInfo, activity: { since } } }, now)
-  assert.equal(run('2026-12-30T11:55:00Z').word, 'Running')
-  assert.deepEqual([run('2026-12-30T11:45:00Z').word, run('2026-12-30T11:45:00Z').tone], ['Slow', 'danger'])
+  const run = (since) => describe({ ...a7, agentInfo: { ...a7.agentInfo, run: { state: 'working', task: 'shop-7', since: a7.agentInfo.since }, activity: { since } } }, now)
+  assert.equal(run('2026-12-30T11:55:00Z').word, 'Working')
+  const slow = run('2026-12-30T11:45:00Z')
+  assert.deepEqual([slow.word, slow.tone, slow.line], ['Slow', 'progress', 'One command for 15m'])
+})
+
+test('what goes on has the words and colours of the other pages', () => {
+  const ago = (min) => new Date(now - min * 60_000).toISOString()
+  const says = (c) => { const d = describe(c, now); return [d.word, d.tone, d.line] }
+  const run = { state: 'working', issueIID: 7, task: 'shop-7', since: ago(20), step: '3 run implementer', progressAt: ago(1 / 3) }
+  const slow = { ...run, state: 'slow', since: ago(12), command: true }
+  const overdue = { ...run, state: 'overdue', since: ago(16), command: true, action: 'looks' }
+
+  const withRun = (r) => says({ ...a7, agentInfo: { ...a7.agentInfo, run: r } })
+  assert.deepEqual(withRun(run), ['Working', 'progress', 'For 20m · implementing · active 20s ago'])
+  assert.deepEqual(withRun(slow), ['Slow', 'progress', 'One command for 12m · active 20s ago'])
+  assert.deepEqual(withRun(overdue), ['Overdue', 'danger', 'One command for 16m · the pilot looks at it'])
+
+  const withWork = (work, extra = {}) => says({ ...i7, issueInfo: { ...i7.issueInfo, ...extra, work } })
+  assert.deepEqual(withWork({ state: 'slow', run: slow }), ['Slow', 'progress', 'One command for 12m · active 20s ago'])
+  assert.deepEqual(withWork({ state: 'waiting', wait: { kind: 'ci', since: ago(8) } }), ['Waiting', 'neutral', 'CI of the last push for 8m'])
+  assert.deepEqual(withWork({ state: 'failed', failed: { kind: 'run', since: ago(8) } }), ['Failed', 'danger', 'The last run failed 8m ago'])
+  assert.deepEqual(withWork({ state: 'needsYou', needs: { count: 1, since: ago(8) } }), ['Needs you', 'warning', '1 item in the Inbox for 8m'])
+  // Every issue it waits for, not only the first.
+  assert.deepEqual(withWork({ state: 'waiting', wait: { kind: 'dependency', behindIID: 5 } }, { waitsFor: [5, 6] }), ['Waiting', 'neutral', 'After #5, #6'])
+  const held = describe({ ...i7, issueInfo: { ...i7.issueInfo, hold: 'CI failed 3 times', work: { state: 'waiting', wait: { kind: 'hold', since: ago(5) } } } }, now)
+  assert.deepEqual([held.line, held.facts], ['Held for 5m', [{ label: 'Reason', text: 'CI failed 3 times' }]])
+
+  for (const [state, word] of [['skipped', 'Skipped'], ['closed', 'Closed']]) assert.deepEqual(says({ ...i7, state: 'done', issueInfo: { state } }).slice(0, 2), [word, 'muted'])
+  // A skipped issue that is still in the Inbox needs you, as on the Board.
+  assert.deepEqual(says({ ...i7, state: 'needsYou', issueInfo: { state: 'skipped', work: { state: 'needsYou', needs: { count: 1 } } } }).slice(0, 2), ['Needs you', 'warning'])
+
+  // A milestone keeps its own word; what goes on in it is a fact.
+  const m = describe({ ...m12, milestoneInfo: { ...m12.milestoneInfo, work: { state: 'overdue', runs: 2, run: overdue } } }, now)
+  assert.deepEqual([m.word, m.tone, m.facts[0]], ['Running', 'progress', { label: 'Now', text: 'Overdue: one command for 16m on #7 · the pilot looks at it · 2 runs' }])
+  assert.deepEqual(describe({ ...m12, state: 'waiting', milestoneInfo: { state: 'waiting', merged: 0, total: 4, work: { state: 'waiting', wait: { kind: 'milestone', behindIID: 1 } } } }, now).facts, [])
+
+  const withState = (state) => says({ ...shop, projectInfo: { ...shop.projectInfo, state } })
+  assert.deepEqual(withState({ state: 'working', runs: 1, run }).slice(0, 2), ['Working', 'progress'])
+  assert.deepEqual(withState({ state: 'slow', runs: 1, run: slow }).slice(0, 2), ['Slow', 'progress'])
+  assert.deepEqual(withState({ state: 'needsYou', needs: { count: 1, issueIID: 7 } }), ['Needs you', 'warning', 'Needs you: 1 · #7'])
+  assert.deepEqual(withState({ state: 'idle' }).slice(0, 2), ['Idle', 'muted'])
+  for (const c of [m12, { ...m12, kind: 'release', milestoneInfo: undefined, state: 'running' }, p9]) assert.equal(describe(c, now).word, 'Running')
 })
 
 test('every card but a merge request and a pipeline has a page', () => {

@@ -16,7 +16,7 @@ import StageBadge from './StageBadge.vue'
 defineProps<{ namespace: string; name: string; project: ProjectDetail }>()
 
 function apTone(phase: string | undefined) {
-  return phase === 'Paused' ? 'warning' : phase === 'Running' ? 'progress' : phase === 'Done' ? 'success' : 'muted'
+  return phase === 'Paused' ? 'neutral' : phase === 'Running' ? 'progress' : phase === 'Done' ? 'success' : 'muted'
 }
 
 // Utilities only (docs/contributing/web-ui.md, "Board"). A milestone's heading wraps; on
@@ -57,7 +57,7 @@ const section = 'mt-9 min-w-0 first:mt-0'
         :to="{ name: 'stream-milestone', params: { namespace, name, iid: String(m.iid) } }"
         data-board-holds
       >
-        <Badge tone="warning">{{ queueHeld(m.spec.status.autopilot.items) }} held</Badge>
+        <Badge tone="neutral">{{ queueHeld(m.spec.status.autopilot.items) }} held</Badge>
       </RouterLink>
       <span class="spacer" />
       <RouterLink

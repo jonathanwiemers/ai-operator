@@ -50,6 +50,18 @@ areas:
       - internal/ui/overview.go
       - internal/ui/plan_inbox.go
       - internal/ui/problem*.go
+      - web/src/workState.ts
+      - web/src/projectState.ts
+      - internal/ui/project_state.go
+      - internal/ui/work_state.go
+
+  - name: Live map
+    description: The page that shows everything that runs now as cards you zoom into, and its list and event stream.
+    paths:
+      - web/src/views/Map.vue
+      - web/src/map
+      - web/src/ui/MapCanvas.vue
+      - internal/ui/map*.go
 
   - name: Metrics and spend
     description: The Metrics page with prompt versions, review findings and how often an owner was needed, the Costs page, spend per project, plan and issue, and the sidebar's usage and credit meters.

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/research/store"
 )
@@ -34,6 +36,8 @@ type WorkingNext struct {
 	IssueIID     int64  `json:"issueIID"`
 	Title        string `json:"title"`
 	MilestoneIID int64  `json:"milestoneIID,omitempty"`
+	// Work is what goes on in the issue, set in WorkingNow.CIWaits only.
+	Work *WorkState `json:"work,omitempty"`
 }
 
 // HeldItem is an issue of a running autopilot that a hold keeps back, with
@@ -43,6 +47,8 @@ type HeldItem struct {
 	Title        string `json:"title,omitempty"`
 	MilestoneIID int64  `json:"milestoneIID"`
 	Reason       string `json:"reason,omitempty"`
+	// Work is what goes on in the issue.
+	Work *WorkState `json:"work,omitempty"`
 }
 
 // OverviewMilestone is a milestone of the project queue: the one that runs,
@@ -62,28 +68,30 @@ type OverviewMilestone struct {
 // not known) and Restarts how often it was interrupted. Next, Finishing, Held, CIWaits, Milestones and the engine limits
 // are the project's, repeated on each of its entries.
 type WorkingNow struct {
-	Namespace    string              `json:"namespace"`
-	Project      string              `json:"project"`
-	IssueIID     int64               `json:"issueIID,omitempty"`
-	Title        string              `json:"title,omitempty"`
-	MilestoneIID int64               `json:"milestoneIID,omitempty"`
-	Task         string              `json:"task,omitempty"`
-	Since        *time.Time          `json:"since,omitempty"`
-	Step         string              `json:"step,omitempty"`
-	StepSince    *time.Time          `json:"stepSince,omitempty"`
-	RunState     RunState            `json:"runState,omitempty" tstype:"'working' | 'slow' | 'overdue'"`
-	CommandSince *time.Time          `json:"commandSince,omitempty"`
-	ProgressAt   *time.Time          `json:"progressAt,omitempty"`
-	Restarts     int32               `json:"restarts,omitempty"`
-	CI           aiv1.CIState        `json:"ci,omitempty" tstype:"aiv1.CIState"`
-	Next         *WorkingNext        `json:"next,omitempty"`
-	Finishing    int                 `json:"finishing,omitempty"`
-	Held         []HeldItem          `json:"held,omitempty"`
-	CIWaits      []WorkingNext       `json:"ciWaits,omitempty"`
-	Milestones   []OverviewMilestone `json:"milestones,omitempty"`
-	UsageLimits  []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
-	EngineUsage  []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
-	UsageCap     *aiv1.UsageCap      `json:"usageCap,omitempty"`
+	Namespace    string       `json:"namespace"`
+	Project      string       `json:"project"`
+	IssueIID     int64        `json:"issueIID,omitempty"`
+	Title        string       `json:"title,omitempty"`
+	MilestoneIID int64        `json:"milestoneIID,omitempty"`
+	Task         string       `json:"task,omitempty"`
+	Since        *time.Time   `json:"since,omitempty"`
+	Step         string       `json:"step,omitempty"`
+	StepSince    *time.Time   `json:"stepSince,omitempty"`
+	RunState     RunState     `json:"runState,omitempty" tstype:"'working' | 'slow' | 'overdue'"`
+	CommandSince *time.Time   `json:"commandSince,omitempty"`
+	ProgressAt   *time.Time   `json:"progressAt,omitempty"`
+	Restarts     int32        `json:"restarts,omitempty"`
+	CI           aiv1.CIState `json:"ci,omitempty" tstype:"aiv1.CIState"`
+	// Work is what goes on in the issue, absent without one.
+	Work        *WorkState          `json:"work,omitempty"`
+	Next        *WorkingNext        `json:"next,omitempty"`
+	Finishing   int                 `json:"finishing,omitempty"`
+	Held        []HeldItem          `json:"held,omitempty"`
+	CIWaits     []WorkingNext       `json:"ciWaits,omitempty"`
+	Milestones  []OverviewMilestone `json:"milestones,omitempty"`
+	UsageLimits []aiv1.UsageLimit   `json:"usageLimits,omitempty"`
+	EngineUsage []aiv1.EngineUsage  `json:"engineUsage,omitempty"`
+	UsageCap    *aiv1.UsageCap      `json:"usageCap,omitempty"`
 }
 
 // spendSincer sums the spend of projects from a time on (the history
@@ -100,8 +108,10 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	out := OverviewView{NeedsYou: len(inboxOf(visible, tasks, now)), Working: workingNow(visible, tasks, now)}
-	for _, m := range liveMilestoneRows(visible, tasks, now) {
+	items := inboxOf(visible, tasks, now)
+	out := OverviewView{NeedsYou: len(items), Working: workingNow(visible, tasks, now)}
+	setOverviewWork(out.Working, visible, tasks, items, now)
+	for _, m := range milestoneRowsWith(visible, tasks, items) {
 		switch m.State {
 		case MilestoneStateRunning:
 			out.Running++
@@ -135,6 +145,22 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// setOverviewWork sets what goes on in the issues of rows; items: the Inbox. It
+// reorders tasks.
+func setOverviewWork(rows []WorkingNow, projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, items []InboxItem, now time.Time) {
+	byProject, needs := tasksByProject(tasks), workNeedsOf(items)
+	for len(rows) > 0 {
+		key := rows[0].Namespace + "/" + rows[0].Project
+		n := slices.IndexFunc(rows, func(r WorkingNow) bool { return r.Namespace+"/"+r.Project != key })
+		if n < 0 {
+			n = len(rows)
+		}
+		ap := projects[key]
+		newWorks(ap, byProject[client.ObjectKeyFromObject(ap)], needs, now).setRunning(rows[:n])
+		rows = rows[n:]
+	}
 }
 
 // overviewDays returns the start of the browser's day and of the week (6 days

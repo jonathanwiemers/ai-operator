@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rowCost, rowTokens } from '../src/milestoneRows.ts'
 import { totalsLabel } from '../src/lines.ts'
+import { rowWork } from '../src/projectState.ts'
 import { placeholderRow, queueTable } from '../src/queueTable.ts'
 
 const entry = (iid, state = 'waiting', more = {}) => ({
@@ -88,4 +89,17 @@ test('queueTable: a pending order comes before the join', () => {
 
 test('queueTable: an empty queue and no open rows', () => {
   assert.deepEqual(queueTable([], [], 'ns', 'p'), { queued: [], rest: [] })
+})
+
+test('rowWork: no line for a turn to wait for, and for a pause only what needs you or runs', () => {
+  const turn = { state: 'waiting', wait: { kind: 'milestone', behindIID: 1 } }
+  const pause = { state: 'waiting', wait: { kind: 'pause' } }
+  const run = { state: 'slow', run: { state: 'slow', task: 't' } }
+  const asks = { state: 'needsYou', needs: { count: 1 } }
+  assert.equal(rowWork('waiting', turn), undefined)
+  assert.equal(rowWork('paused', pause), undefined)
+  assert.equal(rowWork('paused', run), run)
+  assert.equal(rowWork('paused', asks), asks)
+  assert.equal(rowWork('running', run), run)
+  assert.equal(rowWork('running', undefined), undefined)
 })

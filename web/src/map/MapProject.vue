@@ -13,6 +13,8 @@ import MapPaper from './MapPaper.vue'
 const props = defineProps<Face>()
 const mark = computed(() => markOf(props.card, props.text.tone))
 const needs = computed(() => props.card.needs ?? [])
+// asks: something in the project needs you, not only an item of its own.
+const asks = computed(() => props.text.tone === 'warning')
 const two = computed(() => props.room.h >= props.room.line * 2 + 8 && props.text.line !== props.text.word)
 const colour = { needs: '', run: 'text-(--tone-progress-fg)', done: '', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: '', wait: 'text-(--map-rest)' }
 </script>
@@ -28,11 +30,11 @@ const colour = { needs: '', run: 'text-(--tone-progress-fg)', done: '', fail: 't
   <MapPaper v-else :id="card.id" :room="room" class="px-3" :class="two && 'py-1.5'">
     <template #header>
       <span class="flex w-full min-w-0 items-center gap-1.5" :style="two ? undefined : { height: `${Math.min(room.h, room.line * 2)}px` }">
-        <MapMark :mark="mark" class="text-map" :class="!needs.length && colour[mark]" />
+        <MapMark :mark="mark" class="text-map" :class="!asks && colour[mark]" />
         <span class="min-w-0 truncate font-medium" :class="two ? 'text-map-title' : 'text-map'">{{ card.title }}</span>
-        <span v-if="room.w >= (needs.length ? 220 : 200) && !two" class="ms-auto shrink-0 ps-1 text-map-note" :class="!needs.length && 'text-(--text-2)'">{{ needs.length ? 'Needs you' : text.word }}</span>
+        <span v-if="room.w >= (asks ? 220 : 200) && !two" class="ms-auto shrink-0 ps-1 text-map-note" :class="!asks && 'text-(--text-2)'">{{ text.word }}</span>
       </span>
     </template>
-    <span v-if="two" class="truncate ps-[calc(1.1em+0.375rem)] text-map-note" :class="!needs.length && 'text-(--text-2)'">{{ text.line }}</span>
+    <span v-if="two" class="truncate ps-[calc(1.1em+0.375rem)] text-map-note" :class="!asks && 'text-(--text-2)'">{{ text.line }}</span>
   </MapPaper>
 </template>

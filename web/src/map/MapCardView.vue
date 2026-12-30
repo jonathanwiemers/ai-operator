@@ -47,8 +47,9 @@ function onClick(e: MouseEvent) {
   if (plainClick(e)) emit('open', props.card.id)
 }
 const text = computed(() => describe(props.card, props.now))
-const needs = computed(() => !!props.card.needs?.length)
-const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${text.value.word}${needs.value ? ', needs you' : ''}`)
+// needs: it needs you, by an item on this card or, for a project, on any in it.
+const needs = computed(() => text.value.tone === 'warning')
+const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${text.value.word}`)
 const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
 
 const faces: Record<Form, Component> = { pill: MapProject, sheet: MapMilestone, plan: MapPlan, work: MapIssue, ticket: MapIssue, line: MapIssue, release: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
@@ -99,6 +100,6 @@ const corner = computed(() => (round.value ? 'rounded-full' : far.value || props
     <UIcon v-if="far && room.h >= 15" :name="needs ? 'i-lucide-hand' : text.icon" class="absolute inset-0 m-auto size-[min(1.25rem,60%)]" />
     <component :is="faces[form]" v-else-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :next="next" />
   </article>
-  <!-- A card that needs an owner lies in this one. -->
+  <!-- A card that needs an owner lies in this one, which does not say so itself. -->
   <span v-if="marked && !needs" class="pointer-events-none absolute z-3 size-2.5 rounded-full border-2 border-(--surface-2) bg-(--map-needs)" :class="form === 'sheet' ? '-top-1 -right-1' : '-top-0.5 right-1.5'" data-map-marked aria-hidden="true" />
 </template>

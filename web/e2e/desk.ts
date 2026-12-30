@@ -440,6 +440,16 @@ export async function watch(page: Page, origin: string, problems: Problems): Pro
   )
 }
 
+// toneOf is the colour of a tone's text (--tone-<tone>-fg) on this page.
+export const toneOf = (page: Page, tone: string) =>
+  page.evaluate((t) => {
+    const el = document.body.appendChild(document.createElement('span'))
+    el.style.color = `var(--tone-${t}-fg)`
+    const c = getComputedStyle(el).color
+    el.remove()
+    return c
+  }, tone)
+
 export const atEdges = (name: string) => /^(overview|stream-project|stream-milestone|task|issue)(-|$)/.test(name)
 
 // openRoute loads the route at a size, in a colour scheme (the route's own

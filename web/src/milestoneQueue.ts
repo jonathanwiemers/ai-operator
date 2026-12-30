@@ -31,8 +31,8 @@ export function queueHeld(items: { state: QueueItem['state']; hold?: unknown }[]
   return items.filter((i) => i.state === 'Active' && !!i.hold).length
 }
 
-export function queueTone(s: QueueItem['state']): 'success' | 'progress' | 'warning' | 'muted' {
-  return s === 'Merged' ? 'success' : s === 'Active' ? 'progress' : s === 'Skipped' ? 'warning' : 'muted'
+export function queueTone(s: QueueItem['state']): 'success' | 'progress' | 'muted' {
+  return s === 'Merged' ? 'success' : s === 'Active' ? 'progress' : 'muted'
 }
 
 // revisitCommand is the chat command that opens a revisit prompt for a
@@ -124,6 +124,16 @@ export function laneGroups<T extends Pick<QueueItem, 'lane' | 'state' | 'readyAt
 // waitingLabel says what a waiting item waits for.
 export function waitingLabel(waitingFor?: number[] | null): string {
   return waitingFor?.length ? `after ${waitingFor.map((iid) => `#${iid}`).join(', ')}` : 'for a free slot'
+}
+
+// waitingRow is what a row of the Waiting lane shows: label, what the lane says
+// it waits for, and line, the line of its work. One of them is left out where
+// they would say the same, and the label where it is not what holds the issue:
+// a limit can hold back its first run.
+export function waitingRow({ waitingFor, work }: Pick<QueueItem, 'waitingFor' | 'work'>): { label: string; line: boolean } {
+  const behind = !!waitingFor?.length
+  const same = work?.wait?.kind === (behind ? 'dependency' : 'slot')
+  return { label: behind || !work || same ? waitingLabel(waitingFor) : '', line: !!work && !same }
 }
 
 // resumeCommand lifts the hold on one issue, the same as `/agent resume #N`.

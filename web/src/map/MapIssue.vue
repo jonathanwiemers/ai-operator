@@ -16,6 +16,7 @@ import MapPaper from './MapPaper.vue'
 const props = defineProps<Face>()
 const work = computed(() => workOf(props.agent, props.now))
 const needs = computed(() => props.card.needs ?? [])
+const asks = computed(() => props.text.tone === 'warning')
 const mark = computed(() => markOf(props.card, props.text.tone))
 const close = computed(() => closeUp(props))
 const info = computed(() => props.card.issueInfo)
@@ -30,7 +31,7 @@ const three = computed(() => props.room.h >= props.room.line * 3.3)
 // narrow: a ticket too narrow for a word beside its number.
 const narrow = computed(() => props.room.w < 160)
 // after is a ticket's last row; the title takes the others below the number.
-const after = computed(() => three.value && !narrow.value && !needs.value.length && !!props.text.line)
+const after = computed(() => three.value && !narrow.value && !asks.value && !!props.text.line)
 const clamp = computed(() => ['line-clamp-1', 'line-clamp-2', 'line-clamp-3'][Math.min(2, Math.max(0, lines(props.room, 14 + props.room.line * 0.9) - (after.value ? 2 : 1)))])
 const under = computed(() => lines(props.room, 32))
 </script>
@@ -56,18 +57,18 @@ const under = computed(() => lines(props.room, 32))
   <MapPaper v-else-if="form === 'ticket' && !close" :id="card.id" :room="room" :class="three ? 'gap-y-0.5 px-2.5 py-1.5' : stacked ? 'px-2.5 py-0.5' : 'px-2'">
     <template #header>
       <template v-if="stacked">
-        <MapHead :face="{ card, text, step }" :solid="needs.length > 0" :bare="narrow || (!needs.length && text.word === 'Waiting')">
-          <MapMark v-if="narrow && needs.length" mark="needs" class="text-map" />
-          <span v-if="!needs.length && !three && !narrow && text.line" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
+        <MapHead :face="{ card, text, step }" :solid="asks" :bare="narrow || (!asks && text.word === 'Waiting')">
+          <MapMark v-if="narrow && asks" mark="needs" class="text-map" />
+          <span v-if="!asks && !three && !narrow && text.line" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
         </MapHead>
       </template>
       <span v-else class="flex w-full items-center gap-1.5" :style="{ height: `${room.h}px` }">
-        <MapMark v-if="needs.length" mark="needs" class="text-map" />
-        <span class="shrink-0 font-mono text-map-note" :class="!needs.length && 'text-(--text-2)'">{{ text.ref }}</span>
+        <MapMark v-if="asks" mark="needs" class="text-map" />
+        <span class="shrink-0 font-mono text-map-note" :class="!asks && 'text-(--text-2)'">{{ text.ref }}</span>
         <span v-if="room.w >= 90" class="min-w-0 truncate text-map">{{ card.title }}</span>
       </span>
     </template>
-    <span v-if="stacked" class="text-map [overflow-wrap:anywhere]" :class="clamp">{{ narrow && needs.length ? 'Needs you' : question }}</span>
+    <span v-if="stacked" class="text-map [overflow-wrap:anywhere]" :class="clamp">{{ narrow && asks ? 'Needs you' : question }}</span>
     <span v-if="after" class="truncate text-map-note text-(--text-2)">{{ text.line }}</span>
   </MapPaper>
 

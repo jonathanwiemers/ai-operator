@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activeText, runningFacts } from '../src/runningIssue.ts'
+import { runningFacts } from '../src/runningIssue.ts'
+import { activeText } from '../src/workState.ts'
 import { stateRoute } from '../src/stateRoute.ts'
 
 const now = Date.parse('2026-12-29T14:00:00Z')
@@ -13,16 +14,16 @@ test('activeText: the last sign of progress, else the age of the step', () => {
   assert.equal(activeText({}, now), '')
 })
 
-test('runningFacts: step, progress, age, restarts and CI', () => {
-  const w = { step: 'run implementer', progressAt: at(20), since: at(6720), runState: 'working', restarts: 1, ci: 'Running' }
-  assert.deepEqual(runningFacts(w, now), ['run implementer', 'active 20s ago', 'run started 1h 52m ago', '1 restart', 'CI running'])
-  assert.deepEqual(runningFacts({ runState: 'working' }, now), ['run starts'])
-  assert.equal(runningFacts({ ...w, restarts: 2 }, now)[3], '2 restarts')
-  assert.equal(runningFacts({ ...w, runState: 'slow', commandSince: at(720) }, now)[0], 'Slow: one command for 12m')
-  assert.equal(runningFacts({ ...w, commandSince: at(601) }, now)[0], 'Slow: one command for 10m', 'by time alone')
-  assert.equal(runningFacts({ ...w, commandSince: at(600) }, now)[0], 'run implementer')
-  assert.equal(runningFacts({ ...w, runState: 'overdue', commandSince: at(960) }, now)[0], 'Overdue: one command for 16m')
-  assert.equal(runningFacts({ ...w, runState: 'overdue' }, now)[0], 'Overdue')
+test('runningFacts: what the run does, restarts and CI', () => {
+  const run = { state: 'working', issueIID: 5, task: 't', step: '3 run implementer', progressAt: at(20), since: at(6720) }
+  const w = { work: { state: 'working', runs: 1, run }, restarts: 1, ci: 'Running' }
+  assert.deepEqual(runningFacts(w, now), ['Working for 1h 52m · implementing · active 20s ago', '1 restart', 'CI running'])
+  assert.deepEqual(runningFacts({}, now), [])
+  assert.equal(runningFacts({ ...w, restarts: 2 }, now)[1], '2 restarts')
+  const slow = (sec) => ({ ...w, work: { ...w.work, nextSlow: { ...run, state: 'slow', command: true, since: at(sec) } } })
+  assert.equal(runningFacts(slow(601), now)[0], 'Slow: one command for 10m · active 20s ago', 'by time alone')
+  assert.equal(runningFacts(slow(600), now)[0], 'Working for 1h 52m · implementing · active 20s ago')
+  assert.equal(runningFacts({ work: { state: 'overdue', runs: 1, run: { ...run, state: 'overdue', command: true, since: at(960) } } }, now)[0], 'Overdue: one command for 16m · the pilot looks at it')
 })
 
 test('stateRoute: to what the line names', () => {

@@ -40,7 +40,7 @@ test('upNext is sorted by queue position: three and the rest', () => {
 test('running issues group under their milestone, loose last; unknown milestone is #iid', () => {
   const rows = [ms('shop', 3, 'running'), ms('shop', 2, 'paused')]
   const w = [
-    work('shop', 1, { step: 'build', stepSince: 't' }),
+    work('shop', 1, { work: { state: 'working' } }),
     work('shop', 2, { milestoneIID: 3 }),
     work('shop', 4, { milestoneIID: 2 }),
     work('shop', 5, { milestoneIID: 7 }),
@@ -51,7 +51,7 @@ test('running issues group under their milestone, loose last; unknown milestone 
     cards[0].runningIssues.map((g) => [g.title, g.issues.map((i) => i.iid)]),
     [['M2', [4]], ['M3', [2]], ['#7', [5]], ['Loose issues', [1]]],
   )
-  assert.deepEqual(cards[0].runningIssues[3].issues[0], { iid: 1, title: 'I1', step: 'build', stepSince: 't' })
+  assert.deepEqual(cards[0].runningIssues[3].issues[0], { iid: 1, title: 'I1', work: { state: 'working' } })
 })
 
 test('cards: running first, then by lastActivityAt; needs-you is no tier', () => {

@@ -130,7 +130,7 @@ func TestMilestoneView(t *testing.T) {
 		t.Errorf("the ways out of the ciRed pause: %+v", a.Exits)
 	}
 	want := []QueueItem{
-		{IID: 42, Title: "Add PayPal", State: aiv1.AutopilotItemActive, MergeRequestIID: 5, MergeRequestURL: "https://gitlab.example.com/acme/shop/-/merge_requests/5", Task: "shop-42-add-paypal", Lane: "running", Wave: 1},
+		{IID: 42, Title: "Add PayPal", State: aiv1.AutopilotItemActive, MergeRequestIID: 5, MergeRequestURL: "https://gitlab.example.com/acme/shop/-/merge_requests/5", Task: "shop-42-add-paypal", Lane: "running", Wave: 1, Work: paypalWork()},
 		{IID: 43, Title: "Add Klarna", State: aiv1.AutopilotItemPending, Lane: "waiting", Wave: 1},
 	}
 	if !reflect.DeepEqual(a.Items, want) || a.Running != 1 || a.MaxParallel != 2 {
@@ -651,6 +651,11 @@ func storedCheckout() store.MilestoneDetail {
 	}
 }
 
+// paypalWork is what goes on in #42 of the test cluster.
+func paypalWork() *WorkState {
+	return &WorkState{State: WorkWorking, Runs: 1, Run: &StateRun{State: RunWorking, IssueIID: 42, MilestoneIID: 3, Task: "shop-42-add-paypal", Step: "10 run implementer"}}
+}
+
 func TestMilestoneIssues(t *testing.T) {
 	env, gl := newSteeringEnv(t, Rule{Roles: []string{"devs"}, Projects: []string{"team-a/*"}})
 	withAutopilot(t, env, gl)
@@ -663,10 +668,10 @@ func TestMilestoneIssues(t *testing.T) {
 		t.Fatalf("milestone: status %d", code)
 	}
 	want := []MilestoneIssueRow{
-		{IID: 42, Title: "Add PayPal", State: "active", MergeRequestIID: 5, MergeRequestURL: "https://gitlab.example.com/acme/shop/-/merge_requests/5", Task: "shop-42-add-paypal"},
+		{IID: 42, Title: "Add PayPal", State: "active", MergeRequestIID: 5, MergeRequestURL: "https://gitlab.example.com/acme/shop/-/merge_requests/5", Task: "shop-42-add-paypal", Work: paypalWork()},
 		{IID: 43, Title: "Add Klarna", State: "pending"},
 	}
-	if !slices.Equal(m.Issues, want) || m.State != MilestoneStatePaused || m.Stored {
+	if !reflect.DeepEqual(m.Issues, want) || m.State != MilestoneStatePaused || m.Stored {
 		t.Errorf("without a database the issues have no figures: %s %v %+v", m.State, m.Stored, m.Issues)
 	}
 	if len(m.Problems) != 1 || m.Problems[0].IID != 42 || m.Problems[0].Issue.Title != "Add PayPal" || m.Autopilot.PauseIssue != 42 {

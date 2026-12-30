@@ -18,7 +18,7 @@ import {
   queueTone,
   resumeCommand,
   revisitCommand,
-  waitingLabel,
+  waitingRow,
   waveChip,
   wavesLabel,
 } from '../milestoneQueue'
@@ -31,6 +31,8 @@ import CommandStatus from './CommandStatus.vue'
 import CompanionChip from './CompanionChip.vue'
 import ExtLink from './ExtLink.vue'
 import LocalText from './LocalText.vue'
+import WorkBadge from './WorkBadge.vue'
+import WorkLine from './WorkLine.vue'
 
 // QueueList is a milestone's autopilot queue: per issue its state, merge
 // request, implement task and the decisions recorded for it, what a waiting
@@ -176,14 +178,18 @@ const laneHead = 'm-0 mb-1 px-3 text-xs font-semibold tracking-normal text-(--te
             data-wave
           >{{ waveChip(q.wave) }}</span>
           <Truncated class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]" :lines="2" :text="q.title" />
-          <Badge v-if="gitlabBadge(q, now)" class="ml-auto tabular-nums" tone="warning" data-gitlab-limit>{{ gitlabBadge(q, now) }}</Badge>
-          <Badge :class="{ 'ml-auto': !gitlabBadge(q, now) }" :tone="queueTone(q.state)">{{ q.state.toLowerCase() }}</Badge>
+          <Badge v-if="gitlabBadge(q, now)" class="ml-auto tabular-nums" tone="neutral" data-gitlab-limit>{{ gitlabBadge(q, now) }}</Badge>
+          <WorkBadge v-if="q.work" :class="{ 'ml-auto': !gitlabBadge(q, now) }" :work="q.work" />
+          <Badge v-else :class="{ 'ml-auto': !gitlabBadge(q, now) }" :tone="queueTone(q.state)">{{ q.state.toLowerCase() }}</Badge>
+        </div>
+        <div v-if="q.work && (q.lane !== 'waiting' || waitingRow(q).line)" class="ml-[26px] flex min-w-0">
+          <WorkLine :work="q.work" :at="{ namespace, name, milestone: milestone.iid, issue: q.iid, task: q.task }" />
         </div>
         <div
-          v-if="q.mergeRequestIID || q.task || decisionsShown(q) || companion(q.iid) || q.lane === 'waiting'"
+          v-if="q.mergeRequestIID || q.task || decisionsShown(q) || companion(q.iid) || (q.lane === 'waiting' && waitingRow(q).label)"
           class="ml-[26px] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-(--text-3)"
         >
-          <span v-if="q.lane === 'waiting'" data-waiting>{{ waitingLabel(q.waitingFor) }}</span>
+          <span v-if="q.lane === 'waiting' && waitingRow(q).label" data-waiting>{{ waitingRow(q).label }}</span>
           <ExtLink v-if="q.mergeRequestURL" :href="q.mergeRequestURL" :class="tap">!{{ q.mergeRequestIID }}</ExtLink>
           <span v-else-if="q.mergeRequestIID">!{{ q.mergeRequestIID }}</span>
           <CompanionChip v-if="companion(q.iid)" :companion="companion(q.iid)!" :class="companion(q.iid)!.mrURL && tap" />
@@ -215,7 +221,7 @@ const laneHead = 'm-0 mb-1 px-3 text-xs font-semibold tracking-normal text-(--te
           </span>
         </div>
         <div v-if="q.lane === 'held' && q.hold" class="ml-[26px] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs" data-hold>
-          <span class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere] text-(--tone-warning-fg)"><LocalText :text="q.hold.reason || 'Held.'" /></span>
+          <span v-if="q.hold.reason || !q.work" class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere] text-(--text-2)"><LocalText :text="q.hold.reason || 'Held.'" /></span>
           <Badge v-if="q.ciGreenSinceHold" tone="success" data-ci-green-since-hold>CI green since the hold</Badge>
           <UButton
             v-if="canResume"

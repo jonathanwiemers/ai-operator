@@ -55,8 +55,8 @@ type ProjectState struct {
 	Milestone *StateMilestone `json:"milestone,omitempty"`
 }
 
-// StateNeeds counts the project's Inbox items of its tasks, and names the one
-// that waits longest.
+// StateNeeds counts the Inbox items of a project, a milestone or an issue, and
+// names the one that waits longest.
 type StateNeeds struct {
 	Count        int        `json:"count"`
 	IssueIID     int64      `json:"issueIID,omitempty"`
@@ -101,9 +101,13 @@ type StateRun struct {
 	// Command: Since is the start of a tool call.
 	Command bool `json:"command,omitempty"`
 	// ProgressAt is the last sign of progress, absent when not known.
-	ProgressAt *time.Time    `json:"progressAt,omitempty"`
-	Action     OverdueAction `json:"action,omitempty" tstype:"'looks' | 'again' | 'restarts' | 'left' | 'restart'"`
-	LooksAt    *time.Time    `json:"looksAt,omitempty"`
+	ProgressAt *time.Time `json:"progressAt,omitempty"`
+	// Step is the run's current step, such as "9 run implementer", and
+	// StepSince its start; both absent when not known.
+	Step      string        `json:"step,omitempty"`
+	StepSince *time.Time    `json:"stepSince,omitempty"`
+	Action    OverdueAction `json:"action,omitempty" tstype:"'looks' | 'again' | 'restarts' | 'left' | 'restart'"`
+	LooksAt   *time.Time    `json:"looksAt,omitempty"`
 }
 
 // ProjectWait is what a project without a run waits for.
@@ -126,9 +130,20 @@ const (
 	ProjectWaitMilestone ProjectWait = "milestone"
 	// ProjectWaitOperator: the operator's next check, between two steps.
 	ProjectWaitOperator ProjectWait = "operator"
+
+	// The others are waits of one issue (WorkState), never of a project.
+
+	// ProjectWaitMerge: ready, it waits for its turn to merge, or is rebased.
+	ProjectWaitMerge ProjectWait = "merge"
+	// ProjectWaitReview: its merge request waits for the review.
+	ProjectWaitReview ProjectWait = "review"
+	// ProjectWaitDependency: an issue that is not merged yet (BehindIID).
+	ProjectWaitDependency ProjectWait = "dependency"
 )
 
-// StateWait is the first thing in the way. Until only when known.
+// StateWait is the first thing in the way. Until only when known. BehindIID is
+// what comes first: a milestone for the kind milestone, an issue for the kind
+// dependency. The kind suspended has an issue when only its task is suspended.
 type StateWait struct {
 	Kind         ProjectWait `json:"kind"`
 	IssueIID     int64       `json:"issueIID,omitempty"`
@@ -155,17 +170,22 @@ func stateNeeds(items []InboxItem) map[string]*StateNeeds {
 	for i := range items {
 		it := &items[i]
 		key := it.Namespace + "/" + it.Project
-		n := out[key]
-		if n == nil {
-			n = &StateNeeds{}
-			out[key] = n
-		}
-		n.Count++
-		if n.Count == 1 || cmp.Or(compareTimes(it.At, n.Since, -1), cmp.Compare(it.IssueIID, n.IssueIID), cmp.Compare(it.MilestoneIID, n.MilestoneIID)) < 0 {
-			n.IssueIID, n.MilestoneIID, n.Since = it.IssueIID, it.MilestoneIID, it.At
-		}
+		countNeed(out, key, it)
 	}
 	return out
+}
+
+// countNeed counts it in the needs of key.
+func countNeed[K comparable](out map[K]*StateNeeds, key K, it *InboxItem) {
+	n := out[key]
+	if n == nil {
+		n = &StateNeeds{}
+		out[key] = n
+	}
+	n.Count++
+	if n.Count == 1 || cmp.Or(compareTimes(it.At, n.Since, -1), cmp.Compare(it.IssueIID, n.IssueIID), cmp.Compare(it.MilestoneIID, n.MilestoneIID)) < 0 {
+		n.IssueIID, n.MilestoneIID, n.Since = it.IssueIID, it.MilestoneIID, it.At
+	}
 }
 
 // stateOf is the state of p from its tasks alone.
@@ -177,9 +197,17 @@ func stateOf(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Projec
 // projectState is what goes on in p at now, from its tasks and what of them
 // waits for an owner (nil: nothing).
 func projectState(p *aiv1.AgentProject, tasks []aiv1.AgentTask, needs *StateNeeds, now time.Time) ProjectState {
-	s := ProjectState{State: ProjectIdle, Needs: needs, Milestone: runningMilestone(p, tasks)}
-	for i := range tasks {
-		t := &tasks[i]
+	s := scopeState(p, tasks, tasks, needs, now)
+	s.Milestone = runningMilestone(p, tasks)
+	return s
+}
+
+// scopeState is what goes on in scope, some of the tasks of p or all of them:
+// the rules of a project and of one milestone. It leaves Milestone out.
+func scopeState(p *aiv1.AgentProject, tasks, scope []aiv1.AgentTask, needs *StateNeeds, now time.Time) ProjectState {
+	s := ProjectState{State: ProjectIdle, Needs: needs}
+	for i := range scope {
+		t := &scope[i]
 		if t.Spec.Type != aiv1.TaskTypeImplement && t.Spec.Type != aiv1.TaskTypeSpec || !runInProgress(p, t, now) {
 			continue
 		}
@@ -188,10 +216,8 @@ func projectState(p *aiv1.AgentProject, tasks []aiv1.AgentTask, needs *StateNeed
 		if s.Run == nil || compareRuns(&r, s.Run) < 0 {
 			s.Run = &r
 		}
-		if a := t.Status.Run.Activity; r.State == RunWorking && a.InTool() && (s.NextSlow == nil || cmp.Or(a.Since.Compare(*s.NextSlow.Since), cmp.Compare(t.Name, s.NextSlow.Task)) < 0) {
-			slow := r
-			slow.State, slow.Since, slow.Command = RunSlow, optTime(a.Since.Time), true
-			s.NextSlow = &slow
+		if slow := slowRun(t, r); slow != nil && (s.NextSlow == nil || cmp.Or(slow.Since.Compare(*s.NextSlow.Since), cmp.Compare(t.Name, s.NextSlow.Task)) < 0) {
+			s.NextSlow = slow
 		}
 	}
 	if s.Run != nil && s.Run.State != RunWorking {
@@ -203,11 +229,22 @@ func projectState(p *aiv1.AgentProject, tasks []aiv1.AgentTask, needs *StateNeed
 	case s.Run != nil:
 		s.State = ProjectStateKind(s.Run.State)
 	default:
-		if s.Wait = projectWait(p, tasks, now); s.Wait != nil {
+		if s.Wait = projectWait(p, scope, now); s.Wait != nil {
 			s.State = ProjectWaiting
 		}
 	}
 	return s
+}
+
+// slowRun is the working run r of t once its tool call is slow; nil when r
+// does not work or runs no tool call.
+func slowRun(t *aiv1.AgentTask, r StateRun) *StateRun {
+	a := t.Status.Run.Activity
+	if r.State != RunWorking || !a.InTool() {
+		return nil
+	}
+	r.State, r.Since, r.Command = RunSlow, optTime(a.Since.Time), true
+	return &r
 }
 
 // runInProgress reports whether a run of t is in progress: its pod runs or
@@ -244,6 +281,9 @@ func stateRun(p *aiv1.AgentProject, tasks []aiv1.AgentTask, t *aiv1.AgentTask, n
 	}
 	if a := run.Activity; a != nil && a.ProgressAt != nil {
 		r.ProgressAt = optTime(a.ProgressAt.Time)
+	}
+	if r.Step = run.CurrentStep; r.Step != "" && run.CurrentStepSince != nil {
+		r.StepSince = optTime(run.CurrentStepSince.Time)
 	}
 	stall := meta.FindStatusCondition(t.Status.Conditions, aiv1.ConditionStalled)
 	switch a := run.Activity; {
@@ -396,6 +436,20 @@ func projectWork(t *aiv1.AgentTask) bool {
 // first; without a pending run and unless CI is what the project waits for
 // (ci), the project's own limit that the next issue will run into.
 func limitWait(p *aiv1.AgentProject, tasks []aiv1.AgentTask, ci bool, now time.Time) *StateWait {
+	first := pendingLimit(p, tasks, now)
+	if first != nil || ci {
+		return first
+	}
+	next := nextItem(tasks)
+	if next == nil {
+		return nil
+	}
+	return nextLimit(p, tasks, next, now)
+}
+
+// pendingLimit is the limit that holds a pending run back, the one that ends
+// first, else a used budget.
+func pendingLimit(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) *StateWait {
 	var first, budget *StateWait
 	for i := range tasks {
 		t := &tasks[i]
@@ -423,13 +477,12 @@ func limitWait(p *aiv1.AgentProject, tasks []aiv1.AgentTask, ci bool, now time.T
 			first = w
 		}
 	}
-	if first = cmp.Or(first, budget); first != nil || ci {
-		return first
-	}
-	next := nextItem(tasks)
-	if next == nil {
-		return nil
-	}
+	return cmp.Or(first, budget)
+}
+
+// nextLimit is the limit of the project that next, an issue of tasks, will run
+// into; nil without one.
+func nextLimit(p *aiv1.AgentProject, tasks []aiv1.AgentTask, next *WorkingNext, now time.Time) *StateWait {
 	w := &StateWait{Kind: ProjectWaitUsageLimit, IssueIID: next.IssueIID, MilestoneIID: next.MilestoneIID}
 	if c, ok := p.Status.UsageCapHold(now); ok {
 		w.Until = optTime(c.Until.Time)
@@ -529,18 +582,23 @@ func holdWait(tasks []aiv1.AgentTask) (first *StateWait) {
 			if it.Hold == nil || it.State != aiv1.AutopilotItemActive {
 				continue
 			}
-			w := waitOf(ProjectWaitHold, t)
-			w.IssueIID = it.IID
-			if it.Hold.Kind == aiv1.PauseBudget {
-				w.Kind = ProjectWaitBudget
-			}
-			if !it.Hold.Since.IsZero() {
-				w.Since = optTime(it.Hold.Since.Time)
-			}
-			first = longest(first, w)
+			first = longest(first, holdOf(t, &it))
 		}
 	}
 	return first
+}
+
+// holdOf is the wait of the held item it of t, a spec or Queue task.
+func holdOf(t *aiv1.AgentTask, it *aiv1.AutopilotItem) *StateWait {
+	w := waitOf(ProjectWaitHold, t)
+	w.IssueIID = it.IID
+	if it.Hold.Kind == aiv1.PauseBudget {
+		w.Kind = ProjectWaitBudget
+	}
+	if !it.Hold.Since.IsZero() {
+		w.Since = optTime(it.Hold.Since.Time)
+	}
+	return w
 }
 
 // slotWait is the run that waits longest for a slot or room on a node.

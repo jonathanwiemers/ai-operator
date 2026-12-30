@@ -4,8 +4,9 @@
 // EventSource, so a check can send a change. The route checks (overflow, axe,
 // CSP) of /map are in e2e/desk-routes.spec.ts. Run with npm run e2e.
 import { expect, test, type Page } from '@playwright/test'
-import type { MapCard } from '../src/generated/views'
-import { a11yViolations, widths } from './desk'
+import type { MapCard, MapSnapshot, StateRun } from '../src/generated/views'
+import { a11yViolations, toneOf, widths } from './desk'
+import { ago } from './fixtures/clock'
 import { agentCard, bigMap, busyMap, map, quietMap } from './fixtures/map'
 import { journeyAt } from './journey'
 import { at, card, change, covers, open, still } from './live-map'
@@ -96,6 +97,66 @@ for (const size of widths) {
 }
 
 const desktop = widths[2]!
+
+// withRun is the map with the agent's run and its issue in state r.
+const withRun = (r: Partial<StateRun> & Pick<StateRun, 'state'>): MapSnapshot => {
+  const run: StateRun = { issueIID: 282, milestoneIID: 14, task: agentCard.agentInfo!.task!, ...r }
+  return {
+    ...map,
+    cards: map.cards.map((c) => {
+      if (c.id === agentCard.id) return { ...c, state: r.state === 'working' ? 'running' : r.state, agentInfo: { ...c.agentInfo!, run, activity: undefined } }
+      if (c.id === `${m14}/i282`) return { ...c, state: r.state === 'working' ? 'running' : r.state, issueInfo: { ...c.issueInfo!, work: { state: r.state, runs: 1, run } } }
+      return c
+    }),
+  }
+}
+const runs = [
+  { run: { state: 'working' as const, since: ago(12), step: '3 run implementer', progressAt: ago(1 / 3) }, word: 'Working', tone: 'progress', line: 'For 12m · implementing · active 20s ago' },
+  { run: { state: 'slow' as const, since: ago(12), command: true, progressAt: ago(1 / 3) }, word: 'Slow', tone: 'progress', line: 'One command for 12m · active 20s ago' },
+  { run: { state: 'overdue' as const, since: ago(16), command: true, action: 'looks' as const }, word: 'Overdue', tone: 'danger', line: 'One command for 16m · the pilot looks at it' },
+]
+for (const { run, word, tone, line } of runs) {
+  test(`an agent and its issue are ${word}, on the map and in the list`, async ({ page, baseURL }) => {
+    const snapshot = withRun(run)
+    await open(page, baseURL, `/map?at=${agentCard.id}`, desktop, snapshot)
+    await covers(page, agentCard.id)
+    await expect(card(page, agentCard.id)).toContainText(line)
+    // The arcs say that it works; any other state is a word too.
+    if (word !== 'Working') await expect(card(page, agentCard.id).getByText(word, { exact: true })).toHaveCSS('color', await toneOf(page, tone))
+    await expect(card(page, agentCard.id).locator('[data-map-ring]')).toHaveCSS('color', await toneOf(page, tone))
+    await expect(card(page, agentCard.id).locator('[data-map-link]')).toHaveAttribute('aria-label', new RegExp(`, ${word}$`))
+    await page.goto('/map?view=list')
+    for (const id of [agentCard.id, `${m14}/i282`]) {
+      const row = page.locator(`[data-map-row="${id}"]`)
+      await expect(row).toContainText(line)
+      await expect(row.getByText(word, { exact: true })).toHaveCSS('color', await toneOf(page, tone))
+    }
+  })
+}
+
+test('a project that needs you is orange with the word, on the map and in the list', async ({ page, baseURL }) => {
+  const id = 'team-a/shop'
+  const snapshot: MapSnapshot = {
+    ...map,
+    cards: map.cards.map((c) => (c.id === id ? { ...c, state: 'needsYou', projectInfo: { ...c.projectInfo!, state: { state: 'needsYou', needs: { count: 1, issueIID: 281, since: ago(45) } } } } : c)),
+  }
+  await open(page, baseURL, '/map', desktop, snapshot)
+  await expect(card(page, id).locator('[data-map-link]')).toHaveAttribute('aria-label', /, Needs you$/)
+  await expect(card(page, id).locator('article')).toHaveCSS('background-color', await page.evaluate(() => {
+    const el = document.body.appendChild(document.createElement('span'))
+    el.style.color = 'var(--accent-2)'
+    return getComputedStyle(el).color
+  }))
+  // The word replaces its dot; the milestone around the question keeps one.
+  await expect(card(page, id).locator('[data-map-marked]')).toHaveCount(0)
+  await expect(card(page, m14).locator('[data-map-marked]')).toHaveCount(1)
+  // Still one thing to visit.
+  await expect(page.getByRole('button', { name: '1 needs you' })).toBeVisible()
+  await page.goto('/map?view=list')
+  const row = page.locator(`[data-map-row="${id}"]`)
+  await expect(row.getByText('Needs you', { exact: true }).first()).toHaveCSS('color', await toneOf(page, 'warning'))
+  await expect(row).toContainText('Needs you: 1 · #281 for 45m')
+})
 
 test('the run in view ends: the map goes to its milestone when nothing else is left to see', async ({ page, baseURL }) => {
   await open(page, baseURL, `/map?at=${agentCard.id}`, desktop)

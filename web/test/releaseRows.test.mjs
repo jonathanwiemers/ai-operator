@@ -54,7 +54,7 @@ test('releaseHeadline: planned after #N, running, the version once done', () => 
 test('release tones, labels and muted rows', () => {
   assert.equal(releaseTone('Released'), 'success')
   assert.equal(releaseTone('Running'), 'progress')
-  assert.equal(releaseTone('Failed'), 'warning')
+  assert.equal(releaseTone('Failed'), 'danger')
   assert.equal(releaseTone('Dropped'), 'muted')
   assert.equal(releaseStateLabel('AlreadyReleased'), 'already released')
   assert.equal(releaseStateLabel('Planned'), 'planned')

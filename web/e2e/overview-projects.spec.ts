@@ -154,9 +154,9 @@ for (const width of [1280, 390]) {
     await expect(building.getByRole('progressbar', { name: '3 of 7 merged' })).toBeVisible()
     const issues = building.locator('[data-card-issue]')
     await expect(issues).toHaveCount(2)
-    await expect(issues.nth(0)).toHaveText(/^#277 Guest checkout: keep the cart after the address step · 3 run implementer · active 2\ds ago$/)
+    await expect(issues.nth(0)).toHaveText(/^#277 Guest checkout: keep the cart after the address step · Working for 20m · implementing · active 2\ds ago$/)
     await expect(issues.nth(0)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-277')
-    await expect(issues.nth(1)).toHaveText(/^#283 Guest checkout: confirmation mail · 2 review · for 9m$/)
+    await expect(issues.nth(1)).toHaveText(/^#283 Guest checkout: confirmation mail · Slow: one command for 12m$/)
     await expect(issues.nth(1)).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-283')
 
     // Running loose issues: the group's title opens the Loose issues tab (R7).

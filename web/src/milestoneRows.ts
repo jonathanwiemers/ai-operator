@@ -52,11 +52,12 @@ export function leftoversLabel(row: Pick<MilestoneRow, 'followUpsOpen'>): string
 
 // milestoneStatus is a milestone's one status, the eyebrow of its page
 // (decision 4: no badge row repeats it): its state ("Paused"), named for the
-// autopilot while one drives it ("Autopilot paused").
-export function milestoneStatus(m: { state: MilestoneState; autopilot?: { phase: string } }): { label: string; tone: Tone } {
+// autopilot while one drives it ("Autopilot paused"). A pause is grey unless
+// it waits for an owner: inInbox.
+export function milestoneStatus(m: { state: MilestoneState; autopilot?: { phase: string } }, inInbox = false): { label: string; tone: Tone } {
   const auto = !!m.autopilot && m.autopilot.phase !== 'Off'
   const label = auto ? `Autopilot ${m.state}` : m.state.charAt(0).toUpperCase() + m.state.slice(1)
-  return { label, tone: stateTone(m.state) }
+  return { label, tone: inInbox && m.state === 'paused' ? 'warning' : stateTone(m.state) }
 }
 
 // stateTone is the state's tone.
@@ -64,8 +65,6 @@ export function stateTone(s: MilestoneState): Tone {
   switch (s) {
     case 'running':
       return 'progress'
-    case 'paused':
-      return 'warning'
     case 'done':
       return 'success'
     default:

@@ -1253,6 +1253,11 @@ export interface LooseItem {
    * Doing is set for an active item.
    */
   doing?: LooseDoing;
+  /**
+   * Work is what goes on in the issue; absent for a finished one and one that
+   * has not started.
+   */
+  work?: WorkState;
 }
 /**
  * LooseOpen is GET .../loose-issues/open: the open issues without a milestone
@@ -1411,8 +1416,8 @@ export const MapKindQueue = "queue";
 export type MapKind = typeof MapKindProject | typeof MapKindMilestone | typeof MapKindIssue | typeof MapKindRelease | typeof MapKindMergeRequest | typeof MapKindAgent | typeof MapKindPipeline | typeof MapKindPlan | typeof MapKindQueue;
 /**
  * MapState is how a card stands, the same few states for every kind: the web
- * colours a card by it. Needs is not one of them, since a card that needs an
- * owner can run on.
+ * colours a card by it. Issues and projects can be needsYou. The other kinds
+ * keep their own state then, since such a card can run on: its Needs say it.
  */
 export const MapStateRunning = "running";
 /**
@@ -1431,7 +1436,11 @@ export const MapStateDone = "done";
  * MapStateIdle: nothing to do.
  */
 export const MapStateIdle = "idle";
-export type MapState = typeof MapStateRunning | typeof MapStateSlow | typeof MapStateOverdue | typeof MapStateWaiting | typeof MapStatePaused | typeof MapStateFailed | typeof MapStateDone | typeof MapStateIdle;
+/**
+ * MapStateNeedsYou: an issue or a project with something in the Inbox.
+ */
+export const MapStateNeedsYou = "needsYou";
+export type MapState = typeof MapStateRunning | typeof MapStateSlow | typeof MapStateOverdue | typeof MapStateWaiting | typeof MapStatePaused | typeof MapStateFailed | typeof MapStateDone | typeof MapStateIdle | typeof MapStateNeedsYou;
 /**
  * MapCard is one card. ID is stable and starts with namespace/project; Parent
  * is the card it is shown in or next to, empty for a project. Exactly the
@@ -1482,6 +1491,10 @@ export interface MapMilestoneInfo {
   position?: number /* int */;
   pausedReason?: string;
   pausedSince?: string;
+  /**
+   * Work is what goes on in it; absent when nothing does.
+   */
+  work?: WorkState;
 }
 /**
  * MapIssueInfo is an issue. Stage is its implement task's, empty without one;
@@ -1499,6 +1512,11 @@ export interface MapIssueInfo {
    */
   mergeRequestIID?: number /* int64 */;
   mergedAt?: string;
+  /**
+   * Work is what goes on in it; absent for a finished issue and one that has
+   * not started.
+   */
+  work?: WorkState;
 }
 /**
  * MapReleaseInfo is a release decision. Why and Reason are untrusted text.
@@ -2140,6 +2158,10 @@ export interface MilestoneView extends Cost {
   stored?: boolean;
   spec: Task;
   /**
+   * Work is what goes on in the milestone; absent when nothing does.
+   */
+  work?: WorkState;
+  /**
    * Issues are the milestone's issues in plan order, then the autopilot's
    * items the plan lacks, as the snapshot holds them.
    */
@@ -2229,6 +2251,11 @@ export interface MilestoneIssueRow extends Deferral {
    * State is merged and the time was recorded.
    */
   mergedAt?: string;
+  /**
+   * Work is what goes on in the issue; absent for a finished one, one that
+   * has not started, and in a stored milestone.
+   */
+  work?: WorkState;
 }
 /**
  * Deferral is why a pending run waits (usage or GitLab limit) and until when.
@@ -2432,6 +2459,10 @@ export interface QueueItem extends Deferral {
    * hold (ciGreenSinceHold).
    */
   ciGreenSinceHold?: boolean;
+  /**
+   * Work is what goes on in the issue, as in its MilestoneIssueRow.
+   */
+  work?: WorkState;
 }
 /**
  * TrackingIssueRef is the milestone's tracking issue, its chat.
@@ -2649,6 +2680,10 @@ export interface WorkingNext {
   issueIID: number /* int64 */;
   title: string;
   milestoneIID?: number /* int64 */;
+  /**
+   * Work is what goes on in the issue, set in WorkingNow.CIWaits only.
+   */
+  work?: WorkState;
 }
 /**
  * HeldItem is an issue of a running autopilot that a hold keeps back, with
@@ -2659,6 +2694,10 @@ export interface HeldItem {
   title?: string;
   milestoneIID: number /* int64 */;
   reason?: string;
+  /**
+   * Work is what goes on in the issue.
+   */
+  work?: WorkState;
 }
 /**
  * OverviewMilestone is a milestone of the project queue: the one that runs,
@@ -2694,6 +2733,10 @@ export interface WorkingNow {
   progressAt?: string;
   restarts?: number /* int32 */;
   ci?: aiv1.CIState;
+  /**
+   * Work is what goes on in the issue, absent without one.
+   */
+  work?: WorkState;
   next?: WorkingNext;
   finishing?: number /* int */;
   held?: HeldItem[];
@@ -3238,8 +3281,8 @@ export interface ProjectState {
   milestone?: StateMilestone;
 }
 /**
- * StateNeeds counts the project's Inbox items of its tasks, and names the one
- * that waits longest.
+ * StateNeeds counts the Inbox items of a project, a milestone or an issue, and
+ * names the one that waits longest.
  */
 export interface StateNeeds {
   count: number /* int */;
@@ -3299,6 +3342,12 @@ export interface StateRun {
    * ProgressAt is the last sign of progress, absent when not known.
    */
   progressAt?: string;
+  /**
+   * Step is the run's current step, such as "9 run implementer", and
+   * StepSince its start; both absent when not known.
+   */
+  step?: string;
+  stepSince?: string;
   action?: 'looks' | 'again' | 'restarts' | 'left' | 'restart';
   looksAt?: string;
 }
@@ -3331,9 +3380,23 @@ export const ProjectWaitMilestone = "milestone";
  * ProjectWaitOperator: the operator's next check, between two steps.
  */
 export const ProjectWaitOperator = "operator";
-export type ProjectWait = typeof ProjectWaitUsageLimit | typeof ProjectWaitGitLabLimit | typeof ProjectWaitBudget | typeof ProjectWaitRetry | typeof ProjectWaitSuspended | typeof ProjectWaitPause | typeof ProjectWaitCI | typeof ProjectWaitHold | typeof ProjectWaitSlot | typeof ProjectWaitMilestone | typeof ProjectWaitOperator;
 /**
- * StateWait is the first thing in the way. Until only when known.
+ * ProjectWaitMerge: ready, it waits for its turn to merge, or is rebased.
+ */
+export const ProjectWaitMerge = "merge";
+/**
+ * ProjectWaitReview: its merge request waits for the review.
+ */
+export const ProjectWaitReview = "review";
+/**
+ * ProjectWaitDependency: an issue that is not merged yet (BehindIID).
+ */
+export const ProjectWaitDependency = "dependency";
+export type ProjectWait = typeof ProjectWaitUsageLimit | typeof ProjectWaitGitLabLimit | typeof ProjectWaitBudget | typeof ProjectWaitRetry | typeof ProjectWaitSuspended | typeof ProjectWaitPause | typeof ProjectWaitCI | typeof ProjectWaitHold | typeof ProjectWaitSlot | typeof ProjectWaitMilestone | typeof ProjectWaitOperator | typeof ProjectWaitMerge | typeof ProjectWaitReview | typeof ProjectWaitDependency;
+/**
+ * StateWait is the first thing in the way. Until only when known. BehindIID is
+ * what comes first: a milestone for the kind milestone, an issue for the kind
+ * dependency. The kind suspended has an issue when only its task is suspended.
  */
 export interface StateWait {
   kind: ProjectWait;
@@ -3530,6 +3593,10 @@ export interface QueueEntry extends Cost {
   pausedReason?: string;
   done: number /* int */;
   total: number /* int */;
+  /**
+   * Work is what goes on in the milestone; absent when nothing does.
+   */
+  work?: WorkState;
 }
 
 //////////
@@ -4335,6 +4402,10 @@ export interface Milestone extends Cost {
    * Tasks are the implement tasks, by issue IID.
    */
   tasks: Task[];
+  /**
+   * Work is what goes on in the milestone; absent when nothing does.
+   */
+  work?: WorkState;
 }
 /**
  * TaskResponse is GET .../tasks/{task}. prompts: the agent's questions
@@ -4433,4 +4504,77 @@ export interface Task {
    * green since the hold (ciGreenSinceHold); the CI card shows it.
    */
   ciGreenSinceHold?: boolean;
+  /**
+   * Work is what goes on in the issue of an Implement task; absent for a
+   * finished one and one that has not started. A pilot has it only while
+   * something of it is in the Inbox.
+   */
+  work?: WorkState;
+}
+
+//////////
+// source: work_state.go
+
+/**
+ * WorkStateKind is what goes on in an issue or a milestone. When several
+ * apply, the first one in this order wins.
+ */
+export type WorkStateKind = string;
+export const WorkNeedsYou: WorkStateKind = "needsYou";
+export const WorkOverdue: WorkStateKind = "overdue";
+export const WorkSlow: WorkStateKind = "slow";
+export const WorkWorking: WorkStateKind = "working";
+export const WorkWaiting: WorkStateKind = "waiting";
+/**
+ * WorkFailed: of an issue only. Nothing runs or waits, and its last run
+ * left a problem that is not in the Inbox.
+ */
+export const WorkFailed: WorkStateKind = "failed";
+/**
+ * WorkState says what goes on in one issue or one milestone, as data like
+ * ProjectState. It has times and never ages, and names no command.
+ */
+export interface WorkState {
+  state: 'needsYou' | 'overdue' | 'slow' | 'working' | 'waiting' | 'failed';
+  /**
+   * Needs is what waits for an owner, set with needsYou only.
+   */
+  needs?: StateNeeds;
+  /**
+   * Runs, Run and NextSlow are as in ProjectState. Run also with needsYou.
+   */
+  runs?: number /* int */;
+  run?: StateRun;
+  nextSlow?: StateRun;
+  /**
+   * Wait is what is in the way, set with waiting only.
+   */
+  wait?: StateWait;
+  /**
+   * Failed is set with failed only.
+   */
+  failed?: WorkFailure;
+}
+/**
+ * WorkFailureKind is how an issue failed.
+ */
+export type WorkFailureKind = string;
+/**
+ * WorkFailureRun: the last run failed.
+ */
+export const WorkFailureRun: WorkFailureKind = "run";
+/**
+ * WorkFailureBlocked: the task hit a safety limit.
+ */
+export const WorkFailureBlocked: WorkFailureKind = "blocked";
+/**
+ * WorkFailureProblem: the last run ended with an open problem.
+ */
+export const WorkFailureProblem: WorkFailureKind = "problem";
+/**
+ * WorkFailure is the failure of an issue. Since is the end of its last run.
+ */
+export interface WorkFailure {
+  kind: 'run' | 'blocked' | 'problem';
+  since?: string;
 }
