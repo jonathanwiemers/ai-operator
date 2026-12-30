@@ -2050,7 +2050,15 @@ its own chunk, header *New plan*) loads `GET /api/v1/plans` and offers a
 empty groups are left out and a project shows once. `?project=` preselects
 an offered project and is ignored otherwise. The message is a `UTextarea`
 (required, capped at 16384 characters with a counter), the title a
-`UInput`. *Start plan* calls `createPlan(namespace, name, {title,
+`UInput`. *Area* is a `USelectMenu` of *General* and the areas of the
+picked project (`GET …/plans/areas`, loaded on every pick; only the answer
+for the project still picked counts). A missing areas file shows a hint in
+the field's help; a `UAlert` in the `warning` tone below the field
+(`data-plan-area-alert`) says which entries break a rule, why the file could
+not be read, or why the request failed. `planAreas.ts` builds its lines, at
+most 10 and then *and N more*, as plain text (node tests in
+`test/planAreas.test.mjs`, browser checks in `e2e/desk-plan-area.spec.ts`).
+It never blocks *Start plan*. *Start plan* calls `createPlan(namespace, name, {title,
 message})` and pushes the `plans` route of the new plan; a 400 shows on
 its field, other errors in a `UAlert`. With nothing offered, a `UEmpty`
 says you may not start plans in any project. *Delete* on

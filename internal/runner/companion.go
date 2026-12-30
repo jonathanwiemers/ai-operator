@@ -29,6 +29,8 @@ type companionTree struct {
 	mirror *Mirror
 	// base is the companion project's default branch.
 	base string
+	// hasAreas is whether base has an areas file.
+	hasAreas bool
 	// head is the companion branch head this run imported into the
 	// mirror, "" before the first import; checked is the last head
 	// checkCompanion passed.
@@ -146,6 +148,7 @@ func (r *Runner) syncCompanion(ctx context.Context, c *companionTree) error {
 	} else {
 		result += fmt.Sprintf(", %s is new", c.spec.Branch)
 	}
+	c.hasAreas = c.mirror.HasAreasFile(ctx, c.base)
 	s.done(result, kv...)
 	// Hand the companion checkout the commits of the companion mirror it
 	// lacks and check out the companion branch.
@@ -320,18 +323,22 @@ func oneCompanionPrompt(c *companionTree) string {
 	return b.String()
 }
 
-// companionRules writes a companion's allowed paths and what fails the run;
-// unpushed names the repositories left unpushed then.
+// companionRules writes a companion's allowed paths, what fails the run and
+// the rules of its areas file; unpushed names the repositories left unpushed
+// then.
 func companionRules(b *strings.Builder, c *companionTree, unpushed string) {
 	if len(c.spec.Paths) == 0 {
 		fmt.Fprintf(b, "Allowed paths: %s.\n\n", companionWholeTreeText)
 		fmt.Fprintf(b, "A change to CI configuration (`.gitlab-ci.yml`, `.gitlab/`) or `.gitmodules`, one that adds a symlink or a submodule, "+
 			"a merge commit, or more than 1 MiB of new files fails the run, and %s is pushed.\n\n", unpushed)
-		return
+	} else {
+		fmt.Fprintf(b, "Allowed paths (gitignore-style): %s\n\n", inlineCodeList(c.spec.Paths))
+		fmt.Fprintf(b, "Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), "+
+			"or one that adds a symlink or a submodule fails the run, and %s is pushed.\n\n", unpushed)
 	}
-	fmt.Fprintf(b, "Allowed paths (gitignore-style): %s\n\n", inlineCodeList(c.spec.Paths))
-	fmt.Fprintf(b, "Change only files under these paths. A change outside them, to CI configuration (`.gitlab-ci.yml`, `.gitlab/`), "+
-		"or one that adds a symlink or a submodule fails the run, and %s is pushed.\n\n", unpushed)
+	if c.hasAreas {
+		b.WriteString(areasNote(c.base) + "\n\n")
+	}
 }
 
 // withCompanionPrompt puts the companion section at the head of the

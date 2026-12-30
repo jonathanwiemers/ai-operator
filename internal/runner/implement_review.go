@@ -16,79 +16,59 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// reviewLoop has read-only reviewers see the diff; blocking findings go back
-// to the (resumed) implementer, bounded by maxIterations.
+// reviewLoop has read-only reviewers see the diff and checks a changed areas
+// file; blocking findings go back to the (resumed) implementer, bounded by
+// maxIterations.
 func (run *implementRun) reviewLoop(ctx context.Context) error {
 	r, st, out, answer, role, issue := run.r, run.state, run.out, &run.answer, run.role, run.issue
 	review := run.spec.Agents.Review
 	// CI fix runs skip the reviewers: the change is reviewed with the next
 	// regular run, and CI itself is the check here. On autopilot nobody
-	// reviews before the merge, so CI fixes are reviewed as well.
-	for iter := 0; len(review.Reviewers) > 0 && answer.Status != "needs_input" && (!run.ciFix || run.task.Spec.Autopilot); iter++ {
-		s := r.step(ctx, fmt.Sprintf("review round %d", iter+1), "reviewers", review.Reviewers)
-		// A budget stop ends the run here, not as reviewer errors.
-		if err := r.budgetStop(ctx); err != nil {
-			return s.fail(err)
+	// reviews before the merge, so CI fixes are reviewed as well. Without
+	// reviewers a round is the check of the areas file only.
+	reviewing := len(review.Reviewers) > 0 && (!run.ciFix || run.task.Spec.Autopilot)
+	for iter := 0; answer.Status != "needs_input"; iter++ {
+		var findings []Finding
+		if reviewing {
+			var changed bool
+			var err error
+			if findings, changed, err = run.reviewRound(ctx, iter); err != nil {
+				return err
+			}
+			if !changed {
+				// Nothing is left of the change, the areas file included.
+				run.remaining, out.AreaFindings = withoutAreas(run.remaining), 0
+				break
+			}
 		}
-		in, err := run.reviewInput(ctx)
+		areas, err := run.checkAreas(ctx)
 		if err != nil {
-			return s.fail(err)
+			return err
 		}
-		if strings.TrimSpace(in.diff) == "" && len(in.companions) == 0 {
-			out.Reviewed, out.BlockingFindings, out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds = true, 0, 0, false, nil
-			s.done("no changes to review")
-			break
-		}
-		summary := diffSummary(in.stat)
-		if len(in.companions) == 1 {
-			summary = fmt.Sprintf("%s; companion: %s", cmp.Or(summary, "no home changes"), diffSummary(in.companions[0].stat))
-		} else if len(in.companions) > 1 {
-			summary = cmp.Or(summary, "no home changes")
-			for _, c := range in.companions {
-				summary += fmt.Sprintf("; companion %s: %s", c.project, diffSummary(c.stat))
-			}
-		}
-		findings, cost, errs, kinds := r.review(ctx, review, issue, planDecisionsText(run.issueNotes, run.botID), in, run.ownersRules)
-		out.CostUSD += cost
-		r.recordFindings(ctx, findings)
-		run.reviewNotes = errs
-		transient := 0
-		for _, k := range kinds {
-			if k.Kind == aiv1.ReviewErrorTransient {
-				transient++
-			}
-		}
-		out.Reviewed, out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds = true, int32(len(errs)), len(errs) > 0 && transient == len(errs), kinds // #nosec G115 -- at most one error per configured reviewer
-		run.reviewedLast = true
-		// Reviewers are read-only; discard anything they touched anyway.
-		if err := r.Agent.Reset(ctx, homeTree); err != nil {
-			return s.fail(err)
-		}
-		for _, c := range run.companions {
-			// Only a tree the reviewers saw counts as reviewed: every
-			// changed tree is in the input, a tree without a change is not.
-			c.reviewed = in.reviews(c.spec.Project)
-			if !c.reviewed {
-				continue
-			}
-			if err := r.Agent.Reset(ctx, c.slug); err != nil {
-				return s.fail(err)
-			}
-		}
+		run.remaining = append(findings, areas...)
 		var blocking []Finding
-		for _, f := range findings {
+		for _, f := range run.remaining {
 			if f.Blocking() {
 				blocking = append(blocking, f)
 			}
 		}
-		s.done(fmt.Sprintf("%s; %d findings, %d blocking, $%.2f", summary, len(findings), len(blocking), cost),
-			"diff", summary, "findings", len(findings), "blocking", len(blocking), "reviewerErrors", len(errs), "costUSD", cost)
-		run.remaining = findings
-		out.BlockingFindings = int32(len(blocking)) // #nosec G115 -- the length of an in-memory slice parsed from the reviewers' bounded answers, far below 2^31
+		out.AreaFindings = int32(len(areas)) // #nosec G115 -- at most maxAreaFindings per tree
+		if reviewing {
+			out.BlockingFindings = int32(len(blocking)) // #nosec G115 -- the length of an in-memory slice parsed from the reviewers' bounded answers, far below 2^31
+		} else {
+			// No review: Reviewed would vouch for a head no reviewer saw.
+			out.AreasChecked, out.ReviewSkipped = true, len(review.Reviewers) > 0
+		}
 		if len(blocking) == 0 || iter >= int(*review.MaxIterations) {
 			break
 		}
-		s = r.step(ctx, fmt.Sprintf("fix round %d", iter+1), "blocking", len(blocking))
+		if !reviewing {
+			// reviewRound does this in a round with reviewers.
+			if err := r.budgetStop(ctx); err != nil {
+				return err
+			}
+		}
+		s := r.step(ctx, fmt.Sprintf("fix round %d", iter+1), "blocking", len(blocking))
 		fix := run.inv
 		fix.Kind = aiv1.CallKindFix
 		fix.Resume = run.res.SessionID
@@ -139,6 +119,71 @@ func (run *implementRun) reviewLoop(ctx context.Context) error {
 		run.reviewedLast = false
 	}
 	return nil
+}
+
+// reviewRound runs the reviewers on the change and returns their findings.
+// changed is false when there is nothing to review.
+func (run *implementRun) reviewRound(ctx context.Context, iter int) (findings []Finding, changed bool, err error) {
+	r, out, issue, review := run.r, run.out, run.issue, run.spec.Agents.Review
+	s := r.step(ctx, fmt.Sprintf("review round %d", iter+1), "reviewers", review.Reviewers)
+	// A budget stop ends the run here, not as reviewer errors.
+	if err := r.budgetStop(ctx); err != nil {
+		return nil, false, s.fail(err)
+	}
+	in, err := run.reviewInput(ctx)
+	if err != nil {
+		return nil, false, s.fail(err)
+	}
+	if strings.TrimSpace(in.diff) == "" && len(in.companions) == 0 {
+		out.Reviewed, out.BlockingFindings, out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds = true, 0, 0, false, nil
+		s.done("no changes to review")
+		return nil, false, nil
+	}
+	summary := diffSummary(in.stat)
+	if len(in.companions) == 1 {
+		summary = fmt.Sprintf("%s; companion: %s", cmp.Or(summary, "no home changes"), diffSummary(in.companions[0].stat))
+	} else if len(in.companions) > 1 {
+		summary = cmp.Or(summary, "no home changes")
+		for _, c := range in.companions {
+			summary += fmt.Sprintf("; companion %s: %s", c.project, diffSummary(c.stat))
+		}
+	}
+	findings, cost, errs, kinds := r.review(ctx, review, issue, planDecisionsText(run.issueNotes, run.botID), in, run.ownersRules)
+	out.CostUSD += cost
+	r.recordFindings(ctx, findings)
+	run.reviewNotes = errs
+	transient := 0
+	for _, k := range kinds {
+		if k.Kind == aiv1.ReviewErrorTransient {
+			transient++
+		}
+	}
+	out.Reviewed, out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds = true, int32(len(errs)), len(errs) > 0 && transient == len(errs), kinds // #nosec G115 -- at most one error per configured reviewer
+	run.reviewedLast = true
+	// Reviewers are read-only; discard anything they touched anyway.
+	if err := r.Agent.Reset(ctx, homeTree); err != nil {
+		return nil, false, s.fail(err)
+	}
+	for _, c := range run.companions {
+		// Only a tree the reviewers saw counts as reviewed: every
+		// changed tree is in the input, a tree without a change is not.
+		c.reviewed = in.reviews(c.spec.Project)
+		if !c.reviewed {
+			continue
+		}
+		if err := r.Agent.Reset(ctx, c.slug); err != nil {
+			return nil, false, s.fail(err)
+		}
+	}
+	var blocking []Finding
+	for _, f := range findings {
+		if f.Blocking() {
+			blocking = append(blocking, f)
+		}
+	}
+	s.done(fmt.Sprintf("%s; %d findings, %d blocking, $%.2f", summary, len(findings), len(blocking), cost),
+		"diff", summary, "findings", len(findings), "blocking", len(blocking), "reviewerErrors", len(errs), "costUSD", cost)
+	return findings, true, nil
 }
 
 // review runs all configured reviewers in parallel. A reviewer that fails

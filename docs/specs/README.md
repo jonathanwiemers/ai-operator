@@ -121,6 +121,7 @@ git history does; otherwise "no milestone".
 57. [Desk: the Lessons page has one view per job, and every accepted lesson shows whether its problem came back](lessons-results.spec.md) — The views *To decide*, *Results* and *Runs*, a verdict per lesson from how often its own problem came up before and after (by CI job or marked by the weekly run, Fisher's exact test at 1%), an undo issue, and the end of the general metric, with a steering log. Milestone: Desk: the Lessons page has one view per job, and every accepted lesson shows whether its problem came back.
 58. [Desk: the Metrics page in four tabs, with the time it takes to finish](metrics-tabs.spec.md) — *Overview*, *Cost*, *Speed* and *Quality* that load only their own figures, links and ⌘K entries for every section, and the time per 100 merged lines and per milestone over time. Milestone: no milestone (single MR).
 59. [Desk: a live map you zoom into](desk-live-map.spec.md) — One page with every running milestone, agent, pipeline and merge request, which shows more the closer you get, over one event stream; read-only first, then with actions. Milestone: no milestone (single MR).
+60. [Desk: one bad area no longer empties the areas list, and New plan says why](areas-file-problems.spec.md) — The parser keeps the valid areas and lists every broken rule, New plan shows them in a warning, agents are told the limits, and the run checks a changed areas file before it can merge, with a steering log. Milestone: Desk: one bad area no longer empties the areas list, and New plan says why.
 
 ## Research
 

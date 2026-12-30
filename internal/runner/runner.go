@@ -187,6 +187,13 @@ type Outcome struct {
 	ReviewErrorsTransient bool
 	ReviewErrorKinds      []aiv1.ReviewError
 	ReviewedSHA           string
+	// AreasChecked is set when the areas file check ran without reviewers,
+	// which is no review; AreaFindings is what it (or the check next to the
+	// reviewers) left. ReviewSkipped: the project has reviewers, so the last
+	// review's findings still stand.
+	AreasChecked  bool
+	ReviewSkipped bool
+	AreaFindings  int32
 	// NeedsInputCause and NeedsInputURL are set when the run put the issue
 	// into needs-input; the final patch clears them otherwise.
 	NeedsInputCause aiv1.NeedsInputCause
@@ -825,14 +832,26 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		if out.ReviewedFor != "" {
 			s.ReviewedFor = out.ReviewedFor
 		}
-		// Runs without a review (CI fix runs, questions) keep the result of
-		// the last review.
-		if out.Reviewed {
-			s.BlockingFindings = out.BlockingFindings
-			s.ReviewErrors, s.ReviewErrorsTransient, s.ReviewErrorKinds = out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds
-			s.ReviewedSHA = out.ReviewedSHA
-		}
+		out.reviewStatus(s)
 	})
+}
+
+// reviewStatus writes what the review and the check of the areas file left.
+// Runs without a review (CI fix runs, questions) keep the result of the last
+// review.
+func (out *Outcome) reviewStatus(s *aiv1.RunStatus) {
+	switch {
+	case out.Reviewed:
+		s.BlockingFindings = out.BlockingFindings
+		s.ReviewErrors, s.ReviewErrorsTransient, s.ReviewErrorKinds = out.ReviewErrors, out.ReviewErrorsTransient, out.ReviewErrorKinds
+		s.ReviewedSHA = out.ReviewedSHA
+	case out.AreasChecked && out.ReviewSkipped:
+		// A broken areas file holds the merge as well.
+		s.BlockingFindings = max(s.BlockingFindings, out.AreaFindings)
+	case out.AreasChecked:
+		// Without reviewers nothing else counts: a clean check clears it.
+		s.BlockingFindings = out.AreaFindings
+	}
 }
 
 // deferRun postpones the current run request after a usage limit. The run is

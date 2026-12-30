@@ -1,0 +1,67 @@
+# Made up. This input emptied the list of areas: the description of entry 12
+# has more than 200 characters, and that rejected the whole file.
+areas:
+  - name: Front desk
+    description: "Everything about the front desk of the museum."
+    paths:
+      - app/front_desk
+  - name: Ticket shop
+    description: "Everything about the ticket shop of the museum."
+    paths:
+      - app/ticket_shop
+  - name: Seat map
+    description: "Everything about the seat map of the museum."
+    paths:
+      - app/seat_map
+  - name: Opening hours
+    description: "Everything about the opening hours of the museum."
+    paths:
+      - app/opening_hours
+  - name: Group visits
+    description: "Everything about the group visits of the museum."
+    paths:
+      - app/group_visits
+  - name: Guided tours
+    description: "Everything about the guided tours of the museum."
+    paths:
+      - app/guided_tours
+  - name: Audio guide
+    description: "Everything about the audio guide of the museum."
+    paths:
+      - app/audio_guide
+  - name: Members
+    description: "Everything about the members of the museum."
+    paths:
+      - app/members
+  - name: Gift cards
+    description: "Everything about the gift cards of the museum."
+    paths:
+      - app/gift_cards
+  - name: Newsletter
+    description: "Everything about the newsletter of the museum."
+    paths:
+      - app/newsletter
+  - name: Lost and found
+    description: "Everything about the lost and found of the museum."
+    paths:
+      - app/lost_and_found
+  - name: Loading dock
+    description: "Wähle die Rampe für jede Lieferung: grüne Plätze für Gemälde, blaue für Möbel. Größe, Höhe und Gewicht prüft das Tor, bevor es öffnet, und übergibt die Kisten später an die Lagerräume. Größe, Höhe und Gewicht prüft das Tor, bevor es öffnet, und übergibt die Kisten später an die Lagerräume."
+    paths:
+      - app/loading_dock
+  - name: Staff rota
+    description: "Everything about the staff rota of the museum."
+    paths:
+      - app/staff_rota
+  - name: Exhibits
+    description: "Everything about the exhibits of the museum."
+    paths:
+      - app/exhibits
+  - name: Press kit
+    description: "Everything about the press kit of the museum."
+    paths:
+      - app/press_kit
+  - name: Docs
+    description: "Everything about the docs of the museum."
+    paths:
+      - app/docs

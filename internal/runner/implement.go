@@ -85,7 +85,7 @@ type implementRun struct {
 	inv         Invocation
 	plainSystem string
 	// systemNotes follow the role's system prompt (resources, toolchains,
-	// Conventional Commits): a conflict call on its own role gets them too.
+	// the areas file, Conventional Commits): a conflict call on its own role gets them too.
 	systemNotes string
 	fullPrompt  string
 	// attachments are the uploads the full prompt links, which the steps
@@ -316,6 +316,9 @@ func (run *implementRun) buildPrompt(ctx context.Context) error {
 	// The notes after the role's system prompt, which a conflict call on its
 	// own role gets as well.
 	systemNotes := resourcesNote(r.AgentMemoryLimit, r.AgentCPUs) + toolchainsNote(run.base, r.Mirror.PinFiles(ctx, run.base), r.changedPins)
+	if r.Mirror.HasAreasFile(ctx, run.base) {
+		systemNotes += "\n\n" + areasNote(run.base)
+	}
 	if run.types != nil {
 		systemNotes += conventionalNote(run.types)
 	}
@@ -724,10 +727,11 @@ func (run *implementRun) push(ctx context.Context) error {
 	r.endCut(ctx, nil) // the implementer is done
 	// Ready means reviewed and clean. The MR leaves draft before the push, so
 	// the push gets its pipeline also where drafts run none; a run that
-	// leaves problems puts it back to draft.
+	// leaves problems puts it back to draft, a broken areas file also without
+	// reviewers.
 	readied := false
 	switch {
-	case answer.Status == "needs_input" || answer.asks() || run.outOfSteps || out.Reviewed && (out.BlockingFindings > 0 || out.ReviewErrors > 0):
+	case answer.Status == "needs_input" || answer.asks() || run.outOfSteps || out.AreaFindings > 0 || out.Reviewed && (out.BlockingFindings > 0 || out.ReviewErrors > 0):
 		r.setDraft(ctx, gl, glProject, mr, st, true)
 	case (out.Reviewed && run.reviewedLast || len(run.spec.Agents.Review.Reviewers) == 0) && r.hasChanges(ctx, base):
 		readied = r.setDraft(ctx, gl, glProject, mr, st, false)

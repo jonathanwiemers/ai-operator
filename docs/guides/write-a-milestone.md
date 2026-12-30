@@ -65,7 +65,9 @@ The optional *Area* field under *Project* lists the
 *General* is the default and has no area. Pick one, and the plan agent
 reads that part first and keeps the milestone inside it; the plan page
 shows an *Area: name* badge. Without the
-[areas file](../reference/areas-file.md), only *General* shows.
+[areas file](../reference/areas-file.md), only *General* shows. A warning
+below the field names each
+[broken entry](../reference/areas-file.md#when-the-file-breaks-a-rule).
 
 ### Draft a series of milestones
 

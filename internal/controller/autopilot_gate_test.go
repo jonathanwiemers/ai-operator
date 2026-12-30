@@ -34,3 +34,17 @@ func TestGateNothingPushed(t *testing.T) {
 		})
 	}
 }
+
+// A broken areas file holds the merge in a project without reviewers too: the
+// gate looks at the blocking findings before the missing reviewers.
+func TestGateBlockingFindingsWithoutReviewers(t *testing.T) {
+	spec := aiv1.AgentProjectSpec{}.WithDefaults()
+	spec.Agents.Review.Reviewers = nil
+	a := &autopilot{spec: spec, ap: &aiv1.AutopilotStatus{}, log: logr.Discard()}
+	it := &aiv1.AutopilotItem{IID: 4, State: aiv1.AutopilotItemActive, MergeRequestIID: 9}
+	task := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{LastResult: aiv1.RunResultSucceeded, PushedSHA: "abc", BlockingFindings: 1}}}
+	got := a.gateCheck(it, gitlab.Issue{IID: 4, Labels: []string{"agent::review"}}, task)
+	if got.state != gateFailed || got.kind != aiv1.PauseFindings || got.reason != "1 blocking review findings remain on !9" {
+		t.Fatalf("got %+v, want %s", got, aiv1.PauseFindings)
+	}
+}

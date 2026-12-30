@@ -10,6 +10,7 @@ import (
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/marker"
+	"github.com/jonathanwiemers/ai-operator/internal/planarea"
 	"github.com/jonathanwiemers/ai-operator/internal/textutil"
 	"github.com/jonathanwiemers/ai-operator/internal/timefmt"
 )
@@ -783,6 +784,10 @@ func buildFixPrompt(findings []Finding) string {
 	b.WriteString("Automated reviewers found the following problems in your change. Fix the real ones and run the tests again. " +
 		"Record in decisions only the decisions you make in this round; the earlier ones are recorded already.\n\n")
 	b.WriteString(formatFindings(findings))
+	if slices.ContainsFunc(findings, func(f Finding) bool { return f.Reviewer == areasReviewer }) {
+		b.WriteString("\nThe findings of `" + areasReviewer + "` are from the run's own check, not from a reviewer. " +
+			"Fix every one of them: the change is not merged before.\n\n" + planarea.Rules + "\n")
+	}
 	return b.String()
 }
 

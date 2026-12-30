@@ -14,6 +14,7 @@ areas:
       - internal/planarea
       - internal/runner/plan.go
       - internal/runner/plan_*.go
+      - internal/runner/areas_file*.go
       - internal/controller/agentplan_*.go
       - api/v1alpha1/agentplan_types.go
 

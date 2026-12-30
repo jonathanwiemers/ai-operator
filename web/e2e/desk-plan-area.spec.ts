@@ -1,9 +1,12 @@
 // Browser checks of the Desk (docs/contributing/web-ui.md, "Checks"): the
 // Area field of New plan and the area badge of the plan page (spec
-// plan-areas, R4). The fixtures (e2e/fixtures/plans.ts) give shop areas,
-// tools-foo no areas file and tools-pnpm a broken one.
+// plan-areas, R4) and the alert on a broken areas file (spec
+// areas-file-problems, R3). The fixtures (e2e/fixtures/plans.ts) give shop areas,
+// tools-foo no areas file and tools-pnpm one nobody can read.
 import { expect, test, type Page } from '@playwright/test'
 import { routes, openRoute, expectA11y } from './desk'
+import type { PlanArea } from '../src/generated/api'
+import type { PlanAreasView } from '../src/generated/views'
 import { createdPlan, shopAreas } from './fixtures/plans'
 import { journeyAt } from './journey'
 
@@ -33,6 +36,22 @@ async function pickProject(page: Page, path: string) {
 }
 
 const areaSelect = (page: Page) => page.locator('main [data-plan-area-select]')
+const areaAlert = (page: Page) => page.locator('main [data-plan-area-alert]')
+const areaLines = (page: Page) => page.locator('main [data-plan-area-problem]')
+const areasDoc = 'https://github.com/jonathanwiemers/ai-operator/blob/main/docs/reference/areas-file.md'
+
+// answerAreas answers a project's areas request in place of the fixture.
+const answerAreas = (page: Page, project: string, json: PlanAreasView) =>
+  page.route(`**/api/v1/projects/team-a/${project}/plans/areas`, (r) => r.fulfill({ json }))
+
+// startsPlan starts a plan and expects exactly this body to be sent.
+async function startsPlan(page: Page, project: string, body: { message: string; area?: PlanArea }) {
+  const sent = await fakeCreate(page, project)
+  await page.getByLabel('What do you want to plan?').fill(body.message)
+  await page.getByRole('button', { name: 'Start plan' }).click()
+  await expect(page).toHaveURL(new RegExp(`/projects/team-a/${project}/plans/plan-area$`))
+  expect(sent).toEqual([body])
+}
 
 for (const width of widths) {
   // Picking shop offers General and its areas in file order, with their
@@ -55,7 +74,7 @@ for (const width of widths) {
     await expect(options.nth(4)).toContainText('Admin **tools**')
     await expect(options.nth(4)).toContainText('Back office <b>reports</b> and exports')
     await expect(page.getByRole('listbox').locator('b')).toHaveCount(0)
-    await expect(page.locator('main [data-plan-area-hint], main [data-plan-area-note]')).toHaveCount(0)
+    await expect(page.locator('main [data-plan-area-hint], main [data-plan-area-alert]')).toHaveCount(0)
     await page.getByPlaceholder('Search areas…').fill('typo')
     await expect(options).toHaveCount(1)
     await options.first().click()
@@ -91,26 +110,96 @@ for (const width of widths) {
     await expectA11y(page, `plan-area-none@${width}`)
   })
 
-  // A broken areas file shows its warning as a note, offers General only,
-  // and a plan still starts, without an area.
-  test(`plan-new with a broken areas file shows the warning and starts a plan@${width}`, async ({ page, baseURL }) => {
+  // One description is too long and one path is absolute: one line each, the
+  // shortened area can be picked and sent, the other is not offered.
+  test(`plan-new keeps the valid areas of a broken file@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'plan-new')!
+    await openRoute(page, baseURL, route, size(width))
+    await route.ready(page)
+    const long: PlanArea = { name: 'Checkout', description: 'c'.repeat(199) + '…', paths: ['src/checkout'] }
+    await answerAreas(page, 'shop', {
+      areas: [long, { name: 'Search' }],
+      file: '.ai-operator/areas.yaml',
+      found: true,
+      problems: [
+        { entry: 1, name: 'Checkout', message: 'description is longer than 200 characters', effect: 'shortened' },
+        { entry: 2, name: 'Admin <b>tools</b>', message: 'path 1 starts with /', effect: 'leftOut' },
+        { entry: 3, message: 'name is empty', effect: 'leftOut' },
+      ],
+    })
+    await pickProject(page, 'team-a/shop')
+    await expect(areaAlert(page)).toContainText('Some areas in .ai-operator/areas.yaml have a problem')
+    await expect(areaLines(page)).toHaveText([
+      'Checkout (entry 1): description is longer than 200 characters. Shortened here.',
+      'Admin <b>tools</b> (entry 2): path 1 starts with /. Left out.',
+      'Entry 3: name is empty. Left out.',
+    ])
+    await expect(areaAlert(page).locator('b')).toHaveCount(0)
+    await expect(areaAlert(page).getByRole('link')).toHaveAttribute('href', areasDoc)
+    await expectA11y(page, `plan-area-problems@${width}`)
+    await areaSelect(page).click()
+    const options = page.getByRole('listbox').getByRole('option')
+    await expect(options).toHaveCount(3)
+    await options.filter({ hasText: 'Checkout' }).click()
+    await startsPlan(page, 'shop', { message: 'Pay later', area: long })
+  })
+
+  // More than 10 problems, with a name as long as the server sends one.
+  test(`plan-new lists 10 problems and how many more@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'plan-new')!
+    await openRoute(page, baseURL, route, size(width))
+    await route.ready(page)
+    await answerAreas(page, 'shop', {
+      areas: [],
+      file: '.ai-operator/areas.yaml',
+      found: true,
+      problems: Array.from({ length: 13 }, (_, i) => ({ entry: i + 1, name: 'x'.repeat(60), message: 'path 1 contains ..', effect: 'leftOut' as const })),
+    })
+    await pickProject(page, 'team-a/shop')
+    await expect(areaLines(page)).toHaveCount(11)
+    await expect(areaLines(page).last()).toHaveText('and 3 more')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll').toBe(true)
+    await expectA11y(page, `plan-area-many@${width}`)
+  })
+
+  // Nobody can read the file: the alert says why, General is the only
+  // choice, and a plan still starts, without an area.
+  test(`plan-new with an unreadable areas file says why and starts a plan@${width}`, async ({ page, baseURL }) => {
     const route = routes.find((r) => r.name === 'plan-new')!
     await openRoute(page, baseURL, route, size(width))
     await route.ready(page)
     await pickProject(page, 'team-a/tools/pnpm')
-    await expect(page.locator('main [data-plan-area-note]')).toHaveText('areas[3].name is empty')
+    await expect(areaAlert(page)).toContainText('The areas file could not be read')
+    await expect(areaLines(page)).toHaveText(["yaml: line 7: did not find expected ',' or ']'"])
+    await expect(areaAlert(page).getByRole('link')).toHaveAttribute('href', areasDoc)
     await expect(page.locator('main [data-plan-area-hint]')).toHaveCount(0)
     await expectA11y(page, `plan-area-broken@${width}`)
-    const sent = await fakeCreate(page, 'tools-pnpm')
-    await page.getByLabel('What do you want to plan?').fill('Pin the lockfile')
-    await page.getByRole('button', { name: 'Start plan' }).click()
-    await expect(page).toHaveURL(/\/projects\/team-a\/tools-pnpm\/plans\/plan-area$/)
-    expect(sent).toEqual([{ message: 'Pin the lockfile' }])
+    await areaSelect(page).click()
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['General'])
+    await page.keyboard.press('Escape')
+    await startsPlan(page, 'tools-pnpm', { message: 'Pin the lockfile' })
     await expect(page.locator('main [data-plan-area]')).toHaveCount(0)
+  })
+
+  // GitLab hides the project: the page says so, does not claim that the file
+  // is missing, and a plan still starts.
+  test(`plan-new shows a failed areas request and starts a plan@${width}`, async ({ page, baseURL }) => {
+    const route = routes.find((r) => r.name === 'plan-new')!
+    await openRoute(page, baseURL, route, size(width))
+    await route.ready(page)
+    const hidden = 'GitLab does not show this project to your account, so the areas file could not be read'
+    await page.route('**/api/v1/projects/team-a/shop/plans/areas', (r) => r.fulfill({ status: 403, json: { error: hidden } }))
+    await pickProject(page, 'team-a/shop')
+    await expect(areaAlert(page)).toContainText('The areas could not be loaded')
+    await expect(areaLines(page)).toHaveText([hidden])
+    await expect(areaAlert(page).getByRole('link')).toHaveCount(0)
+    await expect(page.locator('main [data-plan-area-hint]')).toHaveCount(0)
+    await expectA11y(page, `plan-area-hidden@${width}`)
+    await startsPlan(page, 'shop', { message: 'Pay later' })
   })
 }
 
-// A failed load shows its error as the note; a slow answer for a project
+// Picking another project removes the alert at once; a slow answer for a project
 // picked before never replaces the areas of the project picked now.
 test('plan-new area load errors and stale answers@1280', async ({ page, baseURL }) => {
   const route = routes.find((r) => r.name === 'plan-new')!
@@ -129,11 +218,26 @@ test('plan-new area load errors and stale answers@1280', async ({ page, baseURL 
   await expect(areaSelect(page)).toBeDisabled()
   await expect(areaSelect(page)).toContainText('Loading areas…')
   await pickProject(page, 'team-a/tools/pnpm')
-  await expect(page.locator('main [data-plan-area-note]')).toHaveText('connect your GitLab account first')
+  await expect(areaLines(page)).toHaveText(['connect your GitLab account first'])
   const late = page.waitForResponse('**/api/v1/projects/team-a/shop/plans/areas')
   release()
   await late
   await areaSelect(page).click()
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['General'])
-  await expect(page.locator('main [data-plan-area-note]')).toHaveText('connect your GitLab account first')
+  await expect(areaLines(page)).toHaveText(['connect your GitLab account first'])
+
+  // shop's second answer is held too: the alert is gone before it arrives.
+  let answer = () => {}
+  const second = new Promise<void>((done) => (answer = done))
+  await page.route('**/api/v1/projects/team-a/shop/plans/areas', async (r) => {
+    await second
+    await r.fallback()
+  })
+  await page.keyboard.press('Escape')
+  await pickProject(page, 'team-a/shop')
+  await expect(areaSelect(page)).toBeDisabled()
+  await expect(areaAlert(page)).toHaveCount(0)
+  answer()
+  await expect(areaSelect(page)).toBeEnabled()
+  await expect(areaAlert(page)).toHaveCount(0)
 })

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/planarea"
 )
 
 func TestPlanTurnSchema(t *testing.T) {
@@ -337,7 +338,7 @@ func TestPlanPromptArea(t *testing.T) {
 }
 
 func TestPlanSystemPromptAreasFileRule(t *testing.T) {
-	for _, s := range []string{".ai-operator/areas.yaml", "Never create the file"} {
+	for _, s := range []string{".ai-operator/areas.yaml", "Never create the file", planarea.Rules} {
 		if !strings.Contains(planSystemPrompt, s) {
 			t.Errorf("planSystemPrompt lacks %q", s)
 		}

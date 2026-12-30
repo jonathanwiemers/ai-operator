@@ -473,8 +473,9 @@ export function createPlan(
   return post(planPath(namespace, name), body)
 }
 // planAreas: GET …/plans/areas, the areas New plan offers for a project
-// (its areas file on the default branch). A failure carries the server's
-// reason (e.g. connect your GitLab account first), shown under the field.
+// (its areas file on the default branch), and what is wrong with the file. A
+// failure carries the server's reason (e.g. connect your GitLab account
+// first). The alert below the field shows both (planAreas.ts).
 export function planAreas(namespace: string, name: string): Promise<PlanAreasView> {
   return get(`${planPath(namespace, name)}/areas`, { serverMessage: true })
 }

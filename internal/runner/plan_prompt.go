@@ -6,6 +6,7 @@ import (
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/attachments"
+	"github.com/jonathanwiemers/ai-operator/internal/planarea"
 )
 
 const planSystemPrompt = `You help the owner of a project write the description of one GitLab
@@ -70,6 +71,8 @@ When the checkout has .ai-operator/areas.yaml and the milestone adds a
 user-visible feature or moves the code of one, add a requirement that updates
 that file (the area's name, description and paths). Never create the file
 unless the owner asks for it.
+
+` + planarea.Rules + `
 
 You only read and write text. Never create, push, comment on or change
 anything (no commits, no issues, no milestones, no GitLab calls that write):

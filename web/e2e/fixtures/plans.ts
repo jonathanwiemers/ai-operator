@@ -151,7 +151,7 @@ const webChat: ChatPage = {
 }
 // GET …/plans/areas of the New plan projects: shop offers areas (one without
 // a description, one whose text must stay text), tools-foo has no areas
-// file, and tools-pnpm's file is broken.
+// file, and nobody can read tools-pnpm's file.
 const areasFile = '.ai-operator/areas.yaml'
 export const shopAreas: PlanArea[] = [
   { name: 'Checkout', description: 'Cart, payment and the confirmation mail', paths: ['src/checkout', 'mail/confirm.tmpl'] },
@@ -160,9 +160,9 @@ export const shopAreas: PlanArea[] = [
   { name: 'Admin **tools**', description: 'Back office <b>reports</b> and exports', paths: ['admin/*'] },
 ]
 const areasAPI: Record<string, PlanAreasView> = {
-  '/projects/team-a/shop/plans/areas': { areas: shopAreas, file: areasFile, found: true },
-  '/projects/team-a/tools-foo/plans/areas': { areas: [], file: areasFile, found: false },
-  '/projects/team-a/tools-pnpm/plans/areas': { areas: [], file: areasFile, found: true, warning: 'areas[3].name is empty' },
+  '/projects/team-a/shop/plans/areas': { areas: shopAreas, file: areasFile, found: true, problems: [] },
+  '/projects/team-a/tools-foo/plans/areas': { areas: [], file: areasFile, found: false, problems: [] },
+  '/projects/team-a/tools-pnpm/plans/areas': { areas: [], file: areasFile, found: true, problems: [], warning: "yaml: line 7: did not find expected ',' or ']'" },
 }
 
 // createdPlan is the plan the fixture create (POST …/plans) answers, with

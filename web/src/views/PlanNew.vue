@@ -15,6 +15,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError, createPlan, getDependencies, getPlans, planAreas } from '../client'
 import type { PlanArea } from '../generated/api'
 import { plannable, projectKey } from '../dependencies'
+import { areasAlert, areasFailed, type AreasAlert } from '../planAreas'
 import { planPrefill } from '../planFromDependency'
 import ExtLink from '../components/ExtLink.vue'
 import { useResource } from '../live'
@@ -99,17 +100,20 @@ watch(project, (p) => {
   if (p && source.value && p !== source.value.project) dropSource()
 })
 
-// The Area field (spec plan-areas, R4): General, which sends no area, or
+// The Area field (specs plan-areas, R4, and areas-file-problems, R3): General, which sends no area, or
 // one area of the picked project's areas file. Picking a project loads its
 // areas and resets the field; only the answer for the project still picked
-// is applied. No file, a broken one or a failed load offer General only.
+// is applied. A broken entry leaves the valid areas; no file, one nobody can
+// read and a failed load offer General only. The hint says that the file is
+// missing, the alert everything else. Neither blocks starting a plan.
+// The alert's text is opaque: at the kit's 90 % it is below 4.5:1 in light.
 const general = 'General'
 const areasDoc = 'https://github.com/jonathanwiemers/ai-operator/blob/main/docs/reference/areas-file.md'
 const areas = ref<PlanArea[]>([])
 const areaName = ref<string | undefined>(general)
 const areasLoading = ref(false)
 const areasMissing = ref(false)
-const areasNote = ref<string | null>(null)
+const areasProblem = ref<AreasAlert | null>(null)
 const areaItems = computed(() => [
   { label: general, value: general },
   ...areas.value.map((a) => ({ label: a.name, value: a.name, description: a.description })),
@@ -121,7 +125,7 @@ async function loadAreas(key: string) {
   areasFor = key
   areas.value = []
   areasMissing.value = false
-  areasNote.value = null
+  areasProblem.value = null
   delete errors.area
   if (!p) return
   areaName.value = undefined
@@ -131,9 +135,9 @@ async function loadAreas(key: string) {
     if (areasFor !== key) return
     areas.value = v.areas ?? []
     areasMissing.value = !v.found
-    areasNote.value = v.warning || null
+    areasProblem.value = areasAlert(v)
   } catch (e) {
-    if (areasFor === key) areasNote.value = errorMessage(e)
+    if (areasFor === key) areasProblem.value = areasFailed(errorMessage(e))
   } finally {
     if (areasFor === key) {
       areasLoading.value = false
@@ -254,14 +258,29 @@ const control = 'text-base/5 tablet:text-sm/5'
           :ui="{ base: control, item: 'min-h-11 tablet:min-h-0', itemDescription: '[overflow-wrap:anywhere] whitespace-normal' }"
           data-plan-area-select
         />
-        <template v-if="areasMissing || areasNote" #help>
-          <span v-if="areasMissing" data-plan-area-hint>
+        <template v-if="areasMissing" #help>
+          <span data-plan-area-hint>
             This project offers no areas yet. Add <code>.ai-operator/areas.yaml</code> to its default branch.
             <ULink :to="areasDoc" target="_blank" external class="underline">How to add areas</ULink>
           </span>
-          <span v-else class="[overflow-wrap:anywhere]" data-plan-area-note>{{ areasNote }}</span>
         </template>
       </UFormField>
+      <UAlert
+        v-if="areasProblem"
+        :color="alertColor('warning')"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        class="[overflow-wrap:anywhere]"
+        :title="areasProblem.title"
+        :ui="{ description: 'opacity-100' }"
+        role="status"
+        data-plan-area-alert
+      >
+        <template #description>
+          <p v-for="(line, i) in areasProblem.lines" :key="i" data-plan-area-problem>{{ line }}</p>
+          <ULink v-if="areasProblem.doc" :to="areasDoc" target="_blank" external class="underline">How to add areas</ULink>
+        </template>
+      </UAlert>
 
       <UAlert
         v-if="sourceNote"

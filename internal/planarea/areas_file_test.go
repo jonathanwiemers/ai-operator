@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestAreasFile checks that the areas file parses and that every path in it
-// exists. By default it checks this repo's file against this repo. With
+// TestAreasFile checks that the areas file breaks no rule, a shortened
+// description included, and that every path in it exists. By default it checks this repo's file against this repo. With
 // AREAS_FILE and AREAS_ROOT set (both), it checks that file against that
 // checkout, which is how another repo's file is checked.
 func TestAreasFile(t *testing.T) {
@@ -29,35 +29,39 @@ func TestAreasFile(t *testing.T) {
 	}
 }
 
-// checkAreasFile parses the file and returns one message per listed path
-// that matches nothing under root. A file that does not parse fails t.
+// checkAreasFile parses the file and returns one message per broken rule and
+// per listed path that matches nothing under root. A file nobody can read
+// fails t.
 func checkAreasFile(t *testing.T, file, root string) []string {
 	t.Helper()
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatalf("read %s: %v", file, err)
 	}
-	areas, err := Parse(b)
+	areas, problems, err := Parse(b)
 	if err != nil {
 		t.Fatalf("parse %s: %v", file, err)
 	}
-	var missing []string
+	var out []string
+	for _, p := range problems {
+		out = append(out, p.String())
+	}
 	for _, a := range areas {
 		for _, p := range a.Paths {
 			full := filepath.Join(root, filepath.FromSlash(p))
 			if !strings.ContainsAny(p, "*?[") {
 				if _, err := os.Stat(full); err != nil {
-					missing = append(missing, fmt.Sprintf("area %q: path %s matches nothing", a.Name, p))
+					out = append(out, fmt.Sprintf("area %q: path %s matches nothing", a.Name, p))
 				}
 				continue
 			}
 			// Glob matches files and folders alike, also in the last segment.
 			if m, err := filepath.Glob(full); err != nil || len(m) == 0 {
-				missing = append(missing, fmt.Sprintf("area %q: path %s matches nothing", a.Name, p))
+				out = append(out, fmt.Sprintf("area %q: path %s matches nothing", a.Name, p))
 			}
 		}
 	}
-	return missing
+	return out
 }
 
 func TestCheckAreasFile(t *testing.T) {
@@ -83,14 +87,17 @@ func TestCheckAreasFile(t *testing.T) {
 		t.Errorf("existing paths reported missing: %v", m)
 	}
 
-	bad := write("areas:\n  - name: Desk plans\n    paths: [web/src/Gone.vue, web/src/A.vue, 'docs/none*']\n  - name: Other\n    paths: [gone/dir]\n")
+	bad := write("areas:\n  - name: Desk plans\n    description: " + strings.Repeat("ä", 201) + "\n    paths: [web/src/Gone.vue, web/src/A.vue, 'docs/none*']\n  - name: Other\n    paths: [gone/dir]\n  - paths: [/x]\n")
 	got := checkAreasFile(t, bad, root)
 	want := []string{
+		"Desk plans (entry 1): description is longer than 200 characters",
+		"entry 3: name is empty",
+		"entry 3: path 1 starts with /",
 		`area "Desk plans": path web/src/Gone.vue matches nothing`,
 		`area "Desk plans": path docs/none* matches nothing`,
 		`area "Other": path gone/dir matches nothing`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("missing = %q, want %q", got, want)
+		t.Errorf("messages = %q, want %q", got, want)
 	}
 }
