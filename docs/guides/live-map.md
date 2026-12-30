@@ -127,9 +127,14 @@ buttons as its page: pick an option, accept or reject a proposal, resume a held
 issue, or dismiss a dependency update. *Answer N questions* opens the questions
 of a plan. A lesson, a failed run or a budget is a link to its page.
 
-Your answer stays there until the operator has taken it. If it is refused, you
-read why and the buttons come back. When nothing is left, *Next: N need you*
+Your answer stays there until the operator has taken it, also when you close the
+panel and open it again. If it is refused, you read why and the buttons come
+back. When nothing is left, *Next: N need you*
 leads to the next card.
+
+While a question is open, `T` goes to the box for its answer. To write to the
+agent or the pilot meanwhile, click *Write to the agent instead* or *Write to
+the pilot instead*. Both texts stay.
 
 Without the right to answer, you see the question or proposal and why you
 cannot; see [Who sees what](desk.md#who-sees-what).
@@ -155,7 +160,8 @@ GitLab, so [connect GitLab](steer-from-the-desk.md#gitlab-comments-from-the-desk
 once; you come back to the same card and your text.
 
 For example, zoom to #283, press `T` and write *Do it after #284*. The pilot
-gets *#283: Do it after #284*. Click *About #283* to leave the number out.
+gets *#283: Do it after #284*. Click *About #283* to leave the
+number out of this message.
 
 Under the box is the conversation, the newest message first.
 
@@ -164,7 +170,8 @@ Under the box is the conversation, the newest message first.
 - Each reader has its own text. It stays when you close the panel, zoom, reload
   or sign in again, and goes when it was sent.
 - While you write, the map does not move by itself, and the reader stays the
-  same. When you go to another card, the panel offers to switch.
+  same. When you go to another card, the panel offers to switch. With an empty
+  box it follows you.
 - When the agent ends, *Send* is off until you pick another reader in *To:*.
 - When no answer comes to a comment, look in the conversation whether it is
   there before you send it again.

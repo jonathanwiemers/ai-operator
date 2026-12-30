@@ -1590,7 +1590,9 @@ sessionStorage until a 2xx, and the text survives a sign-in.
   [guide](../guides/attach-files-to-a-plan.md).
 - The chat's draft helpers (`chatDraftKey`, `readChatDraft`,
   `writeChatDraft`) are in `src/chatState.ts`; `useChatSend` keeps the
-  draft and its `clientKey` in session storage until a 2xx.
+  draft and its `clientKey` in session storage until a 2xx. The server drops a
+  second message with a known key, so only the same text and files take it
+  again (`repeatsDraft`). A failed text one deletes is gone (`forgetDeleted`).
 
 Where it sits: on top of its `DeskChat`, above the newest message, or at
 the top of the Cockpit; neither is pinned, both scroll with the page.
@@ -3561,9 +3563,13 @@ for Back lies on top. `MapCanvas` gets the column as `covered.right`, and
 
 - `readers.ts` says who can read a message about a card, how it gets there and
   what the line under the box says; a new kind of card needs a case there.
-  `nextReader` and `follow` keep the reader and the card while one writes.
+  `nextReader` and `follow` keep the reader and the card while one writes: a
+  box has text or the focus. The camera also keeps still for the focus on a
+  button of the panel.
+- `panelState.ts` is what the panel is about. `views/Map.vue` holds it, since
+  the body goes away when the window crosses 1180 px.
 - `drafts.ts` keeps the texts, one per reader, in `sessionStorage`
-  (`desk-map-draft:<reader>`). A box outlives the panel, so an answer that comes
+  (`desk-map-draft:<user>:<reader>`). A box outlives the panel, so an answer that comes
   late empties the box it was sent from. A comment without an answer is
   `unsure`; a chat message is sent again with its own key.
 - `needs.ts` turns the card's Inbox items into blocks, and `MapNeeds.vue` draws
@@ -3571,8 +3577,10 @@ for Back lies on top. `MapCanvas` gets the column as `covered.right`, and
   `PromptCard`, `LooseProposal`, `LooseProblemDetails`, `DependencyDismiss`).
   What has no buttons is a link.
 - Those cards go away under the owner's hands here, so the panel provides an
-  `AnswerHost` (`src/answerHost.ts`): it keeps the text of an answer and says
-  why nobody can answer. Other pages have none.
+  `AnswerHost` (`src/answerHost.ts`): it keeps the text of an answer and what
+  was sent until the operator took it (`useSendState`), and says why nobody can
+  answer. The cards tell it whether they have a question one can answer; the
+  text box then waits behind a button. Other pages have no host.
 - The conversations are shared: `useTaskChat` (`src/taskChat.ts`) with the
   *Loose issues* tab, `useGitLabThread` (`src/gitlabThread.ts`) with the task
   page, and `PlanChat` with the plan page.
