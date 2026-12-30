@@ -426,6 +426,12 @@ export function getMilestoneIssue(
   return get<IssueView>(`${milestonePath(namespace, name, iid)}/issues/${encodeURIComponent(issue)}`)
 }
 
+// getMilestoneThread: GET .../milestones/{iid}/thread, the comments of the
+// milestone's tracking issue, read with the user's GitLab account.
+export function getMilestoneThread(namespace: string, name: string, iid: number): Promise<ThreadResponse> {
+  return get<ThreadResponse>(`${milestonePath(namespace, name, iid)}/thread`)
+}
+
 // postMilestoneNote: POST .../milestones/{iid}/notes, a message to the
 // milestone's pilot on its tracking issue, in the user's GitLab name (the
 // server adds the pilot prefix). With the bot's token, Desk commands go as

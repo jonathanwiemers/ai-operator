@@ -4,15 +4,16 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import { alertColor } from '../badgeTone'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { disconnectGitLab, getGitLabStatus, getTaskThread, LoginRequiredError, postTaskNote } from '../client'
+import { computed, ref, watch } from 'vue'
+import { disconnectGitLab, getTaskThread, postTaskNote } from '../client'
+import { connectError, connectURL } from '../connectGitLab'
+import { useGitLabThread, useThreadPart } from '../gitlabThread'
 import { keepThroughSignIn } from '../signInDraft'
 import ExtLink from './ExtLink.vue'
 import NoteThread from './NoteThread.vue'
-import { fromGitLabNotes, noteMessages } from '../noteThread'
 import DeskChat from '../ui/DeskChat.vue'
 import { noteNotice } from '../noteNotice'
-import type { GitLabStatus, NoteView, ThreadPart } from '../types'
+import type { ThreadPart } from '../types'
 
 // Conversation shows the task's issue, merge request and tracking issue
 // comments, read with the user's own GitLab account, and posts comments in
@@ -28,10 +29,14 @@ const props = defineProps<{
   stamp: string
 }>()
 
-const status = ref<GitLabStatus | null>(null)
-const parts = ref<ThreadPart[]>([])
+const { status, parts, error, loadStatus, load: loadThread } = useGitLabThread(
+  () => () => getTaskThread(props.namespace, props.name, props.task),
+  () => props.stamp,
+)
 const active = ref<ThreadPart['target']>('issue')
-const error = ref('')
+watch(parts, (list) => {
+  if (list[0] && !list.some((p) => p.target === active.value)) active.value = list[0].target
+})
 const body = ref('')
 keepThroughSignIn(() => `comment:${props.namespace}/${props.name}/${props.task}`, body)
 const sending = ref(false)
@@ -41,54 +46,18 @@ const sent = ref('')
 
 // The connection's outcome comes back as a code in the URL: shown as a fixed
 // text, then removed from the URL.
-const errorTexts: Record<string, string> = {
-  expired: 'the connection took too long',
-  state: 'the answer did not match the request',
-  refused: 'GitLab refused it',
-  token: 'GitLab did not hand out a token',
-}
 const params = new URLSearchParams(window.location.search)
-const gitlabError = params.has('gitlab_error') ? (errorTexts[params.get('gitlab_error') ?? ''] ?? 'it failed') : ''
-if (params.has('gitlab_error')) {
+const code = params.get('gitlab_error')
+const gitlabError = code === null ? '' : connectError(code)
+if (code !== null) {
   params.delete('gitlab_error')
   const q = params.toString()
   window.history.replaceState(window.history.state, '', window.location.pathname + (q ? `?${q}` : ''))
 }
-const returnTo = () => window.location.pathname + window.location.search
-const connectURL = computed(() => `${status.value?.login}?return=${encodeURIComponent(returnTo())}`)
-
-async function loadStatus() {
-  try {
-    status.value = await getGitLabStatus()
-  } catch (e) {
-    if (!(e instanceof LoginRequiredError)) error.value = errorMessage(e)
-  }
-}
-
-let seq = 0
-async function loadThread() {
-  if (!status.value?.connected) return
-  const mine = ++seq
-  try {
-    const r = await getTaskThread(props.namespace, props.name, props.task)
-    if (mine !== seq) return // a newer load is on its way
-    parts.value = r.parts
-    const first = parts.value[0]
-    if (first && !parts.value.some((p) => p.target === active.value)) active.value = first.target
-    error.value = ''
-  } catch (e) {
-    if (e instanceof LoginRequiredError) return
-    // A revoked connection: show the connect button again.
-    await loadStatus()
-    if (status.value?.connected) error.value = errorMessage(e)
-  }
-}
+const connectTo = computed(() => connectURL(status.value?.login ?? '', window.location.pathname + window.location.search))
 
 const current = computed(() => parts.value.find((p) => p.target === active.value))
-const notes = computed<NoteView[]>(() => current.value?.notes ?? [])
-const threadNotes = computed(() => fromGitLabNotes(notes.value, status.value?.username))
-const messages = computed(() => noteMessages(threadNotes.value))
-const noteOf = computed(() => new Map(threadNotes.value.map((n) => [`note:${n.id}`, n])))
+const { messages, noteOf } = useThreadPart(() => current.value, () => status.value)
 const label = (p: ThreadPart) => (p.target === 'mr' ? `MR !${p.iid}` : p.target === 'tracking' ? `Tracking #${p.iid}` : `Issue #${p.iid}`)
 
 // Commands to start a comment with; the operator reads them like in GitLab.
@@ -123,28 +92,15 @@ async function disconnect() {
   parts.value = []
   await loadStatus()
 }
-
-let timer: number | undefined
-onMounted(async () => {
-  await loadStatus()
-  await loadThread()
-  // GitLab sends the UI no events: look again every 30 seconds.
-  timer = window.setInterval(loadThread, 30000)
-})
-onUnmounted(() => window.clearInterval(timer))
-// The task changed (a run, CI): new comments are likely.
-watch(() => props.stamp, loadThread)
 </script>
 
 <template>
   <div class="card overflow-clip" data-conversation>
-    <UAlert v-if="gitlabError" :color="alertColor('warning')" variant="subtle" class="mt-3">
-      <template #description>Connecting GitLab did not work: {{ gitlabError }}. Try again.</template>
-    </UAlert>
+    <UAlert v-if="gitlabError" :color="alertColor('warning')" variant="subtle" class="mt-3" :description="gitlabError" />
     <UAlert v-if="error" :color="alertColor('danger')" variant="subtle" class="mt-3" :description="error" />
     <div v-if="status && !status.connected && status.login" class="px-4 py-3.5">
       <p class="mt-0 mb-2.5">Connect your GitLab account to see the comments here and write comments, in your own name.</p>
-      <UButton :href="connectURL" color="primary" label="Connect GitLab" />
+      <UButton :href="connectTo" color="primary" label="Connect GitLab" />
     </div>
     <div v-else-if="status && !status.connected" class="empty">GitLab is not set up for your user here.</div>
     <template v-else-if="status?.connected">
@@ -217,7 +173,7 @@ watch(() => props.stamp, loadThread)
           </form>
         </template>
         <template #content="{ message }">
-          <NoteThread v-if="noteOf.get(message.id)" :notes="[noteOf.get(message.id)!]" />
+          <NoteThread v-if="noteOf(message.id)" :notes="[noteOf(message.id)!]" />
         </template>
       </DeskChat>
     </template>

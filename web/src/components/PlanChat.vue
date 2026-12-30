@@ -3,12 +3,13 @@ import { errorMessage } from '../format'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { alertColor } from '../badgeTone'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, toRefs, watch } from 'vue'
 import { chatPostError } from '../api'
 import { bodyTooLong, uploadAll, withAttachments, type PlanUploads } from '../attachments'
 import { getGitLabStatus, getMilestones, getPlanChat, LoginRequiredError, postPlanChat } from '../client'
 import { uploadPlanFile } from '../planUpload'
 import type { MilestoneRow, PlanDraftView } from '../generated/views'
+import type { Box } from '../map/drafts'
 import type { RefItemSource } from '../stream'
 import * as cs from '../chatState'
 import { chatMessages } from '../chatView'
@@ -36,6 +37,10 @@ const props = defineProps<{
   drafts?: PlanDraftView[]
   // How messages show their attachments (Plan.vue), once loaded.
   uploads?: PlanUploads
+  // box keeps the text and how its send went outside this component (the live
+  // map's panel); line stands under it.
+  box?: Box
+  line?: string
 }>()
 
 // The project's milestones for the % menu, loaded once when the composer
@@ -81,9 +86,8 @@ async function load() {
 }
 
 // The draft and its clientKey stay in sessionStorage until a 2xx (TaskChat).
-const body = ref('')
-const sending = ref(false)
-const sendError = ref('')
+const at = props.box ?? reactive<Box>({ text: '', sending: false, error: '', unsure: false })
+const { text: body, sending, error: sendError } = toRefs(at)
 // The message's files (chips) until a post succeeds, and the link to
 // connect GitLab after an upload answered 409.
 const files = ref<File[]>([])
@@ -179,6 +183,7 @@ onUnmounted(() => window.clearInterval(timer))
         <ChatTurn v-if="message.metadata.chat" :message="message.metadata.chat" :decisions="decisions" :attachments="uploads ?? { namespace, name }" />
       </template>
       <template #bar>
+        <p v-if="line" class="m-0 text-meta text-(--text-2)">{{ line }}</p>
         <div v-if="waiting" class="flex items-center" data-chat-status>
           <Badge tone="progress" dot pulse>{{ waiting.label }}</Badge>
         </div>

@@ -7,5 +7,18 @@ import { ApiError } from './client'
 export function connectGitLab(e: unknown, back: string) {
   const login = e instanceof ApiError ? e.data.login : undefined
   if (typeof login !== 'string' || !/^\/(?!\/)/.test(login)) return undefined
-  return [{ label: 'Connect GitLab', to: `${login}?return=${encodeURIComponent(back)}`, external: true, color: 'neutral' as const, variant: 'outline' as const }]
+  return [{ label: 'Connect GitLab', to: connectURL(login, back), external: true, color: 'neutral' as const, variant: 'outline' as const }]
 }
+
+// connectURL is the login of the user's GitLab status, which returns to back.
+export const connectURL = (login: string, back: string) => `${login}?return=${encodeURIComponent(back)}`
+
+// A connection that failed comes back with its reason as a code in the address
+// (gitlab_error): connectError is the fixed text for it.
+const errorTexts: Record<string, string> = {
+  expired: 'the connection took too long',
+  state: 'the answer did not match the request',
+  refused: 'GitLab refused it',
+  token: 'GitLab did not hand out a token',
+}
+export const connectError = (code: string) => `Connecting GitLab did not work: ${errorTexts[code] ?? 'it failed'}. Try again.`

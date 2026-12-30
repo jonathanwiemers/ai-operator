@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
+import { answerHost } from '../answerHost'
 import { usePromptAnswer } from '../promptAnswer'
 import { keepThroughSignIn } from '../signInDraft'
 import {
@@ -74,7 +75,8 @@ const closed = computed(() => closedOptions(props.prompt))
 const recommended = computed(() => recommendedOption(props.prompt))
 const status = computed(() => promptStatus(props.prompt))
 const badge = computed(() => shortStatus(props.prompt))
-const readOnly = computed(() => readOnlyText(props.prompt))
+const host = inject(answerHost, null)
+const readOnly = computed(() => readOnlyText(props.prompt) && (host?.closed() || readOnlyText(props.prompt)))
 const withText = computed(() => canAnswerText(props.prompt))
 const box = computed(() => textBox(props.prompt))
 const then = computed(() => thenText(props.prompt))
@@ -132,7 +134,10 @@ function pick(o: { id: string; label: string }) {
   void answerWith(o.label, { option: o.id })
 }
 
-const text = ref('')
+// The host keeps the text by its question, as the card may go away meanwhile.
+const own = reactive({ text: '' })
+const draft = computed(() => host?.draft(props.prompt) ?? own)
+const text = computed({ get: () => draft.value.text, set: (v) => (draft.value.text = v) })
 keepThroughSignIn(() => `prompt:${props.namespace}/${props.name}/${props.prompt.id}`, text)
 
 // In a row the text box opens on a click, and is open when it has text.
@@ -142,7 +147,8 @@ function write() {
   refocus(() => el.value?.querySelector('textarea'))
 }
 async function sendText() {
-  if (await answerWith(text.value.trim() || 'your answer', { text: text.value })) text.value = ''
+  const from = draft.value
+  if (await answerWith(text.value.trim() || 'your answer', { text: text.value })) from.text = ''
 }
 
 // A Desk link from GitLab ends in #prompt-<id>: scroll to the full card

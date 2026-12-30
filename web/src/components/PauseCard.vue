@@ -2,7 +2,8 @@
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, inject, ref, useId, watch } from 'vue'
+import { answerHost } from '../answerHost'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { getTaskChat, postTaskChat } from '../client'
@@ -221,6 +222,9 @@ const sending = ref<PauseActionID | null>(null)
 const postError = ref('')
 const sent = ref<{ id: number; task: string; label: string } | null>(null)
 const answer = ref<CommandAnswer>({ state: 'pending' })
+// busy: a post in flight and, with a host, one the operator has not taken.
+const host = inject(answerHost, null)
+const busy = computed(() => sending.value ?? (host && sent.value && answer.value.state === 'pending' ? 'sent' : null))
 // A failed post keeps its key: retrying the same body reuses it.
 let unsent: { task: string; body: string; clientKey: string } | null = null
 let seq = 0
@@ -233,7 +237,7 @@ function label(a: PauseAction, cmd: ChatCommand): string {
 }
 
 async function send(a: PauseAction, cmd: ChatCommand) {
-  if (sending.value) return
+  if (busy.value) return
   const task = a.target === 'implement' ? implTaskName.value : props.milestone.spec.name
   if (!task) return
   const body = JSON.stringify(cmd)
@@ -382,15 +386,15 @@ const wrap = '[overflow-wrap:anywhere]'
     <summary v-if="progress" class="min-h-11 cursor-pointer py-3 text-(--text-2) tablet:min-h-0 tablet:py-0">Step in yourself</summary>
     <div v-if="exits.length || fixes.length" data-way-out>
       <h3 v-if="fixes.length || way.remedies.length" class="my-1 text-sm">What you can do</h3>
-      <ProblemFixes v-if="fixes.length" class="mb-2" :fixes="fixes" :can-send="canChat" :sending="sending" @fix="sendFix" />
+      <ProblemFixes v-if="fixes.length" class="mb-2" :fixes="fixes" :can-send="canChat" :sending="busy" @fix="sendFix" />
       <ul v-if="way.remedies.length" class="m-0 mb-2 flex list-none flex-col gap-2.5 p-0 tablet:gap-1.5">
         <li v-for="r in remedies" :key="r.id" class="flex min-w-0 flex-col gap-0.5">
           <span :class="stack">
             <span v-if="r.shown?.type === 'skipSelect'" :class="stack">
-              <USelect v-model="skipIssue" :items="skipItems" v-bind="skipSelect" :disabled="!!sending" />
+              <USelect v-model="skipIssue" :items="skipItems" v-bind="skipSelect" :disabled="!!busy" />
               <UButton
                 v-bind="act"
-                :disabled="!!sending || !skipIssue"
+                :disabled="!!busy || !skipIssue"
                 :label="sending === r.shown.action.id ? '…' : r.shown.action.label"
                 @click="skipPicked(r.shown.action)"
               />
@@ -398,7 +402,7 @@ const wrap = '[overflow-wrap:anywhere]'
             <UButton
               v-else-if="r.shown"
               v-bind="act"
-              :disabled="!!sending || (r.shown.action.confirm && !!confirmHead) || blocked(r.shown.action)"
+              :disabled="!!busy || (r.shown.action.confirm && !!confirmHead) || blocked(r.shown.action)"
               :aria-describedby="blocked(r.shown.action) ? refusedId : undefined"
               :label="sending === r.shown.action.id ? '…' : r.shown.action.label"
               @click="run(r.shown.action)"
@@ -442,10 +446,10 @@ const wrap = '[overflow-wrap:anywhere]'
           :label="s.action.label"
         />
         <span v-else-if="s.type === 'skipSelect'" :class="stack">
-          <USelect v-model="skipIssue" :items="skipItems" v-bind="skipSelect" :disabled="!!sending" />
+          <USelect v-model="skipIssue" :items="skipItems" v-bind="skipSelect" :disabled="!!busy" />
           <UButton
             v-bind="act"
-            :disabled="!!sending || !skipIssue"
+            :disabled="!!busy || !skipIssue"
             :label="sending === s.action.id ? '…' : s.action.label"
             @click="skipPicked(s.action)"
           />
@@ -453,7 +457,7 @@ const wrap = '[overflow-wrap:anywhere]'
         <UButton
           v-else-if="s.type === 'command'"
           v-bind="act"
-          :disabled="!!sending || (s.action.confirm && !!confirmHead) || blocked(s.action)"
+          :disabled="!!busy || (s.action.confirm && !!confirmHead) || blocked(s.action)"
           :aria-describedby="blocked(s.action) ? refusedId : undefined"
           :label="sending === s.action.id ? '…' : s.action.label"
           @click="run(s.action)"
@@ -476,11 +480,11 @@ const wrap = '[overflow-wrap:anywhere]'
             v-bind="act"
             color="primary"
             variant="solid"
-            :disabled="!!sending"
+            :disabled="!!busy"
             :label="sending === mergeAction.id ? '…' : 'Confirm'"
             @click="confirmMerge(mergeAction)"
           />
-          <UButton v-bind="act" :disabled="!!sending" label="Cancel" @click="confirmHead = ''" />
+          <UButton v-bind="act" :disabled="!!busy" label="Cancel" @click="confirmHead = ''" />
           </span>
       </template>
     </UAlert>

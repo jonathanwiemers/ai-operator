@@ -44,6 +44,8 @@ const props = defineProps<{
   busy?: boolean
   // disabled: the text, Send, Interrupt and the target are off.
   disabled?: boolean
+  // off: only Send is off, the text stays open (the reader is gone).
+  off?: boolean
   error?: string
   // chat: Interrupt next to Send.
   canInterrupt?: boolean
@@ -51,7 +53,8 @@ const props = defineProps<{
   targets?: NoteTarget[]
   suggestions?: SlashSuggestion[]
   // note: the reason the composer cannot be used at all, shown instead of
-  // the box, with a link to connect GitLab when there is one.
+  // the box, with a link to connect GitLab when there is one. Without a reason
+  // the link takes the place of Send, and the text stays.
   blocked?: string
   connectUrl?: string
   // chat: what "%" offers to reference (the plan chat's milestones and
@@ -96,7 +99,7 @@ watch(
 )
 
 function send(kind: ComposerSend['kind'] = 'message') {
-  if (props.busy || props.disabled) return
+  if (props.busy || props.disabled || props.off || props.connectUrl) return
   if (kind === 'message' && !body.value.trim() && !attachments.value?.length) return
   refAt.value = null
   emit('send', { kind, body: body.value, target: target.value, ...(attachments.value ? { files: attachments.value } : {}) })
@@ -307,11 +310,13 @@ const refAttrs = computed(() =>
             @mousedown.prevent
             @click="send('interrupt')"
           />
+          <UButton v-if="connectUrl" :href="connectUrl" color="primary" label="Connect GitLab" />
           <UButton
+            v-else
             color="primary"
             class="justify-center"
             :label="busy ? '…' : 'Send'"
-            :disabled="busy || disabled || !canSend"
+            :disabled="busy || disabled || off || !canSend"
             @mousedown.prevent
             @click="send()"
           />
