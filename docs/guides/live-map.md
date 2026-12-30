@@ -3,8 +3,9 @@
 The live map shows everything that runs right now, across all your projects,
 on one page. You zoom in to see more. Open *Map* in the rail, or go to `/map`.
 
-The map shows and links. To answer, chat or pause, open the page behind a
-card with *Open page*; see [Steer from the Desk](steer-from-the-desk.md).
+You also [act on it](#act-on-the-map): answer what needs you, and write to the
+[pilot](../concepts/glossary.md#pilot) or agent that works on a card. For
+everything else a card leads to its page with *Open page*.
 
 ![The live map: a project, its running milestone with its issues, and an agent, a merge request and a pipeline beside it](../assets/screenshots/map.webp)
 
@@ -104,16 +105,82 @@ card you look at goes and nothing else is in the window, the map moves to the
 card it belonged to. While you look at no card, a map that grows is fitted to
 the window again.
 
+## Act on the map
+
+The panel is where you act. On a wide window it stands on the right of the map
+and the map makes room for it; on a narrower one it slides over the map.
+
+It opens when you
+
+- click a card that needs you, or press `Enter` on it,
+- click *N need you* in the bar,
+- press `T` or click *Talk* in the bar, for the card in view,
+- click *Talk* on a row of the list.
+
+Zooming never opens it. `Esc` closes the panel and brings you back to the card;
+the next `Esc` goes one level out.
+
+### Answer what needs you
+
+The panel shows what the card needs from you, the oldest first, with the same
+buttons as its page: pick an option, accept or reject a proposal, resume a held
+issue, or dismiss a dependency update. *Answer N questions* opens the questions
+of a plan. A lesson, a failed run or a budget is a link to its page.
+
+Your answer stays there until the operator has taken it. If it is refused, you
+read why and the buttons come back. When nothing is left, *Next: N need you*
+leads to the next card.
+
+Without the right to answer, you see the question or proposal and why you
+cannot; see [Who sees what](desk.md#who-sees-what).
+
+### Write to a pilot or an agent
+
+*To:* above the text box says who reads your message:
+
+| Card | Who reads it |
+|---|---|
+| A milestone, a release, a milestone's pilot | the milestone's pilot |
+| An issue, its merge request or pipeline, with an agent at work | that agent |
+| The same without an agent | the milestone's pilot; your message starts with the issue's number |
+| An [implementer](../concepts/glossary.md#implementer) | that agent |
+| The [loose issues](loose-issues.md), and each of them without an agent | the pilot of the loose issues |
+| A plan, or its planner | the planner |
+| A project, the whole map, any other agent | nobody |
+
+When both an agent and a pilot can read it, *To:* is a menu. The line under the
+box says what *Send* does, for example *Posts a comment on #282 in your name*.
+A message to a pilot is a chat message. An agent reads a comment on its issue in
+GitLab, so [connect GitLab](steer-from-the-desk.md#gitlab-comments-from-the-desk)
+once; you come back to the same card and your text.
+
+For example, zoom to #283, press `T` and write *Do it after #284*. The pilot
+gets *#283: Do it after #284*. Click *About #283* to leave the number out.
+
+Under the box is the conversation, the newest message first.
+
+### Your text stays
+
+- Each reader has its own text. It stays when you close the panel, zoom, reload
+  or sign in again, and goes when it was sent.
+- While you write, the map does not move by itself, and the reader stays the
+  same. When you go to another card, the panel offers to switch.
+- When the agent ends, *Send* is off until you pick another reader in *To:*.
+- When no answer comes to a comment, look in the conversation whether it is
+  there before you send it again.
+
 ## Use the bar on top
 
 - **Health** says *Healthy*, or the first thing that is wrong: no sign of the
   operator, a project that does not sync, or a limit of GitLab or an
   [engine](../concepts/glossary.md#engine). Click it for the reasons, the
   version, the newest release and each engine's usage.
-- **N need you** takes you to the cards that wait for you, one after another.
+- **N need you** takes you to the cards that wait for you, one after another,
+  and opens the panel.
+- **Talk** (`T`) opens the panel on the card in view.
 - **Find** (`/`) searches the cards by title and number.
 - **List** shows the same cards as a nested list, for a screen reader or when
-  you like lists better.
+  you like lists better. The panel opens there too.
 
 ## What is not on it
 
@@ -126,5 +193,5 @@ one circle; its single jobs are on GitLab.
 ## Next
 
 - [The Desk](desk.md): every other page.
-- [Steer from the Desk](steer-from-the-desk.md): answer, chat and pause.
+- [Steer from the Desk](steer-from-the-desk.md): the same on the pages, and more.
 - [When you are needed](when-you-are-needed.md): what makes a card orange.

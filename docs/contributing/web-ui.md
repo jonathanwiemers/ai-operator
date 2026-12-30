@@ -394,7 +394,7 @@ scrolls, or select it in scoped CSS with `[data-scroll=…]`:
 | `rail` | The app's nav rail |
 | `sheet` | A slide-over sheet |
 | `dialog` | A dialog |
-| `panel` | The page's context column (*Now & next*), a sheet below 1180 px |
+| `panel` | The page's context column (*Now & next*, the live map's panel), a sheet below 1180 px |
 | `textbox` | A text box growing with its text |
 
 The `raw-scroll` check of `npm test` lists every other vertical scroll
@@ -408,7 +408,8 @@ task pages.
 
 **The one exception is the [live map](#live-map)** (`/map`). It does not
 scroll at all: the wheel and two fingers zoom, dragging moves. Nothing in a
-card scrolls either; long text is cut and links to its page.
+card scrolls either; long text is cut and links to its page. The panel beside
+the map scrolls like every context column.
 
 ## Bundle budget
 
@@ -650,7 +651,10 @@ loads anyway.
   engine meters with the shell and Metrics, so Vite splits them into chunks of
   their own, which compress worse. The cap was raised to 215.7 kB and the
   raise reported on the merge request. The initial set measured 133.9 kB, up
-  from 132.8.
+  from 132.8. With the map's panel both stay under their caps: 134.4 kB and
+  215.5 kB. A new lazy chunk that uses `UCollapsible` but not
+  `UNavigationMenu` splits a chunk of the shell in two and costs the Metrics
+  figure 0.8 kB, which is why the panel loads as one chunk.
 
 The quiet-look series ([its spec](../specs/desk-quiet-look.spec.md#steering-log),
 four milestones, 2026-12) raised no cap. Across its merge requests the
@@ -1370,7 +1374,7 @@ useBackClose(open) // <USlideover v-model:open="open">
   lets a `router.replace` that changes only the query through while the
   sheet is open. The entry gets the new address and is marked again; back
   carries the address down to the entry below and closes the sheet, so the
-  filters stay.
+  filters stay. The live map's panel goes to another card that way.
 - vue-router never sees the entry. The pops within the page are stopped
   before vue-router's `popstate` listener, which is why `main.ts` calls
   `listenForSheets()` before `createWebHistory()`: listeners on `window`
@@ -1523,7 +1527,7 @@ packing, the windows, the no-history case and the axe check.
 ### Composer
 
 `web/src/components/Composer.vue` is the one text box of the Desk: the
-plan chat (`PlanChat.vue`) and the two modes at the
+plan chat (`PlanChat.vue`), the live map's panel (`map/MapTalk.vue`) and the two modes at the
 bottom of a milestone's Cockpit (`CockpitComposer.vue`, see [Cockpit](#cockpit)):
 `mode="chat"` to the pilot and `mode="note"` for a `/pilot` comment.
 A chat composer sends with `useChatSend`
@@ -1541,14 +1545,16 @@ sessionStorage until a 2xx, and the text survives a sign-in.
   rows; 16 px on phones, 14 px from tablet up), Send (a `UButton`, 44 px on
   phones like every button), Interrupt (`canInterrupt`), the error line and
   Ctrl/Cmd+Enter. Send and Ctrl/Cmd+Enter do nothing while `busy` or
-  `disabled` or with blank text; Interrupt sends blank text as well.
+  `disabled` or with blank text; Interrupt sends blank text as well. `off`
+  turns only sending off and leaves the text open.
 - It emits `send` with `{ kind: 'message' | 'interrupt', body, target }`.
   The caller owns the text (`v-model`), `busy`, `error`, the drafts and
   the API call, and clears the text once the post succeeded.
 - `mode="note"` adds the target pill and its *Send to* menu
   (`targets`, `v-model:target`), the commands menu that opens on `/` or
   `yes P` (`suggestions`), and `blocked`: the reason the box gives way to a
-  card, with *Connect GitLab* when `connectUrl` is set. The state of a note
+  card, with *Connect GitLab* when `connectUrl` is set. A `connectUrl` without
+  `blocked` puts *Connect GitLab* in the place of Send. The state of a note
   composer is `useStreamNote` (`src/streamNote.ts`): the GitLab status
   (loaded the first time the composer is shown), the targets
   (`noteTargets` in `src/stream.ts`) and the post.
@@ -3215,7 +3221,7 @@ a path (decision 13 of the header and tabs milestone).
   at `/research`.
 - **Map** (`/map`): the [live map](#live-map). `?at=<card id>` is the card in
   view, `?view=list` the list. Going to a card adds an entry for Back, zooming
-  replaces it.
+  replaces it. `?talk=1` opens the panel once and is then dropped.
 - **Project** (`/projects/<namespace>/<name>`, `projectTabsFor`):
   *Milestones* (default) *| History | Cockpit* (the [project Cockpit](#cockpit))
   *| Decisions | Metrics*, plus [*Loose issues*](#loose-issues-tab) and *Plans* with their
@@ -3441,7 +3447,7 @@ It is absent without the history database.
 `/map` ([its spec](../specs/desk-live-map.spec.md), the user page is
 [The live map](../guides/live-map.md)). `views/Map.vue` is the page,
 `ui/MapCanvas.vue` the camera and input. What needs no DOM is in `src/map/`
-and tested in `test/map.test.mjs`:
+and tested in `test/map*.test.mjs`:
 
 - `camera.ts`: where the window looks, zooming at a point, the flight between
   two places, and `stepOf`, what a card shows at a width in pixels. The zoom
@@ -3546,8 +3552,33 @@ in the name a screen reader hears. With large text the title gets one line, with
 the links beside it, and then the row above it goes (`fits` in `MapMilestone`),
 so the title and the bar always show.
 
-The checks are in `web/e2e/map.spec.ts`. Their helpers (`web/e2e/live-map.ts`)
-send changes through a fake `EventSource` and set the fixtures' time with a
+**The panel.** `MapPanel.vue` is the frame: a 400 px column from 1180 px, a
+sheet below. `MapPanelBody.vue` is what is in it: the card it shows, who reads
+the box, and the pages it loads for the buttons. `views/Map.vue` opens it with
+`act(card, focus)` once the address names the card, so the sheet's own entry
+for Back lies on top. `MapCanvas` gets the column as `covered.right`, and
+`still` while one writes: then no change of the map moves the camera.
+
+- `readers.ts` says who can read a message about a card, how it gets there and
+  what the line under the box says; a new kind of card needs a case there.
+  `nextReader` and `follow` keep the reader and the card while one writes.
+- `drafts.ts` keeps the texts, one per reader, in `sessionStorage`
+  (`desk-map-draft:<reader>`). A box outlives the panel, so an answer that comes
+  late empties the box it was sent from. A comment without an answer is
+  `unsure`; a chat message is sent again with its own key.
+- `needs.ts` turns the card's Inbox items into blocks, and `MapNeeds.vue` draws
+  each with the component of the other pages (`WhereItStandsNeed`,
+  `PromptCard`, `LooseProposal`, `LooseProblemDetails`, `DependencyDismiss`).
+  What has no buttons is a link.
+- Those cards go away under the owner's hands here, so the panel provides an
+  `AnswerHost` (`src/answerHost.ts`): it keeps the text of an answer and says
+  why nobody can answer. Other pages have none.
+- The conversations are shared: `useTaskChat` (`src/taskChat.ts`) with the
+  *Loose issues* tab, `useGitLabThread` (`src/gitlabThread.ts`) with the task
+  page, and `PlanChat` with the plan page.
+
+The checks are in `web/e2e/map.spec.ts` and `web/e2e/map-panel.spec.ts`. Their
+helpers (`web/e2e/live-map.ts`) send changes through a fake `EventSource` and set the fixtures' time with a
 clock that runs: with a fixed one Vue leaves out a click inside the canvas, and
 the card's link loads the page.
 

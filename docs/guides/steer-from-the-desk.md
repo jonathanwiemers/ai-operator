@@ -110,7 +110,8 @@ accept, is in [The pilot](pilot.md).
 - A milestone without a pilot says *No pilot for this milestone.* A done
   milestone read from history has no composer.
 
-The box scrolls with the page, on a phone too.
+The box scrolls with the page, on a phone too. The [live map](live-map.md#act-on-the-map)
+has it as well: go to the milestone or an issue and press `T`.
 
 ## Tell a running implementer something
 

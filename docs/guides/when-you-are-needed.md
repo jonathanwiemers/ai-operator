@@ -50,7 +50,9 @@ See it in the Desk · Answer Q3
 The [Desk](../concepts/glossary.md#desk) shows the same on the problem's
 card, with a button for each fix it can do and what happens after your choice. Your
 [Inbox](desk.md#inbox) gets one item, and your browser or phone one
-[notification](notifications.md) with the first sentence.
+[notification](notifications.md) with the first sentence. On the
+[live map](live-map.md#act-on-the-map) the card turns orange, and you can answer
+beside it.
 
 ## What the message says
 
