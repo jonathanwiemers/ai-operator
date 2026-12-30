@@ -14,6 +14,8 @@ import { getLooseIssues, getMilestone, getPlan, getProject, getTask } from '../c
 import type { Tone } from '../format'
 import type { MapCard, MapLink, PromptView } from '../generated/views'
 import { useResource } from '../live'
+import { textEntry } from '../textEntry'
+import { useKeyboardInset } from '../ui/useKeyboardInset'
 import { describe } from './describe'
 import { draftsOf, hasDraft, moveDraft, openBox } from './drafts'
 import MapNeeds from './MapNeeds.vue'
@@ -232,6 +234,16 @@ watch(
 )
 onMounted(() => arrive(again ? props.state.focus || 'panel' : props.opened.focus))
 
+// A keyboard that comes up leaves the text one writes, and its button, in the
+// window (scroll-margin below).
+useKeyboardInset()
+const keep = () => {
+  const on = document.activeElement
+  if (textEntry(on) && root.value?.contains(on)) on!.scrollIntoView({ block: 'nearest' })
+}
+onMounted(() => window.visualViewport?.addEventListener('resize', keep))
+onBeforeUnmount(() => window.visualViewport?.removeEventListener('resize', keep))
+
 // Orange is for what needs the owner, as on the map.
 const dot: Record<Tone, string> = {
   neutral: 'bg-(--tone-neutral-fg)',
@@ -250,7 +262,7 @@ const nameOf = (id: string) => {
 </script>
 
 <template>
-  <div ref="root" class="map-panel flex min-h-0 min-w-0 flex-1 flex-col" data-map-panel :data-map-panel-card="shown ?? ''" @focusin="onFocus" @focusout="onBlur">
+  <div ref="root" class="map-panel flex min-h-0 min-w-0 flex-1 flex-col" data-map-panel data-scroll="panel" :data-map-panel-card="shown ?? ''" @focusin="onFocus" @focusout="onBlur">
     <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2">
       <div class="grid min-w-0 flex-1 gap-1">
         <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-map-note text-(--text-2)" data-map-panel-state>
@@ -323,6 +335,20 @@ const nameOf = (id: string) => {
   .map-panel :deep(a[data-slot='base']) {
     min-height: 44px;
   }
+}
+/* With a keyboard on the screen, or a phone held sideways, the card's title
+   scrolls away, so the text and its Send button have the whole height. */
+@media (max-height: 22.5rem) {
+  .map-panel[data-scroll] {
+    display: block;
+    overflow-y: auto;
+  }
+  .map-panel > [data-scroll] {
+    overflow: visible;
+  }
+}
+.map-panel :deep(textarea) {
+  scroll-margin-block: 8px max(72px, 3.5rem);
 }
 /* The box and the cards bring paddings for a page; the panel has its own. */
 .map-panel :deep(.composer.chat) {

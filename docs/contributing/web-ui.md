@@ -3482,7 +3482,8 @@ work, ticket, line), `MapRelease`, `MapMerge`, `MapAgent`, `MapPipeline` and
   does not fit whole is left out, and a button in it is `inert` (`hideCut`).
   What needs the owner (`MapCardNeeds`) therefore stands right below the
   header. The card in view is cut nowhere (`Room.whole`).
-- `MapHead` (number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`, and
+- `MapHead` (number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
+  (*Open page*, *GitLab*, and *Talk* where the card is wide enough), and
   `MapMark`, the sign of a state.
 - `MapStation`: a diamond on a track.
 
@@ -3559,8 +3560,25 @@ sheet below. `MapPanelBody.vue` is what is in it: the card it shows, who reads
 the box, and the pages it loads for the buttons. `views/Map.vue` opens it with
 `act(card, focus)` once the address names the card, so the sheet's own entry
 for Back lies on top. Until `/me` has answered, the frame shows
-`MapPanelLoading.vue`: the texts are kept by user. `MapCanvas` gets the column as `covered.right`, and
-`still` while one writes: then no change of the map moves the camera.
+`MapPanelLoading.vue`: the texts are kept by user.
+
+A card's buttons for its needs and *Talk* know nothing of the panel: `MapCanvas`
+hears a click on `data-map-need-button` or `data-map-card-talk` and emits `act`.
+They are `<button>`s of 24 px, also on a phone, where `style.css` makes the
+others 44 px high. What a bar or the column covers has no buttons, and is no
+target once less than 24 px of it is left.
+
+The column lies over the map and lays nothing out anew: the columns and the
+shape follow the whole page. `MapCanvas` gets it as `covered.right` and brings
+the card in view into the free part. Only the height of the rows in a milestone
+follows the free width (`lowest`), so that one can still hit them. `still` is
+set while one writes: then the camera stays also when the card goes or the whole
+map grows.
+
+In a window up to 360 px high, a phone held sideways or with its keyboard up,
+the whole panel scrolls, its title too. When the window gets lower, the box one
+writes in comes into view with its *Send* (`scroll-margin`). The panel has the
+map's type sizes, also in the cards of other pages.
 
 - `readers.ts` says who can read a message about a card, how it gets there and
   what the line under the box says; a new kind of card needs a case there.
@@ -3571,29 +3589,30 @@ for Back lies on top. Until `/me` has answered, the frame shows
   the body goes away when the window crosses 1180 px. The focus then returns to
   the box it was in; `T` prefers the answer to a question to the text box.
 - `drafts.ts` keeps the texts, one per reader, in `sessionStorage`
-  (`desk-map-draft:<user>:<reader>`). A box outlives the panel, so an answer that comes
-  late empties the box it was sent from. A comment without an answer is
-  `unsure`; a chat message is sent again with its own key.
+  (`desk-map-draft:<user>:<reader>`). A box outlives the panel, so an answer
+  that comes late empties the box it was sent from. A comment without an answer
+  is `unsure`; a chat message is sent again with its own key.
 - `needs.ts` turns the card's Inbox items into blocks, and `MapNeeds.vue` draws
   each with the component of the other pages (`WhereItStandsNeed`,
   `PromptCard`, `LooseProposal`, `LooseProblemDetails`, `DependencyDismiss`).
-  Each row of the queue sends for itself (`MapQueueRow.vue`).
-  What has no buttons is a link.
+  Each row of the queue sends for itself (`MapQueueRow.vue`). What has no
+  buttons is a link.
 - Those cards go away under the owner's hands here, so the panel provides an
   `AnswerHost` (`src/answerHost.ts`): it keeps the text of an answer and what
   was sent until the operator took it (`useSendState`), and says why nobody can
   answer. What was sent lasts as long as the page, so its key also says when the
   hold, pause, question, proposal or problem began: the server stores a
-  `clientKey` once and would drop the Resume of a later hold. The cards tell it whether they have a question one can answer; the
-  text box then waits behind a button. Other pages have no host.
+  `clientKey` once and would drop the Resume of a later hold. The cards tell it
+  whether they have a question one can answer; the text box then waits behind a
+  button. Other pages have no host.
 - The conversations are shared: `useTaskChat` (`src/taskChat.ts`) with the
   *Loose issues* tab, `useGitLabThread` (`src/gitlabThread.ts`) with the task
   page, and `PlanChat` with the plan page.
 
 The checks are in `web/e2e/map.spec.ts` and `web/e2e/map-panel.spec.ts`. Their
-helpers (`web/e2e/live-map.ts`) send changes through a fake `EventSource` and set the fixtures' time with a
-clock that runs: with a fixed one Vue leaves out a click inside the canvas, and
-the card's link loads the page.
+helpers (`web/e2e/live-map.ts`) send changes through a fake `EventSource` and
+set the fixtures' time with a clock that runs: with a fixed one Vue leaves out a
+click inside the canvas, and the card's link loads the page.
 
 ### Cost chips
 

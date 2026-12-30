@@ -107,15 +107,21 @@ the window again.
 
 ## Act on the map
 
-The panel is where you act. On a wide window it stands on the right of the map
-and the map makes room for it; on a narrower one it slides over the map.
+The panel is where you act. On a wide window it stands on the right, and the
+card in view moves into the room beside it. The other cards keep their places
+around it. On a narrower window the panel slides over the map, and on a phone it
+fills the screen.
 
 It opens when you
 
-- click a card that needs you, or press `Enter` on it,
+- click a card that needs you or the orange button in it, or press `Enter` on
+  either,
 - click *N need you* in the bar,
-- press `T` or click *Talk* in the bar, for the card in view,
-- click *Talk* on a row of the list.
+- press `T` or click *Talk*, the speech bubble in the bar, for the card in view,
+- click the speech bubble on a card, or *Talk* on a row of the list.
+
+A card shows its own speech bubble once it has room for it. On a phone a
+milestone has none: use the one in the bar.
 
 Zooming never opens it. `Esc` closes the panel and brings you back to the card;
 the next `Esc` goes one level out.
@@ -129,13 +135,11 @@ of a plan. A lesson, a failed run or a budget is a link to its page.
 
 Your answer stays there until the operator has taken it, also when you close the
 panel and open it again. If it is refused, you read why and the buttons come
-back. When nothing is left, *Next: N need you*
-leads to the next card.
+back. When nothing is left, *Next: N need you* leads to the next card.
 
 While a question is open, `T` goes to the box for its answer, also when you
-have a text for the pilot. To write to the
-agent or the pilot meanwhile, click *Write to the agent instead* or *Write to
-the pilot instead*. Both texts stay.
+have a text for the pilot. To write to the agent or the pilot meanwhile, click
+*Write to the agent instead* or *Write to the pilot instead*. Both texts stay.
 
 Without the right to answer, you see the question or proposal and why you
 cannot; see [Who sees what](desk.md#who-sees-what).
@@ -170,8 +174,8 @@ Under the box is the conversation, the newest message first.
 
 - Each reader has its own text. It stays when you close the panel, zoom, reload
   or sign in again, and goes when it was sent.
-- While you write, the map does not move by itself, and the reader stays the
-  same. When you go to another card, the panel offers to switch. With an empty
+- While you write, the map does not move, also when the card goes, and the
+  reader stays the same. When you go to another card, the panel offers to switch. With an empty
   box it follows you.
 - When the agent ends, *Send* is off until you pick another reader in *To:*.
 - When no answer comes to a comment, look in the conversation whether it is

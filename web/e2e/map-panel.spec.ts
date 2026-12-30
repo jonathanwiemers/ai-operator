@@ -374,6 +374,47 @@ test('a need and Talk in a card open the panel by keyboard', async ({ page, base
   await expect(box(page)).toBeFocused()
 })
 
+// free is what of an element lies in the window and under nothing else.
+const free = (l: Locator) =>
+  l.evaluate((e) => {
+    const r = e.getBoundingClientRect()
+    const at = (x: number, y: number) => e.contains(document.elementFromPoint(x, y))
+    return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && at(r.x + 4, r.y + 6) && at(r.right - 4, r.bottom - 6)
+  })
+for (const { width, height, keyboard, text } of [
+  { width: 390, height: 664, keyboard: 334, text: 100 },
+  { width: 390, height: 664, keyboard: 334, text: 200 },
+  { width: 844, height: 390, keyboard: 200, text: 100 },
+  { width: 667, height: 375, keyboard: 215, text: 100 },
+])
+  test.describe('on a phone', () => {
+    test.use({ hasTouch: true })
+    test(`Talk opens and the text and Send stay above the keyboard@${width}x${height}, text ${text} %`, async ({ page, baseURL }) => {
+      await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), text)
+      await start(page, baseURL, '/map', { width, height }, server())
+      for (const cardID of [m14, id(281), id(283)]) {
+        await page.setViewportSize({ width, height })
+        await page.goto(`/map?at=${cardID}`)
+        await still(page, cardID)
+        const talk = page.locator('[data-map-talk-button]')
+        expect(await free(talk.locator('svg')), `Talk, ${cardID}`).toBe(true)
+        await talk.tap()
+        await shows(page, cardID)
+        // A question has its own box, and that one is the answer.
+        const field = cardID === id(281) ? answer(page) : box(page)
+        const button = panel(page).getByRole('button', { name: 'Send', exact: true })
+        await expect(field).toBeFocused()
+        await page.setViewportSize({ width, height: height - keyboard })
+        await expect.poll(() => free(field), `the text, ${cardID}`).toBe(true)
+        await expect.poll(() => free(button), `Send, ${cardID}`).toBe(true)
+        await field.pressSequentially('Both, please')
+        expect(await free(field), `the text, ${cardID}`).toBe(true)
+        expect(await free(button), `Send, ${cardID}`).toBe(true)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+      }
+    })
+  })
+
 // What stays where it is when the column comes and goes: the places of the
 // cards to each other, and the card in view inside the free part.
 for (const [width, height] of [[1280, 800], [1440, 900], [1200, 1300]] as const)
@@ -1093,6 +1134,7 @@ for (const how of ['late', 'after a failure'] as const) {
     expect((await panel(page).locator('header').boundingBox())!.height).toBe(header!.height)
     await box(page).fill('A whole thought')
     await page.reload()
+    await still(page, id(283))
     await press(page, 't')
     await expect(box(page)).toHaveValue('A whole thought')
   })

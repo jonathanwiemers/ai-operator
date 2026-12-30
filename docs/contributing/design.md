@@ -5254,8 +5254,9 @@ it there, with `--keyboard-inset`, see [web-ui.md](web-ui.md#composer)).
   switches `min-height: 44px !important`, and buttons `min-width: 44px !important`.
   Checkboxes, radios and switches keep their size, the native ones and the
   buttons `UCheckbox`, `URadioGroup` and `USwitch` render
-  (`role=checkbox|radio|switch`); their label, item or row is the hit area. For a
-  switch, the next rule of `style.css` gives every `USwitch` root
+  (`role=checkbox|radio|switch`); their label, item or row is the hit area. A
+  button in a card of the live map is 24 px high: the panel has the large ones.
+  For a switch, the next rule of `style.css` gives every `USwitch` root
   (`[data-slot=root]` around a `role=switch` track) `min-height: 44px`
   with its track and label centred, so no call site sets a phone height.
   A switch grown to 44 px would draw its round track as a circle.

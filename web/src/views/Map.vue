@@ -336,7 +336,7 @@ const headerUi = computed(() => ({
         <div v-if="trail.length && !list && !column" :class="pill" class="min-w-0 overflow-hidden px-3 max-desktop:hidden" data-map-trail>
           <UBreadcrumb :items="trail" aria-label="Card in view" :ui="{ list: 'min-w-0 gap-1', link: 'text-meta', linkLabel: 'max-w-[24ch] truncate', separatorIcon: 'size-4' }" />
         </div>
-        <div :class="pill" class="ms-auto shrink-0 px-0.5" role="group" aria-label="Map controls">
+        <div :class="pill" class="ms-auto min-w-0 overflow-x-auto px-0.5 *:shrink-0" role="group" aria-label="Map controls">
           <MapHealth :problems="map?.problems ?? null" :connected="connected" :now="now" />
           <UButton color="neutral" variant="ghost" :disabled="!needsCount" :aria-label="needsWord" data-map-needs @click="nextNeed(at, $event.detail ? '' : 'panel')">
             <span class="size-2.5 shrink-0 rounded-sm" :class="needsCount ? 'bg-(--accent-2)' : 'bg-(--border-strong)'" aria-hidden="true" />
@@ -372,7 +372,7 @@ const headerUi = computed(() => ({
       <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="asked" :at="at" :covered="covered" :still="writes" @look="look" @open="open" @act="act" />
       <UEmpty v-if="map && !cards.length" class="absolute inset-0 m-auto h-fit" title="No projects" description="The map shows a project as soon as you may see one." />
       <!-- On a phone a card never gets big enough to name the cards around it. -->
-      <section v-if="isPhone && card && text" class="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-lg border-t border-(--border-strong) bg-(--surface) px-4" :class="slim ? 'flex h-15 items-center gap-2' : 'grid h-45 content-start gap-1 py-3'" aria-label="Card in view" data-map-sheet>
+      <section v-if="isPhone && card && text" class="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-lg border-t border-(--border-strong) bg-(--surface) px-4" :class="slim ? 'flex h-15 items-center gap-2' : 'grid h-45 grid-cols-1 content-start gap-1 py-3'" aria-label="Card in view" data-map-sheet>
         <div v-if="!slim" class="flex items-center gap-2 text-meta text-(--text-2)">
           <Badge :tone="text.tone === 'muted' ? 'neutral' : text.tone">{{ text.word }}</Badge>
           <span class="truncate">{{ text.kind }} {{ text.ref }}</span>

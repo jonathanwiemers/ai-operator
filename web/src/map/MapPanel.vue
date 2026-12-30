@@ -29,7 +29,7 @@ function onClosed(e: Event) {
     title="Act on the card"
     description="What needs you, and who reads your message"
     :content="{ onOpenAutoFocus: noFocus, onCloseAutoFocus: onClosed, onEscapeKeyDown }"
-    :ui="{ overlay: 'z-40', content: 'z-40 w-full max-w-none tablet:w-[min(440px,88vw)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)]' }"
+    :ui="{ overlay: 'z-40', content: 'z-40 w-full max-w-none tablet:w-[min(440px,88vw)] pt-[env(safe-area-inset-top)] pb-[max(env(safe-area-inset-bottom),var(--keyboard-inset,0px))] pr-[env(safe-area-inset-right)]' }"
     @update:open="(v: boolean) => v || emit('close')"
   >
     <template #content><slot v-if="session.me" /><MapPanelLoading v-else sheet @close="emit('close')" /></template>
