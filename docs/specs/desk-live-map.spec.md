@@ -278,7 +278,8 @@ The chart and the cluster repository do not change.
 |---|---|---|
 | 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
 | 2.0 The look | with this spec | in progress |
-| 2A. Act on the map | with this spec | in progress |
+| 2A. Act on the map | after the look | in progress |
+| 2A2. New content for the cards | after 2A | planned, content approved |
 | 2B. Plan on the map, live transcript | after 2A is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
@@ -324,7 +325,10 @@ releases and merge requests are the same white rectangle.
    closest step; one size up on a phone. Titles are medium, not semibold.
    Numbers and versions (#283, !91, 2026.12.96) are monospace. The sizes are
    new type tokens in `rem`, for the map and its panel only. `--k` goes. A
-   card's room, width and height, decides how much it says.
+   card's room, width and height, decides how much it says. **A card is only as
+   tall as its content.** One that holds no other cards opens at a reading width
+   of up to 640 px instead of filling the window. The browser measures the paper,
+   and lines, focus ring and click area follow it.
 2. **Text is laid out at rest.** While the zoom changes, a face keeps the width
    it was laid out at and is clipped; it is laid out again at the next step or
    when the zoom rests. So a zoom stays smooth with 400 cards.
@@ -364,9 +368,9 @@ releases and merge requests are the same white rectangle.
    desktop and on a phone: each has a target of at least 24 by 24 px that does
    not overlap its neighbours. A milestone with many merged issues sets them in
    more columns and shows only the check and the number. In a window that is
-   higher than wide a milestone is higher than wide too, so that they fit. This
-   holds for up to 60 merged issues on a desktop and 40 on a phone; with more,
-   one more zoom step is needed.
+   higher than wide a milestone is higher than wide too, takes the width and
+   starts at the top; one drags to the rest. The rule wins over showing a
+   milestone whole: with very many issues it is higher than the window.
 8. **Lines** are 1 to 1.5 px and start at a small dot on the card's edge. Their
    kinds and the rule that none runs behind a card it does not belong to stay.
    A faint dot grid lies behind the map and moves with it.
@@ -655,3 +659,15 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-30: The look approved: "yes, build the look, merged issues should be
   clickable" (owner). So a merged issue's line is a target once its milestone
   fills the window, also with many of them and on a phone.
+- 2026-12-30: A card is only as tall as its content (owner). New content for the
+  merge request, issue and agent cards was approved too, and the operator may
+  store what it needs: what a merge request changes, an issue's goal and
+  acceptance points, and every review round. It is a release of its own after
+  part A, since the look already takes away the white space and part A is built.
+- 2026-12-30: The first review found that on a phone with the browser's own bars
+  no merged issue could be tapped, since the milestone was fitted by height. Now
+  it takes the width. The checks run at 375x812, 390x664 and 360x640.
+- 2026-12-30: With live data the whole map stood in one narrow column. Columns
+  now follow what the cells really take, and are chosen when the page opens.
+- 2026-12-30: The buttons in cards took no clicks in release 1. Fixed on its own
+  in 2026.12.98 (!1258).
