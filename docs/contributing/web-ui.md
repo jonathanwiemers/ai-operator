@@ -3501,8 +3501,9 @@ line classes in `MapCanvas.vue` then need its words and look, which
 changes. Cards outside the window, and issues in a milestone narrower than
 `openFrom`, are not in the page. A face is laid out for a `Room`, which changes
 at a step and when the zoom rests, not on the way. What is drawn and not
-read keeps to its card on every frame: an agent's ring, the middle of a circle,
-a milestone's bar. The dot grid is one layer
+read keeps to its card on every frame: an agent's ring, a milestone's bar and
+links. A circle and a card of a single row keep their words in the middle, and
+a card that fills its place grows with it. The dot grid is one layer
 that only moves and scales. A check zooms over 400 cards and fails when the
 median frame takes 34 ms or more, two frames at 60 Hz, since a busy CI runner
 drops some. The goal on a laptop is 20 ms. That one is measured by hand: the

@@ -38,7 +38,7 @@ const under = computed(() => lines(props.room, 32))
 
 <template>
   <!-- One line: a check, the number, the title and the merge request. -->
-  <MapPaper v-if="form === 'line' && !close" :id="card.id" :room="room" class="px-0.5">
+  <MapPaper v-if="form === 'line' && !close" :id="card.id" :room="room" middle class="px-0.5">
     <template #header>
       <span class="flex w-full items-center gap-1" :style="{ height: `${Math.min(room.h, Math.max(24, room.line))}px` }">
         <MapMark :mark="mark" class="text-map-note" :class="mark === 'done' ? 'text-(--tone-success-fg)' : 'text-(--text-2)'" />
@@ -54,7 +54,7 @@ const under = computed(() => lines(props.room, 32))
   </MapPaper>
 
   <!-- A ticket: the number, then the title. -->
-  <MapPaper v-else-if="form === 'ticket' && !close" :id="card.id" :room="room" :class="three ? 'gap-y-0.5 px-2.5 py-1.5' : stacked ? 'px-2.5 py-0.5' : 'px-2'">
+  <MapPaper v-else-if="form === 'ticket' && !close" :id="card.id" :room="room" :middle="!stacked" :class="three ? 'gap-y-0.5 px-2.5 py-1.5' : stacked ? 'px-2.5 py-0.5' : 'px-2'">
     <template #header>
       <template v-if="stacked">
         <MapHead :face="{ card, text, step }" :solid="asks" :bare="narrow || (!asks && text.word === 'Waiting')">
@@ -73,7 +73,7 @@ const under = computed(() => lines(props.room, 32))
   </MapPaper>
 
   <!-- In work: what happens now. -->
-  <MapPaper v-else-if="!close" :id="card.id" :room="room" :class="stacked ? 'gap-y-0.5 py-1.5 ps-3.5 pe-3' : 'ps-2.5 pe-2'">
+  <MapPaper v-else-if="!close" :id="card.id" :room="room" :middle="!stacked" :class="stacked ? 'gap-y-0.5 py-1.5 ps-3.5 pe-3' : 'ps-2.5 pe-2'">
     <template #header>
       <MapHead v-if="stacked" :face="{ card, text, step }" />
       <span v-else class="flex w-full items-center gap-1.5" :style="{ height: `${room.h}px` }">

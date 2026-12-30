@@ -15,7 +15,7 @@ const rows = computed(() => lines(props.room, 12))
 </script>
 
 <template>
-  <MapPaper :id="card.id" :room="room" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : rows > 1 ? 'gap-y-0.5 px-2.5 py-2' : 'px-2.5'">
+  <MapPaper :id="card.id" :room="room" :middle="rows < 2" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : rows > 1 ? 'gap-y-0.5 px-2.5 py-2' : 'px-2.5'">
     <template #header>
       <MapHead v-if="rows > 1" :face="{ card, text, step }" :links="close" :solid="!close && needs.length > 0" />
       <span v-else class="flex min-w-0 items-center text-map font-medium" :style="{ height: `${room.h}px` }"><span class="truncate">{{ card.title }}</span></span>

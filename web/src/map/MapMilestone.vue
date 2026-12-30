@@ -3,7 +3,8 @@
 // its bar on top. The issues in it are cards of their own. Without any the
 // sheet is a card like the others.
 // The band is as wide as the sheet on every frame of a zoom, so its bar and its
-// links stay at the edge; which rows it has changes when the zoom rests.
+// links stay at the edge. Its title keeps the width it was laid out for, so it
+// does not wrap anew on the way: what is wider goes between it and the links.
 import { computed } from 'vue'
 import { barWords, markOf, type Mark } from './describe'
 import { lines, rem, type Face } from './face'
@@ -43,20 +44,22 @@ const fits = computed(() => {
   return { rows: rows > 1 && h - edge - 0.975 - button >= 0 ? rows : Math.min(rows, 1), titled: 1, more: false, beside: true }
 })
 const rows = computed(() => fits.value.rows)
+// inner is the width of a row when the zoom last rested, see the padding.
+const inner = computed(() => props.room.w * 0.95484 + 2)
 const signs: Record<Mark, string> = { needs: 'text-(--map-needs)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
 const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-(--tone-progress-fg)', needs: 'bg-(--map-needs)', fail: 'bg-(--tone-danger-fg)', wait: 'bg-(--map-rest)', pause: 'bg-(--map-rest)', off: 'bg-(--map-rest)' }
 </script>
 
 <template>
-  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 flex min-h-0 flex-col overflow-clip pb-1', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: 1 / head! } : undefined">
+  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 flex flex-col overflow-clip pb-1 [container-type:inline-size] *:shrink-0', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: 1 / head!, minHeight: `${top.h + 4}px` } : undefined">
     <div v-if="rows > 1" class="flex min-w-0 items-center gap-2">
       <MapHead :face="{ card, text, step }"><span v-if="count" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" /></MapHead>
     </div>
     <div v-if="rows" class="flex min-w-0 items-center gap-2">
       <MapMark v-if="rows < 2" :mark="markOf(card, text.tone)" class="text-map" :class="signs[markOf(card, text.tone)]" />
-      <span class="min-w-0 font-medium" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : step > 3 ? 'text-map-lead' : 'text-map-title']" data-map-title>{{ card.title }}</span>
+      <span class="min-w-0 font-medium" :style="holds && !fits.beside ? { width: `${inner}px`, flex: 'none' } : undefined" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : step > 3 ? 'text-map-lead' : 'text-map-title']" data-map-title>{{ card.title }}</span>
       <span v-if="rows < 2 && count && room.w > 200" class="ms-auto font-mono text-map-note text-(--text-2)">{{ count }}</span>
-      <span v-if="links && fits.beside" class="ms-auto flex shrink-0 gap-1.5"><MapLinks :card="card" :step="step" /></span>
+      <span v-if="links && fits.beside" class="ms-auto flex shrink-0 gap-1.5" :style="holds ? { paddingInlineStart: `max(0px, 100cqw - ${inner}px)` } : undefined"><MapLinks :card="card" :step="step" /></span>
     </div>
     <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :needs="needs" :most="3" class="flex-nowrap!" /></div>
     <span v-else-if="more && fits.more && rows > (holds ? 4 : 2)" class="truncate text-map text-(--text-2)">{{ more }}</span>

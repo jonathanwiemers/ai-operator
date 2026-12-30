@@ -27,7 +27,7 @@ const colour = { needs: '', run: 'text-(--tone-progress-fg)', done: '', fail: 't
     <span class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     <template #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>
   </MapPaper>
-  <MapPaper v-else :id="card.id" :room="room" class="px-3" :class="two && 'py-1.5'">
+  <MapPaper v-else :id="card.id" :room="room" :middle="!two" class="px-3" :class="two && 'py-1.5'">
     <template #header>
       <span class="flex w-full min-w-0 items-center gap-1.5" :style="two ? undefined : { height: `${Math.min(room.h, room.line * 2)}px` }">
         <MapMark :mark="mark" class="text-map" :class="!asks && colour[mark]" />

@@ -67,7 +67,10 @@ function drawn(p: Placed, r: Box): Box {
     return { x: r.x + (r.w - d) / 2, y: r.y + (r.h - d) / 2, w: d, h: d }
   }
   const h = papers.get(p.card.id)
-  return h === undefined || (h >= r.h && p.card.id !== lifted.value) ? r : { ...r, h }
+  // A paper that fills the room it was laid out for fills the place on the way
+  // too: else its card would grow only when the zoom rests.
+  const full = h !== undefined && p.card.id !== lifted.value && h > (rooms.get(p.card.id)?.h ?? Infinity) + 1
+  return h === undefined || full || (h >= r.h && p.card.id !== lifted.value) ? r : { ...r, h }
 }
 // lifted is the card one reads, which may need more room than its place has:
 // among many others that is low. Its paper then lies over what is below it.

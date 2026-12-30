@@ -33,7 +33,7 @@ const big = computed(() => props.step > 2)
     <svg v-if="room.w > 34" class="absolute inset-0 size-full animate-spin [animation-duration:9s] motion-reduce:animate-none" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" viewBox="0 0 100 100" aria-hidden="true" data-map-ring>
       <path d="M50 1.5A48.5 48.5 0 0 1 84.3 15.7M50 98.5A48.5 48.5 0 0 1 15.7 84.3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
     </svg>
-    <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big ? 'gap-1.5 px-[14%]' : 'px-[9%]'" :style="{ width: `${room.w}px`, height: `${room.h}px` }" data-map-words>
+    <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big && 'gap-1.5'" :style="{ width: `${room.w}px`, height: `${room.h}px`, paddingInline: `${room.w * (big ? 0.14 : 0.09)}px` }" data-map-words>
       <MapMark v-if="room.w < 62" :mark="mark" class="text-map" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" />
       <template v-else>
         <span class="flex max-w-full items-center gap-1 text-map-note" :class="big && 'text-(--text-2)'">

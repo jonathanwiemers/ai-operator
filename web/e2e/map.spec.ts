@@ -383,25 +383,41 @@ test('the ring of an agent turns, by its transform alone', async ({ page, baseUR
   expect([...new Set(moved)]).toEqual(['transform'])
 })
 
-test('while one zooms, a ring stays on its circle, its words in the middle, and a bar as wide as its milestone', async ({ page, baseURL }) => {
+test('while one zooms, rings, bars and words keep to their card, and it to its place', async ({ page, baseURL }) => {
   await open(page, baseURL, '/map', desktop)
   await still(page, agentCard.id)
   const circles = map.cards.filter((c) => c.kind === 'agent' || c.kind === 'pipeline').map((c) => c.id)
   // The worst of every frame of a zoom: how far a ring is from the size of its
   // circle, the words from its middle, and the bar from the milestone's edge,
-  // which are 2.258 % of its width apart, in pixels.
+  // which are 2.258 % of its width apart, in pixels. row is how far a single row
+  // of words is from the middle of its card, and flat how much lower than its
+  // width asks for the tile of the merge request is.
   const zoom = (by: number) =>
-    page.locator('[data-map-canvas]').evaluate(async (canvas, { by, circles, agent, milestone }) => {
+    page.locator('[data-map-canvas]').evaluate(async (canvas, { by, circles, agent, milestone, merge }) => {
       const cardOf = (id: string) => canvas.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"]`)
       const b = cardOf(agent)!.getBoundingClientRect()
       const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
-      const worst = { ring: 0, words: 0, bar: 0, grew: 0, seen: 0 }
+      const worst = { ring: 0, words: 0, bar: 0, row: 0, flat: 0, grew: 0, seen: 0, bars: 0, rows: 0, tiles: 0 }
+      const tile = cardOf(merge)!.getBoundingClientRect()
       for (let i = 0; i < 40; i++) {
         canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: x, clientY: y, bubbles: true, cancelable: true }))
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
         const bar = cardOf(milestone)?.querySelector('[data-map-bar]')?.getBoundingClientRect()
         const sheet = cardOf(milestone)?.getBoundingClientRect()
-        if (bar && sheet && sheet.width > 300) worst.bar = Math.max(worst.bar, Math.abs(sheet.right - bar.right - sheet.width * 0.02258))
+        if (bar && sheet && sheet.width > 300) {
+          worst.bars++
+          worst.bar = Math.max(worst.bar, Math.abs(sheet.right - bar.right - sheet.width * 0.02258))
+        }
+        for (const p of canvas.querySelectorAll('[data-map-paper][data-middle]')) {
+          const [a, b] = [p.getBoundingClientRect(), p.parentElement!.getBoundingClientRect()]
+          worst.rows++
+          worst.row = Math.max(worst.row, Math.abs(a.y + a.height / 2 - b.y - b.height / 2))
+        }
+        const now = cardOf(merge)?.getBoundingClientRect()
+        if (now && cardOf(merge)!.querySelector('[data-map-paper][data-middle]')) {
+          worst.tiles++
+          worst.flat = Math.max(worst.flat, Math.abs(now.height - (now.width * tile.height) / tile.width))
+        }
         for (const id of circles) {
           const face = cardOf(id)?.querySelector('article')
           if (!face) continue
@@ -415,7 +431,7 @@ test('while one zooms, a ring stays on its circle, its words in the middle, and 
       }
       worst.grew = cardOf(agent)!.getBoundingClientRect().width / b.width
       return worst
-    }, { by, circles, agent: agentCard.id, milestone: m14 })
+    }, { by, circles, agent: agentCard.id, milestone: m14, merge: map.cards.find((c) => c.kind === 'mergeRequest')!.id })
   const nearer = await zoom(-12)
   expect(nearer.grew).toBeGreaterThan(1.5)
   const farther = await zoom(12)
@@ -425,6 +441,9 @@ test('while one zooms, a ring stays on its circle, its words in the middle, and 
     expect(worst.ring).toBeLessThan(1.5)
     expect(worst.words).toBeLessThan(1.5)
     expect(worst.bar).toBeLessThan(2)
+    expect(worst.row).toBeLessThan(1.5)
+    expect(worst.flat).toBeLessThan(2)
+    for (const n of [worst.bars, worst.rows, worst.tiles]) expect(n).toBeGreaterThan(5)
   }
 })
 

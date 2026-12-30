@@ -16,7 +16,7 @@ const rows = computed(() => lines(props.room, 10))
 </script>
 
 <template>
-  <MapPaper :id="card.id" :room="room" :fill="!close" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : 'justify-center gap-y-0.5 px-2.5 py-1'">
+  <MapPaper :id="card.id" :room="room" :fill="!close" :middle="!close" :class="close ? 'gap-y-2 py-3 ps-4 pe-3' : 'justify-center gap-y-0.5 px-2.5 py-1'">
     <template #header><MapHead :face="{ card, text, step }" :links="close" :solid="!close && needs.length > 0" :bare="!close && rows > 1" /></template>
     <template v-if="close">
       <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
