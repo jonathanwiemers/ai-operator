@@ -107,6 +107,7 @@ function onSize() {
 }
 // The panel's column takes free width: the rows of a milestone may have to be
 // higher then, so that one can hit them. Nothing else is laid out for it.
+// It has the same width at every text size.
 const columnWidth = 400
 const fitRows = (w = room().w) => map.value && !list.value && lowest(w - (column.value ? columnWidth : 0), tall) !== low && lay(heldNow())
 let watcher: ResizeObserver | undefined
@@ -319,24 +320,30 @@ onBeforeUnmount(() => {
 const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || !layout.value.tall))
 // The bar on top is as high as its text needs.
 const covered = computed(() => ({ top: 4.5 * rem(), right: column.value ? columnWidth + 16 : 16, bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
+// The bar scrolls when its buttons do not fit, for the keyboard too.
+const onControl = (e: FocusEvent) => {
+  const on = e.target as HTMLElement
+  if (on.matches(':focus-visible')) on.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
 const pill = 'pointer-events-auto flex h-11 items-center rounded-lg border border-(--border-strong) bg-(--surface)'
-// On the map the header floats over the cards.
+// On the map the header floats over the cards. The page's name gives way to its
+// buttons where both do not fit.
 const headerUi = computed(() => ({
-  root: ['border-0 py-0', list.value ? 'mb-3' : 'pointer-events-none absolute top-3 left-3 z-20', list.value ? '' : column.value ? 'right-103' : 'right-3'],
+  root: ['@container border-0 py-0', list.value ? 'mb-3' : 'pointer-events-none absolute top-3 left-3 z-20', list.value ? '' : column.value ? 'right-[412px]' : 'right-3'],
   wrapper: 'flex-row flex-nowrap items-center justify-start gap-2',
-  title: [pill, 'shrink-0 px-3 text-base font-semibold text-(--text)'],
+  title: [pill, 'shrink-0 px-3 text-base font-semibold text-(--text) @max-[21rem]:sr-only'],
   links: 'flex min-w-0 flex-1 flex-nowrap items-center gap-2',
 }))
 </script>
 
 <template>
-  <div ref="page" class="relative" :class="list ? ['page', column && 'pe-104!'] : 'flex max-tablet:h-[calc(100dvh-57px-var(--bottombar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'" data-map>
+  <div ref="page" class="relative" :class="list ? ['page', column && 'pe-[416px]!'] : 'flex max-tablet:h-[calc(100dvh-57px-var(--bottombar)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'" data-map>
     <UPageHeader title="Map" :ui="headerUi">
       <template #links>
         <div v-if="trail.length && !list && !column" :class="pill" class="min-w-0 overflow-hidden px-3 max-desktop:hidden" data-map-trail>
           <UBreadcrumb :items="trail" aria-label="Card in view" :ui="{ list: 'min-w-0 gap-1', link: 'text-meta', linkLabel: 'max-w-[24ch] truncate', separatorIcon: 'size-4' }" />
         </div>
-        <div :class="pill" class="ms-auto min-w-0 overflow-x-auto px-0.5 *:shrink-0" role="group" aria-label="Map controls">
+        <div :class="pill" class="controls ms-auto min-w-0 overflow-x-auto px-0.5 *:shrink-0 *:scroll-mx-4" role="group" aria-label="Map controls" @focusin="onControl">
           <MapHealth :problems="map?.problems ?? null" :connected="connected" :now="now" />
           <UButton color="neutral" variant="ghost" :disabled="!needsCount" :aria-label="needsWord" data-map-needs @click="nextNeed(at, $event.detail ? '' : 'panel')">
             <span class="size-2.5 shrink-0 rounded-sm" :class="needsCount ? 'bg-(--accent-2)' : 'bg-(--border-strong)'" aria-hidden="true" />
@@ -406,3 +413,16 @@ const headerUi = computed(() => ({
     <MapFind v-if="findUsed" v-model:open="finding" :cards="cards" :now="now" :fullscreen="isPhone" />
   </div>
 </template>
+
+<style scoped>
+/* A shade at the end of the bar where more buttons are: it stays, and the
+   surface over it scrolls with them. */
+.controls {
+  background:
+    linear-gradient(to right, var(--surface) 50%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 50%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--border-strong), transparent) left / 1.25rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--border-strong), transparent) right / 1.25rem 100% no-repeat scroll,
+    var(--surface);
+}
+</style>

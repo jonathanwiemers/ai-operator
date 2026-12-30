@@ -4,7 +4,7 @@
 // EventSource, so a check can send a change. The panel beside it has its own
 // checks (map-panel.spec.ts), and the route checks (overflow, axe,
 // CSP) of /map are in e2e/desk-routes.spec.ts. Run with npm run e2e.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { MapCard, MapSnapshot, StateRun } from '../src/generated/views'
 import { a11yViolations, toneOf, widths } from './desk'
 import { ago } from './fixtures/clock'
@@ -1117,3 +1117,49 @@ test('on a phone a bar covers no part of a button: the milestone around an issue
   await page.keyboard.press('Escape')
   await expect(card(page, m14).getByRole('link', { name: 'Open page' })).toBeVisible()
 })
+
+// The bar scrolls where its buttons do not fit.
+const controls = (page: Page) => page.getByRole('group', { name: 'Map controls' })
+const inBar = (l: Locator) =>
+  l.evaluate((e) => {
+    const [b, bar] = [e.getBoundingClientRect(), e.closest('[role="group"]')!.getBoundingClientRect()]
+    return b.left >= bar.left && b.right <= bar.right && bar.left >= 0 && bar.right <= innerWidth
+  })
+for (const [width, percent] of [
+  [320, 100],
+  [375, 200],
+] as const)
+  test(`Tab brings each button of the bar into view@${width}, ${percent} %`, async ({ page, baseURL }) => {
+    await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), percent)
+    await open(page, baseURL, `/map?at=${m14}`, { width, height: 700 })
+    await controls(page).getByRole('button').first().focus()
+    const on = controls(page).locator(':focus')
+    for (let name: string | null = ''; name !== 'Whole map'; ) {
+      await page.keyboard.press('Tab')
+      name = await on.getAttribute('aria-label')
+      await expect.poll(() => inBar(on), name!).toBe(true)
+    }
+  })
+
+for (const [width, column] of [
+  [375, false],
+  [768, false],
+  [1280, true],
+] as const)
+  test(`with text at 200 % the bar shows where more buttons are@${width}`, async ({ page, baseURL }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+    await open(page, baseURL, `/map?at=${m14}`, { width, height: 800 })
+    if (column) await page.keyboard.press('t')
+    await still(page, m14)
+    const bar = controls(page)
+    expect(await bar.evaluate((e) => e.clientWidth)).toBeGreaterThan(200)
+    const b = (await bar.boundingBox())!
+    // A few pixels above the buttons' signs, at both ends.
+    const ends = async (to: 'start' | 'end') => {
+      await bar.evaluate((e, end) => (e.scrollLeft = end ? e.scrollWidth : 0), to === 'end')
+      return Promise.all([b.x + 2, b.x + b.width - 6].map(async (x) => (await page.screenshot({ clip: { x, y: b.y + 24, width: 4, height: 2 } })).toString('base64')))
+    }
+    const [start, end] = [await ends('start'), await ends('end')]
+    expect(start[1], 'more at the end').not.toBe(end[1])
+    expect(end[0], 'more at the start').not.toBe(start[0])
+  })

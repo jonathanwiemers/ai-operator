@@ -194,6 +194,9 @@ Under the box is the conversation, the newest message first.
 - **List** shows the same cards as a nested list, for a screen reader or when
   you like lists better. The panel opens there too.
 
+With large text the bar may be wider than its place. A shade at its end shows
+that there are more buttons: scroll it sideways, or press `Tab`.
+
 ## What is not on it
 
 You see only the projects you may see. The command an agent runs shows only if

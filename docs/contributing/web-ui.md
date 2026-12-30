@@ -3588,6 +3588,10 @@ blocks above have loaded, the panel scrolls to the block that answers it, and
 from the keyboard the focus goes there too; at the first one it stays on the
 title, right before it.
 
+**The bar.** It scrolls where its buttons do not fit: a shade at an end says
+that there are more, and the focus brings a button into view. Where the bar has
+less than 21 rem, the page's name goes first.
+
 - `readers.ts` says who can read a message about a card, how it gets there and
   what the line under the box says; a new kind of card needs a case there.
   `nextReader` and `follow` keep the reader and the card while one writes: a

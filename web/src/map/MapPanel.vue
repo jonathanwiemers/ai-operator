@@ -34,7 +34,7 @@ function onClosed(e: Event) {
   >
     <template #content><slot v-if="session.me" /><MapPanelLoading v-else sheet @close="emit('close')" /></template>
   </USlideover>
-  <section v-else-if="open" class="fixed inset-y-0 right-0 z-30 flex w-100 border-l border-(--border-strong) bg-(--surface)" aria-label="Act on the card">
+  <section v-else-if="open" class="fixed inset-y-0 right-0 z-30 flex w-[400px] border-l border-(--border-strong) bg-(--surface)" aria-label="Act on the card">
     <slot v-if="session.me" />
     <MapPanelLoading v-else class="self-start flex-1" :sheet="false" @close="emit('close')" />
   </section>
