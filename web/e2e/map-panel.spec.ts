@@ -11,7 +11,7 @@ import { loosePilot } from './fixtures/loose'
 import { createdPlan } from './fixtures/plans'
 import { inbox } from './fixtures/rail'
 import { paymentsMilestone } from './fixtures/stream'
-import { gitlabStatus, refundsResponse } from './fixtures/task'
+import { gitlabStatus, refundsResponse, refundsThread } from './fixtures/task'
 import { journeyAt } from './journey'
 import { at, card, change, covers, live, open, still } from './live-map'
 
@@ -271,6 +271,16 @@ for (const size of widths) {
   }
 }
 
+// #282's thread has a note of GitLab's own, which is quieter than a comment.
+for (const scheme of ['light', 'dark'] as const)
+  test(`a GitLab thread is accessible, ${scheme}`, async ({ page, baseURL }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await start(page, baseURL, `/map?at=${id(282)}`, desktop, server({ [`${shop}/tasks/${task282}/thread`]: refundsThread, '/gitlab': gitlabStatus }))
+    await press(page, 't')
+    await expect(panel(page).getByText('Started working on this in !305.')).toBeVisible()
+    expect(await a11yViolations(page, ['[data-map-panel]'])).toEqual([])
+  })
+
 test('Enter on a card that needs you opens the panel, zooming to it does not', async ({ page, baseURL }) => {
   await start(page, baseURL, `/map?at=${m14}`, desktop, server())
   await covers(page, m14)
@@ -505,7 +515,9 @@ test('the reader changes only while nobody writes', async ({ page, baseURL }) =>
   await page.getByRole('button', { name: 'Talk', exact: true }).click()
   await box(page).fill('For #283')
   await page.locator('[data-map-canvas]').hover({ position: { x: 300, y: 400 } })
-  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400)
+  // As far as the milestone: the whole map is no other reader.
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 400)
+  await expect.poll(() => at(page)).toBe(m14)
   const other = panel(page).locator('[data-map-switch]').getByRole('button')
   await expect(other).toBeVisible()
   await expect(to(page)).toContainText('About #283')

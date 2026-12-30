@@ -57,7 +57,7 @@ const tone = (n: ThreadNote) =>
         v-for="n in fold.visible"
         :key="n.id"
         class="min-w-0 rounded-(--radius) border px-3.5 py-3"
-        :class="[tone(n), { 'text-meta opacity-60': n.system }]"
+        :class="[tone(n), { 'text-meta text-(--text-2)': n.system }]"
         :data-note="n.id"
       >
         <div
