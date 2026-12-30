@@ -304,6 +304,56 @@ test('dragging moves the map and is no click', async ({ page, baseURL }) => {
   expect(at(page)).toBeNull()
 })
 
+test('dragging from a button moves the map and does not follow it', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, desktop)
+  await covers(page, m14)
+  const before = await still(page, m14)
+  const button = (await card(page, m14).getByRole('link', { name: 'Open page' }).boundingBox())!
+  await page.mouse.move(button.x + 10, button.y + button.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(button.x - 50, button.y + button.height / 2 + 40, { steps: 6 })
+  await page.mouse.up()
+  const after = (await card(page, m14).boundingBox())!
+  expect(Math.round(after.x - before!.x)).toBe(-60)
+  expect(Math.round(after.y - before!.y)).toBe(40)
+  // The page of the milestone, had the button been followed, takes a moment.
+  await page.waitForLoadState('networkidle')
+  await still(page, m14)
+  expect(new URL(page.url()).pathname).toBe('/map')
+})
+
+test('a hand that shakes a little still clicks', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/map', desktop)
+  const box = (await card(page, m14).boundingBox())!
+  await page.mouse.move(box.x + 30, box.y + 20)
+  await page.mouse.down()
+  for (const x of [31, 32, 33, 32, 31]) await page.mouse.move(box.x + x, box.y + 20)
+  await page.mouse.up()
+  await covers(page, m14)
+})
+
+test('a second press on a connected card still lands on it', async ({ page, baseURL }) => {
+  const [from, to] = [`${m14}/i283`, `${m14}/i282`]
+  await open(page, baseURL, `/map?at=${from}`, desktop)
+  await covers(page, from)
+  await still(page, from)
+  const button = card(page, from).locator('[data-map-connected]').getByRole('link', { name: /#282/ }).first()
+  const box = (await button.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  // The clock stands, so the second press comes while the camera is on its way
+  // and the button still under the pointer.
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
+  await page.mouse.click(x, y)
+  await expect.poll(() => at(page)).toBe(to)
+  await page.clock.runFor(60)
+  expect((await button.boundingBox())!.x).not.toBe(box.x)
+  await page.mouse.click(x, y)
+  await page.clock.resume()
+  await covers(page, to)
+  expect(at(page)).toBe(to)
+})
+
 test('the keyboard: arrows go from card to card, Enter flies, 0 shows the whole map', async ({ page, baseURL }) => {
   await open(page, baseURL, '/map', desktop)
   await card(page, 'team-a/shop').locator('[data-map-link]').focus()

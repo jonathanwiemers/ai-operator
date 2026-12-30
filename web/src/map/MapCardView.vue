@@ -18,11 +18,13 @@ import { describe, pageOf } from './describe'
 const MapCost = defineAsyncComponent(() => import('./MapCost.vue'))
 
 const props = defineProps<{ card: MapCard; step: Step; now: number; holds: boolean; round: boolean; current: boolean; marked: boolean; hot: boolean; connected: { word: string; cards: MapCard[] }[] }>()
-const emit = defineEmits<{ open: [] }>()
+// open: the camera goes to the card id, this one or one it is connected to,
+// also when the address names it already.
+const emit = defineEmits<{ open: [id: string] }>()
 
 // A click with a key held opens a tab or a window, and this one stays.
-function onClick(e: MouseEvent) {
-  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) emit('open')
+function onClick(e: MouseEvent, id: string) {
+  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) emit('open', id)
 }
 const text = computed(() => describe(props.card, props.now))
 const needs = computed(() => props.card.needs ?? [])
@@ -67,7 +69,7 @@ const facts = computed(() => (props.holds ? [] : text.value.facts))
     :data-step="step"
     :data-state="card.state"
   >
-    <RouterLink :to="to" class="absolute inset-0 z-1 cursor-pointer outline-none!" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick" />
+    <RouterLink :to="to" class="absolute inset-0 z-1 cursor-pointer outline-none!" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick($event, card.id)" />
     <!-- A card that needs an owner lies in this one. -->
     <span v-if="marked && !needs.length" class="pointer-events-none absolute top-1 left-1 z-3 size-2 rounded-full bg-(--accent-2)" data-map-marked aria-hidden="true" />
 
@@ -90,7 +92,7 @@ const facts = computed(() => (props.holds ? [] : text.value.facts))
         </span>
         <dl v-if="step > 3" class="m-0 grid justify-items-center gap-2 text-sm"><MapCost :card="card" /></dl>
         <span v-if="step > 3 && connected.length" :class="link" class="flex max-w-full flex-wrap justify-center gap-2" data-map-connected>
-          <UButton v-for="o in connected.flatMap((c) => c.cards).slice(0, 3)" :key="o.id" size="sm" color="neutral" variant="outline" :icon="describe(o, now).icon" :to="{ name: 'map', query: { at: o.id } }" :label="describe(o, now).ref || o.title" :class="tap" class="max-w-60" :ui="{ label: 'truncate' }" />
+          <UButton v-for="o in connected.flatMap((c) => c.cards).slice(0, 3)" :key="o.id" size="sm" color="neutral" variant="outline" :icon="describe(o, now).icon" :to="{ name: 'map', query: { at: o.id } }" @click="onClick($event, o.id)" :label="describe(o, now).ref || o.title" :class="tap" class="max-w-60" :ui="{ label: 'truncate' }" />
         </span>
         <span :class="link" class="mt-1 flex gap-2">
           <UButton v-if="page" :class="tap" size="sm" color="neutral" variant="outline" :to="page" label="Open page" />
@@ -135,7 +137,7 @@ const facts = computed(() => (props.holds ? [] : text.value.facts))
         <div v-for="c in holds ? [] : connected" :key="c.word" data-map-connected>
           <dt class="text-xs text-(--text-2)">{{ c.word }}</dt>
           <dd class="m-0 mt-1 flex flex-wrap gap-2" :class="link">
-            <UButton v-for="o in c.cards.slice(0, 6)" :key="o.id" size="sm" color="neutral" variant="outline" :icon="describe(o, now).icon" :to="{ name: 'map', query: { at: o.id } }" :label="[describe(o, now).ref, o.title].filter(Boolean).join(' ')" :class="tap" class="max-w-80" :ui="{ label: 'truncate' }" />
+            <UButton v-for="o in c.cards.slice(0, 6)" :key="o.id" size="sm" color="neutral" variant="outline" :icon="describe(o, now).icon" :to="{ name: 'map', query: { at: o.id } }" @click="onClick($event, o.id)" :label="[describe(o, now).ref, o.title].filter(Boolean).join(' ')" :class="tap" class="max-w-80" :ui="{ label: 'truncate' }" />
           </dd>
         </div>
       </dl>

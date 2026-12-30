@@ -201,6 +201,9 @@ const dragging = ref(false)
 function onDown(e: PointerEvent) {
   // Ctrl and a click open the menu on a Mac, and no pointerup comes.
   if (e.button || e.ctrlKey) return
+  // The first finger down: one still noted went up where no event came, since
+  // a zoom took away the button it was on.
+  if (e.isPrimary) pointers.clear()
   if (!pointers.size) moved = 0
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   spread = 0
@@ -213,7 +216,8 @@ function onMove(e: PointerEvent) {
   if (e.pointerType === 'mouse' && !(e.buttons & 1)) return onUp(e)
   const dx = e.clientX - p.x
   const dy = e.clientY - p.y
-  moved += Math.abs(dx) + Math.abs(dy)
+  // Up to there dx and dy count from where the pointer went down.
+  moved = Math.max(moved, Math.abs(dx) + Math.abs(dy))
   if (moved < 6 && pointers.size === 1) return
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   dragging.value = true
@@ -473,7 +477,7 @@ const mine = (id: string) => !!hovered.value && inside(id, hovered.value, props.
       :style="s.style"
       :class="s.placed.depth ? 'z-5' : 'z-1'"
       :data-map-card="s.id"
-      @open="fly(s.id)"
+      @open="fly"
     />
   </div>
 </template>
