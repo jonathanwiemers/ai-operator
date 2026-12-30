@@ -157,7 +157,7 @@ test('isRouteName', () => {
 })
 
 test('top-level routes show no breadcrumb, every other route does', () => {
-  assert.deepEqual([...topLevelRoutes].sort(), ['all-plans', 'dependencies', 'inbox', 'jobs', 'lessons', 'metrics', 'not-found', 'overview', 'researches'])
+  assert.deepEqual([...topLevelRoutes].sort(), ['all-plans', 'dependencies', 'inbox', 'jobs', 'lessons', 'map', 'metrics', 'not-found', 'overview', 'researches'])
   for (const name of routeNames) assert.equal(showsBreadcrumb(name), !topLevelRoutes.has(name), name)
   for (const name of ['stream-project', 'stream-milestone', 'issue', 'task', 'plans', 'research-new', 'research', 'research-run']) {
     assert.ok(showsBreadcrumb(name), `${name}: no breadcrumb`)

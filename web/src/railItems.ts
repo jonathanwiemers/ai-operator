@@ -82,6 +82,7 @@ function pages(input: RailInput): RailItem[] {
   const { features, inboxCount, collapsed } = input
   const items: RailItem[] = [
     link(input, { ...counted('Inbox', inboxCount, collapsed), icon: 'i-lucide-inbox', to: '/inbox' }),
+    link(input, { label: 'Map', icon: 'i-lucide-waypoints', to: '/map' }),
     link(input, { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/', active: input.path === '/' }),
   ]
   // Metrics read the history database: the feature history says it is there.

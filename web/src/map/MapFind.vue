@@ -1,0 +1,52 @@
+<script setup lang="ts">
+// Find on the live map: the cards by title and number. A hit is a link to
+// /map?at=<id>, so the map flies there.
+import UCommandPalette from '@nuxt/ui/components/CommandPalette.vue'
+import UModal from '@nuxt/ui/components/Modal.vue'
+import type { InputProps } from '@nuxt/ui'
+import { computed, ref, watch } from 'vue'
+import type { MapCard } from '../generated/views'
+import { describe } from './describe'
+import { found } from './mapStore'
+
+const open = defineModel<boolean>('open', { required: true })
+const props = defineProps<{ cards: MapCard[]; now: number; fullscreen: boolean }>()
+const term = ref('')
+watch(open, (v) => v || (term.value = ''))
+const searchInput = { 'aria-label': 'Find on the map' } as InputProps
+
+const labelOf = (c: MapCard) => {
+  const t = describe(c, props.now)
+  return `${t.ref ? `${t.ref} ` : ''}${c.title}`
+}
+const textOf = (c: MapCard) => `${labelOf(c)} ${describe(c, props.now).kind} ${c.project}`
+const groups = computed(() => [
+  {
+    id: 'cards',
+    ignoreFilter: true,
+    items: (term.value.trim() ? found(props.cards, term.value, textOf) : props.cards.filter((c) => c.kind === 'milestone' || c.kind === 'agent')).slice(0, 40).map((c) => {
+      const t = describe(c, props.now)
+      return { label: labelOf(c), suffix: `${t.kind} · ${c.project}`, icon: t.icon, to: { name: 'map', query: { at: c.id } } }
+    }),
+  },
+])
+</script>
+
+<template>
+  <UModal v-model:open="open" title="Find on the map" description="Projects, milestones, issues, merge requests, agents and plans" :fullscreen="fullscreen" :ui="{ overlay: 'z-40', content: 'z-40 tablet:max-w-xl' }">
+    <template #content>
+      <UCommandPalette
+        v-model:search-term="term"
+        :groups="groups"
+        placeholder="Find a card by title or number"
+        :input="searchInput"
+        :close="{ class: 'min-h-11 min-w-11 justify-center tablet:min-h-0 tablet:min-w-0' }"
+        close-icon="i-lucide-x"
+        class="h-full tablet:h-auto tablet:max-h-[min(32rem,80dvh)]"
+        data-map-find
+        @update:model-value="open = false"
+        @update:open="open = $event"
+      />
+    </template>
+  </UModal>
+</template>

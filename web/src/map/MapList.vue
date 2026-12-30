@@ -1,0 +1,39 @@
+<script setup lang="ts">
+// The live map as a nested list: the same cards, for a screen reader, the
+// keyboard and small screens. A project's milestones and plans come under it,
+// their issues, agents and merge requests under them. Each row links to the
+// card's page, else to GitLab.
+import { computed } from 'vue'
+import Badge from '../components/Badge.vue'
+import ExtLink from '../components/ExtLink.vue'
+import type { MapCard } from '../generated/views'
+import { inboxRoute } from '../inboxRoute'
+import { describe, pageOf } from './describe'
+
+const props = defineProps<{ cards: MapCard[]; now: number; parent?: string }>()
+const quiet = (c: MapCard) => (c.kind === 'project' && c.state === 'idle' ? 1 : 0)
+const rows = computed(() =>
+  props.cards
+    .filter((c) => (c.parent ?? '') === (props.parent ?? ''))
+    .sort((a, b) => quiet(a) - quiet(b))
+    .map((card) => ({ card, text: describe(card, props.now), page: pageOf(card), more: props.cards.some((c) => c.parent === card.id) })),
+)
+const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
+</script>
+
+<template>
+  <ul class="m-0 list-none p-0" :class="parent && 'ms-3 border-s border-(--border) ps-3 tablet:ms-5'" :data-map-list="parent ? undefined : ''">
+    <li v-for="r in rows" :key="r.card.id" :data-map-row="r.card.id">
+      <div class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 tablet:min-h-8">
+        <Badge :tone="r.text.tone === 'muted' ? 'neutral' : r.text.tone">{{ r.text.word }}</Badge>
+        <span class="text-meta text-(--text-2)">{{ r.text.kind }} {{ r.text.ref }}</span>
+        <RouterLink v-if="r.page" :to="r.page" class="row-link" :class="title">{{ r.text.title }}</RouterLink>
+        <ExtLink v-else-if="r.card.url" :href="r.card.url" :class="title">{{ r.text.title }}</ExtLink>
+        <span v-else :class="title">{{ r.text.title }}</span>
+        <span class="text-meta text-(--text-2) [overflow-wrap:anywhere]">{{ r.text.line }}</span>
+        <RouterLink v-for="n in r.card.needs" :key="n.key" :to="inboxRoute(n)" class="inline-flex min-h-6 items-center text-meta font-semibold text-(--tone-warning-fg)">Needs you: {{ n.title || r.text.title }}</RouterLink>
+      </div>
+      <MapList v-if="r.more" :cards="cards" :now="now" :parent="r.card.id" />
+    </li>
+  </ul>
+</template>

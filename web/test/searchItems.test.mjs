@@ -36,8 +36,8 @@ test('issue results keep server order and are not re-filtered', () => {
 
 test('pages are gated by features', () => {
   const pages = (features) => by(paletteGroups({ ...data, features }), 'pages').items.map((x) => x.label)
-  assert.deepEqual(pages([]), ['Inbox', 'Overview'])
-  assert.deepEqual(pages([{ name: 'history' }, { name: 'research' }]), ['Inbox', 'Overview', 'Metrics', 'Research'])
+  assert.deepEqual(pages([]), ['Inbox', 'Map', 'Overview'])
+  assert.deepEqual(pages([{ name: 'history' }, { name: 'research' }]), ['Inbox', 'Map', 'Overview', 'Metrics', 'Research'])
 })
 
 test('the Metrics sections with the history feature, on their tab, keeping the open page\'s filters', () => {
@@ -56,17 +56,17 @@ test('the Metrics sections with the history feature, on their tab, keeping the o
 test('Plans is in Pages with the plans feature, Plan milestone also needs an open project', () => {
   const pages = (features, project) => by(paletteGroups({ ...data, features, project }), 'pages').items
   const plansOnly = pages([{ name: 'plans' }], null)
-  assert.deepEqual(plansOnly.map((x) => x.label), ['Inbox', 'Overview', 'Plans'])
+  assert.deepEqual(plansOnly.map((x) => x.label), ['Inbox', 'Map', 'Overview', 'Plans'])
   assert.deepEqual(plansOnly.at(-1).to, { name: 'all-plans' })
   assert.equal(plansOnly.at(-1).icon, 'i-lucide-flag')
   assert.deepEqual(
     pages([], { namespace: 'ns', name: 'app' }).map((x) => x.label),
-    ['Inbox', 'Overview'],
+    ['Inbox', 'Map', 'Overview'],
   )
   const withProject = pages([{ name: 'plans' }], { namespace: 'ns', name: 'app' })
   assert.deepEqual(
     withProject.map((x) => x.label),
-    ['Inbox', 'Overview', 'Plans', 'Plan milestone'],
+    ['Inbox', 'Map', 'Overview', 'Plans', 'Plan milestone'],
   )
   // Plan milestone opens the project's Plans tab.
   assert.deepEqual(withProject.at(-1).to, {

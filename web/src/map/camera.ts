@@ -1,0 +1,123 @@
+// The camera of the live map (docs/specs/desk-live-map.spec.md): where on the
+// map the window looks and how close, and what a card shows at a width. No
+// DOM here: node tests it.
+
+// Box is a card's place, in the map's own units.
+export interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+// Cam is the point of the map in the middle of the window, and pixels per
+// unit.
+export interface Cam {
+  x: number
+  y: number
+  s: number
+}
+
+// View is the window: its size, and the part of it that nothing covers.
+export interface View {
+  w: number
+  h: number
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+// onScreen is b in pixels of the window.
+export function onScreen(b: Box, cam: Cam, v: View): Box {
+  return { x: (b.x - cam.x) * cam.s + v.w / 2, y: (b.y - cam.y) * cam.s + v.h / 2, w: b.w * cam.s, h: b.h * cam.s }
+}
+
+// visible: any part of r, a box on the screen, is in the window.
+export function visible(r: Box, v: View): boolean {
+  return r.x < v.w && r.y < v.h && r.x + r.w > 0 && r.y + r.h > 0
+}
+
+// fit is the camera that shows b as large as the free part of the window
+// allows, in its middle.
+export function fit(b: Box, v: View): Cam {
+  const w = Math.max(1, v.w - v.left - v.right)
+  const h = Math.max(1, v.h - v.top - v.bottom)
+  const s = Math.min(w / b.w, h / b.h)
+  return { s, x: b.x + b.w / 2 - (v.left - v.right) / 2 / s, y: b.y + b.h / 2 - (v.top - v.bottom) / 2 / s }
+}
+
+// zoomAt is cam at scale s with the point under (px, py) staying there.
+export function zoomAt(cam: Cam, v: View, px: number, py: number, s: number): Cam {
+  const dx = px - v.w / 2
+  const dy = py - v.h / 2
+  return { s, x: cam.x + dx / cam.s - dx / s, y: cam.y + dy / cam.s - dy / s }
+}
+
+// Step is how much a card shows: a block, its title, its state too, its
+// facts, everything. It follows from the card's width on the screen alone, so
+// a phone and a wide screen agree.
+export type Step = 0 | 1 | 2 | 3 | 4
+const steps = [72, 150, 320, 620]
+
+export function stepOf(width: number): Step {
+  const i = steps.findIndex((w) => width < w)
+  return (i < 0 ? 4 : i) as Step
+}
+
+// openFrom is the width from which a card shows the cards inside it.
+export const openFrom = 150
+
+// faceScale is how much a face laid out at faceWidth is enlarged for a card of
+// this width: text grows with the card and is laid out again only at the next
+// step. The closest face stops growing and gets room instead.
+const faceWidths = [72, 96, 190, 410, 700]
+export function faceScale(step: Step, width: number): number {
+  const k = width / faceWidths[step]!
+  return step === 4 ? clamp(k, 0.9, 1.25) : k
+}
+
+// Flight is the way from one camera to another in ms milliseconds; at gives
+// the camera at a share k of it.
+export interface Flight {
+  ms: number
+  at: (k: number) => Cam
+}
+
+// flight pulls back, travels and goes in, as Van Wijk and Nuij describe it
+// ("Smooth and efficient zooming and panning", 2003): the way shows how the
+// two places lie to each other.
+export function flight(from: Cam, to: Cam, width: number): Flight {
+  const rho = 1.25
+  const w0 = width / from.s
+  const w1 = width / to.s
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const d = Math.hypot(dx, dy)
+  let length: number
+  let on: (t: number) => { u: number; w: number }
+  if (d < 1e-6 * w0) {
+    length = Math.log(w1 / w0) / rho
+    on = (t) => ({ u: 0, w: w0 * Math.exp(rho * t * length) })
+  } else {
+    const r2 = rho * rho
+    const b = (w: number, sign: number) => (w1 * w1 - w0 * w0 + sign * r2 * r2 * d * d) / (2 * w * r2 * d)
+    const r = (x: number) => Math.log(Math.sqrt(x * x + 1) - x)
+    const r0 = r(b(w0, 1))
+    length = (r(b(w1, -1)) - r0) / rho
+    on = (t) => {
+      const s = rho * t * length + r0
+      return { u: (w0 / (r2 * d)) * (Math.cosh(r0) * Math.tanh(s) - Math.sinh(r0)), w: (w0 * Math.cosh(r0)) / Math.cosh(s) }
+    }
+  }
+  return {
+    ms: clamp(Math.abs(length) * 420, 280, 1500),
+    at(k) {
+      if (k >= 1) return to
+      const p = on(k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k))
+      return { x: from.x + p.u * dx, y: from.y + p.u * dy, s: width / p.w }
+    },
+  }
+}

@@ -23,7 +23,7 @@
 // left the page: a sheet whose
 // open state is also in the query (the pilot drawer's ?pilot=1) drops it
 // there with router.replace.
-import { onBeforeUnmount, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 // The key of the marker in history.state; its value is the sheet's id.
@@ -34,6 +34,12 @@ let lastID = 0
 // from vue-router.
 const handlers = new Set<(e: PopStateEvent) => boolean>()
 let listening = false
+
+// sheetOpen: a sheet has its entry on top, or that entry is just going. A
+// navigation now would close the sheet, so one the user did not ask for waits
+// (Map.vue).
+const onTop = reactive(new Set<number>())
+export const sheetOpen = computed(() => onTop.size > 0)
 
 // listenForSheets adds the one popstate listener of all sheets. main.ts
 // calls it before createWebHistory().
@@ -65,6 +71,8 @@ export function useBackClose(open: Ref<boolean>, opts: { keepOnQuery?: boolean; 
   // pending: where to go once the entry is gone.
   let pending: string | null = null
 
+  const note = () => (onEntry || leaving ? onTop.add(id) : onTop.delete(id))
+
   function enter(): void {
     if (onEntry || leaving) return
     url = location.href
@@ -76,6 +84,7 @@ export function useBackClose(open: Ref<boolean>, opts: { keepOnQuery?: boolean; 
     if (cur?.[key] !== undefined) history.replaceState({ ...cur, [key]: id }, '', url)
     else history.pushState({ ...cur, [key]: id }, '', url)
     onEntry = true
+    note()
   }
 
   function leave(): void {
@@ -100,6 +109,7 @@ export function useBackClose(open: Ref<boolean>, opts: { keepOnQuery?: boolean; 
     const reopen = leaving && open.value && pending === null
     leaving = false
     onEntry = mine
+    note()
     if (mine || reopen) {
       // Forward to the entry opens the sheet again.
       open.value = true
@@ -145,5 +155,6 @@ export function useBackClose(open: Ref<boolean>, opts: { keepOnQuery?: boolean; 
     stopGuard()
     stopAfter()
     handlers.delete(onPop)
+    onTop.delete(id)
   })
 }

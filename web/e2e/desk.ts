@@ -6,6 +6,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { answer, now } from './fixtures'
+import { mapStream } from './fixtures/map'
 import { features } from './fixtures/session'
 import { taskTabs, type TaskTab } from '../src/streamTabs'
 import type { Feature } from '../src/types'
@@ -146,6 +147,23 @@ export const routes: Route[] = [
     name: 'inbox',
     path: '/inbox',
     ready: (page) => expect(page.getByText('Support refunds through the payment provider').first()).toBeVisible(),
+  },
+  // The live map: all of it, an issue close up, and the same cards as a list.
+  // Their checks are in e2e/map.spec.ts.
+  {
+    name: 'map',
+    path: '/map',
+    ready: (page) => expect(page.locator('main [data-map-card="team-a/shop/m14"]')).toBeVisible(),
+  },
+  {
+    name: 'map-issue',
+    path: '/map?at=team-a/shop/m14/i281',
+    ready: (page) => expect(page.locator('main [data-map-card="team-a/shop/m14/i281"]')).toContainText('Open page'),
+  },
+  {
+    name: 'map-list',
+    path: '/map?view=list',
+    ready: (page) => expect(page.locator('main [data-map-row="team-a/shop/m14/i281"]')).toBeVisible(),
   },
   // The Metrics page: Overview, and Speed for the chart in the dark tokens.
   {
@@ -384,6 +402,7 @@ export async function mockAPI(page: Page, route: Route, problems: Problems): Pro
       // reconnecting during the check.
       return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     }
+    if (path === '/map/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: mapStream })
     // A problem card wakes the pilot (#586).
     if (req.method() === 'POST' && path.endsWith('/warm')) return r.fulfill({ status: 204 })
     const body = req.method() === 'GET' ? answer(path, url.searchParams) : undefined

@@ -27,6 +27,7 @@ const theme = themeController(document.documentElement.classList, window.matchMe
 // with SignIn.vue) is in the initial bundle, which scripts/bundle-budget.mjs
 // keeps within bundle-budget.json (docs/contributing/web-ui.md "Bundle budget").
 const Dashboard = () => import('./views/Dashboard.vue')
+const MapView = () => import('./views/Map.vue')
 const Stream = () => import('./views/Stream.vue')
 const Inbox = () => import('./views/Inbox.vue')
 const Metrics = () => import('./views/Metrics.vue')
@@ -53,6 +54,7 @@ const redirects: RouteRecordRaw[] = [{ path: '/costs', redirect: costsRedirect }
 
 const routes: (RouteRecordRaw & { name: RouteName })[] = [
   { path: '/', name: 'overview', component: Dashboard },
+  { path: '/map', name: 'map', component: MapView },
   { path: '/inbox', name: 'inbox', component: Inbox },
   { path: '/metrics', name: 'metrics', component: Metrics },
   { path: '/plans', name: 'all-plans', component: AllPlans },

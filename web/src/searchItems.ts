@@ -37,6 +37,7 @@ export function paletteGroups(a: {
   const has = (n: string) => a.features.some((f) => f.name === n)
   const pages: PaletteItem[] = [
     { label: 'Inbox', icon: 'i-lucide-inbox', to: { name: 'inbox' } },
+    { label: 'Map', icon: 'i-lucide-waypoints', to: { name: 'map' } },
     { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: { name: 'overview' } },
   ]
   if (has('history')) pages.push({ label: 'Metrics', icon: 'i-lucide-wallet', to: { name: 'metrics' } })

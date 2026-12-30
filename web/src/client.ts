@@ -782,6 +782,12 @@ export function eventsURL(): string {
   return '/api/v1/events'
 }
 
+// mapEventsURL: GET /map/events, the live map and its changes as server-sent
+// events, for an EventSource.
+export function mapEventsURL(): string {
+  return '/api/v1/map/events'
+}
+
 // getGitLabStatus: GET /gitlab, whether the user's GitLab account is
 // connected, and where to connect it.
 export function getGitLabStatus(): Promise<GitLabStatusView> {

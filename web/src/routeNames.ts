@@ -5,6 +5,7 @@
 // the top-level ones, which show none.
 export const routeNames = [
   'overview',
+  'map',
   'inbox',
   'metrics',
   'all-plans',

@@ -14,10 +14,10 @@ const find = (groups, label) => groups.flat().flatMap((i) => [i, ...(i.children 
 test('railItems: the pages, Projects and Research groups', () => {
   const g = railItems(input())
   assert.equal(g.length, 3)
-  assert.deepEqual(labels(g[0]), ['Inbox', 'Overview', 'Metrics', 'Plans'])
+  assert.deepEqual(labels(g[0]), ['Inbox', 'Map', 'Overview', 'Metrics', 'Plans'])
   assert.deepEqual(
     g[0].map((i) => i.to),
-    ['/inbox', '/', '/metrics', '/plans'],
+    ['/inbox', '/map', '/', '/metrics', '/plans'],
   )
   for (const i of g[0]) assert.match(i.icon, /^i-lucide-/)
   assert.deepEqual(g[1][0], { label: 'Projects', type: 'label' })
@@ -27,7 +27,7 @@ test('railItems: the pages, Projects and Research groups', () => {
 test('railItems: features leave out Metrics, Plans and the Research group', () => {
   const g = railItems(input({ features: { history: false, plans: false, research: false } }))
   assert.equal(g.length, 2)
-  assert.deepEqual(labels(g[0]), ['Inbox', 'Overview'])
+  assert.deepEqual(labels(g[0]), ['Inbox', 'Map', 'Overview'])
 })
 
 test('railItems: the inbox badge carries the count in the danger tone, none at 0', () => {
@@ -38,7 +38,7 @@ test('railItems: the inbox badge carries the count in the danger tone, none at 0
 test('railItems: collapsed, the pages only, the inbox count on the icon', () => {
   const g = railItems(input({ collapsed: true, inboxCount: 4, projects: [project('shop')] }))
   assert.equal(g.length, 1)
-  assert.deepEqual(labels(g[0]), ['Inbox', 'Overview', 'Metrics', 'Plans'])
+  assert.deepEqual(labels(g[0]), ['Inbox', 'Map', 'Overview', 'Metrics', 'Plans'])
   assert.deepEqual(g[0][0].chip, { text: 4, color: 'error', size: '3xl' })
   assert.equal(railItems(input({ collapsed: true })).at(0)[0].chip, undefined)
   assert.equal(railItems(input({ inboxCount: 4 })).at(0)[0].chip, undefined, 'expanded: the badge, no chip')
@@ -46,9 +46,9 @@ test('railItems: collapsed, the pages only, the inbox count on the icon', () => 
 
 test('railItems: collapsed, the hidden labels become the accessible names', () => {
   const names = (g) => g[0].map((i) => i['aria-label'])
-  assert.deepEqual(names(railItems(input({ collapsed: true, inboxCount: 4 }))), ['Inbox (4)', 'Overview', 'Metrics', 'Plans'])
-  assert.deepEqual(names(railItems(input({ collapsed: true }))), ['Inbox', 'Overview', 'Metrics', 'Plans'])
-  assert.deepEqual(names(railItems(input({ inboxCount: 4 }))), [undefined, undefined, undefined, undefined], 'expanded: the label is the name')
+  assert.deepEqual(names(railItems(input({ collapsed: true, inboxCount: 4 }))), ['Inbox (4)', 'Map', 'Overview', 'Metrics', 'Plans'])
+  assert.deepEqual(names(railItems(input({ collapsed: true }))), ['Inbox', 'Map', 'Overview', 'Metrics', 'Plans'])
+  assert.deepEqual(names(railItems(input({ inboxCount: 4 }))), [undefined, undefined, undefined, undefined, undefined], 'expanded: the label is the name')
 })
 
 test('railItems: one item per project with its state, count and active state', () => {
@@ -213,7 +213,7 @@ test('railNewPlan: none without the plans feature', () => {
 })
 
 test('railItems: Dependencies after Plans only with the feature', () => {
-  assert.deepEqual(labels(railItems(input({ features: { ...all, dependencies: true } }))[0]), ['Inbox', 'Overview', 'Metrics', 'Plans', 'Dependencies'])
+  assert.deepEqual(labels(railItems(input({ features: { ...all, dependencies: true } }))[0]), ['Inbox', 'Map', 'Overview', 'Metrics', 'Plans', 'Dependencies'])
   const d = find(railItems(input({ path: '/dependencies', features: { ...all, dependencies: true } })), 'Dependencies')
   assert.equal(d.icon, 'i-lucide-package')
   assert.equal(d.to, '/dependencies')
@@ -232,7 +232,7 @@ test('railItems: Dependencies carries the count of waiting merge requests like t
 
 test('railItems: Lessons right after Dependencies, without a badge, only with the feature', () => {
   const features = { ...all, dependencies: true, lessons: true }
-  assert.deepEqual(labels(railItems(input({ features }))[0]), ['Inbox', 'Overview', 'Metrics', 'Plans', 'Dependencies', 'Lessons'])
+  assert.deepEqual(labels(railItems(input({ features }))[0]), ['Inbox', 'Map', 'Overview', 'Metrics', 'Plans', 'Dependencies', 'Lessons'])
   const l = find(railItems(input({ path: '/lessons', inboxCount: 3, features })), 'Lessons')
   assert.equal(l.to, '/lessons')
   assert.equal(l.active, true)
@@ -242,7 +242,7 @@ test('railItems: Lessons right after Dependencies, without a badge, only with th
 
 test('railItems: Jobs right after Dependencies, only with the feature', () => {
   const features = { ...all, dependencies: true, jobs: true, lessons: true }
-  assert.deepEqual(labels(railItems(input({ features }))[0]).slice(4), ['Dependencies', 'Jobs', 'Lessons'])
+  assert.deepEqual(labels(railItems(input({ features }))[0]).slice(5), ['Dependencies', 'Jobs', 'Lessons'])
   assert.equal(find(railItems(input({ path: '/jobs', features })), 'Jobs').active, true)
   assert.equal(find(railItems(input()), 'Jobs'), undefined)
 })

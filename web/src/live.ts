@@ -1,7 +1,8 @@
 import { onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
 import { session } from './api'
-import { eventsURL, getMe, LoginRequiredError, NotFoundError } from './client'
-import { activityReloadMs, changes, joinBurst, openingEvent, quietReconnectMs, reconnectAction, throttled, type StreamEvent } from './reconnect'
+import { eventsURL, LoginRequiredError, NotFoundError } from './client'
+import { eventStream } from './eventStream'
+import { activityReloadMs, changes, joinBurst, openingEvent, throttled, type StreamEvent } from './reconnect'
 import { errorMessage } from './format'
 import { sameKey, type ResourceKey } from './resourceKey'
 
@@ -24,69 +25,25 @@ export const live = reactive({
 
 const lists = throttled(activityReloadMs, () => live.lists++)
 
-let source: EventSource | null = null
 let bumpTimer: number | undefined
 let pending: StreamEvent[] = []
-let retryTimer: number | undefined
-let retryDelay = 2000
-// downTimer shows the stream as disconnected once it has been down for
-// quietReconnectMs; an open clears it.
-let downTimer: number | undefined
-let opened = false
-// failed: the stream had an error since the app connected it.
-let failed = false
-let lastQuickAt = -Infinity
+// end closes the stream; null while there is none.
+let end: (() => void) | null = null
 
 export function connectEvents(): void {
-  if (source) return
-  window.clearTimeout(retryTimer)
-  const es = new EventSource(eventsURL())
-  source = es
-  es.addEventListener('open', () => {
-    bump(openingEvent(failed))
-    window.clearTimeout(downTimer)
-    downTimer = undefined
-    live.connected = true
-    opened = true
-    retryDelay = 2000
+  end ??= eventStream(eventsURL(), {
+    on: { change: (e) => bump(eventKind(e)) },
+    opened(failed) {
+      bump(openingEvent(failed))
+      live.connected = true
+    },
+    down: () => (live.connected = false),
   })
-  es.addEventListener('change', (e) => bump(eventKind(e)))
-  es.addEventListener('error', () => {
-    failed = true
-    downTimer ??= window.setTimeout(() => (live.connected = false), quietReconnectMs)
-    // The server ends the stream at the session's expiry; the first error
-    // after an open reconnects at once, and the reconnect renews. Otherwise
-    // EventSource retries network errors by itself, but gives up on any
-    // non-200 answer (an expired login, a restarting pod behind the
-    // Gateway). Only a 401 ends it for good; anything else is retried.
-    const action = reconnectAction(opened, es.readyState === EventSource.CLOSED, lastQuickAt, Date.now())
-    opened = false
-    if (action === 'browser') return
-    es.close()
-    source = null
-    if (action === 'now') {
-      lastQuickAt = Date.now()
-      return connectEvents()
-    }
-    getMe().then(scheduleRetry, (e) => {
-      if (!(e instanceof LoginRequiredError)) scheduleRetry()
-    })
-  })
-}
-
-function scheduleRetry(): void {
-  window.clearTimeout(retryTimer)
-  retryTimer = window.setTimeout(connectEvents, retryDelay)
-  retryDelay = Math.min(retryDelay * 2, 60000)
 }
 
 export function disconnectEvents(): void {
-  window.clearTimeout(retryTimer)
-  window.clearTimeout(downTimer)
-  downTimer = undefined
-  source?.close()
-  source = null
-  failed = false
+  end?.()
+  end = null
   live.connected = false
 }
 
