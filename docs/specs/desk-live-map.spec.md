@@ -436,15 +436,20 @@ Decided by the owner:
    are tiles; merged issues stay single clickable lines.
 7. **A coloured tile always has at least its number or its name.** If neither
    fits, only the count shows, such as *7 merged*.
+8. **Releases are easy to see again**, as in release 1 of the map, where each
+   had a card of its own.
 
-Kept from the look: the progress bar, releases as diamonds, small monospace
-numbers, calm cards for details, and lines through the gaps. A card is only as
+Kept from the look: the progress bar, small monospace numbers, calm cards for details, and lines through the gaps. A card is only as
 tall as its content, merged issues are clickable, and a target is at least 24 px.
 
 Assumed, not decided by the owner:
 
 - A tile has the issue's real title, on two lines at most. Nobody stores or
   invents a short name.
+- A release is a tile in the build order, right after the issue it comes after,
+  with an arrow between them. It has the diamond as its sign, its version or its
+  name, and its state in a word. The track of diamonds stays only where there is
+  no room for these tiles, such as far away or in a long milestone on a phone.
 - Arrows stand only for known dependencies (`waitsFor`). Without any, the issues
   stand in their order without arrows.
 
@@ -756,3 +761,6 @@ fields, and [Security](../concepts/security.md).
   look](#the-combined-look) was drawn and approved: "Yes, build it". It comes
   after part A, which was already in its last review, and before the cards' new
   content, which is then built in its form.
+- 2026-12-30: "I loved that I was able to see the releases in the version
+  before, can we combine it?" (owner). In release 1 a release had a card as large
+  as an issue's. It comes back as a tile in the build order.
