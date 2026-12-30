@@ -94,8 +94,12 @@ function onFocus() {
   window.clearTimeout(soon)
   look()
 }
+// The blur of a box that goes with this panel says nothing: at another width
+// the next one has the focus by then.
+let leaves = false
 function onBlur() {
   window.clearTimeout(soon)
+  if (leaves) return
   soon = window.setTimeout(look, 200)
 }
 
@@ -122,6 +126,7 @@ const instead = computed(() => ({ agent: 'agent', planner: 'planner', pilot: 'pi
 const holds = computed(() => menu.value || writing.value || focus.value === 'talk' || focus.value === 'answer' || (!!needs.value.length && [...answers].some(hasDraft)))
 watch(() => holds.value || !!focus.value, (v) => emit('held', v), { immediate: true })
 onBeforeUnmount(() => {
+  leaves = true
   props.state.focus = focus.value
   window.clearTimeout(soon)
   emit('held', false)

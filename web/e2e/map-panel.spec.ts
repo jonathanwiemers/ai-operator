@@ -1164,6 +1164,9 @@ test('with a text in both boxes the focus goes to the answer', async ({ page, ba
     await page.setViewportSize(size)
     await expect(page.getByRole('dialog')).toHaveCount(size === narrow ? 1 : 0)
     await expect(answer(page).nth(1)).toBeFocused()
+    // Longer than the panel waits to see where the focus went.
+    await page.waitForTimeout(400)
+    await expect(answer(page).nth(1)).toBeFocused()
     await expect(answer(page).nth(1)).toHaveValue('Split them')
     await expect(box(page)).toHaveValue('A word to the pilot')
   }
