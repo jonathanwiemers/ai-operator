@@ -344,6 +344,8 @@ test('what runs is a circle beside its milestone, tied to its issue', async ({ p
   await card(page, agentCard.id).locator('[data-map-link]').click()
   await covers(page, agentCard.id)
   await expect(card(page, agentCard.id)).toContainText('Implementer')
+  // A card that goes while the camera is on its way stops it there.
+  await still(page, agentCard.id)
   // The run ends while one looks at it: the address goes on to what is there.
   await change(page, { gone: [agentCard.id], goneLinks: map.links.filter((l) => l.from === agentCard.id) })
   await expect(card(page, agentCard.id)).toHaveCount(0)
