@@ -8,7 +8,7 @@ defineProps<Face>()
 </script>
 
 <template>
-  <div class="absolute top-0 left-0 flex flex-col items-center justify-center gap-1 overflow-clip rounded-full px-[12%] text-center" :style="{ width: `${room.w}px`, height: `${room.h}px` }">
+  <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center gap-1 overflow-clip rounded-full px-[12%] text-center" :style="{ width: `${room.w}px`, height: `${room.h}px` }" data-map-words>
     <span v-if="room.w >= 20" class="text-map-note font-medium">{{ room.w < 96 ? 'CI' : 'Pipeline' }}</span>
     <span v-if="room.w >= 72" class="text-map-note text-(--tone-progress-fg)">{{ text.word }}</span>
     <span v-if="step > 2" class="line-clamp-3 text-map-note text-(--text-2)">{{ text.line }}</span>

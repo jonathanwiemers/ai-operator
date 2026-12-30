@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // An agent on the live map: a circle, since it goes when its run ends. Two
 // short arcs turn slowly around it: it works, and nobody knows how long it
-// will take, so they are no progress bar.
+// will take, so they are no progress bar. They keep to the circle on every frame
+// of a zoom; the words are laid out anew when it rests, and stay in the middle.
 import UButton from '@nuxt/ui/components/Button.vue'
 import { computed, defineAsyncComponent, inject } from 'vue'
 import { durationShort } from '../format'
@@ -28,11 +29,11 @@ const big = computed(() => props.step > 2)
 </script>
 
 <template>
-  <div class="absolute top-0 left-0" :style="{ width: `${room.w}px`, height: `${room.h}px` }">
+  <div class="absolute inset-0 overflow-clip rounded-full">
     <svg v-if="room.w > 34" class="absolute inset-0 size-full animate-spin [animation-duration:9s] motion-reduce:animate-none" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" viewBox="0 0 100 100" aria-hidden="true" data-map-ring>
       <path d="M50 1.5A48.5 48.5 0 0 1 84.3 15.7M50 98.5A48.5 48.5 0 0 1 15.7 84.3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
     </svg>
-    <div class="absolute inset-0 flex flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big ? 'gap-1.5 px-[14%]' : 'px-[9%]'">
+    <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center overflow-clip rounded-full text-center" :class="big ? 'gap-1.5 px-[14%]' : 'px-[9%]'" :style="{ width: `${room.w}px`, height: `${room.h}px` }" data-map-words>
       <MapMark v-if="room.w < 62" :mark="mark" class="text-map" :class="mark === 'fail' ? 'text-(--tone-danger-fg)' : 'text-(--tone-progress-fg)'" />
       <template v-else>
         <span class="flex max-w-full items-center gap-1 text-map-note" :class="big && 'text-(--text-2)'">

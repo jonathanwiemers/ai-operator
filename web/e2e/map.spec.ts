@@ -383,6 +383,51 @@ test('the ring of an agent turns, by its transform alone', async ({ page, baseUR
   expect([...new Set(moved)]).toEqual(['transform'])
 })
 
+test('while one zooms, a ring stays on its circle, its words in the middle, and a bar as wide as its milestone', async ({ page, baseURL }) => {
+  await open(page, baseURL, '/map', desktop)
+  await still(page, agentCard.id)
+  const circles = map.cards.filter((c) => c.kind === 'agent' || c.kind === 'pipeline').map((c) => c.id)
+  // The worst of every frame of a zoom: how far a ring is from the size of its
+  // circle, the words from its middle, and the bar from the milestone's edge,
+  // which are 2.258 % of its width apart, in pixels.
+  const zoom = (by: number) =>
+    page.locator('[data-map-canvas]').evaluate(async (canvas, { by, circles, agent, milestone }) => {
+      const cardOf = (id: string) => canvas.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"]`)
+      const b = cardOf(agent)!.getBoundingClientRect()
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
+      const worst = { ring: 0, words: 0, bar: 0, grew: 0, seen: 0 }
+      for (let i = 0; i < 40; i++) {
+        canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: x, clientY: y, bubbles: true, cancelable: true }))
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const bar = cardOf(milestone)?.querySelector('[data-map-bar]')?.getBoundingClientRect()
+        const sheet = cardOf(milestone)?.getBoundingClientRect()
+        if (bar && sheet && sheet.width > 300) worst.bar = Math.max(worst.bar, Math.abs(sheet.right - bar.right - sheet.width * 0.02258))
+        for (const id of circles) {
+          const face = cardOf(id)?.querySelector('article')
+          if (!face) continue
+          const f = face.getBoundingClientRect()
+          const ring = face.querySelector('[data-map-ring]')
+          const words = face.querySelector('[data-map-words]')?.getBoundingClientRect()
+          if (ring) worst.ring = Math.max(worst.ring, Math.abs(ring.clientWidth - face.clientWidth))
+          if (words) worst.words = Math.max(worst.words, Math.hypot(words.x + words.width / 2 - f.x - f.width / 2, words.y + words.height / 2 - f.y - f.height / 2))
+          if (ring && words) worst.seen++
+        }
+      }
+      worst.grew = cardOf(agent)!.getBoundingClientRect().width / b.width
+      return worst
+    }, { by, circles, agent: agentCard.id, milestone: m14 })
+  const nearer = await zoom(-12)
+  expect(nearer.grew).toBeGreaterThan(1.5)
+  const farther = await zoom(12)
+  expect(farther.grew).toBeLessThan(0.7)
+  for (const worst of [nearer, farther]) {
+    expect(worst.seen).toBeGreaterThan(20)
+    expect(worst.ring).toBeLessThan(1.5)
+    expect(worst.words).toBeLessThan(1.5)
+    expect(worst.bar).toBeLessThan(2)
+  }
+})
+
 test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, baseURL, '/map', desktop)

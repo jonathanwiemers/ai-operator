@@ -2,6 +2,8 @@
 // A milestone, or the loose issues, on the live map: a sheet with its text and
 // its bar on top. The issues in it are cards of their own. Without any the
 // sheet is a card like the others.
+// The band is as wide as the sheet on every frame of a zoom, so its bar and its
+// links stay at the edge; which rows it has changes when the zoom rests.
 import { computed } from 'vue'
 import { barWords, markOf, type Mark } from './describe'
 import { lines, rem, type Face } from './face'
@@ -46,7 +48,7 @@ const colour: Record<Mark, string> = { done: 'bg-(--tone-success-fg)', run: 'bg-
 </script>
 
 <template>
-  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute top-0 left-0 flex flex-col overflow-clip', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { width: `${room.w}px`, height: `${top.h}px` } : undefined">
+  <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 flex min-h-0 flex-col overflow-clip pb-1', [holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : rows ? 'gap-0.5 pt-1.5' : 'px-1'], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: 1 / head! } : undefined">
     <div v-if="rows > 1" class="flex min-w-0 items-center gap-2">
       <MapHead :face="{ card, text, step }"><span v-if="count" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" /></MapHead>
     </div>
