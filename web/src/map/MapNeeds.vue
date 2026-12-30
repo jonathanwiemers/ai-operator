@@ -116,7 +116,7 @@ const cannot = (whose: string) => (props.chatOff ? `${chatOffText} Answer in Git
         <p v-if="b.item.reason && b.kind !== 'plan'" class="m-0 line-clamp-4 text-(--text-2) wrap-anywhere">{{ b.item.reason }}</p>
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <UNavigationMenu orientation="vertical" color="neutral" class="min-w-0 flex-1" :aria-label="b.item.title || 'Its page'" :items="[{ label: b.item.title || 'Open its page', to: inboxRoute(b.item), icon: 'i-lucide-arrow-right' }]" />
-          <DependencyDismiss v-if="b.kind === 'dependency' && b.item.mr" v-bind="{ namespace: card.namespace, project: card.project }" :mr="b.item.mr" />
+          <DependencyDismiss v-if="b.kind === 'dependency' && b.item.mr" v-bind="{ namespace: card.namespace, project: card.project }" :mr="b.item.mr" :task="b.item.task" />
         </div>
       </template>
     </div>

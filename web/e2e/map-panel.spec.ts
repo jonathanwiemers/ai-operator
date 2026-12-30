@@ -778,3 +778,81 @@ test('connecting GitLab for a file of a plan message comes back to the panel', a
   await shows(page, 'team-a/shop/plan-loyalty')
   await expect(box(page)).toHaveValue('See the screenshot')
 })
+
+test('answers to a plan edited after a lost reply are a new message, the same ones are not', async ({ page, baseURL }) => {
+  const plan = {
+    ...createdPlan('shop', 'loyalty', { message: 'x', title: 'Loyalty points' }),
+    phase: 'Ready',
+    decisions: [{ id: 'D1', title: 'Expiry', question: 'Do points expire?', options: ['Never', 'After a year'], recommended: 0, state: 'open', version: 1, decidedBy: 'agent', decidedAt: ago(5) }],
+    decisionsPending: 1,
+  }
+  const s = server({ [`${shop}/plans/loyalty`]: plan, [`${shop}/plans/loyalty/chat`]: { messages: [] } })
+  s.on = (_p, r) => r.abort()
+  await start(page, baseURL, '/map?at=team-a/shop/plan-loyalty', wide, s, snapshot({}))
+  await press(page, 't')
+  const dialog = page.getByRole('dialog', { name: 'Answer 1 question' })
+  const sends = async (n: number) => {
+    await dialog.locator('[data-wizard-send]').click()
+    await expect.poll(() => s.posts.length).toBe(n)
+  }
+  const opens = () => panel(page).getByRole('button', { name: 'Answer 1 question' }).click()
+  await opens()
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await sends(1)
+  await expect(dialog.locator('[data-wizard-send]')).toBeEnabled()
+  await sends(2)
+  await expect(dialog.locator('[data-wizard-send]')).toBeEnabled()
+  // Also after the dialog was closed, and only the dialog.
+  await press(page, 'Escape')
+  await expect(dialog).toHaveCount(0)
+  await shows(page, 'team-a/shop/plan-loyalty')
+  await opens()
+  await dialog.getByRole('radio', { name: 'After a year' }).click()
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  s.on = null
+  await sends(3)
+  await expect(dialog).toHaveCount(0)
+  const [a, b, c] = s.posts.map((p) => p.body as { clientKey: string; decisions: unknown[] })
+  expect(b).toEqual(a)
+  expect(c!.decisions).toEqual([{ id: 'D1', version: 1, option: 1 }])
+  expect(c!.clientKey).not.toBe(a!.clientKey)
+})
+
+for (const size of widths) {
+  test(`Dismiss is not sent twice when the panel opens again@${size.width}`, async ({ page, baseURL }) => {
+    const chat = `${shop}/tasks/shop-dependencies/chat`
+    const s = server({ [chat]: { messages: [] } })
+    const needs = [item({ kind: 'dependency', mr: 47, task: 'shop-dependencies', title: 'Update dependency react to v20', milestoneIID: 0 })]
+    await start(page, baseURL, '/map?at=team-a/shop', size, s, snapshot({ 'team-a/shop': needs }))
+    const dismiss = panel(page).getByRole('button', { name: 'Dismiss Renovate !47' })
+    const opens = async () => {
+      await page.locator('[data-map-needs]').click()
+      await expect(dismiss).toBeVisible()
+    }
+    const reopens = async () => {
+      await press(page, 'Escape')
+      await expect(panel(page)).toHaveCount(0)
+      await opens()
+    }
+    await opens()
+    await dismiss.click()
+    await expect(panel(page)).toContainText('Waiting for the operator…')
+    await expect(dismiss).toBeDisabled()
+    await reopens()
+    await expect(dismiss).toBeDisabled()
+    expect(s.posts).toHaveLength(1)
+    // It failed: the reason shows and the button is back.
+    s.gets[chat] = { messages: [{ id: 9001, at: ago(0), role: 'user', kind: 'command', body: '{}', state: 'failed', reason: 'The operator refused it.' }] }
+    await live(page, 'task')
+    await expect(panel(page)).toContainText('The operator refused it.')
+    await expect(dismiss).toBeEnabled()
+    await dismiss.click()
+    await expect.poll(() => s.posts.length).toBe(2)
+    await expect(dismiss).toBeDisabled()
+    // The operator took it.
+    s.gets[chat] = { messages: [{ id: 9003, replyTo: 9002, at: ago(0), role: 'agent', kind: 'message', body: '!47 is dismissed from the Inbox.' }] }
+    await live(page, 'task')
+    await expect(panel(page)).toContainText('!47 is dismissed from the Inbox.')
+    await expect(dismiss).toBeEnabled()
+  })
+}

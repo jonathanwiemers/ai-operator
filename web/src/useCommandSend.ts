@@ -9,7 +9,7 @@ import { commandAnswer } from './pauseCard'
 
 // Sent is the last command sent: its chat message, the task, the key the
 // button shows "…" for (a decision ID, "#42", a limit) and the command.
-export type Sent = { id: number; task: string; key: string; kind: ChatCommand['cmd'] }
+export type Sent = { id: number; task: string; key: string; kind: ChatCommand['cmd'] | 'renovate' }
 
 // useCommandSend sends chat commands ({cmd:…} rows, kind command) to a
 // task and follows the operator's answer, as the queue's Revisit, Resume
@@ -25,14 +25,20 @@ export function useCommandSend(project: () => { namespace: string; name: string 
   )
 
   async function send(task: string | undefined, cmd: ChatCommand, key: string): Promise<boolean> {
-    if (!task || sending.value) return false
+    if (!task) return false
+    const { namespace, name } = project()
+    return run(task, key, cmd.cmd, () => postTaskChat(namespace, name, task, { body: JSON.stringify(cmd), clientKey: crypto.randomUUID(), kind: 'command' }))
+  }
+
+  // run is send for a command with an endpoint of its own (posts); without a
+  // task nobody looks for its answer.
+  async function run(task: string, key: string, kind: Sent['kind'], posts: () => Promise<{ id: number }>): Promise<boolean> {
+    if (sending.value) return false
     sending.value = key
     error.value = ''
     try {
-      const { namespace, name } = project()
-      const body = JSON.stringify(cmd)
-      const r = await postTaskChat(namespace, name, task, { body, clientKey: crypto.randomUUID(), kind: 'command' })
-      sent.value = { id: r.id, task, key, kind: cmd.cmd }
+      const r = await posts()
+      sent.value = { id: r.id, task, key, kind }
       answer.value = { state: 'pending' }
       void loadAnswer()
       return true
@@ -46,7 +52,7 @@ export function useCommandSend(project: () => { namespace: string; name: string 
 
   async function loadAnswer() {
     const s = sent.value
-    if (!s || answer.value.state !== 'pending') return
+    if (!s?.task || answer.value.state !== 'pending') return
     try {
       const { namespace, name } = project()
       const page = await getTaskChat(namespace, name, s.task, { limit: 50 })
@@ -62,5 +68,5 @@ export function useCommandSend(project: () => { namespace: string; name: string 
   )
   onMounted(loadAnswer)
 
-  return { sending, error, sent, answer, label, promptID, send }
+  return { sending, error, sent, answer, label, promptID, send, run }
 }
