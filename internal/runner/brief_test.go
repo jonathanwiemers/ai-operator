@@ -18,7 +18,37 @@ func TestIssueBriefGoal(t *testing.T) {
 		{"first paragraph, its lines joined", "Pay with\n**PayPal** in `cart`.\n\nMore.", "Pay with **PayPal** in `cart`."},
 		{"ends at a list", "Pay with PayPal:\n- a button", "Pay with PayPal:"},
 		{"windows line ends", "One.\r\n\r\nTwo.", "One."},
-		{"headings", "# Title\n## Goal\n**Context**\n\nTitle two\n===\n\nTitle three\n---\nPay.", "Pay."},
+		{"headings", "Title\n===\n## Context\n**Why**\nPay.", "Pay."},
+
+		// The section "Goal" wins.
+		{"goal section", "Pay later.\n## Context\nNo.\n## Goal\n\nPay\nnow.\n\nMore.", "Pay now."},
+		{"goal heading, numbered, closed, with a colon", "Pay later.\n#### 2. GOALS: ####\nPay now.", "Pay now."},
+		{"bold goal line", "Pay later.\n\n**Goal**:\nPay now.", "Pay now."},
+		{"goal label", "Implements R1.\n**Goal:** Pay\nnow.\n\nMore.", "Pay now."},
+		{"goal list", "Pay later.\n## Goal\n1. Pay now.\n2. Pay by\n   card\n   - Visa\n\n3. or cash\n\nMore.\n- no", "Pay now. Pay by card; Visa; or cash"},
+		{"prose of a goal before its list", "## Goal\nPay now.\n- no", "Pay now."},
+		{"goal below another heading of its section", "## Goal\n### For users\nPay now.", "Pay now."},
+		{"empty goal section", "Pay later.\n## Goal\n\n## Context\nNo.", "Pay later."},
+		{"no goal section", "Pay later.\n## Goal state\nNo.\n## Non-goals\nNo.", "Pay later."},
+
+		// What stands before the first heading, but not the place in the plan.
+		{"nothing after a heading when something stands before it", "Implements R1.\n## Context\nNo.", ""},
+		{"also after a list", "- a\n## Context\nNo.", ""},
+		{"a label is no goal", "**Hard rule (D6):** no score is deleted by age.\n\n**Note**: no.\n## Context\nNo.", ""},
+		{"first section only", "# Title\n## Context\n- a\n# Plan\nNo.", ""},
+		{"links before the first heading are nothing", "Part of #12\n/label ~bug\n<!-- x -->\n## Problem\nPayPal fails.", "PayPal fails."},
+		{"no goal in the acceptance section", "## Acceptance\nIt works.", ""},
+		{"words that only look like a place", "Release notes show the price.", "Release notes show the price."},
+
+		// Openings of real issues.
+		{"ai-operator 1281", "Implements R1 to R5 of the milestone, in one merge request.\n\n## Context\n\nThe wizard shows Back and Next.", ""},
+		{"ai-operator 1274", "Implements all of the milestone \"Desk: tables\": R1 to R8, Acceptance 1 to 10. One release, one merge request.\n\n## Goal\n\n1. Every place on the Desk says what is going on.\n2. The same run has the same state.\n\n## Context\n\nNo.", "Every place on the Desk says what is going on. The same run has the same state."},
+		{"ai-operator 1268", "Implements **R6, R7** and this release's part of **R8**. It builds on release 1.\n\n## Goal\n\nThe sidebar and the Overview say in one line per project what is going on.\n\n## Context", "The sidebar and the Overview say in one line per project what is going on."},
+		{"ai-operator 1267", "Implements **R1**. This is release 1.\n\n## Goal\n\n- When a command hangs, the pilot restarts the run.\n- A command that is only slow is not restarted.\n", "When a command hangs, the pilot restarts the run. A command that is only slow is not restarted."},
+		{"Bloop 1375", "Release 5 and the last issue of the milestone \"Leaner images\". Implements **R7** and closes the spec.\n\n## Context\n\nNo.", ""},
+		{"Bloop 1373", "Last part of release 3 of the milestone \"Leaner images\". Completes **R4 (#236)**.\n\n## Context\n\nNo.", ""},
+		{"Bloop 1367", "Implements the **first step of R10** of the milestone.\n\nAfter this release every server accepts both kinds of token.\n\n## Context\n\nNo.", "After this release every server accepts both kinds of token."},
+		{"Bloop 1365", "Implements **R7** of the milestone \"Safer and faster lobby\". Paths are in `crates/server-lobby/`.\n\nPart 1 of 2 of the database release; `db-upkeep` is the second.\n\n## Context\n\nNo.", ""},
 		{"lists with wrapped and indented lines", "- a\nwrapped\n\n  second paragraph\n1. b\n\nPay.", "Pay."},
 		{"tables, quotes and lines", "| a | b |\n|---|---|\n\n> quoted\n\n***\n\nPay.", "Pay."},
 		{"code fences", "```sh\necho no\n\nno\n```\n~~~~\n~~~\nno\n~~~~\n    indented\n\nPay.", "Pay."},
@@ -83,12 +113,12 @@ func TestIssueBriefIsNilWithoutGoalAndPoints(t *testing.T) {
 // What the schema refuses would fail the whole status patch.
 func TestIssueBriefStaysInsideTheSchemasBounds(t *testing.T) {
 	long := strings.Repeat("ü`<", 400)
-	b := issueBrief(long + "\n\n## Acceptance\n" + strings.Repeat("- "+long+"\n", 20))
+	b := issueBrief(long + "\n\n## Acceptance\n" + strings.Repeat("- "+long+"\n", 20) + "-\n")
 	if n := utf8.RuneCountInString(b.Goal); n > aiv1.MaxBriefGoal || !utf8.ValidString(b.Goal) || !strings.HasSuffix(b.Goal, "…") {
 		t.Errorf("goal has %d characters: %q", n, b.Goal)
 	}
-	if len(b.Acceptance) != aiv1.MaxBriefAcceptance {
-		t.Fatalf("%d points, want %d", len(b.Acceptance), aiv1.MaxBriefAcceptance)
+	if len(b.Acceptance) != aiv1.MaxBriefAcceptance || b.AcceptanceLeftOut != 20-aiv1.MaxBriefAcceptance {
+		t.Fatalf("%d points and %d left out of 20, want %d", len(b.Acceptance), b.AcceptanceLeftOut, aiv1.MaxBriefAcceptance)
 	}
 	if n := utf8.RuneCountInString(b.Acceptance[0]); n > aiv1.MaxBriefPoint || !strings.HasSuffix(b.Acceptance[0], "…") {
 		t.Errorf("a point has %d characters", n)

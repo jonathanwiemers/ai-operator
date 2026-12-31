@@ -48,8 +48,9 @@ type PlannedIssue struct {
 // IssueBrief is what an issue is for, read from its description. The texts
 // are Markdown of the planner or a human: untrusted.
 type IssueBrief struct {
-	// Goal is the description's first paragraph that is prose, cut to 300
-	// characters.
+	// Goal is what the description's section "Goal" says first, else the
+	// first paragraph that says more than the issue's place in the plan, cut
+	// to 300 characters. Absent when there is none.
 	// +optional
 	// +kubebuilder:validation:MaxLength=300
 	Goal string `json:"goal,omitempty"`
@@ -60,6 +61,9 @@ type IssueBrief struct {
 	// +kubebuilder:validation:MaxItems=12
 	// +kubebuilder:validation:items:MaxLength=240
 	Acceptance []string `json:"acceptance,omitempty"`
+	// AcceptanceLeftOut is the number of list items after the first 12.
+	// +optional
+	AcceptanceLeftOut int32 `json:"acceptanceLeftOut,omitempty"`
 }
 
 // MissingCompanion is a companion project the plan gave an issue without a

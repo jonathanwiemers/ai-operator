@@ -5182,10 +5182,16 @@ spec:
                           maxItems: 12
                           type: array
                           x-kubernetes-list-type: atomic
+                        acceptanceLeftOut:
+                          description: AcceptanceLeftOut is the number of list items
+                            after the first 12.
+                          format: int32
+                          type: integer
                         goal:
                           description: |-
-                            Goal is the description's first paragraph that is prose, cut to 300
-                            characters.
+                            Goal is what the description's section "Goal" says first, else the
+                            first paragraph that says more than the issue's place in the plan, cut
+                            to 300 characters. Absent when there is none.
                           maxLength: 300
                           type: string
                       type: object
@@ -5910,10 +5916,16 @@ spec:
                         maxItems: 12
                         type: array
                         x-kubernetes-list-type: atomic
+                      acceptanceLeftOut:
+                        description: AcceptanceLeftOut is the number of list items
+                          after the first 12.
+                        format: int32
+                        type: integer
                       goal:
                         description: |-
-                          Goal is the description's first paragraph that is prose, cut to 300
-                          characters.
+                          Goal is what the description's section "Goal" says first, else the
+                          first paragraph that says more than the issue's place in the plan, cut
+                          to 300 characters. Absent when there is none.
                         maxLength: 300
                         type: string
                     type: object

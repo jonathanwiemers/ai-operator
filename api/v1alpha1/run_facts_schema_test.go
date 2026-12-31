@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 // character takes four bytes.
 func TestLargestRunFactsFitTheTasksStatus(t *testing.T) {
 	text := func(n int) string { return strings.Repeat("😀", n) }
-	brief := &IssueBrief{Goal: text(MaxBriefGoal)}
+	brief := &IssueBrief{Goal: text(MaxBriefGoal), AcceptanceLeftOut: math.MaxInt32}
 	for range MaxBriefAcceptance {
 		brief.Acceptance = append(brief.Acceptance, text(MaxBriefPoint))
 	}

@@ -3589,8 +3589,9 @@ export interface PlannedIssue {
  */
 export interface IssueBrief {
   /**
-   * Goal is the description's first paragraph that is prose, cut to 300
-   * characters.
+   * Goal is what the description's section "Goal" says first, else the
+   * first paragraph that says more than the issue's place in the plan, cut
+   * to 300 characters. Absent when there is none.
    * +optional
    * +kubebuilder:validation:MaxLength=300
    */
@@ -3604,6 +3605,11 @@ export interface IssueBrief {
    * +kubebuilder:validation:items:MaxLength=240
    */
   acceptance?: string[];
+  /**
+   * AcceptanceLeftOut is the number of list items after the first 12.
+   * +optional
+   */
+  acceptanceLeftOut?: number /* int32 */;
 }
 /**
  * MissingCompanion is a companion project the plan gave an issue without a
