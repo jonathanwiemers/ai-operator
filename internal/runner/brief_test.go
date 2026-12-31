@@ -131,16 +131,17 @@ func TestExtendStopsBehindTheLongestText(t *testing.T) {
 	}
 }
 
-// A description of GitLab's largest size (1 MB) takes well under a second.
-// With quadratic time it takes minutes, so the guard is far from both.
-func TestIssueBriefReadsTheLargestDescriptions(t *testing.T) {
+// A long description takes milliseconds. With quadratic time these take
+// minutes together, so the guard is far from both, also with -race.
+func TestIssueBriefReadsLongDescriptions(t *testing.T) {
+	const size = 128 << 10
 	descriptions := map[string]string{}
 	for _, shape := range []string{"[#1", "[a](#1 ", "[a](", "https://a#1 ", "```", "`", "<!--", "<!-- -->", "~~~\n", "a\n", "- a\n", "  - a\n", " ", "\t", "**", "#", "# a\n", "Goal: a\n"} {
-		long := strings.Repeat(shape, 1<<20/len(shape))
+		long := strings.Repeat(shape, size/len(shape))
 		descriptions[shape] = long
 	}
 	for _, shape := range []string{"a\n", "- a\n", "  - a\n"} {
-		long := strings.Repeat(shape, 1<<20/len(shape))
+		long := strings.Repeat(shape, size/len(shape))
 		descriptions["point, then "+shape] = "## Acceptance\n- a\n" + long
 		descriptions["goal, then "+shape] = "## Goal\n- a\n" + long
 	}
