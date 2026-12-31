@@ -12,7 +12,7 @@ import { useResource } from '../live'
 import { barOf, barWords, describe, pageOf, waitsFor } from './describe'
 import MapPageLayout from './MapPageLayout.vue'
 import MapPageRow from './MapPageRow.vue'
-import { groupsOf } from './pages'
+import { groupsOf, releaseOf, versionOf } from './pages'
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
 const { data, error, notFound } = useResource(
@@ -27,6 +27,8 @@ const tasks = computed(() => new Map(data.value?.tasks.map((t) => [t.issue?.iid,
 const plans = computed(() => new Map(data.value?.spec.status.plan?.map((p) => [p.iid, p.brief])))
 const goal = (iid = 0) => tasks.value.get(iid)?.status.run?.brief?.goal ?? plans.value.get(iid)?.goal
 
+const version = (c: MapCard) => rows.value.get(c.iid!)?.version ?? versionOf(releaseOf(c.iid!, data.value?.releases ?? [], [...rows.value.keys()], c.issueInfo?.mergedAt))
+
 const shown = ref(10)
 const row = (card: MapCard) => ({ card, text: describe(card, props.now) })
 const now = computed(() => groups.value.now.map((c) => ({ ...row(c), about: goal(c.iid), note: noteOf(c) })))
@@ -37,7 +39,7 @@ const done = computed(() =>
     const text = describe(c, props.now)
     // What was not merged changed nothing.
     const what = (c.issueInfo?.state === 'merged' && tasks.value.get(c.iid)?.status.run?.change?.what) || goal(c.iid)
-    return { card: c, text, about: what, note: [c.issueInfo?.state !== 'merged' && text.word, text.line, r?.version, costChip(r?.figures)].filter(Boolean).join(' · ') }
+    return { card: c, text, about: what, note: [c.issueInfo?.state !== 'merged' && text.word, text.line, version(c), costChip(r?.figures)].filter(Boolean).join(' · ') }
   }),
 )
 function noteOf(c: MapCard): string {

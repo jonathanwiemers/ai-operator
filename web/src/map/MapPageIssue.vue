@@ -15,7 +15,7 @@ import { useResource } from '../live'
 import { describe, pageOf } from './describe'
 import MapMark from './MapMark.vue'
 import MapPageLayout from './MapPageLayout.vue'
-import { pageAt, releaseOf } from './pages'
+import { pageAt, releaseOf, versionOf } from './pages'
 import { findingsOf, roundLine, roundsOf, stepsOf, type StepKey } from './steps'
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
@@ -40,12 +40,12 @@ const task = useResource(
 // The milestone's answer has the task too, without what only its own page needs.
 const stored = computed(() => task.data.value?.task ?? milestone.data.value?.tasks.find((t) => t.issue?.iid === props.card.iid && t.type === 'Implement'))
 const run = computed(() => stored.value?.status.run)
-const release = computed(() => releaseOf(props.card.iid!, milestone.data.value?.releases ?? [], (milestone.data.value?.issues ?? []).map((i) => i.iid)))
+const release = computed(() => releaseOf(props.card.iid!, milestone.data.value?.releases ?? [], (milestone.data.value?.issues ?? []).map((i) => i.iid), props.card.issueInfo?.mergedAt))
 const mr = computed(() => {
   const iid = props.card.issueInfo?.mergeRequestIID ?? row.value?.mergeRequestIID ?? run.value?.mergeRequestIID
   return iid ? { iid, url: safeURL(row.value?.mergeRequestURL ?? run.value?.mergeRequestURL) } : null
 })
-const steps = computed(() => stepsOf({ card: props.card, task: stored.value, version: row.value?.version, mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
+const steps = computed(() => stepsOf({ card: props.card, task: stored.value, version: row.value?.version ?? versionOf(release.value), mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
 // Until the facts are here, a step that is behind us does not say "Not known".
 const loading = computed(() => milestone.loading.value || (!!name.value && task.loading.value))
 

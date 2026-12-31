@@ -2,7 +2,7 @@
 // (src/map/pages.ts).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { groupsOf, pageFor, pushed, releaseOf, spend } from '../src/map/pages.ts'
+import { groupsOf, pageFor, pushed, releaseOf, spend, versionOf } from '../src/map/pages.ts'
 
 const cards = Object.fromEntries(
   [
@@ -47,4 +47,10 @@ test('the release of an issue: the one that has it, else the next one behind it'
   const all = [late, { id: 4, state: 'Dropped', afterIssue: 2 }, soon, out]
   assert.deepEqual(order.map((iid) => releaseOf(iid, all, order)?.id), [1, 2, 2, 3])
   assert.equal(releaseOf(1, [], order), undefined)
+  // Another tag had it already: that one names no issue.
+  const had = { id: 5, state: 'AlreadyReleased', issues: [], afterIssue: 2, version: '2026.12.573', endedAt: '2026-12-31T13:00:00Z' }
+  const of = (at) => releaseOf(1, [had, late], order, at)
+  assert.equal(versionOf(of('2026-12-31T12:00:00Z')), '2026.12.573')
+  assert.equal(versionOf(of('2026-12-31T14:00:00Z')), undefined)
+  assert.equal(of(undefined).id, 3)
 })
