@@ -293,7 +293,7 @@ The chart and the cluster repository do not change.
 | 2A1. The combined look | [!1263](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1263) | released, 2026.12.103 |
 | 2A1b. Text that uses the tile's room | [!1264](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1264) | released, 2026.12.105 |
 | 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | released, 2026.12.106 |
-| 2A2a. The stored facts for the cards | with this change | in review |
+| 2A2a. The stored facts for the cards | [!1273](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1273) | released, 2026.12.107 |
 | L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
 | L3. CI jobs, in place of 2C | milestone "Desk: the live map shows every CI job" | planned |
 | L2. The large card | milestone "Desk: an issue at work is one large card on the live map" | planned |
