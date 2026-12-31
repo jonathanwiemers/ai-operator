@@ -698,7 +698,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
 | [MapCanvas](#live-map) | `web/src/ui/MapCanvas.vue` | The [live map](#live-map)'s camera: zoom, move and fly between cards that are links. Nothing in Nuxt UI zooms. |
-| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Pills, sheets, tickets, tracks and circles that say more the more room they have. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
+| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Folders, sheets, slips, diamonds and circles that say more the more room they have, and `MapSeal.vue`, their outlines, which an icon of one colour cannot show with a state in them. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
 | [`LessonWeeks`](#lessons) | `web/src/components/LessonWeeks.vue` | A small SVG with a bar per week and a line where a lesson went live. Nothing in Nuxt UI draws a chart, and a dozen bars and one line do not need Chart.js in this route. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -3509,7 +3509,8 @@ and tested in `test/map*.test.mjs`:
   one before. On the track of a phone the next one side by side has none, since
   the track leads there, and one farther along has its arrow from the issue. An
   arrow is green when the card at its tip is done, and purple when
-  that one is at work.
+  that one is at work. What its ends look like (`tip`) says how the two belong
+  together ([Lines](live-map-design.md#lines)).
 - `ways.ts`: how the lines run through the gaps between the cards. Those of a
   milestone are found together, once until something in it moves (`groundOf`). A
   line keeps at least 8 px from an arrow head and from another line beside it,
@@ -3529,10 +3530,14 @@ and tested in `test/map*.test.mjs`:
   belong to, with 1 to 40 issues in every mix of states, chains and branches.
   Merge requests of a milestone stand in the order of their issues, below it in
   the order of the tiles from left to right.
-- `describe.ts`: a card's words, tone, sign, facts and page. What goes on has the
+- `describe.ts`: a card's words, tone, mark, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
 - `mapStore.ts`: applies a `change` and finds cards.
+
+**The look** follows [the live map's design system](live-map-design.md): one sign
+for each question about a card. Read it before you add a kind of card, a state, a
+line or a value.
 
 **The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
 says is in a component per kind: `MapProject`, `MapMilestone`, `MapIssue` (tile,
@@ -3543,13 +3548,15 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   does not fit whole is left out, and a button in it is `inert` (`hideCut`).
   What needs the owner (`MapCardNeeds`) therefore stands right below the
   header. The card in view is cut nowhere (`Room.whole`).
-- `MapHead` (number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
+- `MapSeal`: the outline of a kind of card in the colour of its state, with the
+  mark in it. The parent gives its height.
+- `MapHead` (seal, number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
   (*Open page*, *GitLab*, and *Talk* where the card is wide enough), and
   `MapMark`, the sign of a state. A state word that does not fit whole is left
   out and its sign stays. Where a shorter word says the same, `fitting` in
   `face.ts` picks the longest one that fits.
-  A card too low for its icon gets that sign too: a coloured block without a
-  word or a sign says nothing.
+  A card too low for text is its seal: a coloured block without a word or a sign
+  says nothing.
 - `MapMerged`: what stands in a milestone in place of its merged issues while
   their tiles are too low or too narrow to read (`rowReads` in `camera.ts`): how
   many were merged, closed or skipped, and their numbers if all of them fit. The
@@ -3562,18 +3569,20 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   while that tile has no room for it. A click does what one on the tile does; it is no stop
   for `Tab` and hidden from screen readers, since the tile is both.
 
-**Colours.** `fills` in `MapCardView` are the colours of a tile, by the sign of
-its state (`markOf`). A tile is one up to `closeUp`, which is the closest step or
-the card in view, and then a card on white with the colour at its edge, so purple
-never fills what one reads. A tile says in its last line what happens, what it
-needs (`asksFor`: the reason when the need has the issue's own title), what it
-waits for or why it is held (`waitsFor`). The name of its link has the last two
-at every size. A milestone
-is white at every size. Only a tile's own text colour goes with its fill: on
-orange `--text-2` and `--tone-warning-fg` are set to it, so grey and orange texts
-of shared parts are readable there without a prop. `test/contrast.test.mjs`
-checks the pairs of tokens, and an axe check walks over every kind of card in
-orange, purple and green at the small steps, light and dark.
+**Colours.** `stateLook` in `face.ts` is the one table of colours, by the mark
+of a state (`CardText.mark`): `--fill`, `--ink`, `--edge` and `--word`. An
+element with one of its classes, and what is in it, takes its colours from these
+four. A tile is one up to `closeUp`, which is the closest step or the card in
+view, and then a card on white with the colour at its edge and in its seal, so
+purple never fills what one reads. A tile says in its last line what happens,
+what it needs (`asksFor`: the reason when the need has the issue's own title),
+what it waits for or why it is held (`waitsFor`). The name of its link has the
+last two at every size. Milestones, plans and merge requests are white at every
+size. On a tile `--word` is the tile's own text colour, and on orange `--text-2`
+too, so coloured and grey texts of shared parts are readable there without a
+prop. `test/contrast.test.mjs` reads the table and checks its pairs, and an axe
+check walks over every kind of card in orange, purple and green at the small
+steps, light and dark.
 
 **The bar of a milestone.** Its merged, running, stuck and *needs you* parts
 have 3:1 on the paper (`test/contrast.test.mjs`). The part that waits is the
@@ -3624,7 +3633,8 @@ combined look has medians of 16.7 ms with 400 cards, also with 27 issues at work
 and with the CPU slowed down four times, as the look before it.
 
 **What moves.** Two lines, by CSS alone (`moving` in `MapCanvas`): the dots from
-an agent to its issue, and the dashes into an issue at work. Each changes only
+an agent to its issue, and the dashes into an issue at work. The dots between a
+merge request and its pipeline stand still. Each changes only
 its dash offset, so nothing is laid out. With reduced motion they stand still
 and keep their dashes and their colour. Nothing else on the map runs by itself.
 
@@ -3698,8 +3708,8 @@ view, with its *Send* where both fit: `showBox` measures both and scrolls what
 really scrolls there, on opening, when the window gets lower and while the box
 grows. The panel has
 the map's type sizes, also in the cards of other pages. Its first row has the
-sign, the word and the colour of the card (`describe`, `markOf`, `markText`),
-and the list the same.
+seal, the word and the colour of the card (`describe`, `stateLook`), and the list
+the same.
 
 The button of a need passes the key of its Inbox item (`Opened.need`). Once the
 blocks above have loaded, the panel scrolls to the block that answers it, and

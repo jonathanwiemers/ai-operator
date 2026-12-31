@@ -1306,7 +1306,7 @@ for (const [size, path] of [[{ width: 1440, height: 900 }, '/map'], [{ width: 37
     const releases = page.locator('article:is([data-form=tag], [data-form=mark])')
     await expect(releases).toHaveCount(6)
     expect(await releases.locator('[data-look]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.look))).toEqual(['done', 'done', 'done', 'wait', 'wait', 'wait'])
-    await expect(releases.locator('svg, [class*=i-lucide]')).toHaveCount(0)
+    await expect(releases.locator('[data-map-seal=release]')).toHaveCount(6)
     // A label is whole or not there.
     expect(await releases.locator('.truncate').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))).toEqual([])
     if (path !== '/map') await expect(page.getByRole('link', { name: /Release 2026\.12\.96/ })).toBeAttached()

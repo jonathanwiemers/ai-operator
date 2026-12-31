@@ -62,12 +62,27 @@ export function footOf(f: Pick<Face, 'text' | 'room' | 'connected'>, taken: numb
   return { facts, linked, more: rows > facts.length + linked.length }
 }
 
-// unnamed: a project's tile is too small for its name. It has no colour then.
+// unnamed: a project's tile is too small for its name. It is its seal then.
 export const unnamed = (room: Room) => room.w < 40 || room.h < room.line * 0.88
 
-// markText is the colour of a state's sign and word on paper, in a card and in
-// the panel.
-export const markText: Record<Mark, string> = { needs: 'text-(--tone-warning-fg)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
+// stateLook is the one table of the colours of a state
+// (docs/contributing/live-map-design.md, "States"): the area of a tile or a seal
+// (--fill), what stands on it (--ink), the edge of paper (--edge), and its word
+// and mark on paper (--word). An element with one of them, and what is in it,
+// takes its colours from these.
+const run = '[--fill:var(--map-run)] [--ink:var(--on-map-run)] [--edge:var(--map-run)] [--word:var(--tone-progress-fg)]'
+const rest = '[--fill:var(--surface-3)] [--ink:var(--text-2)] [--edge:var(--border-strong)] [--word:var(--text-2)]'
+export const stateLook: Record<Mark, string> = {
+  needs: '[--fill:var(--accent-2)] [--ink:var(--on-accent-2)] [--edge:var(--map-needs)] [--word:var(--map-needs-fg)]',
+  fail: '[--fill:var(--map-stuck)] [--ink:var(--on-map-stuck)] [--edge:var(--map-stuck)] [--word:var(--tone-danger-fg)]',
+  run,
+  slow: run,
+  done: '[--fill:var(--tone-success-bg)] [--ink:var(--tone-success-fg)] [--edge:var(--border-strong)] [--word:var(--tone-success-fg)]',
+  wait: rest,
+  pause: rest,
+  off: rest,
+  idle: '[--fill:var(--map-ground)] [--ink:var(--text-2)] [--edge:var(--border-strong)] [--word:var(--text-2)]',
+}
 
 // fitting is the first of some words, the longest first, that fits whole in px
 // pixels, or none: a letter of the small type is less than 0.37 of a line wide.
@@ -136,6 +151,10 @@ export function tileText(name: string, note: string, { w, h, line, phone }: Room
   const lines = cut ? Math.min(third ? 3 : 2, rows(name, size), Math.max(1, Math.floor(free / step))) : rows(name, size)
   return { name: look, lines, note: note ? Math.max(0, Math.floor((free - lines * step) / (large ? 1 : 0.89))) : 0, large, air }
 }
+
+// markSize is how large the diamond of a release without its text is, in lines
+// of text: the arrows end at it.
+export const markSize = 1.35
 
 // rem is the reader's text size in pixels, 16 when it is not changed.
 export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)

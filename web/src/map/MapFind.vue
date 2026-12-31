@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import type { MapCard } from '../generated/views'
 import { describe } from './describe'
 import { found } from './mapStore'
+import MapSeal from './MapSeal.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{ cards: MapCard[]; now: number; fullscreen: boolean }>()
@@ -26,7 +27,7 @@ const groups = computed(() => [
     ignoreFilter: true,
     items: (term.value.trim() ? found(props.cards, term.value, textOf) : props.cards.filter((c) => c.kind === 'milestone' || c.kind === 'agent')).slice(0, 40).map((c) => {
       const t = describe(c, props.now)
-      return { label: labelOf(c), suffix: `${t.kind} · ${c.project}`, icon: t.icon, to: { name: 'map', query: { at: c.id } } }
+      return { label: labelOf(c), suffix: `${t.word} · ${t.kind} · ${c.project}`, seal: { kind: c.kind, mark: t.mark }, to: { name: 'map', query: { at: c.id } } }
     }),
   },
 ])
@@ -46,7 +47,9 @@ const groups = computed(() => [
         data-map-find
         @update:model-value="open = false"
         @update:open="open = $event"
-      />
+      >
+        <template #item-leading="{ item }"><MapSeal v-bind="item.seal" class="h-5" /></template>
+      </UCommandPalette>
     </template>
   </UModal>
 </template>

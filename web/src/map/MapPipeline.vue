@@ -10,9 +10,9 @@ defineProps<Face>()
 
 <template>
   <div class="absolute top-1/2 left-1/2 flex -translate-1/2 flex-col items-center justify-center gap-1 overflow-clip rounded-full text-center" :style="{ width: `${room.w}px`, height: `${room.h}px`, paddingInline: `${room.w * 0.12}px` }" data-map-words>
-    <MapMark v-if="room.w < room.line * 1.25" mark="run" class="text-map text-(--tone-progress-fg)" />
-    <span v-else class="text-map-note font-medium">{{ room.w < 96 ? 'CI' : 'Pipeline' }}</span>
-    <span v-if="room.w >= 72 && fitting([text.word], room.w * 0.76, room.line)" class="text-map-note text-(--tone-progress-fg)">{{ text.word }}</span>
+    <MapMark v-if="room.w < room.line * 1.25" mark="run" class="text-map text-(--word)" />
+    <span v-else class="text-map-note font-medium">CI</span>
+    <span v-if="room.w >= 72 && fitting([text.word], room.w * 0.76, room.line)" class="text-map-note text-(--word)">{{ text.word }}</span>
     <span v-if="step > 2" class="line-clamp-3 text-map-note text-(--text-2)">{{ text.line }}</span>
     <span v-if="step > 2" class="mt-1 flex gap-1.5"><MapLinks :card="card" :step="step" :room="room" /></span>
   </div>

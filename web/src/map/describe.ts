@@ -3,8 +3,9 @@
 // project, a milestone, an issue or an agent has the words and colours of the
 // other pages (workState.ts, projectState.ts).
 // Titles and reasons are untrusted text: the components print them as text.
+import type { CIState } from '../types'
 import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, StateRun } from '../generated/views'
-import { ciLabel, clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
+import { clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
 import { inboxReason } from '../inboxRoute.ts'
 import { milestoneLine, rowWork, stateLine } from '../projectState.ts'
 import { capital, isSlow, shownState, stateColor, stateWord, stepWords, workLine, type StateKind } from '../workState.ts'
@@ -12,18 +13,24 @@ import { capital, isSlow, shownState, stateColor, stateWord, stepWords, workLine
 interface Fact {
   label: string
   text: string
+  // code: one may copy it, so it is monospace.
+  code?: boolean
 }
+
+// Mark is the sign of a card's state, one shape each, so the colour is never
+// the only thing that tells.
+export type Mark = 'needs' | 'run' | 'slow' | 'done' | 'fail' | 'pause' | 'off' | 'wait' | 'idle'
 
 export interface CardText {
   // kind and ref name the card: "Issue", "#77".
   kind: string
   ref: string
-  icon: string
   title: string
-  // word is its state in a word, tone its colour. A card that needs an owner
-  // needs you, whatever its state is.
+  // word is its state in a word, tone its colour, mark its sign. A card that
+  // needs an owner needs you, whatever its state is.
   word: string
   tone: Tone
+  mark: Mark
   line: string
   facts: Fact[]
 }
@@ -42,16 +49,28 @@ const roles: Record<MapRole, string> = {
 const shortRole: Partial<Record<MapRole, string>> = { plan: 'Planner', queue: 'Queue', dependencies: 'Updates' }
 export const roleNames = (role: MapRole | undefined): string[] => (role ? [roles[role], shortRole[role] ?? '', 'Agent'].filter(Boolean) : [])
 
-const kinds: Record<MapCard['kind'], [string, string]> = {
-  project: ['Project', 'i-lucide-folder'],
-  milestone: ['Milestone', 'i-lucide-flag'],
-  issue: ['Issue', 'i-lucide-circle-dot'],
-  release: ['Release', 'i-lucide-tag'],
-  mergeRequest: ['Merge request', 'i-lucide-git-pull-request'],
-  agent: ['Agent', 'i-lucide-bot'],
-  pipeline: ['Pipeline', 'i-lucide-workflow'],
-  plan: ['Plan', 'i-lucide-map'],
-  queue: ['Loose issues', 'i-lucide-list'],
+const kinds: Record<MapCard['kind'], string> = {
+  project: 'Project',
+  milestone: 'Milestone',
+  issue: 'Issue',
+  release: 'Release',
+  mergeRequest: 'Merge request',
+  agent: 'Agent',
+  pipeline: 'CI',
+  plan: 'Plan',
+  queue: 'Loose issues',
+}
+
+// ciWords is what a merge request says of its pipeline.
+const ciWords: Record<CIState, string> = {
+  Pending: 'CI runs',
+  Running: 'CI runs',
+  Fixing: 'CI is being fixed',
+  Success: 'CI passed',
+  Failed: 'CI failed',
+  BaseFailing: 'Default branch is broken',
+  Canceled: 'CI was canceled',
+  None: 'Open',
 }
 
 const words: Record<MapCard['state'], [string, Tone]> = {
@@ -70,11 +89,10 @@ const span = (from: string | undefined, now: number) => (from ? durationShort(Ma
 
 export function describe(c: MapCard, now: number): CardText {
   // A page left open over an update may get a kind or a state it does not know.
-  const [kind, icon] = kinds[c.kind] ?? ['Card', 'i-lucide-square']
   const [word, tone] = words[c.state] ?? [c.state, 'neutral']
-  const out: CardText = { kind, icon, ref: '', title: c.title, word, tone, line: '', facts: [] }
-  const fact = (label: string, text: string | number | undefined) => {
-    if (text !== undefined && text !== '') out.facts.push({ label, text: String(text) })
+  const out: CardText = { kind: kinds[c.kind] ?? 'Card', ref: '', title: c.title, word, tone, mark: 'wait', line: '', facts: [] }
+  const fact = (label: string, text: string | number | undefined, code?: boolean) => {
+    if (text !== undefined && text !== '') out.facts.push({ label, text: String(text), ...(code && { code }) })
   }
   const state = (s: StateKind) => Object.assign(out, { word: stateWord[s], tone: s === 'idle' ? 'muted' : stateColor[s] })
   if (c.projectInfo) {
@@ -82,7 +100,7 @@ export function describe(c: MapCard, now: number): CardText {
     state(s.state)
     out.line = stateLine(s, now)
     fact('Milestone', milestoneLine(s))
-    fact('GitLab', c.projectInfo.path)
+    fact('GitLab', c.projectInfo.path, true)
   }
   if (c.milestoneInfo) {
     const m = c.milestoneInfo
@@ -124,9 +142,9 @@ export function describe(c: MapCard, now: number): CardText {
   if (c.mergeInfo) {
     const m = c.mergeInfo
     out.ref = `!${c.iid}`
-    out.word = m.ci ? `Pipeline: ${ciLabel[m.ci].toLowerCase()}` : 'Open'
+    out.word = ciWords[m.ci || 'None'] ?? 'Open'
     out.line = m.companion ? `In ${m.companion}` : ''
-    fact('Failed jobs', m.failedJobs?.join(', '))
+    fact('Failed jobs', m.failedJobs?.join(', '), true)
   }
   if (c.agentInfo) {
     const a = c.agentInfo
@@ -143,7 +161,7 @@ export function describe(c: MapCard, now: number): CardText {
     const act = a.activity
     if (act?.thinking) fact('Now', 'Thinking')
     else if (act?.since) fact('Now', `${act.tool ? `${act.tool}, ` : 'One command, '}for ${span(act.since, now)}`)
-    fact('Command', act?.command)
+    fact('Command', act?.command, true)
     if (a.restarts) fact('Restarts', a.restarts)
   }
   if (c.kind === 'pipeline') {
@@ -162,8 +180,16 @@ export function describe(c: MapCard, now: number): CardText {
     state('needsYou')
     fact(`${c.needs.length} ${plural(c.needs.length, 'thing needs you', 'things need you')}`, c.needs.map((n) => inboxReason(n) || n.title).join(' · '))
   }
+  out.mark = markOf(c, out)
   return out
 }
+
+// shortName is what a button to a card says.
+export const shortName = (c: MapCard, text: CardText): string => text.ref || (c.kind === 'pipeline' ? text.kind : c.title)
+
+// stateName is what a button to a card says with its state, for those who do
+// not see its seal.
+export const stateName = (label: string, text: CardText): string => `${label}, ${text.word}`
 
 // comesAfter is what the name of a card says of the cards before it: what it
 // waits for, and in any state those whose arrow found no way (lost).
@@ -200,15 +226,12 @@ function runOf({ run, activity }: MapAgentInfo, now: number): StateRun | undefin
   return { ...run, state: 'slow', since: activity!.since, command: true }
 }
 
-// Mark is the sign of a card's state, one shape each, so the colour is never
-// the only thing that tells.
-export type Mark = 'needs' | 'run' | 'done' | 'fail' | 'pause' | 'off' | 'wait'
-
-export function markOf(c: MapCard, tone: Tone): Mark {
+function markOf(c: MapCard, { tone, word }: CardText): Mark {
   if (tone === 'warning') return 'needs'
   if (tone === 'danger') return 'fail'
-  if (tone === 'progress') return 'run' // slow or not
-  if (c.state === 'paused') return 'pause'
+  if (tone === 'progress') return c.state === 'slow' || word === stateWord.slow ? 'slow' : 'run'
+  if (c.state === 'paused' || (c.issueInfo?.hold && c.state !== 'done')) return 'pause'
+  if (word === stateWord.idle) return 'idle'
   if (c.state !== 'done') return 'wait'
   const { issueInfo, releaseInfo } = c
   return (issueInfo && issueInfo.state !== 'merged') || releaseInfo?.state === 'NotNeeded' || releaseInfo?.state === 'NotApplicable' ? 'off' : 'done'
@@ -225,8 +248,8 @@ export interface Segment {
 export function barOf(issues: MapCard[], now: number): Segment[] {
   const count = new Map<Mark, number>()
   for (const c of issues) {
-    const m = markOf(c, describe(c, now).tone)
-    const mark = m === 'off' ? 'done' : m === 'pause' ? 'wait' : m
+    const m = describe(c, now).mark
+    const mark = m === 'off' ? 'done' : m === 'pause' || m === 'idle' ? 'wait' : m === 'slow' ? 'run' : m
     count.set(mark, (count.get(mark) ?? 0) + 1)
   }
   const order: Mark[] = ['done', 'run', 'needs', 'fail', 'wait']

@@ -1420,6 +1420,14 @@ for (const [what, needy] of [
     const cards = snap.cards.map((c) => ({ ...c, needs: needy ? [item({ kind: 'plan', key: `k-${c.id}` })] : undefined }))
     await start(page, baseURL, '/map?view=list', desktop, server(), { ...snap, cards })
     const tones = Object.fromEntries(await Promise.all(['warning', 'progress', 'success', 'danger'].map(async (t) => [await toneOf(page, t), t])))
+    // The word on paper is a darker orange than the badge of the list.
+    tones[await page.evaluate(() => {
+      const el = document.body.appendChild(document.createElement('span'))
+      el.style.color = 'var(--map-needs-fg)'
+      const said = getComputedStyle(el).color
+      el.remove()
+      return said
+    })] = 'warning'
     const said = (l: Locator) => l.evaluate((e) => [e.textContent!.trim(), getComputedStyle(e).color] as const).then(([word, colour]) => `${word}, ${tones[colour] ?? 'grey'}`)
     const list: Record<string, string> = {}
     for (const c of kinds) list[c] = await said(page.locator(`[data-map-row="${c}"] [data-slot="base"]`).first())
@@ -1432,11 +1440,11 @@ for (const [what, needy] of [
       await shows(page, c)
       await expect.poll(() => said(panel(page).locator('[data-map-panel-word]')), c).toBe(list[c])
       expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}(, After #\\d+)?$`))
-      // A small card has only the sign; on solid orange or purple its word has
-      // the colour one reads there.
+      // A small card has only the sign; on a tile its word has the colour one
+      // reads there, and the state is the fill.
       const [says] = list[c]!.split(', ')
       const word = card(page, c).locator('article').getByText(says!, { exact: true }).first()
-      const solid = await card(page, c).locator('article').evaluate((e) => (e.classList.contains('bg-(--accent-2)') ? 'warning' : e.classList.contains('bg-(--map-run)') ? 'progress' : ''))
+      const solid = await card(page, c).locator('article').evaluate((e) => (!e.classList.contains('bg-(--fill)') ? '' : e.classList.contains('[--fill:var(--accent-2)]') ? 'warning' : e.classList.contains('[--fill:var(--map-run)]') ? 'progress' : ''))
       if (await word.count()) expect(solid ? `${says}, ${solid}` : await said(word), `the card ${c}`).toBe(list[c])
     }
   })

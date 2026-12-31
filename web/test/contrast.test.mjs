@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { queueBadge } from '../src/looseIssues.ts'
+import { stateLook } from '../src/map/face.ts'
 import { stateColor } from '../src/workState.ts'
 
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
@@ -139,14 +140,19 @@ for (const [mode, vars] of Object.entries(modes)) {
   // The live map's edges, lines and diamonds, on a card and on the canvas; and
   // its text on the tiles.
   test(`${mode}: the live map's signs reach 3:1, its text 4.5:1`, () => {
-    for (const s of ['--map-needs', '--map-rest', '--map-run', '--map-done', '--tone-progress-fg', '--tone-success-fg', '--tone-danger-fg'])
-      for (const on of ['--surface', '--map-ground']) {
+    for (const s of ['--map-needs', '--map-rest', '--map-run', '--map-done', '--map-stuck'])
+      for (const on of ['--surface', '--map-ground', '--surface-2']) {
         const r = contrast(color(vars, s), color(vars, on))
         assert.ok(r >= 3, `${s} on ${on}: ${r.toFixed(2)}:1`)
       }
-    for (const [t, on] of [['--on-accent-2', '--accent-2'], ['--on-map-run', '--map-run'], ['--text-2', '--surface-3'], ['--text-2', '--map-ground'], ...['progress', 'success', 'danger'].map((x) => [`--tone-${x}-fg`, `--tone-${x}-bg`])]) {
-      const r = contrast(color(vars, t), color(vars, on))
-      assert.ok(r >= 4.5, `${t} on ${on}: ${r.toFixed(2)}:1`)
+    // The colours of each state, as the cards take them (stateLook in face.ts):
+    // its text on its area, and its word on paper.
+    for (const [mark, look] of Object.entries(stateLook)) {
+      const { fill, ink, word } = Object.fromEntries([...look.matchAll(/\[--(\w+):var\((--[\w-]+)\)\]/g)].map((m) => [m[1], m[2]]))
+      for (const [t, on] of [[ink, fill], [word, '--surface'], ['--text-2', '--map-ground']]) {
+        const r = contrast(color(vars, t), color(vars, on))
+        assert.ok(r >= 4.5, `${mark}, ${t} on ${on}: ${r.toFixed(2)}:1`)
+      }
     }
   })
 
@@ -156,11 +162,11 @@ for (const [mode, vars] of Object.entries(modes)) {
   test(`${mode}: each part of a milestone's bar reaches 3:1 on its paper`, () => {
     const source = readFileSync(new URL('../src/map/MapMilestone.vue', import.meta.url), 'utf8')
     const colours = Object.fromEntries([.../const colour: Record<Mark, string> = \{(.*)\}/.exec(source)[1].matchAll(/(\w+): 'bg-\((--[\w-]+)\)'/g)].map((m) => [m[1], m[2]]))
-    for (const mark of ['done', 'run', 'needs', 'fail']) {
+    for (const mark of ['done', 'run', 'slow', 'needs', 'fail']) {
       const r = contrast(color(vars, colours[mark]), color(vars, '--surface'))
       assert.ok(r >= 3, `${mark}, ${colours[mark]}: ${r.toFixed(2)}:1`)
     }
-    for (const mark of ['wait', 'pause', 'off']) assert.equal(colours[mark], '--border-strong')
+    for (const mark of ['wait', 'pause', 'off', 'idle']) assert.equal(colours[mark], '--border-strong')
   })
 
   test(`${mode}: no chart series sits near --primary or the danger tone`, () => {

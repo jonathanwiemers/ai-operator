@@ -13,10 +13,11 @@ import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 
 import Badge from '../components/Badge.vue'
 import { connectError } from '../connectGitLab'
 import { useNow } from '../live'
-import { connections, describe, pageOf } from '../map/describe'
+import { connections, describe, pageOf, shortName, stateName } from '../map/describe'
 import { rem } from '../map/face'
 import MapHealth from '../map/MapHealth.vue'
 import MapList from '../map/MapList.vue'
+import MapSeal from '../map/MapSeal.vue'
 import { nearest, needing } from '../map/mapStore'
 import { newPanelState, type Focus, type Opened } from '../map/panelState'
 import { emptyLayout, holdsCards, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
@@ -395,7 +396,7 @@ const headerUi = computed(() => ({
         <span v-if="!slim" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ text.title }}</span>
         <span v-if="!slim" class="line-clamp-1 text-map text-(--text-2)">{{ text.line }}</span>
         <nav v-if="near.length" class="flex min-w-0 flex-1 gap-2 overflow-hidden" aria-label="Connected cards">
-          <UButton v-for="c in slim ? near.slice(0, 3) : near" :key="c.id" class="min-h-11 min-w-0 flex-1" size="sm" color="neutral" variant="soft" :icon="describe(c, now).icon" :to="{ query: { at: c.id } }" :label="describe(c, now).ref || c.title" :ui="{ label: 'truncate' }" />
+          <UButton v-for="c in slim ? near.slice(0, 3) : near" :key="c.id" class="min-h-11 min-w-0 flex-1" size="sm" color="neutral" variant="soft" :to="{ query: { at: c.id } }" :label="shortName(c, describe(c, now))" :aria-label="stateName(shortName(c, describe(c, now)), describe(c, now))" :ui="{ label: 'truncate' }"><template #leading><MapSeal :kind="c.kind" :mark="describe(c, now).mark" class="h-4" /></template></UButton>
         </nav>
         <UButton v-if="slim && cardPage" class="ms-auto min-h-11 shrink-0" size="sm" color="neutral" variant="outline" :to="cardPage" label="Open page" />
       </section>

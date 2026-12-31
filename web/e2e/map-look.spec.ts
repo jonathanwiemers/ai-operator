@@ -628,7 +628,7 @@ test('with text at 200 % the names in the tiles are twice as large, too', async 
   await expect.poll(async () => (await sizes())[0]).toBeGreaterThanOrEqual(24)
 })
 
-test('a project too small for its name has the sign of its state and no colour to fill it', async ({ page, baseURL }) => {
+test('a project too small for its name is its seal alone', async ({ page, baseURL }) => {
   const s = bigMap(400)
   const cards = s.cards.map((c): MapCard => (c.kind === 'project' ? { ...c, needs: [inbox.items[0]!] } : c))
   await open(page, baseURL, '/map', wide, { ...s, cards })
@@ -637,9 +637,102 @@ test('a project too small for its name has the sign of its state and no colour t
   const small = face(page, 'team-a/shop-0')
   expect((await small.boundingBox())!.width).toBeLessThan(40)
   await expect(small).toHaveText('')
-  await expect(small.locator('[data-map-mark=needs]')).toBeVisible()
-  await expect(small).toHaveCSS('background-color', await solid(page, '--surface'))
-  await expect(small).toHaveCSS('border-top-color', await solid(page, '--map-needs'))
+  const seal = small.locator('[data-map-seal=project]')
+  await expect(seal.locator('[data-map-mark=needs]')).toBeVisible()
+  await expect(seal.locator('path').first()).toHaveCSS('fill', await solid(page, '--accent-2'))
+  await expect(small).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(card(page, 'team-a/shop-0').locator('[data-map-tab]')).toHaveCount(0)
+})
+
+// The design system (docs/contributing/live-map-design.md).
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`the outline of a card says what it is and its colour how it stands, ${colorScheme}`, async ({ page, baseURL }) => {
+    await page.emulateMedia({ colorScheme })
+    const s = busyMap(5)
+    // CI of the merge request failed, so its pipeline is gone.
+    const mr = `${running}/mr1721`
+    const gone = (id: string) => id.startsWith(`${mr}/`)
+    const cards = s.cards.filter((c) => !gone(c.id)).map((c): MapCard => (c.id === mr ? { ...c, state: 'failed', mergeInfo: { ci: 'Failed', failedJobs: ['web:e2e'] } } : c))
+    await open(page, baseURL, '/map', wide, { ...s, cards, links: s.links.filter((l) => !gone(l.from) && !gone(l.to)) })
+    await rested(page)
+    const [red, purple, paper] = [await solid(page, '--map-stuck'), await solid(page, '--map-run'), await solid(page, '--surface')]
+    const plate = face(page, mr).locator('[data-map-seal=mergeRequest]')
+    await expect(plate.locator('path').first()).toHaveCSS('fill', red)
+    await expect(plate.locator('[data-map-mark=fail]')).toBeVisible()
+    await expect(face(page, mr)).toHaveCSS('background-color', paper)
+    await expect(face(page, mr)).toHaveCSS('border-top-color', red)
+    await expect(face(page, mr)).toContainText('CI failed')
+    await expect(face(page, m14).locator('[data-map-seal=milestone] path').first()).toHaveCSS('fill', purple)
+    // A project is a folder in one colour, also when it has nothing to do.
+    for (const [id, colour] of [['team-a/shop', purple], ['team-a/docs', await solid(page, '--map-ground')]] as const) {
+      await expect(card(page, id).locator('[data-map-tab]')).toHaveCSS('background-color', colour)
+      await expect(face(page, id)).toHaveCSS('background-color', colour)
+    }
+    // Close up the seal stands at the top left, and buttons to other cards have
+    // theirs.
+    await page.goto(`/map?at=${encodeURIComponent(running)}`)
+    await covers(page, running)
+    await still(page, running)
+    await expect(face(page, running).locator('header [data-map-seal=issue] [data-map-mark=run]')).toBeVisible()
+    await expect(face(page, running).locator('[data-map-connected] [data-map-seal=mergeRequest] [data-map-mark=fail]')).toBeVisible()
+    await expect(face(page, running).locator('[data-map-connected] [data-map-seal=agent] [data-map-mark=run]')).toBeVisible()
+    // Its state is in the name of the button, for those who do not see the seal.
+    await expect(face(page, running).getByRole('link', { name: /^!1721 .*, CI failed$/ })).toBeVisible()
+  })
+
+for (const size of [wide, phone])
+  test(`every card has a sign of its state at every size@${size.width}`, async ({ page, baseURL }) => {
+    const s = busyMap(5)
+    await open(page, baseURL, `/map?at=${m14}`, size, s)
+    await still(page, m14)
+    let seen = 0
+    for (let i = 0; i < 9; i++) {
+      // A purple disc is an agent at work, a ring CI that runs, and a project
+      // with nothing to do an outline.
+      const { all, without } = await page.locator('[data-map-card] article').evaluateAll((list) => {
+        const flat = list.filter((e) => !['agent', 'pipeline'].includes((e as HTMLElement).dataset.form!) && (e as HTMLElement).dataset.state !== 'idle')
+        return { all: flat.length, without: flat.filter((e) => !e.querySelector('[data-map-mark]')).map((e) => `${(e as HTMLElement).dataset.form} ${e.getBoundingClientRect().width}: ${e.textContent}`) }
+      })
+      expect(without, `${i} steps out`).toEqual([])
+      seen += all
+      await page.keyboard.press('-')
+      await rested(page)
+    }
+    expect(seen).toBeGreaterThan(20)
+  })
+
+test('a held issue has the bars of what is stopped, in its tile and close up', async ({ page, baseURL }) => {
+  const s = busyMap(5)
+  const id = `${m14}/i1366`
+  await open(page, baseURL, `/map?at=${m14}`, wide, { ...s, cards: s.cards.map((c): MapCard => (c.id === id ? { ...c, issueInfo: { ...c.issueInfo!, hold: 'CI failed 3 times' } } : c)) })
+  await still(page, m14)
+  await expect(face(page, id).locator('[data-map-mark=pause]')).toBeVisible()
+  await page.goto(`/map?at=${encodeURIComponent(id)}`)
+  await covers(page, id)
+  await still(page, id)
+  await expect(face(page, id).locator('header [data-map-seal=issue] [data-map-mark=pause]')).toBeVisible()
+})
+
+test('a slow run has an hourglass on its circle and its tile', async ({ page, baseURL }) => {
+  const s = busyMap(5)
+  const agent = s.links.find((l) => l.kind === 'on' && l.to === running)!.from
+  await open(page, baseURL, '/map', wide, { ...s, cards: s.cards.map((c): MapCard => (c.id === running || c.id === agent ? { ...c, state: 'slow' } : c)) })
+  await rested(page)
+  for (const id of [running, agent]) await expect(face(page, id).locator('[data-map-mark=slow]')).toBeVisible()
+})
+
+test('Find, the list and the panel show the seal of a card', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${running}`, wide, busyMap(5))
+  await still(page, running)
+  await page.keyboard.press('t')
+  await expect(page.locator('[data-map-panel-word] [data-map-seal=issue] [data-map-mark=run]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('/')
+  await page.locator('[data-map-find] input').fill('1721')
+  await expect(page.getByRole('option').first().locator('[data-map-seal=mergeRequest]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/map?view=list')
+  await expect(page.locator('[data-map-row]').first().locator('[data-map-seal=project]').first()).toBeVisible()
 })
 
 test('the milestone says what happens now, and a click there goes to the issue at work', async ({ page, baseURL }) => {

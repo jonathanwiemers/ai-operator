@@ -291,8 +291,9 @@ The chart and the cluster repository do not change.
 | Rings and cards keep their size in a zoom | [!1261](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1261) | released, 2026.12.101 |
 | 2A. Act on the map | [!1262](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1262) | released, 2026.12.102 |
 | 2A1. The combined look | [!1263](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1263) | released, 2026.12.103 |
-| 2A1b. Text that uses the tile's room | with this change | in review |
-| 2A2. New content for the cards | after 2A1b | planned, content approved |
+| 2A1b. Text that uses the tile's room | [!1264](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1264) | released, 2026.12.105 |
+| 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | in review |
+| 2A2. New content for the cards | after 2A1c | planned, content approved |
 | 2B. Plan on the map, live transcript | after 2A2 is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
@@ -505,6 +506,65 @@ Settled while building, from the checks and from live data:
   count beside it says the same in text.
 
 The owner sees it with live data, on a desktop and a phone, before the merge.
+
+### The design system
+
+The owner asked on 2026-12-31 for a design system for the types of data on the
+map, saw a drawing of it, and approved it: "this is great, can we store it in the
+repo? and implement it?" It is a release of its own (2A1c), before the new content
+of the cards (2A2), so that this content is built once in its final form. The
+rules are in [The live map's design system](../contributing/live-map-design.md).
+
+**Problem.** Colour says well how a card stands. What a card is has no sign of
+its own: a project, an issue and a release are the same rectangle. Some signs say
+two things: an arrow head means order, but also that a merge request belongs to
+an issue. And some things have two looks: what needs you is orange in a tile and
+amber on white.
+
+**Goal.** One sign for each question, and one question for each sign.
+
+| Before | Now | Why |
+|---|---|---|
+| Projects, issues and releases are the same rectangle | A project has a folder's tab, a release its diamond at every size | One can tell them apart without reading |
+| Close up the state is a coloured bar at the left edge | A seal: the outline of the kind in the colour of the state | The bar says how it stands, the seal also what it is |
+| Buttons to other cards, *Find* and the panel have a grey icon or none | They have the seal | One sees how that card stands before going there |
+| A merge request says its pipeline in small text only | It has a plate and an edge in the colour of its pipeline | A red one shows from far away |
+| Every thin line has an arrow head | Only an order has one, and what belongs together ends in a dot | Agent, merge request and pipeline do not follow one another |
+| Failed is pale red | Solid red | It is more urgent than what works, which is solid |
+| Slow has the mark of any run | An hourglass | One can find it |
+| Idle projects are grey, as waiting issues are | Outlines | Many idle ones stop drawing the eye |
+| *Needs you* is amber on white | Orange | It is one state |
+| Times and counts are monospace in some places | Only what one copies is | One rule |
+| *Pipeline* and *CI* | *CI* | One name |
+| A pipeline has a grey edge, a plan or merge request that needs you is filled | An edge in the colour of the state, on paper | They are read, not only seen |
+
+Kept, as decided before: circles for what runs, rectangles for what stays, dashed
+for a plan; solid purple, pale green, grey and orange tiles; white milestones and
+cards close up; arrows in the order of the build, two moving lines, the release
+diamond, small square project tiles; the steps, the type sizes and 24 px targets.
+
+Not taken over from the drawing: it called a milestone at work *Working*.
+[One state everywhere](desk-one-state.spec.md) decided *Running* for milestones,
+releases and pipelines (D5), so that stays. A release does not say for how long
+it runs, since the map does not get its start.
+
+Non-goals: new data, layout, camera, panel, and how lines find their way. New
+kinds of values and cards come with 2A2, 2B and 2C.
+
+Files: `web/src/map/MapSeal.vue` (new), `describe.ts`, `face.ts`, `lines.ts`,
+`MapMark.vue`, `MapCardView.vue` and the faces, `MapFind.vue`, `MapList.vue`,
+`MapPanelBody.vue`, `web/src/views/Map.vue`, `web/src/ui/MapCanvas.vue`, three
+tokens in `web/src/style.css`. No Go, no change to the stream.
+
+Risks: a seal takes room from words in narrow cards, so words that do not fit
+whole are left out as before and the mark stays. Solid red and solid purple are
+equally dark, so the mark tells them apart for who cannot see the difference.
+
+Tests: node tests for the mark of every state, the ends of every kind of line and
+the contrast of every pair of colours; browser checks for the seal of a card far
+away, close up and in the buttons, the tab of a project and the plate of a merge
+request; the checks of the combined look stay. Screenshots before and after at
+1440 and 390 px, light and dark.
 
 ### Decisions for A to C
 
@@ -829,3 +889,6 @@ fields, and [Security](../concepts/security.md).
   look went out as 2026.12.103. Close up on a desktop its names stayed small in
   large tiles, and a note was cut after one line with half the tile free. That
   is 2A1b, a small release of its own before the cards' new content.
+- 2026-12-31: The owner approved a [design system](#the-design-system) for the
+  types of data on the map and wants it in the repository and built. It goes
+  before the new content of the cards.

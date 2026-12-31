@@ -70,6 +70,7 @@ the [roles](concepts/roles.md) of the agents,
 
 **[contributing/](contributing/README.md)**: the [design](contributing/design.md),
 [web UI development](contributing/web-ui.md),
+[the live map's design system](contributing/live-map-design.md),
 [accessibility](contributing/accessibility.md),
 [plan decisions](contributing/plan-decisions.md),
 [releasing](contributing/releasing.md),

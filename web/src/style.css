@@ -99,9 +99,13 @@
 
   /* The live map (docs/contributing/web-ui.md, "Live map"): what needs an
      owner as an edge, a segment or a sign, since --accent-2 is too light for
-     one on white; what waits, and the grey lines; the dots behind it. The
-     first two keep 3:1 on --surface and --surface-2 (test/contrast.test.mjs). */
+     one on white, and as a word; what failed, as an area with its text; what
+     waits, and the grey lines; the dots behind it. Which pairs have to keep
+     which contrast is in test/contrast.test.mjs. */
   --map-needs: #e2570f;
+  --map-needs-fg: #b03e00;
+  --map-stuck: #b3261e;
+  --on-map-stuck: #ffffff;
   --map-rest: #828282;
   --map-run: #5a3fd1;
   --map-done: #2b9c5c;
@@ -169,8 +173,10 @@
   --tone-danger-fg: #ff9b91;
 
   --map-needs: #fc6d26;
+  --map-needs-fg: #ff9a63;
+  --map-stuck: #c93a31;
   --map-rest: #757575;
-  --map-run: #6f55e0;
+  --map-run: #7359e4;
   --map-done: #7ddca3;
   --map-ground: #121212;
   --map-dot: #3c3c3c;

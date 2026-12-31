@@ -10,6 +10,7 @@ import ExtLink from '../components/ExtLink.vue'
 import type { MapCard } from '../generated/views'
 import { inboxRoute } from '../inboxRoute'
 import { describe, pageOf } from './describe'
+import MapSeal from './MapSeal.vue'
 
 const props = defineProps<{ cards: MapCard[]; now: number; parent?: string }>()
 const emit = defineEmits<{ act: [id: string, keys: boolean] }>()
@@ -27,6 +28,7 @@ const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
   <ul class="m-0 list-none p-0" :class="parent && 'ms-3 border-s border-(--border) ps-3 tablet:ms-5'" :data-map-list="parent ? undefined : ''">
     <li v-for="r in rows" :key="r.card.id" :data-map-row="r.card.id">
       <div class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 tablet:min-h-8">
+        <MapSeal :kind="r.card.kind" :mark="r.text.mark" class="h-4" />
         <Badge :tone="r.text.tone === 'muted' ? 'neutral' : r.text.tone">{{ r.text.word }}</Badge>
         <span class="text-meta text-(--text-2)">{{ r.text.kind }} {{ r.text.ref }}</span>
         <RouterLink v-if="r.page" :to="r.page" class="row-link" :class="title">{{ r.text.title }}</RouterLink>

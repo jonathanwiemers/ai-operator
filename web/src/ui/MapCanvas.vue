@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRe
 import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, rowReads, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
 import { clearOf, linesOf, lostOf, ownersOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
-import { flyKey, hideCut, papersKey, type Room } from '../map/face'
+import { flyKey, hideCut, markSize, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
 import { holdsCards, isRound, type Layout, type Placed } from '../map/places'
 import type { MapCard, MapLink } from '../generated/views'
@@ -76,7 +76,7 @@ function drawn(p: Placed, r: Box): Box {
     return { ...r, y: r.y + (r.h - h) / 2, h }
   }
   if (asMark(p)) {
-    const d = Math.min(r.w, r.h, line.value * 0.9)
+    const d = Math.min(r.w, r.h, line.value * markSize)
     return { x: r.x + (r.w - d) / 2, y: r.y + (r.h - d) / 2, w: d, h: d }
   }
   if (p.form === 'tag' && small(r.w)) return { ...r, h: Math.min(r.h, line.value * tileMost.tag) }
@@ -103,7 +103,7 @@ const unread = (p: Placed, s = cam.value.s) => !!p.reads && !reads(p.reads, s)
 // diamond before it where there is a single row.
 function asMark(p: Placed, s = cam.value.s) {
   const tag = p.form === 'tag' && props.layout.stands.get(p.inside ?? '')?.tag
-  return !!tag && (!reads(tag, s) || tag.w * s < line.value * (tag.letters * 0.41 + (tag.h * s < line.value * 2 ? 1.3 : 0.6)))
+  return !!tag && (!reads(tag, s) || tag.w * s < line.value * (tag.letters * 0.41 + (tag.h * s < line.value * 2 ? 1.6 : 0.6)))
 }
 const away = (p: Placed) => !!p.inside && (!opened(p.inside) || unread(p))
 const mergedIn = (id: string) => {
@@ -710,12 +710,14 @@ const lines = computed(() => {
   return up ? clearOf(all, up.id, up.r) : all
 })
 const lineLook = { rest: 'text-(--map-rest)', done: 'text-(--map-done)', run: 'text-(--map-run)', needs: 'text-(--map-needs)' }
-// Two lines move, by CSS alone: the one from an agent to its issue, dotted, and
-// the one into an issue at work, dashed. Without motion the dashes stay.
+// The line of what is at work is dotted. Two lines move, by CSS alone: the one
+// from an agent to its issue, dotted, and the one into an issue at work, dashed.
+// Without motion the dashes stay.
 const moving = {
-  on: '[stroke-dasharray:0.1_6] [stroke-linecap:round] animate-[map-dots_0.7s_linear_infinite]',
-  into: '[stroke-dasharray:6_5] animate-[map-dashes_0.7s_linear_infinite]',
+  on: 'animate-[map-dots_0.7s_linear_infinite]',
+  into: 'animate-[map-dashes_0.7s_linear_infinite]',
 }
+const dotted = '[stroke-dasharray:0.1_6] [stroke-linecap:round]'
 const thick = computed(() => clamp(6 * cam.value.s, 2, 5))
 // dots is the grid behind the map, a point every so many units. It is one
 // layer that is moved and scaled, never drawn again: between 20 and 40 pixels
@@ -855,7 +857,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
   <div
     ref="stage"
     data-map-canvas
-    class="relative isolate touch-none overflow-clip bg-(--map-ground) text-map [--text-meta:0.8125rem] select-none **:touch-none"
+    class="relative isolate touch-none overflow-clip bg-(--map-ground) text-map tabular-nums [--text-meta:0.8125rem] select-none **:touch-none"
     :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
     @pointerdown="onDown"
     @pointerover="onHover"
@@ -871,7 +873,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
     <!-- A project's lines run below the cards, the others over a milestone and below its issues. -->
     <svg v-for="over in [false, true]" :key="String(over)" class="pointer-events-none absolute inset-0 size-full" :class="over ? 'z-3' : 'z-0'" aria-hidden="true">
       <g v-for="l in lines.filter((x) => (x.kind !== 'owns' && x.kind !== 'next') === over)" :key="l.key" :class="[lineLook[l.look], l.mine && 'text-(--text)!']" :data-map-line="l.kind" :data-look="l.look" :data-mine="l.mine || undefined">
-        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="l.thick ? thick : l.kind === 'on' && l.moves ? 2.6 : 1.8" :class="l.moves ? moving[l.kind === 'on' ? 'on' : 'into'] : l.plan && '[stroke-dasharray:5_4]'" :data-moves="l.moves || undefined" />
+        <path :d="l.path" fill="none" stroke="currentColor" :stroke-width="l.thick ? thick : l.dotted ? 2.6 : 1.8" :class="[l.dotted ? dotted : l.moves ? '[stroke-dasharray:6_5]' : l.plan && '[stroke-dasharray:5_4]', l.moves && moving[l.dotted ? 'on' : 'into']]" :data-moves="l.moves || undefined" />
         <path v-if="l.tip" :d="l.tip" fill="currentColor" stroke="none" />
       </g>
     </svg>

@@ -22,7 +22,7 @@ const work = computed(() => workOf(props.agent, props.now))
       <span class="text-map text-(--tone-progress-fg)">Now</span>
       <span class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ card.title }}</span>
       <span class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]">{{ work.doing || describe(card, now).line }}</span>
-      <span v-if="work.time" class="truncate font-mono text-map-note text-(--text-2)">{{ work.time }}</span>
+      <span v-if="work.time" class="truncate text-map-note text-(--text-2)">{{ work.time }}</span>
     </RouterLink>
   </div>
 </template>

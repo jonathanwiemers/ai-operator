@@ -2,7 +2,7 @@
 // An issue on the live map: a tile with its number and its title, or among many
 // a line. Close up a card says all of it.
 import { computed } from 'vue'
-import { asksFor, markOf, waitsFor, workOf } from './describe'
+import { asksFor, waitsFor, workOf } from './describe'
 import { closeUp, fitting, needsIn, tileText, type Face } from './face'
 import MapFacts from './MapFacts.vue'
 import MapHead from './MapHead.vue'
@@ -13,13 +13,11 @@ import MapPaper from './MapPaper.vue'
 const props = defineProps<Face>()
 const work = computed(() => workOf(props.agent, props.now))
 const needs = computed(() => props.card.needs ?? [])
-const asks = computed(() => props.text.tone === 'warning')
-const mark = computed(() => markOf(props.card, props.text.tone))
+const mark = computed(() => props.text.mark)
+const asks = computed(() => mark.value === 'needs')
 const close = computed(() => closeUp(props))
 const info = computed(() => props.card.issueInfo)
-// held: its sign shows although it only waits.
 const held = computed(() => !!info.value?.hold && !asks.value && props.card.state !== 'done')
-const sign = computed(() => (mark.value !== 'wait' || held.value ? (held.value && mark.value === 'wait' ? 'pause' : mark.value) : undefined))
 const mergeRequest = computed(() => (info.value?.mergeRequestIID ? `!${info.value.mergeRequestIID}` : ''))
 const facts = computed(() => ({ ...props.text, facts: needs.value.length ? props.text.facts.slice(0, -1) : props.text.facts }))
 // rows is how many lines of text a tile has room for: its number, its title on
@@ -30,7 +28,7 @@ const flat = computed(() => rows.value < 2)
 const narrow = computed(() => props.room.w < props.room.line * 5.5)
 const says = computed(() => {
   const all = needs.value.length ? asksFor(needs.value[0]!, props.card) : work.value.doing || props.text.line
-  if (mark.value === 'run' || asks.value || mark.value === 'fail') return all
+  if (mark.value === 'run' || mark.value === 'slow' || asks.value || mark.value === 'fail') return all
   return waitsFor(props.card, props.text)
 })
 // type is how large its name is and how many lines the two get.
@@ -47,7 +45,7 @@ const beside = computed(() => (type.value.note ? '' : props.room.w >= 220 ? says
   <MapPaper v-if="!close && (form === 'line' || flat)" :id="card.id" :room="room" middle :class="narrow ? 'px-px' : 'px-2'">
     <template #header>
       <span class="flex w-full items-center" :class="narrow ? 'gap-0.5' : 'gap-1'" :style="{ height: `${form === 'line' ? Math.min(room.h, Math.max(24, room.line)) : room.h}px` }">
-        <MapMark v-if="sign" :mark="sign" class="text-map-note" />
+        <MapMark :mark="mark" class="text-map-note" />
         <span class="shrink-0 font-mono text-map-note">{{ text.ref }}</span>
         <template v-if="room.w >= room.line * 7.5">
           <span class="min-w-0 truncate ps-1 font-medium" :class="form === 'line' ? 'text-map' : 'text-meta'">{{ card.title }}</span>
@@ -60,14 +58,14 @@ const beside = computed(() => (type.value.note ? '' : props.room.w >= 220 ? says
 
   <MapPaper v-else-if="!close" :id="card.id" :room="room" fill :class="narrow ? 'px-0.5' : 'px-2.5'" :style="{ paddingTop: `${room.line * (0.25 + type.air * 0.375)}px`, paddingBottom: `${room.line * type.air * 0.625}px`, rowGap: `${room.line * type.air * 0.125}px` }">
     <template #header>
-      <span class="flex min-w-0 items-center text-map-note" :class="narrow ? 'gap-0.5' : 'gap-1.5'"><MapMark v-if="sign" :mark="sign" /><span class="shrink-0 font-mono">{{ text.ref }}</span><span v-if="beside" class="truncate">{{ beside }}</span></span>
+      <span class="flex min-w-0 items-center text-map-note" :class="narrow ? 'gap-0.5' : 'gap-1.5'"><MapMark :mark="mark" /><span class="shrink-0 font-mono">{{ text.ref }}</span><span v-if="beside" class="truncate">{{ beside }}</span></span>
     </template>
     <span class="line-clamp-(--lines) font-medium [overflow-wrap:anywhere]" :class="type.name" :style="{ '--lines': type.lines }" data-map-name>{{ card.title }}</span>
     <span v-if="type.note" class="mt-0.5 line-clamp-(--lines) [overflow-wrap:anywhere]" :class="type.large ? 'text-map' : 'text-map-note'" :style="{ '--lines': type.note }" data-map-note>{{ says }}</span>
   </MapPaper>
 
-  <MapPaper v-else :id="card.id" :room="room" class="gap-y-2 py-3 ps-4 pe-3">
-    <template #header><MapHead :face="{ card, text, step }" :links="room" /></template>
+  <MapPaper v-else :id="card.id" :room="room" class="gap-y-2 p-3">
+    <template #header><MapHead :face="{ card, text, step }" :links="room" seal /></template>
     <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" />
     <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]">

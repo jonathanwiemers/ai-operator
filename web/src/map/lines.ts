@@ -23,7 +23,10 @@ export interface Line {
   // points are the corners of its way, in pixels of the window.
   points: Point[]
   path: string
-  // tip is the arrow head. A thick line has none.
+  // dotted: a run or a pipeline is at work at its end.
+  dotted: boolean
+  // tip is what its ends look like: the head of an arrow where one comes after
+  // the other or works on it, a dot where one belongs to the other, else nothing.
   tip: string
 }
 
@@ -75,8 +78,11 @@ export function linesOf(links: MapLink[], layout: Layout, cam: Cam, v: View, act
     const planned = end.kind === 'plan'
     const thick = kind === 'owns' && layout.placed.get(to)!.box.w >= sheetWidth
     const runs = kind === 'on' ? c.kind === 'agent' : kind === 'waitsFor' && ['running', 'slow', 'overdue'].includes(end.state)
-    const look = runs ? 'run' : planned && end.needs?.length ? 'needs' : kind === 'waitsFor' && end.state === 'done' ? 'done' : 'rest'
-    out.push({ key, kind, look, moves: runs && end.kind !== 'release', thick, plan: planned, mine, points: drawn, ...bent(drawn, thick ? 0 : long) })
+    const dotted = kind === 'on'
+    // tips are at how many ends it has a head or a dot.
+    const tips = kind === 'owns' || (dotted && !runs) ? 0 : kind === 'companion' ? 2 : 1
+    const look = runs || dotted ? 'run' : planned && end.needs?.length ? 'needs' : kind === 'waitsFor' && end.state === 'done' ? 'done' : 'rest'
+    out.push({ key, kind, look, moves: runs && end.kind !== 'release', thick, plan: planned, dotted, mine, points: drawn, ...bent(drawn, tips ? long : 0, kind === 'belongs' || kind === 'companion' ? tips : 0) })
   }
   const at = agentsOf(links, layout)
   for (const l of links) {
@@ -224,13 +230,14 @@ function toPaper(points: Point[], r: Box, paper: Box, near: number): Point[] {
 const n = (v: number) => v.toFixed(1)
 
 // bent is the line through these points with round corners. One with an arrow
-// head of this length ends where that begins.
-function bent(points: Point[], head: number): { path: string; tip: string } {
+// head of this length ends where that begins. With dots it has none, but a dot
+// of about half that size at its end, or at both, which touches the card.
+function bent(points: Point[], head: number, dots: number): { path: string; tip: string } {
   const first = points[0]!
   const end = points.at(-1)!
   const p = points.at(-2)!
   const [ax, ay] = [Math.sign(Math.round(end[0] - p[0])), Math.sign(Math.round(end[1] - p[1]))]
-  const long = Math.min(head, Math.hypot(end[0] - p[0], end[1] - p[1]))
+  const long = Math.min(dots ? 0 : head, Math.hypot(end[0] - p[0], end[1] - p[1]))
   const last: Point = [end[0] - ax * long, end[1] - ay * long]
   let path = `M${n(first[0])},${n(first[1])}`
   for (let i = 1; i < points.length - 1; i++) {
@@ -244,7 +251,14 @@ function bent(points: Point[], head: number): { path: string; tip: string } {
     path += `L${n(c[0] + ((p[0] - c[0]) * r) / before)},${n(c[1] + ((p[1] - c[1]) * r) / before)}Q${n(c[0])},${n(c[1])} ${n(c[0] + ((q[0] - c[0]) * r) / after)},${n(c[1] + ((q[1] - c[1]) * r) / after)}`
   }
   path += `L${n(last[0])},${n(last[1])}`
+  if (dots) return { path, tip: [[end, p], [first, points[1]!]].slice(0, dots).map(([at, from]) => dotAt(at!, from!, head * 0.45)).join('') }
   return { path, tip: head ? tipAt(end, ax, ay, long) : '' }
+}
+
+// dotAt is a dot with this radius at the end of a line that comes from there.
+function dotAt([ex, ey]: Point, from: Point, r: number): string {
+  const [x, y] = [ex + Math.sign(Math.round(from[0] - ex)) * r, ey + Math.sign(Math.round(from[1] - ey)) * r]
+  return `M${n(x - r)},${n(y)}a${n(r)},${n(r)} 0 1 0 ${n(r * 2)},0a${n(r)},${n(r)} 0 1 0 ${n(-r * 2)},0z`
 }
 
 // tipAt is an arrow head that points in the direction (ax, ay).

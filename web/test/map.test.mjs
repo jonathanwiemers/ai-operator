@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, rowReads, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
-import { barOf, comesAfter, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
+import { barOf, comesAfter, connections, describe, pageOf, problemText, workOf } from '../src/map/describe.ts'
 import { tileText } from '../src/map/face.ts'
 import { inside, linesOf, lostOf, ownersOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
@@ -727,6 +727,30 @@ test('from far away a line ends at the milestone, not at an issue nobody sees', 
   assert.ok(!keys.some((k) => k.includes(i7.id + ' ') || k.endsWith(i7.id)))
 })
 
+test('the end of a line says how two cards belong together', () => {
+  const second = { ...mr('shop', 13, 9, 71), id: 'team-a/shop/m13/i9/mr71' }
+  const m13 = milestone('shop', 13, 'waiting', { position: 1 })
+  const r1 = { ...i7, id: `${m12.id}/r1`, kind: 'release', iid: undefined, title: 'Release 1', state: 'waiting', issueInfo: undefined, releaseInfo: { state: 'Planned', afterIssue: 7 } }
+  const all = [...links, link(shop, m13, 'owns'), link(r1, i7, 'waitsFor'), link(second, mr70, 'companion')]
+  const l = place([...cards, m13, r1, second], all, emptyMemory(), 1.5)
+  const ends = Object.fromEntries(linesOf(all, l, fit(l.all, view), view, mr70.id).map((x) => {
+    const [kind, ...at] = x.key.split(' ')
+    const dots = x.tip.match(/a/g)?.length ?? 0
+    return [`${kind} ${at.map((id) => id.split('/').at(-1)).join(' ')}`, [dots ? `${dots / 2} dot` : x.tip ? 'head' : 'none', x.look, x.dotted, x.moves].join()]
+  }))
+  assert.deepEqual(ends, {
+    'owns shop m12': 'none,rest,false,false',
+    'owns shop m13': 'none,rest,false,false',
+    // The agent points at what it works on; a pipeline only checks.
+    'on shop-7 i7': 'head,run,true,true',
+    'on mr70 p9': 'none,run,true,false',
+    'belongs shop-7 mr70': '1 dot,rest,false,false',
+    'companion mr71 mr70': '2 dot,rest,false,false',
+    'waitsFor i7 i8': 'head,rest,false,false',
+    'waitsFor i7 r1': 'head,rest,false,false',
+  })
+})
+
 test('a change keeps what did not change, and a fresh map after a lost connection too', () => {
   const m = { cards, links, problems: [] }
   const i7b = { ...i7, state: 'done' }
@@ -780,6 +804,8 @@ test('the words of a card', () => {
   assert.deepEqual(line({ ...i7, state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 70 } }), ['Issue', '#7', 'Merged', 'success', '!70'])
   assert.deepEqual(line(a7), ['Implementer', '#7', 'Working', 'progress', 'For 20m'])
   assert.equal(describe({ ...mr70, mergeInfo: { ci: 'Failed', failedJobs: ['test', 'lint'] } }, now).facts[0].text, 'test, lint')
+  // What CI says of a merge request is a sentence, and without a pipeline it is open.
+  assert.deepEqual(['Pending', 'Running', 'Success', 'Failed', undefined].map((ci) => describe({ ...mr70, mergeInfo: { ci } }, now).word), ['CI runs', 'CI runs', 'CI passed', 'CI failed', 'Open'])
 })
 
 test('a card that needs an owner is orange, whatever its state is', () => {
@@ -788,18 +814,21 @@ test('a card that needs an owner is orange, whatever its state is', () => {
 })
 
 test('the sign of a state is another one for each', () => {
-  const mark = (c) => markOf(c, describe(c, now).tone)
+  const mark = (c) => describe(c, now).mark
   const done = { ...i7, state: 'done', issueInfo: { state: 'merged' } }
-  assert.deepEqual([i8, { ...i7, state: 'running' }, done, { ...i7, state: 'failed' }, { ...i7, state: 'paused' }, { ...done, issueInfo: { state: 'skipped' } }, { ...i7, needs: [{ title: 'x' }] }].map(mark), ['wait', 'run', 'done', 'fail', 'pause', 'off', 'needs'])
+  assert.deepEqual([i8, { ...i7, state: 'running' }, done, { ...i7, state: 'failed' }, { ...i7, state: 'paused' }, { ...done, issueInfo: { state: 'skipped' } }, { ...i7, needs: [{ title: 'x' }] }, { ...i7, state: 'slow' }, docs].map(mark), ['wait', 'run', 'done', 'fail', 'pause', 'off', 'needs', 'slow', 'idle'])
+  // One that somebody holds is stopped, though it is sent as waiting, but not once it is merged.
+  const hold = (c) => ({ ...c, issueInfo: { ...c.issueInfo, hold: 'CI failed 3 times' } })
+  assert.deepEqual([hold(i8), hold(done), hold({ ...i7, needs: [{ title: 'x' }] })].map(mark), ['pause', 'done', 'needs'])
 })
 
-test('a slow run is at work, and what needs an owner has its sign without an item on the card', () => {
-  const mark = (c) => markOf(c, describe(c, now).tone)
+test('a slow run is at work in the bar of its milestone, and what needs an owner has its sign without an item on the card', () => {
+  const mark = (c) => describe(c, now).mark
   const run = { state: 'slow', issueIID: 7, task: 'shop-7', since: '2026-12-30T11:45:00Z', command: true }
   const slow = { ...i7, state: 'slow', issueInfo: { ...i7.issueInfo, work: { state: 'slow', runs: 1, run } } }
   const asks = { ...i7, state: 'needsYou', issueInfo: { ...i7.issueInfo, work: { state: 'needsYou', needs: { count: 1 } } } }
   const project = { ...shop, state: 'needsYou', projectInfo: { ...shop.projectInfo, state: { state: 'needsYou', needs: { count: 1, issueIID: 7 } } } }
-  assert.deepEqual([slow, { ...a7, state: 'slow' }, asks, project].map(mark), ['run', 'run', 'needs', 'needs'])
+  assert.deepEqual([slow, { ...a7, state: 'slow' }, asks, project].map(mark), ['slow', 'slow', 'needs', 'needs'])
   assert.deepEqual(barOf([slow, asks], now).map((s) => s.mark), ['run', 'needs'])
   // In a long milestone both are tiles, however late they come.
   const { cards: all, links: waits, issues } = mixed(40, 20, 1)

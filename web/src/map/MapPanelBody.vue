@@ -15,10 +15,10 @@ import type { MapCard, MapLink, PromptView } from '../generated/views'
 import { useResource } from '../live'
 import { textEntry } from '../textEntry'
 import { useKeyboardInset } from '../ui/useKeyboardInset'
-import { describe, markOf } from './describe'
+import { describe } from './describe'
 import { draftsOf, hasDraft, moveDraft, openBox } from './drafts'
-import { markText } from './face'
-import MapMark from './MapMark.vue'
+import { stateLook } from './face'
+import MapSeal from './MapSeal.vue'
 import MapNeeds from './MapNeeds.vue'
 import MapTalk from './MapTalk.vue'
 import { loads } from './needs'
@@ -274,8 +274,6 @@ onBeforeUnmount(() => window.visualViewport?.removeEventListener('resize', keep)
 // The box grows with the text, after the next tick.
 const grown = (e: Event) => requestAnimationFrame(() => keep(e))
 
-// The state has the sign, the word and the colour it has on the card.
-const mark = computed(() => (card.value && text.value ? markOf(card.value, text.value.tone) : 'wait'))
 const nameOf = (id: string) => {
   const c = get(id)
   const t = c && describe(c, props.now)
@@ -288,7 +286,7 @@ const nameOf = (id: string) => {
     <header class="flex items-start gap-2 border-b border-(--border) py-3 ps-4 pe-2">
       <div class="grid min-w-0 flex-1 gap-1">
         <p v-if="text" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-map-note text-(--text-2)" data-map-panel-state>
-          <span class="flex items-center gap-1" :class="markText[mark]" data-map-panel-word><MapMark :mark="mark" />{{ text.word }}</span><span aria-hidden="true">·</span><span>{{ text.kind }}</span><span v-if="text.ref" class="font-mono">{{ text.ref }}</span>
+          <span class="flex items-center gap-1.5 text-(--word)" :class="stateLook[text.mark]" data-map-panel-word><MapSeal v-if="card" :kind="card.kind" :mark="text.mark" class="-my-px h-4" />{{ text.word }}</span><span aria-hidden="true">·</span><span>{{ text.kind }}</span><span v-if="text.ref" class="font-mono">{{ text.ref }}</span>
         </p>
         <h2 ref="title" tabindex="-1" class="m-0 line-clamp-3 text-map-title font-medium wrap-anywhere focus:outline-none">{{ text?.title || 'The whole map' }}</h2>
       </div>

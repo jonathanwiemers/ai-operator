@@ -6,13 +6,13 @@
 // links stay at the edge. Its title keeps the width it was laid out for, so it
 // does not wrap anew on the way: what is wider goes between it and the links.
 import { computed } from 'vue'
-import { barWords, markOf, type Mark } from './describe'
+import { barWords, type Mark } from './describe'
 import { lines, rem, type Face } from './face'
 import MapHead from './MapHead.vue'
 import MapLinks from './MapLinks.vue'
-import MapMark from './MapMark.vue'
 import MapCardNeeds from './MapCardNeeds.vue'
 import MapPaper from './MapPaper.vue'
+import MapSeal from './MapSeal.vue'
 
 const props = defineProps<Face>()
 const holds = computed(() => props.head !== undefined)
@@ -25,7 +25,7 @@ const counted = computed(() => !!count.value && (!props.alone || (props.text.ref
 const needs = computed(() => props.card.needs ?? [])
 const links = computed(() => props.step > (holds.value && props.head! < 0.2 ? 3 : 2))
 // meta: its state and its links have a row of their own below its title. A low
-// milestone has the sign alone.
+// milestone has them in its seal alone.
 const meta = computed(() => rows.value > 1 && fits.value.meta)
 // ref: its number stands before its title.
 const ref = computed(() => rows.value > 1 && props.room.w > 400 && !!props.text.ref)
@@ -64,21 +64,20 @@ const spare = computed(() => (rows.value > 1 ? Infinity : top.value.h + (holds.v
 const snug = computed(() => spare.value < 16)
 // inner is the width of a row when the zoom last rested, see the padding.
 const inner = computed(() => props.room.w * 0.95484 + 2)
-const signs: Record<Mark, string> = { needs: 'text-(--map-needs)', run: 'text-(--tone-progress-fg)', done: 'text-(--tone-success-fg)', fail: 'text-(--tone-danger-fg)', pause: 'text-(--text-2)', off: 'text-(--text-2)', wait: 'text-(--text-2)' }
-const colour: Record<Mark, string> = { done: 'bg-(--map-done)', run: 'bg-(--map-run)', needs: 'bg-(--map-needs)', fail: 'bg-(--tone-danger-fg)', wait: 'bg-(--border-strong)', pause: 'bg-(--border-strong)', off: 'bg-(--border-strong)' }
+const colour: Record<Mark, string> = { done: 'bg-(--map-done)', run: 'bg-(--map-run)', needs: 'bg-(--map-needs)', fail: 'bg-(--map-stuck)', wait: 'bg-(--border-strong)', pause: 'bg-(--border-strong)', off: 'bg-(--border-strong)', slow: 'bg-(--map-run)', idle: 'bg-(--border-strong)' }
 </script>
 
 <template>
   <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 max-h-full flex flex-col overflow-clip pb-1 [container-type:inline-size] *:shrink-0', [alone ? 'px-2' : holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : snug ? 'gap-px' : 'gap-0.5 pt-1.5', snug && (spare < 8 ? 'justify-center pb-0!' : 'pt-0.5 pb-0!')], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: alone ? undefined : 1 / head!, minHeight: `${top.h + 4}px` } : undefined">
     <div class="flex min-w-0 items-baseline" :class="snug ? 'gap-1' : 'gap-2'" :style="holds && !fits.beside ? { width: `${inner}px`, flex: 'none' } : undefined">
-      <MapMark v-if="!meta" :mark="markOf(card, text.tone)" class="self-center text-map" :class="signs[markOf(card, text.tone)]" />
+      <MapSeal :kind="card.kind" :mark="text.mark" :class="rows < 2 ? 'h-3.5 self-center' : 'mt-0.5 h-4.5 self-start'" />
       <span v-if="ref" class="shrink-0 font-mono text-map-note text-(--text-2)">{{ text.ref }}</span>
       <span class="min-w-0 font-medium" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : room.w > 340 ? 'text-map-sheet' : 'text-map-title']" data-map-title>{{ card.title }}</span>
-      <span v-if="count && (rows > 1 ? !alone : room.w > 200)" class="ms-auto shrink-0 font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span>
+      <span v-if="count && (rows > 1 ? !alone : room.w > 200)" class="ms-auto shrink-0 text-map-note text-(--text-2)" data-map-count>{{ count }}</span>
       <span v-if="links && fits.beside" class="ms-auto flex shrink-0 gap-1.5" :style="holds ? { paddingInlineStart: `max(0px, 100cqw - ${inner}px)` } : undefined"><MapLinks :card="card" :step="step" :room="room" /></span>
     </div>
     <div v-if="meta" class="flex min-w-0 items-center gap-2">
-      <MapHead :face="{ card, text: ref ? { ...text, ref: '', kind: '' } : text, step }"><span v-if="alone && counted" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
+      <MapHead :face="{ card, text: ref ? { ...text, ref: '', kind: '' } : text, step }"><span v-if="alone && counted" class="text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
     </div>
     <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :card="card" :needs="needs" :most="3" class="flex-nowrap!" /></div>
     <span v-else-if="more && fits.more && rows > (holds ? 4 : 2)" class="truncate text-map text-(--text-2)">{{ more }}</span>

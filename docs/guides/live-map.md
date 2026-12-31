@@ -15,18 +15,22 @@ The [milestones](../concepts/glossary.md#milestone) that run are the big
 sheets. Their project stands above them, what runs on them stands beside them,
 on a phone below them. Projects without work are small tiles at the bottom.
 
-Each kind of card has its own form:
+Each kind of card has its own form, and an outline that you see again wherever
+the card is named: in the buttons of other cards, in *Find*, in the list and in
+the panel. A card too small for text is only its outline.
+
+![The outlines of a project, a milestone, an issue, a release, a merge request, an agent, a pipeline, a plan and the loose issues, in the colours of their states](../assets/live-map-seals.svg)
 
 | Form | What it is |
 |---|---|
-| Small square tile | a project |
+| Folder | a project; one with nothing to do is only an outline |
 | Sheet with a bar | a milestone; the bar has a piece for each merged, running or stuck issue, in the colour of its state, and the empty part is what still waits |
 | Tile with a number and a title | an issue |
 | Low tile of one line | an issue among many: a merged one, or one for later |
-| Tile with a small diamond | a release, at the issue it comes after: its version or its number, and its state. While that does not fit, it is only the diamond, on the same spot |
-| Small white card | a merge request and its pipeline |
+| Tile with a diamond | a release, at the issue it comes after: its version or its number, and its state. While that does not fit, it is only the diamond, on the same spot |
+| Small white card with a plate | a merge request; its plate and its edge have the colour of its pipeline |
 | Circle with a robot | an agent at work |
-| Small circle | a pipeline |
+| Small ring | a pipeline, called *CI* |
 | Dashed sheet | a plan that is no milestone yet |
 
 A circle goes when its run ends.
@@ -55,16 +59,17 @@ the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
 
 | Colour | Meaning |
 |---|---|
-| Purple | works or runs, also when it is *Slow* |
+| Purple | works or runs, also when it is *Slow*, which has an hourglass |
 | Green | done |
 | Red | failed or overdue |
-| Grey or white | waits, is paused, held, skipped or not started, or has nothing to do |
+| Grey | waits, is paused, held, skipped or not started |
+| Only an outline | has nothing to do |
 | Orange | needs you: the card with the question, and its project |
 
 The name in a tile gets larger as you zoom in, and what it needs or waits for
 takes the lines below it. A tile is filled with its colour. A card with more to
-read is white and has the colour at its edge, and so has a milestone at every
-size.
+read is white and has the colour at its edge and in its outline at the top left.
+Milestones, plans and merge requests are white at every size.
 
 A small orange dot at the corner of a milestone marks something in it that
 needs you.
@@ -73,14 +78,15 @@ The lines say how cards belong together:
 
 | Line | Meaning |
 |---|---|
-| Thick | the project owns the milestone |
+| Thick | the project owns the milestone; thin for one that waits |
 | Dashed | the plan belongs to the project; orange when it needs you |
 | Dotted, purple, moving | the agent works on this issue |
+| Dotted, purple | the pipeline tests the merge request |
 | Dashed, purple, moving | leads into the issue that is worked on now |
-| Thin | the merge request belongs to the issue, or the pipeline tests it |
+| Thin, with a dot | the merge request belongs to the issue, or to the agent at work on it |
 | Thin, with a tip | the issue or release at the tip comes after the other; green when the one at the tip is merged or released |
 
-Only the two purple lines move. When your system asks for less motion they stand
+Only the two purple lines with a tip move. When your system asks for less motion they stand
 still and keep their dots and dashes.
 
 For the card you point at, more lines show: the milestone it comes after, and a
@@ -99,7 +105,7 @@ On a phone a merge request without an agent says in words whose it is, such as
 | Go one level out | click beside it | `Esc` | tap beside it |
 | See everything | *Whole map* | `0` | *Whole map* |
 
-The closer you get, the more a card shows: its icon, its title, its state, its
+The closer you get, the more a card shows: its outline, its title, its state, its
 facts, for an agent also its last sign of progress, and at full size its links,
 its cost and the cards it is connected to. The letters keep their size, so
 zooming in gives you more to read, not bigger text. A state without room for
