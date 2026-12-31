@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/api/equality"
+
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/command"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -148,6 +150,7 @@ func (run *implementRun) prepare(ctx context.Context) (closed bool, err error) {
 		out.Summary = "issue is closed, nothing to do"
 		return true, nil
 	}
+	run.recordBrief(ctx)
 	if issue.Milestone != nil {
 		s = r.step(ctx, "read milestone", "milestoneID", issue.Milestone.ID)
 		if run.milestone, err = gl.GetMilestone(ctx, glProject, issue.Milestone.ID); err != nil {
@@ -168,6 +171,19 @@ func (run *implementRun) prepare(ctx context.Context) (closed bool, err error) {
 	r.Mirror.Policy = homePushPolicy(glProject, run.proj)
 	s.done("default branch "+run.base, "defaultBranch", run.base)
 	return false, run.readCompanions(ctx)
+}
+
+// recordBrief writes the issue's goal and acceptance points to the status
+// when they changed, so they show while the run goes on. A failed write costs
+// nothing else; the next run writes them.
+func (run *implementRun) recordBrief(ctx context.Context) {
+	brief := issueBrief(run.issue.Description)
+	if equality.Semantic.DeepEqual(brief, run.task.Status.Run.Brief) {
+		return
+	}
+	if err := run.r.patchRun(ctx, func(s *aiv1.RunStatus) { s.Brief = brief }); err != nil {
+		run.r.log().Info("could not record the issue's goal and acceptance points", "error", err.Error())
+	}
 }
 
 // syncBranch brings the workspace to the work branch and finds its merge

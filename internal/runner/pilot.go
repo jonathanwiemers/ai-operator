@@ -365,7 +365,10 @@ func (r *Runner) pilotState(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 		switch {
 		case t.Spec.Milestone == nil || t.Spec.Milestone.IID != m.IID:
 		case t.Spec.Type == aiv1.TaskTypeSpec:
-			v.Plan, v.Autopilot, specTask = t.Status.Plan, t.Status.Autopilot, t
+			v.Plan, v.Autopilot, specTask = slices.Clone(t.Status.Plan), t.Status.Autopilot, t
+			for i := range v.Plan {
+				v.Plan[i].Brief = nil // it is for the Desk, not for the prompt
+			}
 		case t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil:
 			byIID[t.Spec.Issue.IID] = t
 		}

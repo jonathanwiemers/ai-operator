@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -857,7 +858,7 @@ func (p *planEngine) Run(_ context.Context, inv Invocation) (*Result, error) {
 		return nil, err
 	}
 	b, _ := json.Marshal(SpecPlan{Summary: "two steps", Issues: []PlannedItem{
-		{Key: "api", Title: "API", Description: "Build the API.", Profile: "strong"},
+		{Key: "api", Title: "API", Description: "Build the API.\n\n## Acceptance criteria\n\n- It answers.", Profile: "strong"},
 		{Key: "ui", Title: "UI", Description: "Build the UI.", Profile: "fast", DependsOn: []string{"api"}},
 	}})
 	return &Result{SessionID: "sess-spec", Structured: b}, nil
@@ -918,7 +919,8 @@ func TestSpecEndToEnd(t *testing.T) {
 		t.Fatalf("steps:\n got %v\nwant %v", got, wantSteps)
 	}
 	// The plan is recorded in plan order, with dependencies as IIDs.
-	wantPlan := []aiv1.PlannedIssue{{Key: "api", IID: 1, Title: "API", Profile: "strong"}, {Key: "ui", IID: 2, Title: "UI", Profile: "fast", DependsOn: []int64{1}, Linked: []int64{1}}}
+	wantPlan := []aiv1.PlannedIssue{{Key: "api", IID: 1, Title: "API", Profile: "strong", Brief: &aiv1.IssueBrief{Goal: "Build the API.", Acceptance: []string{"It answers."}}},
+		{Key: "ui", IID: 2, Title: "UI", Profile: "fast", DependsOn: []int64{1}, Linked: []int64{1}, Brief: &aiv1.IssueBrief{Goal: "Build the UI."}}}
 	if !equality.Semantic.DeepEqual(got.Status.Plan, wantPlan) {
 		t.Fatalf("plan:\n got %+v\nwant %+v", got.Status.Plan, wantPlan)
 	}
@@ -929,6 +931,40 @@ func TestSpecEndToEnd(t *testing.T) {
 	if len(gl.Links) != 1 || gl.Links[0].From != 2 || gl.Links[0].To != 1 || gl.Links[0].Type != gitlab.LinkIsBlockedBy {
 		t.Fatalf("expected #2 blocked by #1, links %+v", gl.Links)
 	}
+
+	// A plan of an older release has no briefs. Planning it again adds them
+	// and changes nothing else: an issue handed over keeps its own text.
+	ui.Labels = []string{"agent::working"}
+	ui.Description = strings.Replace(ui.Description, "Build the UI.", "Build another UI.", 1)
+	before := gitLabWork(gl)
+	for i := range got.Status.Plan {
+		got.Status.Plan[i].Brief = nil
+	}
+	if err := k8s.Status().Update(context.Background(), &got); err != nil {
+		t.Fatal(err)
+	}
+	mustUpdate(t, k8s, client.ObjectKeyFromObject(&got), func(tk *aiv1.AgentTask) { tk.Spec.RunRequest++ })
+	if ran, err := r.Step(context.Background()); err != nil || !ran {
+		t.Fatalf("ran=%v err=%v", ran, err)
+	}
+	_ = k8s.Get(context.Background(), client.ObjectKeyFromObject(&got), &got)
+	wantPlan[1].Brief.Goal = "Build another UI."
+	if !equality.Semantic.DeepEqual(got.Status.Plan, wantPlan) {
+		t.Errorf("plan:\n got %+v\nwant %+v", got.Status.Plan, wantPlan)
+	}
+	if after := gitLabWork(gl); after != before {
+		t.Errorf("planning again changed GitLab:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// gitLabWork is what a plan writes to GitLab: issues, links and comments.
+func gitLabWork(gl *gitlabfake.Fake) string {
+	out := fmt.Sprintf("links %+v, comments %+v", gl.Links, gl.IssueNotes)
+	for _, iid := range slices.Sorted(maps.Keys(gl.Issues)) {
+		is := gl.Issues[iid]
+		out += fmt.Sprintf("\n#%d %s %s %v %q", iid, is.State, is.Title, is.Labels, is.Description)
+	}
+	return out
 }
 
 func TestSyncLinks(t *testing.T) {

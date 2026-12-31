@@ -170,8 +170,10 @@ func (r *Runner) runSpec(ctx context.Context, gl gitlab.API, task *aiv1.AgentTas
 func planOrder(spec aiv1.AgentProjectSpec, plan SpecPlan, issues []gitlab.Issue) []aiv1.PlannedIssue {
 	inMilestone := map[int64]bool{}
 	keyToIID := map[string]int64{}
+	descriptions := map[int64]string{}
 	for _, is := range issues {
 		inMilestone[is.IID] = true
+		descriptions[is.IID] = is.Description
 		if k := issueKey(is.Description); k != "" {
 			keyToIID[k] = is.IID
 		}
@@ -197,6 +199,9 @@ func planOrder(spec aiv1.AgentProjectSpec, plan SpecPlan, issues []gitlab.Issue)
 			continue
 		}
 		p := aiv1.PlannedIssue{Key: slugKey(item.Key, item.Title), IID: iid, Title: item.Title}
+		// The issue as it is on GitLab: a draft has the planner's text, one
+		// that applyPlan left untouched keeps its own.
+		p.Brief = issueBrief(descriptions[iid])
 		p.Release, p.ReleaseWhy = releaseDecision(item)
 		if _, ok := spec.Profile(item.Profile); ok {
 			p.Profile, p.ProfileWhy = item.Profile, firstLine(item.ProfileWhy, maxProfileWhy)
