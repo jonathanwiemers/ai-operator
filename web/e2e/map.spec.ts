@@ -459,7 +459,7 @@ test('while one zooms, bars and words keep to their card, and it to its place', 
 
 // The first rest leaves a paper that just fits its room, the second a room that
 // is higher while no paper on the map gets another height.
-for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114, -114, -114], [-10, -10]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
+for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114, -114, -114, -100, -100, -100], [-10, -10]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
   test(`large text: at rest ${id} is as high as its paper, also when only its room grew`, async ({ page, baseURL }) => {
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
     await open(page, baseURL, '/map', { width: 1440, height: 900 })

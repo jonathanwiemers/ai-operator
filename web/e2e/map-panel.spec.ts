@@ -549,6 +549,25 @@ test('the camera keeps still while one writes, also when the card goes away', as
   await shows(page, id(283))
 })
 
+test('while one writes about a milestone its issues keep their places, and stand anew after that', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${m14}`, desktop, server())
+  await press(page, 't')
+  await box(page).fill('Do the last one first')
+  await covers(page, m14)
+  await still(page, m14)
+  const before = await still(page, id(284))
+  // The last issue comes first.
+  const issues = map.cards.filter((c) => c.kind === 'issue' && c.parent === m14)
+  const turned = [...issues].reverse().map((c, i): MapCard => ({ ...c, issueInfo: { ...c.issueInfo!, position: i + 1 } }))
+  const links = map.links.filter((l) => !(l.kind === 'waitsFor' && l.from.startsWith(`${m14}/i`)))
+  await change(page, { cards: turned, links })
+  await page.waitForTimeout(600)
+  expect(await still(page, id(284))).toEqual(before)
+  await box(page).fill('')
+  await box(page).blur()
+  await expect.poll(async () => JSON.stringify(await card(page, id(284)).boundingBox())).not.toBe(JSON.stringify(before))
+})
+
 test('the reader changes only while nobody writes', async ({ page, baseURL }) => {
   await start(page, baseURL, `/map?at=${id(283)}`, desktop, server())
   await page.getByRole('button', { name: 'Talk', exact: true }).click()
@@ -1390,7 +1409,7 @@ for (const [what, needy] of [
       await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate', { state: {} })))
       await shows(page, c)
       await expect.poll(() => said(panel(page).locator('[data-map-panel-word]')), c).toBe(list[c])
-      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}$`))
+      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}(, After #\\d+)?$`))
       // A small card has only the sign; on solid orange or purple its word has
       // the colour one reads there.
       const [says] = list[c]!.split(', ')

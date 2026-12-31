@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, rowReads, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
 import { barOf, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
-import { inside, linesOf } from '../src/map/lines.ts'
+import { inside, linesOf, ownersOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
 import { emptyMemory, gridOf, isRound, lowest, memoryFrom, place } from '../src/map/places.ts'
 
@@ -769,32 +769,175 @@ test('places of a milestone that is gone are forgotten', () => {
   assert.deepEqual(Object.keys(memory.slots).filter((k) => k.includes(m12.id)), [])
 })
 
-test('the lines of two merge requests never run on each other', () => {
-  const all = Array.from({ length: 9 }, (_, i) => issue('shop', 12, 1500 + i, { position: i + 1 }))
+// six is a paused milestone: two issues are merged, two need their owner and
+// have a merge request each without an agent, two wait; five have a release.
+function six() {
   const m = milestone('shop', 12, 'paused')
+  const all = Array.from({ length: 6 }, (_, i) => {
+    const done = i === 0 || i === 2
+    const c = issue('shop', 12, i + 1, { state: done ? 'merged' : 'pending', position: i + 1 })
+    return { ...c, state: done ? 'done' : i === 1 || i === 3 ? 'needsYou' : 'waiting' }
+  })
+  const releases = all.slice(0, 5).map((c, i) => ({ id: `${m.id}/r${i + 1}`, kind: 'release', parent: m.id, namespace: 'team-a', project: 'shop', milestoneIID: 12, iid: i + 1, title: `Release ${i + 1}`, state: c.state === 'done' ? 'done' : 'waiting', releaseInfo: { state: 'Planned', afterIssue: i + 1 } }))
+  const merges = [1, 3].map((i) => ({ ...mr('shop', 12, i + 1, 90 + i), state: 'waiting' }))
+  const waits = [[2, 1], [4, 1], [4, 3], [5, 2], [5, 4], [6, 5]].map(([a, b]) => link(all[a - 1], all[b - 1], 'waitsFor'))
+  return { m, issues: all, merges, cards: [shop, m, ...all, ...releases, ...merges], links: [link(shop, m, 'owns'), ...waits, ...releases.map((r, i) => link(r, all[i], 'waitsFor')), link(merges[0], all[1], 'belongs'), link(merges[1], all[3], 'belongs')] }
+}
+const large = { w: 4000, h: 9000, left: 0, right: 0, top: 0, bottom: 0 }
+const linesIn = (l, links, active = null, current = null) => linesOf(links, l, { x: 0, y: 0, s: 1 }, large, active, undefined, () => false, current)
+const pieces = (x) => x.points.slice(1).map((q, i) => [x.points[i], q])
+// close names the lines that run beside another one nearer than by, or past its
+// arrow head. Two arrows that come from the same card or lead to the same one
+// are one line, and all may cross.
+function close(lines, by, head) {
+  const out = []
+  for (const a of lines) for (const b of lines) {
+    const [[ka, fa, ta], [kb, fb, tb]] = [a.key.split(' '), b.key.split(' ')]
+    if (a === b || (ka === 'waitsFor' && kb === 'waitsFor' && (fa === fb || ta === tb))) continue
+    const [x, y] = b.points.at(-1)
+    const [px, py] = b.points.at(-2)
+    const [bx, by_] = [x - Math.sign(Math.round(x - px)) * head, y - Math.sign(Math.round(y - py)) * head]
+    for (const [p, q] of pieces(a)) {
+      const [lx, hx, ly, hy] = [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[1], q[1])]
+      if (lx < Math.max(x, bx) + by && hx > Math.min(x, bx) - by && ly < Math.max(y, by_) + by && hy > Math.min(y, by_) - by) out.push(`${a.key} at the head of ${b.key}`)
+      for (const [r, s] of pieces(b)) for (const d of [0, 1]) {
+        if (Math.abs(p[d] - q[d]) > 0.1 || Math.abs(r[d] - s[d]) > 0.1 || Math.abs(p[d] - r[d]) >= by) continue
+        const o = 1 - d
+        if (Math.min(Math.max(p[o], q[o]), Math.max(r[o], s[o])) - Math.max(Math.min(p[o], q[o]), Math.min(r[o], s[o])) > 1) out.push(`${a.key} beside ${b.key}`)
+      }
+    }
+  }
+  return [...new Set(out)]
+}
+
+test('a line keeps 8 px from the arrow heads and from the lines beside it, in a milestone in view', () => {
   let lines = 0
-  const together = []
-  for (const v of [desktop, laptop, ...phones])
-    for (let size = 2; size <= all.length; size++)
+  const { cards, links, merges, m } = six()
+  for (const v of [desktop, laptop, ...phones]) {
+    const l = placeIn(v, cards, links)
+    const pixel = 620 / (v.w - 32)
+    const unit = box(l, m).w / 620
+    const by = l.tall ? 8 * pixel * unit : 8 * unit
+    const all = linesIn(l, links).filter((x) => x.kind !== 'owns')
+    lines += all.length
+    assert.deepEqual(close(all, by, 8 * unit * (l.tall ? pixel : 0.6)), [], `${v.w}x${v.h}`)
+    // Every arrow is there, and in a wide window both merge requests have theirs.
+    assert.equal(all.filter((x) => x.kind === 'waitsFor').length, 11, `${v.w}x${v.h}`)
+    assert.equal(all.filter((x) => x.kind === 'belongs').length, l.tall ? 0 : merges.length)
+  }
+  // Others, with a merge request here and there.
+  const own = Array.from({ length: 9 }, (_, i) => issue('shop', 12, 1500 + i, { position: i + 1 }))
+  for (const v of [desktop, laptop])
+    for (let size = 2; size <= own.length; size++)
       for (const with_ of [[0, 1], [1, 2], [size - 2, size - 1], [0, size - 1], [0, 1, 2], [size - 3, size - 2, size - 1]]) {
         if (with_.some((i) => i < 0 || i >= size)) continue
-        const own = all.slice(0, size)
-        const merges = with_.map((i) => mr('shop', 12, own[i].iid, 90 + i))
-        const links = [link(shop, m, 'owns'), ...merges.map((x, i) => link(x, own[with_[i]], 'belongs'))]
-        const l = placeIn(v, [shop, m, ...own, ...merges], links)
-        // Every piece of a line with its two ends, in the map's units.
-        const cam = { x: 0, y: 0, s: 1 }
-        const drawn = linesOf(links, l, cam, { ...v, w: 4000, h: 9000 }, null).filter((x) => x.kind === 'belongs').map((x) => x.points.slice(1).map((q, i) => [x.points[i], q]))
-        lines += drawn.length
-        drawn.forEach((a, i) => drawn.slice(i + 1).forEach((b) => {
-          for (const [p, q] of a) for (const [r, s] of b) for (const d of [0, 1]) {
-            const o = 1 - d
-            if (Math.abs(p[d] - q[d]) > 0.1 || Math.abs(r[d] - s[d]) > 0.1 || Math.abs(p[d] - r[d]) > 3) continue
-            const shared = Math.min(Math.max(p[o], q[o]), Math.max(r[o], s[o])) - Math.max(Math.min(p[o], q[o]), Math.min(r[o], s[o]))
-            if (shared > 6) together.push(`${v.w}x${v.h}, ${size} issues, ${with_}`)
-          }
-        }))
+        const some = with_.map((i) => mr('shop', 12, own[i].iid, 90 + i))
+        const chain = own.slice(1, size).map((c, i) => link(c, own[i], 'waitsFor'))
+        const known = [link(shop, m, 'owns'), ...chain, ...some.map((x, i) => link(x, own[with_[i]], 'belongs'))]
+        const l = placeIn(v, [shop, m, ...own.slice(0, size), ...some], known)
+        const all = linesIn(l, known).filter((x) => x.kind !== 'owns')
+        lines += all.length
+        assert.deepEqual(close(all, 8 * box(l, m).w / 620, 8 * box(l, m).w / 620), [], `${v.w}x${v.h}, ${size} issues, ${with_}`)
       }
   assert.ok(lines > 200, `${lines} lines`)
-  assert.deepEqual([...new Set(together)], [])
+})
+
+test('an issue that others wait for has one line that forks, and all arrow heads are as large', () => {
+  const { cards, links, issues } = six()
+  for (const v of phones) {
+    const l = placeIn(v, cards, links)
+    const all = linesIn(l, links).filter((x) => x.kind === 'waitsFor')
+    const from = all.filter((x) => x.key.startsWith(`waitsFor ${issues[0].id} `) && x.points.length > 2)
+    assert.equal(from.length, 2)
+    assert.deepEqual(from[0].points[0], from[1].points[0], 'both leave at one place')
+    // The first piece is the same one, as far as the shorter goes.
+    assert.equal(from[0].points[1][0], from[0].points[0][0])
+    assert.equal(from[1].points[1][0], from[0].points[0][0])
+    const size = (tip) => { const n = tip.match(/-?[\d.]+/g).map(Number); return [Math.max(Math.abs(n[2]), Math.abs(n[3])), Math.max(Math.abs(n[4]), Math.abs(n[5]))].map((x) => x.toFixed(1)).join() }
+    assert.deepEqual([...new Set(all.map((x) => size(x.tip)))].length, 1, all.map((x) => size(x.tip)).join(' '))
+  }
+})
+
+test('on a phone the line to a merge request shows from its two ends alone, and it stands below in the order of the tiles', () => {
+  const { cards, links, issues, merges } = six()
+  for (const v of phones) {
+    const l = placeIn(v, cards, links)
+    const [two, four] = [issues[1], issues[3]]
+    const lines = (active, current) => linesIn(l, links, active, current).filter((x) => x.kind === 'belongs').map((x) => x.key)
+    assert.deepEqual(lines(null, null), [])
+    assert.deepEqual(lines(m12.id, m12.id), [], 'not from their milestone')
+    for (const id of [two.id, merges[0].id]) for (const [active, current] of [[id, null], [null, id]]) assert.deepEqual(lines(active, current), [`belongs ${two.id} ${merges[0].id}`])
+    assert.deepEqual([...ownersOf(links, l)].sort(), [[merges[0].id, two.id], [merges[1].id, four.id]])
+    assert.equal(Math.sign(box(l, two).x - box(l, four).x), Math.sign(box(l, merges[0]).x - box(l, merges[1]).x))
+  }
+  assert.equal(ownersOf(links, placeIn(desktop, cards, links)).size, 0)
+})
+
+test('the tiles of a milestone fill its width, however many columns they have', () => {
+  const { cards, links, m, issues } = six()
+  for (const v of [desktop, laptop, ...phones]) {
+    const l = placeIn(v, cards, links)
+    const [b, right] = [box(l, m), Math.max(...[...l.placed.values()].filter((p) => p.inside === m.id).map((p) => p.box.x + p.box.w))]
+    assert.ok(b.x + b.w - right < b.w * 0.06 + 14, `${v.w}x${v.h}: ${b.x + b.w - right} of ${b.w} are empty`)
+    if (!l.tall) assert.equal(new Set(issues.map((c) => box(l, c).x)).size, 3)
+  }
+})
+
+// inOrder are the issues as they stand, row by row.
+const inOrder = (l, issues) => issues.filter((c) => l.placed.has(c.id)).sort((a, b) => box(l, a).y - box(l, b).y || box(l, a).x - box(l, b).x).map((c) => c.iid).join(' ')
+const ordered = (order) => order.map((iid, i) => issue('shop', 12, iid, { position: i + 1 }))
+
+test('issues stand anew when the plan puts them in another order, but not while one of them is in view', () => {
+  for (const aspect of [1.5, 0.6]) {
+    const old = ordered([1, 2, 3, 4, 5, 6])
+    const memory = emptyMemory()
+    const first = place([shop, m12, ...old], [], memory, aspect, true)
+    assert.equal(inOrder(first, old), '1 2 3 4 5 6')
+    // The page opens again: by the order of the plan alone.
+    const turned = ordered([1, 9, 6, 5, 4, 3, 2])
+    const kept = memoryFrom(JSON.stringify(memory))
+    const again = place([shop, m12, ...turned], [], kept, aspect, true)
+    assert.equal(inOrder(again, turned), '1 9 6 5 4 3 2')
+    // While it is open: another order, then one put between two.
+    const held = place([shop, m12, ...turned], [], memory, aspect, false, { id: m12.id, was: first })
+    assert.equal(inOrder(held, old), '1 2 3 4 5 6')
+    const open = place([shop, m12, ...turned], [], memory, aspect)
+    assert.equal(inOrder(open, turned), '1 9 6 5 4 3 2')
+    const between = ordered([1, 9, 6, 8, 5, 4, 3, 2])
+    assert.equal(inOrder(place([shop, m12, ...between], [], memory, aspect), between), '1 9 6 8 5 4 3 2')
+  }
+  // One at the end moves none, and neither does one that goes.
+  const memory = emptyMemory()
+  const some = ordered([1, 2, 3, 4, 5, 6])
+  const l = place([shop, m12, ...some], [], memory, 1.5, true)
+  const more = place([shop, m12, ...ordered([1, 2, 4, 5, 6, 7])], [], memory, 1.5)
+  for (const c of some) if (c.iid !== 3) assert.deepEqual(box(more, c), box(l, c))
+  // Its place stays free until the page opens again.
+  const fewer = ordered([1, 2, 4, 5, 6])
+  const free = place([shop, m12, ...fewer], [], memory, 1.5)
+  const anew = place([shop, m12, ...fewer], [], memory, 1.5, true)
+  assert.deepEqual(box(free, some[3]), box(l, some[3]))
+  assert.deepEqual(new Set(fewer.slice(0, 4).map((c) => box(anew, c).y)).size, 1, 'four in the first row')
+})
+
+test('a release that comes after no issue does not count as one', () => {
+  const loose = { id: `${m12.id}/r1`, kind: 'release', parent: m12.id, namespace: 'team-a', project: 'shop', milestoneIID: 12, iid: 1, title: 'Release 1', state: 'waiting', releaseInfo: { state: 'Planned' } }
+  for (const aspect of [1.5, 0.6]) {
+    const forms = (n, extra) => {
+      const all = ordered(Array.from({ length: n }, (_, i) => i + 1))
+      const l = place([shop, m12, ...all, ...extra], [], emptyMemory(), aspect)
+      return [l, all.map((c) => l.placed.get(c.id).form), all.map((c) => box(l, c))]
+    }
+    // 12 issues are all tiles, and so they stay.
+    assert.deepEqual([...new Set(forms(12, [loose])[1])], ['tile'])
+    // In a long one the same issues are tiles, on the same places.
+    const [[, without, at], [, with_, now]] = [forms(16, []), forms(16, [loose])]
+    assert.deepEqual(with_, without)
+    assert.deepEqual(now.map((b) => [b.x, b.w]), at.map((b) => [b.x, b.w]))
+    // With few left there is no place kept free for it: the milestone is as high
+    // as with a release that comes after an issue.
+    const few = ordered(Array.from({ length: 16 }, (_, i) => i + 1)).map((c, i) => (i < 13 ? { ...c, state: 'done', issueInfo: { ...c.issueInfo, state: 'merged' } } : c))
+    const high = (release) => box(place([shop, m12, ...few, release], release.releaseInfo.afterIssue ? [link(release, few[0], 'waitsFor')] : [], emptyMemory(), aspect), m12).h
+    if (aspect < 1) assert.equal(high(loose), high({ ...loose, releaseInfo: { state: 'Planned', afterIssue: 1 } }))
+  }
 })

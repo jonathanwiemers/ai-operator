@@ -104,30 +104,156 @@ for (const size of [wide, phone])
     expect(arrows).toBeGreaterThanOrEqual(size === wide ? 8 : 6)
   })
 
-for (const [size, colorScheme] of [[wide, 'light'], [wide, 'dark'], [{ width: 390, height: 844 }, 'light'], [{ width: 390, height: 844 }, 'dark']] as const)
-  test(`paused with two issues that need their owner: each has its own line to its merge request, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
+// linesOf are the lines on the screen: the points along each one, its arrow
+// head, and the cards at its ends.
+const linesIn = (page: Page) =>
+  page.locator('[data-map-canvas]').evaluate((canvas) => {
+    const cards = [...canvas.querySelectorAll<HTMLElement>('[data-map-card*="/m14/"] article')].map((e) => ({ id: e.closest<HTMLElement>('[data-map-card]')!.dataset.mapCard!.split('/').at(-1)!, r: e.getBoundingClientRect() }))
+    const off = canvas.getBoundingClientRect()
+    return [...canvas.querySelectorAll<SVGGElement>('[data-map-line]')].filter((g) => g.dataset.mapLine !== 'owns').map((g) => {
+      const [line, tip] = [...g.querySelectorAll('path')]
+      const long = line!.getTotalLength()
+      const points = Array.from({ length: Math.ceil(long) + 1 }, (_, i) => line!.getPointAtLength(Math.min(i, long))).map((p) => [p.x, p.y] as [number, number])
+      const b = tip!.getBBox()
+      const at = ([x, y]: [number, number], by: number, not?: string) => cards.find(({ id, r }) => id !== not && x + off.x > r.left - by && x + off.x < r.right + by && y + off.y > r.top - by && y + off.y < r.bottom + by)?.id
+      return { kind: g.dataset.mapLine!, from: at(points[0]!, 4), to: at(points.at(-1)!, 10, at(points[0]!, 4)), points, head: { x: b.x, y: b.y, w: b.width, h: b.height } }
+    })
+  })
+
+for (const [size, colorScheme] of [[wide, 'light'], [wide, 'dark'], [phone, 'light'], [phone, 'dark'], [{ width: 390, height: 844 }, 'light']] as const)
+  test(`paused with two issues that need their owner: every line keeps 8 px from the others and from arrow heads, ${colorScheme}@${size.width}x${size.height}`, async ({ page, baseURL }) => {
     await page.emulateMedia({ colorScheme })
     await open(page, baseURL, '/map', size, pausedMap())
     await still(page, m14)
     const orange = await solid(page, '--accent-2')
-    for (const id of [`${m14}/i1403`, `${m14}/i1404`, 'team-b/platform-common-helm-chart', 'team-b/nora-lakeside-landingpage']) await expect(face(page, id)).toHaveCSS('background-color', orange)
+    for (const id of [`${m14}/i1402`, `${m14}/i1404`, 'team-b/platform-common-helm-chart', 'team-b/nora-lakeside-landingpage']) await expect(face(page, id)).toHaveCSS('background-color', orange)
     await expect(face(page, 'team-b/accounting')).not.toHaveCSS('background-color', orange)
-    const { ends, apart } = await page.locator('[data-map-canvas]').evaluate((canvas) => {
-      const cards = [...canvas.querySelectorAll<HTMLElement>('[data-map-card*="/m14/i"] article')].map((e) => ({ id: e.closest<HTMLElement>('[data-map-card]')!.dataset.mapCard!.split('/').at(-1), r: e.getBoundingClientRect() }))
-      const lines = [...canvas.querySelectorAll<SVGPathElement>('[data-map-line=belongs] path:first-child')].map((p) => {
-        const [m, long] = [p.getScreenCTM()!, p.getTotalLength()]
-        return Array.from({ length: 300 }, (_, i) => p.getPointAtLength((long * i) / 299).matrixTransform(m))
-      })
-      const at = (p: DOMPoint) => cards.find(({ r }) => p.x > r.left - 10 && p.x < r.right + 10 && p.y > r.top - 10 && p.y < r.bottom + 10)?.id
-      return { ends: lines.map((l) => `${at(l[0]!)} ${at(l.at(-1)!)}`).sort(), apart: Math.min(...lines[0]!.flatMap((p) => lines[1]!.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))) }
-    })
-    expect(ends).toEqual(['i1403 mr1803', 'i1404 mr1804'])
-    expect(apart).toBeGreaterThan(4)
-    // Both say that their pipeline failed, and there is no agent.
-    for (const n of [1803, 1804]) await expect(card(page, `${m14}/i${n - 400}/mr${n}`).locator('[data-map-link]')).toHaveAccessibleName(new RegExp(`!${n}.*failed`, 'i'))
     await expect(page.locator('[data-map-card$="/agent"]')).toHaveCount(0)
     expect(await a11yViolations(page)).toEqual([])
+    await card(page, m14).locator('[data-map-link]').first().click({ position: { x: 12, y: 12 } })
+    await covers(page, m14)
+    await still(page, m14)
+    await page.mouse.move(1, 1)
+    const lines = await linesIn(page)
+    const arrows = lines.filter((l) => l.kind === 'waitsFor')
+    expect(arrows.map((l) => `${l.from} ${l.to}`).sort()).toEqual(['i1401 i1402', 'i1401 i1404', 'i1401 r1', 'i1402 i1405', 'i1402 r2', 'i1403 i1404', 'i1403 r3', 'i1404 i1405', 'i1404 r4', 'i1405 i1406', 'i1405 r5'])
+    // One size for all heads.
+    expect([...new Set(arrows.map((l) => Math.round(Math.max(l.head.w, l.head.h))))]).toHaveLength(1)
+    const near: string[] = []
+    for (const a of lines) for (const b of lines) {
+      if (a === b || (a.kind === b.kind && a.kind === 'waitsFor' && (a.from === b.from || a.to === b.to))) continue
+      const h = b.head
+      if (a.points.some(([x, y]) => x > h.x - 8 && x < h.x + h.w + 8 && y > h.y - 8 && y < h.y + h.h + 8)) near.push(`${a.from} ${a.to} at the head of ${b.from} ${b.to}`)
+      // Beside: 12 px of both in the same direction. Two that cross do not.
+      const run = (l: typeof a, i: number) => { const [p, q] = [l.points[i - 6], l.points[i + 6]]; return p && q ? (Math.abs(p[0] - q[0]) < 0.1 ? 1 : Math.abs(p[1] - q[1]) < 0.1 ? 0 : -1) : -1 }
+      if (a.points.some((p, i) => run(a, i) >= 0 && b.points.some((q, k) => run(b, k) === run(a, i) && Math.hypot(p[0] - q[0], p[1] - q[1]) < 7.9))) near.push(`${a.from} ${a.to} beside ${b.from} ${b.to}`)
+    }
+    expect(near).toEqual([])
   })
+
+test('paused with two issues that need their owner: the tiles fill the milestone, and each says its title once', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, wide, pausedMap())
+  await covers(page, m14)
+  await still(page, m14)
+  const sheet = (await card(page, m14).boundingBox())!
+  const right = await page.locator(`[data-map-card^="${m14}/i14"]:not([data-map-card*="/mr"])`).evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)))
+  expect(sheet.x + sheet.width - right).toBeLessThan(40)
+  const two = card(page, `${m14}/i1402`)
+  // The need has the issue's own title, so the line says its reason.
+  await expect(two.locator('article')).toContainText('The run pushed no commits to the merge request')
+  await expect(two.getByText('No label without a weight')).toHaveCount(1)
+  await two.locator('[data-map-link]').click()
+  await covers(page, `${m14}/i1402`)
+  await still(page, `${m14}/i1402`)
+  await expect(two.locator('[data-map-need-button]')).toHaveText(/^\s*The run pushed no commits/)
+})
+
+test('on a phone a merge request without an agent says whose it is, and its line shows from its two ends', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, { width: 390, height: 844 }, pausedMap())
+  await covers(page, m14)
+  await still(page, m14)
+  const [two, four] = [1402, 1404].map((n) => ({ issue: card(page, `${m14}/i${n}`), merge: card(page, `${m14}/i${n}/mr${n + 400}`), n }))
+  const own = page.locator('[data-map-line=belongs]')
+  await expect(own).toHaveCount(0)
+  for (const { merge, n } of [two!, four!]) await expect(merge.locator('article')).toContainText(`of #${n}`)
+  const x = async (c: ReturnType<typeof card>) => (await c.boundingBox())!.x
+  expect(Math.sign((await x(two!.issue)) - (await x(four!.issue)))).toBe(Math.sign((await x(two!.merge)) - (await x(four!.merge))))
+  // By the focus, on either end.
+  for (const c of [two!.issue, two!.merge]) {
+    await c.locator('[data-map-link]').focus()
+    await expect(own).toHaveCount(1)
+  }
+  await card(page, m14).locator('[data-map-link]').first().focus()
+  await expect(own).toHaveCount(0)
+  // And from the card in view, which says it, too.
+  await page.goto(`/map?at=${m14}/i1402/mr1802`)
+  await covers(page, `${m14}/i1402/mr1802`)
+  await still(page, `${m14}/i1402/mr1802`)
+  await expect(own).toHaveCount(1)
+  await expect(two!.merge.locator('article')).toContainText('Of #1402')
+})
+
+test('a tile says what its issue waits for, all of it, and why it is held', async ({ page, baseURL }) => {
+  const s = pausedMap()
+  const at = s.cards.findIndex((c) => c.iid === 1406)
+  // Held, and it waits for one without an arrow.
+  const held = { ...s.cards[at]!, issueInfo: { ...s.cards[at]!.issueInfo!, waitsFor: [], hold: 'CI failed 3 times', work: { state: 'waiting' as const, wait: { kind: 'hold' as const } } } }
+  s.cards[at] = held
+  const five = s.cards.find((c) => c.iid === 1405)!
+  five.issueInfo = { ...five.issueInfo!, waitsFor: [1399, 1402, 1404] }
+  await open(page, baseURL, `/map?at=${m14}`, wide, s)
+  await covers(page, m14)
+  await still(page, m14)
+  const said = 'After #1399, #1402, #1404'
+  await expect(face(page, five.id)).toContainText(said)
+  await expect(face(page, held.id)).toContainText('Held: CI failed 3 times')
+  await expect(face(page, held.id).locator('[data-map-mark=pause]')).toBeVisible()
+  // On a phone there is no room for all of it: the name of the link has it, and
+  // a held tile keeps its sign.
+  await page.setViewportSize(phone)
+  await page.reload()
+  await covers(page, m14)
+  await still(page, m14)
+  await expect(card(page, five.id).locator('[data-map-link]')).toHaveAccessibleName(new RegExp(`${said}$`))
+  await expect(card(page, held.id).locator('[data-map-link]')).toHaveAccessibleName(/, Held: CI failed 3 times$/)
+  await expect(face(page, held.id).locator('[data-map-mark=pause]')).toBeVisible()
+})
+
+for (const size of [{ width: 1280, height: 800 }, wide])
+  for (const percent of [175, 200])
+    test(`with text at ${percent} % the buttons and the bar of a milestone stay in its band@${size.width}`, async ({ page, baseURL }) => {
+      await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), percent)
+      await open(page, baseURL, `/map?at=${m14}`, size)
+      await covers(page, m14)
+      await still(page, m14)
+      const sheet = card(page, m14)
+      // The band ends where the first tile begins.
+      const tiles = await page.locator(`[data-map-card^="${m14}/i"]`).evaluateAll((all) => Math.min(...all.map((e) => e.getBoundingClientRect().top)))
+      const band = [await sheet.locator('[data-map-bar]').boundingBox(), ...(await Promise.all((await sheet.locator('article a, article button').all()).map((b) => b.boundingBox())))]
+      expect(band.length).toBeGreaterThan(1)
+      for (const b of band) expect(b!.y + b!.height).toBeLessThanOrEqual(tiles)
+    })
+
+test('the issues stand anew when their order changes, but not while one of them is in view', async ({ page, baseURL }) => {
+  const s = pausedMap()
+  const plain = [1401, 1402, 1403, 1404, 1405, 1406].map((iid, i): MapCard => ({ ...s.cards.find((c) => c.iid === 1406)!, id: `${m14}/i${iid}`, iid, title: `Issue ${iid}`, issueInfo: { state: 'pending', position: i + 1 } }))
+  const links = s.links.filter((l) => l.kind === 'owns')
+  const turned = [1401, 1406, 1405, 1404, 1403, 1402].map((iid, i): MapCard => ({ ...plain[iid - 1401]!, issueInfo: { state: 'pending', position: i + 1 } }))
+  const order = () => page.locator(`[data-map-card^="${m14}/i"]`).evaluateAll((all) => all.map((e) => ({ id: (e as HTMLElement).dataset.mapCard!.slice(-1), r: e.getBoundingClientRect() })).sort((a, b) => Math.round(a.r.y - b.r.y) || a.r.x - b.r.x).map((c) => c.id).join(''))
+  await open(page, baseURL, `/map?at=${m14}/i1403`, wide, { ...s, links, cards: [...s.cards.slice(0, 2), ...plain] })
+  await covers(page, `${m14}/i1403`)
+  await still(page, `${m14}/i1403`)
+  // The camera follows the card in view, so its neighbour tells.
+  const both = async () => [await card(page, `${m14}/i1403`).boundingBox(), await card(page, `${m14}/i1404`).boundingBox()]
+  const before = await both()
+  await change(page, { cards: turned })
+  await page.waitForTimeout(800)
+  expect(await both()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await covers(page, m14)
+  await still(page, m14)
+  await expect.poll(order).toBe('165432')
+})
 
 test('an issue without an arrow of its own still says in words what it waits for', async ({ page, baseURL }) => {
   // #1367 waits for #1364, too, which the way over #1366 says already; and among
@@ -142,7 +268,7 @@ test('an issue without an arrow of its own still says in words what it waits for
     await still(page, last.id)
     await expect(card(page, last.id)).toContainText('After #1364, #1366')
     // With room for it, a link leads there.
-    if (size === wide) await expect(card(page, last.id).getByRole('link', { name: /#1364/ })).toHaveCount(1)
+    if (size === wide) await expect(card(page, last.id).locator('a:not([data-map-link])', { hasText: '#1364' })).toHaveCount(1)
   }
 })
 
@@ -158,13 +284,13 @@ for (const theme of ['light', 'dark'] as const)
     await expect(face(page, m14)).toHaveCSS('border-top-color', purple)
     const zoom = (by: number) =>
       page.locator('[data-map-canvas]').evaluate(async (canvas, { by, id }) => {
-        const seen: { width: number; colour: string; edge: string; number: boolean }[] = []
+        const seen: { width: number; colour: string; edge: string; number: boolean; current: boolean }[] = []
         for (let i = 0; i < 260; i++) {
           const el = canvas.querySelector(`[data-map-card="${id}"]`)!
           const [r, a] = [el.getBoundingClientRect(), el.querySelector('article')!]
           if (by > 0 ? r.width < 130 : r.width > 700) break
           const s = getComputedStyle(a)
-          seen.push({ width: r.width, colour: s.backgroundColor, edge: s.borderTopColor, number: a.textContent!.includes('#1364') })
+          seen.push({ width: r.width, colour: s.backgroundColor, edge: s.borderTopColor, number: a.textContent!.includes('#1364'), current: !!el.querySelector('[data-map-link][aria-current]') })
           canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }))
           await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)))
         }
@@ -180,10 +306,14 @@ for (const theme of ['light', 'dark'] as const)
       for (const f of seen) {
         expect(f.number, `at ${f.width}`).toBe(true)
         if (f.colour === paper) expect(f.edge, `at ${f.width}`).toBe(purple)
+        // Calm only as the card in view, or as wide as one reads.
+        if (f.colour === paper) expect(f.current || f.width >= 620, `at ${f.width}`).toBe(true)
+        if (f.width >= 620) expect(f.colour, `at ${f.width}`).toBe(paper)
       }
     }
-    // It turns at the same width both ways.
-    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(12)
+    // Both ways at about the same width: a face is laid out anew only when the
+    // zoom rests.
+    expect(Math.max(...widths) / Math.min(...widths)).toBeLessThan(1.1)
   })
 
 for (const size of [wide, phone])
@@ -254,9 +384,24 @@ test('the milestone says what happens now, and a click there goes to the issue a
   await expect(note.locator('a, button, [tabindex]')).toHaveCount(0)
   await note.click()
   await expect.poll(() => at(page)).toBe(running)
+  // The note goes, so the focus goes to the issue.
+  await expect(card(page, running).locator('[data-map-link]')).toBeFocused()
   await covers(page, running)
   // The issue in view says it itself.
   await expect(page.locator('[data-map-now]')).toHaveCount(0)
+})
+
+test('a click on what happens now does the same as one on the tile, also when the issue needs its owner', async ({ page, baseURL }) => {
+  const s = busyMap(4)
+  const cards = s.cards.map((c): MapCard => (c.id === running ? { ...c, needs: [inbox.items[0]!] } : c))
+  for (const where of ['now', 'tile']) {
+    await (where === 'now' ? open(page, baseURL, `/map?at=${m14}`, wide, { ...s, cards }) : page.goto(`/map?at=${m14}`))
+    await covers(page, m14)
+    await still(page, m14)
+    await (where === 'now' ? card(page, m14).locator('[data-map-now]') : card(page, running).locator('[data-map-link]')).click()
+    await expect.poll(() => at(page), where).toBe(running)
+    await expect(page.locator('[data-map-panel]'), where).toBeVisible()
+  }
 })
 
 test('a plan has a dashed line, orange while it needs its owner', async ({ page, baseURL }) => {
