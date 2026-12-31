@@ -6,6 +6,7 @@
 import type { ReviewFinding, ReviewRound } from '../generated/api'
 import type { MapCard, ReleaseView, Task } from '../generated/views'
 import { ciLabel, plural, relTime, stageInfo } from '../format.ts'
+import { ciRuns } from './describe.ts'
 import { capital, shownState, stepWords, workLine } from '../workState.ts'
 
 export type StepKey = 'write' | 'review' | 'ci' | 'merge' | 'release'
@@ -20,7 +21,7 @@ export interface IssueStep {
 }
 
 export interface StepFacts {
-  card: Pick<MapCard, 'state' | 'issueInfo'>
+  card: Pick<MapCard, 'state' | 'issueInfo' | 'iid'>
   task?: Task
   // version is that of the release it is in.
   version?: string
@@ -113,11 +114,12 @@ function reviewLine(rounds: ReviewRound[]): string {
   return `${count(rounds.length, 'round')} · ${rounds.length > 1 ? `the last one: ${said.charAt(0).toLowerCase()}${said.slice(1)}` : said.charAt(0).toLowerCase() + said.slice(1)}`
 }
 
-function releaseText({ version, release, releasesKnown }: StepFacts): string {
+function releaseText({ card, version, release, releasesKnown }: StepFacts): string {
   if (version) return version
   if (!release) return releasesKnown ? 'Not planned' : ''
   if (release.state === 'Running') return 'Is being released now'
   if (release.state === 'Failed') return `The release failed${release.reason ? `: ${release.reason}` : ''}`
+  if (release.afterIssue && release.afterIssue === card.iid) return 'With the release right after it'
   return `With the next release${release.afterIssue ? `, after #${release.afterIssue}` : ''}`
 }
 
@@ -131,7 +133,7 @@ export function stepsOf(f: StepFacts): IssueStep[] {
   const rounds = roundsOf(run?.reviewRounds)
   const work = i?.work && shownState(i.work, now)
   // What it does or waits for stands at the step it is at.
-  const doing = work ? workLine(work, now) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
+  const doing = work ? (work.state === 'inCI' ? ciRuns(workLine(work, now)) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
   const merged = i?.state === 'merged'
   const mr = f.mergeRequestIID ?? i?.mergeRequestIID ?? run?.mergeRequestIID
   const where = at === 'over' ? keys.length : at ? keys.indexOf(at) : -1
@@ -151,7 +153,7 @@ export function stepsOf(f: StepFacts): IssueStep[] {
       const line = key === 'write' ? waits(card) : key === 'release' || (key === 'merge' && at !== null) ? said[key] : before
       return { ...step, state: key === 'release' && !f.release && f.releasesKnown ? 'none' : 'next', line }
     }
-    if (n === where) return { ...step, state: 'now', line: [doing, key === 'write' && work?.run ? '' : said[key]].filter(Boolean).join(' · ') }
+    if (n === where) return { ...step, state: 'now', line: [doing, (key === 'write' && work?.run) || work?.state === 'inCI' ? '' : said[key]].filter(Boolean).join(' · ') }
     if (key === 'release' && !f.version) return f.releasesKnown ? { ...step, state: 'none', line: said.release } : { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'review' && !rounds.length) return { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'ci' && !ci) return { ...step, state: 'unknown', line: 'Not known' }

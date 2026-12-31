@@ -72,6 +72,12 @@ test('that no release comes is said only when the releases are known', () => {
   assert.deepEqual(line({ card: card('running', { work: run() }) }), ['next', ''])
 })
 
+test('its own release and its pipeline are said in words', () => {
+  const s = steps({ card: { ...card('running', { work: wait('ci') }), iid: 7 }, task: task({ ci: { state: 'Running' } }), release: { state: 'Planned', afterIssue: 7 } })
+  assert.equal(s.ci.line, 'The pipeline runs for 8m')
+  assert.equal(s.release.line, 'With the release right after it')
+})
+
 test('an issue that waits says for what, one left out has no steps to come', () => {
   const s = steps({ card: card('waiting', { state: 'pending', waitsFor: [3, 4] }), releasesKnown: true })
   assert.equal(s.write.line, 'Starts after #3, #4')

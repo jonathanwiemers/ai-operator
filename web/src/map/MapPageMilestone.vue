@@ -42,7 +42,7 @@ const done = computed(() =>
 )
 function noteOf(c: MapCard): string {
   const text = describe(c, props.now)
-  return waitsFor(c, text) || [text.word, text.line].filter(Boolean).join(': ')
+  return waitsFor(c, text) || [text.word, text.line].filter(Boolean).join(' · ')
 }
 const lists = computed(() => [
   { title: 'At work now', rows: now.value },

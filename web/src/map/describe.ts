@@ -87,6 +87,9 @@ const words: Record<MapCard['state'], [string, Tone]> = {
 
 const span = (from: string | undefined, now: number) => (from ? durationShort(Math.max(0, (now - Date.parse(from)) / 1000)) : '')
 
+// ciRuns says it whole, since a tile has no room for the word In CI beside the time.
+export const ciRuns = (time: string) => ['The pipeline runs', time.toLowerCase()].filter(Boolean).join(' ')
+
 export function describe(c: MapCard, now: number): CardText {
   // A page left open over an update may get a kind or a state it does not know.
   const [word, tone] = words[c.state] ?? [c.state, 'neutral']
@@ -125,7 +128,7 @@ export function describe(c: MapCard, now: number): CardText {
     else if (i.stage) out.word = stageInfo[i.stage].label
     if (c.state === 'done') out.line = [i.mergeRequestIID ? `!${i.mergeRequestIID}` : '', i.mergedAt ? relTime(i.mergedAt, now) : ''].filter(Boolean).join(' · ')
     else if (s && s.wait?.kind !== 'dependency') {
-      out.line = workLine(s, now)
+      out.line = s.state === 'inCI' ? ciRuns(workLine(s, now)) : workLine(s, now)
       fact('Reason', i.hold)
     } else if (i.hold) out.line = i.hold
     else if (i.waitsFor?.length) out.line = `After ${i.waitsFor.map((n) => `#${n}`).join(', ')}`
