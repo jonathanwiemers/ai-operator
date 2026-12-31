@@ -320,6 +320,17 @@ func pilotReleases(recs []aiv1.ReleaseRecord) []pilotRelease {
 	return out
 }
 
+// planWithoutBriefs is a copy of plan without the issues' goals and
+// acceptance points: they are for the Desk and stay out of the pilot's
+// prompts and tools.
+func planWithoutBriefs(plan []aiv1.PlannedIssue) []aiv1.PlannedIssue {
+	plan = slices.Clone(plan)
+	for i := range plan {
+		plan[i].Brief = nil
+	}
+	return plan
+}
+
 // pilotState renders the milestone's state as JSON: the spec, autopilot,
 // the issues with their tasks, the default branch's health and the last
 // comments of the tracking issue.
@@ -365,10 +376,7 @@ func (r *Runner) pilotState(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 		switch {
 		case t.Spec.Milestone == nil || t.Spec.Milestone.IID != m.IID:
 		case t.Spec.Type == aiv1.TaskTypeSpec:
-			v.Plan, v.Autopilot, specTask = slices.Clone(t.Status.Plan), t.Status.Autopilot, t
-			for i := range v.Plan {
-				v.Plan[i].Brief = nil // it is for the Desk, not for the prompt
-			}
+			v.Plan, v.Autopilot, specTask = planWithoutBriefs(t.Status.Plan), t.Status.Autopilot, t
 		case t.Spec.Type == aiv1.TaskTypeImplement && t.Spec.Issue != nil:
 			byIID[t.Spec.Issue.IID] = t
 		}

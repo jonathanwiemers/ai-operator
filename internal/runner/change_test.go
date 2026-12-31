@@ -3,12 +3,15 @@ package runner
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/yaml"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
@@ -86,16 +89,63 @@ func TestChangeIsStoredByTheRunAfterADeferral(t *testing.T) {
 	wantChange(t, "after the deferral", e.task().Status.Run.Change, &aiv1.MergeRequestChange{Why: "w", What: "- steady"})
 }
 
-func TestChangeStaysInsideTheSchemasBounds(t *testing.T) {
-	engine := &describingEngine{what: "\n" + strings.Repeat("ü", 3000)}
-	e := newLimitEnv(t, engine)
-	e.step()
-	c := e.task().Status.Run.Change
-	if c == nil {
-		t.Fatal("no change stored")
+// taskSchemaMaxLength is the maxLength of a string in the CRD's status; "[]"
+// stands for a list's items.
+func taskSchemaMaxLength(t *testing.T, path ...string) int {
+	t.Helper()
+	data, err := os.ReadFile("../../config/crd/bases/ai.wiemers.me_agenttasks.yaml")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if n := utf8.RuneCountInString(c.What); n > aiv1.MaxChangeWhat || !strings.HasPrefix(c.What, "ü") || !strings.HasSuffix(c.What, "…") || !utf8.ValidString(c.What) {
-		t.Errorf("what has %d characters", n)
+	var crd apiextensionsv1.CustomResourceDefinition
+	if err := yaml.Unmarshal(data, &crd); err != nil {
+		t.Fatal(err)
+	}
+	s := crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["status"]
+	for _, name := range path {
+		if name == "[]" {
+			s = *s.Items.Schema
+		} else {
+			s = s.Properties[name]
+		}
+	}
+	if s.MaxLength == nil {
+		t.Fatalf("status.%s has no maxLength", strings.Join(path, "."))
+	}
+	return int(*s.MaxLength)
+}
+
+// The schema counts characters, the cut bytes, plus an ellipsis. One
+// character too many would refuse the whole status patch.
+func TestDeskTextsStayInsideTheSchemasBounds(t *testing.T) {
+	goal := func(s string) string { return issueBrief(s).Goal }
+	point := func(s string) string { return issueBrief("## Acceptance\n- " + s).Acceptance[0] }
+	why := func(s string) string { return mergeRequestChange("\n"+s, "").Why }
+	what := func(s string) string { return mergeRequestChange("", s+"\n").What }
+	for _, tc := range []struct {
+		name string
+		cut  func(string) string
+		max  int
+	}{
+		{"goal", goal, taskSchemaMaxLength(t, "run", "brief", "goal")},
+		{"the plan's goal", goal, taskSchemaMaxLength(t, "plan", "[]", "brief", "goal")},
+		{"point", point, taskSchemaMaxLength(t, "run", "brief", "acceptance", "[]")},
+		{"the plan's point", point, taskSchemaMaxLength(t, "plan", "[]", "brief", "acceptance", "[]")},
+		{"why", why, taskSchemaMaxLength(t, "run", "change", "why")},
+		{"what", what, taskSchemaMaxLength(t, "run", "change", "what")},
+	} {
+		for _, char := range []string{"a", "ü"} {
+			for _, n := range []int{tc.max - 1, tc.max, tc.max + 1, 3 * tc.max} {
+				text := strings.Repeat(char, n)
+				got := tc.cut(text)
+				if utf8.RuneCountInString(got) > tc.max || !utf8.ValidString(got) || got != text && !strings.HasSuffix(got, "…") {
+					t.Errorf("%s of %d %q: %d characters, want at most %d: %.20q", tc.name, n, char, utf8.RuneCountInString(got), tc.max, got)
+				}
+				if char == "a" && n < tc.max && got != text {
+					t.Errorf("%s of %d characters is cut", tc.name, n)
+				}
+			}
+		}
 	}
 }
 

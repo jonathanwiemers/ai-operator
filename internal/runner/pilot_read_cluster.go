@@ -429,7 +429,12 @@ func (c pilotCluster) tasks(ctx context.Context, project *aiv1.AgentProject, a c
 			own := t.Namespace == c.Project.Namespace && t.Spec.ProjectRef == c.Project.Name
 			fmt.Fprintf(&b, "task %s (%s): type %s, phase %s\n", t.Name, ownerText(own), t.Spec.Type, cmp.Or(string(t.Status.Phase), "none"))
 			if own && a.Name != "" {
-				text, err := resourceYAML(t, project)
+				// The texts for the Desk would push the run's state out of
+				// the answer's limit.
+				shown := t.DeepCopy()
+				shown.Status.Plan = planWithoutBriefs(shown.Status.Plan)
+				shown.Status.Run.Brief, shown.Status.Run.Change = nil, nil
+				text, err := resourceYAML(shown, project)
 				if err != nil {
 					return "", err
 				}

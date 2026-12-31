@@ -202,8 +202,8 @@ type Outcome struct {
 	NeedsInputURL   string
 	// Dependency is the report of a dependency update run.
 	Dependency *aiv1.DependencyRunReport
-	// Change is what the home merge request's description on GitLab says;
-	// nil keeps what the status has.
+	// Change is the text last written into the home merge request's
+	// description; nil keeps what the status has.
 	Change *aiv1.MergeRequestChange
 	// Questions are the agent's normalised questions (Implement runs).
 	Questions []aiv1.QuestionDraft
@@ -232,8 +232,8 @@ type state struct {
 	// DescribedCompanionDiffs is the same for each companion's merge
 	// request, by project.
 	DescribedCompanionDiffs map[string]string `json:"describedCompanionDiffs,omitempty"`
-	// DescribedChange is what the home description says, for
-	// status.run.change: a run deferred or cut off after it described does
+	// DescribedChange is the text last written into the home merge request's
+	// description, for status.run.change: a run deferred or cut off after it described does
 	// not describe the same diff again, the next one still writes it.
 	DescribedChange *aiv1.MergeRequestChange `json:"describedChange,omitempty"`
 	// MRTitle is the merge request title the runner last set from the

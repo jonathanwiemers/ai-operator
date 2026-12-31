@@ -291,6 +291,24 @@ func TestPilotReadClusterTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantText(t, text, "projectRef: shop", "message of shop-12", "[redacted]")
+
+	// The texts for the Desk stay out, and stay in the task.
+	key, task := types.NamespacedName{Namespace: "agents", Name: "shop-12"}, &aiv1.AgentTask{}
+	mustUpdate(t, c.K8s.(client.Client), key, func(task *aiv1.AgentTask) {
+		brief := &aiv1.IssueBrief{Goal: "Only for the Desk."}
+		task.Status.Plan = []aiv1.PlannedIssue{{Key: "api", IID: 1, Title: "API", Brief: brief}}
+		task.Status.Run.Brief, task.Status.Run.Change = brief, &aiv1.MergeRequestChange{Why: "Only for the Desk."}
+	})
+	if text, err = clusterRead(t, c, "cluster_tasks", map[string]any{"name": "shop-12"}); err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, text, "key: api", "message of shop-12")
+	if strings.Contains(text, "Only for the Desk.") || strings.Contains(text, "brief") || strings.Contains(text, "change") {
+		t.Errorf("the task shows texts for the Desk:\n%s", text)
+	}
+	if err := c.K8s.Get(context.Background(), key, task); err != nil || task.Status.Plan[0].Brief == nil || task.Status.Run.Change == nil {
+		t.Errorf("reading the task changed it: %v, %+v", err, task.Status)
+	}
 	for _, id := range [][2]string{{"agents", "web-3"}, {"studio", "shop-7"}} {
 		text, err = clusterRead(t, c, "cluster_tasks", map[string]any{"namespace": id[0], "name": id[1]})
 		if err != nil || !strings.Contains(text, "phase Blocked") || strings.Contains(text, "message of") || strings.Contains(text, "spec:") {

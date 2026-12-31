@@ -41,8 +41,10 @@ var (
 	briefNoProse = regexp.MustCompile(`^(?:\||>|</?[A-Za-z][A-Za-z0-9-]*[\s/>]|/[a-z_]+(?:\s|$)|` +
 		`\*\*(?:Release|Split|Tier):\*\*|Tier:\s|_The planning agent's decisions |_Answer in a comment;)`)
 	// briefLink matches a link, an image, a URL and a GitLab reference;
-	// briefLabel what may stand in front of them ("Depends on", "Spec:").
-	briefLink  = regexp.MustCompile(`!?\[[^\]]*\]\([^)]*\)|<?https?://[^\s>]+>?|[\w./-]*[#!%]\d+`)
+	// briefLabel what may stand in front of them ("Depends on", "Spec:"). A
+	// link's text and address end at the next opening bracket: searching on
+	// to the end of the line from each one takes quadratic time.
+	briefLink  = regexp.MustCompile(`!?\[[^\[\]]*\]\([^()]*\)|<?https?://[^\s>]+>?|[\w./-]*[#!%]\d+`)
 	briefLabel = regexp.MustCompile(`^(?i:closes|fixes|relates to|depends on|part of|follow-up of|[\w -]{1,30}:)$`)
 )
 
@@ -102,9 +104,9 @@ type briefScan struct {
 	intro  string // what stands in for it
 	points []string
 
-	para   []string // the paragraph being read
-	fence  string   // the open code fence's marker, "" outside one
-	blank  bool     // the last line was blank
+	para   string // the paragraph being read
+	fence  string // the open code fence's marker, "" outside one
+	blank  bool   // the last line was blank
 	inList bool
 	indent int // of the list's top items
 	// first is the level of the first heading, 0 before it. opened is set
@@ -157,12 +159,12 @@ func (s *briefScan) line(raw string) {
 	}
 	if briefRule.MatchString(text) {
 		// Under a paragraph it makes a heading of it, else it is a line.
-		if len(s.para) > 0 && !strings.ContainsAny(text, "*_ ") {
-			title, level := strings.Join(s.para, " "), 2
+		if s.para != "" && !strings.ContainsAny(text, "*_ ") {
+			title, level := s.para, 2
 			if text[0] == '=' {
 				level = 1
 			}
-			s.para = nil
+			s.para = ""
 			s.heading(level, title)
 			return
 		}
@@ -181,14 +183,14 @@ func (s *briefScan) line(raw string) {
 		return
 	}
 	s.inList, s.item = false, nil
-	if links := onlyLinks(text); links || briefNoProse.MatchString(text) || len(s.para) == 0 && indent >= 4 {
+	if links := onlyLinks(text); links || briefNoProse.MatchString(text) || s.para == "" && indent >= 4 {
 		s.endParagraph()
 		if !links && text[0] != '/' {
 			s.open()
 		}
 		return
 	}
-	s.para = append(s.para, text)
+	extend(&s.para, " ", text)
 }
 
 // heading ends what was read and starts or ends a section. The two lists
@@ -236,20 +238,27 @@ func (s *briefScan) listItem(indent int, text string) {
 // join adds text to the item, after sep or, behind a punctuation mark, a
 // space.
 func (s *briefScan) join(text, sep string) {
-	p := s.item
+	if p := *s.item; p != "" && strings.ContainsRune(".:;,!?", rune(p[len(p)-1])) {
+		sep = " "
+	}
+	extend(s.item, sep, strings.TrimSpace(text))
+}
+
+// extend adds text to p, after sep unless p is empty. What is longer than a
+// goal, the longest text of a brief, stays as it is: it is cut anyway, and
+// adding to it line by line takes quadratic time.
+func extend(p *string, sep, text string) {
 	switch {
 	case *p == "":
-	case strings.ContainsRune(".:;,!?", rune((*p)[len(*p)-1])):
-		*p += " "
-	default:
-		*p += sep
+		*p = text
+	case len(*p) <= aiv1.MaxBriefGoal:
+		*p += sep + text
 	}
-	*p += strings.TrimSpace(text)
 }
 
 func (s *briefScan) endParagraph() {
-	text := strings.Join(s.para, " ")
-	s.para = nil
+	text := s.para
+	s.para = ""
 	if text == "" {
 		return
 	}

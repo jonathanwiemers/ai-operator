@@ -6178,9 +6178,10 @@ spec:
                     x-kubernetes-list-type: atomic
                   change:
                     description: |-
-                      Change is what the agent's merge request changes, as its description on
-                      GitLab says. A run that does not describe the change again keeps it.
-                      Companion merge requests have none.
+                      Change is what the task's merge request changes: the text the operator
+                      last wrote into its description on GitLab. A run writes it again only
+                      when the diff changed, so a new merge request with the same diff keeps
+                      it. Companion merge requests have none.
                     properties:
                       what:
                         description: What changes for users or callers, cut to 1500

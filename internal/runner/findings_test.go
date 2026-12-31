@@ -152,6 +152,20 @@ func TestReviewRoundIsWrittenOnceWhenItsPatchFails(t *testing.T) {
 	}
 }
 
+// The runner outlives its runs: each one counts its rounds from 1.
+func TestReviewRoundsOfANewRunStartAtOne(t *testing.T) {
+	e, ctx := newRoundEnv(t, 2), context.Background()
+	e.recordRound(ctx, nil, 1, 0)
+	e.recordRound(ctx, nil, 1, 0)
+	st := e.status(t)
+	st.RunCount = 2 // run 2 ended
+	e.startRun(&st)
+	e.recordRound(ctx, []Finding{{Severity: "nit", Title: "new"}}, 1, 0)
+	if got, want := record(e.status(t)), "3/1 new"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // A run that starts again (its pod was lost, or it was deferred) goes on with
 // the next number, also behind a clean round and behind one that no status
 // patch could write yet.

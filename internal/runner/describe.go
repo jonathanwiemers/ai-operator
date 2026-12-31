@@ -265,6 +265,14 @@ func buildDescribePrompt(issue *gitlab.Issue, summary, previous, base, stat, dif
 	return b.String()
 }
 
+// mergeRequestChange is the describer's why and what within the bounds of
+// the task's status.
+func mergeRequestChange(why, what string) *aiv1.MergeRequestChange {
+	// Truncate adds an ellipsis to what it cuts: one character.
+	return &aiv1.MergeRequestChange{Why: textutil.Truncate(strings.TrimSpace(why), aiv1.MaxChangeWhy-1),
+		What: textutil.Truncate(strings.TrimSpace(what), aiv1.MaxChangeWhat-1)}
+}
+
 // describeTarget is the merge request a describer call writes.
 type describeTarget struct {
 	gl      gitlab.API
@@ -380,9 +388,7 @@ func (r *Runner) describe(ctx context.Context, role aiv1.DescribeSpec, issue *gi
 	}
 	*t.described = hash
 	if t.change != nil {
-		// Truncate adds an ellipsis to what it cuts: one character.
-		*t.change = &aiv1.MergeRequestChange{Why: textutil.Truncate(strings.TrimSpace(answer.Why), aiv1.MaxChangeWhy-1),
-			What: textutil.Truncate(strings.TrimSpace(answer.What), aiv1.MaxChangeWhat-1)}
+		*t.change = mergeRequestChange(answer.Why, answer.What)
 	}
 	if err := r.saveState(*st); err != nil {
 		r.log().Error(err, "saving the described diff")

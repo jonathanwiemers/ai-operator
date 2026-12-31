@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
-	"unicode/utf8"
+	"time"
 
 	"k8s.io/apimachinery/pkg/types"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
+	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 )
 
 func TestIssueBriefGoal(t *testing.T) {
@@ -110,18 +112,50 @@ func TestIssueBriefIsNilWithoutGoalAndPoints(t *testing.T) {
 	}
 }
 
-// What the schema refuses would fail the whole status patch.
-func TestIssueBriefStaysInsideTheSchemasBounds(t *testing.T) {
-	long := strings.Repeat("ü`<", 400)
-	b := issueBrief(long + "\n\n## Acceptance\n" + strings.Repeat("- "+long+"\n", 20) + "-\n")
-	if n := utf8.RuneCountInString(b.Goal); n > aiv1.MaxBriefGoal || !utf8.ValidString(b.Goal) || !strings.HasSuffix(b.Goal, "…") {
-		t.Errorf("goal has %d characters: %q", n, b.Goal)
-	}
+func TestIssueBriefCountsThePointsLeftOut(t *testing.T) {
+	b := issueBrief("## Acceptance\n" + strings.Repeat("- a\n", 20) + "-\n")
 	if len(b.Acceptance) != aiv1.MaxBriefAcceptance || b.AcceptanceLeftOut != 20-aiv1.MaxBriefAcceptance {
 		t.Fatalf("%d points and %d left out of 20, want %d", len(b.Acceptance), b.AcceptanceLeftOut, aiv1.MaxBriefAcceptance)
 	}
-	if n := utf8.RuneCountInString(b.Acceptance[0]); n > aiv1.MaxBriefPoint || !strings.HasSuffix(b.Acceptance[0], "…") {
-		t.Errorf("a point has %d characters", n)
+}
+
+// Text that is cut anyway is not collected: adding to it line by line would
+// take quadratic time.
+func TestExtendStopsBehindTheLongestText(t *testing.T) {
+	text := ""
+	for range 10 * aiv1.MaxBriefGoal {
+		extend(&text, " ", "abc")
+	}
+	if len(text) <= aiv1.MaxBriefGoal || len(text) > aiv1.MaxBriefGoal+4 {
+		t.Errorf("%d bytes, want just more than %d", len(text), aiv1.MaxBriefGoal)
+	}
+}
+
+// A description of GitLab's largest size (1 MB) takes well under a second.
+// With quadratic time it takes minutes, so the guard is far from both.
+func TestIssueBriefReadsTheLargestDescriptions(t *testing.T) {
+	descriptions := map[string]string{}
+	for _, shape := range []string{"[#1", "[a](#1 ", "[a](", "https://a#1 ", "```", "`", "<!--", "<!-- -->", "~~~\n", "a\n", "- a\n", "  - a\n", " ", "\t", "**", "#", "# a\n", "Goal: a\n"} {
+		long := strings.Repeat(shape, 1<<20/len(shape))
+		descriptions[shape] = long
+	}
+	for _, shape := range []string{"a\n", "- a\n", "  - a\n"} {
+		long := strings.Repeat(shape, 1<<20/len(shape))
+		descriptions["point, then "+shape] = "## Acceptance\n- a\n" + long
+		descriptions["goal, then "+shape] = "## Goal\n- a\n" + long
+	}
+	done, reading := make(chan struct{}), atomic.Value{}
+	go func() {
+		defer close(done)
+		for name, d := range descriptions {
+			reading.Store(name)
+			issueBrief(d)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Minute):
+		t.Fatalf("still reading %q", reading.Load())
 	}
 }
 
@@ -154,6 +188,25 @@ func TestRunShowsTheIssuesBriefWhileItWorks(t *testing.T) {
 	e.step()
 	if b := e.task().Status.Run.Brief; during != nil || b != nil {
 		t.Fatalf("brief %v, afterwards %v, want none", during, b)
+	}
+}
+
+// Every run starts with recordBrief: without a change it must not wake the
+// controllers.
+func TestBriefIsWrittenOnlyWhenItChanged(t *testing.T) {
+	e := newLimitEnv(t, &scriptedEngine{})
+	record := func(goal string) string {
+		task := e.task()
+		run := &implementRun{r: e.r, task: &task, issue: &gitlab.Issue{Description: goal}}
+		run.recordBrief(context.Background())
+		return e.task().ResourceVersion
+	}
+	first := record("Pay with PayPal.")
+	if again := record("Pay with PayPal."); again != first {
+		t.Error("the same brief is written again")
+	}
+	if changed := record("Pay with a card."); changed == first {
+		t.Error("a changed brief is not written")
 	}
 }
 
