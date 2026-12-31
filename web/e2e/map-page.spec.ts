@@ -167,6 +167,8 @@ test('the wheel opens the page only with a new push at the end of the zoom, and 
   await covers(page, i(282))
   await expect(over(page)).toHaveCount(0)
   await still(page, i(282))
+  // Only after a pause a push is a new one.
+  await page.waitForTimeout(250)
   await turn(-120, 1)
   await shows(page, i(282))
   // The rest of that push, and turning on, scroll or do nothing.
