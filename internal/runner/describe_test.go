@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,8 @@ type describingEngine struct {
 	onDescribe func()
 	// title is the describer's title.
 	title string
+	// what replaces the describer's what, content the implementer's file.
+	what, content string
 }
 
 func (d *describingEngine) Run(_ context.Context, inv Invocation) (*Result, error) {
@@ -98,12 +101,12 @@ func (d *describingEngine) Run(_ context.Context, inv Invocation) (*Result, erro
 		if d.failWith != nil {
 			return nil, d.failWith
 		}
-		v = DescribeAnswer{Why: "w", What: "- steady", How: "- steady.go", Verification: "- none", Title: d.title}
+		v = DescribeAnswer{Why: "w", What: cmp.Or(d.what, "- steady"), How: "- steady.go", Verification: "- none", Title: d.title}
 	case !inv.ReadOnly:
 		if d.runErr != nil {
 			return nil, d.runErr
 		}
-		_ = os.WriteFile(filepath.Join(inv.Dir, "steady.go"), []byte("package app\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(inv.Dir, "steady.go"), []byte(cmp.Or(d.content, "package app\n")), 0o644)
 		v = ImplementAnswer{Status: "done", Summary: "Done.", CommitMessage: "Add steady", Handoff: "done"}
 		if d.answer.Status != "" {
 			v = d.answer

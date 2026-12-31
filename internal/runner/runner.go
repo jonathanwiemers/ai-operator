@@ -202,6 +202,9 @@ type Outcome struct {
 	NeedsInputURL   string
 	// Dependency is the report of a dependency update run.
 	Dependency *aiv1.DependencyRunReport
+	// Change is what the home merge request's description on GitLab says;
+	// nil keeps what the status has.
+	Change *aiv1.MergeRequestChange
 	// Questions are the agent's normalised questions (Implement runs).
 	Questions []aiv1.QuestionDraft
 	// Plan is set by spec runs: the plan in plan order.
@@ -229,6 +232,10 @@ type state struct {
 	// DescribedCompanionDiffs is the same for each companion's merge
 	// request, by project.
 	DescribedCompanionDiffs map[string]string `json:"describedCompanionDiffs,omitempty"`
+	// DescribedChange is what the home description says, for
+	// status.run.change: a run deferred or cut off after it described does
+	// not describe the same diff again, the next one still writes it.
+	DescribedChange *aiv1.MergeRequestChange `json:"describedChange,omitempty"`
 	// MRTitle is the merge request title the runner last set from the
 	// describer, without the draft prefix. A title that is neither it nor
 	// the issue's is a human's rename and stays.
@@ -816,6 +823,9 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 		if out.MRIID != 0 {
 			s.MergeRequestIID = out.MRIID
 			s.MergeRequestURL = out.MRURL
+		}
+		if out.Change != nil {
+			s.Change = out.Change
 		}
 		if out.PushedSHA != "" {
 			s.PushedSHA = out.PushedSHA

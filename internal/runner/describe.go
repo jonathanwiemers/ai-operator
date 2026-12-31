@@ -275,6 +275,9 @@ type describeTarget struct {
 	repo, base string
 	// described is the state's hash of the diff last described there.
 	described *string
+	// change is the state's text of that description for the task status;
+	// nil for a companion's merge request, which stores none.
+	change **aiv1.MergeRequestChange
 	// links are the runner's link lines at the head of the block.
 	links []string
 	// companionOf is the home merge request ("<project>!<iid>") of a
@@ -376,6 +379,11 @@ func (r *Runner) describe(ctx context.Context, role aiv1.DescribeSpec, issue *gi
 		*t.title = strings.TrimSpace(gitlab.ReadyTitle(opts.Title))
 	}
 	*t.described = hash
+	if t.change != nil {
+		// Truncate adds an ellipsis to what it cuts: one character.
+		*t.change = &aiv1.MergeRequestChange{Why: textutil.Truncate(strings.TrimSpace(answer.Why), aiv1.MaxChangeWhy-1),
+			What: textutil.Truncate(strings.TrimSpace(answer.What), aiv1.MaxChangeWhat-1)}
+	}
 	if err := r.saveState(*st); err != nil {
 		r.log().Error(err, "saving the described diff")
 		return false, "", s.fail(err)

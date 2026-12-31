@@ -27,8 +27,9 @@ func (run *implementRun) report(ctx context.Context) error {
 	if !spec.Agents.Describe.Disabled {
 		first, notice, err := r.describe(ctx, spec.Agents.Describe, issue, answer.Summary, describeTarget{
 			gl: gl, project: glProject, mrIID: mr.IID, repo: homeTree, base: run.base, described: &run.state.DescribedDiff, links: run.homeLinks(),
-			types: run.types, title: &run.state.MRTitle,
+			types: run.types, title: &run.state.MRTitle, change: &run.state.DescribedChange,
 		}, run.state, out)
+		out.Change = run.state.DescribedChange
 		if err != nil {
 			return err
 		}
