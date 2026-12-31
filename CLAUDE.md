@@ -97,6 +97,21 @@
   commands, labels, Helm values and URLs are fine). Internals go in
   `contributing/`. Defaults are stated once, in `reference/`. Enforced by
   `go test ./internal/docscheck/`.
+- Docs say what the code does, not what the spec planned. Before you finish a
+  change to docs:
+  1. For each sentence you wrote about behaviour, find the code or test that
+     makes it true. Check words like "always", "never", "only" and "nothing"
+     against the other branches of that code, and name the exception or drop
+     the word.
+  2. When you remove or rename a control, view, command, field or image,
+     search all of `docs/` and the chart README for its old name, and fix or
+     delete each hit outside `docs/specs/`.
+  3. For a list that claims to be complete (who gets a mention, where a secret
+     is stored, which rights are needed), search the code for every case.
+  4. Go through an example or a sequence of steps in order: each step may use
+     only what an earlier one created, and URLs and names must match.
+  5. On a security page, name the worst a right allows, not only its intended
+     use.
 - When you add a page, update that folder's README and `docs/README.md`.
   List a new spec in `docs/specs/README.md`. Keep the chart README in sync
   when Helm values change.
