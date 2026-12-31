@@ -292,8 +292,9 @@ The chart and the cluster repository do not change.
 | 2A. Act on the map | [!1262](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1262) | released, 2026.12.102 |
 | 2A1. The combined look | [!1263](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1263) | released, 2026.12.103 |
 | 2A1b. Text that uses the tile's room | [!1264](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1264) | released, 2026.12.105 |
-| 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | in review |
-| 2A2. New content for the cards | after 2A1c | planned, content approved |
+| 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | released, 2026.12.106 |
+| 2A2a. The stored facts for the cards | with this change | in review |
+| 2A2b. What the cards say of them | after the owner's decision on the new design | planned |
 | 2B. Plan on the map, live transcript | after 2A2 is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
@@ -585,17 +586,32 @@ needs a GitLab call, a permission or a new agent call.
 - `change` stays when a later run does not describe again: a CI fix or a failed
   describer never empties it. It is the home merge request's; companions have
   none.
-- `brief` is parsed, not asked for, so the planner's prompt and schema stay as
-  they are. The goal is the first paragraph that is prose. The points are the
-  list items under a heading that names acceptance. Without them the field is
-  empty. The run's copy wins, since it is what the agent worked on; before the
-  first run, and for an issue that has not started, it is the plan's.
+- `brief` is parsed from the description, so no schema changes. The goal is what
+  stands first under the heading "Goal": a paragraph, or a list. Without that
+  heading it is the first paragraph before any heading that says more than the
+  issue's place in the plan ("Implements R1 to R5", "Part 1 of 2", "Release 2")
+  and is no note with a bold label ("**Hard rule:** …"). Only when nothing stands
+  before the first heading, as people write, it is the first paragraph below it.
+  Else there is no goal: empty beats useless.
+- The planner's prompt gets one rule: begin each description with the heading
+  "Goal" and one to three sentences on what is different for users or callers
+  afterwards, without requirement IDs. The reason is 40 real issues: all 23
+  planned ones opened with their place in the plan, and only three had such a
+  heading.
+- The points are the list items under a heading that names acceptance: the first
+  12, and the number of those left out. The run's copy wins, since it is what the
+  agent worked on; before the first run, and for an issue that has not started,
+  it is the plan's.
 - A round has its run, number, time, the count of blocking and of other
   findings, and how many reviewers failed. The number is the one of
   `reviewFindings`, so the two can be matched. A round in which every reviewer
   failed is not a clean one.
 - Existing tasks get the facts with their next run or plan. Nothing is filled in
   afterwards.
+- The storage ships first, as a release of its own (reason: facts fill only with
+  an issue's next run or plan, and the visible part waits for the owner's
+  decision on a new design). The visible part is built by the design system's
+  session.
 
 **What the cards say.**
 
