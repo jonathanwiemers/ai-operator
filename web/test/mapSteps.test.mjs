@@ -69,13 +69,17 @@ test('that no release comes is said only when the releases are known', () => {
   const line = (f) => { const { state, line } = steps(f).release; return [state, line] }
   assert.deepEqual(line({ ...merged, releasesKnown: true }), ['none', 'Not planned'])
   assert.deepEqual(line(merged), ['unknown', 'Not known'])
-  assert.deepEqual(line({ card: card('running', { work: run() }) }), ['next', ''])
+  assert.deepEqual(line({ card: card('running', { work: run() }) }), ['unknown', 'Not known'])
 })
 
 test('its own release and its pipeline are said in words', () => {
   const s = steps({ card: { ...card('running', { work: wait('ci') }), iid: 7 }, task: task({ ci: { state: 'Running' } }), release: { state: 'Planned', afterIssue: 7 } })
   assert.equal(s.ci.line, 'The pipeline runs for 8m')
   assert.equal(s.release.line, 'With the release right after it')
+  const ci = (work, state) => steps({ card: card('running', { work }), task: task({ ci: { state } }) }).ci.line
+  assert.equal(ci(wait('ci'), 'Fixing'), 'For 8m · Fixing')
+  // The result there is of the pipeline before.
+  assert.equal(ci(run('14 start pipeline'), 'Failed'), 'For 8m · starting CI')
 })
 
 test('an issue that waits says for what, one left out has no steps to come', () => {

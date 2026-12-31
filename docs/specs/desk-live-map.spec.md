@@ -1182,4 +1182,4 @@ fields, and [Security](../concepts/security.md).
   ai-operator milestones" (owner): L1 by hand, the rest as milestones.
 - 2026-12-31: The review of L1 found 12 points, two of them on a phone: a pinch over
   an issue opened its milestone's page, and a page opened from the list was as high
-  as the list. All fixed, with tests.
+  as the list. All fixed.

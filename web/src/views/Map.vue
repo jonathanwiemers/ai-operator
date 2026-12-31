@@ -533,7 +533,7 @@ const headerUi = computed(() => ({
     </div>
     <Transition :css="false" @enter="onEnter" @leave="onLeave">
       <div v-if="paged" class="relative z-20 bg-(--paper)" :class="[stateLook[describe(paged, now).mark], column && 'pe-[400px]']" :style="{ minHeight: `${size.h}px` }">
-        <UEmpty v-if="pageFailed" class="min-h-dvh" title="The page did not load" description="The Desk may have been updated. Reload to try again." :actions="[{ label: 'Reload', onClick: reload }, { label: from === 'page' ? 'Back' : list ? 'Back to the list' : 'Back to the map', color: 'neutral', variant: 'outline', onClick: leave }]" />
+        <UEmpty v-if="pageFailed" role="alert" class="min-h-dvh" title="The page did not load" description="The Desk may have been updated. Reload to try again." :actions="[{ label: 'Reload', onClick: reload }, { label: from === 'page' ? 'Back' : list ? 'Back to the list' : 'Back to the map', color: 'neutral', variant: 'outline', onClick: leave }]" />
         <MapPage v-else :key="paged.id" :card="paged" :cards="cards" :links="map?.links ?? []" :now="now" :trail="column ? [] : trail" :home="from !== 'page'" :list="list" :gone="!known" @ready="ready" @back="leave" @map="router.push(toMap())" @act="act">
           <template #controls>
             <MapControls v-bind="controls" @need="(keys) => nextNeed(at, keys ? 'panel' : '')" @talk="talk()" @find="finding = true" />

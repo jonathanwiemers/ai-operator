@@ -133,7 +133,9 @@ export function stepsOf(f: StepFacts): IssueStep[] {
   const rounds = roundsOf(run?.reviewRounds)
   const work = i?.work && shownState(i.work, now)
   // What it does or waits for stands at the step it is at.
-  const doing = work ? (work.state === 'inCI' ? ciRuns(workLine(work, now)) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
+  // In CI is also the moment between a red pipeline and what fixes it.
+  const runs = work?.state === 'inCI' && (!ci || ci.state === 'Pending' || ci.state === 'Running')
+  const doing = work ? (runs ? ciRuns(workLine(work, now)) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
   const merged = i?.state === 'merged'
   const mr = f.mergeRequestIID ?? i?.mergeRequestIID ?? run?.mergeRequestIID
   const where = at === 'over' ? keys.length : at ? keys.indexOf(at) : -1
@@ -148,12 +150,13 @@ export function stepsOf(f: StepFacts): IssueStep[] {
     const step = { key, title: titles[key] }
     if (n > where) {
       if (at === null && card.state === 'done') return { ...step, state: 'none', line: '' }
+      if (key === 'release' && !f.version && !f.release && !f.releasesKnown) return { ...step, state: 'unknown', line: 'Not known' }
       // A later run goes through them again.
       const before = key === 'review' && rounds.length ? `${count(rounds.length, 'round')} so far` : key === 'ci' && ci && ci.state !== 'None' ? `The last one: ${ciLabel[ci.state].toLowerCase()}` : ''
       const line = key === 'write' ? waits(card) : key === 'release' || (key === 'merge' && at !== null) ? said[key] : before
       return { ...step, state: key === 'release' && !f.release && f.releasesKnown ? 'none' : 'next', line }
     }
-    if (n === where) return { ...step, state: 'now', line: [doing, (key === 'write' && work?.run) || work?.state === 'inCI' ? '' : said[key]].filter(Boolean).join(' · ') }
+    if (n === where) return { ...step, state: 'now', line: [doing, (key === 'write' && work?.run) || runs || (key === 'ci' && work?.run && stepWords(work.run.step) === 'starting CI') ? '' : said[key]].filter(Boolean).join(' · ') }
     if (key === 'release' && !f.version) return f.releasesKnown ? { ...step, state: 'none', line: said.release } : { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'review' && !rounds.length) return { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'ci' && !ci) return { ...step, state: 'unknown', line: 'Not known' }
