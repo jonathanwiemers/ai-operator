@@ -23,8 +23,9 @@ const props = defineProps<{
   // or the closest one around it once it is gone.
   asked: string | null
   at: string | null
-  // covered is what lies over the canvas on each side, in pixels.
-  covered: Pick<View, 'top' | 'bottom'> & Partial<Pick<View, 'right'>>
+  // covered is what lies over the canvas on each side, in pixels, and most what
+  // lies over its bottom with a card in view that holds no others.
+  covered: Pick<View, 'top' | 'bottom'> & Partial<Pick<View, 'right'>> & { most: number }
   // still: the owner writes beside the map, so no change of it moves the camera.
   still?: boolean
 }>()
@@ -125,6 +126,11 @@ const tileMost = { tile: 8, project: 4.2, tag: 3 }
 
 // free is the height that nothing covers.
 const free = computed(() => view.value.h - view.value.top - view.value.bottom)
+// clear is that height with a card in view that one reads, and middle the point
+// where it stands. They do not depend on the card in view: else a bar that gets
+// higher with it moves the middle to another card.
+const clear = computed(() => view.value.h - view.value.top - props.covered.most)
+const middle = computed(() => ({ x: (view.value.w + view.value.left - view.value.right) / 2, y: view.value.top + clear.value / 2 }))
 // leasts are the heights of the lowest cards in each milestone, which decide
 // how close one has to be to hit them (fitSheet). The releases may be lower.
 const leasts = computed(() => new Map([...inner.value].map(([id, all]) => [id, Math.min(...all.filter((p) => p.form !== 'tag' && p.form !== 'track').map((p) => Math.min(p.box.w, p.box.h)))])))
@@ -147,7 +153,7 @@ function camTo(id: string | null): Cam {
   // Its paper is never higher than what it says, so its place does not count.
   const c = fit(isRound(p.card) ? p.box : { ...p.box, y: p.box.y + p.box.h / 2, h: 0 }, v, readingWidth)
   const r = drawn(p, onScreen(p.box, c, v))
-  return { ...c, y: c.y + (r.y - v.top - Math.max(0, free.value - r.h) / 2) / c.s }
+  return { ...c, y: c.y + (r.y - v.top - Math.max(0, clear.value - r.h) / 2) / c.s }
 }
 // back is the card in a milestone from which one went out to it.
 let back: string | null = null
@@ -188,8 +194,8 @@ function step(at: number) {
     const left = Math.log(goal.s / cam.value.s)
     const by = calm.matches || Math.abs(left) < 0.002 ? left : left * (1 - Math.exp(-dt / 70))
     cam.value = drift(zoomAt(cam.value, view.value, goal.x, goal.y, cam.value.s * Math.exp(by)), goal.x, goal.y, by)
+    notice(goal, by < 0)
     if (by === left) goal = null
-    notice()
   }
   if (slide.value) {
     const { from, start } = slide.value
@@ -264,12 +270,13 @@ function centre() {
 }
 
 // under is the deepest card at a point of the window that ok accepts.
-// The one that is lifted lies over the others.
+// The one that is lifted lies over the others. A card counts in all its place,
+// also below a paper that is lower: one zooms in there, and the paper goes up.
 function under(x: number, y: number, ok: (r: Box, p: Placed) => boolean): Placed | null {
   let best: Placed | null = null
   const hit = (p: Placed) => {
-    const r = drawn(p, onScreen(p.box, cam.value, view.value))
-    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && ok(r, p)
+    const r = onScreen(p.box, cam.value, view.value)
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + Math.max(r.h, drawn(p, r).h) && ok(r, p)
   }
   const up = lifted.value ? props.layout.placed.get(lifted.value) : undefined
   if (up && hit(up)) return up
@@ -282,11 +289,12 @@ function under(x: number, y: number, ok: (r: Box, p: Placed) => boolean): Placed
 }
 
 // notice finds the card the window is on after a zoom or a drag: the deepest
-// one in the middle that is most of the size one flies to.
-function notice() {
+// one at the point one zooms at that is most of the size one flies to, or in the
+// middle when one drags or that point is on no such card in a milestone. Zooming
+// out leads from an issue to no other one.
+function notice(point = middle.value, out = false) {
   settled = centring = false
   const v = view.value
-  const w = v.w - v.left - v.right
   const { s } = cam.value
   const here = looking.value ? props.layout.placed.get(looking.value) : undefined
   // One milestone alone may be as wide as the whole map: then one leaves it by
@@ -296,7 +304,10 @@ function notice() {
   // An issue counts once its milestone does not fit any more, or as long as the
   // window was on it.
   const near = (p: Placed) => s > camTo(p.card.id).s * 0.6 && (!p.inside || p.card.id === looking.value || s > camTo(p.inside).s * 1.1)
-  let id = whole ? null : (under(v.left + w / 2, v.top + free.value / 2, (_, p) => near(p))?.card.id ?? null)
+  const at = ({ x, y }: { x: number; y: number }) => (whole ? null : (under(x, y, (_, p) => near(p))?.card.id ?? null))
+  let id = at(point)
+  if (!id || holds(id)) id = at(middle.value) ?? id
+  if (out && !whole && here?.inside && near(here)) id = here.card.id
   // A milestone starts at the top and may end above the middle: it counts as
   // long as half of it, or half a window of it, shows.
   if (!whole && !id && here && holds(here.card.id) && near(here)) {
@@ -315,21 +326,26 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
   let r: Box | null = null
   // high: it does not fit, so it starts at the top.
   let high = false
+  let to = v.top + free.value / 2
   if (by > 0) {
     const p = under(x, y, (r) => r.w > v.w * 0.2)
-    if (p && c.s < camTo(p.card.id).s * 1.1) {
+    // As long as it grows: a text gets no higher with its card, so the pointer
+    // would come off it.
+    if (p && c.s < camTo(p.card.id).s * (holds(p.card.id) ? 1.1 : 1.2)) {
       r = drawn(p, onScreen(p.box, c, v))
-      high = r.h > free.value || (props.layout.tall && holds(p.card.id))
+      if (!holds(p.card.id)) to = middle.value.y
+      high = r.h > (to - v.top) * 2 || (props.layout.tall && holds(p.card.id))
     }
   } else if (c.s < fit(props.layout.all, v).s * 2) r = onScreen(props.layout.all, c, v)
   if (!r) return c
   const k = 1 - Math.exp(-2.4 * Math.abs(by))
   let dx = ((v.left - v.right) / 2 + v.w / 2 - r.x - r.w / 2) * k
-  let dy = (high ? (r.y > v.top || r.y + r.h < v.h - v.bottom ? v.top - r.y : 0) : (v.top - v.bottom) / 2 + v.h / 2 - r.y - r.h / 2) * k
-  // The pointer stays on the card.
+  let dy = (high ? (r.y > v.top || r.y + r.h < v.h - v.bottom ? v.top - r.y : 0) : to - r.y - r.h / 2) * k
+  // The pointer stays on the card, also when its text takes fewer rows as it gets
+  // wider.
   if (by > 0) {
     dx = clamp(dx, x - r.x - r.w * 0.96, x - r.x - r.w * 0.04)
-    dy = clamp(dy, y - r.y - r.h * 0.96, y - r.y - r.h * 0.04)
+    dy = clamp(dy, y - r.y - r.h * 0.85, y - r.y - r.h * 0.04)
   }
   return { ...c, x: c.x - dx / c.s, y: c.y - dy / c.s }
 }
@@ -345,16 +361,23 @@ function bounded(s: number, x: number, y: number): number {
   return clamp(s, Math.min(all * 0.96, Math.max(all * 0.8, 0.26)), Math.max(max, cam.value.s))
 }
 
-function zoom(by: number, x = view.value.w / 2, y = view.value.h / 2) {
+function zoom(by: number, { x, y }: { x: number; y: number }) {
   flying = null
   stir()
   goal = { s: bounded((goal?.s ?? cam.value.s) * Math.exp(by), x, y), x, y }
   run()
 }
-function move(dx: number, dy: number) {
+// inView is where the keys zoom: at the card one reads, else in the middle.
+function inView() {
+  const p = looking.value && !holds(looking.value) && props.layout.placed.get(looking.value)
+  if (!p) return middle.value
+  const r = onScreen(p.box, cam.value, view.value)
+  return { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+}
+function move(dx: number, dy: number, point?: { x: number; y: number }, out?: boolean) {
   flying = goal = null
   cam.value = { ...cam.value, x: cam.value.x - dx / cam.value.s, y: cam.value.y - dy / cam.value.s }
-  notice()
+  notice(point, out)
 }
 // The card's link does the navigation; a click on a card that needs the owner,
 // or on a button in it that is no link, also opens the panel. Enter is a click
@@ -407,7 +430,7 @@ function onWheel(e: WheelEvent) {
   // Sideways moves; a pinch on a trackpad comes as a wheel with ctrlKey.
   if (!e.ctrlKey && (e.shiftKey || Math.abs(dx) > Math.abs(dy) * 1.4)) return move(-(dx || dy), 0)
   const r = stage.value!.getBoundingClientRect()
-  zoom(-clamp(dy, -140, 140) * (e.ctrlKey ? 0.011 : 0.0021), e.clientX - r.left, e.clientY - r.top)
+  zoom(-clamp(dy, -140, 140) * (e.ctrlKey ? 0.011 : 0.0021), { x: e.clientX - r.left, y: e.clientY - r.top })
 }
 
 // Fingers and the mouse. moved tells a drag from a click.
@@ -445,9 +468,9 @@ function onMove(e: PointerEvent) {
   const [x, y] = [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top]
   if (spread) stir()
   if (spread) cam.value = zoomAt(cam.value, view.value, x, y, bounded((cam.value.s * d) / spread, x, y))
-  spread = d
   moved = 99
-  move(dx / 2, dy / 2)
+  move(dx / 2, dy / 2, { x, y }, d < spread)
+  spread = d
 }
 function onUp(e: PointerEvent) {
   pointers.delete(e.pointerId)
@@ -470,8 +493,8 @@ function onKey(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || textEntry(e.target)) return
   if ((e.target as Element | null)?.closest?.('[role=dialog],[role=menu],[role=listbox],[data-map-panel]')) return
   if (e.key === 'Escape') out()
-  else if (e.key === '+' || e.key === '=') zoom(0.5)
-  else if (e.key === '-') zoom(-0.5)
+  else if (e.key === '+' || e.key === '=') zoom(0.5, inView())
+  else if (e.key === '-') zoom(-0.5, inView())
   else if (e.key === '0') go(null)
   else if (e.key.startsWith('Arrow')) {
     const from = focused.value ?? looking.value
@@ -594,7 +617,7 @@ function roomOf(p: Placed, step: Step, r: Box): Room {
   const k = flying && !resting.value && !unread(p, flying.to.s) && stepOf((r.w * flying.to.s) / cam.value.s) === step ? flying.to.s / cam.value.s : 1
   // What one reads may lie over its neighbours, so it has the window's height.
   const whole = id === lifted.value && step > 2
-  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, free.value) : Math.min(step > 2 ? Infinity : p.form === 'tile' || p.form === 'project' || p.form === 'tag' ? line.value * tileMost[p.form] : Infinity, Math.max(3, r.h * k))) - 2]
+  const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, clear.value) : Math.min(step > 2 ? Infinity : p.form === 'tile' || p.form === 'project' || p.form === 'tag' ? line.value * tileMost[p.form] : Infinity, Math.max(3, r.h * k))) - 2]
   if (had && had.form === p.form && had.step === step && had.line === line.value && had.whole === whole && (!resting.value || (had.for.w === w && had.for.h === h))) return had
   const most = isRound(p.card) ? drawn(p, { x: 0, y: 0, w, h }).w : Infinity
   const room = { form: p.form, w: Math.min(w, most), h: Math.min(h, most), line: line.value, whole, step, for: { w, h } }
@@ -624,9 +647,9 @@ const shown = computed(() => {
     // still fill it?
     if (resting.value) r = drawn(p, place)
     // scant: a bar, the column or the edge of the window leaves less than a
-    // target of it, so it is none. In the milestone in view the Tab key still
+    // target of it, or not all of a lower one, so it is none. In the milestone in view the Tab key still
     // gets to it, and moves the window there: its link is out of the window.
-    const scant = r.h >= target && (Math.min(r.y + r.h, to) - Math.max(r.y, from) < target || Math.min(r.x + r.w, side) - Math.max(r.x, 0) < target)
+    const scant = Math.min(r.y + r.h, to) - Math.max(r.y, from) < Math.min(target, r.h - 0.5) || Math.min(r.x + r.w, side) - Math.max(r.x, 0) < Math.min(target, r.w - 0.5)
     const inView = id === looking.value || (!!p.inside && p.inside === looking.value)
     return {
       id,

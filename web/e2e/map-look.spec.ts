@@ -228,10 +228,7 @@ for (const size of [wide, { width: 390, height: 844 }])
         const face = () => canvas.querySelector<HTMLElement>(`[data-map-card="${id}"] article`)!
         const paper = getComputedStyle(canvas.querySelector('article[data-form=sheet]')!).backgroundColor
         const r = face().getBoundingClientRect()
-        // The point that stays, so that the card at 2.5 times its size is in the
-        // middle of the window.
-        const from = (at: number, middle: number) => at + (at - middle) / 1.5
-        const at = { clientX: from(r.x + r.width / 2, innerWidth / 2), clientY: from(r.y + r.height / 2, innerHeight / 2) }
+        const at = { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }
         const tall: string[] = []
         let [papers, last, until] = [0, 0, 5000]
         for (const start = performance.now(); performance.now() - start < until; ) {
@@ -250,6 +247,67 @@ for (const size of [wide, { width: 390, height: 844 }])
       }, `${m14}/i${n}`)
       expect(seen.tall, `#${n}`).toEqual([])
       expect(seen.papers, `#${n} opens`).toBeGreaterThan(10)
+    }
+  })
+
+// On a phone the bar at the bottom gets higher with an issue in view, which must
+// not move the map on to another card. jumps are changes of the card's height
+// that no zoom explains.
+for (const size of [wide, { width: 390, height: 844 }, { width: 390, height: 664 }])
+  test(`a slow zoom into an issue opens it once@${size.width}x${size.height}`, async ({ page, baseURL }) => {
+    for (const [s, n] of [[pausedMap(), 1403], [pausedMap(), 1404], [pausedMap(), 1405], [busyMap(1), 1366]] as const) {
+      await open(page, baseURL, `/map?at=${m14}`, size, s)
+      await covers(page, m14)
+      await still(page, m14)
+      const jumps = await page.locator('[data-map-canvas]').evaluate(async (canvas, id) => {
+        const face = () => canvas.querySelector<HTMLElement>(`[data-map-card="${id}"] article`)!.getBoundingClientRect()
+        const r = face()
+        const at = { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }
+        const found: string[] = []
+        let was = r.height
+        for (let i = 0; i < 130; i++) {
+          canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -4, ...at, bubbles: true, cancelable: true }))
+          for (let frame = 0; frame < 3; frame++) {
+            await new Promise((next) => requestAnimationFrame(next))
+            const { width, height } = face()
+            if (Math.abs(height - was) > 40) found.push(`${Math.round(was)} to ${Math.round(height)} px at a width of ${Math.round(width)}`)
+            was = height
+          }
+        }
+        return found
+      }, `${m14}/i${n}`)
+      expect(jumps.length, `#${n}: ${jumps.join(', ')}`).toBeLessThan(3)
+      await expect.poll(() => at(page), `#${n}`).toBe(`${m14}/i${n}`)
+    }
+  })
+
+for (const [size, n] of [[wide, 1403], [{ width: 390, height: 844 }, 1405]] as const)
+  test(`two fingers and the keys stay on the issue one zooms into@${size.width}`, async ({ page, baseURL }) => {
+    await open(page, baseURL, `/map?at=${m14}`, size, pausedMap())
+    await covers(page, m14)
+    await still(page, m14)
+    const issue = `${m14}/i${n}`
+    await page.locator('[data-map-canvas]').evaluate(async (canvas, id) => {
+      const r = canvas.querySelector(`[data-map-card="${id}"] article`)!.getBoundingClientRect()
+      const finger = (type: string, pointerId: number, dx: number) =>
+        canvas.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary: pointerId === 1, pointerType: 'touch', button: type === 'pointermove' ? -1 : 0, buttons: 1, clientX: r.x + r.width / 2 + dx, clientY: r.y + r.height / 2, bubbles: true }))
+      finger('pointerdown', 1, -40)
+      finger('pointerdown', 2, 40)
+      for (let by = 0; by < 100; by++) {
+        finger('pointermove', 1, -40 - by)
+        finger('pointermove', 2, 40 + by)
+        await new Promise((next) => requestAnimationFrame(next))
+      }
+      finger('pointerup', 1, -140)
+      finger('pointerup', 2, 140)
+    }, issue)
+    await expect.poll(() => at(page)).toBe(issue)
+    for (const key of ['+', '-', '+', '-']) {
+      await page.keyboard.press(key)
+      await still(page, issue)
+      // The address waits a moment for the zoom.
+      await page.waitForTimeout(200)
+      expect(at(page), key).toBe(issue)
     }
   })
 

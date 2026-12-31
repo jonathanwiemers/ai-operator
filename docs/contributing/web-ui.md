@@ -3608,7 +3608,10 @@ card has no place yet, and one that is gone is left out. The next layout without
 `held` applies all of it. The camera does not move by itself while a card is in
 view: a milestone that grows keeps its top and its scale (`follow`) and is
 fitted when one chooses it again. Only the whole map is fitted again when it
-grows with no card in view.
+grows with no card in view. A zoom brings the card at its point into view, a drag
+the one in the middle (`notice`). The middle does not depend on the card in view
+(`covered.most`): on a phone the bar gets higher with an issue, and a middle that
+moved with it would lose that issue again.
 
 **Targets.** What is drawn lower or narrower than 24 px, and has a milestone
 that stands for it, gets no link, is `inert` and hands its focus to that

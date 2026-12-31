@@ -319,7 +319,12 @@ onBeforeUnmount(() => {
 // low. Only its links are left.
 const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || !layout.value.tall))
 // The bar on top is as high as its text needs.
-const covered = computed(() => ({ top: 4.5 * rem(), right: column.value ? columnWidth + 16 : 16, bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16 }))
+const covered = computed(() => ({
+  top: 4.5 * rem(),
+  right: column.value ? columnWidth + 16 : 16,
+  bottom: isPhone.value && card.value ? (slim.value ? 76 : 196) : 16,
+  most: isPhone.value ? (layout.value.tall ? 196 : 76) : 16,
+}))
 // The bar scrolls when its buttons do not fit, for the keyboard too.
 const onControl = (e: FocusEvent) => {
   const on = e.target as HTMLElement
