@@ -312,7 +312,7 @@ test('on a phone a page from a long list is as high as what it says, and leads o
 test('a page that does not load says so and leads back', async ({ page, baseURL }) => {
   await page.route('**/assets/MapPage-*.js', (r) => r.abort())
   await start(page, baseURL, `/map?at=${i(282)}&page=1`)
-  await expect(page.getByRole('alert')).toContainText('The page did not load')
+  await expect(page.getByRole('alert').filter({ hasText: 'The page did not load' })).toBeVisible()
   await page.getByRole('button', { name: 'Back to the map' }).click()
   await expect.poll(() => new URL(page.url()).search).toBe(`?at=${i(282)}`)
 })

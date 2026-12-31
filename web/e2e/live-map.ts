@@ -68,7 +68,7 @@ export async function open(page: Page, baseURL: string | undefined, path: string
   await mockAPI(page, { name: 'map', path, ready: async () => {} }, problems)
   await more?.(page)
   await page.goto(path)
-  await expect(page.locator('[data-map-card], [data-map-row]').first()).toBeVisible()
+  await expect(page.locator('[data-map-card]:visible, [data-map-row]:visible, [data-map-page]').first()).toBeVisible()
   return problems
 }
 // change sends a change of the map with the stream.
