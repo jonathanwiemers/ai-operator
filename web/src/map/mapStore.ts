@@ -13,11 +13,14 @@ export function applyChange(m: MapSnapshot, c: MapChange): MapSnapshot {
   const links = new Map(m.links.map((l) => [linkKey(l), l]))
   for (const l of c.goneLinks ?? []) links.delete(linkKey(l))
   for (const l of c.links ?? []) links.set(linkKey(l), l)
-  return { cards: [...cards.values()].sort(byID), links: [...links.values()], problems: c.problems ?? m.problems }
+  return { cards: [...cards.values()].sort(byID), links: [...links.values()].sort(byEnds), problems: c.problems ?? m.problems }
 }
 
-// The server's order, so a new card lies where a reload puts it.
-const byID = (a: MapCard, b: MapCard) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+// The server's orders, so a new card lies where a reload puts it, and the lines
+// run as they do then.
+const inOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+const byID = (a: MapCard, b: MapCard) => inOrder(a.id, b.id)
+const byEnds = (a: MapLink, b: MapLink) => inOrder(a.from, b.from) || inOrder(a.to, b.to) || inOrder(a.kind, b.kind)
 
 // renew is the whole map next after a lost connection, with the cards of m
 // that are still the same.
