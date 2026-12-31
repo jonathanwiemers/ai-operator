@@ -327,6 +327,7 @@ The planner first lists the releases your milestone needs: each step users can n
 
 The operator creates the issues in the milestone. Each holds a spec of its own:
 
+- a *Goal*: what is different for users or callers afterwards;
 - the part of the milestone it implements, with context and a plan;
 - acceptance criteria and a test plan;
 - a *Depends on* list with the issues that must be merged first (see

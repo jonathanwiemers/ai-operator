@@ -113,7 +113,7 @@ which has the task's name, e.g. `sandbox-spec-m1-tags-and-due-dates` or
   step in the `Step` column.
 * A few (likely 3) new issues in the milestone with the labels
   `ai-generated`, `agent::draft`, `agent-profile::fast|strong`. Each holds a
-  self-contained sub-spec (context, plan with real file names such as
+  self-contained sub-spec (a `Goal` first, context, plan with real file names such as
   `src/server.js`, acceptance criteria, test plan), `Depends on #…` where it
   makes sense, and a question about tag normalisation with a suggested
   default. Where the planner made choices, the bot commented on the issue

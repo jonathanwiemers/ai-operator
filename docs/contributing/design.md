@@ -2399,7 +2399,9 @@ stateDiagram-v2
   re-plan keeps the release decision of an issue that is no draft any more).
   Each entry's `brief` is parsed from the issue's description on GitLab
   (`issueBrief`), as `status.run.brief` is at the start of an implement run. No
-  decision reads it and no prompt gets it.
+  decision reads it and no prompt gets it. The planner's prompt asks for a
+  "Goal" heading first, because most planned issues used to open with
+  "Implements R1 to R5 of the milestone", which the parser leaves out.
   The operator keeps the queue in `status.autopilot` (phase, items, tracking
   issue, last handled command) and does one step per poll
   (`internal/controller/autopilot.go`).

@@ -333,7 +333,7 @@ status:
 
 | Field | Meaning |
 |-------|---------|
-| `status.run.brief`, `status.plan[].brief` | Read from the issue's description: at the start of each run of the issue, and after each planning of the milestone. `goal` is its first paragraph of prose, `acceptance` the list items under its headings that start with "Acceptance". At most 12 items of 240 characters, and 300 for the goal. |
+| `status.run.brief`, `status.plan[].brief` | Read from the issue's description: at the start of each run of the issue, and after each planning of the milestone. `acceptance` holds the list items under its headings that start with "Acceptance": the first 12, of 240 characters each. `acceptanceLeftOut` counts the others. `goal` (300 characters) is what stands first under its heading "Goal". Without one it is the first paragraph before any heading that says more than which part of the plan the issue is, or, when nothing stands there, the first paragraph below the first heading. A paragraph that starts with a bold label, such as **Note:**, does not count. An issue with none of these has no `goal`. |
 | `status.run.change` | `why` (600 characters) and `what` (1500), from the description the agent wrote on GitLab. A run that writes no new description keeps it. [Companion](../concepts/glossary.md#companion-repository) merge requests have none. |
 
 ## Review findings and versions
@@ -369,7 +369,7 @@ oldest rounds are dropped first. A later run without findings keeps the list, so
 
 | Field | Meaning |
 |-------|---------|
-| `run`, `round` | The task's run, and its review round, counted from 1. Runs before the first release after 31 December 2026 counted only rounds with findings. |
+| `run`, `round` | The task's run, and its review round, counted from 1. Runs without `reviewRounds` counted only rounds with findings. |
 | `at` | When the round's reviewers finished. |
 | `reviewer` | The reviewer that found it, such as `bugbot`. |
 | `severity` | `blocker`, `major`, `minor` or `nit`, as the reviewer gave it. |
