@@ -219,8 +219,8 @@ test('in a wide window the arrow from the end of the first row to the start of t
 })
 
 for (const size of [wide, { width: 390, height: 844 }])
-  test(`while one zooms into an issue no coloured tile is higher than its place@${size.width}`, async ({ page, baseURL }) => {
-    for (const [s, n] of [[busyMap(1), 1364], [busyMap(1), 1366], [pausedMap(), 1403], [pausedMap(), 1402]] as const) {
+  for (const [s, n] of [[busyMap(1), 1364], [busyMap(1), 1366], [pausedMap(), 1403], [pausedMap(), 1402]] as const)
+    test(`while one zooms into #${n} no coloured tile is higher than its place@${size.width}`, async ({ page, baseURL }) => {
       await open(page, baseURL, `/map?at=${m14}`, size, s)
       await covers(page, m14)
       await still(page, m14)
@@ -247,15 +247,14 @@ for (const size of [wide, { width: 390, height: 844 }])
       }, `${m14}/i${n}`)
       expect(seen.tall, `#${n}`).toEqual([])
       expect(seen.papers, `#${n} opens`).toBeGreaterThan(10)
-    }
-  })
+    })
 
 // On a phone the bar at the bottom gets higher with an issue in view, which must
 // not move the map on to another card. jumps are changes of the card's height
 // that no zoom explains.
 for (const size of [wide, { width: 390, height: 844 }, { width: 390, height: 664 }])
-  test(`a slow zoom into an issue opens it once@${size.width}x${size.height}`, async ({ page, baseURL }) => {
-    for (const [s, n] of [[pausedMap(), 1403], [pausedMap(), 1404], [pausedMap(), 1405], [busyMap(1), 1366]] as const) {
+  for (const [s, n] of [[pausedMap(), 1403], [pausedMap(), 1404], [pausedMap(), 1405], [busyMap(1), 1366]] as const)
+    test(`a slow zoom into #${n} opens it once@${size.width}x${size.height}`, async ({ page, baseURL }) => {
       await open(page, baseURL, `/map?at=${m14}`, size, s)
       await covers(page, m14)
       await still(page, m14)
@@ -278,8 +277,7 @@ for (const size of [wide, { width: 390, height: 844 }, { width: 390, height: 664
       }, `${m14}/i${n}`)
       expect(jumps.length, `#${n}: ${jumps.join(', ')}`).toBeLessThan(3)
       await expect.poll(() => at(page), `#${n}`).toBe(`${m14}/i${n}`)
-    }
-  })
+    })
 
 for (const [size, n] of [[wide, 1403], [{ width: 390, height: 844 }, 1405]] as const)
   test(`two fingers and the keys stay on the issue one zooms into@${size.width}`, async ({ page, baseURL }) => {
