@@ -142,8 +142,9 @@ spec:
             {{- range .Values.extraArgs }}
             - {{ . | quote }}
             {{- end }}
-          {{- if $db.host }}
+          {{- if or $db.host .Values.oidcBroker.enabled }}
           env:
+            {{- if $db.host }}
             - name: AI_RESEARCH_DB_USER
               valueFrom:
                 secretKeyRef:
@@ -154,6 +155,14 @@ spec:
                 secretKeyRef:
                   name: {{ $db.ownerSecret.name }}
                   key: {{ $db.ownerSecret.passwordKey }}
+            {{- end }}
+            {{- if .Values.oidcBroker.enabled }}
+            - name: AI_OIDC_CREDENTIAL_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.oidcBroker.bootstrapSecretName }}
+                  key: credentialSigningKey
+            {{- end }}
           {{- end }}
           ports:
             - name: metrics

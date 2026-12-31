@@ -456,3 +456,49 @@ affinity: {}
 
 # Extra arguments for the operator.
 extraArgs: []
+
+# Central OIDC broker for Mistral Vibe subscription credentials. Disabled by
+# default; MR 2 wires agent pods to it. The broker receives the bootstrap
+# refresh token and state-encryption key. The trusted operator and broker also
+# receive the separate credential-signing key; agent pods never receive it.
+oidcBroker:
+  enabled: false
+  # OIDC configuration for the Mistral SaaS account. The issuer and client ID
+  # are the values used by Vibe's Mistral-account sign-in.
+  issuer: ""
+  clientID: ""
+  organizationID: ""
+  workspaceID: ""
+  # Secret in the release namespace with refreshToken, encryptionKey,
+  # credentialSigningKey, and metricsToken. Both keys are base64-encoded
+  # 32-byte key material; metricsToken is a separate scraper bearer token.
+  # clientSecret is optional for Mistral's public CLI registration.
+  bootstrapSecretName: ""
+  port: 8080
+  state:
+    size: 1Gi
+    storageClassName: ""
+  service:
+    type: ClusterIP
+    annotations: {}
+  # Optional NetworkPolicy peer for agent pods. When enabled, the namespace
+  # defaults to the release namespace and podLabels defaults to the broker's
+  # component label. Agent network policy must also be enabled.
+  networkPolicy:
+    enabled: false
+    namespace: ""
+    podLabels: {}
+    # Additional trusted CIDRs for node, CNI, or monitoring sources when the
+    # broker ingress policy is enabled. Agent and operator pods are always allowed.
+    ingressCIDRs: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # Broker-specific scheduling overrides. Empty values inherit the
+  # installation-level nodeSelector, affinity, and tolerations.
+  nodeSelector: {}
+  affinity: {}
+  tolerations: []

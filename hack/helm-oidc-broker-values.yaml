@@ -1,0 +1,24 @@
+# Render the optional broker in helm-lint without real credentials.
+imagePullSecrets:
+  - name: helm-test-registry
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: helm-test
+    operator: Exists
+agent:
+  namespaces:
+    - agents
+  networkPolicy:
+    enabled: true
+oidcBroker:
+  enabled: true
+  networkPolicy:
+    enabled: true
+    ingressCIDRs:
+      - 10.0.0.0/8
+  issuer: https://auth.mistral.ai
+  clientID: helm-test-client
+  organizationID: helm-test-organization
+  workspaceID: helm-test-workspace
+  bootstrapSecretName: helm-test-oidc-broker

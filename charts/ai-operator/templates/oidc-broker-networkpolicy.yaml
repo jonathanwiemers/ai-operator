@@ -1,0 +1,43 @@
+{{- if and .Values.oidcBroker.enabled .Values.oidcBroker.networkPolicy.enabled }}
+{{- $broker := .Values.oidcBroker }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-oidc-broker-ingress" (include "ai-operator.fullname" .) }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ai-operator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: oidc-broker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "ai-operator.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: oidc-broker
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range .Values.agent.namespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ai-agent
+        {{- end }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ai-operator
+              app.kubernetes.io/instance: {{ .Release.Name }}
+        {{- with $broker.networkPolicy.ingressCIDRs }}
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ $broker.port }}}
+{{- end }}

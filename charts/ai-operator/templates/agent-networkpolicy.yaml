@@ -45,5 +45,22 @@ spec:
             cidr: {{ . }}
         {{- end }}
     {{- end }}
+    {{- if and $.Values.oidcBroker.enabled $.Values.oidcBroker.networkPolicy.enabled }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ default $.Release.Namespace $.Values.oidcBroker.networkPolicy.namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- if $.Values.oidcBroker.networkPolicy.podLabels }}
+              {{- toYaml $.Values.oidcBroker.networkPolicy.podLabels | nindent 14 }}
+              {{- else }}
+              app.kubernetes.io/name: {{ include "ai-operator.name" $ }}
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+              app.kubernetes.io/component: oidc-broker
+              {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ $.Values.oidcBroker.port }}}
+    {{- end }}
 {{- end }}
 {{- end }}

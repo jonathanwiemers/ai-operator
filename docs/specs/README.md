@@ -33,6 +33,7 @@ git history does; otherwise "no milestone".
 17. [Marking a merge request ready starts CI](ready-starts-ci.spec.md) — A draft → ready webhook event starts a merge request pipeline for a head without one (`ci.pipelineOnReady`), once per head, never for the bot's own changes or checkpoints. Milestone: no milestone.
 18. [Claude API credit: chosen roles run on the monthly $100 while it lasts](claude-api-credit.spec.md) — Engine `claude-api` (the Claude CLI on `ANTHROPIC_API_KEY`, one Claude credential per run), `agents.credits` counted from the operator's own spend, "credit balance is too low" as a usage limit, `status.engineCredits`, and a credit meter in the nav. Milestone: Claude API credit: chosen roles run on the monthly $100 while it lasts, and the nav shows what is left.
 19. [Agent calls wait for their subagents](agents-wait-for-subagents.spec.md) — `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` on every claude call, a plan turn without an answer that says why, and an exact claude CLI pin in the agent image kept current by Renovate, with a steering log. Milestone: Agent calls wait for their subagents, so the plan chat answers every turn.
+20. [Mistral Vibe on a Mistral subscription in ephemeral agent pods](mistral-vibe-oidc-broker.spec.md) — A central OIDC broker refreshes and rotates the subscription token and gives each authenticated agent pod a short-lived Vibe credential, without sharing a writable `VIBE_HOME`. Milestone: no milestone.
 
 ## Autopilot and the pilot
 

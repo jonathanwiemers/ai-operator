@@ -133,11 +133,24 @@ run-ui: ## Run the web UI without login on http://127.0.0.1:9080 against the cur
 
 # The chart with jobs on, for the checks of helm-lint.
 HELM_JOBS = $(HELM) template ai-operator $(CHART) --namespace ai-operator-system -f hack/helm-jobs-values.yaml
+# The optional broker must be rendered too; the default values disable it.
+HELM_BROKER = $(HELM) template ai-operator $(CHART) --namespace ai-operator-system -f hack/helm-oidc-broker-values.yaml
 
 .PHONY: helm-lint
 helm-lint: ## Lint and render the chart.
 	$(HELM) lint $(CHART) --strict
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system --set agent.namespaces={agents} > /dev/null
+	$(HELM) lint $(CHART) --strict -f hack/helm-oidc-broker-values.yaml
+	$(HELM_BROKER) > /dev/null
+	$(HELM_BROKER) --show-only templates/oidc-broker-deployment.yaml | grep -q 'name: helm-test-registry'
+	$(HELM_BROKER) --show-only templates/oidc-broker-deployment.yaml | grep -q 'kubernetes.io/os: linux'
+	$(HELM_BROKER) --show-only templates/oidc-broker-deployment.yaml | grep -q 'key: helm-test'
+	$(HELM_BROKER) --show-only templates/oidc-broker-deployment.yaml | grep -q 'path: /readyz'
+	$(HELM_BROKER) --show-only templates/oidc-broker-deployment.yaml | grep -q 'name: AI_OIDC_METRICS_TOKEN'
+	$(HELM_BROKER) --show-only templates/deployment.yaml | grep -q 'name: AI_OIDC_CREDENTIAL_SIGNING_KEY'
+	$(HELM_BROKER) --show-only templates/oidc-broker-pvc.yaml | grep -q 'helm.sh/resource-policy: keep'
+	$(HELM_BROKER) --show-only templates/oidc-broker-networkpolicy.yaml | grep -q 'name: ai-operator-oidc-broker-ingress'
+	$(HELM_BROKER) --show-only templates/oidc-broker-networkpolicy.yaml | grep -q 'app.kubernetes.io/name: ai-agent'
 	$(HELM) lint $(CHART) --strict -f hack/helm-ui-values.yaml
 	$(HELM) template ai-operator $(CHART) --namespace ai-operator-system -f hack/helm-ui-values.yaml > /dev/null
 	$(HELM) lint $(CHART) --strict -f hack/helm-research-values.yaml

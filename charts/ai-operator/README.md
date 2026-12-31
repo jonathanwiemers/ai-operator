@@ -388,6 +388,85 @@ the database, and the operator acts on them.
 | `ui.resources` | 20m / 48Mi requests, 192Mi limit | |
 | `ui.nodeSelector`, `ui.tolerations`, `ui.affinity`, `ui.podAnnotations`, `ui.podLabels`, `ui.extraArgs` | | |
 
+## Central OIDC broker
+
+`oidcBroker.enabled` is `false` by default. When enabled, the chart starts one
+`<release>-oidc-broker` Deployment and Service, with a `ReadWriteOnce` PVC for
+its encrypted state. The broker is the only workload that receives the
+bootstrap refresh token and state-encryption key. The trusted operator and the
+broker also receive a separate credential-signing key so the operator can sign
+project-scoped pod credentials and the broker can verify them after a restart.
+Agent pods receive neither key nor a shared `VIBE_HOME`.
+
+Create the bootstrap Secret in the release namespace before enabling the
+broker. It needs `refreshToken`, `encryptionKey`, `credentialSigningKey`, and
+`metricsToken`. The two keys are base64-encoded 32-byte key material;
+`metricsToken` is a separate bearer token for trusted metrics scrapers.
+`clientSecret` is optional for Mistral's public CLI registration; include it
+only for a confidential client that requires one.
+
+```sh
+kubectl -n ai-operator-system create secret generic ai-operator-oidc-broker \
+  --from-literal=refreshToken='…' \
+  --from-literal=encryptionKey="$(openssl rand -base64 32)" \
+  --from-literal=credentialSigningKey="$(openssl rand -base64 32)" \
+  --from-literal=metricsToken="$(openssl rand -base64 32)"
+```
+
+Set `oidcBroker.issuer`, `clientID`, `organizationID`, `workspaceID` and
+`bootstrapSecretName`. The first release supports one Mistral SaaS
+subscription and one tenant. The broker returns the OIDC **ID token** with the
+tenant headers expected by Vibe's CLI and caches it by the ID-token expiry.
+Refresh-token rotation is serialized and persisted before ID-token validation,
+so a transient JWKS or validation failure does not discard the rotated token.
+
+The HTTP API has `GET /token?project=...` for a current token and
+`POST /token/reject` with a JSON `project` and `token` body when Mistral rejects
+a token. Both require the operator-issued signed pod credential. Rejections are
+rate-limited per credential and project; a limited caller receives `429` and
+should retry after the broker's refresh cooldown. `GET /healthz` and `GET /readyz`
+are public probes returning only a status; `/readyz` fails when no usable
+cached token remains and the last refresh is degraded. `GET /metrics` requires either the `metricsToken`
+from the broker Secret or a separate operator-scoped signed credential, and
+exposes token-free refresh counters and timestamps. The metrics token is never
+given to agent pods. MR 2
+will inject the signed credential and broker configuration into agent
+containers; this MR provides the issuance and verification API.
+
+Keep the broker at one replica. The Deployment uses `Recreate`, and the PVC has
+`helm.sh/resource-policy: keep` so an uninstall does not delete the only state.
+The broker inherits the installation-level `imagePullSecrets`, `nodeSelector`,
+`affinity`, and `tolerations`; the corresponding `oidcBroker` scheduling values
+can override them.
+
+**Recovery:** the bootstrap refresh token is only used when no state exists.
+After the first rotation it is normally dead, and changing `refreshToken` in
+the Secret while encrypted state exists has no effect. To recover a lost or
+rejected session, obtain a fresh OIDC refresh token, stop the broker, explicitly
+delete the old broker state/PVC (the `keep` policy prevents accidental Helm
+deletion), and recreate it with the updated Secret. This requires reauthentication;
+it is not a routine Secret update.
+
+**Residual crash window:** a hard crash or persistent write failure between the
+provider's token exchange and the atomic state rename can still lose the newly
+rotated refresh token. Graceful shutdown and immediate persistence reduce the
+window but cannot make the provider exchange and local file transaction atomic.
+The recovery procedure above is therefore required after that failure mode.
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `oidcBroker.enabled` | `false` | Start the central broker. Agent-pod wiring is a separate MR. |
+| `oidcBroker.issuer`, `clientID` | | Mistral OIDC issuer and client ID. |
+| `oidcBroker.organizationID`, `workspaceID` | | Tenant IDs sent to Vibe as headers. |
+| `oidcBroker.bootstrapSecretName` | | Secret with `refreshToken`, `encryptionKey`, `credentialSigningKey`, `metricsToken` and optional `clientSecret`. |
+| `oidcBroker.port` | `8080` | Broker HTTP port. |
+| `oidcBroker.state.size`, `storageClassName` | `1Gi`, cluster default | Encrypted state volume. |
+| `oidcBroker.networkPolicy.enabled` | `false` | Allow agent pods to reach the broker and restrict broker ingress when agent network policy is enabled. |
+| `oidcBroker.networkPolicy.namespace` | release namespace | Broker namespace for the optional NetworkPolicy peer. |
+| `oidcBroker.networkPolicy.podLabels` | broker component label | Optional broker pod selector override. |
+| `oidcBroker.networkPolicy.ingressCIDRs` | `[]` | Additional trusted node, CNI, or monitoring CIDRs for broker ingress. |
+| `oidcBroker.nodeSelector`, `affinity`, `tolerations` | inherit installation values | Broker scheduling overrides. |
+
 ## Without Helm
 
 `make deploy` applies the same resources with kustomize from `config/`

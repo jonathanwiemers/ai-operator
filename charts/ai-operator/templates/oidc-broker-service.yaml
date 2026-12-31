@@ -1,0 +1,24 @@
+{{- if .Values.oidcBroker.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ printf "%s-oidc-broker" (include "ai-operator.fullname" .) }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ai-operator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: oidc-broker
+  {{- with .Values.oidcBroker.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.oidcBroker.service.type }}
+  selector:
+    app.kubernetes.io/name: {{ include "ai-operator.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: oidc-broker
+  ports:
+    - name: http
+      port: {{ .Values.oidcBroker.port }}
+      targetPort: http
+{{- end }}
