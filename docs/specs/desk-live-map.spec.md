@@ -294,8 +294,8 @@ The chart and the cluster repository do not change.
 | 2A1b. Text that uses the tile's room | [!1264](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1264) | released, 2026.12.105 |
 | 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | released, 2026.12.106 |
 | 2A2a. The stored facts for the cards | with this change | in review |
-| 2A2b. What the cards say of them | after the owner's decision on the new design | planned |
-| 2B. Plan on the map, live transcript | after 2A2 is released | planned |
+| 2A2b. What the cards say of them | after 2A2a, in the new design | planned |
+| 2B. Plan on the map, live transcript | after 2A2b is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
