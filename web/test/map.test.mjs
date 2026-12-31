@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, rowReads, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
-import { barOf, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
-import { inside, linesOf, ownersOf } from '../src/map/lines.ts'
+import { barOf, comesAfter, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
+import { inside, linesOf, lostOf, ownersOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
+import { keyOf, measures, most, waysOf } from '../src/map/ways.ts'
 import { emptyMemory, gridOf, isRound, lowest, memoryFrom, place } from '../src/map/places.ts'
 
 const now = Date.parse('2026-12-30T12:00:00Z')
@@ -528,6 +529,112 @@ test('chains, branches and issues that wait for nothing: in order, nothing overl
   }
   assert.ok(arrows > 800)
   assert.equal(missing, 0, `${missing} of ${arrows} arrows have no way`)
+})
+
+// crowded is a random milestone with work issues at work, each with its agent and
+// its merge request, and releases after some of the issues, often the same one.
+function crowded(n, work, seed) {
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const { cards, links, issues, releases } = mixed(n, Math.floor(random() * n * 0.7), work, Math.floor(random() * 8))
+  const after = releases.map((r) => {
+    const i = Math.floor(random() * n)
+    r.releaseInfo.afterIssue = i + 1
+    return link(r, issues[i], 'waitsFor')
+  })
+  const waits = issues.flatMap((c, i) => issues.slice(0, i).filter(() => random() < 1 / i).map((b) => link(c, b, 'waitsFor')))
+  return { cards, issues, releases, links: [...links.filter((k) => k.kind !== 'waitsFor'), ...after, ...waits] }
+}
+
+test('every arrow head has a straight piece as long as it is, and at a release on the track it stands at the diamond', () => {
+  let [heads, diamonds] = [0, 0]
+  for (const aspect of [1.5, 0.6])
+    for (let n = 2; n <= 40; n += 2)
+      for (const work of [1, 3, 6]) {
+        const { cards, links } = crowded(n, work, n * 10 + work)
+        const l = place(cards, links, emptyMemory(), aspect, true)
+        const what = `${n} issues, ${work} at work, aspect ${aspect}`
+        const head = measures(l.tall).head * (box(l, m12).w / 620)
+        for (const x of linesIn(l, links, m12.id)) {
+          const [[ax, ay], [bx, by]] = x.points.slice(-2)
+          if (x.kind !== 'owns') {
+            heads++
+            const long = Math.abs(ax - bx) + Math.abs(ay - by)
+            assert.ok(long >= (x.points.length > 2 ? head : head / 2), `${what}: the last piece of ${x.key} is ${long} long, a head ${head}`)
+          }
+          const to = l.placed.get(x.key.split(' ')[2])
+          if (to.form !== 'track') continue
+          diamonds++
+          near(bx - large.w / 2, to.box.x + to.box.w / 2, 0.3)
+          assert.equal(ax, bx, `${what}: ${x.key} comes along the track`)
+        }
+      }
+  assert.ok(heads > 1500 && diamonds > 100, `${heads} heads, ${diamonds} diamonds`)
+})
+
+test('on the track two releases after the same issue have an arrow each only where another stands between them', () => {
+  const { cards, links, issues, releases } = mixed(20, 2, 1, 4)
+  const after = [3, 3, 4, 3]
+  releases.forEach((r, i) => (r.releaseInfo.afterIssue = after[i]))
+  const all = [...links.filter((k) => !k.from.includes('/r') || k.kind !== 'waitsFor'), ...releases.map((r, i) => link(r, issues[after[i] - 1], 'waitsFor'))]
+  const arrows = (aspect) => {
+    const l = place(cards, all, emptyMemory(), aspect, true)
+    return [new Set(releases.map((r) => l.placed.get(r.id).form)), l.arrows.filter(([, b]) => b.includes('/r')).map((a) => a.map((id) => id.split('/').at(-1)).join(' '))]
+  }
+  assert.deepEqual(arrows(0.6), [new Set(['track']), ['i3 r1', 'i3 r4', 'i4 r3']])
+  // Beside a tile they stand apart, and one follows the other.
+  assert.deepEqual(arrows(1.5)[1], ['i3 r1', 'r1 r2', 'r2 r4', 'i4 r3'])
+})
+
+test('the search for the lines of a milestone has a limit of steps: what it found so far counts, and it is the same each time', () => {
+  const { cards, links } = crowded(40, 12, 5)
+  const l = place(cards, links, emptyMemory(), 0.6, true)
+  const jobs = [...links.filter((k) => k.kind === 'on'), ...l.arrows.map(([from, to]) => ({ from, to, kind: 'waitsFor' }))]
+  const search = (left) => {
+    const effort = { left }
+    const { ways, without } = waysOf(l, jobs, effort)
+    assert.deepEqual([...ways, ...without].map(keyOf).sort(), jobs.map(keyOf).sort(), 'every one is found or named')
+    // Each search that begins without a step left ends with its first one.
+    assert.ok(effort.left > -10 * jobs.length, `${-effort.left} steps too many of ${left}`)
+    const k = box(l, m12).w / 620
+    assert.deepEqual(close(ways.map((w) => ({ ...w, key: keyOf(w) })), measures(true).apart * k - 1, measures(true).head * k), [], `${left} steps`)
+    return { ways, without: without.length }
+  }
+  // More steps never find less: a round that ends early does not count.
+  const steps = [1, 1000, 4000, 8000, 16_000, 24_000, 32_000, 40_000, most]
+  const all = steps.map(search)
+  all.forEach((x, i) => assert.ok(!i || x.without <= all[i - 1].without, all.map((y) => y.without).join()))
+  assert.ok(all[0].without > all[2].without && all[2].without > all.at(-1).without, all.map((x) => x.without).join())
+  assert.ok(all[0].ways.length > 0, 'the straight ones take no step')
+  assert.deepEqual(search(4000), all[2])
+})
+
+test('a card says in its name what it comes after when the arrow finds no way, also at work, asking or merged', () => {
+  let lost = 0
+  const states = new Set()
+  for (let seed = 1; seed <= 12; seed++) {
+    const { cards, links } = crowded(40, 12, seed)
+    const l = place(cards, links, emptyMemory(), 0.6, true)
+    const drawn = new Set(linesIn(l, links).map((x) => x.key))
+    const card = (id) => l.placed.get(id).card
+    const known = lostOf(links, l)
+    for (const [from, to] of l.arrows) {
+      if (drawn.has(`waitsFor ${from} ${to}`)) continue
+      lost++
+      states.add(card(to).state)
+      assert.match(comesAfter(card(to), describe(card(to), now), (known.get(to) ?? []).map(card)), new RegExp(`After .*#${card(from).iid}(,|$)`), `${from} ${to}`)
+    }
+  }
+  assert.ok(lost > 5 && states.has('running'), `${lost} arrows, ${[...states]}`)
+  // With what it says anyway, each once.
+  const says = (extra, state, ...before) => {
+    const c = { ...issue('shop', 12, 9, extra), state }
+    return comesAfter(c, describe(c, now), before)
+  }
+  const [one, two] = [issue('shop', 12, 1), issue('shop', 12, 2)]
+  assert.equal(says({ waitsFor: [2] }, 'waiting', one, two), 'After #2, #1')
+  assert.equal(says({ waitsFor: [2], hold: 'CI failed' }, 'waiting', two), 'Held: CI failed, After #2')
+  assert.equal(says({ state: 'merged' }, 'done', one, two), 'After #1, #2')
+  assert.equal(says({ state: 'merged' }, 'done'), '')
 })
 
 test('an issue whose arrow is left out says in words what it waits for', () => {

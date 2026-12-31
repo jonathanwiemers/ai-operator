@@ -190,7 +190,31 @@ test('on a phone a merge request without an agent says whose it is, and its line
   await covers(page, `${m14}/i1402/mr1802`)
   await still(page, `${m14}/i1402/mr1802`)
   await expect(own).toHaveCount(1)
-  await expect(two!.merge.locator('article')).toContainText('Of #1402')
+  // Once: with room for its links the foot has the way to that issue.
+  const said = two!.merge.locator('article')
+  await expect(said).toContainText(/Belongs to\s*#1402/)
+  expect((await said.innerText()).match(/#1402/g)).toHaveLength(1)
+})
+
+test('an issue at work says in the name of its link what it comes after when the arrow finds no way', async ({ page, baseURL }) => {
+  // Twelve at once, and each comes after three before it: more arrows than fit.
+  const { cards } = busyMap(1)
+  const [work, run] = [cards.find((c) => c.kind === 'issue' && c.state === 'running')!, cards.find((c) => c.kind === 'agent')!]
+  const id = (n: number) => `${m14}/i${n}`
+  const all = Array.from({ length: 12 }, (_, i) => i + 1)
+  const s: MapSnapshot = {
+    problems: [],
+    cards: [cards[0]!, { ...cards[1]!, milestoneInfo: { state: 'running', merged: 0, total: 12 } }, ...all.flatMap((n) => [{ ...work, id: id(n), iid: n, title: `Issue ${n}`, issueInfo: { ...work.issueInfo!, position: n } }, { ...run, id: `${id(n)}/agent`, iid: n }])],
+    links: [{ from: 'team-a/shop', to: m14, kind: 'owns' }, ...all.map((n) => ({ from: `${id(n)}/agent`, to: id(n), kind: 'on' as const })), ...all.flatMap((n) => [3, 4, 5].filter((by) => n > by).map((by) => ({ from: id(n), to: id(n - by), kind: 'waitsFor' as const })))],
+  }
+  await open(page, baseURL, `/map?at=${m14}`, phone, s)
+  await covers(page, m14)
+  await still(page, m14)
+  const drawn = await page.locator('[data-map-line=waitsFor]').count()
+  const names = await page.locator(`[data-map-card^="${m14}/i"] [data-map-link]`).evaluateAll((links) => links.map((a) => a.getAttribute('aria-label')!))
+  const told = names.flatMap((n) => n.match(/, After (#.*)$/)?.[1]!.split(', ') ?? [])
+  expect(told.length).toBeGreaterThan(0)
+  expect(drawn + told.length).toBe(24)
 })
 
 test('a tile says what its issue waits for, all of it, and why it is held', async ({ page, baseURL }) => {
