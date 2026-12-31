@@ -1,11 +1,13 @@
 # The live map
 
 The live map shows everything that runs right now, across all your projects,
-on one page. You zoom in to see more. Open *Map* in the rail, or go to `/map`.
+on one page. You zoom in to see more, until a card
+[opens as a page](#read-a-card-as-a-page). Open *Map* in the rail, or go to `/map`.
 
 You also [act on it](#act-on-the-map): answer what needs you, and write to the
 [pilot](../concepts/glossary.md#pilot) or agent that works on a card. For
-everything else a card leads to its page with *Open page*.
+everything else a card's page links to the page of the milestone, issue or plan
+on the Desk.
 
 ![The live map: a project, its running milestone with its issues, and an agent, a merge request and a pipeline beside it](../assets/screenshots/map.webp)
 
@@ -28,7 +30,7 @@ the panel. A card too small for text is only its outline.
 | Tile with a number and a title | an issue |
 | Low tile of one line | an issue among many: a merged one, or one for later |
 | Tile with a diamond | a release, at the issue it comes after: its version or its number, and its state. While that does not fit, it is only the diamond, on the same spot |
-| Small white card with a plate | a merge request; its plate and its edge have the colour of its pipeline |
+| Small light card with a plate | a merge request; its plate and its edge have the colour of its pipeline |
 | Circle with a robot | an agent at work |
 | Small ring | a pipeline, called *CI* |
 | Dashed sheet | a plan that is no milestone yet |
@@ -68,8 +70,9 @@ the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
 
 The name in a tile gets larger as you zoom in, and what it needs or waits for
 takes the lines below it. A tile is filled with its colour. A card with more to
-read is white and has the colour at its edge and in its outline at the top left.
-Milestones, plans and merge requests are white at every size.
+read has a light tint of that colour, and the colour itself at its edge and in
+its outline at the top left. Milestones, plans and merge requests are light at
+every size.
 
 A small orange dot at the corner of a milestone marks something in it that
 needs you.
@@ -86,8 +89,9 @@ The lines say how cards belong together:
 | Thin, with a dot | the merge request belongs to the issue, or to the agent at work on it |
 | Thin, with a tip | the issue or release at the tip comes after the other; green when the one at the tip is merged or released |
 
-Only the two purple lines with a tip move. When your system asks for less motion they stand
-still and keep their dots and dashes.
+Only the two purple lines with a tip move, and on the page of an issue at work
+the ring of its current step. When your system asks for less motion they stand
+still.
 
 For the card you point at, more lines show: the milestone it comes after, and a
 change across projects. The lines of that card are darker.
@@ -102,6 +106,7 @@ On a phone a merge request without an agent says in words whose it is, such as
 | Zoom | scroll, or pinch | `+` and `-` | pinch |
 | Move | drag, or scroll sideways | arrow keys go to the next card | drag |
 | Go into a card | click it | `Enter` | tap it |
+| Open its page | click it again, or *Open* | `+` or `Enter` again | tap it again, or *Open* |
 | Go one level out | click beside it | `Esc` | tap beside it |
 | See everything | *Whole map* | `0` | *Whole map* |
 
@@ -137,10 +142,52 @@ where it is and changes its colour. Four things can shift cards:
 While you look at one issue, or write in the panel, everything in its milestone stays where it is and
 only words and colours change. The new places come when you leave it. A
 milestone that grows while you look at it gets longer, and the map does not
-move: drag to see the rest, or click the milestone again to fit it. When the
+move: drag to see the rest, or click the milestone again to fit it. A click also
+brings back a card you dragged away, before the next one opens its page. When the
 card you look at goes and nothing else is in the window, the map moves to the
 card it belonged to. While you look at no card, a map that grows is fitted to
 the window again.
+
+## Read a card as a page
+
+A card grows until it fills the window, or is as wide as one reads. There it
+stops. Scroll or pinch once more, click it, or click *Open*, and it opens as a
+page over the map. A single long zoom never opens a page.
+
+*Back to the map*, `Esc`, your browser's Back and a pinch bring you back to
+where you were on the map. From one page you can go on to another, and then each
+of them takes you back one page.
+
+| Card | Its page |
+|---|---|
+| Milestone, loose issues | *At work now*, *Comes after that* and *Already done*, with what each issue is for or what it changed, its version and its cost |
+| Issue | its five steps: Write, Review, CI, Merge and Release |
+| Agent, merge request or pipeline of an issue | the page of that issue |
+| Release | the page of its milestone |
+| Plan | its open questions and its drafts |
+
+A project and the other agents have no page here.
+
+On the page of an issue the step it is at is open. Click *More* to read
+another one:
+
+- **Write**: what the issue changes and why. Until the merge that is what the
+  agent wrote about its own work.
+- **Review**: each round and what the reviewers found. *Not reported again* means
+  that the last full round did not name it any more, not that it is fixed.
+- **CI**: the failed jobs and the pipeline.
+- **Merge**: the merge request, and those in other projects.
+- **Release**: the version it is in, or the release it waits for.
+
+Beside the steps stand the goal, when the issue counts as done, what it waits for
+and its cost. *Not known* says that nothing was stored about a step, for example
+for an issue that ran before your Desk kept its reviews. What an issue does not
+have is left out. The command an agent runs shows only if you may read
+[transcripts](desk.md#who-sees-what).
+
+You answer and write in [the panel](#act-on-the-map), which opens beside the page.
+A page has its own address: copy it to send someone there. When the card goes
+while you read, the page stays until you leave it.
 
 ## Act on the map
 

@@ -3551,7 +3551,7 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
 - `MapSeal`: the outline of a kind of card in the colour of its state, with the
   mark in it. The parent gives its height.
 - `MapHead` (seal, number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
-  (*Open page*, *GitLab*, and *Talk* where the card is wide enough), and
+  (*Open*, or *Open page* for a card without a page here, *GitLab*, and *Talk* where the card is wide enough), and
   `MapMark`, the sign of a state. A state word that does not fit whole is left
   out and its sign stays. Where a shorter word says the same, `fitting` in
   `face.ts` picks the longest one that fits.
@@ -3570,19 +3570,40 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   for `Tab` and hidden from screen readers, since the tile is both.
 
 **Colours.** `stateLook` in `face.ts` is the one table of colours, by the mark
-of a state (`CardText.mark`): `--fill`, `--ink`, `--edge` and `--word`. An
-element with one of its classes, and what is in it, takes its colours from these
-four. A tile is one up to `closeUp`, which is the closest step or the card in
-view, and then a card on white with the colour at its edge and in its seal, so
+of a state (`CardText.mark`): `--fill`, `--ink`, `--edge`, `--word` and `--paper`.
+An element with one of its classes, and what is in it, takes its colours from these
+five. A tile is one up to `closeUp`, which is the closest step or the card in
+view, and then a card on a light tint with the colour at its edge and in its seal, so
 purple never fills what one reads. A tile says in its last line what happens,
 what it needs (`asksFor`: the reason when the need has the issue's own title),
 what it waits for or why it is held (`waitsFor`). The name of its link has the
-last two at every size. Milestones, plans and merge requests are white at every
+last two at every size. Milestones, plans and merge requests are paper at every
 size. On a tile `--word` is the tile's own text colour, and on orange `--text-2`
 too, so coloured and grey texts of shared parts are readable there without a
 prop. `test/contrast.test.mjs` reads the table and checks its pairs, and an axe
 check walks over every kind of card in orange, purple and green at the small
 steps, light and dark.
+
+**The pages.** `?at=<card>&page=1` lays the page of a card over the map.
+`pages.ts` says which card has which page, what is a new push of the wheel, and
+which issues a milestone's page lists where. `steps.ts` is the five steps of an
+issue and what each says. `MapPage.vue` is the band on top and loads with the
+first zoom; `MapPageMilestone`, `MapPageIssue` and `MapPagePlan` are what is in
+it, and load the milestone, the task or the plan. States, titles and the command
+come from the map, so they are live; the command is only in it for who may read
+transcripts.
+
+- The page lies in the flow of the Desk's page, which scrolls it. The map stays
+  mounted behind it, `inert`, invisible once the page has grown, and with the size
+  it had, so its camera does not move. `Map.vue` keeps the card it is on in
+  `mapAsked`.
+- `MapCanvas` stops at the size one flies to (`bounded`). `ended` says that the
+  window is there, and then a new push, a pinch, `+` or a click emits `enter`. The
+  rest of a push that opened or closed a page is spent (`spend`).
+- `history.state.mapPage` says whether a page was opened from the map or from
+  another page. Without it, as in a link, *Back to the map* replaces the address.
+- The page grows out of its card by a `clip-path` that the Web Animations API
+  runs, which the CSP allows, and not at all with reduced motion.
 
 **The bar of a milestone.** Its merged, running, stuck and *needs you* parts
 have 3:1 on the paper (`test/contrast.test.mjs`). The part that waits is the
@@ -3632,11 +3653,12 @@ drops some. The goal on a laptop is 20 ms. That one is measured by hand: the
 combined look has medians of 16.7 ms with 400 cards, also with 27 issues at work
 and with the CPU slowed down four times, as the look before it.
 
-**What moves.** Two lines, by CSS alone (`moving` in `MapCanvas`): the dots from
+**What moves.** On the map two lines, by CSS alone (`moving` in `MapCanvas`): the dots from
 an agent to its issue, and the dashes into an issue at work. The dots between a
 merge request and its pipeline stand still. Each changes only
 its dash offset, so nothing is laid out. With reduced motion they stand still
-and keep their dashes and their colour. Nothing else on the map runs by itself.
+and keep their dashes and their colour. On the page of an issue at work the ring
+of its step breathes (`map-breathe`). Nothing else on the map runs by itself.
 
 **A card is as high as its paper.** `places.ts` gives a card a box,
 `MapPaper` measures itself, and `MapCanvas` draws the card at the lower of the

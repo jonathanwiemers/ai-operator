@@ -81,7 +81,7 @@ Colour means state and nothing else. In the order of urgency:
   other state both have the mark.
 - **A solid colour fills tiles, not what one reads.** Milestones, merge requests
   and plans are paper at every size, and so is every card close up. Paper has an
-  edge in the colour of its state.
+  edge in the colour of its state and a light tint of it, so no card is white.
 - **One orange.** As a word on paper it is `--map-needs-fg`, which has the
   contrast text needs. The amber badge of the other pages is not used on a card.
 - **The words are those of the other pages** (`workState.ts`): projects, issues
@@ -89,7 +89,7 @@ Colour means state and nothing else. In the order of urgency:
   *CI* everywhere, and its result on a merge request a short sentence: *CI runs*,
   *CI passed*, *CI failed*.
 
-`stateLook` in `web/src/map/face.ts` gives each mark four colours, and
+`stateLook` in `web/src/map/face.ts` gives each mark five colours, and
 everything that is drawn takes them from there:
 
 | Variable | What for |
@@ -98,6 +98,7 @@ everything that is drawn takes them from there:
 | `--ink` | text and marks on that area |
 | `--edge` | the edge of paper |
 | `--word` | the state's word and mark on paper |
+| `--paper` | the tint of paper |
 
 Text has 4.5:1 and marks, seals and lines 3:1 on the canvas, on paper and on a
 button at rest, in light and dark. `web/test/contrast.test.mjs` reads the table
@@ -124,7 +125,7 @@ colour.
 
 - An arrow head on a line that stands still always means order. The one of an
   agent points at what it works on.
-- Two lines move, and no others.
+- Two lines move, and no others. On a page the ring of the step at work moves too.
 - A line takes the gaps between the cards and never runs behind one it does not
   belong to.
 
@@ -147,11 +148,26 @@ The width of a card on the screen decides what it says (`stepOf` in
 2. which one: its number,
 3. its name, then what happens now or what it waits for,
 4. how long, and what happened before,
-5. facts, and ways to other cards.
+5. facts, and ways to other cards,
+6. a page over the map (`MapPage.vue`), with all of it.
 
 Text is not scaled with the zoom. In a tile the name takes the largest of the
 map's sizes at which all of it fits, and the note the lines still free
 (`tileText` in `face.ts`). Beyond that, more room means that a card says more.
+A card stops growing at the size one flies to, since it has no more to say there.
+
+## Pages
+
+- The band on top is filled with the colour of the state, and stays while one
+  scrolls. The page below it is paper.
+- What one reads is at most 800 px wide. Facts stand beside it from 1060 px of
+  free width, else below.
+- An issue is one track of five steps: a green circle with a check is behind it,
+  the filled one is where it is, a dashed one is still to come.
+- In a milestone what is at work is filled, what comes next is dashed, what is
+  done is a plain card.
+- A fact that is not stored is left out. Only a step says *Not known*, since its
+  place in the track would else say that nothing happened.
 
 ## Shape and space
 

@@ -706,7 +706,8 @@ start from.
 
 **The stop.** A card stops growing when it is as large as one flies to it. For a
 milestone that is the size at which it fits the window; over one of its cards the
-zoom goes on to that card.
+zoom goes on to that card. After a drag, or when the card grew out of the window,
+a click fits it first.
 
 **Into a page.** With the card at its stop, a page opens by:
 
@@ -781,7 +782,7 @@ goals, versions and costs, the plan. The stream carries none of it.
 behind it, fixed and `inert`. So nothing scrolls inside something else.
 
 **Layout.** Text is at most 800 px wide, with a column of 270 px beside it from
-1100 px of free width, else below. On a phone the page starts under the top bar.
+1060 px of free width, else below. On a phone the page starts under the top bar.
 
 **In CI.** `WorkState` keeps its shape: `waiting` with the wait `ci`. The word and
 the colour come from `workState.ts`, so every page has them. The map's card is
@@ -804,8 +805,9 @@ Tests, L1:
   open; the panel beside a page with a draft; axe in light and dark.
 - Live data at 1440 and 375 px, without triggering anything.
 
-Files: new `web/src/map/MapPage.vue` with a part per kind, `steps.ts`,
-`pages.ts`; `camera.ts`, `MapCanvas.vue`, `Map.vue`, `face.ts`, `describe.ts`,
+Files: new `web/src/map/MapPage.vue` with `MapPageLayout`, `MapPageRow` and a part
+per kind (`MapPageMilestone`, `MapPageIssue`, `MapPagePlan`), `MapControls.vue`,
+`steps.ts`, `pages.ts`; `MapCanvas.vue`, `Map.vue`, `face.ts`, `describe.ts`,
 `style.css`, `workState.ts`; `internal/ui/map.go`; the guide, the design system,
 [One state everywhere](desk-one-state.spec.md).
 
