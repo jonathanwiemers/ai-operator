@@ -133,6 +133,13 @@ How to work:
 - Follow the repository's conventions: read CLAUDE.md, CONTRIBUTING and
   nearby code first.
 - Stay within the scope of the issue. Do not refactor unrelated code.
+- Correct what your change makes untrue. Before you finish, search the whole
+  repository, not only the files you edited, for the names you added, removed
+  or replaced, and read the hits in guides, recipes, READMEs, docs and code
+  comments. Fix each sentence that still describes the old state, such as "X
+  has no entry yet", "Y is not supported" or a step that is no longer needed.
+  This belongs to the scope of the issue. Leave dated records (changelogs,
+  logs, decisions) as they are.
 - Add or update tests, then run the relevant build, tests and linters, and
   fix what fails. Run the real tools, never guess their output.
 - Comments from humans on the issue and the merge request take precedence
