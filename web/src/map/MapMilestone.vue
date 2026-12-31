@@ -26,7 +26,7 @@ const needs = computed(() => props.card.needs ?? [])
 const links = computed(() => props.step > (holds.value && props.head! < 0.2 ? 3 : 2))
 // meta: its state and its links have a row of their own below its title. A low
 // milestone has the sign alone.
-const meta = computed(() => rows.value > 1 && (props.alone || !holds.value || props.head! > 0.2 || top.value.h >= 68))
+const meta = computed(() => rows.value > 1 && fits.value.meta)
 // ref: its number stands before its title.
 const ref = computed(() => rows.value > 1 && props.room.w > 400 && !!props.text.ref)
 // fits is what there is room for: rows of text, lines of the title, the facts
@@ -37,21 +37,26 @@ const ref = computed(() => rows.value > 1 && props.room.w > 400 && !!props.text.
 const fits = computed(() => {
   // Its name comes first, before its bar.
   const rows = Math.max(1, lines(top.value, holds.value ? 10 : 14))
-  if (props.alone) return { rows: Math.min(rows, 4), titled: Math.min(3, Math.max(1, rows - 1)), more: false, beside: true }
-  // In a low one the links have no row of their own.
-  if (!holds.value || props.head! < 0.2) return { rows, titled: !holds.value && props.room.whole ? 3 : 1, more: true, beside: rows < 2 || top.value.h < 54 }
+  if (props.alone) return { rows: Math.min(rows, 4), titled: Math.min(3, Math.max(1, rows - 1)), more: false, beside: true, meta: true }
+  if (!holds.value) return { rows, titled: props.room.whole ? 3 : 1, more: true, beside: rows < 2, meta: true }
   // In rem, as in the template: the edge, the gaps and the bar, a row, a button,
   // a line of the title.
   const unit = rem()
   const [h, gap] = [top.value.h / unit, rows > 4 ? 0.25 : 0.125]
   const [edge, button, line] = [(rows > 4 ? 1 : 0.625) + gap * 2, Math.max(1.5, 24 / unit), props.step > 3 ? 1.35 : 1.22]
+  if (props.head! < 0.2) {
+    // In a low one the links have no row of their own, nor in a lower one its
+    // state.
+    const meta = h >= 4.25 && h - edge - line >= (links.value ? button : 0.975)
+    return { rows, titled: 1, more: h - edge - line - button >= gap + 1.1, beside: !meta, meta }
+  }
   const left = h - edge - (links.value ? button : 0.975) - line
   if (rows > 1 && left >= 0) {
     const asks = rows > 5 && needs.value.length ? gap + button : 0
     const titled = left - asks >= line ? 2 : 1
-    return { rows, titled, more: left - (titled - 1) * line >= (asks || gap + 1.1), beside: false }
+    return { rows, titled, more: left - (titled - 1) * line >= (asks || gap + 1.1), beside: false, meta: true }
   }
-  return { rows: rows > 1 && h - edge - 0.975 - button >= 0 ? rows : Math.min(rows, 1), titled: 1, more: false, beside: true }
+  return { rows: rows > 1 && h - edge - 0.975 - button >= 0 ? rows : Math.min(rows, 1), titled: 1, more: false, beside: true, meta: true }
 })
 const rows = computed(() => fits.value.rows)
 // spare is what a single row leaves for the edges and the bar. snug: little.
@@ -75,7 +80,7 @@ const colour: Record<Mark, string> = { done: 'bg-(--map-done)', run: 'bg-(--map-
     <div v-if="meta" class="flex min-w-0 items-center gap-2">
       <MapHead :face="{ card, text: ref ? { ...text, ref: '', kind: '' } : text, step }"><span v-if="alone && counted" class="font-mono text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
     </div>
-    <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :needs="needs" :most="3" class="flex-nowrap!" /></div>
+    <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :card="card" :needs="needs" :most="3" class="flex-nowrap!" /></div>
     <span v-else-if="more && fits.more && rows > (holds ? 4 : 2)" class="truncate text-map text-(--text-2)">{{ more }}</span>
     <div v-if="bar?.length && spare >= 8" :class="alone ? 'my-1' : 'my-auto'" class="flex h-1 shrink-0 gap-[3px]" data-map-bar aria-hidden="true">
       <span v-for="(s, i) in bar" :key="i" class="min-w-px rounded-full" :class="colour[s.mark]" :style="{ flexGrow: s.n, flexBasis: 0 }" :data-mark="s.mark" />

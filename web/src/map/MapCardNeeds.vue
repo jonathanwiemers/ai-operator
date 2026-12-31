@@ -3,17 +3,17 @@
 // the panel where one answers (MapCanvas). A long question is cut with an
 // ellipsis; a screen reader hears all of it.
 import UButton from '@nuxt/ui/components/Button.vue'
-import type { InboxItem } from '../generated/views'
-import { inboxReason } from '../inboxRoute'
+import type { InboxItem, MapCard } from '../generated/views'
+import { asksFor } from './describe'
 
 // most is how many there is room for.
-defineProps<{ needs: InboxItem[]; most: number }>()
+defineProps<{ card: MapCard; needs: InboxItem[]; most: number }>()
 </script>
 
 <template>
   <ul v-if="most > 0" class="m-0 flex list-none flex-wrap gap-1.5 p-0">
     <li v-for="n in needs.slice(0, most)" :key="n.key" class="flex min-w-0 max-w-full">
-      <UButton size="xs" color="warning" variant="solid" icon="i-lucide-hand" :label="n.title || inboxReason(n) || 'Needs you'" class="pointer-events-auto min-h-6 min-w-0 max-w-80 bg-(--accent-2) text-(--on-accent-2) hover:bg-(--accent-2) max-tablet:max-w-64" :ui="{ label: 'truncate' }" :data-map-need-button="n.key" />
+      <UButton size="xs" color="warning" variant="solid" icon="i-lucide-hand" :label="asksFor(n, card) || 'Needs you'" class="pointer-events-auto min-h-6 min-w-0 max-w-80 bg-(--accent-2) text-(--on-accent-2) hover:bg-(--accent-2) max-tablet:max-w-64" :ui="{ label: 'truncate' }" :data-map-need-button="n.key" />
     </li>
   </ul>
 </template>

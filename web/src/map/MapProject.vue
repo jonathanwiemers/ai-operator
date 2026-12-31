@@ -26,7 +26,7 @@ const word = computed(() => {
 <template>
   <MapPaper v-if="closeUp(props)" :id="card.id" :room="room" class="gap-y-2 py-3 ps-4 pe-3">
     <template #header><MapHead :face="{ card, text, step }" :links="room" /></template>
-    <MapCardNeeds v-if="needs.length" :needs="needs" :most="needsIn(room)" />
+    <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" />
     <span class="truncate font-medium" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="truncate text-map text-(--text-2)">{{ text.line }}</span>
     <template #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>
