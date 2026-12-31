@@ -633,6 +633,215 @@ needs a GitLab call, a permission or a new agent call.
 - A merged issue's tile is half empty. What it says there is shown to the owner
   as a picture before it is built.
 
+### The living map
+
+With the design system released, the owner looked at the live map again
+(2026-12-31): it was "still a bit unclear", "too white" when one zooms in, and
+running work should show "some movement" and "also ci etc.". A complete example,
+[Living map example](https://claude.ai/artifact/6HnB9GDjrdcb2J4gvWGddH) (private
+to the owner), was built and changed until the owner said: "oh that's nice. lets
+incorporate also the data from the other session and implement it". The example
+is the picture this section describes. It changes the look, not what the map is
+for: the steps, the lines, the panel, the list and the keyboard stay.
+
+**Problem.**
+
+- A card one zooms into gets larger, but its text does not. So it turns into a
+  white sheet with a few lines, and there is nowhere to go from there but the
+  other pages of the Desk.
+- An issue at work is spread over four cards: the issue, its agent, its merge
+  request and its pipeline. None says how far it is.
+- CI is one circle. Which job runs, and what is still to come, is on GitLab.
+- An issue whose pipeline runs is grey and *Waiting*, though it moves.
+
+**Goal.** Far away one sees what moves and what is stuck. Close by one sees how
+far an issue is. At the end of the zoom stands a page one can read, on the map.
+
+**Decisions.** The first four change earlier ones. They were named to the owner
+one by one before the go-ahead.
+
+16. **Finished jobs show too**, and the jobs of a release's own build. Part C had
+    only running ones.
+17. **An issue whose pipeline runs is *running*, not *waiting*.** It is purple on
+    the whole Desk, with the word *In CI*. This changes Decision 2 of
+    [One state everywhere](desk-one-state.spec.md). A pause, a hold, a limit and
+    a missing slot stay grey.
+18. **An issue at work is one large card with five steps**: Write, Review, CI,
+    Merge, Release. It takes in its agent, its merge request and its pipeline,
+    which are no cards of their own then. An address of one of them leads to the
+    issue.
+19. **The zoom ends in a page.** A card grows until it fills the window, and stops.
+    One more push opens it as a page over the map. The page takes the place of
+    *Open page* on the map only. The Desk's other pages stay as they are, and
+    the page links to them.
+20. **What runs moves, what is stuck stands still.** Movement was two lines. Now
+    everything that runs now may move, by CSS alone: a line, the ring of an
+    agent, the stripes of a running part. Nothing else does, and with reduced
+    motion nothing at all.
+21. **No card is white close up.** Paper has a light tint of its state's colour.
+    A tile's solid colour stays for what is far away.
+22. **The panel stays the one place that acts** (decision 11). In the example one
+    answers and writes on the page itself. Here the page has the buttons, and
+    they open the panel beside it, so nothing can be answered twice and a draft
+    is kept as before.
+
+**Releases.** One merge request each, in this order. Each is finished before the
+next one is merged.
+
+| | Release | Why it stands alone |
+|---|---|---|
+| L1 | [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), the tint, and *In CI* | Uses what is stored already, with the facts of 2A2a. Changes no place of a card |
+| L2 | [The large card of an issue at work](#l2-the-large-card) | Changes where cards stand |
+| L3 | [CI jobs](#l3-ci-jobs) | Takes the place of part C. New webhook events, new stored data, a review of its own |
+| L4 | Plans and the live transcript, as in [part B](#b-plan-on-the-map), on the page of a plan and of an issue | Writes to a plan |
+
+L1 comes first since it answers what bothered the owner, and since the facts of
+2A2a have room there. The visible part of 2A2 is L1 and L2.
+
+L1 is built by hand. L2, L3 and L4 become milestones that ai-operator builds, one
+each, created once L1 is released (owner, 2026-12-31). This section is what they
+start from.
+
+#### L1. Pages at the end of the zoom
+
+**The stop.** A card stops growing when it is as large as one flies to it. For a
+milestone that is the size at which it fits the window; over one of its cards the
+zoom goes on to that card.
+
+**Into a page.** With the card at its stop, a page opens by:
+
+- a new push of the wheel or the trackpad. A push is new after 160 ms without
+  one, so the end of a fast zoom never opens a page,
+- a new pinch,
+- `+`, or `Enter` on the card,
+- a click on the card one looks at,
+- the button *Open* on the card, which always works.
+
+The page grows out of the card in 420 ms, without motion at once.
+
+**Out of it.** `Esc`, *Back to the map*, the browser's Back, a pinch out. One goes
+back to the same view of the map, and the focus to the card. One pinch closes one
+page. On a page the wheel scrolls.
+
+**Address.** `?at=<card>&page=1`. It opens the page directly, and Back works. A
+card that is gone leads to the closest one around it, as on the map, without a
+page. A page whose card goes while one reads stays until one leaves it.
+
+**Which cards have one.**
+
+| Card | Its page |
+|---|---|
+| Milestone, loose issues | what is at work, what comes next, what is done |
+| Issue | its five steps |
+| Agent, merge request, pipeline of an issue | the page of that issue |
+| Release | the page of its milestone |
+| Plan | its open questions and its drafts |
+| Project, other agents | none: they stop, and their links stay |
+
+**A milestone's page.** At the top its name, its state and its bar. Then:
+
+1. *At work now*: each issue with its state and its line. What needs the owner or
+   failed comes first.
+2. *Comes after that*, in the order of the build, dashed, with what each waits
+   for.
+3. *Already done*, newest first: the title, what changed (`change.what`, else the
+   goal), its merge request, its version, its cost. 10 of them, *Show older*.
+4. Beside it: the project, progress, cost, releases, and why it is paused.
+
+**An issue's page.** The five steps, one below the other. The current one is
+open, the others say one line and open with *More*.
+
+| Step | Its line | Opened |
+|---|---|---|
+| Write | who writes and for how long, or how many runs it took | what it changes and why, "written by the agent" before the merge; the step it is at; the command, only with the `transcript` grant |
+| Review | the last round and what it found | every round with its findings. One that a later round does not have says *not reported again* |
+| CI | what CI says | the failed jobs, the pipeline on GitLab |
+| Merge | open, ready or when it was merged | the merge request, and those in other projects |
+| Release | the version, or which release it waits for | why the release is there |
+
+Beside them: the goal, *Done when* with the acceptance points and how many more
+there are, what it waits for (open issues only), cost, and its milestone.
+
+- The step that is current comes from what is stored, in this order: released,
+  merged, CI, review, write. A failed or held issue stops at the step it was at,
+  in the colour of its state.
+- The review step is *not known* for an issue that ran before 2A2a. It never says
+  *clean* without a round that found nothing with no reviewer failed.
+- Every fact may be missing, and then its row is left out. Without a goal the page
+  starts with the steps.
+- A finding belongs to a round by run and number.
+
+**A plan's page.** Its open questions with *Answer*, which opens the panel, and
+each draft with its text. *Create* stays on the plan's own page until L4.
+
+**The data** loads when the page opens: the task for an issue, the milestone for
+goals, versions and costs, the plan. The stream carries none of it.
+
+**One scroller.** The page lies in the flow of the Desk's page, and the map stays
+behind it, fixed and `inert`. So nothing scrolls inside something else.
+
+**Layout.** Text is at most 800 px wide, with a column of 270 px beside it from
+1100 px of free width, else below. On a phone the page starts under the top bar.
+
+**In CI.** `WorkState` keeps its shape: `waiting` with the wait `ci`. The word and
+the colour come from `workState.ts`, so every page has them. The map's card is
+`running` then.
+
+**The tint.** Each state has a fifth colour, `--paper`: the edge's hue, pale. Text
+on it keeps 4.5:1. Milestones, plans, merge requests and every card close up use
+it.
+
+Tests, L1:
+
+- Node: which step is current for every state, with every fact missing; what a
+  round says, an older run's findings included; which card has which page; the
+  contrast of every tint.
+- Go: the state of an issue and a milestone in CI on the map.
+- Browser at 375, 768 and 1280 px: every way in and out; a fast zoom that does not
+  open a page; the address, Back and a reload; the focus after closing; the
+  camera unchanged; reduced motion; an issue without any of the new facts; a
+  command that shows only with the grant; a card that goes while its page is
+  open; the panel beside a page with a draft; axe in light and dark.
+- Live data at 1440 and 375 px, without triggering anything.
+
+Files: new `web/src/map/MapPage.vue` with a part per kind, `steps.ts`,
+`pages.ts`; `camera.ts`, `MapCanvas.vue`, `Map.vue`, `face.ts`, `describe.ts`,
+`style.css`, `workState.ts`; `internal/ui/map.go`; the guide, the design system,
+[One state everywhere](desk-one-state.spec.md).
+
+Risks:
+
+- **A page opens by accident.** Only a new push at the stop counts, and leaving it
+  takes one key. If it still happens with a real trackpad, the wheel stops opening
+  pages and the click stays.
+- **Two pages for one issue.** The map's page shows what matters while it is built;
+  runs, logs and costs in detail stay on the issue's page, which it links to.
+
+#### L2. The large card
+
+- An issue at work, one that needs the owner and a failed one stand first in
+  their milestone, each as wide as the milestone, or side by side from two in a
+  wide window. The card has a header in its state's colour, the five steps, one
+  sentence on what happens now, and what the current step says.
+- Its agent, merge request and pipeline are drawn in it. Beside a milestone stands
+  only what belongs to none of its issues, such as its pilot.
+- Merged issues are single lines above it, waiting ones dashed tiles below it.
+- A milestone gets lower as its issues are done.
+- Far away a project shows its issues at work as rows in their colour, idle
+  projects are small outlines.
+
+The details are written here before it is built, with what L1 taught.
+
+#### L3. CI jobs
+
+Part C as approved, with these changes: finished and waiting jobs show too, with
+how long they took; so do the jobs of a release's build; a job that may fail and
+did is grey. The ring of the CI step has a part per job, and the page of an issue
+a bar per job.
+
+The number of stored jobs, 30 a task, and the load of the webhook, measured with
+3 to 7 jobs a pipeline, are measured again first.
+
 ### Decisions for A to C
 
 11. **One panel acts, beside the map.** It belongs to the card in view and has,
@@ -959,3 +1168,12 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-31: The owner approved a [design system](#the-design-system) for the
   types of data on the map and wants it in the repository and built. It goes
   before the new content of the cards.
+- 2026-12-31: The owner saw a full example of the [living map](#the-living-map)
+  and wants it built, with the facts of 2A2a: "lets incorporate also the data from
+  the other session and implement it". Four changes to earlier decisions were named
+  before that (decisions 16 to 19).
+- 2026-12-31: While writing it: pages before the large card, since they answer
+  "too white" and move no card. Answers and messages stay in the panel, which
+  opens beside a page.
+- 2026-12-31: "ok implement and release it. then go ahead and create the
+  ai-operator milestones" (owner): L1 by hand, the rest as milestones.
