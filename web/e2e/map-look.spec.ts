@@ -309,6 +309,73 @@ for (const [size, n] of [[wide, 1403], [{ width: 390, height: 844 }, 1405]] as c
     }
   })
 
+for (const height of [844, 664])
+  test(`two fingers that zoom out below an issue do not open its neighbour@390x${height}`, async ({ page, baseURL }) => {
+    const issue = `${m14}/i1403`
+    await open(page, baseURL, `/map?at=${m14}`, { width: 390, height }, pausedMap())
+    await covers(page, m14)
+    await still(page, m14)
+    // Two fingers go from this far apart to that far, around a point.
+    const pinch = (x: number, y: number, from: number, to: number) =>
+      page.locator('[data-map-canvas]').evaluate(async (canvas, a) => {
+        const finger = (type: string, pointerId: number, dx: number) =>
+          canvas.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary: pointerId === 1, pointerType: 'touch', button: type === 'pointermove' ? -1 : 0, buttons: 1, clientX: a.x + dx, clientY: a.y, bubbles: true }))
+        finger('pointerdown', 1, -a.from)
+        finger('pointerdown', 2, a.from)
+        for (let i = 1; i <= 60; i++) {
+          const by = a.from + ((a.to - a.from) * i) / 60
+          finger('pointermove', 1, -by)
+          finger('pointermove', 2, by)
+          await new Promise((next) => requestAnimationFrame(next))
+        }
+        finger('pointerup', 1, -a.to)
+        finger('pointerup', 2, a.to)
+      }, { x, y, from, to })
+    let r = (await card(page, issue).boundingBox())!
+    await pinch(r.x + r.width / 2, r.y + r.height / 2, 30, 140)
+    await expect.poll(() => at(page)).toBe(issue)
+    await still(page, issue)
+    r = (await card(page, issue).boundingBox())!
+    await pinch(195, Math.min(r.y + r.height + 80, height - 120), 80, 70)
+    // The address waits a moment for the zoom.
+    await page.waitForTimeout(400)
+    expect(at(page)).toBe(issue)
+  })
+
+// notches turns the wheel at a point of the window one by one and gives the cards
+// that came into view, in order.
+async function notches(page: Page, x: number, y: number, by: number, n: number): Promise<string[]> {
+  const seen = [at(page) ?? '']
+  for (let i = 0; i < n; i++) {
+    await page.locator('[data-map-canvas]').evaluate((canvas, e) => canvas.dispatchEvent(new WheelEvent('wheel', { ...e, bubbles: true, cancelable: true })), { deltaY: by, clientX: x, clientY: y })
+    await page.waitForTimeout(300)
+    if ((at(page) ?? '') !== seen.at(-1)) seen.push(at(page) ?? '')
+  }
+  return seen
+}
+
+test('zooming out leads from a release to its milestone, not to an issue', async ({ page, baseURL }) => {
+  const release = `${m14}/r2`
+  await open(page, baseURL, `/map?at=${release}`, wide, pausedMap())
+  await covers(page, release)
+  await still(page, release)
+  const r = (await card(page, release).boundingBox())!
+  const seen = await notches(page, r.x + r.width / 2, Math.max(r.y - r.height * 0.6, 3), 12, 40)
+  expect(seen.filter((id) => id !== release && /\/[ir]\d+$/.test(id)), seen.join(', ')).toEqual([])
+  expect(seen).toContain(m14)
+})
+
+test('on the way to a merge request no issue comes into view', async ({ page, baseURL }) => {
+  const s = busyMap(16)
+  const merge = s.cards.find((c) => c.kind === 'mergeRequest' && c.parent === m14)!.id
+  await open(page, baseURL, '/map', { width: 390, height: 844 }, s)
+  await rested(page)
+  const r = (await card(page, merge).boundingBox())!
+  const seen = await notches(page, r.x + r.width / 2, r.y + r.height / 2, -25, 24)
+  expect(seen.at(-1)).toBe(merge)
+  expect(seen.filter((id) => /\/[ir]\d+$/.test(id))).toEqual([])
+})
+
 test('an issue at work says in the name of its link what it comes after when the arrow finds no way', async ({ page, baseURL }) => {
   // Twelve at once, and each comes after three before it: more arrows than fit.
   const { cards } = busyMap(1)

@@ -291,7 +291,7 @@ function under(x: number, y: number, ok: (r: Box, p: Placed) => boolean): Placed
 // notice finds the card the window is on after a zoom or a drag: the deepest
 // one at the point one zooms at that is most of the size one flies to, or in the
 // middle when one drags or that point is on no such card in a milestone. Zooming
-// out leads from an issue to no other one.
+// out leads from a card in a milestone to no other one of it.
 function notice(point = middle.value, out = false) {
   settled = centring = false
   const v = view.value
@@ -306,8 +306,13 @@ function notice(point = middle.value, out = false) {
   const near = (p: Placed) => s > camTo(p.card.id).s * 0.6 && (!p.inside || p.card.id === looking.value || s > camTo(p.inside).s * 1.1)
   const at = ({ x, y }: { x: number; y: number }) => (whole ? null : (under(x, y, (_, p) => near(p))?.card.id ?? null))
   let id = at(point)
-  if (!id || holds(id)) id = at(middle.value) ?? id
+  // A card at that point that is still too small keeps those in the middle out:
+  // one is on the way to it.
+  const on = id ? null : under(point.x, point.y, () => true)?.card.id
+  if (id ? holds(id) : !on || holds(on)) id = at(middle.value) ?? id
   if (out && !whole && here?.inside && near(here)) id = here.card.id
+  // Nor does it bring one of a milestone into view that was not.
+  else if (out && id && id !== looking.value) id = props.layout.placed.get(id)!.inside ?? id
   // A milestone starts at the top and may end above the middle: it counts as
   // long as half of it, or half a window of it, shows.
   if (!whole && !id && here && holds(here.card.id) && near(here)) {
@@ -469,7 +474,8 @@ function onMove(e: PointerEvent) {
   if (spread) stir()
   if (spread) cam.value = zoomAt(cam.value, view.value, x, y, bounded((cam.value.s * d) / spread, x, y))
   moved = 99
-  move(dx / 2, dy / 2, { x, y }, d < spread)
+  // The first move of two fingers says nothing about in or out yet.
+  move(dx / 2, dy / 2, { x, y }, !spread || d < spread)
   spread = d
 }
 function onUp(e: PointerEvent) {
@@ -647,8 +653,9 @@ const shown = computed(() => {
     // still fill it?
     if (resting.value) r = drawn(p, place)
     // scant: a bar, the column or the edge of the window leaves less than a
-    // target of it, or not all of a lower one, so it is none. In the milestone in view the Tab key still
-    // gets to it, and moves the window there: its link is out of the window.
+    // target of it, or not all of a lower one, so it is none. In the milestone in
+    // view the Tab key still gets to it, and moves the window there: its link is
+    // out of the window.
     const scant = Math.min(r.y + r.h, to) - Math.max(r.y, from) < Math.min(target, r.h - 0.5) || Math.min(r.x + r.w, side) - Math.max(r.x, 0) < Math.min(target, r.w - 0.5)
     const inView = id === looking.value || (!!p.inside && p.inside === looking.value)
     return {
