@@ -39,7 +39,7 @@ and leave out the cookie:
 
 - **Who may do what.** The Desk's access rules decide it, see
   [Access rules](../guides/desk.md#who-sees-what). A rule that matches you lets you
-  *see* its projects. The grants `steer`, `chat`, `transcript` and
+  *see* its projects with all their tasks, also of confidential issues. The grants `steer`, `chat`, `transcript` and
   `conversation` add more, and research rules (`research: read` or `write`)
   open the research endpoints. The table below names what each endpoint
   needs on top of seeing the project.

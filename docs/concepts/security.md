@@ -208,7 +208,7 @@ The [Desk](glossary.md#desk) is optional and runs apart from the operator.
   from starting; it never falls back to no login.
 - **Rules.** Access rules map the roles your identity provider gives you to
   projects. You see only the projects a rule grants you; without a rule you
-  see nothing. Reading transcripts, chatting and steering are granted per
+  see nothing. Whoever sees a project also sees each issue's title, goal and acceptance points and what its merge request changes, even if the issue is confidential on GitLab. Reading transcripts, chatting and steering are granted per
   rule too. Answering a milestone's
   prompts also needs your Desk login among its
   [owners](glossary.md#owner) (`/agent owner-subjects`).

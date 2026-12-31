@@ -334,7 +334,7 @@ status:
 | Field | Meaning |
 |-------|---------|
 | `status.run.brief`, `status.plan[].brief` | Read from the issue's description: at the start of each run of the issue, and after each planning of the milestone. `acceptance` holds the list items under its headings that start with "Acceptance": the first 12, of 240 characters each. `acceptanceLeftOut` counts the others. `goal` (300 characters) is what stands first under its heading "Goal". Without one it is the first paragraph before any heading that says more than which part of the plan the issue is, or, when nothing stands there, the first paragraph below the first heading. A paragraph that starts with a bold label, such as **Note:**, does not count. An issue with none of these has no `goal`. |
-| `status.run.change` | `why` (600 characters) and `what` (1500), from the description the agent wrote on GitLab. A run that writes no new description keeps it. [Companion](../concepts/glossary.md#companion-repository) merge requests have none. |
+| `status.run.change` | `why` (600 characters) and `what` (1500): the text last written into the description of the task's merge request. A run writes it only when the diff changed since the last description, so an older task gets it with its next changed diff, not with its next run, and a new merge request with the same diff keeps the text. [Companion](../concepts/glossary.md#companion-repository) merge requests have none. |
 
 ## Review findings and versions
 

@@ -34,8 +34,10 @@ ui:
 
 - **`projects`** are `namespace/name` patterns with `*` and `?`; `*` does not
   cross the `/`. Without `projects` the rule grants every project. Seeing a
-  project means seeing all its tasks. A project you may not see does not
-  exist for you in the Desk.
+  project means seeing all its tasks, with each issue's title, goal and
+  acceptance points and what its merge request changes. That holds for a
+  confidential issue too, also for people who cannot open it on GitLab. A
+  project you may not see does not exist for you in the Desk.
 - **`chat: true`** lets you message the pilot in the Desk, answer
   [prompts](../concepts/glossary.md#prompt), and use the buttons on pause
   cards and in the queue. It needs the chat writer login (`ui.chat.writerSecret`),

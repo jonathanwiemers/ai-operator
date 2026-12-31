@@ -51,7 +51,8 @@ kubectl -n agents get agenttask shop-42-add-paypal-button -o jsonpath='{.status.
   request and the last commit pushed.
 - `brief`: the `goal` and the `acceptance` points from the issue's
   description, written when a run starts.
-- `change`: `why` and `what` the merge request changes, from its description.
+- `change`: `why` and `what` the merge request changes, as last written into
+  its description.
 - `currentStep`: the step in progress, while a run goes on.
 - `interruptions`: how often the run was started again after its pod was
   lost, see [When the whole pod is lost](#when-the-whole-pod-is-lost).

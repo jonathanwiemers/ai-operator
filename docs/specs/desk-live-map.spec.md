@@ -583,9 +583,10 @@ needs a GitLab call, a permission or a new agent call.
 | Goal and acceptance points of an issue | `status.plan[].brief` of the milestone's spec task; `status.run.brief` of an implement task | the runner, read from the description the planner wrote or the run loaded |
 | Every review round, clean ones too | `status.run.reviewRounds` of the implement task | the runner, after each round |
 
-- `change` stays when a later run does not describe again: a CI fix or a failed
-  describer never empties it. It is the home merge request's; companions have
-  none.
+- `change` is the text last written for the task's merge request. It stays when a
+  later run does not describe again: a failed describer never empties it, and a
+  new merge request with the same diff keeps it. It is the home merge request's;
+  companions have none.
 - `brief` is parsed from the description, so no schema changes. The goal is what
   stands first under the heading "Goal": a paragraph, or a list. Without that
   heading it is the first paragraph before any heading that says more than the
@@ -606,7 +607,9 @@ needs a GitLab call, a permission or a new agent call.
   findings, and how many reviewers failed. The number is the one of
   `reviewFindings`, so the two can be matched. A round in which every reviewer
   failed is not a clean one.
-- Existing tasks get the facts with their next run or plan. Nothing is filled in
+- Existing tasks get the brief with their next run or plan and the rounds with
+  their next review. They get `change` only with their next changed diff, since a
+  diff that is described already is not described again. Nothing is filled in
   afterwards.
 - The storage ships first, as a release of its own (reason: facts fill only with
   an issue's next run or plan, and the visible part waits for the owner's
