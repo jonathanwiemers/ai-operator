@@ -36,8 +36,8 @@ A circle goes when its run ends.
 The issues stand in the order in which they are built, row by row: up to four
 beside each other, on a phone two. An arrow leads from an issue to the ones that
 wait for it, and forks when there are several. A way that other arrows show
-already has none of its own; the tile says *After #281, #282* in any case where
-it has room, and *Held* with the reason when it is held.
+already has none of its own. A tile that waits for other issues says *After #281,
+#282* where it has room, and one that is held says *Held* with the reason.
 
 In a milestone with more than 12 issues only those at work, those that need you
 and the next ones are tiles. The others are a line each: you can still click

@@ -3488,22 +3488,22 @@ and tested in `test/map*.test.mjs`:
 - `ways.ts`: how the lines run through the gaps between the cards. Those of a
   milestone are found together, once until something in it moves (`groundOf`). A
   line keeps at least 8 px from an arrow head and from another line beside it,
-  once the milestone is in view (`measures`); two may cross. Arrows from the same
-  issue are one line that forks, and arrows into the same one join. All heads have
-  one size, and at the track they stand at the diamond. The search takes at most
+  once the milestone is in view (`measures`); with about six or more agents at
+  work in it, it may come closer. Two may cross. Arrows from the same issue are
+  one line that forks, and arrows into the same one join. All heads have one
+  size, and at the track they stand at the diamond. The search takes at most
   `most` steps for a milestone, counted and not timed, so the same map has the
   same lines everywhere; the best ways found by then count. With steps left, the
   ways with the longest detours look for a shorter one with fewer crossings. The
-  row between two rows of tiles is always a lane. An arrow without a way
-  is left out (`Plan.lost`), and the name of the card's link says *After #281* in
-  every state (`comesAfter`). A merge request without an agent
-  has no line on a phone, and none elsewhere when it finds no way (`Plan.quiet`):
-  the card says *of #281*, and the line shows only while one of its two ends is
-  in view or has the pointer or the focus.
-  Tests check that no line runs behind a card it does not belong to, with 1 to 40
-  issues in every mix of states, chains and branches. Merge requests of a milestone
-  stand in the order of their issues, below it in the order of the tiles from left to
-  right.
+  row between two rows of tiles is always a lane. An arrow without a way is left
+  out (`Plan.lost`), and the name of the card's link says *After #281* in every
+  state (`comesAfter`). A merge request without an agent has no line on a phone,
+  and none elsewhere when it finds no way (`Plan.quiet`): the card says *of
+  #281*, and the line shows only while one of its two ends is in view or has the
+  pointer or the focus. Tests check that no line runs behind a card it does not
+  belong to, with 1 to 40 issues in every mix of states, chains and branches.
+  Merge requests of a milestone stand in the order of their issues, below it in
+  the order of the tiles from left to right.
 - `describe.ts`: a card's words, tone, sign, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
