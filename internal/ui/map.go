@@ -72,6 +72,9 @@ type MapCard struct {
 	URL string `json:"url,omitempty"`
 	// Needs are the Inbox items about this card, the oldest first.
 	Needs []InboxItem `json:"needs,omitempty"`
+	// Pipelines are those of a pipeline, an open issue or a release with stored
+	// jobs, that of its own project first. Without job events there are none.
+	Pipelines []MapPipelineJobs `json:"pipelines,omitempty"`
 
 	ProjectInfo   *MapProjectInfo   `json:"projectInfo,omitempty"`
 	MilestoneInfo *MapMilestoneInfo `json:"milestoneInfo,omitempty"`
@@ -80,6 +83,24 @@ type MapCard struct {
 	MergeInfo     *MapMergeInfo     `json:"mergeInfo,omitempty"`
 	AgentInfo     *MapAgentInfo     `json:"agentInfo,omitempty"`
 	PlanInfo      *MapPlanInfo      `json:"planInfo,omitempty"`
+}
+
+// MapPipelineJobs are the jobs of one pipeline. Project is the GitLab path of a
+// companion, empty for the card's own project; URL is the pipeline on GitLab,
+// from its API. The names and stages of jobs are untrusted text.
+type MapPipelineJobs struct {
+	Project string      `json:"project,omitempty"`
+	URL     string      `json:"url,omitempty"`
+	Jobs    aiv1.CIJobs `json:"jobs" tstype:"aiv1.CIJobs"`
+}
+
+// pipelineJobs are the jobs of the pipeline id as a card has them: none while
+// what is stored is of another pipeline, or has no job.
+func pipelineJobs(project, url string, id int64, jobs *aiv1.CIJobs) []MapPipelineJobs {
+	if jobs = jobs.Of(id); jobs.Total() == 0 {
+		return nil
+	}
+	return []MapPipelineJobs{{Project: project, URL: url, Jobs: *jobs}}
 }
 
 // MapProjectInfo is a project: its GitLab path and its state, the same as in
@@ -444,13 +465,22 @@ func (b *mapBuilder) issue(ap *aiv1.AgentProject, c MapCard, info *MapIssueInfo,
 
 // releases adds the release decisions of st to the milestone's card id.
 func (b *mapBuilder) releases(ap *aiv1.AgentProject, st *aiv1.AgentTask, id string) {
+	// Its pipeline shows while it runs and when it failed.
+	jobs := map[int64][]MapPipelineJobs{}
+	if a := st.Status.Autopilot; a != nil {
+		for _, r := range a.Releases {
+			if r.State == aiv1.ReleaseRunning || r.State == aiv1.ReleaseFailed {
+				jobs[r.ID] = pipelineJobs("", r.PipelineURL, r.PipelineID, r.Jobs)
+			}
+		}
+	}
 	for _, r := range liveReleases(st) {
 		if r.State == aiv1.ReleaseDropped {
 			continue
 		}
 		rid := fmt.Sprintf("%s/r%d", id, r.ID)
 		b.add(MapCard{ID: rid, Kind: MapKindRelease, Parent: id, MilestoneIID: st.Spec.Milestone.IID, IID: r.ID,
-			Title: cmp.Or(r.Version, fmt.Sprintf("Release %d", r.ID)), State: mapReleaseState(r.State), URL: cmp.Or(r.ReleaseURL, r.PipelineURL),
+			Title: cmp.Or(r.Version, fmt.Sprintf("Release %d", r.ID)), State: mapReleaseState(r.State), URL: cmp.Or(r.ReleaseURL, r.PipelineURL), Pipelines: jobs[r.ID],
 			ReleaseInfo: &MapReleaseInfo{State: r.State, Version: r.Version, AfterIssue: r.AfterIssue, Why: r.Why, Reason: r.Reason}}, ap)
 		if r.AfterIssue != 0 {
 			b.link(rid, issueCardID(id, r.AfterIssue), MapLinkKindWaitsFor)
@@ -523,6 +553,9 @@ func (b *mapBuilder) mergeRequests(ap *aiv1.AgentProject, t *aiv1.AgentTask, iss
 	if t != nil && t.Status.CI != nil && t.Status.CI.SHA == t.Status.Run.PushedSHA {
 		ci = t.Status.CI
 	}
+	if ci != nil {
+		b.cards[issue].Pipelines = pipelineJobs("", ci.PipelineURL, ci.PipelineID, ci.Jobs)
+	}
 	target := issue
 	if iid != 0 {
 		target = fmt.Sprintf("%s/mr%d", issue, iid)
@@ -535,7 +568,7 @@ func (b *mapBuilder) mergeRequests(ap *aiv1.AgentProject, t *aiv1.AgentTask, iss
 		b.link(target, issue, MapLinkKindBelongs)
 	}
 	if ci != nil {
-		b.pipeline(ap, target, parent, ci.State, ci.PipelineID, ci.PipelineURL)
+		b.pipeline(ap, target, parent, ci.State, ci.PipelineID, ci.PipelineURL, b.cards[issue].Pipelines)
 	}
 	if t == nil {
 		return
@@ -548,10 +581,13 @@ func (b *mapBuilder) mergeRequests(ap *aiv1.AgentProject, t *aiv1.AgentTask, iss
 		id := fmt.Sprintf("%s/c/%s!%d", issue, path, c.MRIID)
 		info := &MapMergeInfo{Companion: c.Project, Chip: c.Chip}
 		var cc *aiv1.CompanionCI
+		var jobs []MapPipelineJobs
 		if t.Status.CI != nil {
 			if i := slices.IndexFunc(t.Status.CI.Companions, func(cc aiv1.CompanionCI) bool { return aiv1.NormalizeProject(cc.Project) == path }); i >= 0 {
 				cc = &t.Status.CI.Companions[i]
 				info.CI, info.FailedJobs = cc.State, cc.FailedJobs
+				jobs = pipelineJobs(cc.Project, cc.PipelineURL, cc.PipelineID, cc.Jobs)
+				b.cards[issue].Pipelines = slices.Concat(b.cards[issue].Pipelines, jobs)
 			}
 		}
 		b.add(MapCard{ID: id, Kind: MapKindMergeRequest, Parent: parent, IID: c.MRIID, Title: b.cards[issue].Title, MilestoneIID: b.cards[issue].MilestoneIID,
@@ -561,18 +597,19 @@ func (b *mapBuilder) mergeRequests(ap *aiv1.AgentProject, t *aiv1.AgentTask, iss
 			b.link(id, p, MapLinkKindCompanion)
 		}
 		if cc != nil {
-			b.pipeline(ap, id, parent, cc.State, cc.PipelineID, cc.PipelineURL)
+			b.pipeline(ap, id, parent, cc.State, cc.PipelineID, cc.PipelineURL, jobs)
 		}
 	}
 }
 
-// pipeline adds the pipeline id that tests the card target, while it runs.
-func (b *mapBuilder) pipeline(ap *aiv1.AgentProject, target, parent string, state aiv1.CIState, id int64, url string) {
+// pipeline adds the pipeline id with its jobs that tests the card target, while
+// it runs.
+func (b *mapBuilder) pipeline(ap *aiv1.AgentProject, target, parent string, state aiv1.CIState, id int64, url string, jobs []MapPipelineJobs) {
 	if id == 0 || state != aiv1.CIStatePending && state != aiv1.CIStateRunning {
 		return
 	}
 	cid := fmt.Sprintf("%s/p%d", target, id)
-	b.add(MapCard{ID: cid, Kind: MapKindPipeline, Parent: parent, IID: id, Title: "Pipeline", State: MapStateRunning, URL: url,
+	b.add(MapCard{ID: cid, Kind: MapKindPipeline, Parent: parent, IID: id, Title: "Pipeline", State: MapStateRunning, URL: url, Pipelines: jobs,
 		MilestoneIID: b.cards[target].MilestoneIID}, ap)
 	b.link(cid, target, MapLinkKindOn)
 }

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { queueBadge } from '../src/looseIssues.ts'
 import { stateLook } from '../src/map/face.ts'
+import { partMark } from '../src/map/jobs.ts'
 import { stateColor } from '../src/workState.ts'
 
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
@@ -155,6 +156,19 @@ for (const [mode, vars] of Object.entries(modes)) {
       }
       if (edge !== '--border-strong') assert.ok(contrast(color(vars, edge), color(vars, paper)) >= 3, `${mark}, ${edge} on ${paper}`)
     }
+  })
+
+  // A ring of CI jobs stands on the paper of its card or on the canvas. Its parts
+  // are told apart by the gap between them, so each is held against that ground.
+  test(`${mode}: each part of a ring reaches 3:1 on every ground it stands on`, () => {
+    const take = (look, name) => new RegExp(`\\[--${name}:var\\((--[\\w-]+)\\)\\]`).exec(look)[1]
+    const grounds = new Set(['--surface', '--map-ground', ...Object.values(stateLook).map((look) => take(look, 'paper'))])
+    assert.deepEqual(Object.keys(partMark).sort(), ['failed', 'mayFail', 'notRun', 'passed', 'running', 'waiting'])
+    for (const [part, mark] of Object.entries(partMark))
+      for (const on of grounds) {
+        const r = contrast(color(vars, take(stateLook[mark], 'word')), color(vars, on))
+        assert.ok(r >= 3, `${part} on ${on}: ${r.toFixed(2)}:1`)
+      }
   })
 
   // The bar of a milestone, with the colours MapMilestone.vue gives it. What is

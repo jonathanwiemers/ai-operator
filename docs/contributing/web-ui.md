@@ -703,7 +703,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
 | [MapCanvas](#live-map) | `web/src/ui/MapCanvas.vue` | The [live map](#live-map)'s camera: zoom, move and fly between cards that are links. Nothing in Nuxt UI zooms. |
-| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Folders, sheets, slips, diamonds and circles that say more the more room they have, and `MapSeal.vue`, their outlines, which an icon of one colour cannot show with a state in them. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
+| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Folders, sheets, slips, diamonds and circles that say more the more room they have, `MapSeal.vue`, their outlines, which an icon of one colour cannot show with a state in them, and `MapRing.vue`, a ring with a part per CI job: `UProgress` is a bar with one value and one colour. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
 | [`LessonWeeks`](#lessons) | `web/src/components/LessonWeeks.vue` | A small SVG with a bar per week and a line where a lesson went live. Nothing in Nuxt UI draws a chart, and a dozen bars and one line do not need Chart.js in this route. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -3555,6 +3555,10 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   header. The card in view is cut nowhere (`Room.whole`).
 - `MapSeal`: the outline of a kind of card in the colour of its state, with the
   mark in it. The parent gives its height.
+- `MapRing`: the CI jobs of a pipeline as a ring, for `MapPipeline` and close up
+  for `MapRelease`. It takes the stored jobs and its size, and knows nothing of the
+  card around it. It is hidden from screen readers; `CardText.jobs` says the same in
+  the card's name.
 - `MapHead` (seal, number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
   (*Open*, or *Open page* for a card without a page here, *GitLab*, and *Talk* where the card is wide enough), and
   `MapMark`, the sign of a state. A state word that does not fit whole is left
@@ -3610,6 +3614,20 @@ transcripts.
 - The page grows out of its card by a `clip-path` that the Web Animations API
   runs, which the CSP allows, and not at all with reduced motion.
 
+**CI jobs.** Pipelines, open issues and releases have `pipelines` on their card, from
+what the operator stores ([job events](design.md#gitlab-webhooks)).
+`src/map/jobs.ts` turns them into words, rows, links and the parts of the ring, so
+that a card, a page and the list say the same. Without jobs it returns nothing, and
+its callers say what they said before there were any.
+
+- `MapJobs.vue` is the list in the CI and Release steps. The page takes the jobs from
+  the card, which the stream keeps current, else from the task's `status.ci`
+  (`pipelinesOf`). A write of jobs does not load the task again.
+- Its rows are keyed by the ID of the job. A row that moves loses the focus in the
+  browser, so the list gives it back.
+- The link to a log is built from the pipeline's URL, which comes from GitLab's API.
+  A job event cannot place a link.
+
 **The bar of a milestone.** Its merged, running, stuck and *needs you* parts
 have 3:1 on the paper (`test/contrast.test.mjs`). The part that waits is the
 empty track and has less, since it is what the others stand out from. So the
@@ -3662,7 +3680,8 @@ and with the CPU slowed down four times, as the look before it.
 an agent to its issue, and the dashes into an issue at work. The dots between a
 merge request and its pipeline stand still. Each changes only
 its dash offset, so nothing is laid out. With reduced motion they stand still
-and keep their dashes and their colour. On the page of an issue at work the ring
+and keep their dashes and their colour. In a ring the parts of the jobs that run
+move together (`map-ring`), by a transform. On the page of an issue at work the ring
 of its step breathes (`map-breathe`). Nothing else on the map runs by itself.
 
 **A card is as high as its paper.** `places.ts` gives a card a box,

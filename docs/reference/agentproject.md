@@ -326,7 +326,7 @@ poll. See [Webhook](../getting-started/install.md#webhook-optional) for the setu
 | `secretRef` | `{name, key}` of a Secret with the hook's secret token. A delivery counts only when its token matches. | – |
 | `enabled` | Register the project hook in GitLab for `url`, and keep it in place. Needs the bot's Maintainer role. | `false` |
 | `url` | The receiver's public URL, e.g. `https://ai-operator.example.com/hooks/gitlab`. Needed with `enabled`. | – |
-| `jobEvents` | Have the hook send GitLab's job events too, and record each CI job in [`status.ci.jobs`](status-and-history.md#ci-status). They start no sync. `false` takes them off the hook at the next full sync and removes the recorded jobs. | `true` |
+| `jobEvents` | Have the hook send GitLab's job events too, and record each CI job in [`status.ci.jobs`](status-and-history.md#ci-status), which the [live map](../guides/live-map.md#the-jobs-of-a-pipeline) shows. They start no sync. `false` takes them off the hook at the next full sync and removes the recorded jobs. | `true` |
 | `fallbackInterval` | While deliveries arrive, how often the project is fully synced anyway. | `10m` |
 | `silenceThreshold` | How long after the last delivery the project still counts as receiving. After it, every poll is a full sync again. | `30m` |
 

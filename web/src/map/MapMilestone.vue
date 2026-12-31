@@ -59,6 +59,9 @@ const fits = computed(() => {
   return { rows: rows > 1 && h - edge - 0.975 - button >= 0 ? rows : Math.min(rows, 1), titled: 1, more: false, beside: true, meta: true }
 })
 const rows = computed(() => fits.value.rows)
+// below: on a phone the seal stands in the row of the links, so that the title has
+// the whole width for its two lines. With large text that row has no room for it.
+const below = computed(() => meta.value && links.value && !fits.value.beside && props.room.w <= 400 && props.room.w >= rem() * 18.75)
 // spare is what a single row leaves for the edges and the bar. snug: little.
 const spare = computed(() => (rows.value > 1 ? Infinity : top.value.h + (holds.value ? 4 : 0) - props.room.line))
 const snug = computed(() => spare.value < 16)
@@ -70,13 +73,14 @@ const colour: Record<Mark, string> = { done: 'bg-(--map-done)', run: 'bg-(--map-
 <template>
   <component :is="holds ? 'div' : MapPaper" :id="card.id" :room="top" :class="[holds && 'absolute inset-x-0 top-0 max-h-full flex flex-col overflow-clip pb-1 [container-type:inline-size] *:shrink-0', [alone ? 'px-2' : holds ? 'px-[calc(2.258%-1px)]' : 'px-3', rows > 4 ? 'gap-1 pt-3' : snug ? 'gap-px' : 'gap-0.5 pt-1.5', snug && (spare < 8 ? 'justify-center pb-0!' : 'pt-0.5 pb-0!')], !holds && (rows > 2 ? 'pb-3' : 'pb-1')]" :style="holds ? { aspectRatio: alone ? undefined : 1 / head!, minHeight: `${top.h + 4}px` } : undefined">
     <div class="flex min-w-0 items-baseline" :class="snug ? 'gap-1' : 'gap-2'" :style="holds && !fits.beside ? { width: `${inner}px`, flex: 'none' } : undefined">
-      <MapSeal :kind="card.kind" :mark="text.mark" :class="rows < 2 ? 'h-3.5 self-center' : 'mt-0.5 h-4.5 self-start'" />
+      <MapSeal v-if="!below" :kind="card.kind" :mark="text.mark" :class="rows < 2 ? 'h-3.5 self-center' : 'mt-0.5 h-4.5 self-start'" />
       <span v-if="ref" class="shrink-0 font-mono text-map-note text-(--text-2)">{{ text.ref }}</span>
       <span class="min-w-0 font-medium" :class="[['', 'truncate', 'line-clamp-2 [overflow-wrap:anywhere]', 'line-clamp-3 [overflow-wrap:anywhere]'][fits.titled], rows < 2 ? 'text-map' : room.w > 340 ? 'text-map-sheet' : 'text-map-title']" data-map-title>{{ card.title }}</span>
       <span v-if="count && (rows > 1 ? !alone : room.w > 200)" class="ms-auto shrink-0 text-map-note text-(--text-2)" data-map-count>{{ count }}</span>
       <span v-if="links && fits.beside" class="ms-auto flex shrink-0 gap-1.5" :style="holds ? { paddingInlineStart: `max(0px, 100cqw - ${inner}px)` } : undefined"><MapLinks :card="card" :step="step" :room="room" /></span>
     </div>
     <div v-if="meta" class="flex min-w-0 items-center gap-2">
+      <MapSeal v-if="below" :kind="card.kind" :mark="text.mark" class="h-4.5" />
       <MapHead :face="{ card, text: ref ? { ...text, ref: '', kind: '' } : text, step }"><span v-if="alone && counted" class="text-map-note text-(--text-2)" data-map-count>{{ count }}</span><MapLinks v-if="links && !fits.beside" :card="card" :step="step" :room="room" /></MapHead>
     </div>
     <div v-if="rows > 5 && needs.length && fits.more"><MapCardNeeds :card="card" :needs="needs" :most="3" class="flex-nowrap!" /></div>

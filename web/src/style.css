@@ -564,6 +564,14 @@
   }
 }
 
+/* The jobs that run in a ring (MapRing.vue): they go in a little and out again,
+   so the gaps beside them stay. */
+@keyframes map-ring {
+  50% {
+    transform: scale(0.94);
+  }
+}
+
 /* Reduced motion (Decision 10): no transitions, animations or smooth
    scrolling anywhere. A 0s animation still fires animationend, so Reka's
    Presence unmounts closed sheets and menus. */

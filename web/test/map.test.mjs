@@ -876,6 +876,11 @@ test('what goes on has the words and colours of the other pages', () => {
   const withWork = (work, extra = {}) => says({ ...i7, issueInfo: { ...i7.issueInfo, ...extra, work } })
   assert.deepEqual(withWork({ state: 'slow', run: slow }), ['Slow', 'progress', 'One command for 12m · active 20s ago'])
   assert.deepEqual(withWork({ state: 'waiting', wait: { kind: 'ci', since: ago(8) } }), ['In CI', 'progress', 'The pipeline runs for 8m'])
+  const pipelines = [{ jobs: { pipelineID: 9, passed: 9, running: 1, waiting: 2 } }]
+  const inCI = { ...i7, pipelines, issueInfo: { ...i7.issueInfo, work: { state: 'waiting', wait: { kind: 'ci', since: ago(8) } } } }
+  assert.equal(describe(inCI, now).line, '9 of 12 jobs passed · 8m')
+  assert.equal(describe({ ...p9, pipelines }, now).line, '9 of 12 jobs passed, 1 running, 2 waiting')
+  assert.equal(describe(p9, now).line, 'The merge request turns green or red when it ends')
   assert.deepEqual(withWork({ state: 'failed', failed: { kind: 'run', since: ago(8) } }), ['Failed', 'danger', 'The last run failed 8m ago'])
   assert.deepEqual(withWork({ state: 'needsYou', needs: { count: 1, since: ago(8) } }), ['Needs you', 'warning', '1 item in the Inbox for 8m'])
   // Every issue it waits for, not only the first.

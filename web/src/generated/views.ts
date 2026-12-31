@@ -1464,6 +1464,11 @@ export interface MapCard {
    * Needs are the Inbox items about this card, the oldest first.
    */
   needs?: InboxItem[];
+  /**
+   * Pipelines are those of a pipeline, an open issue or a release with stored
+   * jobs, that of its own project first. Without job events there are none.
+   */
+  pipelines?: MapPipelineJobs[];
   projectInfo?: MapProjectInfo;
   milestoneInfo?: MapMilestoneInfo;
   issueInfo?: MapIssueInfo;
@@ -1471,6 +1476,16 @@ export interface MapCard {
   mergeInfo?: MapMergeInfo;
   agentInfo?: MapAgentInfo;
   planInfo?: MapPlanInfo;
+}
+/**
+ * MapPipelineJobs are the jobs of one pipeline. Project is the GitLab path of a
+ * companion, empty for the card's own project; URL is the pipeline on GitLab,
+ * from its API. The names and stages of jobs are untrusted text.
+ */
+export interface MapPipelineJobs {
+  project?: string;
+  url?: string;
+  jobs: aiv1.CIJobs;
 }
 /**
  * MapProjectInfo is a project: its GitLab path and its state, the same as in

@@ -7,6 +7,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { MapCard, MapSnapshot, StateRun } from '../src/generated/views'
 import { a11yViolations, toneOf, widths } from './desk'
+import { pipelineJobs } from './fixtures/ciJobs'
 import { ago } from './fixtures/clock'
 import { agentCard, bigMap, busyMap, crowd, map, quietMap } from './fixtures/map'
 import { journeyAt } from './journey'
@@ -737,9 +738,30 @@ test('400 cards: the far ones are drawn small, not left out', async ({ page, bas
   await covers(page, 'team-a/shop-18')
 })
 
-test('400 cards: a zoom stays smooth', async ({ page, baseURL }) => {
-  await open(page, baseURL, '/map', desktop, bigMap(400))
+test('the name of a pipeline and its row in the list say its jobs', async ({ page, baseURL }) => {
+  const id = `${m14}/i281/mr91/p7001`
+  const words = '9 of 12 jobs passed, 1 running, 2 waiting'
+  const s: MapSnapshot = { ...map, cards: map.cards.map((c) => (c.id === id ? { ...c, pipelines: [pipelineJobs({ Running: 1, Waiting: 2, Passed: 9 })] } : c)) }
+  await open(page, baseURL, `/map?at=${id}`, desktop, s)
+  await covers(page, id)
+  await expect(card(page, id).locator('[data-map-link]')).toHaveAccessibleName(new RegExp(words))
+  await page.goto('/map?view=list')
+  await expect(page.locator(`[data-map-row="${id}"]`)).toContainText(words)
+})
+
+// ringedMap is a map of up to n cards with a pipeline of 30 jobs, up to 19 of them, in
+// each milestone.
+function ringedMap(n: number): MapSnapshot {
+  const { cards, links, problems } = bigMap(n - 19)
+  const first = cards.filter((c) => c.id.endsWith('/m1/i1')).slice(0, 19)
+  const rings = first.map((c): MapCard => ({ ...c, id: `${c.id}/p1`, kind: 'pipeline', iid: 1, title: 'Pipeline', state: 'running', issueInfo: undefined, pipelines: [pipelineJobs({ Running: 4, Waiting: 6, Passed: 20 })] }))
+  return { cards: [...cards, ...rings], links: [...links, ...rings.map((r) => ({ from: r.id, to: r.id.slice(0, -3), kind: 'on' as const }))], problems }
+}
+
+for (const [what, snapshot] of [['', bigMap(400)], [', also with rings', ringedMap(400)]] as const) test(`400 cards: a zoom stays smooth${what}`, async ({ page, baseURL }) => {
+  await open(page, baseURL, '/map', desktop, snapshot)
   await still(page, 'team-a/shop-0/m1')
+  if (what) expect(await page.locator('[data-map-ring]').count()).toBeGreaterThan(5)
   // Twice the time of a frame at 60 Hz, since a busy runner drops some.
   const median = await page.locator('[data-map-canvas]').evaluate(async (c) => {
     const b = c.getBoundingClientRect()

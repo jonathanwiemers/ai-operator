@@ -85,6 +85,26 @@ test('its own release and its pipeline are said in words', () => {
   assert.equal(ci(run('14 start pipeline'), 'Failed'), 'For 8m · starting CI')
 })
 
+test('CI and the release say their jobs, where they are known', () => {
+  const jobs = { pipelineID: 1, passed: 9, running: 1, waiting: 2 }
+  const red = { pipelineID: 1, passed: 9, failed: 1, items: [{ id: 1, name: 'lint', state: 'Failed' }] }
+  const ci = (jobs, state, work = wait('ci')) => steps({ card: card('running', { work }), jobs, task: state && task({ ci: { state } }) }).ci.line
+  assert.equal(ci(jobs, 'Running'), '9 of 12 jobs passed · 8m')
+  assert.equal(ci(jobs), '9 of 12 jobs passed · 8m')
+  assert.equal(ci(red, 'Failed'), 'For 8m · 1 job failed: lint')
+  assert.equal(ci(red, 'Fixing'), 'For 8m · Fixing · 1 job failed: lint')
+  assert.equal(ci({ pipelineID: 1 }, 'Running'), 'The pipeline runs for 8m')
+  const past = (jobs, state) => ci(jobs, state, wait('merge'))
+  assert.equal(past({ pipelineID: 1, passed: 12 }, 'Success'), '12 of 12 jobs passed')
+  assert.equal(past({ pipelineID: 1, passed: 11, mayFail: 1 }, 'Success'), 'Passed · 11 of 12 jobs passed')
+  assert.equal(past(undefined, 'Success'), 'Passed')
+  assert.equal(past(jobs), '9 of 12 jobs passed')
+  const release = (state, releaseJobs) => steps({ card: card('done', { state: 'merged' }), release: { state }, releaseJobs }).release.line
+  assert.match(release('Running', jobs), /Is being released now · 9 of 12 jobs passed$/)
+  assert.match(release('Failed', red), /The release failed · 1 job failed: lint$/)
+  assert.equal(release('Running'), 'Is being released now')
+})
+
 test('an issue that waits says for what, one left out has no steps to come', () => {
   const s = steps({ card: card('waiting', { state: 'pending', waitsFor: [3, 4] }), releasesKnown: true })
   assert.equal(s.write.line, 'Starts after #3, #4')

@@ -457,6 +457,31 @@ func TestMapEvents(t *testing.T) {
 	if !slices.ContainsFunc(c.Cards, func(card MapCard) bool { return card.ID == "team-a/late" }) {
 		t.Errorf("change = %+v, want team-a/late", c)
 	}
+	// So does one from the task it changed.
+	st := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive)))
+	task := stateTask(7, aiv1.TaskPhaseIdle, func(t *aiv1.AgentTask) {
+		t.Status.Run.PushedSHA = "abc"
+		t.Status.CI = &aiv1.CIStatus{SHA: "abc", State: aiv1.CIStateRunning, PipelineID: 9, Jobs: jobsOf(9, "lint")}
+	})
+	st.Spec.ProjectRef, task.Spec.ProjectRef = "late", "late"
+	for _, o := range []*aiv1.AgentTask{&st, &task} {
+		if err := env.reader.Create(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.hub.Publish(Event{Kind: "task", Namespace: "team-a", Name: task.Name, Project: "late"})
+	next("change", &c)
+	old := task.DeepCopy()
+	task.Status.CI.Jobs = jobsOf(9, "lint", "test")
+	if err := env.reader.Update(t.Context(), &task); err != nil {
+		t.Fatal(err)
+	}
+	env.hub.Publish(Event{Kind: quietKind(old, &task), Namespace: "team-a", Name: task.Name, Project: "late"})
+	c = MapChange{}
+	next("change", &c)
+	if len(c.Cards) != 2 || c.Cards[0].ID != "team-a/late/m12/i7" || c.Cards[0].Pipelines[0].Jobs.Passed != 2 || c.Cards[1].Kind != MapKindPipeline {
+		t.Errorf("change = %+v, want the issue and its pipeline with 2 jobs", c.Cards)
+	}
 }
 
 // TestMapIssueStates: an issue's card has the state of its work.

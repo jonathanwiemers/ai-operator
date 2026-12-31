@@ -3,10 +3,12 @@
 // of the zoom"). Everything may be missing: an issue that ran before the facts were
 // stored, one without a task, one of a milestone that is not planned yet. No DOM
 // here: node tests it.
-import type { ReviewFinding, ReviewRound } from '../generated/api'
+import type { CIJobs, ReviewFinding, ReviewRound } from '../generated/api'
 import type { MapCard, ReleaseView, Task } from '../generated/views'
+import type { CIState } from '../types'
 import { ciLabel, plural, relTime, stageInfo } from '../format.ts'
 import { ciRuns } from './describe.ts'
+import { jobsLine } from './jobs.ts'
 import { capital, shownState, stepWords, workLine } from '../workState.ts'
 
 export type StepKey = 'write' | 'review' | 'ci' | 'merge' | 'release'
@@ -23,6 +25,10 @@ export interface IssueStep {
 export interface StepFacts {
   card: Pick<MapCard, 'state' | 'issueInfo' | 'iid'>
   task?: Task
+  // jobs are those of its pipelines, together.
+  jobs?: CIJobs
+  // releaseJobs are those of the pipeline of its release.
+  releaseJobs?: CIJobs
   // version is that of the release it is in.
   version?: string
   mergeRequestIID?: number
@@ -114,11 +120,21 @@ function reviewLine(rounds: ReviewRound[]): string {
   return `${count(rounds.length, 'round')} · ${rounds.length > 1 ? `the last one: ${said.charAt(0).toLowerCase()}${said.slice(1)}` : said.charAt(0).toLowerCase() + said.slice(1)}`
 }
 
-function releaseText({ card, version, release, releasesKnown }: StepFacts): string {
+// ciText is how the pipeline stands: its jobs, and its state where they do not say it.
+function ciText(state: CIState | undefined, jobs?: CIJobs): string {
+  const line = jobsLine(jobs)
+  const label = state ? ciLabel[state] : ''
+  if (!line || !state) return line || label
+  const told = state === 'Running' || state === 'Pending' || (state === 'Failed' && jobs!.failed) || (state === 'Success' && line.startsWith(`${jobs!.passed} of ${jobs!.passed} `))
+  return told ? line : `${label} · ${line}`
+}
+
+function releaseText({ card, version, release, releasesKnown, releaseJobs }: StepFacts): string {
   if (version) return version
   if (!release) return releasesKnown ? 'Not planned' : ''
-  if (release.state === 'Running') return 'Is being released now'
-  if (release.state === 'Failed') return `The release failed${release.reason ? `: ${release.reason}` : ''}`
+  const jobs = jobsLine(releaseJobs)
+  if (release.state === 'Running') return ['Is being released now', jobs].filter(Boolean).join(' · ')
+  if (release.state === 'Failed') return [`The release failed${release.reason ? `: ${release.reason}` : ''}`, jobs].filter(Boolean).join(' · ')
   if (release.afterIssue && release.afterIssue === card.iid) return 'With the release right after it'
   return `With the next release${release.afterIssue ? `, after #${release.afterIssue}` : ''}`
 }
@@ -137,14 +153,14 @@ export function stepsOf(f: StepFacts): IssueStep[] {
   // What it does or waits for stands at the step it is at.
   // In CI is also the moment between a red pipeline and what fixes it.
   const runs = work?.state === 'inCI' && (!ci || ci.state === 'Pending' || ci.state === 'Running')
-  const doing = work ? (runs ? ciRuns(workLine(work, now)) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
+  const doing = work ? (runs ? ciRuns(workLine(work, now), jobsLine(f.jobs)) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
   const merged = i?.state === 'merged'
   const mr = f.mergeRequestIID ?? i?.mergeRequestIID ?? run?.mergeRequestIID
   const where = at === 'over' ? keys.length : at ? keys.indexOf(at) : -1
   const said: Record<StepKey, string> = {
     write: run?.runCount ? count(run.runCount, 'run') : '',
     review: reviewLine(rounds),
-    ci: ci ? ciLabel[ci.state] : '',
+    ci: ciText(ci?.state, f.jobs),
     merge: merged ? [mr ? `!${mr}` : '', i?.mergedAt ? relTime(i.mergedAt, now) : ''].filter(Boolean).join(' · ') : mr ? `!${mr} is open` : '',
     release: releaseText(f),
   }
@@ -161,7 +177,7 @@ export function stepsOf(f: StepFacts): IssueStep[] {
     if (n === where) return { ...step, state: 'now', line: [doing, (key === 'write' && work?.run) || runs || (key === 'ci' && work?.run && stepWords(work.run.step) === 'starting CI') ? '' : said[key]].filter(Boolean).join(' · ') }
     if (key === 'release' && !f.version) return f.releasesKnown ? { ...step, state: 'none', line: said.release } : { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'review' && !rounds.length) return { ...step, state: 'unknown', line: 'Not known' }
-    if (key === 'ci' && !ci) return { ...step, state: 'unknown', line: 'Not known' }
+    if (key === 'ci' && !said.ci) return { ...step, state: 'unknown', line: 'Not known' }
     return { ...step, state: 'done', line: said[key] }
   })
 }

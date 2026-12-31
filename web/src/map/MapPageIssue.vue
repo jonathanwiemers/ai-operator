@@ -13,6 +13,8 @@ import { costChip, relTime, safeURL } from '../format'
 import type { MapCard, MapLink } from '../generated/views'
 import { useResource } from '../live'
 import { describe, pageOf } from './describe'
+import { jobsTogether, pipelinesOf } from './jobs'
+import MapJobs from './MapJobs.vue'
 import MapMark from './MapMark.vue'
 import MapPageLayout from './MapPageLayout.vue'
 import { pageAt, releaseOf, versionOf } from './pages'
@@ -46,22 +48,31 @@ const mr = computed(() => {
   const iid = props.card.issueInfo?.mergeRequestIID ?? row.value?.mergeRequestIID ?? run.value?.mergeRequestIID
   return iid ? { iid, url: safeURL(row.value?.mergeRequestURL ?? run.value?.mergeRequestURL) } : null
 })
-const steps = computed(() => stepsOf({ card: props.card, task: stored.value, version: row.value?.version ?? versionOf(release.value), mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
+const pipelines = computed(() => pipelinesOf(props.card, stored.value))
+const releasePipeline = computed(() => release.value && props.cards.find((c) => c.id === `${props.card.parent}/r${release.value!.id}`)?.pipelines?.[0])
+const steps = computed(() => stepsOf({ card: props.card, task: stored.value, jobs: jobsTogether(pipelines.value), releaseJobs: releasePipeline.value?.jobs, version: row.value?.version ?? versionOf(release.value), mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
 // Until the facts are here, a step that is behind us does not say "Not known".
 const loading = computed(() => milestone.loading.value || (!!name.value && task.loading.value))
 
 const rounds = computed(() => roundsOf(run.value?.reviewRounds).map((r, _, all) => ({ ...r, says: roundLine(r), ...findingsOf(r, all, run.value?.reviewFindings) })).reverse())
 const command = computed(() => agent.value?.agentInfo?.activity?.command)
 const ci = computed(() => stored.value?.status.ci)
-const pipeline = computed(() => safeURL(ci.value?.pipelineURL))
+const home = computed(() => pipelines.value.find((p) => !p.project))
+const pipeline = computed(() => safeURL(home.value?.url ?? ci.value?.pipelineURL))
+// others are the projects it changed too, each with its own pipeline.
+const others = computed(() => {
+  const known = ci.value?.companions ?? []
+  const names = new Set([...known.map((c) => c.project), ...pipelines.value.flatMap((p) => p.project ?? [])])
+  return [...names].map((project) => ({ project, state: known.find((c) => c.project === project)?.state, pipeline: pipelines.value.find((p) => p.project === project) }))
+})
 const companions = computed(() => stored.value?.companions ?? [])
 const change = computed(() => run.value?.change)
 const facts = computed<Record<StepKey, boolean>>(() => ({
   write: !!(change.value?.what || change.value?.why),
   review: rounds.value.length > 0,
-  ci: !!(pipeline.value || ci.value?.failedJobs?.length || ci.value?.companions?.length),
+  ci: !!(pipelines.value.length || pipeline.value || ci.value?.failedJobs?.length || others.value.length),
   merge: !!mr.value || companions.value.length > 0,
-  release: !!(release.value?.why || release.value?.releaseURL),
+  release: !!(release.value?.why || release.value?.releaseURL || releasePipeline.value),
 }))
 // said are the steps one opened or closed oneself; the current one is open, with
 // the command its agent runs.
@@ -122,9 +133,13 @@ const label = { done: 'done', now: 'now', next: 'to come', unknown: 'not known',
               </li>
             </ol>
             <template v-else-if="s.key === 'ci'">
-              <p v-if="ci?.failedJobs?.length" class="m-0">Failed jobs: <span class="font-mono text-meta">{{ ci.failedJobs.join(', ') }}</span></p>
-              <p v-for="c in ci?.companions ?? []" :key="c.project" class="m-0">In {{ c.project }}: {{ c.state }}</p>
+              <MapJobs v-if="home" :pipeline="home" :now="now" label="Jobs" />
+              <p v-else-if="ci?.failedJobs?.length" class="m-0">Failed jobs: <span class="font-mono text-meta">{{ ci.failedJobs.join(', ') }}</span></p>
               <ExtLink v-if="pipeline" :href="pipeline">The pipeline on GitLab</ExtLink>
+              <div v-for="o in others" :key="o.project" class="grid gap-1" :data-map-jobs-of="o.project">
+                <p class="m-0">In {{ o.project }}<template v-if="o.state">: {{ o.state }}</template></p>
+                <MapJobs v-if="o.pipeline" :pipeline="o.pipeline" :now="now" :label="`Jobs in ${o.project}`" />
+              </div>
             </template>
             <template v-else-if="s.key === 'merge'">
               <p v-if="mr" class="m-0"><ExtLink :href="mr.url">Merge request !{{ mr.iid }}</ExtLink></p>
@@ -132,6 +147,10 @@ const label = { done: 'done', now: 'now', next: 'to come', unknown: 'not known',
             </template>
             <template v-else>
               <Markdown v-if="release?.why" :text="release.why" />
+              <template v-if="releasePipeline">
+                <MapJobs :pipeline="releasePipeline" :now="now" label="Jobs of the release" />
+                <ExtLink v-if="releasePipeline.url" :href="releasePipeline.url">The pipeline on GitLab</ExtLink>
+              </template>
               <ExtLink v-if="release?.releaseURL" :href="release.releaseURL">The release on GitLab</ExtLink>
             </template>
           </div>

@@ -63,7 +63,7 @@ const needs = computed(() => text.value.mark === 'needs')
 // after is what the card waits for or comes after, or why it is held: not every
 // tile has room to say so, and an arrow without a way is not drawn.
 const after = computed(() => comesAfter(props.card, text.value, props.lost))
-const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[text.value.word !== 'Held' && text.value.word, after.value].filter(Boolean).join(', ')}`)
+const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[text.value.word !== 'Held' && text.value.word, text.value.jobs, after.value].filter(Boolean).join(', ')}`)
 const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
 
 const faces: Record<Form, Component> = { project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
@@ -74,8 +74,10 @@ const mark = computed(() => text.value.mark)
 const tile = computed(() => !close.value && (['tile', 'line', 'tag', 'project', 'lead'].includes(props.form) || (props.form === 'agent' && props.step < 3)))
 // sign: a release without a paper.
 const sign = computed(() => !close.value && (props.form === 'mark' || props.form === 'track'))
+// ringed: a pipeline with its jobs, whose ring is its edge at every size.
+const ringed = computed(() => props.form === 'pipeline' && !!props.card.pipelines?.length)
 // far: only its seal; a tile has its number, and a release is one anyway.
-const far = computed(() => !tile.value && !sign.value && (props.room.h < 15 || (props.step === 0 && !['agent', 'pipeline'].includes(props.form))))
+const far = computed(() => !tile.value && !sign.value && !ringed.value && (props.room.h < 15 || (props.step === 0 && !['agent', 'pipeline'].includes(props.form))))
 const round = computed(() => props.form === 'agent' || props.form === 'pipeline')
 // bare: a project without room for its name is its seal alone.
 const bare = computed(() => tile.value && ['project', 'lead'].includes(props.form) && unnamed(props.room))
@@ -89,7 +91,7 @@ const look = computed(() => {
   if (sign.value || bare.value) return ''
   if (tile.value) return ['bg-(--fill) text-(--ink) [--word:var(--ink)]!', needs.value && '[--text-2:currentColor]', needs.value || mark.value === 'idle' ? 'border-(--edge)' : 'border-transparent']
   const planned = props.form === 'plan'
-  return ['bg-(--paper)', planned && 'border-dashed', planned && ['wait', 'idle', 'pause', 'off', 'done'].includes(mark.value) ? 'border-(--map-rest)' : 'border-(--edge)', props.form === 'sheet' && 'border-[1.5px]!', props.form === 'pipeline' && 'border-2!']
+  return ['bg-(--paper)', planned && 'border-dashed', planned && ['wait', 'idle', 'pause', 'off', 'done'].includes(mark.value) ? 'border-(--map-rest)' : ringed.value ? 'border-transparent' : 'border-(--edge)', props.form === 'sheet' && 'border-[1.5px]!', props.form === 'pipeline' && 'border-2!']
 })
 const corner = computed(() => (round.value ? 'rounded-full' : far.value || props.form === 'line' ? 'rounded-sm' : props.form === 'sheet' || close.value ? 'rounded-lg' : 'rounded-md'))
 </script>

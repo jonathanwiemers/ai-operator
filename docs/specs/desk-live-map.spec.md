@@ -4,7 +4,8 @@ Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
 map you can act on, was approved by the owner on 2026-12-30, parts A to C, and
 so was the [new look](#the-look), a release of its own before part A. The look
 is released (2026.12.99). The [combined look](#the-combined-look), approved the
-same day, follows part A.
+same day, follows part A. The [living map](#the-living-map) is being built: its
+CI jobs (L3) are in review.
 
 ## Problem
 
@@ -295,7 +296,7 @@ The chart and the cluster repository do not change.
 | 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | released, 2026.12.106 |
 | 2A2a. The stored facts for the cards | [!1273](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1273) | released, 2026.12.107 |
 | L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
-| L3. CI jobs, in place of 2C | milestone "Desk: the live map shows every CI job" | planned |
+| L3. [CI jobs](#l3-ci-jobs), in place of 2C | milestone "Desk: the live map shows every CI job": the operator records them ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map shows them ([!1276](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1276)) | in review |
 | L2. The large card | milestone "Desk: an issue at work is one large card on the live map" | planned |
 | L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work" | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
@@ -845,6 +846,18 @@ a bar per job.
 The number of stored jobs, 30 a task, and the load of the webhook, measured with
 3 to 7 jobs a pipeline, are measured again first.
 
+As built:
+
+- The jobs are part of the cards of a pipeline, an open issue, and a release that
+  runs or failed. The pipeline's circle is the ring, with *9 of 12* in it. A release has
+  it close up. The CI step keeps its own circle and says the count in words; the
+  large card (L2) takes the ring from here.
+- The page lists the jobs in the CI and the Release step, a row each with its
+  state, stage, time and the link to its log, in place of a bar per job. Companions
+  have a list of their own.
+- The parts of the ring stand by state, with a gap between them. How it looks is in
+  [the design system](../contributing/live-map-design.md#the-ring).
+
 ### Decisions for A to C
 
 11. **One panel acts, beside the map.** It belongs to the card in view and has,
@@ -1197,3 +1210,14 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-31: The example of a job event in the tests is built by hand from
   GitLab's documented fields. No recorded delivery was at hand. The owner's
   check of the second release compares it with a live one.
+- 2026-12-31: The map shows the jobs
+  ([#1286](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1286)). Decided on
+  the way: an issue with companions counts the jobs of all its pipelines in its
+  line; while other jobs still run, the line says what failed and not how many
+  passed; the ring is the pipeline's edge and has no second one around it; a
+  job that did not run is a thin line; companions whose merge request is merged
+  or closed have no list on the map. The browser checks were written without a browser
+  at hand, so CI is the first to run them.
+- 2026-12-31: CI ran the map's checks in full and found an older fault: since the
+  design system a milestone's seal took so much of its first row on a phone that a
+  long title no longer fit on two lines. The seal stands below the title there now.

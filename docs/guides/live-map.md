@@ -32,7 +32,7 @@ the panel. A card too small for text is only its outline.
 | Tile with a diamond | a release, at the issue it comes after: its version or its number, and its state. While that does not fit, it is only the diamond, on the same spot |
 | Small light card with a plate | a merge request; its plate and its edge have the colour of its pipeline |
 | Circle with a robot | an agent at work |
-| Small ring | a pipeline, called *CI* |
+| Small ring | a pipeline, called *CI*, with a part for [each of its jobs](#the-jobs-of-a-pipeline) |
 | Dashed sheet | a plan that is no milestone yet |
 
 A circle goes when its run ends.
@@ -53,6 +53,33 @@ as *7 merged*, with their numbers if they fit.
 
 Where there is room, *Now* says what happens in the issue at work, and for how
 long. Click it to go there.
+
+### The jobs of a pipeline
+
+While a pipeline runs, its circle is a ring with a part for each job, and says
+how many passed, such as *9 of 12*, where that fits. Clockwise from the top:
+
+| Part | The job |
+|---|---|
+| Green | passed |
+| Grey | failed, but it may: it does not stop the pipeline |
+| Red | failed |
+| Purple, moving | runs |
+| Only an outline | waits |
+| A thin line | did not run |
+
+With more than 30 jobs the ring has 30 parts, shared out by state. The numbers are
+always those of all jobs.
+
+The issue says the same in words: *9 of 12 jobs passed*, or what failed. When it
+changes other projects too, it counts the jobs of all its pipelines. A release
+does so while it is built and when that failed, and has the ring once you are
+close. The [page of the issue](#read-a-card-as-a-page) lists the jobs.
+
+The map follows GitLab within seconds. It needs GitLab's job events:
+[`spec.webhook.jobEvents`](../reference/agentproject.md#specwebhook) is on unless
+you turn it off, and in a hook you made by hand you tick *Job events*. Without them a
+pipeline is a plain circle, and the page has only the names of failed jobs.
 
 ### Colours
 
@@ -89,8 +116,8 @@ The lines say how cards belong together:
 | Thin, with a dot | the merge request belongs to the issue, or to the agent at work on it |
 | Thin, with a tip | the issue or release at the tip comes after the other; green when the one at the tip is merged or released |
 
-Only the two purple lines with a tip move, and on the page of an issue at work
-the ring of its current step. When your system asks for less motion they stand
+Only the two purple lines with a tip move, the jobs that run in a ring, and on the
+page of an issue at work the ring of its current step. When your system asks for less motion they stand
 still.
 
 For the card you point at, more lines show: the milestone it comes after, and a
@@ -176,9 +203,13 @@ another one:
   agent wrote about its own work.
 - **Review**: each round and what the reviewers found. *Not reported again* means
   that the last full round did not name it any more, not that it is fixed.
-- **CI**: the failed jobs and the pipeline.
+- **CI**: the pipeline and its jobs, the failed ones first, then those that run,
+  wait, may fail, passed and did not run. Each has its stage and how long it took,
+  and its name leads to its log on GitLab. Another project the issue changes has a
+  list of its own. The list has at most 30 jobs and says how many more there are.
 - **Merge**: the merge request, and those in other projects.
-- **Release**: the version it is in, or the release it waits for.
+- **Release**: the version it is in, or the release it waits for, with the jobs of
+  that release's pipeline while it is built and when it failed.
 
 Beside the steps stand the goal, when the issue counts as done, what it waits for
 and its cost. *Not known* says that nothing was stored about a step, for example
@@ -288,8 +319,9 @@ that there are more buttons: scroll it sideways, or press `Tab`.
 You see only the projects you may see. The command an agent runs shows only if
 you may read [transcripts](desk.md#who-sees-what).
 
-Finished milestones, research and costs have their own pages. A pipeline is
-one circle; its single jobs are on GitLab.
+Finished milestones, research and costs have their own pages. The logs of CI jobs
+are on GitLab. Pipelines that belong to no
+issue and no release of a milestone are not on the map.
 
 ## Next
 

@@ -7,6 +7,7 @@ import type { CIState } from '../types'
 import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, StateRun } from '../generated/views'
 import { clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
 import { inboxReason } from '../inboxRoute.ts'
+import { jobsLine, jobsTogether, jobsWords } from './jobs.ts'
 import { milestoneLine, rowWork, stateLine } from '../projectState.ts'
 import { capital, isSlow, shownState, stateColor, stateWord, stepWords, workLine, type StateKind } from '../workState.ts'
 
@@ -33,6 +34,9 @@ export interface CardText {
   mark: Mark
   line: string
   facts: Fact[]
+  // jobs says the CI jobs of a pipeline, of an issue in CI and of a release, for
+  // the name of its card.
+  jobs?: string
 }
 
 const roles: Record<MapRole, string> = {
@@ -87,8 +91,9 @@ const words: Record<MapCard['state'], [string, Tone]> = {
 
 const span = (from: string | undefined, now: number) => (from ? durationShort(Math.max(0, (now - Date.parse(from)) / 1000)) : '')
 
-// ciRuns says it whole, since a tile has no room for the word In CI beside the time.
-export const ciRuns = (time: string) => ['The pipeline runs', time.toLowerCase()].filter(Boolean).join(' ')
+// ciRuns says it whole, since a tile has no room for the word In CI beside the time:
+// how far its jobs are, where they are known.
+export const ciRuns = (time: string, jobs = '') => (jobs ? [jobs, time.replace(/^For /, '')].filter(Boolean).join(' · ') : ['The pipeline runs', time.toLowerCase()].filter(Boolean).join(' '))
 
 export function describe(c: MapCard, now: number): CardText {
   // A page left open over an update may get a kind or a state it does not know.
@@ -97,6 +102,7 @@ export function describe(c: MapCard, now: number): CardText {
   const fact = (label: string, text: string | number | undefined, code?: boolean) => {
     if (text !== undefined && text !== '') out.facts.push({ label, text: String(text), ...(code && { code }) })
   }
+  const jobs = jobsTogether(c.pipelines)
   const state = (s: StateKind) => Object.assign(out, { word: stateWord[s], tone: s === 'idle' ? 'muted' : stateColor[s] })
   if (c.projectInfo) {
     const s = shownState(c.projectInfo.state, now)
@@ -128,7 +134,8 @@ export function describe(c: MapCard, now: number): CardText {
     else if (i.stage) out.word = stageInfo[i.stage].label
     if (c.state === 'done') out.line = [i.mergeRequestIID ? `!${i.mergeRequestIID}` : '', i.mergedAt ? relTime(i.mergedAt, now) : ''].filter(Boolean).join(' · ')
     else if (s && s.wait?.kind !== 'dependency') {
-      out.line = s.state === 'inCI' ? ciRuns(workLine(s, now)) : workLine(s, now)
+      out.line = s.state === 'inCI' ? ciRuns(workLine(s, now), jobsLine(jobs)) : workLine(s, now)
+      if (s.state === 'inCI') out.jobs = jobsWords(jobs)
       fact('Reason', i.hold)
     } else if (i.hold) out.line = i.hold
     else if (i.waitsFor?.length) out.line = `After ${i.waitsFor.map((n) => `#${n}`).join(', ')}`
@@ -138,7 +145,8 @@ export function describe(c: MapCard, now: number): CardText {
   if (c.releaseInfo) {
     const r = c.releaseInfo
     out.word = releaseWords[r.state] ?? r.state
-    out.line = r.afterIssue ? `After #${r.afterIssue}` : ''
+    out.line = [jobsLine(jobs), r.afterIssue ? `After #${r.afterIssue}` : ''].filter(Boolean).join(' · ')
+    out.jobs = jobsWords(jobs)
     fact('Why', r.why)
     fact('Result', r.reason)
   }
@@ -169,7 +177,8 @@ export function describe(c: MapCard, now: number): CardText {
   }
   if (c.kind === 'pipeline') {
     out.word = 'Running'
-    out.line = 'The merge request turns green or red when it ends'
+    out.jobs = jobsWords(jobs)
+    out.line = out.jobs || 'The merge request turns green or red when it ends'
   }
   if (c.planInfo) {
     const p = c.planInfo

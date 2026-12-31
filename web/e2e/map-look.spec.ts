@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { InboxItem, MapCard, MapLink, MapSnapshot } from '../src/generated/views'
 import { a11yViolations } from './desk'
+import { pipelineJobs } from './fixtures/ciJobs'
 import { bigMap, busyMap, map, pausedMap, quietMap } from './fixtures/map'
 import { inbox } from './fixtures/rail'
 import { at, card, change, covers, open, still, zoomOut } from './live-map'
@@ -55,6 +56,75 @@ test('only two lines move: from the agent to its issue and into the issue at wor
   // What comes after the issue at work stands still.
   expect(await page.locator('[data-map-line=waitsFor][data-look=rest]').count()).toBeGreaterThan(0)
   await expect(page.locator('[data-map-line=waitsFor][data-look=rest] [data-moves]')).toHaveCount(0)
+})
+
+// ringed is a milestone at work whose pipeline has 12 jobs.
+const circle = `${running}/mr1721/p1`
+const twelve = pipelineJobs({ Running: 1, Waiting: 2, Passed: 9 })
+const ringed = (pipelines: MapCard['pipelines'] = [twelve]): MapSnapshot => {
+  const s = busyMap(3)
+  return { ...s, cards: s.cards.map((c) => (c.id === circle ? { ...c, pipelines } : c)) }
+}
+
+for (const size of [wide, { width: 768, height: 1024 }, { width: 375, height: 812 }])
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`a pipeline is a ring with a part per job at every size, and says how many passed, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ colorScheme })
+      await open(page, baseURL, `/map?at=${circle}`, size, ringed())
+      await covers(page, circle)
+      await still(page, circle)
+      const ring = face(page, circle).locator('[data-map-ring]')
+      const count = face(page, circle).locator('[data-map-jobs-count]')
+      await expect(count).toHaveText('9 of 12')
+      expect(await a11yViolations(page)).toEqual([])
+      for (const width of [120, 80, 60, 40, 20]) {
+        await zoomOut(page, circle, width)
+        await rested(page)
+        await expect(ring.locator('[data-ring-part]'), `at ${width} px`).toHaveCount(12)
+        // The count stands whole inside the ring, or not at all.
+        if (await count.count()) {
+          const [c, r] = [(await count.boundingBox())!, (await ring.boundingBox())!]
+          expect(c.x - r.x, `at ${width} px`).toBeGreaterThan(r.width * 0.09)
+          expect(r.x + r.width - c.x - c.width, `at ${width} px`).toBeGreaterThan(r.width * 0.09)
+        }
+      }
+    })
+
+test('a change of jobs changes the ring and moves no card', async ({ page, baseURL }) => {
+  const s = ringed()
+  // The whole map: with the milestone in view the circle is out of the window.
+  await open(page, baseURL, '/map', wide, s)
+  await rested(page)
+  const places = () => page.locator('[data-map-card]').evaluateAll((all) => all.map((e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] }))
+  const before = await places()
+  await expect(face(page, circle).locator('[data-ring-state=passed] [data-ring-part]')).toHaveCount(9)
+  await change(page, { cards: [{ ...s.cards.find((c) => c.id === circle)!, pipelines: [pipelineJobs({ Failed: 1, Waiting: 1, Passed: 10 })] }] })
+  await expect(face(page, circle).locator('[data-ring-state=passed] [data-ring-part]')).toHaveCount(10)
+  await expect(face(page, circle).locator('[data-ring-state=failed] [data-ring-part]')).toHaveCount(1)
+  expect(await places()).toEqual(before)
+})
+
+test('the jobs that run move, and with reduced motion the ring stands still and is complete', async ({ page, baseURL }) => {
+  const runs = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && (a.effect as KeyframeEffect).target?.closest('[data-map-ring]')).length)
+  await open(page, baseURL, `/map?at=${circle}`, wide, ringed())
+  await covers(page, circle)
+  await still(page, circle)
+  expect(await runs()).toBe(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await runs()).toBe(0)
+  await expect(face(page, circle).locator('[data-ring-part]')).toHaveCount(12)
+  await expect(face(page, circle).locator('[data-ring-state=running]')).toHaveCSS('transform', 'none')
+})
+
+test('a release that is built says its jobs on its tile and has a ring close up', async ({ page, baseURL }) => {
+  const s = busyMap(3)
+  const id = `${m14}/r2`
+  await open(page, baseURL, `/map?at=${id}`, wide, { ...s, cards: s.cards.map((c): MapCard => (c.id === id ? { ...c, state: 'running', releaseInfo: { state: 'Running', afterIssue: 1364 }, pipelines: [pipelineJobs({ Running: 1, Passed: 3 })] } : c)) })
+  await covers(page, id)
+  await still(page, id)
+  await expect(face(page, id).locator('[data-ring-part]')).toHaveCount(4)
+  await expect(face(page, id)).toContainText('3 of 4 jobs passed')
+  await expect(card(page, id).locator('[data-map-link]')).toHaveAccessibleName(/3 of 4 jobs passed, 1 running/)
 })
 
 test('with reduced motion nothing moves, the dashes and the colour stay', async ({ page, baseURL }) => {

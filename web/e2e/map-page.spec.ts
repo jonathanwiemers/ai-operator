@@ -1,9 +1,10 @@
 // The pages at the end of the live map's zoom (docs/specs/desk-live-map.spec.md,
 // "L1. Pages at the end of the zoom"): how one gets into one and out again, and
 // what each says.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { MapCard, MapSnapshot } from '../src/generated/views'
 import { a11yViolations, innerScrollers, widths } from './desk'
+import { pipelineJobs } from './fixtures/ciJobs'
 import { ago } from './fixtures/clock'
 import { agentCard, map } from './fixtures/map'
 import { answers, milestone14, response282, task282 } from './fixtures/mapPages'
@@ -41,6 +42,11 @@ const closed = async (page: Page, id: string) => {
 }
 const step = (page: Page, key: string) => page.locator(`[data-map-step="${key}"]`)
 const link = (page: Page, id: string) => card(page, id).locator('[data-map-link]')
+// #282 waits for its pipelines, with their jobs.
+const issueInCI = (pipelines: MapCard['pipelines']): MapCard => ({ ...map.cards.find((c) => c.id === i(282))!, pipelines, issueInfo: { state: 'active', stage: 'ci', task: task282.name, mergeRequestIID: 92, work: { state: 'waiting', wait: { kind: 'ci', since: ago(4) } } } })
+const inCI = (pipelines: MapCard['pipelines']): MapSnapshot => ({ ...map, cards: map.cards.filter((c) => c.id !== agentCard.id).map((c) => (c.id === i(282) ? issueInCI(pipelines) : c)), links: map.links.filter((l) => l.from !== agentCard.id) })
+const ciRuns = { [`${shop}/tasks/${task282.name}`]: { ...response282, task: { ...task282, status: { ...task282.status, ci: { ...task282.status.ci!, state: 'Running' as const } } } } }
+const jobs = (at: Locator) => at.locator('[data-map-job]')
 const middle = async (page: Page, id: string) => {
   const b = (await card(page, id).boundingBox())!
   return { x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 60) }
@@ -105,6 +111,55 @@ for (const size of widths) {
     await expect(page.locator('[data-map-page-acceptance] li')).toHaveCount(3)
     await expect(over(page)).toContainText('and 2 more in the issue')
     await expect(page.locator('[data-map-page-cost]')).toContainText('$1.75')
+  })
+
+  test(`the page of an issue in CI lists its jobs and follows the stream@${size.width}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${i(282)}&page=1`, size, ciRuns, inCI([pipelineJobs({ Running: 1, Waiting: 2, Passed: 9 })]))
+    const ci = step(page, 'ci')
+    await expect(ci.locator('[data-map-step-line]')).toHaveText('9 of 12 jobs passed · 4m')
+    await expect(jobs(ci)).toHaveCount(12)
+    await expect(jobs(ci).first()).toContainText('lint')
+    await expect(jobs(ci).first()).toContainText('Running for 6m')
+    await expect(jobs(ci).last()).toContainText('Passed 3m')
+    // The first job passes: it goes down in the list, and keeps the focus.
+    const lint = ci.getByRole('link', { name: 'lint' })
+    await lint.focus()
+    await change(page, { cards: [issueInCI([pipelineJobs({ Waiting: 2, Passed: 10 }, { ids: [2, 3, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12] })])] })
+    await expect(ci.locator('[data-map-step-line]')).toHaveText('10 of 12 jobs passed · 4m')
+    await expect(jobs(ci).first()).toContainText('Waiting')
+    await expect(lint).toBeFocused()
+    expect(await innerScrollers(page)).toEqual([])
+  })
+
+  test(`a failed job stands first and leads to its log, one that may fail is grey@${size.width}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${i(282)}&page=1`, size, {}, inCI([pipelineJobs({ Failed: 1, MayFail: 1, Passed: 10 })]))
+    const ci = step(page, 'ci')
+    await expect(ci.locator('[data-map-step-line]')).toContainText('1 job failed: lint')
+    await expect(jobs(ci).first()).toHaveAttribute('data-job-state', 'fail')
+    await expect(ci.getByRole('link', { name: 'lint' })).toHaveAttribute('href', 'https://gitlab.example.com/team-a/shop/-/jobs/1')
+    await expect(jobs(ci).nth(1)).toHaveAttribute('data-job-state', 'off')
+    await expect(jobs(ci).nth(1)).toContainText('May fail')
+  })
+
+  test(`companions, a release and a long pipeline list their jobs@${size.width}`, async ({ page, baseURL }) => {
+    const release: MapCard = { ...map.cards.find((c) => c.id === `${m14}/r1`)!, id: `${m14}/r2`, state: 'running', releaseInfo: { state: 'Running', afterIssue: 282 }, pipelines: [pipelineJobs({ Running: 1, Passed: 3 }, { id: 7100 })] }
+    const snap = inCI([pipelineJobs({ Running: 5, Passed: 40 }), pipelineJobs({ Passed: 2 }, { id: 7200, project: 'team-a/docs' })])
+    const running = { ...milestone14, releases: milestone14.releases.map((r) => (r.id === 2 ? { ...r, state: 'Running', afterIssue: 282, issues: [282] } : r)) }
+    await start(page, baseURL, `/map?at=${i(282)}&page=1`, size, { ...ciRuns, [`${shop}/milestones/14`]: running }, { ...snap, cards: [...snap.cards, release] })
+    const ci = step(page, 'ci')
+    // The line counts the jobs of both projects.
+    await expect(ci.locator('[data-map-step-line]')).toContainText('42 of 47 jobs passed')
+    await expect(jobs(ci.getByRole('list', { name: 'Jobs', exact: true }))).toHaveCount(30)
+    await expect(ci.locator('[data-map-jobs-more]')).toHaveText('15 more on GitLab')
+    await expect(jobs(ci.getByRole('list', { name: 'Jobs in team-a/docs' }))).toHaveCount(2)
+    await step(page, 'release').getByRole('button', { name: 'More about Release' }).click()
+    await expect(step(page, 'release').locator('[data-map-step-line]')).toHaveText('Is being released now · 3 of 4 jobs passed')
+    await expect(jobs(step(page, 'release'))).toHaveCount(4)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      expect(await a11yViolations(page), colorScheme).toEqual([])
+    }
+    expect(await innerScrollers(page)).toEqual([])
   })
 
   test(`the page of a milestone says what is at work, what comes next and what is done@${size.width}`, async ({ page, baseURL }) => {
@@ -345,6 +400,14 @@ test('an issue that ran before anything was stored says only what is known', asy
   await expect(step(page, 'ci')).toContainText('Not known')
   await expect(step(page, 'merge')).toHaveAttribute('data-step-state', 'done')
   await expect(over(page)).not.toContainText(/clean|undefined|Goal/)
+})
+
+test('without stored jobs the page says of CI what it said before', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${i(282)}&page=1`, desktop)
+  await step(page, 'ci').getByRole('button', { name: 'More about CI' }).click()
+  await expect(step(page, 'ci')).toContainText('Failed jobs: test:payments')
+  await expect(page.locator('[data-map-jobs]')).toHaveCount(0)
+  await expect(over(page)).not.toContainText('0 of 0')
 })
 
 test('a command shows only when the map has it', async ({ page, baseURL }) => {

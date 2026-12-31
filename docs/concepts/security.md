@@ -301,7 +301,8 @@ project is the one the delivery names. The token is compared in constant time.
 A job event wakes nothing, but its content is used: the name, stage, state and times of each CI job go into the
 status of the AgentTasks of its namespace that have the pipeline. At worst, whoever has the hook's secret can make up
 job names and states for that project, and make the operator list a pipeline's jobs at GitLab. Nothing decides by
-them: no merge, no fix, no notification, and no prompt holds them. `spec.webhook.jobEvents: false` turns them off.
+them: no merge, no fix, no notification, and no prompt holds them. The Desk shows them as text to whoever may see the
+project, and builds the link to a job's log from the pipeline's URL, which comes from GitLab's API. `spec.webhook.jobEvents: false` turns them off.
 
 The projects of one `AgentProjectSet` share the set's webhook secret, so it does all this for each of them.
 

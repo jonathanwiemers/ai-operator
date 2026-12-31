@@ -49,13 +49,31 @@ Where it stands:
   cards, so they are their own seal.
 - A tile of a project has the folder's tab, and one of a release or a merge
   request has the seal at its left. An issue's tile is the plain one.
-- A milestone has it before its title, and a card close up at its top left.
+- A milestone has it before its title, on a phone before its number below the title,
+  and a card close up at its top left.
 - It stands before a card's name in the buttons that lead to a card, in *Find*,
   in the list and in the panel, at 16 px. The outline has to be enough there.
 
 A new kind gets an outline of its own only when none of these fits. Round is for
 what runs now, dashed for what does not exist yet. Planned: a draft of a plan is
-a dashed pennant, a requirement a dashed square, a CI job a small ring.
+a dashed pennant, a requirement a dashed square.
+
+### The ring
+
+A pipeline whose jobs are stored is a ring with a part per job, at every size
+(`MapRing.vue`). It is a pipeline's own edge then, and a release has it close up.
+
+- **It fills like progress**: clockwise from the top passed, may fail, failed,
+  running, waiting, did not run. The list of the jobs has the failed ones first.
+- **At most 30 parts.** More jobs share these out by state, and each state that
+  occurs has at least one. The counts in words are those of all jobs.
+- **The ground stands between two parts.** Green, purple, red and grey cannot all
+  have 3:1 against each other, so each part has it against the paper or the
+  canvas, and a gap tells it from the next one.
+- **Shape tells the greys apart**: a job that failed and may is solid, one that waits
+  an outline, one that did not run a thin line.
+- *9 of 12* stands inside where it fits whole. The name of the card and its row in
+  the list say every state in words.
 
 ## States
 
@@ -70,8 +88,8 @@ Colour means state and nothing else. In the order of urgency:
 | ring | Waiting, Planned | grey | it comes after something, or waits for its turn |
 | bars | Paused, Held | grey | somebody or something stopped it |
 | check | Merged, Released, Done | pale green | it is finished |
-| cross | Closed, Skipped, Not needed | grey | it is finished without a result |
-| dash | Idle | outline only | nothing to do |
+| cross | Closed, Skipped, Not needed | grey | it is finished without a result; a CI job that failed and *may fail* |
+| dash | Idle | outline only | nothing to do; a CI job that *did not run* |
 
 - **Solid means live**: it runs, is stuck or waits for you. What is pale can be
   left alone.
@@ -84,6 +102,8 @@ Colour means state and nothing else. In the order of urgency:
   edge in the colour of its state and a light tint of it, so no card is white.
 - **One orange.** As a word on paper it is `--map-needs-fg`, which has the
   contrast text needs. The amber badge of the other pages is not used on a card.
+- **Red is for what stops the pipeline.** A CI job that may fail and did is grey, and
+  is never counted as failed.
 - **The words are those of the other pages** (`workState.ts`): projects, issues
   and agents are *Working*, milestones and releases *Running*. A pipeline is
   *CI* everywhere, and its result on a merge request a short sentence: *CI runs*,
@@ -125,7 +145,9 @@ colour.
 
 - An arrow head on a line that stands still always means order. The one of an
   agent points at what it works on.
-- Two lines move, and no others. On a page the ring of the step at work moves too.
+- Two lines move, and no others. In a ring the parts of the jobs that run go in and
+  out a little, which keeps their colour and their gaps. On a page the ring of the
+  step at work moves too.
 - A line takes the gaps between the cards and never runs behind one it does not
   belong to.
 
@@ -136,7 +158,8 @@ colour.
   in the page's font: times, counts, costs.
 - All figures have the same width, so a time that counts does not move the text
   beside it.
-- A number has its noun: *5 of 9 merged*, *4 open*.
+- A number has its noun: *5 of 9 merged*, *4 open*, *9 of 12 jobs passed*. Only
+  inside a ring it has none.
 - Labels are grey and values are ink. Only a state has a colour.
 
 ## Depth
