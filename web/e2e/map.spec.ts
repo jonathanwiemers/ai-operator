@@ -892,16 +892,14 @@ for (const size of looks) {
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`axe on a milestone, an issue and an agent, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
-      await page.emulateMedia({ colorScheme })
-      await open(page, baseURL, `/map?at=${m14}`, size, busyMap(40))
-      for (const id of [m14, `${m14}/i1364`, `${m14}/i1365`, `${m14}/i1364/agent`, `${m14}/r2`]) {
-        await page.goto(`/map?at=${id}`)
+    for (const [what, id] of [['a milestone', m14], ['a running issue', `${m14}/i1364`], ['a waiting issue', `${m14}/i1365`], ['an agent', `${m14}/i1364/agent`], ['a release', `${m14}/r2`]] as const)
+      test(`axe on ${what}, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
+        await page.emulateMedia({ colorScheme })
+        await open(page, baseURL, `/map?at=${id}`, size, busyMap(40))
         await covers(page, id)
         await still(page, id)
         expect(await a11yViolations(page), id).toEqual([])
-      }
-    })
+      })
   }
 }
 

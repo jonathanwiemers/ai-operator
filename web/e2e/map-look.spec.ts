@@ -591,39 +591,51 @@ function orange(): MapSnapshot {
   const cards = s.cards.map((c): MapCard => (['project', 'plan', 'release', 'mergeRequest', 'agent', 'milestone'].includes(c.kind) || c.iid === 1366 ? { ...c, needs: [need({ kind: 'problem', issueIID: c.iid })] } : c))
   return { ...s, cards: [...cards, queue] }
 }
+// parts splits the look at every card, so that none is long on a slow machine:
+// the way out of the milestone, and the cards it does not hold, by kind. Each
+// has to show these forms at more than one step; together they are all forms.
+const parts: { name: string; kinds: MapCard['kind'][]; forms: string[]; orange?: string[]; quiet?: string[] }[] = [
+  { name: 'the milestone', kinds: [], forms: ['sheet', 'merge'] },
+  { name: 'project and queue', kinds: ['project', 'queue'], forms: ['tile', 'lead'], orange: ['project'] },
+  { name: 'plan and agent', kinds: ['plan', 'agent'], forms: ['agent'], orange: ['plan'] },
+  { name: 'merge request and release', kinds: ['mergeRequest', 'release'], forms: ['merge', 'tile'], quiet: ['project'] },
+]
 for (const colorScheme of ['light', 'dark'] as const)
   for (const size of [{ width: 1280, height: 800 }, { width: 768, height: 1024 }, { width: 375, height: 812 }])
     for (const [what, snapshot] of [['orange', orange()], ['purple and green', quietMap()]] as const)
-      test(`axe on every ${what} card at the small steps, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
-        test.slow()
-        await page.emulateMedia({ colorScheme })
-        await open(page, baseURL, `/map?at=${m14}`, size, snapshot)
-        await still(page, m14)
-        const seen = new Set<string>()
-        const look = async (where: string) => {
-          expect(await a11yViolations(page), where).toEqual([])
-          for (const s of await page.locator('[data-map-card] article').evaluateAll((all) => all.map((e) => `${(e as HTMLElement).dataset.form} ${(e as HTMLElement).dataset.step}`))) seen.add(s)
-        }
-        await look('the milestone')
-        for (let i = 0; i < 7; i++) {
-          await page.keyboard.press('-')
-          await rested(page)
-          await look(`${i + 1} steps out`)
-        }
-        // The cards that a milestone does not hold, from as near as one reads them
-        // to the small ones.
-        for (const c of snapshot.cards.filter((c) => ['queue', 'mergeRequest', 'plan', 'agent', 'release', 'project'].includes(c.kind) && (what === 'orange' || c.namespace === 'team-a') && !/r[2356]$/.test(c.id))) {
-          await page.goto(`/map?at=${encodeURIComponent(c.id)}`)
-          await covers(page, c.id)
-          await still(page, c.id)
-          for (let i = 0; i < 4; i++) {
-            await look(`${c.id}, ${i} steps out`)
-            await page.keyboard.press('-')
-            await rested(page)
+      for (const part of parts)
+        test(`axe on every ${what} card at the small steps, ${part.name}, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
+          test.slow()
+          await page.emulateMedia({ colorScheme })
+          await open(page, baseURL, `/map?at=${m14}`, size, snapshot)
+          await still(page, m14)
+          const seen = new Set<string>()
+          const look = async (where: string) => {
+            expect(await a11yViolations(page), where).toEqual([])
+            for (const s of await page.locator('[data-map-card] article').evaluateAll((all) => all.map((e) => `${(e as HTMLElement).dataset.form} ${(e as HTMLElement).dataset.step}`))) seen.add(s)
           }
-        }
-        for (const form of what === 'orange' ? ['sheet', 'merge', 'plan', 'agent', 'tile', 'project', 'lead'] : ['sheet', 'merge', 'agent', 'tile', 'project', 'lead']) expect([...seen].filter((s) => s.startsWith(`${form} `)).length, form).toBeGreaterThan(1)
-      })
+          if (!part.kinds.length) {
+            await look('the milestone')
+            for (let i = 0; i < 7; i++) {
+              await page.keyboard.press('-')
+              await rested(page)
+              await look(`${i + 1} steps out`)
+            }
+          }
+          // The cards that a milestone does not hold, from as near as one reads
+          // them to the small ones.
+          for (const c of snapshot.cards.filter((c) => part.kinds.includes(c.kind) && (what === 'orange' || c.namespace === 'team-a') && !/r[2356]$/.test(c.id))) {
+            await page.goto(`/map?at=${encodeURIComponent(c.id)}`)
+            await covers(page, c.id)
+            await still(page, c.id)
+            for (let i = 0; i < 4; i++) {
+              await look(`${c.id}, ${i} steps out`)
+              await page.keyboard.press('-')
+              await rested(page)
+            }
+          }
+          for (const form of [...part.forms, ...((what === 'orange' ? part.orange : part.quiet) ?? [])]) expect([...seen].filter((s) => s.startsWith(`${form} `)).length, form).toBeGreaterThan(1)
+        })
 
 test('text on an orange tile has the colour one reads there, whatever it is', async ({ page, baseURL }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
