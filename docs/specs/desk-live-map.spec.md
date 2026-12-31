@@ -457,7 +457,7 @@ Assumed, not decided by the owner:
   more than 12 issues.
 - Arrows stand only for known dependencies (`waitsFor`). Without any, the issues
   stand in their order without arrows. The exception: several releases after the
-  same issue follow one another with arrows.
+  same issue follow one another with arrows, except side by side on the track.
 
 Settled while building, from the checks and from live data:
 
@@ -474,7 +474,9 @@ Settled while building, from the checks and from live data:
 - **Not every arrow is drawn.** One is left out where a way over other issues
   says the same, where it would lead to a merged issue's line, or where it finds
   no way that keeps clear of cards. A waiting issue says "After #1364" in words
-  either way.
+  either way, and the link's name says it for every other state. The search for
+  the lines stops after a fixed number of steps, so a milestone with a dozen
+  agents at work shows fewer arrows instead of holding up the page.
 - **The lines of a milestone are found together.** With the milestone in view
   they keep 8 px from arrow heads and from each other. None runs behind a card
   it does not belong to; where there is no other way, one may come close to it.
