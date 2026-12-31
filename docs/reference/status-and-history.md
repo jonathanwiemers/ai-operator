@@ -2,8 +2,8 @@
 
 This page is for scripts and dashboards that read the status fields the
 operator writes on an AgentTask, an AgentProject and an AgentPlan: merged
-lines, owner messages, queues, the run order, the [GitLab rate limit](#gitlab-rate-limit) with its metrics, CI, and
-[review findings and versions](#review-findings-and-versions). Problems, the
+lines, owner messages, queues, the run order, the [GitLab rate limit](#gitlab-rate-limit) with its metrics, CI,
+[an issue's goal and change](#goal-and-change), and [review findings and versions](#review-findings-and-versions). Problems, the
 pilot's tries and timed answers are in [Problem status](problem-status.md), the events in
 the research database in [History events](history-events.md).
 
@@ -316,6 +316,26 @@ status:
 Only this user gets the plan's [Plans ready](notifications.md#ready-plans)
 Inbox item and notification. An empty field raises neither.
 
+## Goal and change
+
+What an issue is for, and what its merge request changes:
+
+```yaml
+status:
+  run:
+    brief:
+      goal: Customers can pay with PayPal.
+      acceptance: [The cart shows a PayPal button.]
+    change:
+      why: Customers ask for PayPal.
+      what: "- PayPal button in the cart"
+```
+
+| Field | Meaning |
+|-------|---------|
+| `status.run.brief`, `status.plan[].brief` | Read from the issue's description: at the start of each run of the issue, and after each planning of the milestone. `goal` is its first paragraph of prose, `acceptance` the list items under its headings that start with "Acceptance". At most 12 items of 240 characters, and 300 for the goal. |
+| `status.run.change` | `why` (600 characters) and `what` (1500), from the description the agent wrote on GitLab. A run that writes no new description keeps it. [Companion](../concepts/glossary.md#companion-repository) merge requests have none. |
+
 ## Review findings and versions
 
 What the reviewers found, and which prompt and guide each call ran with, to compare runs before and after a change:
@@ -323,6 +343,8 @@ What the reviewers found, and which prompt and guide each call ran with, to comp
 ```yaml
 status:
   run:
+    reviewRounds:
+      - {run: 2, round: 1, at: "2026-12-23T10:12:00Z", blocking: 1, reviewers: 2}
     reviewFindings:
       - run: 2
         round: 1
@@ -340,12 +362,14 @@ status:
         guideVersion: a81d5e90c6f3
 ```
 
+`status.run.reviewRounds` holds the last 20 rounds of the last run with a review: `blocking` and `other` findings, the `reviewers` asked and the `errors`, reviewers that failed. A count of 0 is absent. A round is clean only without findings and without `errors`.
+
 `status.run.reviewFindings` holds at most 50 findings in round order; the
-oldest rounds are dropped first. A later run without findings keeps the list.
+oldest rounds are dropped first. A later run without findings keeps the list, so match `run` and `round` with the entry in `reviewRounds`.
 
 | Field | Meaning |
 |-------|---------|
-| `run`, `round` | The task's run, and its review round, counted from 1. Only rounds with findings count. |
+| `run`, `round` | The task's run, and its review round, counted from 1. Runs before the first release after 31 December 2026 counted only rounds with findings. |
 | `at` | When the round's reviewers finished. |
 | `reviewer` | The reviewer that found it, such as `bugbot`. |
 | `severity` | `blocker`, `major`, `minor` or `nit`, as the reviewer gave it. |

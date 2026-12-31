@@ -49,6 +49,9 @@ kubectl -n agents get agenttask shop-42-add-paypal-button -o jsonpath='{.status.
 - `costUSD`: what the task's runs cost so far.
 - `branch`, `mergeRequestURL` and `pushedSHA`: the branch, its merge
   request and the last commit pushed.
+- `brief`: the `goal` and the `acceptance` points from the issue's
+  description, written when a run starts.
+- `change`: `why` and `what` the merge request changes, from its description.
 - `currentStep`: the step in progress, while a run goes on.
 - `interruptions`: how often the run was started again after its pod was
   lost, see [When the whole pod is lost](#when-the-whole-pod-is-lost).
@@ -59,6 +62,8 @@ kubectl -n agents get agenttask shop-42-add-paypal-button -o jsonpath='{.status.
 The result of the last review is there too:
 
 - `blockingFindings`: blocker and major findings left.
+- `reviewRounds`: every review round with its number of `blocking` and
+  `other` findings, the `reviewers` asked and the `errors` among them.
 - `reviewFindings`: what the reviewers found in every review round, with
   `round`, `reviewer`, `severity`, `title` and `file`; at most 50 entries.
   The details are in the merge request comments.
@@ -74,8 +79,8 @@ The result of the last review is there too:
 
 The spec task of a milestone holds the plan in `status.plan`: the issues in
 plan order with their dependencies, the dependencies the operator linked,
-and the planner's release decision (`release`, with its reason
-`releaseWhy`).
+the planner's release decision (`release`, with its reason `releaseWhy`), and
+each issue's goal and acceptance points (`brief`).
 
 On [autopilot](../concepts/glossary.md#autopilot), `status.autopilot` holds
 the queue: its `phase`, the `pausedReason` and `pauseKind` of a

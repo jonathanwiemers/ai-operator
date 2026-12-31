@@ -213,7 +213,11 @@ the describer ran is kept. Agent text sent to GitLab (the description's
 prose, run reports, questions) is made inert: a zero-width space after `@`
 and before a `/` that starts a line, because GitLab runs quick actions in
 notes and descriptions written through the API. A diagram is kept only with a known mermaid type, no code
-fence and at most 5000 bytes.
+fence and at most 5000 bytes. Once GitLab has the home merge request's
+description, its why and what also go into the runner state, and from there
+into `status.run.change` with the run's final status patch. When a run is put
+off or cut off after it described, the next one skips the same diff and writes
+them.
 
 **Owners.** The project controller resolves the owners of every task on each
 poll (a milestone's `/agent owners` line, else `spec.notify.users`, else
@@ -1294,10 +1298,15 @@ are in [Lessons internals](lessons.md).
 IIDs, task, run, round), who found it (`reviewer`), and what (`severity`,
 `blocking`, `title`, `file`, `line`); detail and suggestion stay in the
 merge request comments. Findings travel like calls: the runner puts them
-into the task's `status.run.reviewFindings` (at most 50, the newest rounds),
+into the task's `status.run.reviewFindings` (at most 50, the newest rounds)
+together with the round's entry in `status.run.reviewRounds` (at most 20, clean
+rounds too; no merge decision reads them),
 and the differ, the informer adds and the recorder's start write them, keyed
 `finding/<task UID>/<run>/<round>/<index>`. The index is the position in the
-round, from 0; it is stable because a round is only ever cut at its end. A
+round, from 0; it is stable because a round is only ever cut at its end. The
+runner numbers a round when its reviewers are done, after the highest number
+the status has for the run (`recordRound`, `AppendReviewRound`), so neither a
+restart nor a status patch tried again uses a number twice. A
 run without findings leaves the list of the run before it in the status,
 which writes nothing new. Findings expire with the history retention, and
 nothing is backfilled. The `review` history event stays as it is, with the
@@ -2388,6 +2397,9 @@ stateDiagram-v2
 * **State.** The spec runner records the plan in the spec task's
   `status.plan` (IIDs, dependencies and release decisions in plan order; a
   re-plan keeps the release decision of an issue that is no draft any more).
+  Each entry's `brief` is parsed from the issue's description on GitLab
+  (`issueBrief`), as `status.run.brief` is at the start of an implement run. No
+  decision reads it and no prompt gets it.
   The operator keeps the queue in `status.autopilot` (phase, items, tracking
   issue, last handled command) and does one step per poll
   (`internal/controller/autopilot.go`).
