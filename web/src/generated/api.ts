@@ -3576,6 +3576,34 @@ export interface PlannedIssue {
    * +listMapKey=project
    */
   missingCompanions?: MissingCompanion[];
+  /**
+   * Brief is the issue's goal and acceptance points, read from its
+   * description after the plan was applied. Absent when it states neither.
+   * +optional
+   */
+  brief?: IssueBrief;
+}
+/**
+ * IssueBrief is what an issue is for, read from its description. The texts
+ * are Markdown of the planner or a human: untrusted.
+ */
+export interface IssueBrief {
+  /**
+   * Goal is the description's first paragraph that is prose, cut to 300
+   * characters.
+   * +optional
+   * +kubebuilder:validation:MaxLength=300
+   */
+  goal?: string;
+  /**
+   * Acceptance are the list items under the description's headings that
+   * name acceptance: the first 12, each cut to 240 characters.
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=12
+   * +kubebuilder:validation:items:MaxLength=240
+   */
+  acceptance?: string[];
 }
 /**
  * MissingCompanion is a companion project the plan gave an issue without a
@@ -3672,8 +3700,8 @@ export interface ReviewFinding {
    */
   run: number /* int64 */;
   /**
-   * Round numbers the run's review rounds with findings, starting at 1. A
-   * run that starts again continues after its earlier rounds.
+   * Round is the number of the finding's round in reviewRounds. Runs of an
+   * older release numbered only the rounds with findings.
    */
   round: number /* int32 */;
   /**
@@ -3706,6 +3734,47 @@ export interface ReviewFinding {
    * +optional
    */
   line?: number /* int64 */;
+}
+/**
+ * ReviewRound is one review round of a run, with or without findings. It
+ * counts what the reviewers said; the check of the areas file is not in it.
+ */
+export interface ReviewRound {
+  /**
+   * Run is the task's run (RunCount after it) the round belongs to.
+   */
+  run: number /* int64 */;
+  /**
+   * Round numbers the run's review rounds, starting at 1. A run that starts
+   * again continues after its earlier rounds.
+   */
+  round: number /* int32 */;
+  /**
+   * At is when the round's reviewers finished.
+   */
+  at: string;
+  /**
+   * Blocking is the number of blocker and major findings.
+   * +optional
+   */
+  blocking?: number /* int32 */;
+  /**
+   * Other is the number of the other findings.
+   * +optional
+   */
+  other?: number /* int32 */;
+  /**
+   * Reviewers is the number of reviewers asked.
+   * +optional
+   */
+  reviewers?: number /* int32 */;
+  /**
+   * Errors is the number of reviewers that failed. A round without
+   * findings is clean only when it is 0; when it equals reviewers, nobody
+   * reviewed.
+   * +optional
+   */
+  errors?: number /* int32 */;
 }
 /**
  * PauseKind is why autopilot paused.
@@ -8089,6 +8158,24 @@ export interface RunActivity {
   progressAt?: string;
 }
 /**
+ * MergeRequestChange is what a merge request changes, from the describer's
+ * answer. The texts are Markdown of an agent: untrusted.
+ */
+export interface MergeRequestChange {
+  /**
+   * Why is the problem or goal, cut to 600 characters.
+   * +optional
+   * +kubebuilder:validation:MaxLength=600
+   */
+  why?: string;
+  /**
+   * What changes for users or callers, cut to 1500 characters.
+   * +optional
+   * +kubebuilder:validation:MaxLength=1500
+   */
+  what?: string;
+}
+/**
  * RunStatus is reported by the runner.
  */
 export interface RunStatus {
@@ -8187,6 +8274,20 @@ export interface RunStatus {
    * +optional
    */
   mergeRequestURL?: string;
+  /**
+   * Change is what the agent's merge request changes, as its description on
+   * GitLab says. A run that does not describe the change again keeps it.
+   * Companion merge requests have none.
+   * +optional
+   */
+  change?: MergeRequestChange;
+  /**
+   * Brief is the goal and the acceptance points of the issue the last run
+   * loaded, written when it starts. Absent when the description states
+   * neither.
+   * +optional
+   */
+  brief?: IssueBrief;
   /**
    * DeferredUntil is set when the requested run hit a usage or rate limit,
    * or its agent ran out of memory: the run is retried after this time.
@@ -8303,9 +8404,18 @@ export interface RunStatus {
    */
   blockingFindings?: number /* int32 */;
   /**
+   * ReviewRounds are the review rounds of the last run with a review, in
+   * order, those without findings too. At most 20: the oldest are dropped
+   * first.
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=20
+   */
+  reviewRounds?: ReviewRound[];
+  /**
    * ReviewFindings are the findings of every review round of the last run
-   * with a review, in round order and without details. At most 50: the
-   * oldest rounds are cut first.
+   * with findings, in round order and without details; run and round name
+   * the entry in reviewRounds. At most 50: the oldest rounds are cut first.
    * +optional
    * +listType=atomic
    * +kubebuilder:validation:MaxItems=50

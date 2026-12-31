@@ -45,23 +45,55 @@ func AppendRunCheckpoint(st *RunStatus, cp RunCheckpoint) {
 	st.RunCheckpoints = out
 }
 
-// MaxReviewFindings is how many findings status.run.reviewFindings keeps.
-const MaxReviewFindings = 50
+// MaxReviewRounds and MaxReviewFindings are how many entries
+// status.run.reviewRounds and status.run.reviewFindings keep.
+const (
+	MaxReviewRounds   = 20
+	MaxReviewFindings = 50
+)
 
-// AppendReviewFindings appends fs, the findings of one review round of run,
-// as the round after the highest one stored for that run, and drops the
-// findings of other runs. Without findings nothing changes. The newest
-// MaxReviewFindings stay, in round order: a round that does not fit is cut at
-// its end, because a finding's position in its round is part of its key in
-// the research database.
-func AppendReviewFindings(st *RunStatus, run int64, fs []ReviewFinding) {
+// LastReviewRound is the highest review round of run that st knows, 0
+// without one. An operator with an older CRD drops ReviewRounds, so the
+// findings count as well.
+func LastReviewRound(st *RunStatus, run int64) int32 {
+	last := int32(0)
+	for _, r := range st.ReviewRounds {
+		if r.Run == run {
+			last = max(last, r.Round)
+		}
+	}
+	for _, f := range st.ReviewFindings {
+		if f.Run == run {
+			last = max(last, f.Round)
+		}
+	}
+	return last
+}
+
+// AppendReviewRound appends the round with its findings fs, which get its run
+// and number. Rounds are appended in order, so a number st knows already was
+// written before (a status patch that failed only in its answer): nothing
+// changes then.
+//
+// The entries of other runs are dropped: the rounds' with every round, the
+// findings' with one that has findings. The newest MaxReviewRounds and
+// MaxReviewFindings stay, in round order. Findings that do not fit are cut
+// from the end of their round, because a finding's position in its round is
+// part of its key in the research database.
+func AppendReviewRound(st *RunStatus, round ReviewRound, fs []ReviewFinding) {
+	if round.Round <= LastReviewRound(st, round.Run) {
+		return
+	}
+	kept := slices.DeleteFunc(slices.Clone(st.ReviewRounds), func(r ReviewRound) bool { return r.Run != round.Run })
+	kept = append(kept, round)
+	st.ReviewRounds = kept[max(0, len(kept)-MaxReviewRounds):]
 	if len(fs) == 0 {
 		return
 	}
 	var rounds [][]ReviewFinding // of this run, oldest first
 	last := int32(0)
 	for _, f := range st.ReviewFindings {
-		if f.Run != run {
+		if f.Run != round.Run {
 			continue
 		}
 		if len(rounds) == 0 || f.Round != last {
@@ -72,7 +104,7 @@ func AppendReviewFindings(st *RunStatus, run int64, fs []ReviewFinding) {
 	}
 	added := slices.Clone(fs)
 	for i := range added {
-		added[i].Run, added[i].Round = run, last+1
+		added[i].Run, added[i].Round = round.Run, round.Round
 	}
 	rounds = append(rounds, added)
 	room := MaxReviewFindings
@@ -82,3 +114,13 @@ func AppendReviewFindings(st *RunStatus, run int64, fs []ReviewFinding) {
 	}
 	st.ReviewFindings = slices.Concat(rounds...)
 }
+
+// The bounds of an IssueBrief and a MergeRequestChange, as in their schemas:
+// the texts in characters, MaxBriefAcceptance in points.
+const (
+	MaxBriefGoal       = 300
+	MaxBriefPoint      = 240
+	MaxBriefAcceptance = 12
+	MaxChangeWhy       = 600
+	MaxChangeWhat      = 1500
+)

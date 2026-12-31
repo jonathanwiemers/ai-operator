@@ -150,7 +150,7 @@ func (run *implementRun) reviewRound(ctx context.Context, iter int) (findings []
 	}
 	findings, cost, errs, kinds := r.review(ctx, review, issue, planDecisionsText(run.issueNotes, run.botID), in, run.ownersRules)
 	out.CostUSD += cost
-	r.recordFindings(ctx, findings)
+	r.recordRound(ctx, findings, len(review.Reviewers), len(errs))
 	run.reviewNotes = errs
 	transient := 0
 	for _, k := range kinds {

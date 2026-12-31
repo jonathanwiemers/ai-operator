@@ -140,10 +140,12 @@ type Runner struct {
 	// pendingCalls are engine calls not yet in status.run.calls; callsMu
 	// guards them and serialises their status patches.
 	pendingCalls []aiv1.AgentCall
-	// pendingFindings are review rounds (each its findings) not yet in
-	// status.run.reviewFindings; callsMu guards them too.
-	pendingFindings [][]aiv1.ReviewFinding
-	callsMu         sync.Mutex
+	// pendingRounds are review rounds not yet in status.run.reviewRounds and
+	// reviewFindings, lastRound the number of the run's last one; callsMu
+	// guards them too.
+	pendingRounds []pendingRound
+	lastRound     int32
+	callsMu       sync.Mutex
 	// activity writes status.run.activity; activityTicks replaces its ticker
 	// in tests.
 	activity      activityWatch
@@ -613,7 +615,7 @@ func (r *Runner) Step(ctx context.Context) (bool, error) {
 	r.blamedRestarts, r.pushedHead, r.checkpointHead, r.changedPins, r.cut, r.companions = 0, "", "", nil, nil, nil
 	r.implLeft, r.leftLines, r.implCut = 0, 0, false
 	r.foldLease, r.foldCommit = "", ""
-	r.runNumber = int64(task.Status.Run.RunCount) + 1
+	r.startRun(&task.Status.Run)
 	ctx = withRunID(ctx, r.run.id)
 	log := r.run.log
 	// Every way a run ends sets the active request back to the observed

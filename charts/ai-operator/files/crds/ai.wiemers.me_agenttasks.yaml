@@ -5167,6 +5167,28 @@ spec:
                 items:
                   description: PlannedIssue is one issue of a milestone plan.
                   properties:
+                    brief:
+                      description: |-
+                        Brief is the issue's goal and acceptance points, read from its
+                        description after the plan was applied. Absent when it states neither.
+                      properties:
+                        acceptance:
+                          description: |-
+                            Acceptance are the list items under the description's headings that
+                            name acceptance: the first 12, each cut to 240 characters.
+                          items:
+                            maxLength: 240
+                            type: string
+                          maxItems: 12
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        goal:
+                          description: |-
+                            Goal is the description's first paragraph that is prose, cut to 300
+                            characters.
+                          maxLength: 300
+                          type: string
+                      type: object
                     dependsOn:
                       description: DependsOn are the IIDs of planned issues that must
                         be merged first.
@@ -5872,6 +5894,29 @@ spec:
                   branch:
                     description: Branch the agent pushes to.
                     type: string
+                  brief:
+                    description: |-
+                      Brief is the goal and the acceptance points of the issue the last run
+                      loaded, written when it starts. Absent when the description states
+                      neither.
+                    properties:
+                      acceptance:
+                        description: |-
+                          Acceptance are the list items under the description's headings that
+                          name acceptance: the first 12, each cut to 240 characters.
+                        items:
+                          maxLength: 240
+                          type: string
+                        maxItems: 12
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      goal:
+                        description: |-
+                          Goal is the description's first paragraph that is prose, cut to 300
+                          characters.
+                        maxLength: 300
+                        type: string
+                    type: object
                   calls:
                     description: |-
                       Calls are the task's newest engine calls, oldest first (AppendCalls
@@ -6119,6 +6164,22 @@ spec:
                     maxItems: 50
                     type: array
                     x-kubernetes-list-type: atomic
+                  change:
+                    description: |-
+                      Change is what the agent's merge request changes, as its description on
+                      GitLab says. A run that does not describe the change again keeps it.
+                      Companion merge requests have none.
+                    properties:
+                      what:
+                        description: What changes for users or callers, cut to 1500
+                          characters.
+                        maxLength: 1500
+                        type: string
+                      why:
+                        description: Why is the problem or goal, cut to 600 characters.
+                        maxLength: 600
+                        type: string
+                    type: object
                   checkpoint:
                     description: |-
                       Checkpoint is the last checkpoint pushed; compare SHA with the branch
@@ -6677,8 +6738,8 @@ spec:
                   reviewFindings:
                     description: |-
                       ReviewFindings are the findings of every review round of the last run
-                      with a review, in round order and without details. At most 50: the
-                      oldest rounds are cut first.
+                      with findings, in round order and without details; run and round name
+                      the entry in reviewRounds. At most 50: the oldest rounds are cut first.
                     items:
                       description: |-
                         ReviewFinding is one finding of a review round, without its detail and
@@ -6706,8 +6767,8 @@ spec:
                           type: string
                         round:
                           description: |-
-                            Round numbers the run's review rounds with findings, starting at 1. A
-                            run that starts again continues after its earlier rounds.
+                            Round is the number of the finding's round in reviewRounds. Runs of an
+                            older release numbered only the rounds with findings.
                           format: int32
                           type: integer
                         run:
@@ -6731,6 +6792,59 @@ spec:
                       - title
                       type: object
                     maxItems: 50
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  reviewRounds:
+                    description: |-
+                      ReviewRounds are the review rounds of the last run with a review, in
+                      order, those without findings too. At most 20: the oldest are dropped
+                      first.
+                    items:
+                      description: |-
+                        ReviewRound is one review round of a run, with or without findings. It
+                        counts what the reviewers said; the check of the areas file is not in it.
+                      properties:
+                        at:
+                          description: At is when the round's reviewers finished.
+                          format: date-time
+                          type: string
+                        blocking:
+                          description: Blocking is the number of blocker and major
+                            findings.
+                          format: int32
+                          type: integer
+                        errors:
+                          description: |-
+                            Errors is the number of reviewers that failed. A round without
+                            findings is clean only when it is 0; when it equals reviewers, nobody
+                            reviewed.
+                          format: int32
+                          type: integer
+                        other:
+                          description: Other is the number of the other findings.
+                          format: int32
+                          type: integer
+                        reviewers:
+                          description: Reviewers is the number of reviewers asked.
+                          format: int32
+                          type: integer
+                        round:
+                          description: |-
+                            Round numbers the run's review rounds, starting at 1. A run that starts
+                            again continues after its earlier rounds.
+                          format: int32
+                          type: integer
+                        run:
+                          description: Run is the task's run (RunCount after it) the
+                            round belongs to.
+                          format: int64
+                          type: integer
+                      required:
+                      - at
+                      - round
+                      - run
+                      type: object
+                    maxItems: 20
                     type: array
                     x-kubernetes-list-type: atomic
                   reviewedFor:

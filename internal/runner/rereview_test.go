@@ -51,6 +51,16 @@ func TestReviewErrorsTransientOnlyWhenAllFailuresAre(t *testing.T) {
 			if int(run.ReviewErrors) != len(tc.messages) || run.ReviewErrorsTransient != tc.transient {
 				t.Fatalf("want %d errors, transient %v: %+v", len(tc.messages), tc.transient, run)
 			}
+			// A round nobody reviewed has no findings either: the errors tell
+			// it from a clean one.
+			for _, r := range run.ReviewRounds {
+				if r.Reviewers != 2 || int(r.Errors) != len(tc.messages) {
+					t.Errorf("round %+v, want 2 reviewers and %d errors", r, len(tc.messages))
+				}
+			}
+			if len(run.ReviewRounds) != 1 {
+				t.Errorf("rounds %+v, want one", run.ReviewRounds)
+			}
 		})
 	}
 }

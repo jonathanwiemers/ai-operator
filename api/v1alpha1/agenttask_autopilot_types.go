@@ -39,6 +39,27 @@ type PlannedIssue struct {
 	// +listType=map
 	// +listMapKey=project
 	MissingCompanions []MissingCompanion `json:"missingCompanions,omitempty"`
+	// Brief is the issue's goal and acceptance points, read from its
+	// description after the plan was applied. Absent when it states neither.
+	// +optional
+	Brief *IssueBrief `json:"brief,omitempty"`
+}
+
+// IssueBrief is what an issue is for, read from its description. The texts
+// are Markdown of the planner or a human: untrusted.
+type IssueBrief struct {
+	// Goal is the description's first paragraph that is prose, cut to 300
+	// characters.
+	// +optional
+	// +kubebuilder:validation:MaxLength=300
+	Goal string `json:"goal,omitempty"`
+	// Acceptance are the list items under the description's headings that
+	// name acceptance: the first 12, each cut to 240 characters.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=12
+	// +kubebuilder:validation:items:MaxLength=240
+	Acceptance []string `json:"acceptance,omitempty"`
 }
 
 // MissingCompanion is a companion project the plan gave an issue without a
@@ -108,8 +129,8 @@ type ReviewError struct {
 type ReviewFinding struct {
 	// Run is the task's run (RunCount after it) the finding belongs to.
 	Run int64 `json:"run"`
-	// Round numbers the run's review rounds with findings, starting at 1. A
-	// run that starts again continues after its earlier rounds.
+	// Round is the number of the finding's round in reviewRounds. Runs of an
+	// older release numbered only the rounds with findings.
 	Round int32 `json:"round"`
 	// At is when the round's reviewers finished.
 	At metav1.Time `json:"at"`
@@ -127,6 +148,32 @@ type ReviewFinding struct {
 	File string `json:"file,omitempty"`
 	// +optional
 	Line int64 `json:"line,omitempty"`
+}
+
+// ReviewRound is one review round of a run, with or without findings. It
+// counts what the reviewers said; the check of the areas file is not in it.
+type ReviewRound struct {
+	// Run is the task's run (RunCount after it) the round belongs to.
+	Run int64 `json:"run"`
+	// Round numbers the run's review rounds, starting at 1. A run that starts
+	// again continues after its earlier rounds.
+	Round int32 `json:"round"`
+	// At is when the round's reviewers finished.
+	At metav1.Time `json:"at"`
+	// Blocking is the number of blocker and major findings.
+	// +optional
+	Blocking int32 `json:"blocking,omitempty"`
+	// Other is the number of the other findings.
+	// +optional
+	Other int32 `json:"other,omitempty"`
+	// Reviewers is the number of reviewers asked.
+	// +optional
+	Reviewers int32 `json:"reviewers,omitempty"`
+	// Errors is the number of reviewers that failed. A round without
+	// findings is clean only when it is 0; when it equals reviewers, nobody
+	// reviewed.
+	// +optional
+	Errors int32 `json:"errors,omitempty"`
 }
 
 // PauseKind is why autopilot paused.

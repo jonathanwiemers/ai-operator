@@ -75,7 +75,7 @@ func TestAppendRunCheckpointKeepsTheNewest(t *testing.T) {
 	}
 }
 
-func TestAppendReviewFindings(t *testing.T) {
+func TestAppendReviewRoundKeepsTheNewestFindings(t *testing.T) {
 	// round is n findings titled <name>0, <name>1, …
 	round := func(name string, n int) []ReviewFinding {
 		var fs []ReviewFinding
@@ -94,7 +94,8 @@ func TestAppendReviewFindings(t *testing.T) {
 		// want lists run/round:first title-last title(count) per round.
 		want []string
 	}{
-		{"nothing", []add{{1, nil}}, nil},
+		{"a clean round", []add{{1, nil}}, nil},
+		{"a clean round counts", []add{{1, nil}, {1, round("a", 1)}}, []string{"1/2:a0-a0(1)"}},
 		{"two rounds", []add{{1, round("a", 2)}, {1, round("b", 1)}}, []string{"1/1:a0-a1(2)", "1/2:b0-b0(1)"}},
 		{"no findings keep the earlier ones", []add{{1, round("a", 2)}, {2, nil}}, []string{"1/1:a0-a1(2)"}},
 		{"another run's are dropped", []add{{1, round("a", 2)}, {1, round("b", 2)}, {2, round("c", 1)}}, []string{"2/1:c0-c0(1)"}},
@@ -106,7 +107,7 @@ func TestAppendReviewFindings(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var st RunStatus
 			for _, a := range tc.adds {
-				AppendReviewFindings(&st, a.run, a.fs)
+				AppendReviewRound(&st, ReviewRound{Run: a.run, Round: LastReviewRound(&st, a.run) + 1}, a.fs)
 				for _, f := range a.fs {
 					if f.Run != 0 || f.Round != 0 {
 						t.Fatalf("the caller's findings changed: %+v", f)
@@ -129,12 +130,54 @@ func TestAppendReviewFindings(t *testing.T) {
 	}
 }
 
-// A deferred or interrupted run starts again with its run number, on a
-// status read back from the cluster: its rounds go on.
-func TestAppendReviewFindingsContinuesARestartedRun(t *testing.T) {
-	st := RunStatus{ReviewFindings: []ReviewFinding{{Run: 3, Round: 1, Title: "a"}, {Run: 3, Round: 4, Title: "b"}}}
-	AppendReviewFindings(&st, 3, []ReviewFinding{{Title: "c"}})
-	if n := len(st.ReviewFindings); n != 3 || st.ReviewFindings[2].Round != 5 || st.ReviewFindings[2].Run != 3 {
-		t.Fatalf("findings %+v, want c as round 5 of run 3", st.ReviewFindings)
+// roundNumbers lists the stored rounds as run/round.
+func roundNumbers(st RunStatus) []string {
+	var out []string
+	for _, r := range st.ReviewRounds {
+		out = append(out, fmt.Sprintf("%d/%d", r.Run, r.Round))
+	}
+	return out
+}
+
+func TestAppendReviewRoundKeepsTheRoundsOfOneRun(t *testing.T) {
+	var st RunStatus
+	AppendReviewRound(&st, ReviewRound{Run: 2, Round: 1}, []ReviewFinding{{Title: "a"}})
+	AppendReviewRound(&st, ReviewRound{Run: 2, Round: 2}, nil)
+	if got := roundNumbers(st); !slices.Equal(got, []string{"2/1", "2/2"}) {
+		t.Fatalf("rounds %v, want the clean one too", got)
+	}
+	AppendReviewRound(&st, ReviewRound{Run: 3, Round: 1}, nil)
+	if got := roundNumbers(st); !slices.Equal(got, []string{"3/1"}) {
+		t.Fatalf("rounds %v, want those of run 3 only", got)
+	}
+	for i := range int32(MaxReviewRounds) {
+		AppendReviewRound(&st, ReviewRound{Run: 3, Round: i + 2}, nil)
+	}
+	if got := roundNumbers(st); len(got) != MaxReviewRounds || got[0] != "3/2" || got[len(got)-1] != "3/21" {
+		t.Fatalf("rounds %v, want the newest %d", got, MaxReviewRounds)
+	}
+}
+
+// A status patch can reach the server although its answer is lost: the round
+// is written again with the same number.
+func TestAppendReviewRoundWritesARoundOnce(t *testing.T) {
+	var st RunStatus
+	for range 2 {
+		AppendReviewRound(&st, ReviewRound{Run: 1, Round: 1}, []ReviewFinding{{Title: "a"}})
+	}
+	if len(st.ReviewRounds) != 1 || len(st.ReviewFindings) != 1 {
+		t.Fatalf("rounds %+v, findings %+v, want one each", st.ReviewRounds, st.ReviewFindings)
+	}
+}
+
+// The status of an older runner or CRD has findings only; a clean round has
+// no findings.
+func TestLastReviewRoundReadsRoundsAndFindings(t *testing.T) {
+	st := RunStatus{ReviewRounds: []ReviewRound{{Run: 3, Round: 5}, {Run: 4, Round: 9}},
+		ReviewFindings: []ReviewFinding{{Run: 2, Round: 7}, {Run: 3, Round: 4}}}
+	for run, want := range map[int64]int32{1: 0, 2: 7, 3: 5} {
+		if got := LastReviewRound(&st, run); got != want {
+			t.Errorf("run %d: round %d, want %d", run, got, want)
+		}
 	}
 }

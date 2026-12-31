@@ -23,7 +23,7 @@ func withFindings(run int64, n int) func(*aiv1.AgentTask) {
 			fs[i] = aiv1.ReviewFinding{At: metav1.NewTime(now), Reviewer: "bugbot", Severity: "major", Blocking: true,
 				Title: "Nil map write", File: "a.go", Line: int64(i + 1)}
 		}
-		aiv1.AppendReviewFindings(&t.Status.Run, run, fs)
+		aiv1.AppendReviewRound(&t.Status.Run, aiv1.ReviewRound{Run: run, Round: aiv1.LastReviewRound(&t.Status.Run, run) + 1}, fs)
 	}
 }
 
@@ -53,6 +53,7 @@ func TestFindings(t *testing.T) {
 	}{
 		{"no old task, two rounds", nil, task("1", two), []string{"finding/u1/2/1/0", "finding/u1/2/1/1", "finding/u1/2/2/0"}},
 		{"new round", task("1", one), task("2", two), []string{"finding/u1/2/2/0"}},
+		{"clean round", task("1", one), task("2", all(one, withFindings(2, 0), withFindings(2, 1))), []string{"finding/u1/2/3/0"}},
 		{"unchanged", task("1", two), task("2", two), nil},
 		{"a later run without a review", task("1", two), task("2", all(two, bump)), nil},
 		{"a later run with a review", task("1", two), task("2", all(two, bump, withFindings(3, 1))), []string{"finding/u1/3/1/0"}},

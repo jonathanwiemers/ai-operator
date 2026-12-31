@@ -115,18 +115,47 @@ func (r *Runner) recordCall(ctx context.Context, c aiv1.AgentCall) {
 	}
 }
 
-// recordFindings adds a review round's findings to the pending ones and
-// writes them to the status at once, like recordCall: a run stopped later
-// keeps them.
-func (r *Runner) recordFindings(ctx context.Context, findings []Finding) {
-	if len(findings) == 0 {
-		return
-	}
+// pendingRound is a review round not yet in the status.
+type pendingRound struct {
+	aiv1.ReviewRound
+	findings []aiv1.ReviewFinding
+}
+
+// startRun sets the number of the run that starts and the last review round
+// of it: a run that starts again goes on with the numbers its status has, or
+// that a round still pending took.
+func (r *Runner) startRun(st *aiv1.RunStatus) {
+	run := int64(st.RunCount) + 1
 	r.callsMu.Lock()
-	r.pendingFindings = append(r.pendingFindings, reviewFindings(r.runNumber, findings, r.now()))
+	defer r.callsMu.Unlock()
+	if run != r.runNumber {
+		r.runNumber, r.lastRound = run, 0
+	}
+	r.lastRound = max(r.lastRound, aiv1.LastReviewRound(st, run))
+}
+
+// recordRound adds a review round, a clean one too, to the pending ones and
+// writes them to the status at once, like recordCall: a run stopped later
+// keeps them. The round gets its number here and not with the patch, so a
+// patch that is tried again never counts it twice. asked reviewers ran and
+// failed of them failed.
+func (r *Runner) recordRound(ctx context.Context, findings []Finding, asked, failed int) {
+	r.callsMu.Lock()
+	r.lastRound++
+	p := pendingRound{findings: reviewFindings(findings, r.now())}
+	p.ReviewRound = aiv1.ReviewRound{Run: r.runNumber, Round: r.lastRound, At: metav1.Time{Time: r.now()},
+		Reviewers: int32(asked), Errors: int32(failed)} // #nosec G115 -- at most one per configured reviewer
+	for _, f := range p.findings {
+		if f.Blocking {
+			p.Blocking++
+		} else {
+			p.Other++
+		}
+	}
+	r.pendingRounds = append(r.pendingRounds, p)
 	r.callsMu.Unlock()
 	if err := r.patchRunWithCalls(ctx, nil); err != nil {
-		r.log().Info("could not record the review findings, trying again with the next status update", "findings", len(findings), "error", err.Error())
+		r.log().Info("could not record the review round, trying again with the next status update", "round", p.Round, "findings", len(findings), "error", err.Error())
 	}
 }
 
@@ -138,12 +167,12 @@ const (
 )
 
 // reviewFindings are a round's findings for the status, blocking ones first
-// and without detail and suggestion. AppendReviewFindings sets the round.
-func reviewFindings(run int64, findings []Finding, at time.Time) []aiv1.ReviewFinding {
+// and without detail and suggestion. AppendReviewRound sets run and round.
+func reviewFindings(findings []Finding, at time.Time) []aiv1.ReviewFinding {
 	// Truncate adds an ellipsis to what it cuts: one character.
 	out := make([]aiv1.ReviewFinding, 0, len(findings))
 	for _, f := range findings {
-		out = append(out, aiv1.ReviewFinding{Run: run, At: metav1.Time{Time: at}, Reviewer: f.Reviewer,
+		out = append(out, aiv1.ReviewFinding{At: metav1.Time{Time: at}, Reviewer: f.Reviewer,
 			Severity: textutil.Truncate(f.Severity, maxFindingSeverity-1), Blocking: f.Blocking(),
 			Title: textutil.Truncate(strings.TrimSpace(f.Title), maxFindingTitle-1), File: textutil.Truncate(f.File, maxFindingFile-1), Line: int64(f.Line)})
 	}
@@ -160,19 +189,19 @@ func reviewFindings(run int64, findings []Finding, at time.Time) []aiv1.ReviewFi
 }
 
 // patchRunWithCalls is patchRun that also appends the pending calls and
-// review findings; mutate may be nil. They stay pending when the patch
+// review rounds; mutate may be nil. They stay pending when the patch
 // fails, for the next one to write.
 func (r *Runner) patchRunWithCalls(ctx context.Context, mutate func(*aiv1.RunStatus)) error {
 	r.callsMu.Lock()
 	defer r.callsMu.Unlock()
-	pending, rounds := r.pendingCalls, r.pendingFindings
+	pending, rounds := r.pendingCalls, r.pendingRounds
 	if mutate == nil && len(pending) == 0 && len(rounds) == 0 {
 		return nil // another call's patch wrote them
 	}
 	err := r.patchRun(ctx, func(s *aiv1.RunStatus) {
 		aiv1.AppendCalls(s, pending...)
-		for _, fs := range rounds {
-			aiv1.AppendReviewFindings(s, fs[0].Run, fs)
+		for _, p := range rounds {
+			aiv1.AppendReviewRound(s, p.ReviewRound, p.findings)
 		}
 		r.recordGitLabRateLimit(s)
 		if mutate != nil {
@@ -180,7 +209,7 @@ func (r *Runner) patchRunWithCalls(ctx context.Context, mutate func(*aiv1.RunSta
 		}
 	})
 	if err == nil {
-		r.pendingCalls, r.pendingFindings = nil, nil
+		r.pendingCalls, r.pendingRounds = nil, nil
 	}
 	return err
 }

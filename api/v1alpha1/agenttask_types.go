@@ -818,6 +818,19 @@ type RunActivity struct {
 	ProgressAt *metav1.Time `json:"progressAt,omitempty"`
 }
 
+// MergeRequestChange is what a merge request changes, from the describer's
+// answer. The texts are Markdown of an agent: untrusted.
+type MergeRequestChange struct {
+	// Why is the problem or goal, cut to 600 characters.
+	// +optional
+	// +kubebuilder:validation:MaxLength=600
+	Why string `json:"why,omitempty"`
+	// What changes for users or callers, cut to 1500 characters.
+	// +optional
+	// +kubebuilder:validation:MaxLength=1500
+	What string `json:"what,omitempty"`
+}
+
 // RunStatus is reported by the runner.
 type RunStatus struct {
 	// ActiveRunRequest is the run request the runner is currently working on.
@@ -897,6 +910,18 @@ type RunStatus struct {
 	// MergeRequestURL of the agent's merge request.
 	// +optional
 	MergeRequestURL string `json:"mergeRequestURL,omitempty"`
+
+	// Change is what the agent's merge request changes, as its description on
+	// GitLab says. A run that does not describe the change again keeps it.
+	// Companion merge requests have none.
+	// +optional
+	Change *MergeRequestChange `json:"change,omitempty"`
+
+	// Brief is the goal and the acceptance points of the issue the last run
+	// loaded, written when it starts. Absent when the description states
+	// neither.
+	// +optional
+	Brief *IssueBrief `json:"brief,omitempty"`
 
 	// DeferredUntil is set when the requested run hit a usage or rate limit,
 	// or its agent ran out of memory: the run is retried after this time.
@@ -995,9 +1020,17 @@ type RunStatus struct {
 	// +optional
 	BlockingFindings int32 `json:"blockingFindings,omitempty"`
 
+	// ReviewRounds are the review rounds of the last run with a review, in
+	// order, those without findings too. At most 20: the oldest are dropped
+	// first.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=20
+	ReviewRounds []ReviewRound `json:"reviewRounds,omitempty"`
+
 	// ReviewFindings are the findings of every review round of the last run
-	// with a review, in round order and without details. At most 50: the
-	// oldest rounds are cut first.
+	// with findings, in round order and without details; run and round name
+	// the entry in reviewRounds. At most 50: the oldest rounds are cut first.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=50
