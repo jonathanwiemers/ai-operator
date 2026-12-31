@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, rowReads, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
 import { barOf, comesAfter, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
+import { tileText } from '../src/map/face.ts'
 import { inside, linesOf, lostOf, ownersOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
 import { detourOf, keyOf, measures, most, wayOf, waysOf } from '../src/map/ways.ts'
@@ -1108,4 +1109,27 @@ test('a release that comes after no issue does not count as one', () => {
     const high = (release) => box(place([shop, m12, ...few, release], release.releaseInfo.afterIssue ? [link(release, few[0], 'waitsFor')] : [], emptyMemory(), aspect), m12).h
     if (aspect < 1) assert.equal(high(loose), high({ ...loose, releaseInfo: { state: 'Planned', afterIssue: 1 } }))
   }
+})
+
+test('the name in a tile grows with it, and its note takes the lines still free', () => {
+  const name = 'No container runs as root: client on 8080 only, hardened pods for all servers'
+  const note = 'It is held because infra/cluster still runs the client on port 80. Merge the change there first, then answer here.'
+  const at = (w, h, name_ = name, note_ = note) => tileText(name_, note_, { w, h, line: 16 }, (text) => text.length * 0.5)
+  const sizes = ['text-meta leading-tight', 'text-map-title', 'text-map-lead', 'text-map-sheet']
+  let last = 0
+  for (let w = 120; w <= 420; w += 10) {
+    const t = at(w, Math.min(140, w * 0.42))
+    const size = sizes.indexOf(t.name)
+    assert.ok(size >= last, `${w}: ${t.name} is smaller than before`)
+    last = size
+  }
+  assert.equal(at(420, 140).name, 'text-map-sheet')
+  assert.ok(at(330, 130).note >= 2, 'a long note has more than a line')
+  // A short name leaves the note more lines.
+  assert.ok(at(330, 130, 'One queue').note > at(330, 130).note)
+  // Too small for a note, and then for a second line of the name.
+  assert.equal(at(150, 58).note, 0)
+  assert.equal(at(150, 58).lines, 2)
+  assert.equal(at(150, 45).lines, 1)
+  assert.equal(at(330, 130, name, '').note, 0)
 })

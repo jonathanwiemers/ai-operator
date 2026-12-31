@@ -552,6 +552,42 @@ for (const size of [wide, phone])
     }
   })
 
+for (const size of [wide, { width: 390, height: 844 }])
+  test(`close up the names in the tiles are larger and a note takes the free lines@${size.width}`, async ({ page, baseURL }) => {
+    const long = 'It is held because `infra/cluster` still runs the client on port 80. Merge the change there first, then answer here with the port to use.'
+    const s = pausedMap()
+    const cards = s.cards.map((c): MapCard => (c.iid === 1404 && c.kind === 'issue' ? { ...c, needs: c.needs!.map((n) => ({ ...n, reason: long })) } : c))
+    await open(page, baseURL, `/map?at=${m14}`, size, { ...s, cards })
+    await covers(page, m14)
+    await still(page, m14)
+    const texts = () => page.locator(`[data-map-card^="${m14}/i14"] article[data-form=tile]`).evaluateAll((all) => all.map((a) => {
+      const [r, name, note] = [a.getBoundingClientRect(), a.querySelector('[data-map-name]'), a.querySelector('[data-map-note]')]
+      const low = (note ?? name)?.getBoundingClientRect().bottom ?? 0
+      return { name: name && parseFloat(getComputedStyle(name).fontSize), cut: !!name && name.scrollHeight > name.clientHeight + 2, note: note?.textContent ?? '', rows: note ? Math.round(note.clientHeight / parseFloat(getComputedStyle(note).lineHeight)) : 0, cutNote: !!note && note.scrollHeight > note.clientHeight + 2, out: low > r.bottom + 1, left: r.bottom - low }
+    }))
+    const small = Math.max(0, ...(await texts()).map((t) => t.name ?? 0))
+    // Zoom in on the milestone as far as its tiles stay tiles.
+    const b = (await card(page, `${m14}/i1404`).boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    for (let i = 0; i < 20 && (await card(page, `${m14}/i1404`).boundingBox())!.width < 285; i++) {
+      await page.mouse.wheel(0, -25)
+      await page.waitForTimeout(80)
+    }
+    await rested(page)
+    const all = await texts()
+    expect(all.length).toBeGreaterThan(1)
+    for (const t of all) expect(t, JSON.stringify(t)).toMatchObject({ cut: false, out: false })
+    expect(Math.max(...all.map((t) => t.name ?? 0))).toBeGreaterThanOrEqual(small)
+    expect(Math.max(...all.map((t) => t.name ?? 0))).toBeGreaterThanOrEqual(15)
+    // Wide tiles have room for all of a long name at the largest size.
+    if (size === wide) expect(all.map((t) => t.name)).toEqual(all.map(() => 17))
+    const note = all.find((t) => t.note.startsWith('It is held'))!
+    expect(note.note).not.toContain('`')
+    expect(note.rows).toBeGreaterThan(1)
+    // Cut only where the tile ends.
+    if (note.cutNote) expect(note.left).toBeLessThan(26)
+  })
+
 test('with text at 200 % the names in the tiles are twice as large, too', async ({ page, baseURL }) => {
   const sizes = () => page.locator(`[data-map-card^="${m14}/i13"] article:is([data-form=tile], [data-form=line]) span.font-medium`).evaluateAll((all) => [...new Set(all.map((e) => parseFloat(getComputedStyle(e).fontSize)))].sort((a, b) => a - b))
   await open(page, baseURL, `/map?at=${m14}`, { width: 1100, height: 1400 }, busyMap(40))

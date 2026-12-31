@@ -61,8 +61,10 @@ the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
 | Grey or white | waits, is paused, held, skipped or not started, or has nothing to do |
 | Orange | needs you: the card with the question, and its project |
 
-A tile is filled with its colour. A card with more to read is white and has the
-colour at its edge, and so has a milestone at every size.
+The name in a tile gets larger as you zoom in, and what it needs or waits for
+takes the lines below it. A tile is filled with its colour. A card with more to
+read is white and has the colour at its edge, and so has a milestone at every
+size.
 
 A small orange dot at the corner of a milestone marks something in it that
 needs you.

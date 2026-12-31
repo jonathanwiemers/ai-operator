@@ -290,8 +290,9 @@ The chart and the cluster repository do not change.
 | 2.0 The look | [!1260](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1260) | released, 2026.12.99 |
 | Rings and cards keep their size in a zoom | [!1261](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1261) | released, 2026.12.101 |
 | 2A. Act on the map | [!1262](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1262) | released, 2026.12.102 |
-| 2A1. The combined look | with this change | in review |
-| 2A2. New content for the cards | after 2A1 | planned, content approved |
+| 2A1. The combined look | [!1263](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1263) | released, 2026.12.103 |
+| 2A1b. Text that uses the tile's room | with this change | in review |
+| 2A2. New content for the cards | after 2A1b | planned, content approved |
 | 2B. Plan on the map, live transcript | after 2A2 is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
@@ -448,8 +449,8 @@ merged issues are clickable, and a target is at least 24 px.
 
 Assumed, not decided by the owner:
 
-- A tile has the issue's real title, on two lines at most. Nobody stores or
-  invents a short name.
+- A tile has the issue's real title, on two lines at most, on three since 2A1b.
+  Nobody stores or invents a short name.
 - A release is a tile in the build order, right after the issue it comes after,
   with an arrow between them. It has the diamond as its sign, its version or its
   name, and its state in a word. Where the tile is too small for text it is the
@@ -471,6 +472,13 @@ Settled while building, from the checks and from live data:
   to a milestone 2 to 5 px. A tile keeps its colour until it is the card in
   view or 620 px wide, since three wide columns would lose their colours at
   once.
+- **The text of a tile uses its room (2A1b).** The name takes the largest of the
+  map's sizes (13, 14, 15 or 17 px) at which all of it fits on three lines and
+  leaves the note its first two. The note then takes the lines still free,
+  12 px in a large tile. So no new size, and no name larger than its
+  milestone's. A high tile has more room at its edge and between its texts. A
+  short text still leaves a part of a high tile free: new facts fill it with
+  2A2.
 - **Not every arrow is drawn.** One is left out where a way over other issues
   says the same, where it would lead to a merged issue's line, or where it finds
   no way that keeps clear of cards. A waiting issue says "After #1364" in words
@@ -816,3 +824,7 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-31: The review found that the map kept an old order after the plan
   changed, that waiting and held tiles no longer said so, and that large text
   cut the milestone's buttons. Fixed, with checks.
+- 2026-12-31: "Release now and fix the text afterwards" (owner). The combined
+  look went out as 2026.12.103. Close up on a desktop its names stayed small in
+  large tiles, and a note was cut after one line with half the tile free. That
+  is 2A1b, a small release of its own before the cards' new content.
