@@ -35,8 +35,9 @@ A circle goes when its run ends.
 
 The issues stand in the order in which they are built, row by row: up to four
 beside each other, on a phone two. An arrow leads from an issue to the ones that
-wait for it. A way that other arrows show already has none of its own; the card
-says *After #281, #282* in any case.
+wait for it, and forks when there are several. A way that other arrows show
+already has none of its own; the tile says *After #281, #282* in any case where
+it has room, and *Held* with the reason when it is held.
 
 In a milestone with more than 12 issues only those at work, those that need you
 and the next ones are tiles. The others are a line each: you can still click
@@ -75,13 +76,16 @@ The lines say how cards belong together:
 | Dotted, purple, moving | the agent works on this issue |
 | Dashed, purple, moving | leads into the issue that is worked on now |
 | Thin | the merge request belongs to the issue, or the pipeline tests it |
-| Thin, with a tip | the issue or release at the tip comes after the other; green when the first one is merged |
+| Thin, with a tip | the issue or release at the tip comes after the other; green when the one at the tip is merged or released |
 
 Only the two purple lines move. When your system asks for less motion they stand
 still and keep their dots and dashes.
 
 For the card you point at, more lines show: the milestone it comes after, and a
 change across projects. The lines of that card are darker.
+
+On a phone a merge request without an agent says in words whose it is, such as
+*of #281*. Its line shows when you open it or its issue.
 
 ## Move around
 
@@ -114,14 +118,15 @@ where it is and changes its colour. Four things can shift cards:
 
 - In a milestone with more than 12 issues a merged one becomes a line, and the
   next one a tile.
-- An issue that is added or gets another place in the order moves the ones after
-  it, and they slide there.
+- An issue that is added or gets another place in the order moves the others,
+  and they slide there.
 - A milestone that gets higher or lower, for example with a new issue, moves what
   is below it.
-- When you open the page, the map closes gaps and chooses anew how many
-  milestones stand side by side, so that it fills the window.
+- When you open the page, the map closes gaps, puts the issues in the order of
+  the plan and chooses anew how many milestones stand side by side, so that it
+  fills the window.
 
-While you look at one issue, everything in its milestone stays where it is and
+While you look at one issue, or write in the panel, everything in its milestone stays where it is and
 only words and colours change. The new places come when you leave it. A
 milestone that grows while you look at it gets longer, and the map does not
 move: drag to see the rest, or click the milestone again to fit it. When the

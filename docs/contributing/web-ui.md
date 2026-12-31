@@ -3459,7 +3459,10 @@ and tested in `test/map*.test.mjs`:
   place. The issues of a milestone stand in the order in which they are built
   (`orderOf`: what waits for another one comes after it, and where that leaves a
   choice, `position` in the snapshot, the place in the milestone's order, decides).
-  `seats` gives them rows of up to four columns, two on a phone. With more than
+  `seats` gives them rows of up to four columns, two on a phone, and the tiles
+  are as wide as the columns that are filled leave them. `order.ts` chooses the
+  cells. They stay while the issues that have one keep their order and what is new
+  comes after them; else, and each time the page opens, all are chosen anew. With more than
   12 issues (`many`) only those at work, those that need their owner and the next
   ones are tiles, `soon` says how many, and the others lines. A release has the
   room after its issue, and only in a long milestone on a phone a track at the
@@ -3474,15 +3477,26 @@ and tested in `test/map*.test.mjs`:
   between the cells and picks the columns anew. The memory has a version (`v`):
   raise it when the rows of places change, and `memoryFrom` lays the map out
   anew.
-- `lines.ts`: which lines show, and their ways through the gaps between the
-  cards. A way is found once per layout. The layout gives the arrows between
-  issues (`Layout.arrows`): one per known dependency between two tiles, but none
-  where a way over others says it already. An arrow that finds no way
-  clear of the other cards is left out, and the card says *After #281* in words either way.
+- `lines.ts`: which lines show, and how each one is drawn. The layout gives the
+  arrows between issues (`Layout.arrows`): one per known dependency between two
+  tiles, but none where a way over others says it already. Releases that come one
+  after another at the same issue are the exception: each has its arrow from the
+  one before. An arrow is green when the card at its tip is done, and purple when
+  that one is at work.
+- `ways.ts`: how the lines run through the gaps between the cards. Those of a
+  milestone are found together, once until something in it moves (`groundOf`). A
+  line keeps at least 8 px from an arrow head and from another line beside it,
+  once the milestone is in view (`measures`); two may cross. Arrows from the same
+  issue are one line that forks, and arrows into the same one join. All heads have
+  one size. An arrow that finds no way clear of the other cards is left out, and
+  the card says *After #281* in words either way. A merge request without an agent
+  has no line on a phone, and none elsewhere when it finds no way (`Plan.quiet`):
+  the card says *of #281*, and the line shows only while one of its two ends is
+  in view or has the pointer or the focus.
   Tests check that no line runs behind a card it does not belong to, with 1 to 40
   issues in every mix of states, chains and branches. Merge requests of a milestone
-  stand in the order of their issues, and up to three of their lines have a track of
-  their own in a gap, so that one can tell which leads where.
+  stand in the order of their issues, below it in the order of the tiles from left to
+  right.
 - `describe.ts`: a card's words, tone, sign, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
@@ -3513,12 +3527,16 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   so it keeps to it during a zoom. It is no target and is hidden from screen
   readers: a click there goes to the milestone.
 - `MapNow`: what happens in the issue at work, in a free part of the milestone
-  while that tile has no room for it. A click goes to the issue; it is no stop
+  while that tile has no room for it. A click does what one on the tile does; it is no stop
   for `Tab` and hidden from screen readers, since the tile is both.
 
 **Colours.** `fills` in `MapCardView` are the colours of a tile, by the sign of
-its state (`markOf`). A tile is one up to `closeUp`, and then a card on white
-with the colour at its edge, so purple never fills what one reads. A milestone
+its state (`markOf`). A tile is one up to `closeUp`, which is the closest step or
+the card in view, and then a card on white with the colour at its edge, so purple
+never fills what one reads. A tile says in its last line what happens, what it
+needs (`asksFor`: the reason when the need has the issue's own title), what it
+waits for or why it is held (`waitsFor`). The name of its link has the last two
+at every size. A milestone
 is white at every size. Only a tile's own text colour goes with its fill: on
 orange `--text-2` and `--tone-warning-fg` are set to it, so grey and orange texts
 of shared parts are readable there without a prop. `test/contrast.test.mjs`
@@ -3577,7 +3595,8 @@ need more height than its box has; then it lies over its neighbours, and those
 are no targets until one leaves it.
 
 **What stays put.** While the window is on a card in a milestone, `Map.vue`
-passes that milestone to `place()` as `held`: every place in it stays, a new
+passes that milestone to `place()` as `held`, also while one writes about the
+milestone itself: every place in it stays, a new
 card has no place yet, and one that is gone is left out. The next layout without
 `held` applies all of it. The camera does not move by itself while a card is in
 view: a milestone that grows keeps its top and its scale (`follow`) and is
