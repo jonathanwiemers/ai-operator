@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -145,10 +144,10 @@ func (r *AgentProjectReconciler) handOverFlaky(ctx context.Context, gl gitlab.AP
 		if loose.Status.Autopilot != nil {
 			prev = slices.Clone(loose.Status.Autopilot.Items)
 		}
-		if err := r.setLooseItems(ctx, loose, looseFlakyItems(slices.Clone(prev), is.IID, is.Title, by, fix.At, byOwner)); err != nil {
+		if err := r.writeItems(ctx, loose, looseFlakyItems(slices.Clone(prev), is.IID, is.Title, by, fix.At, byOwner)); err != nil {
 			return fmt.Errorf("queueing flaky issue #%d in the loose issues queue: %w", is.IID, err)
 		}
-		undo = func() error { return r.setLooseItems(ctx, loose, prev) }
+		undo = func() error { return r.writeItems(ctx, loose, prev) }
 	} else {
 		var queue bool
 		where, queue = "without a milestone, with `"+spec.Workflow.ReadyLabel+"`", st != nil && queueRunning(st)
@@ -235,42 +234,25 @@ func looseFlakyItems(items []aiv1.AutopilotItem, iid int64, title, by string, at
 		aiv1.AutopilotItem{IID: iid, Title: title, State: state, FlakyFix: true, TakenBy: by, TakenAt: &at})
 }
 
-// setLooseItems writes items into the status of Queue task qt, so the next
-// syncQueue sees them. A failed write leaves qt as it was: the poll's
-// syncLoose saves what it holds.
-func (r *AgentProjectReconciler) setLooseItems(ctx context.Context, qt *aiv1.AgentTask, items []aiv1.AutopilotItem) error {
-	orig := qt.DeepCopy()
-	if qt.Status.Autopilot == nil {
-		qt.Status.Autopilot = &aiv1.AutopilotStatus{}
-	}
-	qt.Status.Autopilot.Items = items
-	err := r.Status().Patch(ctx, qt, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
-	if err != nil {
-		orig.DeepCopyInto(qt)
-	}
-	return err
-}
-
 // queueFlakyFix appends a flaky issue to the autopilot queue of spec task
 // st, flagged so a re-plan keeps it; one already there gets the flag, and
 // a skipped flaky fix is pending again. Without add it takes a pending
 // flaky fix off the queue again.
 func (r *AgentProjectReconciler) queueFlakyFix(ctx context.Context, st *aiv1.AgentTask, iid int64, add bool) error {
-	orig := st.DeepCopy()
-	ap := st.Status.Autopilot
+	items := slices.Clone(st.Status.Autopilot.Items)
 	if !add {
-		ap.Items = slices.DeleteFunc(ap.Items, func(it aiv1.AutopilotItem) bool {
+		items = slices.DeleteFunc(items, func(it aiv1.AutopilotItem) bool {
 			return it.IID == iid && it.FlakyFix && it.State == aiv1.AutopilotItemPending
 		})
-	} else if i := slices.IndexFunc(ap.Items, func(it aiv1.AutopilotItem) bool { return it.IID == iid }); i >= 0 {
-		if it := &ap.Items[i]; it.FlakyFix && it.State == aiv1.AutopilotItemSkipped {
+	} else if i := slices.IndexFunc(items, func(it aiv1.AutopilotItem) bool { return it.IID == iid }); i >= 0 {
+		if it := &items[i]; it.FlakyFix && it.State == aiv1.AutopilotItemSkipped {
 			it.State = aiv1.AutopilotItemPending
 		}
-		ap.Items[i].FlakyFix = true
+		items[i].FlakyFix = true
 	} else {
-		ap.Items = append(ap.Items, aiv1.AutopilotItem{IID: iid, State: aiv1.AutopilotItemPending, FlakyFix: true})
+		items = append(items, aiv1.AutopilotItem{IID: iid, State: aiv1.AutopilotItemPending, FlakyFix: true})
 	}
-	return r.Status().Patch(ctx, st, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+	return r.writeItems(ctx, st, items)
 }
 
 // autoFixFlaky hands the flaky issues of a check to the agent at their

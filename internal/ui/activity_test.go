@@ -81,7 +81,7 @@ func TestTaskActivityNeedsTheTranscriptPermission(t *testing.T) {
 	sameJSON(t, health(), `{}`)
 }
 
-// An update of nothing but the activity is an event of its own kind; every
+// An update of nothing but the activity, or the jobs, is an event of its own kind; every
 // other update of a task stays one of kind task.
 func TestActivityEvents(t *testing.T) {
 	scheme := newTestEnv(t, &Config{Auth: AuthConfig{Mode: AuthNone}}).reader.Scheme()
@@ -99,6 +99,9 @@ func TestActivityEvents(t *testing.T) {
 	now := metav1.Now()
 	was := &aiv1.AgentTask{Namespace: "team-a", Name: "x", ResourceVersion: "1", Spec: aiv1.AgentTaskSpec{ProjectRef: "shop"}}
 	was.Status.Run.Activity = &aiv1.RunActivity{SampledAt: &now}
+	was.Status.CI = &aiv1.CIStatus{SHA: "a", State: aiv1.CIStateRunning, PipelineID: 7, Companions: []aiv1.CompanionCI{{Project: "g/c", PipelineID: 8}}}
+	was.Status.Autopilot = &aiv1.AutopilotStatus{Releases: []aiv1.ReleaseRecord{{ID: 1, PipelineID: 9}}}
+	jobs := &aiv1.CIJobs{PipelineID: 7, Running: 1}
 	for name, tc := range map[string]struct {
 		change func(*aiv1.AgentTask)
 		want   string
@@ -109,6 +112,13 @@ func TestActivityEvents(t *testing.T) {
 		"step":               {func(t *aiv1.AgentTask) { t.Status.Run.CurrentStep = "5 push" }, "task"},
 		"activity and spec":  {func(t *aiv1.AgentTask) { t.Status.Run.Activity, t.Spec.Suspend = nil, true }, "task"},
 		"activity and label": {func(t *aiv1.AgentTask) { t.Status.Run.Activity, t.Labels = nil, map[string]string{"a": "b"} }, "task"},
+		"jobs":               {func(t *aiv1.AgentTask) { t.Status.CI.Jobs = jobs }, EventCI},
+		"companion jobs":     {func(t *aiv1.AgentTask) { t.Status.CI.Companions[0].Jobs = jobs }, EventCI},
+		"release jobs":       {func(t *aiv1.AgentTask) { t.Status.Autopilot.Releases[0].Jobs = jobs }, EventCI},
+		"jobs and activity":  {func(t *aiv1.AgentTask) { t.Status.CI.Jobs, t.Status.Run.Activity = jobs, nil }, EventActivity},
+		"jobs and CI state":  {func(t *aiv1.AgentTask) { t.Status.CI.Jobs, t.Status.CI.State = jobs, aiv1.CIStateFailed }, "task"},
+		"jobs and step":      {func(t *aiv1.AgentTask) { t.Status.CI.Jobs, t.Status.Run.CurrentStep = jobs, "5 push" }, "task"},
+		"release state":      {func(t *aiv1.AgentTask) { t.Status.Autopilot.Releases[0].State = aiv1.ReleaseFailed }, "task"},
 		"resync":             {func(*aiv1.AgentTask) {}, "task"},
 	} {
 		next := was.DeepCopy()
@@ -120,23 +130,24 @@ func TestActivityEvents(t *testing.T) {
 			t.Errorf("%s: %+v, want kind %s", name, e, tc.want)
 		}
 	}
-	if was.ResourceVersion != "1" || was.Status.Run.Activity == nil {
+	if was.ResourceVersion != "1" || was.Status.Run.Activity == nil || was.Status.CI.Companions[0].Project != "g/c" {
 		t.Error("the cache's object was changed")
 	}
 }
 
-// Many activities never cost a subscriber another event.
+// Many activities and changes of jobs never cost a subscriber another event.
 func TestActivityEventsLeaveRoom(t *testing.T) {
 	hub := NewHub()
 	events, cancel := hub.Subscribe(func(Event) bool { return true })
 	defer cancel()
 	for range 100 {
 		hub.Publish(Event{Kind: EventActivity})
+		hub.Publish(Event{Kind: EventCI})
 	}
 	hub.Publish(Event{Kind: "task"})
 	n := len(events)
 	for range n - 1 {
-		if e := <-events; e.Kind != EventActivity {
+		if e := <-events; e.Kind != EventActivity && e.Kind != EventCI {
 			t.Fatalf("event %+v", e)
 		}
 	}

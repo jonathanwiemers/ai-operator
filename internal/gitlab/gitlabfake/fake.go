@@ -165,6 +165,8 @@ type Fake struct {
 	HookWrites []string
 	HookError  error
 	HookLists  int
+	// JobLists logs the ListPipelineJobs calls ("7", with a scope "7 failed").
+	JobLists []string
 	// HookTestErrors fails TestProjectHook for the triggers it names.
 	HookTestErrors map[string]error
 	// OnHookTest runs after a TestProjectHook that succeeds, as GitLab's

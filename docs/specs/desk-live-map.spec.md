@@ -1183,3 +1183,17 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-31: The review of L1 found 12 points, two of them on a phone: a pinch over
   an issue opened its milestone's page, and a page opened from the list was as high
   as the list. All fixed.
+- 2026-12-31: L3 in two releases: the operator records the jobs first
+  ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map
+  shows them after it. Decided or narrowed on the way: counts of all jobs beside
+  at most 30 named ones; a sixth state, *not run*, for manual, skipped and
+  canceled jobs, which show as waiting while the pipeline runs, since GitLab
+  sends no event for them; a job that may fail and did comes after the waiting
+  ones; an event counts only in the namespace whose secret signed it, so a
+  companion managed in another one gets no jobs; releases outside milestones get
+  none, and a successful release drops its own; the runner is read and not
+  stored; the event kind that keeps other pages quiet moved into the first
+  release.
+- 2026-12-31: The example of a job event in the tests is built by hand from
+  GitLab's documented fields. No recorded delivery was at hand. The owner's
+  check of the second release compares it with a live one.

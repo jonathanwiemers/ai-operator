@@ -1231,9 +1231,9 @@ export interface WebhookSpec {
   secretRef?: unknown;
   /**
    * Enabled registers the project hook in GitLab: the operator creates or
-   * updates one hook for URL with the events it reacts to (issues, notes,
-   * merge requests, pipelines, pushes), SSL verification and SecretRef's
-   * token, and deletes that hook again when switched off. It needs the
+   * updates one hook for URL with the events it uses (issues, notes, merge
+   * requests, pipelines, pushes, milestones, and jobs with JobEvents), SSL
+   * verification and SecretRef's token, and deletes that hook again when switched off. It needs the
    * bot's Maintainer role; the WebhookRegistered condition tells how it went.
    * +optional
    */
@@ -1244,6 +1244,15 @@ export interface WebhookSpec {
    * +optional
    */
   url?: string;
+  /**
+   * JobEvents adds GitLab's job events to the hook. The operator records
+   * each job of a pipeline from them (status.ci.jobs of an AgentTask) for
+   * people to see: they start no sync and nothing decides by them. false
+   * takes them off the hook and removes the jobs recorded so far.
+   * +kubebuilder:default=true
+   * +optional
+   */
+  jobEvents?: boolean;
   /**
    * FallbackInterval is how often the project is fully synced while
    * deliveries arrive (see SilenceThreshold). In between, only the
@@ -5221,6 +5230,12 @@ export interface CIStatus {
    */
   pipelineURL?: string;
   /**
+   * Jobs of the pipeline, from GitLab's job events (spec.webhook.jobEvents).
+   * They count only while their pipelineID is the one above.
+   * +optional
+   */
+  jobs?: CIJobs;
+  /**
    * Retried is set once the failed jobs of the pipeline were retried.
    * +optional
    */
@@ -5282,6 +5297,12 @@ export interface CompanionCI {
    * +optional
    */
   pipelineURL?: string;
+  /**
+   * Jobs of the pipeline, from GitLab's job events (spec.webhook.jobEvents).
+   * They count only while their pipelineID is the one above.
+   * +optional
+   */
+  jobs?: CIJobs;
   /**
    * Retried is set once the failed jobs of the pipeline were retried.
    * +optional
@@ -8556,6 +8577,114 @@ export interface AgentTaskList extends metav1.TypeMeta {
 }
 
 //////////
+// source: ci_jobs_types.go
+
+/**
+ * MaxCIJobs bounds the jobs kept of one pipeline (CIJobs.Items). The counts
+ * are those of all jobs.
+ */
+export const MaxCIJobs = 30;
+/**
+ * CIJobState is where one job of a pipeline stands.
+ * +kubebuilder:validation:Enum=Failed;Running;Waiting;MayFail;Passed;NotRun
+ */
+export type CIJobState = string;
+/**
+ * CIJobFailed: failed, and it fails the pipeline.
+ */
+export const CIJobFailed: CIJobState = "Failed";
+/**
+ * CIJobRunning: a runner works on it.
+ */
+export const CIJobRunning: CIJobState = "Running";
+/**
+ * CIJobWaiting: created or pending. While the pipeline runs, a manual or
+ * skipped job is shown so too: GitLab sends no event for it.
+ */
+export const CIJobWaiting: CIJobState = "Waiting";
+/**
+ * CIJobMayFail: failed, but it may (allow_failure).
+ */
+export const CIJobMayFail: CIJobState = "MayFail";
+/**
+ * CIJobPassed: succeeded.
+ */
+export const CIJobPassed: CIJobState = "Passed";
+/**
+ * CIJobNotRun: canceled, or manual, skipped or never started once the
+ * pipeline ended.
+ */
+export const CIJobNotRun: CIJobState = "NotRun";
+/**
+ * CIJob is one job of a pipeline. Its name and stage come from GitLab:
+ * untrusted text, shown and never put into a prompt.
+ */
+export interface CIJob {
+  /**
+   * ID of the job in GitLab.
+   */
+  id: number /* int64 */;
+  name: string;
+  state: CIJobState;
+  /**
+   * +optional
+   */
+  stage?: string;
+  /**
+   * +optional
+   */
+  startedAt?: string;
+  /**
+   * +optional
+   */
+  finishedAt?: string;
+}
+/**
+ * CIJobs are the jobs of one pipeline, from GitLab's job events. They are
+ * for people to look at: nothing decides by them.
+ */
+export interface CIJobs {
+  /**
+   * PipelineID the jobs are of. They count only while it is the pipeline
+   * of the object that holds them (Of).
+   */
+  pipelineID: number /* int64 */;
+  /**
+   * The jobs of the pipeline by state, those not in Items included.
+   * +optional
+   */
+  failed?: number /* int32 */;
+  /**
+   * +optional
+   */
+  running?: number /* int32 */;
+  /**
+   * +optional
+   */
+  waiting?: number /* int32 */;
+  /**
+   * +optional
+   */
+  mayFail?: number /* int32 */;
+  /**
+   * +optional
+   */
+  passed?: number /* int32 */;
+  /**
+   * +optional
+   */
+  notRun?: number /* int32 */;
+  /**
+   * Items are the first jobs in the order Failed, Running, Waiting,
+   * MayFail, Passed, NotRun, then by start and ID.
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=30
+   */
+  items?: CIJob[];
+}
+
+//////////
 // source: crossrepo.go
 
 /**
@@ -9668,6 +9797,13 @@ export interface ReleaseRecord {
    * +optional
    */
   pipelineURL?: string;
+  /**
+   * Jobs of the release pipeline, from GitLab's job events (spec.webhook.jobEvents).
+   * They count only while their pipelineID is the one above.
+   * A release that succeeded has none.
+   * +optional
+   */
+  jobs?: CIJobs;
   /**
    * +optional
    */

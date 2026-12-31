@@ -92,20 +92,23 @@ The CRDs are part of the templates, so they are upgraded too.
 ### GitLab webhooks
 
 With `webhook.enabled`, the operator listens on `webhook.port` for GitLab
-project hook deliveries on `POST /hooks/gitlab`. A delivery only wakes the
+project hook deliveries on `POST /hooks/gitlab`. A delivery wakes the
 sync of the AgentProjects on that GitLab project whose
 `spec.webhook.secretRef` matches the hook's secret token; projects without a
 `secretRef` are never woken. A burst of deliveries for one project leads to
-at most one sync per 5 seconds (the last delivery is never lost).
+at most one sync per 5 seconds (the last delivery is never lost). A job event
+wakes nothing: it only updates the CI jobs in the status of the AgentTasks that
+have its pipeline.
 
 The chart renders no route: exposing `<release>-webhook` to GitLab (an
 HTTPRoute or Ingress for `/hooks/gitlab`) is up to the cluster.
 
 With `spec.webhook.enabled: true` and `spec.webhook.url` (the public URL of
 `/hooks/gitlab`), the operator registers the project hook itself: one hook
-for issues, notes, merge requests, pipelines and pushes, with SSL
-verification and the `secretRef`'s token. It updates that hook when the URL
-or the secret changes, looks it up hourly to recreate one deleted by hand,
+for issues, notes, merge requests, pipelines, pushes, milestones and (unless
+`spec.webhook.jobEvents` is `false`) jobs, with SSL verification and the
+`secretRef`'s token. It updates that hook when the URL, the secret or
+`jobEvents` changes, looks it up hourly to recreate one deleted by hand,
 and deletes it when `enabled` is switched off; other hooks are left alone.
 This needs the bot's Maintainer role. The AgentProject's `WebhookRegistered`
 condition tells how it went (`Registered`, `Forbidden`, `Invalid`, `Failed`);

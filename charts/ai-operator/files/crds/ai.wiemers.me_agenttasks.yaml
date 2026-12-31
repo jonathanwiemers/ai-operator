@@ -2518,6 +2518,83 @@ spec:
                             format: int64
                             type: integer
                           type: array
+                        jobs:
+                          description: |-
+                            Jobs of the release pipeline, from GitLab's job events (spec.webhook.jobEvents).
+                            They count only while their pipelineID is the one above.
+                            A release that succeeded has none.
+                          properties:
+                            failed:
+                              description: The jobs of the pipeline by state, those
+                                not in Items included.
+                              format: int32
+                              type: integer
+                            items:
+                              description: |-
+                                Items are the first jobs in the order Failed, Running, Waiting,
+                                MayFail, Passed, NotRun, then by start and ID.
+                              items:
+                                description: |-
+                                  CIJob is one job of a pipeline. Its name and stage come from GitLab:
+                                  untrusted text, shown and never put into a prompt.
+                                properties:
+                                  finishedAt:
+                                    format: date-time
+                                    type: string
+                                  id:
+                                    description: ID of the job in GitLab.
+                                    format: int64
+                                    type: integer
+                                  name:
+                                    type: string
+                                  stage:
+                                    type: string
+                                  startedAt:
+                                    format: date-time
+                                    type: string
+                                  state:
+                                    description: CIJobState is where one job of a
+                                      pipeline stands.
+                                    enum:
+                                    - Failed
+                                    - Running
+                                    - Waiting
+                                    - MayFail
+                                    - Passed
+                                    - NotRun
+                                    type: string
+                                required:
+                                - id
+                                - name
+                                - state
+                                type: object
+                              maxItems: 30
+                              type: array
+                              x-kubernetes-list-type: atomic
+                            mayFail:
+                              format: int32
+                              type: integer
+                            notRun:
+                              format: int32
+                              type: integer
+                            passed:
+                              format: int32
+                              type: integer
+                            pipelineID:
+                              description: |-
+                                PipelineID the jobs are of. They count only while it is the pipeline
+                                of the object that holds them (Of).
+                              format: int64
+                              type: integer
+                            running:
+                              format: int32
+                              type: integer
+                            waiting:
+                              format: int32
+                              type: integer
+                          required:
+                          - pipelineID
+                          type: object
                         mergeRequests:
                           description: MergeRequests the release contains.
                           items:
@@ -2860,6 +2937,82 @@ spec:
                                 EAI_AGAIN".'
                               type: string
                           type: object
+                        jobs:
+                          description: |-
+                            Jobs of the pipeline, from GitLab's job events (spec.webhook.jobEvents).
+                            They count only while their pipelineID is the one above.
+                          properties:
+                            failed:
+                              description: The jobs of the pipeline by state, those
+                                not in Items included.
+                              format: int32
+                              type: integer
+                            items:
+                              description: |-
+                                Items are the first jobs in the order Failed, Running, Waiting,
+                                MayFail, Passed, NotRun, then by start and ID.
+                              items:
+                                description: |-
+                                  CIJob is one job of a pipeline. Its name and stage come from GitLab:
+                                  untrusted text, shown and never put into a prompt.
+                                properties:
+                                  finishedAt:
+                                    format: date-time
+                                    type: string
+                                  id:
+                                    description: ID of the job in GitLab.
+                                    format: int64
+                                    type: integer
+                                  name:
+                                    type: string
+                                  stage:
+                                    type: string
+                                  startedAt:
+                                    format: date-time
+                                    type: string
+                                  state:
+                                    description: CIJobState is where one job of a
+                                      pipeline stands.
+                                    enum:
+                                    - Failed
+                                    - Running
+                                    - Waiting
+                                    - MayFail
+                                    - Passed
+                                    - NotRun
+                                    type: string
+                                required:
+                                - id
+                                - name
+                                - state
+                                type: object
+                              maxItems: 30
+                              type: array
+                              x-kubernetes-list-type: atomic
+                            mayFail:
+                              format: int32
+                              type: integer
+                            notRun:
+                              format: int32
+                              type: integer
+                            passed:
+                              format: int32
+                              type: integer
+                            pipelineID:
+                              description: |-
+                                PipelineID the jobs are of. They count only while it is the pipeline
+                                of the object that holds them (Of).
+                              format: int64
+                              type: integer
+                            running:
+                              format: int32
+                              type: integer
+                            waiting:
+                              format: int32
+                              type: integer
+                          required:
+                          - pipelineID
+                          type: object
                         pipelineID:
                           format: int64
                           type: integer
@@ -2933,6 +3086,82 @@ spec:
                         description: 'Signature is what matched, e.g. "build:client:
                           EAI_AGAIN".'
                         type: string
+                    type: object
+                  jobs:
+                    description: |-
+                      Jobs of the pipeline, from GitLab's job events (spec.webhook.jobEvents).
+                      They count only while their pipelineID is the one above.
+                    properties:
+                      failed:
+                        description: The jobs of the pipeline by state, those not
+                          in Items included.
+                        format: int32
+                        type: integer
+                      items:
+                        description: |-
+                          Items are the first jobs in the order Failed, Running, Waiting,
+                          MayFail, Passed, NotRun, then by start and ID.
+                        items:
+                          description: |-
+                            CIJob is one job of a pipeline. Its name and stage come from GitLab:
+                            untrusted text, shown and never put into a prompt.
+                          properties:
+                            finishedAt:
+                              format: date-time
+                              type: string
+                            id:
+                              description: ID of the job in GitLab.
+                              format: int64
+                              type: integer
+                            name:
+                              type: string
+                            stage:
+                              type: string
+                            startedAt:
+                              format: date-time
+                              type: string
+                            state:
+                              description: CIJobState is where one job of a pipeline
+                                stands.
+                              enum:
+                              - Failed
+                              - Running
+                              - Waiting
+                              - MayFail
+                              - Passed
+                              - NotRun
+                              type: string
+                          required:
+                          - id
+                          - name
+                          - state
+                          type: object
+                        maxItems: 30
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      mayFail:
+                        format: int32
+                        type: integer
+                      notRun:
+                        format: int32
+                        type: integer
+                      passed:
+                        format: int32
+                        type: integer
+                      pipelineID:
+                        description: |-
+                          PipelineID the jobs are of. They count only while it is the pipeline
+                          of the object that holds them (Of).
+                        format: int64
+                        type: integer
+                      running:
+                        format: int32
+                        type: integer
+                      waiting:
+                        format: int32
+                        type: integer
+                    required:
+                    - pipelineID
                     type: object
                   pingedFor:
                     description: |-

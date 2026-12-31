@@ -120,6 +120,11 @@ reloads, for `useResource` with `'lists'`, the rail's projects in `App.vue` and
 the headers in `Stream.vue`. A task or project event reloads the lists anyway
 and starts the 30 seconds again.
 
+An update that changes only the jobs of pipelines (`jobs` in `status.ci`, in
+its companions and in `status.autopilot.releases`) is of kind `ci`, every few
+seconds while a pipeline runs. `GET /api/v1/events` does not send it, so no
+view loads again for it: only the live map's own stream takes it.
+
 `api.ts` keeps the session state and helpers around it (`loginURL`,
 `chatPostError`), no fetches. `session.projects` is the rail's project list,
 which `App.vue` loads; the Metrics page takes the names of its project filter

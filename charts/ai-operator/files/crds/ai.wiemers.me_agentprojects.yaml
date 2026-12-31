@@ -2799,9 +2799,9 @@ spec:
                   enabled:
                     description: |-
                       Enabled registers the project hook in GitLab: the operator creates or
-                      updates one hook for URL with the events it reacts to (issues, notes,
-                      merge requests, pipelines, pushes), SSL verification and SecretRef's
-                      token, and deletes that hook again when switched off. It needs the
+                      updates one hook for URL with the events it uses (issues, notes, merge
+                      requests, pipelines, pushes, milestones, and jobs with JobEvents), SSL
+                      verification and SecretRef's token, and deletes that hook again when switched off. It needs the
                       bot's Maintainer role; the WebhookRegistered condition tells how it went.
                     type: boolean
                   fallbackInterval:
@@ -2812,6 +2812,14 @@ spec:
                       milestones are polled every pollInterval, since milestone changes
                       cause no deliveries; a delivery syncs at once.
                     type: string
+                  jobEvents:
+                    default: true
+                    description: |-
+                      JobEvents adds GitLab's job events to the hook. The operator records
+                      each job of a pipeline from them (status.ci.jobs of an AgentTask) for
+                      people to see: they start no sync and nothing decides by them. false
+                      takes them off the hook and removes the jobs recorded so far.
+                    type: boolean
                   secretRef:
                     description: |-
                       SecretRef points to the GitLab project hook's secret token. A delivery
@@ -3844,6 +3852,83 @@ spec:
                         format: int64
                         type: integer
                       type: array
+                    jobs:
+                      description: |-
+                        Jobs of the release pipeline, from GitLab's job events (spec.webhook.jobEvents).
+                        They count only while their pipelineID is the one above.
+                        A release that succeeded has none.
+                      properties:
+                        failed:
+                          description: The jobs of the pipeline by state, those not
+                            in Items included.
+                          format: int32
+                          type: integer
+                        items:
+                          description: |-
+                            Items are the first jobs in the order Failed, Running, Waiting,
+                            MayFail, Passed, NotRun, then by start and ID.
+                          items:
+                            description: |-
+                              CIJob is one job of a pipeline. Its name and stage come from GitLab:
+                              untrusted text, shown and never put into a prompt.
+                            properties:
+                              finishedAt:
+                                format: date-time
+                                type: string
+                              id:
+                                description: ID of the job in GitLab.
+                                format: int64
+                                type: integer
+                              name:
+                                type: string
+                              stage:
+                                type: string
+                              startedAt:
+                                format: date-time
+                                type: string
+                              state:
+                                description: CIJobState is where one job of a pipeline
+                                  stands.
+                                enum:
+                                - Failed
+                                - Running
+                                - Waiting
+                                - MayFail
+                                - Passed
+                                - NotRun
+                                type: string
+                            required:
+                            - id
+                            - name
+                            - state
+                            type: object
+                          maxItems: 30
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        mayFail:
+                          format: int32
+                          type: integer
+                        notRun:
+                          format: int32
+                          type: integer
+                        passed:
+                          format: int32
+                          type: integer
+                        pipelineID:
+                          description: |-
+                            PipelineID the jobs are of. They count only while it is the pipeline
+                            of the object that holds them (Of).
+                          format: int64
+                          type: integer
+                        running:
+                          format: int32
+                          type: integer
+                        waiting:
+                          format: int32
+                          type: integer
+                      required:
+                      - pipelineID
+                      type: object
                     mergeRequests:
                       description: MergeRequests the release contains.
                       items:

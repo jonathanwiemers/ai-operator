@@ -4,6 +4,10 @@
 // a note event that names renovate (Deliveries.RecordRenovateNote), a merge
 // request's draft to ready change (Deliveries.RecordReady) and a dependency
 // update branch (Deliveries.RecordDependencies) are used.
+//
+// A job event is the exception: it wakes nothing and is no delivery for
+// Deliveries. Its content (JobEvent) is used as data, for people to look at;
+// nothing decides by it.
 package webhook
 
 import (
@@ -42,20 +46,24 @@ const MaxBody = 1 << 20
 // When no AgentProject takes the delivery, it wakes every AgentProjectSet
 // that registered a hook on the project (status.projects[].hookID) and whose
 // template's webhook secret matches: a new milestone in a dormant project.
+//
+// A job event goes to Jobs instead (serveJob).
 type Receiver struct {
 	Reader     client.Reader
 	Wake       func(types.NamespacedName)
 	WakeSet    func(types.NamespacedName)
 	Deliveries *Deliveries
+	Jobs       JobSink
 	Log        logr.Logger
 }
 
 // deliveries counts the hook deliveries by event (the X-Gitlab-Event header,
 // normalized) and result: accepted (an AgentProject was woken), heartbeat
-// (the test delivery a project asked for), set (a set was woken) or refused.
+// (the test delivery a project asked for), set (a set was woken), job (a job
+// event, which wakes nothing; see jobEvents) or refused.
 var deliveries = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Name: "ai_operator_webhook_deliveries_total",
-	Help: "GitLab hook deliveries by event and result (accepted, heartbeat, set, refused)",
+	Help: "GitLab hook deliveries by event and result (accepted, heartbeat, set, job, refused)",
 }, []string{"event", "result"})
 
 func init() {
@@ -86,7 +94,11 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		if result == "" {
 			result = "refused"
 		}
-		deliveries.WithLabelValues(eventLabel(req.Header.Get("X-Gitlab-Event")), result).Inc()
+		event := sw.event
+		if event == "" {
+			event = eventLabel(req.Header.Get("X-Gitlab-Event"))
+		}
+		deliveries.WithLabelValues(event, result).Inc()
 	}()
 	if req.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -129,6 +141,10 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	path := payload.Project.PathWithNamespace
+	if isJobEvent(req.Header.Get("X-Gitlab-Event"), body) {
+		r.serveJob(sw, log, projects, sets, path, body)
+		return
+	}
 	noteIID := noteIssue(body)
 	renovateNote := noteIID > 0 && namesRenovate(body)
 	ready, isReady := readyMR(body)
@@ -180,8 +196,13 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	// The token belongs to another project. Unknown projects get the same
-	// answer as bad tokens, so nobody can probe which projects are served.
+	refuseUnknown(w, log)
+}
+
+// refuseUnknown answers a delivery whose token belongs to another project.
+// Unknown projects get the same answer as bad tokens, so nobody can probe
+// which projects are served.
+func refuseUnknown(w http.ResponseWriter, log logr.Logger) {
 	log.Info("Webhook delivery refused: unknown project or wrong token")
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
@@ -223,17 +244,24 @@ func (r *Receiver) owners(ctx context.Context, token string, log logr.Logger) ([
 	return projects, sets, nil
 }
 
+// hookedSets are the sets of sets that registered a hook on path.
+func hookedSets(sets []*aiv1.AgentProjectSet, path string) []*aiv1.AgentProjectSet {
+	var out []*aiv1.AgentProjectSet
+	for _, set := range sets {
+		if slices.ContainsFunc(set.Status.Projects, func(e aiv1.ProjectSetProjectStatus) bool {
+			return e.HookID != 0 && strings.EqualFold(e.Path, path)
+		}) {
+			out = append(out, set)
+		}
+	}
+	return out
+}
+
 // wakeSets wakes every set of sets that registered a hook on path, and
 // returns their names.
 func (r *Receiver) wakeSets(sets []*aiv1.AgentProjectSet, path string) []string {
 	var woken []string
-	for _, set := range sets {
-		hooked := slices.ContainsFunc(set.Status.Projects, func(e aiv1.ProjectSetProjectStatus) bool {
-			return e.HookID != 0 && strings.EqualFold(e.Path, path)
-		})
-		if !hooked {
-			continue
-		}
+	for _, set := range hookedSets(sets, path) {
 		name := types.NamespacedName{Namespace: set.Namespace, Name: set.Name}
 		r.WakeSet(name)
 		woken = append(woken, name.String())
@@ -241,10 +269,11 @@ func (r *Receiver) wakeSets(sets []*aiv1.AgentProjectSet, path string) []string 
 	return woken
 }
 
-// statusWriter remembers the delivery's result for the metric.
+// statusWriter remembers the delivery's result for the metric, and its event
+// when the body tells it.
 type statusWriter struct {
 	http.ResponseWriter
-	result string
+	result, event string
 }
 
 // noteIssue returns the IID of the issue a note event is on, and 0 for any

@@ -75,7 +75,7 @@ func (r *AgentProjectReconciler) writeChatAnswers(ctx context.Context, st *aiv1.
 	if n := len(fresh.Spec.Source.ChatAnswers); n > maxChatAnswers {
 		fresh.Spec.Source.ChatAnswers = append([]aiv1.ChatReply(nil), fresh.Spec.Source.ChatAnswers[n-maxChatAnswers:]...)
 	}
-	if err := r.Update(ctx, &fresh); err != nil {
+	if err := r.updateTask(ctx, &fresh); err != nil {
 		return err
 	}
 	st.Spec.Source.ChatAnswers = fresh.Spec.Source.ChatAnswers
@@ -112,7 +112,7 @@ func (r *AgentProjectReconciler) refuseChatCommands(ctx context.Context, task *a
 	if n := len(src.ChatAnswers); n > maxChatAnswers {
 		src.ChatAnswers = append([]aiv1.ChatReply(nil), src.ChatAnswers[n-maxChatAnswers:]...)
 	}
-	if err := r.Update(ctx, task); err != nil || restart == nil {
+	if err := r.updateTask(ctx, task); err != nil || restart == nil {
 		return err
 	}
 	return r.deletePod(ctx, restart)

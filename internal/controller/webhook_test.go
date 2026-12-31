@@ -88,7 +88,7 @@ func TestWebhookRegisteredOnce(t *testing.T) {
 	}
 	ours := e.gl.Hooks[1]
 	want := gitlabfake.Hook{ID: ours.ID, URL: hookURL, IssuesEvents: true, NoteEvents: true,
-		MergeRequestsEvents: true, PipelineEvents: true, PushEvents: true, MilestoneEvents: true, EnableSSLVerification: true, Token: "s3cret"}
+		MergeRequestsEvents: true, PipelineEvents: true, JobEvents: true, PushEvents: true, MilestoneEvents: true, EnableSSLVerification: true, Token: "s3cret"}
 	if ours != want {
 		t.Fatalf("hook %+v, want %+v", ours, want)
 	}
@@ -322,5 +322,33 @@ func TestWebhookOffTouchesNothing(t *testing.T) {
 	e.reconcile()
 	if c := meta.FindStatusCondition(e.project().Status.Conditions, aiv1.ConditionWebhookRegistered); c != nil {
 		t.Fatalf("condition %+v", c)
+	}
+}
+
+// The hook has job events unless jobEvents is false, and a hook registered
+// before is edited once for it, not on every sync.
+func TestWebhookJobEvents(t *testing.T) {
+	e, now := newWebhookEnv(t)
+	e.reconcile()
+	id := e.gl.Hooks[0].ID
+	writes := []string{"add " + itoa(id)}
+	for _, c := range []struct {
+		name string
+		set  *bool
+		want bool
+	}{{"off", new(false), false}, {"on", new(true), true}, {"unset is on", nil, true}, {"off again", new(false), false}} {
+		had := e.gl.Hooks[0].JobEvents
+		e.setWebhook(func(w *aiv1.WebhookSpec) { w.JobEvents = c.set })
+		for range 3 {
+			*now = now.Add(2 * webhookRecheck)
+			e.reconcile()
+		}
+		if got := e.gl.Hooks[0].JobEvents; got != c.want {
+			t.Fatalf("%s: job events %v, want %v", c.name, got, c.want)
+		}
+		if had != c.want {
+			writes = append(writes, "edit "+itoa(id))
+		}
+		e.wantHookWrites(writes...)
 	}
 }

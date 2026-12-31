@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -15,7 +16,7 @@ import (
 // Event tells the browser that a resource changed. It carries no content:
 // the browser fetches what it shows again, through the access checks.
 type Event struct {
-	Kind      string `json:"kind"` // project, task, activity, research, plan or job
+	Kind      string `json:"kind"` // project, task, activity, ci, research, plan or job
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	// Project is the project of a project, task, plan or job, empty for a
@@ -27,6 +28,11 @@ type Event struct {
 // status.run.activity, which comes several times a minute while a run works:
 // only the views that show it load again, not lists, counts and notifications.
 const EventActivity = "activity"
+
+// EventCI is the kind of an AgentTask's change of nothing but the jobs of its
+// pipelines (its own, the companions' and those of releases), which comes every
+// few seconds while one runs. Only the live map takes it.
+const EventCI = "ci"
 
 // EventResearch is the kind of an AgentResearch's events.
 const EventResearch = "research"
@@ -68,13 +74,14 @@ func (h *Hub) Subscribe(allow func(Event) bool) (events <-chan Event, cancel fun
 
 // Publish sends e to every subscriber that may see it. A subscriber whose
 // buffer is full misses it: the events still queued make its browser
-// fetch again after this change. An activity makes it fetch little, so it only
-// takes the first half of the buffer: another event is never missed for it.
+// fetch again after this change. An activity or a change of jobs makes it fetch
+// little, so these only take the first half of the buffer: another event is
+// never missed for them.
 func (h *Hub) Publish(e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for s := range h.subs {
-		if !s.allow(e) || e.Kind == EventActivity && len(s.ch) >= cap(s.ch)/2 {
+		if !s.allow(e) || (e.Kind == EventActivity || e.Kind == EventCI) && len(s.ch) >= cap(s.ch)/2 {
 			continue
 		}
 		select {
@@ -113,8 +120,8 @@ func Watch(ctx context.Context, informers cache.Informers, hub *Hub, research, p
 			AddFunc: publish,
 			UpdateFunc: func(old, o any) {
 				if e, ok := eventOf(o); ok {
-					if onlyActivity(old, o) {
-						e.Kind = EventActivity
+					if kind := quietKind(old, o); kind != "" {
+						e.Kind = kind
 					}
 					hub.Publish(e)
 				}
@@ -127,19 +134,48 @@ func Watch(ctx context.Context, informers cache.Informers, hub *Hub, research, p
 	return nil
 }
 
-// onlyActivity reports whether an update from old to o changed the activity of
-// a task's run and nothing else.
-func onlyActivity(old, o any) bool {
+// quietKind is EventActivity or EventCI for an update from old to o that
+// changed the activity of a task's run, or the jobs of its pipelines, and
+// nothing else, and "" for any other. A change of both is an activity.
+func quietKind(old, o any) string {
 	was, ok := old.(*aiv1.AgentTask)
 	now, isTask := o.(*aiv1.AgentTask)
-	if !ok || !isTask || equality.Semantic.DeepEqual(was.Status.Run.Activity, now.Status.Run.Activity) {
-		return false
+	if !ok || !isTask {
+		return ""
 	}
-	a, b := *was, *now // shallow: only what every write changes is cleared
-	for _, t := range []*aiv1.AgentTask{&a, &b} {
+	kind := ""
+	switch {
+	case !equality.Semantic.DeepEqual(was.Status.Run.Activity, now.Status.Run.Activity):
+		kind = EventActivity
+	case !equality.Semantic.DeepEqual(was.Status.CI, now.Status.CI) || !equality.Semantic.DeepEqual(was.Status.Autopilot, now.Status.Autopilot):
+		kind = EventCI
+	default:
+		return ""
+	}
+	a, b := withoutJobs(was), withoutJobs(now)
+	for _, t := range []*aiv1.AgentTask{a, b} { // what every write changes
 		t.ResourceVersion, t.ManagedFields, t.Status.Run.Activity = "", nil, nil
 	}
-	return equality.Semantic.DeepEqual(a, b)
+	if !equality.Semantic.DeepEqual(a, b) {
+		return ""
+	}
+	return kind
+}
+
+// withoutJobs is a copy of t without the jobs of its pipelines. It shares the
+// rest with t.
+func withoutJobs(t *aiv1.AgentTask) *aiv1.AgentTask {
+	out := *t
+	out.Status.CI = t.Status.CI.WithoutJobs()
+	if ap := t.Status.Autopilot; ap != nil && len(ap.Releases) > 0 {
+		short := *ap
+		short.Releases = slices.Clone(ap.Releases)
+		for i := range short.Releases {
+			short.Releases[i].Jobs = nil
+		}
+		out.Status.Autopilot = &short
+	}
+	return &out
 }
 
 func eventOf(o any) (Event, bool) {

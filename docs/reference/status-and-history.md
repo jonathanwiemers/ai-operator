@@ -292,7 +292,8 @@ status:
 | `failedJobs` | The jobs that fail the latest failed pipeline. |
 | `retried` | The failed jobs were retried once. |
 | `recoveredAt` | When the pipeline turned green while the issue was held for red CI (`needsInputCause: ciRed`), and the hold lifted. |
-| `companion` | The same for the companion's pushed head. |
+| `jobs` | The jobs of the pipeline `jobs.pipelineID`, for people to look at; they count only while that is `pipelineID`. `failed`, `running`, `waiting`, `mayFail`, `passed` and `notRun` count all jobs. `items` has the first 30 in that order, each with `id`, `name`, `stage`, `state`, `startedAt` and `finishedAt`. They come from [`jobEvents`](agentproject.md#specwebhook), at most every 5 seconds. A manual or skipped job counts as waiting until the pipeline ends. A release that runs or failed has its own in `status.autopilot.releases[].jobs`. |
+| `companions` | The same for each companion's pushed head. |
 
 ## AgentTask queue status
 

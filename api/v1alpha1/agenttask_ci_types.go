@@ -44,6 +44,10 @@ type CIStatus struct {
 	PipelineID int64 `json:"pipelineID,omitempty"`
 	// +optional
 	PipelineURL string `json:"pipelineURL,omitempty"`
+	// Jobs of the pipeline, from GitLab's job events (spec.webhook.jobEvents).
+	// They count only while their pipelineID is the one above.
+	// +optional
+	Jobs *CIJobs `json:"jobs,omitempty"`
 	// Retried is set once the failed jobs of the pipeline were retried.
 	// +optional
 	Retried bool `json:"retried,omitempty"`
@@ -85,6 +89,10 @@ type CompanionCI struct {
 	PipelineID int64 `json:"pipelineID,omitempty"`
 	// +optional
 	PipelineURL string `json:"pipelineURL,omitempty"`
+	// Jobs of the pipeline, from GitLab's job events (spec.webhook.jobEvents).
+	// They count only while their pipelineID is the one above.
+	// +optional
+	Jobs *CIJobs `json:"jobs,omitempty"`
 	// Retried is set once the failed jobs of the pipeline were retried.
 	// +optional
 	Retried bool `json:"retried,omitempty"`

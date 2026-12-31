@@ -102,6 +102,11 @@ type ReleaseRecord struct {
 	PipelineID int64 `json:"pipelineID,omitempty"`
 	// +optional
 	PipelineURL string `json:"pipelineURL,omitempty"`
+	// Jobs of the release pipeline, from GitLab's job events (spec.webhook.jobEvents).
+	// They count only while their pipelineID is the one above.
+	// A release that succeeded has none.
+	// +optional
+	Jobs *CIJobs `json:"jobs,omitempty"`
 	// +optional
 	ReleaseURL string `json:"releaseURL,omitempty"`
 	// Attempts of the release pipeline.

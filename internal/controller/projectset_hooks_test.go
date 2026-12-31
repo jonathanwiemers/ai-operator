@@ -38,15 +38,18 @@ func (h *hookDiscoverer) AddProjectHook(_ context.Context, project string, o git
 	h.calls = append(h.calls, "add "+project)
 	h.next++
 	hook := gitlab.ProjectHook{ID: h.next, URL: o.URL, IssuesEvents: o.IssuesEvents, NoteEvents: o.NoteEvents,
-		MergeRequestsEvents: o.MergeRequestsEvents, PipelineEvents: o.PipelineEvents, PushEvents: o.PushEvents,
+		MergeRequestsEvents: o.MergeRequestsEvents, PipelineEvents: o.PipelineEvents, JobEvents: o.JobEvents, PushEvents: o.PushEvents,
 		MilestoneEvents: o.MilestoneEvents, EnableSSLVerification: o.EnableSSLVerification}
 	h.hooks[project] = append(h.hooks[project], hook)
 	h.added[hook.ID] = o
 	return &hook, nil
 }
 
-func (h *hookDiscoverer) EditProjectHook(_ context.Context, project string, id int64, _ gitlab.ProjectHookOptions) (*gitlab.ProjectHook, error) {
+func (h *hookDiscoverer) EditProjectHook(_ context.Context, project string, id int64, o gitlab.ProjectHookOptions) (*gitlab.ProjectHook, error) {
 	h.calls = append(h.calls, "edit "+project)
+	if i := slices.IndexFunc(h.hooks[project], func(x gitlab.ProjectHook) bool { return x.ID == id }); i >= 0 {
+		h.hooks[project][i].JobEvents = o.JobEvents
+	}
 	return &gitlab.ProjectHook{ID: id}, nil
 }
 
@@ -256,5 +259,32 @@ func TestSetHookNotForNamedProjectNotFound(t *testing.T) {
 	}
 	if en := setEntry(e.set(), "jo.wiemers/missing"); en.State != aiv1.ProjectSetDormant || en.Child != "" || en.HookID != 0 {
 		t.Errorf("missing entry = %+v", en)
+	}
+}
+
+// A set's hook on a dormant project has job events unless the template turns
+// them off; a hook of before is edited once.
+func TestSetHookJobEvents(t *testing.T) {
+	e, h := newHookEnv(t)
+	for _, c := range []struct {
+		set  *bool
+		want bool
+	}{{nil, true}, {new(true), true}, {new(false), false}} {
+		o, err := e.r.setHookOptions(t.Context(), e.set(), aiv1.AgentProjectSpec{Webhook: aiv1.WebhookSpec{Enabled: true,
+			URL: hookURL, JobEvents: c.set, SecretRef: &corev1.SecretKeySelector{Name: "hook", Key: "secret"}}})
+		if err != nil || o.JobEvents != c.want {
+			t.Fatalf("jobEvents %v: options %+v, %v", c.set, o, err)
+		}
+	}
+
+	e.discover(gitlab.DiscoveredProject{FullPath: "jo.wiemers/idle"})
+	e.reconcile()
+	h.hooks["jo.wiemers/idle"][0].JobEvents = false // as registered by an older operator
+	h.takeCalls()
+	for range 90 {
+		e.poll()
+	}
+	if got := h.takeCalls(); strings.Count(got, "edit") != 1 || !h.hooks["jo.wiemers/idle"][0].JobEvents {
+		t.Fatalf("hook requests %q, want one edit; hooks %+v", got, h.hooks)
 	}
 }

@@ -434,6 +434,7 @@ func (c pilotCluster) tasks(ctx context.Context, project *aiv1.AgentProject, a c
 				shown := t.DeepCopy()
 				shown.Status.Plan = planWithoutBriefs(shown.Status.Plan)
 				shown.Status.Run.Brief, shown.Status.Run.Change = nil, nil
+				shown.Status.DropJobs() // their names are text from outside
 				text, err := resourceYAML(shown, project)
 				if err != nil {
 					return "", err

@@ -395,7 +395,7 @@ func (r *Runner) pilotState(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 	for _, is := range issues {
 		pi := pilotIssue{IID: is.IID, Title: is.Title, State: is.State, Labels: is.Labels}
 		if t := byIID[is.IID]; t != nil {
-			pi.LastResult, pi.Summary, pi.CI, pi.Blocked = t.Status.Run.LastResult, textutil.Truncate(t.Status.Run.Summary, 500), t.Status.CI, t.Status.Blocked
+			pi.LastResult, pi.Summary, pi.CI, pi.Blocked = t.Status.Run.LastResult, textutil.Truncate(t.Status.Run.Summary, 500), t.Status.CI.WithoutJobs(), t.Status.Blocked
 			pi.Checkpoint, pi.Running = t.Status.Run.Checkpoint, runningOf(t, spec, is.Labels)
 		}
 		v.Issues = append(v.Issues, pi)

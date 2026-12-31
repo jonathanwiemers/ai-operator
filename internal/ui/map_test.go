@@ -447,6 +447,16 @@ func TestMapEvents(t *testing.T) {
 	if !slices.Contains(c.Gone, "team-a/shop") {
 		t.Errorf("change = %+v, want team-a/shop gone", c)
 	}
+	// A write of jobs, which the other streams do not get, brings it up to date too.
+	if err := env.reader.Create(t.Context(), &aiv1.AgentProject{Namespace: "team-a", Name: "late"}); err != nil {
+		t.Fatal(err)
+	}
+	env.hub.Publish(Event{Kind: EventCI, Namespace: "team-a", Name: "late-1", Project: "late"})
+	c = MapChange{}
+	next("change", &c)
+	if !slices.ContainsFunc(c.Cards, func(card MapCard) bool { return card.ID == "team-a/late" }) {
+		t.Errorf("change = %+v, want team-a/late", c)
+	}
 }
 
 // TestMapIssueStates: an issue's card has the state of its work.

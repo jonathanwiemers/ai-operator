@@ -194,7 +194,7 @@ func (a *autopilot) rebaseCompanion(ctx context.Context, it *aiv1.AutopilotItem,
 		return err
 	}
 	task.Spec.Source.CompanionRebase = &aiv1.CompanionRebase{Project: c.Project, From: mr.SHA, Diff: diff, At: &metav1.Time{Time: a.r.now()}}
-	if err := a.r.Update(ctx, task); err != nil {
+	if err := a.r.updateTask(ctx, task); err != nil {
 		return err
 	}
 	if err := a.gl.RebaseMergeRequest(ctx, c.Project, mr.IID); err != nil {

@@ -215,7 +215,7 @@ func (r *Runner) queuePilotState(ctx context.Context, gl gitlab.API, task *aiv1.
 func queueTaskOf(t *aiv1.AgentTask, spec aiv1.AgentProjectSpec, labels []string) *queueTaskState {
 	run := t.Status.Run
 	out := &queueTaskState{Stage: string(run.LastResult), Summary: textutil.Truncate(run.Summary, 500), Running: runningOf(t, spec, labels),
-		Blocked: t.Status.Blocked, Checkpoint: run.Checkpoint, CI: t.Status.CI}
+		Blocked: t.Status.Blocked, Checkpoint: run.Checkpoint, CI: t.Status.CI.WithoutJobs()}
 	switch {
 	case out.Running != nil:
 		out.Stage = "running"

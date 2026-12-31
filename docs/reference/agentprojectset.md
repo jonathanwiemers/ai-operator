@@ -224,10 +224,13 @@ the AgentProject when they change. See
 ## Hooks on dormant projects
 
 A dormant project has no child and so no hook of its own. The set registers
-one there, for issue and milestone events only, with the template's
+one there, for issue, milestone and job events only, with the template's
 `webhook.url` and `webhook.secretRef`. A new milestone or ready issue then
-wakes the set within seconds, and it creates the child at once. The set adds
-at most three such hooks per poll and checks each about hourly.
+wakes the set within seconds, and it creates the child at once. The job events
+wake nothing: they tell the CI jobs of companion merge requests there, and
+`webhook.jobEvents: false` in the template leaves them out. The set adds
+at most three such hooks per poll and checks each about hourly, which is also
+when a changed `jobEvents` reaches them.
 
 The set deletes its hook when the child has registered its own, when the
 project is excluded or archived, or when it leaves the group. Deleting the
@@ -246,8 +249,17 @@ request per 100 projects per poll.
 `ai_operator_project_syncs_total{namespace, project, kind}` counts each
 AgentProject's polls: `full`, `light` (milestones only) or `skipped` (the
 set watches the milestones). `ai_operator_webhook_deliveries_total{event,
-result}` counts deliveries: `accepted`, `heartbeat`, `set` (a set was woken)
-or `refused`.
+result}` counts deliveries: `accepted`, `heartbeat`, `set` (a set was woken),
+`job` (a job event, which wakes nothing) or `refused`.
+
+`ai_operator_ci_job_events_total{result}` counts job events: `recorded`,
+`waiting` (no task has the pipeline yet), `stale` (old or double), `broken`,
+`off` (`jobEvents: false`) or `dropped` (too many unknown pipelines or jobs).
+`ai_operator_ci_job_writes_total{result}` counts the writes to AgentTasks:
+`written`, `conflict` (tried again) or `failed`. GitLab stops a namespace's hooks
+for the rest of a minute after its limit of calls (500 on GitLab.com's Free
+plan). See how near you are with
+`sum(rate(ai_operator_webhook_deliveries_total[5m])) * 60`.
 
 `ai_operator_queued_for_room{node}` is a gauge: the agent tasks that wait
 because no node has room for their pod, by node (`node` is empty when no node

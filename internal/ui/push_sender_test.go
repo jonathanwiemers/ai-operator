@@ -443,6 +443,11 @@ func TestRunPushSender(t *testing.T) {
 						t.Fatal("the sender did not subscribe to the hub")
 					}
 				}
+				for s := range env.hub.subs {
+					if s.allow(Event{Kind: EventCI, Namespace: "agents", Name: "orbit-spec", Project: "orbit"}) {
+						t.Error("a write of jobs wakes the push sender")
+					}
+				}
 				env.hub.Publish(Event{Kind: "task", Namespace: "agents", Name: "orbit-spec", Project: "orbit"})
 			}
 			select {

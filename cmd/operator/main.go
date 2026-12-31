@@ -268,10 +268,16 @@ func main() {
 		SendWake:   setWaker.Wake,
 	}
 	if webhookAddr != "" {
+		// Job events are recorded on the AgentTasks and wake nothing.
+		ciJobs := controller.NewCIJobsReconciler(mgr.GetClient(), projects)
+		if err := ciJobs.SetupWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create controller", "controller", "CIJobs")
+			os.Exit(1)
+		}
 		utilruntime.Must(mgr.Add(&webhook.Server{
 			Addr: webhookAddr,
 			Handler: &webhook.Receiver{Reader: mgr.GetClient(), Wake: waker.Wake, WakeSet: sets.WakeSet,
-				Deliveries: projects.Deliveries, Log: ctrl.Log.WithName("webhook")},
+				Deliveries: projects.Deliveries, Jobs: ciJobs, Log: ctrl.Log.WithName("webhook")},
 		}))
 	}
 	if err := projects.SetupWithManager(mgr); err != nil {

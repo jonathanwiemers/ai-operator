@@ -728,7 +728,7 @@ func (r *AgentProjectReconciler) syncSpecTask(ctx context.Context, project *aiv1
 		task.Spec.RunRequest++
 	}
 	task.Spec.Milestone = ref
-	return task, r.Update(ctx, task)
+	return task, r.updateTask(ctx, task)
 }
 
 // specTaskCurrent reports whether a milestone's spec task matches it: the
@@ -822,7 +822,7 @@ func (r *AgentProjectReconciler) requestMergeBase(ctx context.Context, gl gitlab
 func (r *AgentProjectReconciler) requestRun(ctx context.Context, gl gitlab.API, spec aiv1.AgentProjectSpec, task *aiv1.AgentTask, iid int64) error {
 	task.Spec.RunRequest++
 	r.setChatContext(ctx, spec, task)
-	if err := r.Update(ctx, task); err != nil {
+	if err := r.updateTask(ctx, task); err != nil {
 		return err
 	}
 	wf := spec.Workflow

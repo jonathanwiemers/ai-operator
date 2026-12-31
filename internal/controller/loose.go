@@ -56,7 +56,7 @@ func (p *projectPoll) syncQueueTask(ctx context.Context) error {
 		return nil
 	}
 	task.Spec.Owners, task.Spec.OwnerSubjects = owners, subjects
-	if err := p.r.Update(ctx, task); err != nil {
+	if err := p.r.updateTask(ctx, task); err != nil {
 		return fmt.Errorf("updating the owners of the loose issues queue task: %w", err)
 	}
 	return nil

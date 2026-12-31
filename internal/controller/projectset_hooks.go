@@ -151,9 +151,9 @@ func setHookDue(e *aiv1.ProjectSetProjectStatus, now time.Time) bool {
 	return e.HookCheckedAt == nil || now.Sub(e.HookCheckedAt.Time) >= webhookRecheck+jitter(e.Path, webhookRecheck/4)
 }
 
-// syncSetHooks keeps one project hook, issues and milestone events only, on
-// every dormant project without an AgentProject, so a new milestone or ready
-// issue wakes the set at once. A hook goes when its project gets an
+// syncSetHooks keeps one project hook, with the few events of setHookOptions,
+// on every dormant project without an AgentProject, so a new milestone or
+// ready issue wakes the set at once. A hook goes when its project gets an
 // AgentProject with a registered hook of its own (one that took the set's
 // hook over by URL keeps it), or when the project is excluded or gone.
 func (r *AgentProjectSetReconciler) syncSetHooks(ctx context.Context, set *aiv1.AgentProjectSet, d gitlab.Discoverer, tmpl aiv1.AgentProjectSpec,
@@ -228,7 +228,8 @@ func hookTakenOver(watchers []*aiv1.AgentProject, id int64) (taken, registered b
 }
 
 // setHookOptions are the set hook's settings: the template's URL and secret,
-// issues and milestone events only.
+// issues and milestone events, and job events for the companions' pipelines
+// there unless the template turns them off.
 func (r *AgentProjectSetReconciler) setHookOptions(ctx context.Context, set *aiv1.AgentProjectSet, tmpl aiv1.AgentProjectSpec) (gitlab.ProjectHookOptions, error) {
 	wh := tmpl.Webhook
 	if !wh.Enabled || wh.SecretRef == nil || wh.URL == "" {
@@ -242,7 +243,8 @@ func (r *AgentProjectSetReconciler) setHookOptions(ctx context.Context, set *aiv
 	if token == "" {
 		return gitlab.ProjectHookOptions{}, fmt.Errorf("secret %s has no key %q", wh.SecretRef.Name, wh.SecretRef.Key)
 	}
-	return gitlab.ProjectHookOptions{URL: wh.URL, Token: token, IssuesEvents: true, MilestoneEvents: true, EnableSSLVerification: true}, nil
+	return gitlab.ProjectHookOptions{URL: wh.URL, Token: token, IssuesEvents: true, MilestoneEvents: true,
+		JobEvents: wh.WantsJobEvents(), EnableSSLVerification: true}, nil
 }
 
 // addHookFinalizer adds the finalizer before the set registers a hook.

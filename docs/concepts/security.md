@@ -291,17 +291,19 @@ three tables and in GitLab.
 
 ## Webhook deliveries
 
-A delivery only wakes the operator to sync a project now. It counts only
-when its `X-Gitlab-Token` matches the webhook secret of an `AgentProject`, or
-of an `AgentProjectSet` with a hook on that project, and when that project
-is the one the delivery names. The token is compared in constant time.
+A delivery wakes the operator to sync a project now. It counts only when its `X-Gitlab-Token` matches the
+webhook secret of an `AgentProject`, or of an `AgentProjectSet` with a hook on that project, and when that
+project is the one the delivery names. The token is compared in constant time.
 
-- A delivery with a wrong or missing token, or to a project without a webhook
-  secret, gets `401` before its body is read.
-- A body over 1 MiB gets `413`.
+- A wrong or missing token gets `401` before the body is read, a body over 1 MiB `413`.
 - A repeated delivery only wakes another sync. A command runs once.
 
-The projects of one `AgentProjectSet` share the set's webhook secret.
+A job event wakes nothing, but its content is used: the name, stage, state and times of each CI job go into the
+status of the AgentTasks of its namespace that have the pipeline. At worst, whoever has the hook's secret can make up
+job names and states for that project, and make the operator list a pipeline's jobs at GitLab. Nothing decides by
+them: no merge, no fix, no notification, and no prompt holds them. `spec.webhook.jobEvents: false` turns them off.
+
+The projects of one `AgentProjectSet` share the set's webhook secret, so it does all this for each of them.
 
 ## Push notifications
 
@@ -313,12 +315,9 @@ log. The details are in
 
 ## Attachments
 
-The planner and the implementer see files linked in the milestone, the
-issue and comments (see
-[Screenshots and files](../guides/write-a-milestone.md#screenshots-and-files)).
-The runner fetches a link with the bot token, and only when it is an upload
-of the agent's own project: no other project, no other host, no repository
-file. Limits: [Plan attachments](../reference/plan-attachments.md).
+The planner and the implementer see files linked in the milestone, the issue and comments (see
+[Screenshots and files](../guides/write-a-milestone.md#screenshots-and-files)). The runner fetches a link with the
+bot token, and only when it is an upload of the agent's own project: no other project, no other host, no repository file. Limits: [Plan attachments](../reference/plan-attachments.md).
 
 The files land only in the agent's checkout, in a folder git ignores, so
 they are never committed. The prompt marks them as untrusted data.

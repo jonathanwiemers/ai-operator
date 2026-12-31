@@ -70,9 +70,9 @@ type WebhookSpec struct {
 	SecretRef *corev1.SecretKeySelector `json:"secretRef,omitempty"`
 
 	// Enabled registers the project hook in GitLab: the operator creates or
-	// updates one hook for URL with the events it reacts to (issues, notes,
-	// merge requests, pipelines, pushes), SSL verification and SecretRef's
-	// token, and deletes that hook again when switched off. It needs the
+	// updates one hook for URL with the events it uses (issues, notes, merge
+	// requests, pipelines, pushes, milestones, and jobs with JobEvents), SSL
+	// verification and SecretRef's token, and deletes that hook again when switched off. It needs the
 	// bot's Maintainer role; the WebhookRegistered condition tells how it went.
 	// +optional
 	Enabled bool `json:"enabled,omitempty"`
@@ -81,6 +81,14 @@ type WebhookSpec struct {
 	// https://ai-operator.example.com/hooks/gitlab. Needed with Enabled.
 	// +optional
 	URL string `json:"url,omitempty"`
+
+	// JobEvents adds GitLab's job events to the hook. The operator records
+	// each job of a pipeline from them (status.ci.jobs of an AgentTask) for
+	// people to see: they start no sync and nothing decides by them. false
+	// takes them off the hook and removes the jobs recorded so far.
+	// +kubebuilder:default=true
+	// +optional
+	JobEvents *bool `json:"jobEvents,omitempty"`
 
 	// FallbackInterval is how often the project is fully synced while
 	// deliveries arrive (see SilenceThreshold). In between, only the

@@ -367,7 +367,10 @@ lost delivery is picked up later. Skip this for a first try.
    and keeps it up to date. That needs the bot's Maintainer role. Without
    it, leave `enabled` and `url` out and add the hook by hand under
    *Settings > Webhooks*: the same URL and secret token, with the triggers
-   push, issues, comments, merge requests and pipelines.
+   push, issues, comments, merge requests and pipelines. Tick *Job events*
+   too if you want each CI job recorded in
+   [`status.ci.jobs`](../reference/status-and-history.md#ci-status);
+   without it everything else works the same.
 
 4. **Check it** with `kubectl -n agents describe agentproject shop`. The
    condition `WebhookRegistered` says `Registered`, or why not: `Forbidden`

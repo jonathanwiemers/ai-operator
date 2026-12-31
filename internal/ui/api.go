@@ -292,6 +292,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer st.close()
 	p := principalOf(r)
 	events, cancel := s.hub.Subscribe(func(e Event) bool {
+		if e.Kind == EventCI {
+			return false // the live map's own stream has it
+		}
 		if e.Kind == EventResearch {
 			return s.authz.CanReadResearch(p, e.Namespace, e.Name)
 		}

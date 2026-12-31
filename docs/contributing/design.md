@@ -39,7 +39,7 @@ flowchart LR
     WEB["the web"]
 
     OP <-->|"poll, labels,<br/>pipelines"| GL
-    GL -.->|"project webhook<br/>(wake-up only)"| OP
+    GL -.->|"project webhook<br/>(wake-up, CI jobs)"| OP
     AP -->|reads| OP
     OP -->|"creates,<br/>requests runs"| AT
     OP -->|"starts, hibernates,<br/>deletes"| POD
@@ -2034,8 +2034,8 @@ sequenceDiagram
   counts for `Last` (receiving) but not for `LastEvent`, so it starts no
   full sync. Cost: one request per project per 15 minutes by default.
 * **Set hooks on dormant projects** (`projectset_hooks.go`). After
-  discovery, `syncSetHooks` registers one hook (issues and milestone
-  events, the template's URL and trimmed secret) on each `dormant` entry
+  discovery, `syncSetHooks` registers one hook (issues, milestone and
+  job events, the template's URL and trimmed secret) on each `dormant` entry
   without a child, in `status.projects[].hookID` and `hookCheckedAt`. A
   budget of 6 requests per reconcile (list + add = 2) and a recheck every
   hour plus a 15-minute jitter by path keep it off GitLab's rate limit;
@@ -2060,7 +2060,39 @@ sequenceDiagram
   the client method, a fixed set), `ai_operator_project_syncs_total
   {namespace, project, kind}` (`full`, `light`, `skipped`) and
   `ai_operator_webhook_deliveries_total{event, result}` (`accepted`,
-  `heartbeat`, `set`, `refused`; unknown event headers count as `other`).
+  `heartbeat`, `set`, `job`, `refused`; unknown event headers count as
+  `other`). Job events also count in `ai_operator_ci_job_events_total{result}`
+  and the recorder's writes in `ai_operator_ci_job_writes_total{result}`.
+* **Job events** (`internal/webhook/jobs.go`, `ci_jobs.go`,
+  `ci_jobs_pipeline.go`). A delivery with the header `Job Hook` or
+  `object_kind: build` leaves the common path after the token and the size
+  check: it calls no `Wake` and no method of `Deliveries`, so it starts no
+  sync and never passes for the heartbeat. A broken one is counted and
+  answered `202`, since GitLab disables a hook that keeps failing. The rest
+  goes to `CIJobsReconciler.RecordJob` with the namespace whose secret signed
+  it; only tasks of that namespace can get the jobs.
+  * *Memory.* Jobs by namespace, project and pipeline. Of one job the newest
+    time wins, at the same time the later state; a higher ID of the same name
+    is a retry and replaces it. Pipelines no task has wait 10 minutes, at most
+    100 with 4000 jobs per namespace and 500 with 20000 jobs in all.
+  * *Writes.* The controller `cijobs` runs on every change of an AgentTask and
+    on events. It patches only `jobs` (`status.ci`, its companions,
+    `status.autopilot.releases[]`), at most every 5 seconds per task, with an
+    optimistic lock: on a conflict it gives way and computes again. The CI loop
+    patches without a lock and can put an older list back; the change of the
+    task lets the recorder repair it. Updates of a task's spec go through
+    `updateTask`, which tries again when only the status changed meanwhile.
+  * *Requests.* A pipeline's jobs are listed 10 seconds after its end, if one is
+    still open (manual and skipped jobs have no event) or events may be
+    missing. Before the end they are listed once, at the first event, if the
+    list came from the status (a restart), a job is older than the recorder, or
+    no `created` event came within 10 seconds. A failed listing is tried 5 times. Without an event for 3 hours
+    running jobs are dropped.
+  * *Readers.* `CIJobs.Of(pipelineID)` says whether stored jobs count: a new
+    pipeline ID can be written next to the jobs of the old one. Prompts get
+    `CIStatus.WithoutJobs()`, and the pilot's `cluster_tasks` a task after
+    `AgentTaskStatus.DropJobs()`. In the Desk a write of nothing but jobs is an
+    event of kind `ci`, which only the live map takes.
 * **Marking ready starts CI** (`ci.pipelineOnReady`,
   [spec](../specs/ready-starts-ci.spec.md)). GitLab starts no pipeline when a
   draft is only marked ready, and projects may skip pipelines for drafts.
@@ -2082,8 +2114,9 @@ sequenceDiagram
 counts only when its `X-Gitlab-Token` matches the secret (constant-time
 compare, surrounding whitespace of the secret ignored), else `401`. With
 `enabled`, the operator registers one hook for `url` with issues, notes,
-merge requests, pipelines, pushes and milestones, SSL verification and the secret
-token; it updates it when the URL or secret changes, checks it hourly
+merge requests, pipelines, pushes, milestones and, with `jobEvents` (on when
+unset), jobs, SSL verification and the secret token; it updates it when one of
+these changes, checks it hourly
 (restoring a hook deleted or changed by hand), deletes it when switched off
 and leaves other hooks alone. `WebhookRegistered` has the reasons
 `Registered`, `Forbidden`, `Invalid` and `Failed`; `WebhookDeliveries`
@@ -4930,10 +4963,14 @@ injection, so a research run's pod holds less than a task's:
   usage within the guard and its deadline.
 
 **Webhook receiver.** The only endpoint the operator serves besides metrics
-and probes. A delivery is a wake-up call, never data: it counts only with
-the project's secret token (constant-time compare), its body is capped at
-1 MiB and never logged, and all it can cause is a sync from the API (see
-[GitLab webhooks](#gitlab-webhooks)). A draft to ready event also names a
+and probes. A delivery counts only with the project's secret token
+(constant-time compare), and its body is capped at 1 MiB and never logged.
+But for job events it is a wake-up call, never data: all it can cause is a sync
+from the API (see [GitLab webhooks](#gitlab-webhooks)). A job event wakes
+nothing, but its job names, stages, states and times are stored as text, cut to
+a constant length. Whoever has the hook's secret can make them up for that
+project, in the namespace of the secret, and can cause a listing of a
+pipeline's jobs. Nothing decides by them, and no prompt holds them. A draft to ready event also names a
 merge request: the sync reads it again and starts a merge request pipeline
 only for an open, ready merge request whose head has none.
 
@@ -5371,7 +5408,9 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/runner/pilot_investigate.go`, `pilot_read_*.go`, `pilot_summary.go` | the read server of an assessment, its GitLab and cluster reads, the checked summary |
 | `internal/controller/commandgate.go` | `workflow.commandsFrom`: whose `/agent` comments count, the reply to the others |
 | `internal/controller/webhook.go` | self-registration of the project hook, the `WebhookRegistered` and `WebhookDeliveries` conditions |
-| `internal/webhook` | webhook receiver (`POST /hooks/gitlab`, token check), server, waker (debounce), deliveries |
+| `internal/webhook` | webhook receiver (`POST /hooks/gitlab`, token check), job events, server, waker (debounce), deliveries |
+| `internal/controller/ci_jobs.go`, `ci_jobs_pipeline.go` | recorder of the CI jobs from job events |
+| `internal/controller/task_update.go` | updates of a task that survive a write of its status |
 | `internal/jobs` | the job API of other apps: the registered clients and their limits, the login (fixed token or OIDC), the server, `POST /api/v1/jobs`, which creates one `AgentJob` and its Secret per idempotency key, and `GET` and `DELETE /api/v1/jobs/{id}`, which read and cancel a job of the same client; the signed callback at a job's end |
 | `internal/controller/agentjob_controller.go`, `job_resources.go` | the job controller: slots per client, one pod per job, cancel, the end, the calls to the history, deletion after 24 hours; the job's pod |
 | `internal/controller/agentjob_callback.go` | when a job's callback is sent: its own queue, up to 5 attempts, the progress in `status.callback` |

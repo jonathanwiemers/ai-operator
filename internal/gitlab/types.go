@@ -28,6 +28,10 @@ type Job struct {
 	// FailureReason of a failed job, e.g. script_failure or
 	// runner_system_failure.
 	FailureReason string `json:"failure_reason,omitempty"`
+	// The times are null until the job got there.
+	CreatedAt  *time.Time `json:"created_at,omitempty"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
 // ListPipelinesOptions filters pipelines; results are newest first.

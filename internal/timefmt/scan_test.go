@@ -45,6 +45,8 @@ type layoutKey struct{ path, literal string }
 var allowedLayouts = map[layoutKey]string{
 	{"internal/runner/research.go", "Monday, 2 January 2006, 15:04 MST"}: "the agent's prompt, in the request's zone",
 	{"internal/runner/research.go", "2006-01-02 15:04"}:                  "feed entries in the prompt, in the request's zone",
+	{"internal/webhook/jobs.go", "2006-01-02 15:04:05 MST"}:              "read, not written: the times in job events of older GitLab versions",
+	{"internal/webhook/jobs.go", "2006-01-02 15:04:05 -0700"}:            "read, not written: the times in job events of older GitLab versions",
 }
 
 // TestNoOtherClockLayouts keeps every clock time in server text in

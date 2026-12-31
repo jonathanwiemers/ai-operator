@@ -63,7 +63,7 @@ func (r *AgentProjectReconciler) syncWebhook(ctx context.Context, gl gitlab.API,
 		return
 	}
 	opts := gitlab.ProjectHookOptions{URL: wh.URL, Token: token, IssuesEvents: true, NoteEvents: true,
-		MergeRequestsEvents: true, PipelineEvents: true, PushEvents: true, MilestoneEvents: true, EnableSSLVerification: true}
+		MergeRequestsEvents: true, PipelineEvents: true, JobEvents: wh.WantsJobEvents(), PushEvents: true, MilestoneEvents: true, EnableSSLVerification: true}
 	hash := webhookHash(opts)
 	now := r.now()
 	if st != nil && st.HookID != 0 && st.ConfigHash == hash && st.CheckedAt != nil && now.Sub(st.CheckedAt.Time) < webhookRecheck {
@@ -128,7 +128,7 @@ func webhookHash(opts gitlab.ProjectHookOptions) string {
 // show (all but the token).
 func hookMatches(h gitlab.ProjectHook, o gitlab.ProjectHookOptions) bool {
 	return h == gitlab.ProjectHook{ID: h.ID, URL: o.URL, IssuesEvents: o.IssuesEvents, NoteEvents: o.NoteEvents,
-		MergeRequestsEvents: o.MergeRequestsEvents, PipelineEvents: o.PipelineEvents, PushEvents: o.PushEvents,
+		MergeRequestsEvents: o.MergeRequestsEvents, PipelineEvents: o.PipelineEvents, JobEvents: o.JobEvents, PushEvents: o.PushEvents,
 		MilestoneEvents: o.MilestoneEvents, EnableSSLVerification: o.EnableSSLVerification}
 }
 

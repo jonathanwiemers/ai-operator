@@ -442,7 +442,7 @@ func (r *AgentProjectReconciler) ciRed(ctx context.Context, gl gitlab.API, spec 
 	task.Spec.Source.CIFixPipelineID = pipelineID
 	task.Spec.Source.CIFixProject = project
 	r.setChatContext(ctx, spec, task)
-	if err := r.Update(ctx, task); err != nil {
+	if err := r.updateTask(ctx, task); err != nil {
 		return err
 	}
 	*state = aiv1.CIStateFixing

@@ -601,7 +601,7 @@ func TestProjectHooks(t *testing.T) {
 	// Every field is sent, false ones too, so an edit leaves nothing behind.
 	opts := ProjectHookOptions{URL: "https://op.example/hooks/gitlab", Token: "s3cret", IssuesEvents: true, NoteEvents: true, EnableSSLVerification: true}
 	wantBody := map[string]any{"url": "https://op.example/hooks/gitlab", "token": "s3cret", "issues_events": true, "note_events": true,
-		"merge_requests_events": false, "pipeline_events": false, "push_events": false, "milestone_events": false, "enable_ssl_verification": true}
+		"merge_requests_events": false, "pipeline_events": false, "job_events": false, "push_events": false, "milestone_events": false, "enable_ssl_verification": true}
 	h, err := c.AddProjectHook(ctx, "g/p", opts)
 	if err != nil || h.ID != 6 {
 		t.Fatalf("add: %+v %v", h, err)

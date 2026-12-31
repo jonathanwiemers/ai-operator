@@ -1043,3 +1043,22 @@ func TestRequestedModelStoreAndEstimate(t *testing.T) {
 		}
 	}
 }
+
+// A write of a pipeline's jobs is no event of the history.
+func TestDifferIgnoresJobs(t *testing.T) {
+	status := func(rv string, jobs *aiv1.CIJobs) *aiv1.AgentTask {
+		return task(rv, func(t *aiv1.AgentTask) {
+			t.Status.CI = &aiv1.CIStatus{SHA: "a", State: aiv1.CIStateFailed, PipelineID: 7, Jobs: jobs,
+				Companions: []aiv1.CompanionCI{{Project: "g/c", SHA: "b", State: aiv1.CIStateRunning, PipelineID: 8, Jobs: jobs}}}
+			t.Status.Autopilot = &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning,
+				Releases: []aiv1.ReleaseRecord{{ID: 1, State: aiv1.ReleaseRunning, PipelineID: 9, Jobs: jobs}}}
+		})
+	}
+	old, cur := status("1", nil), status("2", &aiv1.CIJobs{PipelineID: 7, Failed: 1})
+	if es := NewDiffer().Update(old, cur, now); len(es) != 0 {
+		t.Fatalf("events %+v", es)
+	}
+	if len(calls(old, cur)) != 0 || len(findings(old, cur)) != 0 {
+		t.Fatal("jobs are no call or finding")
+	}
+}

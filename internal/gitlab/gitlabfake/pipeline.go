@@ -136,6 +136,7 @@ func (f *Fake) ListPipelines(_ context.Context, _ string, opts gitlab.ListPipeli
 func (f *Fake) ListPipelineJobs(_ context.Context, _ string, pipelineID int64, scope string) ([]gitlab.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.JobLists = append(f.JobLists, strings.TrimSpace(fmt.Sprint(pipelineID, " ", scope)))
 	var out []gitlab.Job
 	for _, j := range f.Jobs[pipelineID] {
 		if scope == "" || j.Status == scope {

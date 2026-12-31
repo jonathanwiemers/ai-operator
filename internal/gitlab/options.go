@@ -151,6 +151,7 @@ type ProjectHook struct {
 	NoteEvents            bool   `json:"note_events"`
 	MergeRequestsEvents   bool   `json:"merge_requests_events"`
 	PipelineEvents        bool   `json:"pipeline_events"`
+	JobEvents             bool   `json:"job_events"`
 	PushEvents            bool   `json:"push_events"`
 	MilestoneEvents       bool   `json:"milestone_events"`
 	EnableSSLVerification bool   `json:"enable_ssl_verification"`
@@ -165,6 +166,7 @@ type ProjectHookOptions struct {
 	NoteEvents            bool   `json:"note_events"`
 	MergeRequestsEvents   bool   `json:"merge_requests_events"`
 	PipelineEvents        bool   `json:"pipeline_events"`
+	JobEvents             bool   `json:"job_events"`
 	PushEvents            bool   `json:"push_events"`
 	MilestoneEvents       bool   `json:"milestone_events"`
 	EnableSSLVerification bool   `json:"enable_ssl_verification"`

@@ -575,8 +575,12 @@ func (r *AgentTaskReconciler) runInProgress(ctx context.Context, task *aiv1.Agen
 // tasksOfProject maps an AgentProject to its tasks, so changes to the project
 // (limits, suspend, images) take effect without waiting for a task event.
 func (r *AgentTaskReconciler) tasksOfProject(ctx context.Context, obj client.Object) []reconcile.Request {
+	return tasksOfProject(ctx, r.Client, obj)
+}
+
+func tasksOfProject(ctx context.Context, c client.Client, obj client.Object) []reconcile.Request {
 	var tasks aiv1.AgentTaskList
-	if err := r.List(ctx, &tasks, client.InNamespace(obj.GetNamespace()), client.MatchingLabels{LabelProject: obj.GetName()}); err != nil {
+	if err := c.List(ctx, &tasks, client.InNamespace(obj.GetNamespace()), client.MatchingLabels{LabelProject: obj.GetName()}); err != nil {
 		log.FromContext(ctx).Error(err, "listing tasks of project", "project", obj.GetName())
 		return nil
 	}

@@ -175,7 +175,7 @@ func (r *AgentProjectReconciler) syncImplementTask(ctx context.Context, gl gitla
 			return nil, nil, err
 		}
 	case !equalSpec(before, &task.Spec):
-		if err := r.Update(ctx, task); err != nil {
+		if err := r.updateTask(ctx, task); err != nil {
 			return nil, nil, err
 		}
 	}

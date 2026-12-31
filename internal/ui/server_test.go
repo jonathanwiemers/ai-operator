@@ -512,14 +512,16 @@ func TestEvents(t *testing.T) {
 	readUntil(": connected")
 
 	// The subscription is registered before "connected" is written, so
-	// both events reach the hub's filter; only the visible one comes out.
+	// all events reach the hub's filter; only the visible one comes out, and
+	// a write of jobs is for the live map's stream alone.
+	env.hub.Publish(Event{Kind: EventCI, Namespace: "team-a", Name: "shop-42-add-paypal", Project: "shop"})
 	env.hub.Publish(Event{Kind: "task", Namespace: "team-b", Name: "billing-7-invoice", Project: "billing"})
 	env.hub.Publish(Event{Kind: "task", Namespace: "team-a", Name: "shop-42-add-paypal", Project: "shop"})
 	var e Event
 	if err := json.Unmarshal([]byte(readUntil("data: ")), &e); err != nil {
 		t.Fatal(err)
 	}
-	if e.Namespace != "team-a" || e.Name != "shop-42-add-paypal" {
+	if e.Kind != "task" || e.Namespace != "team-a" || e.Name != "shop-42-add-paypal" {
 		t.Errorf("event = %+v", e)
 	}
 }
