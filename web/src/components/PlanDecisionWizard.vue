@@ -6,6 +6,9 @@ import { alertColor } from '../badgeTone'
 // preselected option, Other, a step list, and a last step with the summary,
 // more text and Send. It works on the decisions it opened on, so a poll does
 // not change a step under the owner; the picks stay in sessionStorage.
+// Back and Next (Send on the summary) are in the header, which does not
+// scroll, and the window's top edge is fixed: the buttons stay under the
+// pointer however long a step is (docs/specs/plan-decision-buttons.spec.md).
 import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch } from 'vue'
 import { chatPostError } from '../api'
 import { DecisionsChanged, getPlan, postPlanChat } from '../client'
@@ -53,6 +56,58 @@ const fullscreen = ref(phone.matches)
 const onPhone = () => (fullscreen.value = phone.matches)
 phone.addEventListener('change', onPhone)
 onUnmounted(() => phone.removeEventListener('change', onPhone))
+
+// Send appears where Next was, so it is off for half a second after Next
+// opened the summary: a double click must not send. The sync watcher clears
+// the hold before next() sets it, so Send is already off when it first shows.
+const held = ref(false)
+let holdTimer: ReturnType<typeof setTimeout> | undefined
+function release() {
+  clearTimeout(holdTimer)
+  held.value = false
+}
+function next() {
+  step.value++
+  if (step.value !== decisions.value.length) return
+  held.value = true
+  holdTimer = setTimeout(release, 500)
+}
+watch([step, open], release, { flush: 'sync' })
+onUnmounted(release)
+
+// A new step starts at its top; an error on the same step comes into view.
+// After a reload the summary's index can be a new decision's: the ID tells.
+const root = ref<HTMLElement>()
+const scroller = () => root.value?.parentElement // the modal's body
+watch([step, () => d.value?.id, error], ([s, id], [oldStep, oldID]) => {
+  if (s !== oldStep || id !== oldID) scroller()?.scrollTo({ top: 0, behavior: 'instant' })
+  else if (error.value) root.value?.querySelector('[data-wizard-error]')?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
+// A text box that grows with its text shrinks while it measures itself, also
+// after the next tick, which would move a body scrolled to its end: the content
+// keeps its height until the next frame. The browser still scrolls to the caret.
+// No @input.capture: Vue's listeners skip an event another one saw in the same
+// millisecond, so the text box would miss it.
+function holdHeight() {
+  const el = root.value
+  if (!el) return
+  el.style.minHeight = `${el.offsetHeight}px`
+  requestAnimationFrame(() => (el.style.minHeight = ''))
+}
+watch(root, (el) => el?.addEventListener('input', holdHeight, true))
+
+// The top edge is fixed and the window grows downwards. The theme's own
+// maximum height is behind `sm:`, a breakpoint style.css removes.
+const modalUi = {
+  overlay: 'z-40',
+  content: 'z-40 tablet:top-8 tablet:max-h-[calc(100dvh-4rem)] tablet:max-w-2xl tablet:translate-y-0',
+  // The theme's min-height lets a long question squeeze the header to one line.
+  header: 'flex-wrap shrink-0',
+  // The title's line, as high as the X (44 px on phones, where style.css also
+  // keeps the title clear of it).
+  wrapper: 'flex min-h-11 basis-full items-center tablet:min-h-8 tablet:pe-10',
+  body: 'min-w-0',
+}
 
 useBackClose(open)
 function take(list: PlanDecision[], old: w.Picks) {
@@ -113,9 +168,16 @@ async function reload() {
 
 <template>
   <UModal v-model:open="open" :title="w.wizardButton(decisions).label" :fullscreen="fullscreen"
-    :dismissible="!busy" :ui="{ overlay: 'z-40', content: 'z-40 tablet:max-w-2xl', body: 'min-w-0' }">
+    :dismissible="!busy" :ui="modalUi">
+    <template #actions>
+      <div class="flex basis-full items-center gap-1.5" data-wizard-buttons>
+        <UButton class="min-h-11" color="neutral" variant="outline" label="Back" :disabled="step === 0" @click="step--" />
+        <UButton v-if="d" class="ml-auto min-h-11" label="Next" @click="next" />
+        <UButton v-else class="ml-auto min-h-11" :label="busy ? '…' : 'Send'" :disabled="busy || !!blocked || held" data-wizard-send @click="send" />
+      </div>
+    </template>
     <template #body>
-      <div class="flex min-w-0 flex-col gap-3 text-sm" data-plan-wizard>
+      <div ref="root" class="flex min-w-0 flex-col gap-3 text-sm" data-plan-wizard>
         <nav class="flex flex-wrap gap-1" aria-label="Steps">
           <UButton v-for="(x, i) in decisions" :key="x.id" class="min-h-11 min-w-11 justify-center" size="sm" :label="x.id"
             :color="marked.includes(x.id) ? 'warning' : 'neutral'" :variant="step === i ? 'solid' : 'outline'"
@@ -165,11 +227,6 @@ async function reload() {
           <span v-if="blocked" class="text-(--text-2)">{{ blocked }}</span>
         </section>
       </div>
-    </template>
-    <template #footer>
-      <UButton class="min-h-11" color="neutral" variant="outline" label="Back" :disabled="step === 0" @click="step--" />
-      <UButton v-if="d" class="ml-auto min-h-11" label="Next" @click="step++" />
-      <UButton v-else class="ml-auto min-h-11" :label="busy ? '…' : 'Send'" :disabled="busy || !!blocked" data-wizard-send @click="send" />
     </template>
   </UModal>
 </template>

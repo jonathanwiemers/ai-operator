@@ -173,9 +173,9 @@ A review goes like this:
 2. Each step shows one decision. The agent's pick is preselected and marked
    *Recommended*; a decision you signed off shows your choice instead. Keep
    it, pick another option, or choose *Other* and write your own answer.
-3. *Back*, *Next* and the step list move between steps ("3 of 7").
-4. The last step lists every decision as *kept* or *changed*. Add text for
-   the agent if you like, then click **Send**.
+3. *Back* and *Next* stay in place at the top; the step list opens any step.
+4. The last step lists every decision as *kept* or *changed*. Add text if
+   you like, then click **Send**, which takes the place of *Next*.
 
 The answers go to the agent as one chat message. The chat shows it as
 "Answered 7 decisions: 5 kept, 2 changed", with the changed ones listed

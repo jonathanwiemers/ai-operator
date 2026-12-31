@@ -123,6 +123,7 @@ git history does; otherwise "no milestone".
 59. [Desk: a live map you zoom into](desk-live-map.spec.md) — One page with every running milestone, agent, pipeline and merge request, which shows more the closer you get, over one event stream; read-only first, then with actions. Milestone: no milestone (single MR).
 60. [Desk: one bad area no longer empties the areas list, and New plan says why](areas-file-problems.spec.md) — The parser keeps the valid areas and lists every broken rule, New plan shows them in a warning, agents are told the limits, and the run checks a changed areas file before it can merge, with a steering log. Milestone: Desk: one bad area no longer empties the areas list, and New plan says why.
 61. [Desk: tables and the map show each run's state in the same words and colours](desk-one-state.spec.md) — A field `work` for every issue and milestone from the same Go code as the project's state, one web module for words and colours, one line under a title where something goes on, and orange for what needs you only. Issue #1274.
+62. [Desk: Back and Next stay in place while you review a plan's decisions](plan-decision-buttons.spec.md) — The decision window keeps its top edge and has *Back* and *Next* (*Send* at the end) under the title, every step starts at its top, and a double click on the last *Next* does not send, with a steering log. Issue #1281.
 
 ## Research
 

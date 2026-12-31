@@ -2114,6 +2114,31 @@ from `estimate.ts`). List helpers live in `planRows.ts` (`plansPath` in
 its own `plansPath.ts`, so `client.ts` keeps the initial chunk small). See
 [Planner](#planner).
 
+The window that reviews a plan's decisions is `PlanDecisionWizard.vue`, a
+`UModal` on the plan page and in the live map's panel
+([spec](../specs/plan-decision-buttons.spec.md)):
+
+- **Buttons.** *Back* and *Next* (*Send* on the summary) are a full-width row
+  in the header's `actions` slot, under the title. The header does not
+  scroll, so the row is always visible; `shrink-0` keeps a long question from
+  squeezing it. The `#header` slot would replace the title, the X and the
+  dialog's accessible name.
+- **Fixed top edge.** From 760 px the window is 2rem below the top of the
+  screen (`tablet:top-8 tablet:translate-y-0`) and only grows downwards.
+  Nuxt UI centres a modal vertically, which would move the buttons with every
+  step's height. Below 760 px it fills the screen.
+- **Maximum height.** `100dvh - 4rem` is set on the window itself: the
+  theme sets it with `sm:`, a breakpoint `style.css` removes.
+- **Scrolling.** The modal's body scrolls. A new step starts at its top; an
+  error on the same step is scrolled into view. Picking, typing and a poll
+  keep the position.
+- **No accidental send.** *Send* is off for 500 ms after *Next* opened the
+  summary, by a timer (the browser checks freeze the clock). The step button
+  *Summary* has no such wait.
+
+Its browser checks are in `e2e/plan-decision-wizard.spec.ts`, and
+`e2e/map-panel.spec.ts` opens it on the map.
+
 ### Milestone Issues
 
 The milestone's Issues tab (`web/src/components/MilestoneIssues.vue`) is

@@ -4,7 +4,7 @@
 // by the fixtures, and the posts are recorded.
 import { expect, test, type Locator, type Page, type Route as Request } from '@playwright/test'
 import type { GitLabStatusView, InboxItem, MapCard, MapSnapshot, MilestoneView, TaskResponse } from '../src/generated/views'
-import { a11yViolations, innerScrollers, toneOf, widths } from './desk'
+import { a11yViolations, fadedIn, innerScrollers, toneOf, widths } from './desk'
 import { ago } from './fixtures/clock'
 import { agentCard, busyMap, map } from './fixtures/map'
 import { loosePilot } from './fixtures/loose'
@@ -730,6 +730,28 @@ test('a plan: its open questions and its planner', async ({ page, baseURL }) => 
   await panel(page).getByRole('button', { name: 'Send' }).click()
   await expect(box(page)).toHaveValue('')
   expect(s.posts.map((p) => p.path)).toEqual([`${shop}/plans/loyalty/chat`])
+})
+
+// The layout on every step is in e2e/plan-decision-wizard.spec.ts.
+test('the decision window opened on the map has its buttons at the top', async ({ page, baseURL }) => {
+  const plan = {
+    ...createdPlan('shop', 'loyalty', { message: 'x', title: 'Loyalty points' }),
+    phase: 'Ready',
+    decisions: [{ id: 'D1', title: 'Expiry', question: 'Do points expire?', options: ['Never', 'After a year'], recommended: 0, state: 'open', version: 1, decidedBy: 'agent', decidedAt: ago(5) }],
+    decisionsPending: 1,
+  }
+  const s = server({ [`${shop}/plans/loyalty`]: plan, [`${shop}/plans/loyalty/chat`]: { messages: [] } })
+  await start(page, baseURL, '/map?at=team-a/shop/plan-loyalty', desktop, s, snapshot({}))
+  await press(page, 't')
+  await panel(page).getByRole('button', { name: 'Answer 1 question' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Answer 1 question' })
+  await expect(dialog.getByRole('button', { name: 'Next' })).toBeVisible()
+  await fadedIn(page)
+  const box = async (l: Locator) => (await l.boundingBox())!
+  const [win, title, row, steps] = [await box(dialog), await box(dialog.getByRole('heading', { name: 'Answer 1 question' })), await box(dialog.locator('[data-wizard-buttons]')), await box(dialog.getByRole('navigation', { name: 'Steps' }))]
+  expect(Math.abs(win.y - 32)).toBeLessThanOrEqual(1)
+  expect(row.y).toBeGreaterThanOrEqual(title.y + title.height)
+  expect(steps.y).toBeGreaterThanOrEqual(row.y + row.height)
 })
 
 test('a dependency is dismissed, a lesson is a link', async ({ page, baseURL }) => {
