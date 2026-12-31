@@ -17,7 +17,7 @@ Changes made while building are in the [Steering log](#steering-log).
 
    | Colour | Meaning |
    | --- | --- |
-   | Purple | works or runs, also when it is slow |
+   | Purple | works or runs, also when it is slow, or its pipeline runs |
    | Green | done: merged, released, passed |
    | Red | overdue or failed |
    | Grey | waiting, paused, held, idle, skipped, not started |
@@ -80,7 +80,8 @@ Tests, in `internal/ui/map_test.go`: an issue in each state, a project that need
   | Working | *For 1h 52m · implementing · active 20s ago* |
   | Slow | *One command for 12m · active 20s ago* |
   | Overdue | *One command for 17m · the pilot looks at it* |
-  | Waiting | *CI of the last push for 8m*, *Usage limit until 14:40*, *Held for 2h*, *After #281* |
+  | In CI | *For 8m* |
+  | Waiting | *Usage limit until 14:40*, *Held for 2h*, *After #281* |
   | Failed | *The last run failed 3m ago* |
   | Needs you | *1 item in the Inbox for 2h · working for 12m* |
 
@@ -105,7 +106,7 @@ Tests: unit tests for the word, colour and line of every state; every tone funct
 
 - **Issues table of a milestone:** the State column shows the badge of `work`, else the item's state as today. The line is under the title. It links to the task page, or for *Needs you* to where you answer.
 - **Lanes below the table:** the same badge and line. The hold's reason and the wait for other issues stay, and nothing is said twice.
-- **Board:** the card shows the badge and the line instead of the stage and the spinning step. The *Needs you* column has only issues with *Needs you*. Failed and blocked ones without an Inbox item are in *In progress*. The columns' top edges follow Decision 2: purple, orange, grey for *CI* and grey for *Review*.
+- **Board:** the card shows the badge and the line instead of the stage and the spinning step. The *Needs you* column has only issues with *Needs you*. Failed and blocked ones without an Inbox item are in *In progress*. The columns' top edges follow Decision 2: purple, orange, purple for *CI* and grey for *Review*.
 - **In progress table of a project:** the line of Decision 8 is under the title, for example *Slow: one command for 12m on #1343 · 2 runs*. A paused milestone shows it only for *Needs you* or a run, since its reason is there already. A milestone that waits for its turn has no line.
 - **Loose issues queue:** a row *Working* takes the badge and the line of its issue. The badges *Needs you*, *Left by an owner*, *Operator on it* and *Next* and their texts stay.
 - **Now & next**, on the Overview, the project and the milestone page: each running or waiting row has a dot and the line with its word. The sections and their counts stay. The headers of the Cockpit's threads use the same line.
@@ -246,3 +247,8 @@ For this milestone:
 - **Constraints, 20 ms for the map:** not shown. `BenchmarkMap` took 61 to 65 ms
   before and 33 to 46 ms after on the agent's shared node. It got faster, but
   the limit has to be checked on another machine.
+- **Decision 2, *In CI* (2026-12-31):** an issue that only waits for the pipeline of
+  its push is purple, with the word *In CI*, no longer grey and *Waiting*. The
+  owner decided it with [the living map](desk-live-map.spec.md#the-living-map).
+  The answer of the server stays `waiting` with the wait `ci`; `shownState` in
+  `workState.ts` turns it into `inCI`.

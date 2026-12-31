@@ -111,7 +111,8 @@ With several runs it describes the one that needs attention most. When several s
 | **Overdue** | Red | A run is stalled: a command passed its limit, or the agent went silent. | Mostly not: the line says what the [pilot](pilot.md) does. Without one it says *restart it on the task page*. |
 | **Slow** | Purple | One command runs for more than 10 minutes. | No. |
 | **Working** | Purple | An agent works on an issue or a plan. | No. |
-| **Waiting** | Grey | Nothing runs; the line says why: CI, a usage limit and until when, a pause, a held issue. | Only to lift a pause, a hold or a used budget. |
+| **In CI** | Purple | The agent has pushed, and the pipeline runs. | No. |
+| **Waiting** | Grey | Nothing runs; the line says why: a usage limit and until when, a pause, a held issue. | Only to lift a pause, a hold or a used budget. |
 | **Failed** (issues only) | Red | The last run failed, and nothing is in your Inbox. | No: the operator or the pilot goes on with it. |
 | **Idle** | Grey | Nothing to do. | No. |
 
@@ -160,7 +161,7 @@ one card per project:
 - *Running*: each running issue with what it does, "#712 Working for 4m ·
   implementing · active 20s ago". A row opens the issue's thread in its milestone's
   Cockpit.
-- *Waiting*: issues that wait for CI, and held issues with the reason.
+- *Waiting*: issues in CI, and held issues with the reason.
 - *Up next*: the issue the project runs next.
 - *Milestones*: the milestone that runs and the next one.
 - *N finishing*, next to the project's name, for done milestones not yet

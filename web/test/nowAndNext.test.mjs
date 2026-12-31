@@ -49,7 +49,7 @@ test('waiting: a held item with its reason, and a running item between runs whil
   assert.deepEqual(nn.running, [])
   assert.deepEqual(
     nn.waiting.map((r) => r.text),
-    ['#714 waiting for CI', '#715 held: CI failed 3 times', '#718 waiting for CI', '#719 held'],
+    ['#714 in CI', '#715 held: CI failed 3 times', '#718 in CI', '#719 held'],
   )
   assert.equal(nn.waiting[0].pod, undefined)
   assert.equal(nn.counts.waiting, 4)
@@ -195,7 +195,7 @@ test('projectNowAndNext: Running and Waiting grouped by milestone, holds from sp
     nn.waiting.map((g) => [g.key, g.rows.map((r) => r.text)]),
     [
       ['58', ['#813 held: CI failed 3 times', '#814 held: Review failed']],
-      ['57', ['#714 waiting for CI']],
+      ['57', ['#714 in CI']],
     ],
   )
   assert.deepEqual(nn.counts, { running: 2, waiting: 3, next: 0, nextIID: undefined })
@@ -273,8 +273,8 @@ test('overviewNowAndNext: per project, running with its step and minutes, CI wai
     {
       key: '57',
       rows: [
-        { iid: 713, title: 'Rail', text: '#713 waiting for CI', task: 'shop-713' },
-        { iid: 714, title: 'Invoices', text: '#714 waiting for CI' },
+        { iid: 713, title: 'Rail', text: '#713 in CI', task: 'shop-713' },
+        { iid: 714, title: 'Invoices', text: '#714 in CI' },
         { iid: 715, title: 'Coupons', text: '#715 held: CI failed 3 times' },
       ],
     },
@@ -338,6 +338,6 @@ test('overviewNowAndNext: the same words for its running, held and waiting issue
   assert.deepEqual(p.running[0].rows, [{ iid: 1, title: 'A', text: '#1 Working for 14m · implementing · active 2m ago', state: 'working', task: 't1' }])
   assert.deepEqual(p.waiting[0].rows.map((r) => [r.text, r.state]), [
     ['#2 Waiting: held for 5m · CI failed 3 times', 'waiting'],
-    ['#4 Waiting: CI of the last push for 3m', 'waiting'],
+    ['#4 In CI for 3m', 'inCI'],
   ])
 })

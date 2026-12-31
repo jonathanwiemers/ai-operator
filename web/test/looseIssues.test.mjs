@@ -30,7 +30,7 @@ test('doingText: the step in words, else what it waits for', () => {
   const text = (d) => doingText(d, now)
   assert.equal(text({ step: '3 run implementer, step 2' }), 'Implementing')
   assert.equal(text({ step: 'Starting' }), 'Starting')
-  assert.equal(text({ wait: 'ci' }), 'Waits for CI')
+  assert.equal(text({ wait: 'ci' }), 'In CI')
   assert.equal(text({ wait: 'slot' }), 'Waits for a run slot')
   assert.equal(text({ wait: 'review' }), 'Waits for its review')
   assert.equal(text({ wait: 'merge' }), 'Waits to be merged')
@@ -344,7 +344,7 @@ test('rowLine: what happens with an issue in each state', () => {
   assert.deepEqual(line({ reports: [report(1, over, { try: t, prompts: ['Q1'] })], prompts: [prompt('Q1')] }), ['What 1', ''])
   assert.deepEqual(line({ reports: [report(1, { ...over, leftByOwner: true })] }), ['What 1', ''])
   assert.deepEqual(line({ prompts: [prompt('Q2', { issueIID: 1, answerAt }), prompt('Q1', { issueIID: 1 })] }), ['Q1?', ''])
-  assert.deepEqual(line({ items: [issueItem(1, 'working', { doing: { wait: 'ci' } })] }), ['', 'Waits for CI'])
+  assert.deepEqual(line({ items: [issueItem(1, 'working', { doing: { wait: 'ci' } })] }), ['', 'In CI'])
 })
 
 test('rowLine: the place in line, who took the issue and when', () => {

@@ -1855,7 +1855,7 @@ the views cannot disagree; the fields are in
 
 | Colour | Tone, dot | Meaning |
 | --- | --- | --- |
-| Purple | `progress` | works or runs, also *Slow* |
+| Purple | `progress` | works or runs, also *Slow* and *In CI*: `shownState` turns `waiting` with the wait `ci` into `inCI` |
 | Green | `success` | done |
 | Red | `danger` | overdue or failed |
 | Grey | `neutral`, `muted` | waits, is paused, held, idle, skipped or not started |
@@ -2625,8 +2625,8 @@ tokens, without scoped CSS.
   its heading (count 0), without the placeholder.
 - `boardColumn` (`web/src/board.ts`) picks the column. *Needs you* holds the
   tasks with an item in the Inbox, whatever their stage; a failed or blocked
-  task without one is in *In progress*. The top edges are purple, orange, and
-  grey for *CI* and *Review*. A card shows the badge and line of its `work`,
+  task without one is in *In progress*. The top edges are purple, orange, purple
+  for *CI* and grey for *Review*. A card shows the badge and line of its `work`,
   without it its stage.
 - A card's title wraps, its badges (`Badge` on `UBadge`) wrap onto further
   lines and the whole card is the link, at least 44 px high.

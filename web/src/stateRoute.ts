@@ -1,4 +1,5 @@
 import type { ProjectState, WorkState } from './generated/views.ts'
+import type { Shown } from './workState.ts'
 
 interface StateRoute {
   name: 'stream-project' | 'stream-milestone' | 'task'
@@ -19,7 +20,7 @@ export interface IssueRef {
 
 // workRoute is where an issue's line leads: to where you answer what needs
 // you, else to its task page; null without a task.
-export function workRoute(at: IssueRef, s: Pick<WorkState, 'state'>): StateRoute | null {
+export function workRoute(at: IssueRef, s: Pick<Shown<WorkState>, 'state'>): StateRoute | null {
   const params = { namespace: at.namespace, name: at.name }
   if (s.state === 'needsYou') {
     return at.milestone
@@ -32,7 +33,7 @@ export function workRoute(at: IssueRef, s: Pick<WorkState, 'state'>): StateRoute
 // stateRoute is where the state's line leads: to what needs you in the
 // project's Cockpit, to the task of a run you can restart, else to the issue
 // or milestone it names; null without one.
-export function stateRoute(namespace: string, name: string, s: ProjectState): StateRoute | null {
+export function stateRoute(namespace: string, name: string, s: Shown<ProjectState>): StateRoute | null {
   const params = { namespace, name }
   if (s.state === 'needsYou') return { name: 'stream-project', params, query: { tab: 'cockpit' } }
   if (s.run?.action === 'restart') return { name: 'task', params: { ...params, task: s.run.task } }

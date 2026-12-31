@@ -279,7 +279,7 @@ func buildMap(in mapInput, now time.Time) MapSnapshot {
 		groupTasks(of, milestoneOf) // in place, else newWorks copies them
 		byKey[k] = newWorks(ap, of, needs, now)
 		st := byKey[k].project()
-		b.add(MapCard{ID: k, Kind: MapKindProject, Title: ap.Name, State: mapProjectState(st.State), URL: gitLabRef(ap).WebURL,
+		b.add(MapCard{ID: k, Kind: MapKindProject, Title: ap.Name, State: mapProjectState(st), URL: gitLabRef(ap).WebURL,
 			ProjectInfo: &MapProjectInfo{Path: ap.Spec.GitLab.Project, State: st}}, ap)
 	}
 	for k, ap := range in.projects {
@@ -697,8 +697,8 @@ func (b *mapBuilder) needsCard(it *InboxItem) *MapCard {
 	return nil
 }
 
-func mapProjectState(s ProjectStateKind) MapState {
-	switch s {
+func mapProjectState(s ProjectState) MapState {
+	switch s.State {
 	case ProjectWorking:
 		return MapStateRunning
 	case ProjectSlow:
@@ -708,6 +708,9 @@ func mapProjectState(s ProjectStateKind) MapState {
 	case ProjectNeedsYou:
 		return MapStateNeedsYou
 	case ProjectWaiting:
+		if inCI(s.Wait) {
+			return MapStateRunning
+		}
 		return MapStateWaiting
 	}
 	return MapStateIdle
@@ -754,8 +757,14 @@ func mapIssueState(i *MapIssueInfo) MapState {
 	case WorkFailed:
 		return MapStateFailed
 	}
+	if inCI(i.Work.Wait) {
+		return MapStateRunning
+	}
 	return MapStateWaiting
 }
+
+// inCI: the pipeline of its last push is what it waits for, so it is at work.
+func inCI(w *StateWait) bool { return w != nil && w.Kind == ProjectWaitCI }
 
 func mapReleaseState(s aiv1.ReleaseState) MapState {
 	switch s {

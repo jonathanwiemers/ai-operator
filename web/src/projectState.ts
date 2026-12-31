@@ -1,5 +1,5 @@
 import type { MilestoneState, ProjectState, QueueEntry, StateRun, StateWait, WorkState } from './generated/views.ts'
-import { actionText, lower, since, until } from './workState.ts'
+import { actionText, lower, since, until, type Shown } from './workState.ts'
 
 export { shownState, stateColor } from './workState.ts'
 
@@ -36,8 +36,6 @@ function waitText(w: StateWait, now: number): string {
       return ': project suspended'
     case 'pause':
       return `: ${milestone} paused${time}`
-    case 'ci':
-      return ` for CI${on(w)}${time}`
     case 'hold':
       return `: ${ref(w)} held${time}`
     case 'slot':
@@ -49,7 +47,7 @@ function waitText(w: StateWait, now: number): string {
 }
 
 // stateLine is the line of s, which shownState gave.
-export function stateLine(s: ProjectState | WorkState, now: number): string {
+export function stateLine(s: Shown, now: number): string {
   const run = s.run && runText(s.run, now) + ((s.runs ?? 0) > 1 ? ` · ${s.runs} runs` : '')
   if (s.state === 'needsYou') {
     const n = s.needs
@@ -57,11 +55,12 @@ export function stateLine(s: ProjectState | WorkState, now: number): string {
     return `Needs you: ${n?.count ?? 0}${what ? ` · ${what}` : ''}`
   }
   if (run) return run
+  if (s.wait?.kind === 'ci') return `In CI${ref(s.wait) ? `: ${ref(s.wait)}` : ''}${since(s.wait.since, now)}`
   return s.wait ? `Waiting${waitText(s.wait, now)}` : 'Idle'
 }
 
 // milestoneLine is the running milestone's progress, "" without one.
-export function milestoneLine({ milestone: m }: ProjectState): string {
+export function milestoneLine({ milestone: m }: Pick<ProjectState, 'milestone'>): string {
   if (!m) return ''
   return `${m.merged} of ${m.total} merged${m.next ? ` · ${m.next} next` : ''}`
 }

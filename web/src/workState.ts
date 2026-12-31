@@ -7,25 +7,32 @@ import { clockTime, durationShort, plural, type Tone } from './format.ts'
 // count up without a request. No line names a command. A project's and a
 // milestone's line is stateLine in projectState.ts, an issue's is here.
 
-export type StateKind = ProjectState['state'] | WorkState['state']
+// inCI is the state of what waits for its pipeline: something works on it, only
+// not an agent. The server says "waiting" with the wait "ci"; shownState names it.
+export type StateKind = ProjectState['state'] | WorkState['state'] | 'inCI'
+
+// Shown is a state as shownState gives it.
+export type Shown<T extends ProjectState | WorkState = ProjectState | WorkState> = T extends unknown ? Omit<T, 'state'> & { state: T['state'] | 'inCI' } : never
 
 export const stateWord: Record<StateKind, string> = {
   needsYou: 'Needs you',
   overdue: 'Overdue',
   slow: 'Slow',
   working: 'Working',
+  inCI: 'In CI',
   waiting: 'Waiting',
   failed: 'Failed',
   idle: 'Idle',
 }
 
-// One meaning per colour: purple works, green is done, red is overdue or
-// failed, grey waits or does nothing, and orange needs you, nothing else.
+// One meaning per colour: purple works, in an agent or in CI, green is
+// done, red is overdue or failed, grey waits or does nothing, and orange needs you, nothing else.
 export const stateColor = {
   needsYou: 'warning',
   overdue: 'danger',
   slow: 'progress',
   working: 'progress',
+  inCI: 'progress',
   waiting: 'neutral',
   failed: 'danger',
   idle: 'neutral',
@@ -38,6 +45,7 @@ export const stateDot: Record<StateKind, string> = {
   overdue: 'bg-(--tone-danger-fg)',
   slow: 'bg-(--tone-progress-fg)',
   working: 'bg-(--tone-progress-fg)',
+  inCI: 'bg-(--tone-progress-fg)',
   waiting: 'bg-(--tone-muted-fg)',
   failed: 'bg-(--tone-danger-fg)',
   idle: 'bg-(--tone-muted-fg)',
@@ -55,10 +63,14 @@ export const until = (at: string | undefined, now: number) => (at && Date.parse(
 export const isSlow = (at: string | undefined, now: number) => !!at && now - Date.parse(at) > SlowAfter / 1e6
 
 // shownState is s at now: a run whose command passed the 10 minutes since the
-// last load takes the line over, without a request.
-export function shownState<T extends ProjectState | WorkState>(s: T, now: number): T {
-  if (!s.nextSlow || !isSlow(s.nextSlow.since, now)) return s
-  return { ...s, state: s.state === 'working' ? 'slow' : s.state, run: s.nextSlow, nextSlow: undefined }
+// last load takes the line over, without a request. What only waits for its
+// pipeline is in CI.
+export function shownState(s: ProjectState | Shown<ProjectState>, now: number): Shown<ProjectState>
+export function shownState(s: WorkState | Shown<WorkState>, now: number): Shown<WorkState>
+export function shownState(s: ProjectState | WorkState | Shown, now: number): Shown {
+  const slow = s.nextSlow && isSlow(s.nextSlow.since, now) ? { state: s.state === 'working' ? 'slow' : s.state, run: s.nextSlow, nextSlow: undefined } : {}
+  const ci = s.state === 'waiting' && s.wait?.kind === 'ci' ? { state: 'inCI' } : {}
+  return { ...s, ...ci, ...slow } as Shown
 }
 
 // stepWords: the runner's step label ("3 run implementer, step 2", "5 fix
@@ -136,7 +148,7 @@ function waitLine(w: StateWait, now: number): string {
     case 'pause':
       return `${w.milestoneIID ? 'milestone' : 'queue'} paused${time}`
     case 'ci':
-      return `CI of the last push${time}`
+      return time.trim()
     case 'hold':
       return `held${time}`
     case 'slot':
@@ -159,7 +171,7 @@ const failures: Record<NonNullable<WorkState['failed']>['kind'], string> = {
   problem: 'the last run ended with an open problem',
 }
 
-function line(s: WorkState, now: number): string {
+function line(s: Shown<WorkState>, now: number): string {
   if (s.state === 'needsYou') {
     const n = s.needs?.count ?? 0
     const r = s.run
@@ -173,10 +185,10 @@ function line(s: WorkState, now: number): string {
 
 // workLine is the line next to the badge of an issue's state s, which
 // shownState gave: it does not repeat the badge's word.
-export const workLine = (s: WorkState, now: number): string => capital(line(s, now))
+export const workLine = (s: Shown<WorkState>, now: number): string => capital(line(s, now))
 
 // workText is the same line without a badge: the word comes first.
-export function workText(s: WorkState, now: number): string {
+export function workText(s: Shown<WorkState>, now: number): string {
   const rest = line(s, now)
   const word = stateWord[s.state]
   if (!rest) return word

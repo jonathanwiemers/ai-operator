@@ -190,7 +190,7 @@ async function expectSidebar(panel: Locator) {
   await expect(running).toHaveAttribute('href', '/projects/team-a/shop/milestones/12?tab=cockpit#issue-277')
   await expect(shop.locator('[data-now-section="waiting"] [data-now-row]')).toHaveText([
     /#279 held: CI failed 3 times/,
-    /#280 waiting for CI/,
+    /#280 in CI/,
   ])
   await expect(shop.locator('[data-now-section="next"] [data-now-row]')).toContainText('#278')
   await expect(shop.locator('[data-now-milestone]')).toHaveCount(2)

@@ -454,6 +454,10 @@ func TestMapIssueStates(t *testing.T) {
 	failed := func(t *aiv1.AgentTask) {
 		t.Status.Run = aiv1.RunStatus{ObservedRunRequest: 1, LastResult: aiv1.RunResultFailed, LastActivityTime: minutesAgo(3)}
 	}
+	inPipeline := func(t *aiv1.AgentTask) {
+		t.Status.Run.PushedSHA = "abc"
+		t.Status.CI = &aiv1.CIStatus{SHA: "abc", State: aiv1.CIStateRunning}
+	}
 	handed := func(a *aiv1.AgentTask) {
 		a.Status.Problems = []aiv1.ProblemStatus{{IssueIID: 7, Kind: string(aiv1.PauseRunFailed), OpenedAt: *minutesAgo(30), HandedOverAt: minutesAgo(5), NoteURL: "https://gitlab.com/n"}}
 	}
@@ -469,6 +473,7 @@ func TestMapIssueStates(t *testing.T) {
 		"slow":        {item(7, aiv1.AutopilotItemActive), stateRunning(7, 60, inCommand(12)), nil, MapStateSlow, MapStateSlow},
 		"overdue":     {item(7, aiv1.AutopilotItemActive), stateRunning(7, 60, stalled("Silent", 5)), nil, MapStateOverdue, MapStateOverdue},
 		"waiting":     {heldFor(7, aiv1.PauseMergeRequest), ended(7, aiv1.RunResultSucceeded, 3, nil), nil, MapStateWaiting, MapStateWaiting},
+		"in CI":       {item(7, aiv1.AutopilotItemActive), ended(7, aiv1.RunResultSucceeded, 8, inPipeline), nil, MapStateRunning, MapStateRunning},
 		"failed":      {heldFor(7, aiv1.PauseRunFailed), stateTask(7, aiv1.TaskPhaseIdle, failed), nil, MapStateFailed, MapStateWaiting},
 		"needs you":   {heldFor(7, aiv1.PauseRunFailed), stateTask(7, aiv1.TaskPhaseIdle, failed), handed, MapStateNeedsYou, MapStateNeedsYou},
 		"merged":      {item(7, aiv1.AutopilotItemMerged), ended(7, aiv1.RunResultSucceeded, 3, nil), nil, MapStateDone, MapStateIdle},

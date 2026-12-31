@@ -30,7 +30,7 @@ export function doingText(d: LooseDoing | undefined, now: number): string {
     case 'slot':
       return 'Waits for a run slot'
     case 'ci':
-      return 'Waits for CI'
+      return 'In CI'
     case 'merge':
       return 'Waits to be merged'
     case 'review':

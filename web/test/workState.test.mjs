@@ -37,7 +37,8 @@ test('workLine and workText: next to a badge, and with the word first', () => {
     [waiting({ kind: 'suspended', issueIID: 5 }), 'Task suspended', 'Waiting: task suspended'],
     [waiting({ kind: 'pause', milestoneIID: 12, issueIID: 4, since: at(90) }), 'Milestone paused for 1h 30m', 'Waiting: milestone paused for 1h 30m'],
     [waiting({ kind: 'pause', since: at(90) }), 'Queue paused for 1h 30m', 'Waiting: queue paused for 1h 30m'],
-    [waiting({ kind: 'ci', since: at(8) }), 'CI of the last push for 8m', 'Waiting: CI of the last push for 8m'],
+    [shownState(waiting({ kind: 'ci', since: at(8) }), now), 'For 8m', 'In CI for 8m'],
+    [shownState(waiting({ kind: 'ci' }), now), '', 'In CI'],
     [waiting({ kind: 'hold', since: at(120) }), 'Held for 2h', 'Waiting: held for 2h'],
     [waiting({ kind: 'slot', since: at(6) }), 'No free slot for 6m', 'Waiting: no free slot for 6m'],
     [waiting({ kind: 'merge', since: at(4) }), 'Ready to merge for 4m', 'Waiting: ready to merge for 4m'],
@@ -74,7 +75,7 @@ test('one meaning per colour', () => {
   const [purple, green, red, orange] = [['progress'], ['success'], ['danger'], ['warning']]
   const grey = ['neutral', 'muted']
   for (const [tone, want, what] of [
-    [stateColor.working, purple], [stateColor.slow, purple], [stateColor.overdue, red], [stateColor.failed, red],
+    [stateColor.working, purple], [stateColor.inCI, purple], [stateColor.slow, purple], [stateColor.overdue, red], [stateColor.failed, red],
     [stateColor.waiting, grey], [stateColor.idle, grey], [stateColor.needsYou, orange],
     ...['planned', 'waiting', 'paused'].map((s) => [stateTone(s), grey, s]), [stateTone('running'), purple], [stateTone('done'), green],
     ...['planned', 'pending', 'skipped', 'closed'].map((s) => [issueStateTone(s), grey, s]), [issueStateTone('active'), purple], [issueStateTone('merged'), green],
@@ -82,7 +83,7 @@ test('one meaning per colour', () => {
     ...['Pending', 'Skipped'].map((s) => [issueQueueTone(s), grey, s]), [issueQueueTone('Active'), purple], [issueQueueTone('Merged'), green],
     [queueBadge.needsYou.tone, orange], [queueBadge.onIt.tone, purple], [queueBadge.working.tone, purple], [queueBadge.left.tone, grey], [queueBadge.next.tone, grey],
     [stageInfo.working.tone, purple], [stageInfo.failed.tone, red], [stageInfo.blocked.tone, red],
-    ...['pending', 'waiting', 'ci', 'review'].map((s) => [stageInfo[s].tone, grey, s]),
+    [stageInfo.ci.tone, purple], ...['pending', 'waiting', 'review'].map((s) => [stageInfo[s].tone, grey, s]),
     ...['Pending', 'Queued', 'Waiting', 'Idle', 'Hibernated', 'Archived'].map((s) => [phaseTone(s), grey, s]), [phaseTone('Running'), purple], [phaseTone('Blocked'), red],
     [taskStatus({ suspend: true }).tone, grey],
     ...['Pending', 'Running', 'Fixing'].map((s) => [ciTone(s), purple, s]), [ciTone('Success'), green], [ciTone('Failed'), red], [ciTone('BaseFailing'), red], [ciTone('Canceled'), grey],

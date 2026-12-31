@@ -66,9 +66,9 @@ export const workCases: Case[] = [
     lane: 'running',
     column: 'ci',
     work: { state: 'waiting', wait: { kind: 'ci', issueIID: 304, milestoneIID: 12, since: ago(8) } },
-    word: 'Waiting',
-    tone: 'neutral',
-    line: 'CI of the last push for 8m',
+    word: 'In CI',
+    tone: 'progress',
+    line: 'For 8m',
   },
   {
     iid: 305,

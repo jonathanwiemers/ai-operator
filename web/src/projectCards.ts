@@ -1,5 +1,6 @@
 import type { MilestoneProgress, MilestoneRow, MilestoneState, ProjectState, ProjectSummary, WorkingNow, WorkState } from './generated/views.ts'
 import { compareProjects } from './projectOrder.ts'
+import type { Shown } from './workState.ts'
 
 // Project cards (R4 of "Desk: Milestones and Issues first, a Timeline tab,
 // and what each project builds"): what each project builds now, what comes
@@ -29,7 +30,7 @@ interface IssueGroup {
 export interface ProjectCard {
   namespace: string
   name: string
-  state: ProjectState
+  state: Shown<ProjectState>
   needsYou: number
   building: CardMilestone[]
   runningIssues: IssueGroup[]
@@ -79,7 +80,7 @@ function groupIssues(entries: WorkingNow[], building: CardMilestone[], titles: M
   return groups
 }
 
-export type StateKind = ProjectState['state']
+export type StateKind = Shown<ProjectState>['state']
 
 // The states in the order in which the first one that applies wins.
 const stateLabels: [StateKind, string][] = [
@@ -87,6 +88,7 @@ const stateLabels: [StateKind, string][] = [
   ['overdue', 'Overdue'],
   ['slow', 'Slow'],
   ['working', 'Working'],
+  ['inCI', 'In CI'],
   ['waiting', 'Waiting'],
   ['idle', 'Idle'],
 ]
@@ -96,14 +98,15 @@ export const stateFilter = (v: unknown): StateKind | null => stateLabels.find(([
 
 // stateCounts counts the projects per state, without the empty states but the
 // one that is filtered by: a second click must still find it.
-export function stateCounts(projects: { state: ProjectState }[], filter: StateKind | null): { state: StateKind; label: string; count: number }[] {
+export function stateCounts(projects: { state: Pick<Shown<ProjectState>, 'state'> }[], filter: StateKind | null): { state: StateKind; label: string; count: number }[] {
   return stateLabels
     .map(([state, label]) => ({ state, label, count: projects.filter((p) => p.state.state === state).length }))
     .filter((c) => c.count > 0 || c.state === filter)
 }
 
 export function projectCards(
-  projects: ProjectSummary[],
+  // Their states as shownState gives them.
+  projects: (Omit<ProjectSummary, 'state'> & { state: Shown<ProjectState> })[],
   milestones: MilestoneRow[],
   working: WorkingNow[],
 ): { cards: ProjectCard[]; idle: ProjectCard[] } {

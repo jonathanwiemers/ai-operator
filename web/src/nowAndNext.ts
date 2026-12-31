@@ -124,7 +124,7 @@ function laneRows(items: readonly QueueItem[] | undefined, tasks: readonly Task[
         break
       case 'running': {
         if (line) running.push({ ...row(''), text: line.text })
-        else if (ciWaits.has(task?.status.ci?.state ?? '')) waiting.push(row('waiting for CI'))
+        else if (ciWaits.has(task?.status.ci?.state ?? '')) waiting.push(row('in CI'))
         else running.push(row(task?.status.phase === 'Queued' ? 'queued' : 'starting'))
         break
       }
@@ -274,7 +274,7 @@ export function overviewNowAndNext(working: readonly WorkingNow[] | undefined, n
       g = { running: new Map(), waiting: new Map(), held: new Set((w.held ?? []).map((h) => `${h.milestoneIID}/${h.issueIID}`)) }
       groups.set(key, g)
       for (const c of w.ciWaits ?? []) {
-        if (!g.held.has(`${c.milestoneIID ?? 0}/${c.issueIID}`)) add(g.waiting, c.milestoneIID, { iid: c.issueIID, title: c.title, ...words(c.issueIID, c.work, now, 'waiting for CI') })
+        if (!g.held.has(`${c.milestoneIID ?? 0}/${c.issueIID}`)) add(g.waiting, c.milestoneIID, { iid: c.issueIID, title: c.title, ...words(c.issueIID, c.work, now, 'in CI') })
       }
       for (const h of w.held ?? []) {
         const reason = h.reason?.trim()
@@ -298,7 +298,7 @@ export function overviewNowAndNext(working: readonly WorkingNow[] | undefined, n
       const parts = [stepWords(w.step)]
       if (!Number.isNaN(since)) parts.push(duration(Math.max(0, now - since)))
       add(g.running, w.milestoneIID, row(parts.join(' · ')))
-    } else if (ciWaits.has(w.ci ?? '')) add(g.waiting, w.milestoneIID, row('waiting for CI'))
+    } else if (ciWaits.has(w.ci ?? '')) add(g.waiting, w.milestoneIID, row('in CI'))
     else add(g.running, w.milestoneIID, row('starting'))
   }
   const sorted = (m: Map<number, NowRow[]>): NowGroup[] =>

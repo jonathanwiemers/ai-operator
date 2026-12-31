@@ -57,7 +57,7 @@ Beside the stream, the **Now & next** sidebar shows what goes on:
   implementing · active 20s ago". A row opens the issue's steps in
   the Cockpit. If you may watch the transcript, they open with its
   live transcript.
-- **Waiting**: issues waiting for CI, and held issues with the reason.
+- **Waiting**: issues in CI, and held issues with the reason.
 - **Up next**: the next 5 issues, such as "#717 after #712". *+N more*
   opens the *Issues* tab.
 - **Milestones**: this milestone with "3 of 9 merged", then the next ones.

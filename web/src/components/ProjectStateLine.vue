@@ -5,13 +5,14 @@ import type { ProjectState } from '../generated/views'
 import { useNow } from '../live'
 import { milestoneLine, shownState, stateLine } from '../projectState'
 import { stateRoute } from '../stateRoute'
+import type { Shown } from '../workState'
 import StateDot from './StateDot.vue'
 
 // What a project does now, in one line (src/projectState.ts), on the
 // Overview's cards and in the headers of the project and the milestone page;
 // the sidebar's menu shows the same words. The times count up, so it is no
 // live region: nothing announces them.
-const props = defineProps<{ namespace: string; name: string; state: ProjectState }>()
+const props = defineProps<{ namespace: string; name: string; state: ProjectState | Shown<ProjectState> }>()
 const now = useNow()
 const shown = computed(() => shownState(props.state, now.value))
 const text = computed(() => stateLine(shown.value, now.value))

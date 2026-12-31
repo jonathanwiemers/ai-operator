@@ -104,7 +104,7 @@ async function expectSections(page: Page) {
   const p = panel(page)
   await expect(p.getByRole('heading', { level: 3 })).toHaveText([/^Running\s*1$/, /^Waiting\s*2$/, /^Up next\s*1$/, /^Milestones$/])
   await expect(section(page, 'running').getByRole('link')).toHaveText([/^#282 implementing · 4 min\s*Partial captures/])
-  await expect(section(page, 'waiting').getByRole('link')).toHaveText([/^#281 waiting for CI/, /^#284 held: CI failed on !306 \(job docs-lint\)\./])
+  await expect(section(page, 'waiting').getByRole('link')).toHaveText([/^#281 in CI/, /^#284 held: CI failed on !306 \(job docs-lint\)\./])
   await expect(section(page, 'next').locator('[data-now-row]')).toHaveText([/^#283 after #282/])
   const milestones = section(page, 'milestones').getByRole('link')
   await expect(milestones).toHaveCount(2)

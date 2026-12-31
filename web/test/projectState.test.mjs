@@ -37,7 +37,7 @@ test('stateLine: the words of each state', () => {
     [waiting({ kind: 'suspended' }), 'Waiting: project suspended'],
     [waiting({ kind: 'pause', issueIID: 3, milestoneIID: 12, since: at(90) }), 'Waiting: %12 paused for 1h 30m'],
     [waiting({ kind: 'pause', since: at(90) }), 'Waiting: loose issues paused for 1h 30m'],
-    [waiting({ kind: 'ci', issueIID: 1343, since: at(8) }), 'Waiting for CI on #1343 for 8m'],
+    [waiting({ kind: 'ci', issueIID: 1343, since: at(8) }), 'In CI: #1343 for 8m'],
     [waiting({ kind: 'hold', issueIID: 3, since: at(30) }), 'Waiting: #3 held for 30m'],
     [waiting({ kind: 'slot', issueIID: 3, since: at(6) }), 'Waiting for a free slot on #3 for 6m'],
     [waiting({ kind: 'milestone', milestoneIID: 12, behindIID: 10 }), 'Waiting: %12 comes after %10'],

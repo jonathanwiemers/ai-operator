@@ -150,7 +150,7 @@ for (const size of widths) {
       await expect(row(128).locator('[data-loose-badge]')).toHaveCSS('color', await toneOf(page, 'progress'))
       await expect(row(128).locator('[data-loose-line]')).toHaveText('One command for 12m')
       // Without work a row keeps its own words.
-      await expect(row(131).locator('[data-loose-line]')).toHaveText('Waits for CI')
+      await expect(row(131).locator('[data-loose-line]')).toHaveText('In CI')
       await noSideways(page)
       expect(await a11yViolations(page, ['main [data-loose-badge]', 'main [data-loose-line]'])).toEqual([])
       clean(problems)

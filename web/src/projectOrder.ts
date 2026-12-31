@@ -5,7 +5,7 @@ import type { ProjectSummary } from './generated/views'
 // both tiers newer lastActivityAt first. Projects without activity, or with a
 // time that does not parse, come last. Ties go by name, then namespace.
 
-type Orderable = Pick<ProjectSummary, 'namespace' | 'name' | 'state' | 'lastActivityAt'>
+type Orderable = Pick<ProjectSummary, 'namespace' | 'name' | 'lastActivityAt'> & { state: Pick<ProjectSummary['state'], 'runs'> }
 
 const activity = (p: Orderable): number => {
   const t = p.lastActivityAt ? Date.parse(p.lastActivityAt) : NaN

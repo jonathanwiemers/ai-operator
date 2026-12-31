@@ -16,7 +16,7 @@ const props = defineProps<{ tasks: Task[] }>()
 const columns: { key: BoardColumn; title: string; accent: string }[] = [
   { key: 'progress', title: 'In progress', accent: 'border-t-(--tone-progress-fg)' },
   { key: 'attention', title: 'Needs you', accent: 'border-t-(--accent-2)' },
-  { key: 'ci', title: 'CI', accent: 'border-t-(--border-strong)' },
+  { key: 'ci', title: 'CI', accent: 'border-t-(--tone-progress-fg)' },
   { key: 'review', title: 'Review', accent: 'border-t-(--border-strong)' },
 ]
 

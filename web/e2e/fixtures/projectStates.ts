@@ -15,7 +15,7 @@ export const projectStates: { name: string; state: ProjectState; line: string }[
   },
   { name: 'crawls', state: { state: 'slow', runs: 1, run: { ...run, state: 'slow', issueIID: 33, since: ago(12), command: true } }, line: 'Slow: one command for 12m on #33' },
   { name: 'builds', state: { state: 'working', runs: 1, run: { ...run, state: 'working', issueIID: 34, since: ago(112) }, milestone }, line: 'Working on #34 for 1h 52m' },
-  { name: 'pushed', state: { state: 'waiting', wait: { kind: 'ci', issueIID: 35, milestoneIID: 12, since: ago(8) } }, line: 'Waiting for CI on #35 for 8m' },
+  { name: 'pushed', state: { state: 'waiting', wait: { kind: 'ci', issueIID: 35, milestoneIID: 12, since: ago(8) } }, line: 'In CI: #35 for 8m' },
   { name: 'rests', state: { state: 'idle' }, line: 'Idle' },
 ]
 
