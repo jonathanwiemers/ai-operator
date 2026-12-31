@@ -3492,7 +3492,9 @@ and tested in `test/map*.test.mjs`:
   issue are one line that forks, and arrows into the same one join. All heads have
   one size, and at the track they stand at the diamond. The search takes at most
   `most` steps for a milestone, counted and not timed, so the same map has the
-  same lines everywhere; the best ways found by then count. An arrow without a way
+  same lines everywhere; the best ways found by then count. With steps left, the
+  ways with the longest detours look for a shorter one with fewer crossings. The
+  row between two rows of tiles is always a lane. An arrow without a way
   is left out (`Plan.lost`), and the name of the card's link says *After #281* in
   every state (`comesAfter`). A merge request without an agent
   has no line on a phone, and none elsewhere when it finds no way (`Plan.quiet`):

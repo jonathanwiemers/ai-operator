@@ -58,6 +58,8 @@ interface Door {
 const joint = 0.3
 // crossing is what a way costs more that crosses another one.
 const crossing = 24
+// corner is what a corner costs.
+const corner = 40
 
 const near = (v: number) => Math.round(v * 4) / 4
 
@@ -161,7 +163,7 @@ export function wayOf(layout: Layout, job: Job, taken: Way[] = [], { straight, k
     return lane
   }
   // price is what a piece of a line costs, Infinity where it may not be.
-  const corner = 40 * k
+  const bend = corner * k
   const price = (dir: 0 | 1, v: number, p: number, q: number, own = true): number => {
     const { shut, tight, shared, crossed } = laneAt(dir, v, own)
     const low = p < q ? p : q
@@ -208,27 +210,31 @@ export function wayOf(layout: Layout, job: Job, taken: Way[] = [], { straight, k
   }
   if (best.points.length || straight) return best.points.length ? best.points : null
 
-  // The lanes: beside each card, and beside the lines that are there. Of those
-  // beside cards that nearly fall together one is enough, first the two cards'
-  // own. A line between two cards of a milestone stays in it.
+  // The lanes: beside each card, and beside the lines that are there. In a wide
+  // window two rows of tiles are just far enough apart for a line that is clear
+  // of the arrow heads in the lower one: 5 from the upper one. A line between two
+  // cards of a milestone stays in it, and every line within reach: the cards
+  // beyond are no walls here.
   const room = a.inside && a.inside === b.inside ? layout.placed.get(a.inside)!.box : null
   const lanesX = new Set<number>()
   const lanesY = new Set<number>()
-  const within = (dir: 0 | 1, v: number) => !room || (dir ? v > room.x + 4 * k && v < room.x + room.w - 4 * k : v > room.y && v < room.y + room.h - 4 * k)
+  const within = (dir: 0 | 1, v: number) => (dir ? v > x0 && v < x1 : v > y0 && v < y1) && (!room || (dir ? v > room.x + 4 * k && v < room.x + room.w - 4 * k : v > room.y && v < room.y + room.h - 4 * k))
   const lane = (dir: 0 | 1, v: number) => {
     if (within(dir, v)) (dir ? lanesX : lanesY).add(near(v))
   }
-  const had = [new Set<number>(), new Set<number>()] as const
-  const beside = (dir: 0 | 1, v: number) => {
-    const about = Math.round(v / (8 * k))
-    if (!had[dir].has(about)) lane(dir, v)
-    had[dir].add(about)
-  }
-  for (const w of [...ends, ...walls])
-    for (const by of [-7 * k, 7 * k]) {
-      beside(1, by < 0 ? w.x + by : w.x + w.w + by)
-      beside(0, by < 0 ? w.y + by : w.y + w.h + by)
+  const beside = (by: number, put: typeof lane) => {
+    for (const { x, y, w, h } of [...ends, ...walls]) {
+      put(1, x - by)
+      put(1, x + w + by)
+      put(0, y - by)
+      put(0, y + h + by)
     }
+  }
+  beside((layout.tall ? 7 : 5) * k, lane)
+  // In a wider gap one farther off, too, unless there is one about there.
+  const about = (v: number) => Math.round(v / (8 * k))
+  const had = [lanesY, lanesX].map((all) => new Set([...all].map(about)))
+  if (!layout.tall) beside(14 * k, (dir, v) => !had[dir]!.has(about(v)) && had[dir]!.add(about(v)) && lane(dir, v))
   for (const o of others)
     o.points.slice(1).forEach((q, i) => {
       const dir = q[0] === o.points[i]![0] ? 1 : 0
@@ -303,7 +309,7 @@ export function wayOf(layout: Layout, job: Job, taken: Way[] = [], { straight, k
   const leftAt = (s: number) => {
     const x = leftX[(s >> 1) % xs.length]!
     const y = leftY[Math.floor((s >> 1) / xs.length)]!
-    return x + y + ((s % 2 ? x : y) > 0 ? corner : 0)
+    return x + y + ((s % 2 ? x : y) > 0 ? bend : 0)
   }
   const heap = new Heap()
   const seen = new Float64Array(cost.length)
@@ -329,7 +335,7 @@ export function wayOf(layout: Layout, job: Job, taken: Way[] = [], { straight, k
   const arrive = (cell: number, dir: number, by: number, v: number, s: number) => {
     for (const d of last.get(cell) ?? []) {
       if (d.dir === dir && Math.sign(d.edge[d.dir] - d.end[d.dir]) !== by) continue
-      const all = v + d.cost + (d.dir === dir ? 0 : corner)
+      const all = v + d.cost + (d.dir === dir ? 0 : bend)
       if (all < end.v) end = { v: all, s, door: d }
     }
   }
@@ -355,12 +361,12 @@ export function wayOf(layout: Layout, job: Job, taken: Way[] = [], { straight, k
       const ny = turn ? y + by : y
       if (nx < 0 || ny < 0 || nx >= xs.length || ny >= ys.length) continue
       const next = (ny * xs.length + nx) * 2 + turn
-      const bend = turn === dir ? 0 : corner
-      if (cost[next]! <= v + bend && !last.has(next >> 1)) continue
+      const turned = turn === dir ? 0 : bend
+      if (cost[next]! <= v + turned && !last.has(next >> 1)) continue
       const step = turn ? piecesOf(1, x)[Math.min(y, ny)]! : piecesOf(0, y)[Math.min(x, nx)]!
       if (step === Infinity) continue
-      arrive(next >> 1, turn, by, v + step + bend, s)
-      reached(next, v + step + bend, s)
+      arrive(next >> 1, turn, by, v + step + turned, s)
+      reached(next, v + step + turned, s)
     }
   }
   if (!end.door) return null
@@ -382,7 +388,8 @@ export const most = 50_000
 // that finds none is the first in the next round, where the others keep the way
 // they have if it is clear of that. The best round counts, until none is left
 // over, an order comes again or the steps are used up. It names the jobs without
-// a way.
+// a way. While steps are left the ways with the longest detours look for a better
+// one among all the others.
 export function waysOf(layout: Layout, jobs: Job[], effort = { left: most }): { ways: Way[]; without: Job[] } {
   let best: { ways: Way[]; without: Job[] } = { ways: [], without: jobs }
   let early: Job[] = []
@@ -409,7 +416,30 @@ export function waysOf(layout: Layout, jobs: Job[], effort = { left: most }): { 
     if (tried.has(order)) break
     tried.add(order)
   }
+  const { ways } = best
+  const all = ways.map((w) => ({ w, k: scaleOf(layout, w.from, w.to) })).map((x) => ({ ...x, by: detourOf(x.w, ways, x.k) }))
+  for (const { w, k } of all.filter((x) => x.by > 200 * x.k).sort((p, q) => q.by - p.by)) {
+    if (effort.left <= 0) break
+    const points = wayOf(layout, w, ways.filter((o) => o !== w), { effort })
+    if (points && detourOf({ ...w, points }, ways, k) < detourOf(w, ways, k) - k) w.points = points
+  }
   return best
+}
+
+// detourOf is what a way costs more than a straight line would: how much longer
+// it is, its corners, and the ways it crosses.
+export function detourOf(way: Way, all: Way[], k: number): number {
+  const [[ax, ay], [bx, by]] = [way.points[0]!, way.points.at(-1)!]
+  const pieces = (w: Way): Box[] =>
+    w.points.slice(1).map(([x, y], i) => {
+      const [px, py] = w.points[i]!
+      return { x: Math.min(x, px), y: Math.min(y, py), w: Math.abs(x - px), h: Math.abs(y - py) }
+    })
+  const own = pieces(way)
+  const cross = (p: Box, q: Box) => !p.h && !q.w && q.x > p.x && q.x < p.x + p.w && p.y > q.y && p.y < q.y + q.h
+  const others = all.filter((o) => keyOf(o) !== keyOf(way)).flatMap(pieces)
+  const crossed = own.flatMap((p) => others.filter((q) => cross(p, q) || cross(q, p))).length
+  return own.reduce((n, p) => n + p.w + p.h, 0) - Math.abs(ax - bx) - Math.abs(ay - by) + ((way.points.length - 2) * corner + crossed * crossing) * k
 }
 
 // across are the straight lines between two cards that face each other.
