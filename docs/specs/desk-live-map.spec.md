@@ -487,6 +487,10 @@ Settled while building, from the checks and from live data:
   ran on one another. On a wide window this holds only where a line finds no way.
 - **Phone: one may have to drag** to see a milestone with two columns whole.
   Zooming out has a lower limit, so that tiles keep a number or a name.
+- **A zoom brings the card under the pointer into view**, or under the two
+  fingers. After a drag it is the card in the middle. Before, the middle counted
+  for both, and on a phone it moved with the height of the bar at the bottom, so
+  a tile flickered between open and closed.
 - **Contrast of the bar.** Its merged, running and needs-you parts have 3 to 1
   against the card. The waiting part is the empty track and stays light; the
   count beside it says the same in text.
