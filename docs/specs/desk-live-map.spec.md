@@ -288,9 +288,9 @@ The chart and the cluster repository do not change.
 | 1. The read-only map | [!1255](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1255) | released, 2026.12.96 |
 | Buttons in cards take clicks | [!1258](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1258) | released, 2026.12.98 |
 | 2.0 The look | [!1260](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1260) | released, 2026.12.99 |
-| Rings and cards keep their size in a zoom | [!1261](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1261) | 2026.12.101 |
-| 2A. Act on the map | with this change | in review |
-| 2A1. The combined look | after 2A is released | approved |
+| Rings and cards keep their size in a zoom | [!1261](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1261) | released, 2026.12.101 |
+| 2A. Act on the map | [!1262](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1262) | released, 2026.12.102 |
+| 2A1. The combined look | with this change | in review |
 | 2A2. New content for the cards | after 2A1 | planned, content approved |
 | 2B. Plan on the map, live transcript | after 2A2 is released | planned |
 | 2C. CI jobs as circles | after 2B is released | planned |
@@ -415,7 +415,8 @@ After 2026.12.99 the owner disliked the overview: "zooming out, there's just a
 green block, which looks bad". They also missed parts of the first prototype,
 "arrows and animated lines etc. and colors, sizing etc. is nice", and approved a
 drawing that joins both. It is a release of its own after part A. It changes
-points 3 to 5 and 8 of [the look](#the-look); the rest of it stays.
+points 1, 3 to 5 and 8 of [the look](#the-look) and its pills for projects; the
+rest of it stays.
 
 Decided by the owner:
 
@@ -438,9 +439,12 @@ Decided by the owner:
    fits, only the count shows, such as *7 merged*.
 8. **Releases are easy to see again**, as in release 1 of the map, where each
    had a card of its own.
+9. **Projects are small square tiles**, not pills. They stay compact and hold no
+   tiles of their milestones.
 
-Kept from the look: the progress bar, small monospace numbers, calm cards for details, and lines through the gaps. A card is only as
-tall as its content, merged issues are clickable, and a target is at least 24 px.
+Kept from the look: the progress bar, small monospace numbers, calm cards for
+details, and lines through the gaps. A card is only as tall as its content,
+merged issues are clickable, and a target is at least 24 px.
 
 Assumed, not decided by the owner:
 
@@ -448,10 +452,41 @@ Assumed, not decided by the owner:
   invents a short name.
 - A release is a tile in the build order, right after the issue it comes after,
   with an arrow between them. It has the diamond as its sign, its version or its
-  name, and its state in a word. The track of diamonds stays only where there is
-  no room for these tiles, such as far away or in a long milestone on a phone.
+  name, and its state in a word. Where the tile is too small for text it is the
+  diamond alone. The track of diamonds stays only on a phone in a milestone with
+  more than 12 issues.
 - Arrows stand only for known dependencies (`waitsFor`). Without any, the issues
-  stand in their order without arrows.
+  stand in their order without arrows. The exception: several releases after the
+  same issue follow one another with arrows.
+
+Settled while building, from the checks and from live data:
+
+- **One new field.** A card's `position` in the snapshot is its issue's place in
+  the plan or the queue. It is not stored and needs no GitLab call.
+- **The order follows the plan.** Places are chosen anew when the page opens and
+  when the plan's order changes. While a card of a milestone is in view, or
+  someone writes, nothing in that milestone moves.
+- **Sizes.** A milestone's title is 17 px, 16 px on a phone, and a small
+  tile's name 13 px. Lines are 1.8 px, the agent's dotted one 2.6 px, the line
+  to a milestone 2 to 5 px. A tile keeps its colour until it is the card in
+  view or 620 px wide, since three wide columns would lose their colours at
+  once.
+- **Not every arrow is drawn.** One is left out where a way over other issues
+  says the same, where it would lead to a merged issue's line, or where it finds
+  no way that keeps clear of cards. A waiting issue says "After #1364" in words
+  either way.
+- **The lines of a milestone are found together.** With the milestone in view
+  they keep 8 px from arrow heads and from each other. None runs behind a card
+  it does not belong to; where there is no other way, one may come close to it.
+- **Phone: an issue's merge request without an agent has no permanent line.** The
+  card says "of #1373" where it has room for text, and the line shows while one
+  of the two is in view or has the focus. With live data these lines crossed and
+  ran on one another. On a wide window this holds only where a line finds no way.
+- **Phone: one may have to drag** to see a milestone with two columns whole.
+  Zooming out has a lower limit, so that tiles keep a number or a name.
+- **Contrast of the bar.** Its merged, running and needs-you parts have 3 to 1
+  against the card. The waiting part is the empty track and stays light; the
+  count beside it says the same in text.
 
 The owner sees it with live data, on a desktop and a phone, before the merge.
 
@@ -764,3 +799,13 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-30: "I loved that I was able to see the releases in the version
   before, can we combine it?" (owner). In release 1 a release had a card as large
   as an issue's. It comes back as a tile in the build order.
+- 2026-12-30: "Why are the other projects just pills and not square?" They
+  become "small square tiles" (owner). Without the milestone tiles inside, which
+  would have doubled their size.
+- 2026-12-31: With live data (Bloop, paused, six issues, two needing the owner)
+  the milestone had an empty right quarter and lines ran through arrow heads and
+  on one another. The tiles now take the full width and a milestone's lines are
+  found together.
+- 2026-12-31: The review found that the map kept an old order after the plan
+  changed, that waiting and held tiles no longer said so, and that large text
+  cut the milestone's buttons. Fixed, with checks.
