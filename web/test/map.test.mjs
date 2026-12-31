@@ -5,7 +5,7 @@ import { fit, fitSheet, flight, onScreen, openFrom, opens, readingWidth, rowRead
 import { barOf, comesAfter, connections, describe, markOf, pageOf, problemText, workOf } from '../src/map/describe.ts'
 import { inside, linesOf, lostOf, ownersOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
-import { keyOf, measures, most, waysOf } from '../src/map/ways.ts'
+import { detourOf, keyOf, measures, most, wayOf, waysOf } from '../src/map/ways.ts'
 import { emptyMemory, gridOf, isRound, lowest, memoryFrom, place } from '../src/map/places.ts'
 
 const now = Date.parse('2026-12-30T12:00:00Z')
@@ -635,6 +635,18 @@ test('a card says in its name what it comes after when the arrow finds no way, a
   assert.equal(says({ waitsFor: [2], hold: 'CI failed' }, 'waiting', two), 'Held: CI failed, After #2')
   assert.equal(says({ state: 'merged' }, 'done', one, two), 'After #1, #2')
   assert.equal(says({ state: 'merged' }, 'done'), '')
+  // The line of one that waits for a limit does not name the others.
+  assert.equal(says({ waitsFor: [2], work: { state: 'waiting', wait: { kind: 'usageLimit' } } }, 'waiting', two), 'Usage limit, After #2')
+})
+
+test('no line runs behind a card in a crowded milestone, however far around it goes', () => {
+  const v = { w: 4000, h: 4000, left: 0, right: 0, top: 0, bottom: 0 }
+  // From 54 on, whose #7 waits for #5 and has no short way to it.
+  for (let seed = 54; seed < 64; seed++) {
+    const { cards, links } = crowded(30, 12, seed)
+    const l = place(cards, links, emptyMemory(), 0.6, true)
+    clear(l, links, v, fit(l.all, v), `seed ${seed}`)
+  }
 })
 
 test('an issue whose arrow is left out says in words what it waits for', () => {
@@ -726,6 +738,23 @@ test('a change keeps what did not change, and a fresh map after a lost connectio
   const fresh = renew(next, JSON.parse(JSON.stringify(m)))
   assert.equal(fresh.cards.find((c) => c.id === i8.id), i8)
   assert.notEqual(fresh.cards.find((c) => c.id === i7.id), i7b)
+})
+
+test('after a link went and came back the map has the lines a reload gives it', () => {
+  const { cards: some, links: all, issues } = six()
+  // The server's order (snapshot in internal/ui/map.go).
+  const text = (l) => [l.from, l.to, l.kind]
+  const sorted = [...all].sort((a, b) => (JSON.stringify(text(a)) < JSON.stringify(text(b)) ? -1 : 1))
+  const m = { cards: [...some].sort((a, b) => (a.id < b.id ? -1 : 1)), links: sorted, problems: [] }
+  for (const gone of sorted) {
+    const back = applyChange(applyChange(m, { goneLinks: [gone] }), { links: [gone] })
+    assert.deepEqual(back.links, m.links)
+  }
+  // An arrow has its place in the search by it.
+  const [first] = sorted.filter((l) => l.to === issues[0].id && l.kind === 'waitsFor')
+  const back = applyChange(applyChange(m, { goneLinks: [first] }), { links: [first] })
+  const lines = (x) => linesIn(placeIn(phones[0], x.cards, x.links), x.links).map((l) => [l.key, l.points])
+  assert.deepEqual(lines(back), lines(m))
 })
 
 test('a link to a card that is gone leads to the closest one around it', () => {
@@ -963,6 +992,38 @@ test('an issue that others wait for has one line that forks, and all arrow heads
     const size = (tip) => { const n = tip.match(/-?[\d.]+/g).map(Number); return [Math.max(Math.abs(n[2]), Math.abs(n[3])), Math.max(Math.abs(n[4]), Math.abs(n[5]))].map((x) => x.toFixed(1)).join() }
     assert.deepEqual([...new Set(all.map((x) => size(x.tip)))].length, 1, all.map((x) => size(x.tip)).join(' '))
   }
+})
+
+test('an arrow takes the free row between two rows of tiles, not the way around the first one', () => {
+  const { cards, links, issues } = six()
+  for (const v of [desktop, laptop]) {
+    const l = placeIn(v, cards, links)
+    const { points } = linesIn(l, links).find((x) => x.key === `waitsFor ${issues[2].id} ${issues[3].id}`)
+    const long = points.slice(1).reduce((n, [x, y], i) => n + Math.abs(x - points[i][0]) + Math.abs(y - points[i][1]), 0)
+    const [[ax, ay], [bx, by]] = [points[0], points.at(-1)]
+    near(long, Math.abs(ax - bx) + Math.abs(ay - by), 1)
+  }
+})
+
+test('no line of a milestone has a much better way past the others than its own', () => {
+  let bent = 0
+  for (const aspect of [1.5, 0.6])
+    for (let n = 6; n <= 30; n += 2) {
+      const { cards, links } = crowded(n, 3, n)
+      const l = place(cards, links, emptyMemory(), aspect, true)
+      const effort = { left: most }
+      const { ways } = waysOf(l, [...links.filter((k) => k.kind === 'on'), ...l.arrows.map(([from, to]) => ({ from, to, kind: 'waitsFor' }))], effort)
+      if (effort.left <= 0) continue
+      const k = box(l, m12).w / 620
+      for (const w of ways) {
+        if (w.points.length < 3) continue
+        bent++
+        const other = { ...w, points: wayOf(l, w, ways.filter((o) => o !== w)) }
+        const [own, better] = [w, other].map((x) => detourOf(x, ways, k))
+        assert.ok(better > own - 100 * k, `${n} issues, aspect ${aspect}: ${keyOf(w)} costs ${own}, and ${better} another way`)
+      }
+    }
+  assert.ok(bent > 100, `${bent} lines with a corner`)
 })
 
 test('on a phone the line to a merge request shows from its two ends alone, and it stands below in the order of the tiles', () => {

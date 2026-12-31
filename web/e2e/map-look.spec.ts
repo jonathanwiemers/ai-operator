@@ -196,6 +196,63 @@ test('on a phone a merge request without an agent says whose it is, and its line
   expect((await said.innerText()).match(/#1402/g)).toHaveLength(1)
 })
 
+test('in a wide window the arrow from the end of the first row to the start of the second takes the row between them', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, wide, pausedMap())
+  await covers(page, m14)
+  await still(page, m14)
+  const [from, to] = await Promise.all([1403, 1404].map(async (n) => (await card(page, `${m14}/i${n}`).boundingBox())!))
+  const ways = await page.locator('[data-map-line=waitsFor] path:first-child').evaluateAll((all) =>
+    all.map((p) => {
+      const [path, m] = [p as SVGPathElement, (p as SVGPathElement).getScreenCTM()!]
+      const long = path.getTotalLength()
+      const points = Array.from({ length: 101 }, (_, i) => path.getPointAtLength((long * i) / 100).matrixTransform(m))
+      return { long: long * m.a, points: points.map(({ x, y }) => ({ x, y })) }
+    }),
+  )
+  const at = (p: { x: number; y: number }, b: { x: number; y: number; width: number; height: number }) => p.x > b.x - 14 && p.x < b.x + b.width + 14 && p.y > b.y - 14 && p.y < b.y + b.height + 14
+  const own = ways.filter(({ points }) => at(points[0]!, from!) && at(points.at(-1)!, to!))
+  expect(own).toHaveLength(1)
+  const { long, points } = own[0]!
+  // No longer than it must be, and never above the first row.
+  expect(long).toBeLessThan(Math.abs(points[0]!.x - points.at(-1)!.x) + Math.abs(points[0]!.y - points.at(-1)!.y) + 2)
+  expect(Math.min(...points.map((p) => p.y))).toBeGreaterThan(from!.y)
+})
+
+for (const size of [wide, { width: 390, height: 844 }])
+  test(`while one zooms into an issue no coloured tile is higher than its place@${size.width}`, async ({ page, baseURL }) => {
+    for (const [s, n] of [[busyMap(1), 1364], [busyMap(1), 1366], [pausedMap(), 1403], [pausedMap(), 1402]] as const) {
+      await open(page, baseURL, `/map?at=${m14}`, size, s)
+      await covers(page, m14)
+      await still(page, m14)
+      const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, id) => {
+        const face = () => canvas.querySelector<HTMLElement>(`[data-map-card="${id}"] article`)!
+        const paper = getComputedStyle(canvas.querySelector('article[data-form=sheet]')!).backgroundColor
+        const r = face().getBoundingClientRect()
+        // The point that stays, so that the card at 2.5 times its size is in the
+        // middle of the window.
+        const from = (at: number, middle: number) => at + (at - middle) / 1.5
+        const at = { clientX: from(r.x + r.width / 2, innerWidth / 2), clientY: from(r.y + r.height / 2, innerHeight / 2) }
+        const tall: string[] = []
+        let [papers, last, until] = [0, 0, 5000]
+        for (const start = performance.now(); performance.now() - start < until; ) {
+          const t = performance.now() - start
+          if (t < 4000 && papers < 20 && t - last > 16) {
+            last = t
+            until = t + 800
+            canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -4, ...at, bubbles: true, cancelable: true }))
+          }
+          await new Promise((next) => requestAnimationFrame(next))
+          const now = face().getBoundingClientRect()
+          if (getComputedStyle(face()).backgroundColor === paper) papers++
+          else if (now.height > (now.width * r.height) / r.width + 3) tall.push(`${Math.round(t)} ms: ${Math.round(now.height)} px high`)
+        }
+        return { tall, papers }
+      }, `${m14}/i${n}`)
+      expect(seen.tall, `#${n}`).toEqual([])
+      expect(seen.papers, `#${n} opens`).toBeGreaterThan(10)
+    }
+  })
+
 test('an issue at work says in the name of its link what it comes after when the arrow finds no way', async ({ page, baseURL }) => {
   // Twelve at once, and each comes after three before it: more arrows than fit.
   const { cards } = busyMap(1)
