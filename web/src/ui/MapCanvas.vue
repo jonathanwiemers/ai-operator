@@ -6,7 +6,7 @@
 // new tab and Back work as everywhere.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, rowReads, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
-import { clearOf, linesOf, ownersOf } from '../map/lines'
+import { clearOf, linesOf, lostOf, ownersOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
 import { flyKey, hideCut, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
@@ -562,6 +562,7 @@ const ownerOf = (id: string) => {
   const issue = cardOf(owners.value.get(id) ?? '')
   return issue && `#${issue.iid}`
 }
+const arrowless = computed(() => new Map([...lostOf(props.links, props.layout)].map(([id, from]) => [id, from.flatMap((f) => cardOf(f) ?? [])])))
 const agents = computed(() => {
   const out = new Map<string, MapCard>()
   for (const l of props.links) {
@@ -574,7 +575,7 @@ const linked = computed(() => {
   void [props.links, props.layout]
   return new Map<string, ReturnType<typeof connections>>()
 })
-const none: ReturnType<typeof connections> = []
+const none: never[] = []
 function connectedOf(id: string) {
   const known = linked.value
   if (!known.has(id)) known.set(id, connections(id, props.links, cardOf))
@@ -856,6 +857,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :hot="hovered === s.id"
         :agent="agents.get(s.id)"
         :of="ownerOf(s.id)"
+        :lost="arrowless.get(s.id) ?? none"
         :bar="bars.get(s.id)"
         :head="holding.has(s.id) ? layout.head : undefined"
         :merged="mergedIn(s.id)"

@@ -50,6 +50,15 @@ export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
 // other things.
 export const lines = (room: Room, taken = 0) => Math.max(0, Math.floor((room.h - taken) / room.line))
 
+// footOf is what a card close up says below, a row each: its facts, then its
+// links, as many as there is room for below the taken lines of text.
+export function footOf(f: Pick<Face, 'text' | 'room' | 'connected'>, taken: number) {
+  const rows = Math.max(0, Math.floor((lines(f.room, 24) - taken) / 2))
+  const facts = f.text.facts.slice(0, rows)
+  const linked = f.connected.slice(0, rows - facts.length)
+  return { facts, linked, more: rows > facts.length + linked.length }
+}
+
 // unnamed: a project's tile is too small for its name. It has no colour then.
 export const unnamed = (room: Room) => room.w < 40 || room.h < room.line * 0.88
 

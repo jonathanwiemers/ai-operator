@@ -165,6 +165,16 @@ export function describe(c: MapCard, now: number): CardText {
   return out
 }
 
+// comesAfter is what the name of a card says of the cards before it: what it
+// waits for, and in any state those whose arrow found no way (lost).
+export function comesAfter(c: MapCard, text: CardText, lost: MapCard[]): string {
+  const waits = waitsFor(c, text)
+  const listed = waits !== '' && !c.issueInfo?.hold
+  const more = lost.filter((b) => !listed || !c.issueInfo!.waitsFor!.includes(b.iid!)).map((b) => (b.kind === 'issue' ? `#${b.iid}` : b.title))
+  if (!more.length) return waits
+  return listed ? `${waits}, ${more.join(', ')}` : [waits, `After ${more.join(', ')}`].filter(Boolean).join(', ')
+}
+
 // waitsFor is what an issue that has not begun waits for, all of it, also what
 // has no arrow, or why it is held.
 export function waitsFor(c: MapCard, text: CardText): string {

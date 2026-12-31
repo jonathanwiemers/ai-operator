@@ -11,7 +11,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, type Component } from 'vue'
 import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
-import { describe, markOf, waitsFor, type Mark, type Segment } from './describe'
+import { comesAfter, describe, markOf, type Mark, type Segment } from './describe'
 import { closeUp, plainClick, unnamed, type Room } from './face'
 import MapAgent from './MapAgent.vue'
 import MapIssue from './MapIssue.vue'
@@ -40,6 +40,8 @@ const props = defineProps<{
   hot: boolean
   connected: { word: string; cards: MapCard[] }[]
   of?: string
+  // lost are the cards it comes after without an arrow that says so.
+  lost: MapCard[]
   agent?: MapCard
   bar?: Segment[]
   head?: number
@@ -57,10 +59,10 @@ function onClick(e: MouseEvent) {
 const text = computed(() => describe(props.card, props.now))
 // needs: it needs you, by an item on this card or, for a project, on any in it.
 const needs = computed(() => text.value.tone === 'warning')
-// waits is what an issue waits for, or why it is held: not every tile has room
-// to say so.
-const waits = computed(() => waitsFor(props.card, text.value))
-const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[text.value.word !== 'Held' && text.value.word, waits.value].filter(Boolean).join(', ')}`)
+// after is what the card waits for or comes after, or why it is held: not every
+// tile has room to say so, and an arrow without a way is not drawn.
+const after = computed(() => comesAfter(props.card, text.value, props.lost))
+const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[text.value.word !== 'Held' && text.value.word, after.value].filter(Boolean).join(', ')}`)
 const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
 
 const faces: Record<Form, Component> = { project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
