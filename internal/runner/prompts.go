@@ -74,7 +74,9 @@ How to plan:
   this issue: the part of the milestone spec it implements, context,
   implementation plan (files and functions to change), acceptance criteria and
   a test plan. Markdown, no top-level heading. Do not repeat the whole
-  milestone spec.
+  milestone spec. Begin it with the heading "## Goal" and one to three
+  sentences on what is different for users or callers afterwards, without
+  requirement IDs.
 - Give every acceptance criterion of the milestone a home. If a test, build or
   command can prove it, put it into the acceptance criteria of the sub-issue
   that implements it and name the proof in its test plan; copy example inputs
