@@ -3481,15 +3481,20 @@ and tested in `test/map*.test.mjs`:
   arrows between issues (`Layout.arrows`): one per known dependency between two
   tiles, but none where a way over others says it already. Releases that come one
   after another at the same issue are the exception: each has its arrow from the
-  one before. An arrow is green when the card at its tip is done, and purple when
+  one before. On the track of a phone the next one side by side has none, since
+  the track leads there, and one farther along has its arrow from the issue. An
+  arrow is green when the card at its tip is done, and purple when
   that one is at work.
 - `ways.ts`: how the lines run through the gaps between the cards. Those of a
   milestone are found together, once until something in it moves (`groundOf`). A
   line keeps at least 8 px from an arrow head and from another line beside it,
   once the milestone is in view (`measures`); two may cross. Arrows from the same
   issue are one line that forks, and arrows into the same one join. All heads have
-  one size. An arrow that finds no way clear of the other cards is left out, and
-  the card says *After #281* in words either way. A merge request without an agent
+  one size, and at the track they stand at the diamond. The search takes at most
+  `most` steps for a milestone, counted and not timed, so the same map has the
+  same lines everywhere; the best ways found by then count. An arrow without a way
+  is left out (`Plan.lost`), and the name of the card's link says *After #281* in
+  every state (`comesAfter`). A merge request without an agent
   has no line on a phone, and none elsewhere when it finds no way (`Plan.quiet`):
   the card says *of #281*, and the line shows only while one of its two ends is
   in view or has the pointer or the focus.

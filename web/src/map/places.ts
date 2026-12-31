@@ -447,8 +447,20 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     seated.set(m.id, out)
     const tiled = new Set([...out.at].filter(([, s]) => s.form === 'tile').map(([c]) => c.id))
     for (const id of tiled) for (const b of order.before.get(id) ?? []) if (tiled.has(b)) arrows.push([b, id])
-    // The next release after the same issue comes from the one before it.
-    for (const [id, list] of tags) if (tiled.has(id)) list.filter((c) => out!.at.has(c)).reduce((from, c) => (arrows.push([from, c.id]), c.id), id)
+    // The next release after the same issue comes from the one before it. On the
+    // track the two may touch, and the track itself leads from one to the next;
+    // where others stand between them the arrow is one more of the issue's.
+    const { at } = out
+    for (const [id, list] of tags) {
+      if (!tiled.has(id)) continue
+      let last: MapCard | undefined
+      for (const c of list.filter((r) => at.has(r))) {
+        const [seat, was] = [at.get(c)!, last && at.get(last)!]
+        const track = seat.form === 'track'
+        if (!track || !was || Math.abs(seat.box.x - was.box.x) > seat.box.w * 1.5) arrows.push([(!track && last?.id) || id, c.id])
+        last = c
+      }
+    }
     return out
   }
 

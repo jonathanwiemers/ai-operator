@@ -5,7 +5,7 @@
 import type { MapLink } from '../generated/views'
 import { onScreen, openFrom, visible, type Box, type Cam, type View } from './camera.ts'
 import { clearance, sheetWidth, type Layout, type Placed } from './places.ts'
-import { groundOf, measures, plain, scaleOf, wayOf, waysOf, type Job, type Point, type Way } from './ways.ts'
+import { groundOf, keyOf, measures, plain, scaleOf, wayOf, waysOf, type Job, type Point, type Way } from './ways.ts'
 
 export interface Line {
   key: string
@@ -126,17 +126,19 @@ interface Plan {
   // quiet are the lines to a merge request that show only from one of their two
   // ends, with those that they keep clear of.
   quiet: Map<string, Way[]>
+  // lost are the cards with an arrow that found no way, each with those it would
+  // come from.
+  lost: Map<string, string[]>
 }
 const plans = new WeakMap<Layout, Plan>()
 // found are the last ways of each milestone, with all that they depend on: most
 // updates move nothing.
 const found = new Map<string, { of: string; are: ReturnType<typeof waysOf> }>()
-const keyOf = (j: Job) => `${j.kind} ${j.from} ${j.to}`
 
 function planOf(links: MapLink[], layout: Layout): Plan {
   const had = plans.get(layout)
   if (had?.links === links) return had
-  const plan: Plan = { links, ways: new Map(), quiet: new Map() }
+  const plan: Plan = { links, ways: new Map(), quiet: new Map(), lost: new Map() }
   plans.set(layout, plan)
   const get = (id: string) => layout.placed.get(id)
   const groups = new Map<string, { on: Job[]; waits: Job[]; merges: Job[] }>()
@@ -167,9 +169,13 @@ function planOf(links: MapLink[], layout: Layout): Plan {
     const { ways, without } = are
     for (const w of ways) plan.ways.set(keyOf(w), w.points)
     for (const j of [...quiet, ...without.filter(ofIssue)]) plan.quiet.set(keyOf(j), ways)
-    // An arrow without a way is left out: its card says in words what it waits
-    // for. What an agent works on has its line in any case.
-    for (const j of without) if (j.kind === 'waitsFor') plan.ways.set(keyOf(j), null)
+    // An arrow without a way is left out, and its card says in words what it
+    // comes after. What an agent works on has its line in any case.
+    for (const j of without) {
+      if (j.kind !== 'waitsFor') continue
+      plan.ways.set(keyOf(j), null)
+      plan.lost.set(j.to, [...(plan.lost.get(j.to) ?? []), j.from])
+    }
   }
   return plan
 }
@@ -180,6 +186,10 @@ export function ownersOf(links: MapLink[], layout: Layout): Map<string, string> 
   const quiet = [...planOf(links, layout).quiet.keys()].map((key) => key.split(' ') as [string, string, string])
   return new Map(quiet.map(([, from, to]) => [to, from]))
 }
+
+// lostOf are the cards with an arrow that is left out, each with those it comes
+// after.
+export const lostOf = (links: MapLink[], layout: Layout): Map<string, string[]> => planOf(links, layout).lost
 
 // agentsOf is the agent on each issue.
 function agentsOf(links: MapLink[], layout: Layout): Map<string, string> {
