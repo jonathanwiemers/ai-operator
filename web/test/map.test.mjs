@@ -1135,6 +1135,16 @@ test('the name in a tile grows with it, and its note takes the lines still free'
           }
         }
   assert.equal(at(330, 55, long, '', 1, true).lines, 2)
+  // A name that is cut takes no third line from what the owner has to do.
+  for (const phone of [false, true]) {
+    let said = false
+    for (let w = 140; w <= 420; w++) {
+      const t = at(w, Math.min(130, w * 0.4), long, note, 2, phone)
+      if (t.lines > 1) said ||= t.note > 0
+      if (said) assert.ok(t.note > 0, `${w}: the note is gone again`)
+    }
+    assert.ok(said)
+  }
   assert.equal(at(420, 130).name, 'text-map-sheet')
   assert.ok(at(330, 130).note >= 2, 'a long note has more than a line')
   // A short name leaves the note more lines.

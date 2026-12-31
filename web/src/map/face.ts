@@ -127,11 +127,13 @@ export function tileText(name: string, note: string, { w, h, line, phone }: Room
   let at = fits(0.68, 0.89)
   // large: the note has the size of text, where that costs the name nothing,
   // else that of a detail.
-  const large = h >= line * 5.5 && w >= 200 && at === fits(0.75, 1)
+  const large = h >= line * 5.5 && w >= 200 && !!at && at === fits(0.75, 1)
   const cut = !at
   at ??= sizes[3]!
   const [look, size, step] = at
-  const lines = cut ? Math.min(3, rows(name, size), Math.max(1, Math.floor(free / step))) : rows(name, size)
+  // A name that is cut leaves the note a line before it takes a third.
+  const third = free - (note ? 0.89 : 0) >= step * 3
+  const lines = cut ? Math.min(third ? 3 : 2, rows(name, size), Math.max(1, Math.floor(free / step))) : rows(name, size)
   return { name: look, lines, note: note ? Math.max(0, Math.floor((free - lines * step) / (large ? 1 : 0.89))) : 0, large, air }
 }
 

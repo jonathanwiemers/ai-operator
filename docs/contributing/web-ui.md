@@ -3593,7 +3593,8 @@ decides how much it says. In a tile it also picks the size of the name
 (`tileText` in `face.ts`): the largest of `text-map-sheet`, `text-map-lead`,
 `text-map-title` and `text-meta` (13) at which the name fits whole on three lines
 and leaves the note one, or up to two when the issue needs its owner. A name too
-long for that has the smallest one and is cut where the tile ends. The note takes
+long for that has the smallest one and is cut where the tile ends, after two
+lines while the note has none. The note takes
 all lines still free. The padding grows with the tile, so a name never gets
 smaller while one zooms in. The widths come from a canvas in the page's font, so
 nothing is laid out for it. `MapPaper` hides what does not fit whole, so a new
