@@ -566,6 +566,54 @@ away, close up and in the buttons, the tab of a project and the plate of a merge
 request; the checks of the combined look stay. Screenshots before and after at
 1440 and 390 px, light and dark.
 
+### The content of the cards (2A2)
+
+The merge request, issue and agent cards say what one would otherwise open
+GitLab for. Pipeline, release and project cards follow later. A card is only as
+tall as its content, and what is not known is left out.
+
+**What the operator stores.** Three facts exist only in GitLab or nowhere. The
+owner allowed storing them. All are untrusted text with fixed limits, and none
+needs a GitLab call, a permission or a new agent call.
+
+| Fact | Where | Written by |
+|---|---|---|
+| What a merge request changes: `why`, `what` | `status.run.change` of the implement task | the runner, from the describer's answer, once the description is on GitLab |
+| Goal and acceptance points of an issue | `status.plan[].brief` of the milestone's spec task; `status.run.brief` of an implement task | the runner, read from the description the planner wrote or the run loaded |
+| Every review round, clean ones too | `status.run.reviewRounds` of the implement task | the runner, after each round |
+
+- `change` stays when a later run does not describe again: a CI fix or a failed
+  describer never empties it. It is the home merge request's; companions have
+  none.
+- `brief` is parsed, not asked for, so the planner's prompt and schema stay as
+  they are. The goal is the first paragraph that is prose. The points are the
+  list items under a heading that names acceptance. Without them the field is
+  empty. The run's copy wins, since it is what the agent worked on; before the
+  first run, and for an issue that has not started, it is the plan's.
+- A round has its run, number, time, the count of blocking and of other
+  findings, and how many reviewers failed. The number is the one of
+  `reviewFindings`, so the two can be matched. A round in which every reviewer
+  failed is not a clean one.
+- Existing tasks get the facts with their next run or plan. Nothing is filled in
+  afterwards.
+
+**What the cards say.**
+
+| Card | Content |
+|---|---|
+| Merge request | why and what it changes; its way: written, reviewed, pipeline, merged; the review rounds and what the last one found; runs; cost |
+| Issue | goal, acceptance points, what it waits for (open issues only), its merge request |
+| Agent | step and since when, the command for those who may see it, the calls of this run so far, time, cost |
+
+- Nothing matches findings between rounds, so a card says "not reported again",
+  never "fixed".
+- Lines before the merge are "written by the agent", not the size of the change.
+- The texts are loaded when a card is close enough to read, from the task and
+  issue endpoints that exist. The stream carries none of them, since it sends a
+  changed card whole.
+- A merged issue's tile is half empty. What it says there is shown to the owner
+  as a picture before it is built.
+
 ### Decisions for A to C
 
 11. **One panel acts, beside the map.** It belongs to the card in view and has,
