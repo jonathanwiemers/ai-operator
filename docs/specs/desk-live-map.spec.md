@@ -478,7 +478,8 @@ Settled while building, from the checks and from live data:
   the lines stops after a fixed number of steps, so a milestone with a dozen
   agents at work shows fewer arrows instead of holding up the page.
 - **The lines of a milestone are found together.** With the milestone in view
-  they keep 8 px from arrow heads and from each other. None runs behind a card
+  they keep 8 px from arrow heads and from each other; with about six or more
+  agents at work in it they may come closer. None runs behind a card
   it does not belong to; where there is no other way, one may come close to it.
 - **Phone: an issue's merge request without an agent has no permanent line.** The
   card says "of #1373" where it has room for text, and the line shows while one
