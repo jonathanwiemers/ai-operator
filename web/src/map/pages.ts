@@ -1,6 +1,7 @@
 // Which card of the live map opens which page, and when a push of the wheel or
 // two fingers opens or closes one (docs/specs/desk-live-map.spec.md, "L1. Pages
 // at the end of the zoom"). No DOM here: node tests it.
+import type { LocationQueryValue } from 'vue-router'
 import type { MapCard, MapLink, ReleaseView } from '../generated/views'
 
 type Get = (id: string) => MapCard | undefined
@@ -20,10 +21,10 @@ export function pageFor(card: MapCard, get: Get, links: MapLink[]): string | nul
   return at?.kind === 'issue' ? at.id : null
 }
 
-// pageAt is the address of a card's page, over the map or its list. state says
+// pageAt is the address of a card's page, over the map or its list (view). state says
 // where it was opened from, so that Back to the map is a step back when it was the
 // map.
-export const pageAt = (id: string, from: 'map' | 'page' = 'map', view?: string) => ({ name: 'map' as const, query: { view, at: id, page: '1' }, state: { mapPage: from } })
+export const pageAt = (id: string, from: 'map' | 'page' = 'map', view?: LocationQueryValue | LocationQueryValue[]) => ({ name: 'map' as const, query: { view, at: id, page: '1' }, state: { mapPage: from } })
 
 // The wheel's events come in pushes: one is new after a short time without any.
 // A push that opened or closed a page is spent: what is left of it, a trackpad

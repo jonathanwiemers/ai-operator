@@ -15,7 +15,7 @@ import MapPageRow from './MapPageRow.vue'
 import { groupsOf } from './pages'
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
-const { data, error } = useResource(
+const { data, error, notFound } = useResource(
   () => (props.card.kind === 'milestone' ? [props.card.namespace, props.card.project, props.card.iid!] : null),
   ([namespace, project, iid]) => getMilestone(namespace as string, project as string, iid as number),
   ['task', 'project'],
@@ -35,7 +35,8 @@ const done = computed(() =>
   groups.value.done.slice(0, shown.value).map((c) => {
     const r = rows.value.get(c.iid!)
     const text = describe(c, props.now)
-    const what = tasks.value.get(c.iid)?.status.run?.change?.what ?? goal(c.iid)
+    // What was not merged changed nothing.
+    const what = (c.issueInfo?.state === 'merged' && tasks.value.get(c.iid)?.status.run?.change?.what) || goal(c.iid)
     return { card: c, text, about: what, note: [c.issueInfo?.state !== 'merged' && text.word, text.line, r?.version, costChip(r?.figures)].filter(Boolean).join(' · ') }
   }),
 )
@@ -76,7 +77,7 @@ const gitlab = computed(() => safeURL(props.card.url))
         <dt>Releases</dt>
         <dd><ul class="m-0 grid list-none gap-1 p-0"><li v-for="r in releases" :key="r.card.id">{{ [r.card.title, r.text.word, r.text.line].filter(Boolean).join(' · ') }}</li></ul></dd>
       </div>
-      <div v-if="error"><dt>Not loaded</dt><dd>Goals, versions and costs: {{ error }}</dd></div>
+      <div v-if="error || notFound"><dt>Not loaded</dt><dd>Goals, versions and costs: {{ error ?? 'the milestone was not found' }}</dd></div>
       <div>
         <dt>More</dt>
         <dd class="grid justify-items-start gap-1">

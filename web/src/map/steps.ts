@@ -26,6 +26,9 @@ export interface StepFacts {
   version?: string
   mergeRequestIID?: number
   release?: ReleaseView
+  // releasesKnown: without it nobody knows whether a release comes, as for a loose
+  // issue or while the milestone loads.
+  releasesKnown?: boolean
   now: number
 }
 
@@ -45,8 +48,8 @@ export function stepAt({ card, task, version, release, now }: StepFacts): StepKe
   if (work?.run) {
     const step = stepWords(work.run.step)
     if (/^(reviewing|fixing review)/.test(step)) return 'review'
-    if (step === 'fixing CI') return 'ci'
-    if (step === 'merging') return 'merge'
+    if (step === 'fixing CI' || step === 'starting CI') return 'ci'
+    // It also merges: the default branch into its own.
     return 'write'
   }
   if (work?.state === 'inCI') return 'ci'
@@ -110,9 +113,9 @@ function reviewLine(rounds: ReviewRound[]): string {
   return `${count(rounds.length, 'round')} · ${rounds.length > 1 ? `the last one: ${said.charAt(0).toLowerCase()}${said.slice(1)}` : said.charAt(0).toLowerCase() + said.slice(1)}`
 }
 
-function releaseText({ version, release }: StepFacts): string {
+function releaseText({ version, release, releasesKnown }: StepFacts): string {
   if (version) return version
-  if (!release) return 'Not planned'
+  if (!release) return releasesKnown ? 'Not planned' : ''
   if (release.state === 'Running') return 'Is being released now'
   if (release.state === 'Failed') return `The release failed${release.reason ? `: ${release.reason}` : ''}`
   return `With the next release${release.afterIssue ? `, after #${release.afterIssue}` : ''}`
@@ -143,11 +146,13 @@ export function stepsOf(f: StepFacts): IssueStep[] {
     const step = { key, title: titles[key] }
     if (n > where) {
       if (at === null && card.state === 'done') return { ...step, state: 'none', line: '' }
-      const line = key === 'write' ? waits(card) : key === 'release' || (key === 'merge' && at !== null) ? said[key] : ''
-      return { ...step, state: key === 'release' && !f.version && !f.release ? 'none' : 'next', line }
+      // A later run goes through them again.
+      const before = key === 'review' && rounds.length ? `${count(rounds.length, 'round')} so far` : key === 'ci' && ci && ci.state !== 'None' ? `The last one: ${ciLabel[ci.state].toLowerCase()}` : ''
+      const line = key === 'write' ? waits(card) : key === 'release' || (key === 'merge' && at !== null) ? said[key] : before
+      return { ...step, state: key === 'release' && !f.release && f.releasesKnown ? 'none' : 'next', line }
     }
     if (n === where) return { ...step, state: 'now', line: [doing, key === 'write' && work?.run ? '' : said[key]].filter(Boolean).join(' · ') }
-    if (key === 'release' && !f.version) return { ...step, state: 'none', line: said.release }
+    if (key === 'release' && !f.version) return f.releasesKnown ? { ...step, state: 'none', line: said.release } : { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'review' && !rounds.length) return { ...step, state: 'unknown', line: 'Not known' }
     if (key === 'ci' && !ci) return { ...step, state: 'unknown', line: 'Not known' }
     return { ...step, state: 'done', line: said[key] }

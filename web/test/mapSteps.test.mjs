@@ -16,10 +16,13 @@ test('the step an issue is at', () => {
   const cases = [
     ['nothing began', { card: card('waiting', { state: 'pending' }) }, null],
     ['a run without a step', { card: card('running', { work: run() }) }, 'write'],
-    ['a run that writes', { card: card('running', { work: run('implementing') }) }, 'write'],
-    ['a run in review', { card: card('running', { work: run('reviewing (round 2)') }) }, 'review'],
-    ['a run that fixes what a review found', { card: card('running', { work: run('fixing review findings') }) }, 'review'],
-    ['a run that fixes CI', { card: card('running', { work: run('fixing CI') }) }, 'ci'],
+    ['a run that writes', { card: card('running', { work: run('3 run implementer, step 2') }) }, 'write'],
+    ['a run in review', { card: card('running', { work: run('6 review round 2') }) }, 'review'],
+    ['a run that fixes what a review found', { card: card('running', { work: run('7 fix round 1') }) }, 'review'],
+    ['a run that fixes CI', { card: card('running', { work: run('2 read failed CI jobs') }) }, 'ci'],
+    ['a run that starts CI', { card: card('running', { work: run('14 start pipeline') }) }, 'ci'],
+    ['a run that takes in the default branch', { card: card('running', { work: run('4 merge main') }) }, 'write'],
+    ['a run that ends that', { card: card('running', { work: run('9 conclude merge') }) }, 'write'],
     ['its pipeline runs', { card: card('running', { work: wait('ci') }) }, 'ci'],
     ['it waits for its merge', { card: card('waiting', { work: wait('merge') }) }, 'merge'],
     ['stopped with findings', { card: card('needsYou'), task: task({ run: { runCount: 3, blockingFindings: 2 } }) }, 'review'],
@@ -45,7 +48,7 @@ test('a released issue has every step behind it, with what is not known said so'
 })
 
 test('the step it is at says what it does, those to come say little', () => {
-  const s = steps({ card: card('running', { work: run('reviewing') }), task: task({ run: { runCount: 2, mergeRequestIID: 9 } }), release: { state: 'Planned', afterIssue: 7 } })
+  const s = steps({ card: card('running', { work: run('5 review round 1') }), task: task({ run: { runCount: 2, mergeRequestIID: 9 } }), release: { state: 'Planned', afterIssue: 7 } })
   assert.deepEqual(Object.values(s).map((x) => x.state), ['done', 'now', 'next', 'next', 'next'])
   assert.equal(s.write.line, '2 runs')
   assert.match(s.review.line, /reviewing/)
@@ -54,8 +57,23 @@ test('the step it is at says what it does, those to come say little', () => {
   assert.equal(s.release.line, 'With the next release, after #7')
 })
 
+test('a later run says that the steps before it were there already', () => {
+  const s = steps({ card: card('running', { work: run('4 merge main') }), task: task({ run: { runCount: 2, reviewRounds: [{ run: 1, round: 1 }, { run: 1, round: 2 }] }, ci: { state: 'Failed' } }), releasesKnown: true })
+  assert.deepEqual(Object.values(s).map((x) => x.state), ['now', 'next', 'next', 'next', 'none'])
+  assert.equal(s.review.line, '2 rounds so far')
+  assert.equal(s.ci.line, 'The last one: failed')
+})
+
+test('that no release comes is said only when the releases are known', () => {
+  const merged = { card: card('done', { state: 'merged' }) }
+  const line = (f) => { const { state, line } = steps(f).release; return [state, line] }
+  assert.deepEqual(line({ ...merged, releasesKnown: true }), ['none', 'Not planned'])
+  assert.deepEqual(line(merged), ['unknown', 'Not known'])
+  assert.deepEqual(line({ card: card('running', { work: run() }) }), ['next', ''])
+})
+
 test('an issue that waits says for what, one left out has no steps to come', () => {
-  const s = steps({ card: card('waiting', { state: 'pending', waitsFor: [3, 4] }) })
+  const s = steps({ card: card('waiting', { state: 'pending', waitsFor: [3, 4] }), releasesKnown: true })
   assert.equal(s.write.line, 'Starts after #3, #4')
   assert.equal(s.release.state, 'none')
   assert.ok(Object.values(steps({ card: card('done', { state: 'skipped' }) })).every((x) => x.state === 'none' && !x.line))

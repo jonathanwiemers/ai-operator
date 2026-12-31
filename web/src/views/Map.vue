@@ -29,7 +29,18 @@ import { textEntry } from '../textEntry'
 import MapCanvas from '../ui/MapCanvas.vue'
 import { sheetOpen, useBackClose } from '../ui/useBackClose'
 
-const loadPage = () => import('../map/MapPage.vue')
+// pageFailed: it did not load, as after an update of the Desk.
+const pageFailed = ref(false)
+const loadPage = async () => {
+  try {
+    const page = await import('../map/MapPage.vue')
+    pageFailed.value = false
+    return page
+  } catch (e) {
+    pageFailed.value = true
+    throw e
+  }
+}
 const MapPage = defineAsyncComponent(loadPage)
 const MapPanel = defineAsyncComponent(() => import('../map/MapPanel.vue'))
 const MapPanelBody = defineAsyncComponent(() => import('../map/MapPanelBody.vue'))
@@ -59,7 +70,8 @@ const paged = computed(() => known.value ?? (wanted.value && last.value?.id === 
 const mapAsked = ref(asked.value)
 watch([asked, wanted], ([id, over]) => over || (mapAsked.value = id), { flush: 'sync' })
 const size = shallowRef({ w: 0, h: 0 })
-const measure = () => page.value && (size.value = { w: page.value.clientWidth, h: page.value.clientHeight })
+// The list is as high as its rows, and the window scrolls it on a phone.
+const measure = () => page.value && (size.value = { w: page.value.clientWidth, h: list.value ? Math.min(page.value.clientHeight, window.innerHeight) : page.value.clientHeight })
 watch(() => !!paged.value, (v) => v && measure(), { flush: 'sync' })
 
 // The places are kept in this browser, apart for a window that is higher than
@@ -170,7 +182,7 @@ const free = computed(() => !sheetOpen.value && !going.value)
 let soon: number | undefined
 // A new address costs a frame, so it waits until the zoom rests a little.
 function look() {
-  void loadPage()
+  void loadPage().catch(() => {})
   behind.value = true
   window.clearTimeout(soon)
   soon = window.setTimeout(catchUp, 80)
@@ -205,7 +217,7 @@ const trail = computed(() => {
   const out: { label: string; to?: object; active?: boolean }[] = []
   for (let c: MapCard | null = paged.value ?? card.value; c; c = byId.value.get(c.parent ?? '') ?? null) {
     const t = describe(c, now.value)
-    out.unshift({ label: t.ref && t.kind !== 'Milestone' ? `${t.ref} ${c.title}` : c.title, to: paged.value && pageOn(c) ? pageAt(c.id, 'page') : { query: { at: c.id } } })
+    out.unshift({ label: t.ref && t.kind !== 'Milestone' ? `${t.ref} ${c.title}` : c.title, to: paged.value && pageOn(c) ? pageAt(c.id, 'page', route.query.view) : { query: { view: route.query.view, at: c.id } } })
   }
   const last = out.at(-1)
   if (last) out[out.length - 1] = { label: last.label, active: true }
@@ -391,10 +403,14 @@ watch(
     if (!takes) return
     // The map can take the focus once it is not inert.
     await nextTick()
+    // The panel opened meanwhile and has it.
+    if (document.activeElement?.closest('[data-map-panel]')) return
     if (list.value) page.value?.querySelector<HTMLElement>(`[data-map-row="${CSS.escape(was ?? '')}"] [data-map-row-open]`)?.focus({ preventScroll: true })
     else if (onMap.value) canvas.value?.focusOn(onMap.value)
   },
 )
+
+const reload = () => window.location.reload()
 
 const finding = ref(false)
 const findUsed = ref(false)
@@ -517,7 +533,8 @@ const headerUi = computed(() => ({
     </div>
     <Transition :css="false" @enter="onEnter" @leave="onLeave">
       <div v-if="paged" class="relative z-20 bg-(--paper)" :class="[stateLook[describe(paged, now).mark], column && 'pe-[400px]']" :style="{ minHeight: `${size.h}px` }">
-        <MapPage :key="paged.id" :card="paged" :cards="cards" :links="map?.links ?? []" :now="now" :trail="column ? [] : trail" :home="from !== 'page'" :list="list" :gone="!known" @ready="ready" @back="leave" @map="router.push(toMap())" @act="act">
+        <UEmpty v-if="pageFailed" class="min-h-dvh" title="The page did not load" description="The Desk may have been updated. Reload to try again." :actions="[{ label: 'Reload', onClick: reload }, { label: from === 'page' ? 'Back' : list ? 'Back to the list' : 'Back to the map', color: 'neutral', variant: 'outline', onClick: leave }]" />
+        <MapPage v-else :key="paged.id" :card="paged" :cards="cards" :links="map?.links ?? []" :now="now" :trail="column ? [] : trail" :home="from !== 'page'" :list="list" :gone="!known" @ready="ready" @back="leave" @map="router.push(toMap())" @act="act">
           <template #controls>
             <MapControls v-bind="controls" @need="(keys) => nextNeed(at, keys ? 'panel' : '')" @talk="talk()" @find="finding = true" />
           </template>

@@ -4,6 +4,7 @@
 // and then that row is left out.
 import UButton from '@nuxt/ui/components/Button.vue'
 import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import ExtLink from '../components/ExtLink.vue'
 import Markdown from '../components/Markdown.vue'
 import { getMilestone, getTask } from '../client'
@@ -19,6 +20,7 @@ import { findingsOf, roundLine, roundsOf, stepsOf, type StepKey } from './steps'
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
 
+const route = useRoute()
 const milestone = useResource(
   () => (props.card.milestoneIID ? [props.card.namespace, props.card.project, props.card.milestoneIID] : null),
   ([namespace, project, iid]) => getMilestone(namespace as string, project as string, iid as number),
@@ -43,7 +45,7 @@ const mr = computed(() => {
   const iid = props.card.issueInfo?.mergeRequestIID ?? row.value?.mergeRequestIID ?? run.value?.mergeRequestIID
   return iid ? { iid, url: safeURL(row.value?.mergeRequestURL ?? run.value?.mergeRequestURL) } : null
 })
-const steps = computed(() => stepsOf({ card: props.card, task: stored.value, version: row.value?.version, mergeRequestIID: mr.value?.iid, release: release.value, now: props.now }))
+const steps = computed(() => stepsOf({ card: props.card, task: stored.value, version: row.value?.version, mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
 // Until the facts are here, a step that is behind us does not say "Not known".
 const loading = computed(() => milestone.loading.value || (!!name.value && task.loading.value))
 
@@ -74,7 +76,7 @@ const parent = computed(() => props.cards.find((c) => c.id === props.card.parent
 const cost = computed(() => costChip(task.data.value?.cost ?? row.value?.figures))
 const page = computed(() => pageOf(props.card))
 const gitlab = computed(() => safeURL(props.card.url))
-const failure = computed(() => task.error.value ?? milestone.error.value)
+const failure = computed(() => task.error.value ?? milestone.error.value ?? (milestone.notFound.value ? 'The milestone was not found' : task.notFound.value ? 'The task was not found' : null))
 const ring = { done: 'border-(--map-done) bg-(--surface) text-(--tone-success-fg)', now: 'border-(--edge) bg-(--fill) text-(--ink)', next: 'border-(--border-strong) border-dashed text-(--text-2)', unknown: 'border-(--border-strong) bg-(--surface) text-(--text-2)', none: 'border-(--border-strong) border-dashed text-(--text-2)' }
 const mark = computed(() => describe(props.card, props.now).mark)
 const label = { done: 'done', now: 'now', next: 'to come', unknown: 'not known', none: 'does not come' }
@@ -146,10 +148,10 @@ const label = { done: 'done', now: 'now', next: 'to come', unknown: 'not known',
       </div>
       <div v-if="waitsFor.length">
         <dt>Waits for</dt>
-        <dd class="grid justify-items-start gap-1"><template v-for="w in waitsFor" :key="w.iid"><RouterLink v-if="w.card" :to="pageAt(w.card.id, 'page')">#{{ w.iid }} {{ w.card.title }}</RouterLink><span v-else>#{{ w.iid }}</span></template></dd>
+        <dd class="grid justify-items-start gap-1"><template v-for="w in waitsFor" :key="w.iid"><RouterLink v-if="w.card" :to="pageAt(w.card.id, 'page', route.query.view)">#{{ w.iid }} {{ w.card.title }}</RouterLink><span v-else>#{{ w.iid }}</span></template></dd>
       </div>
       <div v-if="cost"><dt>{{ merged ? 'Cost' : 'Cost so far' }}</dt><dd data-map-page-cost>{{ cost }}</dd></div>
-      <div v-if="parent"><dt>Part of</dt><dd><RouterLink :to="pageAt(parent.id, 'page')">{{ parent.title }}</RouterLink></dd></div>
+      <div v-if="parent"><dt>Part of</dt><dd><RouterLink :to="pageAt(parent.id, 'page', route.query.view)">{{ parent.title }}</RouterLink></dd></div>
       <div v-if="failure"><dt>Not loaded</dt><dd>{{ failure }}</dd></div>
       <div>
         <dt>More</dt>

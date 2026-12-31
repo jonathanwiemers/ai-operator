@@ -70,7 +70,7 @@ test('an item is in exactly one of running and waiting: a run in progress works,
   })
   assert.deepEqual(
     nn.running.map((r) => r.text),
-    ['#714 fixing CI · 2 min', '#716 reviewing · 4 min', '#712 fixing CI · 4 min'],
+    ['#714 starting CI · 2 min', '#716 reviewing · 4 min', '#712 fixing CI · 4 min'],
   )
   assert.deepEqual(nn.waiting, [])
   assert.equal(nn.running[1].pod, 'shop-716-pod')

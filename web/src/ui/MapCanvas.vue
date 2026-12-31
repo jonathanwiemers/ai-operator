@@ -410,7 +410,8 @@ function move(dx: number, dy: number, point?: { x: number; y: number }, out?: bo
 function onOpen(card: MapCard, e: MouseEvent) {
   // A click on the card one is on already goes on into it.
   if (!strayed && ended(card.id)) {
-    emit('enter', card.id)
+    // The second half of a double click is no click of its own.
+    if (e.detail < 2) emit('enter', card.id)
     return
   }
   fly(card.id)
@@ -490,9 +491,11 @@ function onDown(e: PointerEvent) {
   if (!pointers.size) moved = 0
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   spread = pinch = 0
-  if (pointers.size === 2 && ended(looking.value)) {
+  if (pointers.size === 2) {
     const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]
-    pinch = Math.hypot(a.x - b.x, a.y - b.y)
+    const r = stage.value!.getBoundingClientRect()
+    // Over a card in the one in view the zoom goes on to that card.
+    if (ended(under((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, () => true)?.card.id ?? null)) pinch = Math.hypot(a.x - b.x, a.y - b.y)
   }
   flying = goal = null
 }

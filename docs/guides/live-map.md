@@ -152,7 +152,7 @@ the window again.
 
 A card grows until it fills the window, or is as wide as one reads. There it
 stops. Scroll or pinch once more, click it, or click *Open*, and it opens as a
-page over the map. A single long zoom never opens a page.
+page over the map. One quick zoom from far away does not open a page.
 
 *Back to the map*, `Esc`, your browser's Back and a pinch bring you back to
 where you were on the map. From one page you can go on to another, and then each
@@ -160,7 +160,8 @@ of them takes you back one page.
 
 | Card | Its page |
 |---|---|
-| Milestone, loose issues | *At work now*, *Comes after that* and *Already done*, with what each issue is for or what it changed, its version and its cost |
+| Milestone | *At work now*, *Comes after that* and *Already done*, with what each issue is for or what it changed, its version and its cost |
+| Loose issues | *At work now* and *Comes after that* |
 | Issue | its five steps: Write, Review, CI, Merge and Release |
 | Agent, merge request or pipeline of an issue | the page of that issue |
 | Release | the page of its milestone |
@@ -199,7 +200,8 @@ fills the screen.
 It opens when you
 
 - click a card that needs you or the orange button in it, or press `Enter` on
-  either; each button opens the panel at its own question,
+  either; each button opens the panel at its own question. On the card in view a
+  click opens its page, which has the same buttons,
 - click *N need you* in the bar,
 - press `T` or click *Talk*, the speech bubble in the bar, for the card in view,
 - click the speech bubble on a card, or *Talk* on a row of the list.

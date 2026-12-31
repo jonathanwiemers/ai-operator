@@ -199,16 +199,30 @@ test('the keyboard: + and Enter open the page, a key held down does not', async 
   await expect(over(page)).toHaveCount(0)
 })
 
-test('two fingers open the page of the card in view, and close it', async ({ page, baseURL }) => {
-  await start(page, baseURL, `/map?at=${i(282)}`, { width: 390, height: 844 })
-  const b = (await still(page, i(282)))!
+// pincher is two fingers at a point, from a distance to another.
+async function pincher(page: Page) {
   const cdp = await page.context().newCDPSession(page)
-  const pinch = async (from: number, to: number, y: number) => {
-    const points = (d: number) => [{ x: 195 - d, y, id: 0 }, { x: 195 + d, y, id: 1 }]
+  return async (from: number, to: number, y: number, x = 195) => {
+    const points = (d: number) => [{ x: x - d, y, id: 0 }, { x: x + d, y, id: 1 }]
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) })
     for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(from + ((to - from) * k) / 8) })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
+}
+test('two fingers over an issue go on from its milestone to the issue', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${m14}`, { width: 390, height: 844 })
+  await still(page, m14)
+  const b = (await card(page, i(282)).boundingBox())!
+  const pinch = await pincher(page)
+  await pinch(30, 90, b.y + b.height / 2, b.x + b.width / 2)
+  const after = (await still(page, i(282)))!
+  expect(after.width).toBeGreaterThan(b.width * 1.5)
+  await expect(over(page)).toHaveCount(0)
+})
+test('two fingers open the page of the card in view, and close it', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${i(282)}`, { width: 390, height: 844 })
+  const b = (await still(page, i(282)))!
+  const pinch = await pincher(page)
   await pinch(50, 130, b.y + 60)
   await shows(page, i(282))
   await page.waitForTimeout(600)
@@ -264,6 +278,53 @@ test('N need you leads from a page to the card on the map', async ({ page, baseU
   await over(page).getByRole('button', { name: '1 needs you' }).click()
   await closed(page, i(281))
   await covers(page, i(281))
+})
+
+test('from a page to what needs you by keyboard: the panel has the focus, also when it was used before', async ({ page, baseURL }) => {
+  await start(page, baseURL, `/map?at=${i(282)}&page=1`)
+  await shows(page, i(282))
+  await page.keyboard.press('t')
+  const panel = page.locator('[data-map-panel]')
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await over(page).getByRole('button', { name: '1 needs you' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-map-panel-card', i(281))
+  await covers(page, i(281))
+  await still(page, i(281))
+  expect(await page.evaluate(() => !!document.activeElement?.closest('[data-map-panel]'))).toBe(true)
+})
+
+test('on a phone a page from a long list is as high as what it says, and leads on without losing the list', async ({ page, baseURL }) => {
+  const more = Array.from({ length: 120 }, (_, n): MapCard => ({ ...snapshot.cards.find((c) => c.id === i(284))!, id: i(1000 + n), iid: 1000 + n, title: `More ${n}` }))
+  await start(page, baseURL, '/map?view=list', { width: 390, height: 844 }, {}, { ...snapshot, cards: [...snapshot.cards, ...more] })
+  await page.locator(`[data-map-row="${i(280)}"] [data-map-row-open]`).click()
+  await expect(over(page)).toHaveAttribute('data-map-page', i(280))
+  await expect(step(page, 'release')).toContainText('2026.11.3')
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(2200)
+  await over(page).locator('div').filter({ has: page.locator('dt', { hasText: 'Part of' }) }).last().getByRole('link').click()
+  await expect(over(page)).toHaveAttribute('data-map-page', m14)
+  await page.getByRole('button', { name: 'Back to the list' }).click()
+  await expect(page.locator('[data-map-row]').first()).toBeVisible()
+})
+
+test('a page that does not load says so and leads back', async ({ page, baseURL }) => {
+  await page.route('**/assets/MapPage-*.js', (r) => r.abort())
+  await start(page, baseURL, `/map?at=${i(282)}&page=1`)
+  await expect(page.getByText('The page did not load')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to the map' }).click()
+  await expect.poll(() => new URL(page.url()).search).toBe(`?at=${i(282)}`)
+})
+
+test('without motion a double click goes to a card and not on into its page', async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await start(page, baseURL, `/map?at=${m14}`)
+  await still(page, m14)
+  const at = await middle(page, i(282))
+  await page.mouse.dblclick(at.x, at.y, { delay: 40 })
+  await covers(page, i(282))
+  await expect(over(page)).toHaveCount(0)
 })
 
 test('from the list and back to its row', async ({ page, baseURL }) => {
