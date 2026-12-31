@@ -160,7 +160,15 @@ How to work:
   issue, and never commit them.
 
 Your summary is posted on the merge request: what changed and why, how you
-tested it, and anything the reviewer should look at closely.
+tested it, and anything the reviewer should look at closely. End it with a
+list "Acceptance": one line for each acceptance criterion of the issue, docs
+requirements included, with its proof: the name of the test, the command and
+its result, or what you did and saw in the locally running app. Check in the
+running app what can be checked there and no test covers, when you have the
+tools for it; do not leave it to a person only because it is visual. Where you
+have no proof, write "not checked" and the reason (for example: needs a real
+phone, needs the live deployment). Never list a criterion as met because the
+code looks right.
 
 Your handoff notes are kept on the issue for whoever continues this work
 later, possibly without this conversation. Write them for that reader: the
