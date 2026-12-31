@@ -20,7 +20,7 @@ func TestSystemPromptsAreUnchanged(t *testing.T) {
 		"security":   {securitySystemPrompt, "9251740c21e1e3f4f12d08efbd0a08f133ad8520a515d0478c92de5631de1f69"},
 		"pilot":      {pilotSystemPrompt, "a79cef129c430bb4287616f2f038211b24d7bcdd77081f91a170c285c51cdaf5"},
 		"pilotRules": {pilotRulesPrompt, "acba6301c97a35c00ccceba25e5275d3db2e66e555005e75124be01d51aad954"},
-		"retro":      {retroSystemPrompt, "4045a57f426e954ee971306d52634806668213370b3815ceafac61fa292c1167"},
+		"retro":      {retroSystemPrompt, "f2527e02ad681ebbee7db7abcb0301c87a638f19283e7d7d51303718296b8cb9"},
 		"describe":   {describeSystemPrompt, "602fe49622e80041a3e0bdce43c8d88040b51583e796d07f8c57a7b062c6bb0e"},
 		"research":   {researchSystemPrompt, "e8ded9ce76bf4b15b38ebdb9313e158d4d72d26489446bd76f3f40b762b44bea"},
 		"draft":      {draftSystemPrompt, "60e6df7e59924c3e7325284788a9196f6021accb7320bd31fe40ba0060366402"},
