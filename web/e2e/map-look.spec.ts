@@ -578,14 +578,45 @@ for (const size of [wide, { width: 390, height: 844 }])
     expect(all.length).toBeGreaterThan(1)
     for (const t of all) expect(t, JSON.stringify(t)).toMatchObject({ cut: false, out: false })
     expect(Math.max(...all.map((t) => t.name ?? 0))).toBeGreaterThanOrEqual(small)
-    expect(Math.max(...all.map((t) => t.name ?? 0))).toBeGreaterThanOrEqual(15)
-    // Wide tiles have room for all of a long name at the largest size.
+    // Wide tiles have room for all of a long name at the largest size. On a phone
+    // that depends on how wide the machine's font is.
     if (size === wide) expect(all.map((t) => t.name)).toEqual(all.map(() => 17))
     const note = all.find((t) => t.note.startsWith('It is held'))!
     expect(note.note).not.toContain('`')
     expect(note.rows).toBeGreaterThan(1)
-    // Cut only where the tile ends.
-    if (note.cutNote) expect(note.left).toBeLessThan(26)
+    // Cut only where the tile ends, or a line before when the name took one less
+    // than it might have.
+    if (note.cutNote) expect(note.left).toBeLessThan(46)
+  })
+
+// MapPaper hides a text that does not fit whole, so a tile that counts on a line
+// too many loses its name.
+for (const [percent, width] of [[100, 1440], [150, 1440], [200, 1440], [100, 390]] as const)
+  test(`no tile loses its name or its note while one zooms, text at ${percent} %@${width}`, async ({ page, baseURL }) => {
+    test.slow()
+    await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), percent)
+    await open(page, baseURL, `/map?at=${m14}`, { width, height: width > 1000 ? 900 : 844 }, percent > 150 ? pausedMap() : busyMap(8))
+    await covers(page, m14)
+    await still(page, m14)
+    const lost = () => page.locator(`[data-map-card^="${m14}/i"] article[data-form=tile] [data-map-paper]`).evaluateAll((all) => all.flatMap((p) => {
+      const r = p.getBoundingClientRect()
+      return [...p.querySelectorAll('[data-map-name], [data-map-note]')].flatMap((t) => {
+        const b = t.getBoundingClientRect()
+        return b.left >= r.right || b.bottom > r.bottom + 1 ? [`${r.width.toFixed()}x${r.height.toFixed()} ${t.textContent}`] : []
+      })
+    }))
+    const seen = new Set<string>()
+    let looks = 0
+    await page.keyboard.press('-')
+    await rested(page)
+    for (let i = 0; i < 45; i++) {
+      for (const l of await lost()) seen.add(l)
+      looks += await page.locator('[data-map-name]').count()
+      await page.locator('[data-map-canvas]').evaluate((canvas, by) => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: innerWidth / 2, clientY: innerHeight / 2, bubbles: true, cancelable: true })), -4)
+      await page.waitForTimeout(220)
+    }
+    expect([...seen]).toEqual([])
+    expect(looks).toBeGreaterThan(20)
   })
 
 test('with text at 200 % the names in the tiles are twice as large, too', async ({ page, baseURL }) => {

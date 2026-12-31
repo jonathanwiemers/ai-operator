@@ -11,6 +11,8 @@ export interface Room {
   w: number
   h: number
   line: number
+  // phone: the map's sizes are one up there, see style.css.
+  phone?: boolean
   // whole: it is the card one reads. Nothing it says is cut, however high it
   // gets: one drags to the rest.
   whole?: boolean
@@ -71,13 +73,13 @@ export const markText: Record<Mark, string> = { needs: 'text-(--tone-warning-fg)
 // pixels, or none: a letter of the small type is less than 0.37 of a line wide.
 export const fitting = (words: string[], px: number, line: number) => words.find((w) => w.length * line * 0.37 <= px) ?? ''
 
-// A tile's text: the classes and the size of its name, from the largest, and
-// what a line of it takes, both in lines of the map's text.
+// A tile's name: its class, its size from the largest on a desktop and on a
+// phone, and what a line of it takes of that.
 const names = [
-  ['text-map-sheet', 1.05, 1.32],
-  ['text-map-lead', 0.93, 1.25],
-  ['text-map-title', 0.87, 1.13],
-  ['text-meta leading-tight', 0.81, 1.02],
+  ['text-map-sheet', 17, 16, 1.25],
+  ['text-map-lead', 15, 16, 1.35],
+  ['text-map-title', 14, 15, 1.3],
+  ['text-meta leading-tight', 13, 13, 1.25],
 ] as const
 
 // emsOf is how wide a text is in the page's font, at a size of 1.
@@ -88,38 +90,49 @@ function emsOf(text: string): number {
   if (w === undefined) {
     if (!pen) {
       pen = document.createElement('canvas').getContext('2d')!
-      pen.font = `500 100px ${getComputedStyle(document.body).fontFamily}`
+      pen.font = `500 15px ${getComputedStyle(document.body).fontFamily}`
     }
     // Notes with a time in them are new every minute.
     if (ems.size > 2000) ems.clear()
-    ems.set(text, (w = pen.measureText(text).width / 100))
+    ems.set(text, (w = pen.measureText(text).width / 15))
   }
   return w
 }
 
 // tileText is how a tile sets its name and its note below the number: the
-// largest name that fits whole on up to three lines and leaves the note the
-// lines it needs, at most two of them, and then a note on all lines still free.
-// Without such a name it is the smallest one, cut after two lines.
-export function tileText(name: string, note: string, { w, h, line }: Room, wideOf = emsOf): { name: string; lines: number; note: number; large: boolean } {
-  const wide = w - 22
+// largest name that fits whole on up to three lines and leaves the note one, or
+// as many as it keeps, and then a note on all lines still free. Without such a
+// name it is the smallest one, cut where the room ends. A note that changes all
+// the time keeps one line, so the name does not change with it.
+export function tileText(name: string, note: string, { w, h, line, phone }: Room, keeps = 1, wideOf = emsOf): { name: string; lines: number; note: number; large: boolean; air: number } {
+  const wide = w - line * 1.3
+  // The sizes in lines of the map's text, 12 px and on a phone 13.
+  const unit = (phone ? 13 : 12) * 1.35
+  const sizes = names.map(([look, desk, small, high]) => [look, (phone ? small : desk) / unit, ((phone ? small : desk) * high) / unit] as const)
   const rows = (text: string, size: number) => {
     const all = wideOf(text) * size * line * 1.02
     // Each line but the last ends before a word that does not fit.
     return all <= wide ? 1 : Math.ceil(all / Math.max(1, wide - size * line * 2))
   }
-  // Without its padding, the gaps between its texts and its number. A low one
-  // has padding only above.
-  const taken = h - 6 < line * 3.9 ? 4 : h - 6 < line * 4.9 ? 12 : 24
-  const free = (h - taken - (note ? 2 : 0)) / line - 0.9
-  // large: the note has the size of text, else that of a detail.
-  const large = h >= line * 5.5 && w >= 200
-  const [small, high] = large ? [0.75, 1] : [0.68, 0.89]
-  const wants = note ? Math.min(2, rows(note, small)) * high : 0
-  const at = names.find(([, size, high]) => rows(name, size) <= 3 && rows(name, size) * high + wants <= free)
-  const [look, em, step] = at ?? names[3]
-  const lines = at ? rows(name, em) : Math.min(2, rows(name, em), Math.max(1, Math.floor((free + 0.12) / step)))
-  return { name: look, lines, note: note ? Math.max(0, Math.floor((free - lines * step) / high)) : 0, large }
+  // Without its padding, the gaps between its texts and its number. They grow
+  // with it (air), so no name gets smaller in a larger tile. A low one has
+  // padding only above.
+  const air = Math.min(1, Math.max(0, (h / line - 4.27) / 2.5))
+  const taken = 0.25 + air * 1.25
+  const free = h / line - taken - (note ? 0.13 : 0) - 0.9
+  const fits = (small: number, high: number) => {
+    const wants = note ? Math.min(keeps, rows(note, small)) * high : 0
+    return sizes.find(([, size, high]) => rows(name, size) <= 3 && rows(name, size) * high + wants <= free)
+  }
+  let at = fits(0.68, 0.89)
+  // large: the note has the size of text, where that costs the name nothing,
+  // else that of a detail.
+  const large = h >= line * 5.5 && w >= 200 && at === fits(0.75, 1)
+  const cut = !at
+  at ??= sizes[3]!
+  const [look, size, step] = at
+  const lines = cut ? Math.min(3, rows(name, size), Math.max(1, Math.floor(free / step))) : rows(name, size)
+  return { name: look, lines, note: note ? Math.max(0, Math.floor((free - lines * step) / (large ? 1 : 0.89))) : 0, large, air }
 }
 
 // rem is the reader's text size in pixels, 16 when it is not changed.

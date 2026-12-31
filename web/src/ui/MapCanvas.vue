@@ -615,6 +615,7 @@ function connectedOf(id: string) {
 // zoom rests, not while it changes.
 const rooms = new Map<string, Room & { form: Placed['form']; step: Step; for: { w: number; h: number } }>()
 const line = ref(16)
+let phone = false
 function roomOf(p: Placed, step: Step, r: Box): Room {
   const id = p.card.id
   const had = rooms.get(id)
@@ -626,7 +627,7 @@ function roomOf(p: Placed, step: Step, r: Box): Room {
   const [w, h] = [Math.max(1, Math.round(r.w * k) - 2), Math.round(whole ? Math.max(1, clear.value) : Math.min(step > 2 ? Infinity : p.form === 'tile' || p.form === 'project' || p.form === 'tag' ? line.value * tileMost[p.form] : Infinity, Math.max(3, r.h * k))) - 2]
   if (had && had.form === p.form && had.step === step && had.line === line.value && had.whole === whole && (!resting.value || (had.for.w === w && had.for.h === h))) return had
   const most = isRound(p.card) ? drawn(p, { x: 0, y: 0, w, h }).w : Infinity
-  const room = { form: p.form, w: Math.min(w, most), h: Math.min(h, most), line: line.value, whole, step, for: { w, h } }
+  const room = { form: p.form, w: Math.min(w, most), h: Math.min(h, most), line: line.value, phone, whole, step, for: { w, h } }
   rooms.set(id, room)
   return room
 }
@@ -825,6 +826,7 @@ onMounted(() => {
   const el = stage.value!
   watcher = new ResizeObserver(() => {
     size.value = { w: el.clientWidth, h: el.clientHeight }
+    phone = matchMedia('(max-width: 759.98px)').matches
     line.value = parseFloat(getComputedStyle(el).lineHeight) || 16
   })
   watcher.observe(el)

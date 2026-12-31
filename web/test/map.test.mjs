@@ -1112,24 +1112,35 @@ test('a release that comes after no issue does not count as one', () => {
 })
 
 test('the name in a tile grows with it, and its note takes the lines still free', () => {
-  const name = 'No container runs as root: client on 8080 only, hardened pods for all servers'
+  const long = 'No container runs as root: client on 8080 only, hardened pods for all servers'
   const note = 'It is held because infra/cluster still runs the client on port 80. Merge the change there first, then answer here.'
-  const at = (w, h, name_ = name, note_ = note) => tileText(name_, note_, { w, h, line: 16 }, (text) => text.length * 0.5)
+  const at = (w, h, name = long, says = note, keeps = 2, phone = false) => tileText(name, says, { w, h, line: phone ? 17.55 : 16.2, phone }, keeps, (text) => text.length * 0.5)
   const sizes = ['text-meta leading-tight', 'text-map-title', 'text-map-lead', 'text-map-sheet']
-  let last = 0
-  for (let w = 120; w <= 420; w += 10) {
-    const t = at(w, Math.min(140, w * 0.42))
-    const size = sizes.indexOf(t.name)
-    assert.ok(size >= last, `${w}: ${t.name} is smaller than before`)
-    last = size
-  }
-  assert.equal(at(420, 140).name, 'text-map-sheet')
+  const lineOf = { false: [16.25, 18.2, 20.25, 21.25], true: [16.25, 19.5, 21.6, 20] }
+  for (const name of ['One queue', 'All label printers print from one queue', long, `${long}, also on the staging servers and in the preview`])
+    for (const says of ['', 'After #1371', 'The run pushed no commits', note])
+      for (const [keeps, phone] of [[1, false], [2, false], [1, true], [2, true]])
+        for (const shape of [0.25, 0.32, 0.42]) {
+          let last = 0
+          for (let w = 100; w <= 620; w++) {
+            const h = Math.min(130, w * shape)
+            const t = at(w, h, name, says, keeps, phone)
+            const size = sizes.indexOf(t.name)
+            assert.ok(size >= last, `${name}, ${says}, ${w}x${h}: smaller than before`)
+            last = size
+            // What does not fit whole is hidden, so nothing may be too high.
+            const line = phone ? 17.55 : 16.2
+            const high = (0.25 + t.air * 1.25 + 0.89) * line + t.lines * lineOf[phone][size] + (t.note ? 2 + t.note * (t.large ? line : phone ? 15.6 : 14.3) : 0)
+            if (h >= line * 2.3) assert.ok(high <= h + 0.6, `${name}, ${says}, ${w}x${h}: ${high} high`)
+          }
+        }
+  assert.equal(at(330, 55, long, '', 1, true).lines, 2)
+  assert.equal(at(420, 130).name, 'text-map-sheet')
   assert.ok(at(330, 130).note >= 2, 'a long note has more than a line')
   // A short name leaves the note more lines.
   assert.ok(at(330, 130, 'One queue').note > at(330, 130).note)
-  // Too small for a note, and then for a second line of the name.
-  assert.equal(at(150, 58).note, 0)
-  assert.equal(at(150, 58).lines, 2)
+  // A note that keeps one line does not change the name when it gets longer.
+  assert.equal(at(200, 100, long, 'Runs the tests', 1).name, at(200, 100, long, note, 1).name)
   assert.equal(at(150, 45).lines, 1)
-  assert.equal(at(330, 130, name, '').note, 0)
+  assert.equal(at(330, 130, long, '').note, 0)
 })

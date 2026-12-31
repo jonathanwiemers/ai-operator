@@ -24,7 +24,7 @@ const mergeRequest = computed(() => (info.value?.mergeRequestIID ? `!${info.valu
 const facts = computed(() => ({ ...props.text, facts: needs.value.length ? props.text.facts.slice(0, -1) : props.text.facts }))
 // rows is how many lines of text a tile has room for: its number, its title on
 // up to three, and what happens. In a low and wide one that stands in the first.
-const rows = computed(() => Math.max(1, 1 + Math.floor((props.room.h - 6 - props.room.line * 0.9) / props.room.line)))
+const rows = computed(() => Math.max(1, 1 + Math.floor(props.room.h / props.room.line - 1.27)))
 const flat = computed(() => rows.value < 2)
 // narrow: just wide enough for the number, also when it gets narrower on the way.
 const narrow = computed(() => props.room.w < props.room.line * 5.5)
@@ -34,7 +34,7 @@ const says = computed(() => {
   return waitsFor(props.card, props.text)
 })
 // type is how large its name is and how many lines the two get.
-const type = computed(() => tileText(props.card.title, says.value, props.room))
+const type = computed(() => tileText(props.card.title, says.value, props.room, asks.value ? 2 : 1))
 // aside is what it says at the end of a single row, beside its title.
 const aside = computed(() => fitting([says.value, held.value ? 'Held' : ''], props.room.w * 0.4, props.room.line))
 // beside is what it says next to its number, in a tile without a line for it:
@@ -58,7 +58,7 @@ const beside = computed(() => (type.value.note ? '' : props.room.w >= 220 ? says
     </template>
   </MapPaper>
 
-  <MapPaper v-else-if="!close" :id="card.id" :room="room" fill :class="[narrow ? 'px-0.5' : 'px-2.5', rows > 4 ? 'gap-y-0.5 py-2.5' : rows > 3 ? 'py-1.5' : 'pt-1']">
+  <MapPaper v-else-if="!close" :id="card.id" :room="room" fill :class="narrow ? 'px-0.5' : 'px-2.5'" :style="{ paddingTop: `${room.line * (0.25 + type.air * 0.375)}px`, paddingBottom: `${room.line * type.air * 0.625}px`, rowGap: `${room.line * type.air * 0.125}px` }">
     <template #header>
       <span class="flex min-w-0 items-center text-map-note" :class="narrow ? 'gap-0.5' : 'gap-1.5'"><MapMark v-if="sign" :mark="sign" /><span class="shrink-0 font-mono">{{ text.ref }}</span><span v-if="beside" class="truncate">{{ beside }}</span></span>
     </template>

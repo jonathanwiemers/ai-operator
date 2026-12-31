@@ -473,10 +473,11 @@ Settled while building, from the checks and from live data:
   view or 620 px wide, since three wide columns would lose their colours at
   once.
 - **The text of a tile uses its room (2A1b).** The name takes the largest of the
-  map's sizes (13, 14, 15 or 17 px) at which all of it fits on three lines and
-  leaves the note its first two. The note then takes the lines still free,
-  12 px in a large tile. So no new size, and no name larger than its
-  milestone's. A high tile has more room at its edge and between its texts. A
+  map's sizes (13, 14, 15 or 17 px, on a phone 13, 15 or 16) at which all of it
+  fits on three lines and leaves the note a line, two for what the owner has to
+  do. The note then takes the lines still free. So no new size, and no name
+  larger than its milestone's. The room at the edge and between the texts grows
+  with the tile, so a name never gets smaller while one zooms in. A
   short text still leaves a part of a high tile free: new facts fill it with
   2A2.
 - **Not every arrow is drawn.** One is left out where a way over other issues

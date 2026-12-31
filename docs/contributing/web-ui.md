@@ -3590,10 +3590,14 @@ that a second press while the camera moves does not stop it.
 more on a phone, and `text-map-sheet` (17, on a phone 16) for the title of a
 milestone. They do not follow the zoom: the room of a card, not the zoom,
 decides how much it says. In a tile it also picks the size of the name
-(`tileText` in `face.ts`): the largest of `text-meta` (13) and the map's own at
-which the name fits whole on three lines, with two lines left for the note. The
-note takes all lines still free. The widths come from a canvas in the page's
-font, so nothing is laid out for it. Nuxt UI components get `size="xs"` instead, since
+(`tileText` in `face.ts`): the largest of `text-map-sheet`, `text-map-lead`,
+`text-map-title` and `text-meta` (13) at which the name fits whole on three lines
+and leaves the note one, or up to two when the issue needs its owner. A name too
+long for that has the smallest one and is cut where the tile ends. The note takes
+all lines still free. The padding grows with the tile, so a name never gets
+smaller while one zooms in. The widths come from a canvas in the page's font, so
+nothing is laid out for it. `MapPaper` hides what does not fit whole, so a new
+size or padding there has to be in `tileText` too. Nuxt UI components get `size="xs"` instead, since
 their class merge takes `text-map` for a colour.
 
 **Data.** `useMap` opens `GET /api/v1/map/events` while the page is open. Both

@@ -177,19 +177,21 @@ export function comesAfter(c: MapCard, text: CardText, lost: MapCard[]): string 
   return listed ? `${waits}, ${more.join(', ')}` : [waits, `After ${more.join(', ')}`].filter(Boolean).join(', ')
 }
 
+// plain is a text without its marks of code.
+const plain = (s?: string) => (s ?? '').replaceAll('`', '')
+
 // waitsFor is what an issue that has not begun waits for, all of it, also what
 // has no arrow, or why it is held.
 export function waitsFor(c: MapCard, text: CardText): string {
   const i = c.issueInfo
   if (!i || c.state === 'done' || c.needs?.length) return ''
-  if (i.hold) return `Held: ${i.hold}`
+  if (i.hold) return plain(`Held: ${i.hold}`)
   return i.waitsFor?.length && c.state === 'waiting' ? text.line : ''
 }
 
 // asksFor is what a card needs from its owner, in a line below its title: not
-// the title again, which many a need has as its own. It is plain text, so the
-// marks of code go.
-export const asksFor = (n: InboxItem, c: MapCard): string => (n.title && n.title !== c.title ? n.title : inboxReason(n)).replaceAll('`', '')
+// the title again, which many a need has as its own.
+export const asksFor = (n: InboxItem, c: MapCard): string => plain(n.title && n.title !== c.title ? n.title : inboxReason(n))
 
 // runOf is an agent's run at now: a command turns slow by the time alone,
 // between two messages.
