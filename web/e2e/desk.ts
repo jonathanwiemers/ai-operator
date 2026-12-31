@@ -158,7 +158,7 @@ export const routes: Route[] = [
   {
     name: 'map-issue',
     path: '/map?at=team-a/shop/m14/i281',
-    ready: (page) => expect(page.locator('main [data-map-card="team-a/shop/m14/i281"]')).toContainText('Open page'),
+    ready: (page) => expect(page.locator('main [data-map-card="team-a/shop/m14/i281"]')).toContainText('Open'),
   },
   {
     name: 'map-list',

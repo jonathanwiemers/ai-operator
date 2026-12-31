@@ -226,7 +226,11 @@ for (const size of [wide, { width: 390, height: 844 }])
       await still(page, m14)
       const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, id) => {
         const face = () => canvas.querySelector<HTMLElement>(`[data-map-card="${id}"] article`)!
-        const paper = getComputedStyle(canvas.querySelector('article[data-form=sheet]')!).backgroundColor
+        // What one reads is paper, with the light tint of its state.
+        const probe = face().appendChild(document.createElement('i'))
+        probe.style.backgroundColor = 'var(--paper)'
+        const paper = getComputedStyle(probe).backgroundColor
+        probe.remove()
         const r = face().getBoundingClientRect()
         const at = { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }
         const tall: string[] = []
@@ -482,8 +486,8 @@ for (const theme of ['light', 'dark'] as const)
     await page.emulateMedia({ colorScheme: theme })
     await open(page, baseURL, `/map?at=${m14}`, wide, busyMap(3))
     await still(page, m14)
-    const [purple, paper] = [await solid(page, '--map-run'), await solid(page, '--surface')]
-    // The milestone it lies in has a purple edge and no colour of its own.
+    const [purple, paper] = [await solid(page, '--map-run'), await solid(page, '--map-run-paper')]
+    // The milestone it lies in has a purple edge and only the tint.
     await expect(face(page, m14)).toHaveCSS('background-color', paper)
     await expect(face(page, m14)).toHaveCSS('border-top-color', purple)
     const zoom = (by: number) =>
@@ -525,14 +529,14 @@ for (const size of [wide, phone])
     test.slow()
     await open(page, baseURL, `/map?at=${m14}`, size, quietMap())
     await still(page, m14)
-    const paper = await solid(page, '--surface')
+    const papers = await Promise.all(['run', 'needs', 'stuck', 'done', 'rest'].map((s) => solid(page, `--map-${s}-paper`)))
     for (let step = 0; step < 24; step++) {
-      const bad = await page.locator('[data-map-canvas]').evaluate((canvas, paper) => {
+      const bad = await page.locator('[data-map-canvas]').evaluate((canvas, papers) => {
         const window = canvas.getBoundingClientRect()
         return [...canvas.querySelectorAll<HTMLElement>('article:is([data-form=tile], [data-form=line], [data-form=tag], [data-form=project], [data-form=lead])')].filter((a) => {
           const r = a.getBoundingClientRect()
           if (r.right < window.left || r.left > window.right || r.bottom < window.top || r.top > window.bottom) return false
-          if (/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(a).backgroundColor) || getComputedStyle(a).backgroundColor === paper) return false
+          if (/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(a).backgroundColor) || papers.includes(getComputedStyle(a).backgroundColor)) return false
           // A name may be cut with a sign that it goes on; a number may not.
           const id = a.closest<HTMLElement>('[data-map-card]')!.dataset.mapCard!
           const number = /\/i(\d+)$/.exec(id)?.[1]
@@ -544,7 +548,7 @@ for (const size of [wide, phone])
           const b = n.getBoundingClientRect()
           return n.scrollWidth > n.clientWidth + 1 || b.right > r.right + 0.5 || b.left < r.left - 0.5 || b.bottom > r.bottom + 2 || b.top < r.top - 2
         }).map((a) => `${a.closest<HTMLElement>('[data-map-card]')!.dataset.mapCard} ${a.getBoundingClientRect().width.toFixed()}x${a.getBoundingClientRect().height.toFixed()}`)
-      }, paper)
+      }, papers)
       expect(bad, `step ${step}`).toEqual([])
       await page.locator('[data-map-canvas]').hover({ position: { x: size.width / 3, y: size.height / 3 } })
       await page.mouse.wheel(0, 40)
@@ -655,7 +659,7 @@ for (const colorScheme of ['light', 'dark'] as const)
     const cards = s.cards.filter((c) => !gone(c.id)).map((c): MapCard => (c.id === mr ? { ...c, state: 'failed', mergeInfo: { ci: 'Failed', failedJobs: ['web:e2e'] } } : c))
     await open(page, baseURL, '/map', wide, { ...s, cards, links: s.links.filter((l) => !gone(l.from) && !gone(l.to)) })
     await rested(page)
-    const [red, purple, paper] = [await solid(page, '--map-stuck'), await solid(page, '--map-run'), await solid(page, '--surface')]
+    const [red, purple, paper] = [await solid(page, '--map-stuck'), await solid(page, '--map-run'), await solid(page, '--map-stuck-paper')]
     const plate = face(page, mr).locator('[data-map-seal=mergeRequest]')
     await expect(plate.locator('path').first()).toHaveCSS('fill', red)
     await expect(plate.locator('[data-map-mark=fail]')).toBeVisible()

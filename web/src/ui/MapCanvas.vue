@@ -8,9 +8,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRe
 import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, rowReads, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
 import { clearOf, linesOf, lostOf, ownersOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
-import { flyKey, hideCut, markSize, papersKey, type Room } from '../map/face'
+import { flyKey, hideCut, markSize, pageKey, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
-import { holdsCards, isRound, type Layout, type Placed } from '../map/places'
+import { pageFor, pushed, spend } from '../map/pages'
+import { isRound, type Layout, type Placed } from '../map/places'
 import type { MapCard, MapLink } from '../generated/views'
 import type { Focus } from '../map/panelState'
 import { textEntry } from '../textEntry'
@@ -28,11 +29,14 @@ const props = defineProps<{
   covered: Pick<View, 'top' | 'bottom'> & Partial<Pick<View, 'right'>> & { most: number }
   // still: the owner writes beside the map, so no change of it moves the camera.
   still?: boolean
+  // off: a page lies over the map, which takes no key and waits.
+  off?: boolean
 }>()
 // look: zooming led to another card, or to the whole map, see looking().
 // open: a key or a click led there. act: the owner clicked what needs them, or
-// Talk, and focus says where the panel takes the focus.
-const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus, need?: string] }>()
+// Talk, and focus says where the panel takes the focus. enter: one goes on into a
+// card that is as large as it gets, to its page.
+const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus, need?: string]; enter: [id: string] }>()
 
 const stage = useTemplateRef<HTMLElement>('stage')
 const size = ref({ w: 0, h: 0 })
@@ -165,6 +169,9 @@ const looking = shallowRef<string | null>(null)
 let centring = false
 // settled: the camera shows looking exactly, so a new size of the window keeps it.
 let settled = true
+// strayed: one dragged away from it, or it grew out of the window. A click then
+// brings it back first.
+let strayed = false
 
 // from is the time of the flight's first frame, 0 before it.
 let flying: { path: Flight; from: number; to: Cam } | null = null
@@ -232,6 +239,7 @@ function fly(id: string | null, jump = false) {
   if (id !== looking.value) back = looking.value
   looking.value = id
   settled = true
+  strayed = false
   goal = null
   const to = camTo(id)
   centring = !!id && !holds(id)
@@ -246,6 +254,7 @@ function fly(id: string | null, jump = false) {
   run()
 }
 provide(flyKey, (id) => fly(id))
+provide(pageKey, (card) => pageFor(card, cardOf, props.links))
 // centre goes on to the middle of the paper, once its height is known: a turn
 // of the flight, or at once without one.
 function centre() {
@@ -355,19 +364,29 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
   return { ...c, x: c.x - dx / c.s, y: c.y - dy / c.s }
 }
 
-// bounded keeps the scale between the whole map and the card at the point. A
-// little smaller than the whole map is fine, as long as the tiles of the
+// ended: the window is on the card, which is as large as it gets. From there one
+// goes on into its page.
+function ended(id: string | null): id is string {
+  const card = id && id === looking.value ? cardOf(id) : undefined
+  if (!card || flying || (goal && Math.abs(Math.log(goal.s / cam.value.s)) > 0.02)) return false
+  const k = cam.value.s / camTo(id).s
+  return k > 0.97 && k < 1.06 && pageFor(card, cardOf, props.links) !== null
+}
+
+// bounded keeps the scale between the whole map and the card at the point, which
+// grows until it is as large as one flies to it. A little smaller than the whole map is fine, as long as the tiles of the
 // projects stay targets that do not overlap.
 function bounded(s: number, x: number, y: number): number {
   const v = view.value
   const all = fit(props.layout.all, v).s
   const p = under(x, y, (r) => r.w > 24)
-  const max = p ? Math.max(fit(p.box, v).s, camTo(p.card.id).s) * (holdsCards(p.card) ? 5 : 1.15) : all * 12
+  const max = p ? camTo(p.card.id).s : all * 12
   return clamp(s, Math.min(all * 0.96, Math.max(all * 0.8, 0.26)), Math.max(max, cam.value.s))
 }
 
 function zoom(by: number, { x, y }: { x: number; y: number }) {
   flying = null
+  strayed = false
   stir()
   goal = { s: bounded((goal?.s ?? cam.value.s) * Math.exp(by), x, y), x, y }
   run()
@@ -381,6 +400,7 @@ function inView() {
 }
 function move(dx: number, dy: number, point?: { x: number; y: number }, out?: boolean) {
   flying = goal = null
+  strayed = true
   cam.value = { ...cam.value, x: cam.value.x - dx / cam.value.s, y: cam.value.y - dy / cam.value.s }
   notice(point, out)
 }
@@ -388,6 +408,11 @@ function move(dx: number, dy: number, point?: { x: number; y: number }, out?: bo
 // or on a button in it that is no link, also opens the panel. Enter is a click
 // without a pointer (detail 0), and then the panel gets the focus.
 function onOpen(card: MapCard, e: MouseEvent) {
+  // A click on the card one is on already goes on into it.
+  if (!strayed && ended(card.id)) {
+    emit('enter', card.id)
+    return
+  }
   fly(card.id)
   // What happens now in a milestone goes once its issue is close, and a click
   // there is one on the issue.
@@ -409,8 +434,10 @@ const out = () => go(looking.value ? (props.layout.placed.get(looking.value)?.in
 // follow keeps a card where it is in the window while its place changes from
 // was to now.
 function follow(was: Box, now: Box) {
+  strayed ||= !flying && was.h !== now.h
   if (was.x === now.x && was.y === now.y && was.w === now.w && (!flying || was.h === now.h)) return
   if (flying) return fly(looking.value)
+  strayed = true
   const k = now.w / was.w
   const c = cam.value
   cam.value = { x: now.x + (c.x - was.x) * k, y: now.y + (c.y - was.y) * k, s: c.s / k }
@@ -434,14 +461,25 @@ function onWheel(e: WheelEvent) {
   const dy = e.deltaY * unit
   // Sideways moves; a pinch on a trackpad comes as a wheel with ctrlKey.
   if (!e.ctrlKey && (e.shiftKey || Math.abs(dx) > Math.abs(dy) * 1.4)) return move(-(dx || dy), 0)
+  const push = pushed(e.timeStamp)
+  if (push === 'spent') return
   const r = stage.value!.getBoundingClientRect()
-  zoom(-clamp(dy, -140, 140) * (e.ctrlKey ? 0.011 : 0.0021), { x: e.clientX - r.left, y: e.clientY - r.top })
+  const [x, y] = [e.clientX - r.left, e.clientY - r.top]
+  if (dy < 0 && push === 'new' && ended(under(x, y, () => true)?.card.id ?? null)) {
+    spend()
+    emit('enter', looking.value!)
+    return
+  }
+  zoom(-clamp(dy, -140, 140) * (e.ctrlKey ? 0.011 : 0.0021), { x, y })
 }
 
 // Fingers and the mouse. moved tells a drag from a click.
 const pointers = new Map<number, { x: number; y: number }>()
 let moved = 0
 let spread = 0
+// pinch is how far apart two fingers were when they came down on a card that is as
+// large as it gets, else 0.
+let pinch = 0
 const dragging = ref(false)
 function onDown(e: PointerEvent) {
   // Ctrl and a click open the menu on a Mac, and no pointerup comes.
@@ -451,7 +489,11 @@ function onDown(e: PointerEvent) {
   if (e.isPrimary) pointers.clear()
   if (!pointers.size) moved = 0
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  spread = 0
+  spread = pinch = 0
+  if (pointers.size === 2 && ended(looking.value)) {
+    const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]
+    pinch = Math.hypot(a.x - b.x, a.y - b.y)
+  }
   flying = goal = null
 }
 function onMove(e: PointerEvent) {
@@ -471,6 +513,13 @@ function onMove(e: PointerEvent) {
   const d = Math.hypot(a.x - b.x, a.y - b.y)
   const r = stage.value!.getBoundingClientRect()
   const [x, y] = [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top]
+  if (pinch && d > pinch * 1.25) {
+    pinch = 0
+    pointers.clear()
+    dragging.value = false
+    emit('enter', looking.value!)
+    return
+  }
   if (spread) stir()
   if (spread) cam.value = zoomAt(cam.value, view.value, x, y, bounded((cam.value.s * d) / spread, x, y))
   moved = 99
@@ -496,10 +545,13 @@ function onClickCapture(e: MouseEvent) {
 
 // Keys: arrows go to the next card that way, + - 0 zoom, Escape goes out.
 function onKey(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || textEntry(e.target)) return
+  if (props.off || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || textEntry(e.target)) return
   if ((e.target as Element | null)?.closest?.('[role=dialog],[role=menu],[role=listbox],[data-map-panel]')) return
   if (e.key === 'Escape') out()
-  else if (e.key === '+' || e.key === '=') zoom(0.5, inView())
+  else if ((e.key === '+' || e.key === '=') && ended(looking.value)) {
+    // A key held down stops at the card.
+    if (!e.repeat) emit('enter', looking.value)
+  } else if (e.key === '+' || e.key === '=') zoom(0.5, inView())
   else if (e.key === '-') zoom(-0.5, inView())
   else if (e.key === '0') go(null)
   else if (e.key.startsWith('Arrow')) {
@@ -849,7 +901,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointercancel', onUp)
   window.removeEventListener('keydown', onKey)
 })
-defineExpose({ go, looking: () => looking.value })
+defineExpose({ go, focusOn, looking: () => looking.value })
 const cardOf = (id: string) => props.layout.placed.get(id)?.card
 </script>
 

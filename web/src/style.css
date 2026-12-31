@@ -100,7 +100,8 @@
   /* The live map (docs/contributing/web-ui.md, "Live map"): what needs an
      owner as an edge, a segment or a sign, since --accent-2 is too light for
      one on white, and as a word; what failed, as an area with its text; what
-     waits, and the grey lines; the dots behind it. Which pairs have to keep
+     waits, and the grey lines; the dots behind it; the tint of paper in each
+     state. Which pairs have to keep
      which contrast is in test/contrast.test.mjs. */
   --map-needs: #e2570f;
   --map-needs-fg: #b03e00;
@@ -112,6 +113,11 @@
   --map-ground: #f2f2f2;
   --on-map-run: #ffffff;
   --map-dot: #d2d2d2;
+  --map-run-paper: #ece8fd;
+  --map-needs-paper: #ffe9dc;
+  --map-stuck-paper: #fde8e6;
+  --map-done-paper: #eef6f1;
+  --map-rest-paper: #f7f7f7;
 
   /* Chart series (docs/contributing/web-ui.md, "UI kit"): six slots plus Other, assigned per
      key by chartData.ts's colorSlots. Checked on --surface for every pair,
@@ -180,6 +186,11 @@
   --map-done: #7ddca3;
   --map-ground: #121212;
   --map-dot: #3c3c3c;
+  --map-run-paper: #211c36;
+  --map-needs-paper: #341f13;
+  --map-stuck-paper: #351a18;
+  --map-done-paper: #15211a;
+  --map-rest-paper: #1d1d1d;
 
   --chart-1: #579cd0;
   --chart-2: #d600ff;
@@ -543,6 +554,13 @@
 @keyframes map-dots {
   to {
     stroke-dashoffset: -6.1;
+  }
+}
+
+/* The ring of the step an issue is at, on its page (MapPageIssue.vue). */
+@keyframes map-breathe {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--fill) 32%, transparent);
   }
 }
 

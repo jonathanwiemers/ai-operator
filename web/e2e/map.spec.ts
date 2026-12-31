@@ -23,7 +23,7 @@ for (const size of widths) {
     await card(page, `${m14}/i283`).locator('[data-map-link]').click()
     await expect.poll(() => at(page)).toBe(`${m14}/i283`)
     await covers(page, `${m14}/i283`)
-    await expect(card(page, `${m14}/i283`).getByRole('link', { name: 'Open page' })).toHaveAttribute('href', /\/projects\/team-a\/shop\/milestones\/14\/issues\/283/)
+    await expect(card(page, `${m14}/i283`).locator('[data-map-open]')).toHaveAttribute('href', `/map?at=${m14}/i283&page=1`)
     await page.goBack()
     await covers(page, m14)
     await page.keyboard.press('Escape')
@@ -44,13 +44,13 @@ for (const size of widths) {
       for (const b of await buttons.all()) await b.click({ trial: true, timeout: 3000 })
     }
     // Beside a button the card itself takes it.
-    const beside = await card(page, m14).getByRole('link', { name: 'Open page' }).evaluate((b) => {
+    const beside = await card(page, m14).locator('[data-map-open]').evaluate((b) => {
       const r = b.parentElement!.getBoundingClientRect()
       return document.elementFromPoint(r.left - 3, r.top + r.height / 2)?.hasAttribute('data-map-link')
     })
     expect(beside).toBe(true)
-    await card(page, m14).getByRole('link', { name: 'Open page' }).click()
-    await expect(page).toHaveURL(/\/projects\/team-a\/shop\/milestones\/14/)
+    await card(page, m14).locator('[data-map-open]').click()
+    await expect(page.locator('[data-map-page]')).toHaveAttribute('data-map-page', m14)
   })
 
   test(`cards come and go with the stream, the camera stays@${size.width}`, async ({ page, baseURL }) => {
@@ -85,7 +85,7 @@ for (const size of widths) {
     await open(page, baseURL, '/map', size)
     await page.getByRole('button', { name: '1 needs you' }).click()
     await covers(page, `${m14}/i281`)
-    await expect(card(page, `${m14}/i281`)).toContainText('Open page')
+    await expect(card(page, `${m14}/i281`).locator('[data-map-open]')).toBeVisible()
   })
 
   test(`Find leads to a card by its number@${size.width}`, async ({ page, baseURL }) => {
@@ -101,7 +101,7 @@ for (const size of widths) {
     await open(page, baseURL, '/map', size)
     await page.getByRole('link', { name: 'Show as a list' }).click()
     await expect(page.locator('[data-map-row]')).toHaveCount(map.cards.length)
-    await expect(page.locator(`[data-map-row="${m14}/i283"]`).getByRole('link')).toHaveAttribute('href', /issues\/283/)
+    await expect(page.locator(`[data-map-row="${m14}/i283"]`).getByRole('link').first()).toHaveAttribute('href', /issues\/283/)
     await expect(page.locator(`[data-map-row="${m14}/i281"]`).getByRole('link', { name: /Needs you/ })).toBeVisible()
     // From the list the panel opens beside it.
     await page.getByRole('button', { name: '1 needs you' }).click()
@@ -335,7 +335,7 @@ test('dragging from a button moves the map and does not follow it', async ({ pag
   await open(page, baseURL, `/map?at=${m14}`, desktop)
   await covers(page, m14)
   const before = await still(page, m14)
-  const button = (await card(page, m14).getByRole('link', { name: 'Open page' }).boundingBox())!
+  const button = (await card(page, m14).locator('[data-map-open]').boundingBox())!
   await page.mouse.move(button.x + 10, button.y + button.height / 2)
   await page.mouse.down()
   await page.mouse.move(button.x - 50, button.y + button.height / 2 + 40, { steps: 6 })
@@ -459,7 +459,7 @@ test('while one zooms, bars and words keep to their card, and it to its place', 
 
 // The first rest leaves a paper that just fits its room, the second a room that
 // is higher while no paper on the map gets another height.
-for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114, -114, -114, -100, -100, -100], [-10, -10]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
+for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114, -114, -114, -100, -100, -87], [-3]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
   test(`large text: at rest ${id} is as high as its paper, also when only its room grew`, async ({ page, baseURL }) => {
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
     await open(page, baseURL, '/map', { width: 1440, height: 900 })
@@ -534,14 +534,16 @@ for (const size of overviews) {
         await zoomOut(page, id, width)
         const seen = await page.locator('[data-map-canvas]').evaluate((canvas, idle) => {
           const probe = canvas.appendChild(document.createElement('i'))
-          probe.style.backgroundColor = 'var(--surface)'
-          const paper = getComputedStyle(probe).backgroundColor
+          const papers = ['run', 'needs', 'stuck', 'done', 'rest'].map((s) => {
+            probe.style.backgroundColor = `var(--map-${s}-paper)`
+            return getComputedStyle(probe).backgroundColor
+          })
           probe.remove()
           const all = [...canvas.querySelectorAll<HTMLElement>('article')].filter((c) => !['line', 'sheet'].includes(c.dataset.form!))
           const says = (c: Element) => !!c.textContent?.trim() || !!c.querySelector('[data-map-mark], [data-look], svg, .iconify, [class*="i-lucide"]')
           return {
             low: all.filter((c) => c.getBoundingClientRect().height < 15).length,
-            blocks: all.filter((c) => !says(c) && getComputedStyle(c).backgroundColor !== paper).map((c) => c.dataset.form),
+            blocks: all.filter((c) => !says(c) && !papers.includes(getComputedStyle(c).backgroundColor)).map((c) => c.dataset.form),
             // One at work without a sign, a circle above all.
             blank: all.filter((c) => !says(c) && c.dataset.state === 'running' && !(idle && ['project', 'lead'].includes(c.dataset.form!))).map((c) => c.dataset.form),
           }
@@ -776,7 +778,7 @@ for (const size of looks) {
       await card(page, last).locator('[data-map-link]').click()
       await expect.poll(() => at(page)).toBe(last)
       await covers(page, last)
-      await expect(card(page, last)).toContainText('Open page')
+      await expect(card(page, last).locator('[data-map-open]')).toBeVisible()
       expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true)
       await page.keyboard.press('Escape')
       await expect.poll(() => at(page)).toBe(m14)
@@ -1332,10 +1334,10 @@ test('on a phone a bar covers no part of a button: the milestone around an issue
   await open(page, baseURL, `/map?at=${m14}/i1365`, { width: 375, height: 812 }, busyMap(40))
   await covers(page, `${m14}/i1365`)
   await still(page, `${m14}/i1365`)
-  await expect(card(page, `${m14}/i1365`).getByRole('link', { name: 'Open page' })).toBeVisible()
-  await expect(card(page, m14).getByRole('link', { name: 'Open page' })).toHaveCount(0)
+  await expect(card(page, `${m14}/i1365`).locator('[data-map-open]')).toBeVisible()
+  await expect(card(page, m14).locator('[data-map-open]:visible')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(card(page, m14).getByRole('link', { name: 'Open page' })).toBeVisible()
+  await expect(card(page, m14).locator('[data-map-open]')).toBeVisible()
 })
 
 // The bar scrolls where its buttons do not fit.

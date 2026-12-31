@@ -392,11 +392,18 @@ for (const touch of [false, true])
             const need = card(page, cardID).locator('[data-map-need-button]')
             await expect(need).toHaveCount(needs?.includes(size.width) ? 1 : 0)
             if (needs) {
-              if (needs.includes(size.width)) await press(need)
-              else await press(card(page, cardID).locator('[data-map-link]'), { x: 12, y: 12 })
+              const inCard = needs.includes(size.width)
+              if (inCard) await press(need)
+              else {
+                // Its page has the button then.
+                await press(card(page, cardID).locator('[data-map-link]'), { x: 12, y: 12 })
+                await press(page.locator('[data-map-page] [data-map-need-button]'))
+              }
               await shows(page, cardID)
               await press(panel(page).getByRole('button', { name: 'Close', exact: true }))
               await expect(panel(page)).toHaveCount(0)
+              if (!inCard) await press(page.getByRole('button', { name: 'Back to the map' }))
+              await expect(page.locator('[data-map-page]')).toHaveCount(0)
               const after = (await still(page, cardID))!
               for (const k of ['x', 'width'] as const) expect(Math.abs(after[k] - before[k]), k).toBeLessThan(2)
             }

@@ -148,11 +148,12 @@ for (const [mode, vars] of Object.entries(modes)) {
     // The colours of each state, as the cards take them (stateLook in face.ts):
     // its text on its area, and its word on paper.
     for (const [mark, look] of Object.entries(stateLook)) {
-      const { fill, ink, word } = Object.fromEntries([...look.matchAll(/\[--(\w+):var\((--[\w-]+)\)\]/g)].map((m) => [m[1], m[2]]))
-      for (const [t, on] of [[ink, fill], [word, '--surface'], ['--text-2', '--map-ground']]) {
+      const { fill, ink, word, edge, paper } = Object.fromEntries([...look.matchAll(/\[--(\w+):var\((--[\w-]+)\)\]/g)].map((m) => [m[1], m[2]]))
+      for (const [t, on] of [[ink, fill], [word, '--surface'], [word, paper], ['--text', paper], ['--text-2', paper], ['--link', paper], ['--text-2', '--map-ground']]) {
         const r = contrast(color(vars, t), color(vars, on))
         assert.ok(r >= 4.5, `${mark}, ${t} on ${on}: ${r.toFixed(2)}:1`)
       }
+      if (edge !== '--border-strong') assert.ok(contrast(color(vars, edge), color(vars, paper)) >= 3, `${mark}, ${edge} on ${paper}`)
     }
   })
 

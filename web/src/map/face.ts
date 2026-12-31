@@ -67,21 +67,21 @@ export const unnamed = (room: Room) => room.w < 40 || room.h < room.line * 0.88
 
 // stateLook is the one table of the colours of a state
 // (docs/contributing/live-map-design.md, "States"): the area of a tile or a seal
-// (--fill), what stands on it (--ink), the edge of paper (--edge), and its word
-// and mark on paper (--word). An element with one of them, and what is in it,
-// takes its colours from these.
-const run = '[--fill:var(--map-run)] [--ink:var(--on-map-run)] [--edge:var(--map-run)] [--word:var(--tone-progress-fg)]'
-const rest = '[--fill:var(--surface-3)] [--ink:var(--text-2)] [--edge:var(--border-strong)] [--word:var(--text-2)]'
+// (--fill), what stands on it (--ink), the edge of paper (--edge), its word and
+// mark on paper (--word), and the light tint of that paper (--paper). An element
+// with one of them, and what is in it, takes its colours from these.
+const run = '[--fill:var(--map-run)] [--ink:var(--on-map-run)] [--edge:var(--map-run)] [--word:var(--tone-progress-fg)] [--paper:var(--map-run-paper)]'
+const rest = '[--fill:var(--surface-3)] [--ink:var(--text-2)] [--edge:var(--border-strong)] [--word:var(--text-2)] [--paper:var(--map-rest-paper)]'
 export const stateLook: Record<Mark, string> = {
-  needs: '[--fill:var(--accent-2)] [--ink:var(--on-accent-2)] [--edge:var(--map-needs)] [--word:var(--map-needs-fg)]',
-  fail: '[--fill:var(--map-stuck)] [--ink:var(--on-map-stuck)] [--edge:var(--map-stuck)] [--word:var(--tone-danger-fg)]',
+  needs: '[--fill:var(--accent-2)] [--ink:var(--on-accent-2)] [--edge:var(--map-needs)] [--word:var(--map-needs-fg)] [--paper:var(--map-needs-paper)]',
+  fail: '[--fill:var(--map-stuck)] [--ink:var(--on-map-stuck)] [--edge:var(--map-stuck)] [--word:var(--tone-danger-fg)] [--paper:var(--map-stuck-paper)]',
   run,
   slow: run,
-  done: '[--fill:var(--tone-success-bg)] [--ink:var(--tone-success-fg)] [--edge:var(--border-strong)] [--word:var(--tone-success-fg)]',
+  done: '[--fill:var(--tone-success-bg)] [--ink:var(--tone-success-fg)] [--edge:var(--border-strong)] [--word:var(--tone-success-fg)] [--paper:var(--map-done-paper)]',
   wait: rest,
   pause: rest,
   off: rest,
-  idle: '[--fill:var(--map-ground)] [--ink:var(--text-2)] [--edge:var(--border-strong)] [--word:var(--text-2)]',
+  idle: '[--fill:var(--map-ground)] [--ink:var(--text-2)] [--edge:var(--border-strong)] [--word:var(--text-2)] [--paper:var(--map-rest-paper)]',
 }
 
 // fitting is the first of some words, the longest first, that fits whole in px
@@ -173,6 +173,9 @@ export function hideCut(paper: HTMLElement) {
 // flyKey sends the camera to a card, also when the address names it already: a
 // second press on a button while the camera is on its way.
 export const flyKey = Symbol('fly') as InjectionKey<(id: string) => void>
+
+// pageKey is the card whose page a card opens (pages.ts), null without one.
+export const pageKey = Symbol('page') as InjectionKey<(card: MapCard) => string | null>
 
 // plainClick: with a key held a click opens a tab or a window, and this one
 // stays.

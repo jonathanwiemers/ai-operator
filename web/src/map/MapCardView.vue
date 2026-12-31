@@ -81,15 +81,15 @@ const round = computed(() => props.form === 'agent' || props.form === 'pipeline'
 const bare = computed(() => tile.value && ['project', 'lead'].includes(props.form) && unnamed(props.room))
 // tab: the tile of a project is a folder.
 const tab = computed(() => tile.value && !bare.value && ['project', 'lead'].includes(props.form))
-// A tile is filled with the colour of its state. What is read is paper, with that
-// colour at its edge: every card close up, and at every size a milestone, a plan
-// and a merge request. On a tile every text has the tile's own colour, also what
+// A tile is filled with the colour of its state. What is read is paper
+// with a tint of that colour, which is at its edge: every card close up, and at
+// every size a milestone, a plan and a merge request. On a tile every text has the tile's own colour, also what
 // is grey or coloured on paper.
 const look = computed(() => {
   if (sign.value || bare.value) return ''
   if (tile.value) return ['bg-(--fill) text-(--ink) [--word:var(--ink)]!', needs.value && '[--text-2:currentColor]', needs.value || mark.value === 'idle' ? 'border-(--edge)' : 'border-transparent']
   const planned = props.form === 'plan'
-  return ['bg-(--surface)', planned && 'border-dashed', planned && ['wait', 'idle', 'pause', 'off', 'done'].includes(mark.value) ? 'border-(--map-rest)' : 'border-(--edge)', props.form === 'sheet' && 'border-[1.5px]!', props.form === 'pipeline' && 'border-2!']
+  return ['bg-(--paper)', planned && 'border-dashed', planned && ['wait', 'idle', 'pause', 'off', 'done'].includes(mark.value) ? 'border-(--map-rest)' : 'border-(--edge)', props.form === 'sheet' && 'border-[1.5px]!', props.form === 'pipeline' && 'border-2!']
 })
 const corner = computed(() => (round.value ? 'rounded-full' : far.value || props.form === 'line' ? 'rounded-sm' : props.form === 'sheet' || close.value ? 'rounded-lg' : 'rounded-md'))
 </script>
