@@ -169,8 +169,10 @@ export function describe(c: MapCard, now: number): CardText {
 // waits for, and in any state those whose arrow found no way (lost).
 export function comesAfter(c: MapCard, text: CardText, lost: MapCard[]): string {
   const waits = waitsFor(c, text)
-  const listed = waits !== '' && !c.issueInfo?.hold
-  const more = lost.filter((b) => !listed || !c.issueInfo!.waitsFor!.includes(b.iid!)).map((b) => (b.kind === 'issue' ? `#${b.iid}` : b.title))
+  // Not every line of a waiting issue names them: it may wait for a limit first.
+  const listed = !c.issueInfo?.hold && waits.startsWith('After ')
+  const said: string[] = (listed && waits.match(/#\d+/g)) || []
+  const more = lost.filter((b) => b.kind !== 'issue' || !said.includes(`#${b.iid}`)).map((b) => (b.kind === 'issue' ? `#${b.iid}` : b.title))
   if (!more.length) return waits
   return listed ? `${waits}, ${more.join(', ')}` : [waits, `After ${more.join(', ')}`].filter(Boolean).join(', ')
 }
