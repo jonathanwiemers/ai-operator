@@ -75,14 +75,17 @@ function snake(ids: string[], { before }: Order, columns: number, at: Cells): Ce
     for (let r = from.length ? 0 : last; r <= rows; r++) {
       for (let c = 0; c < columns; c++) {
         if (taken.has(r * wide + c)) continue
-        // The next free cell, or the shortest arrows: to the right first, then
-        // to the left, then down, and up only when all else is far away.
-        let cost = r * 0.05 + (r === rows ? 0.4 : 0) + (from.length ? 0 : r * 10 + c)
+        // One that comes after none costs the same everywhere: it takes the next
+        // free cell.
+        let cost = 0
         for (const f of from) {
           const [pc, pr] = [f % wide, Math.floor(f / wide)]
           const far = Math.abs(c - pc) + Math.abs(r - pr)
-          cost += far * 2 - (r === pr ? (c > pc ? 0.3 : 0.1) : 0) + (r < pr ? 20 : 0)
-          // Something stands between them.
+          // Short arrows.
+          cost += far
+          // An arrow leads up only when there is no other cell.
+          if (r < pr) cost += 20
+          // Nothing stands between the two.
           for (let k = 1; k < far; k++) if ((r === pr && taken.has(r * wide + pc + k * Math.sign(c - pc))) || (c === pc && taken.has((pr + k * Math.sign(r - pr)) * wide + c))) cost += 1
         }
         if (cost < least) [best, least] = [r * wide + c, cost]

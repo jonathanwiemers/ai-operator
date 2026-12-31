@@ -27,6 +27,8 @@ export interface Face {
   current: boolean
   // connected are the cards it has lines to, on the closest step.
   connected: { word: string; cards: MapCard[] }[]
+  // of is the number of the issue of a merge request without a line to it.
+  of?: string
   // agent works on this issue.
   agent?: MapCard
   // bar and head are a milestone's: its issues, and the height of its text.
@@ -37,12 +39,12 @@ export interface Face {
   alone?: boolean
 }
 
-// closeUp: the card has room for its facts and its links. An issue in work, a
-// circle and a plan show them a step before the others, which are small beside
-// what one looks at.
+// closeUp: the card has room for its facts and its links. A circle, a
+// plan and a project show them a step before the others, and so does the card in
+// view: a tile keeps its colour beside it.
 export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
   ((f.form !== 'mark' && f.form !== 'track') || f.current) &&
-  f.step > (f.current || ['tile', 'tag', 'agent', 'plan', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
+  f.step > (f.current || ['agent', 'plan', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
 
 // lines is how many lines of text fit in a height that keeps some pixels for
 // other things.

@@ -6,7 +6,7 @@
 // new tab and Back work as everywhere.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { circleSize, clamp, fit, fitSheet, flight, onScreen, opens, readingWidth, rowReads, slid, stepOf, target, visible, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
-import { clearOf, linesOf } from '../map/lines'
+import { clearOf, linesOf, ownersOf } from '../map/lines'
 import { barOf, connections, type Segment } from '../map/describe'
 import { flyKey, hideCut, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
@@ -361,6 +361,9 @@ function move(dx: number, dy: number) {
 // without a pointer (detail 0), and then the panel gets the focus.
 function onOpen(card: MapCard, e: MouseEvent) {
   fly(card.id)
+  // What happens now in a milestone goes once its issue is close, and a click
+  // there is one on the issue.
+  if (idAt(e) !== card.id) focusOn(card.id)
   if (card.needs?.length) emit('act', card.id, e.detail ? '' : 'panel')
 }
 function onPress(e: MouseEvent) {
@@ -554,6 +557,11 @@ const marked = computed(() => {
 // They change with the map, not with the camera, so
 // that a card is drawn again only then.
 const bars = computed(() => new Map<string, Segment[]>([...props.layout.issues].map(([id, issues]) => [id, barOf(issues, props.now)])))
+const owners = computed(() => ownersOf(props.links, props.layout))
+const ownerOf = (id: string) => {
+  const issue = cardOf(owners.value.get(id) ?? '')
+  return issue && `#${issue.iid}`
+}
 const agents = computed(() => {
   const out = new Map<string, MapCard>()
   for (const l of props.links) {
@@ -665,7 +673,7 @@ function focusOn(id: string) {
 }
 
 const lines = computed(() => {
-  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away)
+  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away, looking.value)
   const up = shown.value.find((s) => s.id === lifted.value)
   return up ? clearOf(all, up.id, up.r) : all
 })
@@ -843,10 +851,11 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :now="now"
         :current="at === s.id"
         :small="s.small"
-        :connected="s.step === 4 || (s.step === 3 && s.placed.form === 'tile') ? connectedOf(s.id) : none"
+        :connected="s.step === 4 || (s.step === 3 && at === s.id) ? connectedOf(s.id) : none"
         :marked="marked.has(s.id)"
         :hot="hovered === s.id"
         :agent="agents.get(s.id)"
+        :of="ownerOf(s.id)"
         :bar="bars.get(s.id)"
         :head="holding.has(s.id) ? layout.head : undefined"
         :merged="mergedIn(s.id)"

@@ -3,7 +3,7 @@
 // project, a milestone, an issue or an agent has the words and colours of the
 // other pages (workState.ts, projectState.ts).
 // Titles and reasons are untrusted text: the components print them as text.
-import type { MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, StateRun } from '../generated/views'
+import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, StateRun } from '../generated/views'
 import { ciLabel, clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
 import { inboxReason } from '../inboxRoute.ts'
 import { milestoneLine, rowWork, stateLine } from '../projectState.ts'
@@ -164,6 +164,19 @@ export function describe(c: MapCard, now: number): CardText {
   }
   return out
 }
+
+// waitsFor is what an issue that has not begun waits for, all of it, also what
+// has no arrow, or why it is held.
+export function waitsFor(c: MapCard, text: CardText): string {
+  const i = c.issueInfo
+  if (!i || c.state === 'done' || c.needs?.length) return ''
+  if (i.hold) return `Held: ${i.hold}`
+  return i.waitsFor?.length && c.state === 'waiting' ? text.line : ''
+}
+
+// asksFor is what a card needs from its owner, in a line below its title: not
+// the title again, which many a need has as its own.
+export const asksFor = (n: InboxItem, c: MapCard): string => (n.title && n.title !== c.title ? n.title : inboxReason(n))
 
 // runOf is an agent's run at now: a command turns slow by the time alone,
 // between two messages.

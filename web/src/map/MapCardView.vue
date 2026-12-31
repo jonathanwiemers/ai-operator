@@ -11,7 +11,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, type Component } from 'vue'
 import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
-import { describe, markOf, type Mark, type Segment } from './describe'
+import { describe, markOf, waitsFor, type Mark, type Segment } from './describe'
 import { closeUp, plainClick, unnamed, type Room } from './face'
 import MapAgent from './MapAgent.vue'
 import MapIssue from './MapIssue.vue'
@@ -39,6 +39,7 @@ const props = defineProps<{
   marked: boolean
   hot: boolean
   connected: { word: string; cards: MapCard[] }[]
+  of?: string
   agent?: MapCard
   bar?: Segment[]
   head?: number
@@ -56,7 +57,10 @@ function onClick(e: MouseEvent) {
 const text = computed(() => describe(props.card, props.now))
 // needs: it needs you, by an item on this card or, for a project, on any in it.
 const needs = computed(() => text.value.tone === 'warning')
-const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${text.value.word}`)
+// waits is what an issue waits for, or why it is held: not every tile has room
+// to say so.
+const waits = computed(() => waitsFor(props.card, text.value))
+const label = computed(() => `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[text.value.word !== 'Held' && text.value.word, waits.value].filter(Boolean).join(', ')}`)
 const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
 
 const faces: Record<Form, Component> = { project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
@@ -112,9 +116,9 @@ const corner = computed(() => (round.value ? 'rounded-full' : far.value || props
     <span v-if="edge" class="absolute inset-y-0 left-0 w-[2.5px]" :class="edge" />
     <MapMark v-if="tiny && mark !== 'wait'" :mark="mark" class="absolute inset-0 m-auto aspect-square h-[80%]! w-auto!" :class="markColour[mark]" />
     <UIcon v-else-if="far && room.h >= 15" :name="needs ? 'i-lucide-hand' : text.icon" class="absolute inset-0 m-auto size-[min(1.25rem,60%)]" />
-    <component :is="faces[form]" v-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :agent="agent" :bar="bar" :head="head" :alone="alone" />
+    <component :is="faces[form]" v-if="!far" :card="card" :text="text" :form="form" :step="step" :room="room" :now="now" :current="current" :connected="connected" :of="of" :agent="agent" :bar="bar" :head="head" :alone="alone" />
     <MapMerged v-if="merged" :cards="merged.merged" :area="merged.area" />
-    <MapNow v-if="work" v-bind="work" :now="now" />
+    <MapNow v-if="work" v-bind="work" :now="now" @open="(card, e) => emit('open', card, e)" />
   </article>
   <!-- A card that needs an owner lies in this one, which does not say so itself. -->
   <span v-if="marked && !needs" class="pointer-events-none absolute -top-1 -right-1 z-3 size-2.5 rounded-full border-2 border-(--map-ground) bg-(--map-needs)" data-map-marked aria-hidden="true" />

@@ -172,10 +172,10 @@ const shapes: { wide: Shape; tall: Shape } = {
     sheet: { w: sheetWidth, h: 880, bare: 250 },
     beside: { x: 0, y: 40, w: sheetWidth, h: 152 },
     // Room for two lines of the title.
-    head: 160, track: 88, pad: 14, side: 48, gap: [26, 30], line: 52.5, tile: [52.5, 104], low: 60, tag: 62, tagGap: 36, tagNext: 24,
+    head: 160, track: 104, pad: 14, side: 48, gap: [26, 30], line: 52.5, tile: [52.5, 104], low: 60, tag: 62, tagGap: 36, tagNext: 24,
     project: { w: 240, h: 84 },
     rest: { w: 200, h: 48, gap: 10 },
-    run: { w: 376, h: 116, gap: 26, merge: [156, 74], at: { agent: [0, 0], merge: [142, 21], pipeline: [324, 32] } },
+    run: { w: 376, h: 116, gap: 26, merge: [156, 80], at: { agent: [0, 0], merge: [142, 18], pipeline: [324, 32] } },
   },
 }
 const headOf = (s: Shape) => s.head / s.sheet.w
@@ -374,7 +374,17 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
       const target = to.get(p.id) ?? p.id
       if (![...rows.values()].some((r) => r.some((c) => c.id === target)) && !rows.has(target)) rows.set(target, [])
     }
-    return { rows, pipelines, to, ys: slots(`beside ${m.id}`, [...rows.keys()]) }
+    const ys = slots(`beside ${m.id}`, [...rows.keys()])
+    // Side by side below a tall one they stand as their issues do, from left to
+    // right, but while one looks at a card in it.
+    if (tall && ys.size > 1 && held?.id !== m.id) {
+      const left = (id: string) => seatsIn(m)?.at.get(own.find((c) => c.id === id)!)?.box
+      const places = [...ys.values()].sort((a, b) => a - b)
+      const sorted = [...ys].sort(([a, i], [b, j]) => (left(a)?.x ?? 1e6) - (left(b)?.x ?? 1e6) || (left(a)?.y ?? 0) - (left(b)?.y ?? 0) || i - j)
+      sorted.forEach(([id], i) => ys.set(id, places[i]!))
+      memory.slots[`beside ${m.id}`] = Object.fromEntries(ys)
+    }
+    return { rows, pipelines, to, ys }
   }
 
   // seated are the places in a milestone, null for one without issues. A held
@@ -384,7 +394,9 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     const had = seated.get(m.id)
     if (had !== undefined) return had
     const inner = holdsCards(m) ? children(m.id).filter((c) => !beside(c)) : []
-    const rows = ['tiles', 'before', 'after', 'track'].map((r) => `${r} ${m.id}`)
+    const rows = ['tiles', 'order', 'before', 'after', 'track'].map((r) => `${r} ${m.id}`)
+    // Each time the page opens the cells follow the order of the plan.
+    if (opening) for (const r of rows) delete memory.slots[r]
     const was = held?.id === m.id && held.was.tall === tall ? held.was.placed.get(m.id) : undefined
     let out: Seats | null = null
     if (!inner.length) return (seated.set(m.id, null), null)
@@ -412,13 +424,23 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
       out = { h: was.box.h / k, at, stand: { ...stand, row: scaled(stand.row), merged: mine.filter((c) => c.state === 'done' && at.has(c)), now: running && at.has(running) ? running : undefined } }
     } else {
       const tiles = (ids: string[], branches: boolean) => {
-        used.add(rows[0]!)
-        const had = memory.slots[rows[0]!] ?? {}
-        // Not fewer columns than they had: all would get another width.
-        const columns = tall ? 2 : Math.min(wide, Math.max(2, ids.length, ...ids.map((id) => ((had[id] ?? 0) % wide) + 1)))
+        used.add(rows[0]!).add(rows[1]!)
+        // The cells stay while those that have one keep their order, and what is
+        // new comes after them. Else all are chosen anew.
+        const [was, now] = [memory.slots[rows[1]!] ?? {}, ids.filter((id) => memory.slots[rows[0]!]?.[id] !== undefined)]
+        const sorted = now.every((id, i) => !i || was[now[i - 1]!]! < was[id]!) && now.every((id, i) => id === ids[i])
+        const had = (sorted && memory.slots[rows[0]!]) || {}
+        memory.slots[rows[1]!] = Object.fromEntries(ids.map((id, i) => [id, i]))
+        const across = (at: Iterable<number>) => Math.max(2, ...[...at].map((v) => (v % wide) + 1))
+        const kept = ids.flatMap((id) => had[id] ?? [])
+        const most = Math.min(wide, ids.length)
+        // Those with a place keep the columns they fill, so none gets another
+        // width; only few, or none, take as many as there is room for.
+        const columns = tall ? 2 : Math.max(across(kept), kept.length > 3 ? 0 : most)
         const all = cellsOf(ids, order, columns, tall, had, branches)
         memory.slots[rows[0]!] = Object.fromEntries(all)
-        return { cells: all, columns }
+        // A column that nothing stands in gives its room to the others.
+        return { cells: all, columns: tall ? 2 : across(all.values()) }
       }
       out = seats(releases, order, tags, tiles, (row, list) => slots(`${row} ${m.id}`, list.map((c) => c.id), row === 'track' ? 0 : 0.5), shape, tall)
     }
@@ -507,7 +529,10 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     const high = fill(m, box)
     const { rows, ys, pipelines, to } = runs.get(m.id)!
     const area = shape.beside
-    const { w, h, gap, merge, at } = shape.run
+    const { h, gap, merge, at } = shape.run
+    // Without an agent a merge request below has its place, and is larger.
+    const less = tall && ![...rows.values()].flat().some((c) => c.kind === 'agent') ? at.merge[0] : 0
+    const w = shape.run.w - less
     const n = Math.max(1, extent(ys))
     let [columns, k] = [1, 0]
     for (let c = 1; c <= n; c++) {
@@ -521,7 +546,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
       // that stands there, and the others left of it. The rows stay in order: the
       // lines of two merge requests side by side do not cross.
       const run = w
-      const set = (c: MapCard, [ax, ay]: [number, number], w: number, h: number) => put(c, { x: x + (tall ? run - ax - w : ax) * k, y: y + ay * k, w: w * k, h: h * k })
+      const set = (c: MapCard, [ax, ay]: [number, number], w: number, h: number) => put(c, { x: x + (tall ? run + less - ax - w : ax) * k, y: y + ay * k, w: w * k, h: h * k })
       const y = box.y + (tall ? high : 0) + area.y + Math.floor(i / columns) * (h + gap) * k
       for (const c of row) {
         if (c.kind === 'agent') set(c, at.agent, 116, 116)
@@ -560,18 +585,20 @@ function seats(releases: MapCard[], order: Order, tags: Map<string, MapCard[]>, 
   const at = new Map<MapCard, Seat>()
   const { issues, before } = order
   const done = (c: MapCard) => c.state === 'done'
-  const merged = issues.filter((c) => done(c) && c.kind === 'issue')
+  // own are the issues alone, without the releases that come after none.
+  const own = issues.filter((c) => c.kind === 'issue')
+  const merged = own.filter(done)
   // long: too many for a tile each.
-  const long = issues.length > many
+  const long = own.length > many
   const tracked = tall && long
   const tagsOf = (c: MapCard) => (tracked ? [] : (tags.get(c.id) ?? []))
   const formOf = (c: MapCard, form: Form): Form => (c.kind === 'release' ? 'tag' : form)
   const tiled = new Set(issues)
   if (long) {
     tiled.clear()
-    for (const c of issues) if (inWork(c)) tiled.add(c)
+    for (const c of own) if (inWork(c)) tiled.add(c)
     const ready = new Set([...merged, ...tiled].map((c) => c.id))
-    const open = issues.filter((c) => !done(c) && !tiled.has(c))
+    const open = own.filter((c) => !done(c) && !tiled.has(c))
     // Those that wait for no other one first, and one of them at least.
     const next = [...open.filter((c) => before.get(c.id)!.every((b) => ready.has(b))), ...(tall ? [] : open)]
     const most = Math.max(tiled.size + 1, tall ? soon.tall : soon.wide)
@@ -643,14 +670,14 @@ function seats(releases: MapCard[], order: Order, tags: Map<string, MapCard[]>, 
   if (tracked) {
     const att = slots('track', releases)
     const n = Math.max(3, extent(att))
-    for (const c of releases) at.set(c, { box: { x: s.pad + (att.get(c.id)! * w) / n, y: h - foot + 8, w: w / n, h: foot - 12 }, form: 'track' })
+    for (const c of releases) at.set(c, { box: { x: s.pad + (att.get(c.id)! * w) / n, y: h - foot + 24, w: w / n, h: foot - 28 }, form: 'track' })
   }
 
   // The merged ones come and go together. So does all the rest, but on a phone,
   // where what is open is higher: it shows as soon as one can read it, if a
   // summary has room in rows of merged ones alone. strip is most of those.
   let strip = { y: top, h: listed || y - top }
-  let own = listed > 0
+  let alone = listed > 0
   if (tall && !listed) {
     let best = 0
     for (let i = 0, from = 0; i < rows; i++) {
@@ -658,13 +685,13 @@ function seats(releases: MapCard[], order: Order, tags: Map<string, MapCard[]>, 
       else if (tops[i]! + s.tile[0] - tops[from]! > best) {
         best = tops[i]! + s.tile[0] - tops[from]!
         strip = { y: tops[from]!, h: best }
-        own = true
+        alone = true
       }
     }
   }
   const boxes = (form: Form, only = (_: MapCard) => true) => [...at].filter(([c, seat]) => seat.form === form && only(c)).map(([, seat]) => seat.box)
-  const [line, tile] = [lowestOf(boxes('line')), lowestOf(boxes('tile', (c) => !own || done(c)))]
-  for (const [c, seat] of at) seat.reads = seat.form === 'track' ? undefined : cells.has(c.id) ? (own && !done(c) ? seat.box : tile) : line
+  const [line, tile] = [lowestOf(boxes('line')), lowestOf(boxes('tile', (c) => !alone || done(c)))]
+  for (const [c, seat] of at) seat.reads = seat.form === 'track' ? undefined : cells.has(c.id) ? (alone && !done(c) ? seat.box : tile) : line
   // A release goes with its issue. One beside it stands clear of the summary, so
   // its diamond always shows.
   for (const row of by) for (const c of row) for (const r of tagsOf(c)) at.get(r)!.reads = beside(row) ? undefined : at.get(c)!.reads

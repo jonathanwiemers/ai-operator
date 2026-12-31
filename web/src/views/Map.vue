@@ -19,7 +19,7 @@ import MapHealth from '../map/MapHealth.vue'
 import MapList from '../map/MapList.vue'
 import { nearest, needing } from '../map/mapStore'
 import { newPanelState, type Focus, type Opened } from '../map/panelState'
-import { emptyLayout, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
+import { emptyLayout, holdsCards, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
 import { useMap } from '../map/useMap'
 import { textEntry } from '../textEntry'
 import MapCanvas from '../ui/MapCanvas.vue'
@@ -89,11 +89,13 @@ function lay(held: Held | null = null) {
   }
 }
 const canvas = useTemplateRef<InstanceType<typeof MapCanvas>>('canvas')
-// While a card in a milestone is in view, all places in that milestone stay;
-// the new ones come when the reader leaves it.
+// While a card in a milestone is in view, or one writes beside the milestone,
+// all places in it stay; the new ones come after that.
+// writes: one writes in the panel.
+const writes = ref(false)
 const held = computed(() => {
-  const id = canvas.value?.looking()
-  return (id && layout.value.placed.get(id)?.inside) || null
+  const p = layout.value.placed.get(canvas.value?.looking() ?? '')
+  return p?.inside ?? (p && writes.value && holdsCards(p.card) ? p.card.id : null)
 })
 const heldNow = () => (held.value ? { id: held.value, was: layout.value } : null)
 watch([map, held], () => lay(heldNow()))
@@ -198,11 +200,9 @@ const onWide = () => (isWide.value = wide.matches)
 const panel = ref(false)
 const panelUsed = ref(false)
 const opened = shallowRef<Opened>({ id: null, focus: '' })
-// state outlives the panel's body; inPanel is the card it shows. writes: one
-// writes there.
+// state outlives the panel's body; inPanel is the card it shows.
 const state = newPanelState()
 const inPanel = state.shown
-const writes = ref(false)
 const column = computed(() => panel.value && isWide.value)
 watch(column, () => fitRows())
 const sheet = computed({
