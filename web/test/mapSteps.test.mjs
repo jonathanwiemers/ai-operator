@@ -78,6 +78,9 @@ test('its own release and its pipeline are said in words', () => {
   assert.equal(s.release.line, 'With the release right after it')
   const ci = (work, state) => steps({ card: card('running', { work }), task: task({ ci: { state } }) }).ci.line
   assert.equal(ci(wait('ci'), 'Fixing'), 'For 8m · Fixing')
+  const pushed = (sha) => steps({ card: card('running', { work: wait('ci') }), task: task({ run: { pushedSHA: 'new' }, ci: { sha, state: 'Failed' } }) }).ci.line
+  assert.equal(pushed('old'), 'The pipeline runs for 8m')
+  assert.equal(pushed('new'), 'For 8m · Failed')
   // The result there is of the pipeline before.
   assert.equal(ci(run('14 start pipeline'), 'Failed'), 'For 8m · starting CI')
 })

@@ -27,7 +27,8 @@ const tasks = computed(() => new Map(data.value?.tasks.map((t) => [t.issue?.iid,
 const plans = computed(() => new Map(data.value?.spec.status.plan?.map((p) => [p.iid, p.brief])))
 const goal = (iid = 0) => tasks.value.get(iid)?.status.run?.brief?.goal ?? plans.value.get(iid)?.goal
 
-const version = (c: MapCard) => rows.value.get(c.iid!)?.version ?? versionOf(releaseOf(c.iid!, data.value?.releases ?? [], [...rows.value.keys()], c.issueInfo?.mergedAt))
+const mergedAt = (iid: number) => issues.value.find((c) => c.iid === iid)?.issueInfo?.mergedAt
+const version = (c: MapCard) => rows.value.get(c.iid!)?.version ?? versionOf(releaseOf(c.iid!, data.value?.releases ?? [], [...rows.value.keys()], mergedAt))
 
 const shown = ref(10)
 const row = (card: MapCard) => ({ card, text: describe(card, props.now) })

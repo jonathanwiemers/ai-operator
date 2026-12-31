@@ -45,12 +45,26 @@ test('the release of an issue: the one that has it, else the next one behind it'
   const soon = { id: 2, state: 'Planned', issues: [], afterIssue: 3 }
   const late = { id: 3, state: 'Planned', issues: [], afterIssue: 4 }
   const all = [late, { id: 4, state: 'Dropped', afterIssue: 2 }, soon, out]
-  assert.deepEqual(order.map((iid) => releaseOf(iid, all, order)?.id), [1, 2, 2, 3])
-  assert.equal(releaseOf(1, [], order), undefined)
-  // Another tag had it already: that one names no issue.
-  const had = { id: 5, state: 'AlreadyReleased', issues: [], afterIssue: 2, version: '2026.12.573', endedAt: '2026-12-31T13:00:00Z' }
-  const of = (at) => releaseOf(1, [had, late], order, at)
-  assert.equal(versionOf(of('2026-12-31T12:00:00Z')), '2026.12.573')
-  assert.equal(versionOf(of('2026-12-31T14:00:00Z')), undefined)
-  assert.equal(of(undefined).id, 3)
+  assert.deepEqual(order.map((iid) => releaseOf(iid, all, order, () => undefined)?.id), [1, 2, 2, 3])
+  assert.equal(releaseOf(1, [], order, () => undefined), undefined)
+})
+
+test('a release that was out before its turn has only what was merged before it', () => {
+  const order = [1, 2, 3, 4]
+  const had = { id: 5, state: 'AlreadyReleased', issues: [], afterIssue: 3, version: 'V', endedAt: '2026-12-31T20:00:00Z' }
+  const next = { id: 6, state: 'Planned', issues: [], afterIssue: 4 }
+  const failed = { id: 7, state: 'Failed', issues: [], afterIssue: 1 }
+  const at = (times) => (iid) => times[iid] && `2026-12-31T${times[iid]}:00Z`
+  const id = (iid, times, all = [had, next]) => releaseOf(iid, all, order, at(times))?.id
+  assert.equal(id(3, { 3: '12:00' }), 5)
+  assert.equal(id(1, { 1: '11:00', 3: '12:00' }), 5)
+  // Merged after it, though before anybody saw the tag.
+  assert.equal(id(2, { 2: '13:00', 3: '12:00' }), 6)
+  // Behind it in the order, and merged before it.
+  assert.equal(id(4, { 4: '11:00', 3: '12:00' }), 5)
+  assert.equal(id(1, { 1: '11:00', 3: '12:00' }, [failed, had, next]), 5)
+  // Without the times nobody knows.
+  assert.equal(id(1, { 1: '11:00' }), 6)
+  assert.equal(versionOf(had), 'V')
+  assert.equal(versionOf(next), undefined)
 })

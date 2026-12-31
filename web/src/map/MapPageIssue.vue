@@ -40,7 +40,8 @@ const task = useResource(
 // The milestone's answer has the task too, without what only its own page needs.
 const stored = computed(() => task.data.value?.task ?? milestone.data.value?.tasks.find((t) => t.issue?.iid === props.card.iid && t.type === 'Implement'))
 const run = computed(() => stored.value?.status.run)
-const release = computed(() => releaseOf(props.card.iid!, milestone.data.value?.releases ?? [], (milestone.data.value?.issues ?? []).map((i) => i.iid), props.card.issueInfo?.mergedAt))
+const mergedAt = (iid: number) => props.cards.find((c) => c.kind === 'issue' && c.iid === iid && c.parent === props.card.parent)?.issueInfo?.mergedAt
+const release = computed(() => releaseOf(props.card.iid!, milestone.data.value?.releases ?? [], (milestone.data.value?.issues ?? []).map((i) => i.iid), mergedAt))
 const mr = computed(() => {
   const iid = props.card.issueInfo?.mergeRequestIID ?? row.value?.mergeRequestIID ?? run.value?.mergeRequestIID
   return iid ? { iid, url: safeURL(row.value?.mergeRequestURL ?? run.value?.mergeRequestURL) } : null

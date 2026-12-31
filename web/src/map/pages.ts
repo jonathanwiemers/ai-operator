@@ -69,15 +69,20 @@ export function groupsOf(issues: MapCard[]): Groups {
 const isOut = (r: Pick<ReleaseView, 'state'>) => r.state === 'Released' || r.state === 'AlreadyReleased'
 const isOpen = (r: Pick<ReleaseView, 'state'>) => !isOut(r) && !['NotNeeded', 'NotApplicable', 'Dropped'].includes(r.state)
 
-// releaseOf is the release an issue goes out with: the one that names it, else
-// the first that is still to come and runs after it or after one behind it. One that
-// was out already when its turn came names no issue: it has those merged by then.
-export function releaseOf(iid: number, releases: ReleaseView[], order: number[], mergedAt?: string): ReleaseView | undefined {
+// releaseOf is the release an issue goes out with: the one that names it, else one
+// that had it already, else the first that is still to come and runs after it or
+// after one behind it. One that was out before its turn names no issue: it has the
+// merge of the issue it runs after, and what was merged before that. mergedAt says
+// when an issue was merged.
+export function releaseOf(iid: number, releases: ReleaseView[], order: number[], mergedAt: (iid: number) => string | undefined): ReleaseView | undefined {
   const named = releases.find((r) => r.issues?.includes(iid) && (isOut(r) || isOpen(r)))
   if (named) return named
+  const time = (n: number) => Date.parse(mergedAt(n) ?? '')
+  const inTime = (rs: ReleaseView[]) => rs.sort((a, b) => order.indexOf(a.afterIssue!) - order.indexOf(b.afterIssue!))[0]
+  const had = inTime(releases.filter((r) => r.state === 'AlreadyReleased' && !r.issues?.length && r.afterIssue && time(iid) <= time(r.afterIssue)))
+  if (had) return had
   const at = order.indexOf(iid)
-  const has = (r: ReleaseView) => r.state === 'AlreadyReleased' && !r.issues?.length && !!mergedAt && !!r.endedAt && Date.parse(mergedAt) <= Date.parse(r.endedAt)
-  return releases.filter((r) => (isOpen(r) || has(r)) && r.afterIssue && order.indexOf(r.afterIssue) >= at).sort((a, b) => order.indexOf(a.afterIssue!) - order.indexOf(b.afterIssue!))[0]
+  return inTime(releases.filter((r) => isOpen(r) && r.afterIssue && order.indexOf(r.afterIssue) >= at))
 }
 // versionOf is the version an issue is in, once it is out.
 export const versionOf = (r?: ReleaseView) => (r && isOut(r) ? r.version : undefined)

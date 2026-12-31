@@ -129,7 +129,9 @@ export function stepsOf(f: StepFacts): IssueStep[] {
   const i = card.issueInfo
   const at = stepAt(f)
   const run = task?.status.run
-  const ci = task?.status.ci
+  // last may still be the pipeline of an older push.
+  const last = task?.status.ci
+  const ci = last && (!run?.pushedSHA || run.pushedSHA === last.sha) ? last : undefined
   const rounds = roundsOf(run?.reviewRounds)
   const work = i?.work && shownState(i.work, now)
   // What it does or waits for stands at the step it is at.
@@ -152,7 +154,7 @@ export function stepsOf(f: StepFacts): IssueStep[] {
       if (at === null && card.state === 'done') return { ...step, state: 'none', line: '' }
       if (key === 'release' && !f.version && !f.release && !f.releasesKnown) return { ...step, state: 'unknown', line: 'Not known' }
       // A later run goes through them again.
-      const before = key === 'review' && rounds.length ? `${count(rounds.length, 'round')} so far` : key === 'ci' && ci && ci.state !== 'None' ? `The last one: ${ciLabel[ci.state].toLowerCase()}` : ''
+      const before = key === 'review' && rounds.length ? `${count(rounds.length, 'round')} so far` : key === 'ci' && last && last.state !== 'None' ? `The last one: ${ciLabel[last.state].toLowerCase()}` : ''
       const line = key === 'write' ? waits(card) : key === 'release' || (key === 'merge' && at !== null) ? said[key] : before
       return { ...step, state: key === 'release' && !f.release && f.releasesKnown ? 'none' : 'next', line }
     }
