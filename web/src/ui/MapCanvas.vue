@@ -852,7 +852,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card
         :now="now"
         :current="at === s.id"
         :small="s.small"
-        :connected="s.step === 4 || (s.step === 3 && at === s.id) ? connectedOf(s.id) : none"
+        :connected="s.step === 4 || (s.step === 3 && (at === s.id || s.room.whole)) ? connectedOf(s.id) : none"
         :marked="marked.has(s.id)"
         :hot="hovered === s.id"
         :agent="agents.get(s.id)"

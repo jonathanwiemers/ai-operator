@@ -41,10 +41,11 @@ export interface Face {
 
 // closeUp: the card has room for its facts and its links. A circle, a
 // plan and a project show them a step before the others, and so does the card in
-// view: a tile keeps its colour beside it.
+// view: a tile keeps its colour beside it. That one is known by its room before
+// the address names it.
 export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
-  ((f.form !== 'mark' && f.form !== 'track') || f.current) &&
-  f.step > (f.current || ['agent', 'plan', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
+  ((f.form !== 'mark' && f.form !== 'track') || f.current || f.room.whole) &&
+  f.step > (f.current || f.room.whole || ['agent', 'plan', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
 
 // lines is how many lines of text fit in a height that keeps some pixels for
 // other things.
