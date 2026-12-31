@@ -294,9 +294,10 @@ The chart and the cluster repository do not change.
 | 2A1b. Text that uses the tile's room | [!1264](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1264) | released, 2026.12.105 |
 | 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | released, 2026.12.106 |
 | 2A2a. The stored facts for the cards | with this change | in review |
-| 2A2b. What the cards say of them | after 2A2a, in the new design | planned |
-| 2B. Plan on the map, live transcript | after 2A2b is released | planned |
-| 2C. CI jobs as circles | after 2B is released | planned |
+| L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
+| L3. CI jobs, in place of 2C | milestone "Desk: the live map shows every CI job" | planned |
+| L2. The large card | milestone "Desk: an issue at work is one large card on the live map" | planned |
+| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work" | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
 Release 1 is one merge request: the stream is no use without the page.
@@ -685,8 +686,7 @@ one by one before the go-ahead.
     they open the panel beside it, so nothing can be answered twice and a draft
     is kept as before.
 
-**Releases.** One merge request each, in this order. Each is finished before the
-next one is merged.
+**Releases.** Each is finished before the next one is merged.
 
 | | Release | Why it stands alone |
 |---|---|---|
@@ -698,9 +698,10 @@ next one is merged.
 L1 comes first since it answers what bothered the owner, and since the facts of
 2A2a have room there. The visible part of 2A2 is L1 and L2.
 
-L1 is built by hand. L2, L3 and L4 become milestones that ai-operator builds, one
-each, created once L1 is released (owner, 2026-12-31). This section is what they
-start from.
+L1 is built by hand. L3, L2 and L4 become milestones that ai-operator builds, one
+each and in this order, created once L1 is released (owner, 2026-12-31). L3 comes
+before L2, so that the large card has the ring of the jobs from its first day. This
+section is what they start from.
 
 #### L1. Pages at the end of the zoom
 
@@ -1179,3 +1180,6 @@ fields, and [Security](../concepts/security.md).
   opens beside a page.
 - 2026-12-31: "ok implement and release it. then go ahead and create the
   ai-operator milestones" (owner): L1 by hand, the rest as milestones.
+- 2026-12-31: The review of L1 found 12 points, two of them on a phone: a pinch over
+  an issue opened its milestone's page, and a page opened from the list was as high
+  as the list. All fixed, with tests.
