@@ -64,6 +64,19 @@ invocation to request a fresh token through the broker's rate-limited
 rejection endpoint. Pod credentials are not renewed in place: with the default
 24-hour TTL, recreate pods before that bound.
 
+## Headless approvals
+
+One-shot Vibe cannot ask an interactive user for permission. Vibe 3.2.10
+therefore automatically denies approval prompts; `accept-edits` still prompts
+for shell commands and can stall an implementer run. For a non-read-only call
+with no explicit approval policy, ai-operator passes `auto-approve` so the
+headless run can execute the commands it needs. Read-only calls retain `ask`,
+and an explicitly supplied policy is preserved.
+
+Auto-approval applies only inside the ephemeral agent container and its
+existing network and filesystem restrictions. It does not expose the broker's
+refresh token, signing keys, runner credentials, or another pod.
+
 ## Recovery and reauthentication
 
 Routine ID-token expiry and refresh-token rotation need no user action. If

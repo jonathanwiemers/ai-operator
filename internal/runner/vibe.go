@@ -287,7 +287,10 @@ func (c *VibeCLI) vibeArgs(inv Invocation, promptPath, systemPath, exportDir str
 		if inv.ReadOnly {
 			policy = "ask"
 		} else {
-			policy = "accept-edits"
+			// Headless Vibe automatically denies approval prompts. accept-edits
+			// still prompts for shell commands, so non-read-only one-shot calls
+			// need auto-approve to make progress without an interactive user.
+			policy = "auto-approve"
 		}
 	}
 	args = append(args, "--approval-policy", policy)

@@ -92,7 +92,7 @@ func TestVibeCLIRunsProgrammaticModeAndMapsExport(t *testing.T) {
 	for _, want := range []string{
 		"--prompt-file", "--system-prompt-file", "--output-dir", "--session-id", testVibeSession,
 		"--model", "large", "--thinking", "high", "--max-price", "2.50", "--max-tokens", "1000",
-		"--max-turns", "4", "--time-limit", "30", "--approval-policy", "accept-edits",
+		"--max-turns", "4", "--time-limit", "30", "--approval-policy", "auto-approve",
 		"--enabled-tools", "Read", "--enabled-tools", "Grep", "--disabled-tools", "Bash",
 	} {
 		if !strings.Contains(string(args), want) {
@@ -209,6 +209,29 @@ func TestVibeEnvironmentKeepsHelperStateInPrivateHome(t *testing.T) {
 	want := filepath.Join(home, ".ai-operator", "oidc-token.sha256")
 	if got := envValue(env, "AI_OIDC_HELPER_STATE"); got != want {
 		t.Fatalf("helper state = %q, want %q", got, want)
+	}
+}
+
+func TestVibeCLIHeadlessApprovalPolicyDefaults(t *testing.T) {
+	cli := &VibeCLI{}
+	for _, tc := range []struct {
+		name string
+		inv  Invocation
+		want string
+	}{
+		{name: "non-read-only default", inv: Invocation{}, want: "auto-approve"},
+		{name: "read-only default", inv: Invocation{ReadOnly: true}, want: "ask"},
+		{name: "explicit policy", inv: Invocation{ApprovalPolicy: "accept-edits"}, want: "accept-edits"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args, err := cli.vibeArgs(tc.inv, "prompt", "", "export")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(args, " "); !strings.Contains(got, "--approval-policy "+tc.want) {
+				t.Fatalf("argv = %s, want approval policy %q", got, tc.want)
+			}
+		})
 	}
 }
 
