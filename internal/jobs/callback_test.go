@@ -125,9 +125,19 @@ func TestCallbackFailedAttempts(t *testing.T) {
 	if ct.http.Timeout != 10*time.Second {
 		t.Errorf("timeout %v", ct.http.Timeout)
 	}
-	ct.http.Timeout = 500 * time.Millisecond // covers the TLS handshake on a busy runner
 	ct.answer = func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
-	ct.send(t, "the app did not answer in time", 1)
+	// The timeout covers the TLS handshake too, which takes long on a busy
+	// runner: it grows until the request reaches the app.
+	before := ct.requests()
+	for d := 500 * time.Millisecond; ct.requests() == before && d < time.Minute; d *= 2 {
+		ct.http.Timeout = d
+		if err := ct.Send(t.Context(), ct.job, time.Unix(1798114500, 0)); err == nil || err.Error() != "the app did not answer in time" {
+			t.Fatalf("error %v after %v, want a timeout", err, d)
+		}
+	}
+	if ct.requests() == before {
+		t.Error("no request reached the app")
+	}
 
 	ct.http = NewCallbacks(ct.registry, ct.secrets, &http.Client{}).http // does not trust the test server
 	ct.send(t, "the certificate of the app is not valid", 0)

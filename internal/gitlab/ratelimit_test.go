@@ -24,7 +24,10 @@ func limitServer(t *testing.T, remaining int, resetIn time.Duration) (*httptest.
 		w.Header().Set("RateLimit-Reset", strconv.FormatInt(time.Now().Add(resetIn).Unix(), 10))
 		_, _ = w.Write([]byte("{}"))
 	}))
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		srv.Close()
+		limits.Clear() // as in flakyServer
+	})
 	return srv, &hits
 }
 

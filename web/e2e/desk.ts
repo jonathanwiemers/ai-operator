@@ -158,7 +158,8 @@ export const routes: Route[] = [
   {
     name: 'map-issue',
     path: '/map?at=team-a/shop/m14/i281',
-    ready: (page) => expect(page.locator('main [data-map-card="team-a/shop/m14/i281"]')).toContainText('Open'),
+    // The button to its page: in the card, on a phone in the bar below.
+    ready: (page) => expect(page.getByRole('link', { name: 'Open Support refunds through the payment provider' }).first()).toBeVisible(),
   },
   {
     name: 'map-list',

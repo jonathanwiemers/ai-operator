@@ -212,6 +212,19 @@ func (lt *loginTest) want(t *testing.T, token, name string, wantErr error, reaso
 	}
 }
 
+// wantSoon is want for a login that depends on a change of the provider's keys.
+// go-oidc answers a login before it has stored the keys it fetched for it, so the
+// next one may still get those from before the change.
+func (lt *loginTest) wantSoon(t *testing.T, token, name string, wantErr error, reason string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if c, err := lt.Client(context.Background(), token); c.Name == name && err == wantErr {
+			break
+		}
+	}
+	lt.want(t, token, name, wantErr, reason)
+}
+
 func TestLoginOIDC(t *testing.T) {
 	lt := newLoginTest(t)
 	if got := lt.provider.requests(); got != [2]int{} {
@@ -316,7 +329,7 @@ func TestLoginProviderDownAfterDiscovery(t *testing.T) {
 
 	claims := map[string]any{"iss": lt.provider.srv.URL, "aud": testAudience, "sub": testSubject, "exp": lt.clock.Add(time.Hour).Unix()}
 	rotated := jwt(map[string]any{"alg": "RS256", "kid": "two"}, claims, testKeys()[1])
-	lt.want(t, rotated, "", errProviderUnavailable, `"provider unavailable"`)
+	lt.wantSoon(t, rotated, "", errProviderUnavailable, `"provider unavailable"`)
 	lt.provider.srv.Close() // no connection at all
 	lt.want(t, rotated, "", errProviderUnavailable, `"provider unavailable"`)
 	lt.want(t, lt.token(nil), "paintbox", nil, "")
@@ -332,7 +345,7 @@ func TestLoginKeysBroken(t *testing.T) {
 			lt.provider.set(change)
 			lt.want(t, lt.token(nil), "", errProviderUnavailable, `"provider unavailable"`)
 			lt.provider.set(func(p *fakeProvider) { p.keysStatus, p.keysBody = 0, "" })
-			lt.want(t, lt.token(nil), "paintbox", nil, "")
+			lt.wantSoon(t, lt.token(nil), "paintbox", nil, "")
 		})
 	}
 }
@@ -343,8 +356,8 @@ func TestLoginRotatedKey(t *testing.T) {
 	lt.want(t, old, "paintbox", nil, "")
 	lt.provider.set(func(p *fakeProvider) { p.kid, p.key = "two", testKeys()[1] })
 	claims := map[string]any{"iss": lt.provider.srv.URL, "aud": testAudience, "sub": testSubject, "exp": lt.clock.Add(time.Hour).Unix()}
-	lt.want(t, jwt(map[string]any{"alg": "RS256", "kid": "two"}, claims, testKeys()[1]), "paintbox", nil, "")
-	lt.want(t, old, "", errUnauthorized, `"invalid signature"`)
+	lt.wantSoon(t, jwt(map[string]any{"alg": "RS256", "kid": "two"}, claims, testKeys()[1]), "paintbox", nil, "")
+	lt.wantSoon(t, old, "", errUnauthorized, `"invalid signature"`)
 }
 
 // A slow provider holds up neither fixed tokens nor other providers.

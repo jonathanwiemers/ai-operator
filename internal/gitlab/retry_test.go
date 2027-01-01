@@ -20,7 +20,8 @@ import (
 func init() { retryBackoff = time.Millisecond }
 
 // flakyServer answers the first fails requests with status (and headers),
-// then with ok.
+// then with ok. The rate limit it named goes with it: it is kept per URL, and a
+// later test's server may get the same port.
 func flakyServer(t *testing.T, fails int, status int, header http.Header, ok string) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var n atomic.Int64
@@ -32,7 +33,10 @@ func flakyServer(t *testing.T, fails int, status int, header http.Header, ok str
 		}
 		fmt.Fprint(w, ok)
 	}))
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		srv.Close()
+		limits.Clear()
+	})
 	return srv, &n
 }
 

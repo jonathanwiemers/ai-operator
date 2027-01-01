@@ -63,7 +63,7 @@ for (const width of [1280, 375]) {
       const problems = await open(page, baseURL, '/', width, { status: 200, json: stateProjects })
       const counts = page.locator('main [data-state-count]')
       const of = (state: string) => page.locator(`main [data-state-count="${state}"]`)
-      await expect(counts).toHaveText(['Needs you 1', 'Overdue 1', 'Slow 1', 'Working 1', 'Waiting 1', 'Idle 1'])
+      await expect(counts).toHaveText(['Needs you 1', 'Overdue 1', 'Slow 1', 'Working 1', 'In CI 1', 'Idle 1'])
       await expect(cards(page)).toHaveCount(5)
       for (const p of projectStates.filter((s) => s.name !== 'rests')) {
         await expect(page.locator(`main [data-project-card="team-a/${p.name}"] [data-state-line]`)).toHaveText(p.line)

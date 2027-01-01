@@ -643,7 +643,7 @@ test.describe('board', () => {
         }
         // Not by colour alone: each card's status dot comes with the stage
         // in text (stageInfo in format.ts), which a screen reader reads.
-        const stages = /^(Pending|Working|Waiting|Needs input|CI|Review|Planned|Failed|Blocked)$/
+        const stages = /^(Pending|Working|Waiting|Needs input|In CI|Review|Planned|Failed|Blocked)$/
         for (const card of await page.locator('main [data-task-card]').all()) {
           await expect(card.getByText(stages)).toHaveCount(1)
         }

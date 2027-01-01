@@ -503,6 +503,9 @@ func TestJobTraceBoundedMemory(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := New(srv.URL, "tok")
+	// Memory is checked here, not speed: with -race on a busy CI runner 64 MiB
+	// can take longer than the client's 30 s.
+	c.http.Timeout = 5 * time.Minute
 
 	runtime.GC()
 	var before, after runtime.MemStats
