@@ -111,7 +111,7 @@ Every role and profile has these fields:
 | `model` | all | e.g. `opus`, `auto` on cursor, or a configured Vibe alias. | see above; cursor and Vibe pick their own when unset |
 | `effort` | claude, vibe | Both: `low`, `medium`, `high`, `xhigh` or `max`. | the role's, see above; other engines get none; the conflict role follows the implementer |
 | `maxBudgetUSD` | claude | Spend cap per call, e.g. `"5"`. | – |
-| `allowedTools` | claude | Replaces the role's tool list. | the role's |
+| `allowedTools` | claude, vibe | Replaces the role's tool list. Vibe translates the engine-neutral names and `Bash(command:*)` rules to its own tool and bash policy. | the role's |
 | `instructions` | both | Added to the role's prompt: house rules, test commands. | – |
 | `fallback` | both | `{engine, model, effort}` to run on while the engine is at a usage limit, see [Fallback engine](#fallback-engine). | – |
 | `subagents` | claude | Up to 8 helpers the role delegates to, see [Subagents](#subagents). | none |

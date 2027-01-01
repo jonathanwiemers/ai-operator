@@ -31,6 +31,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 cp "$prompt" "$FAKE_VIBE_PROMPT"
+printf '%s\n' "$VIBE_HOME" > "$FAKE_VIBE_HOME"
+cp "$VIBE_HOME/config.toml" "$FAKE_VIBE_CONFIG"
 mkdir -p "$out"
 cat > "$out/export.json" <<EOF
 {"outcome":"` + outcome + `","session_id":"` + testVibeSession + `","usage":{"input_tokens":11,"output_tokens":7,"cached_input_tokens":3,"total_tokens":18},"cost_usd":0.25,"steps":2,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:02Z","exit_code":0}
@@ -56,6 +58,8 @@ func vibeTestEnv(argsPath string) []string {
 		"PATH=/usr/bin:/bin",
 		"FAKE_VIBE_ARGS=" + argsPath,
 		"FAKE_VIBE_PROMPT=" + filepath.Join(filepath.Dir(argsPath), "prompt"),
+		"FAKE_VIBE_HOME=" + filepath.Join(filepath.Dir(argsPath), "home"),
+		"FAKE_VIBE_CONFIG=" + filepath.Join(filepath.Dir(argsPath), "config"),
 		"AI_OIDC_BROKER_URL=http://broker",
 		"AI_OIDC_PROJECT=project-a",
 		"AI_OIDC_POD_CREDENTIAL=pod-credential",
@@ -93,7 +97,7 @@ func TestVibeCLIRunsProgrammaticModeAndMapsExport(t *testing.T) {
 		"--prompt-file", "--system-prompt-file", "--output-dir", "--session-id", testVibeSession,
 		"--model", "large", "--thinking", "high", "--max-price", "2.50", "--max-tokens", "1000",
 		"--max-turns", "4", "--time-limit", "30", "--approval-policy", "auto-approve",
-		"--enabled-tools", "Read", "--enabled-tools", "Grep", "--disabled-tools", "Bash",
+		"--enabled-tools", "read_file", "--enabled-tools", "grep", "--disabled-tools", "bash",
 	} {
 		if !strings.Contains(string(args), want) {
 			t.Errorf("argv does not contain %q:\n%s", want, args)
@@ -113,7 +117,7 @@ func TestVibeCLIRunsProgrammaticModeAndMapsExport(t *testing.T) {
 	for _, want := range []string{
 		`backend = "mistral"`, `api_base = "https://api.mistral.ai/v1"`, `credential_command = ["ai-runner", "vibe-oidc-token"]`,
 		`x-external-organization-id`, `x-external-workspace-id`, `name = "mistral-large-4-0"`,
-		`alias = "large"`, `enable_builtin_models = false`,
+		`alias = "large"`, `enable_builtin_models = false`, `[session_logging]`, `save_dir = `,
 	} {
 		if !strings.Contains(string(config), want) {
 			t.Errorf("config does not contain %q:\n%s", want, config)
@@ -121,6 +125,37 @@ func TestVibeCLIRunsProgrammaticModeAndMapsExport(t *testing.T) {
 	}
 	if strings.Contains(string(config), `"org"`) || strings.Contains(string(config), `"workspace"`) || strings.Contains(string(config), "pod-credential") {
 		t.Fatalf("config contains credential or tenant material:\n%s", config)
+	}
+}
+
+func TestVibeCLIIsolatesBashPolicyConfigAndKeepsSessionDir(t *testing.T) {
+	bin, argsPath := fakeVibe(t, "finished")
+	baseHome := t.TempDir()
+	cli := &VibeCLI{Binary: bin, Env: vibeTestEnv(argsPath), HomeDir: baseHome, PromptDir: t.TempDir()}
+	_, err := cli.Run(context.Background(), Invocation{
+		Dir: t.TempDir(), Prompt: "review", ReadOnly: true, AllowedTools: readOnlyTools,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runHomeBytes, err := os.ReadFile(filepath.Join(filepath.Dir(argsPath), "home"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runHome := strings.TrimSpace(string(runHomeBytes))
+	if runHome == baseHome || runHome == "" {
+		t.Fatalf("VIBE_HOME = %q, base = %q", runHome, baseHome)
+	}
+	config, err := os.ReadFile(filepath.Join(filepath.Dir(argsPath), "config"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"[tools.bash]", "[session_logging]", `save_dir = "` + filepath.Join(baseHome, "logs", "session") + `"`,
+	} {
+		if !strings.Contains(string(config), want) {
+			t.Errorf("isolated config does not contain %q:\n%s", want, config)
+		}
 	}
 }
 

@@ -60,7 +60,8 @@ type Invocation struct {
 	// Vibe's price limit and Claude's budget.
 	Effort       string
 	MaxBudgetUSD string
-	// AllowedTools / DisallowedTools are claude only.
+	// AllowedTools / DisallowedTools use engine-neutral names; each engine
+	// translates them to its own tool and permission syntax.
 	AllowedTools    []string
 	DisallowedTools []string
 	// MCP gives the call one MCP server and nothing else: no built-in tools,

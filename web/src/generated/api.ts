@@ -913,8 +913,9 @@ export interface RoleSpec {
   maxBudgetUSD?: string;
   /**
    * AllowedTools overrides the tools the role may use (claude and vibe
-   * engines; Vibe passes each entry as --enabled-tools; cursor reads its
-   * permissions from .cursor/cli.json).
+   * engines). Vibe translates the engine-neutral names and Bash(command:*)
+   * rules to its own tool names and bash command policy; cursor reads its
+   * permissions from .cursor/cli.json.
    * +optional
    */
   allowedTools?: string[];

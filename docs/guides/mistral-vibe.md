@@ -64,6 +64,25 @@ invocation to request a fresh token through the broker's rate-limited
 rejection endpoint. Pod credentials are not renewed in place: with the default
 24-hour TTL, recreate pods before that bound.
 
+## Tool rules
+
+Role tool lists use the same engine-neutral names as Claude (`Read`, `Write`,
+`Edit`, `Grep`, `Glob`, `Bash`, `TodoWrite`, and `Bash(command:*)`). At the Vibe
+boundary ai-operator translates them to Vibe 3.2.10's `read_file`, `write_file`,
+`edit`, `grep`, `bash`, and `todo` tools. Command-scoped bash rules become
+Vibe's bash allowlist or denylist; they are not passed as tool names.
+
+Read-only roles enable only read tools and a constrained bash tool. Vibe 3.2.10
+has no separate Glob built-in, so Glob uses the read-only `ls` shell command
+(`ls -R` when recursive enumeration is needed). Dangerous shell options still
+require approval and are denied by headless Vibe.
+Non-read-only command-scoped allowances require unrestricted `Bash`; unsupported
+or ambiguous rules fail explicitly instead of silently granting a broader tool.
+Calls with a custom bash policy use a per-invocation `VIBE_HOME` so concurrent
+calls cannot overwrite each other's tool policy. `session_logging.save_dir`
+keeps the session journal in the pod-private base home, preserving `--resume`
+and `--session-id`.
+
 ## Usage in the Operator Desk
 
 For projects with `agents.vibe`, the trusted operator reads the Mistral

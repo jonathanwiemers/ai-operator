@@ -78,7 +78,14 @@ func (c *VibeCLI) Run(ctx context.Context, inv Invocation) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := c.writeConfig(home, inv.VibeModels); err != nil {
+	sessionHome := home
+	runHome, runEnv, cleanup, err := c.isolateVibeHome(home, env, inv)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	home, env = runHome, runEnv
+	if err := c.writeConfig(home, inv, filepath.Join(sessionHome, "logs", "session")); err != nil {
 		return nil, err
 	}
 	work, err := c.vibeWorkDir(inv)
@@ -179,6 +186,9 @@ func checkVibeInvocation(inv Invocation) error {
 			return errors.New("invalid Vibe model alias or name")
 		}
 	}
+	if _, err := translateVibeTools(inv); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -204,6 +214,29 @@ func (c *VibeCLI) vibeEnvironment(inv Invocation) (string, []string, error) {
 		}
 	}
 	return home, env, nil
+}
+
+// isolateVibeHome gives an invocation with its own bash policy a private
+// VIBE_HOME. The base home remains the owner of session logs and OIDC helper
+// state, so concurrent calls cannot overwrite each other's tool policy and
+// resume still finds the same sessions.
+func (c *VibeCLI) isolateVibeHome(home string, env []string, inv Invocation) (string, []string, func(), error) {
+	tools, err := translateVibeTools(inv)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if !tools.bashConfig {
+		return home, env, func() {}, nil
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil { // #nosec G301 G703 -- pod-private VIBE_HOME
+		return "", nil, nil, err
+	}
+	runHome, err := os.MkdirTemp(home, ".run-") // #nosec G304 -- pod-private per-invocation home
+	if err != nil {
+		return "", nil, nil, err
+	}
+	env = setEnvValue(env, "VIBE_HOME", runHome)
+	return runHome, env, func() { _ = os.RemoveAll(runHome) }, nil
 }
 
 func (c *VibeCLI) vibeWorkDir(inv Invocation) (string, error) {
@@ -294,19 +327,28 @@ func (c *VibeCLI) vibeArgs(inv Invocation, promptPath, systemPath, exportDir str
 		}
 	}
 	args = append(args, "--approval-policy", policy)
-	for _, tool := range inv.AllowedTools {
+	tools, err := translateVibeTools(inv)
+	if err != nil {
+		return nil, err
+	}
+	for _, tool := range tools.enabled {
 		args = append(args, "--enabled-tools", tool)
 	}
-	for _, tool := range inv.DisallowedTools {
+	for _, tool := range tools.disabled {
 		args = append(args, "--disabled-tools", tool)
 	}
 	return args, nil
 }
 
-func (c *VibeCLI) writeConfig(home string, models []aiv1.VibeModel) error {
+func (c *VibeCLI) writeConfig(home string, inv Invocation, sessionDir string) error {
 	if err := os.MkdirAll(home, 0o700); err != nil { // #nosec G301 G703 -- pod-private VIBE_HOME
 		return err
 	}
+	tools, err := translateVibeTools(inv)
+	if err != nil {
+		return err
+	}
+	models := inv.VibeModels
 	var b strings.Builder
 	if len(models) > 0 {
 		b.WriteString("enable_builtin_models = false\n")
@@ -333,6 +375,12 @@ func (c *VibeCLI) writeConfig(home string, models []aiv1.VibeModel) error {
 		b.WriteString(strconv.Quote(model.Alias))
 		b.WriteString("\n")
 	}
+	// A per-invocation VIBE_HOME must not relocate the session journal:
+	// --resume and --session-id continue to use the pod-private base home.
+	b.WriteString("\n[session_logging]\nsave_dir = ")
+	b.WriteString(strconv.Quote(sessionDir))
+	b.WriteString("\n")
+	tools.writeConfig(&b)
 	path := filepath.Join(home, "config.toml")
 	file, err := os.CreateTemp(home, ".config-*.toml") // #nosec G304 -- pod-private VIBE_HOME
 	if err != nil {
