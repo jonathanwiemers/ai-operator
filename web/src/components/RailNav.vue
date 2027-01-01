@@ -140,7 +140,7 @@ const capLine = computed(() => {
 // A past reading is neutral; a claude bar is amber at the cap, other
 // engines and an off or unknown cap at 80.
 function meterColor(m: UsageMeter): 'neutral' | 'warning' | 'info' {
-  if (m.past) return 'neutral'
+  if (m.past || m.stale) return 'neutral'
   const c = capInfo.value
   const limit = m.engine === 'claude' && c && !c.off ? c.cap : 80
   return m.percent >= limit ? 'warning' : 'info'
@@ -220,9 +220,9 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
 
     <div v-if="!collapsed && (engineMeters.length || creditRows.length)" class="rail-foot grid gap-1.5 border-t border-(--border) px-3.5 py-2.5 text-xs text-(--text-2)">
       <template v-for="(m, i) in engineMeters" :key="m.key">
-        <!-- A past window's reading is from before its reset (nothing polls):
-             neutral bar, muted percent, and the row's tooltip says so. -->
-        <div data-usage-meter :data-past="m.past || undefined" class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap" :title="m.title || undefined">
+        <!-- Past and stale readings use a neutral bar and muted percent; the
+             row's tooltip explains the reset or failed refresh. -->
+        <div data-usage-meter :data-past="m.past || undefined" :data-stale="m.stale || undefined" class="grid grid-cols-[72px_1fr_34px] items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap" :title="m.title || undefined">
           <span>{{ m.label }}</span>
           <!-- The cap's tick: decorative, UProgress has no marker slot. -->
           <div class="relative">
@@ -235,7 +235,7 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
               :style="{ left: `${capInfo.cap}%` }"
             />
           </div>
-          <span :class="m.past && 'text-(--text-3)'">{{ m.percent }}%</span>
+          <span :class="(m.past || m.stale) && 'text-(--text-3)'">{{ m.percent }}%</span>
           <!-- When the window resets, under the bar; muted once past. -->
           <span v-if="m.reset" data-usage-reset class="col-span-2 col-start-2 text-xs" :class="m.reset.past && 'text-(--text-3)'" :title="m.resetTitle">{{ m.reset.text }}</span>
         </div>

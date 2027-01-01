@@ -199,7 +199,7 @@ func workingNow(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, 
 		base := WorkingNow{Namespace: ap.Namespace, Project: ap.Name, Next: nextItem(pt),
 			Finishing: len(finishing(pt, gitLabRef(ap).WebURL)), Held: heldItems(pt),
 			CIWaits: ciWaits(pt), Milestones: overviewMilestones(queue(ap.Status.MilestoneOrder, pt, nil)),
-			UsageLimits: ap.Status.UsageLimits, EngineUsage: ap.Status.EngineUsage}
+			UsageLimits: ap.Status.UsageLimits, EngineUsage: displayEngineUsage(ap)}
 		if c, ok := ap.Status.UsageCapHold(now); ok {
 			base.UsageCap = &c
 		}

@@ -391,6 +391,20 @@ func setOf(p *aiv1.AgentProject) string {
 	return name
 }
 
+// displayEngineUsage adds the display-only Mistral account reading to the UI
+// view. It deliberately does not alter AgentProjectStatus.EngineUsage, which
+// is also an input to runner limits and research scheduling.
+func displayEngineUsage(p *aiv1.AgentProject) []aiv1.EngineUsage {
+	usage := make([]aiv1.EngineUsage, 0, len(p.Status.EngineUsage)+1)
+	for i := range p.Status.EngineUsage {
+		usage = append(usage, *p.Status.EngineUsage[i].DeepCopy())
+	}
+	if p.Spec.Agents.Vibe != nil && p.Status.VibePlanUsage != nil {
+		usage = aiv1.MergeEngineUsage(usage, *p.Status.VibePlanUsage.DeepCopy())
+	}
+	return usage
+}
+
 // summarize builds the summary of p from its tasks, without its state: that
 // needs the project's Inbox, which the list reads once for all projects.
 func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) ProjectSummary {
@@ -403,7 +417,7 @@ func summarize(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) Proj
 		PollInterval:      timefmt.Duration(p.Spec.PollInterval.Duration),
 		LastSyncTime:      p.Status.LastSyncTime,
 		UsageLimits:       p.Status.UsageLimits,
-		EngineUsage:       p.Status.EngineUsage,
+		EngineUsage:       displayEngineUsage(p),
 		EngineCredits:     p.Status.EngineCredits,
 		UsageCapPercent:   p.Status.UsageCapPercent,
 		Conditions:        p.Status.Conditions,

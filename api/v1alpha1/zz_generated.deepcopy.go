@@ -611,6 +611,11 @@ func (in *AgentProjectStatus) DeepCopyInto(out *AgentProjectStatus) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.VibePlanUsage != nil {
+		in, out := &in.VibePlanUsage, &out.VibePlanUsage
+		*out = new(EngineUsage)
+		(*in).DeepCopyInto(*out)
+	}
 	if in.UsageCap != nil {
 		in, out := &in.UsageCap, &out.UsageCap
 		*out = new(UsageCap)

@@ -1,13 +1,19 @@
 package controller
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/oidcbroker"
@@ -35,10 +41,87 @@ type PodBroker struct {
 	// Changing it marks existing task pods for replacement after rotation.
 	KeyHash string
 	TTL     time.Duration
+	// HTTPClient is used only by the trusted operator for the broker's
+	// operator-scoped usage endpoint. Agent pod construction ignores it.
+	HTTPClient *http.Client
 }
 
 func (b PodBroker) enabled() bool {
 	return b.Credentials != nil && b.URL != "" && b.OrganizationID != "" && b.WorkspaceID != ""
+}
+
+const (
+	vibeUsageTimeout       = 5 * time.Second
+	vibeUsageCredentialTTL = 5 * time.Minute
+	maxVibeUsageResponse   = 1 << 20
+)
+
+// readVibePlanUsage reads the broker's sanitized, operator-only Billing
+// endpoint. A nil reading with a nil error means that the plan has no Vibe
+// allowance. Errors contain no provider body or credential material.
+func (b PodBroker) readVibePlanUsage(ctx context.Context) (*aiv1.EngineUsage, error) {
+	if !b.enabled() {
+		return nil, nil
+	}
+	credential, err := b.Credentials.IssueOperator(vibeUsageCredentialTTL)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, vibeUsageTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(b.URL, "/")+"/usage", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+credential.Token)
+	client := &http.Client{}
+	if b.HTTPClient != nil {
+		clone := *b.HTTPClient
+		client = &clone
+	}
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("vibe plan usage broker request failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxVibeUsageResponse))
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxVibeUsageResponse))
+		return nil, fmt.Errorf("vibe plan usage broker returned %s", resp.Status)
+	}
+	var remote oidcbroker.Usage
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxVibeUsageResponse)).Decode(&remote); err != nil {
+		return nil, fmt.Errorf("vibe plan usage broker returned invalid JSON")
+	}
+	if remote.ObservedAt.IsZero() {
+		return nil, fmt.Errorf("vibe plan usage broker returned no observation time")
+	}
+	reading := &aiv1.EngineUsage{
+		Engine:     aiv1.EngineVibe,
+		Status:     remote.Status,
+		ObservedAt: metav1.NewTime(remote.ObservedAt),
+	}
+	for _, window := range remote.Windows {
+		if window.Name != "month" && window.Name != "week" {
+			continue
+		}
+		converted := aiv1.UsageWindow{Name: window.Name, Percent: window.Percent}
+		if window.ResetsAt != nil {
+			reset := metav1.NewTime(*window.ResetsAt)
+			converted.ResetsAt = &reset
+		}
+		reading.Windows = append(reading.Windows, converted)
+	}
+	if len(reading.Windows) == 0 {
+		return nil, fmt.Errorf("vibe plan usage broker returned no usable windows")
+	}
+	return reading, nil
 }
 
 // forAgents preserves the project opt-in boundary: enabling the installation-

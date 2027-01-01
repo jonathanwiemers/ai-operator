@@ -842,6 +842,14 @@ type AgentProjectStatus struct {
 	// +optional
 	EngineUsage []EngineUsage `json:"engineUsage,omitempty"`
 
+	// VibePlanUsage is the Mistral account's monthly and weekly Vibe Code
+	// budget, read by the trusted operator through the OIDC broker. It is
+	// display-only: unlike EngineUsage, it never feeds runner limits, fallback
+	// decisions, or research scheduling. It is present only for projects that
+	// opt into agents.vibe.
+	// +optional
+	VibePlanUsage *EngineUsage `json:"vibePlanUsage,omitempty"`
+
 	// UsageCap is set while a claude usage window of the install's freshest
 	// reading is at or over the project's usage cap (agents.maxUsagePercent):
 	// new autonomous runs wait until its until.

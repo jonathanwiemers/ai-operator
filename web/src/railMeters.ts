@@ -46,6 +46,9 @@ export interface UsageMeter {
   // past: the window's reset has passed, so percent is the last reading from
   // before it; title says so (the row's tooltip), '' while current.
   past: boolean
+  // stale: the account reading could not be refreshed; the last good value is
+  // retained but marked rather than presented as a fresh observation.
+  stale: boolean
   title: string
 }
 
@@ -65,6 +68,7 @@ export function usageMeters(projects: { engineUsage?: EngineUsage[] }[] | null, 
     (u.windows ?? []).map((w) => {
       const reset = resetLabel(w.resetsAt, now)
       const past = !!reset?.past
+      const stale = u.status === 'stale'
       return {
         key: `${u.engine} ${w.name}`,
         engine: u.engine,
@@ -73,7 +77,12 @@ export function usageMeters(projects: { engineUsage?: EngineUsage[] }[] | null, 
         reset,
         resetTitle: absTime(w.resetsAt),
         past,
-        title: past ? `${w.percent} % before the reset at ${absTime(w.resetsAt)}; the next ${u.engine} call brings a new reading` : '',
+        stale,
+        title: stale
+          ? `stale reading from ${absTime(u.observedAt)}; the next refresh could not be completed`
+          : past
+            ? `${w.percent} % before the reset at ${absTime(w.resetsAt)}; the next ${u.engine} call brings a new reading`
+            : '',
       }
     }),
   )

@@ -93,6 +93,8 @@ const windowLabels: Record<string, string> = {
   seven_day: '7 days',
   seven_day_opus: '7 days opus',
   seven_day_sonnet: '7 days sonnet',
+  month: 'month',
+  week: 'week',
 }
 
 // windowLabel names a usage window, e.g. five_hour → "5 h".

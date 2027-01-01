@@ -1,6 +1,6 @@
 # Mistral Vibe on a Mistral subscription in ephemeral agent pods
 
-Status: MR 1 and MR 2 merged. The MR 2 headless-approval follow-up is approved and in progress on `fix/vibe-headless-approval`.
+Status: MR 1, MR 2, and the MR 2 headless-approval follow-up are merged. Weekly/monthly Desk usage is tracked separately in [Mistral Vibe weekly and monthly usage](mistral-vibe-usage-stats.spec.md).
 
 ## Goal
 
@@ -169,13 +169,14 @@ The real Vibe 3.2.10 one-shot smoke test reached the implementer but stalled. MR
 
 ## Delivery plan
 
-1. **Spec review:** MR 1 and MR 2 are merged. The headless approval follow-up above is approved for implementation.
+1. **Spec review:** MR 1, MR 2, and the headless approval follow-up are merged. The Desk usage-stats feature has its own approved spec.
 2. **MR 1 — central broker:** [Add central Mistral OIDC broker](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1272) (merged) — bootstrap, encrypted state, refresh/rotation, signed authentication, rejection, health/metrics, graceful shutdown, chart and security tests.
 3. **MR 2 — one-shot Vibe engine:** [One-shot Mistral Vibe engine](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1282) (merged) — helper, provider configuration, operator credential injection, pod wiring, engine implementation and end-to-end tests.
-4. **MR 2 follow-up — headless approvals:** fix the default non-read-only policy and verify the real one-shot smoke test; implementation is in progress, with a separate merge decision.
-5. **MR 3 — ACP/live chat:** generalize the ACP session path for `vibe-acp`, with the same broker credential flow and additional tests.
+4. **MR 2 follow-up — headless approvals:** [Make headless Vibe approvals non-interactive](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1285) (merged) — default non-read-only calls to `auto-approve`, preserve read-only and explicit policies, and verify the real smoke test.
+5. **Desk usage stats:** [Weekly and monthly Mistral usage](mistral-vibe-usage-stats.spec.md) — [MR !1286](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1286) is open with the broker Billing read, display-only project status, Desk meters, tests, and docs; not merged or deployed.
+6. **MR 3 — ACP/live chat:** generalize the ACP session path for `vibe-acp`, with the same broker credential flow and additional tests; not started.
 
-Merge order is MR 1 → MR 2 → MR 2 follow-up → MR 3. Each MR leaves `main` releasable; MR 1 alone does not enable Vibe in agent pods.
+Merge order is MR 1 → MR 2 → MR 2 follow-up → Desk usage stats → MR 3. Each MR leaves `main` releasable; MR 1 alone does not enable Vibe in agent pods.
 
 ## Acceptance
 

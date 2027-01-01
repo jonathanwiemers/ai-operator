@@ -12,7 +12,8 @@ import (
 
 // NewHandler returns the broker HTTP API. Health endpoints are public probes
 // and return only a status. Token endpoints require a signed pod credential;
-// metrics require a separate operator-scoped credential.
+// usage requires an operator-scoped credential; metrics require a separate
+// operator-scoped credential or the dedicated metrics token.
 func NewHandler(broker *Broker, credentials *Credentials) http.Handler {
 	rejections := newRejectionLimiter()
 	mux := http.NewServeMux()
@@ -36,6 +37,29 @@ func NewHandler(broker *Broker, credentials *Credentials) http.Handler {
 			return
 		}
 		writeMetrics(w, broker.Metrics())
+	})
+	mux.HandleFunc("GET /usage", func(w http.ResponseWriter, r *http.Request) {
+		grant, _, ok := authenticateBrokerRequest(w, r, credentials)
+		if !ok {
+			return
+		}
+		if !grant.Operator {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		usage, available, err := broker.Usage(r.Context())
+		if err != nil {
+			// Do not return provider or state error details: they can contain
+			// credentials or claims.
+			http.Error(w, "usage unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if !available {
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeJSON(w, http.StatusOK, usage)
 	})
 	mux.HandleFunc("GET /token", func(w http.ResponseWriter, r *http.Request) {
 		grant, _, ok := authenticateBrokerRequest(w, r, credentials)
@@ -174,6 +198,15 @@ func writeMetrics(w http.ResponseWriter, metrics Metrics) {
 		"# HELP oidc_broker_token_requests_total Total broker token requests.",
 		"# TYPE oidc_broker_token_requests_total counter",
 		fmt.Sprintf("oidc_broker_token_requests_total %d", metrics.TokenRequests),
+		"# HELP oidc_broker_usage_attempts_total Total Mistral Billing usage reads.",
+		"# TYPE oidc_broker_usage_attempts_total counter",
+		fmt.Sprintf("oidc_broker_usage_attempts_total %d", metrics.UsageAttempts),
+		"# HELP oidc_broker_usage_successes_total Successful Mistral Billing usage reads.",
+		"# TYPE oidc_broker_usage_successes_total counter",
+		fmt.Sprintf("oidc_broker_usage_successes_total %d", metrics.UsageSuccesses),
+		"# HELP oidc_broker_usage_failures_total Failed Mistral Billing usage reads.",
+		"# TYPE oidc_broker_usage_failures_total counter",
+		fmt.Sprintf("oidc_broker_usage_failures_total %d", metrics.UsageFailures),
 	}
 	if !metrics.LastRefreshSuccess.IsZero() {
 		lines = append(lines, fmt.Sprintf("oidc_broker_refresh_last_success_timestamp_seconds %s", strconv.FormatFloat(float64(metrics.LastRefreshSuccess.Unix()), 'f', -1, 64)))

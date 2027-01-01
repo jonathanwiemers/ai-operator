@@ -482,7 +482,7 @@ func planUsage(projects map[string]*aiv1.AgentProject) []PlanUsageView {
 	newest := map[aiv1.Engine]PlanUsageView{}
 	for _, k := range slices.Sorted(maps.Keys(projects)) {
 		ap := projects[k]
-		for _, u := range ap.Status.EngineUsage {
+		for _, u := range displayEngineUsage(ap) {
 			if cur, ok := newest[u.Engine]; ok && !u.ObservedAt.After(cur.Usage.ObservedAt.Time) {
 				continue
 			}

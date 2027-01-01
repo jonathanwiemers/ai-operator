@@ -62,8 +62,12 @@ type Config struct {
 	// from the pod signing key and is never given to agent pods.
 	MetricsToken string
 	StatePath    string
-	HTTPClient   *http.Client
-	Now          func() time.Time
+	// BillingBaseURL is the Mistral platform API base, including /v1. Empty
+	// uses Mistral's public Billing API. It is test configuration, not a
+	// credential or a tenant-selected endpoint.
+	BillingBaseURL string
+	HTTPClient     *http.Client
+	Now            func() time.Time
 }
 
 // State is the encrypted broker state. IDToken is the credential Vibe's CLI
@@ -103,6 +107,9 @@ type Metrics struct {
 	RefreshSuccesses   uint64
 	RefreshFailures    uint64
 	TokenRequests      uint64
+	UsageAttempts      uint64
+	UsageSuccesses     uint64
+	UsageFailures      uint64
 	LastRefreshSuccess time.Time
 	LastRefreshFailure time.Time
 }
@@ -126,10 +133,19 @@ type Broker struct {
 	refreshSuccesses   uint64
 	refreshFailures    uint64
 	tokenRequests      uint64
+	usageAttempts      uint64
+	usageSuccesses     uint64
+	usageFailures      uint64
 	lastRefreshSuccess time.Time
 	lastRefreshFailure time.Time
 	lastRefreshError   string
 	lastRefreshErr     error
+
+	usageMu         sync.Mutex
+	usageGroup      singleflight.Group
+	usageCache      *usageCacheEntry
+	usageFreshUntil time.Time
+	usageRetryAfter time.Time
 }
 
 type stateEnvelope struct {
@@ -146,6 +162,9 @@ func New(cfg Config) (*Broker, error) {
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: refreshTimeout}
+	}
+	if cfg.BillingBaseURL == "" {
+		cfg.BillingBaseURL = defaultBillingBaseURL
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -649,6 +668,9 @@ func (b *Broker) Metrics() Metrics {
 		RefreshSuccesses:   b.refreshSuccesses,
 		RefreshFailures:    b.refreshFailures,
 		TokenRequests:      b.tokenRequests,
+		UsageAttempts:      b.usageAttempts,
+		UsageSuccesses:     b.usageSuccesses,
+		UsageFailures:      b.usageFailures,
 		LastRefreshSuccess: b.lastRefreshSuccess,
 		LastRefreshFailure: b.lastRefreshFailure,
 	}

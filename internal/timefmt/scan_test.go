@@ -47,6 +47,9 @@ var allowedLayouts = map[layoutKey]string{
 	{"internal/runner/research.go", "2006-01-02 15:04"}:                  "feed entries in the prompt, in the request's zone",
 	{"internal/webhook/jobs.go", "2006-01-02 15:04:05 MST"}:              "read, not written: the times in job events of older GitLab versions",
 	{"internal/webhook/jobs.go", "2006-01-02 15:04:05 -0700"}:            "read, not written: the times in job events of older GitLab versions",
+	{"internal/oidcbroker/usage.go", "2006-01-02T15:04:05"}:              "read Mistral Billing timestamps; never server text",
+	{"internal/oidcbroker/usage.go", "2006-01-02 15:04:05"}:              "read Mistral Billing timestamps; never server text",
+	{"internal/oidcbroker/usage.go", "2006-01-02 15:04:05Z07:00"}:        "read Mistral Billing timestamps; never server text",
 }
 
 // TestNoOtherClockLayouts keeps every clock time in server text in

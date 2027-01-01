@@ -72,6 +72,30 @@ test('usageMeters: a current window and a past one', () => {
   assert.equal(past.title, `77 % before the reset at ${past.resetTitle}; the next claude call brings a new reading`)
 })
 
+test('usageMeters: Mistral month and week are labeled and stale is explicit', () => {
+  const rows = usageMeters(
+    [
+      {
+        engineUsage: [
+          {
+            engine: 'vibe',
+            status: 'stale',
+            observedAt: '2026-11-28T09:00:00Z',
+            windows: [
+              { name: 'month', percent: 42, resetsAt: '2026-12-01T00:00:00Z' },
+              { name: 'week', percent: 17, resetsAt: '2026-11-30T09:00:00Z' },
+            ],
+          },
+        ],
+      },
+    ],
+    now,
+  )
+  assert.deepEqual(rows.map((m) => m.label), ['vibe month', 'vibe week'])
+  assert.ok(rows.every((m) => m.stale))
+  assert.match(rows[0].title, /stale reading from/)
+})
+
 test('usageMeters: the newest observedAt per engine wins', () => {
   const old = usage([{ name: 'five_hour', percent: 10, resetsAt: '2026-11-28T15:00:00Z' }], '2026-11-28T09:00:00Z')
   const fresh = usage([{ name: 'five_hour', percent: 50, resetsAt: '2026-11-28T15:00:00Z' }], '2026-11-28T10:00:00Z')

@@ -422,20 +422,23 @@ so a transient JWKS or validation failure does not discard the rotated token.
 
 The HTTP API has `GET /token?project=...` for a current token and
 `POST /token/reject` with a JSON `project` and either `token` or `tokenSha256` body when Mistral rejects
-a token. Both require the operator-issued signed pod credential. The Vibe helper
-stores only the SHA-256 digest of the last token it returned; it uses
-`tokenSha256` when Vibe invokes the helper again with the same cached token.
-Rejections are
-rate-limited per credential and project; a limited caller receives `429` and
-should retry after the broker's refresh cooldown. `GET /healthz` and `GET /readyz`
-are public probes returning only a status; `/readyz` fails when no usable
-cached token remains and the last refresh is degraded. `GET /metrics` requires either the `metricsToken`
-from the broker Secret or a separate operator-scoped signed credential, and
-exposes token-free refresh counters and timestamps. The metrics token is never
+a token. Both require the operator-issued signed pod credential. `GET /usage`
+is a separate operator-scoped endpoint for the trusted operator's Desk usage
+reading; it returns only sanitized month/week percentages and timestamps, never
+the ID token or raw Billing response. Pod credentials and the metrics token
+cannot call it. The Vibe helper stores only the SHA-256 digest of the last token
+it returned; it uses `tokenSha256` when Vibe invokes the helper again with the
+same cached token. Rejections are rate-limited per credential and project; a
+limited caller receives `429` and should retry after the broker's refresh
+cooldown. `GET /healthz` and `GET /readyz` are public probes returning only a
+status; `/readyz` fails when no usable cached token remains and the last refresh
+is degraded. `GET /metrics` requires either the `metricsToken` from the broker
+Secret or a separate operator-scoped signed credential, and exposes token-free
+refresh counters and timestamps plus Billing usage counters. The metrics token is never
 given to agent pods. The operator injects the signed credential, broker URL,
-tenant IDs and a pod-private `VIBE_HOME` into agent containers only; the
-runner container receives none of them. MR 2 adds the one-shot Vibe engine and
-leaves ACP/live chat for a later release.
+tenant IDs and a pod-private `VIBE_HOME` into agent containers only; the runner
+container receives none of them. MR 2 adds the one-shot Vibe engine and leaves
+ACP/live chat for a later release.
 
 Keep the broker at one replica. The Deployment uses `Recreate`, and the PVC has
 `helm.sh/resource-policy: keep` so an uninstall does not delete the only state.

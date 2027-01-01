@@ -372,6 +372,7 @@ the cluster allows counts even when the list misses it.
 | `status.activeMilestones` | Status, read only: the number of tracked milestones, done ones that are still open included. | – |
 | `status.companions` | Status, read only: the companion merge requests of the project's issues. A merged entry carries `mergedLines`, the lines it merged by category, which count to the home issue, see [`mergedLines`](status-and-history.md#mergedlines). | – |
 | `status.gitLab.rateLimit` | Status, read only: the bot token's GitLab usage this minute and `limitedUntil` while runs wait for it, see [GitLab rate limit](status-and-history.md#gitlab-rate-limit). | – |
+| `status.vibePlanUsage` | Status, read only: display-only Mistral month/week usage for Vibe-opted projects; never an input to run limits. See [Mistral Vibe](../guides/mistral-vibe.md#usage-in-the-operator-desk). | – |
 | `suspend` | Stop polling and starting runs. | `false` |
 | `research` | Settings for research runs of this project: `writerSecret` (the database login) and `candidates`, see [`spec.research`](agentresearch.md#specresearch-on-agentproject). | – |
 

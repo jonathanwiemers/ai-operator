@@ -64,6 +64,19 @@ invocation to request a fresh token through the broker's rate-limited
 rejection endpoint. Pod credentials are not renewed in place: with the default
 24-hour TTL, recreate pods before that bound.
 
+## Usage in the Operator Desk
+
+For projects with `agents.vibe`, the trusted operator reads the Mistral
+account's Vibe Code budget through the broker and stores a sanitized reading in
+`status.vibePlanUsage`. The Desk shows the monthly (`month`) and weekly (`week`)
+percent used and reset time in the existing usage meters. The reading is
+account-wide, not a per-project consumption report.
+
+This field is display-only. It does not enter `status.engineUsage` and does not
+create usage limits, fallback decisions, or research scheduling holds. If a
+later Billing read fails, the last good reading remains visible as `stale`;
+projects without the Vibe opt-in have no Vibe plan reading.
+
 ## Headless approvals
 
 One-shot Vibe cannot ask an interactive user for permission. Vibe 3.2.10

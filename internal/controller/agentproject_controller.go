@@ -175,6 +175,11 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	}
 	spec := project.Spec.WithDefaults()
 	orig := project.DeepCopy()
+	if spec.Agents.Vibe == nil || !r.Broker.enabled() {
+		// A project that no longer opts into Vibe must not keep displaying an
+		// installation-level account reading.
+		project.Status.VibePlanUsage = nil
+	}
 
 	if spec.Suspend {
 		meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
@@ -256,6 +261,9 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	reportFallbacks(&project, spec)
 	reportExperiment(&project, spec)
 	reportVibe(&project, spec, r.Broker.enabled())
+	if full {
+		r.reportVibePlanUsage(ctx, &project, spec)
+	}
 	if err := r.Status().Patch(ctx, &project, client.MergeFrom(orig)); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -557,6 +565,29 @@ func reportVibe(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec, brokerEn
 		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "InvalidVibe", textutil.Truncate(strings.Join(errs, "; "), 1024)
 	}
 	meta.SetStatusCondition(&project.Status.Conditions, cond)
+}
+
+// reportVibePlanUsage refreshes the display-only Mistral account reading on a
+// full project sync. Billing failures never fail the GitLab sync or erase the
+// last good observation; they mark it stale instead.
+func (r *AgentProjectReconciler) reportVibePlanUsage(ctx context.Context, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
+	if spec.Agents.Vibe == nil || !r.Broker.enabled() {
+		project.Status.VibePlanUsage = nil
+		return
+	}
+	reading, err := r.Broker.readVibePlanUsage(ctx)
+	if err != nil {
+		if project.Status.VibePlanUsage != nil {
+			stale := project.Status.VibePlanUsage.DeepCopy()
+			stale.Status = "stale"
+			project.Status.VibePlanUsage = stale
+		}
+		// The client error is safe by construction, but keep provider details
+		// out of logs as well.
+		log.FromContext(ctx).Info("Vibe plan usage is unavailable")
+		return
+	}
+	project.Status.VibePlanUsage = reading
 }
 
 // resolveCompanion decides whether project may be a companion of the spec's
