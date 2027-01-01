@@ -3,7 +3,7 @@
 // the text box", with roles and grants.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { follow, nextReader, readersOf, subjectOf, wayTo } from '../src/map/readers.ts'
+import { aboutOf, follow, nextReader, readersOf, subjectOf, wayTo } from '../src/map/readers.ts'
 
 const base = { namespace: 'team-a', project: 'shop', title: 'A card', state: 'running' }
 const P = 'team-a/shop'
@@ -168,4 +168,13 @@ test('a planner: the chat of its plan', () => {
   assert.equal(wayTo(r, {}).how, 'loading')
   assert.deepEqual(wayTo(r, { plan: { permissions: { steer: true } } }), { how: 'plan', line: 'Sends a message to the planner.' })
   assert.match(wayTo(r, { plan: { permissions: { steer: false } } }).line, /Read-only/)
+})
+
+test('on a past milestone, on a month and with no card in view a text starts a plan in the project', () => {
+  const has = (x) => all.some((c) => c.id === x)
+  for (const id of [`${P}/m3`, `${P}/past/2026-11`, P, null]) assert.equal(aboutOf(id, P, has), P)
+  assert.equal(aboutOf(issue.id, P, has), issue.id)
+  assert.deepEqual([null, `${P}/m3`].map((id) => aboutOf(id, null, has)), [null, `${P}/m3`])
+  const starts = (id) => readersOf(subjectOf(all.find((c) => c.id === id), () => undefined, links), none, none, [{ namespace: 'team-a', name: 'shop' }])
+  assert.deepEqual(starts(aboutOf(`${P}/m3`, P, has)), starts(P))
 })

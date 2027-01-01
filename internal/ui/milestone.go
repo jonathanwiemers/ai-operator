@@ -34,7 +34,11 @@ type MilestoneView struct {
 	WebURL string         `json:"webURL"`
 	State  MilestoneState `json:"state"`
 	Stored bool           `json:"stored,omitempty"`
-	Spec   Task           `json:"spec"`
+	// StartedAt and DoneAt are its start and end, by the rule of
+	// milestoneTimes; DoneAt only once it is done.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	DoneAt    *time.Time `json:"doneAt,omitempty"`
+	Spec      Task       `json:"spec"`
 	// Work is what goes on in the milestone; absent when nothing does.
 	Work *WorkState `json:"work,omitempty"`
 	// Issues are the milestone's issues in plan order, then the autopilot's
@@ -328,7 +332,10 @@ func storedMilestoneView(p *aiv1.AgentProject, d store.MilestoneDetail) Mileston
 	web := gitLabRef(p).WebURL
 	v := MilestoneView{IID: d.IID, Title: d.Title, WebURL: cmp.Or(d.WebURL, fmt.Sprintf("%s/-/milestones/%d", web, d.IID)),
 		State: storedMilestoneState(d.MilestoneRow), Stored: true, Issues: []MilestoneIssueRow{}, Problems: []problem.Facts{}, Prompts: []PromptView{},
-		Tasks: []Task{}, Companions: []CompanionView{}, Cost: callsCost(d.Spend), Releases: storedReleases(d.Releases)}
+		Tasks: []Task{}, Companions: []CompanionView{}, Cost: callsCost(d.Spend), Releases: storedReleases(d.Releases), StartedAt: optTime(d.StartedAt)}
+	if v.State == MilestoneStateDone {
+		v.DoneAt = optTime(d.DoneAt)
+	}
 	for _, f := range d.Issues {
 		r := MilestoneIssueRow{IID: f.IID, Title: f.Title, State: f.State,
 			MergeRequestIID: f.MRIID, MergeRequestURL: f.MRURL, Figures: issueFiguresView(f)}
@@ -819,9 +826,14 @@ func (s *Server) milestone(w http.ResponseWriter, r *http.Request) {
 	v := milestoneView(ap, tasks, st, coord, now)
 	v.Cost = s.scopeCost(r.Context(), store.SpendScope{Namespace: ap.Namespace, Project: ap.Name, MilestoneIID: v.IID}, v.Cost)
 	v.Pauses = s.milestonePauses(r.Context(), ap, v.IID, now)
-	if d := s.issueFigures(r.Context(), ap, &v, now); v.Retrospective == nil && d != nil {
-		v.Retrospective = storedRetrospective(gitLabRef(ap).WebURL, v.Tracking, *d)
+	var snapshot store.MilestoneDetail
+	if d := s.issueFigures(r.Context(), ap, &v, now); d != nil {
+		if snapshot = *d; v.Retrospective == nil {
+			v.Retrospective = storedRetrospective(gitLabRef(ap).WebURL, v.Tracking, *d)
+		}
 	}
+	started, done := milestoneTimes(st, snapshot.StartedAt, snapshot.DoneAt)
+	v.StartedAt, v.DoneAt = optTime(started), optTime(done)
 	s.addCostDrivers(r.Context(), ap, v.IID, v.Retrospective)
 	p := principalOf(r)
 	perms := s.milestonePermissions(p, ap, true, st.Spec.OwnerSubjects)
@@ -862,7 +874,7 @@ func (s *Server) milestonePermissions(p Principal, ap *aiv1.AgentProject, canCha
 // returns nil.
 func (s *Server) issueFigures(ctx context.Context, ap *aiv1.AgentProject, v *MilestoneView, now time.Time) *store.MilestoneDetail {
 	st := s.milestoneDetailStore()
-	if st == nil || len(v.Issues) == 0 {
+	if st == nil || len(v.Issues) == 0 && v.State != MilestoneStateDone {
 		return nil
 	}
 	d, err := st.Milestone(ctx, store.ProjectKey{Namespace: ap.Namespace, Name: ap.Name}, v.IID, now)

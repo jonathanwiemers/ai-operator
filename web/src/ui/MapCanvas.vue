@@ -5,16 +5,20 @@
 // not scroll here. Every card is a link to /map?at=<id>, so a click, Enter, a
 // new tab and Back work as everywhere.
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, toRef, useTemplateRef, watch } from 'vue'
 import { circleSize, clamp, counts, fit, fitSheet, flight, largeReads, onScreen, onwardTo, opens, readingWidth, rowReads, slid, stepOf, target, visible, workWidth, zoomAt, type Box, type Cam, type Flight, type Step, type View } from '../map/camera'
+import { insideKey } from '../map/address'
 import { clearOf, linesOf, lostOf, ownersOf } from '../map/lines'
+import { nearest } from '../map/mapStore'
 import { barOf, connections, type Segment } from '../map/describe'
 import { doneCounts, type Parts } from '../map/atWork'
-import { flyKey, hideCut, markSize, pageKey, papersKey, type Room } from '../map/face'
+import { endKey, flyKey, hideCut, markSize, papersKey, type Room } from '../map/face'
 import MapCardView from '../map/MapCardView.vue'
-import { pageFor, pushed, spend } from '../map/pages'
+import MapNote from '../map/MapNote.vue'
+import { endOf, pushed, spend } from '../map/pages'
+import { onShelf, type AnyCard } from '../map/past'
 import { isRound, leastsOf, type Layout, type Placed } from '../map/places'
-import type { MapCard, MapLink } from '../generated/views'
+import type { MapLink } from '../generated/views'
 import type { Focus } from '../map/panelState'
 import { textEntry } from '../textEntry'
 
@@ -28,6 +32,8 @@ const props = defineProps<{
   // or the closest one around it once it is gone.
   asked: string | null
   at: string | null
+  // inside is the project whose map this is, null for the whole one.
+  inside: string | null
   // covered is what lies over the canvas on each side, in pixels, and most what
   // lies over its bottom with a card in view that holds no others.
   covered: Pick<View, 'top' | 'bottom'> & Partial<Pick<View, 'right'>> & { most: number }
@@ -39,9 +45,10 @@ const props = defineProps<{
 // look: zooming led to another card, or to the whole map, see looking().
 // open: a key or a click led there. act: the owner clicked what needs them, or
 // Talk, and focus says where the panel takes the focus. enter: one goes on into a
-// card that is as large as it gets, to its page. fold: one folds the merged issues of
-// a milestone, or unfolds them.
-const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus, need?: string]; enter: [id: string]; fold: [milestone: string] }>()
+// card that is as large as it gets, to its page or to the map of a project, or opens or
+// closes a month. leave: one goes out of the map of a project. fold: one folds the merged
+// issues of a milestone, or unfolds them. again: the past of a project is asked for anew.
+const emit = defineEmits<{ look: []; open: [id: string | null]; act: [id: string, focus: Focus, need?: string]; enter: [id: string]; leave: []; fold: [milestone: string]; again: [] }>()
 
 const stage = useTemplateRef<HTMLElement>('stage')
 const size = ref({ w: 0, h: 0 })
@@ -81,6 +88,7 @@ provide(papersKey, {
 })
 // drawn is what one sees of a card whose place is r in the window.
 function drawn(p: Placed, r: Box): Box {
+  if (onShelf(p.card)) return r
   if (isRound(p.card)) {
     const d = Math.min(r.w, circleSize[p.form === 'agent' ? 'agent' : 'pipeline'])
     return { x: r.x + (r.w - d) / 2, y: r.y + (r.h - d) / 2, w: d, h: d }
@@ -107,7 +115,7 @@ function drawn(p: Placed, r: Box): Box {
 // among many others that is low. Its paper then lies over what is below it.
 const lifted = computed(() => {
   const p = looking.value ? props.layout.placed.get(looking.value) : undefined
-  return p && !holds(p.card.id) && !isRound(p.card) ? p.card.id : null
+  return p && !holds(p.card.id) && !isRound(p.card) && !onShelf(p.card) ? p.card.id : null
 })
 // leaving is the card one read until now, while the camera flies on from it. It keeps
 // what it says until then.
@@ -161,6 +169,12 @@ const free = computed(() => view.value.h - view.value.top - view.value.bottom)
 const clear = computed(() => view.value.h - view.value.top - props.covered.most)
 const middle = computed(() => ({ x: (view.value.w + view.value.left - view.value.right) / 2, y: view.value.top + clear.value / 2 }))
 const leasts = computed(() => leastsOf(props.layout, line.value))
+// shelved: this is the map of a project, whose past makes it much higher than wide. All of
+// it then takes the width and starts at the top: one drags to the rest. whole is that
+// camera, and live the layout without the past, which has no lines.
+const shelved = computed(() => !!props.layout.notes)
+const whole = computed(() => (shelved.value ? fitSheet(props.layout.all, view.value, 1, true) : fit(props.layout.all, view.value)))
+const live = computed<Layout>(() => (shelved.value ? { ...props.layout, placed: new Map([...props.layout.placed].filter(([, p]) => !onShelf(p.card))) } : props.layout))
 
 // camTo is the camera that shows a card, null for the whole map. A card that
 // holds no others is not made wider than one reads, and its paper is what
@@ -170,7 +184,10 @@ const sheetOf = (p: Placed) => fitSheet(p.box, view.value, leasts.value.get(p.ca
 function camTo(id: string | null): Cam {
   const v = view.value
   const p = id ? props.layout.placed.get(id) : undefined
-  if (!p) return fit(props.layout.all, v)
+  if (!p) return whole.value
+  // A line of the past gets no larger: it comes to the middle, as far as there is map
+  // above it.
+  if (onShelf(p.card)) return { ...whole.value, y: Math.max(whole.value.y, p.box.y + p.box.h / 2 + (v.h / 2 - middle.value.y) / whole.value.s) }
   if (holds(p.card.id)) {
     const c = sheetOf(p)
     // The card one comes back from stays in the window.
@@ -287,7 +304,8 @@ function fly(id: string | null, jump = false) {
   run()
 }
 provide(flyKey, (id) => fly(id))
-provide(pageKey, (card) => pageFor(card, cardOf, props.links))
+provide(endKey, (card) => endOf(card, cardOf, props.links, props.inside))
+provide(insideKey, toRef(props, 'inside'))
 // centre goes on to the middle of the paper, once its height is known: a turn
 // of the flight, or at once without one.
 function centre() {
@@ -342,28 +360,31 @@ function notice(point = middle.value, out = false) {
   const here = looking.value ? props.layout.placed.get(looking.value) : undefined
   // One milestone alone may be as wide as the whole map: then one leaves it by
   // zooming out, not by a drag.
-  const all = fit(props.layout.all, v).s
-  const whole = s < all * (here && camTo(here.card.id).s < all * 1.1 ? 0.97 : 1.03)
+  const all = whole.value.s
+  // That of a project gets no smaller than it is whole.
+  const zoomedOut = s < all * (!shelved.value && here && camTo(here.card.id).s < all * 1.1 ? 0.97 : 1.03)
   // An issue counts once its milestone does not fit any more, once one has zoomed in
   // on it as far as that goes, or as long as the window was on it.
   const zoomed = point !== middle.value && !out
   const near = (p: Placed) => (p.inside ? counts(s, camTo(p.card.id).s, camTo(p.inside).s, { zoomed, on: p.card.id === looking.value }) : s > camTo(p.card.id).s * 0.6)
-  const at = ({ x, y }: { x: number; y: number }) => (whole ? null : (under(x, y, (_, p) => near(p))?.card.id ?? null))
+  const at = ({ x, y }: { x: number; y: number }) => (zoomedOut ? null : (under(x, y, (_, p) => !onShelf(p.card) && near(p))?.card.id ?? null))
   let id = at(point)
   // A card at that point that is still too small keeps those in the middle out:
   // one is on the way to it.
   const on = id ? null : under(point.x, point.y, () => true)?.card.id
   if (id ? holds(id) : !on || holds(on)) id = at(middle.value) ?? id
-  if (out && !whole && here?.inside && near(here)) id = here.card.id
+  if (out && !zoomedOut && here?.inside && near(here)) id = here.card.id
   // Nor does it bring one of a milestone into view that was not.
   else if (out && id && id !== looking.value) id = props.layout.placed.get(id)!.inside ?? id
   // A milestone starts at the top and may end above the middle: it counts as
   // long as half of it, or half a window of it, shows.
-  if (!whole && !id && here && holds(here.card.id) && near(here)) {
+  if (!zoomedOut && !id && here && holds(here.card.id) && near(here)) {
     const r = onScreen(here.box, cam.value, v)
     const part = (from: number, size: number, start: number, end: number) => (Math.min(from + size, end) - Math.max(from, start)) / Math.min(size, end - start)
     if (part(r.x, r.w, v.left, v.w - v.right) > 0.5 && part(r.y, r.h, v.top, v.h - v.bottom) > 0.5) id = here.card.id
   }
+  // A line of the past stays the one in view as long as one sees it.
+  if (!id && here && onShelf(here.card) && visible(onScreen(here.box, cam.value, v), v)) return
   if (id === looking.value) return
   looking.value = id
   emit('look')
@@ -377,7 +398,7 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
   let high = false
   let to = v.top + free.value / 2
   if (by > 0) {
-    const p = under(x, y, (r) => r.w > v.w * 0.2)
+    const p = under(x, y, (r, p) => r.w > v.w * 0.2 && !onShelf(p.card))
     // As long as it grows: a text gets no higher with its card, so the pointer
     // would come off it.
     if (p && c.s < camTo(p.card.id).s * (holds(p.card.id) ? 1.1 : 1.2)) {
@@ -385,9 +406,13 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
       if (!holds(p.card.id)) to = middle.value.y
       high = r.h > (to - v.top) * 2 || (props.layout.tall && holds(p.card.id))
     }
-  } else if (c.s < fit(props.layout.all, v).s * 2) r = onScreen(props.layout.all, c, v)
+  } else if (c.s < whole.value.s * 2) {
+    r = onScreen(props.layout.all, c, v)
+    high = shelved.value
+  }
   if (!r) return c
-  const k = 1 - Math.exp(-2.4 * Math.abs(by))
+  // That of a project is in its place once it is whole.
+  const k = Math.max(1 - Math.exp(-2.4 * Math.abs(by)), shelved.value && by < 0 ? 1 - (c.s / whole.value.s - 1) / 0.5 : 0)
   let dx = ((v.left - v.right) / 2 + v.w / 2 - r.x - r.w / 2) * k
   let dy = (high ? (r.y > v.top || r.y + r.h < v.h - v.bottom ? v.top - r.y : 0) : to - r.y - r.h / 2) * k
   // The pointer stays on the card, also when its text takes fewer rows as it gets
@@ -399,20 +424,45 @@ function drift(c: Cam, x: number, y: number, by: number): Cam {
   return { ...c, x: c.x - dx / c.s, y: c.y - dy / c.s }
 }
 
-// ended: the window is on the card, which is as large as it gets. From there one
-// goes on into its page.
-function ended(id: string | null): id is string {
-  const card = id && id === looking.value ? cardOf(id) : undefined
-  if (!card || flying || (goal && Math.abs(Math.log(goal.s / cam.value.s)) > 0.02)) return false
-  const k = cam.value.s / camTo(id).s
-  return k > 0.97 && k < 1.06 && pageFor(card, cardOf, props.links) !== null
+// stands: the camera is not on its way.
+const stands = () => !flying && !(goal && Math.abs(Math.log(goal.s / cam.value.s)) > 0.02)
+// ended: the window is on the card, which is as large as it gets, or this is a line of the
+// past, which gets no larger. From there one goes on into its page, or into the map of a
+// project.
+function ended(id: string | null | undefined): id is string {
+  const card = id ? cardOf(id) : undefined
+  if (!card || !stands() || !endOf(card, cardOf, props.links, props.inside)) return false
+  if (onShelf(card)) return true
+  const k = cam.value.s / camTo(id!).s
+  return id === looking.value && k > 0.97 && k < 1.06
+}
+// stay makes a line of the past the card in view, where it is.
+function stay(id: string) {
+  looking.value = id
+  settled = false
+  strayed = true
+}
+// into goes on there.
+function into(id: string) {
+  if (onShelf(cardOf(id)!)) stay(id)
+  emit('enter', id)
+}
+// wide: all of the map of a project shows from its top, so the next push out leaves it.
+// wideNow: it is as small as it gets, but one may have dragged down.
+const wideNow = () => shelved.value && stands() && cam.value.s < whole.value.s * 1.03
+const wide = () => wideNow() && Math.abs(cam.value.y - whole.value.y) * cam.value.s < free.value * 0.2
+function outwards(): boolean {
+  if (!wideNow()) return false
+  if (wide()) emit('leave')
+  else go(null)
+  return true
 }
 
 // onward goes on to the card at a point, or first to its milestone, when that is as
 // large as it gets already: there is nothing left to zoom.
 function onward(x: number, y: number): boolean {
   const p = flying ? null : under(x, y, () => true)
-  const id = p && onwardTo({ id: p.card.id, inside: p.inside }, looking.value, cam.value.s, (id) => camTo(id).s)
+  const id = p && !onShelf(p.card) && onwardTo({ id: p.card.id, inside: p.inside }, looking.value, cam.value.s, (id) => camTo(id).s)
   if (!id) return false
   fly(id)
   emit('look')
@@ -423,11 +473,13 @@ function onward(x: number, y: number): boolean {
 // grows until it is as large as one flies to it. A little smaller than the whole map is fine, as long as the tiles of the
 // projects stay targets that do not overlap.
 function bounded(s: number, x: number, y: number): number {
-  const v = view.value
-  const all = fit(props.layout.all, v).s
+  const all = whole.value.s
   const p = under(x, y, (r) => r.w > 24)
-  const max = p ? camTo(p.card.id).s : all * 12
-  return clamp(s, Math.min(all * 0.96, Math.max(all * 0.8, 0.26)), Math.max(max, cam.value.s))
+  // All of a project's map is so close that a tile in a milestone may be as large as it
+  // gets while the milestone is not.
+  const around = shelved.value && p?.inside ? camTo(p.inside).s : 0
+  const max = !p ? all * 12 : onShelf(p.card) ? all * 3 : Math.max(camTo(p.card.id).s, around)
+  return clamp(s, shelved.value ? all : Math.min(all * 0.96, Math.max(all * 0.8, 0.26)), Math.max(max, cam.value.s))
 }
 
 function zoom(by: number, { x, y }: { x: number; y: number }) {
@@ -453,13 +505,15 @@ function move(dx: number, dy: number, point?: { x: number; y: number }, out?: bo
 // The card's link does the navigation; a click on a card that needs the owner,
 // or on a button in it that is no link, also opens the panel. Enter is a click
 // without a pointer (detail 0), and then the panel gets the focus.
-function onOpen(card: MapCard, e: MouseEvent) {
-  // A click on the card one is on already goes on into it.
-  if (!strayed && ended(card.id)) {
+function onOpen(card: AnyCard, e: MouseEvent) {
+  // A click on the card one is on already goes on into it, as one on a line of the past.
+  if ((onShelf(card) || !strayed) && ended(card.id)) {
     // The second half of a double click is no click of its own.
-    if (e.detail < 2) emit('enter', card.id)
+    if (e.detail < 2) into(card.id)
     return
   }
+  // The newest month has nothing to open.
+  if (onShelf(card)) return stay(card.id)
   fly(card.id)
   if (card.needs?.length) emit('act', card.id, e.detail ? '' : 'panel')
 }
@@ -473,8 +527,24 @@ function go(id: string | null) {
   fly(id)
   emit('open', id)
 }
-// out goes one level up: from an issue to its milestone, else to the whole map.
-const out = () => go(looking.value ? (props.layout.placed.get(looking.value)?.inside ?? null) : null)
+// out goes one level up: from an issue to its milestone, from a past milestone to its
+// month, which it then closes, else to the whole map, and from that of a project out of it.
+function out() {
+  const here = looking.value ? props.layout.placed.get(looking.value) : undefined
+  const month = here && onShelf(here.card) ? props.layout.placed.get(here.card.kind === 'month' ? here.card.id : (here.card.parent ?? ''))?.card : undefined
+  if (month?.monthInfo?.open && !month.monthInfo.newest) {
+    if (month.id === looking.value) return into(month.id)
+    looking.value = month.id
+    emit('open', month.id)
+    return focusOn(month.id)
+  }
+  // On the way to all of it counts too: one may press Escape twice in a row.
+  if (shelved.value && !looking.value && (flying || wide())) return emit('leave')
+  go(here?.inside ?? null)
+}
+// onGround: a click beside the cards goes out, but not out of the map of a project, and not
+// away from a line of the past.
+const onGround = () => void ((shelved.value && (!looking.value || onShelf(cardOf(looking.value)!))) || out())
 // follow keeps a card where it is in the window while its place changes from
 // was to now.
 function follow(was: Box, now: Box) {
@@ -493,7 +563,7 @@ function reveal(id: string) {
   const p = props.layout.placed.get(id)
   if (!p) return
   const r = drawn(p, onScreen(p.box, cam.value, v))
-  const by = (at: number, size: number, from: number, to: number) => (size > to - from ? 0 : clamp(at, from, to - size) - at)
+  const by = (at: number, size: number, from: number, to: number) => (size > to - from ? (at > to - target || at + size < from + target ? from - at : 0) : clamp(at, from, to - size) - at)
   const [dx, dy] = [by(r.x, r.w, v.left, v.w - v.right), by(r.y, r.h, v.top, v.h - v.bottom)]
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1) move(dx, dy)
 }
@@ -509,11 +579,12 @@ function onWheel(e: WheelEvent) {
   if (push === 'spent') return
   const r = stage.value!.getBoundingClientRect()
   const [x, y] = [e.clientX - r.left, e.clientY - r.top]
-  if (dy < 0 && push === 'new' && ended(under(x, y, () => true)?.card.id ?? null)) {
+  const at = under(x, y, () => true)?.card.id
+  if (dy < 0 && push === 'new' && ended(at)) {
     spend()
-    emit('enter', looking.value!)
-    return
+    return into(at)
   }
+  if (dy > 0 && push === 'new' && outwards()) return spend()
   if (dy < 0 && push === 'new' && onward(x, y)) return spend()
   zoom(-clamp(dy, -140, 140) * (e.ctrlKey ? 0.011 : 0.0021), { x, y })
 }
@@ -523,8 +594,11 @@ const pointers = new Map<number, { x: number; y: number }>()
 let moved = 0
 let spread = 0
 // pinch is how far apart two fingers were when they came down on a card that is as
-// large as it gets, else 0.
+// large as it gets (pinched), else 0. closing is that where a pinch leads out of the map of
+// a project.
 let pinch = 0
+let pinched = ''
+let closing = 0
 // pressed is where the last click was, and broke says that the pointer came down
 // during a flight, which stops it.
 let pressed: { x: number; y: number } | null = null
@@ -538,12 +612,15 @@ function onDown(e: PointerEvent) {
   if (e.isPrimary) pointers.clear()
   if (!pointers.size) moved = 0
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  spread = pinch = 0
+  spread = pinch = closing = 0
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }]
     const r = stage.value!.getBoundingClientRect()
     // Over a card in the one in view the zoom goes on to that card.
-    if (ended(under((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, () => true)?.card.id ?? null)) pinch = Math.hypot(a.x - b.x, a.y - b.y)
+    const at = under((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, () => true)?.card.id
+    const d = Math.hypot(a.x - b.x, a.y - b.y)
+    if (ended(at)) [pinch, pinched] = [d, at]
+    if (wideNow()) closing = d
   }
   broke = !!flying
   flying = goal = null
@@ -565,11 +642,13 @@ function onMove(e: PointerEvent) {
   const d = Math.hypot(a.x - b.x, a.y - b.y)
   const r = stage.value!.getBoundingClientRect()
   const [x, y] = [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top]
-  if (pinch && d > pinch * 1.25) {
-    pinch = 0
+  const [goes, leaves] = [pinch && d > pinch * 1.25, closing && d < closing * 0.75]
+  if (goes || leaves) {
+    pinch = closing = 0
     pointers.clear()
     dragging.value = false
-    emit('enter', looking.value!)
+    if (goes) into(pinched)
+    else outwards()
     return
   }
   if (spread) stir()
@@ -608,12 +687,14 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') out()
   else if (e.key === '+' || e.key === '=') {
     const { x, y } = inView()
-    const end = ended(looking.value)
+    // A line of the past that has the focus is no larger than any other.
+    const on = focused.value && onShelf(cardOf(focused.value) ?? { kind: 'project' }) ? focused.value : looking.value
+    const end = ended(on)
     // A key held down stops at the card. Else it leads one level in, as a push of the
     // wheel: to the card in the middle first, then to a page.
-    if (e.repeat ? !end : !onward(x, y)) end ? emit('enter', looking.value!) : zoom(0.5, { x, y })
+    if (e.repeat ? !end : on !== looking.value || !onward(x, y)) end ? into(on) : zoom(0.5, { x, y })
   }
-  else if (e.key === '-') zoom(-0.5, inView())
+  else if (e.key === '-') e.repeat || !outwards() ? zoom(-0.5, inView()) : undefined
   else if (e.key === '0') go(null)
   else if (e.key.startsWith('Arrow')) {
     const from = focused.value ?? looking.value
@@ -678,7 +759,8 @@ function onHover(e: PointerEvent) {
 const order = computed(() => {
   const all = [...props.layout.placed.values()]
   const byRow = (a: Placed, b: Placed) => Math.round((a.box.y - b.box.y) / 90) || a.box.x - b.box.x
-  return all.filter((p) => !p.inside).sort(byRow).flatMap((p) => [p, ...(inner.value.get(p.card.id) ?? [])])
+  // The past comes last, in its own order.
+  return [...all.filter((p) => !p.inside && !onShelf(p.card)).sort(byRow).flatMap((p) => [p, ...(inner.value.get(p.card.id) ?? [])]), ...all.filter((p) => onShelf(p.card))]
 })
 const inner = computed(() => {
   const out = new Map<string, Placed[]>()
@@ -697,14 +779,14 @@ const marked = computed(() => {
 // They change with the map, not with the camera, so
 // that a card is drawn again only then.
 const bars = computed(() => new Map<string, Segment[]>([...props.layout.issues].map(([id, issues]) => [id, barOf(issues, props.now)])))
-const owners = computed(() => ownersOf(props.links, props.layout))
+const owners = computed(() => ownersOf(props.links, live.value))
 const ownerOf = (id: string) => {
   const issue = cardOf(owners.value.get(id) ?? '')
   return issue && `#${issue.iid}`
 }
-const arrowless = computed(() => new Map([...lostOf(props.links, props.layout)].map(([id, from]) => [id, from.flatMap((f) => cardOf(f) ?? [])])))
+const arrowless = computed(() => new Map([...lostOf(props.links, live.value)].map(([id, from]) => [id, from.flatMap((f) => cardOf(f) ?? [])])))
 const agents = computed(() => {
-  const out = new Map<string, MapCard>()
+  const out = new Map<string, AnyCard>()
   for (const l of props.links) {
     const c = l.kind === 'on' ? props.layout.placed.get(l.from)?.card : undefined
     if (c?.kind === 'agent') out.set(l.to, c)
@@ -752,6 +834,14 @@ const shown = computed(() => {
   // The bar lies over the top, on a phone another one over the bottom, and the
   // panel's column over the right.
   const [from, to, side] = [v.top - 16, v.h - v.bottom + 16, v.w - v.right + 16]
+  // The map of a project goes on below the window. The two cards before and after those
+  // one sees are there too, out of sight, so that the keys lead on.
+  const next = new Set<string>()
+  if (shelved.value) {
+    const tops = order.value.filter((p) => !p.inside)
+    const seen = tops.map((p) => visible(onScreen(placeOf(p), cam.value, v), v))
+    for (const [i, p] of tops.entries()) if ([1, 2].some((n) => seen[i - n] || seen[i + n])) next.add(p.card.id)
+  }
   const all = order.value.flatMap((item) => {
     if (away(item)) return []
     const id = item.card.id
@@ -761,7 +851,7 @@ const shown = computed(() => {
     // Not by the paper alone: a card whose place is in the window and whose paper
     // is not would go, lose the paper's height and come back, again and again.
     // The issues of the milestone in view are all there, for the Tab key.
-    if ((!visible({ ...place, h: Math.max(place.h, r.h) }, v) && (!p.inside || p.inside !== looking.value)) || place.w < 3) return []
+    if ((!visible({ ...place, h: Math.max(place.h, r.h) }, v) && !next.has(id) && (!p.inside || p.inside !== looking.value)) || place.w < 3) return []
     // A card that slides is laid out for where it ends, once.
     const end = slide.value ? onScreen(item.box, cam.value, v) : place
     const step = stepOf(end.w)
@@ -774,7 +864,7 @@ const shown = computed(() => {
     // view the Tab key still gets to it, and moves the window there: its link is
     // out of the window.
     const scant = Math.min(r.y + r.h, to) - Math.max(r.y, from) < Math.min(target, r.h - 0.5) || Math.min(r.x + r.w, side) - Math.max(r.x, 0) < Math.min(target, r.w - 0.5)
-    const inView = id === looking.value || (!!p.inside && p.inside === looking.value)
+    const inView = (shelved.value && !p.inside) || id === looking.value || (!!p.inside && p.inside === looking.value)
     return {
       id,
       placed: p,
@@ -803,6 +893,10 @@ const shown = computed(() => {
   }
   return all
 })
+const noteStyle = (box: Box) => {
+  const r = onScreen(box, cam.value, view.value)
+  return { transform: `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`, width: `${r.w.toFixed(1)}px`, height: `${r.h.toFixed(1)}px` }
+}
 // The focus of a card that gets too small for it, or is covered, goes to the
 // card that stands for it.
 const lost = computed(() => {
@@ -815,13 +909,18 @@ const lost = computed(() => {
 })
 watch(lost, (id) => id && focusOn(id))
 // focusOn gives a card the focus, without moving the map.
+// On a map that has just opened it is not drawn yet, and gets it then.
 function focusOn(id: string) {
   handed = id
-  stage.value?.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"] [data-map-link]`)?.focus({ preventScroll: true })
+  const el = stage.value?.querySelector<HTMLElement>(`[data-map-card="${CSS.escape(id)}"] [data-map-link]`)
+  el?.focus({ preventScroll: true })
+  coming.value = el || view.value.w ? null : id
 }
+const coming = ref<string | null>(null)
+watch(shown, () => coming.value && focusOn(coming.value), { flush: 'post' })
 
 const lines = computed(() => {
-  const all = linesOf(props.links, props.layout, cam.value, view.value, hovered.value ?? focused.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away, looking.value)
+  const all = linesOf(props.links, live.value, cam.value, view.value, hovered.value ?? focused.value, (id, r) => drawn(props.layout.placed.get(id)!, r), away, looking.value)
   const up = shown.value.find((s) => s.id === lifted.value)
   return up ? clearOf(all, up.id, up.r) : all
 })
@@ -843,6 +942,8 @@ const dots = computed(() => {
   const at = (v: number) => ((v % unit) + unit) % unit - unit
   return { width: `${w / 0.7 + 84}px`, height: `${h / 0.7 + 84}px`, transform: `translate3d(${at(w / 2 - x * s).toFixed(1)}px, ${at(h / 2 - y * s).toFixed(1)}px, 0) scale(${k.toFixed(4)})` }
 })
+
+const same = (a: Cam, b: Cam) => a.s === b.s && a.x === b.x && a.y === b.y
 
 // land goes to the card in the address, or to the one around it once it is
 // gone, and then the address follows.
@@ -870,9 +971,10 @@ watch(
     startSlide(l, old)
     const [was, now] = looking.value ? [old.placed.get(looking.value), l.placed.get(looking.value)] : []
     if (looking.value && !now) {
-      // With nothing else in the window, on to the card it belonged to.
+      // With nothing else in the window, on to the card it belonged to. On the map of a
+      // project that is the project for an issue whose milestone has ended with it.
       flying = goal = null
-      const up = was?.card.parent ?? null
+      const up = shelved.value ? nearest(looking.value, (id) => l.placed.has(id)) : (was?.card.parent ?? null)
       if (shown.value.length) notice()
       else if (props.still) {
         looking.value = up && l.placed.has(up) ? up : null
@@ -883,7 +985,7 @@ watch(
         emit('look')
       }
     } else if (was && now) follow(was.box, now.box)
-    else if (settled && !props.still && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k])) fly(null)
+    else if (settled && !props.still && !looking.value && (['x', 'y', 'w', 'h'] as const).some((k) => l.all[k] !== old.all[k]) && !same(whole.value, flying?.to ?? cam.value)) fly(null)
     if (focused.value && !l.placed.has(focused.value)) {
       const up = old.placed.get(focused.value)?.card.parent
       focused.value = null
@@ -931,11 +1033,23 @@ watch(
   (v) => {
     if (v || !props.layout.placed.size) return
     if (!shown.value.length) fly(looking.value)
-    else if (settled && !looking.value) {
-      const [to, is] = [camTo(null), flying?.to ?? cam.value]
-      if (to.s !== is.s || to.x !== is.x || to.y !== is.y) fly(null)
-    }
+    else if (settled && !looking.value && !same(whole.value, flying?.to ?? cam.value)) fly(null)
   },
+)
+
+// The map of a project keeps the width of the window while one is on its past, also when
+// that changes: what one sees stays where it is.
+watch(
+  whole,
+  (to, from) => {
+    const here = looking.value ? props.layout.placed.get(looking.value) : undefined
+    if (!shelved.value || settled || flying || to.s === from.s || !(here ? onShelf(here.card) : cam.value.s < from.s * 1.03)) return
+    const v = view.value
+    const [y, at] = here ? [onScreen(here.box, cam.value, v).y, here.box.y] : [v.top, cam.value.y + (v.top - v.h / 2) / cam.value.s]
+    goal = null
+    cam.value = { s: to.s, x: to.x, y: at + (v.h / 2 - y) / to.s }
+  },
+  { flush: 'post' },
 )
 
 let watcher: ResizeObserver | undefined
@@ -982,7 +1096,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card ?? issues.value
     @focusin="onFocus"
     @focusout="onBlur"
     @click.capture="onClickCapture"
-    @click.self="out"
+    @click.self="onGround"
     @click="onPress"
     @dragstart.prevent
   >
@@ -1004,7 +1118,7 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card ?? issues.value
         :now="now"
         :current="at === s.id"
         :small="s.small"
-        :connected="s.step === 4 || (s.step === 3 && (at === s.id || s.room.whole)) ? connectedOf(s.id) : none"
+        :connected="onShelf(s.placed.card) ? none : s.step === 4 || (s.step === 3 && (at === s.id || s.room.whole)) ? connectedOf(s.id) : none"
         :marked="marked.has(s.id)"
         :hot="hovered === s.id"
         :agent="agents.get(s.id)"
@@ -1022,5 +1136,6 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card ?? issues.value
     </div>
     <UButton v-for="f in [foldOf(s.id)].filter((x) => !!x)" :key="`${s.id} fold`" class="absolute top-0 left-0 z-5 justify-start rounded-sm bg-(--tone-success-bg) px-2 py-0 text-map text-(--tone-success-fg) hover:underline" :style="f.style" color="success" variant="soft" icon="i-lucide-check" :trailing-icon="f.open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" :label="f.says" :aria-expanded="f.open" :inert="f.covered" :ui="{ leadingIcon: 'size-4', trailingIcon: 'size-4' }" :data-map-fold="s.id" @click="emit('fold', s.id)" />
     </template>
+    <MapNote v-for="n in layout.notes" :key="n.says" :says="n.says" :project="inside!" class="absolute top-0 left-0 z-1" :style="noteStyle(n.box)" @again="emit('again')" />
   </div>
 </template>

@@ -642,6 +642,7 @@ func storedCheckout() store.MilestoneDetail {
 	return store.MilestoneDetail{
 		Project: store.ProjectKey{Namespace: "team-a", Name: "shop"}, IID: 4, Title: "Refunds",
 		WebURL: "https://gitlab.example.com/acme/shop/-/milestones/4", State: "closed", Phase: "done", TrackingIID: 80,
+		StartedAt: t0, DoneAt: t0.Add(26 * time.Hour),
 		Spend: store.SpendTotals{CostUSD: store.USD(2.5), InputTokens: 2000, OutputTokens: 300, Calls: 5},
 		Issues: []store.IssueFigures{
 			{IID: 50, Title: "Refund API", State: "merged", MRIID: 9, WallSec: 7200, AgentMS: 900_000,
@@ -730,6 +731,9 @@ func TestStoredMilestone(t *testing.T) {
 	var m MilestoneView
 	if code := env.get(t, stored, &m); code != http.StatusOK {
 		t.Fatalf("stored milestone: status %d", code)
+	}
+	if m.StartedAt == nil || !m.StartedAt.Equal(t0) || m.DoneAt == nil || !m.DoneAt.Equal(t0.Add(26*time.Hour)) {
+		t.Errorf("from %v to %v", m.StartedAt, m.DoneAt)
 	}
 	if !m.Stored || m.IID != 4 || m.Title != "Refunds" || m.State != MilestoneStateDone || m.WebURL != "https://gitlab.example.com/acme/shop/-/milestones/4" {
 		t.Errorf("milestone = %+v", m)

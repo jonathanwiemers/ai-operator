@@ -39,6 +39,11 @@ export interface Subject {
 type Get = (id: string) => MapCard | undefined
 const out = (id: string, kind: MapLink['kind'], links: MapLink[]) => links.find((l) => l.from === id && l.kind === kind)?.to
 
+// aboutOf is the card the panel is about with this one in view. On the map of a project
+// (inside) that is the project where no card of the stream is: nobody works on a past
+// milestone or a month any more, so a text starts a plan there.
+export const aboutOf = (id: string | null, inside: string | null, has: (id: string) => boolean) => (inside && (!id || !has(id)) ? inside : id)
+
 export function subjectOf(card: MapCard, get: Get, links: MapLink[]): Subject {
   const parent = card.parent ? get(card.parent) : undefined
   const queue = card.kind === 'queue' || parent?.kind === 'queue' || (card.kind === 'agent' && card.agentInfo?.role === 'pilot')

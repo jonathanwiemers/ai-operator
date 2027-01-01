@@ -116,6 +116,8 @@ func pipelineJobs(project, url string, id int64, jobs *aiv1.CIJobs) []MapPipelin
 type MapProjectInfo struct {
 	Path  string       `json:"path"`
 	State ProjectState `json:"state"`
+	// Done is the number of its done milestones, which have no card.
+	Done int `json:"done,omitempty"`
 }
 
 // MapMilestoneInfo is a milestone, or the loose issues queue. State and
@@ -371,14 +373,16 @@ type MapChange struct {
 const operatorSilentAfter = 5 * time.Minute
 
 // mapInput is what the map of one user is built from. inbox are the items
-// that are not in the tasks (plans, lessons). transcript reports whether the
-// user may see the commands and transcripts of a project's agents. noLogs: the
-// server cannot read logs, so no transcript can be opened.
+// that are not in the tasks (plans, lessons), done the projects' done
+// milestones, live ones too (seeLive). transcript reports whether the user may
+// see the commands and transcripts of a project's agents. noLogs: the server
+// cannot read logs, so no transcript can be opened.
 type mapInput struct {
 	projects   map[string]*aiv1.AgentProject
 	tasks      []aiv1.AgentTask
 	plans      []aiv1.AgentPlan
 	inbox      []InboxItem
+	done       doneMilestones
 	transcript func(namespace, name string) bool
 	noLogs     bool
 }
@@ -406,7 +410,7 @@ func buildMap(in mapInput, now time.Time) MapSnapshot {
 		byKey[k] = newWorks(ap, of, needs, now)
 		st := byKey[k].project()
 		b.add(MapCard{ID: k, Kind: MapKindProject, Title: ap.Name, State: mapProjectState(st), URL: gitLabRef(ap).WebURL,
-			ProjectInfo: &MapProjectInfo{Path: ap.Spec.GitLab.Project, State: st}}, ap)
+			ProjectInfo: &MapProjectInfo{Path: ap.Spec.GitLab.Project, State: st, Done: len(in.done[k])}}, ap)
 	}
 	for k, ap := range in.projects {
 		b.works = byKey[k]

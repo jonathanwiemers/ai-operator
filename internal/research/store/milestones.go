@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -301,4 +302,65 @@ func (s *Store) SetMilestoneRequirements(ctx context.Context, key ProjectKey, ii
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// isPast holds for a snapshot m of a milestone that is done.
+const isPast = `(m.state = 'closed' OR m.phase = 'done')`
+
+// DoneMilestones returns the numbers of the done milestones of projects; a
+// project without any has no entry.
+func (s *Store) DoneMilestones(ctx context.Context, projects []ProjectKey) (map[ProjectKey][]int64, error) {
+	if len(projects) == 0 {
+		return nil, nil
+	}
+	namespaces, names := split(projects)
+	rows, err := s.pool.Query(ctx, `SELECT m.namespace, m.project, array_agg(m.iid ORDER BY m.iid) FROM desk_milestones m
+		WHERE (m.namespace, m.project) IN (SELECT * FROM unnest($1::text[], $2::text[])) AND `+isPast+`
+		GROUP BY 1, 2`, namespaces, names)
+	if err != nil {
+		return nil, err
+	}
+	out := map[ProjectKey][]int64{}
+	var p ProjectKey
+	var iids []int64
+	_, err = pgx.ForEachRow(rows, []any{&p.Namespace, &p.Name, &iids}, func() error {
+		out[p] = slices.Clone(iids)
+		return nil
+	})
+	return out, err
+}
+
+// PastMilestones returns at most limit done milestones of project in one
+// query: the newest end first, those without one last, then the highest number
+// first.
+func (s *Store) PastMilestones(ctx context.Context, project ProjectKey, limit int) ([]PastMilestone, error) {
+	const inProject = `namespace = $1 AND project = $2`
+	rows, _ := s.pool.Query(ctx, `SELECT m.iid, m.title, m.web_url, m.started_at, m.done_at,
+			coalesce(i.merged, 0), coalesce(i.total, 0), coalesce(r.version, '')
+		FROM desk_milestones m
+		LEFT JOIN (
+			SELECT milestone_iid, count(*) AS total, count(*) FILTER (WHERE state = 'merged') AS merged
+			FROM desk_milestone_issues WHERE `+inProject+` GROUP BY 1
+		) i ON i.milestone_iid = m.iid
+		LEFT JOIN (
+			SELECT DISTINCT ON (milestone_iid) milestone_iid, version
+			FROM desk_milestone_releases
+			WHERE `+inProject+` AND state IN ('Released', 'AlreadyReleased') AND version <> ''
+			ORDER BY milestone_iid, release_id DESC
+		) r ON r.milestone_iid = m.iid
+		WHERE m.namespace = $1 AND m.project = $2 AND `+isPast+`
+		ORDER BY m.done_at DESC NULLS LAST, m.iid DESC
+		LIMIT $3`, project.Namespace, project.Name, limit)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (PastMilestone, error) {
+		var m PastMilestone
+		var started, done *time.Time
+		err := row.Scan(&m.IID, &m.Title, &m.WebURL, &started, &done, &m.Merged, &m.Total, &m.Version)
+		if started != nil {
+			m.StartedAt = *started
+		}
+		if done != nil {
+			m.DoneAt = *done
+		}
+		return m, err
+	})
 }

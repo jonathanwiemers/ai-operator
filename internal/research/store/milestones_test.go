@@ -467,3 +467,78 @@ func TestSetMilestoneRequirements(t *testing.T) {
 		t.Errorf("other project: changed %v, err %v", changed, err)
 	}
 }
+
+func TestPastMilestones(t *testing.T) {
+	owner := storetest.New(t)
+	s := asReader(t, owner)
+	ctx := t.Context()
+	base := time.Now().Add(-1000 * time.Hour).Truncate(time.Second)
+	exp := time.Now().Add(24 * time.Hour)
+	other := store.ProjectKey{Namespace: "agents", Name: "other"}
+	release := func(id int64, state, version string) store.ReleaseSnapshot {
+		return store.ReleaseSnapshot{ID: id, By: "final", State: state, Version: version, DecidedAt: base}
+	}
+	for _, m := range []store.MilestoneSnapshot{
+		{Project: orbit, IID: 1, Title: "First", WebURL: "https://gitlab.example/m/1", State: "closed", Phase: "done", StartedAt: base, DoneAt: base.Add(time.Hour),
+			Issues: []store.IssueSnapshot{{IID: 10, State: "merged"}, {IID: 11, State: "merged"}, {IID: 12, State: "skipped"}, {IID: 13, State: "closed"}},
+			Releases: []store.ReleaseSnapshot{release(1, "Released", "2026.11.1"), release(2, "AlreadyReleased", "2026.11.2"),
+				release(3, "Released", ""), release(4, "Failed", "2026.11.4"), release(5, "Dropped", "2026.11.5")}},
+		// Done, and its milestone still open.
+		{Project: orbit, IID: 2, Title: "Newest", State: "open", Phase: "done", DoneAt: base.Add(3 * time.Hour)},
+		// Read back from GitLab without an end.
+		{Project: orbit, IID: 3, State: "closed"},
+		{Project: orbit, IID: 4, State: "closed"},
+		{Project: orbit, IID: 5, State: "open", Phase: "running", StartedAt: base},
+		{Project: other, IID: 1, State: "closed", DoneAt: base.Add(5 * time.Hour), Issues: []store.IssueSnapshot{{IID: 10, State: "merged"}}},
+	} {
+		if _, err := owner.SaveMilestone(ctx, m, exp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := func(p store.ProjectKey, limit int) ([]store.PastMilestone, []int64) {
+		t.Helper()
+		rows, err := s.PastMilestones(ctx, p, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var iids []int64
+		for _, m := range rows {
+			iids = append(iids, m.IID)
+		}
+		return rows, iids
+	}
+	rows, iids := past(orbit, 10)
+	if !slices.Equal(iids, []int64{2, 1, 4, 3}) {
+		t.Fatalf("order = %v", iids)
+	}
+	if m := rows[1]; m.Title != "First" || m.WebURL != "https://gitlab.example/m/1" || !m.StartedAt.Equal(base) ||
+		!m.DoneAt.Equal(base.Add(time.Hour)) || m.Merged != 2 || m.Total != 4 || m.Version != "2026.11.2" {
+		t.Errorf("milestone 1 = %+v", m)
+	}
+	if m := rows[3]; !m.DoneAt.IsZero() || m.Merged != 0 || m.Total != 0 || m.Version != "" {
+		t.Errorf("milestone 3 = %+v", m)
+	}
+	if _, iids := past(orbit, 2); !slices.Equal(iids, []int64{2, 1}) {
+		t.Errorf("limit 2 = %v", iids)
+	}
+
+	done, err := s.DoneMilestones(ctx, []store.ProjectKey{orbit, {Namespace: "agents", Name: "none"}})
+	if err != nil || len(done) != 1 || !slices.Equal(done[orbit], []int64{1, 2, 3, 4}) {
+		t.Errorf("done = %v, %v", done, err)
+	}
+	if done, err := s.DoneMilestones(ctx, nil); err != nil || len(done) != 0 {
+		t.Errorf("done of no project = %v, %v", done, err)
+	}
+
+	for i := range int64(450) {
+		if _, err := owner.SaveMilestone(ctx, store.MilestoneSnapshot{Project: other, IID: 100 + i, State: "closed", DoneAt: base.Add(time.Duration(10+i) * time.Hour)}, exp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, iids := past(other, 2001); len(iids) != 451 || iids[0] != 549 || iids[450] != 1 {
+		t.Errorf("%d of 451 milestones", len(iids))
+	}
+	if done, err := s.DoneMilestones(ctx, []store.ProjectKey{orbit, other}); err != nil || len(done[orbit]) != 4 || len(done[other]) != 451 {
+		t.Errorf("done of both = %d and %d, %v", len(done[orbit]), len(done[other]), err)
+	}
+}

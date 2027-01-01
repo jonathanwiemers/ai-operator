@@ -3,6 +3,8 @@ import type { InjectionKey } from 'vue'
 import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
 import type { CardText, Mark, Segment } from './describe'
+import type { AnyCard } from './past'
+import type { End } from './pages'
 import type { Form } from './places'
 import type { WorkSaid } from './workCard'
 
@@ -48,6 +50,11 @@ export interface Face {
   busy?: MapCard[]
   // requirements are those of a draft.
   requirements?: MapCard[]
+}
+
+// ShelfFace is that of a line on the shelf of a project's map (past.ts).
+export interface ShelfFace extends Omit<Face, 'card'> {
+  card: AnyCard
 }
 
 // closeUp: the card has room for its facts and its links. A circle, a
@@ -123,6 +130,10 @@ function emsOf(text: string): number {
   return w
 }
 
+// textWidth is how wide a text is in the size of the map's text, in pixels. A text in the
+// small or the mono type is no wider.
+export const textWidth = (text: string, { line }: Room) => (emsOf(text) * line) / 1.35
+
 // tileText is how a tile sets its name and its note below the number: the
 // largest name that fits whole on up to three lines and leaves the note one, or
 // as many as it keeps, and then a note on all lines still free. Without such a
@@ -188,8 +199,8 @@ export function hideCut(paper: HTMLElement) {
 // second press on a button while the camera is on its way.
 export const flyKey = Symbol('fly') as InjectionKey<(id: string) => void>
 
-// pageKey is the card whose page a card opens (pages.ts), null without one.
-export const pageKey = Symbol('page') as InjectionKey<(card: MapCard) => string | null>
+// endKey is what a card opens at the end of the zoom (pages.ts), null for nothing.
+export const endKey = Symbol('end') as InjectionKey<(card: AnyCard) => End | null>
 
 // plainClick: with a key held a click opens a tab or a window, and this one
 // stays.

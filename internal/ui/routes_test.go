@@ -124,6 +124,16 @@ func (f *storeSpy) Milestones(_ context.Context, q store.MilestoneQuery) ([]stor
 	return nil, nil
 }
 
+func (f *storeSpy) DoneMilestones(_ context.Context, projects []store.ProjectKey) (map[store.ProjectKey][]int64, error) {
+	f.ask(projects...)
+	return nil, nil
+}
+
+func (f *storeSpy) PastMilestones(_ context.Context, project store.ProjectKey, _ int) ([]store.PastMilestone, error) {
+	f.ask(project)
+	return nil, nil
+}
+
 func (f *storeSpy) SpendSince(_ context.Context, projects []store.ProjectKey, _ time.Time) (store.SpendTotals, error) {
 	f.ask(projects...)
 	return store.SpendTotals{}, nil
@@ -286,6 +296,7 @@ func noGrantEnv(t *testing.T) (*testEnv, *storeSpy) {
 	s := env.server
 	s.costReads, s.milestoneRows, s.overviewSpend, s.milestoneDetails, s.pauses = spy, spy, spy, spy, spy
 	s.retroSpend, s.decisionReads, s.estimateReads, s.planDecisionReads, s.lessonReads, s.jobReads = spy, spy, spy, spy, spy, spy
+	s.pastReads = spy
 	s.SetResearchWriter(env.reader)
 	s.SetLogSource(fakeLogs{"ns/p-42-zq7/runner": "zq7 log\n", "ns/p-42-zq7/agent": "zq7 log\n"})
 	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}

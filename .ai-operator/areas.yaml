@@ -56,7 +56,7 @@ areas:
       - internal/ui/work_state.go
 
   - name: Live map
-    description: The page that shows everything that runs now as cards you zoom into, and its list and event stream.
+    description: The page that shows everything that runs now as cards you zoom into, each project's own map with its finished milestones, and its list and event stream.
     paths:
       - web/src/views/Map.vue
       - web/src/map

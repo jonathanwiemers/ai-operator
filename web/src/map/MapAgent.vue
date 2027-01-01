@@ -6,6 +6,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed, defineAsyncComponent, inject } from 'vue'
 import { durationShort } from '../format'
+import { insideKey, mapAt } from './address'
 import { describe, roleNames, shortName, stateName, workOf } from './describe'
 import { fitting, flyKey, plainClick, type Face } from './face'
 import MapLinks from './MapLinks.vue'
@@ -25,6 +26,7 @@ const doing = computed(() => (run.value ? props.text.line : work.value.doing))
 const time = computed(() => (big.value ? work.value.time : run.value && props.step > 1 ? '' : since.value))
 const word = computed(() => (mark.value !== 'run' ? props.text.word : ''))
 const fly = inject(flyKey)
+const inside = inject(insideKey, undefined)
 const big = computed(() => props.step > 2)
 const kind = computed(() => (big.value ? props.text.kind : fitting(roleNames(props.card.agentInfo?.role), props.room.w * 0.86 - (mark.value === 'run' ? 0 : props.room.line * 1.1), props.room.line) || props.text.kind))
 </script>
@@ -50,7 +52,7 @@ const kind = computed(() => (big.value ? props.text.kind : fitting(roleNames(pro
           <span v-for="f in text.facts.filter((x) => x.label === 'Command')" :key="f.label" class="line-clamp-2 max-w-full font-mono text-map-note text-(--text-2) [overflow-wrap:anywhere]">{{ f.text }}</span>
           <dl v-if="step > 3" class="m-0 flex items-baseline gap-1.5 text-map"><MapCost :card="card" /></dl>
           <span v-if="step > 3 && connected.length" class="flex max-w-full flex-wrap justify-center gap-1.5" data-map-connected>
-            <UButton v-for="o in connected.flatMap((c) => c.cards).slice(0, 2)" :key="o.id" class="pointer-events-auto min-h-6 max-w-60" size="xs" color="neutral" variant="soft" :to="{ name: 'map', query: { at: o.id } }" :label="shortName(o, describe(o, now))" :aria-label="stateName(shortName(o, describe(o, now)), describe(o, now))" @click="plainClick($event) && fly?.(o.id)" :ui="{ label: 'truncate' }"><template #leading><MapSeal :kind="o.kind" :mark="describe(o, now).mark" class="h-4" /></template></UButton>
+            <UButton v-for="o in connected.flatMap((c) => c.cards).slice(0, 2)" :key="o.id" class="pointer-events-auto min-h-6 max-w-60" size="xs" color="neutral" variant="soft" :to="mapAt({ inside, at: o.id })" :label="shortName(o, describe(o, now))" :aria-label="stateName(shortName(o, describe(o, now)), describe(o, now))" @click="plainClick($event) && fly?.(o.id)" :ui="{ label: 'truncate' }"><template #leading><MapSeal :kind="o.kind" :mark="describe(o, now).mark" class="h-4" /></template></UButton>
           </span>
           <span class="flex gap-1.5"><MapLinks :card="card" :step="step" :room="room" /></span>
         </template>

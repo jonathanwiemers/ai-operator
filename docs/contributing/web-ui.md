@@ -3505,7 +3505,8 @@ and tested in `test/map*.test.mjs`:
   is as high as its milestone, a milestone only as high as what is in it, and `gridOf` picks the columns that show the map
   largest, for the window as it is when the page opens. They then stay, so the
   bars of a phone's browser move no card. What is quiet stands below the cells.
-  The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`), but
+  The places are kept in `localStorage` (`desk-map-wide`, `desk-map-tall`, and for the map
+  of a project `desk-map-in-wide:<project>` and `desk-map-in-tall:<project>`), but
   a card can still shift: a milestone that gets higher or lower, for example
   after a merge, moves what is below it, and opening the page closes the gaps
   between the cells and picks the columns anew. The memory has a version (`v`):
@@ -3569,6 +3570,11 @@ and tested in `test/map*.test.mjs`:
   while one writes, and for an old address after asking the plan. Until the answer is there
   (`asking`) `Map.vue` does not rewrite the address.
 - `mapStore.ts`: applies a `change` and finds cards.
+- `address.ts`: builds every address of the map. One that is built by hand loses `in`, and
+  with it the map one is on.
+- `usePlaces.ts`: a layout and its memory. `Map.vue` has two, the whole map's and that of
+  the project one is in.
+- `past.ts` and `usePast.ts`: the finished milestones on [a project's own map](#a-projects-own-map).
 
 **The look** follows [the live map's design system](live-map-design.md): one sign
 for each question about a card. Read it before you add a kind of card, a state, a
@@ -3577,7 +3583,8 @@ line or a value.
 **The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
 says is in a component per kind: `MapProject`, `MapMilestone`, `MapWork` (an issue at
 work, with `MapSteps`), `MapIssue` (tile, line), `MapRelease` (tile, diamond, track), `MapMerge`, `MapAgent`, `MapPipeline`
-`MapPlan` and `MapDraft` (a milestone to be, with its requirements as rows). They share the props of `face.ts` and these parts:
+`MapPlan`, `MapDraft` (a milestone to be, with its requirements as rows), and on a project's
+own map `MapMonth` and `MapPast`. They share the props of `face.ts` and these parts:
 
 - `MapPaper`: a header, a body and a footer, as high as their text. A line that
   does not fit whole is left out, and a button in it is `inert` (`hideCut`).
@@ -3632,8 +3639,8 @@ steps, light and dark.
 which issues a milestone's page lists where. `steps.ts` is the five steps of an
 issue and what each says, for its page from the task (`ofTask`) and for its large card from
 the stream (`ofCard`). `MapPage.vue` is the band on top and loads with the
-first zoom; `MapPageMilestone`, `MapPageIssue` and `MapPagePlan` are what is in
-it, and load the milestone, the task or the plan. States, titles and the command
+first zoom; `MapPageMilestone`, `MapPageIssue`, `MapPagePlan` and `MapPagePast` (a finished
+milestone) are what is in it, and load the milestone, the task or the plan. States, titles and the command
 come from the map, so they are live; the command and the run with a transcript are only
 in it for who may read transcripts. `LiveTranscript` loads with the first page that shows one,
 and the page itself is a reader too, so the lines go to the next step without a new stream.
@@ -3719,7 +3726,8 @@ read keeps to its card on every frame: a milestone's bar and links. A circle and
 a card that fills its place grows with it. The dot grid is one layer
 that only moves and scales. A check zooms over 400 cards and fails when the
 median frame takes 34 ms or more, two frames at 60 Hz, since a busy CI runner
-drops some. The goal on a laptop is 20 ms. That one is measured by hand: the
+drops some. Another does the same on a project's map with 2000 finished milestones, the
+newest and one older month open. The goal on a laptop is 20 ms. That one is measured by hand: the
 combined look has medians of 16.7 ms with 400 cards, also with 27 issues at work
 and with the CPU slowed down four times, as the look before it.
 
@@ -3870,6 +3878,42 @@ card), `web/e2e/map-page.spec.ts`, `web/e2e/map-panel.spec.ts`,
 helpers (`web/e2e/live-map.ts`) send changes and transcript lines through a fake `EventSource` and
 set the fixtures' time with a clock that runs: with a fixed one Vue leaves out a
 click inside the canvas, and the card's link loads the page.
+
+#### A project's own map
+
+`?in=<project>` opens it ([the user page](../guides/project-map.md)). It is a second
+`MapCanvas` over the whole map's, filled from the same stream. The whole map stays mounted
+behind it, `inert` and with its layout as it was, so its camera and places do not change.
+So there are two `[data-map-canvas]`, and a browser check takes the one without `inert`.
+
+- **In and out.** `endKey` in `face.ts` says what the end of the zoom opens: a page, the map
+  of a project or a month. All three take the same new push (`ended`). `out` goes one level
+  up, and `wide` says that all of the project's map is in view, from where a push outwards
+  leaves. `toWhole` steps back in the history to where the whole map was, or replaces the
+  address for one who came by a link.
+- **Addresses.** An address in a finished milestone leads to its project's map (`finished`),
+  but only on arrival: when one ends while one looks, the map stays the one it is. `leadsIn`
+  finds the card, and says `wait` until the past has come. `Map.vue` rewrites no address
+  before that. When the past does not load (`lost`), the map goes on without the card, and
+  the address keeps it until another card is in view, for *Try again*. An address that led to a card of the stream is not resolved again when that
+  card goes (`stood`): else the camera would fly off while one looks or writes.
+- **The past.** `usePast.ts` loads `GET …/milestones/past` when the map opens and when
+  `projectInfo.done` changes. An answer without the history database (`history: false`) after
+  one with it is a failed load: what is known stays, with the live ones added (`keptFrom`).
+  Months and past milestones are cards of kinds that only the browser knows (`AnyCard`); a
+  past milestone keeps the ID it had while it ran.
+- **The shelf.** `withShelf` puts it below the layout of `place()`. It takes the free width
+  of the window, so a line is at least 30 px high. `lineShows` picks what of a line fits.
+  Only the lines near the window are in the page, and two cards more on each side for the
+  Tab key.
+- **Nothing in view moves.** One free row stays between what runs and the newest month. A
+  milestone that ends gets its line there, and its old place stays empty (`laid`), until one
+  leaves. With more than four of them the shelf is laid out anew.
+- **All of it in view** is its width, from the top: years of months do not fit in a window.
+
+`test/mapPast.test.mjs` checks months, lines, IDs, addresses and places, and
+`e2e/map-project.spec.ts` the rest. How long a frame takes on a laptop is not measured by
+hand yet.
 
 ### Cost chips
 

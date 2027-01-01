@@ -146,7 +146,7 @@ func TestMapJobsNeedAccess(t *testing.T) {
 			}
 		}
 	}
-	m, err := env.server.mapOf(t.Context(), Principal{Username: "ada@example.com"}, nil)
+	m, err := env.server.mapOf(t.Context(), Principal{Username: "ada@example.com"}, mapStored{done: doneMilestones{}})
 	if err != nil {
 		t.Fatal(err)
 	}

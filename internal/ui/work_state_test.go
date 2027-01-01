@@ -301,7 +301,7 @@ func TestWorkStateEverywhere(t *testing.T) {
 				check(path, raw(t, env, path))
 			}
 		}
-		m, err := env.server.mapOf(context.Background(), Principal{Username: "ada@example.com", Roles: []string{"leads"}}, nil)
+		m, err := env.server.mapOf(context.Background(), Principal{Username: "ada@example.com", Roles: []string{"leads"}}, mapStored{done: doneMilestones{}})
 		if err != nil {
 			t.Fatal(err)
 		}

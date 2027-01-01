@@ -67,6 +67,8 @@ type Server struct {
 	// milestoneDetails reads a milestone's snapshot instead of research
 	// (tests).
 	milestoneDetails milestoneDetailReader
+	// pastReads reads the done milestones instead of research (tests).
+	pastReads pastReader
 	// retroSpend reads the cost drivers instead of research (tests).
 	retroSpend spendReader
 	// overviewSpend sums the overview's spend instead of research (tests).
@@ -210,6 +212,7 @@ func (s *Server) routes() []route {
 		{"GET /api/v1/milestones", s.authed(s.milestones)},
 		{"GET /api/v1/search", s.authed(s.search)},
 		{"GET /api/v1/overview", s.authed(s.overview)},
+		{"GET /api/v1/projects/{namespace}/{name}/milestones/past", s.authed(s.pastMilestones)},
 		{"GET /api/v1/projects/{namespace}/{name}/milestones/{iid}", s.authed(s.milestone)},
 		{"GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/issues/{issue}", s.authed(s.issue)},
 		{"GET /api/v1/projects/{namespace}/{name}/milestones/{iid}/thread", s.authed(s.milestoneThread)},

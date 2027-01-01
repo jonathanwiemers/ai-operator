@@ -79,12 +79,12 @@ func benchServer(b *testing.B) *Server {
 func BenchmarkMap(b *testing.B) {
 	s := benchServer(b)
 	p := Principal{Username: "ada"}
-	last, err := s.mapOf(b.Context(), p, nil)
+	last, err := s.mapOf(b.Context(), p, mapStored{done: doneMilestones{}})
 	if err != nil || len(last.Cards) == 0 {
 		b.Fatal(len(last.Cards), err)
 	}
 	for b.Loop() {
-		m, err := s.mapOf(b.Context(), p, nil)
+		m, err := s.mapOf(b.Context(), p, mapStored{done: doneMilestones{}})
 		if err != nil {
 			b.Fatal(err)
 		}

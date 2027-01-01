@@ -44,6 +44,7 @@ mark are the state. `MapSeal.vue` draws it.
 | Pipeline | ring | it runs now and checks the work |
 | Plan | dashed page | it is not there yet |
 | Loose issues | two squares | a pile without an end |
+| Month | calendar page | it holds what was done in it |
 
 Where it stands:
 
@@ -54,6 +55,8 @@ Where it stands:
   card has the mark of its state in the header.
 - A milestone has it before its title, on a phone before its number below the title,
   and a card close up at its top left.
+- A finished milestone keeps the pennant, green with a check. On its line only the check
+  shows, since every line there is a milestone.
 - It stands before a card's name in the buttons that lead to a card, in *Find*,
   in the list and in the panel, at 16 px. The outline has to be enough there.
 
@@ -247,6 +250,23 @@ left out where they do not fit whole (`bandHolds`): the drafts would cover the r
 - **It acts nowhere.** *Keep*, *Undo*, *Redo*, *Remove* and *Create* stand on the page of
   the plan, the first four in the panel too.
 
+## The shelf
+
+What a project has finished stands on its own map, below what runs (`MapMonth.vue`,
+`MapPast.vue`). It is a list one reads, so it is quieter than any card that runs.
+
+- **A month is a line of paper** with its name and a count, *November 2026 · 14 done*. An
+  older one has the arrow of a fold. All in it is done, so its paper has the light tint of
+  done, and the count says the word.
+- **A finished milestone is a line like a merged issue**, filled with the green of done, with a
+  check.
+- **It gives up in one order**: its version, its merged issues, when it was done. Its number
+  and its title stay, and a title too long ends in an ellipsis.
+- **The lines do not grow.** They have the height of their text, and more of them show in a
+  higher window.
+- **The whole map has only the number**, *118 done*, in the colour of the text beside it: it is a
+  count and no state. It goes before the project's state or what needs its owner does.
+
 ## Pages
 
 - The band on top is filled with the colour of the state, and stays while one
@@ -259,7 +279,7 @@ left out where they do not fit whole (`bandHolds`): the drafts would cover the r
 - The transcript of a run stands in the step the issue is at, in the page's own scroller,
   the newest line last. When the run ends it stays in that step and says so.
 - In a milestone what is at work is filled, what comes next is dashed, what is
-  done is a plain card.
+  done is a plain card. A finished milestone's page has plain cards only.
 - A fact that is not stored is left out. Only a step says *Not known*, since its
   place in the track would else say that nothing happened.
 

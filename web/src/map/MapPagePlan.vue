@@ -3,7 +3,7 @@
 // has in mind, with what its last answer changed in them. One answers in the panel, and
 // creates the next milestone here, with the dialog of the plan's own page.
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, defineAsyncComponent, onMounted, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, inject, onMounted, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { uploadRewrite, type PlanUploads } from '../attachments'
 import { primaryButton } from '../badgeTone'
@@ -15,19 +15,20 @@ import { useResource } from '../live'
 import { draftLabel, draftLocked, nextToCreate, readDraftEdit } from '../planDraft'
 import { costChip } from '../format'
 import { planTabs, tabQuery } from '../streamTabs'
+import { insideKey, pageAt } from './address'
 import { changeWords, pageOf } from './describe'
 import { milestoneID } from './created'
 import { draftID, isKept } from './kept'
 import MapChange from './MapChange.vue'
 import MapDraftChange from './MapDraftChange.vue'
 import MapPageLayout from './MapPageLayout.vue'
-import { pageAt } from './pages'
 import type { Focus } from './panelState'
 
 const PlanCreateDialog = defineAsyncComponent(() => import('../components/PlanCreateDialog.vue'))
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
 const emit = defineEmits<{ act: [focus: Focus] }>()
+const inside = inject(insideKey, undefined)
 const { data, error, reload } = useResource(
   () => [props.card.namespace, props.card.project, props.card.planInfo!.name],
   ([namespace, project, plan]) => getPlan(namespace, project, plan),
@@ -64,7 +65,7 @@ const milestoneOf = (d: { key: number; created?: number; url?: string }) => {
   const iid = d.created || made.value.get(d.key)?.iid
   if (!iid) return null
   const id = milestoneID(props.card, iid)
-  const to = props.cards.some((c) => c.id === id) ? pageAt(id) : null
+  const to = props.cards.some((c) => c.id === id) ? pageAt(id, 'map', { inside: inside?.value }) : null
   return { iid, url: d.url, to, soon: to ? '' : soon(d.key) }
 }
 const read = ref(new Set<number>())

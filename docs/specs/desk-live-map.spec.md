@@ -4,8 +4,9 @@ Status: release 1, the read-only map, is released (2026.12.96). Release 2, the
 map you can act on, was approved by the owner on 2026-12-30, parts A to C, and
 so was the [new look](#the-look), a release of its own before part A. The look
 is released (2026.12.99). The [combined look](#the-combined-look), approved the
-same day, follows part A. The [living map](#the-living-map) is being built: its
-CI jobs (L3) are in review.
+same day, follows part A. Of the [living map](#the-living-map) the steps L1 to L4
+are merged, and [a project's own map](#l5-a-projects-own-map) (L5) is in review.
+Where all of it leads is in [The map of everything](#the-map-of-everything).
 
 ## Problem
 
@@ -41,7 +42,8 @@ approved as the direction.
   since the operator stores no jobs. See [Release 2](#release-2-the-map-you-can-act-on).
 - Cluster nodes and the operator's own pod. The Desk may not read them.
 - Finished milestones, research, jobs, lessons, metrics and costs. They keep
-  their pages, which suit long lists better.
+  their pages, which suit long lists better. Since [L5](#l5-a-projects-own-map)
+  finished milestones are on their project's own map, and still not on the whole one.
 - A layout each user can arrange.
 
 ## Decisions
@@ -295,10 +297,11 @@ The chart and the cluster repository do not change.
 | 2A1b. Text that uses the tile's room | [!1264](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1264) | released, 2026.12.105 |
 | 2A1c. The design system | [!1270](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1270) | released, 2026.12.106 |
 | 2A2a. The stored facts for the cards | [!1273](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1273) | released, 2026.12.107 |
-| L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
-| L3. [CI jobs](#l3-ci-jobs), in place of 2C | milestone "Desk: the live map shows every CI job": the operator records them ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map shows them ([!1276](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1276)) | in review |
-| L2. [The large card](#l2-the-large-card) | milestone "Desk: an issue at work is one large card on the live map" ([#1287](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1287), [!1277](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1277)) | in review |
-| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work": the live transcript ([#1289](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1289), [!1278](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1278)), then plans ([#1290](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1290), [!1279](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1279)) | the transcript merged, plans in review |
+| L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | merged |
+| L3. [CI jobs](#l3-ci-jobs), in place of 2C | milestone "Desk: the live map shows every CI job": the operator records them ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map shows them ([!1276](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1276)) | merged |
+| L2. [The large card](#l2-the-large-card) | milestone "Desk: an issue at work is one large card on the live map" ([#1287](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1287), [!1277](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1277)) | merged |
+| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work": the live transcript ([#1289](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1289), [!1278](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1278)), then plans ([#1290](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1290), [!1279](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1279)) | merged |
+| L5. [A project's own map](#l5-a-projects-own-map) | milestone "Desk: every project has its own map with all its past milestones" ([#1292](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1292), [!1281](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1281)) | in review |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
 Release 1 is one merge request: the stream is no use without the page.
@@ -695,6 +698,7 @@ one by one before the go-ahead.
 | L2 | [The large card of an issue at work](#l2-the-large-card) | Changes where cards stand |
 | L3 | [CI jobs](#l3-ci-jobs) | Takes the place of part C. New webhook events, new stored data, a review of its own |
 | L4 | Plans and the live transcript, as in [part B](#b-plan-on-the-map), on the page of a plan and of an issue | Writes to a plan |
+| L5 | [A project's own map](#l5-a-projects-own-map) with all its finished milestones | The whole map stays as it is, apart from a number |
 
 L1 comes first since it answers what bothered the owner, and since the facts of
 2A2a have room there. The visible part of 2A2 is L1 and L2.
@@ -702,7 +706,7 @@ L1 comes first since it answers what bothered the owner, and since the facts of
 L1 is built by hand. L3, L2 and L4 become milestones that ai-operator builds, one
 each and in this order, created once L1 is released (owner, 2026-12-31). L3 comes
 before L2, so that the large card has the ring of the jobs from its first day. This
-section is what they start from.
+section is what they start from. L5 came later, as a milestone of its own.
 
 #### L1. Pages at the end of the zoom
 
@@ -914,6 +918,71 @@ As built:
   have a list of their own.
 - The parts of the ring stand by state, with a gap between them. How it looks is in
   [the design system](../contributing/live-map-design.md#the-ring).
+
+#### L5. A project's own map
+
+A finished milestone left the map, and a link to it led to its project. Now a project
+opens into a map of its own, with what runs in it and its whole past.
+
+**The whole map stays about now.** No finished milestone is a card there. A project says how
+many it has, such as *118 done*, and nothing at 0. The number has no colour of its own, and
+goes before the state or a need would.
+
+**The end of the zoom on a project is its map.** It opens by the rules of
+[L1](#l1-pages-at-the-end-of-the-zoom): a new push or pinch, `+`, `Enter`, a click on the
+card in view, or *Open*. The address is `/map?in=<namespace>/<project>`, with `at`, `page`
+and `view` as before. One leaves by `Esc` or a new push outwards with all of it in view, by
+*Back to the map*, or by the browser's Back, and finds the whole map as it was. An unknown
+project leads to the whole map. The change takes 420 ms like a page, and no time with reduced
+motion.
+
+**At the top the cards that run, below them a shelf.** The cards are those of the one stream.
+All of it in view is its width, from the top, since years of months do not fit in a window.
+The places are kept apart from those of the whole map, for each project.
+
+**The shelf has a line for each month**, the newest first, by the day a milestone was done in
+the browser's time zone, and last those *Without a date*. The newest month is open, and one
+older one at a time. A milestone is a line like a merged issue. What does not fit goes in this
+order: version, issues, time.
+
+**Nothing in view moves while one looks.** One free row between what runs and the newest
+month takes a milestone that ends meanwhile. It goes to its month once one has left, or when
+more than four have ended. When the one in view ends and leaves the window empty, the map goes
+to the project's card, as the whole map does, but not while one writes.
+
+**The past is loaded when the map opens** and when the number changes, and is not in the
+stream: `GET …/milestones/past`, one query without spend, at most 2000 rows. When it fails,
+when there is no history database and when older ones were cut, the shelf says so.
+
+**A finished milestone has a page** with its merged issues, versions, time, cost,
+retrospective and leftovers. What is not stored is left out. Nothing is changed there: a
+follow-up milestone is created on the milestone's page on the Desk. In the panel a finished
+milestone and a month stand for their project.
+
+***Find*, the list and old links reach the past.** *Find* and the list have it on the
+project's map only. A link to a finished milestone, or to something in it, opens it on its
+project's map, when one comes by it and not when the milestone ends while one looks.
+
+Files: new `internal/ui/map_past.go`, `web/src/map/past.ts`, `usePast.ts`, `usePlaces.ts`,
+`address.ts`, `MapMonth.vue`, `MapPast.vue`, `MapNote.vue` and `MapPagePast.vue`; changes to
+`internal/research/store/milestones.go`, `internal/ui/map.go`, `map_events.go`,
+`milestone.go`, `Map.vue`, `MapCanvas.vue` and the parts that build addresses. No new right,
+no new request to GitLab and nothing new stored.
+
+Tests: `map_past_test.go`, `mapPast.test.mjs`, and `map-project.spec.ts` in the browser.
+
+### The map of everything
+
+In the long run the map replaces the other pages of the Desk (owner, 2026-12-31). L5 is the
+pattern for it, and removes no page.
+
+- **A card opens into a map of its own.** The past of a thing is on that map, not on the whole
+  one, which stays about now.
+- **What is best read as a page stays a page** that one reaches by zooming: metrics, forms and
+  long texts.
+- **A page goes only in a milestone of its own**, once the map does all that the page does,
+  also by keyboard, on a phone and in the list.
+- **The start page** still needs the owner's explicit yes ([D](#d-the-start-page)).
 
 ### Decisions for A to C
 
@@ -1315,3 +1384,14 @@ fields, and [Security](../concepts/security.md).
   previous versions take 1,036,817 bytes in the cluster. The browser checks were again written
   without a browser at hand; the built page was tried in a simulated one, which found two faults
   (no mark on a narrow draft, an old address rewritten before the server had answered).
+- 2026-12-31: In the long run the map is to replace the other pages of the Desk (owner). The
+  past of a project goes on a map of its own, by month, and not on the whole one.
+- 2027-01-01: A project's own map is built
+  ([#1292](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1292)). Decided on the way: the
+  number counts a milestone once, stored or live; one without a stored end takes its latest
+  merge or release; *N need you* still counts all projects, and leads to the whole map for a
+  card of another one; the details have a guide page of their own; on a narrow card *Open page*
+  gives way to *Open*. One thing is narrowed: the time of a frame with 2000 finished milestones
+  was not measured by hand, since no browser was at hand. A browser check has the limit of
+  34 ms. The browser checks were again written without running them; the built page was tried in
+  a simulated one, where the keyboard reached all of 450 finished milestones.

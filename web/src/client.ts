@@ -44,6 +44,7 @@ import type {
   PlanAreasView,
   PlanOverview,
   PlanDecisionHistoryView,
+  PastMilestones,
   PlanMilestoneView,
   PlanView,
   ProjectDetail,
@@ -393,6 +394,12 @@ export function getSearch(q: string): Promise<SearchResponse> {
 // getMilestone: GET /projects/{namespace}/{name}/milestones/{iid}.
 export function getMilestone(namespace: string, name: string, iid: number | string): Promise<MilestoneView> {
   return get<MilestoneView>(milestonePath(namespace, name, iid))
+}
+
+// getPastMilestones: GET /projects/{namespace}/{name}/milestones/past, the finished ones,
+// newest first.
+export function getPastMilestones(namespace: string, name: string): Promise<PastMilestones> {
+  return get<PastMilestones>(milestonePath(namespace, name, 'past'))
 }
 
 // getProblem: GET .../milestones/{iid}/problems/{id} (row id or

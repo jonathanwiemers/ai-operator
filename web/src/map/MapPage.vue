@@ -14,13 +14,15 @@ import { stateLook } from './face'
 import MapCardNeeds from './MapCardNeeds.vue'
 import MapPageIssue from './MapPageIssue.vue'
 import MapPageMilestone from './MapPageMilestone.vue'
+import MapPagePast from './MapPagePast.vue'
 import MapPagePlan from './MapPagePlan.vue'
 import MapSeal from './MapSeal.vue'
 import { pushed, spend } from './pages'
 import type { Focus } from './panelState'
+import type { AnyCard } from './past'
 
 const props = defineProps<{
-  card: MapCard
+  card: AnyCard
   cards: MapCard[]
   links: MapLink[]
   now: number
@@ -37,7 +39,7 @@ const back = computed(() => (props.home ? `Back to the ${props.list ? 'list' : '
 const root = useTemplateRef<HTMLElement>('root')
 const text = computed(() => describe(props.card, props.now))
 const needs = computed<InboxItem[]>(() => (props.gone ? [] : (props.card.needs ?? [])))
-const parts: Partial<Record<MapCard['kind'], Component>> = { milestone: MapPageMilestone, queue: MapPageMilestone, issue: MapPageIssue, plan: MapPagePlan }
+const parts: Partial<Record<AnyCard['kind'], Component>> = { milestone: MapPageMilestone, queue: MapPageMilestone, issue: MapPageIssue, plan: MapPagePlan, past: MapPagePast }
 
 function onPress(e: MouseEvent) {
   const need = (e.target as Element).closest<HTMLElement>('[data-map-need-button]')?.dataset.mapNeedButton
@@ -99,7 +101,7 @@ const wide = 'mx-auto w-full max-w-[1160px] px-5 max-tablet:px-4'
     </div>
     <div :class="wide" class="@container pt-6 pb-16">
       <p v-if="gone" class="mt-0 mb-5 text-map" role="status">This is no longer on the map. The page stays until you leave it.</p>
-      <div v-if="needs.length" class="mb-5" data-map-page-needs><MapCardNeeds :card="card" :needs="needs" :most="needs.length" /></div>
+      <div v-if="needs.length" class="mb-5" data-map-page-needs><MapCardNeeds :card="card as MapCard" :needs="needs" :most="needs.length" /></div>
       <component :is="parts[card.kind]" :card="card" :cards="cards" :links="links" :now="now" @act="(focus: Focus) => emit('act', card.id, focus)" />
     </div>
   </article>

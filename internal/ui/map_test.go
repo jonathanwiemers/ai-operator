@@ -182,7 +182,7 @@ func TestMapTranscriptNeedsLogReader(t *testing.T) {
 		if logs {
 			env.server.SetLogSource(fakeLogs{})
 		}
-		m, err := env.server.mapOf(t.Context(), Principal{Username: "ada@example.com"}, nil)
+		m, err := env.server.mapOf(t.Context(), Principal{Username: "ada@example.com"}, mapStored{done: doneMilestones{}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -565,6 +565,8 @@ func TestMapDiff(t *testing.T) {
 func TestMapEvents(t *testing.T) {
 	env := newTestEnv(t, oidcConfig(Rule{Roles: []string{"*"}, Projects: []string{"team-a/*"}}))
 	env.idp.user = map[string]any{"sub": "u1", "email": "ada@example.com"}
+	past := &fakePast{rows: map[store.ProjectKey][]store.PastMilestone{shopProject: {{IID: 1}}}}
+	env.server.pastReads = past
 	env.login(t, "/")
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, env.srv.URL+"/api/v1/map/events", nil)
 	resp, err := env.client.Do(req)
@@ -596,6 +598,9 @@ func TestMapEvents(t *testing.T) {
 	}
 	var m MapSnapshot
 	next("map", &m)
+	if n := cardOf(t, m, "team-a/shop").ProjectInfo.Done; n != 1 {
+		t.Errorf("%d done milestones, want 1", n)
+	}
 	if !hasCard(m, "team-a/shop") {
 		t.Fatalf("cards = %+v", m.Cards)
 	}
@@ -648,6 +653,9 @@ func TestMapEvents(t *testing.T) {
 	next("change", &c)
 	if len(c.Cards) != 1 || c.Cards[0].ID != "team-a/late/m12/i7" || c.Cards[0].Pipelines[0].Jobs.Passed != 2 {
 		t.Errorf("change = %+v, want only the issue, with 2 jobs", c.Cards)
+	}
+	if n := past.reads.Load(); n != 1 {
+		t.Errorf("the done milestones were read %d times, want once when the stream opened", n)
 	}
 }
 

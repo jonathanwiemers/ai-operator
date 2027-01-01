@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -35,12 +36,12 @@ func (s *Server) mapEvents(w http.ResponseWriter, r *http.Request) {
 	})
 	defer cancel()
 
-	lessons, err := s.mapLessons(r.Context(), p)
-	if err != nil {
-		// The map is worth showing without them; the next tick tries again.
-		s.log.Error(err, "cannot read the open lessons for the live map")
+	stored := mapStored{done: doneMilestones{}}
+	if err := s.readStored(r.Context(), p, &stored); err != nil {
+		// The map is worth showing without it; the next tick tries again.
+		s.log.Error(err, "cannot read the open lessons and done milestones for the live map")
 	}
-	first, err := s.mapOf(r.Context(), p, lessons)
+	first, err := s.mapOf(r.Context(), p, stored)
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -50,7 +51,7 @@ func (s *Server) mapEvents(w http.ResponseWriter, r *http.Request) {
 	sent, last := first, time.Now()
 
 	update := func() {
-		m, err := s.mapOf(r.Context(), p, lessons)
+		m, err := s.mapOf(r.Context(), p, stored)
 		last = time.Now()
 		if err != nil {
 			if r.Context().Err() == nil {
@@ -78,15 +79,34 @@ func (s *Server) mapEvents(w http.ResponseWriter, r *http.Request) {
 			due = nil
 			update()
 		case <-st.tick.C:
-			// What only time changes, what the hub dropped, and the lessons,
-			// which are only in the database.
+			// What only time changes, what the hub dropped, and what is only in the
+			// database.
 			st.ping()
-			if ls, err := s.mapLessons(r.Context(), p); err == nil {
-				lessons = ls
-			}
+			_ = s.readStored(r.Context(), p, &stored)
 			update()
 		}
 	}
+}
+
+// mapStored is what the map takes from the history database: the Inbox items of
+// the open lessons proposals and the done milestones.
+type mapStored struct {
+	lessons []InboxItem
+	done    doneMilestones
+}
+
+// readStored reads what p may see of it into m. What cannot be read stays as it
+// was.
+func (s *Server) readStored(ctx context.Context, p Principal, m *mapStored) error {
+	lessons, lessonsErr := s.mapLessons(ctx, p)
+	if lessonsErr == nil {
+		m.lessons = lessons
+	}
+	done, doneErr := s.storedDone(ctx, p)
+	if doneErr == nil {
+		m.done = done
+	}
+	return errors.Join(lessonsErr, doneErr)
 }
 
 // mapLessons are the Inbox items of the open lessons proposals p may see.
@@ -101,8 +121,9 @@ func (s *Server) mapLessons(ctx context.Context, p Principal) ([]InboxItem, erro
 	return s.readLessonItems(ctx, visible)
 }
 
-// mapOf is the map of what p may see, now. lessons are those of mapLessons.
-func (s *Server) mapOf(ctx context.Context, p Principal, lessons []InboxItem) (MapSnapshot, error) {
+// mapOf is the map of what p may see, now. stored is that of
+// readStored: the milestones that are done now are added to it.
+func (s *Server) mapOf(ctx context.Context, p Principal, stored mapStored) (MapSnapshot, error) {
 	visible, tasks, err := s.viewableInbox(ctx, p)
 	if err != nil {
 		return MapSnapshot{}, err
@@ -111,8 +132,9 @@ func (s *Server) mapOf(ctx context.Context, p Principal, lessons []InboxItem) (M
 	if err != nil {
 		return MapSnapshot{}, err
 	}
-	return buildMap(mapInput{projects: visible, tasks: tasks, plans: plans, noLogs: s.logs == nil,
-		inbox:      append(planInboxOf(visible, plans, p.Username), lessons...),
+	stored.done.seeLive(visible, tasks)
+	return buildMap(mapInput{projects: visible, tasks: tasks, plans: plans, done: stored.done, noLogs: s.logs == nil,
+		inbox:      append(planInboxOf(visible, plans, p.Username), stored.lessons...),
 		transcript: func(namespace, name string) bool { return s.authz.CanSeeTranscript(p, namespace, name) }}, time.Now()), nil
 }
 

@@ -4,10 +4,9 @@ The live map shows everything that runs right now, across all your projects,
 on one page. You zoom in to see more, until a card
 [opens as a page](#read-a-card-as-a-page). Open *Map* in the rail, or go to `/map`.
 
-You also [act on it](#act-on-the-map): answer what needs you, and write to the
+You also [act on it](#act-on-the-map): answer what needs you, write to the
 [pilot](../concepts/glossary.md#pilot) or agent that works on a card, or
-[plan a milestone](plan-on-the-live-map.md). For everything else a card's page links to the page of the milestone, issue or plan
-on the Desk.
+[plan a milestone](plan-on-the-live-map.md). For the rest a card's page links to the Desk.
 
 ## Read the map
 
@@ -15,7 +14,8 @@ The [milestones](../concepts/glossary.md#milestone) that run are the big
 sheets. In each one an issue at work is [a large card](#an-issue-at-work), with its
 agent, its merge request and its pipeline in it. Their project stands above them.
 What runs for no issue at work, such as the milestone's pilot, stands beside them,
-on a phone below them. Projects without work are small tiles at the bottom.
+on a phone below them. Projects without work are small tiles at the bottom. Where it
+has room, a project says how many milestones it has finished, such as *118 done*.
 
 Each kind of card has its own form, and an outline that you see again wherever
 the card is named: in the buttons of other cards, in *Find*, in the list and in
@@ -172,7 +172,7 @@ On a phone a merge request without an agent says in words whose it is, such as
 | Zoom | scroll, or pinch | `+` and `-` | pinch |
 | Move | drag, or scroll sideways | arrow keys go to the next card | drag |
 | Go into a card | click it | `Enter` | tap it |
-| Open its page | click it again, or *Open* | `+` or `Enter` again | tap it again, or *Open* |
+| Open its page, or a project's map | click it again, or *Open* | `+` or `Enter` again | tap it again, or *Open* |
 | Go one level out | click beside it | `Esc` | tap beside it |
 | See everything | *Whole map* | `0` | *Whole map* |
 
@@ -187,12 +187,12 @@ its whole word is only its sign. A tile keeps its number or its name as long as
 it shows.
 
 What is too small to hit is not a button: a click there opens the milestone
-around it. Open the milestone, and you can click its merged issues too. A
-milestone with much in it can be higher than the window, on a phone most are:
-drag to see the rest. *Find* and the list reach every card at any time.
+around it. Open the milestone, and you can click its merged issues too. One with
+much in it can be higher than the window, on a phone most are: drag to see the
+rest. *Find* and the list reach every card at any time.
 
-The address names the card in view. Copy it to send someone to the same card.
-When that card is gone, the link opens the card around it.
+The address names the card in view. Copy it to send someone to the same card. When it
+is gone, the link opens the card around it, and a finished milestone on its project's map.
 
 Cards keep their places where they can, also when you come back in the same
 browser. New cards take a free place. Four things can shift cards, and they slide:
@@ -216,6 +216,12 @@ card you look at goes and nothing else is in the window, the map moves to the
 card it belonged to. While you look at no card, a map that grows is fitted to
 the window again.
 
+## Open a project's own map
+
+A project opens into [a map of its own](project-map.md), with all its finished milestones
+by month below what runs. Zoom in until its card stops growing, then push once more, or
+click it again. `Esc` leads back, and so does one more push outwards.
+
 ## Read a card as a page
 
 A card grows until it fills the window, or is as wide as one reads. There it
@@ -230,6 +236,7 @@ of them takes you back one page.
 
 | Card | Its page |
 |---|---|
+| Project | no page, but [its own map](project-map.md) |
 | Milestone | *At work now*, *Comes after that* and *Already done*, with what each issue is for or what it changed, its version and its cost |
 | Loose issues | *At work now* and *Comes after that* |
 | Issue | its five steps: Write, Review, CI, Merge and Release |
@@ -237,7 +244,8 @@ of them takes you back one page.
 | Release | the page of its milestone |
 | Plan, or one of its drafts | its open questions and its drafts, with *Undo* and *Create*: see [Plan on the live map](plan-on-the-live-map.md) |
 
-A project and the other agents have no page here.
+The other agents have no page here. For a finished milestone see
+[its page](project-map.md#read-a-finished-milestone).
 
 On the page of an issue the step it is at is open. Click *More* to read
 another one:
@@ -330,7 +338,7 @@ cannot; see [Who sees what](desk.md#who-sees-what).
 | An [implementer](../concepts/glossary.md#implementer) | that agent |
 | The [loose issues](loose-issues.md), and each of them without an agent | the pilot of the loose issues |
 | A plan, one of its drafts, or its planner | the planner |
-| A project, the whole map | the planner of [a new plan](plan-on-the-live-map.md#start-a-plan), which your text starts |
+| A project, a finished milestone, the whole map | the planner of [a new plan](plan-on-the-live-map.md#start-a-plan), which your text starts |
 | Any other agent | nobody |
 
 When both an agent and a pilot can read it, *To:* is a menu. The line under the
@@ -380,12 +388,12 @@ You see only the projects you may see. The command an agent runs and
 [its lines](#read-what-an-agent-does) show only if you may read
 [transcripts](desk.md#who-sees-what).
 
-Finished milestones, research and costs have their own pages. The logs of CI jobs
-are on GitLab. Pipelines that belong to no
-issue and no release of a milestone are not on the map.
+Finished milestones are on [their project's map](project-map.md) only. Research and costs have their own pages, and the logs of CI jobs are on GitLab.
+Pipelines that belong to no issue and no release of a milestone are not on the map.
 
 ## Next
 
+- [A project's own map](project-map.md): what runs in it, and all it has finished.
 - [Plan on the live map](plan-on-the-live-map.md): from a sentence to a milestone.
 - [The Desk](desk.md): every other page.
 - [Steer from the Desk](steer-from-the-desk.md): the same on the pages, and more.

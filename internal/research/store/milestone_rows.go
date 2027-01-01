@@ -71,3 +71,18 @@ type FollowUpRow struct {
 	State     string `json:"state" tstype:"'open' | 'issue' | 'milestone' | 'dismissed'"`
 	TargetIID int64  `json:"targetIID,omitempty"`
 }
+
+// PastMilestone is a milestone that is done, without what it cost. Merged
+// counts only its issues that were merged, not skipped or closed ones; Total
+// counts all. Version is that of its last release that has one. Unset times are
+// zero.
+type PastMilestone struct {
+	IID       int64     `json:"iid"`
+	Title     string    `json:"title"`
+	WebURL    string    `json:"webURL"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
+	DoneAt    time.Time `json:"doneAt,omitzero"`
+	Merged    int       `json:"merged"`
+	Total     int       `json:"total"`
+	Version   string    `json:"version,omitempty"`
+}

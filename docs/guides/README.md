@@ -90,6 +90,8 @@ In the order you need them for a milestone:
     into, what the shapes, colours and lines mean, and how to move around.
 34. [Plan on the live map](plan-on-the-live-map.md): start a plan, see and undo
     what an answer changed, and create the milestone.
+35. [A project's own map](project-map.md): what runs in one project, and all its
+    finished milestones by month.
 
 ## Next
 

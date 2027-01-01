@@ -7,6 +7,7 @@ import type { CIState } from '../types'
 import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, PlanChange, PlanRequirement, StateRun } from '../generated/views'
 import { clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
 import { inboxReason } from '../inboxRoute.ts'
+import { pastLine, type AnyCard } from './past.ts'
 import { jobsLine, jobsTogether, jobsWords } from './jobs.ts'
 import { milestoneLine, rowWork, stateLine } from '../projectState.ts'
 import { capital, isSlow, shownState, stateColor, stateWord, stepWords, workLine, type StateKind } from '../workState.ts'
@@ -56,7 +57,7 @@ const roles: Record<MapRole, string> = {
 const shortRole: Partial<Record<MapRole, string>> = { plan: 'Planner', queue: 'Queue', dependencies: 'Updates' }
 export const roleNames = (role: MapRole | undefined): string[] => (role ? [roles[role], shortRole[role] ?? '', 'Agent'].filter(Boolean) : [])
 
-const kinds: Record<MapCard['kind'], string> = {
+const kinds: Record<AnyCard['kind'], string> = {
   project: 'Project',
   milestone: 'Milestone',
   issue: 'Issue',
@@ -68,6 +69,8 @@ const kinds: Record<MapCard['kind'], string> = {
   queue: 'Loose issues',
   draft: 'Draft',
   requirement: 'Requirement',
+  month: 'Month',
+  past: 'Milestone',
 }
 
 // ciWords is what a merge request says of its pipeline.
@@ -100,7 +103,10 @@ const span = (from: string | undefined, now: number) => (from ? durationShort(Ma
 // how far its jobs are, where they are known.
 export const ciRuns = (time: string, jobs = '') => (jobs ? [jobs, time.replace(/^For /, '')].filter(Boolean).join(' · ') : ['The pipeline runs', time.toLowerCase()].filter(Boolean).join(' '))
 
-export function describe(c: MapCard, now: number): CardText {
+// doneWords is how many finished milestones a project or a month has.
+export const doneWords = (n: number): string => `${n} done`
+
+export function describe(c: AnyCard, now: number): CardText {
   // A page left open over an update may get a kind or a state it does not know.
   const [word, tone] = words[c.state] ?? [c.state, 'neutral']
   const out: CardText = { kind: kinds[c.kind] ?? 'Card', ref: '', title: c.title, word, tone, mark: 'wait', line: '', facts: [] }
@@ -128,6 +134,11 @@ export function describe(c: MapCard, now: number): CardText {
     if (m.pausedSince) fact('Paused for', span(m.pausedSince, now))
     fact('Reason', m.pausedReason)
   }
+  if (c.pastInfo) {
+    out.ref = `%${c.iid}`
+    out.line = pastLine(c, now)
+  }
+  if (c.monthInfo) out.word = doneWords(c.monthInfo.count)
   if (c.issueInfo) {
     const i = c.issueInfo
     out.ref = `#${c.iid}`
@@ -220,7 +231,7 @@ export const changeWords: Record<PlanChange, string> = { new: 'New', changed: 'C
 export const removedNames = (list: Pick<PlanRequirement, 'number' | 'title'>[]): string => list.map((r) => `R${r.number} ${r.title}`.trim()).join(' · ')
 
 // shortName is what a button to a card says.
-export const shortName = (c: MapCard, text: CardText): string => text.ref || (c.kind === 'pipeline' ? text.kind : c.title)
+export const shortName = (c: AnyCard, text: CardText): string => text.ref || (c.kind === 'pipeline' ? text.kind : c.title)
 
 // stateName is what a button to a card says with its state, for those who do
 // not see its seal.
@@ -228,7 +239,7 @@ export const stateName = (label: string, text: CardText): string => `${label}, $
 
 // comesAfter is what the name of a card says of the cards before it: what it
 // waits for, and in any state those whose arrow found no way (lost).
-export function comesAfter(c: MapCard, text: CardText, lost: MapCard[]): string {
+export function comesAfter(c: AnyCard, text: CardText, lost: AnyCard[]): string {
   const waits = waitsFor(c, text)
   // Not every line of a waiting issue names them: it may wait for a limit first.
   const listed = !c.issueInfo?.hold && waits.startsWith('After ')
@@ -243,7 +254,7 @@ export const plain = (s?: string) => (s ?? '').replaceAll('`', '')
 
 // waitsFor is what an issue that has not begun waits for, all of it, also what
 // has no arrow, or why it is held.
-export function waitsFor(c: MapCard, text: CardText): string {
+export function waitsFor(c: AnyCard, text: CardText): string {
   const i = c.issueInfo
   if (!i || c.state === 'done' || c.needs?.length) return ''
   if (i.hold) return plain(`Held: ${i.hold}`)
@@ -261,7 +272,7 @@ function runOf({ run, activity }: MapAgentInfo, now: number): StateRun | undefin
   return { ...run, state: 'slow', since: activity!.since, command: true }
 }
 
-function markOf(c: MapCard, { tone, word }: CardText): Mark {
+function markOf(c: AnyCard, { tone, word }: CardText): Mark {
   if (tone === 'warning') return 'needs'
   if (tone === 'danger') return 'fail'
   if (tone === 'progress') return c.state === 'slow' || word === stateWord.slow ? 'slow' : 'run'
@@ -320,13 +331,14 @@ const releaseWords: Partial<Record<string, string>> = { AlreadyReleased: 'Releas
 
 // pageOf is the Desk page of a card, where one can act on it today; null
 // without one: then its GitLab page is all there is.
-export function pageOf(c: MapCard) {
+export function pageOf(c: AnyCard) {
   const params = { namespace: c.namespace, name: c.project }
   const milestone = c.milestoneIID ? { ...params, iid: String(c.milestoneIID) } : null
   switch (c.kind) {
     case 'project':
       return { name: 'stream-project' as const, params }
     case 'milestone':
+    case 'past':
       return { name: 'stream-milestone' as const, params: milestone! }
     case 'queue':
       return { name: 'stream-project' as const, params, query: { tab: 'loose' } }
@@ -375,8 +387,8 @@ const linkWords: Record<MapLink['kind'], [string, string]> = {
 }
 
 // connections are the cards a card has lines to, by what the lines mean.
-export function connections(id: string, links: MapLink[], get: (id: string) => MapCard | undefined): { word: string; cards: MapCard[] }[] {
-  const out = new Map<string, MapCard[]>()
+export function connections<C extends AnyCard>(id: string, links: MapLink[], get: (id: string) => C | undefined): { word: string; cards: C[] }[] {
+  const out = new Map<string, C[]>()
   for (const l of links) {
     const other = l.from === id ? get(l.to) : l.to === id ? get(l.from) : undefined
     if (!other) continue

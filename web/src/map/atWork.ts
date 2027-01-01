@@ -4,12 +4,13 @@
 // pages need each one; here they are folded for what is drawn. No DOM here: node
 // tests it.
 import type { MapCard, MapLink, MapPipelineJobs, MapSnapshot } from '../generated/views'
+import type { AnyCard } from './past'
 
 const atWork = ['running', 'slow', 'overdue', 'failed', 'needsYou']
 
 // isLarge: this issue is a large card. One the autopilot has begun stays one between
 // two runs and until it is merged, else it would shrink and grow at every limit.
-export function isLarge(c: MapCard): boolean {
+export function isLarge(c: Pick<AnyCard, 'kind' | 'state' | 'needs' | 'issueInfo'>): boolean {
   if (c.kind !== 'issue' || c.state === 'done') return false
   return atWork.includes(c.state) || !!c.needs?.length || (c.issueInfo?.state === 'active' && !!c.issueInfo.facts)
 }

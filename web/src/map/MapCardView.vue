@@ -8,10 +8,11 @@
 // The card's link lies below the face, which lets every click through but on
 // its own buttons (pointer-events-auto). So no face may sit under the link,
 // whatever stacks as one.
-import { computed, type Component } from 'vue'
+import { computed, inject, type Component } from 'vue'
 import type { MapCard } from '../generated/views'
+import { insideKey, mapAt } from './address'
 import type { Step } from './camera'
-import { comesAfter, describe, type Segment } from './describe'
+import { comesAfter, describe, doneWords, type Segment } from './describe'
 import { closeUp, plainClick, stateLook, unnamed, type Room } from './face'
 import MapAgent from './MapAgent.vue'
 import MapDraft from './MapDraft.vue'
@@ -20,6 +21,8 @@ import MapMerge from './MapMerge.vue'
 import MapMerged from './MapMerged.vue'
 import MapMark from './MapMark.vue'
 import MapMilestone from './MapMilestone.vue'
+import MapMonth from './MapMonth.vue'
+import MapPast from './MapPast.vue'
 import MapPipeline from './MapPipeline.vue'
 import MapPlan from './MapPlan.vue'
 import MapProject from './MapProject.vue'
@@ -27,11 +30,12 @@ import MapRelease from './MapRelease.vue'
 import MapSeal from './MapSeal.vue'
 import MapWork from './MapWork.vue'
 import type { Parts } from './atWork'
+import type { AnyCard } from './past'
 import type { Form, Layout } from './places'
 import { saidOf, workLabel, workShows } from './workCard'
 
 const props = defineProps<{
-  card: MapCard
+  card: AnyCard
   form: Form
   step: Step
   room: Room
@@ -42,11 +46,11 @@ const props = defineProps<{
   small: boolean
   marked: boolean
   hot: boolean
-  connected: { word: string; cards: MapCard[] }[]
+  connected: { word: string; cards: AnyCard[] }[]
   of?: string
   // lost are the cards it comes after without an arrow that says so.
-  lost: MapCard[]
-  agent?: MapCard
+  lost: AnyCard[]
+  agent?: AnyCard
   // parts is what an issue at work took in.
   parts?: Parts
   bar?: Segment[]
@@ -58,7 +62,7 @@ const props = defineProps<{
   // small to read.
   merged?: ReturnType<Layout['stands']['get']>
 }>()
-const emit = defineEmits<{ open: [card: MapCard, e: MouseEvent] }>()
+const emit = defineEmits<{ open: [card: AnyCard, e: MouseEvent] }>()
 
 function onClick(e: MouseEvent) {
   if (plainClick(e)) emit('open', props.card, e)
@@ -69,22 +73,23 @@ const needs = computed(() => text.value.mark === 'needs')
 // after is what the card waits for or comes after, or why it is held: not every
 // tile has room to say so, and an arrow without a way is not drawn.
 const after = computed(() => comesAfter(props.card, text.value, props.lost))
-const said = computed(() => (props.form === 'work' ? saidOf(props.card, props.now, props.parts) : undefined))
+const said = computed(() => (props.form === 'work' ? saidOf(props.card as MapCard, props.now, props.parts) : undefined))
 const label = computed(() => {
   const states = said.value ? [workLabel(text.value.word, said.value)] : [text.value.word !== 'Held' && text.value.word]
-  return `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[...states, text.value.change, props.form === 'draft' && text.value.line, text.value.jobs, after.value !== said.value?.says && after.value].filter(Boolean).join(', ')}`
+  return `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[...states, text.value.change, (props.form === 'draft' || props.form === 'past') && text.value.line, text.value.jobs, after.value !== said.value?.says && after.value, !!props.card.projectInfo?.done && doneWords(props.card.projectInfo.done)].filter(Boolean).join(', ')}`
 })
-const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
+const inside = inject(insideKey, undefined)
+const to = computed(() => mapAt({ inside: inside?.value, at: props.card.id }))
 
 // large: an issue at work has room for its card. Else it is a tile, as the others.
 const large = computed(() => props.form === 'work' && !!workShows(props.room, { details: 0, needs: false, goal: false, points: 0 }))
 const drawn = computed<Form>(() => (props.form === 'work' && !large.value ? 'tile' : props.form))
-const faces: Record<Form, Component> = { work: MapWork, project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, draft: MapDraft, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
+const faces: Record<Form, Component> = { work: MapWork, project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, draft: MapDraft, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline, month: MapMonth, past: MapPast }
 const close = computed(() => !large.value && closeUp({ ...props, form: drawn.value }))
 const mark = computed(() => text.value.mark)
 // tile: it says its number, its name and a line, and its colour says the state.
 // A card with more to read, and a milestone at every size, is paper with an edge.
-const tile = computed(() => !close.value && (['tile', 'line', 'tag', 'project', 'lead'].includes(drawn.value) || (props.form === 'agent' && props.step < 3)))
+const tile = computed(() => !close.value && (['tile', 'line', 'past', 'tag', 'project', 'lead'].includes(drawn.value) || (props.form === 'agent' && props.step < 3)))
 // sign: a release without a paper.
 const sign = computed(() => !close.value && (props.form === 'mark' || props.form === 'track'))
 // ringed: a pipeline with its jobs, whose ring is its edge at every size.
@@ -111,12 +116,12 @@ const look = computed(() => {
   const planned = props.form === 'plan' || (props.form === 'draft' && props.card.state !== 'done')
   return ['bg-(--paper)', planned && 'border-dashed', planned && ['wait', 'idle', 'pause', 'off', 'done'].includes(mark.value) ? 'border-(--map-rest)' : ringed.value ? 'border-transparent' : 'border-(--edge)', props.form === 'sheet' && 'border-[1.5px]!', props.form === 'pipeline' && 'border-2!']
 })
-const corner = computed(() => (round.value ? 'rounded-full' : far.value || props.form === 'line' ? 'rounded-sm' : props.form === 'sheet' || large.value || close.value ? 'rounded-lg' : 'rounded-md'))
+const corner = computed(() => (round.value ? 'rounded-full' : far.value || ['line', 'past', 'month'].includes(props.form) ? 'rounded-sm' : props.form === 'sheet' || large.value || close.value ? 'rounded-lg' : 'rounded-md'))
 </script>
 
 <template>
   <!-- A card on its own keeps 24 px for a click, however small it is drawn. -->
-  <RouterLink v-if="!small" :to="to" class="absolute z-1 cursor-pointer outline-none!" :class="[corner, 'inset-x-[min(0px,(100%-24px)/2)] inset-y-[min(0px,(100%-24px)/2)] translate-x-(--off)']" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" data-map-link draggable="false" @click="onClick" />
+  <RouterLink v-if="!small" :to="to" class="absolute z-1 cursor-pointer outline-none!" :class="[corner, 'inset-x-[min(0px,(100%-24px)/2)] inset-y-[min(0px,(100%-24px)/2)] translate-x-(--off)']" :aria-label="label" :aria-current-value="current ? 'location' : 'false'" :aria-expanded="card.monthInfo && !card.monthInfo.newest ? card.monthInfo.open : undefined" data-map-link draggable="false" @click="onClick" />
   <article class="pointer-events-none absolute inset-0 z-2 overflow-clip [contain:strict]" :class="[!sign && (!bare || (hot && !small)) && 'border', stateLook[mark], look, corner, tab && 'rounded-tl-none', hot && !small && 'border-(--focus)!']" :data-step="step" :data-state="card.state" :data-form="form">
     <MapMark v-if="far && round" :mark="mark" class="absolute inset-0 m-auto aspect-square h-[80%]! w-auto! text-(--word)" />
     <MapSeal v-else-if="far" :kind="card.kind" :mark="mark" class="absolute! inset-0 m-auto h-[min(1.5rem,80%)] max-w-[90%]" />

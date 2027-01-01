@@ -199,6 +199,22 @@ export interface FollowUpRow {
   state: 'open' | 'issue' | 'milestone' | 'dismissed';
   targetIID?: number /* int64 */;
 }
+/**
+ * PastMilestone is a milestone that is done, without what it cost. Merged
+ * counts only its issues that were merged, not skipped or closed ones; Total
+ * counts all. Version is that of its last release that has one. Unset times are
+ * zero.
+ */
+export interface PastMilestone {
+  iid: number /* int64 */;
+  title: string;
+  webURL: string;
+  startedAt?: string;
+  doneAt?: string;
+  merged: number /* int */;
+  total: number /* int */;
+  version?: string;
+}
 
 //////////
 // source: pauses.go

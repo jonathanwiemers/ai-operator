@@ -1503,6 +1503,10 @@ export interface MapPipelineJobs {
 export interface MapProjectInfo {
   path: string;
   state: ProjectState;
+  /**
+   * Done is the number of its done milestones, which have no card.
+   */
+  done?: number /* int */;
 }
 /**
  * MapMilestoneInfo is a milestone, or the loose issues queue. State and
@@ -1801,6 +1805,21 @@ export interface MapChange {
   links?: MapLink[];
   goneLinks?: MapLink[];
   problems: MapProblem[] | null;
+}
+
+//////////
+// source: map_past.go
+
+/**
+ * PastMilestones is the answer of GET …/milestones/past: the done milestones of
+ * a project, the newest end first, those without one last. History: the history
+ * database answered, so those whose tasks are gone are in it. More: older ones
+ * were cut. Titles are untrusted text.
+ */
+export interface PastMilestones {
+  milestones: store.PastMilestone[];
+  history: boolean;
+  more: boolean;
 }
 
 //////////
@@ -2298,6 +2317,12 @@ export interface MilestoneView extends Cost {
   webURL: string;
   state: MilestoneState;
   stored?: boolean;
+  /**
+   * StartedAt and DoneAt are its start and end, by the rule of
+   * milestoneTimes; DoneAt only once it is done.
+   */
+  startedAt?: string;
+  doneAt?: string;
   spec: Task;
   /**
    * Work is what goes on in the milestone; absent when nothing does.

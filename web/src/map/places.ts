@@ -17,6 +17,7 @@
 import type { MapCard, MapLink } from '../generated/views'
 import { leastOf, target, type Box } from './camera.ts'
 import { isLarge } from './atWork.ts'
+import type { AnyCard, Note } from './past.ts'
 import { cells as cellsOf, orderOf, rowsOf, wide, type Cells, type Order } from './order.ts'
 
 // Memory is who has which place, by row of places, the grid's columns, and how
@@ -48,12 +49,13 @@ const isPlace = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v 
 // stays while the place does (see Held). work is the large card of one at work.
 // A project stands above its milestone,
 // lead, or among the quiet ones. A release is a tag at its issue, drawn as a
-// mark while that is too small to read, or a station of a track.
-export type Form = 'project' | 'lead' | 'sheet' | 'plan' | 'draft' | 'work' | 'tile' | 'line' | 'tag' | 'mark' | 'track' | 'merge' | 'agent' | 'pipeline'
+// mark while that is too small to read, or a station of a track. month and past are lines
+// of the shelf on the map of a project (past.ts).
+export type Form = 'project' | 'lead' | 'sheet' | 'plan' | 'draft' | 'work' | 'tile' | 'line' | 'tag' | 'mark' | 'track' | 'merge' | 'agent' | 'pipeline' | 'month' | 'past'
 
 // Placed is a card with its place; depth counts the cards it lies in.
 export interface Placed {
-  card: MapCard
+  card: AnyCard
   box: Box
   form: Form
   depth: number
@@ -83,6 +85,9 @@ export interface Layout {
   tall: boolean
   // band is the width it is laid out for, see bandOf.
   band: Band
+  // notes are the lines of the shelf that are no cards, on the map of a project alone. That
+  // map then takes the width of the window and starts at its top (past.ts).
+  notes?: Note[]
 }
 
 // Area is a part of a milestone: from its corner, as shares of its width and
@@ -214,8 +219,8 @@ const quietKey = 'quiet'
 export const clearance = 14
 
 // round: agents and pipelines are circles.
-export const isRound = (c: Pick<MapCard, 'kind'>) => c.kind === 'agent' || c.kind === 'pipeline'
-export const holdsCards = (c: Pick<MapCard, 'kind'>) => c.kind === 'milestone' || c.kind === 'queue'
+export const isRound = (c: Pick<AnyCard, 'kind'>) => c.kind === 'agent' || c.kind === 'pipeline'
+export const holdsCards = (c: Pick<AnyCard, 'kind'>) => c.kind === 'milestone' || c.kind === 'queue'
 
 // A plan: the height of its own text and the space around its drafts, as parts of
 // its height. One that is much wider than high (planFlat) has no room for drafts. In a

@@ -2,7 +2,7 @@
 // (src/map/pages.ts).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { groupsOf, pageFor, pushed, releaseOf, spend, versionOf } from '../src/map/pages.ts'
+import { endOf, groupsOf, pageFor, pushed, releaseOf, spend, versionOf } from '../src/map/pages.ts'
 
 const cards = Object.fromEntries(
   [
@@ -69,4 +69,14 @@ test('a release that was out before its turn has only what was merged before it'
   assert.equal(id(1, { 1: '11:00' }), 6)
   assert.equal(versionOf(had), 'V')
   assert.equal(versionOf(next), undefined)
+})
+
+test('at the end of the zoom a card opens its page, a project its map and an older month itself', () => {
+  const end = (card, inside = null) => endOf(card, (x) => cards[x], links, inside)
+  assert.deepEqual(end(cards.p), { map: 'p' })
+  assert.equal(end(cards.p, 'p'), null, 'one is on it already')
+  assert.deepEqual([end(cards.i), end(cards.mr), end(cards.pilot)], [{ page: 'i' }, { page: 'i' }, null])
+  assert.deepEqual(end({ id: 'p/m3', kind: 'past', parent: 'p/past/2026-11' }, 'p'), { page: 'p/m3' })
+  const month = (newest) => ({ id: 'p/past/2026-11', kind: 'month', monthInfo: { count: 2, open: newest, newest } })
+  assert.deepEqual([end(month(false), 'p'), end(month(true), 'p')], [{ month: 'p/past/2026-11' }, null])
 })

@@ -4,7 +4,7 @@
 // and then that row is left out. Who may read the transcript of its run reads it in the
 // step it is at.
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ExtLink from '../components/ExtLink.vue'
 import Markdown from '../components/Markdown.vue'
@@ -14,12 +14,13 @@ import { costChip, relTime, safeURL } from '../format'
 import type { MapCard, MapLink } from '../generated/views'
 import { useResource } from '../live'
 import { useTranscript } from '../useTranscript'
+import { insideKey, pageAt } from './address'
 import { describe, pageOf } from './describe'
 import { jobsTogether, pipelinesOf } from './jobs'
 import MapJobs from './MapJobs.vue'
 import MapMark from './MapMark.vue'
 import MapPageLayout from './MapPageLayout.vue'
-import { pageAt, releaseOf, versionOf } from './pages'
+import { releaseOf, versionOf } from './pages'
 import { findingsOf, ofTask, roundLine, roundsOf, stepsOf, type StepKey } from './steps'
 import { opensAfter, useIssueRun } from './useIssueRun'
 
@@ -28,6 +29,7 @@ const LiveTranscript = defineAsyncComponent(() => import('../components/LiveTran
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
 
 const route = useRoute()
+const inside = inject(insideKey, undefined)
 const milestone = useResource(
   () => (props.card.milestoneIID ? [props.card.namespace, props.card.project, props.card.milestoneIID] : null),
   ([namespace, project, iid]) => getMilestone(namespace as string, project as string, iid as number),
@@ -181,10 +183,10 @@ const label = { done: 'done', now: 'now', next: 'to come', unknown: 'not known',
       </div>
       <div v-if="waitsFor.length">
         <dt>Waits for</dt>
-        <dd class="grid justify-items-start gap-1"><template v-for="w in waitsFor" :key="w.iid"><RouterLink v-if="w.card" :to="pageAt(w.card.id, 'page', route.query.view)">#{{ w.iid }} {{ w.card.title }}</RouterLink><span v-else>#{{ w.iid }}</span></template></dd>
+        <dd class="grid justify-items-start gap-1"><template v-for="w in waitsFor" :key="w.iid"><RouterLink v-if="w.card" :to="pageAt(w.card.id, 'page', { inside, list: route.query.view === 'list' })">#{{ w.iid }} {{ w.card.title }}</RouterLink><span v-else>#{{ w.iid }}</span></template></dd>
       </div>
       <div v-if="cost"><dt>{{ merged ? 'Cost' : 'Cost so far' }}</dt><dd data-map-page-cost>{{ cost }}</dd></div>
-      <div v-if="parent"><dt>Part of</dt><dd><RouterLink :to="pageAt(parent.id, 'page', route.query.view)">{{ parent.title }}</RouterLink></dd></div>
+      <div v-if="parent"><dt>Part of</dt><dd><RouterLink :to="pageAt(parent.id, 'page', { inside, list: route.query.view === 'list' })">{{ parent.title }}</RouterLink></dd></div>
       <div v-if="failure"><dt>Not loaded</dt><dd>{{ failure }}</dd></div>
       <div>
         <dt>More</dt>

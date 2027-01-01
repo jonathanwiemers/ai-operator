@@ -72,6 +72,7 @@ var (
 	_ milestoneDetailReader = (*store.Store)(nil)
 	_ pauseReader           = (*store.Store)(nil)
 	_ milestoneLister       = (*store.Store)(nil)
+	_ pastReader            = (*store.Store)(nil)
 	_ spendReader           = (*store.Store)(nil)
 	_ lessonReader          = (*store.Store)(nil)
 	_ jobReader             = (*store.Store)(nil)

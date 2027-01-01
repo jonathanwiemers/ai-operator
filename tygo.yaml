@@ -120,6 +120,7 @@ packages:
       - loose_state.go
       - loose_tries.go
       - map.go
+      - map_past.go
       - metrics.go
       - metrics_cases.go
       - metrics_code.go
@@ -227,6 +228,7 @@ packages:
       store.MilestoneRow: store.MilestoneRow
       store.EstimateResult: store.EstimateResult
       store.Money: store.Money
+      store.PastMilestone: store.PastMilestone
       store.PauseHistory: store.PauseHistory
       store.PauseKindTotal: store.PauseKindTotal
       store.PauseTotals: store.PauseTotals

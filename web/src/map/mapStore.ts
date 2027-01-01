@@ -47,7 +47,7 @@ export const needing = (cards: MapCard[]) => cards.filter((c) => c.needs?.length
 
 // found are the cards whose title or number has the words of q, the ones that
 // start with it first.
-export function found(cards: MapCard[], q: string, textOf: (c: MapCard) => string): MapCard[] {
+export function found<C extends Pick<MapCard, 'id'>>(cards: C[], q: string, textOf: (c: C) => string): C[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return []
   const hits = cards.map((card) => ({ card, text: textOf(card).toLowerCase() })).filter((h) => words.every((w) => h.text.includes(w)))

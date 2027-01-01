@@ -23,7 +23,7 @@ get [your first milestone](getting-started/first-milestone.md) planned.
 [pauses](guides/pauses.md), [red merge requests and stuck milestones](guides/stuck-ci-holds.md), work with [the pilot](guides/pilot.md), see
 [when you are needed](guides/when-you-are-needed.md),
 know what happens [when runs go wrong](guides/when-runs-go-wrong.md), use
-[the Desk](guides/desk.md) and its [live map](guides/live-map.md), where you can also [plan](guides/plan-on-the-live-map.md), set up [access to it](guides/desk-access.md) and [steer from it](guides/steer-from-the-desk.md),
+[the Desk](guides/desk.md) and its [live map](guides/live-map.md), where you can also [plan](guides/plan-on-the-live-map.md) and look back on [a project's own map](guides/project-map.md), set up [access to it](guides/desk-access.md) and [steer from it](guides/steer-from-the-desk.md),
 turn on [notifications and install the Desk](guides/notifications.md),
 [order milestones and read the timeline](guides/milestone-order-and-timeline.md),
 [read and revisit decisions](guides/decisions.md) there,

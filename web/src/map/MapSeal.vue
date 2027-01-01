@@ -3,18 +3,18 @@
 // and its mark how it stands (docs/contributing/live-map-design.md, "Seals").
 // The parent gives its size, by its height, and says the same in words, beside it
 // or in the name of the card or the button.
-import type { MapCard } from '../generated/views'
 import type { Mark } from './describe'
 import { stateLook } from './face'
 import MapMark from './MapMark.vue'
+import type { AnyCard } from './past'
 
 // inked: on a tile that has the colour of the state already. The seal then has
 // that of the tile's text.
-defineProps<{ kind: MapCard['kind']; mark: Mark; inked?: boolean }>()
+defineProps<{ kind: AnyCard['kind']; mark: Mark; inked?: boolean }>()
 
 // A draft is a milestone to be and a requirement an issue to be: the same outlines,
 // dashed until they are created.
-const dashed = (kind: MapCard['kind'], mark: Mark) => kind === 'plan' || ((kind === 'draft' || kind === 'requirement') && mark !== 'done')
+const dashed = (kind: AnyCard['kind'], mark: Mark) => kind === 'plan' || ((kind === 'draft' || kind === 'requirement') && mark !== 'done')
 
 // A shape is an outline on Lucide's grid of 24 units, and the middle of the mark
 // in it, in percent. open: paper with an edge, for what is a ring or not there
@@ -26,9 +26,12 @@ interface Shape {
 }
 const square: Shape = { d: 'M7 3.5h10A3.5 3.5 0 0 1 20.5 7v10a3.5 3.5 0 0 1-3.5 3.500H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.500z', at: [50, 50] }
 const pennant = 'M3.5 4H21l-4 8 4 8H3.500z'
-const shapes: Partial<Record<MapCard['kind'], Shape>> = {
+const shapes: Partial<Record<AnyCard['kind'], Shape>> = {
   project: { d: 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.500h8.500A1.5 1.5 0 0 1 21 9v9.500a1.5 1.5 0 0 1-1.5 1.500h-15A1.5 1.5 0 0 1 3 18.500z', at: [50, 57.5] },
   milestone: { d: pennant, at: [43, 50] },
+  past: { d: pennant, at: [43, 50] },
+  // A leaf of a calendar.
+  month: { d: 'M4 5h16v15.500H4zM4 9h16M8.500 2.500v4M15.500 2.500v4', at: [50, 61], open: true },
   draft: { d: pennant, at: [43, 50], open: true },
   requirement: { ...square, open: true },
   release: { d: 'M12 1.5 22.5 12 12 22.5 1.5 12z', at: [50, 50] },
