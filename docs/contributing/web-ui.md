@@ -254,6 +254,31 @@ and `npx playwright install chromium` downloads nothing
 fails when they differ, and Renovate bumps both in one merge request. See
 [Releasing](releasing.md) for how the image is built.
 
+The last build step of `Dockerfile.agent-web` opens a page with text in the
+installed Chromium, headless and as uid 1000. A missing library, font or
+browser fails the build, so such an image is not published. No merge request
+builds the image; `npm test` only checks that the step is there, comes last
+and does not swallow a failure.
+
+When Chromium does not start in an agent pod, first see which image the pod
+runs. From inside the agent container:
+
+```sh
+echo "$PLAYWRIGHT_BROWSERS_PATH"   # /opt/ms-playwright
+ls /opt/ms-playwright              # chromium-<revision>, chromium_headless_shell-<revision>, …
+```
+
+An empty variable and a missing directory mean the plain agent image: the
+project's `spec.agents.image` does not name `agent-web`. With access to the
+cluster, compare the image the pod asks for with the digest it runs:
+
+```sh
+kubectl -n <namespace> get pod <pod> -o jsonpath='{range .spec.containers[*]}{.name}{"\t"}{.image}{"\t"}{.imagePullPolicy}{"\n"}{end}'
+kubectl -n <namespace> get pod <pod> -o jsonpath='{range .status.containerStatuses[*]}{.name}{"\t"}{.image}{"\t"}{.imageID}{"\n"}{end}'
+```
+
+An agent reports it on an issue, with the error message and these facts.
+
 On a local machine, Chromium needs system libraries and fonts. Install them
 once with `npx playwright install-deps chromium` (as root). Without fonts,
 text has no width and every check fails as "hidden". `npm run e2e`

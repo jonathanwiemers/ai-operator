@@ -162,7 +162,10 @@ only, with `allow_failure: true`. It sets the build arg `AGENT_IMAGE` to
 the agent image of the same version, builds it for amd64 and publishes
 `registry.gitlab.com/jo.wiemers/ai-operator/agent-web:<version>` and
 `:latest`. The image is the agent image plus Chromium at the Playwright
-version of `web/package.json`, its libraries and fonts, and `cwebp`.
+version of `web/package.json`, its libraries and fonts, and `cwebp`. The
+last build step starts that Chromium on a page with text. If it does not
+start, the build fails before anything is pushed, and `agent-web:latest`
+stays the last image that worked.
 
 The agent image installs an exact `claude` CLI version, the build argument
 `CLAUDE_CODE_VERSION` in `Dockerfile.agent`. Renovate opens a merge request
@@ -172,13 +175,18 @@ next release; check it with `claude --version` in that image.
 
 A failure of `image:agent-web` never blocks the operator image, the agent
 image, the chart or the release notes. To retry it, use the job's Retry
-button in the tag pipeline.
+button in the tag pipeline. That helps after a failed download. When the log
+shows that Chromium does not start, fix `Dockerfile.agent-web`: the next
+release builds it again.
 
 ai-operator's own agents pull `agent-web:latest` with
-`imagePullPolicy: Always` (set in `jo.wiemers/infra/cluster`). Their runner
+`imagePullPolicy: Always`. Both are set in `jo.wiemers/infra/cluster`, in
+the `spec.projects` entry `ai-operator` of the `AgentProjectSet`; without
+them the pods run the plain agent image, which has no browser. Their runner
 can be a release ahead of the operator until the cluster deploys the new
-operator. A failed `image:agent-web` leaves them one release behind until
-it is retried.
+operator. A failed `image:agent-web` leaves them on the last image that
+worked until a retry or a later release succeeds. To see which image a pod
+runs, see [Checks](web-ui.md#checks).
 
 Everything uses `CI_JOB_TOKEN`; no project CI/CD variables are needed. The
 operator's token needs the Developer role or more, enough to create tags on

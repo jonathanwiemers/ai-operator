@@ -41,9 +41,10 @@
   `cd web && npx playwright test e2e/<file>.spec.ts`. Otherwise a check you
   broke turns `main` red in the nightly full set. A new check of a daily
   journey gets `journeyAt` from `web/e2e/journey.ts`.
-  If Chromium does not start in your container (missing system libraries such
-  as `libglib-2.0`), the browser checks did not run: never report them as
-  passed. Then:
+  Your container should run the `agent-web` image, which brings Chromium. If
+  Chromium does not start (for example `libglib-2.0` is missing), that is an
+  exception to report, and the browser checks did not run: never report them
+  as passed. Then:
   1. run what needs no browser: `make ui`, `npm run knip`, and
      `npx tsc -p e2e/tsconfig.json --noEmit` in `web/`;
   2. read the specs that cover the view you changed, and compare each
@@ -51,7 +52,10 @@
   3. check by hand what fails most easily unseen: text and badges reach a
      contrast of 4.5:1 on their own background in light and dark, and a part
      that loads late moves nothing around it at 375 px;
-  4. name the spec files that did not run in your summary and handoff notes.
+  4. name the spec files that did not run in your summary and handoff notes;
+  5. report it on an issue, or in your summary when you cannot write to one:
+     the error message, `echo "$PLAYWRIGHT_BROWSERS_PATH"` and
+     `ls /opt/ms-playwright` (see "Checks" in `docs/contributing/web-ui.md`).
   When CI reports `web:check` red, start from the failing test's name, width
   and line in the job log, and find the element it names. Fix that cause in
   the view. Do not loosen the check or add a known-failure entry for it.
