@@ -32,8 +32,8 @@ not a milestone. Its issues have no milestone, spec, plan, releases, rules or
 retrospective; the state has the queue, its items with their holds, the
 recent merges and the round. The tools allowed on the queue are retry,
 reReview, instruct, retryPipeline, retryJobs, rebase, mergeBase, fixFlaky,
-openIssue, markDone, setTier, pause and resume. skip drops an issue from the queue. revisit,
-setRule, forgetRule, editSpec, endMilestone, unskip, startAnyway and
+openIssue, markDone, setTier, editIssue, pause and resume. skip drops an issue from the queue. revisit,
+setRule, forgetRule, editSpec, endMilestone, unskip, startAnyway, waitFor and
 raiseBudget are refused: never propose them. An issue you open is not taken
 into the queue: an owner takes it.`
 
@@ -98,6 +98,9 @@ func rejectActions(p *ProposalAnswer, asked bool) string {
 			continue
 		case a.Tool == "editSpec" && len(a.Spec) > aiv1.MaxPilotSpec:
 			notes = append(notes, fmt.Sprintf("\n\n_Spec edit not proposed: the new spec is over %d KiB; edit the milestone by hand._", aiv1.MaxPilotSpec>>10))
+			continue
+		case a.Tool == "editIssue" && len(a.Spec) > aiv1.MaxPilotSpec:
+			notes = append(notes, fmt.Sprintf("\n\n_Edit of #%d not proposed: the new description is over %d KiB._", a.Issue, aiv1.MaxPilotSpec>>10))
 			continue
 		case a.Tool == "editSpec" && edits > 0:
 			notes = append(notes, "\n\n_Spec edit not proposed: one proposal holds one spec edit._")

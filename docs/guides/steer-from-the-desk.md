@@ -296,7 +296,7 @@ how each try ended, the evidence, *What you can do* and *What ends it by
 itself*, with its state. Each
 [hold](../concepts/glossary.md#hold) of a single issue has a card of its own
 with *Resume*. A cause that is not certain says so. A fix the Desk can do is
-a button; one you do by hand lists its steps. Without the right to answer you
+a button; one you do [by hand](when-you-are-needed.md#a-fix-you-do-by-hand) lists its steps. Without the right to answer you
 see no buttons. While the operator works on it, the actions are under *Step in yourself*.
 
 The buttons depend on the kind of pause:

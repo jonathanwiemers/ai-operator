@@ -10,6 +10,7 @@ import UEmpty from '@nuxt/ui/components/Empty.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { chatPostError } from '../api'
 import type { PlanUploads } from '../attachments'
 import { alertColor } from '../badgeTone'
@@ -24,7 +25,7 @@ import type { LooseIssues, MilestoneView, PlanView, TaskResponse } from '../gene
 import { useGitLabThread, useThreadPart } from '../gitlabThread'
 import { noteNotice } from '../noteNotice'
 import { handOver } from '../planHandover'
-import { planNewTo } from '../planStart'
+import { planNewTo, planReviewTo } from '../planStart'
 import DeskChat from '../ui/DeskChat.vue'
 import { announce } from '../ui/useAnnounce'
 import { sendBox, storageKey, type Box } from './drafts'
@@ -45,7 +46,8 @@ const props = defineProps<{
   wants: boolean
 }>()
 // started: the plan is created; its card has this id.
-const emit = defineEmits<{ pick: [id: string]; menu: [open: boolean]; focused: []; started: [id: string] }>()
+const emit = defineEmits<{ pick: [id: string]; menu: [open: boolean]; focused: []; started: [id: string]; view: [plan: PlanView] }>()
+const router = useRouter()
 
 const at = computed(() => ({ namespace: props.reader.namespace, name: props.reader.project }))
 
@@ -234,6 +236,7 @@ watch(
         :phase="views.plan.phase"
         :spend-u-s-d="views.plan.spendUSD"
         :budget-u-s-d="views.plan.budgetUSD"
+        :budget-limit-u-s-d="views.plan.budgetLimitUSD"
         :decisions="views.plan.decisions"
         :drafts="views.plan.drafts"
         :uploads="uploads"
@@ -241,6 +244,8 @@ watch(
         :draft-key="`${storageKey(reader.id)}:sent`"
         :line="way.line"
         :back="back"
+        @view="(v) => emit('view', v)"
+        @review="router.push(planReviewTo({ ...at, plan: views.plan.name }))"
       />
     </div>
     <p v-if="writes" class="m-0 text-map-note text-(--text-2)" data-map-line>{{ way.line }}</p>

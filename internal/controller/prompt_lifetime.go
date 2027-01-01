@@ -27,7 +27,7 @@ import (
 func (r *AgentProjectReconciler) syncOpenPrompts(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
 	holders []*aiv1.AgentTask, byMilestone map[int64]*aiv1.AgentTask, issues map[int64]gitlab.Issue, implTasks map[int64]*aiv1.AgentTask) error {
 	open := func(t *aiv1.AgentTask) bool {
-		return slices.ContainsFunc(t.Status.Prompts, func(p aiv1.Prompt) bool { return !p.State.Closed() })
+		return slices.ContainsFunc(t.Status.Prompts, func(p aiv1.Prompt) bool { return !p.State.Closed() || p.ToDo() != nil })
 	}
 	now, mh, closed := r.now(), project.Status.MainHealth, closedIssues(ctx, gl, spec.GitLab.Project)
 	var errs []error
@@ -38,7 +38,10 @@ func (r *AgentProjectReconciler) syncOpenPrompts(ctx context.Context, gl gitlab.
 		// The tasks answerProposal checks a proposal's state with.
 		tasks, err := r.pilotTasks(ctx, project, st)
 		if err == nil {
-			err = r.syncPrompts(ctx, st, promptResolved(now, mh, issues, tasks, st, closed))
+			resolved := promptResolved(now, mh, issues, tasks, st, closed)
+			if err = r.syncPrompts(ctx, st, resolved); err == nil {
+				err = r.syncToDos(ctx, spec, st, issues, tasks, resolved)
+			}
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("prompts of %s: %w", pilotOf(st), err))

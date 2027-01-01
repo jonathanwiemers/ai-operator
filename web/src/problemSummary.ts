@@ -45,6 +45,7 @@ const handedOver: Record<string, string> = {
 
 // handOverText says why an owner is asked; '' while the operator works on it.
 export function handOverText(r: ProblemReport | undefined): string {
+  if (r?.handedOverAt && r.handedOverFor === 'toDo') return 'You chose to fix it by hand.'
   const why = r?.handedOverAt ? handedOver[r.handedOverFor ?? ''] : undefined
   return why ? `You are asked because ${why}.` : ''
 }

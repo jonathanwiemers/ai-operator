@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -103,7 +104,7 @@ func TestDeskRevisitOpensAPromptOnce(t *testing.T) {
 	if a := p.Options[0].Actions; len(a) != 0 {
 		t.Fatalf("keeping does nothing: %+v", a)
 	}
-	if a := p.Options[1].Actions; len(a) != 1 || a[0] != (aiv1.PilotAction{Tool: "revisit", Decision: "D1-1", Note: "Choose instead: gRPC"}) {
+	if a := p.Options[1].Actions; len(a) != 1 || !reflect.DeepEqual(a[0], aiv1.PilotAction{Tool: "revisit", Decision: "D1-1", Note: "Choose instead: gRPC"}) {
 		t.Fatalf("switching revisits the decision: %+v", a)
 	}
 
@@ -155,7 +156,7 @@ func TestDeskRevisitFreeTextIsAnOptionToConfirm(t *testing.T) {
 	if got := answerLabels(p); got != "A:Keep Postgres* B:Decide later C:From your answer: revisit D1-2 asking for: use SQLite, cc "+notify.Inert("@everyone")+"+" {
 		t.Fatalf("the option from the answer follows: %s", got)
 	}
-	if a := p.Options[2].Actions; len(a) != 1 || a[0] != (aiv1.PilotAction{Tool: "revisit", Decision: "D1-2", Note: "use SQLite, cc @everyone"}) {
+	if a := p.Options[2].Actions; len(a) != 1 || !reflect.DeepEqual(a[0], aiv1.PilotAction{Tool: "revisit", Decision: "D1-2", Note: "use SQLite, cc @everyone"}) {
 		t.Fatalf("it revisits the decision with the text: %+v", a)
 	}
 	if p.State != aiv1.PromptOpen || len(followUps(e, "D1-2")) != 0 {

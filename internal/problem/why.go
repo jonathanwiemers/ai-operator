@@ -13,7 +13,7 @@ import (
 const MaxWhy = 300
 
 // Why is one line on why iid (0: the milestone) is stuck in st: its hold,
-// the pause over it, or the open question about it.
+// the pause over it, or the open question or to-do about it.
 func Why(st *aiv1.AgentTask, iid int64) string {
 	ap := st.Status.Autopilot
 	if ap != nil {
@@ -33,6 +33,9 @@ func Why(st *aiv1.AgentTask, iid int64) string {
 	for _, p := range slices.Backward(st.Status.Prompts) {
 		if p.State == aiv1.PromptOpen && p.Source.IssueIID == iid {
 			return line("question: " + p.Question)
+		}
+		if o := p.ToDo(); o != nil && p.Source.IssueIID == iid {
+			return line("to do by hand: " + o.Label)
 		}
 	}
 	return "needs attention"

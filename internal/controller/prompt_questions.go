@@ -114,6 +114,9 @@ func answerQuestion(task *aiv1.AgentTask, who string, msg int64, cmd chatcmd.Com
 		return fmt.Sprintf("There is no prompt %s.", cmd.Prompt), false, nil
 	}
 	p := task.Status.Prompts[i]
+	if cmd.Cmd == "done" || cmd.Cmd == "reopen" {
+		return fmt.Sprintf("%s has nothing left to do by hand.", p.ID), false, nil
+	}
 	if p.Source.Kind != aiv1.PromptNeedsInput {
 		return fmt.Sprintf("%s is a prompt of the milestone; answer it there.", p.ID), false, nil
 	}

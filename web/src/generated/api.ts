@@ -4530,6 +4530,14 @@ export interface AutopilotItem {
    */
   startAnyway?: boolean;
   /**
+   * WaitsFor are the issues an owner made this pending one wait for
+   * (waitFor), until each is closed: in the queue or any other of the
+   * project. An owner's startAnyway ends them.
+   * +kubebuilder:validation:MaxItems=10
+   * +optional
+   */
+  waitsFor?: number /* int64 */[];
+  /**
    * Budget is the issue's budget (its implement task's spec.budgetUSD,
    * else the project's budget.perIssueUSD) and its spend, refreshed every
    * poll while the issue has one; warnedAt is unused.
@@ -6100,11 +6108,13 @@ export interface PilotAction {
   /**
    * Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
    * retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-   * revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+   * revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+   * the owner-only
    * raiseBudget and endMilestone (budget prompts) and dropIssue
    * (companionMissing prompts) come only in options the operator builds,
-   * never from the model. unskip, startAnyway and
-   * markDone run only on an owner's answer; the pilot runs setTier on its own
+   * never from the model. unskip, startAnyway,
+   * markDone, editIssue and waitFor run only on an owner's answer, and so
+   * does an openIssue with Blocks; the pilot runs setTier on its own
    * once per issue.
    * The removed addRepo of older companionMissing prompts is refused.
    */
@@ -6157,10 +6167,30 @@ export interface PilotAction {
   /**
    * Spec is the full new spec text of an editSpec, which replaces the
    * milestone description except its command lines (markers, owners,
-   * rules). Untrusted until an owner accepts its diff.
+   * rules), or the full new description of an editIssue, which keeps the
+   * issue's lines of the operator. Untrusted until an owner accepts its
+   * diff.
    * +optional
    */
   spec?: string;
+  /**
+   * Version is the DescriptionVersion of the description an editIssue was
+   * made from; on any other one it is refused.
+   * +kubebuilder:validation:MaxLength=40
+   * +optional
+   */
+  version?: string;
+  /**
+   * On is the issue that IssueIID waits for until it is closed (waitFor).
+   * +optional
+   */
+  on?: number /* int64 */;
+  /**
+   * Blocks are the pending issues that wait for the one an openIssue opens.
+   * +kubebuilder:validation:MaxItems=10
+   * +optional
+   */
+  blocks?: number /* int64 */[];
   /**
    * PipelineID is the red default-branch pipeline whose failed jobs
    * retryPipeline retries.
@@ -6934,7 +6964,7 @@ export interface DeliveredMessage {
 
 /**
  * HandOverReason is why a problem was handed over to the owners.
- * +kubebuilder:validation:Enum=triesUsed;ownersChoice;pilotUnavailable;noProgress
+ * +kubebuilder:validation:Enum=triesUsed;ownersChoice;pilotUnavailable;noProgress;toDo
  */
 export type HandOverReason = string;
 /**
@@ -6954,6 +6984,11 @@ export const HandOverPilotUnavailable: HandOverReason = "pilotUnavailable";
  * HandOverNoProgress: nothing moved for spec.pilot.escalateAfter.
  */
 export const HandOverNoProgress: HandOverReason = "noProgress";
+/**
+ * HandOverToDo: an owner chose a fix by hand and has not said that it is
+ * done. No comment tells them of it.
+ */
+export const HandOverToDo: HandOverReason = "toDo";
 /**
  * ProblemStatus is the record of one open problem of an autopilot milestone
  * or of the loose issues queue: when it opened, when it last moved and
@@ -9305,13 +9340,18 @@ export const MaxPromptOptionConsequence = 160;
  */
 export const MaxPromptOptionSteps = 1000;
 /**
+ * MaxPromptOptionChanges bounds an option's diff, in bytes: a longer one
+ * is not cut but refused.
+ */
+export const MaxPromptOptionChanges = 8 << 10;
+/**
  * MaxPromptText bounds an answer's free text and outcome.
  */
 export const MaxPromptText = 4000;
 /**
  * Bounds of a prompt; the status keeps the newest MaxPrompts.
  */
-export type MaxPrompt = typeof MaxPrompts | typeof MaxPromptQuestion | typeof MaxPromptContext | typeof MaxPromptOptionLabel | typeof MaxPromptOptionDetail | typeof MaxPromptOptionConsequence | typeof MaxPromptOptionSteps | typeof MaxPromptText;
+export type MaxPrompt = typeof MaxPrompts | typeof MaxPromptQuestion | typeof MaxPromptContext | typeof MaxPromptOptionLabel | typeof MaxPromptOptionDetail | typeof MaxPromptOptionConsequence | typeof MaxPromptOptionSteps | typeof MaxPromptOptionChanges | typeof MaxPromptText;
 /**
  * PromptSource is what a prompt is about and who made it.
  */
@@ -9386,6 +9426,13 @@ export interface PromptOption {
    */
   steps?: string;
   /**
+   * Changes is the diff of the issue descriptions its Actions replace
+   * (editIssue), made by the operator.
+   * +kubebuilder:validation:MaxLength=8192
+   * +optional
+   */
+  changes?: string;
+  /**
    * +optional
    */
   recommended?: boolean;
@@ -9439,6 +9486,24 @@ export interface PromptAnswer {
    * +optional
    */
   outcome?: string;
+  /**
+   * StepsDone is when the fix by hand that the chosen option names (Steps)
+   * was over. Until then it is an owner's to-do (Prompt.ToDo).
+   * +optional
+   */
+  stepsDone?: PromptStepsDone;
+}
+/**
+ * PromptStepsDone says when and by whom an owner's fix by hand was over.
+ */
+export interface PromptStepsDone {
+  /**
+   * By is the owner who said so, empty when the problem ended or a newer
+   * question replaced the to-do.
+   * +optional
+   */
+  by?: string;
+  at: string;
 }
 /**
  * Prompt is one question to the owners: a question, options (one
@@ -9492,6 +9557,12 @@ export interface Prompt {
    * +optional
    */
   answeredInWords?: boolean;
+  /**
+   * Reopened counts how often an owner opened it again to choose another
+   * answer than a fix by hand. The operator never answers such a prompt.
+   * +optional
+   */
+  reopened?: number /* int32 */;
   /**
    * +optional
    */

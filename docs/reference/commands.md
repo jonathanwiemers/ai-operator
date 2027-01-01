@@ -171,7 +171,7 @@ parallel stepper, and the pause card's buttons. In GitLab:
 | `/agent resume #12` | Lift the hold of #12 only. Other holds and a milestone pause stay. |
 | `/agent skip #12` | Skip a planned issue. Issues that depend on it stay blocked until it is merged by hand, they are skipped too, or they may start anyway. |
 | `/agent unskip #12` | A skipped issue that is still open goes back to pending. Autopilot picks it once its dependencies are merged. |
-| `/agent startAnyway #12` | A pending issue that waits for a skipped dependency may start without it. Its other dependencies still hold. |
+| `/agent startAnyway #12` | A pending issue that waits for a skipped dependency, or for an issue an owner made it wait for, may start without it. Its other dependencies still hold. |
 | `/agent rebase #12` | An active issue with a pushed merge request: GitLab rebases it onto the default branch, and the new head goes through CI. The review carries over if the change is the same. If GitLab cannot rebase, the agent merges the default branch instead. Refused while a run of the issue is pending or someone else pushed. |
 | `/agent retryJobs #12` | An active issue whose head pipeline is red and on the pushed head: its failed jobs run again, and a `ciRed` hold or pause ends while they run. Refused otherwise, with the reason. |
 | `/agent mergeBase #12` | An active issue: the agent merges the default branch into the merge request and resolves conflicts. Its push is reviewed and checked like any other. Once per head, and not with `workflow.resolveConflicts: false`. |
@@ -272,7 +272,8 @@ the pilot. On a milestone without owners, anyone may ask it questions.
 
 When the pilot manages the milestone, it runs some actions on its own
 within limits, such as `rebase #12` and `mergeBase #12`. It never unskips,
-starts anyway or closes an issue on its own: those are options of its
+starts anyway or closes an issue on its own, changes an issue's description or
+makes an issue wait for another: those are options of its
 prompts and run only on an owner's answer.
 
 ### The queue's pilot
@@ -287,7 +288,7 @@ answers in queue words:
 |---------------------|--------|
 | `/pilot rules`, `/pilot forget R2` | "Standing rules are not on the loose issues queue: they belong to a milestone." |
 | `/pilot coordinate` | "The pilot of the loose issues queue listens on #7.", with the tracking issue's number. It starts no other pilot. |
-| revisit, setRule, forgetRule, editSpec, endMilestone, unskip, startAnyway, raiseBudget | Refused: "`revisit` is not on the loose issues queue: it has no decisions to revisit", each with its own reason. |
+| revisit, setRule, forgetRule, editSpec, endMilestone, unskip, startAnyway, waitFor, raiseBudget | Refused: "`revisit` is not on the loose issues queue: it has no decisions to revisit", each with its own reason. |
 | an issue outside the queue | "#12 is not in the loose issues queue". |
 
 While the pilot writes its [round](../concepts/glossary.md#round) note,

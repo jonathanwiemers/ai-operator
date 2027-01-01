@@ -399,7 +399,11 @@ same helper (`singleRunPod`), with the labels `ai.wiemers.me/job` and
   the server is not `connected`: claude would go on without it. File mentions
   are off, as `@/file` in a prompt would read a file without any tool.
 * A used-up budget is known by the result's subtype `error_max_budget_usd`,
-  not by its text.
+  not by its text. claude checks it after the answer: a `StructuredOutput`
+  call it accepted before is missing from that result, so in every role the
+  runner takes the answer from the stream (`budgetAnswer`,
+  `internal/runner/engine_budget.go`). Without one the call fails, with
+  claude's `errors`, else its subtype, as the reason (`resultError`).
 
 **Logging.** The runner records every run as numbered steps
 (`internal/runner/steps.go`): a start and an end line per step in its log,
@@ -3529,7 +3533,11 @@ counted tries per problem; more tools are later steps of
   reason. Unlike a proposal it is not dropped when the state moved on: each
   action is checked again when it runs. On autopilot its comment mentions
   nobody: the hand-over comment does. An option without actions but with
-  `steps` is a fix by hand, and choosing it runs nothing. A
+  `steps` is a fix by hand, and choosing it runs nothing. The answered prompt
+  is then a to-do (`Prompt.ToDo`) until `answer.stepsDone` is set, by the
+  owner's `done` or because the problem ended; `reopen` opens the prompt
+  again. While it is a to-do, the problem is not handed over again for not
+  moving; `done` wakes the pilot for it. A
   managing pilot (`manage`) runs the recommended option itself, audited
   like its proposals, only when all of that option's actions run on their
   own and its `state` still holds; otherwise the prompt goes to the owners
@@ -3873,6 +3881,24 @@ counted tries per problem; more tools are later steps of
   planned issues are re-planned; the runner drops, and says so in the
   reply, a spec edit of an assessment (no owner asked), one over 64 KiB
   and a second one in the same proposal.
+  `editIssue` (`pilot_issue_edit.go`) replaces an issue's description, only on
+  an owner's answer. The issue read shows a `description version`
+  (`aiv1.DescriptionVersion`) when the pilot sees the whole text unmasked, and
+  the action must repeat it, so the edit is refused on any other description,
+  when it is offered and when it runs. Lines with a marker of the operator are
+  kept and cannot be added; new lines outside code are defused. The diff goes into the
+  option's `changes` (at most 8 KiB, which also bounds all diffs of an option)
+  and is part of the options' digest.
+  `waitFor` and the `blocks` of an `openIssue` (`autopilot_waits.go`) put an
+  issue into `waitsFor` of a pending queue item, also only on an owner's
+  answer. `startable` treats it as a dependency until the issue is merged in
+  the queue, closed or gone; a wait that closes a circle over the plan's
+  dependencies and other waits is refused. The link in GitLab (`is_blocked_by`,
+  else `relates_to`) is best effort. `startAnyway` clears `waitsFor` and deletes
+  the blocking links to those issues. A queue that waits only for issues
+  outside it by choice does not pause as `stuck` (`waitsOnlyForOwners`). An
+  issue of another autopilot milestone that is not done is refused, and one that
+  moved there later does pause it: its turn may come only after this milestone.
 * **Budget.** The task's `status.run.costUSD` is the pilot's spend; at
   `pilot.maxBudgetUSD` it answers without a model call that the budget is
   used up. On claude each turn is capped at the rest of the budget (or the
@@ -5433,6 +5459,7 @@ own `--tone-*-bg` and `--tone-*-fg` tokens, so the look is as before. The
 | `internal/controller/agentjob_callback.go` | when a job's callback is sent: its own queue, up to 5 attempts, the progress in `status.callback` |
 | `internal/httpserver` | listen, serve and graceful stop, shared by the webhook receiver and the job API |
 | `internal/history` | the factory's history: AgentTask status diffs and mirrored GitLab comments, written to the research database in batches |
+| `internal/controller/pilot_issue_edit.go`, `autopilot_waits.go` | the pilot's new description for an issue (`editIssue`), an issue that waits for another by choice (`waitFor`) |
 | `internal/controller/pilot_spec.go`, `pilot_followups.go`, `followup_of.go`, `pilot_draft.go`, `internal/runner/pilot_retro.go`, `pilot_draft.go` | the pilot's spec edits (`editSpec`), the retrospective's `create 1 2`, the `followup-of` line's takeover, the retrospective run, the follow-up draft |
 | `internal/runner/engine.go` | `Engine` interface, `ClaudeCLI`, `CursorCLI` |
 | `internal/streamjson` | single lines of claude's and cursor-agent's stream-json output: the event type and result flags, whether a claude message calls a tool, claude's `rate_limit_event` usage reading |

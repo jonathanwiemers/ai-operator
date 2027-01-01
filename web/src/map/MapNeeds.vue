@@ -17,6 +17,7 @@ import WhereItStandsNeed from '../components/WhereItStandsNeed.vue'
 import type { InboxItem, LooseIssues, MapCard, MilestoneView, PlanView } from '../generated/views'
 import { inboxRoute } from '../inboxRoute'
 import { ownersNote } from '../looseIssues'
+import { promptKey } from '../promptCard'
 import MapQuestion from './MapQuestion.vue'
 import MapQueueRow from './MapQueueRow.vue'
 import { loads, needBlocks, type Block } from './needs'
@@ -87,7 +88,7 @@ const cannot = (whose: string) => (props.chatOff ? `${chatOffText} Answer in Git
     <h3 v-if="blocks.length || questions" class="m-0 text-map-note font-medium text-(--text-2)">Needs you</h3>
     <div v-for="b in blocks" :key="b.key" class="grid min-w-0 gap-2" role="group" :aria-label="nameOf(b)" :data-map-need="b.key">
       <WhereItStandsNeed v-if="b.kind === 'milestone' && milestone" v-bind="at" :milestone="milestone" :need="b.need" :since="b.since" />
-      <PromptCard v-else-if="b.kind === 'prompt'" :key="b.prompt.postedAt" v-bind="at" :prompt="b.prompt" unanchored />
+      <PromptCard v-else-if="b.kind === 'prompt'" :key="promptKey(b.prompt)" v-bind="at" :prompt="b.prompt" unanchored />
       <MapQuestion v-else-if="b.kind === 'question'" v-bind="at" :task="b.task" :prompt-i-d="b.promptID" :skip="b.skip" />
       <template v-else-if="b.kind === 'proposal'">
         <p class="m-0"><span class="font-mono">P{{ b.proposal.id }}</span> The pilot proposes:</p>

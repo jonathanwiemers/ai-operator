@@ -452,7 +452,7 @@ func TestStalledPauseAssessmentAsksForTheWayOut(t *testing.T) {
 	open := strings.Index(p, "<untrusted-data>")
 	for _, want := range []string{"This pause is stuck", "the ways out listed in the event", "markDone", "startAnyway", "unskip", "mergeBase",
 		"\"otherMilestones\"", "\"Do nothing\"", "Recommend a safe way out when one fits: retry,", "Recommend resume only when a held issue has a new push, run or answer since it was held",
-		"to run a failed final release once more", "skip, unskip, startAnyway and markDone are the owners' choice"} {
+		"to run a failed final release once more", "skip, unskip, startAnyway, markDone, waitFor and editIssue are the owners' choice"} {
 		if i := strings.Index(p, want); i < 0 || i > open {
 			t.Errorf("the task lacks %q:\n%s", want, p)
 		}

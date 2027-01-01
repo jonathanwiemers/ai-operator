@@ -183,11 +183,12 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 			timed = &q
 		}
 	}
-	due := timed == nil && problem.Due(e, w.now)
+	toDo := problem.ToDo(e, w.st.Status.Prompts)
+	due := timed == nil && (toDo != nil || problem.Due(e, w.now))
 	for _, q := range w.st.Status.Prompts {
 		// A row that nobody is told of does not hide a prompt that only acts on
 		// the problem, such as a revisit: the operator does not hand it over.
-		if !q.State.Closed() && (problem.About(e, q) || due && problem.ActsOn(e, q) && !problem.AnswerAhead(q)) {
+		if q.ToDo() != nil && problem.About(e, q) || !q.State.Closed() && (problem.About(e, q) || due && problem.ActsOn(e, q) && !problem.AnswerAhead(q)) {
 			w.folded[promptRef(w.st, q.ID)] = true
 		}
 	}
@@ -207,8 +208,15 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 	if ms := w.st.Spec.Milestone; ms != nil {
 		it.MilestoneIID = ms.IID
 	}
-	at := e.HandedOverAt.Time
-	it.HandedOverAt, it.At = &at, &at
+	if e.HandedOverAt != nil {
+		at := e.HandedOverAt.Time
+		it.HandedOverAt, it.At = &at, &at
+	}
+	// A cause they were asked about since is more than the to-do.
+	if toDo != nil && (e.HandedOverAt == nil || e.HandedOverFor == aiv1.HandOverToDo || !e.HandedOverAt.After(toDo.Answer.At.Time)) {
+		at := toDo.Answer.At.Time
+		it.ToDo, it.At = toDo.ToDo().Label, &at
+	}
 	ap := w.st.Status.Autopilot
 	if kind, ok := problemKind(ap, e.IssueIID); ok {
 		since := problemSince(w.st, e.IssueIID, w.now)

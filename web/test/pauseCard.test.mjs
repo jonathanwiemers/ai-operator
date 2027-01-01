@@ -254,6 +254,8 @@ test('pausePrompt: the open prompt of mainRed and budget pauses', () => {
   const prompts = [main, budget]
   assert.equal(pausePrompt('mainRed', prompts), main)
   assert.equal(pausePrompt('budget', prompts), budget)
+  const toDo = { ...main, state: 'answered', toDo: true }
+  assert.equal(pausePrompt('mainRed', [toDo]), toDo)
 })
 
 test('pausePrompt and pauseActions: a companionMissing hold shows its prompt, skip otherwise', () => {

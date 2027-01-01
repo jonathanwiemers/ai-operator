@@ -77,7 +77,7 @@ const (
 type looseState struct {
 	items    map[int64]aiv1.AutopilotItemState
 	problems map[int64]aiv1.ProblemStatus
-	// asks are the issues with an open question of the Queue task that belongs
+	// asks are the issues with an open question or a to-do of the Queue task that belongs
 	// to no problem; true: one of them waits for an owner. 0 is the queue.
 	asks map[int64]bool
 }
@@ -93,7 +93,7 @@ func looseStateOf(qt *aiv1.AgentTask, tasks []aiv1.AgentTask, now time.Time) loo
 		s.problems[e.IssueIID] = e
 	}
 	for _, q := range qt.Status.Prompts {
-		if !q.State.Closed() && !s.belongs(q) {
+		if (!q.State.Closed() || q.ToDo() != nil) && !s.belongs(q) {
 			iid := q.Source.IssueIID
 			s.asks[iid] = s.asks[iid] || !problem.AnswerAhead(q)
 		}

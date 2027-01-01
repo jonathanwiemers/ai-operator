@@ -1,4 +1,5 @@
 import type { ChatCommand } from './chatState'
+import { promptWaits } from './promptCard.ts'
 import type { ChatMessage, ExitStatus, ExitView, PauseKind, PromptView, ReviewError } from './types'
 
 // PauseActionID names one button of the pause card.
@@ -254,7 +255,7 @@ const pausePromptKinds: Partial<Record<string, string>> = {
   companionMissing: 'companionMissing',
 }
 
-// pausePrompt is the open prompt a pause shows instead of its bare actions:
+// pausePrompt is the open prompt (or the owner's to-do from it) a pause shows instead of its bare actions:
 // the newest open mainHealth prompt for mainRed, budget for budget,
 // companionMissing for companionMissing. Other
 // kinds, and a pause without one (not posted yet, or answered), get
@@ -262,7 +263,7 @@ const pausePromptKinds: Partial<Record<string, string>> = {
 export function pausePrompt(kind: PauseKind | undefined, prompts: PromptView[] | undefined): PromptView | undefined {
   const want = kind ? pausePromptKinds[kind] : undefined
   if (!want) return undefined
-  return (prompts || []).find((p) => p.kind === want && (!p.state || p.state === 'open'))
+  return (prompts || []).find((p) => p.kind === want && promptWaits(p))
 }
 
 export interface PauseContext {

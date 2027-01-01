@@ -3399,7 +3399,7 @@ export interface ProblemList {
 /**
  * ProblemThread is one problem with what is needed to act on it and its
  * timeline. Prompt is the newest open question about it (its options are
- * the one bar to act), Exits the ways out of its hold or pause while no
+ * the one bar to act), else an owner's to-do, Exits the ways out of its hold or pause while no
  * question is open. Prompts are its closed questions, for a thread without
  * history. Events are the timeline, newest first; Older is the cursor of
  * the next page. Pilot is the Coordinate task whose chat takes messages.
@@ -3684,10 +3684,15 @@ export interface PromptView {
   closedBy?: aiv1.PauseResolver;
   replacedBy?: string;
   /**
-   * CanAnswer: the prompt is open and the user is one of its owners with
+   * CanAnswer: the prompt is open or a to-do and the user is one of its owners with
    * the Desk chat (the operator checks again).
    */
   canAnswer: boolean;
+  /**
+   * ToDo: an owner chose an option with steps and has not done them yet.
+   * CanAnswer then means that the user may say it is done, or choose again.
+   */
+  toDo?: boolean;
   /**
    * Target is the task whose chat takes the answer command.
    */
@@ -3718,6 +3723,10 @@ export interface PromptOptionView {
    * nothing.
    */
   steps?: string;
+  /**
+   * Changes is the diff of the issue descriptions its actions replace.
+   */
+  changes?: string;
   actions: string[];
   tools?: string[];
   recommended: boolean;
@@ -3742,6 +3751,12 @@ export interface PromptAnswerView {
    * Outcome is the operator's markdown of what the chosen actions did.
    */
   outcome?: string;
+  /**
+   * StepsDone is when the chosen fix by hand was over, StepsDoneBy the owner
+   * who said so; empty when the problem ended first.
+   */
+  stepsDone?: string;
+  stepsDoneBy?: string;
 }
 
 //////////
@@ -4216,6 +4231,11 @@ export interface InboxItem {
    * LessonID is the open lessons proposal (kind lesson).
    */
   lessonID?: number /* int64 */;
+  /**
+   * ToDo is the label of the fix by hand that an owner chose for it and has
+   * not done yet (kinds problem and prompt). Untrusted.
+   */
+  toDo?: string;
   /**
    * PromptID is the open prompt (kind prompt); Reason is its kind.
    */

@@ -118,6 +118,11 @@ func TestParse(t *testing.T) {
 		{`{"cmd":"answer","prompt":"Q3","option":"A"}`, Command{Cmd: "answer", Prompt: "Q3", Option: "A"}, ""},
 		{`{"cmd":"answer","prompt":" q12 ","option":"e"}`, Command{Cmd: "answer", Prompt: "Q12", Option: "E"}, ""},
 		{`{"cmd":"answer","prompt":"Q3","text":"  take the second API  "}`, Command{Cmd: "answer", Prompt: "Q3", Text: "take the second API"}, ""},
+		{`{"cmd":"done","prompt":"q3"}`, Command{Cmd: "done", Prompt: "Q3"}, ""},
+		{`{"cmd":"reopen","prompt":"Q3"}`, Command{Cmd: "reopen", Prompt: "Q3"}, ""},
+		{`{"cmd":"done"}`, Command{}, "done needs only a prompt"},
+		{`{"cmd":"reopen","prompt":"Q3","option":"A"}`, Command{}, "reopen needs only a prompt"},
+		{`{"cmd":"done","prompt":"Q3","issue":1}`, Command{}, "done needs only a prompt"},
 		{`{"cmd":"answer","option":"A"}`, Command{}, "answer needs a prompt"},
 		{`{"cmd":"answer","prompt":"Q0","option":"A"}`, Command{}, "answer needs a prompt"},
 		{`{"cmd":"answer","prompt":"P3","option":"A"}`, Command{}, "answer needs a prompt"},
@@ -240,8 +245,13 @@ func TestImplementOnlyAndRouting(t *testing.T) {
 			t.Errorf("%s should not be ImplementOnly", cmd)
 		}
 	}
-	if c := (Command{Cmd: "answer"}); !c.PromptCmd() || c.ProposalOnly() || c.Autopilot() {
-		t.Error("answer should be PromptCmd only")
+	for _, cmd := range []string{"answer", "done", "reopen"} {
+		if c := (Command{Cmd: cmd}); !c.PromptCmd() || c.ProposalOnly() || c.Autopilot() {
+			t.Errorf("%s should be PromptCmd only", cmd)
+		}
+	}
+	if (Command{Cmd: "skip"}).PromptCmd() {
+		t.Error("skip is no PromptCmd")
 	}
 	for _, cmd := range []string{"retry", "use", "pause", "merge", "accept", "reject", "revisit"} {
 		if (Command{Cmd: cmd}).PromptCmd() {

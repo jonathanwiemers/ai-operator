@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { postTaskChat } from '../client'
+import { promptKey } from '../promptCard'
 import type { MilestoneView } from '../types'
 import type { Need } from '../whereItStands'
 import Markdown from './Markdown.vue'
@@ -49,7 +50,7 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
   <div v-if="need.kind === 'problem'" class="grid min-w-0 gap-2.5" :data-need="need.key">
     <PauseCard v-if="need.problem.paused" :key="`pause-${since}`" :since="since" :namespace="namespace" :name="name" :milestone="milestone" unanchored />
     <PauseCard v-else-if="need.problem.hold" :key="`hold-${need.problem.hold.since}`" :namespace="namespace" :name="name" :milestone="milestone" :hold="need.problem.hold" unanchored />
-    <PromptCard v-for="q in need.problem.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" unanchored />
+    <PromptCard v-for="q in need.problem.prompts" :key="promptKey(q)" :namespace="namespace" :name="name" :prompt="q" unanchored />
   </div>
   <div v-else class="grid min-w-0 gap-2 text-meta" :data-need="need.key" :data-proposal="need.proposal.id">
     <div class="flex flex-wrap items-baseline gap-x-2">

@@ -162,7 +162,7 @@ func TestPromptAnswerByHandRunsNothingAndLeavesTheProblemOpen(t *testing.T) {
 	project, pilot := e.project(), e.pilot()
 	reply, answered, err := e.r.answerPrompt(e.ctx, &project, project.Spec.WithDefaults(), e.task(specTaskName), &pilot, "alice", 0,
 		chatcmd.Command{Prompt: "Q1", Option: "C"}, "desk")
-	if err != nil || !answered || !strings.HasPrefix(reply, "Q1 answered: Raise the limit. Nothing runs: you fix it by hand") {
+	if err != nil || !answered || !strings.HasPrefix(reply, "Q1 answered: Raise the limit. Nothing runs: you do it by hand") {
 		t.Fatalf("reply %q, answered %v: %v", reply, answered, err)
 	}
 	if ps := e.pilot().Status.Pilot; ps != nil && len(ps.Accepted) != 0 || e.toolEffect() != before {

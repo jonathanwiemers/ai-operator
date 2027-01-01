@@ -1,6 +1,7 @@
 package history
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"time"
@@ -55,15 +56,18 @@ func problems(t *aiv1.AgentTask, old, cur *aiv1.AgentTask, now time.Time) []stor
 }
 
 // resolvedBy says who resolved iid's problem in the change from old to cur:
-// the owner who answered its question, who resumed the pause, or the
+// the owner who answered its question or did the fix by hand, who resumed the pause, or the
 // operator (the cause went away).
 func resolvedBy(old, cur *aiv1.AgentTask, iid int64) string {
 	was := map[string]bool{}
 	for _, p := range old.Status.Prompts {
-		was[p.ID] = p.State == aiv1.PromptOpen
+		was[p.ID] = p.State == aiv1.PromptOpen || p.ToDo() != nil
 	}
 	for _, p := range cur.Status.Prompts {
 		if was[p.ID] && p.State == aiv1.PromptAnswered && p.Source.IssueIID == iid && p.Answer != nil && p.Answer.By != "" {
+			if d := p.Answer.StepsDone; d != nil {
+				return cmp.Or(d.By, string(aiv1.ResolvedByOperator))
+			}
 			return p.Answer.By
 		}
 	}

@@ -60,6 +60,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 			again[ev.Key] = key
 		}
 		ev.Tried, ev.LastLook = triedLines(t, over), triesUsed(t, spec.Pilot.MaxTriesPerProblem)
+		ev.Text = withStepsDone(st, aiv1.ProblemStatus{IssueIID: ev.IssueIID, Kind: kind}, ev.Text)
 		if ev.IssueIID != 0 {
 			ev.IssueState = aiv1.PilotIssueState(st, ev.IssueIID)
 		}
@@ -96,7 +97,9 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 		if !onlyHolds(ap) {
 			add(kind, ap.PausedFor, "Autopilot paused: "+ap.PausedReason)
 		}
-		if ev, ok := stalledEvent(spec, ap, tasks, now); ok {
+		// Nothing changes while an owner does the fix by hand they chose.
+		toDo := problem.ToDo(aiv1.ProblemStatus{IssueIID: aiv1.ProblemIssue(ap), Kind: string(ap.PauseKind)}, st.Status.Prompts) != nil
+		if ev, ok := stalledEvent(spec, ap, tasks, now); ok && !toDo {
 			about(ev)
 		}
 	}

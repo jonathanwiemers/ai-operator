@@ -4,6 +4,7 @@ import type { ChatCommand } from '../chatState'
 import { absTime } from '../format'
 import { useNow } from '../live'
 import { handOverIn, offersResume, queueFixes, type QueueRow } from '../looseIssues'
+import { promptKey } from '../promptCard'
 import LooseProblemHistory from './LooseProblemHistory.vue'
 import ProblemFacts from './ProblemFacts.vue'
 import ProblemSummary from './ProblemSummary.vue'
@@ -43,7 +44,7 @@ const now = useNow()
       @click="emit('command', { cmd: 'resume' }, 'resume:0')"
     />
     <ProblemFacts v-if="problem.facts" :namespace="namespace" :name="name" :facts="problem.facts" />
-    <PromptCard v-for="(q, i) in problem.prompts" :key="q.id" :namespace="namespace" :name="name" :prompt="q" :facts="problem.facts" :in-row="i ? 'neutral' : 'primary'" />
+    <PromptCard v-for="(q, i) in problem.prompts" :key="promptKey(q)" :namespace="namespace" :name="name" :prompt="q" :facts="problem.facts" :in-row="i ? 'neutral' : 'primary'" />
     <p v-if="problem.next" class="muted m-0 min-w-0 wrap-anywhere" data-loose-next-step>{{ problem.next }}</p>
     <time v-if="problem.handOverAt" class="w-fit" :datetime="problem.handOverAt" :title="absTime(problem.handOverAt)" data-loose-hand-over>{{ handOverIn(problem.handOverAt, now) }}</time>
     <LooseProblemHistory v-if="problem.iid && problem.report" :namespace="namespace" :name="name" :iid="problem.iid" />

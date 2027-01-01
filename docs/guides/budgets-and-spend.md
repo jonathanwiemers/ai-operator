@@ -139,6 +139,12 @@ stopped. Desk chat turns still run.
 in the description, or remove the line: autopilot goes on at the next poll.
 `/agent resume` alone pauses again at once while the budget is spent.
 
+**A plan's budget.** A [plan](write-a-milestone.md#draft-it-in-the-desk) stops
+at its budget until an owner raises it. An answer the agent finished in the
+call that went over it still counts, as in every call with a cap. A turn that
+was cut off before it says so in the chat, with a button that raises the budget
+in steps of $5, up to the plan's highest cap, and sends your message again.
+
 **An issue's budget.** When an issue's calls reach its budget, autopilot
 pauses for that issue ("#12 used its budget of $20.00 ($20.31 spent)").
 A pending issue that spent its budget earlier pauses it before it starts.

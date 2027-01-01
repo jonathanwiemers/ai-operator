@@ -12,11 +12,12 @@ import type { PromptView } from './types'
 // pause card. One answer at a time: sending names the option ('text' for the
 // text box) while the post is in flight, and the card stays pending until
 // the reply (or a failed row) arrives. label names the answer from the click on.
+// What is said about a to-do is apart from the answer that made it one.
 // A task made anew counts its questions from Q1 again, so when it was asked is
 // in the key.
 export function usePromptAnswer(project: () => { namespace: string; name: string }, prompt: () => PromptView) {
   const at = prompt()
-  const state = useSendState<{ id: number; task: string; label: string }, string | null>(`prompt:${at.target.namespace}/${at.target.task}/${at.id}@${at.postedAt}`, null)
+  const state = useSendState<{ id: number; task: string; label: string }, string | null>(`prompt:${at.target.namespace}/${at.target.task}/${at.id}@${at.postedAt}${at.toDo ? '/toDo' : ''}`, null)
   const { sending, error, sent, answer, label } = state
   let seq = 0
 
@@ -37,7 +38,7 @@ export function usePromptAnswer(project: () => { namespace: string; name: string
     const { unsent } = state
     const clientKey = unsent && unsent.task === task && unsent.body === body ? unsent.clientKey : crypto.randomUUID()
     state.unsent = { task, body, clientKey }
-    sending.value = 'option' in choice ? choice.option : 'text'
+    sending.value = 'option' in choice ? choice.option : 'toDo' in choice ? choice.toDo : 'text'
     error.value = ''
     try {
       const { namespace, name } = project()

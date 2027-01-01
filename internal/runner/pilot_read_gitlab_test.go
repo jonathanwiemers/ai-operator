@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
 )
@@ -99,6 +100,15 @@ func TestPilotReadIssue(t *testing.T) {
 		"an internal comment", "bob", "Same as #2 [title of a confidential issue]", "agent/2-[confidential]", "ann", "first")
 	if got := mustRead(t, p, "gitlab_issue", map[string]any{"issue": 2}); got != "Issue #2 is confidential." {
 		t.Errorf("confidential issue: %q", got)
+	}
+	// An editIssue needs the version of the description, shown only with the
+	// whole of it.
+	mustRead(t, p, "gitlab_issue", map[string]any{"issue": 1}, "description version "+aiv1.DescriptionVersion(app.Issues[1].Description))
+	for _, d := range []string{"from " + hiddenTitle, strings.Repeat("A long line.\n", 3000)} {
+		app.Issues[3].Description = d
+		if got := mustRead(t, p, "gitlab_issue", map[string]any{"issue": 3}); strings.Contains(got, "description version") {
+			t.Errorf("a version of a text that is not shown whole:\n%.200s", got)
+		}
 	}
 	lib.AddIssue(4, "Of the companion").Description = "from " + hiddenTitle
 	mustRead(t, p, "gitlab_issue", map[string]any{"issue": 4, "project": "Group/Lib"}, "group/lib#4: Of the companion", "from [title")

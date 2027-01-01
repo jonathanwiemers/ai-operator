@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -79,7 +80,7 @@ func TestBudgetPromptAt80PercentOncePerBudget(t *testing.T) {
 	if got, want := optionLabels(p), "A:Raise the budget to $41 B:Raise the budget to $49 C:Keep going* D:Pause now"; got != want {
 		t.Fatalf("options:\n%s\nwant\n%s", got, want)
 	}
-	if a := p.Options[1].Actions; len(a) != 1 || a[0] != (aiv1.PilotAction{Tool: "raiseBudget", Amount: "49"}) {
+	if a := p.Options[1].Actions; len(a) != 1 || !reflect.DeepEqual(a[0], aiv1.PilotAction{Tool: "raiseBudget", Amount: "49"}) {
 		t.Fatalf("a raise sets the amount: %+v", a)
 	}
 	if ap := e.autopilot(); ap.Phase != aiv1.AutopilotRunning || ap.Budget.WarnedAt == nil {

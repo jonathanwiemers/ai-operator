@@ -621,14 +621,17 @@ func (d *Differ) proposals(t *aiv1.AgentTask, old, cur *aiv1.PilotStatus, now ti
 // Free text and context stay out of the data: they are untrusted and the
 // status has them.
 func (d *Differ) prompts(t *aiv1.AgentTask, old, cur []aiv1.Prompt, now time.Time) []store.Event {
-	was := map[string]aiv1.PromptState{}
+	was, reopened := map[string]aiv1.PromptState{}, map[string]int32{}
 	for _, p := range old {
-		was[p.ID] = p.State
+		was[p.ID], reopened[p.ID] = p.State, p.Reopened
 	}
 	var out []store.Event
 	emit := func(p aiv1.Prompt, state aiv1.PromptState) {
 		e := base(t, now)
 		e.Key = taskKey(t, fmt.Sprintf("prompt/%s/%s", p.ID, state))
+		if p.Reopened > 0 {
+			e.Key += fmt.Sprintf("/%d", p.Reopened)
+		}
 		e.Kind = KindPromptPosted
 		data := map[string]any{"promptID": p.ID, "promptKind": string(p.Source.Kind), "state": string(state)}
 		if p.Source.IssueIID != 0 {
@@ -641,6 +644,9 @@ func (d *Differ) prompts(t *aiv1.AgentTask, old, cur []aiv1.Prompt, now time.Tim
 		switch state {
 		case aiv1.PromptOpen:
 			e.Summary = fmt.Sprintf("%s posted: %s", p.ID, textutil.Truncate(p.Question, maxText))
+			if p.Reopened > 0 {
+				e.Summary = fmt.Sprintf("%s opened again: %s", p.ID, textutil.Truncate(p.Question, maxText))
+			}
 			if p.PostedAt != nil {
 				e.At = p.PostedAt.Time
 			}
@@ -690,7 +696,7 @@ func (d *Differ) prompts(t *aiv1.AgentTask, old, cur []aiv1.Prompt, now time.Tim
 			continue
 		}
 		prev, seen := was[p.ID]
-		if !seen {
+		if !seen || p.Reopened > reopened[p.ID] {
 			emit(p, aiv1.PromptOpen)
 			prev = aiv1.PromptOpen
 		}

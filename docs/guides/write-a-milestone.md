@@ -186,8 +186,8 @@ agent reads your edit with the answers.
 
 If another owner sent first, the decisions changed under you. The wizard
 says so and reloads them, and it keeps your picks of the decisions that did
-not change. Answers in a turn that fails or that you interrupt are not
-applied: send them again.
+not change. Answers in a turn that you interrupt are not applied: send them again.
+When a turn fails, a red notice in the chat says why, and *Send again* sends the same message with your answers. If the plan's budget is used up, the button reads, for example, *Raise to $10 and send again*. If the decisions changed meanwhile, the wizard opens with your answers to those that did not.
 
 ### The Decisions tab and sign-off
 

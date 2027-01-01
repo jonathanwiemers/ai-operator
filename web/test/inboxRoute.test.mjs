@@ -170,5 +170,6 @@ test('inboxReason: a prompt kind by its name, other reasons as they are', () => 
   assert.equal(inboxReason(item('prompt', { reason: 'companionMissing' })), 'A companion repository is missing')
   assert.equal(inboxReason(item('prompt', { reason: 'mainHealth' })), 'main is red')
   assert.equal(inboxReason(item('prompt', { reason: 'later' })), 'later')
+  assert.equal(inboxReason(item('prompt', { reason: 'assessment', toDo: 'Edit #42' })), 'To do by hand: Edit #42')
   assert.equal(inboxReason(item('pause', { reason: 'budget' })), 'budget')
 })

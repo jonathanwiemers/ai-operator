@@ -275,3 +275,40 @@ func TestDifferPilotActed(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// A fix by hand keeps its problem open until its owner says it is done; given
+// up, the question is posted and answered again.
+func TestDifferFixByHand(t *testing.T) {
+	q := aiv1.Prompt{ID: "Q1", State: aiv1.PromptOpen, Question: "Now what?", Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 5},
+		Options: []aiv1.PromptOption{{ID: "A", Label: "By hand", Steps: "Do it."}, {ID: "B", Label: "Do nothing"}}}
+	with := func(rv string, change func(*aiv1.Prompt)) *aiv1.AgentTask {
+		return milestoneTask(rv, func(t *aiv1.AgentTask) {
+			p := *q.DeepCopy()
+			change(&p)
+			t.Status.Prompts = []aiv1.Prompt{p}
+		})
+	}
+	answer := func(option string, done *aiv1.PromptStepsDone) func(*aiv1.Prompt) {
+		return func(p *aiv1.Prompt) {
+			p.State, p.Answer = aiv1.PromptAnswered, &aiv1.PromptAnswer{OptionID: option, By: "ada", StepsDone: done}
+		}
+	}
+	asked, toDo := with("1", func(*aiv1.Prompt) {}), with("2", answer("A", nil))
+	if es := only(NewDiffer().Update(asked, toDo, now), KindProblemResolved); len(es) != 0 {
+		t.Fatalf("still to do: %+v", es)
+	}
+	for by, want := range map[string]string{"bea": "bea", "": "operator"} {
+		es := only(NewDiffer().Update(toDo, with("3", answer("A", &aiv1.PromptStepsDone{By: by})), now), KindProblemResolved)
+		if len(es) != 1 || es[0].Data["resolvedBy"] != want {
+			t.Fatalf("done by %q: %+v", by, es)
+		}
+	}
+
+	again := with("4", func(p *aiv1.Prompt) { p.Reopened = 1 })
+	posted := only(NewDiffer().Update(toDo, again, now), KindPromptPosted)
+	first := only(NewDiffer().Update(asked, toDo, now), KindPromptAnswered)
+	second := only(NewDiffer().Update(again, with("5", func(p *aiv1.Prompt) { answer("B", nil)(p); p.Reopened = 1 }), now), KindPromptAnswered)
+	if len(posted) != 1 || posted[0].Summary != "Q1 opened again: Now what?" || len(first) != 1 || len(second) != 1 || first[0].Key == second[0].Key {
+		t.Fatalf("posted %+v, answers %+v and %+v", posted, first, second)
+	}
+}

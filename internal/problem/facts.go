@@ -133,7 +133,8 @@ func blocked(iid int64, plan []aiv1.PlannedIssue, open map[int64]bool) []int64 {
 }
 
 // IIDs are the issues of st's milestone with an open problem: held items,
-// the issue of a pause, and those of open assessment prompts; sorted, unique.
+// the issue of a pause, and those of assessment prompts that are open or an
+// owner's to-do; sorted, unique.
 func IIDs(st *aiv1.AgentTask) []int64 {
 	if st == nil {
 		return nil
@@ -150,7 +151,7 @@ func IIDs(st *aiv1.AgentTask) []int64 {
 		}
 	}
 	for _, p := range st.Status.Prompts {
-		if p.Source.Kind == aiv1.PromptAssessment && p.State == aiv1.PromptOpen && p.Source.IssueIID != 0 {
+		if p.Source.Kind == aiv1.PromptAssessment && (p.State == aiv1.PromptOpen || p.ToDo() != nil) && p.Source.IssueIID != 0 {
 			out = append(out, p.Source.IssueIID)
 		}
 	}
@@ -160,7 +161,7 @@ func IIDs(st *aiv1.AgentTask) []int64 {
 
 // Open are the problems of st's milestone: IIDs, and 0 (the milestone
 // itself) while the autopilot is paused over the whole milestone
-// (aiv1.ProblemIssue is 0) or an assessment prompt without an issue is open;
+// (aiv1.ProblemIssue is 0) or an assessment prompt without an issue is open or a to-do;
 // sorted, unique.
 func Open(st *aiv1.AgentTask) []int64 {
 	if st == nil {
@@ -172,7 +173,7 @@ func Open(st *aiv1.AgentTask) []int64 {
 		milestone = true
 	}
 	for _, p := range st.Status.Prompts {
-		if p.Source.Kind == aiv1.PromptAssessment && p.State == aiv1.PromptOpen && p.Source.IssueIID == 0 {
+		if p.Source.Kind == aiv1.PromptAssessment && (p.State == aiv1.PromptOpen || p.ToDo() != nil) && p.Source.IssueIID == 0 {
 			milestone = true
 		}
 	}

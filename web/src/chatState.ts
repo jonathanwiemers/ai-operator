@@ -92,6 +92,7 @@ export type ChatCommand =
   | { cmd: 'accept'; proposal: number }
   | { cmd: 'reject'; proposal: number }
   | { cmd: 'answer'; prompt: string; option: string }
+  | { cmd: 'done' | 'reopen'; prompt: string }
   | { cmd: 'answer'; prompt: string; text: string }
   | { cmd: 'revisit'; decision: string }
   | { cmd: 'revisit'; decision: string; text: string }
@@ -168,6 +169,9 @@ export function commandLabel(body: string | undefined): string {
       return typeof o.proposal === 'number' && o.proposal > 0 ? `accept P${o.proposal}` : body
     case 'reject':
       return typeof o.proposal === 'number' && o.proposal > 0 ? `reject P${o.proposal}` : body
+    case 'done':
+    case 'reopen':
+      return typeof o.prompt === 'string' && o.prompt.trim() ? `${cmd} ${o.prompt.trim()}` : body
     case 'answer': {
       const prompt = typeof o.prompt === 'string' ? o.prompt.trim() : ''
       if (!prompt) return body

@@ -73,7 +73,7 @@ func manage(spec aiv1.AgentProjectSpec, st, coord *aiv1.AgentTask, tasks map[int
 			}) {
 				continue // twice in one go is one try
 			}
-			if !slices.Contains(countedTools, a.Tool) && a.Tool != "setTier" || validAction(a, st, tasks, tried) != nil || validRetry(a, tasks, limit) != nil {
+			if !slices.Contains(countedTools, a.Tool) && a.Tool != "setTier" || ownersAnswer(a) || validAction(a, st, tasks, tried) != nil || validRetry(a, tasks, limit) != nil {
 				left = append(left, a)
 				continue
 			}

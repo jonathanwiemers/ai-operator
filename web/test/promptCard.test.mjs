@@ -11,12 +11,16 @@ import {
   askedQuestion,
   canAnswerText,
   closedOptions,
+  diffBlock,
   maxAnswerText,
   promptAnchor,
   promptAnsweredSummary,
   promptOfAnswer,
   promptOptions,
+  promptKey,
   promptStatus,
+  promptWaits,
+  readFirst,
   readOnlyText,
   recommendedOption,
   retryWarning,
@@ -80,6 +84,17 @@ test('promptOptions: marks the chosen option, tolerates missing actions', () => 
   )
   assert.deepEqual(lines[0].actions, [])
   assert.deepEqual(promptOptions(prompt({ options: undefined })), [])
+})
+
+test('readFirst: a compact card does not take an option its owner must read first', () => {
+  assert.equal(readFirst(option('A', 'Retry')), '')
+  assert.match(readFirst(option('A', 'Publish', { steps: '1. Push' })), /steps/)
+  assert.match(readFirst(option('A', 'Edit #1', { changes: '-a\n+b\n' })), /diff/)
+})
+
+test('diffBlock: a fence in the diff does not end the block', () => {
+  assert.equal(diffBlock('-a\n+b\n'), '```diff\n-a\n+b\n```')
+  assert.equal(diffBlock('+````\n'), '`````diff\n+````\n`````')
 })
 
 test('recommendedOption: the compact card button', () => {
@@ -392,4 +407,40 @@ test('thenText: only a choice that starts a run or a pipeline goes on by itself'
   assert.match(thenText(view(['rebase'], { issueIID: undefined })), /the issue goes on/)
   assert.equal(thenText(view(['skip'])), '')
   assert.equal(thenText(view(undefined)), '')
+})
+
+// toDo: an owner chose the fix by hand of option C and has not done it yet.
+const toDo = (extra = {}) =>
+  prompt({
+    state: 'answered',
+    toDo: true,
+    postedAt: '2026-07-01T08:00:00Z',
+    options: [option('A', 'Do nothing'), option('C', 'Edit the issue', { steps: '1. Open #42' })],
+    answer: { optionID: 'C', by: 'ada', at: '2026-07-01T09:00:00Z', via: 'desk' },
+    ...extra,
+  })
+
+test('a fix by hand waits for its owner until it is done', () => {
+  const open = toDo()
+  assert.deepEqual([promptWaits(open), shortStatus(open)], [true, 'to do'])
+  assert.deepEqual(splitPrompts([prompt({ id: 'Q1', state: 'expired' }), open]).open, [open])
+  assert.equal(promptStatus(open).tone, 'warning')
+  assert.match(promptStatus(open).text, /^To do by hand/)
+  const done = toDo({ toDo: undefined, answer: { ...open.answer, stepsDone: '2026-07-01T10:00:00Z', stepsDoneBy: 'bea' } })
+  assert.equal(promptWaits(done), false)
+  assert.match(promptStatus(done).text, /done by hand by bea$/)
+  assert.equal(promptStatus(done).at, '2026-07-01T10:00:00Z')
+})
+
+test('answerCommand: an owner ends a to-do or chooses again, nobody else', () => {
+  assert.deepEqual(answerCommand(toDo({ canAnswer: true }), { toDo: 'done' }).cmd, { cmd: 'done', prompt: 'Q4' })
+  assert.deepEqual(answerCommand(toDo({ canAnswer: true }), { toDo: 'reopen' }).cmd, { cmd: 'reopen', prompt: 'Q4' })
+  assert.equal(answerCommand(toDo({ canAnswer: false }), { toDo: 'done' }).ok, false)
+  assert.equal(answerCommand(prompt({ canAnswer: true }), { toDo: 'done' }).ok, false)
+  assert.equal(readOnlyText(toDo({ canAnswer: false })), "Only the milestone's owners can answer.")
+})
+
+test('a question asked again has a new card and keeps its text', () => {
+  assert.notEqual(promptKey(toDo()), promptKey(toDo({ postedAt: '2026-07-01T11:00:00Z' })))
+  assert.equal(askedQuestion('Q4 opened again: Now what?', 'Q4'), 'Now what?')
 })

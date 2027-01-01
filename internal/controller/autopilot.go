@@ -223,6 +223,9 @@ type autopilot struct {
 	// poll's startable, for the tracking issue.
 	companionOpen map[string]bool
 	holds         map[int64]*openCompanion
+	// outside are the issues not in a.issues that pending ones wait for, as
+	// read in this poll (waitedFor).
+	outside map[int64]*gitlab.Issue
 	// waits is what the pending issues wait for, when this poll's startable
 	// found none that can start.
 	waits []problem.Wait
@@ -245,13 +248,19 @@ func (a *autopilot) item(iid int64) *aiv1.AutopilotItem {
 	return nil
 }
 
+// deps are the issues that iid waits for: the plan's, and those an owner
+// chose (WaitsFor), which may be outside the queue.
 func (a *autopilot) deps(iid int64) []int64 {
+	var chosen []int64
+	if it := a.item(iid); it != nil {
+		chosen = it.WaitsFor
+	}
 	for _, p := range a.st.Status.Plan {
 		if p.IID == iid {
-			return p.DependsOn
+			return slices.Concat(p.DependsOn, chosen)
 		}
 	}
-	return nil
+	return chosen
 }
 
 // onDepCycle reports whether iid reaches itself through dependencies that are
@@ -481,10 +490,11 @@ func (a *autopilot) pick(ctx context.Context) error {
 	case a.active() > 0:
 		// The active issues move the queue: neither stuck nor done.
 		return nil
-	case len(s.waiting) > 0 && a.waitsOnlyForCompanions():
-		// Held for a companion the milestone lacks: the owners were asked
-		// once; a stuck pause would only be resumed and paused again.
-		a.log.Info("autopilot waits for the owners to give issues their companion", "waiting", s.waiting)
+	case len(s.waiting) > 0 && a.waitsOnlyForOwners():
+		// Held for a companion the milestone lacks, or for an issue outside
+		// it as an owner chose: the owners were asked once; a stuck pause
+		// would only ask them again.
+		a.log.Info("autopilot waits for the owners", "waiting", s.waiting)
 		a.ap.Phase = aiv1.AutopilotRunning
 		return nil
 	case len(s.waiting) > 0:
@@ -532,9 +542,14 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 		if it.State != aiv1.AutopilotItemPending {
 			continue
 		}
+		a.endWaits(ctx, it)
 		blocked := false
 		for _, d := range a.deps(it.IID) {
-			dep := a.item(d)
+			dep, chosen := a.item(d), slices.Contains(it.WaitsFor, d)
+			if is, ok := a.issues[it.IID]; dep == nil && chosen && ok && is.State == "opened" {
+				waits[it.IID], blocked = problem.Wait{Kind: problem.WaitIssue, On: d}, true
+				break
+			}
 			if dep == nil || dep.State == aiv1.AutopilotItemMerged {
 				continue
 			}
@@ -546,7 +561,7 @@ func (a *autopilot) startable(ctx context.Context) (startCheck, error) {
 				if done {
 					return startCheck{dep: dep, mr: mr}, nil
 				}
-				if it.StartAnyway {
+				if it.StartAnyway && !chosen {
 					continue // an owner let it start without the skipped one
 				}
 				is, ok := a.issues[d]
@@ -628,6 +643,8 @@ func waitText(w problem.Wait) string {
 		why = fmt.Sprintf("waits for %s, which the milestone lacks", companionsText(w.Refs))
 	case problem.WaitCompanion:
 		why = (&openCompanion{ref: w.Refs[0], home: w.On, landing: w.Landing}).waits()
+	case problem.WaitIssue:
+		why = fmt.Sprintf("waits for #%d, as an owner chose", w.On)
 	case problem.WaitLink:
 		why = fmt.Sprintf("is blocked by %s (issue link)", strings.Join(w.Refs, ", "))
 	default:
@@ -665,8 +682,8 @@ func (a *autopilot) unstick(ctx context.Context) error {
 		why = "no issue waits any more"
 	case s.landing:
 		why = "the queue waits for a companion to land, and goes on by itself once it has"
-	case len(s.waiting) > 0 && a.allHeld() == nil && a.waitsOnlyForCompanions():
-		why = "the remaining issues wait for a companion the milestone lacks"
+	case len(s.waiting) > 0 && a.allHeld() == nil && a.waitsOnlyForOwners():
+		why = "the remaining issues wait for what the owners were asked or chose: " + strings.Join(s.waiting, ", ")
 	default:
 		return nil
 	}

@@ -169,7 +169,7 @@ func (s *ClaudeSession) Prompt(ctx context.Context, text string, fn func(Event))
 			}
 			if ev.Type != "control_response" && tr.consume(line) {
 				s.rememberID(line)
-				res, err := parseResult(tr.result)
+				res, err := parseTurnResult(tr.result, tr)
 				if err != nil {
 					return nil, err
 				}
@@ -178,7 +178,7 @@ func (s *ClaudeSession) Prompt(ctx context.Context, text string, fn func(Event))
 				tr.addCallUsage(res)
 				emit()
 				if res.IsError {
-					return res, fmt.Errorf("%s reported an error: %s", filepath.Base(s.bin), tail(res.Text, 2000))
+					return res, resultError(s.bin, res)
 				}
 				return res, nil
 			}

@@ -3,7 +3,7 @@ package v1alpha1
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 // HandOverReason is why a problem was handed over to the owners.
-// +kubebuilder:validation:Enum=triesUsed;ownersChoice;pilotUnavailable;noProgress
+// +kubebuilder:validation:Enum=triesUsed;ownersChoice;pilotUnavailable;noProgress;toDo
 type HandOverReason string
 
 const (
@@ -16,6 +16,9 @@ const (
 	HandOverPilotUnavailable HandOverReason = "pilotUnavailable"
 	// HandOverNoProgress: nothing moved for spec.pilot.escalateAfter.
 	HandOverNoProgress HandOverReason = "noProgress"
+	// HandOverToDo: an owner chose a fix by hand and has not said that it is
+	// done. No comment tells them of it.
+	HandOverToDo HandOverReason = "toDo"
 )
 
 // ProblemStatus is the record of one open problem of an autopilot milestone

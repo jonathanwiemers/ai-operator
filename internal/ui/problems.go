@@ -58,7 +58,7 @@ type ProblemList struct {
 
 // ProblemThread is one problem with what is needed to act on it and its
 // timeline. Prompt is the newest open question about it (its options are
-// the one bar to act), Exits the ways out of its hold or pause while no
+// the one bar to act), else an owner's to-do, Exits the ways out of its hold or pause while no
 // question is open. Prompts are its closed questions, for a thread without
 // history. Events are the timeline, newest first; Older is the cursor of
 // the next page. Pilot is the Coordinate task whose chat takes messages.
@@ -208,8 +208,8 @@ func (s *Server) threadOfCRD(t *ProblemThread, ap *aiv1.AgentProject, st *aiv1.A
 		if v.IssueIID != iid {
 			continue
 		}
-		if v.State == aiv1.PromptOpen {
-			if t.Prompt == nil && t.Problem.State == store.ProblemOpen {
+		if v.State == aiv1.PromptOpen || v.ToDo {
+			if t.Problem.State == store.ProblemOpen && (t.Prompt == nil || t.Prompt.ToDo && !v.ToDo) {
 				t.Prompt = &v
 			}
 			continue
@@ -437,7 +437,7 @@ func mergeProblems(rows []store.Problem, live map[int64]ProblemView) []ProblemVi
 }
 
 // problemStatus is the live status of the open problem iid: waiting while
-// a question about it is open, acting while the operator runs an accepted
+// a question about it is open or an owner does the fix by hand, acting while the operator runs an accepted
 // action on it or an automatic way out is under way, pilot while the pilot
 // runs, else waiting (the ways out are the owner's). A problem the operator
 // has not handed over does not wait for an owner: it is acting. One an owner
@@ -448,7 +448,7 @@ func problemStatus(st, coord *aiv1.AgentTask, iid int64) ProblemStatus {
 		waiting = ProblemActing
 	}
 	for _, p := range st.Status.Prompts {
-		if p.State == aiv1.PromptOpen && p.Source.IssueIID == iid {
+		if (p.State == aiv1.PromptOpen || p.ToDo() != nil) && p.Source.IssueIID == iid {
 			return waiting
 		}
 	}
@@ -491,7 +491,7 @@ func problemSince(st *aiv1.AgentTask, iid int64, now time.Time) time.Time {
 		}
 	}
 	for _, p := range st.Status.Prompts {
-		if p.State == aiv1.PromptOpen && p.Source.IssueIID == iid && p.PostedAt != nil {
+		if (p.State == aiv1.PromptOpen || p.ToDo() != nil) && p.Source.IssueIID == iid && p.PostedAt != nil {
 			return p.PostedAt.Time
 		}
 	}

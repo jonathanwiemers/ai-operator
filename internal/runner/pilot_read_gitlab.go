@@ -21,17 +21,20 @@ import (
 )
 
 const (
-	pilotListMax      = 30      // comments, threads, pipelines, commits, issues
-	pilotEntriesMax   = 200     // jobs, linked issues, files of a folder
-	pilotLogLines     = 300     // of a job log's end
-	pilotLogBytes     = 30_000  // below maxPilotReadChars, which would cut the end off
-	pilotLogMatches   = 5       // of a text in a job log, the last ones
-	pilotLogAround    = 15      // lines before and after each
-	pilotFileBytes    = 1 << 20 // of a repository file
-	pilotHiddenMax    = 2000    // confidential issues ListIssues can return
-	pilotHideMin      = 3       // characters of a title worth hiding
-	pilotHideAnywhere = 12      // characters from which a title is hidden inside words too
-	pilotNotReadable  = "is not readable"
+	pilotListMax    = 30  // comments, threads, pipelines, commits, issues
+	pilotEntriesMax = 200 // jobs, linked issues, files of a folder
+	pilotLogLines   = 300 // of a job log's end
+	// pilotEditableBytes is the longest description an editIssue may replace:
+	// the read shows it whole.
+	pilotEditableBytes = 30_000
+	pilotLogBytes      = 30_000  // below maxPilotReadChars, which would cut the end off
+	pilotLogMatches    = 5       // of a text in a job log, the last ones
+	pilotLogAround     = 15      // lines before and after each
+	pilotFileBytes     = 1 << 20 // of a repository file
+	pilotHiddenMax     = 2000    // confidential issues ListIssues can return
+	pilotHideMin       = 3       // characters of a title worth hiding
+	pilotHideAnywhere  = 12      // characters from which a title is hidden inside words too
+	pilotNotReadable   = "is not readable"
 )
 
 // pilotGitLab is what the pilot's operations can call: reads only, so none
@@ -289,6 +292,15 @@ func (g *pilotGitLabReader) issue(ctx context.Context, project string, a pilotAr
 		project, iid, is.Title, is.State, strings.Join(is.Labels, ", "), is.Author.Username, pilotTime(is.CreatedAt), pilotTime(is.UpdatedAt), pilotTime(is.ClosedAt))
 	if is.Milestone != nil {
 		fmt.Fprintf(&b, "milestone %%%d %s\n", is.Milestone.IID, is.Milestone.Title)
+	}
+	// Only of a text the pilot sees whole and unmasked: an edit made from
+	// another would lose the rest.
+	hidden, err := g.hidden(ctx, project)
+	if err != nil {
+		return "", err
+	}
+	if len(is.Description) <= pilotEditableBytes && g.clean(is.Description, hidden) == is.Description {
+		fmt.Fprintf(&b, "description version %s\n", aiv1.DescriptionVersion(is.Description))
 	}
 	fmt.Fprintf(&b, "%s\n\n%s\n\nLinks:\n", is.WebURL, is.Description)
 	pilotList(&b, links, pilotEntriesMax, g.link)

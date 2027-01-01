@@ -287,6 +287,7 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	if st.ChatInFlight != nil && st.ChatInFlight.Resent {
 		inv.Prompt = chatResendPrefix + "\n\n" + inv.Prompt
 	}
+	planLeft := left
 	if roleCap := aiv1.CostOf(inv.MaxBudgetUSD); roleCap > 0 {
 		left = min(left, roleCap)
 	}
@@ -300,7 +301,10 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	c := agentCall(role.Engine, inv, res, start, p.now())
 	call = &c
 	if res != nil {
-		out.Reply = cmp.Or(res.Text, string(res.Structured))
+		out.Reply = res.Text
+		if out.Reply == "" && len(res.Structured) > 0 && string(res.Structured) != "null" { // null: none (Decode)
+			out.Reply = string(res.Structured)
+		}
 		if res.SessionID != "" {
 			st.setSession("plan", role.Engine, res.SessionID)
 		}
@@ -309,6 +313,13 @@ func (p *PlanRun) ask(ctx context.Context, st *state, plan *aiv1.AgentPlan, spec
 	err = p.classifyLimit(role.Engine, err, res)
 	if lim, ok := asUsageLimit(err); ok {
 		return out, sha, call, nil, shortUsageLimit(lim)
+	}
+	if res != nil && res.Subtype == subtypeMaxBudget {
+		// The role's cap or the rest of the plan's, whichever was smaller.
+		if left < planLeft {
+			return out, sha, call, nil, fmt.Sprintf("this turn reached the spec agent's budget of $%s per call", aiv1.ShowCost(left))
+		}
+		return out, sha, call, nil, fmt.Sprintf("this turn reached the plan's budget of $%s", aiv1.ShowCost(aiv1.CostOf(plan.BudgetUSD(p.MaxBudgetUSD))))
 	}
 	if err != nil {
 		return out, sha, call, nil, textutil.Truncate(err.Error(), 200)

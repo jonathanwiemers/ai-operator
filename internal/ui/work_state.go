@@ -399,15 +399,23 @@ func (w *works) autopilotWait(it workItem, failed bool) *StateWait {
 func (w *works) dependencyWait(it workItem) *StateWait {
 	holder := &w.tasks[it.holder]
 	i := slices.IndexFunc(holder.Status.Plan, func(p aiv1.PlannedIssue) bool { return p.IID == it.IID })
-	if i < 0 || it.State != aiv1.AutopilotItemPending {
+	if it.State != aiv1.AutopilotItemPending {
 		return nil
 	}
-	for _, d := range holder.Status.Plan[i].DependsOn {
-		if dep := w.items[d]; dep.holder == it.holder && waitsForItem(it.AutopilotItem, dep.AutopilotItem) {
-			l := waitOf(ProjectWaitDependency, holder)
-			l.IssueIID, l.BehindIID = it.IID, d
-			return l
-		}
+	var deps []int64
+	if i >= 0 {
+		deps = holder.Status.Plan[i].DependsOn
 	}
-	return nil
+	waits := openWaits(it.AutopilotItem, deps, func(d int64) *aiv1.AutopilotItem {
+		if dep := w.items[d]; dep.holder == it.holder {
+			return dep.AutopilotItem
+		}
+		return nil
+	})
+	if len(waits) == 0 {
+		return nil
+	}
+	l := waitOf(ProjectWaitDependency, holder)
+	l.IssueIID, l.BehindIID = it.IID, waits[0]
+	return l
 }

@@ -169,7 +169,7 @@ these on its own, from an assessment or from your message:
   interrupted fewer than 3 times;
 - retry the failed jobs of the red default branch, or hand a flaky test's
   issue to the agent;
-- open a new issue, which is not handed to the agent;
+- open a new issue, which is not handed to the agent and holds no other back;
 - move the issue to a [stronger tier](#raise-an-issues-tier), once;
 - resume a held issue once it has a new push, run or answer, or a `stuck`
   milestone with such an issue; and run a failed final release again, once.
@@ -189,23 +189,20 @@ the pilot starts keeps the issue's count of CI fix rounds.
 
 Of an assessment, it runs the recommended option only, and only if all of
 its actions may run on their own. Past the limit, and for everything else, it
-puts a prompt to you. An option can also be a fix you do by hand: it lists
-the steps, and choosing it runs nothing. The recommended answer of some
-prompts is [taken when nobody answers](when-you-are-needed.md#answers-taken-without-you).
+puts a prompt to you. An option can also be a [fix you do by hand](when-you-are-needed.md#a-fix-you-do-by-hand):
+choosing it runs nothing. The recommended answer of some prompts is [taken when nobody answers](when-you-are-needed.md#answers-taken-without-you).
 These always wait for you:
 
 - skipping an issue, pausing, and resuming any other pause;
 - what you ask for in a comment while you have [paused](pauses.md#owner) the
   milestone or queue: the pilot asks back before it starts work;
-- the ways out of a [`stuck` pause](pauses.md#stuck): unskip an issue, start
-  one anyway, or mark a skipped one done;
+- the ways out of a [`stuck` pause](pauses.md#stuck): unskip an issue, start one anyway, or mark a skipped one done;
+- a new description for an issue of the milestone. The option shows the [diff](#an-issues-text-and-what-it-waits-for);
+- an issue that waits for another one, also when the pilot opens that one;
 - standing rules, spec changes, and passing your words to an implementer.
 
-**Stop and go.** `/pilot stop` from an owner makes the pilot propose only,
-at once, and the setting survives restarts. `/pilot go` switches back to the
-project's setting, never above it. Milestones without autopilot, and every
-milestone when the project sets `pilot.autonomy: propose`, only get
-proposals.
+**Stop and go.** `/pilot stop` from an owner makes the pilot propose only, at once, and the setting survives restarts. `/pilot go` switches back to the
+project's setting, never above it. Milestones without autopilot, and every milestone when the project sets `pilot.autonomy: propose`, only get proposals.
 
 ## Proposals
 
@@ -324,6 +321,12 @@ started and merged issues are kept, new issues may follow.
 - The pilot proposes a spec change only when an owner asks for one, never
   in an assessment.
 
+## An issue's text, and what it waits for
+
+The pilot can offer two more changes as an option, and only your answer runs them.
+**A new description** (`editIssue`): the option shows the diff. The operator keeps its own hidden lines, and mentions or quick actions in new lines do nothing (code stays as it is). The edit is refused if the description changed since the pilot read it, or if the diff is over 8 KiB. Ask again, or edit by hand.
+**A wait** (`waitFor`): a pending issue starts only once another issue of the project is closed, in the milestone or not. Issues of other autopilot milestones are refused: they run in the [run order](../concepts/glossary.md#run-order). The operator keeps the wait in the queue, so it also works on GitLab Free, and links the issues: "blocked by", or "relates to" on Free. `/agent startAnyway #N` ends it.
+
 ## The retrospective
 
 When an autopilot milestone is done, the pilot posts the retrospective as
@@ -334,10 +337,8 @@ are the biggest issues, the kinds of call and the models, with their tokens.
 Calls that report no usage, such as cursor's `auto`, show as "not metered",
 never as "$0".
 
-It is written once, from the operator's facts, by the implementer's model
-([`agents.implement`](../reference/agents-and-models.md#roles)) within the
-rest of the pilot's budget. Without budget it lists the facts only. A failed one is not
-tried again.
+It is written once, from the operator's facts, by the implementer's model ([`agents.implement`](../reference/agents-and-models.md#roles)) within the
+rest of the pilot's budget. Without budget it lists the facts only. A failed one is not tried again.
 
 **In the Desk**, the milestone's *Retrospective* tab shows the text, the
 cost drivers, and each follow-up with what came of it: *open*, *opened as
@@ -351,9 +352,7 @@ closed. Owners turn the open follow-ups into a new milestone there:
 3. Edit the title and the description.
 4. Click *Create milestone and start autopilot*.
 
-The Desk creates the milestone in GitLab in your name, with the project's
-spec and autopilot lines, the owners of the old milestone, and a line that
-names the follow-ups it takes, such as `/agent followup-of 12 1 3`.
+The Desk creates the milestone in GitLab in your name, with the project's spec and autopilot lines, the owners of the old milestone, and a line that names the follow-ups it takes, such as `/agent followup-of 12 1 3`.
 
 To drop the rest instead, click *Dismiss remaining*, then *Dismiss them*.
 
@@ -381,10 +380,9 @@ the tools above, without the milestone ones:
 - **Allowed:** retry, reReview, instruct, retryPipeline, retryJobs, rebase, mergeBase,
   fixFlaky (into the queue), openIssue (not taken into the queue). Also setTier
   and the resume of a held issue, as [above](#when-it-acts-on-its-own). With your
-  answer also markDone for a pending issue, pause, any other resume, and skip, which drops the issue.
+  answer also editIssue, markDone for a pending issue, pause, any other resume, and skip, which drops the issue.
 - **Refused, with the reason:** revisit, setRule, forgetRule, editSpec,
-  endMilestone, unskip, startAnyway and raiseBudget. It has no spec, standing
-  rules or retrospective.
+  endMilestone, unskip, startAnyway, waitFor and raiseBudget. It has no spec, standing rules or retrospective.
 
 ## What it costs
 

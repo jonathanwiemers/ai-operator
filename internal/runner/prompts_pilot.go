@@ -29,16 +29,19 @@ type ProposalAnswer struct {
 
 // ProposalAction is an action of a proposal or an option (actionSchema).
 type ProposalAction struct {
-	Tool     string `json:"tool"`
-	Issue    int64  `json:"issue"`
-	Kind     string `json:"kind"`
-	Note     string `json:"note"`
-	Title    string `json:"title"`
-	Decision string `json:"decision"`
-	Rule     string `json:"rule"`
-	Spec     string `json:"spec"`
-	Pipeline int64  `json:"pipeline"`
-	Profile  string `json:"profile"`
+	Tool     string  `json:"tool"`
+	Issue    int64   `json:"issue"`
+	Kind     string  `json:"kind"`
+	Note     string  `json:"note"`
+	Title    string  `json:"title"`
+	Decision string  `json:"decision"`
+	Rule     string  `json:"rule"`
+	Spec     string  `json:"spec"`
+	Pipeline int64   `json:"pipeline"`
+	Profile  string  `json:"profile"`
+	Version  string  `json:"version"`
+	On       int64   `json:"on"`
+	Blocks   []int64 `json:"blocks"`
 	// Text is an owner's words for an instruct of a Desk chat turn
 	// (chatWords); pilotActions drops it everywhere else.
 	Text string `json:"text"`

@@ -72,6 +72,14 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 		return activeMR(ap, a.IssueIID)
 	case a.Tool == "retryJobs":
 		return validRetryJobs(ap, tasks[a.IssueIID], a.IssueIID)
+	case a.Tool == "waitFor":
+		return checkWait(st, a.IssueIID, a.On)
+	case a.Tool == "editIssue" && a.IssueIID <= 0:
+		return errors.New("editIssue needs the issue")
+	case a.Tool == "editIssue" && len(a.Spec) > maxSpec:
+		return fmt.Errorf("the new description is over %d KiB", maxSpec>>10)
+	case a.Tool == "editIssue":
+		return nil // the issue itself is checked in GitLab (readIssueEdit)
 	case a.Tool == "unskip" || a.Tool == "startAnyway" || a.Tool == "markDone":
 		return validWayOut(a, st)
 	case a.Tool == "setTier":
@@ -83,6 +91,11 @@ func validAction(a aiv1.PilotAction, st *aiv1.AgentTask, tasks map[int64]*aiv1.A
 			return errors.New("an issue needs a title")
 		case slices.Contains(opened, titleKey(a.Title)):
 			return errors.New("the pilot opened an issue with this title before")
+		}
+		for _, iid := range a.Blocks {
+			if err := pendingIssue(st, iid); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
@@ -122,6 +135,7 @@ var queueRefused = map[string]string{
 	"endMilestone": "it is no milestone and does not end",
 	"unskip":       "a skipped issue leaves the queue, and an owner takes it again",
 	"startAnyway":  "its issues have no dependencies",
+	"waitFor":      "its issues have no dependencies",
 	"raiseBudget":  "the pilot's budget counts per round",
 	"dropIssue":    "it is no milestone plan",
 }
@@ -136,6 +150,8 @@ func validQueueAction(a aiv1.PilotAction, qt *aiv1.AgentTask) (next bool, err er
 		return false, fmt.Errorf("`%s` is not on the loose issues queue: %s", a.Tool, why)
 	}
 	switch {
+	case a.Tool == "openIssue" && len(a.Blocks) > 0:
+		return false, errors.New("no issue of the loose issues queue waits for another")
 	case a.Tool == "openIssue" || a.Tool == "fixFlaky" || a.Tool == "retryPipeline":
 		return true, nil
 	case ap == nil || ap.Phase == aiv1.AutopilotOff:
@@ -253,7 +269,7 @@ func validWayOut(a aiv1.PilotAction, st *aiv1.AgentTask) error {
 				deps = p.DependsOn
 			}
 		}
-		if !slices.ContainsFunc(items, func(it aiv1.AutopilotItem) bool {
+		if len(items[i].WaitsFor) == 0 && !slices.ContainsFunc(items, func(it aiv1.AutopilotItem) bool {
 			return it.State == aiv1.AutopilotItemSkipped && slices.Contains(deps, it.IID)
 		}) {
 			return fmt.Errorf("#%d depends on no skipped issue", a.IssueIID)

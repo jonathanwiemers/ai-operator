@@ -339,6 +339,7 @@ func TestWaitText(t *testing.T) {
 		"#5 waits for the companion g/a!7 of #3 to land":                            {Kind: problem.WaitCompanion, On: 3, Refs: []string{"g/a!7"}, Landing: true},
 		"#5 waits for the companion g/a!7 of #3, which is open (merge or close it)": {Kind: problem.WaitCompanion, On: 3, Refs: []string{"g/a!7"}},
 		"#5 is blocked by #9, g/b#2 (issue link)":                                   {Kind: problem.WaitLink, Refs: []string{"#9", "g/b#2"}},
+		"#5 waits for #20, as an owner chose":                                       {Kind: problem.WaitIssue, On: 20},
 		"#5 waits for another pending issue (a cycle of issue links?)":              {Kind: problem.WaitCycle},
 	} {
 		w.IID = 5

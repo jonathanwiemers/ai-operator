@@ -19,6 +19,9 @@ const (
 	WaitPending WaitKind = "pending"
 	// WaitLink: open issues outside the queue (Refs) block it by a link.
 	WaitLink WaitKind = "link"
+	// WaitIssue: an owner made it wait for the open issue On, which is not in
+	// the queue.
+	WaitIssue WaitKind = "issue"
 	// WaitCompanion: the companion merge request Refs[0] of issue On is open.
 	WaitCompanion WaitKind = "companion"
 	// WaitCompanionMissing: the milestone lacks its companion projects (Refs).
@@ -76,6 +79,8 @@ func (g waitGroup) text() string {
 		return fmt.Sprintf("%s for #%d", who, g.On)
 	case WaitLink:
 		return fmt.Sprintf("%s for %s, linked as blocking", who, refs)
+	case WaitIssue:
+		return fmt.Sprintf("%s for #%d, as an owner chose", who, g.On)
 	case WaitCompanion:
 		return fmt.Sprintf("%s for %s, the open companion of #%d", who, refs, g.On)
 	case WaitCompanionMissing:
@@ -132,6 +137,11 @@ func (in SummaryInput) stuckFixes(groups []waitGroup) []aiv1.ProblemFix {
 			rest = append(rest, aiv1.ProblemFix{Text: in.labels(fmt.Sprintf("Do #%d by hand, then close it with the label `{done}`", g.On))})
 		case WaitLink:
 			first = append(first, aiv1.ProblemFix{Text: fmt.Sprintf("Finish %s, or remove the \"blocked by\" link of %s", refs, who)})
+		case WaitIssue:
+			first = append(first, aiv1.ProblemFix{Text: fmt.Sprintf("Finish and close #%d", g.On)})
+			for _, iid := range g.iids {
+				single = append(single, aiv1.ProblemFix{Text: fmt.Sprintf("Start #%d anyway, without #%d", iid, g.On), Command: command(prefix, fmt.Sprintf("startAnyway #%d", iid))})
+			}
 		case WaitCompanion:
 			first = append(first, aiv1.ProblemFix{Text: fmt.Sprintf("Merge or close %s", refs)})
 		case WaitCompanionMissing:

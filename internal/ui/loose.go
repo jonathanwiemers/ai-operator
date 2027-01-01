@@ -209,7 +209,7 @@ func (s *Server) looseIssues(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out.Prompts = slices.DeleteFunc(promptViews(queue, out.PilotTask, p.Username, out.Take),
-			func(v PromptView) bool { return v.State.Closed() })
+			func(v PromptView) bool { return v.State.Closed() && !v.ToDo })
 		out.Round = looseRound(ap, queue, pilot)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -331,7 +331,7 @@ func looseProblems(ap *aiv1.AgentProject, qt, pilot *aiv1.AgentTask, tasks []aiv
 		v := LooseProblem{IssueIID: e.IssueIID, Section: state.section(e.IssueIID), What: causeOf(qt, e.IssueIID), Trying: tryingFor(pilot, e), OpenedAt: e.OpenedAt.Time,
 			Report: tries.report(e.IssueIID), Prompts: []string{}}
 		for _, q := range qt.Status.Prompts {
-			if !q.State.Closed() && problem.ActsOn(e, q) {
+			if (!q.State.Closed() || q.ToDo() != nil) && problem.ActsOn(e, q) {
 				v.Prompts = append(v.Prompts, q.ID)
 			}
 		}

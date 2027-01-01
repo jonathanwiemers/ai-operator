@@ -165,6 +165,9 @@ func (a *autopilot) commands(ctx context.Context) error {
 				if c.Action.Tool == "resume" && c.Action.IssueIID == 0 {
 					arg = "" // the milestone's
 				}
+				if c.Action.Tool == "waitFor" {
+					arg += fmt.Sprintf(" #%d", c.Action.On)
+				}
 				reply, applied, err := a.command(ctx, c.Action.Tool, arg, by)
 				if err != nil {
 					return err
@@ -366,6 +369,8 @@ func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer s
 		return fmt.Sprintf("#%d is pending again.", iid), true, nil
 	case "startAnyway", "startanyway":
 		return a.startAnyway(ctx, arg, by)
+	case "waitFor":
+		return a.waitFor(ctx, arg, by) // the pilot's, on an owner's answer
 	case "merge":
 		return a.mergeAnyway(ctx, arg, by)
 	case "start":
@@ -390,17 +395,22 @@ func (a *autopilot) command(ctx context.Context, word, arg, by string) (answer s
 }
 
 // startAnyway lets the pending issue arg start although issues it depends
-// on were skipped (AutopilotItem.StartAnyway), by someone, and says so on
-// the tracking issue. Its other dependencies and links still hold.
+// on were skipped (AutopilotItem.StartAnyway) or an owner made it wait for
+// others (WaitsFor), by someone, and says so on the tracking issue. Its other
+// dependencies and links still hold.
 func (a *autopilot) startAnyway(ctx context.Context, arg, by string) (string, bool, error) {
 	iid, _ := strconv.ParseInt(strings.TrimPrefix(arg, "#"), 10, 64)
 	it := a.item(iid)
-	var skipped []int64
+	var skipped, chosen []int64
 	if it != nil && it != a.ap.MainRedFix && it.State == aiv1.AutopilotItemPending {
-		skipped = a.skippedDeps(iid)
+		chosen = it.WaitsFor
+		skipped = slices.DeleteFunc(a.skippedDeps(iid), func(d int64) bool { return slices.Contains(chosen, d) })
+	}
+	if len(chosen) > 0 {
+		return a.startWithout(ctx, it, skipped, by)
 	}
 	if len(skipped) == 0 {
-		return fmt.Sprintf("`startAnyway` needs a pending issue that depends on a skipped one, e.g. `%s startAnyway #12`.", a.spec.Workflow.CommandPrefix), false, nil
+		return fmt.Sprintf("`startAnyway` needs a pending issue that depends on a skipped one or that an owner made wait for another, e.g. `%s startAnyway #12`.", a.spec.Workflow.CommandPrefix), false, nil
 	}
 	if it.StartAnyway {
 		return fmt.Sprintf("#%d may already start without %s.", iid, issueList(skipped)), true, nil
@@ -417,6 +427,18 @@ func (a *autopilot) startAnyway(ctx context.Context, arg, by string) (string, bo
 	a.log.Info("autopilot lets an issue start without its skipped dependencies", "issue", iid, "skipped", skipped, "by", by)
 	it.StartAnyway = true
 	return fmt.Sprintf("#%d may start although %s.", iid, which), true, nil
+}
+
+// startWithout is startAnyway for it, which an owner made wait for other
+// issues; skipped are the skipped ones the plan makes it wait for.
+func (a *autopilot) startWithout(ctx context.Context, it *aiv1.AutopilotItem, skipped []int64, by string) (string, bool, error) {
+	what := fmt.Sprintf("#%d no longer waits for %s", it.IID, issueList(slices.Concat(it.WaitsFor, skipped)))
+	if err := a.dropWaits(ctx, it); err != nil {
+		return "", false, err
+	}
+	it.StartAnyway = it.StartAnyway || len(skipped) > 0
+	a.log.Info("autopilot lets an issue start without what it waits for", "issue", it.IID, "by", by)
+	return what + ".", true, a.comment(ctx, fmt.Sprintf("▶️ %s (%s).", what, by))
 }
 
 // startHint is the `move top` command the tracking issue offers: none on a

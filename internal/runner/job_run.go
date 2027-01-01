@@ -161,7 +161,7 @@ func (jr *JobRun) call(ctx context.Context, job *aiv1.AgentJob) (aiv1.AgentJobSt
 // subtype is not success is a failure too: claude may not mark it as an
 // error. A usage limit is returned as *UsageLimitError.
 func jobError(engine aiv1.Engine, inv Invocation, res *Result, err error) error {
-	if res != nil && res.Subtype == "error_max_budget_usd" {
+	if res != nil && res.Subtype == subtypeMaxBudget {
 		return fmt.Errorf("the job reached its budget of $%s", inv.MaxBudgetUSD)
 	}
 	if res != nil && res.Subtype != "" && res.Subtype != "success" {

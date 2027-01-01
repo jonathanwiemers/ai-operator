@@ -541,6 +541,10 @@ func TestWaitsForOwner(t *testing.T) {
 		"mark done":     {prompt: tool("markDone"), want: "an owner's to choose"},
 		"a fix by hand": {prompt: func(p *aiv1.Prompt) { p.Options[0].Actions, p.Options[0].Steps = nil, "Raise the limit." }, want: "recommends no action"},
 		"start anyway":  {prompt: tool("startAnyway"), want: "an owner's to choose"},
+		"edit an issue": {prompt: tool("editIssue"), want: "an owner's to choose"},
+		"an issue that others wait for": {prompt: func(p *aiv1.Prompt) {
+			p.Options[0].Actions[0] = aiv1.PilotAction{Tool: "openIssue", Title: "x", Blocks: []int64{2}}
+		}, want: "an owner's to choose"},
 		"owner's words": {prompt: func(p *aiv1.Prompt) { p.Options[0].Actions[0].Owner = "alice" },
 			want: "an owner's to choose"},
 		"skipped issue":            {holder: out(1, aiv1.AutopilotItemSkipped), want: "skipped"},

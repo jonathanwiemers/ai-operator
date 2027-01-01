@@ -49,6 +49,8 @@ func (r *AgentProjectReconciler) addPrompt(ctx context.Context, gl gitlab.API, s
 			if q := &list[i]; !q.State.Closed() && (sameSource(*q, p) || sameProblem(*q, p)) {
 				q.State, q.ClosedAt = aiv1.PromptSuperseded, &now
 				q.ClosedReason, q.ClosedBy, q.ReplacedBy = aiv1.ClosedReplaced, aiv1.ResolvedByOperator, p.ID
+			} else if q.ToDo() != nil && (sameSource(*q, p) || sameProblem(*q, p)) {
+				q.Answer.StepsDone = &aiv1.PromptStepsDone{At: now}
 			}
 		}
 		list, dropped = boundPrompts(append(list, p), now)
@@ -91,11 +93,14 @@ func sameProblem(q, p aiv1.Prompt) bool {
 }
 
 // boundPrompts keeps the newest aiv1.MaxPrompts of list (newest last),
-// dropping the oldest closed prompts first. When open prompts must go too,
-// the oldest go, marked superseded; they are returned.
+// dropping the oldest closed prompts first, an owner's to-dos after the other
+// closed ones. When open prompts must go too, the oldest go, marked superseded; they are returned.
 func boundPrompts(list []aiv1.Prompt, now metav1.Time) (kept, superseded []aiv1.Prompt) {
 	for len(list) > aiv1.MaxPrompts {
-		i := slices.IndexFunc(list, func(p aiv1.Prompt) bool { return p.State.Closed() })
+		i := slices.IndexFunc(list, func(p aiv1.Prompt) bool { return p.State.Closed() && p.ToDo() == nil })
+		if i < 0 {
+			i = slices.IndexFunc(list, func(p aiv1.Prompt) bool { return p.State.Closed() })
+		}
 		if i < 0 {
 			i = 0
 			q := list[0]
@@ -167,10 +172,22 @@ func (r *AgentProjectReconciler) checkOption(ctx context.Context, gl gitlab.API,
 		return []string{"actions need a milestone"}, errors.New("actions need a milestone")
 	}
 	mine := slices.Clone(opened)
+	o.Changes = ""
 	var lines []string
 	var bad error
 	for j := range o.Actions {
-		line, err := r.checkAction(ctx, gl, project, spec, st, tasks, mine, &o.Actions[j], fromModel, !o.Recommended)
+		line, diff, err := r.checkAction(ctx, gl, project, spec, st, tasks, mine, &o.Actions[j], fromModel, !o.Recommended)
+		if o.Actions[j].Tool == "editIssue" && err == nil {
+			o.Changes += diff
+			if same := func(a aiv1.PilotAction) bool { return a.Tool == "editIssue" && a.IssueIID == o.Actions[j].IssueIID }; slices.ContainsFunc(o.Actions[:j], same) {
+				err = fmt.Errorf("one option edits #%d once", o.Actions[j].IssueIID)
+			} else if len(o.Changes) > aiv1.MaxPromptOptionChanges {
+				err = errors.New("the diffs are too large to show; edit the issues by hand")
+			}
+			if err != nil {
+				line = describeAction(o.Actions[j], err)
+			}
+		}
 		lines = append(lines, line)
 		switch {
 		case err != nil && bad == nil:

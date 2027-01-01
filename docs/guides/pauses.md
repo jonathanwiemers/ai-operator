@@ -140,7 +140,7 @@ pilot assesses it and asks you in a prompt.
 
 #### `stuck`
 
-Nothing can start and no issue runs. The card and the message name each waiting issue and what it waits for, such as "#14 and #15 wait for #12, which was skipped." The remaining issues wait for skipped issues, for issues outside the queue ("blocked by" links), or for each other. Above a limit of 1 it is also `stuck` when every running issue is held. Issues that wait for a running issue, or for an issue held as `companionMissing`, are no reason to pause.
+Nothing can start and no issue runs. The card and the message name each waiting issue and what it waits for, such as "#14 and #15 wait for #12, which was skipped." The remaining issues wait for skipped issues, for issues outside the queue ("blocked by" links), or for each other. Above a limit of 1 it is also `stuck` when every running issue is held. Issues that wait for a running issue, for an issue held as `companionMissing`, or for one outside the milestone because you chose so, are no reason to pause.
 
 It ends by itself once an issue can start: a skipped dependency closed as done, a link removed, an unskip, a start anyway, or a hold that ends. The pilot gives you a prompt with options such as "Mark #83 done" (another milestone replaced it) or "Start #88 anyway". It never runs them without your answer. You can also:
 
@@ -150,7 +150,7 @@ It ends by itself once an issue can start: a skipped dependency closed as done, 
 - `/agent unskip #N`: the skipped issue goes back to pending, and autopilot
   picks it once it can start;
 - `/agent startAnyway #N`: the waiting issue may start although an issue it
-  depends on was skipped. Its other dependencies still hold;
+  depends on was skipped, or you made it [wait](pilot.md#an-issues-text-and-what-it-waits-for) for another. Its other dependencies still hold;
 - `/agent skip #N`: the waiting issue is skipped, and autopilot goes on with
   the others;
 - `/agent resume`: autopilot looks for an issue that can start again.

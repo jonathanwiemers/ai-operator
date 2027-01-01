@@ -106,6 +106,9 @@ const (
 	MaxPromptOptionConsequence = 160
 	// MaxPromptOptionSteps bounds a fix by hand, in characters (the CRD's).
 	MaxPromptOptionSteps = 1000
+	// MaxPromptOptionChanges bounds an option's diff, in bytes: a longer one
+	// is not cut but refused.
+	MaxPromptOptionChanges = 8 << 10
 	// MaxPromptText bounds an answer's free text and outcome.
 	MaxPromptText = 4000
 )
@@ -160,6 +163,11 @@ type PromptOption struct {
 	// +kubebuilder:validation:MaxLength=1000
 	// +optional
 	Steps string `json:"steps,omitempty"`
+	// Changes is the diff of the issue descriptions its Actions replace
+	// (editIssue), made by the operator.
+	// +kubebuilder:validation:MaxLength=8192
+	// +optional
+	Changes string `json:"changes,omitempty"`
 	// +optional
 	Recommended bool `json:"recommended,omitempty"`
 	// FromAnswer: the pilot made it from an owner's free text; it follows
@@ -200,6 +208,19 @@ type PromptAnswer struct {
 	// set after they ran.
 	// +optional
 	Outcome string `json:"outcome,omitempty"`
+	// StepsDone is when the fix by hand that the chosen option names (Steps)
+	// was over. Until then it is an owner's to-do (Prompt.ToDo).
+	// +optional
+	StepsDone *PromptStepsDone `json:"stepsDone,omitempty"`
+}
+
+// PromptStepsDone says when and by whom an owner's fix by hand was over.
+type PromptStepsDone struct {
+	// By is the owner who said so, empty when the problem ended or a newer
+	// question replaced the to-do.
+	// +optional
+	By string      `json:"by,omitempty"`
+	At metav1.Time `json:"at"`
 }
 
 // Prompt is one question to the owners: a question, options (one
@@ -234,6 +255,10 @@ type Prompt struct {
 	// pilot made of it, so the operator never takes its recommended option.
 	// +optional
 	AnsweredInWords bool `json:"answeredInWords,omitempty"`
+	// Reopened counts how often an owner opened it again to choose another
+	// answer than a fix by hand. The operator never answers such a prompt.
+	// +optional
+	Reopened int32 `json:"reopened,omitempty"`
 	// +optional
 	State PromptState `json:"state,omitempty"`
 	// +optional
@@ -434,6 +459,8 @@ func (p Prompt) Validate() error {
 			return fmt.Errorf("option %s: consequence is longer than %d bytes", o.ID, MaxPromptOptionConsequence)
 		case utf8.RuneCountInString(o.Steps) > MaxPromptOptionSteps:
 			return fmt.Errorf("option %s: steps are longer than %d characters", o.ID, MaxPromptOptionSteps)
+		case len(o.Changes) > MaxPromptOptionChanges:
+			return fmt.Errorf("option %s: changes are longer than %d bytes", o.ID, MaxPromptOptionChanges)
 		case o.Steps != "" && len(o.Actions) > 0:
 			return fmt.Errorf("option %s has steps by hand and actions", o.ID)
 		case fromAnswer > 0:
@@ -494,6 +521,18 @@ func (p Prompt) Option(id string) *PromptOption {
 	return nil
 }
 
+// ToDo is the option of p that an owner chose and now does by hand, nil
+// without one or once it is over.
+func (p Prompt) ToDo() *PromptOption {
+	if p.State != PromptAnswered || p.Answer == nil || p.Answer.StepsDone != nil {
+		return nil
+	}
+	if o := p.Option(p.Answer.OptionID); o != nil && o.Steps != "" {
+		return o
+	}
+	return nil
+}
+
 // TakenByOperator says that nobody answered for after (nil: not recorded), so
 // the operator took the recommended option.
 func TakenByOperator(after *metav1.Duration) string {
@@ -526,19 +565,20 @@ func ShowDuration(d time.Duration) string {
 }
 
 // OptionsDigest is a short digest of what the GitLab comment shows of the
-// options: id, label, detail, steps, recommended and fromAnswer of each, in
+// options: id, label, detail, steps, changes, recommended and fromAnswer of each, in
 // order, and AnswerAt while the operator answers then. Actions are not
 // shown, so they are left out.
 func (p Prompt) OptionsDigest() string {
 	type shown struct {
 		ID, Label, Detail       string
 		Recommended, FromAnswer bool
-		// Left out when empty: options without steps keep their digest.
-		Steps string `json:",omitempty"`
+		// Left out when empty: options without them keep their digest.
+		Steps   string `json:",omitempty"`
+		Changes string `json:",omitempty"`
 	}
 	list := make([]shown, len(p.Options))
 	for i, o := range p.Options {
-		list[i] = shown{o.ID, o.Label, o.Detail, o.Recommended, o.FromAnswer, o.Steps}
+		list[i] = shown{o.ID, o.Label, o.Detail, o.Recommended, o.FromAnswer, o.Steps, o.Changes}
 	}
 	b, _ := json.Marshal(list) // strings and bools: it cannot fail
 	if p.AnswerAt != nil && !p.AnswerLapsed {

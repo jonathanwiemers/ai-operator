@@ -184,7 +184,7 @@ const assessSchema = `{
             "description": "What the operator runs when an owner chooses it; none for \"Do nothing\" and for a fix by hand.",
             "items": ` + actionSchema + `
           },
-          "steps": {"type": "string", "maxLength": 1000, "description": "Only for a fix an owner does by hand because no action can: what to do, step by step, in markdown. Such an option has no actions."}
+          "steps": {"type": "string", "maxLength": 1000, "description": "Only for a fix an owner does by hand because no action can: what to do, step by step, in markdown. Such an option has no actions. Put every step an action can do into the actions of an option instead."}
         }
       }
     },
@@ -250,12 +250,12 @@ func buildAssessPrompt(e aiv1.PilotEvent, data, state, facts string) string {
 	var stalled string
 	if aiv1.StalledEvent(e) {
 		stalled = "This pause is stuck: nothing in the milestone changed for a while and nothing lifts it by itself. Find the way out: build " +
-			"the options from the ways out listed in the event and your tools (rebase, mergeBase, unskip, markDone, startAnyway, skip, retry, " +
+			"the options from the ways out listed in the event and your tools (rebase, mergeBase, unskip, markDone, startAnyway, waitFor, editIssue, skip, retry, " +
 			"reReview, instruct, …), and read \"otherMilestones\" in the state first (an issue there may replace a skipped one: markDone it, " +
 			"or startAnyway the issues that wait for it). Each option names the actions it runs, one of them is \"Do nothing\". " +
 			"Recommend a safe way out when one fits: retry, reReview, instruct, rebase, mergeBase, retryJobs or restartRun of a held issue. Recommend resume only when " +
 			"a held issue has a new push, run or answer since it was held (name the issue to let only that one go on), or, without an issue, to run a failed final release once more. " +
-			"skip, unskip, startAnyway and markDone are the owners' choice: recommend one when it is the way out, and they are asked.\n\n"
+			"skip, unskip, startAnyway, markDone, waitFor and editIssue are the owners' choice: recommend one when it is the way out, and they are asked.\n\n"
 	}
 	return fmt.Sprintf("## Event\n\n%sThe operator woke you for an event of the milestone (key `%s`). Assess it: classify it, give the evidence, "+
 		"look for earlier occurrences of the same problem in the other issues and the tracking issue's comments, and say what you would do. "+
@@ -264,7 +264,7 @@ func buildAssessPrompt(e aiv1.PilotEvent, data, state, facts string) string {
 		"and say what you do not know instead of guessing. "+
 		"Then put it to the owners as a question with 2 to 4 options, each with the actions it runs: always one \"Do nothing\" without "+
 		"actions, at least one other that fixes the problem, and exactly one recommended. When only a person can fix it, outside your tools, make it an option "+
-		"without actions whose `steps` say what to do by hand. Give each option its consequence in at most 160 characters: what it costs or throws away, "+
+		"without actions whose `steps` say what to do by hand: choosing it runs nothing and leaves the owner all the work, so recommend it only when no option with actions solves the problem. Give each option its consequence in at most 160 characters: what it costs or throws away, "+
 		"e.g. \"starts a new run from the saved work, about $0.50\" or \"discards 348 uncommitted lines\". When you manage, the recommended option runs at once if "+
 		"all of its actions may run without an owner; else an owner chooses, and nothing runs before. So recommend an option that needs an owner only when "+
 		"a decision is theirs: the spec contradicts itself or the change, scope changes or an issue is skipped, a permission or more budget is needed, or only a person can do the work. The failed-twice rule for fixFlaky only limits what "+

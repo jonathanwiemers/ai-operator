@@ -154,6 +154,9 @@ func TestSummarizeOtherWaits(t *testing.T) {
 			t.Errorf("%s: %+v", w.Kind, s)
 		}
 	}
+	if s := stuck(Wait{IID: 5, Kind: WaitIssue, On: 20}); s.What != "#5 waits for #20, as an owner chose." || len(s.Fixes) < 2 || s.Fixes[0].Text != "Finish and close #20" || s.Fixes[1].Command != "/agent startAnyway #5" {
+		t.Errorf("issue: %+v", s)
+	}
 	// The cause comes first, what follows from it last.
 	if s := stuck(Wait{IID: 6, Kind: WaitPending, On: 5}, Wait{IID: 5, Kind: WaitSkipped, On: 3}); s.What != "#5 waits for #3, which was skipped; #6 waits for #5." {
 		t.Errorf("order: %q", s.What)

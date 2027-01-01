@@ -96,6 +96,13 @@ func PilotState(st *AgentTask, tasks map[int64]*AgentTask, actions []PilotAction
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
+// DescriptionVersion names a description as it stands: the pilot is told it
+// with the text and repeats it in an editIssue.
+func DescriptionVersion(description string) string {
+	sum := sha256.Sum256([]byte(description))
+	return hex.EncodeToString(sum[:6])
+}
+
 // PilotIssueState hashes what st says about issue iid's own trouble: the
 // milestone description with its rules, the issue's state and hold, and a pause
 // over it. It stays

@@ -12,7 +12,7 @@ import { live, useNow } from '../live'
 import { needsOpen } from '../needsOpen'
 import { hidesReason, problemCause } from '../problemFacts'
 import { summaryFixes } from '../problemSummary'
-import { promptOfAnswer } from '../promptCard'
+import { promptKey, promptOfAnswer } from '../promptCard'
 import { localMessages, newestAt, promptMessage, problemSubject, statusColors, statusLine, stuckText } from '../problemThread'
 import type { MilestoneView } from '../types'
 import { useProblemSend, useProblemThread } from '../useProblemThread'
@@ -157,7 +157,7 @@ const waiting = computed(() => locals.value.some((a) => a.send === 'sending'))
         @submit="submit"
       >
         <template #bar>
-          <PromptCard v-if="prompt" :key="prompt.id" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" @answer="onAnswer" />
+          <PromptCard v-if="prompt" :key="promptKey(prompt)" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" @answer="onAnswer" />
           <PauseCard
             v-else-if="pauseBar"
             :namespace="namespace"

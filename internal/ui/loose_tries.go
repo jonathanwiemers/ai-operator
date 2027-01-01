@@ -29,7 +29,7 @@ var tryLabels = map[string]string{
 	"reReview": "review again", "openIssue": "open an issue", "fixFlaky": "fix a flaky test", "retryPipeline": "retry the pipeline",
 	"retryJobs": "retry the failed jobs", "mergeBase": "merge the default branch", "restartRun": "restart the run",
 	"startAnyway": "start anyway", "markDone": "mark as done", "setRule": "set a rule", "forgetRule": "forget a rule",
-	"editSpec": "edit the spec", "setTier": "change the tier",
+	"editSpec": "edit the spec", "editIssue": "edit the issue", "waitFor": "wait for an issue", "setTier": "change the tier",
 }
 
 // problemTries says of the problems of st, a milestone's Spec task or the Queue

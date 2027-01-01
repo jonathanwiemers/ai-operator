@@ -39,6 +39,17 @@ func ActsOn(e aiv1.ProblemStatus, q aiv1.Prompt) bool {
 		q.Source.Kind == aiv1.PromptCompanionMissing && e.Kind == string(aiv1.PauseCompanionMissing)
 }
 
+// ToDo is the newest of prompts about problem e whose fix by hand an owner
+// chose and has not done yet, nil without one.
+func ToDo(e aiv1.ProblemStatus, prompts []aiv1.Prompt) *aiv1.Prompt {
+	for i := len(prompts) - 1; i >= 0; i-- {
+		if q := &prompts[i]; q.ToDo() != nil && About(e, *q) {
+			return q
+		}
+	}
+	return nil
+}
+
 // AnswerAhead reports whether the operator will still take q's recommended
 // answer by itself. One that is due and has not lapsed is taken on a next poll.
 func AnswerAhead(q aiv1.Prompt) bool { return q.AnswerAt != nil && !q.AnswerLapsed }

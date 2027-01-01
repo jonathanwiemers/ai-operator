@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -705,7 +704,7 @@ func syncLinks(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 				continue // a human linked it already: their link
 			}
 			err := gl.CreateIssueLink(ctx, glProject, p.IID, d, res.linkType)
-			if res.linkType == gitlab.LinkIsBlockedBy && noBlockingLinks(err) {
+			if res.linkType == gitlab.LinkIsBlockedBy && gitlab.NoBlockingLinks(err) {
 				log.Info("blocking issue links not available, using relates_to", "error", err.Error())
 				res.linkType = gitlab.LinkRelatesTo
 				err = gl.CreateIssueLink(ctx, glProject, p.IID, d, res.linkType)
@@ -733,23 +732,6 @@ func syncLinks(ctx context.Context, log logr.Logger, gl gitlab.API, glProject st
 		}
 	}
 	return res
-}
-
-// noBlockingLinks reports whether GitLab refused a blocking link because the
-// instance has none (GitLab Free), as opposed to, say, a missing permission.
-func noBlockingLinks(err error) bool {
-	var gerr *gitlab.Error
-	if !errors.As(err, &gerr) {
-		return false
-	}
-	switch gerr.StatusCode {
-	case 400, 422:
-		return true
-	case 403:
-		body := strings.ToLower(gerr.Body)
-		return strings.Contains(body, "blocked issues") || strings.Contains(body, "subscription") || strings.Contains(body, "licen")
-	}
-	return false
 }
 
 // plannedDraft reports whether a planned issue is still a draft the plan may

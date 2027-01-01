@@ -79,9 +79,11 @@ func (r *Runner) cleanAssessment(spec aiv1.AgentProjectSpec, a *PilotAssessment,
 		o.Steps = notify.Inert(t.clean(o.Steps))
 		for j := range o.Actions {
 			act := &o.Actions[j]
-			// Published too: an openIssue makes an issue of them. Spec is not:
-			// an assessment's editSpec is refused (rejectActions).
+			// Published too: an openIssue makes an issue of them, an editIssue
+			// of Spec, whose links stay as an owner reads them in the diff. An
+			// assessment's editSpec is refused (rejectActions).
 			act.Note, act.Title = t.clean(act.Note), t.clean(act.Title)
+			act.Spec = textutil.Redact(act.Spec, t.secrets...)
 		}
 	}
 	if a.Release != nil {

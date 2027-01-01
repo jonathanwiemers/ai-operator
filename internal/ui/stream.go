@@ -599,6 +599,9 @@ type InboxItem struct {
 	MR int64 `json:"mr,omitempty"`
 	// LessonID is the open lessons proposal (kind lesson).
 	LessonID int64 `json:"lessonID,omitempty"`
+	// ToDo is the label of the fix by hand that an owner chose for it and has
+	// not done yet (kinds problem and prompt). Untrusted.
+	ToDo string `json:"toDo,omitempty"`
 	// PromptID is the open prompt (kind prompt); Reason is its kind.
 	PromptID string     `json:"promptID,omitempty"`
 	Title    string     `json:"title"`
@@ -741,7 +744,7 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 		items = append(items, dependencyItems(base, t)...)
 		needsInputPrompt := false
 		for _, pr := range t.Status.Prompts {
-			if pr.State.Closed() || over.folded[promptRef(t, pr.ID)] || (problems != nil && pr.Source.Kind == aiv1.PromptAssessment) {
+			if pr.State.Closed() && pr.ToDo() == nil || over.folded[promptRef(t, pr.ID)] || (problems != nil && pr.Source.Kind == aiv1.PromptAssessment) {
 				continue
 			}
 			it := base
@@ -753,6 +756,10 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 			if pr.PostedAt != nil {
 				at := pr.PostedAt.Time
 				it.At = &at
+			}
+			if o := pr.ToDo(); o != nil {
+				at := pr.Answer.At.Time
+				it.ToDo, it.At = o.Label, &at
 			}
 			items = append(items, it)
 		}
@@ -883,8 +890,11 @@ func inboxKey(it InboxItem) string {
 }
 
 // notifyCategory is the notification category of it, empty for none
-// (pilotError, lesson).
+// (pilotError, lesson, and what an owner chose to do by hand).
 func notifyCategory(it InboxItem) string {
+	if it.ToDo != "" {
+		return ""
+	}
 	switch it.Kind {
 	case "problem", "pause", "dependency":
 		return "problem"
@@ -930,6 +940,9 @@ func problemItems(base InboxItem, t *aiv1.AgentTask, now time.Time) []InboxItem 
 			it.PauseKind, it.PausedSince = kind, &since
 			it.Hold = iid != 0 && heldItem(a, iid)
 		}
+		if q := problem.ToDo(aiv1.ProblemStatus{IssueIID: iid, Kind: string(it.PauseKind)}, t.Status.Prompts); q != nil {
+			it.ToDo = q.ToDo().Label
+		}
 		items = append(items, it)
 	}
 	return items
@@ -967,7 +980,7 @@ func handledOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, n
 			base.MilestoneIID = t.Spec.Milestone.IID
 		}
 		for _, pr := range t.Status.Prompts {
-			if !pr.State.Closed() || pr.ClosedAt == nil || !recent(pr.ClosedAt.Time) {
+			if !pr.State.Closed() || pr.ToDo() != nil || pr.ClosedAt == nil || !recent(pr.ClosedAt.Time) {
 				continue
 			}
 			it := base
@@ -976,6 +989,9 @@ func handledOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, n
 			it.ClosedReason, it.ClosedBy, it.ReplacedBy, it.At = pr.ClosedReason, pr.ClosedBy, pr.ReplacedBy, pr.ClosedAt.Time
 			if pr.Answer != nil {
 				it.By, it.Via, it.After = pr.Answer.By, pr.Answer.Via, durationJSON(pr.Answer.After)
+				if d := pr.Answer.StepsDone; d != nil {
+					it.At = d.At.Time
+				}
 			}
 			items = append(items, it)
 		}

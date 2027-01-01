@@ -547,6 +547,21 @@ func (b *mapBuilder) issues(ap *aiv1.AgentProject, st *aiv1.AgentTask, tasks []a
 			}
 		}
 	}
+	if ap := st.Status.Autopilot; ap != nil {
+		// What an owner made a pending issue wait for; one outside the
+		// milestone has no card here to draw a line to.
+		for _, it := range ap.Items {
+			for _, on := range it.WaitsFor {
+				o, known := open[on]
+				if it.State != aiv1.AutopilotItemPending || known && !o || slices.Contains(waits[it.IID], on) {
+					continue
+				}
+				if waits[it.IID] = append(waits[it.IID], on); known {
+					b.link(issueCardID(id, it.IID), issueCardID(id, on), MapLinkKindWaitsFor)
+				}
+			}
+		}
+	}
 	briefs := map[int64]*aiv1.IssueBrief{}
 	for i := range st.Status.Plan {
 		briefs[st.Status.Plan[i].IID] = st.Status.Plan[i].Brief

@@ -75,11 +75,12 @@ func (a *autopilot) companionMissing(ctx context.Context) error {
 	return nil
 }
 
-// waitsOnlyForCompanions says whether every pending item waits only for
-// items held for a missing companion: held itself, or each dependency it
+// waitsOnlyForOwners says whether every pending item waits only for items
+// held for a missing companion or for an issue outside the queue that an owner
+// chose (waitsOutside): it does so itself, or each dependency it
 // still waits for does so. The queue then waits for the owners' answer
 // instead of pausing stuck.
-func (a *autopilot) waitsOnlyForCompanions() bool {
+func (a *autopilot) waitsOnlyForOwners() bool {
 	memo := map[int64]bool{}
 	pending := false
 	for _, it := range a.ap.Items {
@@ -87,14 +88,14 @@ func (a *autopilot) waitsOnlyForCompanions() bool {
 			continue
 		}
 		pending = true
-		if !a.waitsForCompanion(it.IID, memo) {
+		if !a.waitsForOwner(it.IID, memo) {
 			return false
 		}
 	}
 	return pending
 }
 
-func (a *autopilot) waitsForCompanion(iid int64, memo map[int64]bool) bool {
+func (a *autopilot) waitsForOwner(iid int64, memo map[int64]bool) bool {
 	if v, ok := memo[iid]; ok {
 		return v
 	}
@@ -103,7 +104,7 @@ func (a *autopilot) waitsForCompanion(iid int64, memo map[int64]bool) bool {
 	if it == nil || it.State != aiv1.AutopilotItemPending {
 		return false
 	}
-	if companionMissingHeld(it) {
+	if companionMissingHeld(it) || a.waitsOutside(it) {
 		memo[iid] = true
 		return true
 	}
@@ -113,7 +114,7 @@ func (a *autopilot) waitsForCompanion(iid int64, memo map[int64]bool) bool {
 		if dep == nil || dep.State == aiv1.AutopilotItemMerged || dep.State == aiv1.AutopilotItemSkipped && it.StartAnyway {
 			continue
 		}
-		if !a.waitsForCompanion(d, memo) {
+		if !a.waitsForOwner(d, memo) {
 			return false
 		}
 		waits = true

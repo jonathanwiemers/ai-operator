@@ -63,14 +63,33 @@ beside it.
   could not look into it.
 - **What was tried,** each try with its hint and how it ended.
 - **Ways to fix it:** a command, an answer to a
-  [prompt](../concepts/glossary.md#prompt), or steps you do by hand. After a
-  fix by hand you need no command: most problems
-  [end by themselves](#holds-that-end-by-themselves).
+  [prompt](../concepts/glossary.md#prompt), or
+  [steps you do by hand](#a-fix-you-do-by-hand).
 
 The pilot writes this after [looking for the cause](pilot.md#how-it-looks-for-the-cause).
 If its text is not there 15 minutes after the hand-over, you get the
 operator's own facts instead. A better text that comes later replaces the
 comment without a second notification.
+
+## A fix you do by hand
+
+Some fixes need you, such as a setting outside the project. In a prompt such
+an option has the badge *By hand*, its steps, and the button *I'll do this
+myself*. It runs nothing.
+
+Once you choose it, the prompt stays in *Needs you* as your to-do, with the
+steps. The pilot does not ask about the same problem again meanwhile. A new
+problem of the issue, such as another failure, is still handed over. The to-do
+ends in one of three ways:
+
+- **Done, check again**: if the problem is still there, the pilot looks at it
+  again at once. It goes on, or says what is still missing.
+- **Choose another answer**: the question is open again.
+- The problem [ends by itself](#holds-that-end-by-themselves), for example
+  because you merged the merge request.
+
+The pilot is told to recommend such an option only when none of its own actions
+solves the problem.
 
 ## When you hear
 
@@ -224,7 +243,10 @@ You disagree with an answer that was taken? Comment
 
 ## What always waits for you
 
-- Skip or unskip an issue, start one anyway, or mark one done.
+- Skip or unskip an issue, start one anyway, mark one done, or make one wait
+  for another.
+- A new [description](pilot.md#an-issues-text-and-what-it-waits-for) for an
+  issue.
 - Pause a milestone, and resume your own pause.
 - Merge without a full review (`/agent merge #N <sha>`).
 - Raise a budget, or an issue's [tier](../concepts/glossary.md#tier) for the

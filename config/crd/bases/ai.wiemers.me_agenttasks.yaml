@@ -1119,6 +1119,14 @@ spec:
                                         Amount is the new milestone budget of a raiseBudget, a decimal in
                                         USD ("48").
                                       type: string
+                                    blocks:
+                                      description: Blocks are the pending issues that
+                                        wait for the one an openIssue opens.
+                                      items:
+                                        format: int64
+                                        type: integer
+                                      maxItems: 10
+                                      type: array
                                     decision:
                                       description: Decision to revisit, e.g. D12-3;
                                         Note is the change asked for.
@@ -1135,6 +1143,11 @@ spec:
                                         the issue it opens (openIssue), the change asked for (revisit), why
                                         an issue is done (markDone). Untrusted.
                                       type: string
+                                    "on":
+                                      description: On is the issue that IssueIID waits
+                                        for until it is closed (waitFor).
+                                      format: int64
+                                      type: integer
                                     owner:
                                       description: |-
                                         Owner and Text: an owner's own words for the implementer ("/pilot
@@ -1168,7 +1181,9 @@ spec:
                                       description: |-
                                         Spec is the full new spec text of an editSpec, which replaces the
                                         milestone description except its command lines (markers, owners,
-                                        rules). Untrusted until an owner accepts its diff.
+                                        rules), or the full new description of an editIssue, which keeps the
+                                        issue's lines of the operator. Untrusted until an owner accepts its
+                                        diff.
                                       type: string
                                     text:
                                       type: string
@@ -1179,18 +1194,32 @@ spec:
                                       description: |-
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                        revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                        revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                        the owner-only
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
-                                        never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        never from the model. unskip, startAnyway,
+                                        markDone, editIssue and waitFor run only on an owner's answer, and so
+                                        does an openIssue with Blocks; the pilot runs setTier on its own
                                         once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
+                                      type: string
+                                    version:
+                                      description: |-
+                                        Version is the DescriptionVersion of the description an editIssue was
+                                        made from; on any other one it is refused.
+                                      maxLength: 40
                                       type: string
                                   required:
                                   - tool
                                   type: object
                                 type: array
+                              changes:
+                                description: |-
+                                  Changes is the diff of the issue descriptions its Actions replace
+                                  (editIssue), made by the operator.
+                                maxLength: 8192
+                                type: string
                               consequence:
                                 description: |-
                                   Consequence says, in one line, what the option costs or throws away.
@@ -1914,6 +1943,16 @@ spec:
                             Title is the issue's title as of the last poll, untrusted text. Set on
                             the loose issues queue only.
                           type: string
+                        waitsFor:
+                          description: |-
+                            WaitsFor are the issues an owner made this pending one wait for
+                            (waitFor), until each is closed: in the queue or any other of the
+                            project. An owner's startAnyway ends them.
+                          items:
+                            format: int64
+                            type: integer
+                          maxItems: 10
+                          type: array
                       required:
                       - iid
                       - state
@@ -2337,6 +2376,16 @@ spec:
                           Title is the issue's title as of the last poll, untrusted text. Set on
                           the loose issues queue only.
                         type: string
+                      waitsFor:
+                        description: |-
+                          WaitsFor are the issues an owner made this pending one wait for
+                          (waitFor), until each is closed: in the queue or any other of the
+                          project. An owner's startAnyway ends them.
+                        items:
+                          format: int64
+                          type: integer
+                        maxItems: 10
+                        type: array
                     required:
                     - iid
                     - state
@@ -3749,6 +3798,14 @@ spec:
                                   Amount is the new milestone budget of a raiseBudget, a decimal in
                                   USD ("48").
                                 type: string
+                              blocks:
+                                description: Blocks are the pending issues that wait
+                                  for the one an openIssue opens.
+                                items:
+                                  format: int64
+                                  type: integer
+                                maxItems: 10
+                                type: array
                               decision:
                                 description: Decision to revisit, e.g. D12-3; Note
                                   is the change asked for.
@@ -3765,6 +3822,11 @@ spec:
                                   the issue it opens (openIssue), the change asked for (revisit), why
                                   an issue is done (markDone). Untrusted.
                                 type: string
+                              "on":
+                                description: On is the issue that IssueIID waits for
+                                  until it is closed (waitFor).
+                                format: int64
+                                type: integer
                               owner:
                                 description: |-
                                   Owner and Text: an owner's own words for the implementer ("/pilot
@@ -3798,7 +3860,9 @@ spec:
                                 description: |-
                                   Spec is the full new spec text of an editSpec, which replaces the
                                   milestone description except its command lines (markers, owners,
-                                  rules). Untrusted until an owner accepts its diff.
+                                  rules), or the full new description of an editIssue, which keeps the
+                                  issue's lines of the operator. Untrusted until an owner accepts its
+                                  diff.
                                 type: string
                               text:
                                 type: string
@@ -3809,13 +3873,21 @@ spec:
                                 description: |-
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                  revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                  revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                  the owner-only
                                   raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
-                                  never from the model. unskip, startAnyway and
-                                  markDone run only on an owner's answer; the pilot runs setTier on its own
+                                  never from the model. unskip, startAnyway,
+                                  markDone, editIssue and waitFor run only on an owner's answer, and so
+                                  does an openIssue with Blocks; the pilot runs setTier on its own
                                   once per issue.
                                   The removed addRepo of older companionMissing prompts is refused.
+                                type: string
+                              version:
+                                description: |-
+                                  Version is the DescriptionVersion of the description an editIssue was
+                                  made from; on any other one it is refused.
+                                maxLength: 40
                                 type: string
                             required:
                             - tool
@@ -3871,6 +3943,14 @@ spec:
                                         Amount is the new milestone budget of a raiseBudget, a decimal in
                                         USD ("48").
                                       type: string
+                                    blocks:
+                                      description: Blocks are the pending issues that
+                                        wait for the one an openIssue opens.
+                                      items:
+                                        format: int64
+                                        type: integer
+                                      maxItems: 10
+                                      type: array
                                     decision:
                                       description: Decision to revisit, e.g. D12-3;
                                         Note is the change asked for.
@@ -3887,6 +3967,11 @@ spec:
                                         the issue it opens (openIssue), the change asked for (revisit), why
                                         an issue is done (markDone). Untrusted.
                                       type: string
+                                    "on":
+                                      description: On is the issue that IssueIID waits
+                                        for until it is closed (waitFor).
+                                      format: int64
+                                      type: integer
                                     owner:
                                       description: |-
                                         Owner and Text: an owner's own words for the implementer ("/pilot
@@ -3920,7 +4005,9 @@ spec:
                                       description: |-
                                         Spec is the full new spec text of an editSpec, which replaces the
                                         milestone description except its command lines (markers, owners,
-                                        rules). Untrusted until an owner accepts its diff.
+                                        rules), or the full new description of an editIssue, which keeps the
+                                        issue's lines of the operator. Untrusted until an owner accepts its
+                                        diff.
                                       type: string
                                     text:
                                       type: string
@@ -3931,18 +4018,32 @@ spec:
                                       description: |-
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                        revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                        revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                        the owner-only
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
-                                        never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        never from the model. unskip, startAnyway,
+                                        markDone, editIssue and waitFor run only on an owner's answer, and so
+                                        does an openIssue with Blocks; the pilot runs setTier on its own
                                         once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
+                                      type: string
+                                    version:
+                                      description: |-
+                                        Version is the DescriptionVersion of the description an editIssue was
+                                        made from; on any other one it is refused.
+                                      maxLength: 40
                                       type: string
                                   required:
                                   - tool
                                   type: object
                                 type: array
+                              changes:
+                                description: |-
+                                  Changes is the diff of the issue descriptions its Actions replace
+                                  (editIssue), made by the operator.
+                                maxLength: 8192
+                                type: string
                               consequence:
                                 description: |-
                                   Consequence says, in one line, what the option costs or throws away.
@@ -4121,6 +4222,14 @@ spec:
                                 Amount is the new milestone budget of a raiseBudget, a decimal in
                                 USD ("48").
                               type: string
+                            blocks:
+                              description: Blocks are the pending issues that wait
+                                for the one an openIssue opens.
+                              items:
+                                format: int64
+                                type: integer
+                              maxItems: 10
+                              type: array
                             decision:
                               description: Decision to revisit, e.g. D12-3; Note is
                                 the change asked for.
@@ -4137,6 +4246,11 @@ spec:
                                 the issue it opens (openIssue), the change asked for (revisit), why
                                 an issue is done (markDone). Untrusted.
                               type: string
+                            "on":
+                              description: On is the issue that IssueIID waits for
+                                until it is closed (waitFor).
+                              format: int64
+                              type: integer
                             owner:
                               description: |-
                                 Owner and Text: an owner's own words for the implementer ("/pilot
@@ -4170,7 +4284,9 @@ spec:
                               description: |-
                                 Spec is the full new spec text of an editSpec, which replaces the
                                 milestone description except its command lines (markers, owners,
-                                rules). Untrusted until an owner accepts its diff.
+                                rules), or the full new description of an editIssue, which keeps the
+                                issue's lines of the operator. Untrusted until an owner accepts its
+                                diff.
                               type: string
                             text:
                               type: string
@@ -4181,13 +4297,21 @@ spec:
                               description: |-
                                 Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                 retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                the owner-only
                                 raiseBudget and endMilestone (budget prompts) and dropIssue
                                 (companionMissing prompts) come only in options the operator builds,
-                                never from the model. unskip, startAnyway and
-                                markDone run only on an owner's answer; the pilot runs setTier on its own
+                                never from the model. unskip, startAnyway,
+                                markDone, editIssue and waitFor run only on an owner's answer, and so
+                                does an openIssue with Blocks; the pilot runs setTier on its own
                                 once per issue.
                                 The removed addRepo of older companionMissing prompts is refused.
+                              type: string
+                            version:
+                              description: |-
+                                Version is the DescriptionVersion of the description an editIssue was
+                                made from; on any other one it is refused.
+                              maxLength: 40
                               type: string
                           required:
                           - tool
@@ -4295,6 +4419,14 @@ spec:
                                   Amount is the new milestone budget of a raiseBudget, a decimal in
                                   USD ("48").
                                 type: string
+                              blocks:
+                                description: Blocks are the pending issues that wait
+                                  for the one an openIssue opens.
+                                items:
+                                  format: int64
+                                  type: integer
+                                maxItems: 10
+                                type: array
                               decision:
                                 description: Decision to revisit, e.g. D12-3; Note
                                   is the change asked for.
@@ -4311,6 +4443,11 @@ spec:
                                   the issue it opens (openIssue), the change asked for (revisit), why
                                   an issue is done (markDone). Untrusted.
                                 type: string
+                              "on":
+                                description: On is the issue that IssueIID waits for
+                                  until it is closed (waitFor).
+                                format: int64
+                                type: integer
                               owner:
                                 description: |-
                                   Owner and Text: an owner's own words for the implementer ("/pilot
@@ -4344,7 +4481,9 @@ spec:
                                 description: |-
                                   Spec is the full new spec text of an editSpec, which replaces the
                                   milestone description except its command lines (markers, owners,
-                                  rules). Untrusted until an owner accepts its diff.
+                                  rules), or the full new description of an editIssue, which keeps the
+                                  issue's lines of the operator. Untrusted until an owner accepts its
+                                  diff.
                                 type: string
                               text:
                                 type: string
@@ -4355,13 +4494,21 @@ spec:
                                 description: |-
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                  revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                  revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                  the owner-only
                                   raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
-                                  never from the model. unskip, startAnyway and
-                                  markDone run only on an owner's answer; the pilot runs setTier on its own
+                                  never from the model. unskip, startAnyway,
+                                  markDone, editIssue and waitFor run only on an owner's answer, and so
+                                  does an openIssue with Blocks; the pilot runs setTier on its own
                                   once per issue.
                                   The removed addRepo of older companionMissing prompts is refused.
+                                type: string
+                              version:
+                                description: |-
+                                  Version is the DescriptionVersion of the description an editIssue was
+                                  made from; on any other one it is refused.
+                                maxLength: 40
                                 type: string
                             required:
                             - tool
@@ -4417,6 +4564,14 @@ spec:
                                         Amount is the new milestone budget of a raiseBudget, a decimal in
                                         USD ("48").
                                       type: string
+                                    blocks:
+                                      description: Blocks are the pending issues that
+                                        wait for the one an openIssue opens.
+                                      items:
+                                        format: int64
+                                        type: integer
+                                      maxItems: 10
+                                      type: array
                                     decision:
                                       description: Decision to revisit, e.g. D12-3;
                                         Note is the change asked for.
@@ -4433,6 +4588,11 @@ spec:
                                         the issue it opens (openIssue), the change asked for (revisit), why
                                         an issue is done (markDone). Untrusted.
                                       type: string
+                                    "on":
+                                      description: On is the issue that IssueIID waits
+                                        for until it is closed (waitFor).
+                                      format: int64
+                                      type: integer
                                     owner:
                                       description: |-
                                         Owner and Text: an owner's own words for the implementer ("/pilot
@@ -4466,7 +4626,9 @@ spec:
                                       description: |-
                                         Spec is the full new spec text of an editSpec, which replaces the
                                         milestone description except its command lines (markers, owners,
-                                        rules). Untrusted until an owner accepts its diff.
+                                        rules), or the full new description of an editIssue, which keeps the
+                                        issue's lines of the operator. Untrusted until an owner accepts its
+                                        diff.
                                       type: string
                                     text:
                                       type: string
@@ -4477,18 +4639,32 @@ spec:
                                       description: |-
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                        revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                        revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                        the owner-only
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
-                                        never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        never from the model. unskip, startAnyway,
+                                        markDone, editIssue and waitFor run only on an owner's answer, and so
+                                        does an openIssue with Blocks; the pilot runs setTier on its own
                                         once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
+                                      type: string
+                                    version:
+                                      description: |-
+                                        Version is the DescriptionVersion of the description an editIssue was
+                                        made from; on any other one it is refused.
+                                      maxLength: 40
                                       type: string
                                   required:
                                   - tool
                                   type: object
                                 type: array
+                              changes:
+                                description: |-
+                                  Changes is the diff of the issue descriptions its Actions replace
+                                  (editIssue), made by the operator.
+                                maxLength: 8192
+                                type: string
                               consequence:
                                 description: |-
                                   Consequence says, in one line, what the option costs or throws away.
@@ -4603,6 +4779,14 @@ spec:
                                   Amount is the new milestone budget of a raiseBudget, a decimal in
                                   USD ("48").
                                 type: string
+                              blocks:
+                                description: Blocks are the pending issues that wait
+                                  for the one an openIssue opens.
+                                items:
+                                  format: int64
+                                  type: integer
+                                maxItems: 10
+                                type: array
                               decision:
                                 description: Decision to revisit, e.g. D12-3; Note
                                   is the change asked for.
@@ -4619,6 +4803,11 @@ spec:
                                   the issue it opens (openIssue), the change asked for (revisit), why
                                   an issue is done (markDone). Untrusted.
                                 type: string
+                              "on":
+                                description: On is the issue that IssueIID waits for
+                                  until it is closed (waitFor).
+                                format: int64
+                                type: integer
                               owner:
                                 description: |-
                                   Owner and Text: an owner's own words for the implementer ("/pilot
@@ -4652,7 +4841,9 @@ spec:
                                 description: |-
                                   Spec is the full new spec text of an editSpec, which replaces the
                                   milestone description except its command lines (markers, owners,
-                                  rules). Untrusted until an owner accepts its diff.
+                                  rules), or the full new description of an editIssue, which keeps the
+                                  issue's lines of the operator. Untrusted until an owner accepts its
+                                  diff.
                                 type: string
                               text:
                                 type: string
@@ -4663,13 +4854,21 @@ spec:
                                 description: |-
                                   Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                   retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                  revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                  revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                  the owner-only
                                   raiseBudget and endMilestone (budget prompts) and dropIssue
                                   (companionMissing prompts) come only in options the operator builds,
-                                  never from the model. unskip, startAnyway and
-                                  markDone run only on an owner's answer; the pilot runs setTier on its own
+                                  never from the model. unskip, startAnyway,
+                                  markDone, editIssue and waitFor run only on an owner's answer, and so
+                                  does an openIssue with Blocks; the pilot runs setTier on its own
                                   once per issue.
                                   The removed addRepo of older companionMissing prompts is refused.
+                                type: string
+                              version:
+                                description: |-
+                                  Version is the DescriptionVersion of the description an editIssue was
+                                  made from; on any other one it is refused.
+                                maxLength: 40
                                 type: string
                             required:
                             - tool
@@ -4725,6 +4924,14 @@ spec:
                                         Amount is the new milestone budget of a raiseBudget, a decimal in
                                         USD ("48").
                                       type: string
+                                    blocks:
+                                      description: Blocks are the pending issues that
+                                        wait for the one an openIssue opens.
+                                      items:
+                                        format: int64
+                                        type: integer
+                                      maxItems: 10
+                                      type: array
                                     decision:
                                       description: Decision to revisit, e.g. D12-3;
                                         Note is the change asked for.
@@ -4741,6 +4948,11 @@ spec:
                                         the issue it opens (openIssue), the change asked for (revisit), why
                                         an issue is done (markDone). Untrusted.
                                       type: string
+                                    "on":
+                                      description: On is the issue that IssueIID waits
+                                        for until it is closed (waitFor).
+                                      format: int64
+                                      type: integer
                                     owner:
                                       description: |-
                                         Owner and Text: an owner's own words for the implementer ("/pilot
@@ -4774,7 +4986,9 @@ spec:
                                       description: |-
                                         Spec is the full new spec text of an editSpec, which replaces the
                                         milestone description except its command lines (markers, owners,
-                                        rules). Untrusted until an owner accepts its diff.
+                                        rules), or the full new description of an editIssue, which keeps the
+                                        issue's lines of the operator. Untrusted until an owner accepts its
+                                        diff.
                                       type: string
                                     text:
                                       type: string
@@ -4785,18 +4999,32 @@ spec:
                                       description: |-
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                        revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                        revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                        the owner-only
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
-                                        never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        never from the model. unskip, startAnyway,
+                                        markDone, editIssue and waitFor run only on an owner's answer, and so
+                                        does an openIssue with Blocks; the pilot runs setTier on its own
                                         once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
+                                      type: string
+                                    version:
+                                      description: |-
+                                        Version is the DescriptionVersion of the description an editIssue was
+                                        made from; on any other one it is refused.
+                                      maxLength: 40
                                       type: string
                                   required:
                                   - tool
                                   type: object
                                 type: array
+                              changes:
+                                description: |-
+                                  Changes is the diff of the issue descriptions its Actions replace
+                                  (editIssue), made by the operator.
+                                maxLength: 8192
+                                type: string
                               consequence:
                                 description: |-
                                   Consequence says, in one line, what the option costs or throws away.
@@ -4926,6 +5154,14 @@ spec:
                                       Amount is the new milestone budget of a raiseBudget, a decimal in
                                       USD ("48").
                                     type: string
+                                  blocks:
+                                    description: Blocks are the pending issues that
+                                      wait for the one an openIssue opens.
+                                    items:
+                                      format: int64
+                                      type: integer
+                                    maxItems: 10
+                                    type: array
                                   decision:
                                     description: Decision to revisit, e.g. D12-3;
                                       Note is the change asked for.
@@ -4942,6 +5178,11 @@ spec:
                                       the issue it opens (openIssue), the change asked for (revisit), why
                                       an issue is done (markDone). Untrusted.
                                     type: string
+                                  "on":
+                                    description: On is the issue that IssueIID waits
+                                      for until it is closed (waitFor).
+                                    format: int64
+                                    type: integer
                                   owner:
                                     description: |-
                                       Owner and Text: an owner's own words for the implementer ("/pilot
@@ -4975,7 +5216,9 @@ spec:
                                     description: |-
                                       Spec is the full new spec text of an editSpec, which replaces the
                                       milestone description except its command lines (markers, owners,
-                                      rules). Untrusted until an owner accepts its diff.
+                                      rules), or the full new description of an editIssue, which keeps the
+                                      issue's lines of the operator. Untrusted until an owner accepts its
+                                      diff.
                                     type: string
                                   text:
                                     type: string
@@ -4986,18 +5229,32 @@ spec:
                                     description: |-
                                       Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                       retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                      revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                      revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                      the owner-only
                                       raiseBudget and endMilestone (budget prompts) and dropIssue
                                       (companionMissing prompts) come only in options the operator builds,
-                                      never from the model. unskip, startAnyway and
-                                      markDone run only on an owner's answer; the pilot runs setTier on its own
+                                      never from the model. unskip, startAnyway,
+                                      markDone, editIssue and waitFor run only on an owner's answer, and so
+                                      does an openIssue with Blocks; the pilot runs setTier on its own
                                       once per issue.
                                       The removed addRepo of older companionMissing prompts is refused.
+                                    type: string
+                                  version:
+                                    description: |-
+                                      Version is the DescriptionVersion of the description an editIssue was
+                                      made from; on any other one it is refused.
+                                    maxLength: 40
                                     type: string
                                 required:
                                 - tool
                                 type: object
                               type: array
+                            changes:
+                              description: |-
+                                Changes is the diff of the issue descriptions its Actions replace
+                                (editIssue), made by the operator.
+                              maxLength: 8192
+                              type: string
                             consequence:
                               description: |-
                                 Consequence says, in one line, what the option costs or throws away.
@@ -5520,6 +5777,7 @@ spec:
                       - ownersChoice
                       - pilotUnavailable
                       - noProgress
+                      - toDo
                       type: string
                     issueIID:
                       description: |-
@@ -5703,6 +5961,22 @@ spec:
                             Outcome is the operator's markdown of what the chosen actions did,
                             set after they ran.
                           type: string
+                        stepsDone:
+                          description: |-
+                            StepsDone is when the fix by hand that the chosen option names (Steps)
+                            was over. Until then it is an owner's to-do (Prompt.ToDo).
+                          properties:
+                            at:
+                              format: date-time
+                              type: string
+                            by:
+                              description: |-
+                                By is the owner who said so, empty when the problem ended or a newer
+                                question replaced the to-do.
+                              type: string
+                          required:
+                          - at
+                          type: object
                         text:
                           description: Text is the owner's free text. Untrusted.
                           type: string
@@ -5803,6 +6077,14 @@ spec:
                                     Amount is the new milestone budget of a raiseBudget, a decimal in
                                     USD ("48").
                                   type: string
+                                blocks:
+                                  description: Blocks are the pending issues that
+                                    wait for the one an openIssue opens.
+                                  items:
+                                    format: int64
+                                    type: integer
+                                  maxItems: 10
+                                  type: array
                                 decision:
                                   description: Decision to revisit, e.g. D12-3; Note
                                     is the change asked for.
@@ -5819,6 +6101,11 @@ spec:
                                     the issue it opens (openIssue), the change asked for (revisit), why
                                     an issue is done (markDone). Untrusted.
                                   type: string
+                                "on":
+                                  description: On is the issue that IssueIID waits
+                                    for until it is closed (waitFor).
+                                  format: int64
+                                  type: integer
                                 owner:
                                   description: |-
                                     Owner and Text: an owner's own words for the implementer ("/pilot
@@ -5852,7 +6139,9 @@ spec:
                                   description: |-
                                     Spec is the full new spec text of an editSpec, which replaces the
                                     milestone description except its command lines (markers, owners,
-                                    rules). Untrusted until an owner accepts its diff.
+                                    rules), or the full new description of an editIssue, which keeps the
+                                    issue's lines of the operator. Untrusted until an owner accepts its
+                                    diff.
                                   type: string
                                 text:
                                   type: string
@@ -5863,18 +6152,32 @@ spec:
                                   description: |-
                                     Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                     retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                    revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                    revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                    the owner-only
                                     raiseBudget and endMilestone (budget prompts) and dropIssue
                                     (companionMissing prompts) come only in options the operator builds,
-                                    never from the model. unskip, startAnyway and
-                                    markDone run only on an owner's answer; the pilot runs setTier on its own
+                                    never from the model. unskip, startAnyway,
+                                    markDone, editIssue and waitFor run only on an owner's answer, and so
+                                    does an openIssue with Blocks; the pilot runs setTier on its own
                                     once per issue.
                                     The removed addRepo of older companionMissing prompts is refused.
+                                  type: string
+                                version:
+                                  description: |-
+                                    Version is the DescriptionVersion of the description an editIssue was
+                                    made from; on any other one it is refused.
+                                  maxLength: 40
                                   type: string
                               required:
                               - tool
                               type: object
                             type: array
+                          changes:
+                            description: |-
+                              Changes is the diff of the issue descriptions its Actions replace
+                              (editIssue), made by the operator.
+                            maxLength: 8192
+                            type: string
                           consequence:
                             description: |-
                               Consequence says, in one line, what the option costs or throws away.
@@ -5940,6 +6243,12 @@ spec:
                         sets it on an agent's question or a flaky job's prompt whose comment
                         mentioned nobody, until a later comment does.
                       type: boolean
+                    reopened:
+                      description: |-
+                        Reopened counts how often an owner opened it again to choose another
+                        answer than a fix by hand. The operator never answers such a prompt.
+                      format: int32
+                      type: integer
                     replacedBy:
                       description: ReplacedBy is the ID of the newer prompt that replaced
                         it ("Q14").
@@ -6823,6 +7132,14 @@ spec:
                                         Amount is the new milestone budget of a raiseBudget, a decimal in
                                         USD ("48").
                                       type: string
+                                    blocks:
+                                      description: Blocks are the pending issues that
+                                        wait for the one an openIssue opens.
+                                      items:
+                                        format: int64
+                                        type: integer
+                                      maxItems: 10
+                                      type: array
                                     decision:
                                       description: Decision to revisit, e.g. D12-3;
                                         Note is the change asked for.
@@ -6839,6 +7156,11 @@ spec:
                                         the issue it opens (openIssue), the change asked for (revisit), why
                                         an issue is done (markDone). Untrusted.
                                       type: string
+                                    "on":
+                                      description: On is the issue that IssueIID waits
+                                        for until it is closed (waitFor).
+                                      format: int64
+                                      type: integer
                                     owner:
                                       description: |-
                                         Owner and Text: an owner's own words for the implementer ("/pilot
@@ -6872,7 +7194,9 @@ spec:
                                       description: |-
                                         Spec is the full new spec text of an editSpec, which replaces the
                                         milestone description except its command lines (markers, owners,
-                                        rules). Untrusted until an owner accepts its diff.
+                                        rules), or the full new description of an editIssue, which keeps the
+                                        issue's lines of the operator. Untrusted until an owner accepts its
+                                        diff.
                                       type: string
                                     text:
                                       type: string
@@ -6883,18 +7207,32 @@ spec:
                                       description: |-
                                         Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
                                         retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-                                        revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+                                        revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+                                        the owner-only
                                         raiseBudget and endMilestone (budget prompts) and dropIssue
                                         (companionMissing prompts) come only in options the operator builds,
-                                        never from the model. unskip, startAnyway and
-                                        markDone run only on an owner's answer; the pilot runs setTier on its own
+                                        never from the model. unskip, startAnyway,
+                                        markDone, editIssue and waitFor run only on an owner's answer, and so
+                                        does an openIssue with Blocks; the pilot runs setTier on its own
                                         once per issue.
                                         The removed addRepo of older companionMissing prompts is refused.
+                                      type: string
+                                    version:
+                                      description: |-
+                                        Version is the DescriptionVersion of the description an editIssue was
+                                        made from; on any other one it is refused.
+                                      maxLength: 40
                                       type: string
                                   required:
                                   - tool
                                   type: object
                                 type: array
+                              changes:
+                                description: |-
+                                  Changes is the diff of the issue descriptions its Actions replace
+                                  (editIssue), made by the operator.
+                                maxLength: 8192
+                                type: string
                               consequence:
                                 description: |-
                                   Consequence says, in one line, what the option costs or throws away.

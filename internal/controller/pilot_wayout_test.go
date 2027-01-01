@@ -72,14 +72,17 @@ func TestPilotWayOutValidation(t *testing.T) {
 			t.Errorf("%s #%d: got %v, want %q", tc.tool, tc.iid, err, tc.want)
 		}
 	}
-	for a, want := range map[aiv1.PilotAction]string{
-		{Tool: "unskip", IssueIID: 1}:      "- **unskip** #1: it goes back to pending, and autopilot picks it once it can start",
-		{Tool: "startAnyway", IssueIID: 2}: "- **startAnyway** #2: it may start although an issue it depends on was skipped",
-		{Tool: "markDone", IssueIID: 1, Note: "replaced by %5 #9, cc @bob"}: "- **markDone** #1: closed as done, not merged by autopilot; the issues that wait for it can start. " +
-			"The reason: replaced by %5 #9, cc @\u200bbob",
+	for _, tc := range []struct {
+		a    aiv1.PilotAction
+		want string
+	}{
+		{aiv1.PilotAction{Tool: "unskip", IssueIID: 1}, "- **unskip** #1: it goes back to pending, and autopilot picks it once it can start"},
+		{aiv1.PilotAction{Tool: "startAnyway", IssueIID: 2}, "- **startAnyway** #2: it may start although an issue it depends on was skipped"},
+		{aiv1.PilotAction{Tool: "markDone", IssueIID: 1, Note: "replaced by %5 #9, cc @bob"}, "- **markDone** #1: closed as done, not merged by autopilot; the issues that wait for it can start. " +
+			"The reason: replaced by %5 #9, cc @\u200bbob"},
 	} {
-		if got := describeAction(a, nil); got != want {
-			t.Errorf("%s reads %q, want %q", a.Tool, got, want)
+		if got := describeAction(tc.a, nil); got != tc.want {
+			t.Errorf("%s reads %q, want %q", tc.a.Tool, got, tc.want)
 		}
 	}
 }

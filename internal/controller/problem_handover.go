@@ -14,13 +14,27 @@ import (
 	"github.com/jonathanwiemers/ai-operator/internal/problem"
 )
 
-// handOver is why problem e is handed over to the owners as of now, "" while
+// handOver is handOverCause, or HandOverToDo while an owner does the fix by hand
+// they chose: then only a new cause asks them anything, not that nothing moves.
+func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
+	toDo := problem.ToDo(e, p.st.Status.Prompts) != nil
+	if e.HandedOverFor == aiv1.HandOverToDo {
+		clearHandOver(&e) // decided anew on each poll
+	}
+	why := p.handOverCause(e)
+	if toDo && (why == "" || why == aiv1.HandOverNoProgress) {
+		return aiv1.HandOverToDo
+	}
+	return why
+}
+
+// handOverCause is why problem e is handed over to the owners as of now, "" while
 // the operator or its pilot works on it: the first true reason. Everything
 // else reads what it decided from the entry. A hand-over stays until an owner
 // acts or the problem ends; only a new timed answer takes it back, and an
 // owner's pause that began before they were told. A reason
 // whose cause is not newer than the owner's last action does not count again.
-func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
+func (p problemRecord) handOverCause(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	ap := p.st.Status.Autopilot
 	prompts := p.openPrompts(e)
 	switch {

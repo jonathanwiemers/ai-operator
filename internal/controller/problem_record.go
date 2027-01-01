@@ -182,7 +182,8 @@ func (p problemRecord) next() []aiv1.ProblemStatus {
 		answered := p.answers(&e)
 		if why := p.handOver(e); why == "" {
 			clearHandOver(&e)
-		} else if e.HandedOverAt == nil {
+		} else if e.HandedOverAt == nil || (e.HandedOverFor == aiv1.HandOverToDo) != (why == aiv1.HandOverToDo) {
+			clearHandOver(&e)
 			e.HandedOverAt, e.HandedOverFor = p.now.DeepCopy(), why
 		}
 		e.Summary = p.pilotSummary(e, was, news, answered)
@@ -237,7 +238,7 @@ func (p problemRecord) noProblem(iid int64, known bool) bool {
 	paused := ap.Phase == aiv1.AutopilotPaused
 	if iid == 0 {
 		return problem.NoneOfItsOwn(ap) && !(onlyHolds(ap) && slices.ContainsFunc(p.st.Status.Prompts, func(q aiv1.Prompt) bool {
-			return !q.State.Closed() && q.Source.Kind == aiv1.PromptAssessment && q.Source.IssueIID == 0 && !problem.AnswerAhead(q)
+			return (!q.State.Closed() && !problem.AnswerAhead(q) || q.ToDo() != nil) && q.Source.Kind == aiv1.PromptAssessment && q.Source.IssueIID == 0
 		}))
 	}
 	if p.isRed(iid) || !waitEnds(p.tasks[iid]) {
@@ -309,6 +310,9 @@ func (p problemRecord) progressHash(iid int64) string {
 	}
 	for _, it := range items {
 		fmt.Fprintf(&b, "%d %s !%d %s %t", it.IID, it.State, it.MergeRequestIID, it.RebasedFrom, it.StartAnyway)
+		if len(it.WaitsFor) > 0 {
+			fmt.Fprintf(&b, " waits %v", it.WaitsFor)
+		}
 		if r := it.JobsRetry; r != nil {
 			fmt.Fprintf(&b, " retry %s %d %d", r.Head, r.PipelineID, r.At.Unix())
 		}

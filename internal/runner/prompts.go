@@ -906,7 +906,9 @@ actions are among these; else an owner chooses. The actions:
   into its next run otherwise; issues[].running.waitingOwnerMessages are
   the ones not delivered yet;
 - openIssue, with a title and a body: a new issue, not handed to the agent,
-  for a problem outside the milestone's issues (e.g. the agent image);
+  for a problem outside the milestone's issues (e.g. the agent image); with
+  blocks, the pending issues that wait until it is closed, as with waitFor,
+  it always waits for an owner's answer;
 - fixFlaky, issue N: the flaky issue (ci::flaky) of a flaky event goes to
   the agent in this milestone, with the operator's fixed task; only once
   the job was flaky at least twice, and only one pilot hands it over;
@@ -963,6 +965,16 @@ actions are among these; else an owner chooses. The actions:
   when you manage: offer them as options for a stuck pause, e.g. when
   another milestone replaces a skipped issue (markDone it, or startAnyway
   the issues that wait for it) or the skip was a mistake (unskip);
+- editIssue, issue N, with spec and version: the description of an open issue
+  of the milestone as it should read, the complete text and not a patch, and
+  the "description version" the issue read shows with the text you changed.
+  Without that read it is refused, so only an assessment can offer it. The
+  operator keeps its own lines and shows the owners the diff;
+- waitFor, issue N, with on: the pending queue item N starts only once issue
+  "on" of this project is closed, in the milestone or not, but never one of
+  another autopilot milestone, which has its own turn; the operator keeps the
+  wait in the queue and links the issues in GitLab. startAnyway ends it.
+  editIssue and waitFor always wait for an owner's answer, also when you manage;
 - revisit, a decision of a merged issue (e.g. D12-3) and the change asked
   for: a follow-up issue that changes it;
 - editSpec, with spec: the milestone's spec as it should read after the
@@ -985,6 +997,10 @@ actions are among these; else an owner chooses. The actions:
   other step, and always when the issue has a model or effort label.
 Nothing else exists: no merges, pushes or other edits, no label changes
 but setTier, and no closes but markDone.
+Never ask an owner to do by hand what one of these actions does: changing an
+issue's description is editIssue, a "blocked by" link waitFor or openIssue
+with blocks. Recommend a fix by hand only when no option with actions solves
+the problem.
 Propose only what an owner asked for or what an event calls for, and say it
 in the answer. For anything else say what the owner can do, e.g. "/pilot
 tell #N: <words>" to pass their own words on to an implementer, or a label.
@@ -1030,14 +1046,17 @@ const actionSchema = `{
             "additionalProperties": false,
             "required": ["tool"],
             "properties": {
-              "tool": {"type": "string", "enum": ["retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"]},
-              "issue": {"type": "integer", "description": "retry, reReview, instruct, restartRun, skip, unskip, startAnyway, markDone, setTier: the issue of the milestone; rebase, mergeBase, retryJobs: an active queue item; resume: the held issue to let go on, none for the whole milestone; fixFlaky: the flaky issue."},
+              "tool": {"type": "string", "enum": ["retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier", "editIssue", "waitFor"]},
+              "issue": {"type": "integer", "description": "retry, reReview, instruct, restartRun, skip, unskip, startAnyway, markDone, setTier, editIssue: the issue of the milestone; waitFor: the pending issue that waits; rebase, mergeBase, retryJobs: an active queue item; resume: the held issue to let go on, none for the whole milestone; fixFlaky: the flaky issue."},
               "decision": {"type": "string", "description": "revisit: the decision's ID, e.g. D12-3."},
               "kind": {"type": "string", "enum": ["ci-fix", "install-toolchains", "rerun", "switch", "pilot", "prompt"], "description": "instruct: the instruction; setRule: the kind of rule."},
               "note": {"type": "string", "description": "instruct: a short hint from what you saw; openIssue: the issue's body; revisit: the change asked for; markDone: why the issue is done (e.g. which issue replaces it); setRule: the rule, one line (a switch: setting=value)."},
               "title": {"type": "string", "description": "openIssue: the issue's title."},
               "rule": {"type": "string", "description": "forgetRule: the rule's ID, e.g. R2."},
-              "spec": {"type": "string", "description": "editSpec: the complete new milestone spec, as it should read; without owners, rule and marker lines."},
+              "spec": {"type": "string", "description": "editSpec: the complete new milestone spec, as it should read; without owners, rule and marker lines. editIssue: the complete new description of the issue."},
+              "version": {"type": "string", "description": "editIssue: the description version the issue read showed."},
+              "on": {"type": "integer", "description": "waitFor: the issue it waits for until that is closed."},
+              "blocks": {"type": "array", "maxItems": 10, "items": {"type": "integer"}, "description": "openIssue: the pending issues of the milestone that wait until the new one is closed."},
               "pipeline": {"type": "integer", "description": "retryPipeline: the red pipeline of the default branch (mainHealth.pipelineID)."},
               "profile": {"type": "string", "description": "setTier: the tier (profile) the issue moves to."}
             }

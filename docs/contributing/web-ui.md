@@ -1636,9 +1636,17 @@ pause card. Stream rows never show it (below).
   solid and first), the free text a `UTextarea` (16 px on phones) with Send.
   It carries the anchor `#prompt-<id>` and scrolls to it when the URL has
   that hash.
+- An option with `steps` is a fix by hand: its label as text, the badge *By
+  hand*, the steps, and the neutral button *I'll do this myself*, never the
+  primary one. Chosen, the card is a to-do (`toDo`): the steps with *Done,
+  check again* and *Choose another answer* (`PromptToDo.vue`, the commands
+  `done` and `reopen`). It counts as waiting for an owner (`promptWaits`).
+- An option with `changes` shows the diff of an issue's description under
+  *What changes in the text*, open up to 25 lines, folded above.
 - Compact: the id and the question in one line (inline markdown, clamped by
   `Truncated`, so a tap opens it on a phone), the recommended option as a
-  button, or the status or read-only line, and *more…* to `to`.
+  button, a link to the full card when its owner must read it first
+  (`readFirst`: steps or changes), or the status or read-only line, and *more…* to `to`.
 - Both answer through `usePromptAnswer` (`src/promptAnswer.ts`); the order,
   status and command logic is `src/promptCard.ts`. Buttons are 44 px on
   phones (the global rule). Both carry `data-prompt="<id>"`.
@@ -2113,7 +2121,10 @@ It never blocks *Start plan*. *Start plan* calls `createPlan(namespace, name, {t
 message})` and pushes the `plans` route of the new plan; a 400 shows on
 its field, other errors in a `UAlert`. With nothing offered, a `UEmpty`
 says you may not start plans in any project. *Delete* on
-the plan page returns to the project's Plans tab. Chat is `PlanChat.vue` (Desk chat parts);
+the plan page returns to the project's Plans tab. Chat is `PlanChat.vue` (Desk chat parts),
+with `PlanFailedTurn.vue` in its bar while the newest message's turn failed (`failedTurn` in
+`planFailed.ts`): the reason, the answers that were not applied, and *Send again*, which raises a
+used budget first and hands the picks back to the decision window when the decisions changed;
 the draft is `PlanDraft.vue` with Edit / Preview, Save, the newer-draft
 diff (`planDraft.ts`) and `PlanCreateDialog.vue` (Spec / Autopilot, estimate
 from `estimate.ts`). List helpers live in `planRows.ts` (`plansPath` in

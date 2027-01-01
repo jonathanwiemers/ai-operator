@@ -465,7 +465,7 @@ func optionList(p aiv1.Prompt) string {
 			line = "~~" + line + "~~"
 		}
 		if p.State != aiv1.PromptAnswered || o.ID == chosen {
-			line += byHand(o)
+			line += byHand(o) + changes(o)
 		}
 		lines = append(lines, "- "+line)
 	}
@@ -480,6 +480,14 @@ func byHand(o aiv1.PromptOption) string {
 		return ""
 	}
 	return "\n\n  **By hand:**\n\n  " + strings.ReplaceAll(s, "\n", "\n  ") + "\n"
+}
+
+// changes is the diff of what option o rewrites, to follow its line in a list.
+func changes(o aiv1.PromptOption) string {
+	if o.Changes == "" {
+		return ""
+	}
+	return "\n  " + strings.ReplaceAll(strings.TrimSpace(showDiff(o.Changes)), "\n", "\n  ") + "\n"
 }
 
 // deskLine points to the prompt in the Desk.
@@ -510,6 +518,9 @@ func answerReply(p aiv1.Prompt, limit int) string {
 	}
 	if out := notify.Inert(a.Outcome); out != "" {
 		b.WriteString("\n\n" + out)
+	}
+	if p.ToDo() != nil {
+		b.WriteString("\n\nNothing runs: an owner does it by hand. It stays under *Needs you* in the Desk until they choose *Done, check again* there, or the problem ends.")
 	}
 	return fitNote(b.String(), "\n\n"+answerMarker(p), "", limit)
 }

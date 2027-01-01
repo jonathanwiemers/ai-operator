@@ -29,6 +29,26 @@ export function promptOptions(view: PromptView): PromptOptionLine[] {
   })
 }
 
+// readFirst is the compact card's link to the full card for an option that is
+// not for one click there: its owner has the work, or approves a text. Empty
+// for the others.
+export function readFirst(option: Pick<PromptOptionView, 'steps' | 'changes'>): string {
+  if (option.steps) return 'By hand: see the steps'
+  return option.changes ? 'Changes a text: see the diff' : ''
+}
+
+// diffBlock is an option's diff as a markdown code block. The fence is longer
+// than any in the diff, so none of it ends the block.
+export function diffBlock(diff: string): string {
+  const fence = '`'.repeat(Math.max(3, ...(diff.match(/`+/g) || []).map((run) => run.length + 1)))
+  return `${fence}diff\n${diff.replace(/\n$/, '')}\n${fence}`
+}
+
+// shortDiff says whether a diff is shown at once, or folded as too long.
+export function shortDiff(diff: string): boolean {
+  return diff.split('\n').length <= 25
+}
+
 // retryWarning is the Desk's fixed warning on an option that retries while
 // the problem's facts show uncommitted lines (Decision 7: Prepare resets
 // the workspace), whatever the pilot wrote; empty otherwise.
@@ -63,11 +83,12 @@ export function closedOptions(view: PromptView): { shown: PromptOptionLine[]; fo
 }
 
 // askedQuestion is the question of a prompt.posted stream row: the prompt's
-// own while status has it, else the event summary's ("Q12 posted: …").
+// own while status has it, else the event summary's ("Q12 posted: …",
+// "Q12 opened again: …").
 export function askedQuestion(summary: string, id: string, prompt?: PromptView): string {
   if (prompt) return prompt.question
-  const prefix = `${id} posted: `
-  return id && summary.startsWith(prefix) ? summary.slice(prefix.length) : summary
+  const prefix = [`${id} posted: `, `${id} opened again: `].find((p) => id && summary.startsWith(p)) ?? ''
+  return summary.slice(prefix.length)
 }
 
 // recommendedOption is the option the compact card offers as its button.
@@ -175,6 +196,7 @@ const closeCauses: Record<string, string> = {
 // gist when the operator recorded one, else the state.
 export function shortStatus(view: PromptView): string {
   if (promptOpen(view)) return 'open'
+  if (view.toDo) return 'to do'
   switch (view.closedReason) {
     case 'answered':
     case 'expired':
@@ -214,7 +236,9 @@ function answeredStatus(view: PromptView): PromptStatus {
   if (option) what = `: ${option.label}`
   else if (a.optionID) what = `: option ${a.optionID}`
   else if (a.text) what = `: "${clip(a.text, 120)}"`
-  return { tone: 'success', text: `Answered${by}${viaText(a.via)}${what}`, at: a.at || view.closedAt }
+  if (view.toDo) return { tone: 'warning', text: `To do by hand, chosen${by}${viaText(a.via)}`, at: a.at || view.closedAt }
+  const done = a.stepsDoneBy ? `, done by hand by ${a.stepsDoneBy}` : ''
+  return { tone: 'success', text: `Answered${by}${viaText(a.via)}${what}${done}`, at: a.stepsDone || a.at || view.closedAt }
 }
 
 // closedStatus is the status from the close reason the operator recorded;
@@ -271,10 +295,22 @@ export function promptOpen(view: PromptView): boolean {
   return !view.state || view.state === 'open'
 }
 
+// promptWaits: an owner has something to do for it: answer it, or the fix by
+// hand they chose.
+export function promptWaits(view: PromptView): boolean {
+  return promptOpen(view) || !!view.toDo
+}
+
+// promptKey is the key of a prompt's card: one that is asked again is a new
+// card, without what was sent from the one before.
+export function promptKey(view: PromptView): string {
+  return `${view.id}@${view.postedAt ?? ''}`
+}
+
 // readOnlyText explains why an open prompt has no buttons for this user;
-// '' when the user can answer or the prompt is closed.
+// '' when the user can answer or the prompt is closed; the same for a to-do.
 export function readOnlyText(view: PromptView): string {
-  return promptOpen(view) && !view.canAnswer ? "Only the milestone's owners can answer." : ''
+  return promptWaits(view) && !view.canAnswer ? "Only the milestone's owners can answer." : ''
 }
 
 // canAnswerText says whether the card has a text box: an open prompt that
@@ -296,7 +332,9 @@ export function textBox(view: PromptView): { placeholder: string; hint: string }
   }
 }
 
-export type AnswerChoice = { option: string } | { text: string }
+// toDo: what an owner says about the fix by hand they chose, that it is done
+// or that they choose another answer.
+export type AnswerChoice = { option: string } | { text: string } | { toDo: 'done' | 'reopen' }
 
 export type AnswerResult = { ok: true; cmd: ChatCommand; label: string } | { ok: false; error: string }
 
@@ -307,6 +345,11 @@ function byteLength(s: string): number {
 // answerCommand is the chat command for an answer to the prompt (sent to its
 // target task), with a short label for the card, or why it cannot be sent.
 export function answerCommand(view: PromptView, choice: AnswerChoice): AnswerResult {
+  if ('toDo' in choice) {
+    if (!view.toDo) return { ok: false, error: `${view.id} has nothing left to do by hand.` }
+    if (!view.canAnswer) return { ok: false, error: "Only the milestone's owners can answer." }
+    return { ok: true, cmd: { cmd: choice.toDo, prompt: view.id }, label: choice.toDo === 'done' ? 'Done, check again' : 'Choose another answer' }
+  }
   if (!promptOpen(view)) return { ok: false, error: `${view.id} is closed (${view.state}).` }
   if (!view.canAnswer) return { ok: false, error: "Only the milestone's owners can answer." }
   if ('option' in choice) {
@@ -329,11 +372,11 @@ export function promptAnchor(id: string): string {
   return `prompt-${id}`
 }
 
-// splitPrompts orders a view's prompts for a list: the open ones first,
+// splitPrompts orders a view's prompts for a list: the open ones and the to-dos first,
 // then the closed ones, each newest first as the view sends them.
 export function splitPrompts(prompts: PromptView[] | undefined): { open: PromptView[]; closed: PromptView[] } {
   const list = prompts || []
-  return { open: list.filter(promptOpen), closed: list.filter((p) => !promptOpen(p)) }
+  return { open: list.filter(promptWaits), closed: list.filter((p) => !promptWaits(p)) }
 }
 
 // taskPrompts: the prompts shown above a task's chat: the open ones, then

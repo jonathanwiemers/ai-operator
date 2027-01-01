@@ -381,6 +381,7 @@ const nameOf = (id: string) => {
         @menu="(v) => (menu = v)"
         @focused="wants = ''"
         @started="(id) => emit('coming', id)"
+        @view="onDrafts"
       />
       <div v-else-if="reader">
         <UButton v-if="asked" color="neutral" variant="ghost" size="sm" icon="i-lucide-message-square" class="max-w-full whitespace-normal text-start" :label="`Write to the ${instead} instead`" data-map-write @click="write" />

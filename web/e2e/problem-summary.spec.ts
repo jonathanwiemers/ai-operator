@@ -128,6 +128,31 @@ const question: PromptView = {
   canAnswer: true,
 }
 const byHand: MilestoneView = { ...stuck, prompts: [question] }
+// textEdit: an option that changes an issue's description.
+const textEdit: MilestoneView = {
+  ...stuck,
+  prompts: [
+    {
+      ...question,
+      options: [
+        {
+          id: 'A',
+          label: 'Drop the dependency',
+          actions: ['editIssue #14: a new description replaces its text'],
+          changes: '--- #14\n+++ proposed\n@@ -1,3 +1,3 @@\n Keep the header.\n-- depends on: #12\n+- works without #12, as a long line that a narrow screen has to break or to cut somewhere\n',
+          recommended: true,
+          fromAnswer: false,
+        },
+        question.options![1]!,
+      ],
+    },
+  ],
+}
+// toDo: an owner chose the fix by hand and has not said yet that it is done.
+const toDo: MilestoneView = {
+  ...stuck,
+  prompts: [{ ...question, state: 'answered', toDo: true, answer: { optionID: 'A', by: 'ada', at: now.toISOString(), via: 'desk' } }],
+}
 
 async function open(page: Page, baseURL: string | undefined, path: string, size: { width: number; height: number }, m: MilestoneView, posts: unknown[] = []) {
   const origin = new URL(baseURL ?? '').origin
@@ -232,6 +257,48 @@ for (const size of widths) {
     await expect(thread(page).locator('[data-problem-summary]')).toContainText('No other issue of the milestone')
     await expect(thread(page).locator('[data-fixes]')).toHaveCount(0)
     await expect(thread(page).getByRole('button', { name: 'Unskip #12' })).toHaveCount(1)
+    expect(problems).toEqual([])
+  })
+
+  test(`an option that changes a text shows the diff before the choice@${size.width}`, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, `${milestonePath}/problems/issue-0`, size, textEdit)
+    const diff = thread(page).locator('[data-changes]')
+    await expect(diff.locator('pre')).toContainText('-- depends on: #12')
+    await expect(diff.locator('pre')).toBeVisible()
+    const rules = new AxeBuilder({ page }).include('[data-prompt]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    expect((await rules.analyze()).violations.map((v) => v.id)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/diff-${size.width}.png` })
+    expect(problems).toEqual([])
+  })
+
+  test(`a fix by hand stays as the to-do until its owner ends it@${size.width}`, async ({ page, baseURL }) => {
+    const posts: unknown[] = []
+    await open(page, baseURL, `${milestonePath}/problems/issue-0`, size, byHand, posts)
+    const q = thread(page).locator('[data-prompt]')
+    // It is the recommended option and still no button of its own name.
+    await expect(q.getByText('By hand', { exact: true })).toBeVisible()
+    await expect(q.getByRole('button', { name: 'Publish the image', exact: true })).toHaveCount(0)
+    await q.getByRole('button', { name: "I'll do this myself: Publish the image" }).click()
+    await expect(q.getByRole('status')).toContainText('Publish the image')
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.goto('about:blank')
+
+    const problems = await open(page, baseURL, `${milestonePath}/problems/issue-0`, size, toDo, posts)
+    await expect(q.locator('[data-steps]')).toContainText('Run make image')
+    await expect(q.getByText('To do by hand', { exact: false })).toBeVisible()
+    await expect(q.getByRole('button', { name: 'Choose another answer' })).toBeVisible()
+    const rules = new AxeBuilder({ page }).include('[data-prompt]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    expect((await rules.analyze()).violations.map((v) => v.id)).toEqual([])
+    expect(await innerScrollers(page)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    await q.getByRole('button', { name: 'Done, check again' }).click()
+    await expect(q.getByRole('status')).toContainText('Done, check again')
+    const chat = `/projects/team-a/shop/tasks/${question.target.task}/chat`
+    expect(posts).toEqual([
+      [chat, { cmd: 'answer', prompt: 'Q8', option: 'A' }],
+      [chat, { cmd: 'done', prompt: 'Q8' }],
+    ])
     expect(problems).toEqual([])
   })
 

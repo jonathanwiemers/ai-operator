@@ -5,7 +5,7 @@
 import type { InboxItem, LooseIssues, MilestoneView, PromptView, ProposalView } from '../generated/views'
 import { opens, queueRows, type QueueRow } from '../looseIssues.ts'
 import { pausePrompt } from '../pauseCard.ts'
-import { promptOpen } from '../promptCard.ts'
+import { promptWaits } from '../promptCard.ts'
 import { whereItStands, type Need } from '../whereItStands.ts'
 
 // Block is one thing to answer; items are the keys of what it answers. question
@@ -84,7 +84,7 @@ export function needBlocks(items: InboxItem[], v: { milestone: MilestoneView | n
       // A problem that is an item of its own shows its questions itself.
       const own = problems.find((n) => promptsOf(m, n).includes(it.promptID!) && sorted.some((o) => (o.kind === 'pause' || o.kind === 'problem') && !o.queue && problemOf(o) === n))
       if (own) return [problemBlock(it, own)]
-      const prompt = m.prompts.find((p) => p.id === it.promptID && promptOpen(p))
+      const prompt = m.prompts.find((p) => p.id === it.promptID && promptWaits(p))
       return prompt ? [{ ...at, key: prompt.id, kind: 'prompt', prompt }] : link
     }
     const need = problemOf(it)

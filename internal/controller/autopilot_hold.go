@@ -356,6 +356,9 @@ func (a *autopilot) stateHash() string {
 	}
 	for _, it := range items {
 		fmt.Fprintf(&b, "%d %s !%d %s %t %t", it.IID, it.State, it.MergeRequestIID, it.RebasedFrom, it.StartAnyway, it.ReadyAt != nil)
+		if len(it.WaitsFor) > 0 {
+			fmt.Fprintf(&b, " waits %v", it.WaitsFor)
+		}
 		if h := it.Hold; h != nil {
 			fmt.Fprintf(&b, " hold %s %q", h.Kind, h.Reason)
 		}

@@ -36,7 +36,7 @@ func (r *AgentProjectReconciler) tellOwners(ctx context.Context, gl gitlab.API, 
 	n := promptNote{gl: gl, project: rec.spec.GitLab.Project, iid: ap.TrackingIssueIID}
 	var errs []error
 	for _, e := range slices.Clone(rec.st.Status.Problems) {
-		if !problem.Due(e, rec.now.Time) {
+		if !problem.Due(e, rec.now.Time) || e.HandedOverFor == aiv1.HandOverToDo { // they chose to do it
 			continue
 		}
 		if err := r.tellOwnersOf(ctx, n, project.Status.BotUserID, rec, e); err != nil {

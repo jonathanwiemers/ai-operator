@@ -29,6 +29,7 @@ import {
 import type { Facts } from '../generated/problem'
 import { exitsBeside, problemTitle, summaryFixes, type Fix } from '../problemSummary'
 import type { AnswerEvent } from '../problemThread'
+import { promptKey, promptWaits } from '../promptCard'
 import type { HoldView, MilestoneView } from '../types'
 import Badge from './Badge.vue'
 import CompanionChip from './CompanionChip.vue'
@@ -171,7 +172,7 @@ const exits = computed(() => (props.hold ? props.hold.exits : ap.value?.exits) |
 // asked: the pilot's question about this problem shows beside the card.
 const asked = computed(() =>
   (props.milestone.prompts ?? []).some(
-    (p) => p.kind === 'assessment' && (!p.state || p.state === 'open') && (p.issueIID ?? 0) === (props.hold?.iid ?? ap.value?.pauseIssue ?? 0),
+    (p) => p.kind === 'assessment' && promptWaits(p) && (p.issueIID ?? 0) === (props.hold?.iid ?? ap.value?.pauseIssue ?? 0),
   ),
 )
 const fixes = computed(() => summaryFixes(kind.value, summary.value, exits.value, asked.value))
@@ -383,7 +384,7 @@ const wrap = '[overflow-wrap:anywhere]'
     <ProblemProgress v-if="progress && !told" :progress="progress" />
     <ProblemSummary v-if="report" :report="report" />
 
-    <PromptCard v-if="prompt" :key="prompt.id" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
+    <PromptCard v-if="prompt" :key="promptKey(prompt)" :namespace="namespace" :name="name" :prompt="prompt" :facts="facts" :unanchored="unanchored" @answer="emit('answer', $event)" />
 
     <component :is="progress ? 'details' : 'div'" v-if="exits.length || fixes.length || (!prompt && shown.length)" class="flex min-w-0 flex-col gap-2" data-actions>
     <summary v-if="progress" class="min-h-11 cursor-pointer py-3 text-(--text-2) tablet:min-h-0 tablet:py-0">Step in yourself</summary>

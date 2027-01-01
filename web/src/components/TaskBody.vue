@@ -10,7 +10,7 @@ import { deferralTail } from '../gitlabLimit'
 import { useNow } from '../live'
 import { queueDone } from '../milestoneQueue'
 import { useRoute } from 'vue-router'
-import { promptOpen, taskPrompts } from '../promptCard'
+import { promptKey, promptOpen, taskPrompts } from '../promptCard'
 import { activityText, restartsText, runInProgress, stepAgeText, taskStatus, taskStep } from '../taskHealth'
 import { toneText } from '../badgeTone'
 import { pageHeaderUi } from '../pageHeader'
@@ -261,7 +261,7 @@ const actions = computed(() => [
       <section v-if="prompts.length" class="section">
         <component :is="sec" :class="h3">Questions from the agent</component>
         <div class="mb-3 grid gap-2.5">
-          <PromptCard v-for="p in prompts" :key="p.id" :namespace="namespace" :name="name" :prompt="p" />
+          <PromptCard v-for="p in prompts" :key="promptKey(p)" :namespace="namespace" :name="name" :prompt="p" />
         </div>
       </section>
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -703,7 +704,7 @@ func TestPilotChatPassesOnAnOwnersOwnWords(t *testing.T) {
 	}
 	want := aiv1.PilotAction{Tool: "instruct", IssueIID: 1, Owner: "alice", Text: "use the existing retry helper"}
 	if got := props[0]; got.Source != "chat/31" || got.Trigger != 1 || got.ChatMessageID != 31 || got.State == "" ||
-		len(got.Actions) != 1 || got.Actions[0] != want {
+		len(got.Actions) != 1 || !reflect.DeepEqual(got.Actions[0], want) {
 		t.Fatalf("proposal: %+v", got)
 	}
 }

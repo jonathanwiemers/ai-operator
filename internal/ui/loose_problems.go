@@ -51,9 +51,11 @@ func (s *Server) looseProblemThread(w http.ResponseWriter, r *http.Request) {
 		t.Pilot = pilot.Name
 	}
 	for _, v := range promptViews(queue, t.Pilot, p.Username, t.Permissions.Chat) {
-		if v.IssueIID == iid && v.State == aiv1.PromptOpen {
+		if v.IssueIID == iid && (v.State == aiv1.PromptOpen || v.ToDo && t.Prompt == nil) {
 			t.Prompt = &v
-			break
+			if !v.ToDo {
+				break
+			}
 		}
 	}
 	if db := s.spendStore(); db != nil {

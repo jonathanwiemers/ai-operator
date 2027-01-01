@@ -43,6 +43,9 @@ func waitsForOwner(spec aiv1.AgentProjectSpec, holder, coord *aiv1.AgentTask, ta
 	if p.AnswerLapsed {
 		return "its announced answer was not taken"
 	}
+	if p.Reopened > 0 {
+		return "an owner opened it again"
+	}
 	switch p.Source.Kind {
 	case aiv1.PromptNeedsInput:
 		return questionWaits(spec, holder, coord, p)
@@ -75,7 +78,7 @@ func waitsForOwner(spec aiv1.AgentProjectSpec, holder, coord *aiv1.AgentTask, ta
 		return "an owner answers it in words"
 	}
 	for _, a := range o.Actions {
-		if !slices.Contains(countedTools, a.Tool) || a.Owner != "" || a.Text != "" {
+		if !slices.Contains(countedTools, a.Tool) || ownersAnswer(a) || a.Owner != "" || a.Text != "" {
 			return actionName(a) + " is an owner's to choose"
 		}
 	}

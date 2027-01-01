@@ -11,6 +11,11 @@ export function planStartProjects(projects: readonly PlanProject[]): PlanProject
     .sort((a, b) => a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name))
 }
 
+// planReviewTo is a plan's page with its decision window open.
+export function planReviewTo(p: { namespace: string; name: string; plan: string }) {
+  return { name: 'plans' as const, params: p, query: { review: '1' } }
+}
+
 // PlanStartItem is a project the New plan picker offers. value is
 // "<namespace>/<name>", the ?project= form.
 export interface PlanStartItem {

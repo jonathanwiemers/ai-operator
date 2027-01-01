@@ -9,7 +9,8 @@ import { bodyTooLong, uploadAll, withAttachments, type PlanUploads } from '../at
 import { getGitLabStatus, getMilestones, getPlanChat, LoginRequiredError, postPlanChat } from '../client'
 import { connectURL } from '../connectGitLab'
 import { uploadPlanFile } from '../planUpload'
-import type { MilestoneRow, PlanDraftView } from '../generated/views'
+import type { MilestoneRow, PlanDraftView, PlanView } from '../generated/views'
+import { failedTurn } from '../planFailed'
 import type { Box } from '../map/drafts'
 import type { RefItemSource } from '../stream'
 import * as cs from '../chatState'
@@ -21,6 +22,7 @@ import Badge from './Badge.vue'
 import DeskChat from '../ui/DeskChat.vue'
 import ChatTurn from './ChatTurn.vue'
 import Composer, { type ComposerSend } from './Composer.vue'
+import PlanFailedTurn from './PlanFailedTurn.vue'
 
 // PlanChat is a plan's chat (TaskChat without commands): the newest 100
 // messages, polled every 5 s, and a composer with Interrupt while a turn runs.
@@ -33,6 +35,8 @@ const props = defineProps<{
   // The budget cap (PlanView.budgetUSD) and spend, for the "budget used" stop.
   spendUSD?: string
   budgetUSD?: string
+  // budgetLimitUSD is how far the budget can be raised (PlanView).
+  budgetLimitUSD?: string
   decisions?: PlanDecision[]
   // The plan's drafts, offered by the composer's % menu with the milestones.
   drafts?: PlanDraftView[]
@@ -46,6 +50,9 @@ const props = defineProps<{
   line?: string
   back?: string
 }>()
+// view: the plan after its budget was raised here; review: the answers of a
+// failed message wait in the decision window.
+const emit = defineEmits<{ view: [PlanView]; review: [] }>()
 
 // The project's milestones for the % menu, loaded once when the composer
 // first has the focus; a failed load leaves the drafts only.
@@ -73,6 +80,9 @@ const waiting = computed(() => {
   const pending = !!u && cs.agentTurnPending(u.kind, u.state, grouped.value.repliesByParent.has(u.id))
   return cs.planChatWaiting(pending, u?.state === 'delivered', props.phase)
 })
+const failed = computed(() =>
+  failedTurn(messages.value, { phase: props.phase, spendUSD: props.spendUSD, budgetUSD: props.budgetUSD, limitUSD: props.budgetLimitUSD }),
+)
 const blocked = computed(() => cs.planChatBlocked(props.phase, props.spendUSD, props.budgetUSD))
 
 const key = () => `${props.namespace}/${props.name}/${props.plan}`
@@ -191,6 +201,8 @@ onUnmounted(() => window.clearInterval(timer))
       </template>
       <template #bar>
         <p v-if="line" class="m-0 text-meta text-(--text-2)">{{ line }}</p>
+        <PlanFailedTurn v-if="failed && !waiting" :key="failed.message.id" :namespace="namespace" :name="name" :plan="plan" :failed="failed" :can-post="canPost"
+          @sent="load" @view="(v) => emit('view', v)" @review="emit('review')" />
         <div v-if="waiting" class="flex items-center" data-chat-status>
           <Badge tone="progress" dot pulse>{{ waiting.label }}</Badge>
         </div>

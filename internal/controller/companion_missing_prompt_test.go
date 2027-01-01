@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -59,7 +60,7 @@ func TestCompanionMissingPromptOnceForTheSet(t *testing.T) {
 	if got, want := optionLabels(p), "A:Do it by hand* B:Drop the issues C:Decide later"; got != want {
 		t.Fatalf("options:\n%s\nwant\n%s", got, want)
 	}
-	if a := p.Options[0].Actions; len(a) != 2 || a[1] != (aiv1.PilotAction{Tool: "skip", IssueIID: 4, Note: "done by hand"}) {
+	if a := p.Options[0].Actions; len(a) != 2 || !reflect.DeepEqual(a[1], aiv1.PilotAction{Tool: "skip", IssueIID: 4, Note: "done by hand"}) {
 		t.Fatalf("one skip per issue: %+v", a)
 	}
 	if !strings.Contains(trackingComments(e), "#4 Docs: needs `group/secrets`") {
@@ -171,10 +172,10 @@ func TestCompanionOwnerToolsAreNotTheModels(t *testing.T) {
 	st := e.task(specTaskName)
 	project := e.project()
 	a := aiv1.PilotAction{Tool: "dropIssue", IssueIID: 4}
-	if _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, true, false); err == nil || !strings.Contains(err.Error(), "only offered by the operator") {
+	if _, _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, true, false); err == nil || !strings.Contains(err.Error(), "only offered by the operator") {
 		t.Fatalf("%s from the model: %v", a.Tool, err)
 	}
-	if _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, false, true); err != nil {
+	if _, _, err := e.r.checkAction(e.ctx, e.gl, &project, project.Spec, st, nil, nil, &a, false, true); err != nil {
 		t.Fatalf("%s from the operator: %v", a.Tool, err)
 	}
 }

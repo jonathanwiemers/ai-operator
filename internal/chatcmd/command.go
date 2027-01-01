@@ -31,7 +31,8 @@ type Command struct {
 	// SHA is the head a merge is for.
 	SHA string `json:"sha,omitempty"`
 	// Prompt ("Q3") is the prompt an answer is for, with either the chosen
-	// Option ("A".."E") or the owner's free Text.
+	// Option ("A".."E") or the owner's free Text; or whose fix by hand is done
+	// (done) or given up for another answer (reopen).
 	Prompt string `json:"prompt,omitempty"`
 	Option string `json:"option,omitempty"`
 	Text   string `json:"text,omitempty"`
@@ -100,7 +101,7 @@ func Parse(body string) (Command, error) {
 	if c.SHA != "" && c.Cmd != "merge" {
 		return Command{}, fmt.Errorf("%s takes no sha", c.Cmd)
 	}
-	if (c.Prompt != "" || c.Option != "" || c.Text != "") && c.Cmd != "answer" && c.Cmd != "revisit" {
+	if (c.Prompt != "" || c.Option != "" || c.Text != "") && c.Cmd != "answer" && c.Cmd != "revisit" && c.Cmd != "done" && c.Cmd != "reopen" {
 		return Command{}, fmt.Errorf("%s takes no prompt, option or text", c.Cmd)
 	}
 	if c.Decision != "" && c.Cmd != "revisit" {
@@ -196,6 +197,10 @@ func Parse(body string) (Command, error) {
 	case "answer":
 		if err := c.parseAnswer(); err != nil {
 			return Command{}, err
+		}
+	case "done", "reopen":
+		if !promptRE.MatchString(c.Prompt) || c.Option != "" || c.Text != "" || c.noArgs() != nil {
+			return Command{}, fmt.Errorf("%s needs only a prompt Q<n>", c.Cmd)
 		}
 	case "budget":
 		if err := c.parseBudget(); err != nil {
@@ -345,10 +350,11 @@ func (c Command) ProposalOnly() bool {
 	}
 }
 
-// PromptCmd reports whether the command answers a prompt (answer); the
-// Coordinate task takes the milestone's.
+// PromptCmd reports whether the command answers a prompt (answer), or ends or
+// undoes the choice of a fix by hand (done, reopen); the Coordinate task takes
+// the milestone's.
 func (c Command) PromptCmd() bool {
-	return c.Cmd == "answer"
+	return c.Cmd == "answer" || c.Cmd == "done" || c.Cmd == "reopen"
 }
 
 // RevisitCmd reports whether the command revisits a decision of the

@@ -263,7 +263,7 @@ export function waitsFor(c: AnyCard, text: CardText): string {
 
 // asksFor is what a card needs from its owner, in a line below its title: not
 // the title again, which many a need has as its own.
-export const asksFor = (n: InboxItem, c: MapCard): string => plain(n.title && n.title !== c.title ? n.title : inboxReason(n))
+export const asksFor = (n: InboxItem, c: MapCard): string => plain(!n.toDo && n.title && n.title !== c.title ? n.title : inboxReason(n))
 
 // runOf is an agent's run at now: a command turns slow by the time alone,
 // between two messages.

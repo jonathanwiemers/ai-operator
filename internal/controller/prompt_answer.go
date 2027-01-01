@@ -133,7 +133,7 @@ func (r *AgentProjectReconciler) answerPrompt(ctx context.Context, project *aiv1
 		said()
 		if !o.DoesNothing() {
 			// A fix by hand: an owner's action on the problem, not "do nothing".
-			return fmt.Sprintf("%s answered: %s. Nothing runs: you fix it by hand, and the problem stays open until its cause is gone.", p.ID, label), true, nil
+			return fmt.Sprintf("%s answered: %s. Nothing runs: you do it by hand. It stays under *Needs you* in the Desk as a to-do until you choose *Done, check again* there, or the problem ends.", p.ID, label), true, nil
 		}
 		return fmt.Sprintf("%s answered: %s.", p.ID, label), true, nil
 	}

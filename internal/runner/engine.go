@@ -640,6 +640,11 @@ type turnReader struct {
 	// webIdx maps a web tool_use id to its index in webCalls.
 	webCalls []WebCall
 	webIdx   map[string]int
+	// answers are the inputs of the main thread's StructuredOutput calls
+	// without a result yet; accepted is the last one claude accepted since
+	// the last result line (see budgetAnswer).
+	answers  map[string]json.RawMessage
+	accepted json.RawMessage
 	// prompt (trimmed) and replayed are set for a stream-input call (see
 	// userTurn).
 	prompt   string
@@ -816,6 +821,12 @@ func (t *turnReader) countTools(line []byte, user bool) {
 		return
 	}
 	for _, b := range ev.Message.Content {
+		if in, ok := t.answers[b.ToolUseID]; ok && b.Type == "tool_result" {
+			delete(t.answers, b.ToolUseID)
+			if !b.IsError {
+				t.accepted = in
+			}
+		}
 		if b.Type == "tool_result" && b.IsError {
 			if i, ok := t.webIdx[b.ToolUseID]; ok {
 				t.webCalls[i].Failed = true
@@ -827,6 +838,12 @@ func (t *turnReader) countTools(line []byte, user bool) {
 				t.toolNames = map[string]string{}
 			}
 			t.toolNames[b.ID] = b.Name
+			if b.Name == structuredOutputTool && ev.ParentToolUseID == "" {
+				if t.answers == nil {
+					t.answers = map[string]json.RawMessage{}
+				}
+				t.answers[b.ID] = b.Input
+			}
 			if b.Name == "WebSearch" || b.Name == "WebFetch" {
 				t.addWebCall(b.ID, b.Name, b.Input, ev.ParentToolUseID != "")
 			}
@@ -1014,7 +1031,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 			if in != nil {
 				in.close() // the answer is in: the CLI may exit
 			}
-			if r, perr := parseResult(line); perr != nil {
+			if r, perr := parseTurnResult(line, tr); perr != nil {
 				tr.log.Info("skipping an unreadable result line", "error", perr.Error())
 			} else if last, usage = r, addUsage(usage, r.CallUsage); !r.IsError && r.Structured != nil {
 				answer = r
@@ -1069,7 +1086,7 @@ func runCLI(ctx context.Context, bin string, args []string, dir string, env []st
 	res.Usage = tr.usage
 	tr.addCallUsage(res)
 	if res.IsError {
-		return res, fmt.Errorf("%s reported an error: %s", filepath.Base(bin), tail(res.Text, 2000))
+		return res, resultError(bin, res)
 	}
 	return res, nil
 }

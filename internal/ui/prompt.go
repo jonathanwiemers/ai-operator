@@ -39,9 +39,12 @@ type PromptView struct {
 	ClosedReason aiv1.PromptClosedReason `json:"closedReason,omitempty"`
 	ClosedBy     aiv1.PauseResolver      `json:"closedBy,omitempty"`
 	ReplacedBy   string                  `json:"replacedBy,omitempty"`
-	// CanAnswer: the prompt is open and the user is one of its owners with
+	// CanAnswer: the prompt is open or a to-do and the user is one of its owners with
 	// the Desk chat (the operator checks again).
 	CanAnswer bool `json:"canAnswer"`
+	// ToDo: an owner chose an option with steps and has not done them yet.
+	// CanAnswer then means that the user may say it is done, or choose again.
+	ToDo bool `json:"toDo,omitempty"`
 	// Target is the task whose chat takes the answer command.
 	Target PromptTarget `json:"target"`
 }
@@ -65,7 +68,9 @@ type PromptOptionView struct {
 	Consequence string `json:"consequence,omitempty"`
 	// Steps are a fix done by hand (markdown): choosing the option runs
 	// nothing.
-	Steps       string   `json:"steps,omitempty"`
+	Steps string `json:"steps,omitempty"`
+	// Changes is the diff of the issue descriptions its actions replace.
+	Changes     string   `json:"changes,omitempty"`
 	Actions     []string `json:"actions"`
 	Tools       []string `json:"tools,omitempty"`
 	Recommended bool     `json:"recommended"`
@@ -85,17 +90,21 @@ type PromptAnswerView struct {
 	After string `json:"after,omitempty"`
 	// Outcome is the operator's markdown of what the chosen actions did.
 	Outcome string `json:"outcome,omitempty"`
+	// StepsDone is when the chosen fix by hand was over, StepsDoneBy the owner
+	// who said so; empty when the problem ended first.
+	StepsDone   *metav1.Time `json:"stepsDone,omitempty"`
+	StepsDoneBy string       `json:"stepsDoneBy,omitempty"`
 }
 
-// promptViews returns the prompts of holder, newest first: the open ones
-// and the newest maxClosedPrompts closed ones. Answers go to the task
+// promptViews returns the prompts of holder, newest first: the open ones,
+// the to-dos and the newest maxClosedPrompts closed ones. Answers go to the task
 // target (none: nobody can answer); user may answer when it is one of the
 // holder's owner subjects and chat allows it the Desk chat.
 func promptViews(holder *aiv1.AgentTask, target, user string, chat bool) []PromptView {
 	owner := chat && target != "" && slices.Contains(holder.Spec.OwnerSubjects, user)
 	views, closed := []PromptView{}, 0
 	for _, p := range slices.Backward(holder.Status.Prompts) {
-		if p.State.Closed() {
+		if p.State.Closed() && p.ToDo() == nil {
 			if closed++; closed > maxClosedPrompts {
 				continue
 			}
@@ -112,12 +121,12 @@ func promptView(p aiv1.Prompt, owner bool, target PromptTarget) PromptView {
 	}
 	v := PromptView{ID: p.ID, Kind: p.Source.Kind, Question: p.Question, Context: p.Context, Options: []PromptOptionView{},
 		AllowFreeText: p.AllowFreeText, State: state, IssueIID: p.Source.IssueIID, MRIID: p.Source.MRIID, Task: p.Source.Task,
-		PostedAt: p.PostedAt, ClosedAt: p.ClosedAt, ClosedReason: p.ClosedReason, ClosedBy: p.ClosedBy, ReplacedBy: p.ReplacedBy, CanAnswer: owner && !state.Closed(), Target: target}
+		PostedAt: p.PostedAt, ClosedAt: p.ClosedAt, ClosedReason: p.ClosedReason, ClosedBy: p.ClosedBy, ReplacedBy: p.ReplacedBy, CanAnswer: owner && (!state.Closed() || p.ToDo() != nil), ToDo: p.ToDo() != nil, Target: target}
 	if !state.Closed() && !p.AnswerLapsed {
 		v.AnswerAt = p.AnswerAt
 	}
 	for _, o := range p.Options {
-		ov := PromptOptionView{ID: o.ID, Label: o.Label, Detail: o.Detail, Consequence: o.Consequence, Steps: o.Steps, Actions: []string{}, Recommended: o.Recommended, FromAnswer: o.FromAnswer}
+		ov := PromptOptionView{ID: o.ID, Label: o.Label, Detail: o.Detail, Consequence: o.Consequence, Steps: o.Steps, Changes: o.Changes, Actions: []string{}, Recommended: o.Recommended, FromAnswer: o.FromAnswer}
 		for _, a := range o.Actions {
 			ov.Actions = append(ov.Actions, actionText(a))
 			ov.Tools = append(ov.Tools, a.Tool)
@@ -136,6 +145,9 @@ func promptView(p aiv1.Prompt, owner bool, target PromptTarget) PromptView {
 	})
 	if a := p.Answer; a != nil {
 		v.Answer = &PromptAnswerView{OptionID: a.OptionID, Text: a.Text, By: a.By, At: a.At, Via: a.Via, After: durationJSON(a.After), Outcome: a.Outcome}
+		if d := a.StepsDone; d != nil {
+			v.Answer.StepsDone, v.Answer.StepsDoneBy = &d.At, d.By
+		}
 	}
 	return v
 }
@@ -191,7 +203,15 @@ func actionText(a aiv1.PilotAction) string {
 	case "revisit":
 		return fmt.Sprintf("revisit %s, asking for: %s", a.Decision, a.Note)
 	case "openIssue":
-		return fmt.Sprintf("openIssue %q, not handed to the agent", a.Title)
+		s := fmt.Sprintf("openIssue %q, not handed to the agent", a.Title)
+		for _, iid := range a.Blocks {
+			s += fmt.Sprintf("; #%d starts only once it is closed", iid)
+		}
+		return s
+	case "editIssue":
+		return fmt.Sprintf("editIssue #%d: a new description replaces its text", a.IssueIID)
+	case "waitFor":
+		return fmt.Sprintf("waitFor #%d: it starts only once #%d is closed", a.IssueIID, a.On)
 	case "fixFlaky":
 		return fmt.Sprintf("fixFlaky #%d: the flaky issue goes to the agent in this milestone", a.IssueIID)
 	case "retryPipeline":

@@ -7,7 +7,7 @@ import { answerHost } from '../answerHost'
 import PromptCard from '../components/PromptCard.vue'
 import { getTask } from '../client'
 import { useResource } from '../live'
-import { promptOpen } from '../promptCard'
+import { promptKey, promptOpen } from '../promptCard'
 
 const props = defineProps<{ namespace: string; name: string; task: string; promptID?: string; skip: string[] }>()
 const { data, error, notFound } = useResource(
@@ -26,7 +26,7 @@ onUnmounted(() => host?.asks(card, false))
 </script>
 
 <template>
-  <PromptCard v-for="p in prompts" :key="`${p.id}@${p.postedAt}`" :namespace="namespace" :name="name" :prompt="p" unanchored />
+  <PromptCard v-for="p in prompts" :key="promptKey(p)" :namespace="namespace" :name="name" :prompt="p" unanchored />
   <p v-if="error" class="m-0 text-(--tone-danger-fg)" role="alert">The question could not be loaded: {{ error }}</p>
   <p v-else-if="promptID && !prompts.length" class="m-0 text-(--text-2)">{{ data || notFound ? 'This question is closed.' : 'Loading…' }}</p>
 </template>

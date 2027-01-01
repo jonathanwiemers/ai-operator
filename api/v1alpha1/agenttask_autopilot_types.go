@@ -679,6 +679,13 @@ type AutopilotItem struct {
 	// +optional
 	StartAnyway bool `json:"startAnyway,omitempty"`
 
+	// WaitsFor are the issues an owner made this pending one wait for
+	// (waitFor), until each is closed: in the queue or any other of the
+	// project. An owner's startAnyway ends them.
+	// +kubebuilder:validation:MaxItems=10
+	// +optional
+	WaitsFor []int64 `json:"waitsFor,omitempty"`
+
 	// Budget is the issue's budget (its implement task's spec.budgetUSD,
 	// else the project's budget.perIssueUSD) and its spend, refreshed every
 	// poll while the issue has one; warnedAt is unused.

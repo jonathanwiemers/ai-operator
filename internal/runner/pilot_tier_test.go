@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ func TestPilotSetTierIsInTheSchemaAndMapped(t *testing.T) {
 		t.Fatalf("the schema has setTier and its profile: %+v", s.Properties)
 	}
 	got := pilotActions([]ProposalAction{{Tool: "setTier", Issue: 12, Profile: "deep"}})
-	if len(got) != 1 || got[0] != (aiv1.PilotAction{Tool: "setTier", IssueIID: 12, Profile: "deep"}) {
+	if len(got) != 1 || !reflect.DeepEqual(got[0], aiv1.PilotAction{Tool: "setTier", IssueIID: 12, Profile: "deep"}) {
 		t.Fatalf("profile is mapped: %+v", got)
 	}
 	for _, want := range []string{"- setTier, issue N, profile P: ", "only one tier up", "once per issue, after a try that did not\n  help", "no label changes\nbut setTier"} {

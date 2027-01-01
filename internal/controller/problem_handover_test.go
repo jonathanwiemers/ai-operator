@@ -284,12 +284,26 @@ func TestFixByHandIsNotDoNothing(t *testing.T) {
 	q.State, q.Answer = aiv1.PromptAnswered, &aiv1.PromptAnswer{OptionID: "C", By: "ada", At: *before(0)}
 	rec.st.Status.Prompts = []aiv1.Prompt{q}
 	rec.st.Status.Problems = rec.next()
-	if e := rec.st.Status.Problems[0]; e.LeftByOwner || e.HandedOverAt != nil || e.OwnerActedAt == nil {
-		t.Fatalf("an owner acted, and it is not left: %+v", e)
+	if e := rec.st.Status.Problems[0]; e.LeftByOwner || e.HandedOverFor != aiv1.HandOverToDo || e.OwnerActedAt == nil {
+		t.Fatalf("an owner does it, and it is not left: %+v", e)
 	}
+	at := rec.st.Status.Problems[0].HandedOverAt
 	rec.now = metav1.NewTime(rec.now.Add(3 * time.Hour))
-	if e := rec.next()[0]; e.HandedOverFor != aiv1.HandOverNoProgress {
-		t.Fatalf("handed over again when nothing moves: %+v", e)
+	if e := rec.next()[0]; e.HandedOverFor != aiv1.HandOverToDo || !e.HandedOverAt.Equal(at) {
+		t.Fatalf("not asked again because nothing moves: %+v", e)
+	}
+	// A new cause asks the owners also while they work on it.
+	news := *rec.next()[0].DeepCopy()
+	failAssessment(rec, before(-time.Hour))
+	rec.pilot.Spec.Source.PilotEvents[0].Key = "stuck/1/sha~3"
+	if why := rec.handOver(news); why != aiv1.HandOverPilotUnavailable {
+		t.Fatalf("a failed assessment since: %q", why)
+	}
+	rec.pilot.Status.Run = aiv1.RunStatus{}
+	// Once it is over, the usual reasons count again.
+	rec.st.Status.Prompts[0].Answer.StepsDone = &aiv1.PromptStepsDone{At: rec.now}
+	if e := rec.next()[0]; e.HandedOverFor == aiv1.HandOverToDo {
+		t.Fatalf("the to-do is over: %+v", e)
 	}
 }
 

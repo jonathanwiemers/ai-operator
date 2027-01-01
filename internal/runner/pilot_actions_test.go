@@ -237,7 +237,7 @@ func TestPilotRecordsRestartRun(t *testing.T) {
 
 // pilotToolsCopy matches internal/controller.pilotTools. Keep in sync when
 // either side gains or drops a tool (cross-package import is avoided).
-var pilotToolsCopy = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"}
+var pilotToolsCopy = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier", "editIssue", "waitFor"}
 
 // The action schema's tool enum and the operator's pilotTools stay the same
 // set, so a proposal the runner accepts is one the controller can run.
@@ -278,6 +278,7 @@ func TestPilotRecordsTheWaysOutOfAStuckPause(t *testing.T) {
 	e.step(t)
 	sp := e.engine.calls[0].SystemPrompt
 	for _, want := range []string{"- unskip, issue N: ", "- startAnyway, issue N: ", "- markDone, issue N, with a note (the reason): ",
+		"- editIssue, issue N, with spec and version: ", "- waitFor, issue N, with on: ", "editIssue and waitFor always wait for an owner's answer",
 		"unskip, startAnyway and markDone always wait for an owner's answer"} {
 		if !strings.Contains(sp, want) {
 			t.Errorf("the pilot is told %q:\n%s", want, sp)

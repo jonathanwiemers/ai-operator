@@ -11,13 +11,17 @@ import {
   answerAtText,
   canAnswerText,
   closedOptions,
+  diffBlock,
   promptAnchor,
   promptOpen,
   promptOptions,
   promptStatus,
+  promptWaits,
+  readFirst,
   readOnlyText,
   recommendedOption,
   retryWarning,
+  shortDiff,
   shortStatus,
   textBox,
   thenText,
@@ -31,6 +35,7 @@ import Truncated from '../ui/Truncated.vue'
 import { announce } from '../ui/useAnnounce'
 import Badge from './Badge.vue'
 import Markdown from './Markdown.vue'
+import PromptToDo from './PromptToDo.vue'
 import RelTime from './RelTime.vue'
 
 // PromptCard is one question to the owners (docs/contributing/web-ui.md, "Prompt card").
@@ -44,8 +49,13 @@ import RelTime from './RelTime.vue'
 // it went through. A closed card shows only the chosen option with its
 // actions, the outcome and who closed it why; the other options fold.
 //
+// An option with steps is work for the owner, as its choice runs nothing: a
+// label, the badge "By hand", the steps and a neutral button, never the primary
+// one. Chosen, the card stays as their to-do with the steps (PromptToDo). An
+// option that changes an issue's description shows the diff, open when short.
+//
 // compact (compact pause cards): the question on one line, the recommended
-// option as a button, the take time when the operator will answer, and
+// option as a button (a link to the full card when its owner must read it first: readFirst), the take time when the operator will answer, and
 // "more…" to the full card (`to`).
 //
 // The question, context, options and answers are untrusted: text, or
@@ -81,6 +91,8 @@ const withText = computed(() => canAnswerText(props.prompt))
 const box = computed(() => textBox(props.prompt))
 const then = computed(() => thenText(props.prompt))
 const clickable = computed(() => open.value && props.prompt.canAnswer)
+// waits: the question or the to-do is an owner's.
+const waits = computed(() => promptWaits(props.prompt))
 
 // answer: the answer on its way and how it went (the problem thread shows
 // it as the owner's message, Decision 8).
@@ -96,7 +108,7 @@ const { sending, error, sent, answer, label: picked, busy, send } = usePromptAns
 const settling = computed(() => !!sending.value || (!!sent.value && answer.value.state !== 'failed'))
 if (host) {
   const card = Symbol(props.prompt.id)
-  watch(() => clickable.value && !settling.value, (can) => host.asks(card, can), { immediate: true })
+  watch(() => waits.value && props.prompt.canAnswer && !(open.value && settling.value), (can) => host.asks(card, can), { immediate: true })
   onUnmounted(() => host.asks(card, false))
 }
 const settled = computed(() => !sending.value && answer.value.state === 'answered')
@@ -200,7 +212,7 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
     :data-prompt="prompt.id"
     class="card flex min-w-0 scroll-mt-3 flex-col border-l-3 [&>p]:m-0"
     :class="[
-      open ? 'border-l-(--tone-warning-fg)' : 'border-l-(--border-strong)',
+      waits ? 'border-l-(--tone-warning-fg)' : 'border-l-(--border-strong)',
       compact ? 'gap-1.5 px-3.5 py-2.5' : 'gap-2 px-3.5 py-3',
     ]"
   >
@@ -215,8 +227,9 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
         <span v-if="open && settling" ref="statusLine" role="status" tabindex="-1" class="min-w-0 flex-1 truncate text-(--text-2) focus:outline-none" :class="small">
           ✓ {{ picked }} · {{ settled ? 'sent' : 'sending…' }}
         </span>
+        <RouterLink v-else-if="clickable && recommended && readFirst(recommended) && to" :to="to" class="min-w-0 flex-1 truncate" :class="small">{{ readFirst(recommended) }}</RouterLink>
         <UButton
-          v-else-if="clickable && recommended"
+          v-else-if="clickable && recommended && !readFirst(recommended)"
           color="primary"
           class="max-w-full min-w-0"
           :ui="{ label: 'truncate' }"
@@ -274,8 +287,12 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
       <template v-else-if="open">
         <ul class="m-0 grid list-none gap-2 p-0">
           <li v-for="o in options" :key="o.id" class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+            <template v-if="o.steps">
+              <span class="min-w-0 max-w-full font-[650] wrap-anywhere">{{ o.label }}</span>
+              <Badge tone="neutral">By hand</Badge>
+            </template>
             <UButton
-              v-if="clickable"
+              v-else-if="clickable"
               :color="o.recommended && inRow !== 'neutral' ? 'primary' : 'neutral'"
               :variant="o.recommended && inRow !== 'neutral' ? 'solid' : 'outline'"
               class="max-w-full text-left font-[550] wrap-anywhere"
@@ -293,13 +310,29 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
               {{ retryWarning(o, facts) }}
             </p>
             <Markdown v-if="o.detail" class="basis-full text-meta text-(--text-2) wrap-anywhere" :text="o.detail" />
-            <div v-if="o.steps" class="basis-full text-meta text-(--text-2) wrap-anywhere" data-steps>
-              <p class="m-0 font-medium">By hand:</p>
-              <Markdown :text="o.steps" />
-            </div>
+            <template v-if="o.steps">
+              <div class="basis-full text-meta text-(--text-2) wrap-anywhere" data-steps>
+                <Markdown :text="o.steps" />
+              </div>
+              <p class="m-0 basis-full text-meta text-(--text-2)">Choosing this runs nothing. The steps stay here as your to-do until you say that they are done.</p>
+              <UButton
+                v-if="clickable"
+                color="neutral"
+                variant="outline"
+                class="min-h-11 tablet:min-h-0"
+                data-prompt-option
+                label="I'll do this myself"
+                :aria-label="`I'll do this myself: ${o.label}`"
+                @click="pick(o)"
+              />
+            </template>
             <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>
+            <details v-if="o.changes" :open="shortDiff(o.changes)" class="min-w-0 basis-full text-meta" data-changes>
+              <summary class="min-h-11 cursor-pointer py-3 text-(--text-2) tablet:min-h-0 tablet:py-0">What changes in the text</summary>
+              <Markdown class="[&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere" :text="diffBlock(o.changes)" />
+            </details>
           </li>
         </ul>
 
@@ -330,23 +363,30 @@ const err = 'm-0 text-meta text-(--tone-danger-fg)'
       <template v-else>
         <ul v-if="closed.shown.length" class="m-0 grid list-none gap-2 p-0">
           <li v-for="o in closed.shown" :key="o.id" class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-            <span class="max-w-full rounded-(--radius-sm) border border-(--tone-success-fg) px-2.5 py-1.5 font-[650] wrap-anywhere">
+            <span v-if="prompt.toDo" class="max-w-full font-[650] wrap-anywhere">{{ o.label }}</span>
+            <span v-else class="max-w-full rounded-(--radius-sm) border border-(--tone-success-fg) px-2.5 py-1.5 font-[650] wrap-anywhere">
               <span aria-label="chosen">✓ </span>{{ o.label }}
             </span>
             <div v-if="o.steps" class="basis-full text-meta text-(--text-2) wrap-anywhere" data-steps>
-              <p class="m-0 font-medium">By hand:</p>
+              <p v-if="!prompt.toDo" class="m-0 font-medium">By hand:</p>
               <Markdown :text="o.steps" />
             </div>
             <p v-for="(a, i) in o.actions" :key="i" class="m-0 basis-full text-meta text-(--text-3) wrap-anywhere">
               → {{ a }}
             </p>
+            <details v-if="o.changes" class="min-w-0 basis-full text-meta" data-changes>
+              <summary class="min-h-11 cursor-pointer py-3 text-(--text-2) tablet:min-h-0 tablet:py-0">What changes in the text</summary>
+              <Markdown class="[&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere" :text="diffBlock(o.changes)" />
+            </details>
           </li>
         </ul>
+        <PromptToDo v-if="prompt.toDo && prompt.canAnswer" :namespace="namespace" :name="name" :prompt="prompt" :in-row="inRow" />
+        <p v-else-if="readOnly" class="text-(--text-3)">{{ readOnly }}</p>
         <Markdown v-if="prompt.answer?.text && prompt.state === 'answered'" :class="small" :text="prompt.answer.text" />
         <Markdown v-if="prompt.answer?.outcome" :class="small" :text="prompt.answer.outcome" />
       </template>
 
-      <p :class="[small, open && 'text-(--text-2)']">
+      <p :class="[small, waits && 'text-(--text-2)']">
         <template v-if="replacedTo">
           Replaced by <RouterLink :to="replacedTo">{{ status.replacedBy }}</RouterLink>
         </template>

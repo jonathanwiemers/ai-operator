@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"testing"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -47,7 +48,7 @@ func TestMainHealthOptions(t *testing.T) {
 						"instruct":      {Tool: "instruct", IssueIID: 12, Kind: "ci-fix", Note: a.Evidence},
 						"retryPipeline": {Tool: "retryPipeline", PipelineID: 900},
 						"pause":         {Tool: "pause"},
-					}[x.Tool]; x != want {
+					}[x.Tool]; !reflect.DeepEqual(x, want) {
 						t.Fatalf("action of %q: %+v", o.Label, x)
 					}
 				}

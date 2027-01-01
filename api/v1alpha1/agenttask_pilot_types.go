@@ -34,11 +34,13 @@ const MaxAutopilotItemDecisions = 20
 type PilotAction struct {
 	// Tool: retry, reReview, instruct, openIssue, fixFlaky, retryPipeline,
 	// retryJobs, rebase, mergeBase, skip, unskip, startAnyway, markDone, pause, resume,
-	// revisit, setRule, forgetRule, editSpec or setTier; the owner-only
+	// revisit, setRule, forgetRule, editSpec, setTier, editIssue or waitFor;
+	// the owner-only
 	// raiseBudget and endMilestone (budget prompts) and dropIssue
 	// (companionMissing prompts) come only in options the operator builds,
-	// never from the model. unskip, startAnyway and
-	// markDone run only on an owner's answer; the pilot runs setTier on its own
+	// never from the model. unskip, startAnyway,
+	// markDone, editIssue and waitFor run only on an owner's answer, and so
+	// does an openIssue with Blocks; the pilot runs setTier on its own
 	// once per issue.
 	// The removed addRepo of older companionMissing prompts is refused.
 	Tool string `json:"tool"`
@@ -73,9 +75,23 @@ type PilotAction struct {
 	Rule string `json:"rule,omitempty"`
 	// Spec is the full new spec text of an editSpec, which replaces the
 	// milestone description except its command lines (markers, owners,
-	// rules). Untrusted until an owner accepts its diff.
+	// rules), or the full new description of an editIssue, which keeps the
+	// issue's lines of the operator. Untrusted until an owner accepts its
+	// diff.
 	// +optional
 	Spec string `json:"spec,omitempty"`
+	// Version is the DescriptionVersion of the description an editIssue was
+	// made from; on any other one it is refused.
+	// +kubebuilder:validation:MaxLength=40
+	// +optional
+	Version string `json:"version,omitempty"`
+	// On is the issue that IssueIID waits for until it is closed (waitFor).
+	// +optional
+	On int64 `json:"on,omitempty"`
+	// Blocks are the pending issues that wait for the one an openIssue opens.
+	// +kubebuilder:validation:MaxItems=10
+	// +optional
+	Blocks []int64 `json:"blocks,omitempty"`
 	// PipelineID is the red default-branch pipeline whose failed jobs
 	// retryPipeline retries.
 	// +optional

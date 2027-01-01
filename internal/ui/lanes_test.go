@@ -93,4 +93,9 @@ func TestMilestoneViewLanes(t *testing.T) {
 	if _, _, waiting = lanesOf(v); waiting[2] != nil {
 		t.Errorf("started anyway, the skipped one is met: waiting for %v", waiting[2])
 	}
+	st.Status.Autopilot.Items[2].WaitsFor = []int64{20}
+	v = milestoneView(p, []aiv1.AgentTask{st}, &st, nil, time.Now())
+	if _, _, waiting = lanesOf(v); !slices.Equal(waiting[2], []int64{20}) {
+		t.Errorf("an owner made it wait for an issue outside the milestone: waiting for %v", waiting[2])
+	}
 }

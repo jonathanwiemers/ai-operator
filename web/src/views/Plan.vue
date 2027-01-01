@@ -47,6 +47,13 @@ const pane = computed(() => planPaneTab(tab.value))
 const paneClass = (id: PlanPaneTab) => ({ 'max-tablet:hidden': tab.value !== id, 'tablet:hidden': pane.value !== id })
 const owner = computed(() => !!view.value?.permissions.steer)
 const wizard = ref(false)
+// A link may ask for the decision window (planReviewTo).
+watch(owner, async (is) => {
+  if (!is || route.query.review === undefined) return
+  const { review: _, ...query } = route.query
+  await router.replace({ query })
+  wizard.value = true
+}, { flush: 'post' })
 // How the chat and the drafts show upload links; loaded once per project.
 const uploads = ref<PlanUploads>()
 async function loadUploads() {
@@ -166,8 +173,8 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
       <SwipeTabs :tabs="planTabs" :active="tab" :to="tabTo" :disabled="wide">
         <div class="grid gap-4 tablet:grid-cols-2">
           <PlanChat :class="{ 'max-tablet:hidden': tab !== 'chat' }" :namespace="namespace" :name="name" :plan="plan"
-            :can-post="owner" :phase="view.phase" :spend-u-s-d="view.spendUSD" :budget-u-s-d="view.budgetUSD" :decisions="view.decisions ?? []"
-            :drafts="view.drafts" :uploads="uploads" />
+            :can-post="owner" :phase="view.phase" :spend-u-s-d="view.spendUSD" :budget-u-s-d="view.budgetUSD" :budget-limit-u-s-d="view.budgetLimitUSD" :decisions="view.decisions ?? []"
+            :drafts="view.drafts" :uploads="uploads" @view="(v) => (view = v)" @review="wizard = true" />
           <div class="flex min-w-0 flex-col" :class="{ 'max-tablet:hidden': tab === 'chat' }">
             <RouteTabs class="mb-3 w-fit max-tablet:hidden" :tabs="planPaneTabs" :active="pane" :to="tabTo" label="Plan pane"
               :badges="{ decisions: view.decisionsPending }" />

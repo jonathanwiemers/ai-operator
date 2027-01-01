@@ -475,6 +475,24 @@ func waitsForItem(it, dep *aiv1.AutopilotItem) bool {
 	return dep != nil && dep.State != aiv1.AutopilotItemMerged && (dep.State != aiv1.AutopilotItemSkipped || !it.StartAnyway)
 }
 
+// openWaits are the issues that the pending item it still waits for: those of
+// its planned dependencies deps, then those an owner chose, which may be outside
+// the queue. item is an item of the queue, nil for another issue.
+func openWaits(it *aiv1.AutopilotItem, deps []int64, item func(iid int64) *aiv1.AutopilotItem) []int64 {
+	var out []int64
+	for _, d := range deps {
+		if waitsForItem(it, item(d)) {
+			out = append(out, d)
+		}
+	}
+	for _, d := range it.WaitsFor {
+		if dep := item(d); (dep == nil || dep.State != aiv1.AutopilotItemMerged) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // queueLane is the lane of the item it of the autopilot ap.
 func queueLane(ap *aiv1.AutopilotStatus, it *aiv1.AutopilotItem) string {
 	switch {
@@ -736,10 +754,8 @@ func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1
 			q := QueueItem{IID: it.IID, Title: titles[it.IID], State: it.State, MergeRequestIID: it.MergeRequestIID, MergeRequestURL: it.MergeRequestURL, Task: byIssue[it.IID],
 				Lane: queueLane(ap, it), Wave: waves[it.IID], Hold: it.Hold, ReadyAt: it.ReadyAt, Work: works.issue(it.IID), Deferral: deferred[it.IID]}
 			q.CIGreenSinceHold = it.State == aiv1.AutopilotItemActive && ciGreenSinceHold(issueTask(tasks, it.IID), it.Hold)
-			for _, d := range deps[it.IID] {
-				if q.Lane == "waiting" && waitsForItem(it, items[d]) {
-					q.WaitingFor = append(q.WaitingFor, d)
-				}
+			if q.Lane == "waiting" {
+				q.WaitingFor = openWaits(it, deps[it.IID], func(d int64) *aiv1.AutopilotItem { return items[d] })
 			}
 			if q.Lane == "running" {
 				a.Running++

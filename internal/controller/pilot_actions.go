@@ -31,7 +31,7 @@ import (
 
 // pilotTools are the tools the pilot may propose; merging, closing and
 // pushing are none of them.
-var pilotTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier"}
+var pilotTools = []string{"retry", "reReview", "instruct", "openIssue", "fixFlaky", "retryPipeline", "retryJobs", "rebase", "mergeBase", "restartRun", "skip", "unskip", "startAnyway", "markDone", "pause", "resume", "revisit", "setRule", "forgetRule", "editSpec", "setTier", "editIssue", "waitFor"}
 
 // ownerTools are the operator's own options of budget and companionMissing
 // prompts: an owner chooses them, the model never proposes them (checkAction).
@@ -40,13 +40,19 @@ var ownerTools = []string{"raiseBudget", "endMilestone", "dropIssue"}
 // answerTools are ways out of a stuck pause the pilot only ever proposes:
 // they run on an owner's answer, never on its own (runAccepted), and are
 // not counted (countedTools).
-var answerTools = []string{"unskip", "startAnyway", "markDone"}
+var answerTools = []string{"unskip", "startAnyway", "markDone", "editIssue", "waitFor"}
+
+// ownersAnswer reports whether a runs only on an owner's answer: one of the
+// answerTools, or an issue that others wait for.
+func ownersAnswer(a aiv1.PilotAction) bool {
+	return slices.Contains(answerTools, a.Tool) || len(a.Blocks) > 0
+}
 
 // chatTools run when asked for in a problem chat; the rest (spec, rules, decisions, ways out) need an Accept.
 var chatTools = append(slices.Clone(countedTools), "skip", "pause")
 
 // queueTools go through the tracking issue's commands.
-var queueTools = []string{"rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone"}
+var queueTools = []string{"rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "waitFor", "pause", "resume", "revisit", "endMilestone"}
 
 // proposalTTL is how long a proposal can be accepted.
 const proposalTTL = 24 * time.Hour
@@ -164,7 +170,10 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 		var valid []aiv1.PilotAction
 		p.Actions = forgetFirst(p.Actions)
 		for j := range p.Actions {
-			note, err := r.checkAction(ctx, gl, project, spec, st, tasks, opened, &p.Actions[j], fromRun, false)
+			note, diff, err := r.checkAction(ctx, gl, project, spec, st, tasks, opened, &p.Actions[j], fromRun, false)
+			if diff != "" {
+				note += ", as this diff shows:" + showDiff(diff)
+			}
 			if err == nil {
 				valid = append(valid, p.Actions[j])
 				if p.Actions[j].Tool == "openIssue" {
@@ -235,7 +244,7 @@ func chatAccepted(st, coord *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, p 
 		return "", "the message is not about the proposal's issue"
 	case len(p.Actions) == 0 || len(p.Options) > 0 || slices.ContainsFunc(p.Actions, func(a aiv1.PilotAction) bool {
 		// Words in an owner's name run only as ownWords.
-		return a.IssueIID != 0 && a.IssueIID != p.Trigger || !slices.Contains(chatTools, a.Tool) || a.Owner != "" || a.Text != ""
+		return a.IssueIID != 0 && a.IssueIID != p.Trigger || !slices.Contains(chatTools, a.Tool) || ownersAnswer(a) || a.Owner != "" || a.Text != ""
 	}):
 		return "", "an action is on another issue or needs an owner's Accept"
 	case aiv1.PilotState(st, tasks, p.Actions) != p.State:
@@ -340,18 +349,18 @@ func (r *AgentProjectReconciler) optionsPrompt(ctx context.Context, gl gitlab.AP
 // made (fromModel) loses an owner's words: only the operator passes them
 // on. byOwner: only an owner's choice runs it (an option that is not
 // recommended), so a flaky issue needs one failure, not two. It returns the
-// action's line for a comment.
+// action's line for a comment and the diff of an edit.
 func (r *AgentProjectReconciler) checkAction(ctx context.Context, gl gitlab.API, project *aiv1.AgentProject, spec aiv1.AgentProjectSpec,
-	st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, opened []string, a *aiv1.PilotAction, fromModel, byOwner bool) (string, error) {
+	st *aiv1.AgentTask, tasks map[int64]*aiv1.AgentTask, opened []string, a *aiv1.PilotAction, fromModel, byOwner bool) (line, diff string, err error) {
 	if fromModel {
 		a.Owner, a.Text = "", ""
 		if slices.Contains(ownerTools, a.Tool) {
 			err := fmt.Errorf("`%s` is only offered by the operator, in its own prompts", a.Tool)
-			return describeAction(*a, err), err
+			return describeAction(*a, err), "", err
 		}
 	}
 	*a = withRuleText(*a, st)
-	err := validAction(*a, st, tasks, opened)
+	err = validAction(*a, st, tasks, opened)
 	if err == nil {
 		err = validRetry(*a, tasks, r.gitLabLimitOf(project))
 	}
@@ -364,15 +373,18 @@ func (r *AgentProjectReconciler) checkAction(ctx context.Context, gl gitlab.API,
 	if err == nil && a.Tool == "retryPipeline" {
 		err = checkRetryPipeline(project.Status.MainHealth, a.PipelineID)
 	}
-	diff := ""
-	if err == nil && a.Tool == "editSpec" {
+	if err == nil && a.Tool == "waitFor" {
+		err = r.checkWaitedFor(ctx, gl, spec, st, a.On)
+	}
+	switch {
+	case err == nil && a.Tool == "editSpec":
 		_, diff, err = specEdit(ctx, gl, spec, st, *a)
+	case err == nil && a.Tool == "editIssue":
+		if err = checkOpenIssue(ctx, gl, spec, st, a.IssueIID); err == nil {
+			_, diff, err = readIssueEdit(ctx, gl, spec, *a)
+		}
 	}
-	note := describeAction(*a, err)
-	if err == nil && diff != "" {
-		note += ", as this diff shows:" + showDiff(diff)
-	}
-	return note, err
+	return describeAction(*a, err), diff, err
 }
 
 // patchProposals changes the pilot status of a Coordinate task, failing
@@ -466,7 +478,15 @@ func (r *AgentProjectReconciler) applyPilotChatCommands(ctx context.Context, gl 
 		}
 		if cmd.PromptCmd() {
 			logger.Info("applying chat command", "id", m.ID, "cmd", cmd.Cmd, "author", m.Author, "prompt", cmd.Prompt)
-			reply, _, err := r.answerPrompt(ctx, project, spec, st, coord, who, m.ID, cmd, "desk")
+			var reply string
+			switch cmd.Cmd {
+			case "done":
+				reply, err = r.stepsDone(ctx, st, coord, who, cmd.Prompt)
+			case "reopen":
+				reply, err = r.reopenPrompt(ctx, st, who, cmd.Prompt)
+			default:
+				reply, _, err = r.answerPrompt(ctx, project, spec, st, coord, who, m.ID, cmd, "desk")
+			}
 			if err != nil {
 				return err
 			}
@@ -756,13 +776,15 @@ func (r *AgentProjectReconciler) checkAccepted(ctx context.Context, gl gitlab.AP
 		case "rebase":
 			// Refused before it runs, so its try is refunded.
 			err = checkRebaseRemedy(ctx, gl, spec, st, tasks[a.IssueIID], a.IssueIID)
+		case "waitFor":
+			err = r.checkWaitedFor(ctx, gl, spec, st, a.On)
 		}
 		switch {
 		case err != nil:
 			return err
 		case by == "" && a.Tool == "editSpec":
 			return errors.New("a spec edit needs an owner's yes")
-		case by == "" && (slices.Contains(ownerTools, a.Tool) || slices.Contains(answerTools, a.Tool)):
+		case by == "" && (slices.Contains(ownerTools, a.Tool) || ownersAnswer(a)):
 			return fmt.Errorf("`%s` needs an owner's answer", a.Tool)
 		case by == "" && spec.Pilot.AutonomyOf(coord) != aiv1.PilotManaged:
 			return errors.New("the pilot proposes now (`/pilot stop` or `pilot.autonomy`)")
@@ -772,7 +794,7 @@ func (r *AgentProjectReconciler) checkAccepted(ctx context.Context, gl gitlab.AP
 			return checkOwnTier(ctx, gl, spec, a)
 		case a.Tool == "openIssue":
 			*opened = append(*opened, titleKey(a.Title))
-		case a.Tool == "unskip" || a.Tool == "markDone" || queueIssue(st, a):
+		case a.Tool == "unskip" || a.Tool == "markDone" || a.Tool == "editIssue" || queueIssue(st, a):
 			return checkOpenIssue(ctx, gl, spec, st, a.IssueIID)
 		}
 		return nil
@@ -853,7 +875,7 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 		}
 		_, err := gl.RetryPipeline(ctx, spec.GitLab.Project, a.PipelineID)
 		return "", err
-	case "rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "pause", "resume", "revisit", "endMilestone":
+	case "rebase", "mergeBase", "retryJobs", "skip", "unskip", "startAnyway", "waitFor", "pause", "resume", "revisit", "endMilestone":
 		return "", r.queueCommand(ctx, st, aiv1.PilotCommand{Action: a, Owner: by, OnIssue: tracking})
 	case "markDone":
 		return "", markDone(ctx, gl, spec, st, how, a)
@@ -877,6 +899,8 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 		}
 		_, err = gl.UpdateMilestoneDescription(ctx, spec.GitLab.Project, st.Spec.Milestone.ID, desc)
 		return "", err
+	case "editIssue":
+		return editIssue(ctx, gl, spec, a)
 	case "openIssue":
 		of := "the loose issues queue"
 		if st.Spec.Type != aiv1.TaskTypeQueue {
@@ -888,8 +912,11 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 				notify.Inert(a.Note), of, how, titleKey(a.Title)),
 			Labels: spec.Workflow.GeneratedLabel,
 		})
-		if err != nil || st.Spec.Type != aiv1.TaskTypeQueue {
+		if err != nil {
 			return "", err
+		}
+		if st.Spec.Type != aiv1.TaskTypeQueue {
+			return r.letWait(ctx, st, a.Blocks, is.IID, by, tracking), nil
 		}
 		// Not taken on its own: the owners decide what the queue works on.
 		return fmt.Sprintf("opened #%d, not in the queue; an owner takes it with `%s take #%d`", is.IID, spec.Workflow.CommandPrefix, is.IID), nil
@@ -943,6 +970,24 @@ func (r *AgentProjectReconciler) runAction(ctx context.Context, gl gitlab.API, p
 		return "", nil
 	}
 	return fmt.Sprintf("queued for #%d's next run", a.IssueIID), nil
+}
+
+// letWait makes the issues blocked wait for the new issue on and says what came
+// of it, "" without any. A failure is told, not returned: the issue is open,
+// and the action must not open it again.
+func (r *AgentProjectReconciler) letWait(ctx context.Context, st *aiv1.AgentTask, blocked []int64, on int64, by string, tracking int64) string {
+	if len(blocked) == 0 {
+		return ""
+	}
+	out := []string{fmt.Sprintf("opened #%d", on)}
+	for _, iid := range blocked {
+		line := fmt.Sprintf("#%d waits for it", iid)
+		if err := r.queueCommand(ctx, st, aiv1.PilotCommand{Action: aiv1.PilotAction{Tool: "waitFor", IssueIID: iid, On: on}, Owner: by, OnIssue: tracking}); err != nil {
+			line = fmt.Sprintf("#%d does not wait for it: %s", iid, err)
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "; ")
 }
 
 // setTier moves open issue a.IssueIID to tier a.Profile with one update: the
@@ -1137,6 +1182,9 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		s = fmt.Sprintf("**revisit** %s, asking for: %s", inertLine(a.Decision, 40), inertLine(a.Note, 2000))
 	case "openIssue":
 		s = fmt.Sprintf("**openIssue** %q, not handed to the agent, with the body: %s", inertLine(a.Title, 200), inertLine(a.Note, 2000))
+		if len(a.Blocks) > 0 {
+			s += fmt.Sprintf(". Until it is closed, it holds back %s", issueList(a.Blocks))
+		}
 	case "fixFlaky":
 		s = fmt.Sprintf("**fixFlaky** #%d: the flaky issue goes to the agent in this milestone, with the operator's task", a.IssueIID)
 	case "retryPipeline":
@@ -1145,6 +1193,10 @@ func describeAction(a aiv1.PilotAction, err error) string {
 		s = describeRule(a)
 	case "editSpec":
 		s = "**editSpec**: a new spec replaces the milestone description, its command lines kept"
+	case "editIssue":
+		s = fmt.Sprintf("**editIssue** #%d: a new description replaces its text", a.IssueIID)
+	case "waitFor":
+		s = fmt.Sprintf("**waitFor** #%d: it starts only once #%d is closed", a.IssueIID, a.On)
 	case "raiseBudget":
 		s = fmt.Sprintf("**raiseBudget** to $%s: the milestone description's budget line", showBudget(a.Amount))
 	case "endMilestone":

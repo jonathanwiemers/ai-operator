@@ -26,10 +26,11 @@ func byPilot(e aiv1.ProblemStatus) bool {
 }
 
 // NeedsPilot reports whether the pilot has yet to explain e, which is handed
-// over: not one the operator's facts explain, nor one the pilot cannot look
+// over: not one the operator's facts explain or an owner's to-do, nor one the pilot cannot look
 // into, as the summary's limits say.
 func NeedsPilot(e aiv1.ProblemStatus) bool {
-	return e.HandedOverAt != nil && !e.LeftByOwner && e.HandedOverFor != aiv1.HandOverPilotUnavailable && !OwnersKind(e.Kind) &&
+	return e.HandedOverAt != nil && !e.LeftByOwner && e.HandedOverFor != aiv1.HandOverPilotUnavailable &&
+		e.HandedOverFor != aiv1.HandOverToDo && !OwnersKind(e.Kind) &&
 		!byPilot(e) && (e.Summary == nil || e.Summary.Limits == "")
 }
 
