@@ -9,7 +9,7 @@ docs-screenshots` renders them again, see
 
 | File | Page | Used in |
 |------|------|---------|
-| `map.webp` | The live map (`/map`) before an issue at work became one large card. Render it again before you use it | none |
+| `map.webp` | The live map (`/map`) with a milestone in view: an issue that needs you and one at work as large cards | none |
 | `overview-projects.webp` | Overview, its *Projects* (`/`), with each project's state there and in the sidebar | none |
 | [`dashboard.webp`](dashboard.webp), [`dashboard-dark.webp`](dashboard-dark.webp) | Overview, its *Cockpit* (`/?tab=cockpit`), light and dark | README |
 | [`project-stream.webp`](project-stream.webp) | Project page, its *Cockpit* with a milestone's pinned cards and the panel | [guides/desk.md, A project](../../guides/desk.md#a-project) |

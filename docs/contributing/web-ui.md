@@ -217,7 +217,7 @@ route at 375×812, 768×1024 and 1280×800 px.
 
 The checks come in two sets:
 
-- **Journey set**: the critical user journeys at 1280 px, about 25 checks
+- **Journey set**: the critical user journeys at 1280 px, about 80 checks
   tagged `@journey` with `journeyAt(width)` from `web/e2e/journey.ts`, then
   the checks whose lines changed in `web/e2e/*.spec.ts`, at every width
   (`npm run e2e:changed`, `web/scripts/e2e-changed.mjs`). The CI `web:check` job

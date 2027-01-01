@@ -971,6 +971,14 @@ no new request to GitLab and nothing new stored.
 
 Tests: `map_past_test.go`, `mapPast.test.mjs`, and `map-project.spec.ts` in the browser.
 
+**A zoom with 2000 finished milestones takes 16.7 ms a frame** (median, 2027-01-01), a frame at
+60 Hz. Of 948 frames 95 % took 33.3 ms or less, 7 took longer than 34 ms, and the slowest took
+66.6 ms. The median was the same in each of the 12 runs, and the slowest frame of a run took 33.4
+to 66.6 ms. Measured with the map and the 80 wheel events of the check
+`2000 finished milestones: a zoom stays smooth`, in headless Chromium without a graphics card at
+1280×800 px, in an agent pod with nothing else running in it. It is the number of a pod, not of a laptop or
+a phone. The check keeps its limit of 34 ms for the median.
+
 ### The map of everything
 
 In the long run the map replaces the other pages of the Desk (owner, 2026-12-31). L5 is the
@@ -1395,3 +1403,12 @@ fields, and [Security](../concepts/security.md).
   was not measured by hand, since no browser was at hand. A browser check has the limit of
   34 ms. The browser checks were again written without running them; the built page was tried in
   a simulated one, where the keyboard reached all of 450 finished milestones.
+- 2027-01-01: The browser checks of the map have run in full, at every width they have, in an agent
+  pod ([#1298](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1298)): 654 checks in nine spec files,
+  `project-state.spec.ts` included. They found one fault: on a phone the title of a row in the list
+  was a link 21 px high, less than the 24 px one needs to tap it. It has 24 px now. One check was
+  wrong and was corrected: it looked for a button named by its question alone, but since the
+  *Needs you* change of the same day the name also says how long it waits. *A slow zoom into #1403
+  opens it once* failed once at 1440 px while two runs shared the pod, and passed in every later
+  run. The time of a frame with 2000 finished milestones is measured and stands in
+  [L5](#l5-a-projects-own-map). `map.webp` is rendered again.

@@ -38,7 +38,8 @@ const lineOf = (c: AnyCard, line: string) => {
   const removed = c.draftInfo?.removed
   return parts ? workText(saidOf(c as MapCard, props.now, parts)) : removed?.length ? `${line} · Removed: ${removedNames(removed)}` : line
 }
-const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
+// A line of a title is 24 px high, as the links beside it: the least to tap.
+const title = 'min-w-0 font-semibold leading-6 [overflow-wrap:anywhere]'
 </script>
 
 <template>

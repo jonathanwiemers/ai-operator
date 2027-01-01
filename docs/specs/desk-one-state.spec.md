@@ -252,3 +252,6 @@ For this milestone:
   owner decided it with [the living map](desk-live-map.spec.md#the-living-map).
   The answer of the server stays `waiting` with the wait `ci`; `shownState` in
   `workState.ts` turns it into `inCI`.
+- **R7, screenshots (2027-01-01, #1298):** rendered now, in an agent pod with Chromium. The sidebar,
+  the Overview, the milestone's issues, the project page and the map show the states and
+  colours of this spec. The entry above is settled, without a follow-up issue.
