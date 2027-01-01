@@ -16,6 +16,7 @@ import { hasFeature, session } from '../api'
 import { logout, pushRoutes } from '../client'
 import { aboutLine } from '../about'
 import { accountItems, initials } from '../accountMenu'
+import { primaryButton } from '../badgeTone'
 import { reloadDesk } from '../signInAgain'
 import { themeInjectionKey, type Theme } from '../colorScheme'
 import { absTime, clockTime, loginLasts } from '../format'
@@ -162,7 +163,7 @@ const creditRows = computed(() => creditMeters(props.projects, now.value))
           :block="!collapsed"
           :square="collapsed"
           data-rail-new-plan
-          class="max-tablet:min-h-11 max-tablet:min-w-11"
+          :class="[primaryButton, 'max-tablet:min-h-11 max-tablet:min-w-11']"
           @click="emit('navigate')"
         />
       </UTooltip>

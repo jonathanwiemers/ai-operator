@@ -3,7 +3,7 @@
 Status: implemented. Deviations from the requirements go into the
 [Steering log](#steering-log). The behaviour is documented in
 [Write a milestone](../guides/write-a-milestone.md#draft-a-series-of-milestones),
-the [Desk API](../reference/desk-api.md#plan-drafts) and
+the [Plans API](../reference/plans-api.md#plan-drafts) and
 [Desk plans](../contributing/design.md#desk-plans).
 
 ## Goal

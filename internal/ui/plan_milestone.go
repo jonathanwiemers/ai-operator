@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -58,7 +59,7 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 	}
 	added := i < 0 && req.Key == 0
 	if added {
-		st.Drafts, i = append(st.Drafts, aiv1.PlanDraft{Key: st.NextDraftKey()}), len(st.Drafts)
+		i = st.AddDraft(metav1.Now())
 	}
 	switch {
 	case planDraftsLocked(base) != "":
@@ -132,11 +133,13 @@ func (s *Server) createPlanMilestone(w http.ResponseWriter, r *http.Request) {
 			"user", user, "gitlabUser", tok.Username, "namespace", pl.Namespace, "name", pl.Name, "project", ap.Name, "key", key)
 		return
 	}
-	url := milestoneURL(ap, m)
+	url, now := milestoneURL(ap, m), metav1.Now()
 	if err := s.settleDraft(ctx, pl, key, func(i int) {
 		d := &st.Drafts[i]
 		d.CreatedMilestoneIID, d.CreatedMilestoneURL, d.Title = m.IID, url, cmp.Or(m.Title, title)
 		d.Draft, d.Revision, d.By, d.PendingRefs = description, d.Revision+1, "owner", pending
+		// A created draft is read-only: nothing to undo.
+		d.CreatedMilestoneAt, d.Previous = &now, nil
 		if st.CreatedMilestoneIID == 0 { // the first created draft names the plan
 			st.Title, st.CreatedMilestoneIID = d.Title, m.IID
 		}

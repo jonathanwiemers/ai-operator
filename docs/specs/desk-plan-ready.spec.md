@@ -8,7 +8,7 @@ Where this spec and the docs disagree, the docs win: the flow is in the
 [Notifications guide](../guides/notifications.md#when-a-plan-agent-answers-you),
 the category in the
 [Notifications reference](../reference/notifications.md#ready-plans), the
-field in [AgentPlan status](../reference/status-and-history.md#agentplan-status)
+field in [AgentPlan](../reference/agentplan.md#who-the-last-turn-answered)
 and the design in [Web UI](../contributing/web-ui.md#inbox).
 
 ## Goal

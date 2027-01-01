@@ -227,6 +227,39 @@ type PlanDraft struct {
 	// +kubebuilder:validation:MaxItems=10
 	// +kubebuilder:validation:items:MaxLength=255
 	Companions []string `json:"companions,omitempty"`
+	// CreatedAt is when the draft was added to the plan; unset on drafts from
+	// before the field existed.
+	// +optional
+	CreatedAt *metav1.Time `json:"createdAt,omitempty"`
+	// CreatedMilestoneAt is when the draft's milestone was created.
+	// +optional
+	CreatedMilestoneAt *metav1.Time `json:"createdMilestoneAt,omitempty"`
+	// Previous is the version before the last change, for one step of undo;
+	// unset on a draft that never changed and once its milestone exists.
+	// +optional
+	Previous *PlanDraftVersion `json:"previous,omitempty"`
+}
+
+// PlanDraftVersion is one version of a draft: what Undo swaps.
+type PlanDraftVersion struct {
+	// +optional
+	// +kubebuilder:validation:MaxLength=255
+	Title string `json:"title,omitempty"`
+	// +optional
+	// +kubebuilder:validation:MaxLength=65536
+	Draft string `json:"draft,omitempty"`
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=10
+	// +kubebuilder:validation:items:MaxLength=255
+	Companions []string `json:"companions,omitempty"`
+	// By is who wrote this version.
+	// +optional
+	// +kubebuilder:validation:Enum=agent;owner
+	By string `json:"by,omitempty"`
+	// Undone: this version was taken back by Undo, so the next one is a redo.
+	// +optional
+	Undone bool `json:"undone,omitempty"`
 }
 
 // PlanDraftRef is a reference to a later draft, written in a created draft's
@@ -371,6 +404,46 @@ func (s *AgentPlanStatus) NextDraftKey() int64 {
 	}
 	s.DraftSeq++
 	return s.DraftSeq
+}
+
+// AddDraft appends an empty draft with the next key, added at, and returns
+// its index in Drafts.
+func (s *AgentPlanStatus) AddDraft(at metav1.Time) int {
+	s.Drafts = append(s.Drafts, PlanDraft{Key: s.NextDraftKey(), CreatedAt: &at})
+	return len(s.Drafts) - 1
+}
+
+// Change makes v the draft's next revision. It keeps the version before it as
+// Previous when the text, the title or the companions differ; a new draft (no
+// revision yet) has no version to keep.
+func (d *PlanDraft) Change(v PlanDraftVersion) {
+	if d.Revision > 0 && (v.Draft != d.Draft || v.Title != d.Title || !slices.Equal(v.Companions, d.Companions)) {
+		d.Previous = d.version()
+	}
+	d.set(v)
+}
+
+// Undo swaps the draft with its Previous version as the next revision, the
+// owner's, so that the planner is told of it as of an edit. Undoing twice is a
+// redo. False, and nothing changes, without a previous version.
+func (d *PlanDraft) Undo() bool {
+	if d.Previous == nil {
+		return false
+	}
+	to, cur := *d.Previous, d.version()
+	cur.Undone, to.By = !to.Undone, "owner"
+	d.Previous = cur
+	d.set(to)
+	return true
+}
+
+func (d *PlanDraft) version() *PlanDraftVersion {
+	return &PlanDraftVersion{Title: d.Title, Draft: d.Draft, Companions: d.Companions, By: d.By}
+}
+
+func (d *PlanDraft) set(v PlanDraftVersion) {
+	d.Title, d.Draft, d.Companions, d.By = v.Title, v.Draft, v.Companions, v.By
+	d.Revision++
 }
 
 // DraftIndex is the index of the draft with key in Drafts, -1 without one.

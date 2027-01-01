@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -353,7 +355,7 @@ func TestMapPlans(t *testing.T) {
 		t.Error("no planner on a plan it works on")
 	}
 	m = plan(aiv1.AgentPlanIdle, aiv1.PlanDraft{Key: 1, Title: "One", CreatedMilestoneIID: 12}, aiv1.PlanDraft{Key: 2, Title: "Two"})
-	if c := cardOf(t, m, id); !slices.Equal(c.PlanInfo.Drafts, []string{"Two"}) || hasCard(m, id+"/agent") {
+	if c := cardOf(t, m, id); !slices.Equal(c.PlanInfo.Drafts, []string{"Two"}) || hasCard(m, id+"/agent") || hasCard(m, id+"/d1") || !hasCard(m, id+"/d2") {
 		t.Errorf("half created plan = %+v", c.PlanInfo)
 	}
 	if hasCard(plan(aiv1.AgentPlanCreated), id) || hasCard(plan(aiv1.AgentPlanIdle, aiv1.PlanDraft{Key: 1, CreatedMilestoneIID: 12}), id) {
@@ -363,6 +365,91 @@ func TestMapPlans(t *testing.T) {
 		if c.Project == "secret" {
 			t.Errorf("card of a hidden project: %+v", c)
 		}
+	}
+}
+
+// planDraftsMap is the map of shop with the plan p1 of drafts.
+func planDraftsMap(phase aiv1.AgentPlanPhase, drafts []aiv1.PlanDraft, tasks ...aiv1.AgentTask) MapSnapshot {
+	return mapShop(func(in *mapInput) {
+		in.plans = []aiv1.AgentPlan{{Namespace: "team-a", Name: "p1", Spec: aiv1.AgentPlanSpec{ProjectRef: "shop"}, Status: aiv1.AgentPlanStatus{Phase: phase, Drafts: drafts}}}
+	}, tasks...)
+}
+
+func TestMapDrafts(t *testing.T) {
+	long := "Intro words.\n\n"
+	for i := range maxMapRequirements + 3 {
+		long += fmt.Sprintf("- R%d Rule %d. Detail words.\n", i+1, i+1)
+	}
+	m := planDraftsMap(aiv1.AgentPlanReady, []aiv1.PlanDraft{
+		{Key: 3, Title: "Payments", Revision: 2, Draft: "- R2 List. Body words.\n- R1 Page", Previous: &aiv1.PlanDraftVersion{Title: "Payments", Draft: "- R2 List. Older words.\n- R4 Export\n- R1 Page"}},
+		{Key: 1, Draft: long, Revision: 1},
+		{Key: 4, Title: "Plain", Draft: "Only words.", CreatedMilestoneIID: draftCreating},
+	})
+	const id = "team-a/shop/plan/p1"
+	d := cardOf(t, m, id+"/d3")
+	if d.Kind != MapKindDraft || d.Parent != id || d.Title != "Payments" || d.State != MapStateWaiting || d.Namespace != "team-a" {
+		t.Errorf("draft = %+v", d)
+	}
+	want := MapDraftInfo{Plan: "p1", Key: 3, Position: 1, Revision: 2, Change: PlanChangeChanged, CanUndo: true, Requirements: 2, Removed: []PlanRequirement{{Number: "4", Title: "Export"}}}
+	if !reflect.DeepEqual(*d.DraftInfo, want) {
+		t.Errorf("draft info = %+v, want %+v", *d.DraftInfo, want)
+	}
+	for number, info := range map[string]MapRequirementInfo{"2": {"p1", 3, "2", 1, PlanChangeChanged}, "1": {"p1", 3, "1", 2, ""}} {
+		if c := cardOf(t, m, id+"/d3/r"+number); c.Kind != MapKindRequirement || c.Parent != d.ID || *c.RequirementInfo != info {
+			t.Errorf("R%s = %+v %+v", number, c, c.RequirementInfo)
+		}
+	}
+	if i := cardOf(t, m, id+"/d1").DraftInfo; i.Position != 2 || i.Requirements != maxMapRequirements+3 || i.RequirementsLeftOut != 3 ||
+		!hasCard(m, id+"/d1/r50") || hasCard(m, id+"/d1/r51") {
+		t.Errorf("long draft = %+v", i)
+	}
+	if c := cardOf(t, m, id+"/d1"); c.Title != "Untitled draft" {
+		t.Errorf("title %q", c.Title)
+	}
+	if i := cardOf(t, m, id+"/d4").DraftInfo; !i.Creating || i.CreatedMilestoneIID != 0 || i.Requirements != 0 {
+		t.Errorf("draft being created = %+v", i)
+	}
+	if b := string(mapJSON(m)); strings.Contains(b, "words") {
+		t.Errorf("the map has a draft's text: %s", b)
+	}
+}
+
+// A created draft and its plan stay until the milestone has a Spec task, at
+// most an hour, and never come back.
+func TestMapCreatedDraftStays(t *testing.T) {
+	const id = "team-a/shop/plan/p1"
+	at := func(ago time.Duration) *metav1.Time { return &metav1.Time{Time: stateNow.Add(-ago)} }
+	draft := func(at *metav1.Time) []aiv1.PlanDraft {
+		return []aiv1.PlanDraft{{Key: 1, Title: "One", Draft: "- R1 Page", CreatedMilestoneIID: 12, CreatedMilestoneURL: "https://gl/m/12", CreatedMilestoneAt: at}}
+	}
+	spec, done := stateSpec(autopilotOf(aiv1.AutopilotRunning)), stateSpec(autopilotOf(aiv1.AutopilotDone))
+	other := *spec.DeepCopy()
+	other.Spec.Milestone.IID = 13
+	for name, c := range map[string]struct {
+		at    *metav1.Time
+		tasks []aiv1.AgentTask
+		want  bool
+	}{
+		"just created":           {at(time.Minute), nil, true},
+		"another milestone's":    {at(time.Minute), []aiv1.AgentTask{other}, true},
+		"the milestone is there": {at(time.Minute), []aiv1.AgentTask{spec}, false},
+		"the milestone is done":  {at(time.Minute), []aiv1.AgentTask{done}, false},
+		"after an hour":          {at(time.Hour), nil, false},
+		"from before the update": {nil, nil, false},
+	} {
+		for _, phase := range []aiv1.AgentPlanPhase{aiv1.AgentPlanIdle, aiv1.AgentPlanCreated} {
+			m := planDraftsMap(phase, draft(c.at), c.tasks...)
+			if hasCard(m, id) != c.want || hasCard(m, id+"/d1") != c.want || hasCard(m, id+"/d1/r1") != c.want {
+				t.Errorf("%s, %s: plan %v, draft %v", name, phase, hasCard(m, id), hasCard(m, id+"/d1"))
+			}
+		}
+	}
+	m := planDraftsMap(aiv1.AgentPlanCreated, draft(at(time.Minute)))
+	if c := cardOf(t, m, id+"/d1"); c.State != MapStateDone || c.DraftInfo.CreatedMilestoneIID != 12 || c.URL != "https://gl/m/12" {
+		t.Errorf("created draft = %+v %+v", c, c.DraftInfo)
+	}
+	if c := cardOf(t, m, id); c.State != MapStateDone || len(c.PlanInfo.Drafts) != 0 {
+		t.Errorf("its plan = %+v %+v", c, c.PlanInfo)
 	}
 }
 

@@ -57,6 +57,24 @@ test('a project, the whole map and other agents have nobody', () => {
   assert.deepEqual(readersOf(null, none, none), [])
 })
 
+test('on a project and on the whole map a text starts a plan, where one may start one', () => {
+  const starts = [{ namespace: 'team-a', name: 'shop' }, { namespace: 'team-b', name: 'docs' }]
+  const of = (s, list) => readersOf(s, none, none, list).map((r) => [r.id, r.label])
+  const shop = [`new:${P}`, 'A new plan in shop']
+  const s = subjectOf(project, () => undefined, [])
+  assert.deepEqual(of(s, starts), [shop])
+  assert.deepEqual(of(s, starts.slice(1)), [])
+  // On the whole map one picks the project first, unless there is only one.
+  assert.deepEqual(of(null, starts), [['new:', 'A new plan: pick a project'], shop, ['new:team-b/docs', 'A new plan in docs']])
+  assert.deepEqual(of(null, starts.slice(0, 1)), [shop])
+  assert.deepEqual(of(null, [starts[0], { namespace: 'team-b', name: 'shop' }]).slice(1).map((r) => r[1]), ['A new plan in team-a/shop', 'A new plan in team-b/shop'])
+  // Every other card keeps its readers.
+  assert.deepEqual(of(subjectOf(milestone, () => undefined, []), starts).map((r) => r[0]), [`pilot:${P}/14`])
+  const [first, picked] = readersOf(null, none, none, starts)
+  assert.ok(wayTo(first, {}).off)
+  assert.deepEqual(wayTo(picked, {}), { how: 'new', line: 'Starts a plan in shop with your text as its first message.' })
+})
+
 test('an agent that ended is listed only while there is a text for it', () => {
   assert.deepEqual(ids(issue, { drafts: [agentID] }), [`pilot:${P}/14#281`, agentID])
   const s = subjectOf(issue, (id) => all.find((c) => c.id === id), links)
@@ -81,7 +99,8 @@ test('the panel follows the card in view, and while held offers to switch', () =
   assert.deepEqual(follow('a', 'b', true), { card: 'a', offer: 'b' })
   assert.deepEqual(follow('a', 'a', true), { card: 'a', offer: null })
   assert.deepEqual(follow('a', null, true), { card: 'a', offer: null })
-  assert.deepEqual(follow(null, 'b', true), { card: 'b', offer: null })
+  assert.deepEqual(follow(null, 'b', true), { card: null, offer: 'b' }, 'a new plan, written on the whole map')
+  assert.deepEqual(follow(null, 'b', false), { card: 'b', offer: null })
 })
 
 const toPilot = { id: 'x', kind: 'pilot', namespace: 'team-a', project: 'shop', milestoneIID: 14, issue: 283, label: 'Pilot of %14' }
@@ -129,6 +148,19 @@ test('an agent: a comment on its issue, in the name of who may and is connected'
   assert.deepEqual([login.how, login.off, login.connect], ['comment', true, true])
   assert.equal(wayTo(r, { task, gitlab: { connected: false } }).how, 'none')
   assert.equal(wayTo(r, { task: { permissions: { steer: false } }, gitlab: connected }).how, 'none')
+})
+
+test('a draft and a requirement: the planner of their plan reads, also when its card is gone', () => {
+  const at = { namespace: 'team-a', project: 'shop' }
+  const plan = { ...at, id: 'p/plan-1', kind: 'plan', title: 'Loyalty', planInfo: { name: 'loyalty' } }
+  const draft = { ...at, id: 'p/plan-1/d2', parent: plan.id, kind: 'draft', title: 'Export', draftInfo: { plan: 'loyalty', key: 2 } }
+  const requirement = { ...at, id: 'p/plan-1/d2/r3', parent: draft.id, kind: 'requirement', title: 'As CSV', requirementInfo: { plan: 'loyalty', draft: 2 } }
+  for (const c of [draft, requirement]) {
+    const s = subjectOf(c, (id) => [plan, draft].find((x) => x.id === id), [])
+    assert.deepEqual(s.plan, { id: plan.id, name: 'loyalty', title: 'Loyalty', draft: 2 })
+    assert.deepEqual(readersOf(s, () => false, () => false).map((r) => r.id), readersOf(subjectOf(plan, () => undefined, []), () => false, () => false).map((r) => r.id))
+    assert.equal(subjectOf(c, () => undefined, []).plan.title, 'loyalty')
+  }
 })
 
 test('a planner: the chat of its plan', () => {

@@ -7,7 +7,7 @@ the goal, the decisions, the requirements, the acceptance and the
 [Steering log](#steering-log). Where this spec and the docs disagree, the
 docs win: the flow is in
 [Write a milestone](../guides/write-a-milestone.md#draft-a-series-of-milestones),
-the response in [Desk API](../reference/desk-api.md#plan-drafts) and the
+the response in [Plans API](../reference/plans-api.md#plan-drafts) and the
 design in [Design](../contributing/design.md#desk-plans).
 
 ## Goal

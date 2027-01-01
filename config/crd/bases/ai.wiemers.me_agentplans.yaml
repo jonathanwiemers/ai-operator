@@ -719,6 +719,17 @@ spec:
                       maxItems: 10
                       type: array
                       x-kubernetes-list-type: atomic
+                    createdAt:
+                      description: |-
+                        CreatedAt is when the draft was added to the plan; unset on drafts from
+                        before the field existed.
+                      format: date-time
+                      type: string
+                    createdMilestoneAt:
+                      description: CreatedMilestoneAt is when the draft's milestone
+                        was created.
+                      format: date-time
+                      type: string
                     createdMilestoneIID:
                       description: |-
                         CreatedMilestoneIID is the draft's milestone; -1 while the UI server
@@ -765,6 +776,35 @@ spec:
                       maxItems: 5
                       type: array
                       x-kubernetes-list-type: atomic
+                    previous:
+                      description: |-
+                        Previous is the version before the last change, for one step of undo;
+                        unset on a draft that never changed and once its milestone exists.
+                      properties:
+                        by:
+                          description: By is who wrote this version.
+                          enum:
+                          - agent
+                          - owner
+                          type: string
+                        companions:
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 10
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        draft:
+                          maxLength: 65536
+                          type: string
+                        title:
+                          maxLength: 255
+                          type: string
+                        undone:
+                          description: 'Undone: this version was taken back by Undo,
+                            so the next one is a redo.'
+                          type: boolean
+                      type: object
                     revision:
                       description: Revision counts the draft's versions, by agent
                         or owner.

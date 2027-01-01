@@ -127,7 +127,7 @@ landed* lists the actual paths.
 | R6 | `web/src/streamTabs.ts`, `web/src/planDecisions.ts`, `PlanDecisions.vue`, `PlanDecisionCard.vue` |
 | R7 | `web/src/planWizard.ts`, `PlanDecisionWizard.vue`, `PlanWizardButton.vue` |
 | R8 | `ChatAnswers.vue`, `PlanCreateDialog.vue` |
-| R9 | [Write a milestone](../guides/write-a-milestone.md#answer-the-agents-decisions), [Desk API](../reference/desk-api.md#plan-decisions), [Glossary](../concepts/glossary.md#sign-off), [Plan decisions](../contributing/plan-decisions.md) |
+| R9 | [Write a milestone](../guides/write-a-milestone.md#answer-the-agents-decisions), [Plans API](../reference/plans-api.md#plan-decisions), [Glossary](../concepts/glossary.md#sign-off), [Plan decisions](../contributing/plan-decisions.md) |
 
 ## Steering log
 

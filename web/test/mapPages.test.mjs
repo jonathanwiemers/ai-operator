@@ -6,16 +6,16 @@ import { groupsOf, pageFor, pushed, releaseOf, spend, versionOf } from '../src/m
 
 const cards = Object.fromEntries(
   [
-    ['p', 'project'], ['m', 'milestone', 'p'], ['q', 'queue', 'p'], ['i', 'issue', 'm'], ['r', 'release', 'm'], ['plan', 'plan', 'p'],
+    ['p', 'project'], ['m', 'milestone', 'p'], ['q', 'queue', 'p'], ['i', 'issue', 'm'], ['r', 'release', 'm'], ['plan', 'plan', 'p'], ['plan/d1', 'draft', 'plan'], ['plan/d1/r2', 'requirement', 'plan/d1'],
     ['mr', 'mergeRequest', 'm'], ['ci', 'pipeline', 'm'], ['coder', 'agent', 'm'], ['pilot', 'agent', 'm'], ['lone', 'mergeRequest', 'm'],
   ].map(([id, kind, parent]) => [id, { id, kind, parent }]),
 )
 const links = [{ from: 'mr', to: 'i', kind: 'belongs' }, { from: 'ci', to: 'mr', kind: 'on' }, { from: 'coder', to: 'i', kind: 'on' }, { from: 'pilot', to: 'm', kind: 'on' }]
 
-test('each card leads to its own page, or to that of its issue or milestone', () => {
+test('each card leads to its own page, or to that of its issue, its milestone or its plan', () => {
   const page = (id) => pageFor(cards[id], (x) => cards[x], links)
   assert.deepEqual(Object.keys(cards).map((id) => [id, page(id)]), [
-    ['p', null], ['m', 'm'], ['q', 'q'], ['i', 'i'], ['r', 'm'], ['plan', 'plan'], ['mr', 'i'], ['ci', 'i'], ['coder', 'i'], ['pilot', null], ['lone', null],
+    ['p', null], ['m', 'm'], ['q', 'q'], ['i', 'i'], ['r', 'm'], ['plan', 'plan'], ['plan/d1', 'plan'], ['plan/d1/r2', 'plan'], ['mr', 'i'], ['ci', 'i'], ['coder', 'i'], ['pilot', null], ['lone', null],
   ])
 })
 

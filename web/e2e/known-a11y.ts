@@ -53,8 +53,6 @@ export const knownA11y: Record<string, string> = {
   'task-live@1180': `${R6} R6: color-contrast`,
   'stream-project-plans@1180-dark': `${R6} R6: color-contrast`,
   'all-plans@1280-dark': `${R6} R6: color-contrast`,
-  'plan-new@1280-dark': `${R6} R6: color-contrast`,
-  'plan-new-dark@1280': `${R6} R6: color-contrast`,
   'plan-waiting@1280-dark': `${R6} R6: color-contrast`,
   'researches@375': `${R6} R6: color-contrast`,
   'researches@1280': `${R6} R6: color-contrast`,

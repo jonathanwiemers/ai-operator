@@ -63,7 +63,7 @@ const gitlab = computed(() => safeURL(props.card.url))
 
 <template>
   <MapPageLayout>
-    <p v-if="!issues.length" class="m-0">{{ card.kind === 'queue' ? 'There are no loose issues.' : 'It has no issues yet. They come when the milestone is planned.' }}</p>
+    <p v-if="!issues.length" class="m-0">{{ card.kind === 'queue' ? 'There are no loose issues.' : card.state === 'waiting' ? 'It waits. Its issues come later, when it is planned.' : 'It has no issues yet. They come when the milestone is planned.' }}</p>
     <section v-for="l in lists" :key="l.title" class="grid gap-2">
       <h2 class="m-0 text-lg font-semibold">{{ l.title }}</h2>
       <ul class="m-0 grid list-none gap-2 p-0">

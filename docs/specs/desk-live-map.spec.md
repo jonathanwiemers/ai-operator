@@ -298,7 +298,7 @@ The chart and the cluster repository do not change.
 | L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
 | L3. [CI jobs](#l3-ci-jobs), in place of 2C | milestone "Desk: the live map shows every CI job": the operator records them ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map shows them ([!1276](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1276)) | in review |
 | L2. [The large card](#l2-the-large-card) | milestone "Desk: an issue at work is one large card on the live map" ([#1287](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1287), [!1277](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1277)) | in review |
-| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work": the live transcript ([#1289](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1289), [!1278](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1278)), then plans | the transcript in review, plans planned |
+| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work": the live transcript ([#1289](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1289), [!1278](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1278)), then plans ([#1290](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1290), [!1279](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1279)) | the transcript merged, plans in review |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
 Release 1 is one merge request: the stream is no use without the page.
@@ -775,7 +775,7 @@ there are, what it waits for (open issues only), cost, and its milestone.
 - A finding belongs to a round by run and number.
 
 **A plan's page.** Its open questions with *Answer*, which opens the panel, and
-each draft with its text. *Create* stays on the plan's own page until L4.
+each draft with its text. Since L4 also what changed, *Undo* and *Create*.
 
 **The data** loads when the page opens: the task for an issue, the milestone for
 goals, versions and costs, the plan. The stream carries none of it.
@@ -977,8 +977,9 @@ with the same endpoints:
 | Agent: implementer | that agent | as above |
 | Agent: pilot, planner of a plan | the pilot, the planner | as on their cards |
 | Loose issues and their issues | the queue's pilot | Desk chat, for the queue's owners |
-| Plan | its planner | the plan's chat |
-| Project, whole map, other agents | nobody in A | the box is not there; from B on: a new plan |
+| Plan, its drafts and requirements | its planner | the plan's chat |
+| Project, whole map | nobody in A, a new plan since B | in A the box is not there |
+| Other agents | nobody | the box is not there |
 
 - When both an agent and a pilot can read it, *To:* is a menu with both.
 - The line under the box says what will happen, for example *Posts a comment on
@@ -1032,19 +1033,21 @@ a `clientKey`, as chat messages have.
 **A plan takes shape.**
 
 - A plan's card holds a dashed card per draft, each a milestone to be, in the
-  order they will be created. In a draft are its requirements, `R1`, `R2`, ….
+  order they will be created. In a draft are its requirements, `R1`, `R2`, …, a
+  row each. They are cards in the stream, with an address that leads to the draft.
 - They change once per answer of the planner. While it works, its circle runs.
 - The requirements are read from the draft by the rule that already counts them
   for the estimate. A draft without numbered requirements shows its title and
-  text only.
-- The stream carries their numbers and titles. The panel shows the full text of
-  the draft or requirement in view.
+  says so.
+- The stream carries their numbers and titles, at most 50 per draft. The panel and the
+  page of the plan show the full text of a draft behind *Read it*.
 
 **Changes are marked.** After an answer, a new or changed requirement has a
 mark and the word *New* or *Changed*. The draft names the removed ones. The
-marks go with the next change, or when you press *Keep*.
+marks go with the next change, or when you press *Keep*, which only this browser
+remembers. The drafts of the first answer have none.
 
-**Undo** stands on the draft, and in the panel. It brings back the version
+**Undo** stands on the page of the plan, and in the panel. It brings back the version
 before the last change, with its title and companions, and then says *Redo*. The
 planner is told, as after any edit of yours. It is one step per draft. For that,
 a draft keeps its previous version in the plan's status. A new draft is undone
@@ -1054,8 +1057,9 @@ undone and the new version shows.
 **Create** uses the dialog of the plan page: your GitLab account, *Spec*,
 *Autopilot*, the estimate. Nothing is created without it. Afterwards the draft's
 edge is solid and it says *Created as %118*, until the milestone's own card is
-there. Then the camera goes to that card, if you are still looking at the draft
-and are not typing. The issues appear in it once the milestone's planner has
+there, for at most an hour: a milestone without *Spec* never gets one. Then the camera
+goes to that card, if you are still looking at the draft
+and are not typing. An old address of the draft leads there too. The issues appear in it once the milestone's planner has
 split it. A queued milestone may wait days for that, and says so.
 
 **Live transcript.**
@@ -1071,8 +1075,9 @@ split it. A queued milestone may wait days for that, and says so.
 - Only the run that implements an issue has one here. The planner of a plan has no
   transcript in the Desk. Its card says so, to who has the grant.
 
-**Server.** `AgentPlan.status.drafts[]` gets two optional fields: `previous`
-(text, title, companions, author) and `createdAt`. `PUT …/plans/{plan}/draft`
+**Server.** `AgentPlan.status.drafts[]` gets three optional fields: `previous`
+(text, title, companions, author, and whether an undo took it back), `createdAt` and
+`createdMilestoneAt`. `PUT …/plans/{plan}/draft`
 takes `undo`. New card kinds `draft` and `requirement`. The card of an issue at work has
 the task, pod and run of its transcript, only for users who may read it. Existing plans
 stay as they are. They can be undone from their next change on.
@@ -1297,3 +1302,16 @@ fields, and [Security](../concepts/security.md).
   take it over from the card; a page reads as long as it is open, also with the step folded; only
   who has the grant is told that the planner has no transcript. Nothing was narrowed. The
   browser checks were again written without a browser at hand.
+- 2027-01-01: Plans on the map are built
+  ([#1290](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1290)), the second release of L4.
+  Three things differ from the design above, which now says what was built: a requirement is a
+  row on its draft and not a card of its own, since fifty cards in a draft could not be read; the
+  text of a draft stays behind *Read it* on the page and in the panel, since it is a whole
+  milestone description; *Undo* stands on the page of the plan and in the panel, not on the
+  draft's card, since a large card acts nowhere either. All of it is still on the map, so no
+  follow-up issue was opened. Decided on the way: *Keep* counts in one browser and leaves *Undo*;
+  the first answer has no marks; after an undo nothing is marked; a dormant project has no card
+  yet, so its plan starts on the *New plan* page. Five drafts of the largest size with their
+  previous versions take 1,036,817 bytes in the cluster. The browser checks were again written
+  without a browser at hand; the built page was tried in a simulated one, which found two faults
+  (no mark on a narrow draft, an old address rewritten before the server had answered).

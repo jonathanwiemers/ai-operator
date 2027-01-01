@@ -1,7 +1,7 @@
 # Desk API
 
 The [Desk](../concepts/glossary.md#desk) is a web app on top of a small
-JSON API. This page lists every endpoint with what it is for and the grant
+JSON API. This page lists its endpoints with what each is for and the grant
 it needs, so you can script against it: read a milestone's state, post a
 chat message, or pull the spend into a report. The Desk itself uses nothing
 else.
@@ -63,7 +63,7 @@ and leave out the cookie:
   `agents.chat: false` answer 409 "live chat is off for this project
   (agents.chat: false)", and nothing is stored. Plans never need
   `agents.chat`.
-- **Retries are safe** for chat messages: send the same `clientKey` again and you get the same message `id` back.
+- **Retries are safe** for chat messages: send the same `clientKey` again and you get the same message `id` back. A new plan takes one too, see [Start a plan once](plans-api.md#start-a-plan-once).
 
 ## Account
 
@@ -142,124 +142,8 @@ the [glossary](../concepts/glossary.md#task).
 
 ## Plans
 
-A plan is a milestone you draft with the planner in the Desk before it
-exists in GitLab.
-
-| Method and path | Purpose | Needs |
-|-----------------|---------|-------|
-| `GET /api/v1/plans` | The plans of every project you may see, last active first, and those projects, plus the dormant projects of your sets, with whether you may start plans in them. `?project=namespace/name` narrows both to one project. | see, Desk chat |
-| `GET /api/v1/projects/{namespace}/{name}/plans/{plan}` | One plan with its drafts. | see, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans` | Start a plan with `{"message": "…", "title": "…", "source": {…}, "area": {…}}`. `message` is required and becomes the plan's first chat message; `title`, `source` and `area` are optional. | `steer`, Desk chat |
-| `GET /api/v1/projects/{namespace}/{name}/plans/areas` | The areas the project offers in its [areas file](areas-file.md): `{areas, file, found, problems, warning?}`. It reads the file with your own GitLab token each time. `found` is false without the file. `problems` lists every broken rule as `{entry, name?, message, effect?}`: `entry` counts from 1 and is 0 for the whole file, `effect` is `shortened` or `leftOut`. `warning` says why nobody can read the file, and `areas` is then empty. `403` when GitLab does not show the project to your account. | `steer`, Desk chat, GitLab connected |
-| `DELETE /api/v1/projects/{namespace}/{name}/plans/{plan}` | Delete a plan. | `steer`, Desk chat |
-| `PUT /api/v1/projects/{namespace}/{name}/plans/{plan}/draft` | Save your edit of the draft `key`. | `steer`, Desk chat |
-| `DELETE /api/v1/projects/{namespace}/{name}/plans/{plan}/drafts/{key}` | Remove a draft that has no milestone. | `steer`, Desk chat |
-| `PUT /api/v1/projects/{namespace}/{name}/plans/{plan}/drafts/order` | Reorder the drafts. | `steer`, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans/{plan}/budget` | Raise the plan's budget, up to its limit. | `steer`, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans/{plan}/milestone` | Create the milestone of the draft `key` in GitLab. | `steer`, Desk chat, GitLab connected |
-| `GET /api/v1/projects/{namespace}/{name}/plans/{plan}/chat` | The plan's chat. | see, Desk chat |
-| `GET /api/v1/projects/{namespace}/{name}/plans/{plan}/decisions` | The history of the plan's decisions: each decision's versions and sign-offs, newest first. | see, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans/{plan}/chat` | Send the planner a message. | `steer`, Desk chat |
-| `POST /api/v1/projects/{namespace}/{name}/plans/uploads` | Upload one file to the project's GitLab uploads for a plan message. See [Plan attachments](plan-attachments.md). | `steer`, Desk chat, GitLab connected |
-| `GET /api/v1/projects/{namespace}/{name}/plans/uploads/{secret}/{filename}` | Read an uploaded file with your GitLab token. | see, Desk chat, GitLab connected |
-
-On plans, `steer` also needs you to be an owner subject of the project's milestones, when any of them names owner subjects.
-
-```sh
-curl -sS -X POST -b "$COOKIE" -H 'Content-Type: application/json' \
-  "$DESK/api/v1/projects/agents/tools-foo/plans" \
-  -d '{"message":"Add a CSV export to the Metrics page"}'
-```
-
-Without `message` the answer is `400` with `field: message`. The projects
-of `GET /api/v1/plans` have `namespace`, `name`, `path` (the GitLab path),
-`set` (the [project set](../concepts/glossary.md#project-set), empty for an AgentProject of its own), `dormant` and `steer`. A dormant entry
-(`dormant: true`) has no AgentProject yet: address it by the name its child
-will get, and the plan endpoints work as for any project. A plan has
-`message`, its status message, such as "Waiting for the project set to
-create the project". Until the set creates the project, only `GET` plan,
-`GET` and `POST` chat, `DELETE` plan and `POST …/plans` work; every other
-plan endpoint answers `409` with "waiting for the project set to create the project".
-
-`area: {"name": "…", "description": "…", "paths": […]}` starts a plan in one [area](../concepts/glossary.md#area). The plan keeps a copy that never changes. A missing or `null` area means General. An area that breaks the limits of the [areas file](areas-file.md) answers `400` with `field: area`.
-
-`source: {"dependencyUpdate": {"mr": 750}}` starts a plan from a Renovate merge request: the plan keeps `mr`, `sourceBranch` and `assessedSHA`, and the link never changes. The merge request must be an assessed entry of the project's Dependencies page without a queue fix, or the answer is `400` with `field: source`. While another live plan links it, the answer is `409` naming that plan. A plan then has `source.dependencyUpdate` with `mr`, plus `title` and `url` in `GET …/plans/{plan}`. On `GET /api/v1/dependencies`, each project has `canPlan`: whether you may start plans in it, whatever its `agents.chat` says, and `chatOff`: you could otherwise check now and act on its rows, but the project has `agents.chat: false`.
-
-`GET /api/v1/projects/{namespace}/{name}/dependencies/{mr}` returns one merge request as `row` (the entry, with `namespace`, `project` and `projectPath`) and `project` (`checkNow`, `canAct`, `canPlan`, `needsQueue`, `chatOff`, the same values the list gives you). It also returns a left entry that the list hides. It makes no GitLab call. It answers `404` for an unknown or invisible project, a project without `dependencyUpdates.enabled`, a project without its Dependencies task, an `{mr}` that is not a positive integer, and a merge request without an entry.
-
-A plan has `webSources`, the web pages its chat turns used, most helpful first, at most 50: `url`, `title`, `host`, `score` (the sum of its ratings), `turns`, `best` (the highest rating, 0 to 3), `lastAt` and `usedFor` (the latest note). A planner message of the chat may have `web`, with `searches` and `sources`; each source has `url`, `title`, `host`, `helpful` (3 decisive, 2 useful, 1 checked, 0 not used), `usedFor`, `opened` and `by` (`web` or `planner`, empty when not opened).
-Titles, notes and searches come from web pages: show them as plain text. See [Web research](../guides/web-research.md#see-what-the-planner-read).
-
-### Plan drafts
-
-A plan holds up to 5 [plan drafts](../concepts/glossary.md#plan-draft). This example saves an edit of draft 2, puts draft 2 first and creates its milestone:
-
-```sh
-P="$DESK/api/v1/projects/$NS/$PROJECT/plans/$PLAN"
-curl -sS -X PUT -b "$COOKIE" -H 'Content-Type: application/json' \
-  "$P/draft" -d '{"key":2,"baseRevision":3,"draft":"# Page\n…"}'
-curl -sS -X PUT -b "$COOKIE" -H 'Content-Type: application/json' \
-  "$P/drafts/order" -d '{"keys":[2,1,3]}'
-curl -sS -X POST -b "$COOKIE" -H 'Content-Type: application/json' \
-  "$P/milestone" -d '{"key":2,"title":"Page","description":"…",
-                      "spec":true,"autopilot":true,
-                      "repos":[{"project":"acme/infra","merge":true}]}'
-```
-
-`GET …/plans/{plan}` has `drafts`, in the order their milestones are created, never `null`. Each draft has `key`, `title`, `draft`, `revision`, `by` (`agent` or `owner`), `sha`, `createdMilestoneIID` and `createdMilestoneURL` once created, `creating: true` while its milestone is being created, and `companions`, the [companion repositories](../concepts/glossary.md#companion-repository) the draft changes (never `null`). The plan has `companionProjects`, the project's `status.companionProjects`: the projects an issue may change (never `null`). A key is given once per plan and never reused.
-
-The plan and the plan list have `draftsTotal`, `draftsCreated` and `createdMilestones`, a list of `iid` and `url` in draft order.
-
-The rules:
-
-- `PUT …/draft` takes `key`, `baseRevision` (the `revision` your edit started from), `draft` and an optional `title`. Without `key` (or with 0), it edits the first draft without a milestone. When the draft's revision is no longer `baseRevision`, the answer is `409` with the current plan: show the newer draft.
-- `PUT …/drafts/order` takes `keys`, every draft's key once (`422` otherwise).
-- `POST …/milestone` takes `key`, `title`, `description`, `spec` and `autopilot`, with the same default for `key` as `PUT …/draft`. It answers `201` with the milestone's `iid`, `webURL` and `filledIn`.
-- `repos` (optional, at most 10) adds one `/agent repo <project>` line per entry (`merge` is accepted and ignored; the Desk dialogs no longer send `repos`), after the owners lines and in request order. A repo line of the description for the same project is replaced; others stay. A project that is not in `companionProjects`, or is named twice, answers `422` with `field: repos`.
-- Only the first draft without a milestone can be created: any other answers `409` with "create draft 1 first", naming the draft to create. Each `%draft-N` of a created draft becomes `%IID`. In the description, one of a later draft becomes its title in quotes, kept in the draft's `pendingRefs` (`key`, `text`, at most 5). Any other answers `422` naming it, with `field` `title` or `description`.
-- `filledIn` lists the earlier milestones that named this draft by its title: `key` and `iid` are the earlier draft and its milestone, `state` is `filled` (now `%IID`) or `skipped` with a `reason` (`already planning`, `text changed in GitLab` or GitLab's error), as in `{"key": 1, "iid": 41, "state": "filled"}`. A skip never fails the create.
-- A created draft is read-only: editing, removing or moving it answers `409`. Removing an uncreated draft drops the `pendingRefs` to it.
-- When GitLab refuses the milestone, the draft stays uncreated and the plan stays open.
-- `…/estimate?plan=` counts the draft `&draft=` names. Without it, it counts the first draft without a milestone, else the last draft.
-
-Only the agent adds drafts. The plan's phase becomes `Created` once every draft has its milestone; until then the plan takes chat messages.
-
-### Plan decisions
-
-A plan's current decisions are in `GET …/plans/{plan}`: `decisions` is the
-list (never `null`) and `decisionsPending` counts the ones that are open or
-whose current version is not signed off. Each entry has `id`, `title`,
-`question`, `options`, `recommended` (an index), `why`, `state` (`open` or
-`locked`), `version`, `decidedBy`, `decidedByName`, `decidedAt`,
-`signedOffBy`, `signedOffByName` and `signedOffAt`. `decidedBy` is `agent`
-or the owner.
-
-To answer them, post to the plan's chat with a `decisions` list. Each answer
-names the decision and the `version` you saw, and one of `keep`, `option`
-(an index) or `other` (your own text). The `body` is the extra text and may
-be empty when answers are present:
-
-```sh
-curl -sS -X POST -H "Cookie: $COOKIE" -H 'Content-Type: application/json' \
-  "$DESK/api/v1/projects/$NS/$PROJECT/plans/$PLAN/chat" \
-  -d '{"kind":"message","body":"","decisions":[
-        {"id":"D1","version":2,"keep":true},
-        {"id":"D2","version":1,"option":0},
-        {"id":"D6","version":3,"other":"Use the existing queue."}]}'
-```
-
-Each answer sets exactly one of the three, and each ID appears once; if not,
-the answer is `400`. Answers go with `"kind": "message"` only.
-
-If an ID is not in the plan's current list, or its version is not the
-current one, the answer is `409` with "the decisions changed": read the plan
-again and send against the new versions.
-
-`GET …/plans/{plan}/decisions` returns `{"available": true, "decisions":
-[…]}`. Each decision has its `id` and `versions`, newest first. A version
-has the fields above up to `decidedAt`, and `signOffs`: a list of `by`,
-`byName` and `at`, one per owner's sign-off. The history includes decisions
-the agent dropped. `available` is `false` without the history database.
+The endpoints of [plans](../concepts/glossary.md#plan-draft), with their drafts,
+undo and decisions, are in the [Plans API](plans-api.md).
 
 ## Activity and spend
 
@@ -267,7 +151,7 @@ the agent dropped. `available` is `false` without the history database.
 |-----------------|---------|-------|
 | `GET /api/v1/inbox` | What needs you now, in `items`: problems handed over to the owners (kind `problem`, with `handedOverAt`), questions, prompts, proposals, pauses, failed runs outside autopilot, budget warnings and open lessons proposals (kind `lesson`, with `lessonID`; left out while the research database is not reachable). `handling` lists what the operator is on, newest first: problems not handed over, or left by an owner (`leftByOwner`), and prompts it answers itself. Each has `title`, `what`, `trying`, `since`, and `promptID`, `task` and `answerAt` for a timed answer. It has no `notify` category. `handled` lists what closed in the last 7 days, at most 50 rows, newest first: closed prompts and the pilot's actions, with `kind` (`prompt` or `acted`), `closedReason`, `closedBy`, `by` and `at`. | see |
 | `GET /api/v1/events` | Server-sent events that say *what* changed (a project, a task, a research, a job), without content. Kind `activity` is a task of which only the running command or its use changed. | login |
-| `GET /api/v1/map/events` | Server-sent events with the [live map](../guides/live-map.md): `map` first, with every card (`cards`, issues and milestones with [`work`](project-state.md#an-issue-or-a-milestone)), line (`links`) and reason why the operator is not healthy (`problems`), then `change` with what is new or different and the IDs of what is gone (`gone`, `goneLinks`). Open issues, and releases that run or failed, have `pipelines`: per pipeline with recorded [CI jobs](status-and-history.md#ci-status) its `url`, its `jobs` and, for a companion, its `project`. An issue that has begun has `issueInfo.facts`, each only if it is known: its number of `runs` and review `rounds`, the last `review`, how many findings are `blocking`, its `mergeRequest`, the `ci` state of the last push and its `release`; while it is open also its `goal`, the first three `acceptance` points and `acceptanceLeftOut`, and its `change`. These texts have at most 200 characters each. While the run of an issue is in progress and has a pod, `issueInfo.transcript` names its `task`, `pod` and `run`, for the task's transcript; the agent of a plan has `agentInfo.noTranscript`. | see; an agent's command, `issueInfo.transcript` and `agentInfo.noTranscript`: `transcript` |
+| `GET /api/v1/map/events` | Server-sent events with the [live map](../guides/live-map.md): `map` first, with every card (`cards`, issues and milestones with [`work`](project-state.md#an-issue-or-a-milestone)), line (`links`) and reason why the operator is not healthy (`problems`), then `change` with what is new or different and the IDs of what is gone (`gone`, `goneLinks`). Open issues, and releases that run or failed, have `pipelines`: per pipeline with recorded [CI jobs](status-and-history.md#ci-status) its `url`, its `jobs` and, for a companion, its `project`. An issue that has begun has `issueInfo.facts`, each only if it is known: its number of `runs` and review `rounds`, the last `review`, how many findings are `blocking`, its `mergeRequest`, the `ci` state of the last push and its `release`; while it is open also its `goal`, the first three `acceptance` points and `acceptanceLeftOut`, and its `change`. These texts have at most 200 characters each. While the run of an issue is in progress and has a pod, `issueInfo.transcript` names its `task`, `pod` and `run`, for the task's transcript; the agent of a plan has `agentInfo.noTranscript`. A plan's drafts are cards of kind `draft` (`draftInfo`), and the first 50 numbered requirements of each are cards of kind `requirement` (`requirementInfo`): keys, numbers, titles and what changed, without the draft's text. A draft with a milestone stays until the milestone has a card, at most an hour. | see; an agent's command, `issueInfo.transcript` and `agentInfo.noTranscript`: `transcript` |
 | `GET /api/v1/stream` | The activity stream: comments, runs, pushes, CI, reviews, prompts, chat, decisions (`decision.recorded`), lesson proposals (`lesson.*`). `?project=`, `?milestone=`, `?issue=`, `?kinds=`, `?q=`. Comment bodies only with `conversation`. An event whose task is the Queue task or its pilot has `queue: true`; a chat event has `milestoneIID`, the milestone of its task. | see, research database |
 | `GET /api/v1/projects/{namespace}/{name}/history` | Activity per day: runs, merges, cost. `?days=` (1 to 90), `?tz=`. | see, research database |
 | `GET /api/v1/spend` | What a project, milestone, issue, task or run cost, with breakdowns by kind, role and model. A project, milestone or issue also gets its merged issues' merged lines and the cost per 100 merged production lines (`mergedLines`). `?namespace=&project=` are required; narrow it with `&milestone=`, `&issue=`, `&task=` and `&run=` (`run` needs `task`). | see, research database |

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,11 +15,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
@@ -80,6 +84,36 @@ type PlanDraftView struct {
 	// Companions are the companion targets the draft changes, as the
 	// targets name them; never null.
 	Companions []string `json:"companions"`
+	// Requirements are the draft's numbered requirements in text order,
+	// Removed those its last change took out; never null.
+	Requirements []PlanRequirement `json:"requirements"`
+	Removed      []PlanRequirement `json:"removed"`
+	// Change is how the draft came to its current version: "new" for one
+	// added to older drafts, "changed"; unset after an undo and once created.
+	Change PlanChange `json:"change,omitempty"`
+	// CanUndo: the draft has a previous version to go back to; Undone: that
+	// version was taken back by an undo, so the next one is a redo.
+	CanUndo bool `json:"canUndo,omitempty"`
+	Undone  bool `json:"undone,omitempty"`
+}
+
+// PlanChange marks what the last change of a draft did, in the words of rules.CompareRequirements.
+type PlanChange string
+
+const (
+	PlanChangeNew     PlanChange = "new"
+	PlanChangeChanged PlanChange = "changed"
+)
+
+// PlanRequirement is one numbered requirement of a draft, by the rule that
+// counts them for the estimate.
+type PlanRequirement struct {
+	// Number is the digits of its ID: "12" for R12.
+	Number string `json:"number"`
+	// Title is its first sentence as plain text, at most 120 characters.
+	Title string `json:"title"`
+	// Change is set when the draft's last change added or changed it.
+	Change PlanChange `json:"change,omitempty"`
 }
 
 // PlanMilestone is where a plan's created milestone stands, from its row
@@ -297,10 +331,12 @@ func (s *Server) setPlanMilestones(ctx context.Context, items []PlanListItem, vi
 // projects).
 func (s *Server) planView(pl *aiv1.AgentPlan, ap *aiv1.AgentProject, steer bool) PlanView {
 	drafts := []PlanDraftView{}
-	for _, d := range pl.Status.Drafts {
+	for i, d := range pl.Status.Drafts {
+		c := draftChanges(pl.Status.Drafts, i)
 		drafts = append(drafts, PlanDraftView{Key: d.Key, Title: d.Title, Draft: d.Draft, Revision: d.Revision, By: d.By, SHA: d.SHA,
 			CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0), CreatedMilestoneURL: d.CreatedMilestoneURL, Creating: d.CreatedMilestoneIID < 0,
-			Companions: append([]string{}, d.Companions...)})
+			Companions: append([]string{}, d.Companions...), Requirements: c.Requirements, Removed: c.Removed,
+			Change: c.Change, CanUndo: c.CanUndo, Undone: c.Undone})
 	}
 	projects := []string{}
 	if ap != nil {
@@ -334,7 +370,7 @@ func (s *Server) ownPlans(w http.ResponseWriter, r *http.Request) (planScope, bo
 	return planScope{}, false
 }
 
-// createPlan starts a plan of the project {"title"?, "message", "source"?, "area"?}, named by
+// createPlan starts a plan of the project {"title"?, "message", "source"?, "area"?, "clientKey"?}, named by
 // the server, stamped with its creator and owned by the project, or labelled
 // with the set of a stand-in project, whose plan the set's child adopts.
 // The message is required and stored as the plan's first; the plan is
@@ -342,6 +378,8 @@ func (s *Server) ownPlans(w http.ResponseWriter, r *http.Request) (planScope, bo
 // (planSource), checked before the hourly limit so a refusal costs none. An
 // area is the picked area's snapshot, checked the same way (planarea.Check)
 // and stored as the immutable spec.area; the file is not read again.
+// A clientKey names the plan after its user, project and key, so a repeat of
+// the request finds the first plan (repeatPlan) instead of starting another.
 // The audit line never includes the text.
 func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	sc, ok := s.ownPlans(w, r)
@@ -353,6 +391,8 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		Message string             `json:"message"`
 		Source  *planSourceRequest `json:"source"`
 		Area    *aiv1.PlanArea     `json:"area"`
+		// ClientKey is the composer's retry key.
+		ClientKey *string `json:"clientKey"`
 	}
 	// JSON escapes a byte of the message in up to 6, plus the title's room.
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 6*maxChatBody+4<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
@@ -374,6 +414,21 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	case utf8.RuneCountInString(req.Message) > maxChatBody:
 		fieldError(w, "message", planMessageTooLong)
 		return
+	}
+	p, ap, name := principalOf(r), sc.Project, planName(time.Now())
+	if req.ClientKey != nil {
+		key := strings.TrimSpace(*req.ClientKey)
+		if key == "" || len(key) > maxClientKey {
+			badRequest(w, clientKeyInvalid)
+			return
+		}
+		name = keyedPlanName(p.Username, ap.Namespace, ap.Name, key)
+		// One request per key at a time: the plan one of them returns is never
+		// the one another deletes after its message failed.
+		defer s.planKeys.lock(ap.Namespace + "/" + name)()
+		if s.repeatPlan(w, r, sc, name, req.Message) {
+			return
+		}
 	}
 	var source *aiv1.PlanSource
 	if req.Source != nil {
@@ -397,15 +452,13 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		req.Area.Name = strings.TrimSpace(req.Area.Name)
 		req.Area.Description = strings.TrimSpace(req.Area.Description)
 	}
-	p := principalOf(r)
 	if ok, wait := s.planCreates.Allow(p.Username, time.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("at most %d plans per hour, try again later", plansPerWindow))
 		return
 	}
-	ap := sc.Project
 	pl := &aiv1.AgentPlan{
-		Namespace: ap.Namespace, Name: planName(time.Now()),
+		Namespace: ap.Namespace, Name: name,
 		Spec: aiv1.AgentPlanSpec{ProjectRef: ap.Name, Title: req.Title, CreatedBy: p.Username, Source: source, Area: req.Area},
 	}
 	if sc.Set != "" {
@@ -414,10 +467,13 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		pl.OwnerReferences = []metav1.OwnerReference{{APIVersion: aiv1.GroupVersion.String(), Kind: "AgentProject", Name: ap.Name, UID: ap.UID}}
 	}
 	if err := s.writer.Create(r.Context(), pl); err != nil {
-		s.internalError(w, err)
+		// Another UI server was faster with the same key.
+		if req.ClientKey == nil || !apierrors.IsAlreadyExists(err) || !s.repeatPlan(w, r, sc, name, req.Message) {
+			s.internalError(w, err)
+		}
 		return
 	}
-	if _, _, ok := s.insertChat(w, r, store.ChatMessage{Namespace: pl.Namespace, Project: ap.Name, Plan: pl.Name, Kind: "message", Body: req.Message}); !ok {
+	if _, _, ok := s.insertChat(w, r, firstPlanMessage(pl, req.Message, req.ClientKey != nil)); !ok {
 		if err := s.writer.Delete(r.Context(), pl); client.IgnoreNotFound(err) != nil {
 			s.log.Error(err, "deleting the plan whose first message failed", "namespace", pl.Namespace, "name", pl.Name)
 		}
@@ -437,6 +493,53 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	v := s.planView(pl, ap, true)
 	v.Source = planSourceView(pl, sc.Tasks)
 	writeJSON(w, http.StatusCreated, v)
+}
+
+// repeatPlan answers a create whose keyed plan name exists already: 200 with
+// that plan, adding its first message when it is missing, or 409 while the plan
+// is being deleted. It never deletes the plan. False, and nothing is answered,
+// without such a plan.
+func (s *Server) repeatPlan(w http.ResponseWriter, r *http.Request, sc planScope, name, message string) bool {
+	var pl aiv1.AgentPlan
+	err := s.writer.Get(r.Context(), client.ObjectKey{Namespace: sc.Project.Namespace, Name: name}, &pl)
+	p := principalOf(r)
+	switch {
+	case apierrors.IsNotFound(err):
+		return false
+	case err != nil:
+		s.internalError(w, err)
+		return true
+	case pl.Spec.CreatedBy != p.Username || pl.Spec.ProjectRef != sc.Project.Name:
+		writeError(w, http.StatusConflict, "another plan has the name of this one; send it again with another clientKey")
+		return true
+	case pl.DeletionTimestamp != nil:
+		writeError(w, http.StatusConflict, "the plan is being deleted; try again in a moment")
+		return true
+	}
+	id, added, ok := s.insertChat(w, r, firstPlanMessage(&pl, message, true))
+	if !ok {
+		return true
+	}
+	if added {
+		s.log.Info("audit", "action", "plan.chat", "user", p.Username, "namespace", pl.Namespace, "name", pl.Name,
+			"project", pl.Spec.ProjectRef, "kind", "message", "id", id, "created", true)
+	}
+	v := s.planView(&pl, sc.Project, true)
+	v.Source = planSourceView(&pl, sc.Tasks)
+	writeJSON(w, http.StatusOK, v)
+	return true
+}
+
+// firstPlanMessage is pl's first message. A keyed plan's has a key of its own,
+// made from the plan's UID, so a repeat stores it once, and a plan started
+// again after a delete gets its own. The request's key would not do: a chat
+// key is unique per author over all chats.
+func firstPlanMessage(pl *aiv1.AgentPlan, body string, keyed bool) store.ChatMessage {
+	m := store.ChatMessage{Namespace: pl.Namespace, Project: pl.Spec.ProjectRef, Plan: pl.Name, Kind: "message", Body: body}
+	if keyed {
+		m.ClientKey = "plan:" + pl.Name + ":" + string(pl.UID)
+	}
+	return m
 }
 
 // planMessageTooLong is the field error of a first message over maxChatBody.
@@ -554,12 +657,15 @@ func (s *Server) ownPlan(w http.ResponseWriter, r *http.Request, limit int64, re
 // the draft's next revision. Key 0 is the draft the single-draft fields
 // mirror, or a new draft on a plan without any. 404 for an unknown key, 409
 // for a created draft, 409 with the current view when the draft changed since.
+// {key, baseRevision, undo: true} swaps the draft with its previous version
+// instead (undoPlanDraft).
 func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Key          int64   `json:"key"`
 		BaseRevision int64   `json:"baseRevision"`
-		Draft        string  `json:"draft"`
+		Draft        *string `json:"draft"`
 		Title        *string `json:"title"`
+		Undo         bool    `json:"undo"`
 	}
 	pl, ap, ok := s.ownPlan(w, r, 8*maxPlanDraft, &req) // JSON escapes a byte in up to 6
 	if !ok {
@@ -575,10 +681,15 @@ func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 	if i >= 0 {
 		cur = st.Drafts[i]
 	}
+	text := ptr.Deref(req.Draft, "")
 	switch {
+	case req.Undo && (req.Draft != nil || req.Title != nil):
+		badRequest(w, "undo takes no draft and no title")
+	case req.Undo:
+		s.undoPlanDraft(w, r, pl, ap, i, req.BaseRevision)
 	case planDraftsLocked(base) != "":
 		writeError(w, http.StatusConflict, planDraftsLocked(base))
-	case len(req.Draft) > maxPlanDraft:
+	case len(text) > maxPlanDraft:
 		fieldError(w, "draft", "the draft must be at most 64 KiB")
 	case req.Title != nil && !planTitleOK(*req.Title):
 		fieldError(w, "title", fmt.Sprintf("the title must be one line of at most %d characters", maxPlanTitle))
@@ -590,15 +701,35 @@ func (s *Server) savePlanDraft(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, s.planView(base, ap, true))
 	default:
 		if i < 0 {
-			st.Drafts, i = append(st.Drafts, aiv1.PlanDraft{Key: st.NextDraftKey()}), len(st.Drafts)
+			i = st.AddDraft(metav1.Now())
 		}
 		d := &st.Drafts[i]
-		d.Draft, d.Revision, d.By = req.Draft, req.BaseRevision+1, "owner"
-		if req.Title != nil {
-			d.Title = strings.TrimSpace(*req.Title)
-		}
+		d.Change(aiv1.PlanDraftVersion{Draft: text, Title: strings.TrimSpace(ptr.Deref(req.Title, d.Title)), Companions: d.Companions, By: "owner"})
 		err := s.writer.Status().Patch(r.Context(), pl, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
 		s.planPatched(w, r, pl, ap, err, "plan.draft", "key", d.Key, "revision", d.Revision)
+	}
+}
+
+// undoPlanDraft swaps pl's draft at index i with its previous version, as the
+// owner's next revision; a second undo is a redo. 409 with the current view
+// when the draft changed since base or is created (or being created), 409 with
+// a message on a locked plan and without a previous version.
+func (s *Server) undoPlanDraft(w http.ResponseWriter, r *http.Request, pl *aiv1.AgentPlan, ap *aiv1.AgentProject, i int, base int64) {
+	if i < 0 {
+		notFound(w)
+		return
+	}
+	before, d := pl.DeepCopy(), &pl.Status.Drafts[i]
+	switch {
+	case d.CreatedMilestoneIID != 0 || d.Revision != base:
+		writeJSON(w, http.StatusConflict, s.planView(pl, ap, true))
+	case planDraftsLocked(pl) != "":
+		writeError(w, http.StatusConflict, planDraftsLocked(pl))
+	case !d.Undo():
+		writeError(w, http.StatusConflict, "the draft has no previous version")
+	default:
+		err := s.writer.Status().Patch(r.Context(), pl, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+		s.planPatched(w, r, pl, ap, err, "plan.draft.undo", "key", d.Key, "revision", d.Revision)
 	}
 }
 
@@ -644,4 +775,46 @@ func (s *Server) planPatched(w http.ResponseWriter, r *http.Request, pl *aiv1.Ag
 // planName is plan-<yyyymmdd>-<6 random characters>.
 func planName(now time.Time) string {
 	return "plan-" + now.UTC().Format("20060102") + "-" + strings.ToLower(rand.Text()[:6])
+}
+
+// keyedPlanName is plan-<20 hex digits>, the same for the same user, project
+// and clientKey.
+func keyedPlanName(user, namespace, project, key string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %q %q", user, namespace, project, key))
+	return "plan-" + hex.EncodeToString(sum[:10])
+}
+
+// keyedLocks holds one lock per key in use.
+type keyedLocks struct {
+	mu   sync.Mutex
+	held map[string]*keyedLock
+}
+
+type keyedLock struct {
+	sync.Mutex
+	users int
+}
+
+// lock waits for key and returns its unlock.
+func (k *keyedLocks) lock(key string) func() {
+	k.mu.Lock()
+	l := k.held[key]
+	if l == nil {
+		if k.held == nil {
+			k.held = map[string]*keyedLock{}
+		}
+		l = &keyedLock{}
+		k.held[key] = l
+	}
+	l.users++
+	k.mu.Unlock()
+	l.Lock()
+	return func() {
+		l.Unlock()
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		if l.users--; l.users == 0 {
+			delete(k.held, key)
+		}
+	}
 }

@@ -89,7 +89,8 @@ func TestPlanMilestone(t *testing.T) {
 			st, d := pl.Status, planDraft(pl)
 			if st.Phase != aiv1.AgentPlanCreated || st.CreatedMilestoneIID != 1 || d.CreatedMilestoneIID != 1 || d.CreatedMilestoneURL != url ||
 				d.Draft != "## Goal\n\nRefunds.\n/agent owners @mallory" || d.Revision != 1 || d.By != "owner" || d.Key != 1 ||
-				st.Title != "Refunds" || d.Title != "Refunds" || pl.Active() {
+				st.Title != "Refunds" || d.Title != "Refunds" || pl.Active() ||
+				d.CreatedAt == nil || d.CreatedMilestoneAt == nil {
 				t.Errorf("status: %+v", st)
 			}
 			logMu.Lock()
@@ -319,20 +320,28 @@ func TestPlanMilestoneDraftRefusals(t *testing.T) {
 }
 
 // A GitLab failure leaves the draft without a milestone and the plan active.
+// The draft keeps its previous version then, and drops it once it is created.
 func TestPlanMilestoneDraftGitLabRefuses(t *testing.T) {
 	env, fake := planSteerer(t)
 	withDrafts(t, env)
+	updateStatus(t, env, "shop-plan-new", func(pl *aiv1.AgentPlan) {
+		pl.Status.Drafts[1].Previous = &aiv1.PlanDraftVersion{Draft: "before"}
+	})
 	fake.CreateMilestoneError = &gitlab.Error{StatusCode: http.StatusInternalServerError, Method: "POST", Path: "milestones"}
 	if code, out := env.postJSON(t, newPlanMilestone, draftBody(2, "two")); code != http.StatusBadGateway {
 		t.Fatalf("create: %d %v", code, out)
 	}
 	pl := env.getPlan(t, "shop-plan-new")
-	if d := pl.Status.Drafts[1]; d.CreatedMilestoneIID != 0 || d.Draft != "- **R1** a\n- **R2** b\n" || d.Revision != 3 || !pl.Active() || len(pl.Status.Drafts) != 3 {
+	if d := pl.Status.Drafts[1]; d.CreatedMilestoneIID != 0 || d.Draft != "- **R1** a\n- **R2** b\n" || d.Revision != 3 || !pl.Active() || len(pl.Status.Drafts) != 3 ||
+		d.Previous == nil || d.Previous.Draft != "before" || d.CreatedMilestoneAt != nil {
 		t.Errorf("status %+v", pl.Status)
 	}
 	fake.CreateMilestoneError = nil
 	if code, out := env.postJSON(t, newPlanMilestone, draftBody(2, "two")); code != http.StatusCreated {
 		t.Errorf("after the failure: %d %v", code, out)
+	}
+	if d := env.getPlan(t, "shop-plan-new").Status.Drafts[1]; d.Previous != nil || d.CreatedMilestoneAt == nil {
+		t.Errorf("created: %+v", d)
 	}
 }
 

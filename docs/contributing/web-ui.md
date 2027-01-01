@@ -2098,7 +2098,8 @@ its own chunk, header *New plan*) loads `GET /api/v1/plans` and offers a
 (the `steer` AgentProjects), then one group per set by name with its
 `dormant` entries by `path`, described *dormant, starts with the plan*;
 empty groups are left out and a project shows once. `?project=` preselects
-an offered project and is ignored otherwise. The message is a `UTextarea`
+an offered project and is ignored otherwise. A text written on the live map comes along
+(`planHandover.ts`). The message is a `UTextarea`
 (required, capped at 16384 characters with a counter), the title a
 `UInput`. *Area* is a `USelectMenu` of *General* and the areas of the
 picked project (`GET …/plans/areas`, loaded on every pick; only the answer
@@ -3510,6 +3511,11 @@ and tested in `test/map*.test.mjs`:
   between the cells and picks the columns anew. The memory has a version (`v`):
   raise it when the rows of places change, and `memoryFrom` lays the map out
   anew.
+  A plan has its drafts in it (`drafts`): columns beside each other, at least two, so that a
+  second draft does not move the first (`draftBoxes`). A plan much wider than high
+  (`planFlat`) has no room for them and is a card like the others. Requirements get no
+  place: `Layout.requirements` has those of each draft, which draws them as rows. Their
+  address, as in a hit of *Find*, leads to the draft (`nearest`).
 - `lines.ts`: which lines show, and how each one is drawn. The layout gives the
   arrows between issues (`Layout.arrows`): one per known dependency between two
   tiles, but none where a way over others says it already, and one from a large card to
@@ -3555,6 +3561,13 @@ and tested in `test/map*.test.mjs`:
 - `describe.ts`: a card's words, tone, mark, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
+- `kept.ts`: which changes of a draft one has pressed *Keep* on, by the draft and its
+  revision, in `localStorage` (`desk-map-kept`, the newest 200). `withoutKept` takes the
+  marks off the cards before anything draws them.
+- `created.ts`: a draft that became a milestone. `useCreated` gives the card an address of
+  the draft leads to (`lead`): at once when its card goes while one looks at it, but not
+  while one writes, and for an old address after asking the plan. Until the answer is there
+  (`asking`) `Map.vue` does not rewrite the address.
 - `mapStore.ts`: applies a `change` and finds cards.
 
 **The look** follows [the live map's design system](live-map-design.md): one sign
@@ -3564,7 +3577,7 @@ line or a value.
 **The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
 says is in a component per kind: `MapProject`, `MapMilestone`, `MapWork` (an issue at
 work, with `MapSteps`), `MapIssue` (tile, line), `MapRelease` (tile, diamond, track), `MapMerge`, `MapAgent`, `MapPipeline`
-and `MapPlan`. They share the props of `face.ts` and these parts:
+`MapPlan` and `MapDraft` (a milestone to be, with its requirements as rows). They share the props of `face.ts` and these parts:
 
 - `MapPaper`: a header, a body and a footer, as high as their text. A line that
   does not fit whole is left out, and a button in it is `inert` (`hideCut`).
@@ -3583,6 +3596,8 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   `face.ts` picks the longest one that fits.
   A card too low for text is its seal: a coloured block without a word or a sign
   says nothing.
+- `MapChange`: *New* or *Changed*, a sign and a word without a colour of a state. On a draft too
+  narrow for both it stands in place of `MapHead`.
 - `MapMerged`: what stands in a milestone in place of its merged issues while
   their lines are too low or too narrow to read (`rowReads` in `camera.ts`): how
   many were merged, closed or skipped, and their numbers if all of them fit. The
@@ -3623,6 +3638,11 @@ come from the map, so they are live; the command and the run with a transcript a
 in it for who may read transcripts. `LiveTranscript` loads with the first page that shows one,
 and the page itself is a reader too, so the lines go to the next step without a new stream.
 
+- **A plan's page acts.** `MapDraftChange` has *Keep*, *Undo*, *Redo* and *Remove* for one draft,
+  and is in the panel too (`MapPanelDrafts`). A click sends one request, also a double one, and
+  a `409` shows the version the server sent. *Create* stands on the next draft
+  (`nextToCreate`) and opens the plan page's `PlanCreateDialog`, which loads with the click.
+  It is off while this browser has an unsaved edit of that draft.
 - The page lies in the flow of the Desk's page, which scrolls it. The map stays
   mounted behind it, `inert`, invisible once the page has grown, and with the size
   it had, so its camera does not move. `Map.vue` keeps the card it is on in
@@ -3810,13 +3830,21 @@ less than 21 rem, the page's name goes first.
   `nextReader` and `follow` keep the reader and the card while one writes: a
   box has text or the focus. The camera also keeps still for the focus on a
   button of the panel.
+- A project and the whole map have readers of kind `new`, one per project one may start a plan
+  in and, with several, one that says to pick a project. *Send* calls `createPlan` with the
+  box's `clientKey`, so sending again after a lost answer finds the same plan. The camera goes
+  to the card once the stream has it (`coming` in `Map.vue`), unless one writes or went on.
+  `planHandover.ts` takes the text to the New plan page through `sessionStorage`: a link
+  clicked in the phone's sheet loses `history.state`. The box on the map keeps its copy until
+  that page has started the plan.
 - `panelState.ts` is what the panel is about. `views/Map.vue` holds it, since
   the body goes away when the window crosses 1180 px. The focus then returns to
   the box it was in; `T` prefers the answer to a question to the text box.
 - `drafts.ts` keeps the texts, one per reader, in `sessionStorage`
   (`desk-map-draft:<user>:<reader>`). A box outlives the panel, so an answer
   that comes late empties the box it was sent from. A comment without an answer
-  is `unsure`; a chat message is sent again with its own key.
+  is `unsure`; a chat message is sent again with its own key. So is a new plan, whose
+  box is `lost` then: the *New plan* page does not know the key.
 - `needs.ts` turns the card's Inbox items into blocks, and `MapNeeds.vue` draws
   each with the component of the other pages (`WhereItStandsNeed`,
   `PromptCard`, `LooseProposal`, `LooseProblemDetails`, `DependencyDismiss`).
@@ -3836,7 +3864,8 @@ less than 21 rem, the page's name goes first.
 
 The checks are in `web/e2e/map.spec.ts`, `web/e2e/map-look.spec.ts` (colours,
 movement, arrows, releases and project tiles), `web/e2e/map-work.spec.ts` (the large
-card), `web/e2e/map-page.spec.ts`, `web/e2e/map-panel.spec.ts` and
+card), `web/e2e/map-page.spec.ts`, `web/e2e/map-panel.spec.ts`,
+`web/e2e/map-plan.spec.ts` (a plan from its first message to its milestone) and
 `web/e2e/map-transcript.spec.ts` (the lines of an agent). Their
 helpers (`web/e2e/live-map.ts`) send changes and transcript lines through a fake `EventSource` and
 set the fixtures' time with a clock that runs: with a fixed one Vue leaves out a
@@ -3912,7 +3941,9 @@ three groups, built by `src/railItems.ts` (unit-tested in
 (`railNewPlan`, `null` without the `plans` feature): a `UButton` to
 `/plans/new` with the plus icon, the label when open, and the icon in a
 `UTooltip` with an `aria-label` when collapsed; it emits `navigate` like
-the links, so it closes the phone sheet. The groups: the pages (Inbox with its count as a badge in
+the links, so it closes the phone sheet. It takes `primaryButton`
+(`src/badgeTone.ts`), as it is on every page: Nuxt UI's label is under 4.5:1
+in dark. The groups: the pages (Inbox with its count as a badge in
 the danger tone, none at 0; Overview; Metrics; Plans), *Projects* and
 *Research*. Every link's active state comes from the route's path: a
 project or research stays lit on the pages below it. A project shows its

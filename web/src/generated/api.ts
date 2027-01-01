@@ -356,6 +356,56 @@ export interface PlanDraft {
    * +kubebuilder:validation:items:MaxLength=255
    */
   companions?: string[];
+  /**
+   * CreatedAt is when the draft was added to the plan; unset on drafts from
+   * before the field existed.
+   * +optional
+   */
+  createdAt?: string;
+  /**
+   * CreatedMilestoneAt is when the draft's milestone was created.
+   * +optional
+   */
+  createdMilestoneAt?: string;
+  /**
+   * Previous is the version before the last change, for one step of undo;
+   * unset on a draft that never changed and once its milestone exists.
+   * +optional
+   */
+  previous?: PlanDraftVersion;
+}
+/**
+ * PlanDraftVersion is one version of a draft: what Undo swaps.
+ */
+export interface PlanDraftVersion {
+  /**
+   * +optional
+   * +kubebuilder:validation:MaxLength=255
+   */
+  title?: string;
+  /**
+   * +optional
+   * +kubebuilder:validation:MaxLength=65536
+   */
+  draft?: string;
+  /**
+   * +optional
+   * +listType=atomic
+   * +kubebuilder:validation:MaxItems=10
+   * +kubebuilder:validation:items:MaxLength=255
+   */
+  companions?: string[];
+  /**
+   * By is who wrote this version.
+   * +optional
+   * +kubebuilder:validation:Enum=agent;owner
+   */
+  by?: string;
+  /**
+   * Undone: this version was taken back by Undo, so the next one is a redo.
+   * +optional
+   */
+  undone?: boolean;
 }
 /**
  * PlanDraftRef is a reference to a later draft, written in a created draft's

@@ -37,7 +37,7 @@ const groups = computed(() => [
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Find on the map" description="Projects, milestones, issues, merge requests, agents and plans" :fullscreen="fullscreen" :ui="{ overlay: 'z-40', content: 'z-40 tablet:max-w-xl' }">
+  <UModal v-model:open="open" title="Find on the map" description="Projects, milestones, issues, merge requests, agents and plans with their drafts" :fullscreen="fullscreen" :ui="{ overlay: 'z-40', content: 'z-40 tablet:max-w-xl' }">
     <template #content>
       <UCommandPalette
         v-model:search-term="term"

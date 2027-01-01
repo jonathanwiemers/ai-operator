@@ -12,6 +12,10 @@ import MapMark from './MapMark.vue'
 // that of the tile's text.
 defineProps<{ kind: MapCard['kind']; mark: Mark; inked?: boolean }>()
 
+// A draft is a milestone to be and a requirement an issue to be: the same outlines,
+// dashed until they are created.
+const dashed = (kind: MapCard['kind'], mark: Mark) => kind === 'plan' || ((kind === 'draft' || kind === 'requirement') && mark !== 'done')
+
 // A shape is an outline on Lucide's grid of 24 units, and the middle of the mark
 // in it, in percent. open: paper with an edge, for what is a ring or not there
 // yet.
@@ -21,9 +25,12 @@ interface Shape {
   open?: boolean
 }
 const square: Shape = { d: 'M7 3.5h10A3.5 3.5 0 0 1 20.5 7v10a3.5 3.5 0 0 1-3.5 3.500H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.500z', at: [50, 50] }
+const pennant = 'M3.5 4H21l-4 8 4 8H3.500z'
 const shapes: Partial<Record<MapCard['kind'], Shape>> = {
   project: { d: 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.500h8.500A1.5 1.5 0 0 1 21 9v9.500a1.5 1.5 0 0 1-1.5 1.500h-15A1.5 1.5 0 0 1 3 18.500z', at: [50, 57.5] },
-  milestone: { d: 'M3.5 4H21l-4 8 4 8H3.500z', at: [43, 50] },
+  milestone: { d: pennant, at: [43, 50] },
+  draft: { d: pennant, at: [43, 50], open: true },
+  requirement: { ...square, open: true },
   release: { d: 'M12 1.5 22.5 12 12 22.5 1.5 12z', at: [50, 50] },
   mergeRequest: { d: 'M3 4h11l8 8-8 8H3z', at: [45, 50] },
   agent: { d: 'M12 2a10 10 0 0 1 0 20 10 10 0 0 1 0-20z', at: [50, 50] },
@@ -40,8 +47,8 @@ const quiet = (mark: Mark) => ['wait', 'pause', 'off', 'idle'].includes(mark)
       <path
         :d="(shapes[kind] ?? square).d"
         :class="[inked ? (quiet(mark) ? 'fill-none' : 'fill-(--ink)') : shapes[kind]?.open ? 'fill-(--surface)' : 'fill-(--fill)', inked ? 'stroke-(--ink)' : quiet(mark) ? 'stroke-(--map-rest)' : mark === 'done' ? 'stroke-(--map-done)' : 'stroke-(--edge)']"
-        :stroke-width="kind === 'pipeline' ? 2.2 : kind === 'plan' ? 1.6 : 1"
-        :stroke-dasharray="kind === 'plan' ? '3 2' : undefined"
+        :stroke-width="kind === 'pipeline' ? 2.2 : shapes[kind]?.open ? 1.6 : 1"
+        :stroke-dasharray="dashed(kind, mark) ? '3 2' : undefined"
       />
     </svg>
     <MapMark :mark="mark" class="absolute size-1/2! -translate-1/2" :class="shapes[kind]?.open ? 'text-(--word)' : inked && !quiet(mark) ? 'text-(--fill)' : 'text-(--ink)'" :style="{ left: `${(shapes[kind] ?? square).at[0]}%`, top: `${(shapes[kind] ?? square).at[1]}%` }" />

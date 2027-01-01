@@ -15,6 +15,9 @@ export interface Box {
   error: string
   // unsure: no answer came to a comment, which may have been posted.
   unsure: boolean
+  // lost: no answer came to a repeatable send, which may have arrived. Sending it from
+  // here again is safe, elsewhere it is not.
+  lost: boolean
 }
 
 // Kept is a box in the session's storage. key repeats a chat message safely;
@@ -26,6 +29,7 @@ interface Kept {
   key?: string
   tried?: string
   posting?: boolean
+  lost?: boolean
 }
 interface Entry {
   box: Box
@@ -58,7 +62,7 @@ function read(id: string): Kept | null {
 function keep(id: string, e: Entry) {
   try {
     if (!e.box.text.trim()) return sessionStorage.removeItem(storageKey(id))
-    const kept: Kept = { text: e.box.text, about: e.box.about ? undefined : false, key: e.key || undefined, tried: e.tried || undefined, posting: e.posting || e.box.unsure || undefined }
+    const kept: Kept = { text: e.box.text, about: e.box.about ? undefined : false, key: e.key || undefined, tried: e.tried || undefined, posting: e.posting || e.box.unsure || undefined, lost: e.box.lost || undefined }
     sessionStorage.setItem(storageKey(id), JSON.stringify(kept))
   } catch {
     // The text then lasts as long as the page.
@@ -70,7 +74,7 @@ function entry(id: string): Entry {
   if (had) return had
   const d = read(id)
   const e: Entry = {
-    box: reactive({ text: d?.text ?? '', about: d?.about !== false, sending: false, error: '', unsure: !!d?.posting }),
+    box: reactive({ text: d?.text ?? '', about: d?.about !== false, sending: false, error: '', unsure: !!d?.posting, lost: !!d?.lost }),
     key: d?.key ?? '',
     tried: d?.tried ?? '',
     posting: false,
@@ -80,7 +84,7 @@ function entry(id: string): Entry {
     watch(
       [() => e.box.text, () => e.box.about],
       ([text]) => {
-        if (!text.trim()) Object.assign(e.box, { error: '', unsure: false })
+        if (!text.trim()) Object.assign(e.box, { error: '', unsure: false, lost: false })
         keep(id, e)
       },
       { flush: 'sync' },
@@ -129,7 +133,10 @@ export async function sendBox<T>(id: string, post: Post<T>): Promise<T | undefin
     return out
   } catch (err) {
     e.posting = false
-    e.box.unsure = !post.repeatable && !post.refused(err)
+    const open = !post.refused(err)
+    e.box.unsure = !post.repeatable && open
+    // An answer now says nothing about an earlier send without one.
+    e.box.lost ||= post.repeatable && open
     e.box.error = post.say(err)
     keep(id, e)
     return undefined
@@ -145,6 +152,13 @@ export function moveDraft(from: string, to: string) {
   if (from === to || a.sending || b.sending || b.text.trim() || !a.text.trim()) return
   Object.assign(b, { text: a.text, about: a.about })
   Object.assign(a, { text: '', about: true })
+}
+
+// dropText empties the box of id after its text was used elsewhere, unless there is
+// another one by now.
+export function dropText(id: string, text: string) {
+  const { box } = entry(id)
+  if (!box.sending && box.text.trim() === text.trim()) Object.assign(box, { text: '', about: true })
 }
 
 // forgetBoxes drops what is in memory, as a reload does.

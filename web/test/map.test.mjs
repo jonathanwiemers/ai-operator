@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { counts, fit, fitSheet, flight, largeReads, leastOf, onScreen, onwardTo, openFrom, opens, readingWidth, rowReads, slid, stepOf, target, zoomAt } from '../src/map/camera.ts'
 import { barOf, comesAfter, connections, describe, pageOf, problemText, workOf } from '../src/map/describe.ts'
-import { tileText } from '../src/map/face.ts'
+import { bandHolds, tileText } from '../src/map/face.ts'
 import { inside, linesOf, lostOf, ownersOf } from '../src/map/lines.ts'
 import { applyChange, found, nearest, renew } from '../src/map/mapStore.ts'
 import { detourOf, keyOf, measures, most, wayOf, waysOf } from '../src/map/ways.ts'
@@ -533,6 +533,80 @@ test('waiting milestones and plans stand small beside the project', () => {
   for (const c of [next, plan]) assert.ok(box(l, c).w < box(l, m12).w / 2 && box(l, c).y < box(l, m12).y)
   // Alone, the next milestone is the big one.
   assert.equal(box(place([shop, next], [], emptyMemory(), 1.5), next).w, box(l, m12).w)
+})
+
+// planned is a plan with drafts, each with its requirements. They come in no order.
+const planned = (drafts) => {
+  const plan = { ...project('shop'), id: 'team-a/shop/plan/p1', kind: 'plan', parent: shop.id, projectInfo: undefined, planInfo: { name: 'p1', phase: 'Ready', drafts: [] } }
+  const own = drafts.flatMap(([key, requirements], i) => [
+    ...requirements.map((title, j) => ({ ...plan, planInfo: undefined, id: `${plan.id}/d${key}/r${j + 1}`, kind: 'requirement', parent: `${plan.id}/d${key}`, title, state: 'waiting', requirementInfo: { plan: 'p1', draft: key, number: `${j + 1}`, position: j + 1 } })).reverse(),
+    { ...plan, planInfo: undefined, id: `${plan.id}/d${key}`, kind: 'draft', parent: plan.id, title: `Draft ${key}`, state: 'waiting', draftInfo: { plan: 'p1', key, position: i + 1, revision: 1, requirements: requirements.length } },
+  ]).reverse()
+  return [plan, ...own]
+}
+
+test('the drafts of a plan stand in it, in their order, and move nothing beside it', () => {
+  const memory = emptyMemory()
+  const before = place([...cards, ...planned([])], links, memory, 1.5)
+  for (const drafts of [[[4, ['Export', 'Search']]], [[4, ['Export', 'Search']], [2, []]], [[4, ['Export']], [2, []], [5, ['Pay']]]]) {
+    const all = planned(drafts)
+    const l = place([...cards, ...all], links, memory, 1.5)
+    for (const [id, p] of before.placed) assert.deepEqual(l.placed.get(id).box, p.box)
+    const plan = box(l, all[0])
+    const at = drafts.map(([key]) => l.placed.get(`${all[0].id}/d${key}`))
+    for (const d of at) assert.ok(d.form === 'draft' && d.inside === all[0].id && d.box.x > plan.x && d.box.x + d.box.w < plan.x + plan.w && d.box.y > plan.y + plan.w * l.stands.get(all[0].id).head - 1e-6 && d.box.y + d.box.h < plan.y + plan.h)
+    assert.deepEqual(at.map((d) => d.box.x), at.map((d) => d.box.x).sort((a, b) => a - b))
+    // A requirement is a line on its draft, in the order of the text.
+    assert.ok(![...l.placed.values()].some((p) => p.card.kind === 'requirement'))
+    assert.deepEqual(l.requirements.get(`${all[0].id}/d4`).map((c) => c.title), drafts[0][1])
+    // Its address, as Find has it, leads to the draft.
+    assert.equal(nearest(`${all[0].id}/d4/r1`, (id) => l.placed.has(id)), `${all[0].id}/d4`)
+  }
+})
+
+test('in view on a phone a plan has room for its buttons above its drafts', () => {
+  // The free part of the window, from the smallest phone whose plan has buttons to a tablet.
+  for (const [w, h] of [[320, 455], [343, 543], [398, 590], [704, 920]])
+    for (const drafts of [[[1, ['Export']]], [[1, ['Export']], [2, []], [3, ['Pay']]]])
+      for (const rest of [cards, [docs, shop]]) {
+        const all = planned(drafts)
+        const l = place([...rest, ...all], links, emptyMemory(), w / h, true, null, w)
+        const plan = box(l, all[0])
+        const { head } = l.stands.get(all[0].id)
+        assert.ok(bandHolds(w, head, 16), `${w} px, ${drafts.length} drafts: ${(w * head).toFixed(1)} px`)
+        for (const [key] of drafts) near(box(l, { id: `${all[0].id}/d${key}` }).y - plan.y, plan.w * head)
+      }
+  assert.ok(!bandHolds(343, 0.0825, 16), 'the drafts would cover the last pixels of a button')
+})
+
+test('without a milestone a plan is the big card of its project, with its planner beside it', () => {
+  const memory = emptyMemory()
+  const [plan, ...own] = planned([[1, ['Export']]])
+  const planner = { ...agent('shop', 12, 7), id: 'team-a/shop/planner', parent: plan.id, agentInfo: { role: 'planner' } }
+  const on = [{ from: planner.id, to: plan.id, kind: 'on' }]
+  const empty = place([shop, plan, planner], on, memory, 1.5)
+  assert.ok(box(empty, plan).w > box(place([...cards, plan], links, emptyMemory(), 1.5), plan).w * 2)
+  assert.ok(box(empty, planner).x >= box(empty, plan).x + box(empty, plan).w)
+  // Its drafts, and a second plan, change nothing about that.
+  const other = { ...plan, id: 'team-a/shop/plan/a0' }
+  const l = place([shop, other, plan, planner, ...own], on, memory, 1.5)
+  assert.deepEqual(box(l, plan), box(empty, plan))
+})
+
+test('a draft says what the last change did and what it became, a requirement its number', () => {
+  const [plan, draft, requirement] = planned([[1, ['Export']]])
+  assert.equal(describe(requirement, 0).ref, 'R1')
+  const said = (info, state = 'waiting') => describe({ ...draft, state, draftInfo: { ...draft.draftInfo, ...info } }, 0)
+  assert.deepEqual([said({}).word, said({}).line, said({}).change], ['Planned', '1 requirement', undefined])
+  assert.equal(said({ requirements: 0 }).line, 'No numbered requirements')
+  assert.equal(said({ change: 'new' }).change, 'New')
+  const changed = said({ change: 'changed', removed: [{ number: '3', title: 'Refunds' }, { number: '4', title: '' }] })
+  assert.equal(changed.change, 'Changed')
+  assert.equal(changed.facts.find((f) => f.label === 'Removed').text, 'R3 Refunds · R4')
+  assert.equal(said({ creating: true }).word, 'Being created')
+  const done = said({ createdMilestoneIID: 118 }, 'done')
+  assert.deepEqual([done.word, done.line], ['Created', 'Created as %118 · 1 requirement'])
+  for (const c of [plan, draft, requirement]) assert.deepEqual(pageOf(c), { name: 'plans', params: { ...pageOf(plan).params, plan: 'p1' } })
 })
 
 test('the columns follow the window, stay while the page is open and are chosen anew when it opens', () => {

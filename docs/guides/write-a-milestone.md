@@ -34,7 +34,7 @@ issues:
 The operator then creates the milestone in GitLab with your GitLab login.
 A plan has its own budget; the chart values are in the [chart README](../../charts/ai-operator/README.md#plan).
 
-To show the agent a screenshot or log, [attach files](attach-files-to-a-plan.md).
+To show the agent a screenshot or log, [attach files](attach-files-to-a-plan.md). To see what an answer changed, and undo it, [plan on the live map](plan-on-the-live-map.md).
 
 **Start from a Renovate merge request.** On the Dependencies page, **Plan a
 milestone** in a row's menu opens this page with the project, title and first
@@ -396,4 +396,4 @@ A re-plan adds links for new dependencies and removes the links it made for depe
 - [Commands](../reference/commands.md#in-the-milestone-description): every marker line.
 - [Your first milestone](../getting-started/first-milestone.md): a short spec on autopilot, step by step.
 - [Attach files to a plan](attach-files-to-a-plan.md): screenshots, PDFs and logs in a plan message.
-- [Desk API](../reference/desk-api.md#plans): the plan endpoints, the drafts, the decisions history and the `decisions` field of the plan chat.
+- [Plans API](../reference/plans-api.md#plans): the plan endpoints, the drafts, the decisions history and the `decisions` field of the plan chat.

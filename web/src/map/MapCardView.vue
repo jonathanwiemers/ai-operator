@@ -14,6 +14,7 @@ import type { Step } from './camera'
 import { comesAfter, describe, type Segment } from './describe'
 import { closeUp, plainClick, stateLook, unnamed, type Room } from './face'
 import MapAgent from './MapAgent.vue'
+import MapDraft from './MapDraft.vue'
 import MapIssue from './MapIssue.vue'
 import MapMerge from './MapMerge.vue'
 import MapMerged from './MapMerged.vue'
@@ -52,6 +53,7 @@ const props = defineProps<{
   head?: number
   alone: boolean
   busy?: MapCard[]
+  requirements?: MapCard[]
   // merged stands for the merged issues in this milestone while they are too
   // small to read.
   merged?: ReturnType<Layout['stands']['get']>
@@ -70,14 +72,14 @@ const after = computed(() => comesAfter(props.card, text.value, props.lost))
 const said = computed(() => (props.form === 'work' ? saidOf(props.card, props.now, props.parts) : undefined))
 const label = computed(() => {
   const states = said.value ? [workLabel(text.value.word, said.value)] : [text.value.word !== 'Held' && text.value.word]
-  return `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[...states, text.value.jobs, after.value !== said.value?.says && after.value].filter(Boolean).join(', ')}`
+  return `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[...states, text.value.change, props.form === 'draft' && text.value.line, text.value.jobs, after.value !== said.value?.says && after.value].filter(Boolean).join(', ')}`
 })
 const to = computed(() => ({ name: 'map' as const, query: { at: props.card.id } }))
 
 // large: an issue at work has room for its card. Else it is a tile, as the others.
 const large = computed(() => props.form === 'work' && !!workShows(props.room, { details: 0, needs: false, goal: false, points: 0 }))
 const drawn = computed<Form>(() => (props.form === 'work' && !large.value ? 'tile' : props.form))
-const faces: Record<Form, Component> = { work: MapWork, project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
+const faces: Record<Form, Component> = { work: MapWork, project: MapProject, lead: MapProject, sheet: MapMilestone, plan: MapPlan, draft: MapDraft, tile: MapIssue, line: MapIssue, tag: MapRelease, mark: MapRelease, track: MapRelease, merge: MapMerge, agent: MapAgent, pipeline: MapPipeline }
 const close = computed(() => !large.value && closeUp({ ...props, form: drawn.value }))
 const mark = computed(() => text.value.mark)
 // tile: it says its number, its name and a line, and its colour says the state.
@@ -105,7 +107,8 @@ const look = computed(() => {
   if (sign.value || bare.value) return ''
   if (tile.value && waits.value) return 'bg-(--paper) text-(--ink) [--word:var(--ink)]! border-dashed border-(--map-rest)'
   if (tile.value) return ['bg-(--fill) text-(--ink) [--word:var(--ink)]!', needs.value && '[--text-2:currentColor]', needs.value || mark.value === 'idle' ? 'border-(--edge)' : 'border-transparent']
-  const planned = props.form === 'plan'
+  // A draft that is created has begun.
+  const planned = props.form === 'plan' || (props.form === 'draft' && props.card.state !== 'done')
   return ['bg-(--paper)', planned && 'border-dashed', planned && ['wait', 'idle', 'pause', 'off', 'done'].includes(mark.value) ? 'border-(--map-rest)' : ringed.value ? 'border-transparent' : 'border-(--edge)', props.form === 'sheet' && 'border-[1.5px]!', props.form === 'pipeline' && 'border-2!']
 })
 const corner = computed(() => (round.value ? 'rounded-full' : far.value || props.form === 'line' ? 'rounded-sm' : props.form === 'sheet' || large.value || close.value ? 'rounded-lg' : 'rounded-md'))
@@ -117,7 +120,7 @@ const corner = computed(() => (round.value ? 'rounded-full' : far.value || props
   <article class="pointer-events-none absolute inset-0 z-2 overflow-clip [contain:strict]" :class="[!sign && (!bare || (hot && !small)) && 'border', stateLook[mark], look, corner, tab && 'rounded-tl-none', hot && !small && 'border-(--focus)!']" :data-step="step" :data-state="card.state" :data-form="form">
     <MapMark v-if="far && round" :mark="mark" class="absolute inset-0 m-auto aspect-square h-[80%]! w-auto! text-(--word)" />
     <MapSeal v-else-if="far" :kind="card.kind" :mark="mark" class="absolute! inset-0 m-auto h-[min(1.5rem,80%)] max-w-[90%]" />
-    <component :is="faces[drawn]" v-if="!far" :card="card" :text="text" :form="drawn" :said="said" :step="step" :room="room" :now="now" :current="current" :connected="connected" :of="of" :agent="agent" :bar="bar" :head="head" :alone="alone" :busy="busy" />
+    <component :is="faces[drawn]" v-if="!far" :card="card" :text="text" :form="drawn" :said="said" :step="step" :room="room" :now="now" :current="current" :connected="connected" :of="of" :agent="agent" :bar="bar" :head="head" :alone="alone" :busy="busy" :requirements="requirements" />
     <MapMerged v-if="merged" :cards="merged.merged" :area="merged.area" />
   </article>
   <!-- The tab lies on the edge of its tile and goes on in its colour. -->

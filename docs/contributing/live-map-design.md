@@ -17,7 +17,8 @@ question.
 | How does it stand? | its colour, always with a mark or a word | [States](#states) |
 | Does it run now? | it is round, or a ring goes out from its sign | agents and pipelines, issues at work |
 | How far is it? | its steps, from left to right | [The large card](#the-large-card) |
-| Has it begun? | its edge is dashed if not | plans, and issues that wait |
+| Has it begun? | its edge is dashed if not | plans, their drafts and requirements, and issues that wait |
+| What did the last change do to it? | a plus with *New*, a pencil with *Changed* | [Drafts](#drafts) |
 | How do two belong together? | the end of the line between them | [Lines](#lines) |
 | Can I copy it? | it is in the monospace font | [Values](#values) |
 | How much can I read? | its width on the screen | [Depth](#depth) |
@@ -57,8 +58,9 @@ Where it stands:
   in the list and in the panel, at 16 px. The outline has to be enough there.
 
 A new kind gets an outline of its own only when none of these fits. Round is for
-what runs now, dashed for what has not begun. Planned: a draft of a plan is
-a dashed pennant, a requirement a dashed square.
+what runs now, dashed for what has not begun. So a draft of a plan is the pennant of
+a milestone with a dashed edge, and a requirement the square of an issue with one.
+Both get a solid edge once the draft's milestone is created.
 
 ### The ring
 
@@ -88,9 +90,9 @@ Colour means state and nothing else. In the order of urgency:
 | exclamation mark | Failed, Overdue | solid red | nothing goes on until somebody looks |
 | dot | Working, Running | solid purple | a run or a pipeline is in progress |
 | hourglass | Slow | solid purple | one command for more than 10 minutes |
-| ring | Waiting, Planned | grey, an issue as paper with a dashed edge | it comes after something, or waits for its turn |
+| ring | Waiting, Planned | grey, an issue as paper with a dashed edge | it comes after something, waits for its turn, or is a draft that is no milestone yet |
 | bars | Paused, Held | as waiting | somebody or something stopped it |
-| check | Merged, Released, Done | pale green | it is finished |
+| check | Merged, Released, Done, Created | pale green | it is finished |
 | cross | Closed, Skipped, Not needed | grey | it is finished without a result; a CI job that failed and *may fail* |
 | dash | Idle | outline only | nothing to do; a CI job that *did not run* |
 
@@ -226,6 +228,24 @@ An issue at work is one card with all that works on it (`MapWork.vue`, its words
 
 In a milestone the merged issues are lines above the large cards, one line for all from 7 on,
 and those that wait are tiles below. So a milestone gets lower as its issues are done.
+
+## Drafts
+
+A plan is a dashed sheet with its drafts in it, side by side in the order in which their
+milestones are created (`MapDraft.vue`). The plan's own text stands above them. Where that
+is one row, as on a phone, the row has the seal, the name and the buttons. The buttons are
+left out where they do not fit whole (`bandHolds`): the drafts would cover the rest.
+
+- **A requirement is a row on its draft**, with its seal, its number and its first
+  sentence. A card of its own would be too small to read next to fifty others, and has
+  nothing to add. It still has an address, which leads to its draft.
+- **Rows that do not fit are counted**: *and 3 more*.
+- **What changed has a sign and a word, never a colour** (`MapChange.vue`): the colours are
+  for states. A narrow card shows the change in place of its state, which its dashed edge
+  says too. What left the draft is named in one line, *Removed: R4 …*.
+- **After an undo there are no marks**: nothing is new then.
+- **It acts nowhere.** *Keep*, *Undo*, *Redo*, *Remove* and *Create* stand on the page of
+  the plan, the first four in the panel too.
 
 ## Pages
 

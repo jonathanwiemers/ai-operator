@@ -96,7 +96,7 @@ func (e *planEnv) ownerSave(t *testing.T, draft string) {
 		p.Status.Drafts = []aiv1.PlanDraft{{Key: p.Status.NextDraftKey()}}
 	}
 	d := &p.Status.Drafts[0]
-	d.Draft, d.Revision, d.By = draft, d.Revision+1, "owner"
+	d.Change(aiv1.PlanDraftVersion{Draft: draft, Title: d.Title, Companions: d.Companions, By: "owner"})
 	if err := e.k8s.Status().Update(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}

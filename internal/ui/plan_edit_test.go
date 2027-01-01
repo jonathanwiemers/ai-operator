@@ -201,3 +201,84 @@ func TestPlanEditAccess(t *testing.T) {
 		})
 	}
 }
+
+func undoBody(key, base int64) map[string]any {
+	return map[string]any{"key": key, "baseRevision": base, "undo": true}
+}
+
+// A plan from before the update: its first change can be undone, and a second
+// undo is a redo. Companions and title go along.
+func TestUndoPlanDraft(t *testing.T) {
+	env := planWriterEnv(t, "leads")
+	pl := env.getPlan(t, "shop-plan-new")
+	pl.Status.Drafts, pl.Status.DraftSeq = []aiv1.PlanDraft{{Key: 1, Title: "One", Draft: "## One", Revision: 3, By: "agent", Companions: []string{"g/p"}}}, 1
+	if err := env.reader.Status().Update(context.Background(), pl); err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if code := env.send(t, http.MethodPut, newDraft, undoBody(1, 3), &out); code != http.StatusConflict || out["error"] != "the draft has no previous version" {
+		t.Fatalf("no previous version: %d %v", code, out)
+	}
+	if code := env.send(t, http.MethodPut, newDraft, map[string]any{"key": 1, "baseRevision": 3, "draft": "## Two", "title": "Two"}, nil); code != http.StatusOK {
+		t.Fatalf("save: %d", code)
+	}
+	for _, c := range []struct {
+		base        int64
+		title, text string
+		undone      bool
+	}{{4, "One", "## One", true}, {5, "Two", "## Two", false}} {
+		var got PlanView
+		if code := env.send(t, http.MethodPut, newDraft, undoBody(1, c.base), &got); code != http.StatusOK || firstDraft(got).Draft != c.text {
+			t.Fatalf("undo of %d: %d %+v", c.base, code, got.Drafts)
+		}
+		d := env.getPlan(t, "shop-plan-new").Status.Drafts[0]
+		if d.Title != c.title || d.Draft != c.text || d.By != "owner" || d.Revision != c.base+1 || len(d.Companions) != 1 || d.Previous.Undone != c.undone {
+			t.Errorf("undo of %d: %+v, previous %+v", c.base, d, d.Previous)
+		}
+	}
+}
+
+// A refused undo changes nothing; a newer version and a created draft come
+// back in the current view.
+func TestUndoPlanDraftRefused(t *testing.T) {
+	prev := &aiv1.PlanDraftVersion{Draft: "## Before", By: "agent"}
+	for name, c := range map[string]struct {
+		body    map[string]any
+		iid     int64
+		phase   aiv1.AgentPlanPhase
+		code    int
+		view    bool
+		message string
+	}{
+		"a newer version": {undoBody(1, 1), 0, aiv1.AgentPlanIdle, http.StatusConflict, true, ""},
+		"created":         {undoBody(1, 2), 41, aiv1.AgentPlanCreated, http.StatusConflict, true, ""},
+		"being created":   {undoBody(1, 2), draftCreating, aiv1.AgentPlanIdle, http.StatusConflict, true, ""},
+		"a failed plan":   {undoBody(1, 2), 0, aiv1.AgentPlanFailed, http.StatusConflict, false, "the plan has failed"},
+		"an unknown key":  {undoBody(7, 2), 0, aiv1.AgentPlanIdle, http.StatusNotFound, false, "not found"},
+		"with a text": {map[string]any{"key": 1, "baseRevision": 2, "undo": true, "draft": ""}, 0, aiv1.AgentPlanIdle,
+			http.StatusBadRequest, false, "undo takes no draft and no title"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := planWriterEnv(t, "leads")
+			pl := env.getPlan(t, "shop-plan-new")
+			pl.Status.Phase, pl.Status.DraftSeq = c.phase, 1
+			pl.Status.Drafts = []aiv1.PlanDraft{{Key: 1, Draft: "## Now", Revision: 2, By: "agent", CreatedMilestoneIID: c.iid, Previous: prev}}
+			if err := env.reader.Status().Update(context.Background(), pl); err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				PlanView
+				Error string `json:"error"`
+			}
+			if code := env.send(t, http.MethodPut, newDraft, c.body, &got); code != c.code || got.Error != c.message {
+				t.Errorf("%d %q", code, got.Error)
+			}
+			if c.view != (len(got.Drafts) == 1 && got.Drafts[0].Draft == "## Now" && got.Drafts[0].Revision == 2) {
+				t.Errorf("view: %+v", got.Drafts)
+			}
+			if d := env.getPlan(t, "shop-plan-new").Status.Drafts[0]; d.Draft != "## Now" || d.Revision != 2 || d.Previous.Draft != prev.Draft {
+				t.Errorf("changed: %+v", d)
+			}
+		})
+	}
+}

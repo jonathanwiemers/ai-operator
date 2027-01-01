@@ -32,6 +32,10 @@ const (
 	MapKindPlan         MapKind = "plan"
 	// MapKindQueue is a project's loose issues queue.
 	MapKindQueue MapKind = "queue"
+	// MapKindDraft is a draft of a plan, a milestone to be; MapKindRequirement
+	// one of its numbered requirements.
+	MapKindDraft       MapKind = "draft"
+	MapKindRequirement MapKind = "requirement"
 )
 
 // MapState is how a card stands, the same few states for every kind: the web
@@ -84,6 +88,9 @@ type MapCard struct {
 	MergeInfo     *MapMergeInfo     `json:"mergeInfo,omitempty"`
 	AgentInfo     *MapAgentInfo     `json:"agentInfo,omitempty"`
 	PlanInfo      *MapPlanInfo      `json:"planInfo,omitempty"`
+
+	DraftInfo       *MapDraftInfo       `json:"draftInfo,omitempty"`
+	RequirementInfo *MapRequirementInfo `json:"requirementInfo,omitempty"`
 }
 
 // MapPipelineJobs are the jobs of one pipeline. Project is the GitLab path of a
@@ -243,14 +250,53 @@ type MapAgentInfo struct {
 	NoTranscript bool `json:"noTranscript,omitempty"`
 }
 
-// MapPlanInfo is a plan with a draft that is no milestone yet. Drafts are the
-// titles of those.
+// MapPlanInfo is a plan with a draft that is no milestone yet, or whose
+// milestone has no card yet. Drafts are the titles of those without a milestone.
 type MapPlanInfo struct {
 	Name          string              `json:"name"`
 	Phase         aiv1.AgentPlanPhase `json:"phase"`
 	Drafts        []string            `json:"drafts"`
 	OpenDecisions int                 `json:"openDecisions,omitempty"`
 }
+
+// MapDraftInfo is a draft of the plan Plan, without its text. Position is its
+// place in the order the milestones are created, from 1. Change, Undone and
+// CanUndo are as in the plan's answer.
+type MapDraftInfo struct {
+	Plan     string     `json:"plan"`
+	Key      int64      `json:"key"`
+	Position int        `json:"position"`
+	Revision int64      `json:"revision"`
+	Change   PlanChange `json:"change,omitempty"`
+	CanUndo  bool       `json:"canUndo,omitempty"`
+	Undone   bool       `json:"undone,omitempty"`
+	// Requirements counts all of them: RequirementsLeftOut have no card. Removed
+	// are those the last change took out, at most maxMapRequirements.
+	Requirements        int               `json:"requirements"`
+	RequirementsLeftOut int               `json:"requirementsLeftOut,omitempty"`
+	Removed             []PlanRequirement `json:"removed,omitempty"`
+	// Creating: its milestone is being created. CreatedMilestoneIID is that of a
+	// created draft, which stays until the milestone has a card.
+	Creating            bool  `json:"creating,omitempty"`
+	CreatedMilestoneIID int64 `json:"createdMilestoneIID,omitempty"`
+}
+
+// MapRequirementInfo is a requirement of a draft. Position is its place in the
+// draft's text, from 1.
+type MapRequirementInfo struct {
+	Plan     string     `json:"plan"`
+	Draft    int64      `json:"draft"`
+	Number   string     `json:"number"`
+	Position int        `json:"position"`
+	Change   PlanChange `json:"change,omitempty"`
+}
+
+// maxMapRequirements is the most requirements of a draft that get a card.
+const maxMapRequirements = 50
+
+// createdDraftStays is how long a created draft waits for its milestone's card.
+// A milestone created without Spec never gets one.
+const createdDraftStays = time.Hour
 
 // MapLinkKind is how two cards belong together.
 type MapLinkKind string
@@ -725,23 +771,27 @@ func mapRole(t *aiv1.AgentTask) MapRole {
 	return MapRoleImplement
 }
 
-// addPlans adds the plans with a draft that is no milestone yet, or without a
-// draft so far, and the planner while it works.
+// addPlans adds the plans with a draft that is no milestone yet, or whose
+// milestone has no card yet, or without a draft so far; those drafts with their
+// requirements; and the planner while it works.
 func (b *mapBuilder) addPlans() {
 	for i := range b.in.plans {
 		pl := &b.in.plans[i]
 		key := pl.Namespace + "/" + pl.Spec.ProjectRef
 		ap := b.in.projects[key]
-		if ap == nil || pl.Status.Phase == aiv1.AgentPlanCreated {
+		if ap == nil {
 			continue
 		}
 		info := &MapPlanInfo{Name: pl.Name, Phase: pl.Status.Phase, Drafts: []string{}}
+		fresh := false // one of its created drafts stays
 		for _, d := range pl.Status.Drafts {
 			if d.CreatedMilestoneIID <= 0 {
-				info.Drafts = append(info.Drafts, cmp.Or(d.Title, "Untitled draft"))
+				info.Drafts = append(info.Drafts, mapDraftTitle(d))
+			} else {
+				fresh = fresh || b.createdDraftStays(ap, d)
 			}
 		}
-		if len(info.Drafts) == 0 && len(pl.Status.Drafts) > 0 {
+		if !fresh && (pl.Status.Phase == aiv1.AgentPlanCreated || len(info.Drafts) == 0 && len(pl.Status.Drafts) > 0) {
 			continue
 		}
 		for _, d := range pl.Status.Decisions {
@@ -756,13 +806,56 @@ func (b *mapBuilder) addPlans() {
 			state = MapStateRunning
 		case aiv1.AgentPlanFailed:
 			state = MapStateFailed
+		case aiv1.AgentPlanCreated:
+			state = MapStateDone
 		}
 		b.add(MapCard{ID: id, Kind: MapKindPlan, Parent: key, Title: cmp.Or(pl.Status.Title, pl.Spec.Title, "Untitled plan"), State: state, PlanInfo: info}, ap)
 		b.link(key, id, MapLinkKindOwns)
+		b.drafts(ap, pl, id)
 		if state == MapStateRunning {
 			b.add(MapCard{ID: id + "/agent", Kind: MapKindAgent, Parent: id, Title: b.cards[id].Title, State: MapStateRunning,
 				AgentInfo: &MapAgentInfo{Role: MapRolePlanner, NoTranscript: b.in.transcript(ap.Namespace, ap.Name)}}, ap)
 			b.link(id+"/agent", id, MapLinkKindOn)
+		}
+	}
+}
+
+func mapDraftTitle(d aiv1.PlanDraft) string { return cmp.Or(d.Title, "Untitled draft") }
+
+// createdDraftStays reports whether the created draft d is still on the map:
+// its milestone has no Spec task yet, and so no card. One from before
+// createdMilestoneAt existed never is.
+func (b *mapBuilder) createdDraftStays(ap *aiv1.AgentProject, d aiv1.PlanDraft) bool {
+	return d.CreatedMilestoneAt != nil && b.now.Sub(d.CreatedMilestoneAt.Time) < createdDraftStays &&
+		!slices.ContainsFunc(b.in.tasks, func(t aiv1.AgentTask) bool {
+			return t.Namespace == ap.Namespace && t.Spec.ProjectRef == ap.Name && t.Spec.Type == aiv1.TaskTypeSpec &&
+				t.Spec.Milestone != nil && t.Spec.Milestone.IID == d.CreatedMilestoneIID
+		})
+}
+
+// drafts adds the drafts of pl that are on the map to its card id, each with
+// its first requirements: numbers, titles and marks, never the texts.
+func (b *mapBuilder) drafts(ap *aiv1.AgentProject, pl *aiv1.AgentPlan, id string) {
+	for i, d := range pl.Status.Drafts {
+		created := d.CreatedMilestoneIID > 0
+		if created && !b.createdDraftStays(ap, d) {
+			continue
+		}
+		ch, state := draftChanges(pl.Status.Drafts, i), MapStateWaiting
+		if created {
+			state = MapStateDone
+		}
+		shown := ch.Requirements[:min(len(ch.Requirements), maxMapRequirements)]
+		draft := fmt.Sprintf("%s/d%d", id, d.Key)
+		b.add(MapCard{ID: draft, Kind: MapKindDraft, Parent: id, Title: mapDraftTitle(d), State: state, URL: d.CreatedMilestoneURL,
+			DraftInfo: &MapDraftInfo{Plan: pl.Name, Key: d.Key, Position: i + 1, Revision: d.Revision,
+				Change: ch.Change, CanUndo: ch.CanUndo, Undone: ch.Undone,
+				Requirements: len(ch.Requirements), RequirementsLeftOut: len(ch.Requirements) - len(shown),
+				Removed:  ch.Removed[:min(len(ch.Removed), maxMapRequirements)],
+				Creating: d.CreatedMilestoneIID < 0, CreatedMilestoneIID: max(d.CreatedMilestoneIID, 0)}}, ap)
+		for n, r := range shown {
+			b.add(MapCard{ID: draft + "/r" + r.Number, Kind: MapKindRequirement, Parent: draft, Title: cmp.Or(r.Title, "R"+r.Number), State: state,
+				RequirementInfo: &MapRequirementInfo{Plan: pl.Name, Draft: d.Key, Number: r.Number, Position: n + 1, Change: r.Change}}, ap)
 		}
 	}
 }

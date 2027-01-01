@@ -63,8 +63,8 @@ export const loyalty: PlanView = {
   ...createdPlan('shop', 'loyalty', { message: 'Points for every order', title: 'Loyalty points' }),
   phase: 'Ready',
   drafts: [
-    { key: 1, title: 'Collect points', revision: 1, companions: [], draft: '# Collect points\n\nEvery order gives **points**.' },
-    { key: 2, title: 'Pay with points', revision: 1, companions: [], draft: '# Pay with points\n\nPoints pay a part.' },
+    { key: 1, title: 'Collect points', revision: 1, companions: [], requirements: [], removed: [], draft: '# Collect points\n\nEvery order gives **points**.' },
+    { key: 2, title: 'Pay with points', revision: 1, companions: [], requirements: [], removed: [], draft: '# Pay with points\n\nPoints pay a part.' },
   ],
   decisions: [
     { id: 'd1', title: 'How long points last', question: 'Do points **expire**?', options: ['Never', 'After a year'], recommended: 0, state: 'open', version: 1, decidedBy: 'agent', decidedAt: ago(5) },

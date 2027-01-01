@@ -15,7 +15,7 @@ import type { PlanUploads } from '../attachments'
 
 const props = defineProps<{ namespace: string; name: string; plan: string; view: PlanView; canEdit: boolean; uploads?: PlanUploads }>()
 const emit = defineEmits<{ view: [PlanView]; created: [] }>()
-const empty: PlanDraftView = { key: 0, title: '', draft: '', revision: 0, companions: [] }
+const empty: PlanDraftView = { key: 0, title: '', draft: '', revision: 0, companions: [], requirements: [], removed: [] }
 const drafts = computed(() => (props.view.drafts.length ? props.view.drafts : [empty]))
 const next = computed(() => nextToCreate(drafts.value))
 const items = computed(() => drafts.value.map((d) => ({

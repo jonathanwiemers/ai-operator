@@ -4,7 +4,7 @@
 // other pages (workState.ts, projectState.ts).
 // Titles and reasons are untrusted text: the components print them as text.
 import type { CIState } from '../types'
-import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, StateRun } from '../generated/views'
+import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, PlanChange, PlanRequirement, StateRun } from '../generated/views'
 import { clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
 import { inboxReason } from '../inboxRoute.ts'
 import { jobsLine, jobsTogether, jobsWords } from './jobs.ts'
@@ -34,6 +34,9 @@ export interface CardText {
   mark: Mark
   line: string
   facts: Fact[]
+  // change is what the planner's or the owner's last change did to a draft or a
+  // requirement: New or Changed.
+  change?: string
   // jobs says the CI jobs of a pipeline, of an issue in CI and of a release, for
   // the name of its card.
   jobs?: string
@@ -63,6 +66,8 @@ const kinds: Record<MapCard['kind'], string> = {
   pipeline: 'CI',
   plan: 'Plan',
   queue: 'Loose issues',
+  draft: 'Draft',
+  requirement: 'Requirement',
 }
 
 // ciWords is what a merge request says of its pipeline.
@@ -115,7 +120,7 @@ export function describe(c: MapCard, now: number): CardText {
     const m = c.milestoneInfo
     if (c.kind === 'milestone') {
       out.ref = `%${c.iid}`
-      out.line = m.total ? `${m.merged} of ${m.total} merged` : 'Not planned yet'
+      out.line = m.total ? `${m.merged} of ${m.total} merged` : c.state === 'waiting' ? 'Its issues come later' : 'Not planned yet'
       if (m.position && c.state === 'waiting') fact('In the queue', `${m.position}.`)
     } else out.line = `${m.total} open`
     const work = rowWork(m.state, m.work)
@@ -188,6 +193,18 @@ export function describe(c: MapCard, now: number): CardText {
     fact('Drafts', p.drafts.join(', '))
     if (p.openDecisions) fact('Open decisions', p.openDecisions)
   }
+  const wanted = c.draftInfo ?? c.requirementInfo
+  if (wanted) {
+    out.word = c.state === 'done' ? 'Created' : c.draftInfo?.creating ? 'Being created' : 'Planned'
+    if (wanted.change) out.change = changeWords[wanted.change]
+  }
+  if (c.draftInfo) {
+    const d = c.draftInfo
+    const created = d.createdMilestoneIID && `Created as %${d.createdMilestoneIID}`
+    out.line = [created, d.requirements ? `${d.requirements} ${plural(d.requirements, 'requirement')}` : 'No numbered requirements'].filter(Boolean).join(' · ')
+    if (d.removed?.length) fact('Removed', removedNames(d.removed))
+  }
+  if (c.requirementInfo) out.ref = `R${c.requirementInfo.number}`
   if (c.needs?.length) {
     if (out.word !== stateWord.needsYou) fact('State', out.word)
     state('needsYou')
@@ -196,6 +213,11 @@ export function describe(c: MapCard, now: number): CardText {
   out.mark = markOf(c, out)
   return out
 }
+
+export const changeWords: Record<PlanChange, string> = { new: 'New', changed: 'Changed' }
+
+// removedNames are the requirements that left a draft, by number and title.
+export const removedNames = (list: Pick<PlanRequirement, 'number' | 'title'>[]): string => list.map((r) => `R${r.number} ${r.title}`.trim()).join(' · ')
 
 // shortName is what a button to a card says.
 export const shortName = (c: MapCard, text: CardText): string => text.ref || (c.kind === 'pipeline' ? text.kind : c.title)
@@ -314,7 +336,9 @@ export function pageOf(c: MapCard) {
     case 'release':
       return { name: 'stream-milestone' as const, params: milestone!, query: { tab: 'issues' } }
     case 'plan':
-      return { name: 'plans' as const, params: { ...params, plan: c.planInfo!.name } }
+    case 'draft':
+    case 'requirement':
+      return { name: 'plans' as const, params: { ...params, plan: (c.planInfo?.name ?? c.draftInfo?.plan ?? c.requirementInfo?.plan)! } }
     case 'agent':
       if (c.agentInfo?.task) return { name: 'task' as const, params: { ...params, task: c.agentInfo.task } }
       return { name: 'stream-project' as const, params, query: { tab: 'plans' } }

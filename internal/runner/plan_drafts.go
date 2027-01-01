@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
@@ -42,8 +44,9 @@ type planTurnDraft struct {
 // others are dropped with a note. A change of the companions alone is a change.
 // notes are the reply's lines for the changes not applied. refused holds
 // every draft changed, by key (0 for a draft not added): true when the change
-// was not applied.
-func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string, gate CrossRepo, home string) (notes []string, refused map[int64]bool) {
+// was not applied. A changed draft keeps the version before it, a new one gets
+// at as the time it was added.
+func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTurnDraft, sha string, gate CrossRepo, home string, at metav1.Time) (notes []string, refused map[int64]bool) {
 	refused = map[int64]bool{}
 	refuse := func(key int64, note string) { notes, refused[key] = append(notes, note), true }
 	for _, t := range in {
@@ -63,8 +66,7 @@ func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTur
 			refuse(0, fmt.Sprintf(planDraftLarge, "new draft"))
 			continue
 		case t.Key == 0:
-			s.Drafts = append(s.Drafts, aiv1.PlanDraft{Key: s.NextDraftKey()})
-			i = len(s.Drafts) - 1
+			i = s.AddDraft(at)
 		case i < 0:
 			refuse(t.Key, fmt.Sprintf(planDraftUnknown, t.Key))
 			continue
@@ -82,8 +84,8 @@ func applyPlanDrafts(s *aiv1.AgentPlanStatus, base map[int64]int64, in []planTur
 		for _, name := range dropped {
 			notes = append(notes, fmt.Sprintf(planDraftNoComp, d.Key, name))
 		}
-		d.Companions = comps
-		d.Draft, d.Revision, d.By, d.SHA, d.Title = text, d.Revision+1, "agent", sha, cmp.Or(planTitleFrom(t.Title), d.Title)
+		d.Change(aiv1.PlanDraftVersion{Draft: text, Title: cmp.Or(planTitleFrom(t.Title), d.Title), Companions: comps, By: "agent"})
+		d.SHA = sha
 		refused[d.Key] = false
 	}
 	return notes, refused

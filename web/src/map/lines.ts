@@ -76,7 +76,7 @@ export function linesOf(links: MapLink[], layout: Layout, cam: Cam, v: View, act
     const drawn = toPaper(toPaper(points, a, pa, near).reverse(), b, pb, near).reverse()
     const [c, end] = [card(first)!, card(after)!]
     const planned = end.kind === 'plan'
-    const thick = kind === 'owns' && layout.placed.get(to)!.box.w >= sheetWidth
+    const thick = kind === 'owns' && !planned && layout.placed.get(to)!.box.w >= sheetWidth
     const runs = kind === 'on' ? c.kind === 'agent' : kind === 'waitsFor' && ['running', 'slow', 'overdue'].includes(end.state)
     const dotted = kind === 'on'
     // tips are at how many ends it has a head or a dot.

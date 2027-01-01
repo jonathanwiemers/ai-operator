@@ -114,12 +114,14 @@ const lifted = computed(() => {
 const leaving = shallowRef<string | null>(null)
 // holds: a milestone or queue with its issues in it.
 const holds = (id: string) => leasts.value.has(id)
+// headOf is the height of the text on top of it, as a part of its width.
+const headOf = (id: string) => props.layout.stands.get(id)?.head ?? props.layout.head
 // away: not drawn. The milestone it lies in is too narrow to show it, or the
 // issues in it are too small to read, and MapMerged stands for the merged ones.
 // While its large cards are too small, the milestone names them itself.
 const opened = (id: string) => {
   const work = props.layout.stands.get(id)?.work
-  return opens(boxOf(id).w * cam.value.s, props.layout.head, line.value) && (!work || largeReads(work, cam.value.s, line.value))
+  return opens(boxOf(id).w * cam.value.s, headOf(id), line.value) && (!work || largeReads(work, cam.value.s, line.value))
 }
 const reads = (row: Box, s = cam.value.s) => rowReads(row, s, line.value)
 const unread = (p: Placed, s = cam.value.s) => !!p.reads && !reads(p.reads, s)
@@ -1009,7 +1011,8 @@ const cardOf = (id: string) => props.layout.placed.get(id)?.card ?? issues.value
         :of="ownerOf(s.id)"
         :lost="arrowless.get(s.id) ?? none"
         :bar="bars.get(s.id)"
-        :head="holds(s.id) ? layout.head : undefined"
+        :head="holds(s.id) ? headOf(s.id) : undefined"
+        :requirements="layout.requirements.get(s.id)"
         :merged="mergedIn(s.id)"
         :alone="holds(s.id) && !opened(s.id)"
         :parts="parts?.get(s.id)"

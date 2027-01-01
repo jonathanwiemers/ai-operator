@@ -73,8 +73,7 @@ test('plan-new attaches a pasted image; a failed upload keeps the form@1280', as
       : r.fulfill({ status: uploadStatus, json: { error: 'not an image', field: 'file' } }),
   )
   await page.getByLabel('What do you want to plan?').fill('Fix the header')
-  // The page has a known color-contrast finding (known-a11y.ts): the chip
-  // must add no node to the ones axe finds before it is shown.
+  // The chip must add no node to the ones axe finds before it is shown.
   const axeNodes = async () => {
     const { violations } = await new AxeBuilder({ page }).include('main [data-plan-new-form]').withTags(a11yTags).analyze()
     return violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')} ${n.any[0]?.message ?? ''}`))

@@ -1,11 +1,11 @@
 # Status and history
 
 This page is for scripts and dashboards that read the status fields the
-operator writes on an AgentTask, an AgentProject and an AgentPlan: merged
+operator writes on an AgentTask and an AgentProject: merged
 lines, owner messages, queues, the run order, the [GitLab rate limit](#gitlab-rate-limit) with its metrics, CI,
 [an issue's goal and change](#goal-and-change), and [review findings and versions](#review-findings-and-versions). Problems, the
 pilot's tries and timed answers are in [Problem status](problem-status.md), the events in
-the research database in [History events](history-events.md).
+the research database in [History events](history-events.md), the status of a plan in [AgentPlan](agentplan.md).
 
 ## Example
 
@@ -298,24 +298,6 @@ status:
 ## AgentTask queue status
 
 `status.queuedAt` is when a task first became `Queued` (run slot or node room). It is cleared when the task leaves the queue. Across projects the earlier one runs first, after the urgent lane and review-only runs. A shortfall reads `waiting for room on mbp (needs 3Gi memory, 1.2Gi free)`; a better-ranked task's claim adds `, behind bloop #12` to a pod that would fit. CPU reads `needs 1200m cpu, …`. [Metrics](agentprojectset.md#metrics).
-
-## AgentPlan status
-
-An AgentPlan is a [plan](../concepts/glossary.md#plan-draft) of the Desk. After
-each finished turn of its agent, the runner records whose message it answered:
-
-```yaml
-status:
-  phase: Ready
-  answeredFor: jo
-```
-
-| Field | Meaning |
-|-------|---------|
-| `status.answeredFor` | The Desk username whose message the last finished turn answered, also when the turn failed or was interrupted. An interrupted turn keeps the author of the message it was working on. Empty on plans whose last turn finished before the field existed. |
-
-Only this user gets the plan's [Plans ready](notifications.md#ready-plans)
-Inbox item and notification. An empty field raises neither.
 
 ## Goal and change
 

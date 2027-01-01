@@ -3,7 +3,7 @@
 How a plan's decisions travel from the agent's turn to the Desk. This page
 names the source files. For what owners see, read
 [Write a milestone](../guides/write-a-milestone.md#answer-the-agents-decisions);
-for the endpoints and limits, [Desk API](../reference/desk-api.md#plan-decisions).
+for the endpoints and limits, [Plans API](../reference/plans-api.md#plan-decisions).
 The design is in the [spec](../specs/plan-decisions.spec.md).
 
 ## The path of a decision

@@ -5,8 +5,8 @@ on one page. You zoom in to see more, until a card
 [opens as a page](#read-a-card-as-a-page). Open *Map* in the rail, or go to `/map`.
 
 You also [act on it](#act-on-the-map): answer what needs you, and write to the
-[pilot](../concepts/glossary.md#pilot) or agent that works on a card. For
-everything else a card's page links to the page of the milestone, issue or plan
+[pilot](../concepts/glossary.md#pilot) or agent that works on a card, or
+[plan a milestone](plan-on-the-live-map.md). For everything else a card's page links to the page of the milestone, issue or plan
 on the Desk.
 
 ## Read the map
@@ -34,7 +34,7 @@ the panel. A card too small for text is only its outline.
 | Small light card with a plate | a merge request whose issue is not at work; its plate and its edge have the colour of its pipeline |
 | Circle with a robot | an agent whose issue is not at work, or that has none, such as a pilot |
 | Small ring | the pipeline of such a merge request, called *CI*, with a part for [each of its jobs](#the-jobs-of-a-pipeline) |
-| Dashed sheet | a plan that is no milestone yet |
+| Dashed sheet | [a plan](plan-on-the-live-map.md); in it a dashed card for each draft, a milestone to be, with its requirements |
 
 A circle goes when its run ends.
 
@@ -235,7 +235,7 @@ of them takes you back one page.
 | Issue | its five steps: Write, Review, CI, Merge and Release |
 | Agent, merge request or pipeline of an issue | the page of that issue, also while they are part of its large card |
 | Release | the page of its milestone |
-| Plan | its open questions and its drafts |
+| Plan, or one of its drafts | its open questions and its drafts, with *Undo* and *Create*: see [Plan on the live map](plan-on-the-live-map.md) |
 
 A project and the other agents have no page here.
 
@@ -329,8 +329,9 @@ cannot; see [Who sees what](desk.md#who-sees-what).
 | The same without an agent | the milestone's pilot; your message starts with the issue's number |
 | An [implementer](../concepts/glossary.md#implementer) | that agent |
 | The [loose issues](loose-issues.md), and each of them without an agent | the pilot of the loose issues |
-| A plan, or its planner | the planner |
-| A project, the whole map, any other agent | nobody |
+| A plan, one of its drafts, or its planner | the planner |
+| A project, the whole map | the planner of [a new plan](plan-on-the-live-map.md#start-a-plan), which your text starts |
+| Any other agent | nobody |
 
 When both an agent and a pilot can read it, *To:* is a menu. The line under the
 box says what *Send* does, for example *Posts a comment on #282 in your name*.
@@ -385,6 +386,7 @@ issue and no release of a milestone are not on the map.
 
 ## Next
 
+- [Plan on the live map](plan-on-the-live-map.md): from a sentence to a milestone.
 - [The Desk](desk.md): every other page.
 - [Steer from the Desk](steer-from-the-desk.md): the same on the pages, and more.
 - [When you are needed](when-you-are-needed.md): what makes a card orange.

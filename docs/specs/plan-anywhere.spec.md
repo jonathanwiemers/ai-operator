@@ -10,7 +10,7 @@ disagree, the docs win: the flow is in
 [Write a milestone](../guides/write-a-milestone.md#draft-it-in-the-desk),
 the set rules in [Project sets](../guides/project-sets.md#active-and-dormant)
 and the [AgentProjectSet reference](../reference/agentprojectset.md), the
-API in the [Desk API](../reference/desk-api.md#plans), the internals in
+API in the [Plans API](../reference/plans-api.md#plans), the internals in
 [web-ui.md](../contributing/web-ui.md#plans).
 
 ## Goal

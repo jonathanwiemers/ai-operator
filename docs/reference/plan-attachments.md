@@ -3,7 +3,7 @@
 The Desk lets you attach files to a plan message, and the planner reads
 them. This page lists the two routes, the allowed types and the limits. The
 [guide](../guides/attach-files-to-a-plan.md) shows the Desk side. The routes
-are part of the [Desk API](desk-api.md#plans).
+are part of the [Plans API](plans-api.md#plans).
 
 
 An attachment is a file in the project's GitLab uploads, linked from a plan
@@ -68,5 +68,5 @@ the guide and the design page link to this list.
 
 - [Attach files to a plan](../guides/attach-files-to-a-plan.md): how the
   files look in the Desk.
-- [Desk API](desk-api.md#plans): the other plan endpoints.
+- [Plans API](plans-api.md#plans): the other plan endpoints.
 - [Glossary](../concepts/glossary.md): terms such as plan and Desk.

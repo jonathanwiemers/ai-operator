@@ -21,6 +21,9 @@ import { rem, stateLook } from '../map/face'
 import MapControls from '../map/MapControls.vue'
 import MapList from '../map/MapList.vue'
 import MapSeal from '../map/MapSeal.vue'
+import { getPlan } from '../client'
+import { useCreated } from '../map/created'
+import { withoutKept } from '../map/kept'
 import { nearest, needing } from '../map/mapStore'
 import { pageAt, pageFor } from '../map/pages'
 import { newPanelState, type Focus, type Opened } from '../map/panelState'
@@ -51,7 +54,10 @@ const route = useRoute()
 const router = useRouter()
 const now = useNow()
 const { map: sent, connected } = useMap()
-const map = computed(() => sent.value && withJobs(sent.value))
+const map = computed(() => {
+  const all = sent.value && withJobs(sent.value)
+  return all && { ...all, cards: withoutKept(all.cards) }
+})
 const cards = computed(() => map.value?.cards ?? [])
 // folded is what is drawn: an issue at work with all that works on it in one card. The
 // panel and the pages have all cards.
@@ -62,7 +68,11 @@ const pageOn = (c: MapCard) => pageFor(c, (id) => byId.value.get(id), map.value?
 // asked is the card in the address. One of an agent, a merge request or a pipeline that
 // its issue took in leads to the issue, and the address then changes to it.
 const named = computed(() => (typeof route.query.at === 'string' ? route.query.at : null))
-const asked = computed(() => named.value && folded.value.leadsTo(named.value))
+// writes: one writes in the panel. lead is the milestone that a draft became, asking while
+// the plan is asked for it.
+const writes = ref(false)
+const { lead, asking } = useCreated(() => named.value, () => (map.value ? byId.value : null), () => writes.value, getPlan)
+const asked = computed(() => named.value && folded.value.leadsTo(lead(named.value)))
 
 // paged is the card whose page lies over the map. One that goes keeps its page
 // until one leaves it.
@@ -154,8 +164,6 @@ function placeFor(id: string | null) {
 const canvas = useTemplateRef<InstanceType<typeof MapCanvas>>('canvas')
 // While a card in a milestone is in view, or one writes beside the milestone,
 // all places in it stay; the new ones come after that.
-// writes: one writes in the panel.
-const writes = ref(false)
 const held = computed(() => {
   const p = layout.value.placed.get(canvas.value?.looking() ?? '')
   return p?.inside ?? (p && writes.value && holdsCards(p.card) ? p.card.id : null)
@@ -178,8 +186,8 @@ const columnWidth = 400
 const fitRows = (w = room().w) => map.value && !list.value && (bandOf(w) !== layout.value.band || lowest(w - (column.value ? columnWidth : 0), tall) !== low) && lay(heldNow())
 let watcher: ResizeObserver | undefined
 
-// at is the card in view; an address of a card that is gone leads to the
-// closest one around it.
+// at is the card in view; an address of a card that is gone, or has no place of its
+// own as a requirement, leads to the closest one around it.
 const onMap = computed(() => (mapAsked.value ? nearest(mapAsked.value, (x) => layout.value.placed.has(x)) : null))
 const at = computed(() => paged.value?.id ?? onMap.value)
 const card = computed(() => (onMap.value ? (layout.value.placed.get(onMap.value)?.card ?? null) : null))
@@ -198,11 +206,11 @@ const open = (id: string | null) => void (id !== asked.value && router.push({ qu
 watch(asked, placeFor)
 
 // Zooming changes the address without a new entry for Back. It waits while a
-// sheet is open, which any navigation closes, and while another navigation is
-// on its way, which it would end.
+// sheet is open, which any navigation closes, while another navigation is
+// on its way, which it would end, and while nobody knows yet where the address leads.
 const behind = ref(false)
 const going = ref(false)
-const free = computed(() => !sheetOpen.value && !going.value)
+const free = computed(() => !sheetOpen.value && !going.value && !asking.value)
 let soon: number | undefined
 // A new address costs a frame, so it waits until the zoom rests a little.
 function look() {
@@ -313,6 +321,16 @@ function talk(id = at.value) {
   if (panel.value) opened.value = { id: state.opened ? inPanel.value : opened.value.id, focus: 'box' }
   else act(id, 'box')
 }
+// coming is a plan one has just started in the panel: the camera goes to its card once
+// that is there, unless one went on to something else.
+const coming = ref<string | null>(null)
+watch([coming, byId], ([id]) => {
+  if (!id || !byId.value.has(id)) return
+  coming.value = null
+  if (panel.value) act(id, 'panel')
+  else goTo(id)
+}, { flush: 'post' })
+watch(asked, () => (coming.value = null))
 function closed() {
   // The sheet also goes when the window gets wide enough for the column.
   if (panel.value) return
@@ -498,7 +516,7 @@ onBeforeUnmount(() => {
 
 // slim: the card itself says what the sheet would repeat, or the window is
 // low. Only its links are left.
-const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || isLarge(card.value) || !layout.value.tall))
+const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan', 'draft'].includes(card.value.kind) || isLarge(card.value) || !layout.value.tall))
 // The bar on top is as high as its text needs.
 const covered = computed(() => ({
   top: 4.5 * rem(),
@@ -594,6 +612,7 @@ const headerUi = computed(() => ({
         @next="(id) => nextNeed(id, 'panel')"
         @go="(id) => act(id, 'panel')"
         @held="(v) => (writes = v)"
+        @coming="(id) => (coming = id)"
       />
     </MapPanel>
     <MapFind v-if="findUsed" v-model:open="finding" :cards="folded.cards" :parts="folded.parts" :now="now" :fullscreen="isPhone" />

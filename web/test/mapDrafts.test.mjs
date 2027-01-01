@@ -1,7 +1,8 @@
 // The text boxes of the live map's panel (src/map/drafts.ts).
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { draftsOf, forgetBoxes, hasDraft, moveDraft, openBox, sendBox } from '../src/map/drafts.ts'
+import { draftsOf, dropText, forgetBoxes, hasDraft, moveDraft, openBox, sendBox } from '../src/map/drafts.ts'
+import { handOver, takeOver } from '../src/planHandover.ts'
 
 let store
 beforeEach(() => {
@@ -23,6 +24,47 @@ test('a text is kept as one types, for each reader, over a reload', () => {
   openBox('a').text = ' '
   forgetBoxes()
   assert.equal(hasDraft('a'), false)
+})
+
+test('a text is handed over to the New plan page once, and leaves its box only when it is used', () => {
+  openBox('new:a/shop').text = 'A page with all payments'
+  handOver({ text: openBox('new:a/shop').text, box: 'new:a/shop' })
+  const h = takeOver()
+  assert.deepEqual(h, { text: 'A page with all payments', box: 'new:a/shop' })
+  assert.equal(takeOver(), null)
+  assert.ok(hasDraft('new:a/shop'))
+  // Another text written meanwhile stays.
+  openBox('new:a/shop').text = 'Something else'
+  dropText(h.box, h.text)
+  assert.equal(openBox('new:a/shop').text, 'Something else')
+  openBox('new:a/shop').text = h.text
+  dropText(h.box, h.text)
+  assert.ok(!hasDraft('new:a/shop'))
+  store.set('desk-plan-handover', '{"text":1}')
+  assert.equal(takeOver(), null)
+  globalThis.sessionStorage = undefined
+  handOver(h)
+  assert.equal(takeOver(), null)
+})
+
+test('a new plan keeps its key over a lost answer and a reload, and the next one gets its own', async () => {
+  openBox('new:a/shop').text = 'A page'
+  const keys = []
+  const create = (fails) => post(async (_t, key) => { keys.push(key); if (fails) throw new Error('no answer') })
+  assert.equal(openBox('new:a/shop').lost, false)
+  await sendBox('new:a/shop', create(true))
+  assert.equal(openBox('new:a/shop').text, 'A page')
+  forgetBoxes()
+  // It may have arrived: a refusal of the next try does not change that.
+  assert.equal(openBox('new:a/shop').lost, true)
+  await sendBox('new:a/shop', post(async () => Promise.reject(refusal)))
+  assert.equal(openBox('new:a/shop').lost, true)
+  await sendBox('new:a/shop', create(false))
+  assert.equal(openBox('new:a/shop').lost, false)
+  openBox('new:a/shop').text = 'A page'
+  await sendBox('new:a/shop', create(false))
+  assert.equal(keys[0], keys[1])
+  assert.notEqual(keys[1], keys[2])
 })
 
 test('a sent text is gone, with its prefix sent once', async () => {
@@ -51,7 +93,7 @@ test('a refusal keeps the text and says why; the same text goes with the same ke
   const keys = []
   const fail = (e) => post(async (_t, key) => (keys.push(key), Promise.reject(e)))
   await sendBox('a', fail(refusal))
-  assert.deepEqual([openBox('a').text, openBox('a').error, openBox('a').unsure, openBox('a').sending], ['one', 'not allowed', false, false])
+  assert.deepEqual([openBox('a').text, openBox('a').error, openBox('a').unsure, openBox('a').lost, openBox('a').sending], ['one', 'not allowed', false, false, false])
   await sendBox('a', fail(new Error('timeout')))
   forgetBoxes()
   await sendBox('a', fail(refusal))

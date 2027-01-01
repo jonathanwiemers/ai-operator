@@ -12,7 +12,10 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { session } from '../api'
 import { ApiError, createPlan, getDependencies, getPlans, planAreas } from '../client'
+import { draftsOf, dropText } from '../map/drafts'
+import { takeOver } from '../planHandover'
 import type { PlanArea } from '../generated/api'
 import { plannable, projectKey } from '../dependencies'
 import { areasAlert, areasFailed, type AreasAlert } from '../planAreas'
@@ -32,7 +35,8 @@ import { planStartGroups, planStartMenuItems } from '../planStart'
 // project the picker offers. With ?dependency=<mr> as well (Plan a
 // milestone on a Dependencies row), the row's assessment fills in empty
 // title and message, and a removable chip links the plan to the merge
-// request (source); a row no longer plannable shows a note instead.
+// request (source); a row no longer plannable shows a note instead. A text written on
+// the live map comes along (planHandover.ts) and leaves its box there once it is used.
 
 // The server's limit of a chat message (internal/ui/chat.go); it checks it again.
 const maxMessage = 16384
@@ -91,6 +95,8 @@ async function loadSource(key: string, mr: number) {
 }
 const wantMR = Number(route.query.dependency)
 if (typeof route.query.project === 'string' && Number.isInteger(wantMR) && wantMR > 0) void loadSource(route.query.project, wantMR)
+const handed = takeOver()
+if (handed && !message.value && !title.value && !route.query.dependency) message.value = handed.text
 // Removing the chip, or picking another project, drops the link; the text stays.
 function dropSource() {
   source.value = null
@@ -190,6 +196,10 @@ async function submit() {
       // Message, title, project and chips stay; a 409 error already says to connect GitLab.
       errors.message = res.error
       return
+    }
+    if (handed) {
+      draftsOf(session.me!.username)
+      dropText(handed.box, handed.text)
     }
     await router.push({ name: 'plans', params: { namespace: p.namespace, name: p.name, plan: res.plan.name } })
   } catch (e) {

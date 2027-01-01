@@ -19,6 +19,7 @@ const page = computed(() => (over.value ? null : pageOf(props.card)))
 const gitlab = computed(() => safeURL(props.card.url))
 const talks = computed(() => {
   const { kind, agentInfo } = props.card
+  if (kind === 'draft') return props.room.w >= 19 * rem()
   if (kind === 'project' || (kind === 'agent' && !['implement', 'pilot', 'planner'].includes(agentInfo?.role ?? ''))) return false
   return props.room.w >= (kind === 'milestone' || kind === 'queue' ? 36 : 19) * rem()
 })

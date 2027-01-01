@@ -46,15 +46,17 @@ export interface Face {
   alone?: boolean
   // busy are the issues at work in a milestone: it names them while it is alone.
   busy?: MapCard[]
+  // requirements are those of a draft.
+  requirements?: MapCard[]
 }
 
 // closeUp: the card has room for its facts and its links. A circle, a
-// plan and a project show them a step before the others, and so does the card in
+// plan, a draft and a project show them a step before the others, and so does the card in
 // view: a tile keeps its colour beside it. That one is known by its room before
 // the address names it.
 export const closeUp = (f: Pick<Face, 'step' | 'room' | 'form' | 'current'>) =>
   ((f.form !== 'mark' && f.form !== 'track') || f.current || f.room.whole) &&
-  f.step > (f.current || f.room.whole || ['agent', 'plan', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
+  f.step > (f.current || f.room.whole || ['agent', 'plan', 'draft', 'project', 'lead'].includes(f.form) ? 2 : 3) && f.room.h >= f.room.line * 5.5
 
 // lines is how many lines of text fit in a height that keeps some pixels for
 // other things.
@@ -165,6 +167,11 @@ export const markSize = 1.35
 
 // rem is the reader's text size in pixels, 16 when it is not changed.
 export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
+
+// bandHolds: the text a plan has on top of its drafts, w wide and head of that high, has
+// room for a whole button in its first row: its edge, the space above it, the button
+// (1.5 rem) and a little below. The drafts would cover the rest of a button that is cut.
+export const bandHolds = (w: number, head: number, rem: number) => w * head >= 9 + 1.5 * rem
 
 // needsIn is how many buttons of what needs an owner fit in a card close up,
 // below its first row. One always does.

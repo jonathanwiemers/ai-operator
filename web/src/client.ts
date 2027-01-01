@@ -470,11 +470,12 @@ export function getPlan(namespace: string, name: string, plan: string): Promise<
 export function getPlanDecisionHistory(namespace: string, name: string, plan: string): Promise<PlanDecisionHistoryView> {
   return get(`${planPath(namespace, name, plan)}/decisions`)
 }
-// createPlan: POST …/plans with the plan's first message.
+// createPlan: POST …/plans with the plan's first message. With a clientKey, sending it
+// again finds the first plan.
 export function createPlan(
   namespace: string,
   name: string,
-  body: { title?: string; message: string; source?: { dependencyUpdate: { mr: number } }; area?: PlanArea },
+  body: { title?: string; message: string; source?: { dependencyUpdate: { mr: number } }; area?: PlanArea; clientKey?: string },
 ): Promise<PlanView> {
   return post(planPath(namespace, name), body)
 }
@@ -536,6 +537,11 @@ export function savePlanDraft(
   body: { key: number; baseRevision: number; draft: string },
 ): Promise<PlanView> {
   return planChange('PUT', `${planPath(namespace, name, plan)}/draft`, body)
+}
+// undoPlanDraft: PUT .../draft that swaps a draft with its version before the last
+// change; a second one is a redo. A stale revision is DraftConflict.
+export function undoPlanDraft(namespace: string, name: string, plan: string, body: { key: number; baseRevision: number }): Promise<PlanView> {
+  return planChange('PUT', `${planPath(namespace, name, plan)}/draft`, { ...body, undo: true })
 }
 // deletePlanDraft: DELETE .../drafts/{key} of an uncreated draft.
 export function deletePlanDraft(namespace: string, name: string, plan: string, key: number): Promise<PlanView> {

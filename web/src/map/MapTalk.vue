@@ -2,16 +2,18 @@
 // The text box of the live map's panel (docs/specs/desk-live-map.spec.md, "Who
 // reads the text box"): To: always says who reads it, the line under the box
 // what Send does, and the conversation of that reader follows. readers.ts
-// decides who and how; drafts.ts keeps the text, one per reader.
+// decides who and how; drafts.ts keeps the text, one per reader. A new plan has no
+// conversation yet: To: has its project, and a link leads to the New plan page.
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { chatPostError } from '../api'
 import type { PlanUploads } from '../attachments'
 import { alertColor } from '../badgeTone'
-import { ApiError, getMilestoneThread, getTaskThread, LoginRequiredError, NotFoundError, postMilestoneNote, postTaskChat, postTaskNote } from '../client'
+import { ApiError, createPlan, getMilestoneThread, getTaskThread, LoginRequiredError, NotFoundError, postMilestoneNote, postTaskChat, postTaskNote } from '../client'
 import Composer from '../components/Composer.vue'
 import ExtLink from '../components/ExtLink.vue'
 import NoteThread from '../components/NoteThread.vue'
@@ -21,9 +23,12 @@ import { errorMessage } from '../format'
 import type { LooseIssues, MilestoneView, PlanView, TaskResponse } from '../generated/views'
 import { useGitLabThread, useThreadPart } from '../gitlabThread'
 import { noteNotice } from '../noteNotice'
+import { handOver } from '../planHandover'
+import { planNewTo } from '../planStart'
 import DeskChat from '../ui/DeskChat.vue'
 import { announce } from '../ui/useAnnounce'
 import { sendBox, storageKey, type Box } from './drafts'
+import { plainClick } from './face'
 import MapPilotChat from './MapPilotChat.vue'
 import { focusBox } from './panelState'
 import { wayTo, type Reader } from './readers'
@@ -39,7 +44,8 @@ const props = defineProps<{
   // wants: the box takes the focus once it is there.
   wants: boolean
 }>()
-const emit = defineEmits<{ pick: [id: string]; menu: [open: boolean]; focused: [] }>()
+// started: the plan is created; its card has this id.
+const emit = defineEmits<{ pick: [id: string]; menu: [open: boolean]; focused: []; started: [id: string] }>()
 
 const at = computed(() => ({ namespace: props.reader.namespace, name: props.reader.project }))
 
@@ -68,7 +74,8 @@ const way = computed(() => wayTo({ ...props.reader, issue: agent.value || props.
 const part = computed(() => parts.value.find((p) => p.target === way.value.target))
 const { messages, noteOf } = useThreadPart(() => part.value, () => status.value)
 
-const items = computed(() => props.choices.map((r) => ({ value: r.id, label: r.ended ? `${r.label} (ended)` : r.label })))
+const fresh = computed(() => props.reader.kind === 'new')
+const items = computed(() => props.choices.filter((r) => r.project || r.id === props.reader.id).map((r) => ({ value: r.id, label: r.ended ? `${r.label} (ended)` : r.label })))
 const toID = useId()
 // The menu of To: goes with the select, which then says nothing about it.
 const menu = ref(false)
@@ -76,7 +83,8 @@ const select = computed(() => items.value.length > 1)
 watch(select, () => (menu.value = false))
 watch(menu, (v) => emit('menu', v))
 onBeforeUnmount(() => emit('menu', false))
-const placeholder = computed(() => (way.value.how === 'chat' ? 'Message the pilot…' : way.value.target === 'tracking' ? 'Message the pilot on GitLab…' : `Comment on #${props.reader.issue}…`))
+const writes = computed(() => ['chat', 'comment', 'new'].includes(way.value.how))
+const placeholder = computed(() => (way.value.how === 'new' ? 'What do you want to plan?' : way.value.how === 'chat' ? 'Message the pilot…' : way.value.target === 'tracking' ? 'Message the pilot on GitLab…' : `Comment on #${props.reader.issue}…`))
 
 // refused: the server answered, so nothing was posted.
 const refused = (e: unknown) => (e instanceof ApiError && e.status < 500) || e instanceof NotFoundError || e instanceof LoginRequiredError
@@ -88,6 +96,19 @@ async function send() {
   const [{ namespace, name }, w] = [at.value, way.value]
   if (w.off || reader.ended || box.sending) return
   notice.value = ''
+  if (w.how === 'new') {
+    const plan = await sendBox(reader.id, {
+      send: (message, clientKey) => createPlan(namespace, name, { message, clientKey }),
+      repeatable: true,
+      refused,
+      say: (e) => (refused(e) ? errorMessage(e) : `No answer came: ${errorMessage(e)}. You can send it again, it starts only one plan.`),
+    })
+    if (!plan) return
+    notice.value = 'The plan is started. Its card comes in a moment.'
+    announce(notice.value)
+    emit('started', `${namespace}/${name}/plan/${plan.name}`)
+    return
+  }
   if (w.how === 'chat') {
     const to = chat.value
     to?.begin(prefix.value + box.text.trim())
@@ -115,6 +136,9 @@ async function send() {
   }
   await load()
 }
+
+// The New plan page gets the text along; the one here goes once the plan is started.
+const take = (e: MouseEvent) => plainClick(e) && handOver({ text: props.box.text, box: props.reader.id })
 
 // How the planner's messages show their images; as the plan's page does.
 const uploads = shallowRef<PlanUploads>()
@@ -144,8 +168,24 @@ watch(
   <section class="grid min-w-0 gap-2" aria-label="Write" data-map-talk>
     <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-map-to>
       <span :id="toID" class="text-(--text-2)">To:</span>
+      <!-- A project to start a plan in is searched for. -->
+      <USelectMenu
+        v-if="select && fresh"
+        :model-value="reader.id"
+        :items="items"
+        value-key="value"
+        color="neutral"
+        size="sm"
+        :aria-labelledby="toID"
+        class="max-w-full min-w-0 max-tablet:min-h-11"
+        :search-input="{ placeholder: 'Search projects…' }"
+        :ui="{ content: 'z-50', item: 'max-tablet:min-h-11', value: 'leading-6' }"
+        data-map-pick-project
+        @update:model-value="(id) => id && emit('pick', String(id))"
+        @update:open="(v) => (menu = v)"
+      />
       <USelect
-        v-if="select"
+        v-else-if="select"
         :model-value="reader.id"
         :items="items"
         color="neutral"
@@ -173,14 +213,14 @@ watch(
     <p v-else-if="way.how === 'none'" class="m-0 text-(--text-2)" data-map-read-only>{{ way.line }}</p>
     <div ref="area" data-map-box class="min-w-0">
       <Composer
-        v-if="way.how === 'chat' || way.how === 'comment'"
+        v-if="writes"
         v-model="box.text"
         mode="chat"
         :placeholder="placeholder"
         hint="Enter+Ctrl/Cmd to send"
         :busy="box.sending"
         :disabled="box.sending"
-        :off="reader.ended"
+        :off="reader.ended || (fresh && way.off)"
         :error="box.error"
         :connect-url="way.connect && status ? connectURL(status.login ?? '', back) : ''"
         @send="send"
@@ -203,7 +243,8 @@ watch(
         :back="back"
       />
     </div>
-    <p v-if="way.how === 'chat' || way.how === 'comment'" class="m-0 text-map-note text-(--text-2)" data-map-line>{{ way.line }}</p>
+    <p v-if="writes" class="m-0 text-map-note text-(--text-2)" data-map-line>{{ way.line }}</p>
+    <p v-if="fresh" class="m-0"><RouterLink :to="planNewTo(reader.project ? at : undefined)" data-map-new-plan @click="take">Write it on the New plan page</RouterLink> to pick an area or attach files.<span v-if="box.lost" data-map-second> That starts a second plan if yours has started already.</span></p>
     <p v-if="notice" class="m-0 text-(--text-2)" role="status">{{ notice }}</p>
 
     <MapPilotChat

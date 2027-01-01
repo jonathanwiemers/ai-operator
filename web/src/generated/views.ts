@@ -1413,7 +1413,13 @@ export const MapKindPlan = "plan";
  * MapKindQueue is a project's loose issues queue.
  */
 export const MapKindQueue = "queue";
-export type MapKind = typeof MapKindProject | typeof MapKindMilestone | typeof MapKindIssue | typeof MapKindRelease | typeof MapKindMergeRequest | typeof MapKindAgent | typeof MapKindPipeline | typeof MapKindPlan | typeof MapKindQueue;
+/**
+ * MapKindDraft is a draft of a plan, a milestone to be; MapKindRequirement
+ * one of its numbered requirements.
+ */
+export const MapKindDraft = "draft";
+export const MapKindRequirement = "requirement";
+export type MapKind = typeof MapKindProject | typeof MapKindMilestone | typeof MapKindIssue | typeof MapKindRelease | typeof MapKindMergeRequest | typeof MapKindAgent | typeof MapKindPipeline | typeof MapKindPlan | typeof MapKindQueue | typeof MapKindDraft | typeof MapKindRequirement;
 /**
  * MapState is how a card stands, the same few states for every kind: the web
  * colours a card by it. Issues and projects can be needsYou. The other kinds
@@ -1477,6 +1483,8 @@ export interface MapCard {
   mergeInfo?: MapMergeInfo;
   agentInfo?: MapAgentInfo;
   planInfo?: MapPlanInfo;
+  draftInfo?: MapDraftInfo;
+  requirementInfo?: MapRequirementInfo;
 }
 /**
  * MapPipelineJobs are the jobs of one pipeline. Project is the GitLab path of a
@@ -1662,14 +1670,52 @@ export interface MapAgentInfo {
   noTranscript?: boolean;
 }
 /**
- * MapPlanInfo is a plan with a draft that is no milestone yet. Drafts are the
- * titles of those.
+ * MapPlanInfo is a plan with a draft that is no milestone yet, or whose
+ * milestone has no card yet. Drafts are the titles of those without a milestone.
  */
 export interface MapPlanInfo {
   name: string;
   phase: aiv1.AgentPlanPhase;
   drafts: string[];
   openDecisions?: number /* int */;
+}
+/**
+ * MapDraftInfo is a draft of the plan Plan, without its text. Position is its
+ * place in the order the milestones are created, from 1. Change, Undone and
+ * CanUndo are as in the plan's answer.
+ */
+export interface MapDraftInfo {
+  plan: string;
+  key: number /* int64 */;
+  position: number /* int */;
+  revision: number /* int64 */;
+  change?: PlanChange;
+  canUndo?: boolean;
+  undone?: boolean;
+  /**
+   * Requirements counts all of them: RequirementsLeftOut have no card. Removed
+   * are those the last change took out, at most maxMapRequirements.
+   */
+  requirements: number /* int */;
+  requirementsLeftOut?: number /* int */;
+  removed?: PlanRequirement[];
+  /**
+   * Creating: its milestone is being created. CreatedMilestoneIID is that of a
+   * created draft, which stays until the milestone has a card.
+   */
+  creating?: boolean;
+  createdMilestoneIID?: number /* int64 */;
+}
+/**
+ * MapRequirementInfo is a requirement of a draft. Position is its place in the
+ * draft's text, from 1.
+ */
+export interface MapRequirementInfo {
+  plan: string;
+  draft: number /* int64 */;
+  number: string;
+  position: number /* int */;
+  change?: PlanChange;
 }
 /**
  * MapLinkKind is how two cards belong together.
@@ -3101,6 +3147,47 @@ export interface PlanDraftView {
    * targets name them; never null.
    */
   companions: string[];
+  /**
+   * Requirements are the draft's numbered requirements in text order,
+   * Removed those its last change took out; never null.
+   */
+  requirements: PlanRequirement[];
+  removed: PlanRequirement[];
+  /**
+   * Change is how the draft came to its current version: "new" for one
+   * added to older drafts, "changed"; unset after an undo and once created.
+   */
+  change?: PlanChange;
+  /**
+   * CanUndo: the draft has a previous version to go back to; Undone: that
+   * version was taken back by an undo, so the next one is a redo.
+   */
+  canUndo?: boolean;
+  undone?: boolean;
+}
+/**
+ * PlanChange marks what the last change of a draft did, in the words of rules.CompareRequirements.
+ */
+export const PlanChangeNew = "new";
+export const PlanChangeChanged = "changed";
+export type PlanChange = typeof PlanChangeNew | typeof PlanChangeChanged;
+/**
+ * PlanRequirement is one numbered requirement of a draft, by the rule that
+ * counts them for the estimate.
+ */
+export interface PlanRequirement {
+  /**
+   * Number is the digits of its ID: "12" for R12.
+   */
+  number: string;
+  /**
+   * Title is its first sentence as plain text, at most 120 characters.
+   */
+  title: string;
+  /**
+   * Change is set when the draft's last change added or changed it.
+   */
+  change?: PlanChange;
 }
 /**
  * PlanMilestone is where a plan's created milestone stands, from its row

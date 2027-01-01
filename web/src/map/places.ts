@@ -10,6 +10,10 @@
 // for each that waits, in the order they are built (order.ts); with many of those
 // only the next ones are tiles, and the others lines below them. A release stands
 // at the issue it comes after.
+//
+// A plan has its drafts in it, beside each other in the order they will be created.
+// It takes no more room for them, so what stands beside it stays where it is. Their
+// requirements are lines on the draft and have no place of their own.
 import type { MapCard, MapLink } from '../generated/views'
 import { leastOf, target, type Box } from './camera.ts'
 import { isLarge } from './atWork.ts'
@@ -45,7 +49,7 @@ const isPlace = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v 
 // A project stands above its milestone,
 // lead, or among the quiet ones. A release is a tag at its issue, drawn as a
 // mark while that is too small to read, or a station of a track.
-export type Form = 'project' | 'lead' | 'sheet' | 'plan' | 'work' | 'tile' | 'line' | 'tag' | 'mark' | 'track' | 'merge' | 'agent' | 'pipeline'
+export type Form = 'project' | 'lead' | 'sheet' | 'plan' | 'draft' | 'work' | 'tile' | 'line' | 'tag' | 'mark' | 'track' | 'merge' | 'agent' | 'pipeline'
 
 // Placed is a card with its place; depth counts the cards it lies in.
 export interface Placed {
@@ -71,6 +75,8 @@ export interface Layout {
   stands: Map<string, Stand>
   // arrows lead from an issue to one that comes right after it.
   arrows: [from: string, to: string][]
+  // requirements are those of each draft, in the order of its text.
+  requirements: Map<string, MapCard[]>
   // head is the height a milestone's own text gets, as a part of its width.
   head: number
   // tall: laid out for a window that is higher than wide.
@@ -84,6 +90,8 @@ export interface Layout {
 export type Area = Box
 
 interface Stand {
+  // head is the height of a plan's own text, as a part of its width (see Layout.head).
+  head?: number
   // merged are the issues that are done, row what they need to read them, see
   // Placed.reads, and area where they stand.
   merged: MapCard[]
@@ -100,7 +108,7 @@ interface Stand {
   tag?: Box & { letters: number }
 }
 
-export const emptyLayout = (): Layout => ({ placed: new Map(), issues: new Map(), stands: new Map(), arrows: [], all: { x: 0, y: 0, w: shapes.wide.w, h: aboveOf(shapes.wide) + shapes.wide.sheet.h }, head: headOf(shapes.wide), tall: false, band: 0 })
+export const emptyLayout = (): Layout => ({ placed: new Map(), issues: new Map(), stands: new Map(), arrows: [], requirements: new Map(), all: { x: 0, y: 0, w: shapes.wide.w, h: aboveOf(shapes.wide) + shapes.wide.sheet.h }, head: headOf(shapes.wide), tall: false, band: 0 })
 
 // leastsOf has every milestone with issues or releases in it, also one whose merged
 // issues are all folded, so that no card stands in it. Its value is the height of the
@@ -209,7 +217,27 @@ export const clearance = 14
 export const isRound = (c: Pick<MapCard, 'kind'>) => c.kind === 'agent' || c.kind === 'pipeline'
 export const holdsCards = (c: Pick<MapCard, 'kind'>) => c.kind === 'milestone' || c.kind === 'queue'
 
-const forms: Partial<Record<MapCard['kind'], Form>> = { project: 'project', milestone: 'sheet', queue: 'sheet', plan: 'plan', issue: 'tile', release: 'tag', mergeRequest: 'merge', agent: 'agent', pipeline: 'pipeline' }
+// A plan: the height of its own text and the space around its drafts, as parts of
+// its height. One that is much wider than high (planFlat) has no room for drafts. In a
+// window that is higher than wide a plan is low, and its text needs more of it: else, on
+// a phone, the drafts would cover the lower edge of its buttons.
+const planHead = { wide: 0.22, tall: 0.3 }
+const planPad = 0.05
+const planFlat = 0.25
+const placeOf = (c: MapCard) => (c.draftInfo ?? c.requirementInfo)?.position ?? 0
+const byOrder = (a: MapCard, b: MapCard) => placeOf(a) - placeOf(b)
+
+// draftBoxes are the places of n drafts in the plan at b: columns beside each other,
+// two at least, so that a second draft does not move the first. head is the height of
+// the plan's own text.
+function draftBoxes(b: Box, n: number, head: number): Box[] {
+  const pad = b.h * planPad
+  const columns = Math.max(2, n)
+  const w = (b.w - pad * (columns + 1)) / columns
+  return Array.from({ length: n }, (_, i) => ({ x: b.x + pad + i * (w + pad), y: b.y + head, w, h: b.h - head - pad }))
+}
+
+const forms: Partial<Record<MapCard['kind'], Form>> = { project: 'project', milestone: 'sheet', queue: 'sheet', plan: 'plan', draft: 'draft', issue: 'tile', release: 'tag', mergeRequest: 'merge', agent: 'agent', pipeline: 'pipeline' }
 
 // slotsIn gives every id of ids a place in the row named key. The gaps close
 // once no more than this part of the row, close, is taken: else it would thin
@@ -345,6 +373,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
   const issues = new Map<string, MapCard[]>()
   const stands: Layout['stands'] = new Map()
   const arrows: Layout['arrows'] = []
+  const requirements: Layout['requirements'] = new Map()
   const waits = links.filter((l) => l.kind === 'waitsFor' && l.from !== l.to)
   const used = new Set<string>()
   const slots = (key: string, ids: string[], close = 0) => {
@@ -370,7 +399,11 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     const holders = own.filter(holdsCards).sort(byPlace)
     let big = holders.filter((c) => works(c) || (c.kind === 'milestone' && c.state !== 'waiting' && c.state !== 'idle'))
     if (!big.length) big = holders.slice(0, 1)
-    const side = own.filter((c) => !big.includes(c)).flatMap((c) => [c, ...(c.kind === 'plan' ? children(c.id) : [])])
+    // Without a milestone a plan is what goes on in a project. The one that had the
+    // place keeps it.
+    const plans = own.filter((c) => c.kind === 'plan')
+    if (!big.length && plans.length) big = [plans.find((c) => memory.slots.cells?.[c.id] !== undefined) ?? plans[0]!]
+    const side = own.filter((c) => !big.includes(c)).flatMap((c) => [c, ...(c.kind === 'plan' ? children(c.id).filter(isRound) : [])])
     if (!big.length) quiet.push(p, ...side)
     else big.forEach((b, i) => cells.push({ key: b.id, big: b, project: i ? undefined : p, side: i ? [] : side }))
   }
@@ -548,7 +581,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
   const { w, h, gap } = tall && width < Infinity ? quietIn(all, extent(at), width, width / aspect) : shape.rest
   for (const c of quiet) {
     const i = at.get(c.id)!
-    put(c, shaped(c, { x: (i % across) * (w + gap), y: y + Math.floor(i / across) * (h + gap), w, h }))
+    fill(c, shaped(c, { x: (i % across) * (w + gap), y: y + Math.floor(i / across) * (h + gap), w, h }))
   }
 
   // fill puts a card and, in a milestone, its issues and releases. It gives the
@@ -557,6 +590,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     const room = seatsIn(m)
     if (!room) {
       put(m, box)
+      drafts(m, box)
       return box.h
     }
     const k = box.w / sheet.w
@@ -571,6 +605,16 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
     const { row, work, fold } = room.stand
     stands.set(m.id, { ...room.stand, row: row && on(row), work: work && on(work), fold: fold && { ...fold, box: on(fold.box) }, tag: tag && { ...tag, letters } })
     return room.h * k
+  }
+
+  // drafts puts those of a plan in it.
+  function drafts(plan: MapCard, box: Box) {
+    const own = children(plan.id).filter((c) => c.kind === 'draft').sort(byOrder)
+    for (const d of own) requirements.set(d.id, children(d.id).filter((c) => c.kind === 'requirement').sort(byOrder))
+    if (!own.length || box.h < box.w * planFlat) return
+    const head = box.h * (tall ? planHead.tall : planHead.wide)
+    draftBoxes(box, own.length, head).forEach((b, i) => put(own[i]!, b, plan.id))
+    stands.set(plan.id, { merged: [], large: [], area: { x: 0, y: 0, w: 1, h: 1 }, head: head / box.w })
   }
 
   // big puts a milestone, and beside it what runs on it and its merge
@@ -611,7 +655,7 @@ export function place(cards: MapCard[], links: MapLink[], memory: Memory, aspect
 
   // Rows of what is gone are forgotten, or the memory would only grow.
   for (const key of Object.keys(memory.slots)) if (!used.has(key)) delete memory.slots[key]
-  return { placed, issues, stands, arrows, all: around([...placed.values()].map((p) => p.box)), head: headOf(shape), tall, band }
+  return { placed, issues, stands, arrows, requirements, all: around([...placed.values()].map((p) => p.box)), head: headOf(shape), tall, band }
 }
 
 type Seat = { box: Box; form: Form; reads?: Box }

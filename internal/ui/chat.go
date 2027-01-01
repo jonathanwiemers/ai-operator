@@ -138,11 +138,19 @@ func (s *Server) insertChat(w http.ResponseWriter, r *http.Request, m store.Chat
 	return id, created, true
 }
 
+// messageInserter stores a user's chat message once per author and client key.
+type messageInserter interface {
+	InsertUserMessage(ctx context.Context, m store.ChatMessage) (id int64, created bool, err error)
+}
+
 var errChatDown = errors.New("the chat database is not connected yet")
 
 // addChat inserts p's message m, stamped with author and expiry.
 func (s *Server) addChat(ctx context.Context, p Principal, m store.ChatMessage) (int64, bool, error) {
-	st := s.chat.Load()
+	var st messageInserter = s.messages
+	if db := s.chat.Load(); st == nil && db != nil {
+		st = db
+	}
 	if st == nil {
 		return 0, false, errChatDown
 	}
@@ -244,6 +252,12 @@ func chatView(m store.ChatMessage, conversation bool) ChatMessageView {
 	return v
 }
 
+// A clientKey is the composer's retry key.
+const (
+	maxClientKey     = 128
+	clientKeyInvalid = "clientKey must be 1 to 128 characters"
+)
+
 // readChat reads a posted chat message within the size limit. The body may
 // be empty only when decisions are answered.
 func readChat(w http.ResponseWriter, r *http.Request) (chatRequest, bool) {
@@ -268,8 +282,8 @@ func readChat(w http.ResponseWriter, r *http.Request) (chatRequest, bool) {
 		return req, false
 	}
 	// The composer's retry key: without it a retry would double the message.
-	if req.ClientKey == "" || len(req.ClientKey) > 128 {
-		writeError(w, http.StatusBadRequest, "clientKey must be 1 to 128 characters")
+	if req.ClientKey == "" || len(req.ClientKey) > maxClientKey {
+		writeError(w, http.StatusBadRequest, clientKeyInvalid)
 		return req, false
 	}
 	if len(req.Decisions) > maxPlanAnswers {

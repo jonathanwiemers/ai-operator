@@ -12,8 +12,8 @@ import type { PlanDraftView } from '../src/generated/views'
 const planPath = '/projects/team-a/tools-foo/plans/plan-wait'
 const infra = 'jo.wiemers/infra/cluster'
 const drafts: PlanDraftView[] = [
-  { key: 1, title: 'Web lookups', revision: 1, draft: '# Web lookups\n\nR5 edits the AgentProjectSet.', companions: [infra] },
-  { key: 2, title: 'Docs', revision: 1, draft: '# Docs\n\nNo companion.', companions: [] },
+  { key: 1, title: 'Web lookups', revision: 1, draft: '# Web lookups\n\nR5 edits the AgentProjectSet.', companions: [infra], requirements: [], removed: [] },
+  { key: 2, title: 'Docs', revision: 1, draft: '# Docs\n\nNo companion.', companions: [], requirements: [], removed: [] },
 ]
 
 // open shows the plan with drafts (and targets) and records the bodies of

@@ -91,6 +91,10 @@ type Server struct {
 	// chat is the chat writer's store, nil until connected or without
 	// the writer login.
 	chat atomic.Pointer[store.Store]
+	// messages stores posted chat messages instead of chat (tests).
+	messages messageInserter
+	// planKeys serializes the plan creates with the same clientKey.
+	planKeys keyedLocks
 	// historyRetention is how long new chat rows expire after (matches
 	// the operator's --history-retention).
 	historyRetention time.Duration

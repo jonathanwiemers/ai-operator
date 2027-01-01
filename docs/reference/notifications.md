@@ -60,7 +60,7 @@ The order is the order of the Notifications dialog.
 A ready plan is an Inbox item of the `plan` category. A
 [plan](../concepts/glossary.md#plan-draft) agent raises it each time it
 finishes a turn, for the user whose message the turn answered
-([`status.answeredFor`](status-and-history.md#agentplan-status)). Other
+([`status.answeredFor`](agentplan.md#who-the-last-turn-answered)). Other
 users who can view the project see neither the item nor a notification.
 
 - The title is `Plan ready · <plan title>`, or `Plan ready · Untitled plan`

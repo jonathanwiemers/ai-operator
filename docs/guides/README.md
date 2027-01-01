@@ -88,6 +88,8 @@ In the order you need them for a milestone:
     let it start small agent jobs through an API, and check the callback.
 33. [The live map](live-map.md): everything that runs on one page you zoom
     into, what the shapes, colours and lines mean, and how to move around.
+34. [Plan on the live map](plan-on-the-live-map.md): start a plan, see and undo
+    what an answer changed, and create the milestone.
 
 ## Next
 

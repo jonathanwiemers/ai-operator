@@ -22,8 +22,8 @@ here once, and the guides link to them. The Helm chart values are in the
    retries, CI feedback, checkpoints and the default branch's health.
 6. **[Agent image](agent-image.md)**: what the agents run in, how to extend
    it, and the network policy.
-7. **[Desk API](desk-api.md)**: every endpoint of the Desk with what it is
-   for and the grant it needs.
+7. **[Desk API](desk-api.md)**: the endpoints of the Desk with what each is
+   for and the grant it needs; those of plans are in the Plans API.
 8. **[AgentProjectSet](agentprojectset.md)**: the fields, status, conditions,
    child labels and metric of a set that covers a GitLab group.
 9. **[AgentResearch](agentresearch.md)**: the fields and status of a
@@ -50,3 +50,7 @@ here once, and the guides link to them. The Helm chart values are in the
     fields, phases, the cancel annotation and how long it is kept.
 19. **[Project state](project-state.md)**: what the Desk API says about what
     is going on in a project, what it waits for, and its running issues.
+20. **[Plans API](plans-api.md)**: start a plan, edit its drafts, undo a
+    change, create the milestones and answer decisions.
+21. **[AgentPlan](agentplan.md)**: the status of a plan: its drafts with the
+    version before, their milestones, and whom the agent answered.

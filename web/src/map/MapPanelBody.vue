@@ -7,13 +7,14 @@
 // can be answered, the text box is behind a button, so no answer is written
 // into it.
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { answerHost } from '../answerHost'
 import { session } from '../api'
-import { getLooseIssues, getMilestone, getPlan, getProject, getTask } from '../client'
-import type { MapCard, MapLink, PromptView } from '../generated/views'
+import { getLooseIssues, getMilestone, getPlan, getPlans, getProject, getTask } from '../client'
+import type { MapCard, MapLink, PlanView, PromptView } from '../generated/views'
 import { useResource } from '../live'
 import { textEntry } from '../textEntry'
+import { planNewTo, planStartProjects } from '../planStart'
 import { useTranscript } from '../useTranscript'
 import { useKeyboardInset } from '../ui/useKeyboardInset'
 import { describe } from './describe'
@@ -22,6 +23,7 @@ import { stateLook } from './face'
 import MapLines from './MapLines.vue'
 import MapSeal from './MapSeal.vue'
 import MapNeeds from './MapNeeds.vue'
+import MapPanelDrafts from './MapPanelDrafts.vue'
 import MapTalk from './MapTalk.vue'
 import { loads } from './needs'
 import { focusBox, intoView, keptSend, showBox, type Opened, type PanelState, type Place } from './panelState'
@@ -45,7 +47,9 @@ const props = defineProps<{
   connectFailure: string
 }>()
 // held: the panel has the focus or a text, so the camera keeps still.
-const emit = defineEmits<{ close: []; next: [id: string | null]; go: [id: string]; held: [held: boolean] }>()
+// coming: a plan was started here, whose card the camera goes to once it is there;
+// null when one writes the next one by then.
+const emit = defineEmits<{ close: []; next: [id: string | null]; go: [id: string]; held: [held: boolean]; coming: [id: string | null] }>()
 
 const byID = computed(() => new Map(props.cards.map((c) => [c.id, c])))
 const get = (id: string) => byID.value.get(id)
@@ -78,7 +82,19 @@ const needs = computed(() => (gone.value ? [] : (card.value?.needs ?? [])))
 
 // Who reads the box.
 const running = (task: string) => props.cards.some((c) => c.agentInfo?.role === 'implement' && c.agentInfo.task === task)
-const readers = computed(() => readersOf(subject.value, running, hasDraft))
+// On a project and on the whole map a text starts a plan. One in a project that the
+// operator has not created yet would have no card: that is for the New plan page.
+const starts = computed(() => !card.value || card.value.kind === 'project')
+const overview = useResource(() => (starts.value ? 'plans' : null), () => getPlans(), ['project'])
+const startable = computed(() => planStartProjects(overview.data.value?.projects ?? []))
+const readers = computed(() => readersOf(subject.value, running, hasDraft, startable.value.filter((p) => !p.dormant)))
+// noPlan is why there is no box for one.
+const noPlan = computed(() => {
+  if (overview.notFound.value) return 'Desk chat is off, so no plan starts here.'
+  if (overview.error.value) return `The projects could not be loaded: ${overview.error.value}`
+  if (!overview.data.value) return 'Loading…'
+  return card.value ? `Your roles may not start a plan in ${card.value.project}.` : 'You may not start a plan in any project on the map.'
+})
 const box = computed(() => (reader.value ? openBox(reader.value.id) : null))
 const writing = computed(() => !!box.value && (!!box.value.text.trim() || box.value.sending))
 
@@ -123,12 +139,13 @@ provide(answerHost, {
 const asking = shallowReactive(new Map<symbol, boolean | null>())
 const asked = computed(() => [...asking.values()].includes(true))
 const talks = computed(() => !asking.size || talk.value || writing.value || focus.value === 'talk' || !!props.connectFailure)
-const instead = computed(() => ({ agent: 'agent', planner: 'planner', pilot: 'pilot', queue: 'pilot' })[reader.value?.kind ?? 'pilot'])
+const instead = computed(() => ({ agent: 'agent', planner: 'planner', new: 'planner', pilot: 'pilot', queue: 'pilot' })[reader.value?.kind ?? 'pilot'])
 
 // The panel stays with its card while one writes; the camera also while the
 // focus is on a button here.
 const holds = computed(() => menu.value || writing.value || focus.value === 'talk' || focus.value === 'answer' || (!!needs.value.length && [...answers].some(hasDraft)))
 watch(() => holds.value || !!focus.value, (v) => emit('held', v), { immediate: true })
+watch(writing, (v) => v && emit('coming', null))
 onBeforeUnmount(() => {
   leaves = true
   props.state.focus = focus.value
@@ -212,6 +229,13 @@ const task = useResource(
   ([namespace, name, id]) => getTask(namespace, name, id),
   ['task'],
 )
+// The drafts stand above the text box: they stay as they are while there is a text in
+// it, so it does not move under one's hands. What one does to them shows at once.
+const drafted = shallowRef<PlanView | null>(null)
+watch([plan.data, writing], ([v, writes]) => {
+  if (!writes || drafted.value?.name !== v?.name) drafted.value = v
+})
+const onDrafts = (v: PlanView) => (plan.data.value = drafted.value = v)
 // Only the project says whether the chat is off for everybody.
 const detail = useResource(
   () => (project.value && ((milestone.data.value && !milestone.data.value.permissions?.chat) || (loose.data.value && !loose.data.value.take)) ? project.value : null),
@@ -235,7 +259,7 @@ async function arrive(to: string) {
   props.state.opened = props.opened
   if (!to) return
   prompt = to === 'answer' ? props.state.prompt : ''
-  wants.value = to === 'panel' || !(reader.value || needs.value.length) ? '' : to === 'talk' ? 'talk' : 'box'
+  wants.value = to === 'panel' || !(reader.value || needs.value.length || (starts.value && !overview.data.value)) ? '' : to === 'talk' ? 'talk' : 'box'
   await nextTick()
   if (focus.value !== 'talk' && focus.value !== 'answer') title.value?.focus({ preventScroll: true })
 }
@@ -341,6 +365,7 @@ const nameOf = (id: string) => {
         @plan="plan.reload"
       />
 
+      <MapPanelDrafts v-if="card && subject?.plan && drafted && !gone" :namespace="card.namespace" :project="card.project" :plan="drafted" :plan-i-d="subject.plan.id" :draft="subject.plan.draft" @view="onDrafts" />
       <MapLines v-if="transcript" :stream="stream" :over="over" :rows="3" row="1.35lh" />
       <MapTalk
         v-if="reader && box && talks"
@@ -355,11 +380,16 @@ const nameOf = (id: string) => {
         @pick="pick"
         @menu="(v) => (menu = v)"
         @focused="wants = ''"
+        @started="(id) => emit('coming', id)"
       />
       <div v-else-if="reader">
         <UButton v-if="asked" color="neutral" variant="ghost" size="sm" icon="i-lucide-message-square" class="max-w-full whitespace-normal text-start" :label="`Write to the ${instead} instead`" data-map-write @click="write" />
       </div>
-      <p v-else-if="!card" class="m-0 text-(--text-2)">Go to a milestone, an issue, an agent or a plan to write to who works on it.</p>
+      <div v-else-if="starts" class="grid gap-2 text-(--text-2)" data-map-nobody>
+        <p class="m-0" role="status">{{ noPlan }}</p>
+        <p v-if="startable.length && !card" class="m-0"><RouterLink :to="planNewTo()">The New plan page</RouterLink> has projects that are not on the map yet.</p>
+        <p class="m-0">Go to a milestone, an issue, an agent or a plan to write to who works on it.</p>
+      </div>
       <p v-else-if="!needs.length" class="m-0 text-(--text-2)" data-map-nobody>Nobody reads messages here. Go to a milestone, an issue or a plan.</p>
     </div>
   </div>

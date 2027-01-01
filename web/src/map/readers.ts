@@ -2,12 +2,14 @@
 // and when the panel follows the card in view (docs/specs/desk-live-map.spec.md,
 // "A. Act on the map"). No DOM and no request here: node tests it.
 import type { GitLabStatusView as GitLabStatus, LooseIssues, MapCard, MapLink, MilestoneView, PlanView, TaskResponse } from '../generated/views'
+import { planIdOf } from './pages.ts'
 
 // Reader is one who reads a message. id names its draft: it has the issue a
 // message is about, so a text about #283 never stands under #284.
 export interface Reader {
   id: string
-  kind: 'pilot' | 'queue' | 'agent' | 'planner'
+  // new: a plan that is not there yet. Without a project one picks it first.
+  kind: 'pilot' | 'queue' | 'agent' | 'planner' | 'new'
   namespace: string
   project: string
   label: string
@@ -29,7 +31,9 @@ export interface Subject {
   issue?: number
   // task is the issue's or the agent's.
   task?: string
-  plan?: { name: string; title: string }
+  // plan is the one of a plan, its planner, a draft or a requirement; id is its card,
+  // draft the key of the draft.
+  plan?: { id: string; name: string; title: string; draft?: number }
 }
 
 type Get = (id: string) => MapCard | undefined
@@ -39,9 +43,15 @@ export function subjectOf(card: MapCard, get: Get, links: MapLink[]): Subject {
   const parent = card.parent ? get(card.parent) : undefined
   const queue = card.kind === 'queue' || parent?.kind === 'queue' || (card.kind === 'agent' && card.agentInfo?.role === 'pilot')
   const subject: Subject = { card, home: card.milestoneIID || parent?.milestoneIID || (queue ? 'queue' : null) }
-  if (card.kind === 'plan' && card.planInfo) subject.plan = { name: card.planInfo.name, title: card.title }
+  if (card.kind === 'plan' && card.planInfo) subject.plan = { id: card.id, name: card.planInfo.name, title: card.title }
+  const planID = planIdOf(card)
+  if (planID) {
+    const name = (card.draftInfo ?? card.requirementInfo)!.plan
+    subject.plan = { id: planID, name, title: get(planID)?.title ?? name, draft: card.draftInfo?.key ?? card.requirementInfo?.draft }
+    return subject
+  }
   if (card.kind === 'agent') {
-    if (card.agentInfo?.role === 'planner' && parent?.planInfo) subject.plan = { name: parent.planInfo.name, title: parent.title }
+    if (card.agentInfo?.role === 'planner' && parent?.planInfo) subject.plan = { id: parent.id, name: parent.planInfo.name, title: parent.title }
     if (card.agentInfo?.role === 'implement') Object.assign(subject, { issue: card.iid || undefined, task: card.agentInfo.task })
     return subject
   }
@@ -59,17 +69,31 @@ export function subjectOf(card: MapCard, get: Get, links: MapLink[]): Subject {
   return subject
 }
 
+// Start is a project one may start a plan in.
+export interface Start {
+  namespace: string
+  name: string
+}
+const newPlan = ({ namespace, name }: Start): Reader => ({ id: `new:${namespace}/${name}`, kind: 'new', namespace, project: name, label: `A new plan in ${name}` })
+
 // readersOf lists who can read a message about the subject, the default first.
 // running tells whether a task's agent runs. An agent that ended is listed only
-// while there is a text for it, which then finds another reader.
-export function readersOf(s: Subject | null, running: (task: string) => boolean, drafted: (id: string) => boolean): Reader[] {
-  if (!s) return []
+// while there is a text for it, which then finds another reader. On a project, and on
+// the whole map, a text starts a plan in one of starts.
+export function readersOf(s: Subject | null, running: (task: string) => boolean, drafted: (id: string) => boolean, starts: Start[] = []): Reader[] {
+  if (!s) {
+    const all = starts.map(newPlan)
+    // Two namespaces may have a project of the same name.
+    for (const r of all) if (all.some((o) => o !== r && o.project === r.project)) r.label = `A new plan in ${r.namespace}/${r.project}`
+    return all.length > 1 ? [{ id: 'new:', kind: 'new', namespace: '', project: '', label: 'A new plan: pick a project' }, ...all] : all
+  }
+  if (s.card.kind === 'project') return starts.filter((p) => p.namespace === s.card.namespace && p.name === s.card.project).map(newPlan)
   const { card, home, issue, task } = s
   const at = { namespace: card.namespace, project: card.project }
   const key = `${at.namespace}/${at.project}`
   const about = issue ? `#${issue}` : ''
   if (s.plan) return [{ ...at, id: `planner:${key}/${s.plan.name}`, kind: 'planner', plan: s.plan.name, label: `Planner of ${s.plan.title}` }]
-  if (card.kind === 'project' || card.kind === 'plan' || (card.kind === 'agent' && !['implement', 'pilot'].includes(card.agentInfo?.role ?? ''))) return []
+  if (card.kind === 'plan' || (card.kind === 'agent' && !['implement', 'pilot'].includes(card.agentInfo?.role ?? ''))) return []
   const pilot: Reader[] = []
   if (home === 'queue') pilot.push({ ...at, id: `queue:${key}${about}`, kind: 'queue', issue, label: 'Pilot of the loose issues' })
   else if (home) pilot.push({ ...at, id: `pilot:${key}/${home}${about}`, kind: 'pilot', milestoneIID: home, issue, label: `Pilot of %${home}` })
@@ -88,9 +112,9 @@ export function nextReader(list: Reader[], now: Reader | null, at: { held: boole
 }
 
 // follow is the card the panel shows, and the card it offers to switch to:
-// it follows the card in view, but stays while held.
+// it follows the card in view, but stays while held, also with the whole map (null).
 export function follow(shown: string | null, view: string | null, held: boolean): { card: string | null; offer: string | null } {
-  return held && shown && shown !== view ? { card: shown, offer: view } : { card: view, offer: null }
+  return held && shown !== view ? { card: shown, offer: view } : { card: view, offer: null }
 }
 
 // Views are the answers that say what the user may do; undefined until they
@@ -107,7 +131,7 @@ export interface Views {
 // Way is how a message gets to its reader. line says what Send does, or why
 // there is no box; title is set when nobody is there to read.
 export interface Way {
-  how: 'chat' | 'comment' | 'plan' | 'none' | 'loading'
+  how: 'chat' | 'comment' | 'plan' | 'new' | 'none' | 'loading'
   line: string
   title?: string
   // task is the one with the chat or the comments; target and iid the issue
@@ -134,6 +158,8 @@ function comment(w: Pick<Way, 'task' | 'target' | 'iid'>, posts: string, steer: 
 export function wayTo(r: Reader, v: Views): Way {
   const starts = (n?: number) => (n ? `, starting with “#${n}: ”` : '')
   switch (r.kind) {
+    case 'new':
+      return r.project ? { how: 'new', line: `Starts a plan in ${r.project} with your text as its first message.` } : { how: 'new', line: 'Pick a project above to start the plan.', off: true }
     case 'pilot': {
       const m = v.milestone
       if (!m) return loading

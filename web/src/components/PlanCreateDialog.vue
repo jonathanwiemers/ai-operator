@@ -6,7 +6,7 @@ import { alertColor } from '../badgeTone'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { createPlanMilestone, getEstimate } from '../client'
 import { estimateLabel } from '../estimate'
-import { useRoute } from 'vue-router'
+import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { createWarning } from '../planDecisions'
 import { planTabs, tabQuery } from '../streamTabs'
 import { planHeaderLines, planMilestoneTitle } from '../planRows'
@@ -20,10 +20,12 @@ import { filledIn, filledInLine, forwardRefs } from '../planCreateAll'
 import { useBackClose } from '../ui/useBackClose'
 
 const UModal = defineAsyncComponent(() => import('@nuxt/ui/components/Modal.vue'))
-const props = defineProps<{ namespace: string; name: string; plan: string; draftKey: number; title: string; draft: string; drafts?: PlanDraftView[]; pending?: number }>()
+const props = defineProps<{ namespace: string; name: string; plan: string; draftKey: number; title: string; draft: string; drafts?: PlanDraftView[]; pending?: number
+  // review is where the open decisions are, without it on this page.
+  review?: RouteLocationRaw }>()
 const route = useRoute()
 const warning = computed(() => createWarning(props.pending ?? 0))
-const emit = defineEmits<{ created: [] }>()
+const emit = defineEmits<{ created: [iid: number, spec: boolean] }>()
 const open = defineModel<boolean>('open', { required: true })
 const [title, text, spec, autopilot, estimate, error, busy] = [ref(''), ref(''), ref(true), ref(true), ref(''), ref(''), ref(false)]
 const created = ref<PlanMilestoneView | null>(null)
@@ -37,11 +39,12 @@ watch(open, async (o) => {
   estimate.value = await getEstimate(props.namespace, props.name, { plan: props.plan, draft: props.draftKey }).then(estimateLabel, (e) => (errorMessage(e)))
 }, { immediate: true })
 async function create() {
+  if (busy.value || created.value) return
   [busy.value, error.value] = [true, '']
   try {
     created.value = await createPlanMilestone(props.namespace, props.name, props.plan,
       { key: props.draftKey, title: title.value.trim(), description: text.value.trim(), spec: spec.value, autopilot: autopilot.value })
-    emit('created')
+    emit('created', created.value.iid, spec.value)
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -65,7 +68,7 @@ async function create() {
         <UAlert v-if="warning" role="status" data-create-warning :color="alertColor('warning')" variant="subtle" class="mt-3">
           <template #description>
           {{ warning }}.
-          <RouterLink :to="{ query: tabQuery(route.query, 'decisions', planTabs) }" @click="open = false">Review them</RouterLink>
+          <RouterLink :to="review ?? { query: tabQuery(route.query, 'decisions', planTabs) }" @click="open = false">Review them</RouterLink>
           </template>
         </UAlert>
         <UAlert v-if="ahead" role="status" data-forward-refs :color="alertColor('info')" variant="subtle"
