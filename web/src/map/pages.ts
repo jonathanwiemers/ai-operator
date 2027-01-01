@@ -69,13 +69,15 @@ export function groupsOf(issues: MapCard[]): Groups {
 const isOut = (r: Pick<ReleaseView, 'state'>) => r.state === 'Released' || r.state === 'AlreadyReleased'
 const isOpen = (r: Pick<ReleaseView, 'state'>) => !isOut(r) && !['NotNeeded', 'NotApplicable', 'Dropped'].includes(r.state)
 
-// releaseOf is the release an issue goes out with: the one that names it, else one
-// that had it already, else the first that is still to come and runs after it or
-// after one behind it. One that was out before its turn names no issue: it has the
-// merge of the issue it runs after, and what was merged before that. mergedAt says
-// when an issue was merged.
+// releaseOf is the release an issue goes out with: the one that names it, one that is
+// out before one that failed or is to come, else one that had it already, else the
+// first that is still to come and runs after it or after one behind it. One that was
+// out before its turn names no issue: it has the merge of the issue it runs after, and
+// what was merged before that. mergedAt says when an issue was merged. The server has
+// the same rule (internal/ui/map_facts.go).
 export function releaseOf(iid: number, releases: ReleaseView[], order: number[], mergedAt: (iid: number) => string | undefined): ReleaseView | undefined {
-  const named = releases.find((r) => r.issues?.includes(iid) && (isOut(r) || isOpen(r)))
+  const names = releases.filter((r) => r.issues?.includes(iid))
+  const named = names.find(isOut) ?? names.find(isOpen)
   if (named) return named
   const time = (n: number) => Date.parse(mergedAt(n) ?? '')
   const inTime = (rs: ReleaseView[]) => rs.sort((a, b) => order.indexOf(a.afterIssue!) - order.indexOf(b.afterIssue!))[0]
@@ -85,4 +87,4 @@ export function releaseOf(iid: number, releases: ReleaseView[], order: number[],
   return inTime(releases.filter((r) => isOpen(r) && r.afterIssue && order.indexOf(r.afterIssue) >= at))
 }
 // versionOf is the version an issue is in, once it is out.
-export const versionOf = (r?: ReleaseView) => (r && isOut(r) ? r.version : undefined)
+export const versionOf = (r?: Pick<ReleaseView, 'state' | 'version'>) => (r && isOut(r) ? r.version : undefined)

@@ -119,23 +119,3 @@ function pairs(ids: string[], { before }: Order, at: Cells, side: Order['apart']
   }
   return at
 }
-
-// roomIn is the largest free part of the grid that is least columns across or
-// more, at most three by two: a line of text gets no better by more.
-export function roomIn(at: Cells, columns: number, least: number): { column: number; row: number; w: number; h: number } | null {
-  const taken = new Set(at.values())
-  const rows = rowsOf(at)
-  let best: ReturnType<typeof roomIn> = null
-  for (let row = 0; row < rows; row++) {
-    for (let column = 0; column + least <= columns; column++) {
-      let most = Math.min(3, columns - column)
-      for (let h = 1; h < 3 && row + h <= rows; h++) {
-        let w = 0
-        while (w < most && !taken.has((row + h - 1) * wide + column + w)) w++
-        most = w
-        if (w >= least && w * h > (best ? best.w * best.h : 0)) best = { column, row, w, h }
-      }
-    }
-  }
-  return best
-}

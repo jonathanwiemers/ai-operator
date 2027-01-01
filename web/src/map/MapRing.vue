@@ -10,8 +10,9 @@ import { stateLook } from './face'
 import { partMark, ringOf, ringPaths, type JobPart } from './jobs'
 
 // size is how large the ring is about to be drawn, in pixels: its lines are as
-// strong as that asks for.
-const props = defineProps<{ jobs?: CIJobs; size: number }>()
+// strong as that asks for. moves: it is the sign of the step an issue is at, and what
+// runs in it moves.
+const props = defineProps<{ jobs?: CIJobs; size: number; moves?: boolean }>()
 
 const parts = computed(() => ringPaths(ringOf(props.jobs), props.size))
 // What runs moves as one, so a ring has one animation at most.
@@ -23,7 +24,7 @@ const groups = computed(() => {
 
 <template>
   <svg v-if="parts.length" :viewBox="`0 0 ${size} ${size}`" aria-hidden="true" data-map-ring>
-    <g v-for="g in groups" :key="g.state" :class="[stateLook[partMark[g.state]], g.state === 'waiting' ? 'fill-none stroke-(--word)' : 'fill-(--word)', g.state === 'running' && 'origin-center animate-[map-ring_2.4s_ease-in-out_infinite]']" fill-rule="evenodd" :data-ring-state="g.state">
+    <g v-for="g in groups" :key="g.state" :class="[stateLook[partMark[g.state]], g.state === 'waiting' ? 'fill-none stroke-(--word)' : 'fill-(--word)', moves && g.state === 'running' && 'origin-center animate-[map-ring_2.4s_ease-in-out_infinite]']" fill-rule="evenodd" :data-ring-state="g.state">
       <path v-for="(d, n) in g.d" :key="n" :d="d" data-ring-part />
     </g>
   </svg>

@@ -47,23 +47,23 @@ func TestMapJobsOfAPipeline(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := sevenInCI(aiv1.CIStatus{SHA: tt.sha, State: tt.state, PipelineID: 9, PipelineURL: shopPipelines + "9", Jobs: tt.jobs})
-			ids := []string{shopI7}
 			if circle := shopI7 + "/mr70/p9"; hasCard(m, circle) != tt.circle {
 				t.Errorf("pipeline on the map: %v, want %v", !tt.circle, tt.circle)
 			} else if tt.circle {
-				ids = append(ids, circle)
+				// They are sent once: the browser gives them back to it.
+				if ps := cardOf(t, m, circle).Pipelines; ps != nil {
+					t.Errorf("the pipeline repeats the jobs of its issue: %+v", ps)
+				}
 			}
-			for _, id := range ids {
-				ps := cardOf(t, m, id).Pipelines
-				if tt.want == 0 {
-					if len(ps) != 0 {
-						t.Errorf("%s has %+v, want no jobs", id, ps)
-					}
-					continue
+			ps := cardOf(t, m, shopI7).Pipelines
+			if tt.want == 0 {
+				if len(ps) != 0 {
+					t.Errorf("the issue has %+v, want no jobs", ps)
 				}
-				if len(ps) != 1 || ps[0].Jobs.Total() != tt.want || ps[0].URL != shopPipelines+"9" || ps[0].Project != "" {
-					t.Errorf("%s has %+v, want %d jobs of pipeline 9", id, ps, tt.want)
-				}
+				return
+			}
+			if len(ps) != 1 || ps[0].Jobs.Total() != tt.want || ps[0].Jobs.PipelineID != 9 || ps[0].URL != shopPipelines+"9" || ps[0].Project != "" {
+				t.Errorf("the issue has %+v, want %d jobs of pipeline 9", ps, tt.want)
 			}
 		})
 	}
@@ -88,8 +88,8 @@ func TestMapJobsOfCompanions(t *testing.T) {
 	if len(ps) != 2 || ps[0].Project != "" || ps[1].Project != "acme/api" || ps[1].Jobs.Items[0].Name != "api-test" {
 		t.Errorf("issue has %+v, want its own jobs, then those of acme/api", ps)
 	}
-	if ps := cardOf(t, m, shopI7+"/c/acme/api!5/p11").Pipelines; len(ps) != 1 || ps[0].Project != "acme/api" {
-		t.Errorf("the companion's pipeline has %+v", ps)
+	if ps := cardOf(t, m, shopI7+"/c/acme/api!5/p11").Pipelines; ps != nil {
+		t.Errorf("the companion's pipeline repeats the jobs of its issue: %+v", ps)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestMapJobsOfAReleasePipeline(t *testing.T) {
 	}
 }
 
-// A write of jobs changes only the cards of its pipeline.
+// A write of jobs changes only the card of its issue.
 func TestMapSendsJobsOnTheirCards(t *testing.T) {
 	ci := aiv1.CIStatus{SHA: "abc", State: aiv1.CIStateRunning, PipelineID: 9, Jobs: jobsOf(9, "lint")}
 	before := sevenInCI(ci)
@@ -121,7 +121,7 @@ func TestMapSendsJobsOnTheirCards(t *testing.T) {
 	for _, card := range c.Cards {
 		ids = append(ids, card.ID)
 	}
-	if want := []string{shopI7, shopI7 + "/mr70/p9"}; !slices.Equal(ids, want) || c.Gone != nil || c.Links != nil {
+	if want := []string{shopI7}; !slices.Equal(ids, want) || c.Gone != nil || c.Links != nil {
 		t.Errorf("changed cards = %v, want %v", ids, want)
 	}
 }

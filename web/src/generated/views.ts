@@ -1465,8 +1465,9 @@ export interface MapCard {
    */
   needs?: InboxItem[];
   /**
-   * Pipelines are those of a pipeline, an open issue or a release with stored
-   * jobs, that of its own project first. Without job events there are none.
+   * Pipelines are those of an open issue or a release with stored jobs, that of
+   * its own project first. Without job events there are none. The card of a
+   * pipeline has none: its issue's card has them.
    */
   pipelines?: MapPipelineJobs[];
   projectInfo?: MapProjectInfo;
@@ -1534,6 +1535,67 @@ export interface MapIssueInfo {
    * not started.
    */
   work?: WorkState;
+  /**
+   * Facts are what its large card says; absent before it has begun.
+   */
+  facts?: MapIssueFacts;
+}
+/**
+ * MapIssueFacts is how far an issue that has begun is: a run, also a first one that
+ * is paused, a merge request or CI. What is not stored is left out. Its texts (Goal, Acceptance, Change and the
+ * release's Reason) are untrusted, cut to mapTextRunes each, and those of an open
+ * issue only.
+ */
+export interface MapIssueFacts {
+  runs?: number /* int32 */;
+  /**
+   * Rounds is the number of review rounds of the last run with one, Review the
+   * last of them.
+   */
+  rounds?: number /* int */;
+  review?: aiv1.ReviewRound;
+  blocking?: number /* int32 */;
+  /**
+   * MergeRequest is there outside autopilot too.
+   */
+  mergeRequest?: MapIssueMergeRequest;
+  /**
+   * CI is that of what was pushed last.
+   */
+  ci?: aiv1.CIState;
+  /**
+   * Release is the one the issue goes out with, absent when none is planned.
+   * Nobody knows that of a loose issue.
+   */
+  release?: MapIssueRelease;
+  goal?: string;
+  /**
+   * Acceptance are the first acceptance points, AcceptanceLeftOut how many more
+   * there are.
+   */
+  acceptance?: string[];
+  acceptanceLeftOut?: number /* int */;
+  /**
+   * Change is what its merge request changes.
+   */
+  change?: string;
+}
+/**
+ * MapIssueMergeRequest is an issue's merge request.
+ */
+export interface MapIssueMergeRequest {
+  iid: number /* int64 */;
+  url?: string;
+}
+/**
+ * MapIssueRelease is the release of an issue.
+ */
+export interface MapIssueRelease {
+  id: number /* int64 */;
+  state: aiv1.ReleaseState;
+  version?: string;
+  afterIssue?: number /* int64 */;
+  reason?: string;
 }
 /**
  * MapReleaseInfo is a release decision. Why and Reason are untrusted text.

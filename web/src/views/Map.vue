@@ -15,6 +15,7 @@ import Badge from '../components/Badge.vue'
 import { connectError } from '../connectGitLab'
 import type { MapCard } from '../generated/views'
 import { useNow } from '../live'
+import { fold as foldCards, isLarge, withJobs } from '../map/atWork'
 import { connections, describe, pageOf, shortName, stateName } from '../map/describe'
 import { rem, stateLook } from '../map/face'
 import MapControls from '../map/MapControls.vue'
@@ -23,7 +24,7 @@ import MapSeal from '../map/MapSeal.vue'
 import { nearest, needing } from '../map/mapStore'
 import { pageAt, pageFor } from '../map/pages'
 import { newPanelState, type Focus, type Opened } from '../map/panelState'
-import { emptyLayout, holdsCards, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
+import { bandOf, emptyLayout, holdsCards, lowest, memoryFrom, place, type Held, type Memory } from '../map/places'
 import { useMap } from '../map/useMap'
 import { textEntry } from '../textEntry'
 import MapCanvas from '../ui/MapCanvas.vue'
@@ -49,12 +50,19 @@ const MapFind = defineAsyncComponent(() => import('../map/MapFind.vue'))
 const route = useRoute()
 const router = useRouter()
 const now = useNow()
-const { map, connected } = useMap()
+const { map: sent, connected } = useMap()
+const map = computed(() => sent.value && withJobs(sent.value))
 const cards = computed(() => map.value?.cards ?? [])
+// folded is what is drawn: an issue at work with all that works on it in one card. The
+// panel and the pages have all cards.
+const folded = computed(() => foldCards(map.value ?? { cards: [], links: [] }))
 const list = computed(() => route.query.view === 'list')
 const byId = computed(() => new Map(cards.value.map((c) => [c.id, c])))
 const pageOn = (c: MapCard) => pageFor(c, (id) => byId.value.get(id), map.value?.links ?? [])
-const asked = computed(() => (typeof route.query.at === 'string' ? route.query.at : null))
+// asked is the card in the address. One of an agent, a merge request or a pipeline that
+// its issue took in leads to the issue, and the address then changes to it.
+const named = computed(() => (typeof route.query.at === 'string' ? route.query.at : null))
+const asked = computed(() => named.value && folded.value.leadsTo(named.value))
 
 // paged is the card whose page lies over the map. One that goes keeps its page
 // until one leaves it.
@@ -119,12 +127,29 @@ function lay(held: Held | null = null) {
   if (opening) guessed = list.value
   memory ??= kept()
   low = lowest(free, tall)
-  layout.value = place(cards.value, map.value.links, memory, aspect, opening, held, free)
+  layout.value = place(folded.value.cards, folded.value.links, memory, aspect, opening, held, free, { page: w, open: unfolded })
   try {
     localStorage.setItem(key(), JSON.stringify(memory))
   } catch {
     // The places then last as long as the page.
   }
+  if (opening) placeFor(asked.value)
+}
+// unfolded are the milestones whose merged issues are unfolded.
+const unfolded = new Set<string>()
+function fold(id: string) {
+  if (!unfolded.delete(id)) unfolded.add(id)
+  lay(heldNow())
+}
+// placeFor gives a card one asks for its place: it may be new in the milestone in
+// view, or folded with the merged issues.
+function placeFor(id: string | null) {
+  const { parent } = byId.value.get(id ?? '') ?? {}
+  if (!id || !parent || layout.value.placed.has(id)) return
+  lay()
+  if (layout.value.placed.has(id) || !layout.value.stands.get(parent)?.fold || unfolded.has(parent)) return
+  unfolded.add(parent)
+  lay()
 }
 const canvas = useTemplateRef<InstanceType<typeof MapCanvas>>('canvas')
 // While a card in a milestone is in view, or one writes beside the milestone,
@@ -146,10 +171,11 @@ function onSize() {
   else fitRows(w)
 }
 // The panel's column takes free width: the rows of a milestone may have to be
-// higher then, so that one can hit them. Nothing else is laid out for it.
+// higher then, so that one can hit them. Nothing else is laid out for it: whether two
+// large cards stand side by side follows from the whole page.
 // It has the same width at every text size.
 const columnWidth = 400
-const fitRows = (w = room().w) => map.value && !list.value && lowest(w - (column.value ? columnWidth : 0), tall) !== low && lay(heldNow())
+const fitRows = (w = room().w) => map.value && !list.value && (bandOf(w) !== layout.value.band || lowest(w - (column.value ? columnWidth : 0), tall) !== low) && lay(heldNow())
 let watcher: ResizeObserver | undefined
 
 // at is the card in view; an address of a card that is gone leads to the
@@ -165,13 +191,11 @@ const cardPage = computed(() => {
   const to = card.value && pageOf(card.value)
   return to ? { to, label: 'Open page' } : null
 })
-const near = computed(() => (card.value ? connections(card.value.id, map.value?.links ?? [], (id) => layout.value.placed.get(id)?.card).flatMap((c) => c.cards).slice(0, 4) : []))
+const near = computed(() => (card.value ? connections(card.value.id, folded.value.links, (id) => byId.value.get(id)).flatMap((c) => c.cards).slice(0, 4) : []))
 const query = (id: string | null) => ({ view: list.value ? 'list' : undefined, at: id ?? undefined, page: id && id === wanted.value ? '1' : undefined })
 const open = (id: string | null) => void (id !== asked.value && router.push({ query: query(id) }))
 // One who asks for a card that has no place yet leaves the milestone in view.
-watch(asked, (id) => {
-  if (id && !layout.value.placed.has(id) && cards.value.some((c) => c.id === id)) lay()
-})
+watch(asked, placeFor)
 
 // Zooming changes the address without a new entry for Back. It waits while a
 // sheet is open, which any navigation closes, and while another navigation is
@@ -224,18 +248,20 @@ const trail = computed(() => {
   return out
 })
 
-// N need you: each click goes to the next one.
+// N need you: each click goes to the next one. An issue also stands for what it took in.
 const waiting = computed(() => {
   const order = [...layout.value.placed.keys()]
-  return needing(cards.value).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  const counts = new Map<string, number>()
+  for (const c of needing(cards.value)) counts.set(folded.value.leadsTo(c.id), (counts.get(folded.value.leadsTo(c.id)) ?? 0) + c.needs!.length)
+  return [...counts].map(([id, n]) => ({ id, n })).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
 })
-const needsCount = computed(() => waiting.value.reduce((n, c) => n + (c.needs?.length ?? 0), 0))
+const needsCount = computed(() => waiting.value.reduce((n, c) => n + c.n, 0))
 function nextNeed(from: string | null, focus: Focus) {
   const i = waiting.value.findIndex((c) => c.id === from)
   const next = waiting.value[(i + 1) % waiting.value.length]
   if (next) act(next.id, focus)
 }
-const others = (id: string | null) => waiting.value.reduce((n, c) => n + (c.id === id ? 0 : (c.needs?.length ?? 0)), 0)
+const others = (id: string | null) => waiting.value.reduce((n, c) => n + (c.id === id ? 0 : c.n), 0)
 
 // The panel: a column beside the map from 1180 px, else a sheet over it.
 const wide = window.matchMedia('(min-width: 1180px)')
@@ -260,7 +286,8 @@ useBackClose(sheet, { keepOnQuery: true })
 // act opens the panel on a card, once the address names it: the sheet's own
 // entry for Back comes on top of that.
 const opening = shallowRef<Opened | null>(null)
-function act(id: string | null, focus: Focus, need?: string) {
+function act(card: string | null, focus: Focus, need?: string) {
+  const id = card && folded.value.leadsTo(card)
   opening.value = { id, focus: focus || (isWide.value ? '' : 'panel'), need }
   goTo(id)
 }
@@ -334,6 +361,18 @@ const from = ref<unknown>()
 const readFrom = () => void (from.value = (history.state as { mapPage?: unknown } | null)?.mapPage)
 readFrom()
 stops.push(router.afterEach(readFrom))
+const finding = ref(false)
+// A new query would close Find with what one typed, as any sheet but the panel's. So the
+// address waits until it is closed.
+const closes = computed(() => finding.value || (sheetOpen.value && !sheet.value))
+watch(
+  [named, asked, going, closes],
+  () => {
+    if (going.value || closes.value || named.value === asked.value) return
+    void router.replace({ query: { ...route.query, at: asked.value ?? undefined }, state: from.value === undefined ? undefined : { mapPage: from.value as string } })
+  },
+  { immediate: true },
+)
 // leave goes back by one page, toMap to the map or its list at once.
 const toMap = () => ({ query: { view: route.query.view, at: mapAsked.value ?? undefined } })
 const leave = () => void (from.value ? router.back() : router.replace(toMap()))
@@ -412,7 +451,6 @@ watch(
 
 const reload = () => window.location.reload()
 
-const finding = ref(false)
 const findUsed = ref(false)
 watch(finding, (v) => (findUsed.value ||= v))
 useBackClose(finding)
@@ -460,7 +498,7 @@ onBeforeUnmount(() => {
 
 // slim: the card itself says what the sheet would repeat, or the window is
 // low. Only its links are left.
-const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || !layout.value.tall))
+const slim = computed(() => !!card.value && (['milestone', 'queue', 'plan'].includes(card.value.kind) || isLarge(card.value) || !layout.value.tall))
 // The bar on top is as high as its text needs.
 const covered = computed(() => ({
   top: 4.5 * rem(),
@@ -507,11 +545,11 @@ const headerUi = computed(() => ({
       </UPageHeader>
 
       <template v-if="list">
-        <MapList v-if="cards.length" :cards="cards" :now="now" @act="(id, keys) => act(id, keys ? 'panel' : '')" />
+        <MapList v-if="cards.length" :cards="folded.cards" :parts="folded.parts" :now="now" @act="(id, keys) => act(id, keys ? 'panel' : '')" />
         <UEmpty v-else-if="map" title="No projects" description="The map shows a project as soon as you may see one." />
       </template>
       <template v-else>
-        <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="map?.links ?? []" :now="now" :asked="mapAsked" :at="onMap" :covered="covered" :still="writes || !!paged" :off="!!paged" @look="look" @open="open" @act="act" @enter="enter" />
+        <MapCanvas ref="canvas" class="min-h-0 flex-1" :layout="layout" :links="folded.links" :parts="folded.parts" :now="now" :asked="mapAsked" :at="onMap" :covered="covered" :still="writes || !!paged" :off="!!paged" @look="look" @open="open" @act="act" @enter="enter" @fold="fold" />
         <!-- On a phone no part of a card shows between the controls. -->
         <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-(--map-ground) tablet:hidden" aria-hidden="true" />
         <UEmpty v-if="map && !cards.length" class="absolute inset-0 m-auto h-fit" title="No projects" description="The map shows a project as soon as you may see one." />
@@ -558,6 +596,6 @@ const headerUi = computed(() => ({
         @held="(v) => (writes = v)"
       />
     </MapPanel>
-    <MapFind v-if="findUsed" v-model:open="finding" :cards="cards" :now="now" :fullscreen="isPhone" />
+    <MapFind v-if="findUsed" v-model:open="finding" :cards="folded.cards" :parts="folded.parts" :now="now" :fullscreen="isPhone" />
   </div>
 </template>

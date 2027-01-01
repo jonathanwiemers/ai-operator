@@ -703,7 +703,7 @@ headings, focus, the announcer) and keeps the axe check green.
 | [DeskChat](#deskchat) | `web/src/ui/DeskChat.vue` | Renders `UChatMessage` and `UChatPrompt`; Nuxt UI has no newest-first chat with a state line, *Show older* and a kept page position. |
 | [Timeline](#timeline) | `web/src/ui/Timeline.vue` | Draws issue bars on a time axis with sticky row labels and a now line. Nothing in Nuxt UI draws a time axis, and Chart.js draws on a canvas that keyboard users cannot reach. Every bar is a link named with its state. |
 | [MapCanvas](#live-map) | `web/src/ui/MapCanvas.vue` | The [live map](#live-map)'s camera: zoom, move and fly between cards that are links. Nothing in Nuxt UI zooms. |
-| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Folders, sheets, slips, diamonds and circles that say more the more room they have, `MapSeal.vue`, their outlines, which an icon of one colour cannot show with a state in them, and `MapRing.vue`, a ring with a part per CI job: `UProgress` is a bar with one value and one colour. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
+| [The map's cards](#live-map) | `web/src/map/MapCardView.vue` and the `Map*.vue` beside it | Folders, sheets, slips, diamonds and circles that say more the more room they have, `MapSeal.vue`, their outlines, which an icon of one colour cannot show with a state in them, and `MapRing.vue`, a ring with a part per CI job: `UProgress` is a bar with one value and one colour. `MapWork.vue` is the large card of an issue at work, laid out for a room in pixels that decides what it says, and `MapSteps.vue` its five steps: `UStepper` is a control with buttons and panels and needs more room. `UCard` has one form and one size. Buttons and icons in them are Nuxt UI's. |
 | [`LessonWeeks`](#lessons) | `web/src/components/LessonWeeks.vue` | A small SVG with a bar per week and a line where a lesson went live. Nothing in Nuxt UI draws a chart, and a dozen bars and one line do not need Chart.js in this route. |
 | `LocalText` | `web/src/components/LocalText.vue` | Prints server text with each UTC time as a local `<time>`; no Nuxt UI component renders `<time>` parts inside text. |
 
@@ -3488,15 +3488,18 @@ and tested in `test/map*.test.mjs`:
 - `places.ts`: where each card stands, and its form, which follows from the
   place. The issues of a milestone stand in the order in which they are built
   (`orderOf`: what waits for another one comes after it, and where that leaves a
-  choice, `position` in the snapshot, the place in the milestone's order, decides).
-  `seats` gives them rows of up to four columns, two on a phone, and the tiles
-  are as wide as the columns that are filled leave them. `order.ts` chooses the
-  cells. They stay while the issues that have one keep their order and what is new
-  comes after them; else, and each time the page opens, all are chosen anew. With more than
-  12 issues (`many`) only those at work, those that need their owner and the next
-  ones are tiles, `soon` says how many, and the others lines. A release has the
-  room after its issue, and only in a long milestone on a phone a track at the
-  bottom. `Stand` is what a milestone needs to draw what stands for its issues.
+  choice, `position` in the snapshot, the place in the milestone's order, decides),
+  in three parts from the top (`seats`). The merged ones are lines, folded into one
+  when there are more than 6 (`few`); `Map.vue` keeps which milestones are unfolded, as
+  long as the page is open. Those at work are large cards, one below the other, and two
+  side by side from 1100 px of page width (`bandOf`). Those that wait are tiles in
+  up to four columns, two on a phone, as wide as the columns that are filled leave
+  them. `order.ts` chooses their cells. They stay while the issues that have one
+  keep their order and what is new comes after them; else, and each time the page
+  opens, all are chosen anew. With more than 12 waiting issues (`many`) only the next
+  ones are tiles, `soon` says how many, and the others lines. A release stands at its
+  issue: at the end of a merged line, else below or beside it, and with that many
+  waiting issues on a phone on a track at the bottom. `Stand` is what a milestone needs to draw what stands for its issues.
   A window that is higher than wide has cells of its own shape. A cell
   is as high as its milestone, a milestone only as high as what is in it, and `gridOf` picks the columns that show the map
   largest, for the window as it is when the page opens. They then stay, so the
@@ -3509,7 +3512,8 @@ and tested in `test/map*.test.mjs`:
   anew.
 - `lines.ts`: which lines show, and how each one is drawn. The layout gives the
   arrows between issues (`Layout.arrows`): one per known dependency between two
-  tiles, but none where a way over others says it already. Releases that come one
+  tiles, but none where a way over others says it already, and one from a large card to
+  a tile whose only open blocker it is. None starts or ends at a merged line. Releases that come one
   after another at the same issue are the exception: each has its arrow from the
   one before. On the track of a phone the next one side by side has none, since
   the track leads there, and one farther along has its arrow from the issue. An
@@ -3530,11 +3534,18 @@ and tested in `test/map*.test.mjs`:
   out (`Plan.lost`), and the name of the card's link says *After #281* in every
   state (`comesAfter`). A merge request without an agent has no line on a phone,
   and none elsewhere when it finds no way (`Plan.quiet`): the card says *of
-  #281*, and the line shows only while one of its two ends is in view or has the
+  #283*, and the line shows only while one of its two ends is in view or has the
   pointer or the focus. Tests check that no line runs behind a card it does not
   belong to, with 1 to 40 issues in every mix of states, chains and branches.
   Merge requests of a milestone stand in the order of their issues, below it in
   the order of the tiles from left to right.
+- `atWork.ts`: which issue is a large card (`isLarge`), and `fold`, which takes its
+  agent, its merge requests and their pipelines out of what is drawn. The stream still
+  has all of them, since old addresses (`leadsTo`), Find, the panel and the pages need each
+  one. `Map.vue` folds once, and the canvas and the list get the same cards.
+- `workCard.ts`: what a large card says (`saidOf`), also as one line for the list and as
+  the name of its link, and how much of it shows in a room (`workShows`). `workHeight`
+  is how high it has to be to say all.
 - `describe.ts`: a card's words, tone, mark, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
@@ -3545,8 +3556,8 @@ for each question about a card. Read it before you add a kind of card, a state, 
 line or a value.
 
 **The faces.** `MapCardView.vue` is a card's link, edge and colour. What a card
-says is in a component per kind: `MapProject`, `MapMilestone`, `MapIssue` (tile,
-line), `MapRelease` (tile, diamond, track), `MapMerge`, `MapAgent`, `MapPipeline`
+says is in a component per kind: `MapProject`, `MapMilestone`, `MapWork` (an issue at
+work, with `MapSteps`), `MapIssue` (tile, line), `MapRelease` (tile, diamond, track), `MapMerge`, `MapAgent`, `MapPipeline`
 and `MapPlan`. They share the props of `face.ts` and these parts:
 
 - `MapPaper`: a header, a body and a footer, as high as their text. A line that
@@ -3555,8 +3566,8 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   header. The card in view is cut nowhere (`Room.whole`).
 - `MapSeal`: the outline of a kind of card in the colour of its state, with the
   mark in it. The parent gives its height.
-- `MapRing`: the CI jobs of a pipeline as a ring, for `MapPipeline` and close up
-  for `MapRelease`. It takes the stored jobs and its size, and knows nothing of the
+- `MapRing`: CI jobs as a ring, for `MapWork`, for `MapPipeline` and close up for
+  `MapRelease`. It takes the stored jobs and its size, and knows nothing of the
   card around it. It is hidden from screen readers; `CardText.jobs` says the same in
   the card's name.
 - `MapHead` (seal, number, state, links), `MapCardNeeds`, `MapFacts`, `MapLinks`
@@ -3567,16 +3578,18 @@ and `MapPlan`. They share the props of `face.ts` and these parts:
   A card too low for text is its seal: a coloured block without a word or a sign
   says nothing.
 - `MapMerged`: what stands in a milestone in place of its merged issues while
-  their tiles are too low or too narrow to read (`rowReads` in `camera.ts`): how
+  their lines are too low or too narrow to read (`rowReads` in `camera.ts`): how
   many were merged, closed or skipped, and their numbers if all of them fit. The
-  merged ones come and go together. `Placed.reads` is the place that decides it;
-  on a phone what is open has one of its own, so it shows earlier. The note
-  takes the area of the merged rows (`Stand.area`), as shares of the milestone,
+  merged ones come and go together, and `Placed.reads` is the place that decides it. On
+  a phone they can be read before the large cards can, so it does not show there. The
+  note takes the area of the merged rows (`Stand.area`), as shares of the milestone,
   so it keeps to it during a zoom. It is no target and is hidden from screen
-  readers: a click there goes to the milestone.
-- `MapNow`: what happens in the issue at work, in a free part of the milestone
-  while that tile has no room for it. A click does what one on the tile does; it is no stop
-  for `Tab` and hidden from screen readers, since the tile is both.
+  readers: a click there goes to the milestone. The place of a single line, which is one
+  merged issue or all the folded ones, has no room for the note: there only the count
+  beside the milestone's name says how many are merged.
+
+The line of folded merged issues is a `UButton` in `MapCanvas` (`data-map-fold`), not a
+card: it belongs to no issue and has no address.
 
 **Colours.** `stateLook` in `face.ts` is the one table of colours, by the mark
 of a state (`CardText.mark`): `--fill`, `--ink`, `--edge`, `--word` and `--paper`.
@@ -3596,7 +3609,8 @@ steps, light and dark.
 **The pages.** `?at=<card>&page=1` lays the page of a card over the map.
 `pages.ts` says which card has which page, what is a new push of the wheel, and
 which issues a milestone's page lists where. `steps.ts` is the five steps of an
-issue and what each says. `MapPage.vue` is the band on top and loads with the
+issue and what each says, for its page from the task (`ofTask`) and for its large card from
+the stream (`ofCard`). `MapPage.vue` is the band on top and loads with the
 first zoom; `MapPageMilestone`, `MapPageIssue` and `MapPagePlan` are what is in
 it, and load the milestone, the task or the plan. States, titles and the command
 come from the map, so they are live; the command is only in it for who may read
@@ -3607,15 +3621,19 @@ transcripts.
   it had, so its camera does not move. `Map.vue` keeps the card it is on in
   `mapAsked`.
 - `MapCanvas` stops at the size one flies to (`bounded`). `ended` says that the
-  window is there, and then a new push, a pinch, `+` or a click emits `enter`. The
-  rest of a push that opened or closed a page is spent (`spend`).
+  window is there, and then a new push, a pinch, `+` or a click emits `enter`. Where a
+  card gets no larger than it is in its milestone, a new push or `+` goes on to it first
+  (`onwardTo`), so each leads one level in. The
+  rest of a push that opened or closed a page is spent (`spend`). A second press on the
+  same spot during a flight belongs to the first one (`pressed`): the camera flies on.
 - `history.state.mapPage` says whether a page was opened from the map or from
   another page. Without it, as in a link, *Back to the map* replaces the address.
 - The page grows out of its card by a `clip-path` that the Web Animations API
   runs, which the CSP allows, and not at all with reduced motion.
 
-**CI jobs.** Pipelines, open issues and releases have `pipelines` on their card, from
-what the operator stores ([job events](design.md#gitlab-webhooks)).
+**CI jobs.** Open issues and releases have `pipelines` on their card, from
+what the operator stores ([job events](design.md#gitlab-webhooks)). The stream sends
+them once, and `withJobs` in `atWork.ts` gives the card of a pipeline its own.
 `src/map/jobs.ts` turns them into words, rows, links and the parts of the ring, so
 that a card, a page and the list say the same. Without jobs it returns nothing, and
 its callers say what they said before there were any.
@@ -3664,8 +3682,10 @@ line classes in `MapCanvas.vue` then need its words and look, which
 
 **Drawing.** While the camera moves, only the `style` of the card elements
 changes. Cards outside the window, and issues in a milestone narrower than
-`openFrom` or without room for its name above them (`opens`), are not in the
-page. Such a milestone gives its text all of its place (`alone`). It always says
+`openFrom`, without room for its name above them (`opens`) or with large cards too
+small to read (`largeReads`), are not in the
+page. Such a milestone gives its text all of its place (`alone`), and names up to three
+of its issues at work (`namedOf`). It always says
 its name before it shows its bar. A face is laid out for a `Room`, which changes
 at a step and when the zoom rests, not on the way. What is drawn and not
 read keeps to its card on every frame: a milestone's bar and links. A circle and a card of a single row keep their words in the middle, and
@@ -3676,13 +3696,14 @@ drops some. The goal on a laptop is 20 ms. That one is measured by hand: the
 combined look has medians of 16.7 ms with 400 cards, also with 27 issues at work
 and with the CPU slowed down four times, as the look before it.
 
-**What moves.** On the map two lines, by CSS alone (`moving` in `MapCanvas`): the dots from
-an agent to its issue, and the dashes into an issue at work. The dots between a
-merge request and its pipeline stand still. Each changes only
-its dash offset, so nothing is laid out. With reduced motion they stand still
-and keep their dashes and their colour. In a ring the parts of the jobs that run
-move together (`map-ring`), by a transform. On the page of an issue at work the ring
-of its step breathes (`map-breathe`). Nothing else on the map runs by itself.
+**What moves.** Only what runs now, by CSS alone, by a transform, the opacity or a dash
+offset, so nothing is laid out: the sign on a large card (`map-pulse`, in CI the
+parts of the jobs that run, `map-ring`), the part of a milestone's bar that runs (`map-glow`),
+and the dashes into an issue at work that has no large card yet (`map-dashes`). That
+one began while a card of its milestone is in view, which holds all places. The dotted
+lines stand still. With reduced motion all of it does and keeps its form and colour. On
+the page of an issue at work the ring of its step breathes (`map-breathe`). Nothing else
+runs by itself. A unit test reads the keyframes.
 
 **A card is as high as its paper.** `places.ts` gives a card a box,
 `MapPaper` measures itself, and `MapCanvas` draws the card at the lower of the
@@ -3694,8 +3715,10 @@ are no targets until one leaves it.
 **What stays put.** While the window is on a card in a milestone, `Map.vue`
 passes that milestone to `place()` as `held`, also while one writes about the
 milestone itself: every place in it stays, a new
-card has no place yet, and one that is gone is left out. The next layout without
-`held` applies all of it. The camera does not move by itself while a card is in
+card has no place yet, and one that is gone is left out. A tile whose issue begins
+stays a tile, and a large card that is merged stays large. The next layout without
+`held` applies all of it. The cards slide to their new places in 300 ms (`startSlide`), or
+are there at once with reduced motion. The camera does not move by itself while a card is in
 view: a milestone that grows keeps its top and its scale (`follow`) and is
 fitted when one chooses it again. Only the whole map is fitted again when it
 grows with no card in view. A zoom brings the card at its point into view, a drag
@@ -3710,12 +3733,13 @@ leaves less than 24 px of (`scant`). In the milestone in view such a card keeps
 its link for `Tab`, but out of the window: the focus moves the map to the card.
 Zooming out ends before the tiles of the projects get so close that their
 targets overlap (`bounded`). A test checks that every issue shows and can be hit
-once its milestone is in view, with 1 to 60 merged ones, on laptops and on
-phones with their bars, upright and sideways. The arrow keys reach every target in the milestone in
+once its milestone is in view, with 1 to 60 merged ones, unfolded where they are
+folded, on laptops and on phones with their bars, upright and sideways. The arrow keys reach every target in the milestone in
 view, also one that is only a sign.
 
 **A milestone in view.** `fitSheet` shows it whole in a wide window, but never so
-small that its lowest row is under 24 px. It gets no wider than the window, so
+small that its lowest row is under 24 px or a large card is too small to read
+(`leastOf`). It gets no wider than the window, so
 in a narrow one, such as a phone held sideways or a tablet with large text,
 `lowest` makes the rows higher instead, in windows of both shapes. In a window
 that is higher than wide it takes the width and starts at the top. So a
@@ -3723,11 +3747,15 @@ milestone can be higher than the window, and one drags to the rest: the window
 stays on it while half of it, or half a window of it, shows. All its issues are
 in the page then, so `Tab` reaches those below. Going out from an issue keeps
 that issue in the window. On a phone the sheet at the bottom has only links for
-a milestone, a queue and a plan. The milestone's card has its title on up to two
+a milestone, a queue, a plan and an issue at work, which say the rest themselves. The milestone's card has its title on up to two
 lines, and a longer one ends in an ellipsis: the whole title is on its page and
 in the name a screen reader hears. With large text the title gets one line, with
 the links beside it, and then the row above it goes (`fits` in `MapMilestone`),
-so the title and the bar always show.
+so the title and the bar always show. In a wide window a milestone in view is at
+least 584 px wide, however many issues it has, and shows its links from 560 px,
+except with text so large that they do not fit in its head. Where that head is
+low, the buttons for what needs you take the row of its state, and the links
+stand beside the title.
 
 **The panel.** `MapPanel.vue` is the frame: a 400 px column from 1180 px, a
 sheet below. `MapPanelBody.vue` is what is in it: the card it shows, who reads
@@ -3796,7 +3824,8 @@ less than 21 rem, the page's name goes first.
   page, and `PlanChat` with the plan page.
 
 The checks are in `web/e2e/map.spec.ts`, `web/e2e/map-look.spec.ts` (colours,
-movement, arrows, releases and project tiles) and `web/e2e/map-panel.spec.ts`. Their
+movement, arrows, releases and project tiles), `web/e2e/map-work.spec.ts` (the large
+card), `web/e2e/map-page.spec.ts` and `web/e2e/map-panel.spec.ts`. Their
 helpers (`web/e2e/live-map.ts`) send changes through a fake `EventSource` and
 set the fixtures' time with a clock that runs: with a fixed one Vue leaves out a
 click inside the canvas, and the card's link loads the page.

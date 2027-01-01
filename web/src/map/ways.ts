@@ -87,7 +87,7 @@ export function groundOf(layout: Layout, jobs: Job[]): string {
   const [x0, y0] = [Math.min(...ends.map((e) => e.x)) - reach, Math.min(...ends.map((e) => e.y)) - reach]
   const [x1, y1] = [Math.max(...ends.map((e) => e.x + e.w)) + reach, Math.max(...ends.map((e) => e.y + e.h)) + reach]
   const around = [...layout.placed].filter(([, { box: b }]) => b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0)
-  return JSON.stringify([layout.tall, layout.head, jobs, around.map(([id, p]) => [id, p.inside, middleOnly(p) && p.form, p.box, layout.stands.get(id)?.now && layout.stands.get(id)!.room])])
+  return JSON.stringify([layout.tall, layout.head, jobs, around.map(([id, p]) => [id, p.inside, middleOnly(p) && p.form, p.box])])
 }
 
 // How makes a search a smaller one. straight: only for a way without a corner.
@@ -124,8 +124,6 @@ export function wayOf(layout: Layout, job: Job, taken: Way[] = [], { straight, k
     const h = layout.placed.get(id)!.box
     walls.push({ ...h, h: h.w * layout.head - 4 * k })
     texts.add(walls.at(-1)!)
-    const { now, room } = layout.stands.get(id) ?? {}
-    if (now && room) walls.push({ x: h.x + room.x * h.w, y: h.y + room.y * h.h, w: room.w * h.w, h: room.h * h.h })
   }
   const others = taken.map((w) => ({ ...w, joins: joins(job, w), head: headOf(w.points, head) }))
 

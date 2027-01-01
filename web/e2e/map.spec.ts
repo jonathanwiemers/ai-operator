@@ -9,11 +9,20 @@ import type { MapCard, MapSnapshot, StateRun } from '../src/generated/views'
 import { a11yViolations, toneOf, widths } from './desk'
 import { pipelineJobs } from './fixtures/ciJobs'
 import { ago } from './fixtures/clock'
-import { agentCard, bigMap, busyMap, crowd, map, quietMap } from './fixtures/map'
+import { besideAgent, besideCard, besideMap, besideMerge, bigMap, busyMap, crowd, map, mapBeside, quietMap } from './fixtures/map'
 import { journeyAt } from './journey'
-import { at, card, change, covers, open, still, zoomOut } from './live-map'
+import { at, bring, card, change, covers, open, still, zoomOut } from './live-map'
 
 const m14 = 'team-a/shop/m14'
+
+// unfold shows the merged issues of the milestone in view, of which more than six are
+// one line. It does so with the keyboard: what gets the focus from there comes into view.
+async function unfold(page: Page) {
+  const fold = page.locator('[data-map-fold]')
+  await fold.press('Enter')
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await still(page, m14)
+}
 
 for (const size of widths) {
   test(`a click flies to a card, Back and Escape lead out@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
@@ -21,6 +30,7 @@ for (const size of widths) {
     await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 12 } })
     await expect.poll(() => at(page)).toBe(m14)
     await covers(page, m14)
+    if (size.width < 760) await bring(page, `${m14}/i283`)
     await card(page, `${m14}/i283`).locator('[data-map-link]').click()
     await expect.poll(() => at(page)).toBe(`${m14}/i283`)
     await covers(page, `${m14}/i283`)
@@ -34,9 +44,9 @@ for (const size of widths) {
   })
 
   test(`every button in a card takes a click@${size.width}`, journeyAt(size.width), async ({ page, baseURL }) => {
-    const mr = map.cards.find((c) => c.kind === 'mergeRequest')!.id
-    for (const id of [mr, agentCard.id, `${m14}/i281`, `${m14}/i283`, m14]) {
-      await open(page, baseURL, `/map?at=${id}`, size)
+    const mr = mapBeside.cards.find((c) => c.kind === 'mergeRequest')!.id
+    for (const id of [mr, besideCard.id, `${m14}/i281`, `${m14}/i283`, m14]) {
+      await open(page, baseURL, `/map?at=${id}`, size, mapBeside)
       await covers(page, id)
       await still(page, id)
       const buttons = card(page, id).locator('a:not([data-map-link]), button')
@@ -58,7 +68,7 @@ for (const size of widths) {
     await open(page, baseURL, `/map?at=${m14}`, size)
     await covers(page, m14)
     const before = await still(page, `${m14}/i282`)
-    await change(page, { cards: [{ ...map.cards.find((c) => c.id === `${m14}/i282`)!, id: `${m14}/i285`, iid: 285, title: 'Added while one looks' }] })
+    await change(page, { cards: [{ ...map.cards.find((c) => c.id === `${m14}/i283`)!, id: `${m14}/i285`, iid: 285, title: 'Added while one looks' }] })
     await expect(card(page, `${m14}/i285`)).toBeVisible()
     await change(page, { gone: [`${m14}/i285`] })
     await expect(card(page, `${m14}/i285`)).toHaveCount(0)
@@ -86,7 +96,9 @@ for (const size of widths) {
     await open(page, baseURL, '/map', size)
     await page.getByRole('button', { name: '1 needs you' }).click()
     await covers(page, `${m14}/i281`)
-    await expect(card(page, `${m14}/i281`).locator('[data-map-open]')).toBeVisible()
+    // On a phone the button to its page is in the bar below. Below the column's width the
+    // panel lies over the map, which is hidden for a screen reader until it closes.
+    await expect(page.getByRole('link', { name: 'Open Support refunds through the payment provider', includeHidden: true }).first()).toBeVisible()
   })
 
   test(`Find leads to a card by its number@${size.width}`, async ({ page, baseURL }) => {
@@ -98,10 +110,12 @@ for (const size of widths) {
     await covers(page, `${m14}/i284`)
   })
 
-  test(`the list has every card, with links to their pages@${size.width}`, async ({ page, baseURL }) => {
+  test(`the list has every card, an issue at work with all that works on it in one row, with links to their pages@${size.width}`, async ({ page, baseURL }) => {
     await open(page, baseURL, '/map', size)
     await page.getByRole('link', { name: 'Show as a list' }).click()
-    await expect(page.locator('[data-map-row]')).toHaveCount(map.cards.length)
+    // The agent of #282, and the merge request and the pipeline of #281.
+    await expect(page.locator('[data-map-row]')).toHaveCount(map.cards.length - 3)
+    await expect(page.locator(`[data-map-row="${m14}/i282"]`)).toContainText('go test ./internal/payments')
     await expect(page.locator(`[data-map-row="${m14}/i283"]`).getByRole('link').first()).toHaveAttribute('href', /issues\/283/)
     await expect(page.locator(`[data-map-row="${m14}/i281"]`).getByRole('link', { name: /Needs you/ })).toBeVisible()
     // From the list the panel opens beside it.
@@ -123,37 +137,44 @@ const colour = (page: Page, name: string) =>
     return said
   }, name)
 
-// withRun is the map with the agent's run and its issue in state r.
+// withRun is the map with an agent beside the milestone and the issue at work in state r.
 const withRun = (r: Partial<StateRun> & Pick<StateRun, 'state'>): MapSnapshot => {
-  const run: StateRun = { issueIID: 282, milestoneIID: 14, task: agentCard.agentInfo!.task!, ...r }
+  const run: StateRun = { issueIID: 282, milestoneIID: 14, task: besideCard.agentInfo!.task!, ...r }
   return {
-    ...map,
-    cards: map.cards.map((c) => {
-      if (c.id === agentCard.id) return { ...c, state: r.state === 'working' ? 'running' : r.state, agentInfo: { ...c.agentInfo!, run, activity: undefined } }
+    ...mapBeside,
+    cards: mapBeside.cards.map((c) => {
+      if (c.id === besideCard.id) return { ...c, state: r.state === 'working' ? 'running' : r.state, agentInfo: { ...c.agentInfo!, run, activity: undefined } }
       if (c.id === `${m14}/i282`) return { ...c, state: r.state === 'working' ? 'running' : r.state, issueInfo: { ...c.issueInfo!, work: { state: r.state, runs: 1, run } } }
       return c
     }),
   }
 }
 const runs = [
-  { run: { state: 'working' as const, since: ago(12), step: '3 run implementer', progressAt: ago(1 / 3) }, word: 'Working', tone: 'progress', line: 'For 12m · implementing · active 20s ago' },
-  { run: { state: 'slow' as const, since: ago(12), command: true, progressAt: ago(1 / 3) }, word: 'Slow', tone: 'progress', line: 'One command for 12m · active 20s ago' },
-  { run: { state: 'overdue' as const, since: ago(16), command: true, action: 'looks' as const }, word: 'Overdue', tone: 'danger', line: 'One command for 16m · the pilot looks at it' },
+  { run: { state: 'working' as const, since: ago(12), step: '3 run implementer', progressAt: ago(1 / 3) }, word: 'Working', tone: 'progress', line: 'For 12m · implementing · active 20s ago', says: 'The agent is implementing for 12m' },
+  { run: { state: 'slow' as const, since: ago(12), command: true, progressAt: ago(1 / 3) }, word: 'Slow', tone: 'progress', line: 'One command for 12m · active 20s ago', says: 'One command for 12m · active 20s ago' },
+  { run: { state: 'overdue' as const, since: ago(16), command: true, action: 'looks' as const }, word: 'Overdue', tone: 'danger', line: 'One command for 16m · the pilot looks at it', says: 'One command for 16m · the pilot looks at it' },
 ]
-for (const { run, word, tone, line } of runs) {
-  test(`an agent and its issue are ${word}, on the map and in the list`, async ({ page, baseURL }) => {
+for (const { run, word, tone, line, says } of runs) {
+  test(`an agent and an issue at work are ${word}, on the map and in the list`, async ({ page, baseURL }) => {
     const snapshot = withRun(run)
-    await open(page, baseURL, `/map?at=${agentCard.id}`, desktop, snapshot)
-    await covers(page, agentCard.id)
-    await expect(card(page, agentCard.id)).toContainText(line)
+    await open(page, baseURL, `/map?at=${besideCard.id}`, desktop, snapshot)
+    await covers(page, besideCard.id)
+    await expect(card(page, besideCard.id)).toContainText(line)
     // The edge says that it works; any other state is a word too.
-    if (word !== 'Working') await expect(card(page, agentCard.id).getByText(word, { exact: true })).toHaveCSS('color', await toneOf(page, tone))
-    if (tone === 'progress') await expect(card(page, agentCard.id).locator('article')).toHaveCSS('border-top-color', await colour(page, '--map-run'))
-    await expect(card(page, agentCard.id).locator('[data-map-link]')).toHaveAttribute('aria-label', new RegExp(`, ${word}$`))
+    if (word !== 'Working') await expect(card(page, besideCard.id).getByText(word, { exact: true })).toHaveCSS('color', await toneOf(page, tone))
+    if (tone === 'progress') await expect(card(page, besideCard.id).locator('article')).toHaveCSS('border-top-color', await colour(page, '--map-run'))
+    await expect(card(page, besideCard.id).locator('[data-map-link]')).toHaveAttribute('aria-label', new RegExp(`, ${word}$`))
+    // The issue says it in words of its own, and has the colour in its band.
+    const issue = `${m14}/i282`
+    await page.goto(`/map?at=${issue}`)
+    await covers(page, issue)
+    await expect(card(page, issue).locator('[data-map-now]')).toHaveText(says)
+    await expect(card(page, issue).locator('[data-map-state]')).toHaveText(word)
+    await expect(card(page, issue).locator('[data-map-work-head]')).toHaveCSS('background-color', await colour(page, tone === 'progress' ? '--map-run' : '--map-stuck'))
     await page.goto('/map?view=list')
-    for (const id of [agentCard.id, `${m14}/i282`]) {
+    for (const [id, text] of [[besideCard.id, line], [issue, says]] as const) {
       const row = page.locator(`[data-map-row="${id}"]`)
-      await expect(row).toContainText(line)
+      await expect(row).toContainText(text)
       await expect(row.getByText(word, { exact: true })).toHaveCSS('color', await toneOf(page, tone))
     }
   })
@@ -180,24 +201,24 @@ test('a project that needs you is orange with the word, on the map and in the li
 })
 
 test('the run in view ends: the map goes to its milestone when nothing else is left to see', async ({ page, baseURL }) => {
-  await open(page, baseURL, `/map?at=${agentCard.id}`, desktop)
-  await covers(page, agentCard.id)
-  await still(page, agentCard.id)
-  await change(page, { gone: [agentCard.id] })
+  await open(page, baseURL, `/map?at=${besideCard.id}`, desktop, mapBeside)
+  await covers(page, besideCard.id)
+  await still(page, besideCard.id)
+  await change(page, { gone: [besideCard.id] })
   await expect.poll(() => at(page)).toBe(m14)
   await covers(page, m14)
 })
 
 test('the run in view ends: the camera stays while other cards are in the window', async ({ page, baseURL }) => {
-  await open(page, baseURL, `/map?at=${agentCard.id}`, desktop)
-  await covers(page, agentCard.id)
+  await open(page, baseURL, `/map?at=${besideCard.id}`, desktop, mapBeside)
+  await covers(page, besideCard.id)
   const all = (await page.locator('[data-map-canvas]').boundingBox())!
   await page.mouse.move(all.x + all.width / 2, all.y + all.height / 2)
   for (let i = 0; i < 20 && !(await card(page, m14).count()); i++) await page.mouse.wheel(0, 30)
   const before = await still(page, m14)
-  await change(page, { gone: [agentCard.id] })
-  await expect(card(page, agentCard.id)).toHaveCount(0)
-  await expect.poll(() => at(page)).not.toBe(agentCard.id)
+  await change(page, { gone: [besideCard.id] })
+  await expect(card(page, besideCard.id)).toHaveCount(0)
+  await expect.poll(() => at(page)).not.toBe(besideCard.id)
   expect(await still(page, m14)).toEqual(before)
 })
 
@@ -215,18 +236,18 @@ test('a card in view stays in view when its place changes', async ({ page, baseU
 })
 
 test('Find stays open while the run in view ends, the address catches up after', async ({ page, baseURL }) => {
-  await open(page, baseURL, `/map?at=${agentCard.id}`, desktop)
-  await covers(page, agentCard.id)
+  await open(page, baseURL, `/map?at=${besideCard.id}`, desktop, mapBeside)
+  await covers(page, besideCard.id)
   await page.getByRole('button', { name: 'Find on the map' }).click()
   const field = page.getByRole('textbox', { name: 'Find on the map' })
   await field.fill('28')
-  await change(page, { gone: [agentCard.id] })
-  await expect(card(page, agentCard.id)).toHaveCount(0)
+  await change(page, { gone: [besideCard.id] })
+  await expect(card(page, besideCard.id)).toHaveCount(0)
   await expect(field).toHaveValue('28')
-  expect(at(page)).toBe(agentCard.id)
+  expect(at(page)).toBe(besideCard.id)
   await page.keyboard.press('Escape')
   await expect(field).toHaveCount(0)
-  await expect.poll(() => at(page)).not.toBe(agentCard.id)
+  await expect.poll(() => at(page)).not.toBe(besideCard.id)
 })
 
 test('Tab to a card at the edge moves the map, the canvas does not scroll', async ({ page, baseURL }) => {
@@ -247,7 +268,11 @@ test('Tab within the card in view keeps it fitted to the window', async ({ page,
   await open(page, baseURL, '/map', desktop)
   await card(page, `${m14}/i283`).locator('[data-map-link]').focus()
   await page.keyboard.press('Enter')
+  // Its own buttons come once there is room for them.
+  await covers(page, `${m14}/i283`)
+  await still(page, `${m14}/i283`)
   await page.keyboard.press('Tab')
+  expect(await card(page, `${m14}/i283`).evaluate((e) => e.contains(document.activeElement))).toBe(true)
   await covers(page, `${m14}/i283`)
   await still(page, `${m14}/i283`)
   await page.setViewportSize({ width: desktop.width - 200, height: desktop.height - 200 })
@@ -394,8 +419,8 @@ test('the keyboard: arrows go from card to card, Enter flies, 0 shows the whole 
 })
 
 test('while one zooms, bars and words keep to their card, and it to its place', async ({ page, baseURL }) => {
-  const snapshot = busyMap(3)
-  const agent = `${m14}/i1364/agent`
+  const snapshot = besideMap(3)
+  const agent = besideAgent
   await open(page, baseURL, '/map', desktop, snapshot)
   await still(page, agent)
   const circles = snapshot.cards.filter((c) => c.kind === 'agent' || c.kind === 'pipeline').map((c) => c.id)
@@ -458,44 +483,40 @@ test('while one zooms, bars and words keep to their card, and it to its place', 
   }
 })
 
-// The first rest leaves a paper that just fits its room, the second a room that
-// is higher while no paper on the map gets another height.
-for (const [id, first, second] of [['team-a/shop/m14/i280', [-114, -114, -114, -114, -100, -100, -87], [-3]], ['team-a/shop/plan-loyalty', [-102, -103, -103], [-9, -9]]] as const)
+// A line of the merged issues grows with its milestone, a plan with itself: at some of
+// these rests its room is higher and its paper is not.
+for (const [id, on, percent] of [[`${m14}/i280`, m14, 125], ['team-a/shop/plan-loyalty', 'team-a/shop/plan-loyalty', 200]] as const)
   test(`large text: at rest ${id} is as high as its paper, also when only its room grew`, async ({ page, baseURL }) => {
-    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
+    test.slow()
+    await page.addInitScript((p) => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${p}%`)), percent)
     await open(page, baseURL, '/map', { width: 1440, height: 900 })
     await still(page, m14)
-    const zoom = (steps: readonly number[]) =>
-      page.locator('[data-map-canvas]').evaluate(async (c, steps) => {
-        const r = c.getBoundingClientRect()
-        for (const deltaY of steps) {
-          c.dispatchEvent(new WheelEvent('wheel', { deltaY, clientX: r.x + r.width * 0.35, clientY: r.y + r.height * 0.45, bubbles: true, cancelable: true }))
-          await new Promise((f) => requestAnimationFrame(f))
-        }
+    const seen: { card: number; paper: number; room: number }[] = []
+    for (let n = 0; n < 18; n++) {
+      await page.locator('[data-map-canvas]').evaluate(async (c, on) => {
+        const r = c.querySelector(`[data-map-card="${on}"]`)!.getBoundingClientRect()
+        c.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, clientX: r.x + r.width / 2, clientY: r.y + 12, bubbles: true, cancelable: true }))
         // Until the zoom has come to its end, rested and been measured.
-        await new Promise((f) => setTimeout(f, 1200))
-      }, steps)
-    const look = () =>
-      card(page, id).evaluate((c) => {
+        await new Promise((f) => setTimeout(f, 700))
+      }, on)
+      // Too small to read, it is not there yet.
+      if (!(await card(page, id).locator('[data-map-paper]').count())) continue
+      seen.push(await card(page, id).evaluate((c) => {
         const p = c.querySelector<HTMLElement>('[data-map-paper]')!
         return { card: c.getBoundingClientRect().height, paper: p.getBoundingClientRect().height, room: parseFloat(p.style.maxHeight) }
-      })
-    await zoom(first)
-    const before = await look()
-    await zoom(second)
-    const after = await look()
-    // What the test is about: a new room and the same paper.
-    expect(after.paper).toBeCloseTo(before.paper, 0)
-    expect(after.room).toBeGreaterThan(before.room)
+      }))
+    }
     // The edge of the card lies around its paper.
-    expect(Math.abs(after.card - after.paper - 2)).toBeLessThan(1)
+    for (const s of seen) expect(Math.abs(s.card - s.paper - 2), JSON.stringify(s)).toBeLessThan(1)
+    // What the test is about: a new room and the same paper.
+    expect(seen.filter((s, n) => n && s.room > seen[n - 1]!.room + 1 && Math.abs(s.paper - seen[n - 1]!.paper) < 0.5).length).toBeGreaterThan(0)
   })
 
 const overviews = [{ width: 1440, height: 900 }, { width: 390, height: 664 }]
 
 for (const size of overviews) {
   test(`a state or a kind that does not fit whole is left out@${size.width}`, async ({ page, baseURL }) => {
-    await open(page, baseURL, '/map', size, busyMap(7))
+    await open(page, baseURL, '/map', size, besideMap(7))
     await still(page, m14)
     for (const width of [420, 370, 320, 290, 260, 230, 200, 170]) {
       await zoomOut(page, m14, width)
@@ -528,7 +549,7 @@ for (const size of overviews) {
 
   test(`a low card and a small circle have a sign, and no fill without one@${size.width}`, async ({ page, baseURL }) => {
     let low = 0
-    for (const [id, snapshot] of [[m14, crowd(4)], ['team-a/shop-0/m1', bigMap(1000)]] as const) {
+    for (const [id, snapshot] of [[m14, crowd(4, besideMap(7))], ['team-a/shop-0/m1', bigMap(1000)]] as const) {
       await open(page, baseURL, '/map', size, snapshot)
       await still(page, id)
       for (const width of [400, 260, 185, 120, 90, 60]) {
@@ -606,25 +627,28 @@ const small = (s: MapSnapshot, size: { width: number }) => (size.width < 760 ? s
 
 for (const size of overviews) {
   for (const theme of ['light', 'dark'] as const) {
-    for (const merged of [1, 7, 40]) {
-      test(`over a slow zoom ${merged} merged issues are tiles with their number or one summary@${size.width} ${theme}`, async ({ page, baseURL }) => {
+    for (const merged of [1, 5, 40]) {
+      test(`over a slow zoom ${merged} merged issues are ${merged > 6 ? 'one line' : 'lines with their number'} or one summary@${size.width} ${theme}`, async ({ page, baseURL }) => {
         test.slow()
         await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
         await open(page, baseURL, '/map', size, small(busyMap(merged), size))
         await still(page, m14)
         // What each frame shows. off is how far the summary is, in pixels, from
         // where it stood in the milestone in the first frame it shows.
-        // Closer than widest a merged issue is a card of its own.
+        // Closer than widest a merged issue may be a card of its own. A wide window shows
+        // the summary at least, a phone never: there the milestone has no room for its
+        // cards before a line gets too low.
         const widest = merged > 8 ? 600 : 560
+        const least = size.width < 760 ? 170 : 250
         const zoom = async (by: number) => {
-          const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, { by, widest, m14, merged }) => {
-            const seen: { rows: number; summaries: number; alone: boolean; blank: string[]; off: number }[] = []
+          const seen = await page.locator('[data-map-canvas]').evaluate(async (canvas, { by, widest, least, m14 }) => {
+            const seen: { rows: number; folds: number; summaries: number; alone: boolean; blank: string[]; off: number }[] = []
             let first: number[] | null = null
             // It ends where the map gets no smaller.
             for (let i = 0, same = 0, last = 0; i < 300 && same < 5; i++) {
               const milestone = canvas.querySelector(`[data-map-card="${m14}"]`)!
               const sheet = milestone.getBoundingClientRect()
-              if (by > 0 ? sheet.width < 170 : sheet.width > Math.min(widest, canvas.clientWidth * 0.95)) break
+              if (by > 0 ? sheet.width < least : sheet.width > Math.min(widest, canvas.clientWidth * 0.95)) break
               same = sheet.width === last ? same + 1 : 0
               last = sheet.width
               const rows = [...canvas.querySelectorAll(`[data-map-card^="${m14}/i13"]`)].filter((c) => +c.getAttribute('data-map-card')!.slice(-4) < 1364)
@@ -645,34 +669,33 @@ for (const size of overviews) {
               const [w, h] = [sheet.width - 2, sheet.height - 2]
               const part = b && [(b.x - sheet.x - 1) / w, (b.y - sheet.y - 1) / h, b.width / w, b.height / h]
               first ??= part ?? null
-              // Too small to show its cards, it has the count beside its name.
-              const alone = !canvas.querySelector(`[data-map-card^="${m14}/i"] [data-form=tile]`) && milestone.textContent!.includes(`${rows.length || merged}/${merged + 4}`)
-              seen.push({ alone, rows: rows.length, summaries: boxes.length, blank, off: part ? Math.max(...part.map((v, k) => Math.abs(v - first![k]!) * (k % 2 ? h : w))) : 0 })
+              // Too small to show its cards, it names what is at work itself.
+              const alone = !canvas.querySelector(`[data-map-card^="${m14}/i"]`) && !!milestone.querySelector('[data-map-named]')
+              seen.push({ alone, rows: rows.length, folds: canvas.querySelectorAll(`[data-map-fold="${m14}"]`).length, summaries: boxes.length, blank, off: part ? Math.max(...part.map((v, k) => Math.abs(v - first![k]!) * (k % 2 ? h : w))) : 0 })
               canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: by, clientX: sheet.x + sheet.width / 2, clientY: sheet.y + sheet.height / 2, bubbles: true, cancelable: true }))
               await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
             }
             return seen
-          }, { by, widest, m14, merged })
+          }, { by, widest, least, m14 })
           await still(page, m14)
           return seen
         }
         const runs = [await zoom(-6), await zoom(6), await zoom(-6), await zoom(6)]
         for (const seen of runs) {
           expect(seen.flatMap((f) => f.blank)).toEqual([])
-          for (const f of seen) expect(f.alone ? [[0, 0]] : [[merged, 0], [0, 1]]).toContainEqual([f.rows, f.summaries])
+          for (const f of seen) expect(f.alone ? [[0, 0, 0]] : [merged > 6 ? [0, 1, 0] : [merged, 0, 0], [0, 0, 1]]).toContainEqual([f.rows, f.folds, f.summaries])
           expect(Math.max(...seen.map((f) => f.off))).toBeLessThan(1.5)
           // They change over once at most.
-          expect(seen.filter((f, i) => i && f.rows !== seen[i - 1]!.rows).length).toBeLessThan(2)
+          expect(seen.filter((f, i) => i && f.rows + f.folds !== seen[i - 1]!.rows + seen[i - 1]!.folds).length).toBeLessThan(2)
         }
-        expect(runs[1]![0]!.rows).toBe(merged)
-        // A single tile is wide enough at every size.
-        if (merged === 1) return expect(runs[3]!.at(-1)!.rows).toBe(1)
-        // From the first to the last frame that has one.
-        const last = runs[3]!.filter((f) => !f.alone).at(-1)!
-        expect(last.summaries).toBe(1)
-        if (runs[3]!.at(-1)!.alone) return
+        expect([runs[1]![0]!.rows, runs[1]![0]!.folds]).toEqual(merged > 6 ? [0, 1] : [merged, 0])
+        if (size.width < 760) return expect(runs.flat().filter((f) => f.summaries)).toEqual([])
+        expect(runs[3]!.at(-1)!.summaries).toBe(1)
         const says = await summary(page)
-        expect(says.counts).toEqual([`${merged}merged`])
+        // The place of a single line has no room for a summary once it is too low to read:
+        // there the milestone says beside its name how many are merged.
+        expect(says.counts).toEqual(merged === 5 ? ['5merged'] : [])
+        await expect(card(page, m14).locator('[data-map-count]')).toHaveText(new RegExp(`^${merged}/`))
         // All of the numbers, or none.
         if (says.numbers.length) expect(says.numbers).toEqual(Array.from({ length: merged }, (_, i) => `#${1300 + i}`))
       })
@@ -687,17 +710,26 @@ for (const size of overviews) {
     })
     await open(page, baseURL, '/map', size, small({ ...full, cards }, size))
     await still(page, m14)
-    await zoomOut(page, m14, size.width < 760 ? 175 : 300)
     const box = card(page, m14).locator('[data-map-merged]')
-    await expect(box).toHaveAttribute('aria-hidden', 'true')
-    await expect(box.locator('a, button, [tabindex]')).toHaveCount(0)
-    await expect(box.locator('[data-map-merged-count]')).toHaveText([/^\s*11\s*merged$/, /^\s*2\s*closed$/, /^\s*1\s*skipped$/])
-    expect((await summary(page)).counts[0]).toBe('11merged')
-    const b = (await box.boundingBox())!
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    // On a phone the milestone names what is at work before its lines get too low.
+    if (size.width < 760) await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 12 } })
+    else {
+      await zoomOut(page, m14, 300)
+      await expect(box).toHaveAttribute('aria-hidden', 'true')
+      await expect(box.locator('a, button, [tabindex]')).toHaveCount(0)
+      await expect(box.locator('[data-map-merged-count]')).toHaveText([/^\s*11\s*merged$/, /^\s*2\s*closed$/, /^\s*1\s*skipped$/])
+      // There is no room for its words in the place of the line: the milestone says how many
+      // are merged.
+      expect((await summary(page)).counts).toEqual([])
+      await expect(card(page, m14).locator('[data-map-count]')).toHaveText(/^\d+\/\d+$/)
+      const b = (await box.boundingBox())!
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    }
     await expect.poll(() => at(page)).toBe(m14)
     await covers(page, m14)
     await expect(box).toHaveCount(0)
+    await expect(page.locator('[data-map-fold]')).toHaveText('11 merged, 2 closed, 1 skipped')
+    await unfold(page)
     await expect(card(page, `${m14}/i1300`).locator('[data-map-link]')).toHaveCount(1)
   })
 }
@@ -708,25 +740,29 @@ test('reduced motion: the map jumps', async ({ page, baseURL }) => {
   await card(page, m14).locator('[data-map-link]').click({ position: { x: 20, y: 12 } })
   await expect(page).toHaveURL(/at=/)
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  const all = (await page.locator('[data-map-canvas]').boundingBox())!
-  expect((await card(page, m14).boundingBox())!.width).toBeGreaterThan(all.width * 0.7)
+  // In a wide window it is as high as the map.
+  const [all, b] = [(await page.locator('[data-map-canvas]').boundingBox())!, (await card(page, m14).boundingBox())!]
+  expect(Math.max(b.width / all.width, b.height / all.height)).toBeGreaterThan(0.7)
 })
 
 test('what runs is a circle beside its milestone, tied to its issue', async ({ page, baseURL }) => {
-  await open(page, baseURL, '/map', desktop)
-  const [agent, milestone] = [(await card(page, agentCard.id).boundingBox())!, (await card(page, m14).boundingBox())!]
+  await open(page, baseURL, '/map', desktop, mapBeside)
+  const [agent, milestone] = [(await card(page, besideCard.id).boundingBox())!, (await card(page, m14).boundingBox())!]
   expect(Math.round(agent.width)).toBe(Math.round(agent.height))
   expect(agent.x).toBeGreaterThan(milestone.x + milestone.width)
   await expect(page.locator('[data-map-line="on"]')).toHaveCount(2)
-  await card(page, agentCard.id).locator('[data-map-link]').click()
-  await covers(page, agentCard.id)
-  await expect(card(page, agentCard.id)).toContainText('Implementer')
+  await card(page, besideCard.id).locator('[data-map-link]').click()
+  await covers(page, besideCard.id)
+  await expect(card(page, besideCard.id)).toContainText('Implementer')
   // A card that goes while the camera is on its way stops it there.
-  await still(page, agentCard.id)
+  await still(page, besideCard.id)
   // The run ends while one looks at it: the address goes on to what is there.
-  await change(page, { gone: [agentCard.id], goneLinks: map.links.filter((l) => l.from === agentCard.id) })
-  await expect(card(page, agentCard.id)).toHaveCount(0)
-  await expect(page.locator('[data-map-line="on"]')).toHaveCount(0)
+  await change(page, { gone: [besideCard.id], goneLinks: mapBeside.links.filter((l) => l.from === besideCard.id) })
+  await expect(card(page, besideCard.id)).toHaveCount(0)
+  // The pipeline's line is left.
+  await page.keyboard.press('0')
+  await still(page, m14)
+  await expect(page.locator('[data-map-line="on"]')).toHaveCount(1)
 })
 
 test('400 cards: the far ones are drawn small, not left out', async ({ page, baseURL }) => {
@@ -739,9 +775,9 @@ test('400 cards: the far ones are drawn small, not left out', async ({ page, bas
 })
 
 test('the name of a pipeline and its row in the list say its jobs', async ({ page, baseURL }) => {
-  const id = `${m14}/i281/mr91/p7001`
+  const id = `${m14}/i283/mr91/p7001`
   const words = '9 of 12 jobs passed, 1 running, 2 waiting'
-  const s: MapSnapshot = { ...map, cards: map.cards.map((c) => (c.id === id ? { ...c, pipelines: [pipelineJobs({ Running: 1, Waiting: 2, Passed: 9 })] } : c)) }
+  const s: MapSnapshot = { ...mapBeside, cards: mapBeside.cards.map((c) => (c.id === id ? { ...c, pipelines: [pipelineJobs({ Running: 1, Waiting: 2, Passed: 9 })] } : c)) }
   await open(page, baseURL, `/map?at=${id}`, desktop, s)
   await covers(page, id)
   await expect(card(page, id).locator('[data-map-link]')).toHaveAccessibleName(new RegExp(words))
@@ -788,6 +824,7 @@ for (const size of looks) {
       await expect.poll(() => at(page)).toBe(m14)
       await covers(page, m14)
       await still(page, m14)
+      if (merged > 6) await unfold(page)
       // Every card in it is a target of 24 by 24 px or none at all, and no two
       // of them overlap.
       const links = await page.locator(`[data-map-card^="${m14}/i13"] [data-map-link]`).evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
@@ -813,27 +850,27 @@ for (const size of looks) {
   }
 
   test(`what is too small to hit is no target, and its milestone stands for it@${size.width}`, async ({ page, baseURL }) => {
-    await open(page, baseURL, '/map', size, busyMap(40))
+    await open(page, baseURL, '/map', size, small(busyMap(40), size))
     await still(page, m14)
-    // The milestone nearly fills a wide window with the whole map.
-    if (size.width > 760) for (let i = 0; i < 3; i++) await page.keyboard.press('-')
-    await still(page, m14)
-    // Its rows, or on a phone, where one cannot read them, what stands for them.
-    const rows = page.locator(`[data-map-card="${m14}/i1300"], [data-map-merged]`)
+    // In a wide window a summary stands for the merged ones. On a phone the milestone stands
+    // for all of its issues, once it is a little smaller than in the whole map.
+    if (size.width < 760) await zoomOut(page, m14, 215)
+    const rows = size.width > 760 ? card(page, m14).locator('[data-map-merged]') : card(page, m14).locator('[data-map-named]')
     await expect(rows).toHaveCount(1)
-    await expect(rows).toHaveAttribute('aria-hidden', 'true')
+    if (size.width > 760) await expect(rows).toHaveAttribute('aria-hidden', 'true')
+    else await expect(page.locator(`[data-map-card^="${m14}/i"]`)).toHaveCount(0)
+    await expect(page.locator('[data-map-fold]')).toHaveCount(0)
     await expect(rows.locator('a, button')).toHaveCount(0)
     const b = (await rows.boundingBox())!
-    if (await rows.getAttribute('data-map-card')) expect(b.height).toBeLessThan(24)
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
     await expect.poll(() => at(page)).toBe(m14)
     for (const l of await page.locator('[data-map-card]:not([aria-hidden]) [data-map-link]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))) expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(23.9)
   })
 
   test(`a focused card that gets too small hands the focus to its milestone@${size.width}`, async ({ page, baseURL }) => {
-    await open(page, baseURL, `/map?at=${m14}`, size, busyMap(40))
+    await open(page, baseURL, `/map?at=${m14}`, size, busyMap(5))
     await still(page, m14)
-    await card(page, `${m14}/i1310`).locator('[data-map-link]').focus()
+    await card(page, `${m14}/i1302`).locator('[data-map-link]').focus()
     await page.keyboard.press('-')
     await page.keyboard.press('-')
     await page.keyboard.press('-')
@@ -868,7 +905,7 @@ for (const size of looks) {
   })
 
   test(`a card is as high as what it says, in the middle of the window@${size.width}`, async ({ page, baseURL }) => {
-    const id = `${m14}/i1365`
+    const id = `${m14}/i1366`
     await open(page, baseURL, `/map?at=${id}`, size, busyMap(3))
     await covers(page, id)
     await still(page, id)
@@ -907,19 +944,20 @@ for (const size of looks) {
     await page.keyboard.press('Escape')
     await covers(page, m14)
     await expect(card(page, `${m14}/i1399`)).toBeVisible()
-    // It is green now, and where it was.
+    // It is a green line now, below the others that are merged.
+    await expect(card(page, id).locator('article')).toHaveAttribute('data-form', 'line')
     await expect(card(page, id).locator('article')).toHaveCSS('color', await toneOf(page, 'success'))
     const spot = async (n: string) => (await still(page, `${m14}/${n}`))!
     const [me, first, last] = [await spot('i1364'), await spot('i1302'), await spot('i1366')]
-    expect(me.y + me.height / 2).toBeGreaterThan(first.y)
-    expect(me.y).toBeLessThan(last.y + last.height)
+    expect(me.y).toBeGreaterThan(first.y + first.height / 2)
+    expect(me.y + me.height).toBeLessThan(last.y)
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    for (const [what, id] of [['a milestone', m14], ['a running issue', `${m14}/i1364`], ['a waiting issue', `${m14}/i1365`], ['an agent', `${m14}/i1364/agent`], ['a release', `${m14}/r2`]] as const)
+    for (const [what, id] of [['a milestone', m14], ['a running issue', `${m14}/i1364`], ['an issue that needs its owner', `${m14}/i1365`], ['a waiting issue', `${m14}/i1366`], ['an agent', besideAgent], ['a release', `${m14}/r2`]] as const)
       test(`axe on ${what}, ${colorScheme}@${size.width}`, async ({ page, baseURL }) => {
         await page.emulateMedia({ colorScheme })
-        await open(page, baseURL, `/map?at=${id}`, size, busyMap(40))
+        await open(page, baseURL, `/map?at=${id}`, size, besideMap(40))
         await covers(page, id)
         await still(page, id)
         expect(await a11yViolations(page), id).toEqual([])
@@ -942,17 +980,17 @@ test('turning a phone keeps the card in view', async ({ page, baseURL }) => {
 
 test('places kept by another version are laid out anew', async ({ page, baseURL }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('desk-map-wide', JSON.stringify({ columns: 3, slots: { cells: { 'team-a/shop/m14': 7 } } }))
+    localStorage.setItem('desk-map-wide', JSON.stringify({ v: 3, columns: 3, slots: { cells: { 'team-a/shop/m14': 7 } } }))
     localStorage.setItem('desk-map-tall', '{')
   })
   const problems = await open(page, baseURL, '/map', desktop)
   await expect(card(page, m14)).toBeVisible()
   expect(problems.pageErrors).toEqual([])
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('desk-map-wide')))!)).toMatchObject({ v: 3 })
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('desk-map-wide')))!)).toMatchObject({ v: 4 })
 })
 
 test('no card comes and goes once the camera is still', async ({ page, baseURL }) => {
-  // Here the place of #1364 reaches into the window and its paper does not.
+  // #1300 is one of many, so its milestone unfolds them for it.
   const id = `${m14}/i1300`
   await open(page, baseURL, `/map?at=${id}`, { width: 768, height: 1024 }, busyMap(40))
   await covers(page, id)
@@ -978,8 +1016,11 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 664 }, { 
       const [sheet, all] = [(await still(page, m14))!, (await page.locator('[data-map-canvas]').boundingBox())!]
       expect(sheet.width).toBeCloseTo(size.width - 32, 0)
       expect(sheet.y).toBeCloseTo(all.y + 72, 0)
+      if (merged > 6) await unfold(page)
       const rows = await page.locator(`[data-map-card^="${m14}/i"] [data-form]:is([data-form=line], [data-form=tile])`).evaluateAll((list) => list.map((e) => e.parentElement!.getBoundingClientRect()).map((r) => [r.width, r.height]))
-      expect(rows.length).toBe(merged + 4)
+      // The other two are at work, with a card over the whole width.
+      expect(rows.length).toBe(merged + 2)
+      await expect(page.locator(`[data-map-card^="${m14}/i"] [data-map-work-head]`)).toHaveCount(2)
       for (const r of rows) expect(Math.min(...r)).toBeGreaterThanOrEqual(24)
       // The last row may be below the window: one drags there, and the window
       // stays on the milestone.
@@ -1032,6 +1073,9 @@ for (const [width, height] of [[844, 390], [812, 375], [667, 375], [932, 430], [
   test(`merged issues can be clicked on a phone held sideways and in a small window@${width}x${height}`, async ({ page, baseURL }) => {
     await open(page, baseURL, `/map?at=${m14}`, { width, height }, busyMap(40))
     await still(page, m14)
+    // The line they are folded into is a target itself.
+    expect((await page.locator('[data-map-fold]').boundingBox())!.height).toBeGreaterThanOrEqual(24)
+    await unfold(page)
     const rows = await page.locator(`[data-map-card^="${m14}/i13"]:not([inert])`).evaluateAll((list) => list.filter((e) => /\/i\d+$/.test((e as HTMLElement).dataset.mapCard!)).map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))
     expect(rows).toHaveLength(44)
     expect(Math.min(...rows)).toBeGreaterThanOrEqual(24)
@@ -1045,10 +1089,11 @@ for (const [width, height] of [[844, 390], [812, 375], [667, 375], [932, 430], [
 
 test('with large text beside the menu merged issues can be clicked, also after the window got narrow', async ({ page, baseURL }) => {
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
-  const targets = () => page.locator(`[data-map-card^="${m14}/i13"]:not([inert]):not([data-map-card*="/agent"]):not([data-map-card*="/mr"]) [data-map-link]`)
+  const targets = () => page.locator(`[data-map-card^="${m14}/i13"]:not([inert]) [data-map-link]`)
   const least = async () => Math.min(...(await targets().evaluateAll((list) => list.map((e) => e.closest('[data-map-card]')!.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))))
   await open(page, baseURL, `/map?at=${m14}`, { width: 768, height: 1024 }, busyMap(40))
   await still(page, m14)
+  await unfold(page)
   await expect(targets()).toHaveCount(44)
   expect(await least()).toBeGreaterThanOrEqual(24)
   await page.setViewportSize({ width: 1100, height: 1400 })
@@ -1085,8 +1130,9 @@ test('a phone with its bars gets the columns that show most, and keeps them as t
     return { beside: a.x + a.width < b.x, below: a.y + a.height < b.y, width: b.width }
   }
   const first = await places()
-  expect(first.width).toBeGreaterThanOrEqual(150)
-  await expect(card(page, `${m14}/i1364`)).toBeVisible()
+  // Wide enough to name what is at work.
+  expect(first.width).toBeGreaterThanOrEqual(130)
+  await expect(card(page, m14).locator('[data-map-named]')).toContainText('#1364')
   for (const height of [844, 600, 664]) {
     await page.setViewportSize({ width: 390, height })
     const { beside, below } = await places()
@@ -1097,8 +1143,9 @@ test('a phone with its bars gets the columns that show most, and keeps them as t
 test('on a phone the arrow keys reach the merged issues of the milestone in view', async ({ page, baseURL }) => {
   await open(page, baseURL, `/map?at=${m14}`, { width: 390, height: 664 }, busyMap(40))
   await still(page, m14)
+  await unfold(page)
   await card(page, `${m14}/i1300`).locator('[data-map-link]').focus()
-  for (const [key, to] of [['ArrowDown', 1302], ['ArrowDown', 1304], ['ArrowRight', 1305], ['ArrowUp', 1303]] as const) {
+  for (const [key, to] of [['ArrowDown', 1301], ['ArrowDown', 1303], ['ArrowRight', 1304], ['ArrowUp', 1302]] as const) {
     await page.keyboard.press(key)
     await expect(card(page, `${m14}/i${to}`).locator('[data-map-link]')).toBeFocused()
     await still(page, m14)
@@ -1139,6 +1186,7 @@ test('on a phone the milestone in view says its title on two lines', async ({ pa
 test('with many merged issues on a low laptop every row can still be clicked', async ({ page, baseURL }) => {
   await open(page, baseURL, `/map?at=${m14}`, { width: 1366, height: 650 }, busyMap(60))
   await still(page, m14)
+  await unfold(page)
   const rows = await page.locator(`[data-map-card^="${m14}/i"]:not([inert])`).evaluateAll((list) => list.map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)))
   expect(rows.length).toBeGreaterThanOrEqual(64)
   expect(Math.min(...rows)).toBeGreaterThanOrEqual(24)
@@ -1170,14 +1218,18 @@ for (const size of looks) {
   test(`with text twice as large what needs you still shows, and nothing hidden takes the focus@${size.width}`, async ({ page, baseURL }) => {
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = '200%')))
     const asks = (c: MapCard): MapCard => ({ ...c, needs: [1, 2, 3].map((n) => ({ ...map.cards.find((x) => x.needs)!.needs![0]!, key: `q${n}`, title: `Question ${n} about how this should go on` })) })
-    const snapshot = busyMap(9)
-    const kinds = [`${m14}/i1365`, `${m14}/i1364`, `${m14}/i1364/mr1721`, 'team-a/shop/plan-loyalty', 'team-a/shop']
+    const snapshot = besideMap(9)
+    const kinds = [`${m14}/i1365`, `${m14}/i1364`, besideMerge, 'team-a/shop/plan-loyalty', 'team-a/shop']
     snapshot.cards = snapshot.cards.map((c) => (kinds.includes(c.id) ? asks(c) : c))
     for (const id of [...kinds, m14]) {
       await open(page, baseURL, `/map?at=${id}`, size, snapshot)
       await covers(page, id)
       await still(page, id)
-      if (id !== m14) await expect(card(page, id).getByRole('button', { name: /Question/ })).toHaveCount(3)
+      // A large card has the first and says how many there are, any other card has all.
+      if (await card(page, id).locator('[data-map-work-head]').count()) {
+        await expect(card(page, id).getByRole('button', { name: /Question/ })).toHaveCount(1)
+        await expect(card(page, id).locator('[data-map-now]')).toHaveText('3 things wait for you')
+      } else if (id !== m14) await expect(card(page, id).getByRole('button', { name: /Question/ })).toHaveCount(3)
       // What Tab reaches lies in its card, and what does not is out of reach.
       const lost = await page.locator('[data-map-card] a, [data-map-card] button').evaluateAll((all) =>
         all.filter((e) => {
@@ -1228,7 +1280,7 @@ test('a card that lies over its neighbours keeps the window while one reads it',
 
 for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 664 }]) {
   test(`a milestone in view that grows gets longer, and the camera stays@${size.width}`, async ({ page, baseURL }) => {
-    const more = Array.from({ length: size.width > 1000 ? 5 : 12 }, (_, i): MapCard => ({ ...map.cards.find((c) => c.id === `${m14}/i282`)!, id: `${m14}/i${400 + i}`, iid: 400 + i, title: `Added ${i}` }))
+    const more = Array.from({ length: size.width > 1000 ? 5 : 12 }, (_, i): MapCard => ({ ...map.cards.find((c) => c.id === `${m14}/i283`)!, id: `${m14}/i${400 + i}`, iid: 400 + i, title: `Added ${i}` }))
     await open(page, baseURL, '/map', size)
     await still(page, m14)
     await card(page, m14).locator('[data-map-link]').focus()
@@ -1287,16 +1339,17 @@ for (const [width, height] of [[390, 664], [430, 932], [768, 1024]] as const) {
   })
 }
 
-test('lines are thin, the ones that move a little thicker, a project has a thick one, and the one in hand has another colour', async ({ page, baseURL }) => {
-  await open(page, baseURL, `/map?at=${m14}`, desktop, busyMap(3))
+test('lines are thin, the dotted ones a little thicker, a project has a thick one, and the one in hand has another colour', async ({ page, baseURL }) => {
+  await open(page, baseURL, `/map?at=${m14}`, desktop, besideMap(3))
   await still(page, m14)
   const look = () => page.locator('[data-map-line]').evaluateAll((all) => all.map((g) => ({ kind: (g as HTMLElement).dataset.mapLine!, moves: !!g.querySelector('[data-moves]'), mine: (g as HTMLElement).dataset.mine !== undefined, color: getComputedStyle(g).color, width: parseFloat(g.querySelector('path')!.getAttribute('stroke-width')!) })))
   await card(page, `${m14}/i1364`).locator('[data-map-link]').focus()
   await expect(page.locator('[data-map-line][data-mine]').first()).toBeAttached()
   const lines = await look()
   const widthsOf = (is: (l: (typeof lines)[number]) => boolean) => [...new Set(lines.filter(is).map((l) => l.width))]
-  expect(widthsOf((l) => l.kind !== 'owns' && !(l.kind === 'on' && l.moves))).toEqual([1.8])
-  expect(widthsOf((l) => l.kind === 'on' && l.moves)).toEqual([2.6])
+  expect(widthsOf((l) => l.kind !== 'owns' && l.kind !== 'on')).toEqual([1.8])
+  expect(widthsOf((l) => l.kind === 'on')).toEqual([2.6])
+  expect(lines.filter((l) => l.moves)).toEqual([])
   expect(Math.max(...widthsOf((l) => l.kind === 'owns'))).toBeGreaterThan(3)
   expect(Math.max(...widthsOf((l) => l.kind === 'owns'))).toBeLessThanOrEqual(5)
   const colors = (mine: boolean) => new Set(lines.filter((l) => l.mine === mine).map((l) => l.color))
@@ -1306,7 +1359,7 @@ test('lines are thin, the ones that move a little thicker, a project has a thick
 
 test('two running milestones and many idle projects fill the window, also when the browser kept one column', async ({ page, baseURL }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('desk-map-wide', JSON.stringify({ v: 3, columns: 1, row: 4, slots: { cells: { 'team-a/warehouse/m9': 0, 'team-a/shop/m14': 1 } } }))
+    localStorage.setItem('desk-map-wide', JSON.stringify({ v: 4, columns: 1, row: 4, slots: { cells: { 'team-a/warehouse/m9': 0, 'team-a/shop/m14': 1 } } }))
     localStorage.setItem('desk-map-phone', '{}')
   })
   await open(page, baseURL, '/map', { width: 1440, height: 900 }, quietMap())
@@ -1323,7 +1376,8 @@ test('two running milestones and many idle projects fill the window, also when t
   expect(await page.evaluate(() => localStorage.getItem('desk-map-phone'))).toBeNull()
 })
 
-for (const [size, path] of [[{ width: 1440, height: 900 }, '/map'], [{ width: 375, height: 812 }, '/map'], [{ width: 375, height: 812 }, `/map?at=${m14}`]] as const) {
+// On a phone the whole map has no room for them: the milestone names what is at work.
+for (const [size, path] of [[{ width: 1440, height: 900 }, '/map'], [{ width: 768, height: 1024 }, '/map'], [{ width: 375, height: 812 }, `/map?at=${m14}`]] as const) {
   test(`releases are diamonds at every size@${size.width}${path === '/map' ? '' : ' in the milestone'}`, async ({ page, baseURL }) => {
     await open(page, baseURL, path, size, quietMap())
     await still(page, m14)
@@ -1353,10 +1407,10 @@ test('a milestone alone on a phone is as wide as the whole map: a drag stays on 
 })
 
 test('on a phone a bar covers no part of a button: the milestone around an issue shows its own once it is in view', async ({ page, baseURL }) => {
-  await open(page, baseURL, `/map?at=${m14}/i1365`, { width: 375, height: 812 }, busyMap(40))
-  await covers(page, `${m14}/i1365`)
-  await still(page, `${m14}/i1365`)
-  await expect(card(page, `${m14}/i1365`).locator('[data-map-open]')).toBeVisible()
+  await open(page, baseURL, `/map?at=${m14}/i1366`, { width: 375, height: 812 }, busyMap(40))
+  await covers(page, `${m14}/i1366`)
+  await still(page, `${m14}/i1366`)
+  await expect(card(page, `${m14}/i1366`).locator('[data-map-open]')).toBeVisible()
   await expect(card(page, m14).locator('[data-map-open]:visible')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(card(page, m14).locator('[data-map-open]')).toBeVisible()

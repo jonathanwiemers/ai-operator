@@ -216,7 +216,7 @@ export function comesAfter(c: MapCard, text: CardText, lost: MapCard[]): string 
 }
 
 // plain is a text without its marks of code.
-const plain = (s?: string) => (s ?? '').replaceAll('`', '')
+export const plain = (s?: string) => (s ?? '').replaceAll('`', '')
 
 // waitsFor is what an issue that has not begun waits for, all of it, also what
 // has no arrow, or why it is held.

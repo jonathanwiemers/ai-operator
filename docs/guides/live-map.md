@@ -9,12 +9,12 @@ You also [act on it](#act-on-the-map): answer what needs you, and write to the
 everything else a card's page links to the page of the milestone, issue or plan
 on the Desk.
 
-![The live map: a project, its running milestone with its issues, and an agent, a merge request and a pipeline beside it](../assets/screenshots/map.webp)
-
 ## Read the map
 
 The [milestones](../concepts/glossary.md#milestone) that run are the big
-sheets. Their project stands above them, what runs on them stands beside them,
+sheets. In each one an issue at work is [a large card](#an-issue-at-work), with its
+agent, its merge request and its pipeline in it. Their project stands above them.
+What runs for no issue at work, such as the milestone's pilot, stands beside them,
 on a phone below them. Projects without work are small tiles at the bottom.
 
 Each kind of card has its own form, and an outline that you see again wherever
@@ -27,44 +27,79 @@ the panel. A card too small for text is only its outline.
 |---|---|
 | Folder | a project; one with nothing to do is only an outline |
 | Sheet with a bar | a milestone; the bar has a piece for each merged, running or stuck issue, in the colour of its state, and the empty part is what still waits |
-| Tile with a number and a title | an issue |
-| Low tile of one line | an issue among many: a merged one, or one for later |
+| Large card with a coloured header | [an issue at work](#an-issue-at-work) |
+| Dashed tile with a number and a title | an issue that waits |
+| Low tile of one line | a merged issue, or one for later |
 | Tile with a diamond | a release, at the issue it comes after: its version or its number, and its state. While that does not fit, it is only the diamond, on the same spot |
-| Small light card with a plate | a merge request; its plate and its edge have the colour of its pipeline |
-| Circle with a robot | an agent at work |
-| Small ring | a pipeline, called *CI*, with a part for [each of its jobs](#the-jobs-of-a-pipeline) |
+| Small light card with a plate | a merge request whose issue is not at work; its plate and its edge have the colour of its pipeline |
+| Circle with a robot | an agent whose issue is not at work, or that has none, such as a pilot |
+| Small ring | the pipeline of such a merge request, called *CI*, with a part for [each of its jobs](#the-jobs-of-a-pipeline) |
 | Dashed sheet | a plan that is no milestone yet |
 
 A circle goes when its run ends.
 
+### An issue at work
+
+An issue is a large card from its first run until it is merged. So is one that needs
+you or failed. The card says, from the top:
+
+- its number, its title and its state, in a header in the colour of that state,
+- its five steps from left to right: Write, Review, CI, Merge and Release. A check is
+  behind it, the filled one is where it is, an empty one is still to come. A step
+  that will not come is left out, for example the release of a milestone's issue when none
+  is planned,
+- a large sign of the step it is at, with what happens there now and for how long,
+  such as *The agent is reviewing 4m*. In CI the sign is
+  [the ring of its jobs](#the-jobs-of-a-pipeline),
+- what that step says: the last review round, the jobs, the merge request or the
+  release, and what the issue changes,
+- in a wide card, the goal and when the issue counts as done.
+
+What does not fit is left out, first what the issue is for, then what the step says.
+The number, the state and the step stay.
+An issue that needs you has an orange button with the question. When several things
+wait, the card says how many, and [the panel](#act-on-the-map) shows all of them.
+
+For example, #282 with the text *The pipeline runs 6m* and *9 of 12 jobs passed*:
+Write and Review have a check, CI is filled, and nothing asks for you.
+
+An address of its agent, its merge request or its pipeline opens the issue.
+
 ### The issues of a milestone
 
-The issues stand in the order in which they are built, row by row: up to four
-beside each other, on a phone two. An arrow leads from an issue to the ones that
-wait for it, and forks when there are several. A way that other arrows show
-already has none of its own. A tile that waits for other issues says *After #281,
-#282* where it has room, and one that is held says *Held* with the reason.
+From the top:
 
-In a milestone with more than 12 issues only those at work, those that need you
-and the next ones are tiles. The others are a line each: you can still click
-them. On a phone such a milestone has its releases on a track at the bottom. While
-the merged issues are too small to read, one note stands for all of them, such
-as *7 merged*, with their numbers if they fit.
+1. **Merged issues**, a line each. More than 6 are one line, such as *12 merged*:
+   click it to see them all.
+2. **Issues at work**, one below the other, in a wide window two side by side.
+3. **Issues that wait**, as dashed tiles in the order in which they are built: up to
+   four beside each other, on a phone two. When more than 12 wait, the next 12 are
+   tiles, on a phone 4, and the others a line each.
 
-Where there is room, *Now* says what happens in the issue at work, and for how
-long. Click it to go there.
+An issue that is merged and waits for its release is a line. The release shows that
+it is built.
+
+A tile that waits for other issues says *After #281, #282* where it has room, and
+one that is held says *Held* with the reason. Arrows lead from one waiting issue to
+the next, and from a large card to the tiles that wait for that issue alone. A way
+that other arrows show already has none of its own. On a phone a milestone with more
+than 12 waiting issues has their releases on a track at the bottom.
+
+From far away the cards are too small to read. Then the milestone itself names its
+issues at work, up to three with those that need you first, and says how many more there are.
 
 ### The jobs of a pipeline
 
-While a pipeline runs, its circle is a ring with a part for each job, and says
-how many passed, such as *9 of 12*, where that fits. Clockwise from the top:
+In CI, the sign of an issue at work is a ring with a part for each job. So is the
+circle of a pipeline beside a milestone, which also says how many passed, such as
+*9 of 12*, where that fits. Clockwise from the top:
 
 | Part | The job |
 |---|---|
 | Green | passed |
 | Grey | failed, but it may: it does not stop the pipeline |
 | Red | failed |
-| Purple, moving | runs |
+| Purple | runs; it moves in the sign of an issue |
 | Only an outline | waits |
 | A thin line | did not run |
 
@@ -78,8 +113,8 @@ close. The [page of the issue](#read-a-card-as-a-page) lists the jobs.
 
 The map follows GitLab within seconds. It needs GitLab's job events:
 [`spec.webhook.jobEvents`](../reference/agentproject.md#specwebhook) is on unless
-you turn it off, and in a hook you made by hand you tick *Job events*. Without them a
-pipeline is a plain circle, and the page has only the names of failed jobs.
+you turn it off, and in a hook you made by hand you tick *Job events*. Without them
+there is no ring, and the card and the page have only the names of failed jobs.
 
 ### Colours
 
@@ -95,11 +130,11 @@ the same as [everywhere on the Desk](desk.md#what-each-project-is-doing).
 | Only an outline | has nothing to do |
 | Orange | needs you: the card with the question, and its project |
 
-The name in a tile gets larger as you zoom in, and what it needs or waits for
-takes the lines below it. A tile is filled with its colour. A card with more to
-read has a light tint of that colour, and the colour itself at its edge and in
-its outline at the top left. Milestones, plans and merge requests are light at
-every size.
+The name in a tile gets larger as you zoom in, and what it waits for takes the lines
+below it. A tile is filled with its colour, but that of a waiting issue is light with
+a dashed edge. A card with more to read has a light tint of its colour, and the colour
+itself at its edge and in its outline at the top left, or in the header of a large
+card. Milestones, plans and merge requests are light at every size.
 
 A small orange dot at the corner of a milestone marks something in it that
 needs you.
@@ -110,21 +145,22 @@ The lines say how cards belong together:
 |---|---|
 | Thick | the project owns the milestone; thin for one that waits |
 | Dashed | the plan belongs to the project; orange when it needs you |
-| Dotted, purple, moving | the agent works on this issue |
+| Dotted, purple, with a tip | the agent works on this |
 | Dotted, purple | the pipeline tests the merge request |
-| Dashed, purple, moving | leads into the issue that is worked on now |
+| Dashed, purple, moving | leads into an issue that began while you look at its milestone's issues |
 | Thin, with a dot | the merge request belongs to the issue, or to the agent at work on it |
 | Thin, with a tip | the issue or release at the tip comes after the other; green when the one at the tip is merged or released |
 
-Only the two purple lines with a tip move, the jobs that run in a ring, and on the
-page of an issue at work the ring of its current step. When your system asks for less motion they stand
-still.
+Only what runs now moves: the sign on a large card, the running part of a
+milestone's bar, the dashed line above, and on the page of an issue at work the
+ring of its current step. What is stuck, waits or needs you stands still. When your
+system asks for less motion, nothing moves.
 
 For the card you point at, more lines show: the milestone it comes after, and a
 change across projects. The lines of that card are darker.
 
 On a phone a merge request without an agent says in words whose it is, such as
-*of #281*. Its line shows when you open it or its issue.
+*of #283*. Its line shows when you open it or its issue.
 
 ## Move around
 
@@ -136,6 +172,9 @@ On a phone a merge request without an agent says in words whose it is, such as
 | Open its page | click it again, or *Open* | `+` or `Enter` again | tap it again, or *Open* |
 | Go one level out | click beside it | `Esc` | tap beside it |
 | See everything | *Whole map* | `0` | *Whole map* |
+
+Once a milestone is as large as it gets, `+` goes on to the card in the middle of the
+window.
 
 The closer you get, the more a card shows: its outline, its title, its state, its
 facts, for an agent also its last sign of progress, and at full size its links,
@@ -153,21 +192,20 @@ The address names the card in view. Copy it to send someone to the same card.
 When that card is gone, the link opens the card around it.
 
 Cards keep their places where they can, also when you come back in the same
-browser. New cards take a free place. An issue that starts, or is merged, stays
-where it is and changes its colour. Four things can shift cards:
+browser. New cards take a free place. Four things can shift cards, and they slide:
 
-- In a milestone with more than 12 issues a merged one becomes a line, and the
-  next one a tile.
-- An issue that is added or gets another place in the order moves the others,
-  and they slide there.
-- A milestone that gets higher or lower, for example with a new issue, moves what
-  is below it.
+- An issue that starts becomes a large card, and one that is merged a line at the
+  top. The others in its milestone make room or move up.
+- An issue that is added or gets another place in the order moves the others.
+- A milestone that gets higher or lower, for example when an issue starts or is
+  merged, moves what is below it.
 - When you open the page, the map closes gaps, puts the issues in the order of
   the plan and chooses anew how many milestones stand side by side, so that it
   fills the window.
 
-While you look at one issue, or write in the panel, everything in its milestone stays where it is and
-only words and colours change. The new places come when you leave it. A
+An issue at work that goes on to its next step moves nothing. While you look at one
+issue, or write in the panel, everything in its milestone stays where it is and only
+words, steps and colours change. The new places come when you leave it. A
 milestone that grows while you look at it gets longer, and the map does not
 move: drag to see the rest, or click the milestone again to fit it. A click also
 brings back a card you dragged away, before the next one opens its page. When the
@@ -179,7 +217,9 @@ the window again.
 
 A card grows until it fills the window, or is as wide as one reads. There it
 stops. Scroll or pinch once more, click it, or click *Open*, and it opens as a
-page over the map. One quick zoom from far away does not open a page.
+page over the map. One quick zoom from far away does not open a page: it ends at the
+milestone or at the card. A large card may be about as large in its milestone as on its own.
+Then one push of the wheel goes on to the card, and the next one opens its page.
 
 *Back to the map*, `Esc`, your browser's Back and a pinch bring you back to
 where you were on the map. From one page you can go on to another, and then each
@@ -190,7 +230,7 @@ of them takes you back one page.
 | Milestone | *At work now*, *Comes after that* and *Already done*, with what each issue is for or what it changed, its version and its cost |
 | Loose issues | *At work now* and *Comes after that* |
 | Issue | its five steps: Write, Review, CI, Merge and Release |
-| Agent, merge request or pipeline of an issue | the page of that issue |
+| Agent, merge request or pipeline of an issue | the page of that issue, also while they are part of its large card |
 | Release | the page of its milestone |
 | Plan | its open questions and its drafts |
 
@@ -230,7 +270,7 @@ fills the screen.
 
 It opens when you
 
-- click a card that needs you or the orange button in it, or press `Enter` on
+- click a card that needs you or an orange button in it, or press `Enter` on
   either; each button opens the panel at its own question. On the card in view a
   click opens its page, which has the same buttons,
 - click *N need you* in the bar,
@@ -238,7 +278,7 @@ It opens when you
 - click the speech bubble on a card, or *Talk* on a row of the list.
 
 A card shows its own speech bubble once it has room for it. On a phone a
-milestone has none: use the one in the bar.
+milestone and an issue at work have none: use the one in the bar.
 
 Zooming never opens it. `Esc` closes the panel and brings you back to the card;
 the next `Esc` goes one level out.
@@ -307,9 +347,11 @@ Under the box is the conversation, the newest message first.
 - **N need you** takes you to the cards that wait for you, one after another,
   and opens the panel.
 - **Talk** (`T`) opens the panel on the card in view.
-- **Find** (`/`) searches the cards by title and number.
+- **Find** (`/`) searches the cards by title and number. The number of a merge
+  request, such as `!1735`, leads to its issue while that is at work.
 - **List** shows the same cards as a nested list, for a screen reader or when
-  you like lists better. The panel opens there too.
+  you like lists better. An issue at work is one row, which says its step and what
+  happens. The panel opens there too.
 
 With large text the bar may be wider than its place. A shade at its end shows
 that there are more buttons: scroll it sideways, or press `Tab`.

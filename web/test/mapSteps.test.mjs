@@ -1,7 +1,7 @@
 // The five steps of an issue on its page on the live map (src/map/steps.ts).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findingsOf, roundLine, roundsOf, stepAt, stepsOf } from '../src/map/steps.ts'
+import { findingsOf, ofCard, ofTask, roundLine, roundsOf, stepAt, stepsOf } from '../src/map/steps.ts'
 
 const now = Date.parse('2026-12-31T12:00:00Z')
 const ago = (min) => new Date(now - min * 60_000).toISOString()
@@ -9,8 +9,9 @@ const card = (state, info = {}) => ({ state, issueInfo: { state: 'active', ...in
 const run = (step) => ({ state: 'working', run: { state: 'working', task: 't', since: ago(8), step } })
 const wait = (kind) => ({ state: 'waiting', wait: { kind, since: ago(8) } })
 const task = (status) => ({ status })
-const at = (facts) => stepAt({ now, ...facts })
-const steps = (facts) => Object.fromEntries(stepsOf({ now, ...facts }).map((s) => [s.key, s]))
+const read = ({ task, ...facts }) => ({ now, run: ofTask(task), ...facts })
+const at = (facts) => stepAt(read(facts))
+const steps = (facts) => Object.fromEntries(stepsOf(read(facts)).map((s) => [s.key, s]))
 
 test('the step an issue is at', () => {
   const cases = [
@@ -37,6 +38,46 @@ test('the step an issue is at', () => {
     ['a card without its facts', { card: { state: 'running' } }, null],
   ]
   for (const [name, facts, want] of cases) assert.equal(at(facts), want, name)
+})
+
+// The card has the facts the server reads from the same task (internal/ui/map_facts.go).
+test('the large card and the page name the same steps', () => {
+  const round = { run: 1, round: 1, reviewers: 3, blocking: 2 }
+  const release = { id: 1, state: 'Planned', afterIssue: 9 }
+  const out = { id: 1, state: 'Released', version: '2026.12.1', afterIssue: 7 }
+  const red = { ci: { sha: 'a', state: 'Failed' }, run: { runCount: 2, pushedSHA: 'a', reviewRounds: [round, { ...round, round: 2, blocking: 0 }], mergeRequestIID: 9 } }
+  const facts = { runs: 2, rounds: 2, review: { ...round, round: 2, blocking: 0 }, ci: 'Failed', mergeRequest: { iid: 9 } }
+  const jobs = { pipelineID: 1, passed: 9, failed: 1, items: [{ id: 1, name: 'lint', state: 'Failed' }] }
+  const cases = [
+    ['its first run', card('running', { work: run('3 run implementer') }), { run: {} }, {}, 'write'],
+    ['its first run, paused by a limit', card('waiting', { work: wait('usageLimit') }), { run: { lastActivityTime: ago(5), lastResult: 'Deferred' } }, {}, 'write'],
+    ['a later run', card('running', { work: run('3 run implementer') }), red, facts, 'write'],
+    ['in review', card('running', { work: run('6 review round 2') }), { run: { runCount: 1 } }, { runs: 1 }, 'review'],
+    ['its pipeline runs', card('running', { work: wait('ci') }), { ...red, ci: { sha: 'a', state: 'Running' } }, { ...facts, ci: 'Running' }, 'ci', release],
+    ['red', card('failed'), red, facts, 'ci', release],
+    ['stopped with findings', card('needsYou'), { run: { runCount: 1, blockingFindings: 2, reviewRounds: [round] } }, { runs: 1, blocking: 2, rounds: 1, review: round }, 'review'],
+    ['green, before its merge', card('waiting', { work: wait('merge') }), { ...red, ci: { sha: 'a', state: 'Success' } }, { ...facts, ci: 'Success' }, 'merge', release],
+    ['merged, its release is to come', card('done', { state: 'merged', mergedAt: ago(5) }), red, facts, 'release', release],
+    ['merged, its release failed', card('done', { state: 'merged', mergedAt: ago(5) }), red, facts, 'release', { ...release, state: 'Failed', reason: 'no runner' }],
+    ['released', card('done', { state: 'merged', mergedAt: ago(5) }), red, facts, 'over', out],
+    ['merged, no release', card('done', { state: 'merged', mergedAt: ago(5) }), red, facts, 'over'],
+  ]
+  for (const [name, issue, status, facts, want, release] of cases) {
+    const c = { ...issue, iid: 7, milestoneIID: 12, pipelines: [{ jobs }] }
+    const page = read({ card: c, task: task(status), jobs, release, version: release?.version, releasesKnown: true })
+    // A merged issue's facts have no reason: it is on the release's card.
+    const { reason, ...short } = release ?? {}
+    const large = ofCard({ ...c, issueInfo: { ...c.issueInfo, facts: { ...facts, release: release && short } } }, now, { releaseInfo: { reason } })
+    assert.equal(stepAt(large), want, name)
+    assert.deepEqual(stepsOf(large), stepsOf(page), name)
+  }
+})
+
+test('a large card says no release only where that is known', () => {
+  const release = (more) => stepsOf(ofCard({ ...card('running', { work: run(), ...more }), iid: 7, ...(more.loose ? {} : { milestoneIID: 12 }) }, now)).at(-1).state
+  assert.equal(release({ facts: { runs: 1 } }), 'none')
+  assert.equal(release({ facts: { runs: 1 }, loose: true }), 'unknown')
+  assert.equal(release({}), 'unknown')
 })
 
 test('a released issue has every step behind it, with what is not known said so', () => {

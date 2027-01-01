@@ -11,7 +11,7 @@ export interface Line {
   key: string
   kind: MapLink['kind']
   // look is its colour: what it leads to is merged, at work, needs its owner, or
-  // none of them. moves: something goes on at its end now.
+  // none of them. moves: it leads into an issue that runs now.
   look: 'rest' | 'done' | 'run' | 'needs'
   moves: boolean
   // thick: from a project to its milestone at work.
@@ -82,7 +82,7 @@ export function linesOf(links: MapLink[], layout: Layout, cam: Cam, v: View, act
     // tips are at how many ends it has a head or a dot.
     const tips = kind === 'owns' || (dotted && !runs) ? 0 : kind === 'companion' ? 2 : 1
     const look = runs || dotted ? 'run' : planned && end.needs?.length ? 'needs' : kind === 'waitsFor' && end.state === 'done' ? 'done' : 'rest'
-    out.push({ key, kind, look, moves: runs && end.kind !== 'release', thick, plan: planned, dotted, mine, points: drawn, ...bent(drawn, tips ? long : 0, kind === 'belongs' || kind === 'companion' ? tips : 0) })
+    out.push({ key, kind, look, moves: kind === 'waitsFor' && end.kind === 'issue' && (end.state === 'running' || end.state === 'slow'), thick, plan: planned, dotted, mine, points: drawn, ...bent(drawn, tips ? long : 0, kind === 'belongs' || kind === 'companion' ? tips : 0) })
   }
   const at = agentsOf(links, layout)
   for (const l of links) {

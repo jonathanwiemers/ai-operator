@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The live map as a nested list: the same cards, for a screen reader, the
 // keyboard and small screens. A project's milestones and plans come under it,
-// their issues, agents and merge requests under them. Each row links to the
+// their issues, agents and merge requests under them. An issue at work is one row,
+// which says what its large card does. Each row links to the
 // card's page, else to GitLab. Open leads to its page here (MapPage), Talk opens
 // the panel on it.
 import { computed } from 'vue'
@@ -10,11 +11,13 @@ import Badge from '../components/Badge.vue'
 import ExtLink from '../components/ExtLink.vue'
 import type { MapCard } from '../generated/views'
 import { inboxRoute } from '../inboxRoute'
+import type { Parts } from './atWork'
 import { describe, pageOf } from './describe'
 import MapSeal from './MapSeal.vue'
 import { pageAt, pageFor } from './pages'
+import { saidOf, workText } from './workCard'
 
-const props = defineProps<{ cards: MapCard[]; now: number; parent?: string }>()
+const props = defineProps<{ cards: MapCard[]; parts?: Map<string, Parts>; now: number; parent?: string }>()
 const emit = defineEmits<{ act: [id: string, keys: boolean] }>()
 const quiet = (c: MapCard) => (c.kind === 'project' && c.state === 'idle' ? 1 : 0)
 const rows = computed(() =>
@@ -23,6 +26,10 @@ const rows = computed(() =>
     .sort((a, b) => quiet(a) - quiet(b))
     .map((card) => ({ card, text: describe(card, props.now), page: pageOf(card), over: pageFor(card, () => undefined, []) === card.id, more: props.cards.some((c) => c.parent === card.id) })),
 )
+const lineOf = (c: MapCard, line: string) => {
+  const parts = props.parts?.get(c.id)
+  return parts ? workText(saidOf(c, props.now, parts)) : line
+}
 const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
 </script>
 
@@ -36,12 +43,12 @@ const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
         <RouterLink v-if="r.page" :to="r.page" class="row-link" :class="title">{{ r.text.title }}</RouterLink>
         <ExtLink v-else-if="r.card.url" :href="r.card.url" :class="title">{{ r.text.title }}</ExtLink>
         <span v-else :class="title">{{ r.text.title }}</span>
-        <span class="text-meta text-(--text-2) [overflow-wrap:anywhere]">{{ r.text.line }}</span>
+        <span class="text-meta text-(--text-2) [overflow-wrap:anywhere]">{{ lineOf(r.card, r.text.line) }}</span>
         <RouterLink v-for="n in r.card.needs" :key="n.key" :to="inboxRoute(n)" class="inline-flex min-h-6 items-center text-meta font-semibold text-(--tone-warning-fg)">Needs you: {{ n.title || r.text.title }}</RouterLink>
         <UButton v-if="r.over" color="neutral" variant="ghost" size="xs" icon="i-lucide-maximize-2" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="pageAt(r.card.id, 'map', 'list')" :aria-label="`Open: ${[r.text.ref, r.text.title].filter(Boolean).join(' ')}`" data-map-row-open />
         <UButton color="neutral" variant="ghost" size="xs" icon="i-lucide-message-square" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :aria-label="`Talk: ${[r.text.ref, r.text.title].filter(Boolean).join(' ')}`" data-map-row-talk @click="emit('act', r.card.id, !$event.detail)" />
       </div>
-      <MapList v-if="r.more" :cards="cards" :now="now" :parent="r.card.id" @act="(id, keys) => emit('act', id, keys)" />
+      <MapList v-if="r.more" :cards="cards" :parts="parts" :now="now" :parent="r.card.id" @act="(id, keys) => emit('act', id, keys)" />
     </li>
   </ul>
 </template>

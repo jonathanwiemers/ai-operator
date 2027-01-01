@@ -1,17 +1,19 @@
 <script setup lang="ts">
-// Find on the live map: the cards by title and number. A hit is a link to
+// Find on the live map: the cards by title and number. An issue at work is also found
+// by what it took in, its agent and its merge requests. A hit is a link to
 // /map?at=<id>, so the map flies there.
 import UCommandPalette from '@nuxt/ui/components/CommandPalette.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import type { InputProps } from '@nuxt/ui'
 import { computed, ref, watch } from 'vue'
 import type { MapCard } from '../generated/views'
+import { allOf, type Parts } from './atWork'
 import { describe } from './describe'
 import { found } from './mapStore'
 import MapSeal from './MapSeal.vue'
 
 const open = defineModel<boolean>('open', { required: true })
-const props = defineProps<{ cards: MapCard[]; now: number; fullscreen: boolean }>()
+const props = defineProps<{ cards: MapCard[]; parts?: Map<string, Parts>; now: number; fullscreen: boolean }>()
 const term = ref('')
 watch(open, (v) => v || (term.value = ''))
 const searchInput = { 'aria-label': 'Find on the map' } as InputProps
@@ -20,12 +22,13 @@ const labelOf = (c: MapCard) => {
   const t = describe(c, props.now)
   return `${t.ref ? `${t.ref} ` : ''}${c.title}`
 }
-const textOf = (c: MapCard) => `${labelOf(c)} ${describe(c, props.now).kind} ${c.project}`
+const wordsOf = (c: MapCard) => `${labelOf(c)} ${describe(c, props.now).kind} ${c.project}`
+const textOf = (c: MapCard) => allOf(c, props.parts).map(wordsOf).join(' ')
 const groups = computed(() => [
   {
     id: 'cards',
     ignoreFilter: true,
-    items: (term.value.trim() ? found(props.cards, term.value, textOf) : props.cards.filter((c) => c.kind === 'milestone' || c.kind === 'agent')).slice(0, 40).map((c) => {
+    items: (term.value.trim() ? found(props.cards, term.value, textOf) : props.cards.filter((c) => c.kind === 'milestone' || c.kind === 'agent' || props.parts?.has(c.id))).slice(0, 40).map((c) => {
       const t = describe(c, props.now)
       return { label: labelOf(c), suffix: `${t.word} · ${t.kind} · ${c.project}`, seal: { kind: c.kind, mark: t.mark }, to: { name: 'map', query: { at: c.id } } }
     }),

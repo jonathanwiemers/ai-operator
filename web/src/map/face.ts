@@ -4,6 +4,7 @@ import type { MapCard } from '../generated/views'
 import type { Step } from './camera'
 import type { CardText, Mark, Segment } from './describe'
 import type { Form } from './places'
+import type { WorkSaid } from './workCard'
 
 // Room is what a face was laid out for, in pixels; line is the height of a
 // line of the map's text. It changes at a step and when the zoom rests.
@@ -16,6 +17,8 @@ export interface Room {
   // whole: it is the card one reads. Nothing it says is cut, however high it
   // gets: one drags to the rest.
   whole?: boolean
+  // least is how high its place is then: the card is no lower.
+  least?: number
 }
 
 export interface Face {
@@ -33,12 +36,16 @@ export interface Face {
   of?: string
   // agent works on this issue.
   agent?: MapCard
+  // said is what the large card of an issue at work says.
+  said?: WorkSaid
   // bar and head are a milestone's: its issues, and the height of its text.
   bar?: Segment[]
   head?: number
   // alone: a milestone too small to show the issues in it, so its text has all of
   // it.
   alone?: boolean
+  // busy are the issues at work in a milestone: it names them while it is alone.
+  busy?: MapCard[]
 }
 
 // closeUp: the card has room for its facts and its links. A circle, a

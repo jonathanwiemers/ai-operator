@@ -479,8 +479,8 @@ func TestMapEvents(t *testing.T) {
 	env.hub.Publish(Event{Kind: quietKind(old, &task), Namespace: "team-a", Name: task.Name, Project: "late"})
 	c = MapChange{}
 	next("change", &c)
-	if len(c.Cards) != 2 || c.Cards[0].ID != "team-a/late/m12/i7" || c.Cards[0].Pipelines[0].Jobs.Passed != 2 || c.Cards[1].Kind != MapKindPipeline {
-		t.Errorf("change = %+v, want the issue and its pipeline with 2 jobs", c.Cards)
+	if len(c.Cards) != 1 || c.Cards[0].ID != "team-a/late/m12/i7" || c.Cards[0].Pipelines[0].Jobs.Passed != 2 {
+		t.Errorf("change = %+v, want only the issue, with 2 jobs", c.Cards)
 	}
 }
 

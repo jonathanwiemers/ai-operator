@@ -9,18 +9,14 @@
 // the text: it wraps into a column, or a row, that nobody sees.
 import { computed } from 'vue'
 import type { MapCard } from '../generated/views'
+import { doneCounts } from './atWork'
 import MapMark from './MapMark.vue'
 import type { Area } from './places'
 
 const props = defineProps<{ cards: MapCard[]; area: Area }>()
 const percent = (v: number) => `${v * 100}%`
 const style = computed(() => ({ left: percent(props.area.x), top: percent(props.area.y), width: percent(props.area.w), height: percent(props.area.h) }))
-// One that was closed or skipped is done, and not merged.
-const counts = computed(() =>
-  (['merged', 'closed', 'skipped'] as const)
-    .map((word) => ({ word, n: props.cards.filter((c) => (c.issueInfo?.state === 'closed' || c.issueInfo?.state === 'skipped' ? c.issueInfo.state : 'merged') === word).length }))
-    .filter((c) => c.n),
-)
+const counts = computed(() => doneCounts(props.cards))
 const numbers = computed(() => props.cards.map((c) => `#${c.iid}`))
 const columns = computed(() => ({ gridTemplateColumns: `repeat(auto-fill, ${Math.max(...numbers.value.map((n) => n.length))}ch)` }))
 </script>

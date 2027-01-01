@@ -15,8 +15,9 @@ question.
 | --- | --- | --- |
 | What is it? | its outline | [Seals](#seals) |
 | How does it stand? | its colour, always with a mark or a word | [States](#states) |
-| Does it run now? | it is round | agents and pipelines |
-| Is it there yet? | its edge is dashed if not | plans |
+| Does it run now? | it is round, or a ring goes out from its sign | agents and pipelines, issues at work |
+| How far is it? | its steps, from left to right | [The large card](#the-large-card) |
+| Has it begun? | its edge is dashed if not | plans, and issues that wait |
 | How do two belong together? | the end of the line between them | [Lines](#lines) |
 | Can I copy it? | it is in the monospace font | [Values](#values) |
 | How much can I read? | its width on the screen | [Depth](#depth) |
@@ -48,20 +49,22 @@ Where it stands:
 - A card too small for text is its seal alone. An agent and a pipeline are round
   cards, so they are their own seal.
 - A tile of a project has the folder's tab, and one of a release or a merge
-  request has the seal at its left. An issue's tile is the plain one.
+  request has the seal at its left. An issue's tile is the plain one, and its large
+  card has the mark of its state in the header.
 - A milestone has it before its title, on a phone before its number below the title,
   and a card close up at its top left.
 - It stands before a card's name in the buttons that lead to a card, in *Find*,
   in the list and in the panel, at 16 px. The outline has to be enough there.
 
 A new kind gets an outline of its own only when none of these fits. Round is for
-what runs now, dashed for what does not exist yet. Planned: a draft of a plan is
+what runs now, dashed for what has not begun. Planned: a draft of a plan is
 a dashed pennant, a requirement a dashed square.
 
 ### The ring
 
-A pipeline whose jobs are stored is a ring with a part per job, at every size
-(`MapRing.vue`). It is a pipeline's own edge then, and a release has it close up.
+Stored CI jobs are a ring with a part per job (`MapRing.vue`). It is the sign of an
+issue in CI on its large card, a pipeline's own edge at every size, and a release has
+it close up.
 
 - **It fills like progress**: clockwise from the top passed, may fail, failed,
   running, waiting, did not run. The list of the jobs has the failed ones first.
@@ -85,8 +88,8 @@ Colour means state and nothing else. In the order of urgency:
 | exclamation mark | Failed, Overdue | solid red | nothing goes on until somebody looks |
 | dot | Working, Running | solid purple | a run or a pipeline is in progress |
 | hourglass | Slow | solid purple | one command for more than 10 minutes |
-| ring | Waiting, Planned | grey | it comes after something, or waits for its turn |
-| bars | Paused, Held | grey | somebody or something stopped it |
+| ring | Waiting, Planned | grey, an issue as paper with a dashed edge | it comes after something, or waits for its turn |
+| bars | Paused, Held | as waiting | somebody or something stopped it |
 | check | Merged, Released, Done | pale green | it is finished |
 | cross | Closed, Skipped, Not needed | grey | it is finished without a result; a CI job that failed and *may fail* |
 | dash | Idle | outline only | nothing to do; a CI job that *did not run* |
@@ -99,7 +102,9 @@ Colour means state and nothing else. In the order of urgency:
   other state both have the mark.
 - **A solid colour fills tiles, not what one reads.** Milestones, merge requests
   and plans are paper at every size, and so is every card close up. Paper has an
-  edge in the colour of its state and a light tint of it, so no card is white.
+  edge in the colour of its state and a light tint of it, so no card is white. A
+  large card is paper too, with that colour in its header and in the sign of its
+  step.
 - **One orange.** As a word on paper it is `--map-needs-fg`, which has the
   contrast text needs. The amber badge of the other pages is not used on a card.
 - **Red is for what stops the pipeline.** A CI job that may fail and did is grey, and
@@ -133,9 +138,9 @@ colour.
 | Line | Says | Between |
 | --- | --- | --- |
 | thin, with an arrow head | then | an issue, a release or a milestone and the one after it; green once the one at the tip is done |
-| dashed, purple, moving, with an arrow head | then, and it began | what comes before and the issue at work |
+| dashed, purple, moving, with an arrow head | then, and it began | what comes before and an issue that began while its milestone keeps its places. Once it has its large card there is no such line |
 | thin, purple, with an arrow head | then, and it is on its way | an issue and the release that runs after it |
-| dotted, purple, moving, with an arrow head | works on this now | an agent and its issue |
+| dotted, purple, with an arrow head | works on this now | an agent and the milestone or the issue it works on, when that is no large card |
 | dotted, purple | checks this now | a merge request and its pipeline |
 | thin, with a dot at its end | belongs to | an issue, or the agent at work on it, and its merge request |
 | thin, with a dot at both ends | together with | merge requests in two projects |
@@ -145,11 +150,28 @@ colour.
 
 - An arrow head on a line that stands still always means order. The one of an
   agent points at what it works on.
-- Two lines move, and no others. In a ring the parts of the jobs that run go in and
-  out a little, which keeps their colour and their gaps. On a page the ring of the
-  step at work moves too.
+- An issue that waits has an arrow from each waiting one right before it, and from a
+  large card when that is the only open issue it waits for. Merged lines have none. What is not drawn is said
+  in words, as *After #281*.
 - A line takes the gaps between the cards and never runs behind one it does not
   belong to.
+
+## Movement
+
+What runs now moves, and nothing else: not what is stuck, waits or needs its owner.
+CSS alone moves it, on the map by a transform, the opacity or the offset of the dashes
+and on a page by a shadow. With reduced motion nothing moves.
+
+| What | How |
+| --- | --- |
+| The sign of an issue at work | a ring goes out from it |
+| The same in CI | the parts of the jobs that run go in and out a little, which keeps their colour and their gaps |
+| The part of a milestone's bar that runs | gets paler and back |
+| The dashed line into an issue that just began | its dashes go on |
+| On a page, the ring of the step at work | gets wider and back |
+
+An agent, a pipeline's ring and the dotted lines stand still: far away the bar and the
+signs already say that something runs, and more would only flicker.
 
 ## Values
 
@@ -179,13 +201,36 @@ map's sizes at which all of it fits, and the note the lines still free
 (`tileText` in `face.ts`). Beyond that, more room means that a card says more.
 A card stops growing at the size one flies to, since it has no more to say there.
 
+## The large card
+
+An issue at work is one card with all that works on it (`MapWork.vue`, its words in
+`workCard.ts`): its agent, its merge request and its pipeline are no cards then.
+
+- **The same five steps** in the same order on every card: a green ring with a check is
+  behind it, the filled one is where it is, an empty one is still to come. *?* stands
+  for one nobody knows anything about. A step that is known not to come is left out.
+- **One sentence** says what happens now and for how long, beside the sign of the step.
+- **Below it at most a few facts**, those of the step it is at. In a card from 44 lines
+  of text wide the goal and the acceptance points stand beside them.
+- **It gives up in one order** when it gets smaller: the acceptance points, the goal,
+  the facts, the names of the steps, the sentence. Its number, its state and its steps
+  stay (`workShows`).
+- **Below 12.5 lines wide or 4.7 high it is no card any more.** The milestone then names up to
+  three issues at work, those that need their owner first, and how many more there are
+  (`namedOf`).
+- **It acts nowhere.** Its orange buttons open the panel.
+
+In a milestone the merged issues are lines above the large cards, one line for all from 7 on,
+and those that wait are tiles below. So a milestone gets lower as its issues are done.
+
 ## Pages
 
 - The band on top is filled with the colour of the state, and stays while one
   scrolls. The page below it is paper.
 - What one reads is at most 800 px wide. Facts stand beside it from 1060 px of
   free width, else below.
-- An issue is one track of five steps: a green circle with a check is behind it,
+- An issue is one track of its five steps, as on its large card: a green circle with
+  a check is behind it,
   the filled one is where it is, a dashed one is still to come.
 - In a milestone what is at work is filled, what comes next is dashed, what is
   done is a plain card.
@@ -194,8 +239,8 @@ A card stops growing at the size one flies to, since it has no more to say there
 
 ## Shape and space
 
-- Tiles have corners of 6 px, milestones, plans and cards close up 8 px. Only
-  what runs now is round.
+- Tiles have corners of 6 px, milestones, plans, large cards and cards close up 8 px.
+  Only what runs now is round.
 - There are no shadows.
 - What takes a click is at least 24 px wide and high.
 - Marks are Lucide icons, as on the rest of the Desk. The outlines are drawn on

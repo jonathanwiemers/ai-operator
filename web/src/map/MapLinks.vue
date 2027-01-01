@@ -20,7 +20,7 @@ const gitlab = computed(() => safeURL(props.card.url))
 const talks = computed(() => {
   const { kind, agentInfo } = props.card
   if (kind === 'project' || (kind === 'agent' && !['implement', 'pilot', 'planner'].includes(agentInfo?.role ?? ''))) return false
-  return props.room.w >= (kind === 'milestone' || kind === 'queue' ? 38 : 19) * rem()
+  return props.room.w >= (kind === 'milestone' || kind === 'queue' ? 36 : 19) * rem()
 })
 </script>
 

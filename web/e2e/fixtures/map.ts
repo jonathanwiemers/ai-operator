@@ -80,9 +80,20 @@ export const map: MapSnapshot = {
   problems: [],
 }
 
-// busyMap is a milestone in the middle of its work: merged issues, one with an
-// agent, its merge request and pipeline, three that wait, one of them for its
-// owner, and a release that is out, one that is next and one for later.
+// mapBeside is map with an agent, a merge request and a pipeline that no issue at work
+// takes in: the agent still works on #280, which is merged, and the other two belong to
+// #283, which waits.
+const beside = (id: string) => id.replace(agentCard.id, `${m14}/i280/agent`).replace(`${m14}/i281/mr91`, `${m14}/i283/mr91`)
+export const besideCard: MapCard = { ...agentCard, id: beside(agentCard.id), iid: 280, title: 'Save the provider with the order' }
+export const mapBeside: MapSnapshot = {
+  ...map,
+  cards: map.cards.map((c) => (c.id === agentCard.id ? besideCard : { ...c, id: beside(c.id) })),
+  links: map.links.map((l) => ({ ...l, from: beside(l.from), to: l.from === agentCard.id ? `${m14}/i280` : l.kind === 'belongs' ? `${m14}/i283` : beside(l.to) })),
+}
+
+// busyMap is a milestone in the middle of its work: merged issues, one at work with an
+// agent, its merge request and pipeline, one that waits for its owner, two that come
+// after the first, and a release that is out, one that is next and one for later.
 export function busyMap(merged: number): MapSnapshot {
   const titles = ['Keep the columns of a table', 'Load older rows while you scroll', 'Name every button for a screen reader', 'Say why a payment failed', 'Remember the last filter']
   const running = `${m14}/i1364`
@@ -95,7 +106,7 @@ export function busyMap(merged: number): MapSnapshot {
       ...Array.from({ length: merged }, (_, i) =>
         card(1300 + i, titles[i % titles.length]!, { state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 1650 + i, mergedAt: ago(4000 - i * 60) } }),
       ),
-      card(1364, 'Fly to the card a link names', { state: 'running', issueInfo: { state: 'active', stage: 'working', task: refunds.name } }),
+      card(1364, 'Fly to the card a link names', { state: 'running', issueInfo: { state: 'active', stage: 'working', task: refunds.name, work: { state: 'working', run: { state: 'working', task: refunds.name, issueIID: 1364, since: ago(38), progressAt: ago(1), step: 'Runs the browser checks' } } } }),
       card(1365, 'Which currency do refunds use?', { state: 'failed', needs: [{ ...inbox.items[0]!, issueIID: 1365, title: 'Refund in the order currency or in euros?', key: 'q' }], issueInfo: { state: 'active', stage: 'needs-input', task: refunds.name } }),
       card(1366, 'Swipe between the tabs of a milestone', { issueInfo: { state: 'pending', waitsFor: [1364] } }),
       card(1367, 'Explain the new gestures in the guide', { issueInfo: { state: 'pending', waitsFor: [1366] } }),
@@ -122,11 +133,25 @@ export function busyMap(merged: number): MapSnapshot {
   }
 }
 
+// besideMap is busyMap with what stands beside a milestone: an agent that works on the
+// milestone itself, and a merge request with its pipeline of #1366, which is not at work.
+export const besideAgent = 'team-a/shop/t/shop-m14-pilot'
+export const besideMerge = `${m14}/i1366/mr1721`
+export function besideMap(merged: number): MapSnapshot {
+  const { cards, links } = busyMap(merged)
+  const own = `${m14}/i1364`
+  const id = (was: string) => (was === `${own}/agent` ? besideAgent : was.replace(`${own}/mr1721`, besideMerge))
+  return {
+    cards: cards.map((c): MapCard => (c.kind === 'agent' ? { ...c, id: id(c.id), iid: undefined, title: 'Look after the milestone', agentInfo: { role: 'pilot', task: 'shop-m14-pilot', since: ago(4), step: 'Reads the last run' } } : { ...c, id: id(c.id) })),
+    links: links.map((l) => ({ ...l, from: id(l.from), to: l.from === `${own}/agent` ? m14 : l.kind === 'belongs' ? `${m14}/i1366` : id(l.to) })),
+    problems: [],
+  }
+}
+
 // quietMap is a common shape: a project whose milestone is not planned yet, one
 // with a milestone of eight issues and six releases and two more to come, and
 // twelve that rest, two of which need their owner.
-export function quietMap(): MapSnapshot {
-  const busy = busyMap(5)
+export function quietMap(busy = busyMap(5)): MapSnapshot {
   const other = { namespace: 'team-a', project: 'warehouse' }
   const names = ['accounting', 'billing-worker', 'charts', 'customer-portal', 'design-system', 'identity', 'mail-templates', 'newsletter', 'platform-tooling', 'search-index', 'status-page', 'web']
   const drop = ['i1365', 'r1', 'r2', 'r3'].map((id) => `${m14}/${id}`)
@@ -158,11 +183,12 @@ export function quietMap(): MapSnapshot {
 // and the third merged: two come after the first, one of them also after the
 // third, and both before the fifth. A release after each but the last. What needs
 // the owner has the title of its issue, as the server sends it. Twelve projects
-// with long names rest, two of which need their owner.
-export function pausedMap(): MapSnapshot {
+// with long names rest, two of which need their owner. asked: without it the two do not
+// need their owner and are not at work, so they are tiles with a merge request beside.
+export function pausedMap(asked = true): MapSnapshot {
   const names = ['platform-common-helm-chart', 'nora-lakeside-landingpage', 'accounting', 'billing-worker', 'design-system-tokens', 'identity', 'infra-cluster-bootstrap', 'mail-templates', 'newsletter', 'search-index', 'status-page', 'warehouse-label-printer']
   const done = (iid: number, title: string, n: number) => issue(iid, title, { state: 'done', issueInfo: { state: 'merged', mergeRequestIID: n, mergedAt: ago(1800 - n / 2), position: iid - 1400 } })
-  const asks = (iid: number, title: string, reason: string) => issue(iid, title, { state: 'needsYou', needs: [{ ...inbox.items[0]!, kind: 'problem' as const, issueIID: iid, title, reason, key: `p-${iid}` }], issueInfo: { state: 'active', stage: 'needs-input', position: iid - 1400 } })
+  const asks = (iid: number, title: string, reason: string) => !asked ? issue(iid, title, { issueInfo: { state: 'planned', position: iid - 1400 } }) : issue(iid, title, { state: 'needsYou', needs: [{ ...inbox.items[0]!, kind: 'problem' as const, issueIID: iid, title, reason, key: `p-${iid}` }], issueInfo: { state: 'active', stage: 'needs-input', position: iid - 1400 } })
   const issues = [
     done(1401, 'Parcel store: one address per parcel, old ones moved over and checked', 1801),
     asks(1402, 'No label without a weight: the scale is read first, then the printer', 'The run pushed no commits to the merge request'),
@@ -204,7 +230,7 @@ export const mapStream = `retry: 3600000\n\nevent: map\ndata: ${JSON.stringify(m
 export function crowd(n: number, busy = busyMap(7)): MapSnapshot {
   const drop = ['i1365', 'i1366', 'i1367', 'r3'].map((id) => `${m14}/${id}`)
   const merged = busy.cards.find((c) => c.id === m14)!.milestoneInfo!.merged
-  const cards = busy.cards.filter((c) => !drop.includes(c.id)).map((c): MapCard => (c.id === m14 ? { ...c, milestoneInfo: { state: 'running', merged, total: merged + 1 } } : c))
+  const cards = busy.cards.filter((c) => !drop.some((id) => `${c.id}/`.startsWith(`${id}/`))).map((c): MapCard => (c.id === m14 ? { ...c, milestoneInfo: { state: 'running', merged, total: merged + 1 } } : c))
   const has = new Set(cards.map((c) => c.id))
   const links = busy.links.filter((l) => has.has(l.from) && has.has(l.to))
   const running = cards.filter((c) => c.id === 'team-a/shop' || c.id === m14 || c.parent === m14)

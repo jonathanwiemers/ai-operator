@@ -47,6 +47,8 @@ test('the release of an issue: the one that has it, else the next one behind it'
   const all = [late, { id: 4, state: 'Dropped', afterIssue: 2 }, soon, out]
   assert.deepEqual(order.map((iid) => releaseOf(iid, all, order, () => undefined)?.id), [1, 2, 2, 3])
   assert.equal(releaseOf(1, [], order, () => undefined), undefined)
+  // One failed, and a later one has the issue: that is where its version is.
+  assert.equal(releaseOf(1, [{ id: 8, state: 'Failed', issues: [1], afterIssue: 1 }, out], order, () => undefined)?.id, 1)
 })
 
 test('a release that was out before its turn has only what was merged before it', () => {

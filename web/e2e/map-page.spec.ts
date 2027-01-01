@@ -9,7 +9,7 @@ import { ago } from './fixtures/clock'
 import { agentCard, map } from './fixtures/map'
 import { answers, milestone14, response282, task282 } from './fixtures/mapPages'
 import { journeyAt } from './journey'
-import { card, change, covers, open, still } from './live-map'
+import { at, bring, card, change, covers, open, pincher, still, turn } from './live-map'
 
 const m14 = 'team-a/shop/m14'
 const i = (iid: number) => `${m14}/i${iid}`
@@ -40,7 +40,8 @@ const closed = async (page: Page, id: string) => {
   await expect(over(page)).toHaveCount(0)
   await expect.poll(() => new URL(page.url()).search).toBe(`?at=${id}`)
 }
-const step = (page: Page, key: string) => page.locator(`[data-map-step="${key}"]`)
+// The large card behind the page has the same steps.
+const step = (page: Page, key: string) => over(page).locator(`[data-map-step="${key}"]`)
 const link = (page: Page, id: string) => card(page, id).locator('[data-map-link]')
 // #282 waits for its pipelines, with their jobs.
 const issueInCI = (pipelines: MapCard['pipelines']): MapCard => ({ ...map.cards.find((c) => c.id === i(282))!, pipelines, issueInfo: { state: 'active', stage: 'ci', task: task282.name, mergeRequestIID: 92, work: { state: 'waiting', wait: { kind: 'ci', since: ago(4) } } } })
@@ -209,28 +210,21 @@ test('the wheel opens the page only with a new push at the end of the zoom, and 
   await start(page, baseURL, `/map?at=${m14}`)
   await covers(page, m14)
   await still(page, m14)
-  const turn = (by: number, n: number, ctrlKey = false) =>
-    page.evaluate(async ({ by, n, ctrlKey, x, y }) => {
-      for (let k = 0; k < n; k++) {
-        document.elementFromPoint(x, y)!.dispatchEvent(new WheelEvent('wheel', { deltaY: by, ctrlKey, clientX: x, clientY: y, bubbles: true, cancelable: true }))
-        await new Promise((r) => setTimeout(r, 16))
-      }
-    }, { by, n, ctrlKey, ...where })
   const where = await middle(page, i(282))
   // One long push ends at the card.
-  await turn(-120, 60)
+  await turn(page, where, -120, 60)
   await covers(page, i(282))
   await expect(over(page)).toHaveCount(0)
   await still(page, i(282))
   // Only after a pause a push is a new one.
   await page.waitForTimeout(250)
-  await turn(-120, 1)
+  await turn(page, where, -120, 1)
   await shows(page, i(282))
   // The rest of that push, and turning on, scroll or do nothing.
-  await turn(-120, 5)
+  await turn(page, where, -120, 5)
   await shows(page, i(282))
   await page.waitForTimeout(300)
-  await turn(20, 30, true)
+  await turn(page, where, 20, 30, true)
   await closed(page, i(282))
   await covers(page, i(282))
 })
@@ -254,26 +248,20 @@ test('the keyboard: + and Enter open the page, a key held down does not', async 
   await expect(over(page)).toHaveCount(0)
 })
 
-// pincher is two fingers at a point, from a distance to another.
-async function pincher(page: Page) {
-  const cdp = await page.context().newCDPSession(page)
-  return async (from: number, to: number, y: number, x = 195) => {
-    const points = (d: number) => [{ x: x - d, y, id: 0 }, { x: x + d, y, id: 1 }]
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) })
-    for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(from + ((to - from) * k) / 8) })
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  }
-}
-test('two fingers over an issue go on from its milestone to the issue', async ({ page, baseURL }) => {
-  await start(page, baseURL, `/map?at=${m14}`, { width: 390, height: 844 })
-  await still(page, m14)
-  const b = (await card(page, i(282)).boundingBox())!
-  const pinch = await pincher(page)
-  await pinch(30, 90, b.y + b.height / 2, b.x + b.width / 2)
-  const after = (await still(page, i(282)))!
-  expect(after.width).toBeGreaterThan(b.width * 1.5)
-  await expect(over(page)).toHaveCount(0)
-})
+// One that waits grows on the way. One at work is nearly as wide as the window already.
+for (const [iid, grows] of [[284, 1.5], [282, 1]] as const)
+  test(`two fingers over an issue go on from its milestone to the issue, #${iid}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${m14}`, { width: 390, height: 844 })
+    await still(page, m14)
+    await bring(page, i(iid))
+    const b = (await card(page, i(iid)).boundingBox())!
+    const pinch = await pincher(page)
+    await pinch(30, 90, b.y + b.height / 2, b.x + b.width / 2)
+    await expect.poll(() => at(page)).toBe(i(iid))
+    const after = (await still(page, i(iid)))!
+    expect(after.width).toBeGreaterThan(b.width * grows)
+    await expect(over(page)).toHaveCount(0)
+  })
 test('two fingers open the page of the card in view, and close it', async ({ page, baseURL }) => {
   await start(page, baseURL, `/map?at=${i(282)}`, { width: 390, height: 844 })
   const b = (await still(page, i(282)))!
@@ -376,8 +364,8 @@ test('without motion a double click goes to a card and not on into its page', as
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await start(page, baseURL, `/map?at=${m14}`)
   await still(page, m14)
-  const at = await middle(page, i(282))
-  await page.mouse.dblclick(at.x, at.y, { delay: 40 })
+  const where = await middle(page, i(282))
+  await page.mouse.dblclick(where.x, where.y, { delay: 40 })
   await covers(page, i(282))
   await expect(over(page)).toHaveCount(0)
 })

@@ -6,14 +6,14 @@ import { expect, test, type Locator, type Page, type Route as Request } from '@p
 import type { GitLabStatusView, InboxItem, MapCard, MapSnapshot, MilestoneView, TaskResponse } from '../src/generated/views'
 import { a11yViolations, fadedIn, innerScrollers, toneOf, widths } from './desk'
 import { ago } from './fixtures/clock'
-import { agentCard, busyMap, map } from './fixtures/map'
+import { agentCard, besideCard, busyMap, map, mapBeside } from './fixtures/map'
 import { loosePilot } from './fixtures/loose'
 import { createdPlan } from './fixtures/plans'
 import { inbox } from './fixtures/rail'
 import { paymentsMilestone } from './fixtures/stream'
 import { gitlabStatus, refundsResponse, refundsThread } from './fixtures/task'
 import { journeyAt } from './journey'
-import { at, card, change, covers, live, open, still } from './live-map'
+import { at, bring, card, change, covers, live, open, still } from './live-map'
 
 const m14 = 'team-a/shop/m14'
 const id = (iid: number) => `${m14}/i${iid}`
@@ -34,13 +34,13 @@ const question: InboxItem = { ...inbox.items[0]!, reason: 'needsInput' }
 const item = (over: Partial<InboxItem>): InboxItem => ({ key: `k-${over.kind}-${over.issueIID ?? over.proposalID ?? 0}`, namespace: 'team-a', project: 'shop', milestoneIID: 14, title: 'Payment providers', kind: 'prompt', ...over }) as InboxItem
 const queue: MapCard = { ...map.cards[1]!, id: 'team-a/shop/queue', kind: 'queue', milestoneIID: 0, iid: 0, title: 'Loose issues', milestoneInfo: undefined, needs: [item({ kind: 'problem', queue: true, issueIID: 421, milestoneIID: 0 })] }
 
-function snapshot(needs: Record<string, InboxItem[]> = { [id(281)]: [question] }, more: MapCard[] = []): MapSnapshot {
-  const cards = map.cards.map((c) => {
+function snapshot(needs: Record<string, InboxItem[]> = { [id(281)]: [question] }, more: MapCard[] = [], base = map): MapSnapshot {
+  const cards = base.cards.map((c) => {
     if (c.id === agent.id) return agent
     const own = { ...c, needs: needs[c.id] }
     return c.iid === 282 && own.issueInfo ? { ...own, issueInfo: { ...own.issueInfo, task: task282 } } : own
   })
-  return { ...map, cards: [...cards, ...more] }
+  return { ...base, cards: [...cards, ...more] }
 }
 
 type Answers = Record<string, unknown>
@@ -197,6 +197,41 @@ for (const size of widths) {
     expect(bodies(s)).toEqual(['#282: Use the retry helper'])
   })
 
+  test(`a text stays when the issue it is about is merged@${size.width}`, async ({ page, baseURL }) => {
+    await start(page, baseURL, `/map?at=${id(282)}`, size, server())
+    await expect(card(page, id(282)).locator('[data-form="work"]')).toBeVisible()
+    await press(page, 't')
+    await box(page).fill('Use the retry helper')
+    // The run ends and its large card becomes a line of the milestone.
+    const merged: MapCard = { ...map.cards.find((c) => c.id === id(282))!, state: 'done', issueInfo: { state: 'merged', mergeRequestIID: 92, mergedAt: ago(0), task: task282 } }
+    await change(page, { cards: [merged], gone: [agent.id], goneLinks: [{ from: agent.id, to: id(282), kind: 'on' }] })
+    await expect(panel(page).locator('[data-map-ended]')).toContainText('The run on #282 has ended')
+    await shows(page, id(282))
+    await expect(box(page)).toHaveValue('Use the retry helper')
+    await press(page, 'Escape')
+    await expect(panel(page)).toHaveCount(0)
+    await press(page, 't')
+    await expect(box(page)).toHaveValue('Use the retry helper')
+    await expect(send(page)).toBeDisabled()
+  })
+
+  test(`an address of an agent, a merge request or a pipeline has the readers of its issue and its agent@${size.width}`, async ({ page, baseURL }) => {
+    const merge: MapCard = { ...map.cards.find((c) => c.kind === 'mergeRequest')!, id: `${id(282)}/mr92`, iid: 92, title: 'Show every payment in one list' }
+    const pipeline: MapCard = { ...map.cards.find((c) => c.kind === 'pipeline')!, id: `${merge.id}/p7002`, iid: 7002 }
+    const snap = snapshot({}, [merge, pipeline])
+    const links: MapSnapshot['links'] = [...snap.links, { from: merge.id, to: id(282), kind: 'belongs' }, { from: pipeline.id, to: merge.id, kind: 'on' }]
+    await start(page, baseURL, '/map', size, server(), { ...snap, links })
+    for (const from of [agent.id, merge.id, pipeline.id]) {
+      await page.goto(`/map?at=${from}`)
+      await expect.poll(() => at(page), from).toBe(id(282))
+      await still(page, id(282))
+      await press(page, 't')
+      await shows(page, id(282))
+      await to(page).getByRole('combobox').click()
+      await expect(page.getByRole('option'), from).toHaveText(['Agent of #282', 'Pilot of %14'])
+    }
+  })
+
   test(`GitLab not connected: Connect comes back to the card with the text@${size.width}`, async ({ page, baseURL }) => {
     const s = server({ '/gitlab': { enabled: true, connected: false, login: '/gitlab/login' } satisfies GitLabStatusView })
     await start(page, baseURL, `/map?at=${id(282)}`, size, s)
@@ -293,7 +328,13 @@ test('Enter on a card that needs you opens the panel, zooming to it does not', a
     await page.waitForTimeout(80)
   }
   await expect.poll(() => at(page)).toBe(id(281))
+  await still(page, id(281))
   await expect(panel(page)).toHaveCount(0)
+  // Once it is as large as it gets, Enter goes on into its page. So this starts from its
+  // milestone.
+  await press(page, 'Escape')
+  await expect.poll(() => at(page)).toBe(m14)
+  await still(page, m14)
   await link.focus()
   await press(page, 'Enter')
   await shows(page, id(281))
@@ -321,22 +362,24 @@ test('a click on a card that needs you opens the panel beside it', async ({ page
   await shows(page, '')
 })
 
-// A tile opens the panel as a card does: an issue and a release in the milestone,
-// a project among the small ones, and what the bar leads to.
+// What is small opens the panel as a card in view does: an issue at work and a release
+// in the milestone, a project among the small ones, and what the bar leads to.
 const tiles = snapshot({ [id(281)]: [question], [`${m14}/r1`]: [item({ kind: 'problem', issueIID: 282, key: 'k-release' })], 'team-a/docs': [item({ kind: 'problem', project: 'docs', key: 'k-docs' })] })
 for (const size of widths)
-  test(`a tile of an issue, a release and a project opens the panel, and the card stays in view beside it@${size.width}`, async ({ page, baseURL }) => {
+  test(`an issue at work, a release and a project opens the panel from afar, and the card stays in view beside it@${size.width}`, async ({ page, baseURL }) => {
     await start(page, baseURL, `/map?at=${m14}`, size, server(), tiles)
     for (const [cardID, from] of [[id(281), m14], [`${m14}/r1`, m14], ['team-a/docs', ''], ['next', '']] as const) {
       await page.goto(from ? `/map?at=${from}` : '/map')
       if (cardID === 'next') await page.getByRole('button', { name: '3 need you' }).click()
       else {
         await still(page, cardID)
+        if (from && size.width < 760) await bring(page, cardID)
         const tile = card(page, cardID).locator('article')
-        expect(['tile', 'tag', 'mark', 'project']).toContain(await tile.getAttribute('data-form'))
+        expect(['work', 'tag', 'mark', 'project']).toContain(await tile.getAttribute('data-form'))
         const b = (await card(page, cardID).locator('[data-map-link]').boundingBox())!
         expect(Math.min(b.width, b.height), cardID).toBeGreaterThanOrEqual(24)
-        await card(page, cardID).locator('[data-map-link]').click()
+        // In its header: a large card has a button of its own further down.
+        await card(page, cardID).locator('[data-map-link]').click({ position: { x: 12, y: Math.min(b.height / 2, 14) } })
         await shows(page, cardID)
       }
       await expect(panel(page)).toBeVisible()
@@ -362,20 +405,22 @@ for (const size of widths)
 
 // Every kind of card that can need its owner or has Talk in it, and the widths
 // at which there is room for the button. Without a button for what needs the
-// owner, a click on the card itself opens the panel; Talk is always in the bar.
+// owner, a click on the card itself opens the panel; Talk is always in the bar. The
+// agent and the merge request are of issues that are not at work, else they have no card.
 const everywhere = [375, 768, 1280]
-const asking = snapshot({ [id(281)]: [question], [m14]: [item({ kind: 'proposal', proposalID: 7 })], [`${id(281)}/mr91`]: [item({ kind: 'problem', issueIID: 281 })], 'team-a/shop': [item({ kind: 'problem' })], 'team-a/shop/plan-loyalty': [item({ kind: 'plan', plan: 'loyalty' } as Partial<InboxItem>)] }, [queue])
+const asking = snapshot({ [id(281)]: [question], [m14]: [item({ kind: 'proposal', proposalID: 7 })], [`${id(283)}/mr91`]: [item({ kind: 'problem', issueIID: 283 })], 'team-a/shop': [item({ kind: 'problem' })], 'team-a/shop/plan-loyalty': [item({ kind: 'plan', plan: 'loyalty' } as Partial<InboxItem>)] }, [queue], mapBeside)
 const inCards = [
   { what: 'a milestone', cardID: m14, needs: [768, 1280], talk: [1280] },
   { what: 'the loose issues', cardID: queue.id, needs: everywhere, talk: [1280] },
-  { what: 'an issue', cardID: id(281), needs: everywhere, talk: everywhere },
-  { what: 'a merge request', cardID: `${id(281)}/mr91`, needs: everywhere, talk: everywhere },
+  { what: 'an issue that needs its owner', cardID: id(281), needs: everywhere, talk: [768, 1280] },
+  { what: 'a merge request', cardID: `${id(283)}/mr91`, needs: everywhere, talk: everywhere },
   { what: 'a plan', cardID: 'team-a/shop/plan-loyalty', needs: everywhere, talk: everywhere },
   { what: 'a project', cardID: 'team-a/shop', needs: everywhere, talk: [] },
-  { what: 'an issue in work', cardID: id(282), needs: null, talk: everywhere },
+  { what: 'an issue at work', cardID: id(282), needs: null, talk: [768, 1280] },
+  { what: 'an issue that waits', cardID: id(283), needs: null, talk: everywhere },
   { what: 'a merged issue', cardID: id(280), needs: null, talk: everywhere },
   { what: 'a release', cardID: `${m14}/r1`, needs: null, talk: everywhere },
-  { what: 'an agent', cardID: agent.id, needs: null, talk: everywhere },
+  { what: 'an agent', cardID: besideCard.id, needs: null, talk: everywhere },
 ]
 for (const touch of [false, true])
   test.describe(touch ? 'by touch' : 'by mouse', () => {
@@ -548,11 +593,11 @@ test('the camera keeps still while one writes, also when the card goes away', as
   await press(page, 't')
   await box(page).fill('Half a thought')
   await covers(page, id(283))
-  const before = await still(page, agent.id)
+  const before = await still(page, id(282))
   await change(page, { gone: [id(283)] })
   await expect(panel(page).locator('[data-map-gone]')).toBeVisible()
   await page.waitForTimeout(300)
-  expect(await card(page, agent.id).boundingBox()).toEqual(before)
+  expect(await card(page, id(282)).boundingBox()).toEqual(before)
   await shows(page, id(283))
 })
 
@@ -1385,24 +1430,29 @@ const three = [
   item({ kind: 'proposal', proposalID: 7, key: 'k-p', title: 'Say what a refund does', at: ago(60) }),
   item({ kind: 'problem', issueIID: 284, hold: true, key: 'k-h', title: '#284 is held', at: ago(30) }),
 ]
-for (const { on, ...size } of [
-  { ...desktop, on: m14 },
-  { width: 375, height: 812, on: id(281) },
-])
+const blocks = { 'k-h': 'issue-284', 'k-q': 'question-shop-281-implement-p-281-1' }
+// A large card has fewer buttons, on a phone one, and says how many things wait.
+for (const { on, what, opens, ...size } of [
+  { ...desktop, on: m14, what: 'a milestone', opens: ['k-h', 'k-q'] },
+  { ...desktop, on: id(281), what: 'an issue', opens: ['k-q'] },
+  { width: 375, height: 812, on: 'team-a/shop/plan-loyalty', what: 'a plan', opens: ['k-h', 'k-q'] },
+  { width: 375, height: 812, on: id(281), what: 'an issue', opens: ['k-q'] },
+] as const)
   for (const keys of [false, true])
-    test(`each button of a card opens the panel at its own need${keys ? ', with the keyboard' : ''}@${size.width}`, async ({ page, baseURL }) => {
+    test(`each button of ${what} opens the panel at its own need${keys ? ', with the keyboard' : ''}@${size.width}`, async ({ page, baseURL }) => {
       await start(page, baseURL, `/map?at=${on}`, size, server(), snapshot({ [on]: three }))
       await still(page, on)
-      for (const [key, need] of [
-        ['k-h', 'issue-284'],
-        ['k-q', 'question-shop-281-implement-p-281-1'],
-      ] as const) {
+      if (on === id(281)) {
+        await expect(card(page, on).locator('[data-map-need-button]')).toHaveCount(size.width < 760 ? 1 : 2)
+        await expect(card(page, on)).toContainText('3 things wait for you')
+      }
+      for (const key of opens) {
         const button = card(page, on).locator(`[data-map-need-button="${key}"]`)
         if (keys) {
           await button.focus()
           await press(page, 'Enter')
         } else await button.click()
-        const block = panel(page).locator(`[data-map-need="${need}"]`)
+        const block = panel(page).locator(`[data-map-need="${blocks[key]}"]`)
         await expect(block).toBeVisible()
         const inView = (e: Element) => {
           const b = e.getBoundingClientRect()
@@ -1416,14 +1466,16 @@ for (const { on, ...size } of [
       }
     })
 
-// What a card says, its panel and the list say too.
-const kinds = ['team-a/shop', m14, 'team-a/shop/m15', id(281), id(282), id(283), id(284), `${m14}/r1`, `${m14}/i281/mr91`, `${m14}/i281/mr91/p7001`, 'team-a/shop/plan-loyalty', agent.id, queue.id]
+// What a card says, its panel and the list say too. The agent, the merge request and its
+// pipeline are of a merged issue: one at work takes them in, and has no row for them.
+const kinds = ['team-a/shop', m14, 'team-a/shop/m15', id(281), id(282), id(283), id(284), `${m14}/r1`, `${id(283)}/mr91`, `${id(283)}/mr91/p7001`, 'team-a/shop/plan-loyalty', besideCard.id, queue.id]
+const ofMerged = { ...mapBeside, links: mapBeside.links.map((l) => (l.kind === 'belongs' ? { ...l, to: id(280) } : l)) }
 for (const [what, needy] of [
   ['needs you', true],
   ['needs nobody', false],
 ] as const)
   test(`a card that ${what} has one word and one colour, in the panel and the list too`, async ({ page, baseURL }) => {
-    const snap = snapshot({}, [queue])
+    const snap = snapshot({}, [queue], ofMerged)
     const cards = snap.cards.map((c) => ({ ...c, needs: needy ? [item({ kind: 'plan', key: `k-${c.id}` })] : undefined }))
     await start(page, baseURL, '/map?view=list', desktop, server(), { ...snap, cards })
     const tones = Object.fromEntries(await Promise.all(['warning', 'progress', 'success', 'danger'].map(async (t) => [await toneOf(page, t), t])))
@@ -1446,12 +1498,16 @@ for (const [what, needy] of [
       await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate', { state: {} })))
       await shows(page, c)
       await expect.poll(() => said(panel(page).locator('[data-map-panel-word]')), c).toBe(list[c])
-      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}(, After #\\d+)?$`))
+      // A large card says after its word what happens now. The camera may still be on its
+      // way there.
+      const large = needy ? /\/i28[1-4]$/.test(c) : c === id(282)
+      await expect(card(page, c).locator('[data-map-work-head]'), c).toHaveCount(large ? 1 : 0)
+      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}${large ? ', .+' : '(, After #\\d+)?'}$`))
       // A small card has only the sign; on a tile its word has the colour one
-      // reads there, and the state is the fill.
+      // reads there, and the state is the fill. So it is in the header of a large card.
       const [says] = list[c]!.split(', ')
       const word = card(page, c).locator('article').getByText(says!, { exact: true }).first()
-      const solid = await card(page, c).locator('article').evaluate((e) => (!e.classList.contains('bg-(--fill)') ? '' : e.classList.contains('[--fill:var(--accent-2)]') ? 'warning' : e.classList.contains('[--fill:var(--map-run)]') ? 'progress' : ''))
+      const solid = await card(page, c).locator('article').evaluate((e) => (!e.classList.contains('bg-(--fill)') && !e.querySelector('[data-map-work-head]') ? '' : e.classList.contains('[--fill:var(--accent-2)]') ? 'warning' : e.classList.contains('[--fill:var(--map-run)]') ? 'progress' : ''))
       if (await word.count()) expect(solid ? `${says}, ${solid}` : await said(word), `the card ${c}`).toBe(list[c])
     }
   })

@@ -1,5 +1,5 @@
-// Helpers of the live map's checks (map.spec.ts, map-look.spec.ts,
-// map-panel.spec.ts). The stream is a fake EventSource, so a check can send a
+// Helpers of the live map's checks (map.spec.ts, map-look.spec.ts, map-page.spec.ts,
+// map-panel.spec.ts, map-work.spec.ts). The stream is a fake EventSource, so a check can send a
 // change.
 import { expect, type Page } from '@playwright/test'
 import type { MapChange, MapSnapshot } from '../src/generated/views'
@@ -90,6 +90,23 @@ export const covers = (page: Page, id: string) =>
     })
     .toBe(true)
 
+// bring drags the map until a card stands above the bar at the bottom of a phone, as a
+// thumb does: a milestone is higher there than the window. The drag starts beside the
+// cards.
+export async function bring(page: Page, id: string) {
+  const all = (await page.locator('[data-map-canvas]').boundingBox())!
+  for (let n = 0; n < 8; n++) {
+    const b = (await still(page, id))!
+    const by = Math.round(all.y + all.height * 0.4 - b.y - b.height / 2)
+    if (Math.abs(by) < 9) return
+    const [from, most] = [all.y + all.height * (by < 0 ? 0.7 : 0.2), all.height * 0.5]
+    await page.mouse.move(all.x + 5, from)
+    await page.mouse.down()
+    await page.mouse.move(all.x + 5, from + Math.max(-most, Math.min(most, by)), { steps: 8 })
+    await page.mouse.up()
+  }
+}
+
 // zoomOut turns the wheel over a card until it is at most this wide, or as small
 // as it gets.
 export async function zoomOut(page: Page, id: string, width: number) {
@@ -103,6 +120,26 @@ export async function zoomOut(page: Page, id: string, width: number) {
     }
   }, { id, width })
   await still(page, id)
+}
+
+// turn turns the wheel so often at a point, as one push.
+export const turn = (page: Page, where: { x: number; y: number }, by: number, n: number, ctrlKey = false) =>
+  page.evaluate(async ({ by, n, ctrlKey, x, y }) => {
+    for (let k = 0; k < n; k++) {
+      document.elementFromPoint(x, y)!.dispatchEvent(new WheelEvent('wheel', { deltaY: by, ctrlKey, clientX: x, clientY: y, bubbles: true, cancelable: true }))
+      await new Promise((r) => setTimeout(r, 16))
+    }
+  }, { by, n, ctrlKey, ...where })
+
+// pincher is two fingers at a point, from a distance to another.
+export async function pincher(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  return async (from: number, to: number, y: number, x = 195) => {
+    const points = (d: number) => [{ x: x - d, y, id: 0 }, { x: x + d, y, id: 1 }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) })
+    for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(from + ((to - from) * k) / 8) })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
 }
 
 // still is a card's place once the camera has stopped.

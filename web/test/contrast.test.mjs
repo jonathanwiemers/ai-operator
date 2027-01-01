@@ -154,7 +154,11 @@ for (const [mode, vars] of Object.entries(modes)) {
         const r = contrast(color(vars, t), color(vars, on))
         assert.ok(r >= 4.5, `${mark}, ${t} on ${on}: ${r.toFixed(2)}:1`)
       }
-      if (edge !== '--border-strong') assert.ok(contrast(color(vars, edge), color(vars, paper)) >= 3, `${mark}, ${edge} on ${paper}`)
+      // The rings of the steps on a large card (MapSteps.vue): behind it, to come, at it.
+      for (const s of ['--tone-success-fg', '--map-rest', ...(edge === '--border-strong' ? [] : [edge])]) {
+        const r = contrast(color(vars, s), color(vars, paper))
+        assert.ok(r >= 3, `${mark}, ${s} on ${paper}: ${r.toFixed(2)}:1`)
+      }
     }
   })
 

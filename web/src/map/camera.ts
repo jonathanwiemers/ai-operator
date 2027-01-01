@@ -96,6 +96,38 @@ export const rowReads = (b: Pick<Box, 'w' | 'h'>, s: number, line: number) => b.
 // takes the whole window.
 export const readingWidth = 640
 
+// workWidth is that of a large card, which has a second column then. One that is wider
+// in its milestone stays so: one goes on to it and never back out.
+export const workWidth = 860
+
+// onwardTo is where a new push of the wheel leads when what it is on gets no larger:
+// from the whole map or another card to the milestone around a card, from there to the
+// card itself. s is the scale now, at the one of the card, or of its milestone. null: the
+// push zooms as always.
+export function onwardTo(card: { id: string; inside: string | null }, looking: string | null, s: number, at: (id: string) => number): string | null {
+  const id = card.inside && looking !== card.inside && looking !== card.id ? card.inside : card.id
+  return id !== looking && s > at(id) * 0.97 && s < at(id) * 1.1 ? id : null
+}
+
+// counts: the window is on a card in a milestone at this scale. zoomed: one zoomed in
+// at it, and it is as large as it gets, also when its milestone is no smaller. on: the
+// window was on it, which lasts while it gets smaller, but not where its milestone is
+// about as large.
+export function counts(s: number, card: number, around: number, { zoomed, on }: { zoomed: boolean; on: boolean }): boolean {
+  if (on) return s > card * (card < around * 1.1 ? 0.93 : 0.6)
+  return s > card * 0.6 && (s > around * 1.1 || (zoomed && s > card * 0.97))
+}
+
+// A large card has to be this wide and high to say what it is (workShows): in lines of
+// the map's text, with large text no more than these pixels.
+const large = { w: 12.5, h: 4.7, most: { w: 205, h: 80 } }
+const largeAt = (line: number) => ({ w: Math.min(large.most.w, line * large.w), h: Math.min(large.most.h, line * large.h) })
+export const largeReads = (b: Pick<Box, 'w' | 'h'>, s: number, line: number) => b.w * s >= largeAt(line).w && b.h * s >= largeAt(line).h
+// leastOf is how high a card may be taken for in fitSheet, which makes that a target:
+// a large one has to be readable then.
+export const leastOf = (b: Pick<Box, 'w' | 'h'>, isLarge: boolean, line: number) =>
+  isLarge ? Math.min((b.w * target) / largeAt(line).w, (b.h * target) / largeAt(line).h) : Math.min(b.w, b.h)
+
 // circleSize is how large a circle is drawn at most: its text does not grow.
 export const circleSize = { agent: 400, pipeline: 240 }
 

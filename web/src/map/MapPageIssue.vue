@@ -18,7 +18,7 @@ import MapJobs from './MapJobs.vue'
 import MapMark from './MapMark.vue'
 import MapPageLayout from './MapPageLayout.vue'
 import { pageAt, releaseOf, versionOf } from './pages'
-import { findingsOf, roundLine, roundsOf, stepsOf, type StepKey } from './steps'
+import { findingsOf, ofTask, roundLine, roundsOf, stepsOf, type StepKey } from './steps'
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
 
@@ -50,7 +50,7 @@ const mr = computed(() => {
 })
 const pipelines = computed(() => pipelinesOf(props.card, stored.value))
 const releasePipeline = computed(() => release.value && props.cards.find((c) => c.id === `${props.card.parent}/r${release.value!.id}`)?.pipelines?.[0])
-const steps = computed(() => stepsOf({ card: props.card, task: stored.value, jobs: jobsTogether(pipelines.value), releaseJobs: releasePipeline.value?.jobs, version: row.value?.version ?? versionOf(release.value), mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
+const steps = computed(() => stepsOf({ card: props.card, run: ofTask(stored.value), jobs: jobsTogether(pipelines.value), releaseJobs: releasePipeline.value?.jobs, version: row.value?.version ?? versionOf(release.value), mergeRequestIID: mr.value?.iid, release: release.value, releasesKnown: !!milestone.data.value, now: props.now }))
 // Until the facts are here, a step that is behind us does not say "Not known".
 const loading = computed(() => milestone.loading.value || (!!name.value && task.loading.value))
 

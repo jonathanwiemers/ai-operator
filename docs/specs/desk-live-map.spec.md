@@ -297,7 +297,7 @@ The chart and the cluster repository do not change.
 | 2A2a. The stored facts for the cards | [!1273](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1273) | released, 2026.12.107 |
 | L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
 | L3. [CI jobs](#l3-ci-jobs), in place of 2C | milestone "Desk: the live map shows every CI job": the operator records them ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map shows them ([!1276](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1276)) | in review |
-| L2. The large card | milestone "Desk: an issue at work is one large card on the live map" | planned |
+| L2. [The large card](#l2-the-large-card) | milestone "Desk: an issue at work is one large card on the live map" ([#1287](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1287), [!1277](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1277)) | in review |
 | L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work" | planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
@@ -834,7 +834,64 @@ Risks:
 - Far away a project shows its issues at work as rows in their colour, idle
   projects are small outlines.
 
-The details are written here before it is built, with what L1 taught.
+That was the plan. As built, with what L1 taught:
+
+**Which issues.** One that runs, is in CI, is being merged, is slow or overdue, needs its
+owner or failed, and one the autopilot has begun, between two runs too: else a card would
+shrink and grow at every limit. A first run counts from its start, also while it waits
+for a limit, the budget or a new pod. An issue that is merged and waits for its release is a
+line, and the release shows that it is built.
+
+**What it takes in.** The agent, the merge request with those of its companions, and
+their pipelines are no cards then, here, in *Find* and in the list. An address of one
+of them leads to the issue. What belongs to no such issue stays a card beside its
+milestone: the pilot, or the merge request of an issue that waits. The stream still has
+all cards, so the panel and the pages know who reads what.
+
+**What it says.** The header with number, title and state in its colour, always the same
+five steps, the sign of the one it is at with one sentence and since when, then what
+that step says. In CI the sign is the ring of the jobs. A wide card also has the goal and
+*Done when*. A step is left out only when it is known not to come. What is not known is
+left out, or says *Not known*. When it gets smaller, the parts go in a fixed order, and the
+number, the state and the step stay. It acts nowhere: its orange buttons, at most two
+and on a phone one, open the panel, and with more it says how many things wait.
+
+**The order in a milestone.** Merged issues are lines on top, more than 6 of them one line
+that unfolds. Then the large cards, one below the other, or two side by side from 1100 px
+of page width. Then the dashed tiles of those that wait, and with more than 12 of them the
+later ones as lines. An arrow leads to a waiting issue from the waiting ones right before
+it, and from a large card that alone holds it up.
+
+**Far away.** Where the large cards are too small to read, the milestone is one card and
+names up to three issues at work, those that need the owner first, and how many more. These
+rows stand on the milestone and not on the project, since the milestone is what is at work.
+
+**What stays put.** The next step of an issue moves nothing. An issue that begins or is
+merged changes the places in its milestone, but only once no card of it is in view and nobody
+writes; the cards then slide in 300 ms. This narrows decision 6: such an issue no longer keeps
+its place. The memory of places has version 4, so a map kept by an older Desk is laid
+out anew.
+
+**What moves.** Decision 20 allowed the ring of an agent and more. Built are three things
+that say that something runs: the sign of an issue at work (in CI the jobs in it), the
+running part of a milestone's bar, and the dashes into an issue that began while its
+milestone holds its places. The dots of an agent's line stand still now.
+
+**The stream.** An issue that has begun has `facts`: its runs, the last review round, its
+merge request, the CI state, its release, and while it is open its goal, three acceptance
+points and its change, each text at most 200 characters. The command stays the
+agent's and needs the `transcript` grant. The jobs are sent once, on the issue. Measured
+with 40 issues at work: 218 KiB with 12 jobs each, 324 KiB with 30 jobs each.
+
+Files: new `web/src/map/MapWork.vue`, `MapSteps.vue`, `atWork.ts`, `workCard.ts` and
+`internal/ui/map_facts.go`; `places.ts`, `order.ts`, `lines.ts`, `camera.ts`, `steps.ts`,
+`MapCanvas.vue`, `Map.vue`, `MapMilestone.vue`, `MapFind.vue`, `MapList.vue`,
+`internal/ui/map.go`; `MapNow.vue` is gone. No new right, no command and no change to the
+operator.
+
+Tests: `mapWork.test.mjs` for what is taken in, every step and state, and what goes first;
+`map.test.mjs` for places, arrows and targets; `mapReaders.test.mjs` for who reads;
+`map-work.spec.ts` in the browser.
 
 #### L3. CI jobs
 
@@ -848,10 +905,10 @@ The number of stored jobs, 30 a task, and the load of the webhook, measured with
 
 As built:
 
-- The jobs are part of the cards of a pipeline, an open issue, and a release that
-  runs or failed. The pipeline's circle is the ring, with *9 of 12* in it. A release has
-  it close up. The CI step keeps its own circle and says the count in words; the
-  large card (L2) takes the ring from here.
+- The jobs are part of the cards of an open issue, and of a release that
+  runs or failed. The browser gives them to the issue's pipelines. The pipeline's circle is the ring, with *9 of 12* in it. A release has
+  it close up. The CI step of the page keeps its own circle and says the count in
+  words; the large card (L2) has the ring as its sign in CI.
 - The page lists the jobs in the CI and the Release step, a row each with its
   state, stage, time and the link to its log, in place of a bar per job. Companions
   have a list of their own.
@@ -946,7 +1003,7 @@ corrects the address.
 
 - What needs you in a card is a button that opens the panel at that item. It was
   a link before. *Talk* stands in a card too, from 19 rem width, in a milestone
-  from 38 rem. Projects, pipelines, agents nobody can write to and a phone's
+  from 36 rem. Projects, pipelines, agents nobody can write to and a phone's
   milestones have none; the bar on top has one for every card.
 - With an open question the panel has only the box for its answer. *Write to the
   agent instead* or *Write to the pilot instead* below it opens the other one.
@@ -1221,3 +1278,10 @@ fields, and [Security](../concepts/security.md).
 - 2026-12-31: CI ran the map's checks in full and found an older fault: since the
   design system a milestone's seal took so much of its first row on a phone that a
   long title no longer fit on two lines. The seal stands below the title there now.
+- 2026-12-31: The large card is built
+  ([#1287](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1287)). Decided on the way: an
+  issue the autopilot has begun stays large between two runs; a milestone names its issues
+  at work from far away, and not the project; more than 6 merged issues are one line; the
+  dots of an agent stand still, since the sign on the card moves; two large cards stand side
+  by side from 1100 px. The browser checks were again written without a browser at hand, and
+  the picture in the guide has to be rendered again.

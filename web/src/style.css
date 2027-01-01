@@ -544,16 +544,17 @@
   }
 }
 
-/* The two lines of the live map that move (MapCanvas.vue), by one dash each. */
+/* The line of the live map that moves (MapCanvas.vue), by one dash. */
 @keyframes map-dashes {
   to {
     stroke-dashoffset: -11;
   }
 }
 
-@keyframes map-dots {
-  to {
-    stroke-dashoffset: -6.1;
+/* The part of a milestone's bar that runs (MapMilestone.vue). */
+@keyframes map-glow {
+  50% {
+    opacity: 0.55;
   }
 }
 
@@ -561,6 +562,19 @@
 @keyframes map-breathe {
   50% {
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--fill) 32%, transparent);
+  }
+}
+
+/* The sign of the step an issue is at, on its large card (MapWork.vue): a ring
+   goes out from it. */
+@keyframes map-pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
   }
 }
 
