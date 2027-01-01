@@ -169,6 +169,7 @@ export function describe(c: MapCard, now: number): CardText {
       if (c.state === 'running') out.word = stateWord.working
       out.line = [a.since ? `For ${span(a.since, now)}` : '', a.step ? stepWords(a.step) : ''].filter(Boolean).join(' · ')
     }
+    if (a.noTranscript) out.line ||= 'Its work has no transcript here'
     const act = a.activity
     if (act?.thinking) fact('Now', 'Thinking')
     else if (act?.since) fact('Now', `${act.tool ? `${act.tool}, ` : 'One command, '}for ${span(act.since, now)}`)

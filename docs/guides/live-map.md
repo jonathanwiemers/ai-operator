@@ -53,9 +53,12 @@ you or failed. The card says, from the top:
   [the ring of its jobs](#the-jobs-of-a-pipeline),
 - what that step says: the last review round, the jobs, the merge request or the
   release, and what the issue changes,
+- on the card you read, the last four [lines of its agent](#read-what-an-agent-does),
+  if you may see them,
 - in a wide card, the goal and when the issue counts as done.
 
-What does not fit is left out, first what the issue is for, then what the step says.
+What does not fit is left out, first what the issue is for, then the lines of its agent,
+then what the step says.
 The number, the state and the step stay.
 An issue that needs you has an orange button with the question. When several things
 wait, the card says how many, and [the panel](#act-on-the-map) shows all of them.
@@ -261,6 +264,20 @@ You answer and write in [the panel](#act-on-the-map), which opens beside the pag
 A page has its own address: copy it to send someone there. When the card goes
 while you read, the page stays until you leave it.
 
+### Read what an agent does
+
+If you may read [transcripts](desk.md#who-sees-what), you can follow an agent while it
+works on an issue:
+
+- **On the page of the issue** its lines are in the step it is at, the newest last.
+  When not all of them show, *Show earlier lines* brings the older ones.
+- **On its large card**, once it is as large as one reads, stand the last four, one row each.
+- **In the panel** stand the last three above the text box, while that agent reads it.
+
+They start half a second after you get there. When the run ends while you read, the lines
+stay until you leave, and you read that it has ended. The planner of a plan has no
+transcript here, and its card says so. Without the right you see nothing of this.
+
 ## Act on the map
 
 The panel is where you act. On a wide window it stands on the right, and the
@@ -358,8 +375,9 @@ that there are more buttons: scroll it sideways, or press `Tab`.
 
 ## What is not on it
 
-You see only the projects you may see. The command an agent runs shows only if
-you may read [transcripts](desk.md#who-sees-what).
+You see only the projects you may see. The command an agent runs and
+[its lines](#read-what-an-agent-does) show only if you may read
+[transcripts](desk.md#who-sees-what).
 
 Finished milestones, research and costs have their own pages. The logs of CI jobs
 are on GitLab. Pipelines that belong to no

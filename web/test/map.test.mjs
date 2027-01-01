@@ -1341,3 +1341,9 @@ test('the name in a tile grows with it, and its note takes the lines still free'
   assert.equal(at(150, 45).lines, 1)
   assert.equal(at(330, 130, long, '').note, 0)
 })
+
+test('the planner says that it has no transcript only when the server says so', () => {
+  const planner = (more) => describe({ id: 'p/agent', kind: 'agent', namespace: 'team-a', project: 'shop', title: 'Plan', state: 'running', agentInfo: { role: 'planner', ...more } }, Date.now()).line
+  assert.equal(planner({ noTranscript: true }), 'Its work has no transcript here')
+  assert.equal(planner({}), '')
+})

@@ -98,6 +98,20 @@ const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
   padding: 3px 14px;
 }
 
+/* In a narrow part of the live map's page the text has the whole width, below its
+   time and its kind. */
+@container transcript (max-width: 320px) {
+  .entry {
+    flex-wrap: wrap;
+  }
+
+  .text,
+  .input,
+  .owner-turn {
+    flex-basis: 100%;
+  }
+}
+
 .entry.step {
   margin-top: 4px;
 }

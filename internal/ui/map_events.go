@@ -111,7 +111,7 @@ func (s *Server) mapOf(ctx context.Context, p Principal, lessons []InboxItem) (M
 	if err != nil {
 		return MapSnapshot{}, err
 	}
-	return buildMap(mapInput{projects: visible, tasks: tasks, plans: plans,
+	return buildMap(mapInput{projects: visible, tasks: tasks, plans: plans, noLogs: s.logs == nil,
 		inbox:      append(planInboxOf(visible, plans, p.Username), lessons...),
 		transcript: func(namespace, name string) bool { return s.authz.CanSeeTranscript(p, namespace, name) }}, time.Now()), nil
 }

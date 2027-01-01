@@ -298,7 +298,7 @@ The chart and the cluster repository do not change.
 | L1. [Pages at the end of the zoom](#l1-pages-at-the-end-of-the-zoom), with what 2A2b was to show | [!1274](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1274) | in review |
 | L3. [CI jobs](#l3-ci-jobs), in place of 2C | milestone "Desk: the live map shows every CI job": the operator records them ([#1285](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1285)), the map shows them ([!1276](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1276)) | in review |
 | L2. [The large card](#l2-the-large-card) | milestone "Desk: an issue at work is one large card on the live map" ([#1287](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1287), [!1277](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1277)) | in review |
-| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work" | planned |
+| L4. Plan on the map, live transcript, in place of 2B | milestone "Desk: plan on the live map and watch an agent work": the live transcript ([#1289](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1289), [!1278](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1278)), then plans | the transcript in review, plans planned |
 | 2D. The map is the start page | only after the owner's yes | outline |
 
 Release 1 is one merge request: the stream is no use without the page.
@@ -1060,17 +1060,21 @@ split it. A queued milestone may wait days for that, and says so.
 
 **Live transcript.**
 
-- At its closest, an agent's circle shows the last lines of its transcript,
-  as text. Its panel shows the whole one, in the panel's own scroller.
+- The page of an issue at work shows its agent's transcript in the step it is at, in
+  the page's own scroller, the newest line last. Its large card shows the last four
+  lines at full size, and the panel the last three above the text box, as text.
+- The card and the panel keep a fixed room for them, so nothing moves when a line comes.
 - It needs the `transcript` grant. Without it nothing hints at it.
-- It opens after half a second on the card and closes when you leave. Card and
+- It opens after half a second and closes when you leave. Page, card and
   panel share one stream, so the map uses one of the user's 20 streams for it.
-- The planner of a plan has no transcript in the Desk. Its circle says so.
+- When the run ends while you read, its lines stay and it says so.
+- Only the run that implements an issue has one here. The planner of a plan has no
+  transcript in the Desk. Its card says so, to who has the grant.
 
 **Server.** `AgentPlan.status.drafts[]` gets two optional fields: `previous`
 (text, title, companions, author) and `createdAt`. `PUT …/plans/{plan}/draft`
-takes `undo`. New card kinds `draft` and `requirement`. An agent's card gets the
-pod and run of its transcript, only for users who may read it. Existing plans
+takes `undo`. New card kinds `draft` and `requirement`. The card of an issue at work has
+the task, pod and run of its transcript, only for users who may read it. Existing plans
 stay as they are. They can be undone from their next change on.
 
 ### C. CI jobs as circles
@@ -1285,3 +1289,11 @@ fields, and [Security](../concepts/security.md).
   dots of an agent stand still, since the sign on the card moves; two large cards stand side
   by side from 1100 px. The browser checks were again written without a browser at hand, and
   the picture in the guide has to be rendered again.
+- 2027-01-01: The live transcript is built
+  ([#1289](https://gitlab.com/jo.wiemers/ai-operator/-/issues/1289)), as the first release of
+  L4. Decided on the way: it shows on the page, the large card and in the panel of an issue,
+  not in an agent's circle; the panel has three lines, since the whole transcript would push
+  the conversation away; the last reader's stream stays open for 250 ms, so that the page can
+  take it over from the card; a page reads as long as it is open, also with the step folded; only
+  who has the grant is told that the planner has no transcript. Nothing was narrowed. The
+  browser checks were again written without a browser at hand.

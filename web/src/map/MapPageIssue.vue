@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The page of an issue on the live map: its five steps, one below the other, the one
 // it is at open, and what it is for beside them. What is stored may lack any of it,
-// and then that row is left out.
+// and then that row is left out. Who may read the transcript of its run reads it in the
+// step it is at.
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ExtLink from '../components/ExtLink.vue'
 import Markdown from '../components/Markdown.vue'
@@ -12,6 +13,7 @@ import { companionLabel } from '../companion'
 import { costChip, relTime, safeURL } from '../format'
 import type { MapCard, MapLink } from '../generated/views'
 import { useResource } from '../live'
+import { useTranscript } from '../useTranscript'
 import { describe, pageOf } from './describe'
 import { jobsTogether, pipelinesOf } from './jobs'
 import MapJobs from './MapJobs.vue'
@@ -19,6 +21,9 @@ import MapMark from './MapMark.vue'
 import MapPageLayout from './MapPageLayout.vue'
 import { pageAt, releaseOf, versionOf } from './pages'
 import { findingsOf, ofTask, roundLine, roundsOf, stepsOf, type StepKey } from './steps'
+import { opensAfter, useIssueRun } from './useIssueRun'
+
+const LiveTranscript = defineAsyncComponent(() => import('../components/LiveTranscript.vue'))
 
 const props = defineProps<{ card: MapCard; cards: MapCard[]; links: MapLink[]; now: number }>()
 
@@ -75,11 +80,18 @@ const facts = computed<Record<StepKey, boolean>>(() => ({
   release: !!(release.value?.why || release.value?.releaseURL || releasePipeline.value),
 }))
 // said are the steps one opened or closed oneself; the current one is open, with
-// the command its agent runs.
+// the command its agent runs and its transcript.
 const said = ref<Partial<Record<StepKey, boolean>>>({})
 const current = computed(() => steps.value.find((s) => s.state === 'now')?.key)
-const has = (key: StepKey) => facts.value[key] || (key === current.value && !!command.value)
-const isOpen = (key: StepKey) => has(key) && (said.value[key] ?? key === current.value)
+// The page reads the transcript itself, so its lines stay when they move to the next
+// step. Once the run has ended they stay in the step they were in.
+const { of: transcript, over } = useIssueRun(() => props.card)
+useTranscript(() => transcript.value, opensAfter, () => !over.value)
+const linesIn = ref<StepKey>('write')
+watch([current, over], ([key, ended]) => key && !ended && (linesIn.value = key), { immediate: true })
+const hasLines = (key: StepKey) => !!transcript.value && key === linesIn.value
+const has = (key: StepKey) => facts.value[key] || hasLines(key) || (key === current.value && !!command.value)
+const isOpen = (key: StepKey) => has(key) && (said.value[key] ?? (key === current.value || hasLines(key)))
 
 const brief = computed(() => run.value?.brief ?? milestone.data.value?.spec.status.plan?.find((p) => p.iid === props.card.iid)?.brief)
 const merged = computed(() => props.card.issueInfo?.state === 'merged')
@@ -153,6 +165,7 @@ const label = { done: 'done', now: 'now', next: 'to come', unknown: 'not known',
               </template>
               <ExtLink v-if="release?.releaseURL" :href="release.releaseURL">The release on GitLab</ExtLink>
             </template>
+            <section v-if="transcript && hasLines(s.key)" class="@container/transcript -mx-4 -mb-3 min-w-0" aria-label="Live transcript" data-map-transcript><LiveTranscript v-bind="transcript" :delay="opensAfter" :over="over" /></section>
           </div>
         </div>
       </li>

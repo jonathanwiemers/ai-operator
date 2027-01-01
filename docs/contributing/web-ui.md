@@ -3545,7 +3545,13 @@ and tested in `test/map*.test.mjs`:
   one. `Map.vue` folds once, and the canvas and the list get the same cards.
 - `workCard.ts`: what a large card says (`saidOf`), also as one line for the list and as
   the name of its link, and how much of it shows in a room (`workShows`). `workHeight`
-  is how high it has to be to say all.
+  is how high it has to be to say all. Both keep room for a fixed number of lines of the
+  transcript, whatever number there is.
+- `useIssueRun.ts`: the run whose [live transcript](#live-transcript) the page, the large
+  card and the panel read. The stream of the map names it (`issueInfo.transcript`) only while
+  it is in progress and for who may read it. One that ends while one reads is kept.
+  `transcriptLines.ts` makes one row of text of each entry, which `MapLines.vue` draws on
+  the card and in the panel.
 - `describe.ts`: a card's words, tone, mark, facts and page. What goes on has the
   words and colours of the other pages ([Project state](#project-state)). A card
   that needs you says so; a project does when anything in it does, and has no dot.
@@ -3613,8 +3619,9 @@ issue and what each says, for its page from the task (`ofTask`) and for its larg
 the stream (`ofCard`). `MapPage.vue` is the band on top and loads with the
 first zoom; `MapPageMilestone`, `MapPageIssue` and `MapPagePlan` are what is in
 it, and load the milestone, the task or the plan. States, titles and the command
-come from the map, so they are live; the command is only in it for who may read
-transcripts.
+come from the map, so they are live; the command and the run with a transcript are only
+in it for who may read transcripts. `LiveTranscript` loads with the first page that shows one,
+and the page itself is a reader too, so the lines go to the next step without a new stream.
 
 - The page lies in the flow of the Desk's page, which scrolls it. The map stays
   mounted behind it, `inert`, invisible once the page has grown, and with the size
@@ -3785,6 +3792,10 @@ the map's type sizes, also in the cards of other pages. Its first row has the
 seal, the word and the colour of the card (`describe`, `stateLook`), and the list
 the same.
 
+The last lines of the agent one writes to stand above the box at a fixed height. They do
+not appear while the focus is in the box, so it stays where it is while one types. When
+the run ends they stay until the panel leaves the issue, though the pilot reads the box then.
+
 The button of a need passes the key of its Inbox item (`Opened.need`). Once the
 blocks above have loaded, the panel scrolls to the block that answers it, and
 from the keyboard the focus goes there too; at the first one it stays on the
@@ -3825,8 +3836,9 @@ less than 21 rem, the page's name goes first.
 
 The checks are in `web/e2e/map.spec.ts`, `web/e2e/map-look.spec.ts` (colours,
 movement, arrows, releases and project tiles), `web/e2e/map-work.spec.ts` (the large
-card), `web/e2e/map-page.spec.ts` and `web/e2e/map-panel.spec.ts`. Their
-helpers (`web/e2e/live-map.ts`) send changes through a fake `EventSource` and
+card), `web/e2e/map-page.spec.ts`, `web/e2e/map-panel.spec.ts` and
+`web/e2e/map-transcript.spec.ts` (the lines of an agent). Their
+helpers (`web/e2e/live-map.ts`) send changes and transcript lines through a fake `EventSource` and
 set the fixtures' time with a clock that runs: with a fixed one Vue leaves out a
 click inside the canvas, and the card's link loads the page.
 
@@ -4444,6 +4456,18 @@ and are shown as text only. The chart lets the UI's service account read
 `pods` and `pods/log` in each namespace of `agent.namespaces` (Roles,
 nothing cluster-wide); a project elsewhere gets "pod not available".
 Prompts (`spec.agents.logPrompts`) are cut at 64 KiB each.
+
+**One stream per run.** A user may have 20 streams, and each replays the run from its
+start. So `useTranscript.ts` shares one `EventSource` among all who read the same task,
+pod and run. `transcriptStreams.ts` holds them, without DOM: the first reader opens
+a stream, and the last one closes it after 250 ms, so the next view can take it over
+with its lines. With a delay a stream that is not open yet opens only after it, and not at
+all for who leaves before. *Reconnect* and the renewal at the session's expiry open it
+anew for all its readers. A pod has its name before its logs can be read, and the stream
+then ends with *pod not available*. The live map opens it again after 2 seconds, then
+after twice as long each time up to 30, as long as it names the run. The task page and the
+Cockpit leave that to *Reconnect*, which the page of an issue hides once the run has
+ended: a pod that is gone has no lines to bring back.
 
 **Where cards stay.** The transcript is a flat `divide-y` list in
 `text-meta` (code lines stay mono); no card wraps it.

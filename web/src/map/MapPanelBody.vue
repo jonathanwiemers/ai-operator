@@ -14,16 +14,19 @@ import { getLooseIssues, getMilestone, getPlan, getProject, getTask } from '../c
 import type { MapCard, MapLink, PromptView } from '../generated/views'
 import { useResource } from '../live'
 import { textEntry } from '../textEntry'
+import { useTranscript } from '../useTranscript'
 import { useKeyboardInset } from '../ui/useKeyboardInset'
 import { describe } from './describe'
 import { draftsOf, hasDraft, moveDraft, openBox } from './drafts'
 import { stateLook } from './face'
+import MapLines from './MapLines.vue'
 import MapSeal from './MapSeal.vue'
 import MapNeeds from './MapNeeds.vue'
 import MapTalk from './MapTalk.vue'
 import { loads } from './needs'
 import { focusBox, intoView, keptSend, showBox, type Opened, type PanelState, type Place } from './panelState'
 import { chatOffText, follow, nextReader, readersOf, subjectOf } from './readers'
+import { opensAfter, useIssueRun } from './useIssueRun'
 
 const props = defineProps<{
   cards: MapCard[]
@@ -165,6 +168,25 @@ function pick(id: string) {
   picked.value = id
   reader.value = to
 }
+
+// The last lines of the agent one writes to, above the box. They neither come nor go
+// while the focus is in it, so it does not move while one types. When the run ends they
+// stay with the issue, though its pilot reads the box then.
+const issueOf = computed(() => {
+  const s = subject.value
+  return s?.task ? props.cards.find((c) => c.kind === 'issue' && c.namespace === s.card.namespace && c.project === s.card.project && (c.issueInfo?.transcript?.task ?? c.issueInfo?.task) === s.task) : undefined
+})
+// linesOf is the issue whose lines show, empty without one.
+const linesOf = computed<string>((was) => {
+  const c = issueOf.value
+  if (!c || !talks.value) return ''
+  const runs = !!c.issueInfo?.transcript
+  const typing = focus.value === 'talk'
+  const show = reader.value?.kind === 'agent' ? was === c.id || (runs && (was === undefined || !typing)) : was === c.id && (!runs || typing)
+  return show ? c.id : ''
+})
+const { of: transcript, over } = useIssueRun(() => issueOf.value, () => !!linesOf.value)
+const { stream } = useTranscript(() => transcript.value, opensAfter, () => !over.value)
 
 // What the buttons and the box need to know loads when the panel shows it.
 const from = computed(() => loads(needs.value))
@@ -319,6 +341,7 @@ const nameOf = (id: string) => {
         @plan="plan.reload"
       />
 
+      <MapLines v-if="transcript" :stream="stream" :over="over" :rows="3" row="1.35lh" />
       <MapTalk
         v-if="reader && box && talks"
         :key="reader.id"

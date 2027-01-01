@@ -44,6 +44,7 @@ const kind = computed(() => (big.value ? props.text.kind : fitting(roleNames(pro
         <span v-if="big" class="line-clamp-2 text-map-title font-medium [overflow-wrap:anywhere]">{{ card.title }}</span>
         <span v-if="word && step > 1" class="text-map-note font-medium" :class="big && 'text-(--word)'">{{ word }}</span>
         <span v-if="step > 1 && doing" class="line-clamp-2 text-map [overflow-wrap:anywhere]" :class="big && 'text-(--text-2)'"><template v-if="big && !run"><span class="text-(--text)">Now:</span>{{ ' ' }}</template>{{ doing }}</span>
+        <span v-if="big && card.agentInfo?.noTranscript" class="line-clamp-2 text-map text-(--text-2)" data-map-no-transcript>{{ text.line }}</span>
         <span v-if="time" class="text-map-note" :class="big && 'text-(--text-2)'">{{ time }}</span>
         <template v-if="big">
           <span v-for="f in text.facts.filter((x) => x.label === 'Command')" :key="f.label" class="line-clamp-2 max-w-full font-mono text-map-note text-(--text-2) [overflow-wrap:anywhere]">{{ f.text }}</span>

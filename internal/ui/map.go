@@ -143,6 +143,15 @@ type MapIssueInfo struct {
 	Work *WorkState `json:"work,omitempty"`
 	// Facts are what its large card says; absent before it has begun.
 	Facts *MapIssueFacts `json:"facts,omitempty"`
+	// Transcript is that of its run in progress, only for a user who may see it.
+	Transcript *MapTranscript `json:"transcript,omitempty"`
+}
+
+// MapTranscript names the run whose live transcript the task's endpoint streams.
+type MapTranscript struct {
+	Task string `json:"task"`
+	Pod  string `json:"pod"`
+	Run  string `json:"run"`
 }
 
 // MapIssueFacts is how far an issue that has begun is: a run, also a first one that
@@ -229,6 +238,9 @@ type MapAgentInfo struct {
 	Run      *StateRun     `json:"run,omitempty"`
 	Restarts int32         `json:"restarts,omitempty"`
 	Activity *TaskActivity `json:"activity,omitempty"`
+	// NoTranscript: this agent works without a live transcript. Only a user who
+	// may see transcripts is told.
+	NoTranscript bool `json:"noTranscript,omitempty"`
 }
 
 // MapPlanInfo is a plan with a draft that is no milestone yet. Drafts are the
@@ -314,13 +326,15 @@ const operatorSilentAfter = 5 * time.Minute
 
 // mapInput is what the map of one user is built from. inbox are the items
 // that are not in the tasks (plans, lessons). transcript reports whether the
-// user may see the commands of a project's agents.
+// user may see the commands and transcripts of a project's agents. noLogs: the
+// server cannot read logs, so no transcript can be opened.
 type mapInput struct {
 	projects   map[string]*aiv1.AgentProject
 	tasks      []aiv1.AgentTask
 	plans      []aiv1.AgentPlan
 	inbox      []InboxItem
 	transcript func(namespace, name string) bool
+	noLogs     bool
 }
 
 // mapBuilder collects the cards and links of a map.
@@ -507,6 +521,9 @@ func (b *mapBuilder) issues(ap *aiv1.AgentProject, st *aiv1.AgentTask, tasks []a
 func (b *mapBuilder) issue(ap *aiv1.AgentProject, c MapCard, info *MapIssueInfo, t *aiv1.AgentTask) {
 	if t != nil {
 		info.Stage = stageOf(t, ciWindow(ap), b.now)
+		if t.Status.PodName != "" && !b.in.noLogs && runInProgress(ap, t, b.now) && b.in.transcript(ap.Namespace, ap.Name) {
+			info.Transcript = &MapTranscript{Task: t.Name, Pod: t.Status.PodName, Run: transcriptRun(t)}
+		}
 	}
 	info.Work = b.works.issue(c.IID)
 	c.Kind, c.State, c.IssueInfo = MapKindIssue, mapIssueState(info), info
@@ -744,7 +761,7 @@ func (b *mapBuilder) addPlans() {
 		b.link(key, id, MapLinkKindOwns)
 		if state == MapStateRunning {
 			b.add(MapCard{ID: id + "/agent", Kind: MapKindAgent, Parent: id, Title: b.cards[id].Title, State: MapStateRunning,
-				AgentInfo: &MapAgentInfo{Role: MapRolePlanner}}, ap)
+				AgentInfo: &MapAgentInfo{Role: MapRolePlanner, NoTranscript: b.in.transcript(ap.Namespace, ap.Name)}}, ap)
 			b.link(id+"/agent", id, MapLinkKindOn)
 		}
 	}

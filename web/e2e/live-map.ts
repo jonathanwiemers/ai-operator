@@ -1,8 +1,8 @@
 // Helpers of the live map's checks (map.spec.ts, map-look.spec.ts, map-page.spec.ts,
-// map-panel.spec.ts, map-work.spec.ts). The stream is a fake EventSource, so a check can send a
-// change.
+// map-panel.spec.ts, map-work.spec.ts, map-transcript.spec.ts). The stream is a fake
+// EventSource, so a check can send a change; so are the live transcripts.
 import { expect, type Page } from '@playwright/test'
-import type { MapChange, MapSnapshot } from '../src/generated/views'
+import type { Entry, MapChange, MapSnapshot } from '../src/generated/views'
 import { mockAPI, watch, type Problems } from './desk'
 import { now } from './fixtures/clock'
 import { map } from './fixtures/map'
@@ -21,7 +21,8 @@ export async function live(page: Page, kind: string) {
 // fixtures do.
 export async function open(page: Page, baseURL: string | undefined, path: string, size: { width: number; height: number }, snapshot: MapSnapshot = map, more?: (page: Page) => Promise<void>) {
   await page.addInitScript((first) => {
-    const w = window as unknown as { __map: (name: string, data?: unknown) => void; __live: (kind: string) => void }
+    const w = window as unknown as { __map: (name: string, data?: unknown) => void; __live: (kind: string) => void; __transcripts: { url: string; on: Fake }[] }
+    w.__transcripts = []
     const Real = window.EventSource
     class Fake extends EventTarget {
       static CONNECTING = 0
@@ -34,6 +35,11 @@ export async function open(page: Page, baseURL: string | undefined, path: string
         if (url.endsWith('/api/v1/events')) {
           w.__live = (kind) => send('change', { kind })
           setTimeout(() => this.dispatchEvent(new Event('open')))
+          return
+        }
+        // It stays open and says what say() and end() give it.
+        if (url.endsWith('/transcript')) {
+          w.__transcripts.push({ url, on: this })
           return
         }
         if (!url.endsWith('/map/events')) return new Real(url) as unknown as Fake
@@ -73,6 +79,16 @@ export async function open(page: Page, baseURL: string | undefined, path: string
 }
 // change sends a change of the map with the stream.
 export const change = (page: Page, c: Partial<MapChange>) => page.evaluate((data) => (window as unknown as { __map: (n: string, d: unknown) => void }).__map('change', data), { problems: null, ...c })
+// transcripts are the live transcripts that were opened since the page loaded.
+export const transcripts = (page: Page) => page.evaluate(() => (window as unknown as { __transcripts: { url: string; on: EventSource }[] }).__transcripts.map(({ url, on }) => ({ url, open: on.readyState === 1 })))
+const tell = (page: Page, name: 'entry' | 'end', all: unknown[]) =>
+  page.evaluate(({ name, all }) => {
+    for (const { on } of (window as unknown as { __transcripts: { on: EventSource }[] }).__transcripts)
+      if (on.readyState === 1) for (const data of all) on.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }))
+  }, { name, all })
+// say sends lines with the transcripts that are open, end ends them.
+export const say = (page: Page, ...entries: Partial<Entry>[]) => tell(page, 'entry', entries)
+export const end = (page: Page, reason: string) => tell(page, 'end', [{ reason }])
 // covers: the window is on the card. One that holds others takes most of the
 // free width or height of the map, which the panel's column makes narrower. Any
 // other one is at least as wide as one reads, or fills a phone; a circle is

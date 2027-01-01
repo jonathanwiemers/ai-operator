@@ -1,83 +1,36 @@
 <script setup lang="ts">
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
-import { computed, onUnmounted, ref, watch } from 'vue'
-import { transcriptURL } from '../client'
+import { computed, ref, watch } from 'vue'
 import Badge from './Badge.vue'
 import TranscriptLine from './TranscriptLine.vue'
 import { plural, tokenCount } from '../format'
 import { foldName, foldTranscript } from '../transcriptFold'
-import { isRenewalEnd } from '../reconnect'
 import { growAbove } from '../keepInView'
 import { lineWindow, windowStep } from '../logTail'
-import type { TranscriptEntry } from '../types'
+import { useTranscript } from '../useTranscript'
 
 // LiveTranscript follows the task's pod: the runner's steps and the agent's
 // session as they happen. A new pod (the next run after a pause) opens a new
 // stream. Pods are named like their task, so run marks a new run in the
-// same-named pod.
-const props = defineProps<{ namespace: string; name: string; task: string; pod?: string; run?: string }>()
+// same-named pod. delay is how many milliseconds one stays before it opens. over:
+// the run has ended, though its pod may still be there.
+const props = defineProps<{ namespace: string; name: string; task: string; pod?: string; run?: string; delay?: number; over?: boolean }>()
 
-// maxEntries keeps a long run from growing the page without bound.
-const maxEntries = 3000
-
-const entries = ref<TranscriptEntry[]>([])
-const state = ref<'idle' | 'live' | 'ended' | 'error'>('idle')
-const endReason = ref('')
+const { stream, reconnect } = useTranscript(() => props, props.delay)
+const entries = computed(() => stream.value?.entries ?? [])
+// Before its delay is over it waits for the run, like one that has just opened.
+const state = computed(() => {
+  const now = stream.value?.state ?? 'idle'
+  const live = now === 'live' || (now === 'idle' && !!props.pod)
+  return live ? (props.over ? 'ended' : 'live') : now
+})
+const endReason = computed(() => stream.value?.endReason ?? '')
 // shown is how many of the last rows show; Show earlier lines raises it. The
 // page scrolls, nothing in the transcript does: new entries are appended
 // and the reader is not moved.
 const shown = ref(windowStep)
 const list = ref<HTMLElement | null>(null)
-let source: EventSource | null = null
-
-function close() {
-  source?.close()
-  source = null
-}
-
-function open() {
-  close()
-  entries.value = []
-  shown.value = windowStep
-  endReason.value = ''
-  if (!props.pod) {
-    state.value = 'idle'
-    return
-  }
-  const es = new EventSource(transcriptURL(props.namespace, props.name, props.task))
-  source = es
-  state.value = 'live'
-  es.addEventListener('entry', (ev) => {
-    const e = JSON.parse((ev as MessageEvent).data) as TranscriptEntry
-    // A new row raises shown, so the first shown row stays put.
-    const from = win.value.from
-    entries.value.push(e)
-    shown.value = Math.max(shown.value, rows.value.length - from)
-    if (entries.value.length > maxEntries) entries.value.splice(0, entries.value.length - maxEntries)
-  })
-  es.addEventListener('end', (ev) => {
-    const d = JSON.parse((ev as MessageEvent).data) as { reason?: string }
-    // The stream ends at the session's expiry; the reopened one renews it
-    // and replays the log from its start.
-    if (isRenewalEnd(d.reason)) return open()
-    endReason.value = d.reason ?? ''
-    state.value = 'ended'
-    close()
-  })
-  es.addEventListener('error', () => {
-    // The server ends the stream with an end event; anything else is an
-    // error (no access, the UI restarting). No automatic reconnect.
-    if (source === es) {
-      state.value = 'error'
-      close()
-    }
-  })
-}
-
-watch(() => `${props.pod ?? ''}#${props.run ?? ''}`, open, { immediate: true })
-onUnmounted(close)
-
 
 const time = (t?: string) => (t ? new Date(t).toLocaleTimeString() : '')
 // rows fold each subagent's lines under the tool line that started it.
@@ -85,11 +38,20 @@ const rows = computed(() => foldTranscript(entries.value))
 const win = computed(() => lineWindow(rows.value.length, shown.value))
 const visibleRows = computed(() => rows.value.slice(win.value.from).map((row, k) => ({ row, at: win.value.from + k })))
 
+// A new row raises shown, so the first shown row stays put; a stream that starts
+// anew shows its last rows again. Sync: one call per entry.
+watch(
+  () => rows.value.length,
+  (n, was) => (shown.value = n ? Math.max(shown.value, n - lineWindow(was, shown.value).from) : windowStep),
+  { flush: 'sync' },
+)
+
 // showEarlier adds a step of rows above and keeps the rows in view where
 // they are: the page scrolls by the height the new rows took.
 const showEarlier = () => growAbove(list.value, () => (shown.value += windowStep))
 const runs = computed(() => new Set(entries.value.map((e) => e.run).filter(Boolean)).size)
 const endText = computed(() => {
+  if (props.over) return 'The run has ended.'
   switch (endReason.value) {
     case 'no pod':
       return 'No pod is running for this task. The run log of the last run is on the merge request.'
@@ -110,7 +72,8 @@ const endText = computed(() => {
       <span v-if="pod" class="mono faint">{{ pod }}</span>
       <span v-if="runs > 1" class="faint">{{ runs }} runs</span>
       <span class="spacer" />
-      <UButton v-if="state !== 'live' && pod" color="neutral" variant="outline" size="xs" label="Reconnect" @click="open" />
+      <!-- Not once the run is over: its pod may be gone, and the lines with it. -->
+      <UButton v-if="state !== 'live' && pod && !over" color="neutral" variant="outline" size="xs" label="Reconnect" @click="reconnect" />
     </div>
     <div ref="list" class="entries divide-y divide-(--border) text-meta">
       <div v-if="!entries.length" class="empty">

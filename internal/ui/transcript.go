@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 )
 
 // Entry is one line of a run's live transcript as the browser gets it: the
@@ -141,6 +143,22 @@ var (
 	maxReopens  = 20
 )
 
+// transcriptRun is the run whose transcript the pod of t shows, as its log
+// lines name it, empty before the first one: the run in progress, else the
+// last one. A deferred run (usage limit, out-of-memory retry) sets
+// activeRunRequest back to the last finished one; the requested run is the one
+// to show.
+func transcriptRun(t *aiv1.AgentTask) string {
+	req := t.Status.Run.ActiveRunRequest
+	if t.Spec.RunRequest > t.Status.Run.ObservedRunRequest {
+		req = t.Spec.RunRequest
+	}
+	if req <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s#%d", t.Name, req)
+}
+
 // transcript streams the live transcript of a task's pod (server-sent
 // events): what the current run logged so far, then live, until the pod
 // stops, the client leaves or the session expires.
@@ -160,16 +178,7 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 			if t.Status.PodName != "" {
 				pod = t.Name
 			}
-			// The run in progress, else the last one. A deferred run (usage
-			// limit, out-of-memory retry) sets activeRunRequest back to the
-			// last finished one; the requested run is the one to show.
-			req := t.Status.Run.ActiveRunRequest
-			if t.Spec.RunRequest > t.Status.Run.ObservedRunRequest {
-				req = t.Spec.RunRequest
-			}
-			if req > 0 {
-				run = fmt.Sprintf("%s#%d", t.Name, req)
-			}
+			run = transcriptRun(t)
 		}
 	}
 	p := principalOf(r)

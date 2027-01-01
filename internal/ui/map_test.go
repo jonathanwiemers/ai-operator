@@ -113,6 +113,86 @@ func TestMapCommandNeedsTranscript(t *testing.T) {
 	}
 }
 
+func TestMapTranscriptNeedsGrant(t *testing.T) {
+	granted := func(in *mapInput) { in.transcript = func(string, string) bool { return true } }
+	pod := func(t *aiv1.AgentTask) { t.Status.PodName = t.Name }
+	spec := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive)))
+	queue := aiv1.AgentTask{Namespace: "team-a", Name: "shop-queue", Spec: aiv1.AgentTaskSpec{ProjectRef: "shop", Type: aiv1.TaskTypeQueue},
+		Status: aiv1.AgentTaskStatus{Autopilot: autopilotOf(aiv1.AutopilotRunning, item(3, aiv1.AutopilotItemActive))}}
+	loose := stateRunning(3, 1, both(pod, func(t *aiv1.AgentTask) { t.Spec.Milestone = nil }))
+	plan := aiv1.AgentPlan{Namespace: "team-a", Name: "p1", Spec: aiv1.AgentPlanSpec{ProjectRef: "shop"}, Status: aiv1.AgentPlanStatus{Phase: aiv1.AgentPlanWorking}}
+	mapFor := func(grant func(*mapInput)) MapSnapshot {
+		return mapShop(func(in *mapInput) {
+			in.plans = []aiv1.AgentPlan{plan}
+			if grant != nil {
+				grant(in)
+			}
+		}, spec, stateRunning(7, 5, pod), queue, loose)
+	}
+	if b, _ := json.Marshal(mapFor(nil)); strings.Contains(strings.ToLower(string(b)), "transcript") {
+		t.Errorf("the map of a user without the grant hints at a transcript: %s", b)
+	}
+	m := mapFor(granted)
+	for id, want := range map[string]MapTranscript{shopI7: {Task: "shop-7", Pod: "shop-7", Run: "shop-7#1"}, "team-a/shop/queue/i3": {Task: "shop-3", Pod: "shop-3", Run: "shop-3#1"}} {
+		if got := cardOf(t, m, id).IssueInfo.Transcript; got == nil || *got != want {
+			t.Errorf("%s: transcript = %+v, want %+v", id, got, want)
+		}
+	}
+	if !cardOf(t, m, "team-a/shop/plan/p1/agent").AgentInfo.NoTranscript || cardOf(t, m, "team-a/shop/t/shop-7").AgentInfo.NoTranscript {
+		t.Error("the planner, and no other agent, has no transcript")
+	}
+
+	for name, c := range map[string]struct {
+		task   aiv1.AgentTask
+		noLogs bool
+		run    string
+	}{
+		"no run in progress": {task: stateTask(7, aiv1.TaskPhaseIdle, pod)},
+		"no pod":             {task: stateRunning(7, 5, nil)},
+		"no log reader":      {task: stateRunning(7, 5, pod), noLogs: true},
+		// The endpoint streams the requested run, though the active one is the last that finished.
+		"deferred run": {run: "shop-7#2", task: stateRunning(7, 5, func(t *aiv1.AgentTask) {
+			t.Spec.RunRequest, t.Status.Run.ObservedRunRequest, t.Status.PodName = 2, 1, t.Name
+		})},
+	} {
+		m := mapShop(func(in *mapInput) { granted(in); in.noLogs = c.noLogs }, spec, c.task)
+		got := cardOf(t, m, shopI7).IssueInfo.Transcript
+		if (got == nil) != (c.run == "") || (got != nil && (got.Run != c.run || got.Run != transcriptRun(&c.task))) {
+			t.Errorf("%s: transcript = %+v, want run %q", name, got, c.run)
+		}
+	}
+}
+
+// The command of an agent does not need the log reader, a transcript does.
+func TestMapTranscriptNeedsLogReader(t *testing.T) {
+	env := newTestEnv(t, oidcConfig(Rule{Roles: []string{"*"}, Transcript: true}))
+	st := stateSpec(autopilotOf(aiv1.AutopilotRunning, item(7, aiv1.AutopilotItemActive)))
+	task := stateTask(7, aiv1.TaskPhaseRunning, func(t *aiv1.AgentTask) {
+		t.Status.PodName, t.Status.Run.ActiveRunRequest = t.Name, 1
+		t.Status.Run.Activity = &aiv1.RunActivity{Tool: "Bash", Input: "make build", Since: minutesAgo(1)}
+	})
+	for _, o := range []*aiv1.AgentTask{&st, &task} {
+		if err := env.reader.Create(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, logs := range []bool{false, true} {
+		if logs {
+			env.server.SetLogSource(fakeLogs{})
+		}
+		m, err := env.server.mapOf(t.Context(), Principal{Username: "ada@example.com"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cardOf(t, m, shopI7).IssueInfo.Transcript != nil; got != logs {
+			t.Errorf("log reader %v: transcript %v", logs, got)
+		}
+		if a := cardOf(t, m, "team-a/shop/t/shop-7").AgentInfo.Activity; a == nil || a.Command != "make build" {
+			t.Errorf("log reader %v: activity = %+v, want the command", logs, a)
+		}
+	}
+}
+
 func TestMapPipelines(t *testing.T) {
 	tests := map[string]struct {
 		ci     aiv1.CIState

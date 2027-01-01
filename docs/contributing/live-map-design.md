@@ -212,8 +212,12 @@ An issue at work is one card with all that works on it (`MapWork.vue`, its words
 - **One sentence** says what happens now and for how long, beside the sign of the step.
 - **Below it at most a few facts**, those of the step it is at. In a card from 44 lines
   of text wide the goal and the acceptance points stand beside them.
+- **The card one reads has the last four lines of its agent's transcript**, for who may
+  see it, below a line that says what they are. Each is cut to one row, and their room is the
+  same with fewer lines, so no card moves or grows when one comes. They are plain text
+  and no live region.
 - **It gives up in one order** when it gets smaller: the acceptance points, the goal,
-  the facts, the names of the steps, the sentence. Its number, its state and its steps
+  the lines of the transcript, the facts, the names of the steps, the sentence. Its number, its state and its steps
   stay (`workShows`).
 - **Below 12.5 lines wide or 4.7 high it is no card any more.** The milestone then names up to
   three issues at work, those that need their owner first, and how many more there are
@@ -232,6 +236,8 @@ and those that wait are tiles below. So a milestone gets lower as its issues are
 - An issue is one track of its five steps, as on its large card: a green circle with
   a check is behind it,
   the filled one is where it is, a dashed one is still to come.
+- The transcript of a run stands in the step the issue is at, in the page's own scroller,
+  the newest line last. When the run ends it stays in that step and says so.
 - In a milestone what is at work is filled, what comes next is dashed, what is
   done is a plain card.
 - A fact that is not stored is left out. Only a step says *Not known*, since its

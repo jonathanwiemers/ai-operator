@@ -100,8 +100,9 @@ export function workLabel(word: string, said: WorkSaid): string {
 }
 
 // Shows is how much of the card there is room for. What does not fit whole goes in
-// this order: the acceptance points, the goal, the details of the step, the names of
-// the steps, the sentence. The number, the state and the step it is at stay.
+// this order: the acceptance points, the goal, the lines of the transcript, the details
+// of the step, the names of the steps, the sentence. The number, the state and the step
+// it is at stay.
 export interface Shows {
   // head, ring and sign are heights in pixels: of the header, of a step's ring and
   // of the large sign.
@@ -113,6 +114,8 @@ export interface Shows {
   // details is how many of them, and rows how many lines each may take.
   details: number
   rows: number
+  // lines is how many of the last lines of its transcript, a row each below a heading.
+  lines: number
   // goal is how many lines it has, points how many acceptance points.
   goal: number
   points: number
@@ -123,6 +126,8 @@ export interface Shows {
 export interface Has {
   details: number
   needs: boolean
+  // lines is how many rows its transcript takes, also while it has fewer lines.
+  lines?: number
   goal: boolean
   points: number
 }
@@ -130,6 +135,8 @@ export interface Has {
 // The parts of the card in lines of the map's text; the template has the same.
 export const workGap = 0.6
 export const detailRow = 1.35
+// transcriptRows is how many lines of its transcript the card one reads has room for.
+export const transcriptRows = 4
 const aside = 44
 // linked: from here on the header has room for the buttons beside the title. The card
 // one reads on a tablet beside the menu is 30 wide.
@@ -138,7 +145,7 @@ const linked = 28
 // workHeight is how high a card has to be to say all of it.
 export function workHeight({ w, line }: Pick<Room, 'w' | 'line'>, has: Has): number {
   const [gap, head] = [line * workGap, Math.max(w >= linked * line ? 32 : 28, line * 2)]
-  const left = Math.max(20, line * 1.35) + gap + line * 2.7 + (has.needs ? gap + Math.max(24, line * 1.5) : 0) + line + gap + has.details * line * detailRow
+  const left = Math.max(20, line * 1.35) + gap + line * 2.7 + (has.needs ? gap + Math.max(24, line * 1.5) : 0) + line + gap + has.details * line * detailRow + (has.lines ? gap + (has.lines + 1) * line * detailRow : 0)
   const right = w < line * aside ? 0 : ((has.goal ? (has.points ? 4 : 7) : 0) + (has.points ? 2.5 + has.points * 2.2 : 0) + 1) * line
   return Math.ceil(head + gap * 2 + Math.max(left, right)) + 1
 }
@@ -150,7 +157,7 @@ export function workShows({ w, h, line }: Room, has: Has): Shows | null {
   const head = Math.max(links ? 32 : 28, line * 2)
   const ring = Math.max(20, line * 1.35)
   const gap = line * workGap
-  const out: Shows = { head, ring, sign: 0, says: false, names: false, details: 0, rows: 1, goal: 0, points: 0, links }
+  const out: Shows = { head, ring, sign: 0, says: false, names: false, details: 0, rows: 1, lines: 0, goal: 0, points: 0, links }
   let left = h - head - gap * 2 - ring
   if (w < line * 12.5 || left < 0) return null
   const body = left + ring
@@ -164,9 +171,16 @@ export function workShows({ w, h, line }: Room, has: Has): Shows | null {
   if (left < line) return out
   left -= line
   out.names = true
-  const fit = Math.floor((left - gap) / (line * detailRow))
+  const row = line * detailRow
+  let fit = Math.floor((left - gap) / row)
   out.details = Math.max(0, Math.min(has.details, fit))
   if (out.details < has.details) return out
+  // Its lines have a place of their own, so what comes changes nothing around them.
+  if (has.lines) {
+    const taken = has.details ? gap + has.details * row : 0
+    out.lines = Math.max(0, Math.min(has.lines, Math.floor((left - taken - gap) / row) - 1))
+    if (out.lines) fit = Math.floor((left - gap * 2) / row) - out.lines - 1
+  }
   if (has.details) out.rows = Math.min(3, Math.max(1, Math.floor(fit / has.details)))
   if (w < line * aside) return out
   // Beside them: the goal under its heading, then the points under theirs.

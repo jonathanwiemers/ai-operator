@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { allOf, doneCounts, namedOf, fold, isLarge, withJobs } from '../src/map/atWork.ts'
 import { found } from '../src/map/mapStore.ts'
-import { saidOf, workHeight, workLabel, workShows, workText } from '../src/map/workCard.ts'
+import { headOf, lastLines, lineOf } from '../src/map/transcriptLines.ts'
+import { saidOf, transcriptRows, workHeight, workLabel, workShows, workText } from '../src/map/workCard.ts'
 
 const at = { namespace: 'team-a', project: 'shop' }
 const m = 'team-a/shop/m12'
@@ -219,7 +220,37 @@ test('a card one reads is just high enough for all it says', () => {
           const wide = w > 44 * line
           assert.deepEqual([says, names, n, lines > 0, shown], [true, true, details, wide && goal, wide ? points : 0], JSON.stringify({ w, ...has }))
           assert.ok(h < 480, `${h} px`)
+          // With a transcript it is higher by the room of its lines, all of them.
+          const lined = { ...has, lines: transcriptRows }
+          const shows = workShows({ w, h: workHeight({ w, line }, lined), line }, lined)
+          assert.deepEqual([shows.lines, shows.details], [transcriptRows, details], JSON.stringify({ w, ...lined }))
         }
+})
+
+test('the lines of a transcript leave a card before its details do, and take no room without one', () => {
+  const [room, has] = [{ w: 860, line: 16 }, { details: 3, needs: false, goal: false, points: 0 }]
+  const [without, full] = [has, { ...has, lines: transcriptRows }].map((x) => workHeight(room, x))
+  assert.equal(workShows({ ...room, h: without }, { ...has, lines: transcriptRows }).lines, 0)
+  assert.equal(workShows({ ...room, h: full }, has).lines, 0)
+  let was = transcriptRows
+  for (let h = full; h > 100; h -= 2) {
+    const s = workShows({ ...room, h }, { ...has, lines: transcriptRows })
+    assert.ok(s.lines <= was && (!s.lines || s.details === 3), `at ${h}`)
+    was = s.lines
+  }
+  assert.equal(was, 0)
+})
+
+test('a line of a transcript is plain text in one row, and the newest is last', () => {
+  assert.deepEqual(
+    [{ kind: 'says', text: 'One\n\n two' }, { kind: 'tool', tool: 'Bash', input: 'go test' }, { kind: 'step', step: 'push', status: 'done' }, { kind: 'cli' }, { kind: 'answers' }, { kind: 'other' }].map(lineOf),
+    ['One two', 'Bash: go test', 'push done', 'agent started', 'Answers on GitLab', ''],
+  )
+  assert.equal(lineOf({ kind: 'thinks', text: 'x'.repeat(9999) }).length, 300)
+  const said = ['a', 'b', '', 'c', ' '].map((text) => ({ kind: 'says', text }))
+  assert.deepEqual([lastLines(said, 2), lastLines(said, 9), lastLines([], 3)], [['b', 'c'], ['a', 'b', 'c'], []])
+  const head = (state, endReason = '', over = false) => headOf({ state, endReason }, over)
+  assert.deepEqual([headOf(null, false), head('live'), head('live', '', true), head('ended', 'pod stopped'), head('error')], ['Live transcript', 'Live transcript', 'The run has ended', 'The pod has stopped', 'The transcript is not available'])
 })
 
 test('what moves on the map moves by transform, opacity or the offset of its dashes alone', () => {

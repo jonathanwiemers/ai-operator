@@ -1539,6 +1539,18 @@ export interface MapIssueInfo {
    * Facts are what its large card says; absent before it has begun.
    */
   facts?: MapIssueFacts;
+  /**
+   * Transcript is that of its run in progress, only for a user who may see it.
+   */
+  transcript?: MapTranscript;
+}
+/**
+ * MapTranscript names the run whose live transcript the task's endpoint streams.
+ */
+export interface MapTranscript {
+  task: string;
+  pod: string;
+  run: string;
 }
 /**
  * MapIssueFacts is how far an issue that has begun is: a run, also a first one that
@@ -1643,6 +1655,11 @@ export interface MapAgentInfo {
   run?: StateRun;
   restarts?: number /* int32 */;
   activity?: TaskActivity;
+  /**
+   * NoTranscript: this agent works without a live transcript. Only a user who
+   * may see transcripts is told.
+   */
+  noTranscript?: boolean;
 }
 /**
  * MapPlanInfo is a plan with a draft that is no milestone yet. Drafts are the

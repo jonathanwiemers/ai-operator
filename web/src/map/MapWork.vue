@@ -4,27 +4,33 @@
 // its state, its steps, a large sign for the one it is at with what happens now, what
 // that step says and, in a wide card, what the issue is for. What it says is in
 // workCard.ts, and how much of it: the heights here are those of workShows. One that
-// was merged while it was in view is drawn here too.
+// was merged while it was in view is drawn here too. The card one reads has the last lines
+// of its transcript, for who may see it.
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { computed } from 'vue'
+import { useTranscript } from '../useTranscript'
 import { plain } from './describe'
 import type { Face } from './face'
 import { jobsTogether } from './jobs'
 import MapCardNeeds from './MapCardNeeds.vue'
+import MapLines from './MapLines.vue'
 import MapLinks from './MapLinks.vue'
 import MapMark from './MapMark.vue'
 import MapPaper from './MapPaper.vue'
 import MapRing from './MapRing.vue'
 import MapSteps from './MapSteps.vue'
-import { detailRow, workGap, workHeight, workShows, type WorkSaid } from './workCard'
+import { opensAfter, useIssueRun } from './useIssueRun'
+import { detailRow, transcriptRows, workGap, workHeight, workShows, type WorkSaid } from './workCard'
 
 const props = defineProps<Face & { said: WorkSaid }>()
 const info = computed(() => props.card.issueInfo?.facts)
 const needs = computed(() => props.card.needs ?? [])
-const has = computed(() => ({ details: props.said.details.length, needs: needs.value.length > 0, goal: !!info.value?.goal, points: info.value?.acceptance?.length ?? 0 }))
+const { of: transcript, over } = useIssueRun(() => props.card, () => !!props.room.whole)
+const has = computed(() => ({ details: props.said.details.length, needs: needs.value.length > 0, lines: transcript.value ? transcriptRows : 0, goal: !!info.value?.goal, points: info.value?.acceptance?.length ?? 0 }))
 // place is the room it takes. The card one reads may be higher, if it has more to say.
 const place = computed(() => (props.room.whole ? { ...props.room, h: Math.min(props.room.h, Math.max(props.room.least ?? 0, workHeight(props.room, has.value))) } : props.room))
 const shows = computed(() => workShows(place.value, has.value))
+const { stream } = useTranscript(() => (shows.value?.lines ? transcript.value : null), opensAfter, () => !over.value)
 const mark = computed(() => props.text.mark)
 // Only what runs moves: not what is stuck, waits or needs its owner.
 const runs = computed(() => mark.value === 'run' || mark.value === 'slow')
@@ -71,6 +77,7 @@ const px = (lines: number) => `${lines * place.value.line}px`
             <dd class="m-0 line-clamp-(--lines) self-start [overflow-wrap:anywhere]" :class="d.code && 'font-mono text-map-note'" :style="{ '--lines': shows.rows }">{{ plain(d.text) }}</dd>
           </template>
         </dl>
+        <MapLines v-if="shows.lines" :stream="stream" :over="over" :rows="shows.lines" :row="px(detailRow)" />
       </div>
       <div v-if="shows.goal || shows.points" class="w-[32%] shrink-0 border-s border-(--border-strong) ps-4 text-map *:m-0" data-map-aim>
         <template v-if="shows.goal">
